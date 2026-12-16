@@ -9,7 +9,12 @@ import {
   readGoogleConsentRevision,
 } from "../../core/gog";
 import { SECRETS } from "../../core/secret";
-import { applyGoogleConnectDefaults, connectGoogle } from "./connect-google";
+import {
+  applyGoogleConnectDefaults,
+  connectGoogle,
+  SIGN_IN_NOT_FINISHED,
+  signInWhyOf,
+} from "./connect-google";
 
 const ANA = "ana@example.test";
 /** A 32-byte secret in base64url: how the keyring password is made. */
@@ -33,7 +38,7 @@ const did = (cmd: string[]) => (cmd[2] === "credentials" ? cmd[3] : cmd[2]);
  */
 function gog(clients: string[] = [], refused: string[] = []) {
   const calls: string[][] = [];
-  const run = (cmd: string[]) => {
+  const run = (cmd: string[]): ReturnType<typeof g.run> => {
     const ok = (stdout: string) =>
       Promise.resolve({ code: 0, stderr: "", stdout });
     if (cmd[1] !== "auth") {
@@ -145,7 +150,7 @@ test("re-consent refreshes a cached partial Google grant", async () => {
 test("a sign-in Google granted less than Life reads is refused, naming what's missing (#1667)", async () => {
   const g = gog(["life"], ["calendar", "tasks"]);
   await expect(connectGoogle(ANA, { run: g.run })).rejects.toThrow(
-    `Google didn't grant everything for ${ANA} (https://www.googleapis.com/auth/calendar, https://www.googleapis.com/auth/tasks): run this again and tick every box.`
+    `Google didn't grant everything for ${ANA} (https://www.googleapis.com/auth/calendar, https://www.googleapis.com/auth/tasks): connect again and tick every box.`
   );
 });
 
@@ -154,9 +159,34 @@ test("a build with no Google client says so in one sentence, and nothing is sign
   await expect(
     connectGoogle(ANA, { clientFile: "/nowhere/client.json", run: g.run })
   ).rejects.toThrow(
-    "This build has no Google client: store your own with `gog auth credentials set <file> --client life`, then run this again."
+    "This build has no Google client: store your own with `gog auth credentials set <file> --client life`, then connect again."
   );
   expect(g.calls.map(did)).toEqual(["list"]);
+});
+
+test("a sign-in he didn't finish in the browser reads as plain words, not gog's", async () => {
+  for (const words of [
+    "timed out waiting for OAuth callback",
+    "context deadline exceeded",
+    "oauth error: access_denied",
+    "authorization canceled",
+    "gog didn't answer",
+  ]) {
+    expect(signInWhyOf(words)).toBe(SIGN_IN_NOT_FINISHED);
+  }
+  expect(signInWhyOf("keyring is locked")).toBe("keyring is locked");
+  const g = gog(["life"]);
+  const run = (cmd: string[]): ReturnType<typeof g.run> =>
+    cmd[2] === "add"
+      ? Promise.resolve({
+          code: 1,
+          stderr: "oauth error: access_denied",
+          stdout: "",
+        })
+      : g.run(cmd);
+  await expect(connectGoogle(ANA, { run })).rejects.toThrow(
+    SIGN_IN_NOT_FINISHED
+  );
 });
 
 test("an address that isn't one is refused before gog runs", async () => {

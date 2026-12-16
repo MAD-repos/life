@@ -58,6 +58,8 @@ public final class Setup {
     public var rowWhy: [String: String] = [:]
     public var googleEmail = ""
     public var extraGoogle = ""
+    /// Whether a Google sign-in is running in his browser: one at a time, so a second tap starts no second sign-in.
+    public internal(set) var isSigningInToGoogle = false
     public var askedFullDiskAccess = false
     // Step 7: how far back.
     public internal(set) var far: String?

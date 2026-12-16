@@ -115,6 +115,7 @@ extension Setup {
     /// The answer "Connect": Google's consent first (it opens in his browser), then every other ticked row becomes a source
     /// the helper reads, and Life starts again on the settings that say so.
     public func connect() async {
+        guard !isSigningInToGoogle else { return }
         var added: [String] = []
         var addedIDs: [String] = []
         var googleConnected = false
@@ -125,12 +126,10 @@ extension Setup {
                     rowWhy["google"] = "Enter your Google email address to sign in."
                     continue
                 }
-                let signedIn = await host.run(["connect-google", address])
-                guard signedIn.code == 0 else {
-                    rowWhy["google"] = signedIn.err.trimmed
+                if let why = await signInToGoogle(address) {
+                    rowWhy["google"] = why
                     continue
                 }
-                rowWhy["google"] = nil
                 // `connect-google` already enabled gmail, appointmentsCalendar and todoList; restart picks them up.
                 googleConnected = true
             } else if let name = integration.sourceName {
@@ -154,19 +153,42 @@ extension Setup {
 
     /// Connects an additional Google account (e.g. work + personal) after Google is already connected.
     public func connectAnotherGoogle() async {
+        guard !isSigningInToGoogle else { return }
         let address = extraGoogle.trimmed
         guard address.contains("@") else {
             rowWhy["google"] = "Enter a Google email address to connect."
             return
         }
-        let signedIn = await host.run(["connect-google", address])
-        guard signedIn.code == 0 else {
-            rowWhy["google"] = signedIn.err.trimmed.isEmpty ? "Google sign-in didn't finish." : signedIn.err.trimmed
+        if let why = await signInToGoogle(address) {
+            rowWhy["google"] = why
             return
         }
-        rowWhy["google"] = nil
         extraGoogle = ""
         await refresh()
+    }
+
+    /// Shown under the Google address before he connects: Google's own warning for an app it hasn't verified yet.
+    public static let googleUnverifiedNote =
+        "Google may warn that Life isn't verified: choose Advanced, then Go to Life."
+
+    /// Shown while `connect-google` waits on his browser, which can take minutes.
+    public var googleSignInNote: String? {
+        isSigningInToGoogle ? "Finish signing in to Google in your browser…" : nil
+    }
+
+    /// One `connect-google` run, marked as running while it lasts; nil once signed in, else the words his row shows.
+    private func signInToGoogle(_ address: String) async -> String? {
+        isSigningInToGoogle = true
+        defer { isSigningInToGoogle = false }
+        rowWhy["google"] = nil
+        let signedIn = await host.run(["connect-google", address])
+        return signedIn.code == 0 ? nil : Setup.googleSignInWhy(signedIn.err)
+    }
+
+    /// The helper's words for a sign-in that failed (it already turns gog's timeout, cancel and `access_denied` into
+    /// plain words, `connect-google.ts`); nothing said, as when the helper itself was stopped, reads the same way.
+    static func googleSignInWhy(_ err: String) -> String {
+        err.trimmed.isEmpty ? "Sign-in wasn't finished. Connect again to retry." : err.trimmed
     }
 
     /// macOS hasn't granted Full Disk Access to what he ticked: System Settings opens beside the window, and the page says
@@ -181,6 +203,7 @@ extension Setup {
         openFullDiskAccess()
         say = [
             "System Settings opened beside this window. Switch Life on.",
+            "If Life isn't in the list, press + and choose Life in Applications.",
             "Choose Quit & Reopen when macOS asks: Life comes back right here.",
         ]
     }

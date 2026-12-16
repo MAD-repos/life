@@ -41,6 +41,8 @@ private struct Gateway: WebAddressGateway {
     var languageResult: Result<LanguageMode, HelperReadFailure> = .success(.local)
     var integrations: [Integration] = []
     var afterWrite: (() -> Void)?
+    /// Holds a helper run until it returns, as a sign-in waiting on his browser does.
+    var holdRun: (@MainActor ([String]) async -> Void)?
     var languageReader: (@MainActor ([String], Bool) async -> Result<LanguageMode, HelperReadFailure>)?
     let defaults: UserDefaults
     let supervisor: Supervisor
@@ -72,6 +74,7 @@ private struct Gateway: WebAddressGateway {
             host: SetupHost(
                 run: { args, _ in
                     self.ran.append(args)
+                    await self.holdRun?(args)
                     if args.first == "settings", args.count > 1 { self.afterWrite?() }
                     return self.replies[args.joined(separator: " ")] ?? (0, "", "")
                 },
@@ -728,4 +731,62 @@ internal func codexVoiceLogin() async throws {
     await setup.retryCodexAction()
     #expect(calls == Array(repeating: ["voice", "sign-in-chatgpt"], count: 2))
     #expect(setup.codexStatus == "Signed in to ChatGPT for voice summaries." && setup.codexWhy == nil)
+}
+
+/// The made-up fixture's integration `id`, as setup reads it, with `changes` applied over it.
+@MainActor private func fixtureIntegration(_ id: String, _ changes: [String: Any] = [:]) throws -> Integration {
+    let file: URL = .init(filePath: #filePath).deletingLastPathComponent()
+        .appending(path: "../../../../fixtures/wire/life/read_integrations.json").standardized
+    let rows: [[String: Any]] = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]] ?? []
+    var row: [String: Any] = try #require(rows.first { $0["id"] as? String == id })
+    row.merge(changes) { _, new in new }
+    return try JSONDecoder.life().decode([Integration].self, from: JSONSerialization.data(withJSONObject: [row]))[0]
+}
+
+@MainActor
+@Test("setup-google-sign-in: one sign-in at a time, a waiting line while it runs, plain words when it isn't finished")
+internal func googleSignInOneAtATime() async throws {
+    let replay: Replay = try Replay()
+    replay.integrations = [try fixtureIntegration("source:gmail", ["id": "google", "isHiddenInSetup": false])]
+    let (gate, release): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>.makeStream()
+    replay.holdRun = { args in
+        if args.first == "connect-google" { for await _ in gate { break } }
+    }
+    replay.replies["connect-google ana@example.test"] = (1, "", "")
+    await replay.supervisor.refresh()
+    let setup: Setup = replay.setup(step: .sources)
+    defer { release.finish(); replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    setup.toggle(try #require(setup.sourceIntegrations.first { $0.id == "google" }))
+    setup.googleEmail = "ana@example.test"
+    #expect(setup.googleSignInNote == nil)
+    #expect(Setup.googleUnverifiedNote.contains("Advanced"))
+
+    let first: Task<Void, Never> = Task { await setup.connectOrAdvance() }
+    try await eventually { setup.isSigningInToGoogle }
+    #expect(setup.googleSignInNote == "Finish signing in to Google in your browser…")
+    // A second tap, on either button, starts no second sign-in.
+    await setup.connect()
+    setup.extraGoogle = "bo@example.test"
+    await setup.connectAnotherGoogle()
+    #expect(replay.ran.filter { $0.first == "connect-google" } == [["connect-google", "ana@example.test"]])
+
+    release.finish()
+    await first.value
+    #expect(!setup.isSigningInToGoogle && setup.googleSignInNote == nil)
+    #expect(setup.rowWhy["google"] == "Sign-in wasn't finished. Connect again to retry.")
+}
+
+@MainActor
+@Test("setup-full-disk-access: the page says what to do when Life isn't in System Settings' list")
+internal func fullDiskAccessWhenLifeIsNotListed() async throws {
+    let replay: Replay = try Replay()
+    replay.integrations = [try fixtureIntegration("source:notes", ["state": "waiting_on_user"])]
+    await replay.supervisor.refresh()
+    let setup: Setup = replay.setup(step: .sources)
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    setup.askForFullDiskAccess()
+    #expect(setup.say.contains("If Life isn't in the list, press + and choose Life in Applications."))
+    #expect(setup.say.contains { $0.contains("Quit & Reopen") })
 }

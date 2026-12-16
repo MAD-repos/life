@@ -30,6 +30,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Run from its disk image or a translocated copy: move to Applications before anything points at this path.
+        if AppLocation.shouldMove(bundlePath: Bundle.main.bundlePath) {
+            MoveToApplications.offer()
+            return
+        }
         // Unknown status never opens setup. Apply launch settings after the first successful read, including a retry.
         supervisor.onOpenAtLogin = { [weak self] on in self?.applyLoginSetting(on) }
         supervisor.onFirstInfo = { [weak self] info in

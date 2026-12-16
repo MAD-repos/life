@@ -13,7 +13,10 @@ struct SourcesStep: View {
     private func connectAnotherGoogle() { Task { await setup.connectAnotherGoogle() } }
 
     var body: some View {
-        SetupPage(setup: setup, answer: setup.sourcesAnswer, act: { connectOrAdvance() }) {
+        SetupPage(
+            setup: setup, answer: setup.sourcesAnswer, isAnswerOn: !setup.isSigningInToGoogle,
+            act: { connectOrAdvance() }
+        ) {
             Part(at: 0) { Question("What should Life read?") }
             Part(at: 1) {
                 Lead("The more it reads, the more it can answer. Tick what you want; add the rest any time.")
@@ -32,13 +35,19 @@ struct SourcesStep: View {
                 Part(at: 6) {
                     Tile {
                         Field(label: "Add another Google account", text: $setup.extraGoogle)
+                        Lead(Setup.googleUnverifiedNote)
                         Chip(words: "Connect account") { connectAnotherGoogle() }
+                            .disabled(setup.isSigningInToGoogle)
+                            .opacity(setup.isSigningInToGoogle ? Brand.Opacity.disabled : Brand.Opacity.opaque)
+                        if let note = setup.googleSignInNote { Sentence(note) }
                     }
                 }
             } else if setup.ticked.contains("google") {
                 Part(at: 6) {
                     Tile {
                         Field(label: "Google email address", text: $setup.googleEmail)
+                        Lead(Setup.googleUnverifiedNote)
+                        if let note = setup.googleSignInNote { Sentence(note) }
                     }
                 }
             }
