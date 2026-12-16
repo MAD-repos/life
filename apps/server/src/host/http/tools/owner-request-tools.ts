@@ -60,10 +60,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
     return caller.submitRequestForOwner(request, acknowledgeRecentMail);
   },
   says: [
-    [
-      'Ask the owner by inbox card (`read_pending_owner_requests`, a push). Send only its `draft` when he picks the outgoing option (in his own app, by `answer_request_for_owner` once he approved the exact text in this chat). Rules and self-check: `fetch("ask/owner_request")`. Cards submit directly (a mail draft warns first only if he recently emailed the recipients; pass `acknowledgeRecentMail: true` if still needed). Or `withdraw` (yours, or any on his word) or `keep`, with `why`. Returns its id, `shown`, and, to an agent,',
-      "a `cursor` for `read_events_since_cursor`. Held chats, returns: its page.",
-    ].join(" "),
+    'Ask the owner by inbox card (`read_pending_owner_requests`, a push). Send its `draft` only when he picks the outgoing option (in his app, or `answer_request_for_owner` after he approves the exact text). Rules: `fetch("ask/owner_request")`. Submits directly (mail drafts warn first only if he recently emailed recipients; pass `acknowledgeRecentMail: true` if still needed). Or `withdraw` / `keep` with `why`. Returns id, `shown`, and an agent `cursor` for `read_events_since_cursor`. Held chats: its page.',
     [
       `Ask the owner (one open request per matter). ${OWNER_REQUEST_RULES} Requests submit directly and return \`shown\` (a mail draft returns a targeted \`recentOwnerMail\` warning first only when he recently emailed the recipients; pass \`acknowledgeRecentMail: true\` if still needed). Workers may name a held matter or step (default: this turn's matter,`,
       `so for \`ends: "step"\` name the open step). A card on another assignment's matter is filed under it, and his answer wakes that one; a matter it does not hold is refused. Or \`withdraw\` (yours; as an agent, this turn's assignment's, or one filed under another, withdrawn from its turn; his word: any) with \`why\`. A draft into a chat another asker's open card holds waits on it (the result's \`waits\`): its holder yields, merges or keeps; silent 10 minutes, yours is asked, replacing that card, and his`,

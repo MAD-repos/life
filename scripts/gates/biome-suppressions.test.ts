@@ -9,7 +9,7 @@ const CAPS: Record<string, number> = {
   "lint/correctness/useExhaustiveDependencies": 1,
   "lint/nursery/noUnsafeTypeAssertion": 1,
   "lint/nursery/useAtomicUpdates": 1,
-  "lint/performance/noAwaitInLoops": 362,
+  "lint/performance/noAwaitInLoops": 361,
   "lint/performance/noBarrelFile": 19,
   "lint/performance/noNamespaceImport": 170,
   "lint/security/noSecrets": 1,
