@@ -25,8 +25,7 @@ afterAll(async () => {
 });
 
 const OLD = "2001-01-01T00:00:00Z";
-/** The tick's own clock: `date +%s` answers this instant (epoch seconds), so tests never wait on real time. */
-export const FIXTURE_NOW = 1_797_000_000;
+const EXECUTABLE = 0o755;
 /** Over 64 KiB of file names: more than a pipe holds once its reader has gone. */
 const BIG_DIFF_FILES = 2000;
 
@@ -108,7 +107,7 @@ export async function release({
       join(stubs, name),
       `#!/bin/sh\necho "${name} $*" >>'${calls}'\n${body}\n`
     );
-    await chmod(join(stubs, name), 0o755);
+    await chmod(join(stubs, name), EXECUTABLE);
   };
 
   await stub(
@@ -150,7 +149,7 @@ esac`
       launcher,
       `#!/bin/sh\n{ echo "repair-agent $1 | $2"; cat; } >>'${calls}'\necho thread-1\n`
     );
-    await chmod(launcher, 0o755);
+    await chmod(launcher, EXECUTABLE);
   }
   const env = {
     ...Object.fromEntries([
@@ -288,3 +287,6 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
     read,
   };
 }
+
+/** The tick's own clock: `date +%s` answers this instant (epoch seconds), so tests never wait on real time. */
+export const FIXTURE_NOW = 1_797_000_000;

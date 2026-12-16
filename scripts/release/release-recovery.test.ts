@@ -1,6 +1,8 @@
 import { describe, expect, test as it } from "bun:test";
 import { FIXTURE_NOW, release } from "./release-main-fixture";
 
+const SHORT_SHA = 9;
+
 describe("release-recovery", () => {
   it.concurrent("release-rollback-on-failed-probe: a failed deploy restores its captured image/config and does not advance released", async () => {
     const result = await release({ diverged: false, deployFails: true });
@@ -53,7 +55,7 @@ describe("release-recovery", () => {
       hasRepairAgent: true,
     });
     expect(result.calls).toContain(
-      `repair-agent Unblock the push relay release at ${result.head.slice(0, 9)} | coordinate`
+      `repair-agent Unblock the push relay release at ${result.head.slice(0, SHORT_SHA)} | coordinate`
     );
     expect(result.calls).toContain("Fix it on main through a");
     expect(result.read("relay.repair-at")).not.toBe("");
