@@ -22,20 +22,25 @@ interface PushRequest {
   headers: Record<string, string>;
 }
 
-const RECORD_SIZE = 4096;
-const SALT_BYTES = 16;
-const KEY_BYTES = 16;
-const NONCE_BYTES = 12;
-const IKM_BYTES = 32;
-const POINT_BYTES = 65;
-const BITS_PER_BYTE = 8;
-const VAPID_TTL_S = 43_200;
-const PUSH_TTL_S = 86_400;
-const MS_PER_S = 1000;
-/** RFC 8188: the record size field's length. */
-const RECORD_SIZE_BYTES = 4;
-/** RFC 8188: the last record's padding delimiter. */
-const LAST_RECORD = 2;
+const RFC8188 = {
+  bitsPerByte: 8,
+  ikmBytes: 32,
+  keyBytes: 16,
+  /** RFC 8188: the last record's padding delimiter. */
+  lastRecord: 2,
+  nonceBytes: 12,
+  pointBytes: 65,
+  recordSize: 4096,
+  /** RFC 8188: the record size field's length. */
+  recordSizeBytes: 4,
+  saltBytes: 16,
+} as const;
+
+const VAPID = {
+  msPerSecond: 1000,
+  pushTtlSeconds: 86_400,
+  tokenTtlSeconds: 43_200,
+} as const;
 
 const text = new TextEncoder();
 
@@ -45,15 +50,8 @@ const base64UrlOf = (bytes: Uint8Array): string =>
 const bytesOfBase64Url = (value: string): Uint8Array<ArrayBuffer> =>
   new Uint8Array(Buffer.from(value, "base64url"));
 
-const concat = (...parts: Uint8Array[]): Uint8Array<ArrayBuffer> => {
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
-};
+const concat = (...parts: Uint8Array[]): Uint8Array<ArrayBuffer> =>
+  new Uint8Array(Buffer.concat(parts));
 
 const hkdf = async (
   salt: Uint8Array<ArrayBuffer>,
@@ -68,7 +66,7 @@ const hkdf = async (
     await crypto.subtle.deriveBits(
       { hash: "SHA-256", info, name: "HKDF", salt },
       key,
-      bytes * BITS_PER_BYTE
+      bytes * RFC8188.bitsPerByte
     )
   );
 };
@@ -103,7 +101,7 @@ const vapidAuthorizationOf = async (
     text.encode(
       JSON.stringify({
         aud: new URL(endpoint).origin,
-        exp: Math.floor(nowMs / MS_PER_S) + VAPID_TTL_S,
+        exp: Math.floor(nowMs / VAPID.msPerSecond) + VAPID.tokenTtlSeconds,
         sub: subject,
       })
     )
@@ -152,7 +150,7 @@ const sharedSecretOf = async (
     await crypto.subtle.deriveBits(
       { name: "ECDH", public: phoneKey },
       local.privateKey,
-      IKM_BYTES * BITS_PER_BYTE
+      RFC8188.ikmBytes * RFC8188.bitsPerByte
     )
   );
   return { localPublic, shared };
@@ -170,20 +168,20 @@ const encryptPushMessage = async (
     authSecret,
     shared,
     concat(text.encode("WebPush: info\0"), phonePublic, localPublic),
-    IKM_BYTES
+    RFC8188.ikmBytes
   );
-  const salt = crypto.getRandomValues(new Uint8Array(SALT_BYTES));
+  const salt = crypto.getRandomValues(new Uint8Array(RFC8188.saltBytes));
   const cek = await hkdf(
     salt,
     ikm,
     text.encode("Content-Encoding: aes128gcm\0"),
-    KEY_BYTES
+    RFC8188.keyBytes
   );
   const nonce = await hkdf(
     salt,
     ikm,
     text.encode("Content-Encoding: nonce\0"),
-    NONCE_BYTES
+    RFC8188.nonceBytes
   );
   const aes = await crypto.subtle.importKey("raw", cek, "AES-GCM", false, [
     "encrypt",
@@ -192,11 +190,11 @@ const encryptPushMessage = async (
     await crypto.subtle.encrypt(
       { iv: nonce, name: "AES-GCM" },
       aes,
-      concat(text.encode(message), new Uint8Array([LAST_RECORD]))
+      concat(text.encode(message), new Uint8Array([RFC8188.lastRecord]))
     )
   );
-  const recordSize = new Uint8Array(RECORD_SIZE_BYTES);
-  new DataView(recordSize.buffer).setUint32(0, RECORD_SIZE);
+  const recordSize = new Uint8Array(RFC8188.recordSizeBytes);
+  new DataView(recordSize.buffer).setUint32(0, RFC8188.recordSize);
   return concat(
     salt,
     recordSize,
@@ -212,7 +210,7 @@ const pushRequestOf = async (
   subscription: PushSubscriptionJson,
   keys: VapidKeys,
   subject: string,
-  nowMs: number = Date.now()
+  nowMs: number
 ): Promise<PushRequest> => ({
   body: await encryptPushMessage(message, subscription),
   endpoint: subscription.endpoint,
@@ -225,7 +223,7 @@ const pushRequestOf = async (
     ),
     "content-encoding": "aes128gcm",
     "content-type": "application/octet-stream",
-    ttl: String(PUSH_TTL_S),
+    ttl: String(VAPID.pushTtlSeconds),
     urgency: "normal",
   },
 });
@@ -238,7 +236,7 @@ const hasPushKeys = (keys: unknown): boolean =>
   typeof keys.auth === "string" &&
   "p256dh" in keys &&
   typeof keys.p256dh === "string" &&
-  bytesOfBase64Url(keys.p256dh).length === POINT_BYTES;
+  bytesOfBase64Url(keys.p256dh).length === RFC8188.pointBytes;
 
 /** The one push service a subscription may name: Apple's, the only one an iPhone's Home Screen page uses. */
 const APPLE_PUSH_ORIGIN = "https://web.push.apple.com";

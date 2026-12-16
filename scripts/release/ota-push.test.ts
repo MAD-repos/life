@@ -201,6 +201,12 @@ const build = (number: string): OtaBuild => ({
 const permissionsOf = async (path: string): Promise<number> =>
   (await stat(path)).mode % PERMISSION_RANGE;
 
+const BAD_ENDPOINTS = [
+  "https://127.0.0.1/abc",
+  "https://web.push.apple.com.example.invalid/abc",
+  "https://fcm.googleapis.com/abc",
+];
+
 describe("ota-push: one encrypted message his phone can read", () => {
   it("encrypts for the phone's keys and signs a VAPID token for its service", async () => {
     const phone = await makePhone();
@@ -209,7 +215,8 @@ describe("ota-push: one encrypted message his phone can read", () => {
       '{"title":"x"}',
       phone.subscription,
       keys,
-      "https://mac.example.ts.net"
+      "https://mac.example.ts.net",
+      Date.now()
     );
     expect(await phone.decrypt(req.body)).toBe('{"title":"x"}');
     expect(req.headers["content-encoding"]).toBe("aes128gcm");
@@ -251,11 +258,7 @@ describe("ota-push: one encrypted message his phone can read", () => {
     ).toBe(false);
     expect(isPushSubscription({ endpoint: "https://x" })).toBe(false);
     // Only Apple's push service: never a tailnet, loopback or LAN address the Mac would post to.
-    for (const endpoint of [
-      "https://127.0.0.1/abc",
-      "https://web.push.apple.com.example.invalid/abc",
-      "https://fcm.googleapis.com/abc",
-    ]) {
+    for (const endpoint of BAD_ENDPOINTS) {
       expect(isPushSubscription({ ...subscription, endpoint })).toBe(false);
     }
   });
