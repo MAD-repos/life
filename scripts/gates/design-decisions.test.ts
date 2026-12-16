@@ -117,7 +117,7 @@ const checks: Record<string, () => void> = {
   "connection-toast": () => {
     // One toast for the whole app, above the tab view (which gives it the room), never a turn in the thread nor an
     // inline mark atop a Messaging screen; a sheet, which covers it, repeats the notice inline.
-    const toast = app("DesignSystem/ConnectionToast");
+    const toast = app("Root/ConnectionToast");
     expect(toast).toContain("OutOfReachNotice.of(isOffline: life.isOffline)");
     expect(toast).toContain(".accessibilityIdentifier(AID.noticeOutOfReach)");
     expect(toast).toContain(".accessibilityIdentifier(AID.noticeBack)");

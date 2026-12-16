@@ -645,7 +645,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 
 | Decision ID | Status | Picked behavior | Scene |
 |---|---|---|---|
-| `connection-toast` | approved | Out of reach, one glass toast at the top of the app above both tabs (title, mark, since; a tap for the line; "Back online" for 4 s); a sheet repeats it inline | [ConnectionToast](../../apps/ios/Life/DesignSystem/ConnectionToast.swift) |
+| `connection-toast` | approved | Out of reach, one glass toast at the top of the app above both tabs (title, mark, since; a tap for the line; "Back online" for 4 s); a sheet repeats it inline | [ConnectionToast](../../apps/ios/Life/Root/ConnectionToast.swift) |
 | `pair-an-app-wording` | approved | Pairing uses the single label `Pair an app` (from `mac-step-words.json`) across Mac menu bar, Mac/Windows pairing window, iOS onboarding, Windows tray, and OAuth approval page | [MenuBar](../../apps/mac/Sources/LifeApp/MenuBar.swift) |
 | `out-of-reach-notice-only` | superseded by `connection-toast` | Out of reach, the Life tab says it once: the thread's notice in words; no '!' in the top bar | [Notices](../../apps/ios/Life/Items/Notices.swift) |
 | `glass-close-everywhere` | approved | Every sheet's Close is the system's glass `Button(role: .close)`, in the bar (`CloseItem`) or the sheet's head (`SheetHeader`) | [Sheets](../../apps/ios/Life/DesignSystem/Sheets.swift) |
