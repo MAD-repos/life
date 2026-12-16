@@ -1,5 +1,6 @@
 // Deterministic per-group input digests for hosted CI proof reuse across follow-up commits.
 import { git } from "@life/server/src/core/git";
+import { sha256Hasher } from "@life/server/src/core/hash";
 import {
   isDesignFile,
   isSwiftFile,
@@ -92,7 +93,7 @@ const digestEntriesForGroup = (
   group: HostedGroup,
   entries: readonly TreeEntry[]
 ): string => {
-  const hasher = new Bun.CryptoHasher("sha256");
+  const hasher = sha256Hasher();
   hasher.update(`hosted-group-v1:${group}\n`);
   for (const entry of entries) {
     if (doesAffectHostedGroup(group, entry.path)) {
