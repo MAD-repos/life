@@ -401,7 +401,9 @@ describe("claude helper disqualification", () => {
           emit(
             JSON.parse('{"parent_tool_use_id":"tu_helper","type":"assistant"}')
           );
-          await Bun.sleep(0);
+          await new Promise<void>((resolve) => {
+            queueMicrotask(resolve);
+          });
         }
       }),
     };
