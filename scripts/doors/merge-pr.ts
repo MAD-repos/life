@@ -166,19 +166,11 @@ const FENCE_DELIMITER = /^\s*(?:`{3,}|~{3,})/u;
 const REVIEW_FIELD =
   /^\s*(?:[-*+]\s+)?(?:\*\*)?(?:Reviewed head|Reviewed target|Reviewed base|Target ref|Reviewer|Result|Checks|Coverage(?:\s*\/\s*Gaps)?)(?:\*\*)?\s*:/iu;
 
-/** Whether an unfenced line ends the proof: a sibling or higher heading, or the review's own next field. */
-const isProofEnd = (text: string, level: number | undefined): boolean => {
-  const heading = HEADING.exec(text)?.groups?.hashes?.length;
-  if (heading !== undefined) {
-    return level === undefined || heading <= level;
-  }
-  return REVIEW_FIELD.test(text);
-};
-
 /**
- * The proof, verbatim from the body: from `Proof:` (or a `### Proof` heading) up to its next sibling heading or review
- * field, at any length. Fenced content (a mermaid diagram, HTML, a log) stays in the proof; structure is read only from
- * unfenced lines, so a fenced fake heading or review field neither ends the proof nor counts as review metadata.
+ * The proof, verbatim from the body: from `Proof:` (or a `### Proof` heading) up to its next sibling or higher heading,
+ * at any length and in any order with the review's fields. Unfenced review field lines (`Result:`, `Reviewer:`…) are
+ * left out, so metadata never counts as proof; fenced content (a mermaid diagram, HTML, a log) stays verbatim, and a
+ * fenced fake heading or field changes nothing.
  */
 const proofOf = (
   body: string,
@@ -190,12 +182,20 @@ const proofOf = (
     return "";
   }
   const level = HEADING.exec(first.text)?.groups?.hashes?.length;
-  const end = lines.find(
-    (line) => line.line > first.line && isProofEnd(line.text, level)
-  )?.line;
+  const after = lines.filter((line) => line.line > first.line);
+  const end = after.find((line) => {
+    const heading = HEADING.exec(line.text)?.groups?.hashes?.length;
+    return heading !== undefined && (level === undefined || heading <= level);
+  })?.line;
+  const fields = new Set(
+    after
+      .filter((line) => REVIEW_FIELD.test(line.text))
+      .map((line) => line.line)
+  );
   const raw = body
     .split(LINE_BREAK)
-    .slice(first.line, end === undefined ? undefined : end - 1);
+    .slice(first.line, end === undefined ? undefined : end - 1)
+    .filter((_, index) => !fields.has(first.line + 1 + index));
   const rest = PROOF_START.exec(first.text)?.groups?.rest ?? "";
   return [rest, ...raw].join("\n").trim();
 };

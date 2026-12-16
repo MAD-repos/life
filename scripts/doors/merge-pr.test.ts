@@ -283,10 +283,12 @@ describe("reviewed landing proof: rich", () => {
 });
 
 describe("reviewed landing proof: refusals and squash", () => {
-  it("keeps prose that starts like a review field as proof", () => {
+  it("reads proof in any order with the review fields, and prose that starts like one", () => {
     for (const proof of [
       "### Proof\n\nResult shown: the invalid request returned HTTP 403",
       "Proof:\nChecks passed on the device: the card opened",
+      "### Proof\n\nReviewer: a synthetic reviewer\n\n![After](after.png)",
+      "Proof:\nResult: clear\nThe request returned HTTP 403",
     ]) {
       expect(reviewEvidenceOf(reviewOf(proof), HEAD).problems).toStrictEqual(
         []
