@@ -175,7 +175,6 @@ const SYSTEM_CAPS: Record<string, Record<string, number>> = {
   },
   "LifeUI/Glass.swift": {
     blockRadius: 1,
-    capsule: 1,
   },
   "LifeUI/LifeWords.swift": {
     colour: 1,

@@ -301,10 +301,10 @@ test("the L is one outline: the icons', the wordmark's and the menu bar's are th
   ]).toStrictEqual([l, l, l]);
 });
 
-test("the ask field floats in native Liquid Glass (1 Dec 2026 pick)", async (): Promise<void> => {
+test("the ask field floats in clear native Liquid Glass (1 Dec 2026 pick, clear since 16 Dec 2026)", async (): Promise<void> => {
   const field = await asset("apps/ios/Life/Field/AskField.swift");
   expect(field).toContain(
-    ".floatingGlass(in: .rect(cornerRadius: Metrics.Radius.pill))"
+    ".barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))"
   );
   expect(field).not.toContain(".background(Palette.tile,");
 });
