@@ -10,7 +10,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pushIdOf } from "../../core/push-id";
 import { notDone } from "../../core/refused";
-import { requestedWorkSince } from "../../core/settings";
+import { ownerWorkSince } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { parseLedgerEntry } from "../../memory/ledger/read-ledger";
@@ -71,7 +71,7 @@ function toldPlaceOf(db: AgentService["db"], to: string) {
     return s?.id ?? null;
   }
   const now =
-    requestedWorkSince() === undefined
+    ownerWorkSince() === undefined
       ? currentAssignmentOf(db, s.agent_id)
       : undefined;
   return now?.closed_at === null ? now.id : undefined;
@@ -93,10 +93,9 @@ const isSuperseded = (
   to: string,
   a: LedgerEntry
 ): boolean =>
-  requestedWorkSince() !== undefined &&
+  ownerWorkSince() !== undefined &&
   (a.after.subjectRef !== currentSubjectOf(db, to)?.ref ||
-    Date.parse(a.instruction?.at ?? a.at) <
-      Date.parse(requestedWorkSince() ?? ""));
+    Date.parse(a.instruction?.at ?? a.at) < Date.parse(ownerWorkSince() ?? ""));
 
 /** Whether ask `a` needs nothing more here: told and received, or spoken and its entry answered or deleted. */
 function isSettled(db: AgentService["db"], a: LedgerEntry) {
@@ -146,7 +145,7 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
       });
   const before = askEntryOf(db, a.id);
   const said = Date.parse(a.instruction?.at ?? a.at);
-  const since = requestedWorkSince();
+  const since = ownerWorkSince();
   const why =
     (since !== undefined && said < Date.parse(since) && TOO_OLD) ||
     (!(clock().getTime() - said < SPOKEN_ASK_FRESH) && TOO_OLD) ||
@@ -226,7 +225,7 @@ export async function receiveSpokenAndForwardedOwnerAsks(
       )
     );
   })();
-  const since = requestedWorkSince();
+  const since = ownerWorkSince();
   const orphans = told.filter(
     ({ place, a }) =>
       !place &&

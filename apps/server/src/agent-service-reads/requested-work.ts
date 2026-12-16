@@ -1,11 +1,18 @@
 import type { Database } from "bun:sqlite";
-import { requestedWorkSince, settings } from "../core/settings";
+import {
+  initiativeSince,
+  ownerWorkSince,
+  requestedWorkSince,
+  settings,
+} from "../core/settings";
 import {
   ASK_TOLD,
   MAIN_QUESTION,
   MATTER_HANDED_BACK,
   OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_LAPSED,
   OWNER_REQUEST_REVISION_ASKED,
+  OWNER_REQUEST_WITHDRAWN,
   REPLY_REACTED,
 } from "../events/events";
 import type {
@@ -98,7 +105,7 @@ export const currentSubjectOf = (
   db: Database,
   assignment: string
 ): SubjectBoundary | undefined =>
-  requestedWorkSince() === undefined ? undefined : readBoundary(db, assignment);
+  ownerWorkSince() === undefined ? undefined : readBoundary(db, assignment);
 
 /** A turn already running when he changed the subject loses access to the new work,
  * even when the assignment has since returned to its earlier matter. */
@@ -154,6 +161,14 @@ export const listeningAssignments = (db: Database): AssignmentRow[] => {
   const since = requestedWorkSince();
   const open = openAssignments(db);
   if (since === undefined) {
+    const start = initiativeSince();
+    if (start) {
+      for (const s of open) {
+        if (Date.parse(s.opened_at) < Date.parse(start)) {
+          s.opened_at = start;
+        }
+      }
+    }
     return open;
   }
   return open.flatMap((s) => {
@@ -189,7 +204,32 @@ export const requestedWakeOf = (
   const since = requestedWorkSince();
   const events = selectQueuedEvents(db, s.id);
   if (since === undefined) {
-    return { events, allowClock: true };
+    const start = initiativeSince();
+    if (!start) {
+      return { events, allowClock: true };
+    }
+    const cutoff = Date.parse(start);
+    const requested = Date.parse(ownerWorkSince() ?? start);
+    const boundary = readBoundary(db, s.id);
+    return {
+      allowClock: true,
+      events: events.filter((e) => {
+        const action = ownerActionAt(e, s.matter_id, boundary?.ref);
+        if (action !== undefined) {
+          return Date.parse(action) >= requested;
+        }
+        if (Date.parse(e.receivedAt) < cutoff) {
+          return false;
+        }
+        if (
+          e.name === OWNER_REQUEST_LAPSED ||
+          e.name === OWNER_REQUEST_WITHDRAWN
+        ) {
+          return Date.parse(JSON.parse(e.payload).at) >= cutoff;
+        }
+        return true;
+      }),
+    };
   }
   const wait = requestedWaitSince(db, s, since);
   const cutoff = Date.parse(since);

@@ -174,6 +174,13 @@ export const Settings = z
         defaultRuntime: RuntimeName.optional(),
         off: z.boolean().optional(),
         requestedWorkSince: z.iso.datetime().optional(),
+        initiative: z
+          .object({
+            since: z.iso.datetime(),
+            requestedSince: z.iso.datetime(),
+          })
+          .strict()
+          .optional(),
         roleRuntimes: z.partialRecord(AgentRole, RuntimeName).optional(),
         runtimes: z
           .partialRecord(
@@ -392,6 +399,11 @@ export const isAgentServiceOn = (s: Pick<Settings, "agentService">) =>
 /** The start of the current requests-only period, unchanged across pauses and restarts. */
 export const requestedWorkSince = (): string | undefined =>
   settings().agentService?.requestedWorkSince;
+
+/** The switch preserves pending owner input while starting automatic work from now. */
+export const initiativeSince = () => settings().agentService?.initiative?.since;
+export const ownerWorkSince = () =>
+  requestedWorkSince() ?? settings().agentService?.initiative?.requestedSince;
 
 export const isBackupOn = (s: Pick<Settings, "backup">) =>
   isServiceOn(s.backup, SERVICE_DEFAULTS.backup);

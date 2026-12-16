@@ -8,6 +8,7 @@ import {
   requestAssignmentsOf,
 } from "../../agent-service-reads/owner-request-assignment-reads";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
+import { initiativeSince } from "../../core/settings";
 import {
   DRAFT_CONTESTED,
   DRAFT_KEPT,
@@ -96,9 +97,15 @@ export function pollAnswers(agentService: AgentService) {
   // Read after the polls, so every request they return is known.
   // Every answer poll uses the same snapshot, including this ownership lookup.
   const cards = new Map(all.map((d) => [d.id, d]));
-  const waiting = [...cards.values()].filter((d) => d.state === "waiting");
+  const start = initiativeSince();
+  const waiting = [...cards.values()].filter(
+    (d) =>
+      d.state === "waiting" && (!start || Date.parse(d.at) >= Date.parse(start))
+  );
   // A keep is heard even when its card settled before this poll.
-  const kept = [...cards.values()].filter((d) => d.kept);
+  const kept = [...cards.values()].filter(
+    (d) => d.kept && (!start || Date.parse(d.kept.at) >= Date.parse(start))
+  );
   const mergedByCard = new Map<
     string,
     ReturnType<typeof ownerRequestsHearingOf>

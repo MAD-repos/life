@@ -3,10 +3,12 @@ import {
   filtersOf,
   isOwnAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
+import { initiativeSince } from "../../core/settings";
 import { isOnOrAfter } from "../../events/event-channels";
 import type { Matchable } from "../../events/event-match";
 import { matcherOf } from "../../events/event-match";
 import type { People } from "../../memory/people/read-people";
+import { localDate } from "../../memory/time/zone-store";
 import type { EventFilter } from "../../records/registered-agent";
 import { eventFilterOf } from "../../records/registered-agent";
 import type { AgentService } from "../store/agent-service-writes";
@@ -89,12 +91,17 @@ export function agentWakesOf<T>(
   }[],
   filterOf: (f: EventFilter) => EventFilter | null = (f) => f
 ) {
+  const start = initiativeSince();
   const wakes = assignments.flatMap((s) => {
     const matchers = filtersOf(s).flatMap((w) => {
       const f = filterOf(eventFilterOf(w));
       return (f && matcherOf(f, people)) ?? [];
     });
     return events.flatMap((e) =>
+      (!start ||
+        (e.at
+          ? Date.parse(e.at) >= Date.parse(start)
+          : (e.day ?? "") > localDate(start))) &&
       isOnOrAfter(e, s.opened_at) &&
       matchers.some((isMatch) => isMatch(e.matchable))
         ? [

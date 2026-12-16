@@ -9,7 +9,7 @@ import {
 } from "../../core/settings";
 import { FIXED_MAC_STEPS } from "./mac-step-catalog";
 import { editorOf } from "./setting-editor";
-import ROWS from "./setting-rows.json";
+import ROWS from "./setting-rows.json" with { type: "json" };
 import type { SettingSection } from "./setting-sections";
 import { SETTING_SECTIONS } from "./setting-sections";
 
@@ -351,6 +351,21 @@ export function settingsWithOf(
         Object.keys(next).length === 0 &&
         !settingDefinitionOf(here)?.kept?.keepsEmpty);
     const { [part as string]: _, ...others } = at;
+    if (here === "agentService.requestedWorkSince") {
+      const previous = at.requestedWorkSince;
+      if (isGone && typeof previous === "string") {
+        return {
+          ...others,
+          initiative: {
+            requestedSince: previous,
+            since: clock().toISOString(),
+          },
+        };
+      }
+      if (!isGone) {
+        delete others.initiative;
+      }
+    }
     return isGone ? others : { ...others, [part as string]: next };
   };
   return put(settings, def.key.split("."), "");

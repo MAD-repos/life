@@ -22,7 +22,12 @@ import {
 import { DAY, iso, MIN, SECOND } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
-import { readPreferences, requestedWorkSince } from "../../core/settings";
+import {
+  initiativeSince,
+  ownerWorkSince,
+  readPreferences,
+  requestedWorkSince,
+} from "../../core/settings";
 import {
   ASK_TOLD,
   DRAFT_CONTESTED,
@@ -35,6 +40,10 @@ import {
   REPLY_REACTED,
 } from "../../events/events";
 import type { readIsDirect } from "../../memory/matters/matter-direct";
+import {
+  readMatterById,
+  readMergedInto,
+} from "../../memory/matters/matter-index-reads";
 import { readMatterHolds } from "../../memory/matters/matter-list";
 import type { WaitFilter } from "../../records/registered-agent";
 import { AgentWait, eventFilterOf } from "../../records/registered-agent";
@@ -248,7 +257,7 @@ export const isHoldingHisWords = (
   s: AssignmentRow,
   turn?: { started_at: string }
 ) => {
-  const since = requestedWorkSince();
+  const since = ownerWorkSince();
   // Only words visible to this worker can hold its turn open. Rows held for a later period stay intact.
   const visible =
     since === undefined
@@ -403,6 +412,13 @@ export type IsDirect = ReturnType<typeof readIsDirect>;
 /** The events of his own answer to a card: they wake its agent first. */
 const HIS_ANSWER = [OWNER_REQUEST_ANSWERED, OWNER_REQUEST_REVISION_ASKED];
 
+export function isClosedSubject(s: AssignmentRow) {
+  return (
+    !!s.matter_id &&
+    readMatterById(readMergedInto()(s.matter_id))?.lifecycle === "closed"
+  );
+}
+
 /**
  * When assignment `s` would next wake and why (`nextWakeOf`), as read now, with its rank: his answer 0, a first turn 1,
  * any other 2. Null before a move's commit, or while he holds its matter and nothing of his came (`isHeld` and
@@ -430,8 +446,14 @@ export function assignmentWakeOf(
     m.to_agent === s.agent_id &&
     since !== undefined &&
     Date.parse(m.asked_at) >= Date.parse(since);
+  const activation = initiativeSince();
+  const start = since ?? activation;
+  const staleDeadline =
+    activation &&
+    s.wait_until &&
+    Date.parse(s.wait_until) < Date.parse(activation);
   const turns = lastTurns(db, s.id).filter(
-    (t) => since === undefined || Date.parse(t.started_at) >= Date.parse(since)
+    (t) => start === undefined || Date.parse(t.started_at) >= Date.parse(start)
   );
   // On a matter he holds, or an automatic one under his `out`, only his own words or answer wake it and are handed: no
   // deadline, no arrival; the rest stays queued for after his hand-back or his `out` lifted.
@@ -448,13 +470,13 @@ export function assignmentWakeOf(
     (held || !(requested.allowClock || isHandedOver)) && events.length === 0
       ? null
       : nextWakeOf(
-          s,
+          staleDeadline ? { ...s, wait_until: null } : s,
           turns,
           events,
           settleMsOf(filtersOf(s), readPreferences().wakeSettleSeconds),
           (e) => isDirect(s.matter_id, e.payload)
         );
-  if (!d) {
+  if (!d || isClosedSubject(s)) {
     return null;
   }
   const isFirst = turns.length === 0;

@@ -6,7 +6,7 @@ import { requestedWakeOf } from "../../agent-service-reads/requested-work";
 import { clock, MIN } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
-import { requestedWorkSince } from "../../core/settings";
+import { ownerWorkSince } from "../../core/settings";
 import { MAIN_QUESTION } from "../../events/events";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -147,7 +147,7 @@ const visibleQuestions = (
   db: AgentService["db"],
   assignment: string
 ): string[] | undefined => {
-  if (requestedWorkSince() === undefined) {
+  if (ownerWorkSince() === undefined) {
     return undefined;
   }
   const s = assignmentOf(db, assignment);
