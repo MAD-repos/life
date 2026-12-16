@@ -36,7 +36,11 @@ const fakeUpgradeCliOf = (faults: FakeCliFaults = {}): string => {
       ? []
       : [{ key: CODEX_GUARD_KEY, currentHash: "synthetic" }];
   const path = runtimeFakeShell(`# ${JSON.stringify(faults)}
-printf '%s\\n' '${JSON.stringify({ id: 2, result: { data: [{ hooks }] } })}'`);
+while IFS= read -r l; do
+  case "$l" in
+    *'"id":2'*) printf '%s\\n' '${JSON.stringify({ id: 2, result: { data: [{ hooks }] } })}' ;;
+  esac
+done`);
   faultsByPath.set(path, faults);
   return path;
 };

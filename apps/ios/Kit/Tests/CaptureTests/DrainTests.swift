@@ -229,33 +229,28 @@ import Timeline
         }
     }
 
-    @Test func pagesStillArrivingAfterADownloadEndedEarlyAreNotCaughtUp() async throws {
+    @Test func pagesStillArrivingAfterADownloadEndedEarlyAreNotCaughtUp() async {
         // A Pendant slower than the idle timeout: the download ends after its first page, the rest still stream.
         let idle = Duration.seconds(45)
-        let harness = Harness(.observe, pageIdleTimeout: idle, pageInterval: .milliseconds(50))
+        let harness = Harness(.observe, pageIdleTimeout: idle, pageInterval: .zero)
         await harness.fake.record(pages: 8)
         let newest: UInt64 = 107
-        try await harness.run {
-            var endedEarly = false
-            // The idle timer ends a download after a whole period with no page: pass periods until it does, while the
-            // rest still stream in real time.
-            _ = await harness.eventuallyAfter(idle + .seconds(1)) {
+        await harness.fake.holdStream(afterSendingPages: 1)
+        await harness.run {
+            #expect(await eventually { await harness.sink.page(at: 100) != nil })
+            let endedEarly = await harness.eventuallyAfter(idle + .seconds(1)) {
                 if case .failed(.incomplete) = await harness.status().sync { return true }
-                return await harness.sink.page(at: newest) != nil
-            }
-            let deadline = ContinuousClock.now + .seconds(15)
-            while ContinuousClock.now < deadline, await harness.sink.page(at: newest) == nil {
-                let sync = await harness.status().sync
-                if case .failed(.incomplete) = sync { endedEarly = true }
-                // The newest page and one in flight may still be on their way (`sealedPageInFlight`).
-                if sync.isCaughtUp, await harness.sink.page(at: newest - 2) == nil {
-                    let stored = await harness.sink.pages.count
-                    Issue.record("caught up with \(stored) of 8 pages saved")
-                    break
-                }
-                try await Task.sleep(for: .milliseconds(5))
+                return false
             }
             #expect(endedEarly, "the download should have ended before its last page")
+            // Let more pages stream on the open tail, stopping before `newest - sealedPageInFlight`: still not caught up.
+            await harness.fake.holdStream(afterSendingPages: 5)
+            await harness.fake.releaseStream()
+            #expect(await eventually { await harness.sink.page(at: newest - 3) != nil })
+            await harness.coordinator.waitForPersistence()
+            let midSync = await harness.status().sync
+            #expect(!midSync.isCaughtUp, "caught up before the rest of the tail arrived")
+            await harness.fake.releaseStream()
             #expect(await eventually { await harness.status().sync.isCaughtUp })
         }
         #expect(await harness.sink.pages.count == 8)

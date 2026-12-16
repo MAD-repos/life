@@ -71,6 +71,8 @@ import CaptureTypes
         private var hungWrites: [CheckedContinuation<Void, Never>] = []
         private var neverSends: Set<UInt64> = []
         private var dropLinkAfterPages: Int?
+        private var holdStreamAfterPages: Int?
+        private var heldStream: [CheckedContinuation<Void, Never>] = []
         private let maxFragmentSize: Int
         /// How long the firmware takes to apply a start or stop command before its status reflects it.
         private let recordingChangeDelay: Duration
@@ -243,6 +245,13 @@ import CaptureTypes
             emitButton(.long)
         }
 
+        /// Pauses flash streaming after sending `count` pages until `releaseStream()` is called.
+        public func holdStream(afterSendingPages count: Int?) { holdStreamAfterPages = count }
+        public func releaseStream() {
+            for waiter in heldStream { waiter.resume() }
+            heldStream = []
+        }
+
         /// Like the firmware: a stop switches to idle mode (microphones off), a start wakes it, and the log line lands
         /// on flash. It runs an app's command the same way, as a long press.
         private func setRecording(_ on: Bool) {
@@ -290,6 +299,7 @@ import CaptureTypes
             connected = false
             downloading = false
             streaming?.cancel()
+            releaseStream()
             for write in hungWrites { write.resume() }
             hungWrites = []
             continuation.yield(.disconnected(id, .cancelled))
@@ -344,6 +354,7 @@ import CaptureTypes
                 streaming = Task { await streamFlash() }
             case .setDownloadMode:
                 streaming?.cancel()
+                releaseStream()
                 downloading = false
             case .acknowledge(let index):
                 flash.removeAll { $0.index <= index }
@@ -380,6 +391,11 @@ import CaptureTypes
                         dropLinkAfterPages = nil
                         linkLost("dropped mid-drain")
                         return
+                    }
+                    if let limit = holdStreamAfterPages, sent >= limit {
+                        holdStreamAfterPages = nil
+                        await withCheckedContinuation { heldStream.append($0) }
+                        guard !Task.isCancelled, connected else { return }
                     }
                     if pageInterval > .zero { try? await Task.sleep(for: pageInterval) } else { await Task.yield() }
                 }

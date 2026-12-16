@@ -66,23 +66,48 @@ public struct PlaybackQuiet: Sendable, Equatable {
 /// Stops the active phrase before its last confirmed quiet reservation expires.
 @MainActor
 public final class SpeechDeadline {
+    public struct Clock: Sendable {
+        public static let live = Self(
+            now: { .now },
+            sleepUntil: { deadline in try await Task.sleep(until: deadline, clock: .continuous) }
+        )
+
+        internal let now: @Sendable () -> ContinuousClock.Instant
+        internal let sleepUntil: @Sendable (ContinuousClock.Instant) async throws -> Void
+
+        internal init(
+            now: @escaping @Sendable () -> ContinuousClock.Instant,
+            sleepUntil: @escaping @Sendable (ContinuousClock.Instant) async throws -> Void
+        ) {
+            self.now = now
+            self.sleepUntil = sleepUntil
+        }
+    }
+
+    private let clock: Clock
     private var until: ContinuousClock.Instant?
     private var task: Task<Void, Never>?
 
-    public init() {}
+    public init(clock: Clock = .live) {
+        self.clock = clock
+    }
 
-    public var canSpeak: Bool { until.map { ContinuousClock.now < $0 } ?? false }
+    public var canSpeak: Bool { until.map { clock.now() < $0 } ?? false }
 
     /// Called only after persistence succeeds. An expired reservation cannot be revived by a late renewal.
     public func saved(until deadline: ContinuousClock.Instant, stop: @escaping @MainActor () -> Void) {
-        guard ContinuousClock.now < deadline, until == nil || canSpeak else {
+        let now = clock.now()
+        guard now < deadline, until == nil || now < (until ?? deadline) else {
+            // Record an expired initial reservation so a late renewal cannot revive it.
+            until = until ?? deadline
             stop()
             return
         }
         until = deadline
         task?.cancel()
+        let deadlineClock = clock
         task = Task {
-            try? await Task.sleep(until: deadline, clock: .continuous)
+            do { try await deadlineClock.sleepUntil(deadline) } catch { return }
             if !Task.isCancelled { stop() }
         }
     }

@@ -216,7 +216,7 @@ class Admission(Fixture):
             with self.assertRaises(subprocess.CalledProcessError):
                 turn.prepare("7", stale_attempt)
 
-        # Advance origin/main ahead of topic: prepare must refuse without rebasing or pushing.
+        # Advance origin/main on an unrelated file: prepare allows mergeable PRs, refuses conflicting/overlapping/unknown.
         other = Path.cwd() / ".git/other-main"
         turn.git("worktree", "add", "-q", "--detach", str(other), self.base)
         (other / "CHANGELOG.md").write_text("moved main\n")
@@ -228,6 +228,22 @@ class Admission(Fixture):
         with patch.object(turn, "read", fake), patch.object(turn, "DOOR", ("true",)):
             with self.assertRaisesRegex(SystemExit, "behind origin/main"):
                 turn.prepare("7", stale_target)
+        data["mergeable"] = "CONFLICTING"
+        with patch.object(turn, "read", fake), patch.object(turn, "DOOR", ("true",)):
+            with self.assertRaisesRegex(SystemExit, "behind origin/main"):
+                turn.prepare("7", stale_target)
+        data["mergeable"] = "MERGEABLE"
+        with patch.object(turn, "read", fake), patch.object(turn, "DOOR", ("true",)), patch.object(turn, "LAND_CHECK", ("true",)):
+            turn.prepare("7", stale_target)
+        # Overlapping file change on main is still refused even when GitHub says MERGEABLE.
+        (other / "README.md").write_text("main edit\n")
+        turn.git("-C", str(other), "add", "README.md")
+        turn.git("-C", str(other), "commit", "-qm", "overlap main")
+        overlap_base = turn.git("-C", str(other), "rev-parse", "HEAD")
+        turn.git("-C", str(other), "push", "-q", "origin", "HEAD:refs/heads/main")
+        with patch.object(turn, "read", fake), patch.object(turn, "DOOR", ("true",)):
+            with self.assertRaisesRegex(SystemExit, "behind origin/main"):
+                turn.prepare("7", dict(head=head, base=overlap_base, phase="preparing", target="7"))
         self.assertEqual(turn.git("rev-parse", "HEAD"), head)
         self.assertEqual(turn.git("rev-parse", "origin/topic"), head)
 

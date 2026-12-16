@@ -149,11 +149,40 @@ const issueReaderOf = (repository: string): ((id: string) => IssueEntry) => {
   };
 };
 
+const hasOverlappingBaseChanges = (
+  files: string[],
+  baseOid: string,
+  mergeBaseOid: string
+): boolean => {
+  if (!mergeBaseOid) {
+    return true;
+  }
+  const res = runGitProc(".", [
+    "diff",
+    "--name-only",
+    "--no-renames",
+    "-z",
+    mergeBaseOid,
+    baseOid,
+  ]);
+  if (res.exitCode !== 0) {
+    return true;
+  }
+  const prFiles = new Set(files);
+  return res.stdout
+    .toString()
+    .split("\0")
+    .filter(Boolean)
+    .some((file: string): boolean => prFiles.has(file));
+};
+
 const readHeadProblems = (
   files: string[],
   headRefOid: string,
   baseOid: string,
   baseRefName: string,
+  mergeBaseOid: string,
+  mergeable: string | undefined,
   ignoreBase: boolean
 ): string[] => {
   if (ignoreBase) {
@@ -161,14 +190,18 @@ const readHeadProblems = (
   }
   const head = headRefOid.slice(0, 12);
   const problems: string[] = [];
-  if (!isBaseInHead(baseOid, headRefOid)) {
+  if (
+    !isBaseInHead(baseOid, headRefOid) &&
+    (mergeable === "CONFLICTING" ||
+      hasOverlappingBaseChanges(files, baseOid, mergeBaseOid))
+  ) {
     problems.push(
       `head ${head} lacks ${baseRefName} ${baseOid.slice(0, 12)}: rebase onto it and push the landing check`
     );
   }
   const repo = runOrExit(["git", "rev-parse", "--show-toplevel"]).trim();
   const tree = runOrExit(["git", "rev-parse", `${headRefOid}^{tree}`]).trim();
-  if (!hasPublicationProof(repo, tree, baseOid, files)) {
+  if (!hasPublicationProof(repo, tree, mergeBaseOid || baseOid, files)) {
     problems.push(
       "head " +
         head +
@@ -411,12 +444,13 @@ const mergePullRequest = (target: MergeTarget): never => {
 const main = (): void => {
   const { checkOnly, ignoreBase, pr } = parseMergeArgs();
   const prFields =
-    "baseRefName,body,closingIssuesReferences,headRefOid,number,title,url";
+    "baseRefName,body,closingIssuesReferences,headRefOid,mergeable,number,title,url";
   const data = JSON.parse(gh("pr", "view", pr, "--json", prFields)) as {
     baseRefName?: string;
     body?: string;
     closingIssuesReferences?: { number: number }[];
     headRefOid?: string;
+    mergeable?: string;
     number?: number;
     title?: string;
     url?: string;
@@ -445,7 +479,15 @@ const main = (): void => {
       : "";
   const errors: string[] = [];
   errors.push(
-    ...readHeadProblems(files, headRefOid, baseOid, baseRefName, ignoreBase)
+    ...readHeadProblems(
+      files,
+      headRefOid,
+      baseOid,
+      baseRefName,
+      mergeBaseOid,
+      data.mergeable,
+      ignoreBase
+    )
   );
   let retiringIssues = new Set<number>();
   let mergedTree = "";
@@ -549,7 +591,7 @@ const main = (): void => {
   mergePullRequest({
     admittedBaseOid: baseOid,
     baseRefName,
-    expectedTree: passedTree ?? mergedTree,
+    expectedTree: mergedTree || passedTree,
     headRefOid: data.headRefOid,
     label: data.url ?? pr,
     number: data.number,

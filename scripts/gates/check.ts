@@ -335,7 +335,7 @@ if (hasProof) {
   );
   for (const name of Object.keys(steps)) {
     if (!LIVE.includes(name)) {
-      delete steps[name];
+      Reflect.deleteProperty(steps, name);
     }
   }
 } else if (swift) {
@@ -385,8 +385,7 @@ if (!hasProof) {
 }
 
 if (
-  !hasProof &&
-  !fullFlag &&
+  !(hasProof || fullFlag) &&
   tree !== null &&
   (unlessPassed || checkEnvironment.LIFE_USE_HOSTED_PROOF === "1")
 ) {
@@ -396,13 +395,13 @@ if (
     const skipped: string[] = [];
     for (const name of Object.keys(steps)) {
       if (!LIVE.includes(name) && hostedProof.steps.has(name)) {
-        delete steps[name];
+        Reflect.deleteProperty(steps, name);
         skipped.push(name);
       }
     }
     if (skipped.length > 0) {
-      console.log(
-        `- hosted proof (run ${hostedProof.runId}, ${headSha.slice(0, 8)}): reusing ${hostedProof.groups.join(", ")} (${skipped.length} steps)`
+      process.stdout.write(
+        `- hosted proof (run ${hostedProof.runId}, ${headSha.slice(0, 8)}): reusing ${hostedProof.groups.join(", ")} (${skipped.length} steps)\n`
       );
     }
   }
