@@ -30,7 +30,11 @@ import type { People } from "../people/read-people";
 import { meant, readPeople } from "../people/read-people";
 import { rankContextOf, rankedMattersOf } from "../reads/read-open-items";
 import type { MoveGate } from "../reads/your-move";
-import { isMoveHiddenOf, moveGateNow } from "../reads/your-move";
+import {
+  isMoveHiddenOf,
+  isOwnerPayment,
+  moveGateNow,
+} from "../reads/your-move";
 import { MATTER_LOG } from "../store/memory-paths";
 import { dayNow } from "../time/zone-store";
 import type { AgentHold, StandingAgent } from "./held-matters";
@@ -718,6 +722,7 @@ export function newMatterOffersOf(
         v.goal &&
         next &&
         isOpenAndNotDormant(v) &&
+        !isOwnerPayment(c, v) &&
         automaticAssignmentBlockOf(v, facts) === null &&
         !c.isForAutomaticAssignment(v.id)
         ? [[v.id, { lastDay, next }] as const]
