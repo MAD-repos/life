@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { gitOut } from "@life/server/src/core/git";
 import policy from "../../.work-on-code.json" with { type: "json" };
+import { execSyncResult } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
 import { readChangedPaths } from "./check-scope";
 import { hasPublicationProof, readCleanTree } from "./check-trees";
@@ -74,12 +75,30 @@ const isVerifiedPromotion = (
   if (record.kind !== "promotion" || typeof record.evidence !== "string") {
     return false;
   }
+  // Only the promoter's own record counts, as in publication.py.
+  if (
+    resolve(dirname(record.evidence)) !== resolve(commonFile("life-promotion"))
+  ) {
+    return false;
+  }
   const evidence = readRecord(record.evidence);
   return (
     evidence.verdict === "green" &&
     evidence.candidate === head &&
     evidence.base === base &&
-    evidence.run === record.run
+    evidence.run === record.run &&
+    // The hosted run is read back from GitHub, never taken from the evidence file's word.
+    execSyncResult(
+      [
+        "bun",
+        "scripts/doors/promotion-run.ts",
+        "verify",
+        String(evidence.run),
+        head,
+        String(evidence.branch),
+      ],
+      { cwd: join(import.meta.dir, "../..") }
+    ).code === 0
   );
 };
 

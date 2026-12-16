@@ -5,27 +5,44 @@
 // Steps: fold production's own commits (an emergency fix) into main; check that the range P..C holds only traced
 // landings; require an independent approval bound to C when the range changes the verifier; run all four hosted groups
 // on a temporary promote/* branch at C; run the remaining private checks locally on C; fast-forward production from P
-// to C through scripts/doors/publication.py. A failure leaves production alone and hands one repair agent the evidence.
-import { appendFile, mkdir, rename, writeFile } from "node:fs/promises";
+// to C through scripts/doors/publication.py. A failure leaves production alone; promotion-repair.ts repairs the batch.
+// A healthy batch makes no model call except a required independent approval.
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 import policy from "../../.work-on-code.json" with { type: "json" };
 import { parseScriptArgs } from "../shared/script-cli";
 import { untracedOf } from "./merge-trace";
-import type { Io as PromotionIo } from "./promotion-io";
+import { approve, isApproved, tokenHashOf } from "./promotion-approval";
+import type { Io } from "./promotion-io";
 import { commandOf, realIo } from "./promotion-io";
+import type { FailureKind } from "./promotion-repair";
+import {
+  claimRepair,
+  deleteBranch,
+  escalate,
+  failCandidate,
+  reportRepair,
+  stepRepair,
+} from "./promotion-repair";
 import type { JobRecord, RunRecord } from "./promotion-run";
 import {
   findRun,
   GROUPS,
+  latestRunOf,
   readJobs,
   readRun,
-  verifyRunOf as verifyHostedRunOf,
+  verifyRunOf,
 } from "./promotion-run";
-
-/** The promoter's IO and hosted-run check, named here for callers of the promoter. */
-type Io = PromotionIo;
-const verifyRunOf: typeof verifyHostedRunOf = verifyHostedRunOf;
+import type { PromotionState } from "./promotion-state";
+import {
+  evidenceDirOf,
+  promoterCommandOf,
+  readState,
+  SHORT_SHA,
+  save,
+  shortOf,
+} from "./promotion-state";
 
 const MINUTE = 60_000;
 const DEFAULT_INTERVAL_MINUTES = 30;
@@ -34,12 +51,15 @@ const INTERVAL_MS: number =
   MINUTE;
 const RUN_LOOKUP_MINUTES = 10;
 const RUN_LOOKUP_MS: number = RUN_LOOKUP_MINUTES * MINUTE;
-const MAX_FAILURES_BEFORE_ESCALATION = 2;
-const SHORT_SHA = 12;
+const UNCERTAIN_WRITE_MINUTES = 30;
+const UNCERTAIN_WRITE_MS: number = UNCERTAIN_WRITE_MINUTES * MINUTE;
 const TITLE_SHA = 9;
+const MAX_PUBLISH_RETRIES = 2;
 const JSON_INDENT = 2;
-const SHA = /^[0-9a-f]{40}$/u;
 const AWAITING_APPROVAL = "awaiting approval";
+const APPROVAL_WAIT_HOURS = 4;
+const APPROVAL_WAIT_MS: number = APPROVAL_WAIT_HOURS * 60 * MINUTE;
+const MAX_APPROVAL_LAUNCHES = 2;
 
 // The verifier's own code: workflows, gates, proof selectors, hooks, publishers, packaging, signing and release.
 // A range touching any of these needs an approval bound to the candidate before it runs with privileges.
@@ -64,32 +84,6 @@ const TRUST_BOUNDARY: Bun.Glob[] = [
   ),
 ].map((glob: string): Bun.Glob => new Bun.Glob(glob));
 
-type Phase =
-  | "idle"
-  | "approval"
-  | "hosted"
-  | "local"
-  | "publishing"
-  | "failed"
-  | "escalated";
-
-interface PromotionState {
-  base?: string;
-  branch?: string;
-  candidate?: string;
-  /** Consecutive failed candidates since the last promotion. */
-  failures: number;
-  lastGreen?: string;
-  lastPromoted?: { at: string; base: string; head: string; run: number };
-  lastStart?: number;
-  note?: string;
-  phase: Phase;
-  repair?: { at: string; candidate: string; ref: string };
-  rerun?: boolean;
-  run?: number;
-  updatedAt?: string;
-}
-
 interface Tips {
   main: string;
   production: string;
@@ -101,64 +95,9 @@ const isTrustPath = (file: string): boolean =>
 /** The verifier files a range changes. Pure over the file list. */
 const trustChangesOf = (files: string[]): string[] => files.filter(isTrustPath);
 
-const shortOf = (sha: string | undefined): string | undefined =>
-  sha?.slice(0, SHORT_SHA);
-const statePath = (io: Io): string => join(io.common, "life-promotion.json");
-const approvalsPath = (common: string): string =>
-  join(common, "life-promotion-approvals.jsonl");
-const evidenceDir = (io: Io): string => join(io.common, "life-promotion");
+const evidenceDir = (io: Io): string => evidenceDirOf(io.common);
 const pausedPath = (common: string): string =>
   join(common, "life-promotion-paused");
-
-const readState = async (common: string): Promise<PromotionState> => {
-  const file = Bun.file(join(common, "life-promotion.json"));
-  if (!(await file.exists())) {
-    return { failures: 0, phase: "idle" };
-  }
-  const state: PromotionState = JSON.parse(await file.text());
-  return state;
-};
-
-const save = async (io: Io, state: PromotionState): Promise<PromotionState> => {
-  const next = { ...state, updatedAt: new Date(io.now()).toISOString() };
-  await writeFile(
-    `${statePath(io)}.tmp`,
-    `${JSON.stringify(next, undefined, JSON_INDENT)}\n`
-  );
-  // Rename is atomic: a crash leaves the old or the new state, never half of one.
-  await rename(`${statePath(io)}.tmp`, statePath(io));
-  return next;
-};
-
-const isApproved = async (io: Io, candidate: string): Promise<boolean> => {
-  const file = Bun.file(approvalsPath(io.common));
-  if (!(await file.exists())) {
-    return false;
-  }
-  return (await file.text())
-    .split("\n")
-    .filter(Boolean)
-    .some((line: string): boolean => {
-      const entry: { candidate?: string; reviewer?: string } = JSON.parse(line);
-      return entry.candidate === candidate && Boolean(entry.reviewer);
-    });
-};
-
-/** Records an independent reviewer's approval of the verifier changes in M..C, bound to C. */
-const approve = async (
-  common: string,
-  candidate: string,
-  reviewer: string,
-  note: string
-): Promise<void> => {
-  if (!(SHA.test(candidate) && reviewer !== "")) {
-    throw new Error("Usage: approve <full candidate sha> <reviewer> [note]");
-  }
-  await appendFile(
-    approvalsPath(common),
-    `${JSON.stringify({ at: new Date().toISOString(), candidate, note, reviewer })}\n`
-  );
-};
 
 const fetchBoth = (io: Io): Tips => {
   io.git([
@@ -194,67 +133,44 @@ const rangeCommits = (
       };
     });
 
-const deleteBranch = (io: Io, branch?: string): void => {
-  if (branch?.startsWith("promote/") === true) {
-    io.gh([
-      "api",
-      "-X",
-      "DELETE",
-      `repos/${io.repository}/git/refs/heads/${branch}`,
-    ]);
-  }
-};
-
-const repairBriefOf = (
-  state: PromotionState,
-  why: string,
-  evidence: string
-): string =>
-  [
-    `Life promotion failed for main snapshot ${state.candidate} (production ${state.base}).`,
-    `Why: ${why}`,
-    `Evidence: ${evidence}`,
-    "Reproduce on that commit, find the offending change and fix it or revert it safely through a reviewed PR to main",
-    "(tools/merge-pr.sh). Never silence a check, drop a regression case or touch production. The next batch verifies the fix.",
-  ].join("\n");
-
-const fail = async (
+const fail = (
   io: Io,
   state: PromotionState,
   why: string,
-  evidence: string
-): Promise<PromotionState> => {
-  deleteBranch(io, state.branch);
-  const failures = state.failures + 1;
-  await io.log(`FAILED ${shortOf(state.candidate)}: ${why}`);
-  const brief = repairBriefOf(state, why, evidence);
-  if (failures >= MAX_FAILURES_BEFORE_ESCALATION && state.repair) {
-    await io.mail(
-      "Life promotion needs attention",
-      `${brief}\n\nThis is failure ${failures} in a row after one repair attempt, so automated repair is paused. Production and releases are unchanged. An agent resumes it with tools/promote.sh resume once main is fixed.`
-    );
-    return save(io, { ...state, failures, note: why, phase: "escalated" });
-  }
-  const repair = state.repair ?? {
-    at: new Date(io.now()).toISOString(),
-    candidate: state.candidate ?? "",
-    ref: await io.agent(
-      brief,
-      `Repair Life main ${state.candidate?.slice(0, TITLE_SHA)}`
-    ),
-  };
-  return save(io, { ...state, failures, note: why, phase: "failed", repair });
-};
+  detail: string,
+  kind: FailureKind = "check"
+): Promise<PromotionState> => failCandidate(io, state, why, detail, kind);
 
 /** Reconciles an interrupted promotion or sync write once against the remote. */
-const reconcileWrites = (io: Io): string | undefined => {
-  for (const target of ["production", "main"]) {
-    const res = io.publication(["reconcile", target]);
-    if (res.code !== 0) {
-      return `${target}: ${res.out.trim()}`;
-    }
+const PUBLICATION_RECORDS: Record<string, string> = {
+  main: "life-publication.json",
+  production: "life-publication-production.json",
+};
+
+/** The blocked write's identity: its branch and its record's attempt id, never the error text, which can vary. */
+const writeKeyOf = async (io: Io, target: string): Promise<string> => {
+  const file = Bun.file(join(io.common, PUBLICATION_RECORDS[target] ?? ""));
+  const record: { attempt?: string; target?: string } = await file
+    .json()
+    .catch((): object => ({}));
+  return `${target} ${record.attempt ?? record.target ?? "unreadable record"}`;
+};
+
+const reconcileWrites = async (
+  io: Io,
+  targets: string[] = ["production", "main"]
+): Promise<{ key: string; what: string } | undefined> => {
+  const [target, ...rest] = targets;
+  if (target === undefined) {
+    return undefined;
   }
-  return undefined;
+  const res = await io.publication(["reconcile", target]);
+  return res.code === 0
+    ? reconcileWrites(io, rest)
+    : {
+        key: await writeKeyOf(io, target),
+        what: `${target}: ${res.out.trim()}`,
+      };
 };
 
 const finishPromotion = async (
@@ -267,7 +183,6 @@ const finishPromotion = async (
     `promoted ${shortOf(base)}..${shortOf(head)} (run ${state.run})`
   );
   return save(io, {
-    failures: 0,
     lastGreen: head,
     lastPromoted: {
       at: new Date(io.now()).toISOString(),
@@ -278,6 +193,64 @@ const finishPromotion = async (
     lastStart: state.lastStart,
     phase: "idle",
   });
+};
+
+/** Pushes production P→C through the publisher with the promoter's evidence; every remote outcome is reconciled. */
+const publish = async (
+  io: Io,
+  state: PromotionState
+): Promise<PromotionState> => {
+  const candidate = state.candidate ?? "";
+  const pushed = await io.publication([
+    "promote",
+    state.base ?? "",
+    candidate,
+    state.evidence ?? "",
+  ]);
+  await io.log(
+    `promote ${shortOf(state.base)}..${shortOf(candidate)}: ${pushed.out.trim()}`
+  );
+  if (pushed.code === 0) {
+    return finishPromotion(io, state);
+  }
+  const tips = fetchBoth(io);
+  if (tips.production === state.candidate) {
+    // The push landed but its response was lost: the next step reconciles the publisher's record first.
+    return state;
+  }
+  return reconcilePublishing(io, state, tips, pushed.out.trim());
+};
+
+/**
+ * After a refused, failed or lost promotion push: production at C finishes it; production still at P retries the push
+ * (bounded, infrastructure); production moved elsewhere (an emergency fix) drops the candidate so the next batch folds
+ * and verifies afresh.
+ */
+const reconcilePublishing = async (
+  io: Io,
+  state: PromotionState,
+  tips: Tips,
+  why: string
+): Promise<PromotionState> => {
+  if (tips.production === state.candidate) {
+    return finishPromotion(io, state);
+  }
+  if (tips.production !== state.base) {
+    await io.log(
+      `production moved to ${shortOf(tips.production)} while publishing: re-pinning after the fold`
+    );
+    return save(io, {
+      ...state,
+      lastStart: undefined,
+      note: "production moved during publishing",
+      phase: "idle",
+    });
+  }
+  const retries = (state.publishRetries ?? 0) + 1;
+  if (retries > MAX_PUBLISH_RETRIES) {
+    return fail(io, state, "the promotion push kept failing", why, "infra");
+  }
+  return save(io, { ...state, note: why, publishRetries: retries });
 };
 
 /** Runs the private checks on the candidate locally, then fast-forwards production through the publisher. */
@@ -291,7 +264,15 @@ const runLocal = async (
   await mkdir(evidenceDir(io), { recursive: true });
   await writeFile(logPath, local.log);
   if (!local.isPassed) {
-    return fail(io, current, "local private checks failed", logPath);
+    return fail(
+      io,
+      current,
+      local.isInfra === true
+        ? "could not prepare the candidate checkout"
+        : "local private checks failed",
+      logPath,
+      local.isInfra === true ? "infra" : "check"
+    );
   }
   const evidencePath = join(evidenceDir(io), `${candidate}.json`);
   await writeFile(
@@ -299,46 +280,37 @@ const runLocal = async (
     JSON.stringify({
       at: new Date(io.now()).toISOString(),
       base: current.base,
+      branch: current.branch,
       candidate,
       local: logPath,
       run: current.run,
       verdict: "green",
     })
   );
-  const state = await save(io, {
-    ...current,
-    lastGreen: candidate,
-    phase: "publishing",
-  });
-  const pushed = io.publication([
-    "promote",
-    state.base ?? "",
-    candidate,
-    evidencePath,
-  ]);
-  await io.log(
-    `promote ${shortOf(state.base)}..${shortOf(candidate)}: ${pushed.out.trim()}`
+  return publish(
+    io,
+    await save(io, {
+      ...current,
+      evidence: evidencePath,
+      phase: "publishing",
+      publishRetries: 0,
+    })
   );
-  if (pushed.code === 0) {
-    return finishPromotion(io, state);
-  }
-  if (fetchBoth(io).production === state.base) {
-    // Production moved or the publisher refused before writing: verify a fresh batch after folding.
-    return save(io, { ...state, note: pushed.out.trim(), phase: "idle" });
-  }
-  return state;
 };
 
-/** A lost response: the publisher reconciled before this step. Production either moved to C or stayed at P. */
-const resumePublishing = async (
+/** Resumes publishing after a restart or a lost response: the publisher reconciled its own write before this step. */
+const resumePublishing = (
   io: Io,
   state: PromotionState,
   tips: Tips
-): Promise<PromotionState> =>
-  tips.production === state.candidate
-    ? finishPromotion(io, state)
-    : runLocal(io, await save(io, { ...state, phase: "local" }));
+): Promise<PromotionState> => {
+  if (tips.production !== state.base || state.evidence === undefined) {
+    return reconcilePublishing(io, state, tips, "resumed");
+  }
+  return publish(io, state);
+};
 
+/** Launches one independent approver for C with a fresh one-time token; one relaunch if it never answers. */
 const requestApproval = async (
   io: Io,
   state: PromotionState,
@@ -346,20 +318,59 @@ const requestApproval = async (
 ): Promise<PromotionState> => {
   const base = state.base ?? "";
   const candidate = state.candidate ?? "";
-  if (state.note !== AWAITING_APPROVAL) {
-    await io.agent(
+  const current =
+    state.approval?.candidate === candidate ? state.approval : undefined;
+  if (
+    current !== undefined &&
+    io.now() - current.launchedAt < APPROVAL_WAIT_MS
+  ) {
+    return state;
+  }
+  const launches = (current?.launches ?? 0) + 1;
+  if (launches > MAX_APPROVAL_LAUNCHES) {
+    return escalate(
+      io,
+      state,
+      `no independent approval of ${trust.length} verifier files for ${shortOf(candidate)}`
+    );
+  }
+  const token = crypto.randomUUID();
+  const pending = await save(io, {
+    ...state,
+    approval: {
+      candidate,
+      launchedAt: io.now(),
+      launches,
+      tokenHash: tokenHashOf(tokenHashOf(token)),
+    },
+    note: AWAITING_APPROVAL,
+  });
+  const thread = await io
+    .agent(
       [
         `Independently review the verifier changes in Life ${base}..${candidate} (production..main): ${trust.join(", ")}.`,
         "Check that no change weakens its own acceptance (checks, proof selection, hooks, publishers, signing, release).",
-        `If clear, record it: tools/promote.sh approve ${candidate} <your model and session> "<one line>". Otherwise fix it through a reviewed PR to main or report the finding. You did not write these changes.`,
+        `If clear, record it: ${promoterCommandOf("approve")} ${candidate} <your model and thread> ${token} "<one line>". Otherwise fix it through a reviewed PR to main or report the finding. You did not write these changes. Never share the token.`,
       ].join("\n"),
-      `Approve Life promotion ${candidate.slice(0, TITLE_SHA)}`
-    );
-    await io.log(
-      `awaiting approval of ${trust.length} verifier files for ${shortOf(candidate)}`
-    );
-  }
-  return save(io, { ...state, note: AWAITING_APPROVAL });
+      `Approve Life promotion ${candidate.slice(0, TITLE_SHA)}`,
+      "approve"
+    )
+    .catch((error: unknown): string => `failed: ${String(error)}`);
+  await io.log(
+    `awaiting approval of ${trust.length} verifier files for ${shortOf(candidate)} (${thread})`
+  );
+  return save(io, {
+    ...pending,
+    approval: {
+      ...(pending.approval ?? {
+        candidate,
+        launchedAt: io.now(),
+        launches,
+        tokenHash: "",
+      }),
+      thread,
+    },
+  });
 };
 
 const dispatchHostedRun = async (
@@ -367,6 +378,16 @@ const dispatchHostedRun = async (
   state: PromotionState
 ): Promise<PromotionState> => {
   const candidate = state.candidate ?? "";
+  const priorRun = latestRunOf(io, state);
+  if (priorRun === undefined) {
+    return fail(
+      io,
+      state,
+      "could not read the branch's earlier runs",
+      state.branch ?? "",
+      "infra"
+    );
+  }
   const made = io.gh([
     "api",
     "-X",
@@ -393,7 +414,8 @@ const dispatchHostedRun = async (
       io,
       state,
       "could not start the hosted run",
-      made.stderr.trim()
+      made.stderr.trim(),
+      "infra"
     );
   }
   await io.log(`dispatched ${state.branch} for ${shortOf(candidate)}`);
@@ -402,6 +424,8 @@ const dispatchHostedRun = async (
     lastStart: io.now(),
     note: undefined,
     phase: "hosted",
+    priorRun,
+    unreadableSince: undefined,
   });
 };
 
@@ -417,7 +441,10 @@ const approveOrDispatch = async (
       .split("\n")
       .filter(Boolean)
   );
-  if (trust.length > 0 && !(await isApproved(io, candidate))) {
+  if (
+    trust.length > 0 &&
+    !(await isApproved(io.common, state.candidate, state.approval))
+  ) {
     return requestApproval(io, state, trust);
   }
   return dispatchHostedRun(io, state);
@@ -429,10 +456,7 @@ const isBatchDue = (
   tips: Tips,
   isNow: boolean
 ): boolean => {
-  if (
-    tips.main === state.lastGreen ||
-    (state.phase === "failed" && tips.main === state.candidate)
-  ) {
+  if (tips.main === state.lastGreen) {
     return false;
   }
   return (
@@ -482,7 +506,7 @@ const startBatch = async (
 ): Promise<PromotionState> => {
   // Keep histories connected before pinning a candidate: production's own commits fold into main first.
   if (!io.gitOk(["merge-base", "--is-ancestor", tips.production, tips.main])) {
-    const sync = io.publication(["sync", tips.production, tips.main]);
+    const sync = await io.publication(["sync", tips.production, tips.main]);
     await io.log(
       `fold production ${shortOf(tips.production)} into main: ${sync.out.trim()}`
     );
@@ -496,7 +520,6 @@ const startBatch = async (
   if (tips.main === tips.production) {
     return save(io, {
       ...state,
-      failures: 0,
       note: "nothing to promote",
       phase: "idle",
     });
@@ -519,6 +542,28 @@ const writeRunEvidence = async (
   );
 };
 
+/** GitHub not answering for a dispatched run or its jobs: wait a bounded time, then count it as infrastructure. */
+const waitOnUnreadable = async (
+  io: Io,
+  state: PromotionState,
+  run: number
+): Promise<PromotionState> => {
+  const since = state.unreadableSince ?? io.now();
+  if (io.now() - since > RUN_LOOKUP_MS) {
+    return fail(
+      io,
+      state,
+      `run ${run} stayed unreadable`,
+      `run ${run}`,
+      "infra"
+    );
+  }
+  await io.log(`run ${run}: unreadable, waiting`);
+  return state.unreadableSince === undefined
+    ? save(io, { ...state, unreadableSince: since })
+    : state;
+};
+
 /** Follows the hosted run: waits, retries a runner fault once, fails on any problem, else runs the local checks. */
 const followHostedRun = async (
   io: Io,
@@ -531,16 +576,25 @@ const followHostedRun = async (
           io,
           current,
           "the hosted run never appeared",
-          `branch ${current.branch}`
+          `branch ${current.branch}`,
+          "infra"
         )
       : current;
   }
   const state = await save(io, { ...current, run });
   const runData = readRun(io, run);
-  if (runData?.status !== "completed") {
-    return state;
+  const jobs = runData?.status === "completed" ? readJobs(io, run) : undefined;
+  if (
+    runData === undefined ||
+    (runData.status === "completed" && jobs === undefined)
+  ) {
+    return waitOnUnreadable(io, state, run);
   }
-  const jobs = readJobs(io, run);
+  if (runData.status !== "completed" || jobs === undefined) {
+    return state.unreadableSince === undefined
+      ? state
+      : save(io, { ...state, unreadableSince: undefined });
+  }
   const verdict = verifyRunOf(runData, jobs, {
     branch: state.branch ?? "",
     candidate: state.candidate ?? "",
@@ -560,7 +614,8 @@ const followHostedRun = async (
     io,
     state,
     verdict.problems.join("; "),
-    `https://github.com/${io.repository}/actions/runs/${run}`
+    `https://github.com/${io.repository}/actions/runs/${run}`,
+    verdict.isRunnerFault ? "infra" : "check"
   );
 };
 
@@ -574,8 +629,9 @@ const stepOf = (
     case "publishing":
       return resumePublishing(io, state, tips);
     case "idle":
-    case "failed":
       return startBatch(io, state, tips, isNow);
+    case "repairing":
+      return stepRepair(io, state, tips.main);
     case "approval":
       return approveOrDispatch(io, state);
     case "hosted":
@@ -585,6 +641,38 @@ const stepOf = (
     default:
       return Promise.resolve(state);
   }
+};
+
+/**
+ * A publication write the promoter cannot settle (a landing in progress, or a failed one left for a person): wait,
+ * and mail the owner once if it is still uncertain after UNCERTAIN_WRITE_MS. A person's reconcile resumes the loop.
+ */
+const waitOnUncertainWrite = async (
+  io: Io,
+  state: PromotionState,
+  blocked: { key: string; what: string }
+): Promise<PromotionState> => {
+  const { key, what } = blocked;
+  await io.log(`waiting on an uncertain write: ${what}`);
+  // Each blocked write is its own (branch and attempt id, not the varying error): its own clock, its own mail.
+  const uncertain =
+    state.uncertain?.key === key
+      ? state.uncertain
+      : { isMailed: false, key, since: io.now() };
+  if (uncertain.isMailed || io.now() - uncertain.since < UNCERTAIN_WRITE_MS) {
+    return state.uncertain === uncertain
+      ? state
+      : save(io, { ...state, uncertain });
+  }
+  const isMailed = await io.mail(
+    "Life publication needs attention",
+    [
+      `A publication write has stayed uncertain for ${UNCERTAIN_WRITE_MINUTES} minutes: ${what}.`,
+      "Main admissions or promotion wait until an agent reconciles it by hand (docs/builders.md). Promotion resumes on its own after that.",
+    ].join("\n")
+  );
+  // A failed mail is retried on the next step; only an accepted one marks the write as reported.
+  return save(io, { ...state, uncertain: { ...uncertain, isMailed } });
 };
 
 /** One step of the promotion. Returns the new state. */
@@ -598,14 +686,20 @@ const stepPromotion = async (
     return state;
   }
   if (state.phase === "escalated") {
-    return state;
+    const unsent = state.unsentMail;
+    return unsent !== undefined && (await io.mail(unsent.subject, unsent.text))
+      ? save(io, { ...state, unsentMail: undefined })
+      : state;
   }
-  const unreconciled = reconcileWrites(io);
+  const unreconciled = await reconcileWrites(io);
   if (unreconciled !== undefined) {
-    await io.log(`waiting on an uncertain write: ${unreconciled}`);
-    return state;
+    return waitOnUncertainWrite(io, state, unreconciled);
   }
-  return stepOf(io, state, fetchBoth(io), options.isNow === true);
+  const settled =
+    state.uncertain === undefined
+      ? state
+      : await save(io, { ...state, uncertain: undefined });
+  return stepOf(io, settled, fetchBoth(io), options.isNow === true);
 };
 
 const readCommon = (): string =>
@@ -642,16 +736,26 @@ const main = async (): Promise<void> => {
     allowPositionals: true,
     options: { now: { type: "boolean" } },
     usage:
-      "Usage: bun scripts/doors/promotion.ts step [--now] | status | approve <sha> <reviewer> [note]",
+      "Usage: bun scripts/doors/promotion.ts step [--now] | status | approve <sha> <reviewer> <token> [note] | claim <batch> <thread> | report <batch> <thread> repaired|unrepaired <causes json>",
   });
   const [command = "step", ...rest] = positionals;
   if (command === "approve") {
-    await approve(
-      readCommon(),
-      rest[0] ?? "",
-      rest[1] ?? "",
-      rest.slice(2).join(" ")
-    );
+    const [candidate = "", reviewer = "", token = "", ...note] = rest;
+    await approve(readCommon(), {
+      candidate,
+      note: note.join(" "),
+      reviewer,
+      token,
+    });
+  } else if (command === "claim") {
+    await claimRepair(readCommon(), rest[0] ?? "", rest[1] ?? "");
+  } else if (command === "report") {
+    await reportRepair(readCommon(), {
+      batch: rest[0] ?? "",
+      by: rest[1] ?? "",
+      causes: rest[3] ?? "",
+      outcome: rest[2] ?? "",
+    });
   } else if (command === "status") {
     await printStatus();
   } else if (command === "step") {
@@ -665,12 +769,4 @@ if (import.meta.main) {
   await main();
 }
 
-export type { Io, Phase, PromotionState };
-export {
-  approve,
-  pausedPath,
-  readState,
-  stepPromotion,
-  trustChangesOf,
-  verifyRunOf,
-};
+export { pausedPath, stepPromotion, trustChangesOf };

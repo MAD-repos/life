@@ -1,0 +1,160 @@
+// The promoter's persisted state: one JSON file in the Git common directory, replaced atomically. Shared by the
+// promoter's steps and the repair coordinator's claim and report commands.
+import { rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { Io } from "./promotion-io";
+
+const SHORT_SHA = 12;
+const JSON_INDENT = 2;
+
+type Phase =
+  | "idle"
+  | "approval"
+  | "hosted"
+  | "local"
+  | "publishing"
+  | "repairing"
+  | "escalated";
+
+/** One root cause a repair coordinator named, and what its attempts achieved. */
+interface RepairCause {
+  /** Rounds that worked on it. */
+  attempts: number;
+  /** Unsuccessful attempts: reported unfixed, a fix that never reached main, or reported fixed and then recurring. */
+  failed: number;
+  id: string;
+  /** The main commits (reviewed landings) that addressed it. */
+  landed?: string[];
+  status: "fixed" | "unfixed";
+  /** The workers (thread ids) the coordinator dispatched for it. */
+  workers?: string[];
+}
+
+/** A coordinator's report for its round, recorded once: a repeated identical report changes nothing. */
+interface RepairReport {
+  by: string;
+  digest: string;
+  outcome: "repaired" | "unrepaired";
+}
+
+/** The repair of one failed batch: persisted, so restarts and main's movement never duplicate or reset it. */
+interface Repair {
+  /** The failed candidate this repair answers; rechecks keep it until production moves. */
+  batch: string;
+  causes: RepairCause[];
+  claimedAt?: number;
+  /** The coordinator's thread, recorded by its own claim; a second claim for the same round is refused. */
+  claimedBy?: string;
+  /** Local, private evidence for the coordinator: failure summary, logs, changed files, autofix patch. */
+  evidence: string;
+  launchedAt: number;
+  /** Launches of the current round's coordinator (lost, failed or silent launches retry, bounded). */
+  launches: number;
+  /** Set by the coordinator's report; the next step checks its fixes on main and rechecks or starts another round. */
+  reported?: RepairReport;
+  /** Coordinator rounds completed for this batch. */
+  rounds: number;
+}
+
+/** The independent approval requested for a candidate that changes the verifier; only the token's hash is kept. */
+interface Approval {
+  candidate: string;
+  launchedAt: number;
+  launches: number;
+  thread?: string;
+  /** sha256 of the receipt (itself sha256 of the one-time token): neither the token nor its receipt is derivable. */
+  tokenHash: string;
+}
+
+interface PromotionState {
+  approval?: Approval;
+  /** The candidate whose failure already got a deterministic autofix: its lineage goes to a coordinator next. */
+  autofixedFrom?: string;
+  base?: string;
+  branch?: string;
+  candidate?: string;
+  /** The promoter's evidence file for the candidate, once its hosted run and local checks passed. */
+  evidence?: string;
+  /** Infrastructure failures of the current candidate (never a repair attempt, never a model call). */
+  infra?: number;
+  lastGreen?: string;
+  lastPromoted?: { at: string; base: string; head: string; run: number };
+  lastStart?: number;
+  note?: string;
+  phase: Phase;
+  /** The newest hosted run already on the branch before this dispatch: the dispatch's own run is newer. */
+  priorRun?: number;
+  /** Failed promotion pushes while production stayed at the base (infrastructure, bounded). */
+  publishRetries?: number;
+  repair?: Repair;
+  rerun?: boolean;
+  run?: number;
+  /** When a publication write first stayed uncertain, and whether the owner was mailed about it. */
+  uncertain?: { isMailed: boolean; key: string; since: number };
+  /** When GitHub first failed to answer for the dispatched run or its jobs (bounded, then infrastructure). */
+  unreadableSince?: number;
+  /** An escalation mail the mail command has not accepted yet: retried on every step until it is. */
+  unsentMail?: { subject: string; text: string };
+  updatedAt?: string;
+}
+
+/**
+ * The command an agent runs to answer this promoter: promote.sh (its lock), pointed at the code that issued the
+ * request, so a bootstrap run from a reviewed checkout is answered by that same code, not production's older copy.
+ */
+const promoterCommandOf = (subcommand: string): string =>
+  `LIFE_PROMOTION_ROOT=${join(import.meta.dir, "../..")} tools/promote.sh ${subcommand}`;
+
+const shortOf = (sha: string | undefined): string | undefined =>
+  sha?.slice(0, SHORT_SHA);
+const statePathOf = (common: string): string =>
+  join(common, "life-promotion.json");
+const evidenceDirOf = (common: string): string =>
+  join(common, "life-promotion");
+
+const readState = async (common: string): Promise<PromotionState> => {
+  const file = Bun.file(statePathOf(common));
+  if (!(await file.exists())) {
+    return { phase: "idle" };
+  }
+  const state: PromotionState = JSON.parse(await file.text());
+  return state;
+};
+
+const writeState = async (
+  common: string,
+  state: PromotionState,
+  now: number
+): Promise<PromotionState> => {
+  const next = { ...state, updatedAt: new Date(now).toISOString() };
+  const path = statePathOf(common);
+  await writeFile(
+    `${path}.tmp`,
+    `${JSON.stringify(next, undefined, JSON_INDENT)}\n`
+  );
+  // Rename is atomic: a crash leaves the old or the new state, never half of one.
+  await rename(`${path}.tmp`, path);
+  return next;
+};
+
+const save = (io: Io, state: PromotionState): Promise<PromotionState> =>
+  writeState(io.common, state, io.now());
+
+export type {
+  Approval,
+  Phase,
+  PromotionState,
+  Repair,
+  RepairCause,
+  RepairReport,
+};
+export {
+  evidenceDirOf,
+  promoterCommandOf,
+  readState,
+  SHORT_SHA,
+  save,
+  shortOf,
+  statePathOf,
+  writeState,
+};
