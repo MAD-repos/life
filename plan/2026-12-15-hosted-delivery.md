@@ -1,9 +1,9 @@
-# Hosted verification and signed releases [IMPLEMENTING]
+# Hosted verification and signed releases [DONE]
 
 Created: 2026-12-15
-Updated: 2026-12-15
-Branch: ci/hosted-parity-1215
-PRs: [#3223](https://github.com/eric-edouard/life/pull/3223), [#3227](https://github.com/eric-edouard/life/pull/3227)
+Updated: 2026-12-16
+Branch: main
+PRs: [#3223](https://github.com/eric-edouard/life/pull/3223), [#3227](https://github.com/eric-edouard/life/pull/3227), [#3228](https://github.com/eric-edouard/life/pull/3228), [#3229](https://github.com/eric-edouard/life/pull/3229), [#3231](https://github.com/eric-edouard/life/pull/3231), [#3232](https://github.com/eric-edouard/life/pull/3232), [#3233](https://github.com/eric-edouard/life/pull/3233), [#3234](https://github.com/eric-edouard/life/pull/3234), [#3235](https://github.com/eric-edouard/life/pull/3235), [#3238](https://github.com/eric-edouard/life/pull/3238)
 
 Reduce local builds while retaining every required check. Build on the protected release rehearsal and portable trial in [parallel delivery](2026-12-13-parallel-delivery.md). Life is pre-release. No public version exists yet.
 
@@ -13,7 +13,7 @@ Reduce local builds while retaining every required check. Build on the protected
 - [x] Exercise synthetic checks on hosted runners · D02
 - [x] Compare exact trees and replace proven checks · D03
 - [x] Prepare versioned releases and notes · D04
-- [ ] Rehearse Apple delivery · D05
+- [x] Rehearse Apple delivery · D05
 - [x] Offload busy-Mac CI to Ubuntu and branch dispatch · D06
 
 ## Decisions
@@ -67,3 +67,5 @@ D05 review. Require successful extraction and all main executable UUIDs in the r
 D02 follow-up. Linux passed. The older Mac image lacks the Watch SDK API, newer SQLite functions and timeout used on the local Mac. Run synthetic Mac checks on the standard xcode-27 image with Xcode 27.2 and report prerequisites. Retain the separate signing image. Recheck all jobs before using results.
 
 D05 rehearsal. The manual build failed before signing when the Git mirror returned HTTP 404. Cleanup passed, attestation and publication were skipped. Kernel.org’s CDN serves the pinned Git source with the same SHA-256. A cold download through the packaging helper matched the original checksum. The installed personal build has a valid signature but no feed or Sparkle key. Preserve its local updater.
+
+D03/D05/D06 closeout (2026-12-16). Deleted all 7 repository-wide duplicate signing secrets while preserving 7/7 in both `release-manual` and `release-tags`. Shipped read-only PR checks, branch `workflow_dispatch` with `group` and optional `filter`, exact-commit hosted proof reuse in `scripts/gates/hosted-proof.ts` and `scripts/gates/check.ts`, explicit workflow/job names, `README.md` status badge, and `AGENTS.md`/`CONTRIBUTING.md` offload rules (#3233–#3235). `Life CI` (#49718235940) passed `Voice tests (Linux)` (617/617 on `ubuntu-24.04`) and `Server & script tests (macOS)` (5,902/5,902 on `xcode-27`). Serialized `bundleBridges` after the parallel build wave with `-p 2` (#3238); protected `Release Life.app` rehearsal (#49734412889 on `de4b6d30b`, `macos-15`, using only `release-manual` environment secrets) built, signed, notarized, skipped publication, and cleaned up its keychain cleanly.
