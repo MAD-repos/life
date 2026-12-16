@@ -5,9 +5,11 @@ import SwiftUI
 
 /// A chat page's foot (§10.5): his Sends standing in for their messages until the page shows them, and Life's open
 /// draft for the chat, dashed. A Send held behind the one going is drawn at 60%; the one going turns solid bubble by
-/// bubble as each goes (its `notifications/progress`, never a timer); one that did not go stays in place, Not sent with
-/// its reason and Try again, or May have gone with its app. The draft draws its normal options, Edit, Later and
-/// "See card"; a tap on its bubbles or Edit opens them in the field to change.
+/// bubble as each goes (its `notifications/progress`, never a timer), each bubble leaving as its message lands; one
+/// that did not go stays in place, Not sent with its reason and Try again, or May have gone with its app. The draft
+/// draws its normal options, Edit, Later and "See card"; a tap on its bubbles or Edit opens them in the field to change.
+/// Sent from here, the draft stays where it is (`ChatSends.activeDraft`), whatever the page's next read says, its
+/// bubbles changing in place until each message lands.
 struct ChatPageSends: View {
     let target: ChatPageTarget
     let chat: ChatPageChat
@@ -17,33 +19,42 @@ struct ChatPageSends: View {
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.xs) {
-            ForEach(sends.outgoing) { one in outgoing(one).transition(.opacity) }
-            if let draft = page.read.value?.draft, life.cards.draftEdit(in: target)?.ref != draft.requestForOwner {
-                if let active = sends.activeDraft, active.originalRef == draft.requestForOwner {
-                    sentDraft(draft, active: active)
-                } else {
-                    ChatAgentDraft(target: target, chat: chat, draft: draft) {
-                        sentDraft(draft, active: nil)
-                    }
-                    .id(draft.requestForOwner).transition(.identity)
-                }
+            // Its last message landed: it leaves at once, never fading over the message that replaced it.
+            ForEach(sends.outgoing) { one in
+                outgoing(one).transition(.asymmetric(insertion: .opacity, removal: .identity))
+            }
+            // One draft view for the open draft and his send of it: the same identity, so it changes in place. A newer
+            // draft Life writes for the chat meanwhile shows under it, open.
+            ForEach(draftsShown, id: \.draft.requestForOwner) { shown in
+                ChatAgentDraft(target: target, chat: chat, draft: shown.draft, active: shown.active)
+                    .transition(.identity)
             }
         }
         .padding(.top, Metrics.Spacing.s)
         .motion(Motion.rise, value: sends.outgoing)
-        // A sent one's message landed: it stands in for it no more.
-        .onChange(of: page.messages.compactMap(\.sentByCard), initial: true) { _, cards in
-            sends.shown(byCards: Set(cards))
+        // A sent one's messages landed, each as its part was confirmed: each stands in for its own no more.
+        // Only messages with words count: a part's files arrive as messages of their own before its words.
+        .onChange(of: page.messages.filter(\.hasWords).compactMap(\.sentByCard), initial: true) { _, cards in
+            sends.shown(byCards: cards.reduce(into: [:]) { counts, card in counts[card, default: 0] += 1 })
         }
         // An edited message's words landed: his edit stands in for them no more.
         .onChange(of: editedTexts, initial: true) { _, texts in sends.shown(texts: texts) }
     }
 
-    /// Its progress in words while it goes: "Sending 2 of 3…", on Life's progress, never a timer.
-    private static func sending(_ delivery: DraftDelivery, of count: Int) -> String {
-        guard count > 1 else { return UICopy.sending }
-        let handed: Int = if case .handed(let bubbles) = delivery { bubbles } else { 0 }
-        return "Sending \(min(handed + 1, count)) of \(count)…"
+    private typealias ShownDraft = (draft: LifeWire.ChatPage.Draft, active: ChatSends.ActiveDraftSend?)
+
+    /// The draft he sent from here, standing in for its messages, and the page's open draft when it is another one;
+    /// never one he is changing in the field.
+    private var draftsShown: [ShownDraft] {
+        let active = sends.activeDraft
+        var shown: [ShownDraft] = active.map { [($0.draft, $0)] } ?? []
+        if let open = page.read.value?.draft,
+            ![active?.originalRef, active?.activeRef].contains(open.requestForOwner)
+        {
+            shown.append((open, nil))
+        }
+        let editing = life.cards.draftEdit(in: target)?.ref
+        return shown.filter { $0.draft.requestForOwner != editing }
     }
 
     /// The words the page shows on each message he is editing.
@@ -60,36 +71,38 @@ struct ChatPageSends: View {
         let look: ChatLook = .of(one.card.draft.channel)
         switch one.phase {
         case .held:
-            bubbles(words, look: look, landing: one, pending: words.map { _ in true })
+            bubbles(words, look: look, landing: one, pending: words.map { _ in true }, landed: 0)
         case .going, .sent:
             let confirmed =
                 one.phase == .sent
                 ? words.count
                 : Self.confirmedCount(of: life.state(of: .answer(ref: one.ref ?? "")), total: words.count)
-            bubbles(words, look: look, landing: one, pending: words.indices.map { $0 >= confirmed })
+            bubbles(
+                words, look: look, landing: one, pending: words.indices.map { $0 >= confirmed },
+                landed: sends.landed(one.ref))
         case .ended(let failure):
             ended(one, words: words, look: look, failure: failure)
         }
     }
 
-    /// Each bubble on his side: pending at 60% with a small clock; once it went, his sent bubble with its time and tick,
-    /// as the page will show its message. The last lands the flight of a Send from the field.
+    /// Each bubble on his side from the first whose message the page does not show yet (`landed`): pending at 60%
+    /// with a small clock; once it went, his sent bubble with its time and tick, as the page will show its message.
+    /// The last lands the flight of a Send from the field.
     private func bubbles(
-        _ words: [String], look: ChatLook, landing one: ChatSends.Outgoing?, pending: [Bool],
-        mentions: [RequestForOwner.Draft.Mention] = []
+        _ words: [String], look: ChatLook, landing one: ChatSends.Outgoing?, pending: [Bool], landed: Int
     ) -> some View {
         let time = chatTimeOf(life.now(), calendar: .autoupdatingCurrent)
         return VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
-            ForEach(0..<words.count, id: \.self) { i in
+            ForEach(min(landed, words.count)..<words.count, id: \.self) { i in
                 let isPending = pending[i]
                 let isLast = i == words.count - 1
-                let bubbleMentions: [RequestForOwner.Draft.Mention] = i == 0 ? mentions : []
                 TextBubble(
                     text: words[i], look: look, isMine: true, isLastOfRun: isLast, time: time,
-                    delivery: isPending ? nil : .sent, isPending: isPending, mentions: bubbleMentions
+                    delivery: isPending ? nil : .sent, isPending: isPending
                 ) { EmptyView() }
                 .modifier(Landing(one: isLast ? one : nil, words: words[i]))
                 .accessibilityLabel(isPending ? "Sending: \(words[i])" : "Sent: \(words[i])")
+                .transition(.identity)
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -145,7 +158,7 @@ struct ChatPageSends: View {
     }
 
     /// How many bubbles of `state` are actually confirmed sent (never merely `handed`, which must not draw a tick).
-    private static func confirmedCount(of state: ActionState<ActionProof>, total: Int) -> Int {
+    static func confirmedCount(of state: ActionState<ActionProof>, total: Int) -> Int {
         switch state {
         case .succeeded(let proof, _):
             return proof.isSent ? total : 0
@@ -163,48 +176,4 @@ struct ChatPageSends: View {
             return step.detail["part"].flatMap(Int.init) ?? 1
         }
     }
-
-    private func sentDraft(_ draft: LifeWire.ChatPage.Draft, active: ChatSends.ActiveDraftSend?) -> some View {
-        let look: ChatLook = .of(target.chatRef?.source ?? chat.sendVia?.first?.source)
-        let words: [String] = active?.words ?? draft.bubbles
-        let answer: ActionState<ActionProof> = life.state(of: .answer(ref: active?.activeRef ?? draft.requestForOwner))
-        let delivery = DraftDelivery(answer)
-        let confirmed: Int = Self.confirmedCount(of: answer, total: words.count)
-        return VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
-            bubbles(
-                words, look: look, landing: nil,
-                pending: words.indices.map { $0 >= confirmed },
-                mentions: active == nil ? draft.mentions : [])
-            if delivery == .sent {
-                SentMark().transition(.opacity)
-            } else if answer.isRunning || active != nil {
-                Text(Self.sending(delivery, of: words.count)).font(.meta).foregroundStyle(Palette.muted)
-                    .contentTransition(.numericText())
-            }
-        }
-    }
-
-}
-
-/// "✓ Sent" under a draft that went from here, in Life's calm `ok`, fading after a moment (Sending… → ✓ Sent → settled).
-private struct SentMark: View {
-    @State private var isShown = true
-
-    var body: some View {
-        HStack(spacing: Metrics.Spacing.xs) {
-            Glyph(.tick, size: Metrics.Chat.badge * 0.75)
-            Text(GlanceCopy.sent)
-        }
-        .font(.meta).foregroundStyle(Palette.ok)
-        .opacity(isShown ? 1 : 0)
-        .accessibilityElement(children: .combine)
-        .task { await hideSentNotice() }
-    }
-
-    private func hideSentNotice() async {
-        try? await Task.sleep(for: .seconds(2))
-        Motion.animate(Motion.standard) { isShown = false }
-
-    }
-
 }

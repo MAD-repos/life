@@ -11,6 +11,7 @@ import { chatRefOf } from "../../memory/refs/refs";
 import { decode, encode } from "../../memory/store/page-cursor";
 import { enabledSources } from "../../memory/units/sources";
 import type { ChatMarksFile } from "../../records/chat-mark";
+import { cardSendsInFlight } from "./card-sends-in-flight";
 import { readMarksFile } from "./chat-marks";
 import type { NetworkReach } from "./network-reach";
 import { NETWORK_REACH_TABLE, readStoredNetworkReach } from "./network-reach";
@@ -154,11 +155,12 @@ export const chatChangedReadsNow = (): ChatChangedReads => {
 /** `a` is after the cursor `b` (an empty cursor: everything is after). */
 const isAfter = (a: string, b: string) => !b || Date.parse(a) > Date.parse(b);
 
-/** When a card last moved: asked, delivered, held, withdrawn, answered, sent or ended. */
+/** When a card last moved: asked, delivered, held, withdrawn, answered, a part of its send confirmed, sent or ended. */
 const movedAtOf = (c: Card, now: Date, later?: string) =>
   [
     c.at,
     later,
+    cardSendsInFlight().get(c.id)?.at,
     c.answer?.at,
     c.delivered?.at,
     deliveredAtOf(c, now),

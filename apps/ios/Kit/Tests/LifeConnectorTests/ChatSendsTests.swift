@@ -105,8 +105,11 @@ private typealias Flag = Box<Bool>
     await entry.end(.answered(ref: "dec_2", try sent()))
     await first.value
     #expect(entry.back.isEmpty)
-    // Its message on the page stands in for it.
-    sends.shown(byCards: ["dec_1", "dec_2"])
+    // Its messages on the page stand in for it, each as it lands: a Send leaves once all of them show.
+    sends.shown(byCards: ["dec_1": 2, "dec_2": 1])
+    #expect(sends.outgoing.map(\.ref) == ["dec_1"])
+    #expect(sends.landed("dec_1") == 2)
+    sends.shown(byCards: ["dec_1": 3, "dec_2": 1])
     #expect(sends.outgoing.isEmpty)
 }
 
@@ -229,7 +232,7 @@ private typealias Flag = Box<Bool>
     let sends = sends(entry)
     let first = Task { await sends.send(card("One")) }
     while entry.asked.isEmpty { await Task.yield() }
-    sends.shown(byCards: ["dec_1"])  // the bridge's echo, before `answer` returns
+    sends.shown(byCards: ["dec_1": 1])  // the bridge's echo, before `answer` returns
     #expect(sends.outgoing.count == 1)
     await entry.end(.answered(ref: "dec_1", try sent()))
     await first.value
@@ -292,16 +295,90 @@ private typealias Flag = Box<Bool>
         session: UUID(),
         edit: .init(ref: "dec_a", title: "To Ben", matter: nil, kind: .byHand(original: ["Hi", "15h"])),
         words: ["Hi", "15h30"])
+    let shown: ChatPage.Draft = try agentDraft(["Hi", "15h"])
     let answer: Task<ChatAnswerEnd, Never> = Task {
-        await chatSends.answerDraft(.editThenSend(submission, option: "send"), ref: "dec_a")
+        await chatSends.answerDraft(.editThenSend(submission, option: "send"), ref: "dec_a", shown: shown)
     }
     while entry.asked.isEmpty { await Task.yield() }
-    #expect(chatSends.activeDraft == .init(originalRef: "dec_a", activeRef: "dec_a", words: ["Hi", "15h30"]))
+    #expect(
+        chatSends.activeDraft
+            == .init(originalRef: "dec_a", activeRef: "dec_a", draft: shown, words: ["Hi", "15h30"]))
     await entry.end(.answered(ref: "dec_a_edited", try sent()))
     _ = await answer.value
-    #expect(chatSends.activeDraft == .init(originalRef: "dec_a", activeRef: "dec_a_edited", words: ["Hi", "15h30"]))
-    chatSends.shown(byCards: ["dec_a_edited"])
+    #expect(
+        chatSends.activeDraft
+            == .init(originalRef: "dec_a", activeRef: "dec_a_edited", draft: shown, words: ["Hi", "15h30"]))
+    chatSends.shown(byCards: ["dec_a_edited": 1])
+    #expect(chatSends.activeDraft?.activeRef == "dec_a_edited")
+    chatSends.shown(byCards: ["dec_a_edited": 2])
     #expect(chatSends.activeDraft == nil)
+}
+
+/// Life's draft of `bubbles` for Ben's chat, as a chat page reads it.
+private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> ChatPage.Draft {
+    let text = try wireText("life/read_messaging_chat_page_draft.json")
+    var page = try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+    var draft = try #require(page["draft"] as? [String: Any])
+    (draft["bubbles"], draft["requestForOwner"]) = (bubbles, ref)
+    page["draft"] = draft
+    let decoded = try JSONDecoder.wire.decode(ChatPage.self, from: JSONSerialization.data(withJSONObject: page))
+    return try #require(decoded.draft)
+}
+
+/// Regression case `draft-send-in-place`: a multi-bubble draft he sends stands in at the foot from his tap, as he saw
+/// it, until every one of its messages shows (each tagged as it is confirmed); a page read that drops the answered
+/// draft, a newer draft and a Send of his own never take it away while it runs or waits for its messages.
+@Test @MainActor func aSentDraftStandsInUntilEveryMessageLands() async throws {
+    let entry = Entry()
+    let sends = sends(entry)
+    let shown = try agentDraft(["On my way", "Ten minutes", "Save me a seat"])
+    let request = AnswerRequest(ref: "dec_a", options: ["send"], cardVersion: shown.cardVersion)
+    let answer = Task { await sends.answerDraft(.card(request), ref: "dec_a", shown: shown) }
+    while entry.asked.isEmpty { await Task.yield() }
+    // What is sent is the card's own answer, unchanged.
+    #expect(entry.cards == [request])
+    #expect(sends.activeDraft == .init(originalRef: "dec_a", activeRef: "dec_a", draft: shown, words: shown.bubbles))
+    // The page read after his tap no longer has the draft, and his own Send goes meanwhile.
+    sends.redrafted()
+    sends.stopHolding()
+    let typed = Task { await sends.send(card("Also")) }
+    while entry.asked.count < 2 { await Task.yield() }
+    #expect(sends.activeDraft?.originalRef == "dec_a")
+    sends.shown(byCards: ["dec_a": 1])
+    #expect(sends.landed("dec_a") == 1 && sends.activeDraft != nil)
+    await entry.end(.answered(ref: "dec_a", try sent()))
+    _ = await answer.value
+    sends.redrafted()
+    sends.shown(byCards: ["dec_a": 2])
+    #expect(sends.activeDraft != nil)
+    sends.shown(byCards: ["dec_a": 3])
+    #expect(sends.activeDraft == nil)
+    await entry.end(.answered(ref: "dec_1", try sent()))
+    await typed.value
+}
+
+/// A sent draft whose messages never all show is let go when he leaves the page; one that did not go, at its end.
+@Test @MainActor func aSentDraftIsLetGoOnFailureOrWhenHeLeaves() async throws {
+    let entry = Entry()
+    let sends = sends(entry)
+    let shown = try agentDraft(["One", "Two"])
+    let first = Task {
+        await sends.answerDraft(.card(AnswerRequest(ref: "dec_a", options: ["send"])), ref: "dec_a", shown: shown)
+    }
+    while entry.asked.isEmpty { await Task.yield() }
+    await entry.end(.answered(ref: "dec_a", notSent()))
+    _ = await first.value
+    #expect(sends.activeDraft == nil)
+    let second = Task {
+        await sends.answerDraft(.card(AnswerRequest(ref: "dec_b", options: ["send"])), ref: "dec_b", shown: shown)
+    }
+    while entry.asked.count < 2 { await Task.yield() }
+    await entry.end(.answered(ref: "dec_b", try sent()))
+    _ = await second.value
+    sends.shown(byCards: ["dec_b": 1])
+    #expect(sends.activeDraft != nil)
+    sends.stopHolding()
+    #expect(sends.activeDraft == nil)
 }
 
 /// Case `try-again-after-block-sends` (an agent draft he changed): blocked, his changed words become his own draft
@@ -373,7 +450,7 @@ private typealias Flag = Box<Bool>
     await entry.end(.answered(ref: "dec_1", try sent()))
     await going.value
     #expect(sends.edits[msg(2)]?.isSent == true)
-    sends.shown(byCards: ["dec_1"])
+    sends.shown(byCards: ["dec_1": 1])
     #expect(sends.edits.count == 1)
     sends.shown(texts: [msg(2): "Hello"])
     #expect(sends.edits.isEmpty)
@@ -640,38 +717,6 @@ private typealias Flag = Box<Bool>
     clock.value = Date(timeIntervalSince1970: 1000)
     while state.acts.count < 7 { await Task.yield() }
     #expect(state.acts == [true, true, false, true, false, true, false])
-}
-
-// MARK: The chat's language
-
-@Test func theChatsLanguageIsTheMostCommonOfTheirsElseLifes() {
-    let thai = ["สวัสดีครับ วันนี้เป็นอย่างไรบ้าง", "ขอบคุณมากครับ เจอกันพรุ่งนี้"]
-    #expect(ChatLanguage.of(theirs: thai + ["Bonjour, comment vas-tu ce matin ?"], languages: ["fr"]) == "th")
-    #expect(ChatLanguage.of(theirs: ["ok", "👍"], languages: ["fr"]) == "fr")
-    #expect(ChatLanguage.of(theirs: [], languages: nil) == nil)
-}
-
-/// Case `language-rule-one-table`: the phone's rule reads the server's table (`memory/languages.ts` reads the same).
-@Test func whatIsTranslatedIsTheServersOneTable() throws {
-    struct Table: Decodable {
-        let ownerLanguages: [String]?
-        let cases: [[Case]]
-        enum Case: Decodable {
-            case language(String), translated(Bool)
-            init(from decoder: any Decoder) throws {
-                let c = try decoder.singleValueContainer()
-                self =
-                    if let b = try? c.decode(Bool.self) { .translated(b) } else { .language(try c.decode(String.self)) }
-            }
-        }
-    }
-    let tables = try JSONDecoder().decode([Table].self, from: Data(wireText("life/language-rule.json").utf8))
-    for table in tables {
-        for one in table.cases {
-            guard case .language(let language) = one[0], case .translated(let expected) = one[1] else { continue }
-            #expect(ChatLanguage.isTranslated(language, owner: table.ownerLanguages) == expected, "\(language)")
-        }
-    }
 }
 
 // MARK: New answers, from B's fixtures

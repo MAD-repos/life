@@ -1,0 +1,355 @@
+import {
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  setSystemTime,
+  spyOn,
+} from "bun:test";
+import { rm } from "node:fs/promises";
+import { NO_DELETIONS } from "../../memory/corrections/deletions";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
+import {
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
+} from "../../memory/owner-requests/submitted-request-events";
+import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { chatRefOf } from "../../memory/refs/refs";
+import { expectWire } from "../../test-data/connector/wire-fixture";
+import { fakeMessaging, fakePeople } from "../../test-data/messaging-fake";
+import { answerWithResult } from "../owner-requests/answer-result";
+import { readSubmittedRequestVersion } from "../owner-requests/read-submitted-request-version";
+import {
+  cardSendsInFlight,
+  endCardSendInFlight,
+  noteCardPartSent,
+} from "./card-sends-in-flight";
+import type { ChatPeople, ChatReadDeps, MessagingSource } from "./chat-fold";
+import { chatFoldReader } from "./chat-fold";
+import type { ChatListAnswer } from "./chat-list";
+import { chatListReader } from "./chat-list";
+import type { CallSource } from "./chat-page";
+import { chatPageReader } from "./chat-page";
+
+// A card's send in flight on a chat page: each part his answer already sent names its card (`sentByCard`) as soon as
+// it is confirmed, before the card's send line lands, so his phone hands each draft bubble over as its message arrives.
+// Memory only: ending it leaves the page to the send line, and what is sent is the card's stored draft, untouched.
+// Each step of the three-bubble send is a wire fixture the phone's E2E flow MS11 replays.
+
+const CHAT = "33600000001@s.whatsapp.net";
+const REF: string = chatRefOf("whatsapp", CHAT);
+const CARD = "dec_000000000001";
+const AT = "2026-12-09T11:59:00.000Z";
+const WHERE = { channel: "whatsapp", chat: CHAT } as const;
+const NONE: null = JSON.parse("null");
+const BUBBLES = [
+  "Perfect, see you there",
+  "I'll bring the wine",
+  "Table is at 8",
+] as const;
+/** His three parts' ids, as the network gives them back. */
+const PART_IDS: readonly string[] = ["out1", "out2", "out3"];
+
+const ANSWERED: Partial<SubmittedRequestForOwner> = {
+  answer: {
+    at: AT,
+    id: CARD,
+    kind: "answered",
+    options: ["send"],
+    schemaVersion: OWNER_REQUESTS_VERSION,
+    via: "connector",
+  },
+  state: "answered",
+};
+
+/** Ben's three-bubble draft card, open unless `more` says otherwise. */
+const cardOf = (
+  more: Partial<SubmittedRequestForOwner> = {}
+): SubmittedRequestForOwner => ({
+  asker: "agent_service",
+  at: "2026-12-09T11:50:00.000Z",
+  context: "Reply to Ben",
+  deadline: "2026-12-10T09:00:00.000Z",
+  draft: { bubbles: [...BUBBLES], ...WHERE, to: "Ben" },
+  id: CARD,
+  kind: "asked",
+  links: [],
+  matter: "mat_000000000001",
+  onSilence: "wait",
+  options: [
+    { id: "send", label: "Send", outgoing: true },
+    { id: "drop", label: "Don't send" },
+  ],
+  question: "Send this?",
+  schemaVersion: OWNER_REQUESTS_VERSION,
+  state: "open",
+  title: "Reply to Ben",
+  ...more,
+});
+
+/** The card once its send line is written: every part sent. */
+const sentCard = (): SubmittedRequestForOwner =>
+  cardOf({
+    ...ANSWERED,
+    send: {
+      at: "2026-12-09T12:00:03.000Z",
+      eventId: "out1",
+      id: CARD,
+      kind: "sent",
+      moreEventIds: ["out2", "out3"],
+      schemaVersion: OWNER_REQUESTS_VERSION,
+    },
+  });
+
+type Page = Awaited<ReturnType<ReturnType<typeof chatPageReader>>>;
+
+interface PageFixture {
+  /** His chat list as his phone reads it now (his phone's token: it may send from here). */
+  chatsNow: () => Promise<ChatListAnswer>;
+  /** His part `n` (from 1) lands in the chat, as the network gives it back. */
+  lands: (n: number) => void;
+  /** Ben's chat page as his phone reads it now, as it goes on the wire. */
+  pageNow: () => Promise<Page>;
+  state: { cards: SubmittedRequestForOwner[]; stamp: string };
+  /** His messages on the page, newest first, each with the card that sent it. */
+  tagsOf: () => Promise<[string, string | null][]>;
+}
+
+const pageFixture = (): PageFixture => {
+  const wa = fakeMessaging([{ chat: CHAT, members: ["+33600000001"] }]);
+  wa.add(CHAT, {
+    at: "2026-12-09T11:40:00.000Z",
+    id: "in1",
+    sender: "+33600000001",
+    text: "Dinner at 8 tonight?",
+  });
+  const state: PageFixture["state"] = {
+    cards: [cardOf(ANSWERED)],
+    stamp: "d0",
+  };
+  const fold = chatFoldReader(
+    depsOf(state, [
+      { label: "WhatsApp", messaging: wa.reads, name: "whatsapp" },
+    ])
+  );
+  const page = chatPageReader(fold, (): CallSource[] => []);
+  const list = chatListReader(fold);
+  const pageNow = async (): Promise<Page> =>
+    JSON.parse(JSON.stringify(await page({ chat: REF })));
+  onTestFinished((): void => endCardSendInFlight(CARD));
+  return {
+    chatsNow: async (): Promise<ChatListAnswer> =>
+      JSON.parse(JSON.stringify(await list({}, true))),
+    lands: (n: number): void =>
+      wa.add(CHAT, {
+        at: `2026-12-09T12:00:0${n}.000Z`,
+        fromMe: true,
+        id: PART_IDS[n - 1] ?? "",
+        sender: "me",
+        text: BUBBLES[n - 1] ?? "",
+      }),
+    pageNow,
+    state,
+    tagsOf: async (): Promise<[string, string | null][]> =>
+      (await pageNow()).messages
+        .filter((m): boolean => m.fromMe)
+        .map((m): [string, string | null] => [m.text, m.sentByCard]),
+  };
+};
+
+/** The chat reads over `state`'s cards and `sources`. */
+const depsOf = (
+  state: PageFixture["state"],
+  sources: MessagingSource[]
+): ChatReadDeps => ({
+  cards: (): SubmittedRequestForOwner[] => state.cards,
+  chatPictures: (): Record<string, string> => ({}),
+  deletions: (): typeof NO_DELETIONS => NO_DELETIONS,
+  fileTexts: (): ReadonlyMap<string, { text?: string }> => new Map(),
+  handlePictures: (): Record<string, Record<string, string>> => ({}),
+  now: (): Date => new Date("2026-12-09T12:00:00.000Z"),
+  ownerRequestsStamp: (): string => state.stamp,
+  people: (): Promise<ChatPeople> =>
+    Promise.resolve(
+      fakePeople(
+        { "+33600000001": "person:ben" },
+        { "person:ben": { name: "Ben" } }
+      )
+    ),
+  peopleStamp: (): string => "p0",
+  sources: (): MessagingSource[] => sources,
+  sync: (
+    _after: number,
+    names: readonly string[]
+  ): ReturnType<ChatReadDeps["sync"]> => ({
+    moved: [],
+    // WhatsApp is up, so his phone may send the draft.
+    reach: new Map(
+      names.map((n: string): [string, { state: "ready" }] => [
+        n,
+        { state: "ready" },
+      ])
+    ),
+    seq: 0,
+  }),
+});
+
+describe("card-sends-in-flight on a chat page", () => {
+  it("card-sends-in-flight-tags-each-part: a confirmed part's message names its card before the send line lands", async () => {
+    const { lands, tagsOf } = pageFixture();
+    noteCardPartSent(CARD, WHERE, ["out1"]);
+    lands(1);
+    expect(await tagsOf()).toStrictEqual([[BUBBLES[0], CARD]]);
+    // Part 2 landed before its confirm reached Life: untagged until the confirm, then tagged.
+    lands(2);
+    expect(await tagsOf()).toStrictEqual([
+      [BUBBLES[1], NONE],
+      [BUBBLES[0], CARD],
+    ]);
+    noteCardPartSent(CARD, WHERE, ["out2"]);
+    expect(await tagsOf()).toStrictEqual([
+      [BUBBLES[1], CARD],
+      [BUBBLES[0], CARD],
+    ]);
+    expect(cardSendsInFlight().get(CARD)?.ids).toStrictEqual(["out1", "out2"]);
+  });
+
+  it("card-sends-in-flight-ends-on-the-send-line: once ended, the send line alone names the parts", async () => {
+    const { lands, state, tagsOf } = pageFixture();
+    noteCardPartSent(CARD, WHERE, ["out1"]);
+    lands(1);
+    lands(2);
+    endCardSendInFlight(CARD);
+    expect(cardSendsInFlight().has(CARD)).toBe(false);
+    expect(await tagsOf()).toStrictEqual([
+      [BUBBLES[1], NONE],
+      [BUBBLES[0], NONE],
+    ]);
+    lands(BUBBLES.length);
+    state.cards = [sentCard()];
+    state.stamp = "d1";
+    expect(await tagsOf()).toStrictEqual([
+      [BUBBLES[2], CARD],
+      [BUBBLES[1], CARD],
+      [BUBBLES[0], CARD],
+    ]);
+  });
+
+  it("card-sends-in-flight-ignores-a-draft-with-no-chat: nothing is kept for a part with no chat or no ids", () => {
+    noteCardPartSent(CARD, { channel: "whatsapp" }, ["out1"]);
+    noteCardPartSent(CARD, WHERE, []);
+    expect(cardSendsInFlight().has(CARD)).toBe(false);
+  });
+});
+
+describe("draft-send-in-place on the wire", () => {
+  it("draft-send-in-place-wire: each step of a three-bubble send as Ben's chat page reads it", async () => {
+    const { chatsNow, lands, pageNow, state } = pageFixture();
+    state.cards = [cardOf()];
+    expectWire("read_chat_list_draft_send", await chatsNow());
+    const open = await pageNow();
+    expect(open.draft).toMatchObject({
+      bubbles: BUBBLES,
+      requestForOwner: CARD,
+    });
+    expectWire("read_messaging_chat_page_draft_bubbles", open);
+    state.cards = [cardOf(ANSWERED)];
+    state.stamp = "d1";
+    const answered = await pageNow();
+    expect(answered.draft).toBeNull();
+    expectWire("read_messaging_chat_page_draft_answered", answered);
+    noteCardPartSent(CARD, WHERE, ["out1"]);
+    lands(1);
+    expectWire("read_messaging_chat_page_draft_sending_1", await pageNow());
+    noteCardPartSent(CARD, WHERE, ["out2"]);
+    lands(2);
+    expectWire("read_messaging_chat_page_draft_sending_2", await pageNow());
+    noteCardPartSent(CARD, WHERE, ["out3"]);
+    endCardSendInFlight(CARD);
+    lands(BUBBLES.length);
+    state.cards = [sentCard()];
+    state.stamp = "d2";
+    expectWire("read_messaging_chat_page_draft_sent", await pageNow());
+  });
+});
+
+// The answer's own send: `answer-result.ts` notes each `confirmed` part and ends the note once the send line is written.
+
+/** A made-up two-option card into Ben's chat, asked as an agent would; its id. */
+const askBen = async (): Promise<string> => {
+  const draft = { channel: "whatsapp", text: "On my way", to: "Ben" };
+  const { id } = await submitOwnerRequest(
+    "planner",
+    {
+      context: "A made-up reason to ask.",
+      deadline: "2026-06-03T09:00:00.000Z",
+      draft: { ...draft, styleDigest: "none" },
+      onSilence: "wait",
+      options: [
+        { id: "send", label: "Send it", outgoing: true },
+        { id: "wait", label: "Wait" },
+      ],
+      question: "Send Ben the message?",
+      title: "Ask Ben",
+    },
+    undefined,
+    (): Promise<typeof draft & { chat: string }> =>
+      Promise.resolve({ ...draft, chat: CHAT })
+  );
+  return id;
+};
+
+/** The card's version as his app saw it. */
+const versionOf = async (id: string): Promise<string> => {
+  const card = agentQuestionsNow().find((c): boolean => c.id === id);
+  return card === undefined ? "" : await readSubmittedRequestVersion(card);
+};
+
+describe("card-sends-in-flight from the answer", () => {
+  it("card-sends-in-flight-from-the-answer: each confirmed part is noted while the send runs, gone once the send line is written; the card's draft is what is sent", async () => {
+    setSystemTime(new Date("2026-06-01T09:00:00.000Z"));
+    onTestFinished((): void => {
+      setSystemTime();
+    });
+    await rm(OWNER_REQUESTS, { force: true });
+    onTestFinished((): Promise<void> => rm(OWNER_REQUESTS, { force: true }));
+    const sends = spyOn(
+      await import("../../memory/owner-requests/draft-send"),
+      "sendDraft"
+    );
+    onTestFinished((): void => sends.mockRestore());
+    const id = await askBen();
+    const seen: unknown[] = [];
+    sends.mockImplementation((_draft, _txn, { onStep }): Promise<string[]> => {
+      onStep?.("handed");
+      onStep?.("confirmed", { eventId: "$ev1", of: 2, part: 1 });
+      seen.push(structuredClone(cardSendsInFlight().get(id)));
+      onStep?.("handed");
+      onStep?.("confirmed", { eventId: "$ev2", of: 2, part: 2 });
+      seen.push(structuredClone(cardSendsInFlight().get(id)));
+      return Promise.resolve(["$ev1", "$ev2"]);
+    });
+    const result = await answerWithResult(
+      id,
+      { cardVersion: await versionOf(id), options: ["send"] },
+      {
+        answerKey: "tap-1",
+        reader: { clientId: "test", kind: "app" },
+        report: (): void => undefined,
+      }
+    );
+    expect(seen).toMatchObject([
+      { ...WHERE, ids: ["$ev1"] },
+      { ...WHERE, ids: ["$ev1", "$ev2"] },
+    ]);
+    expect(cardSendsInFlight().has(id)).toBe(false);
+    expect(result).toMatchObject({
+      send: { eventId: "$ev1", moreEventIds: ["$ev2"], state: "sent" },
+    });
+    expect(sends.mock.calls.at(0)?.at(0)).toMatchObject({
+      ...WHERE,
+      text: "On my way",
+    });
+  });
+});

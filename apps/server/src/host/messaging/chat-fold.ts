@@ -33,6 +33,7 @@ import type {
   ChatSummary,
   ReadThrough,
 } from "../../wire/chat-message";
+import { cardSendsInFlight } from "./card-sends-in-flight";
 import type { SyncState } from "./chat-changes";
 import { readSyncState } from "./chat-changes";
 import type { Card, VisibleCards } from "./chat-draft-visibility";
@@ -156,6 +157,17 @@ export const chatReadDepsNow: ChatReadDeps = {
   sync: (after, sources) => readSyncState(after, sources),
 };
 
+/** A sent part's message as `read` gives it, `<source> <message id>`: its sent id read back by its source's `messageIdOf`. */
+const sentKeyOf = (
+  sources: readonly Pick<Descriptor, "name" | "send">[],
+  source: string,
+  chat: string,
+  id: string
+): string => {
+  const path = sources.find((s) => s.name === source)?.send;
+  return `${source} ${path?.messageIdOf?.(chat, id) ?? id}`;
+};
+
 /**
  * Which card sent each of his messages, by `<source> <message id>` as `read` gives it: every part of every card's send
  * line (`eventIdsOf`, a part's sent id read back as its message's id by its source's `messageIdOf`). A page's `sentByCard`.
@@ -167,20 +179,36 @@ export function sentByCardOf(
   return new Map(
     cards.flatMap((c) => {
       const source = c.draft?.channel;
-      const path = sources.find((s) => s.name === source)?.send;
       const chat = c.draft?.chat ?? "";
       return c.send && source
         ? eventIdsOf(c.send).map(
-            (id) =>
-              [
-                `${source} ${path?.messageIdOf?.(chat, id) ?? id}`,
-                c.id,
-              ] as const
+            (id) => [sentKeyOf(sources, source, chat, id), c.id] as const
           )
         : [];
     })
   );
 }
+
+/**
+ * `sentBy` with each card's send in flight (`cardSendsInFlight`): the parts confirmed so far name their card before its
+ * send line lands, so his phone hands each draft bubble over as its own message arrives. Memory only, never stored.
+ */
+const withSendsInFlight = (
+  sentBy: ReadonlyMap<string, string>,
+  sources: readonly Pick<Descriptor, "name" | "send">[]
+): ReadonlyMap<string, string> => {
+  const inFlight = cardSendsInFlight();
+  if (inFlight.size === 0) {
+    return sentBy;
+  }
+  const all = new Map(sentBy);
+  for (const [card, sent] of inFlight) {
+    for (const id of sent.ids) {
+      all.set(sentKeyOf(sources, sent.channel, sent.chat, id), card);
+    }
+  }
+  return all;
+};
 
 /** The fold kept per process, with what it was folded at. */
 interface Fold extends VisibleCards {
@@ -638,6 +666,10 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
     for (const part of cardsStampOf(fold)) {
       stampParts.push(part);
     }
+    // A part of a card's send confirmed tags its message (`withSendsInFlight`) with no stored write.
+    for (const [card, sent] of cardSendsInFlight()) {
+      stampParts.push([card, sent.ids]);
+    }
     return {
       /** The kinds of chat he has archived in Life automatically (`chat-marks.json`). */
       archiveKinds,
@@ -653,7 +685,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       people: fold.people,
       pictures,
       reach: sync.reach,
-      sentBy: fold.sentBy,
+      sentBy: withSendsInFlight(fold.sentBy, sources),
       sources,
       /** What the version is keyed on: every input the rows are folded from, typing never among them. */
       stamp: JSON.stringify(stampParts),
