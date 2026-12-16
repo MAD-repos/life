@@ -173,7 +173,11 @@ const readPrChangedFiles = (
 
 const BASE_PREFIX_LENGTH = 8;
 
-// Only Apple runs the same commands across bases. Other groups can use --changed=<base>.
+// Swift gates compare their inventories against the merge base. Run them on every inventory edit.
+const APPLE_BASELINE =
+  /^scripts\/gates\/(?:swiftlint|swift-ast|periphery)-baseline\.json$/u;
+
+// Other groups can use --changed=<base>.
 const proofKeysOf = async (
   digests: Record<HostedGroup, string> | undefined,
   eventName: string,
@@ -196,7 +200,9 @@ const proofKeysOf = async (
   );
   const appleScope = sha256Hex(JSON.stringify(steps.map((step) => step.name)));
   return {
-    apple: `hosted-proof-v2-apple-${digests.apple}-${appleScope}`,
+    ...(isPr && changedFiles?.some((path) => APPLE_BASELINE.test(path)) === true
+      ? {}
+      : { apple: `hosted-proof-v2-apple-${digests.apple}-${appleScope}` }),
     application: `hosted-proof-v1-application-${digests.application}-${scope}`,
     voice: `hosted-proof-v1-voice-${digests.voice}-${scope}`,
   };
@@ -228,7 +234,7 @@ const runCli = async (): Promise<void> => {
   const changedFiles =
     eventName === "pull_request" ? readPrChangedFiles(base, head) : undefined;
   const keys = await proofKeysOf(
-    await readHostedGroupDigests(".", head),
+    readHostedGroupDigests(".", head),
     eventName,
     base,
     changedFiles

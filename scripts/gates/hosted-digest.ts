@@ -35,6 +35,26 @@ const DOC_APP_INPUTS = new Set([
 ]);
 const SWIFT_GATE_INPUT =
   /^(?:rules\/swift\/|sgconfig\.yml$|\.swiftlint\.yml$|\.swift-format$|\.periphery\.yml$|scripts\/gates\/swift-)/u;
+const APPLE_GATE_FILES = new Set([
+  "apps/voice-server/scripts/build-server.ts",
+  "apps/server/src/core/clock.ts",
+  "apps/server/src/core/embedder.ts",
+  "apps/server/src/core/git.ts",
+  "apps/server/src/core/hash.ts",
+  "apps/server/src/core/lock.ts",
+  "apps/server/src/core/paths.ts",
+  "apps/server/src/core/pinned.ts",
+  "apps/server/src/core/platform.ts",
+  "apps/server/src/core/proc.ts",
+  "scripts/gates/baselines.ts",
+  "scripts/gates/exemptions.ts",
+  "scripts/gates/retiring.ts",
+  "scripts/gates/heavy-lane.ts",
+  "scripts/gates/run-step.ts",
+  "scripts/gates/slow-tests.ts",
+  "scripts/gates/scrub-check.ts",
+  "scripts/gates/static-tests.json",
+]);
 const APPLE_BUILD_INPUT =
   /^(?:scripts\/gates\/(?:swiftlint-|periphery-|findings-baseline)|scripts\/packaging\/|tools\/heavy\.sh$)/u;
 const VOICE_INPUT =
@@ -59,6 +79,8 @@ const doesAffectHostedGroup = (group: HostedGroup, file: string): boolean => {
     return (
       isSwiftFile(file) ||
       SWIFT_GATE_INPUT.test(file) ||
+      APPLE_GATE_FILES.has(file) ||
+      file.startsWith("rules/swift-tests/") ||
       APPLE_BUILD_INPUT.test(file)
     );
   }
@@ -115,10 +137,10 @@ const digestEntriesForGroup = (
 };
 
 /** Computes per-group input digests for `rev` (default `HEAD`), or undefined if git fails. */
-const readHostedGroupDigests = async (
+const readHostedGroupDigests = (
   cwd = ".",
   rev = "HEAD"
-): Promise<Record<HostedGroup, string> | undefined> => {
+): Record<HostedGroup, string> | undefined => {
   const tree = git(cwd, ["ls-tree", "-r", rev]);
   if (tree.exitCode !== 0) {
     return undefined;
@@ -127,9 +149,12 @@ const readHostedGroupDigests = async (
   if (entries.length === 0) {
     return undefined;
   }
-  // Kit reads selected server sources directly in its Swift contract tests.
+  // Kit resolves paths from the server source root and Mac tests from its host directory.
   const swiftReads = new Set(
-    (await readSwiftTestReads()).map((file) => `apps/server/src/${file}`)
+    readSwiftTestReads(cwd, rev).flatMap((file) => [
+      `apps/server/src/${file}`,
+      `apps/server/src/host/${file}`,
+    ])
   );
   return {
     apple: digestEntriesForGroup("apple", entries, swiftReads),

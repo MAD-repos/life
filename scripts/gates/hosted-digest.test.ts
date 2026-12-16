@@ -1,6 +1,13 @@
 import { describe, expect, test as it } from "bun:test";
+import { join } from "node:path";
+import { gitOut } from "@life/server/src/core/git";
+import { testWorkspace } from "../shared/test-workspace";
 import type { TreeEntry } from "./hosted-digest";
-import { digestEntriesForGroup, doesAffectHostedGroup } from "./hosted-digest";
+import {
+  digestEntriesForGroup,
+  doesAffectHostedGroup,
+  readHostedGroupDigests,
+} from "./hosted-digest";
 
 const BASE_ENTRIES: TreeEntry[] = [
   { blob: "1111", path: "package.json" },
@@ -99,5 +106,49 @@ describe("hosted group digest stability", () => {
         digestEntriesForGroup(group, BASE_ENTRIES)
       );
     }
+  });
+});
+
+describe("swift proof inputs at the requested revision", () => {
+  it("tracks Mac and Kit source reads, lint helpers and rule fixtures across rebases", async () => {
+    using repo = testWorkspace();
+    gitOut(repo.path, ["init", "-q"]);
+    const kit = "apps/ios/Kit/Tests/ContractTests/Source.swift";
+    const mac = "apps/mac/Tests/AppTests/Source.swift";
+    await Bun.write(
+      join(repo.path, kit),
+      '"server/src/core/runtimes.ts" "core/engine.ts"'
+    );
+    await Bun.write(join(repo.path, mac), '"http/oauth.ts" "setup/init.ts"');
+    const inputs = [
+      "apps/server/src/core/runtimes.ts",
+      "apps/server/src/core/engine.ts",
+      "apps/server/src/host/http/oauth.ts",
+      "apps/server/src/host/setup/init.ts",
+      "scripts/gates/baselines.ts",
+      "rules/swift-tests/example.yml",
+    ];
+    const other = "apps/server/src/memory/store.ts";
+    await Promise.all(
+      [...inputs, other].map((file) =>
+        Bun.write(join(repo.path, file), "before")
+      )
+    );
+    const tree = (): string => gitOut(repo.path, ["write-tree"]);
+    gitOut(repo.path, ["add", "."]);
+    const original = tree();
+    const before = readHostedGroupDigests(repo.path, original)?.apple;
+    expect(before).toBeTruthy();
+    for (const file of inputs) {
+      gitOut(repo.path, ["update-index", "--force-remove", file]);
+      const after = readHostedGroupDigests(repo.path, tree());
+      expect(after?.apple).toBeTruthy();
+      expect(after?.apple).not.toBe(before);
+      gitOut(repo.path, ["add", file]);
+    }
+    gitOut(repo.path, ["update-index", "--force-remove", other]);
+    expect(readHostedGroupDigests(repo.path, tree())?.apple).toBe(before);
+    await Bun.write(join(repo.path, mac), "");
+    expect(readHostedGroupDigests(repo.path, original)?.apple).toBe(before);
   });
 });

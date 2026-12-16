@@ -191,6 +191,15 @@ describe("swift proof reuse across PR bases", () => {
     expect(global.apple).toBe((await proofKeysOf(digests, "push", "")).apple);
   });
 
+  it("runs Apple gates again when their baseline comparison depends on the base", async () => {
+    const keys = await proofKeysOf(digests, pr, "aaaa1111", [
+      ...ios,
+      "scripts/gates/swiftlint-baseline.json",
+    ]);
+    expect(keys.apple).toBeUndefined();
+    expect(keys.voice).toBeTruthy();
+  });
+
   it("does not offer proof keys for unknown PR inputs", async () => {
     expect(await proofKeysOf(undefined, pr, "aaaa1111", ios)).toStrictEqual({});
     expect(await proofKeysOf(digests, pr, "aaaa1111")).toStrictEqual({});

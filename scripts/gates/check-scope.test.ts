@@ -521,8 +521,8 @@ describe("check-scope 8", () => {
 });
 
 describe("check-scope 10", () => {
-  test("the Kit enum tests' server-source reads are covered by Bun without selecting Swift", async (): Promise<void> => {
-    const reads = await readSwiftTestReads();
+  test("the Kit enum tests' server-source reads are covered by Bun without selecting Swift", (): void => {
+    const reads = readSwiftTestReads();
     const { targets, isSwiftRead } = swiftTargetsOf();
     for (const file of [
       "core/request-for-owner-group.ts",

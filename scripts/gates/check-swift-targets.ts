@@ -1,8 +1,8 @@
 // The gate's Swift target selection, shared by coverage and the pre-queue lane decision.
-import { readFile } from "node:fs/promises";
+import { git } from "@life/server/src/core/git";
 import { isPhoneFile, isSwiftFile, isSwiftWire } from "./check-scope";
 
-const JSON_PATTERN = /"(?<capture1>[\w.-]+\/[\w./-]+\.(?:ts|json))"/gu;
+const SERVER_PREFIX = /^(?:apps\/)?server\/src\//u;
 
 export const SWIFT_SERIAL = [
   "swift test",
@@ -11,18 +11,27 @@ export const SWIFT_SERIAL = [
   "xcodebuild",
 ] as const;
 
-export const readSwiftTestReads = async (): Promise<string[]> => {
-  const files = await Array.fromAsync(
-    new Bun.Glob("apps/ios/{Kit,LifeWire}/Tests/**/*.swift").scan()
-  );
-  const sources = await Promise.all(
-    files.map((file: string): Promise<string> => readFile(file, "utf8"))
-  );
-  return sources
-    .flatMap((source: string): RegExpExecArray[] => [
-      ...source.matchAll(JSON_PATTERN),
-    ])
-    .map((match: RegExpExecArray): string => match[1] ?? "");
+/** Server source references in the Swift tests of this tree, relative to apps/server/src. */
+export const readSwiftTestReads = (cwd = ".", rev?: string): string[] => {
+  const matches = git(cwd, [
+    "grep",
+    "-hoE",
+    '"[[:alnum:]_./-]+\\.(ts|json)"',
+    ...(rev === undefined ? [] : [rev]),
+    "--",
+    "apps/*/Tests/*.swift",
+  ]);
+  if (matches.exitCode === 1) {
+    return [];
+  }
+  if (matches.exitCode !== 0) {
+    throw new Error("Cannot determine Swift contract test inputs");
+  }
+  return matches.stdout
+    .toString()
+    .trim()
+    .split("\n")
+    .map((literal) => literal.slice(1, -1).replace(SERVER_PREFIX, ""));
 };
 
 export const swiftTargetsOf = (): {
