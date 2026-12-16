@@ -3,6 +3,7 @@ import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { stepPromotion } from "./promotion";
+import { formatterEnvOf } from "./promotion-io";
 import type { Rehearsal } from "./promotion-rehearsal-fixture";
 import {
   advance,
@@ -450,5 +451,23 @@ describe("promotion rehearsal: uncertain write", () => {
     advance(r, UNCERTAIN_WAIT_MINUTES);
     await stepPromotion(io);
     expect(r.mails).toHaveLength(1);
+  });
+});
+
+describe("promotion rehearsal: formatter environment", () => {
+  it("passes the formatters only an allowlist, never a secret from the owner's shell", () => {
+    const shell: [string, string][] = [
+      ["FLY_API_TOKEN", "synthetic-fly"],
+      ["GITHUB_TOKEN", "synthetic-gh"],
+      ["HOME", "/Users/someone"],
+      ["OP_SERVICE_ACCOUNT_TOKEN", "synthetic-op"],
+      ["PATH", "/usr/bin"],
+      ["RESEND_PERSONAL_API_KEY", "synthetic-resend"],
+    ];
+    const env = formatterEnvOf(Object.fromEntries(shell));
+    expect(Object.entries(env)).toStrictEqual([
+      ["HOME", "/Users/someone"],
+      ["PATH", "/usr/bin"],
+    ]);
   });
 });

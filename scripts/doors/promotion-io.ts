@@ -135,12 +135,26 @@ const formattableIn = (
   };
 };
 
+/** The only variables the formatters see: enough to find bun and swift, no secret of any kind. */
+const FORMATTER_ENV_NAMES = ["HOME", "LANG", "PATH", "SHELL", "TMPDIR", "USER"];
+
+/** An explicit allowlist, never a denylist: a new secret in the owner's shell never reaches the formatters. */
+const formatterEnvOf = (
+  env: Record<string, string | undefined> = Bun.env
+): Env =>
+  Object.fromEntries(
+    FORMATTER_ENV_NAMES.flatMap((name: string): [string, string][] => {
+      const value = env[name];
+      return value === undefined ? [] : [[name, value]];
+    })
+  );
+
 /** Runs only the formatters and safe lint fixes, without credentials, on the changed files; returns the diff. */
 const runFormatters = (
   dir: string,
   files: { formatted: string[]; swift: string[] }
 ): string => {
-  const env = candidateEnvOf(dir, []);
+  const env = formatterEnvOf();
   if (files.formatted.length > 0) {
     commandOf(
       ["bun", "install", "--frozen-lockfile", "--ignore-scripts"],
@@ -398,4 +412,4 @@ const realIo = (): Io => {
 };
 
 export type { AgentRole, Io };
-export { commandOf, realIo };
+export { commandOf, formatterEnvOf, realIo };
