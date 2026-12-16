@@ -38,7 +38,11 @@ export {
   objOf,
   startCodexLoopback,
 } from "./providers/codex-probe";
-export { takeCodexUse } from "./providers/codex-use";
+export {
+  type CodexWarmLease,
+  isCodexDrainRequested,
+  takeCodexWarmUse,
+} from "./providers/codex-use";
 export {
   CODEX_AGENT_OFF,
   CODEX_OFF,

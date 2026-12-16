@@ -14,7 +14,11 @@ import {
   latestCodexVersion,
 } from "./codex-package";
 import { readPublishedCodex, stageAndVerifyCodexBinary } from "./codex-trust";
-import { whileCodexIsIdle } from "./codex-use";
+import {
+  CodexBusyError,
+  isCodexBusyError,
+  whileCodexIsIdle,
+} from "./codex-use";
 import { verifyCodexBinary } from "./codex-verify";
 import { requirePrivateStage, runWindowsCheck } from "./codex-windows-stage";
 
@@ -99,7 +103,9 @@ const requireIdle = async (root: string): Promise<void> => {
       ? result.stdout.trim() !== "idle"
       : result.stdout.includes(`${versions(root)}/`))
   ) {
-    throw new Error("Codex is busy. Finish current sessions and retry.");
+    throw new CodexBusyError(
+      "Codex is busy. Finish current sessions and retry."
+    );
   }
 };
 
@@ -201,6 +207,7 @@ interface InstallOptions {
   check?: typeof preflight;
   confirm?: typeof readPublishedCodex;
   download?: (folder: string, version: string) => Promise<string>;
+  drainWaitMs?: number;
   idle?: typeof requireIdle;
   latest?: () => Promise<string>;
   root?: string;
@@ -229,7 +236,15 @@ const installCodex = async (
     if (state && shouldKeep(state, version, current.ok, mode === "daily")) {
       return state.active.version;
     }
-    return await activate({ root, version, current, state, options });
+    try {
+      return await activate({ root, version, current, state, options });
+    } catch (error) {
+      // A busy session defers a daily upgrade without suppressing retries for 24h.
+      if (mode === "daily" && state && isCodexBusyError(error)) {
+        writeJson(statePath(root), state);
+      }
+      throw error;
+    }
   });
 };
 const shouldKeep = (
@@ -325,16 +340,22 @@ const publishSelection = async (
   binary: StagedCodexBinary
 ): Promise<string> => {
   const { root, state, options, current, version } = upgrade;
-  if (state) {
-    await (options.idle ?? requireIdle)(root);
-  }
   const next: Manifest = {
     active: { version, sha256: binary.identity.sha256 },
     checkedAt: realTime(),
     model: managedModelOf(root),
     previous: current.ok ? state?.active : state?.previous,
   };
-  await whileCodexIsIdle(root, () => confirmSelection(upgrade, next));
+  await whileCodexIsIdle(
+    root,
+    async () => {
+      if (state) {
+        await (options.idle ?? requireIdle)(root);
+      }
+      await confirmSelection(upgrade, next);
+    },
+    options.drainWaitMs
+  );
   await Promise.all([
     prune(versions(root), next),
     prune(join(root, "voice"), next),
@@ -365,8 +386,8 @@ const updateManagedCodex = async (): Promise<string> =>
   await installCodex("update");
 const removeManagedCodex = async (root = CODEX_COMPONENT_ROOT): Promise<void> =>
   await locked(root, async () => {
-    await requireIdle(root);
     await whileCodexIsIdle(root, async () => {
+      await requireIdle(root);
       writeJson(join(root, "removed.json"), managedModelOf(root));
       await rm(statePath(root), { force: true });
     });

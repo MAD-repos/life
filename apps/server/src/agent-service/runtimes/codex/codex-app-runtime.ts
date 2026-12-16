@@ -93,6 +93,7 @@ export function codexHooksArgOf(
 }
 
 export interface CodexAppDeps {
+  componentRoot?: string;
   /** `codex login status`'s bound (5 s), longer in tests on a loaded Mac. */
   probeWithin?: number;
   readCodexHooksTrust?: (
@@ -443,6 +444,7 @@ const openOf =
     let compacting: Compacting | undefined;
     const early: [string, Record<string, unknown>][] = [];
     const ear = {
+      isBusy: (): boolean => Boolean(turns.current || compacting),
       onExit: () => {
         turns.current?.resolve({
           end: { ok: false, why: "codex app-server exited" },
@@ -618,6 +620,7 @@ const openOf =
         for (const [id, total] of turn.helpers) {
           helperTotals.set(id, total);
         }
+        server.refresh?.();
         return { ...end, usage };
       });
 
@@ -730,6 +733,7 @@ const openOf =
         await c.promise;
       } finally {
         compacting = undefined;
+        server.refresh?.();
       }
       const usage =
         before && lastThreadTotal
@@ -771,7 +775,8 @@ export const codexAppRuntime = (
         ),
       (method, params) => approvalReplyOf(method, params, isOwn),
       keepWarm,
-      launchWithin
+      launchWithin,
+      deps.componentRoot
     );
   const workers = pool(false);
   const mainServer = pool(true);
