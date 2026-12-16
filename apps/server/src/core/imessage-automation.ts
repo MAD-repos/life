@@ -66,6 +66,10 @@ let build: string | undefined;
 
 /** This Mac's `<cli version> <macOS build>`, read once per process: an OS update restarts Life. */
 export function automationBuildNow() {
+  if (process.platform !== "darwin") {
+    build ??= `${IMESSAGE_CLI_VERSION} ${process.platform}`;
+    return build;
+  }
   build ??= `${IMESSAGE_CLI_VERSION} ${new TextDecoder()
     .decode(Bun.spawnSync(["sw_vers", "-buildVersion"]).stdout)
     .trim()}`;

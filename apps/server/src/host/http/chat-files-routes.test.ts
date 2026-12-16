@@ -370,7 +370,9 @@ test("gone: a message deleted from memory, a file deleted on its own, a file gon
   expect(JSON.parse(icloud.body.toString("utf8"))).toEqual({
     reason: "On iCloud, not on this Mac",
   });
-  expect((await get(tokenOf("cut", "preview"), "full")).res.status).toBe(200);
+  if (hasTools) {
+    expect((await get(tokenOf("cut", "preview"), "full")).res.status).toBe(200);
+  }
   deletions = {
     ...NO_DELETIONS,
     cuts: new Map([

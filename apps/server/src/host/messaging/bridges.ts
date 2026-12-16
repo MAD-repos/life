@@ -169,14 +169,15 @@ export function writeBridgeConfig(path: string, config: unknown): void {
  * bridge's folder names it to the resource sample (`LIFE_BRIDGE`, inherited). A bridge's stdout repeats its own capped log (logs/bridge.log, every level): only its stderr reaches the job's log, which nothing caps.
  */
 export const RUN_BRIDGES = `
-trap 'kill $(jobs -p) 2>/dev/null; wait; exit 0' TERM
+pids=""
+trap 'kill $pids 2>/dev/null; wait; exit 0' TERM
 keep() { (
   cd "$1" || exit 1
   export LIFE_BRIDGE="$1"
   shift
   trap 'kill $! 2>/dev/null; wait $!; exit 0' TERM
   while :; do "$@" & wait $!; sleep 10; done
-) & }
+) & pids="$pids $!"; }
 keep synapse .venv/bin/python -m synapse.app.homeserver -c homeserver.yaml
 for c in */config.yaml; do [ -e "$c" ] && keep "\${c%/config.yaml}" ./bridge -c config.yaml >/dev/null; done
 wait

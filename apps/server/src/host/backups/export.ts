@@ -442,6 +442,7 @@ const stageState = (dir: string): ProjectCopies => {
       copies.omitted.push(`state/${p}`);
       return false;
     },
+    preserveTimestamps: true,
     recursive: true,
   });
   omitConsent(join(dir, "state", "settings.json"));
@@ -475,6 +476,7 @@ export async function stage(
   const cloned = await locked(() => {
     // Life's state inside his data (a test run's is): it goes to state/, through its filter, never with the data.
     cpSync(OWNER_DATA_DIR, join(dir, "data"), {
+      preserveTimestamps: true,
       recursive: true,
       ...(inData && {
         filter: (from: string) => pathIn(OWNER_DATA_DIR, from) !== inData,
@@ -492,7 +494,7 @@ export async function stage(
   mkdirSync(watch, { recursive: true });
   const { cursor, file } = storeFiles();
   if (existsSync(cursor)) {
-    cpSync(cursor, join(watch, basename(cursor)));
+    cpSync(cursor, join(watch, basename(cursor)), { preserveTimestamps: true });
   }
   if (existsSync(file)) {
     await copyDb(file, join(watch, basename(file)));
@@ -505,6 +507,7 @@ export async function stage(
   }
   if (existsSync(join(archive, "media"))) {
     cpSync(join(archive, "media"), join(dir, "archive", "media"), {
+      preserveTimestamps: true,
       recursive: true,
     });
   }

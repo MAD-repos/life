@@ -347,7 +347,10 @@ function preparePassageTexts(db: Database): boolean {
     );
     return false;
   }
-  db.run("attach database ? as passage_store", [`file:${PASSAGES}?mode=ro`]);
+  // Linux bun:sqlite builds without SQLITE_USE_URI fail on `file:...?mode=ro` in ATTACH.
+  db.run("attach database ? as passage_store", [
+    process.platform === "darwin" ? `file:${PASSAGES}?mode=ro` : PASSAGES,
+  ]);
   const f = readPassageFilter({});
   let parameter = 0;
   const where = f.sql.replaceAll("?", () => {
