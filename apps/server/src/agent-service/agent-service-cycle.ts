@@ -67,6 +67,8 @@ const AGENT_SERVICE_INPUTS = new Set(
   )
 );
 
+const failedWarmups = new WeakSet<AgentService>();
+
 // The first poll runs at startup. Keep readiness independent of phone presence
 // and never hold up a wake, create a conversation, or defer compaction for it.
 const warmSelectedMain = (service: AgentService): void => {
@@ -74,14 +76,19 @@ const warmSelectedMain = (service: AgentService): void => {
   if (agent?.status === "active") {
     runtimeFor(service, agent.runtime)
       ?.warmMain?.(agent.session ?? undefined)
-      .catch((error: unknown) =>
+      .then(() => failedWarmups.delete(service))
+      .catch((error: unknown) => {
+        if (failedWarmups.has(service)) {
+          return;
+        }
+        failedWarmups.add(service);
         log("agent-service.runtime", {
           agent: agent.id,
           ...errorOf(error),
           ok: false,
           what: "keep",
-        })
-      );
+        });
+      });
   }
 };
 

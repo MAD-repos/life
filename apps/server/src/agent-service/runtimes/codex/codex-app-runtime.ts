@@ -694,6 +694,7 @@ const openOf =
       ...(home === undefined
         ? {}
         : {
+            canStayWarm: (): boolean => server.canReload?.(ref) === true,
             rotateGrant: async (next: Agent): Promise<boolean> => {
               if (
                 state.isSuccessful !== true ||

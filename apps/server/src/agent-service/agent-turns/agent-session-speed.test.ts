@@ -3,6 +3,8 @@ import {
   agentOf,
   currentAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
+import { clock } from "../../core/clock";
+import { logEvents, logFileOf } from "../../core/log";
 import { MAIN_QUESTION } from "../../events/events";
 import { TICK_PHASES } from "../agent-service-cycle";
 import { openAssignment, register } from "../assignments/assignment-writes";
@@ -179,5 +181,26 @@ describe("runtime readiness", () => {
     await phase.run(agentService, { isPollDue: true, people });
     expect(calls).toStrictEqual([undefined, undefined]);
     expect(agentOf(agentService.db, id)?.session).toBeNull();
+
+    const fail = (): Promise<void> =>
+      Promise.reject(new Error("warm fixture offline"));
+    runtime.warmMain = fail;
+    const poll = async (): Promise<void> => {
+      await phase.run(agentService, { isPollDue: true, people });
+      await Promise.resolve();
+    };
+    await poll();
+    await poll();
+    runtime.warmMain = () => Promise.resolve();
+    await poll();
+    runtime.warmMain = fail;
+    await poll();
+    const errors = logEvents<{ error?: string; agent?: string }>(
+      logFileOf(clock().toISOString()),
+      "agent-service.runtime"
+    ).filter(
+      (event) => event.agent === id && event.error === "warm fixture offline"
+    );
+    expect(errors).toHaveLength(2);
   });
 });

@@ -62,6 +62,8 @@ interface Kept {
 
 /** One adapter process on one session (`open`): a prompt at a time on it, until `close`. */
 export interface Connection {
+  /** A retired process must be allowed to expire even while its replacement is warm. */
+  canStayWarm?: () => boolean;
   close: () => Promise<void>;
   /** Compacts the session through its runtime's own compaction, on a process opened for it (`Open`'s `isCompact`): resolves once compacted, with what it spent, rejects when it did not. */
   compact?: () => Promise<Usage | undefined>;
@@ -640,6 +642,7 @@ export function sessionRuntime(
           !k.isCompact &&
           !k.isPrompting &&
           k.c &&
+          k.c.canStayWarm?.() !== false &&
           !preparing.has(k.slotKey)
         ) {
           keepFor(k);
