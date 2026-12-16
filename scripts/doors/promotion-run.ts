@@ -96,6 +96,29 @@ const findRun = (
   return ids.length === 0 ? undefined : Math.max(...ids);
 };
 
+/** The newest run already on the candidate's branch before a dispatch: 0 for none, undefined when unreadable. */
+const latestRunOf = (
+  io: GhReader,
+  state: { branch?: string; candidate?: string }
+): number | undefined => {
+  const listed = ghParsed(
+    io,
+    [
+      "api",
+      `repos/${io.repository}/actions/workflows/portable.yml/runs?event=workflow_dispatch&branch=${state.branch}&head_sha=${state.candidate}&per_page=${RUNS_PAGE}`,
+    ],
+    runsSchema
+  );
+  return listed === undefined
+    ? undefined
+    : Math.max(
+        0,
+        ...(listed[WORKFLOW_RUNS] ?? []).map(
+          (r: { id: number }): number => r.id
+        )
+      );
+};
+
 const readRun = (io: GhReader, run: number): RunRecord | undefined =>
   ghParsed(
     io,
@@ -238,4 +261,4 @@ if (import.meta.main) {
 }
 
 export type { GhReader, JobRecord, RunRecord };
-export { findRun, GROUPS, readJobs, readRun, verifyRunOf };
+export { findRun, GROUPS, latestRunOf, readJobs, readRun, verifyRunOf };

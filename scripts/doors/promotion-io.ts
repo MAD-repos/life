@@ -273,31 +273,31 @@ const autofixIn =
     candidate: string
   ): Promise<{ landed: string; patch: string }> => {
     const dir = join(common, "life-promotion", "autofix");
-    commandOf(["git", "worktree", "remove", "--force", dir]);
-    await rm(dir, { force: true, recursive: true });
-    gitIn([
-      "fetch",
-      "--quiet",
-      "origin",
-      "+refs/heads/main:refs/remotes/origin/main",
-    ]);
-    gitIn([
-      "worktree",
-      "add",
-      "--quiet",
-      "--detach",
-      dir,
-      "refs/remotes/origin/main",
-    ]);
     let patch = "";
     try {
+      commandOf(["git", "worktree", "remove", "--force", dir]);
+      await rm(dir, { force: true, recursive: true });
+      gitIn([
+        "fetch",
+        "--quiet",
+        "origin",
+        "+refs/heads/main:refs/remotes/origin/main",
+      ]);
+      gitIn([
+        "worktree",
+        "add",
+        "--quiet",
+        "--detach",
+        dir,
+        "refs/remotes/origin/main",
+      ]);
       patch = runFormatters(dir, formattableIn(dir, base, candidate));
       return {
         landed: patch === "" ? "" : landFormatterDiff(dir, candidate),
         patch,
       };
     } catch (error: unknown) {
-      // An autofix that cannot land is no stop: the failure goes on to repair, with the patch as evidence.
+      // An autofix that cannot set up or land is no stop: the failure goes on to repair, with any patch as evidence.
       process.stderr.write(`autofix did not land: ${String(error)}\n`);
       return { landed: "", patch };
     } finally {

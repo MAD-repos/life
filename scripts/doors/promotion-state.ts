@@ -89,6 +89,8 @@ interface PromotionState {
   repair?: Repair;
   rerun?: boolean;
   run?: number;
+  /** When a publication write first stayed uncertain, and whether the owner was mailed about it. */
+  uncertain?: { isMailed: boolean; since: number; what: string };
   /** When GitHub first failed to answer for the dispatched run or its jobs (bounded, then infrastructure). */
   unreadableSince?: number;
   updatedAt?: string;

@@ -34,7 +34,8 @@ persisted step at a time, at most one batch every 30 minutes while main has unve
    full step except those the hosted groups proved on C. Private and live steps always run.
 6. Fast-forwards production from P to C through `scripts/doors/publication.py promote`, under production's lock. The
    publisher and the pre-push hook both re-read the hosted run from GitHub (`scripts/doors/promotion-run.ts verify`),
-   and accept only the promoter's own evidence file, so no hand-written evidence moves production. A refused or lost
+   and accept only an evidence file in the promoter's own directory. That catches mistakes, not a forger: every local
+   agent pushes with the owner's credentials, which GitHub's ruleset lets bypass any hook. A refused or lost
    push is reconciled against the remote. If production still sits at P, the push is retried (bounded). If an
    emergency fix moved production, the candidate is dropped so the next batch folds and verifies afresh.
 
@@ -69,8 +70,8 @@ regression case or change intended behavior. `tools/promote.sh pause promotion|a
 PR admissions independently. `tools/promote.sh status` shows the batch.
 
 **Bootstrap.** The promoter runs production's own code, so the first promotion of a promoter change must run from a
-revision that was independently reviewed. Run it once, by hand, from a clean worktree at that reviewed main commit:
-`bun scripts/doors/promotion.ts step --now`, then repeat `step` until it finishes. It verifies that commit in full
+revision that was independently reviewed. Run it once, by hand, from a clean worktree at that reviewed main commit, with the launcher named:
+`LIFE_PROMOTION_AGENT=<private launcher> bun scripts/doors/promotion.ts step --now`, then repeat `step` until it finishes. It verifies that commit in full
 (hosted all-groups run, approval, local checks) and publishes it to production. This doubles as the hosted pilot.
 Its agents' briefs name `LIFE_PROMOTION_ROOT=<that worktree> tools/promote.sh …`, so approvals, claims and reports
 are answered by the same reviewed code, not production's older copy. After that, `tools/promote.sh install` runs

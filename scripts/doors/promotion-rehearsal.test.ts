@@ -2,7 +2,7 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { approve } from "./promotion";
+import { approve } from "./promotion-approval";
 import type { Rehearsal } from "./promotion-rehearsal-fixture";
 import {
   APPROVAL_TOKEN,

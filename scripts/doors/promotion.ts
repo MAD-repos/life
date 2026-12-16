@@ -7,12 +7,13 @@
 // on a temporary promote/* branch at C; run the remaining private checks locally on C; fast-forward production from P
 // to C through scripts/doors/publication.py. A failure leaves production alone; promotion-repair.ts repairs the batch.
 // A healthy batch makes no model call except a required independent approval.
-import { appendFile, mkdir, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 import policy from "../../.work-on-code.json" with { type: "json" };
 import { parseScriptArgs } from "../shared/script-cli";
 import { untracedOf } from "./merge-trace";
+import { approve, isApproved, tokenHashOf } from "./promotion-approval";
 import type { Io } from "./promotion-io";
 import { commandOf, realIo } from "./promotion-io";
 import type { FailureKind } from "./promotion-repair";
@@ -28,6 +29,7 @@ import type { JobRecord, RunRecord } from "./promotion-run";
 import {
   findRun,
   GROUPS,
+  latestRunOf,
   readJobs,
   readRun,
   verifyRunOf,
@@ -49,10 +51,11 @@ const INTERVAL_MS: number =
   MINUTE;
 const RUN_LOOKUP_MINUTES = 10;
 const RUN_LOOKUP_MS: number = RUN_LOOKUP_MINUTES * MINUTE;
+const UNCERTAIN_WRITE_MINUTES = 30;
+const UNCERTAIN_WRITE_MS: number = UNCERTAIN_WRITE_MINUTES * MINUTE;
 const TITLE_SHA = 9;
 const MAX_PUBLISH_RETRIES = 2;
 const JSON_INDENT = 2;
-const SHA = /^[0-9a-f]{40}$/u;
 const AWAITING_APPROVAL = "awaiting approval";
 const APPROVAL_WAIT_HOURS = 4;
 const APPROVAL_WAIT_MS: number = APPROVAL_WAIT_HOURS * 60 * MINUTE;
@@ -92,83 +95,9 @@ const isTrustPath = (file: string): boolean =>
 /** The verifier files a range changes. Pure over the file list. */
 const trustChangesOf = (files: string[]): string[] => files.filter(isTrustPath);
 
-const approvalsPath = (common: string): string =>
-  join(common, "life-promotion-approvals.jsonl");
 const evidenceDir = (io: Io): string => evidenceDirOf(io.common);
 const pausedPath = (common: string): string =>
   join(common, "life-promotion-paused");
-
-const tokenHashOf = (token: string): string =>
-  new Bun.CryptoHasher("sha256").update(token).digest("hex");
-
-interface ApprovalEntry {
-  candidate?: string;
-  receipt?: string;
-  reviewer?: string;
-}
-
-/**
- * Approved: a receipt for C, the sha256 of the one-time token only the launched approver's brief held. The state keeps
- * only the receipt's own hash, so neither the token nor a receipt can be forged from it; the journal never holds the
- * token, and a token approves once.
- */
-const isApproved = async (
-  common: string,
-  candidate: string | undefined,
-  expected: PromotionState["approval"]
-): Promise<boolean> => {
-  const file = Bun.file(approvalsPath(common));
-  if (
-    !(await file.exists()) ||
-    expected === undefined ||
-    expected.candidate !== candidate
-  ) {
-    return false;
-  }
-  return (await file.text())
-    .split("\n")
-    .filter(Boolean)
-    .some((line: string): boolean => {
-      const entry: ApprovalEntry = JSON.parse(line);
-      return (
-        entry.candidate === expected.candidate &&
-        Boolean(entry.reviewer) &&
-        tokenHashOf(entry.receipt ?? "") === expected.tokenHash
-      );
-    });
-};
-
-/**
- * Records the launched independent reviewer's approval of the verifier changes in P..C, bound to C by the one-time
- * token in its brief. A builder without that brief cannot approve its own candidate.
- */
-const approve = async (
-  common: string,
-  args: { candidate: string; note: string; reviewer: string; token: string }
-): Promise<void> => {
-  const { approval } = await readState(common);
-  if (!(SHA.test(args.candidate) && args.reviewer !== "")) {
-    throw new Error(
-      "Usage: approve <full candidate sha> <reviewer> <token> [note]"
-    );
-  }
-  if (
-    approval?.candidate !== args.candidate ||
-    tokenHashOf(tokenHashOf(args.token)) !== approval.tokenHash
-  ) {
-    throw new Error(
-      "This approval's token was not issued for this candidate: only the launched approver can approve it"
-    );
-  }
-  if (await isApproved(common, args.candidate, approval)) {
-    throw new Error("This approval's token was already used");
-  }
-  const { token, ...fields } = args;
-  await appendFile(
-    approvalsPath(common),
-    `${JSON.stringify({ at: new Date().toISOString(), ...fields, receipt: tokenHashOf(token), thread: approval.thread })}\n`
-  );
-};
 
 const fetchBoth = (io: Io): Tips => {
   io.git([
@@ -432,7 +361,16 @@ const dispatchHostedRun = async (
   state: PromotionState
 ): Promise<PromotionState> => {
   const candidate = state.candidate ?? "";
-  const priorRun = findRun(io, { ...state, lastStart: 0 }) ?? 0;
+  const priorRun = latestRunOf(io, state);
+  if (priorRun === undefined) {
+    return fail(
+      io,
+      state,
+      "could not read the branch's earlier runs",
+      state.branch ?? "",
+      "infra"
+    );
+  }
   const made = io.gh([
     "api",
     "-X",
@@ -688,6 +626,36 @@ const stepOf = (
   }
 };
 
+/**
+ * A publication write the promoter cannot settle (a landing in progress, or a failed one left for a person): wait,
+ * and mail the owner once if it is still uncertain after UNCERTAIN_WRITE_MS. A person's reconcile resumes the loop.
+ */
+const waitOnUncertainWrite = async (
+  io: Io,
+  state: PromotionState,
+  what: string
+): Promise<PromotionState> => {
+  await io.log(`waiting on an uncertain write: ${what}`);
+  const uncertain = state.uncertain ?? {
+    isMailed: false,
+    since: io.now(),
+    what,
+  };
+  if (uncertain.isMailed || io.now() - uncertain.since < UNCERTAIN_WRITE_MS) {
+    return state.uncertain === undefined
+      ? save(io, { ...state, uncertain })
+      : state;
+  }
+  await io.mail(
+    "Life publication needs attention",
+    [
+      `A publication write has stayed uncertain for ${UNCERTAIN_WRITE_MINUTES} minutes: ${what}.`,
+      "Main admissions or promotion wait until an agent reconciles it by hand (docs/builders.md). Promotion resumes on its own after that.",
+    ].join("\n")
+  );
+  return save(io, { ...state, uncertain: { ...uncertain, isMailed: true } });
+};
+
 /** One step of the promotion. Returns the new state. */
 const stepPromotion = async (
   io: Io,
@@ -703,10 +671,13 @@ const stepPromotion = async (
   }
   const unreconciled = await reconcileWrites(io);
   if (unreconciled !== undefined) {
-    await io.log(`waiting on an uncertain write: ${unreconciled}`);
-    return state;
+    return waitOnUncertainWrite(io, state, unreconciled);
   }
-  return stepOf(io, state, fetchBoth(io), options.isNow === true);
+  const settled =
+    state.uncertain === undefined
+      ? state
+      : await save(io, { ...state, uncertain: undefined });
+  return stepOf(io, settled, fetchBoth(io), options.isNow === true);
 };
 
 const readCommon = (): string =>
@@ -776,4 +747,4 @@ if (import.meta.main) {
   await main();
 }
 
-export { approve, pausedPath, stepPromotion, trustChangesOf };
+export { pausedPath, stepPromotion, trustChangesOf };

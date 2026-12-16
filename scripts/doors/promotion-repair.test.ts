@@ -1,6 +1,6 @@
 // The promotion rehearsal's repair cases: autofix, one coordinator per batch, rounds, attribution, launches, infrastructure.
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
-import { writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Rehearsal } from "./promotion-rehearsal-fixture";
 import {
@@ -24,7 +24,7 @@ import {
   WORKFLOW_RUNS,
 } from "./promotion-rehearsal-fixture";
 import { claimRepair, reportRepair } from "./promotion-repair";
-import { findRun } from "./promotion-run";
+import { findRun, latestRunOf } from "./promotion-run";
 import { readState } from "./promotion-state";
 
 setDefaultTimeout(CASE_TIMEOUT_MS);
@@ -159,6 +159,7 @@ describe("promotion rehearsal: repair escalation", () => {
 });
 
 const THIRD_ROUND = 3;
+const UNCERTAIN_WAIT_MINUTES = 31;
 
 /** One round: the coordinator lands a fix for the same cause and the combined recheck still fails. */
 const fixThenFail = async (
@@ -361,7 +362,43 @@ describe("promotion rehearsal: dispatch correlation", () => {
       lastStart: Date.parse(at(SKEWED_SECONDS)),
     };
     // An earlier run inside the clock skew: taken without knowing the runs before dispatch, never with it.
+    // An unreadable baseline is no baseline: dispatch waits for it instead of guessing none.
+    expect(latestRunOf(io, dispatch)).toBe(EARLIER_RUN);
+    expect(
+      latestRunOf(
+        { ...io, gh: () => ({ code: 1, stderr: "502", stdout: "" }) },
+        dispatch
+      )
+    ).toBeUndefined();
     expect(findRun(io, dispatch)).toBe(EARLIER_RUN);
     expect(findRun(io, { ...dispatch, priorRun: EARLIER_RUN })).toBeUndefined();
+  });
+});
+
+describe("promotion rehearsal: uncertain write", () => {
+  it("mails the owner once about a write left for a person, and resumes after it is reconciled", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "m.md", "m");
+    const record = join(r.common, "life-publication.json");
+    await writeFile(
+      record,
+      JSON.stringify({
+        branch: "main",
+        phase: "publishing",
+        pid: 1,
+        start: "gone",
+        target: "7",
+      })
+    );
+    advance(r);
+    expect((await step(r)).phase).toBe("idle");
+    advance(r, UNCERTAIN_WAIT_MINUTES);
+    await step(r);
+    await step(r);
+    expect(r.mails).toHaveLength(1);
+    await rm(record);
+    const resumed = await step(r);
+    expect(resumed.uncertain).toBeUndefined();
+    expect(resumed.phase).toBe("hosted");
   });
 });
