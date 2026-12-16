@@ -2,9 +2,14 @@ import { describe, expect, test as it } from "bun:test";
 import { YAML } from "bun";
 import { z } from "zod";
 import { checkCommands } from "./check-commands";
-import { hostedGroups, hostedSteps, scopedHostedSteps } from "./hosted-check";
+import {
+  hostedGroups,
+  hostedSteps,
+  partitionAppleSteps,
+  scopedHostedSteps,
+} from "./hosted-check";
 import { ALL_HOSTED_MATRIX } from "./hosted-plan";
-import { swiftGateStepsOf } from "./swift-check-steps";
+import { phoneBuildCommand, swiftGateStepsOf } from "./swift-check-steps";
 
 const unsafeConfig =
   /secrets\.|environment:|self-hosted|pull_request_target|persist-credentials: true/u;
@@ -56,6 +61,31 @@ describe("hosted check commands", () => {
     expect(() => hostedSteps("scrub")).toThrow();
     expect(() => hostedSteps("apple", "linux")).toThrow();
   });
+
+  it("partitions Apple steps into parallel linters, build/test targets, and post-build periphery", () => {
+    const phases = partitionAppleSteps(hostedSteps("apple", "darwin"));
+    expect(phases.linters.map((step) => step.name)).toStrictEqual([
+      "swift format",
+      "swiftlint",
+      "swift ast",
+      "swift ast fixtures",
+    ]);
+    expect(phases.builds.map((step) => step.name)).toStrictEqual([
+      "swift test",
+      "swift test mac",
+      "swift test life",
+      "xcodebuild",
+    ]);
+    expect(phases.indexScans.map((step) => step.name)).toStrictEqual([
+      "periphery",
+    ]);
+  });
+
+  it("phoneBuildCommand caches xcodegen output and separates cloned SourcePackages", () => {
+    const cmd = phoneBuildCommand().join(" ");
+    expect(cmd).toContain("--use-cache");
+    expect(cmd).toContain(".build/SourcePackages");
+  });
 });
 
 describe("hosted workflow", () => {
@@ -66,6 +96,10 @@ describe("hosted workflow", () => {
     const save = source.slice(source.indexOf("- name: Save group proof cache"));
     expect(save).toContain("if: success() && inputs.filter == ''");
     expect(save).toContain("{{ matrix.proofKey }}");
+    expect(source).not.toContain("brew install xcodegen");
+    expect(source).toContain("bun scripts/gates/swift-cache-mtimes.ts restore");
+    expect(source).toContain("bun scripts/gates/swift-cache-mtimes.ts save");
+    expect(source).toContain("github.ref == 'refs/heads/main'");
   });
 
   it("runs planned synthetic groups read-only on main, pull requests and branch dispatch without credentials", async () => {
