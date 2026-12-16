@@ -112,7 +112,7 @@ export async function release({
     `[ -z "$FLY_API_TOKEN" ] || exit 79
 case "$*" in
   *--mask*) cat ;;
-  *install:phone*) prev=""; for a in "$@"; do if [ "$prev" = --notes ]; then case "$a" in -*) echo "Option '--notes' argument is ambiguous." >&2; exit 1 ;; esac; fi; prev=$a; done
+  *install:phone*) [ -n "$USER" ] || { echo "Couldn't find current username" >&2; exit 1; }; prev=""; for a in "$@"; do if [ "$prev" = --notes ]; then case "$a" in -*) echo "Option '--notes' argument is ambiguous." >&2; exit 1 ;; esac; fi; prev=$a; done
     echo "Life 20261216.1200 (abc1234, 1.0 MB)"; echo "Install page: https://phone.example.invalid/" ;;
   *) exit ${checksFail ? 1 : 0} ;;
 esac`
@@ -127,6 +127,8 @@ esac`
     ...Object.fromEntries([
       ["UNRELATED_CANARY", "must-not-reach-release-child"],
       ["FLY_API_TOKEN", "fake-fly-token"],
+      ["USER", "fixture-user"],
+      ["LOGNAME", "fixture-user"],
     ]),
     GIT_AUTHOR_DATE: OLD,
     GIT_COMMITTER_DATE: OLD,

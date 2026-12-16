@@ -7,11 +7,12 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { buildNumber, clock } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
-import { exec, execOk } from "@life/server/src/core/proc";
+import { execOk } from "@life/server/src/core/proc";
 import { SECRETS } from "@life/server/src/core/secret";
 import {
   launchdDomain,
   plistOf,
+  stopJob,
 } from "@life/server/src/host/platform/launchd-mac";
 import { VOICE_URL } from "@life/server/src/sources/voice-server/voice-server-call";
 import project from "../../apps/ios/project.yml";
@@ -366,7 +367,8 @@ async function ensureLocalOtaServer(opts: {
   await Bun.write(launchPlist, expectedPlist);
 
   const domain = launchdDomain();
-  await exec(["launchctl", "bootout", `${domain}/${opts.launchLabel}`]);
+  // bootout returns before the old server is gone; bootstrapping at once fails ("Bootstrap failed: 5").
+  await stopJob(opts.launchLabel);
   await execOk(["launchctl", "bootstrap", domain, launchPlist]);
 
   if (!(await waitHealthy(isHealthy, 20))) {
