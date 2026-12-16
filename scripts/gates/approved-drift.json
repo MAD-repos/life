@@ -1978,5 +1978,23 @@
     "before": ["[250,750]"],
     "key": "const:RETRY_DELAYS_MS",
     "ruling": "Owner-approved 16 Dec 2026: intended by #3271 (Pendant short press-to-ask and faster answers); RETRY_DELAYS_MS keeps 250/750 ms as named constants."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: name exactly one of chats, person or source.",
+    "ruling": "Owner's overnight batch of 16 Dec 2026, relayed by the overseer thread (not his verbatim words): \"User-configurable chat list filters: let him hide spam, ads or any chats he doesn't want to see (Life-only local marks, never touching the messages)\"; intended by #3316 (archive business chats automatically): the refusal now also names archiveKinds, the fourth scope."
+  },
+  {
+    "after": ["sha256:f3771a92e8db45f0"],
+    "before": ["sha256:ed8480cdf7deb057"],
+    "key": "tool:change_local_chat_state",
+    "ruling": "Owner's overnight batch of 16 Dec 2026, relayed by the overseer thread (not his verbatim words): \"User-configurable chat list filters: let him hide spam, ads or any chats he doesn't want to see (Life-only local marks, never touching the messages)\"; intended by #3316 (archive business chats automatically): the tool takes archiveKinds alone, and an unarchived chat stays listed."
+  },
+  {
+    "after": ["sha256:11c88d6dd9338848"],
+    "before": ["sha256:eb25e5d692fde9a7"],
+    "key": "tool:read_chat_list",
+    "ruling": "Owner's overnight batch of 16 Dec 2026, relayed by the overseer thread (not his verbatim words): \"User-configurable chat list filters: let him hide spam, ads or any chats he doesn't want to see (Life-only local marks, never touching the messages)\"; intended by #3316 (archive business chats automatically): the list answer carries archiveKinds."
   }
 ]

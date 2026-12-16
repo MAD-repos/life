@@ -2,7 +2,6 @@
   {"count": 1, "detail": "back", "file": "apps/ios/LifeUI/Glyph.swift", "rule": "native-only mark", "view": "Glyph"},
   {"count": 1, "detail": "bank", "file": "apps/ios/LifeUI/Glyph.swift", "rule": "native-only mark", "view": "Glyph"},
   {"count": 1, "detail": "close", "file": "apps/ios/LifeUI/Glyph.swift", "rule": "native-only mark", "view": "Glyph"},
-  {"count": 1, "detail": "life", "file": "apps/ios/LifeUI/Glyph.swift", "rule": "native-only mark", "view": "Glyph"},
   {"count": 1, "detail": "mac", "file": "apps/ios/LifeUI/Glyph.swift", "rule": "native-only mark", "view": "Glyph"},
   {"count": 1, "detail": "mic", "file": "apps/ios/LifeUI/Glyph.swift", "rule": "native-only mark", "view": "Glyph"},
   {"count": 1, "detail": "offline", "file": "apps/ios/LifeUI/Glyph.swift", "rule": "native-only mark", "view": "Glyph"},

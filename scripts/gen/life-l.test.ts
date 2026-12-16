@@ -10,7 +10,9 @@ import {
 } from "./life-l";
 
 const ROOT = join(import.meta.dir, "../..");
-const GLYPH_PATH = /path = "(?<d>[^"]+)"/u;
+const GLYPH_PATH = /path: String = """\n(?<d>[^"]+?)\n\s*"""/u;
+/** A Swift multi-line string's line joins (`\\` then the next line's indent). */
+const SWIFT_LINE_JOIN = / \\\n\s*/gu;
 const FIRST_Y = /^M[\d.]+ (?<y>[\d.]+)/u;
 /** The SVG and Android drawings: all of the generated files but the phone's Swift. */
 const DRAWINGS = 5;
@@ -52,7 +54,9 @@ describe("the L mark", () => {
 
   test("the phone's Glyph(.life) is an L, not upside down: its foot is at the bottom of the 24 grid", () => {
     const { "apps/ios/LifeUI/LifeLMark.swift": swift = "" } = markFilesOf();
-    const d = String(GLYPH_PATH.exec(swift)?.groups?.d);
+    const d = String(GLYPH_PATH.exec(swift)?.groups?.d)
+      .trim()
+      .replace(SWIFT_LINE_JOIN, " ");
     const ys: number[] = [];
     svgpath(d).iterate((segment: (string | number)[]) => {
       const values = segment.filter((v): v is number => typeof v === "number");
