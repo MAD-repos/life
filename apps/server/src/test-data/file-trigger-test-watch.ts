@@ -9,7 +9,7 @@ export function scriptedWatch() {
   let listener: ((kind: string, file: string) => void) | undefined;
   let latest: EventEmitter | undefined;
   let armed = 0;
-  spyOn(fs, "watch").mockImplementation(((
+  const watch = spyOn(fs, "watch").mockImplementation(((
     _: string,
     heard: typeof listener
   ) => {
@@ -23,5 +23,8 @@ export function scriptedWatch() {
     armed: () => armed,
     fail: () => latest?.emit("error", new Error("made-up")),
     hear: (file = "lines.jsonl") => listener?.("change", file),
+    restore: (): void => {
+      watch.mockRestore();
+    },
   };
 }

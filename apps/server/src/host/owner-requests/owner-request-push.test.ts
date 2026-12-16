@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
 import { appendFileSync, rmSync } from "node:fs";
+import { basename, dirname } from "node:path";
 import { clock, DAY } from "../../core/clock";
 import { onFileChange } from "../../core/file-trigger";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -23,6 +24,7 @@ import * as memoryLock from "../../memory/store/memory-lock";
 import { CORRECTIONS, MATTER_LOG } from "../../memory/store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voiceServerPush from "../../sources/voice-server/voice-server-push";
+import { scriptedWatch } from "../../test-data/file-trigger-test-watch";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { CHAT_MARKS } from "../messaging/chat-marks";
 import {
@@ -355,42 +357,70 @@ test("a look while a run holds the lock removes nothing and keeps what the last 
   ]);
 });
 
-test("a new request line pushes at once through its trigger, once", async () => {
-  open = cards(1);
-  await pushNewRequestsIfChanged();
+/** Deliver the changed file through the real trigger and finish its debounce before any fallback can run. */
+const triggerPush = async (
+  file: string,
+  change: () => void | Promise<void>
+): Promise<number> => {
+  jest.useFakeTimers();
+  const watch = scriptedWatch();
+  let pending: Promise<void> | undefined;
   const stop = onFileChange({
     debounceMs: 50,
     fallbackMs: 60_000,
     job: "watch.requests_for_owner",
     ...OWNER_REQUESTS_TRIGGER,
-    run: pushNewRequestsIfChanged,
+    run: (): Promise<void> => {
+      pending = pushNewRequestsIfChanged();
+      return pending;
+    },
   });
   try {
-    await Bun.sleep(150);
+    await pending;
     push.mockClear();
-    open = cards(2);
-    await submitOwnerRequest("owner", {
-      context: "A made-up reason to ask.",
-      deadline: later(1).toISOString(),
-      options: [
-        { id: "yes", label: "Send it" },
-        { id: "no", label: "Not now" },
-      ],
-      question: "Send Kit the quote?",
-      title: "He asked for it.",
-    });
-    const end = Date.now() + 30_000;
-    while (push.mock.calls.length === 0 && Date.now() < end) {
-      // biome-ignore lint/performance/noAwaitInLoops: waiting on a real watch
-      await Bun.sleep(10);
+    await change();
+    const before = push.mock.calls.length;
+    if (
+      dirname(file) === OWNER_REQUESTS_TRIGGER.dir &&
+      (await Bun.file(file).exists())
+    ) {
+      watch.hear(basename(file));
+      watch.hear(basename(file));
     }
-    expect(push).toHaveBeenCalledTimes(1);
-    await Bun.sleep(200);
-    expect(push).toHaveBeenCalledTimes(1);
+    jest.advanceTimersByTime(50);
+    await pending;
+    const delivered = push.mock.calls.length - before;
+    jest.advanceTimersByTime(200);
+    await pending;
+    return delivered;
   } finally {
     stop();
+    jest.useRealTimers();
+    watch.restore();
   }
-}, 40_000);
+};
+
+test("a new request line pushes at once through its trigger, once", async () => {
+  open = cards(1);
+  const delivered = await triggerPush(
+    OWNER_REQUESTS,
+    async (): Promise<void> => {
+      open = cards(2);
+      await submitOwnerRequest("owner", {
+        context: "A made-up reason to ask.",
+        deadline: later(1).toISOString(),
+        options: [
+          { id: "yes", label: "Send it" },
+          { id: "no", label: "Not now" },
+        ],
+        question: "Send Kit the quote?",
+        title: "He asked for it.",
+      });
+    }
+  );
+  expect(delivered).toBe(1);
+  expect(push.mock.calls).toStrictEqual([[alone(2)]]);
+});
 
 test("an agent's card pushes once the gate delivered it, never before, and never when delivered silent", async () => {
   open = cards(1);
@@ -465,33 +495,18 @@ test('a project\'s "never push" reaches the push of a card on a matter of that p
 // Ask Life) settled its card, but his phone kept showing it until the minute's look.
 test("his correction that settles a card removes it from his phone at once, through the same trigger", async () => {
   open = cards(2, "person");
-  await pushNewRequestsIfChanged();
-  const stop = onFileChange({
-    debounceMs: 50,
-    fallbackMs: 60_000,
-    job: "watch.requests_for_owner",
-    ...OWNER_REQUESTS_TRIGGER,
-    run: pushNewRequestsIfChanged,
-  });
-  try {
-    await Bun.sleep(150);
+  const delivered = await triggerPush(CORRECTIONS, (): void => {
     open = cards(1, "person");
     appendFileSync(
       CORRECTIONS,
       `${JSON.stringify({ at: clock().toISOString(), from: "person:inf_kit", kind: "same-person", schemaVersion: 1, to: "person:kit" })}\n`
     );
-    const end = Date.now() + 30_000;
-    while (push.mock.calls.length === 0 && Date.now() < end) {
-      // biome-ignore lint/performance/noAwaitInLoops: waiting on a real watch
-      await Bun.sleep(10);
-    }
-    expect(push.mock.calls).toEqual([
-      [{ kind: "requestsForOwner.removed", removed: [card(2).pushId] }],
-    ]);
-  } finally {
-    stop();
-  }
-}, 40_000);
+  });
+  expect(delivered).toBe(1);
+  expect(push.mock.calls).toEqual([
+    [{ kind: "requestsForOwner.removed", removed: [card(2).pushId] }],
+  ]);
+});
 
 const chatCard = (chat: string) =>
   submitOwnerRequest(
