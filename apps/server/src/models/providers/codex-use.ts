@@ -98,25 +98,25 @@ const liveUses = async (
       const owner = held(join(root, name));
       return owner ? [owner] : [];
     });
+const pollWarmDrain = async (root: string, deadline: number): Promise<void> => {
+  const uses = await liveUses(root);
+  if (uses.length === 0) {
+    return;
+  }
+  if (
+    uses.some((u) => u.note !== WARM_CODEX_USE) ||
+    performance.now() >= deadline
+  ) {
+    throw busy();
+  }
+  await Bun.sleep(DRAIN_POLL_MS);
+  await pollWarmDrain(root, deadline);
+};
 const drainWarmUses = async (root: string, waitMs: number): Promise<void> => {
   const drainPath = join(root, DRAIN_LOCK);
   const token = takeOwned(drainPath);
-  const deadline = performance.now() + waitMs;
   try {
-    while (true) {
-      // biome-ignore lint/performance/noAwaitInLoops: polls until idle warm servers finish exiting
-      const uses = await liveUses(root);
-      if (uses.length === 0) {
-        return;
-      }
-      if (
-        uses.some((u) => u.note !== WARM_CODEX_USE) ||
-        performance.now() >= deadline
-      ) {
-        throw busy();
-      }
-      await Bun.sleep(DRAIN_POLL_MS);
-    }
+    await pollWarmDrain(root, performance.now() + waitMs);
   } finally {
     if (token !== null) {
       releasePath(drainPath, token);

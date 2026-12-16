@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -121,7 +121,7 @@ test("codex-steer-independent-fixture: a steer goes into the running turn by `tu
 
 const SHA_LENGTH = 64;
 const WARM_SERVER_MS = 60_000;
-const IDLE_SETTLE_MS = 20;
+const IDLE_POLL_MS = 10;
 const ActiveState = z.object({
   active: z.object({ sha256: z.string(), version: z.string() }),
 });
@@ -240,7 +240,15 @@ describe("codex warm server upgrades", () => {
       await active.ended;
 
       await rt.keep(agent, active.ref);
-      await Bun.sleep(IDLE_SETTLE_MS);
+      await untilAnswers(
+        async (): Promise<true | undefined> =>
+          (await readdir(root)).some((name) => name.endsWith("-busy.lock"))
+            ? undefined
+            : true,
+        "warm server idle",
+        TEST_LAUNCH_WITHIN_MS,
+        IDLE_POLL_MS
+      );
       await expect(installCodex("daily", dailyOptions)).resolves.toBe("2.0.0");
       expect((await readActiveState(root)).active).toStrictEqual({
         sha256: v2Digest,

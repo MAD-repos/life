@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { packTar } from "modern-tar";
 import { writeJson } from "../../core/files";
+import { untilAnswers } from "../../core/proc";
 import { targetTripleOf } from "./codex-binary";
 import {
   installCodex,
@@ -250,14 +251,18 @@ describe("codex recovery", () => {
 });
 
 const DRAIN_CHECK_MS = 5;
+const DRAIN_TEST_TIMEOUT_MS = 5000;
 const releaseOnDrain = async (
   root: string,
   release: () => void
 ): Promise<void> => {
-  while (!isCodexDrainRequested(root)) {
-    // biome-ignore lint/performance/noAwaitInLoops: polls until drain signal appears
-    await Bun.sleep(DRAIN_CHECK_MS);
-  }
+  await untilAnswers(
+    (): Promise<true | undefined> =>
+      Promise.resolve(isCodexDrainRequested(root) ? true : undefined),
+    "codex drain request",
+    DRAIN_TEST_TIMEOUT_MS,
+    DRAIN_CHECK_MS
+  );
   release();
 };
 const upgradeFixture = async (

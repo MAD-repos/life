@@ -137,7 +137,7 @@ export function codexServerOf(
       }
       threads.clear();
     };
-    const closeNow = (): Promise<void> => {
+    const stopNow = (): void => {
       isClosed = true;
       clearTimeout(timer);
       clearTimeout(idleCheck);
@@ -148,6 +148,9 @@ export function codexServerOf(
         current = undefined;
       }
       detachThreads();
+    };
+    const closeNow = (): Promise<void> => {
+      stopNow();
       return close().catch(() => undefined);
     };
     const hasActiveWork = (): boolean =>
@@ -169,8 +172,8 @@ export function codexServerOf(
       }
       lease?.setBusy(false);
       if (isCodexDrainRequested(componentRoot)) {
-        // biome-ignore lint/nursery/noFloatingPromises: closeNow catches internally
-        closeNow();
+        stopNow();
+        timer = setTimeout(closeNow, 0);
       }
     };
     const scheduleIdleCheck = (): void => {
@@ -342,7 +345,6 @@ export function codexServerOf(
           }
         }
       });
-      // biome-ignore lint/nursery/noFloatingPromises: spawnFor's exited promise never rejects
       p.exited.then((e) => handleExit(whyOf(e)));
       if (isClosed) {
         await close();
