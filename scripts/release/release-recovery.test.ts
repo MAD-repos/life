@@ -2,6 +2,7 @@ import { describe, expect, test as it } from "bun:test";
 import { FIXTURE_NOW, release } from "./release-main-fixture";
 
 const SHORT_SHA = 9;
+const REPAIR_WINDOW_S = 21_600;
 
 describe("release-recovery", () => {
   it.concurrent("release-rollback-on-failed-probe: a failed deploy restores its captured image/config and does not advance released", async () => {
@@ -74,14 +75,27 @@ describe("release-blocked", () => {
     expect(again.calls).not.toContain("repair-agent");
   });
 
+  it.concurrent("release-failure-starts-one-repair: a builder starts again once its 6 h are over", async () => {
+    const later = await release({
+      diverged: false,
+      deployFails: true,
+      hasRepairAgent: true,
+      repairAt: FIXTURE_NOW - REPAIR_WINDOW_S,
+    });
+    expect(later.calls).toContain("repair-agent Unblock the push relay");
+  });
+
   it.concurrent("release-recovery-failed-holds: a failed recovery holds every release until resume", async () => {
     // regression case: release-recovery-failed-holds
     const result = await release({
       diverged: false,
       deployFails: true,
       recoveryFails: true,
+      hasWebToo: true,
     });
+    expect(result.read("release.log")).toContain("web and after wait");
     expect(result.read("hold")).toContain("push relay: restoring");
+    expect(result.calls).not.toContain("fly deploy apps/web-relay");
   });
 
   it.concurrent("release-hold-stops-everything: a held job releases nothing and says why", async () => {

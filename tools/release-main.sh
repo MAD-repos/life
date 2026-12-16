@@ -15,7 +15,7 @@ REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
 ST=${LIFE_RELEASE_STATE:-$HOME/.local/state/life-release}; mkdir -p $ST
 LOG=$ST/release.log; LABEL=com.ericedouard.life-release
 # The repair builder's launcher is the promoter's private one (tools/promote.sh): $1 title, $2 role, the brief on stdin;
-# it prints the started thread. Unset or missing, a failure only mails.
+# it prints the started thread. Without an executable launcher there, a failure only mails.
 : ${LIFE_RELEASE_AGENT:=$HOME/.local/state/life-local/promotion-agent.sh}
 [[ -x ${LIFE_RELEASE_AGENT%% *} ]] || LIFE_RELEASE_AGENT=
 mask() { child check bun "$REPO/scripts/gates/scrub-check.ts" --mask; }
@@ -82,6 +82,24 @@ esac
 # One release at a time: the lock holds its pid; a dead holder's lock is taken over.
 mkdir $ST/lock 2>/dev/null || { kill -0 $(cat $ST/lock/pid 2>/dev/null) 2>/dev/null && exit 0; rm -rf $ST/lock; mkdir $ST/lock || exit 0 }
 print $$ >$ST/lock/pid; trap 'rm -rf $ST/lock' EXIT
+target_name() { case $1 in check) print "release checks" ;; ff) print "release checkout" ;; mac) print "Mac app" ;; phone) print "iPhone download" ;; relay) print "push relay" ;; web) print "web relay" ;; esac; }
+# One repair builder per target per 6 h: it finds why the release failed and fixes main through a reviewed PR, so the
+# next head releases by itself; a decision that is the owner's goes to him instead.
+repair() { # target, reason, details, outcome
+  local t=$1 last=$(cat $ST/$1.repair-at 2>/dev/null || print 0) started
+  [[ -n $LIFE_RELEASE_AGENT ]] && (( $(date +%s) - last >= 21600 )) || return 0
+  started=$(print -r -- "The owner's $(target_name $t) stopped following main: tools/release-main.sh failed to release $HEAD ($t, $4): $2.
+Last output:
+$3
+
+Find the cause (tools/release-main.sh status; $LOG; $ST/agent.log; docs/releasing.md). Fix it on main through a
+normal reviewed PR (CONTRIBUTING.md): the job releases the next head by itself. Mark nothing released by hand unless
+you verified that version runs. If releases are held (tools/release-main.sh status says HELD), first put a working
+build back, then run tools/release-main.sh resume. Ask the owner only for a decision that is his (his data, money,
+what the product does), by mail, with the options; otherwise finish it yourself." |
+    child repair timeout -k 10 120 ${=LIFE_RELEASE_AGENT} "Unblock the $(target_name $t) release at ${HEAD:0:9}" coordinate) &&
+    { date +%s >$ST/$t.repair-at; say "$t repair builder started: $started"; } || say "$t repair builder could not start"
+}
 wait_for() { print -r -- "$(date '+%F %T') $*${HELD:+; ${(j:; :)HELD}}" >$ST/waiting; exit 0 }
 [[ -s $ST/hold ]] && wait_for "held: $(<$ST/hold)"
 cd $REPO && git fetch -q origin || wait_for "fetch failed"
@@ -129,37 +147,22 @@ pgrep -f "tools/build-and-swap.sh|scripts/(voice|release)/install-phone" >/dev/n
 if (( ${#HELD} )); then print -r -- "$(date '+%F %T') ${(j:; :)HELD}" >$ST/waiting; else rm -f $ST/waiting; fi
 if [[ $(git branch --show-current) != main ]] || ! git merge -q --ff-only origin/main; then
   [[ $(cat $ST/ff.failed 2>/dev/null) == $HEAD ]] || { print $HEAD >$ST/ff.failed; say "FAILED: $REPO is not on main or does not fast-forward to it"
+    repair ff "the checkout does not follow main" "$(git status -sb 2>&1 | head -5)" stopped
     mail "Life release stopped: the checkout does not follow main" "$REPO is not on the main branch or does not fast-forward to it (${HEAD:0:9}), so nothing is released until it does." }
   exit 1
 fi
 
 [[ -z $(git status --porcelain --untracked-files=normal) ]] || wait_for "checkout has uncommitted changes"
-if ! child check bun scripts/e2e/nightly-qa.ts release-check "$HEAD" "$REPO" 2>&1 | mask; then
+if ! checked=$(child check bun scripts/e2e/nightly-qa.ts release-check "$HEAD" "$REPO" 2>&1 | mask); then
+  print -r -- $checked
+  repair check "release checks failed" "$(print -r -- $checked | tail -20)" failed
   wait_for "release checks failed (${HEAD:0:9})"
 fi
 
-# One repair builder per target per 6 h: it finds why the release failed and fixes main through a reviewed PR, so the
-# next head releases by itself; a decision that is the owner's goes to him instead.
-repair() { # target, reason, details, outcome
-  local t=$1 last=$(cat $ST/$1.repair-at 2>/dev/null || print 0) started
-  [[ -n $LIFE_RELEASE_AGENT ]] && (( $(date +%s) - last >= 21600 )) || return 0
-  date +%s >$ST/$t.repair-at
-  started=$(print -r -- "The owner's $(target_name $t) stopped following main: tools/release-main.sh failed to release $HEAD ($t, $4): $2.
-Last output:
-$3
-
-Find the cause (tools/release-main.sh status; $LOG; $ST/agent.log; docs/releasing.md). Fix it on main through a
-normal reviewed PR (CONTRIBUTING.md): the job releases the next head by itself. Mark nothing released by hand unless
-you verified that version runs. If releases are held (tools/release-main.sh status says HELD), first put a working
-build back, then run tools/release-main.sh resume. Ask the owner only for a decision that is his (his data, money,
-what the product does), by mail, with the options; otherwise finish it yourself." |
-    child repair ${=LIFE_RELEASE_AGENT} "Unblock the $(target_name $t) release at ${HEAD:0:9}" coordinate) &&
-    say "$t repair builder started: $started" || say "$t repair builder could not start"
-}
-target_name() { case $1 in mac) print "Mac app" ;; phone) print "iPhone download" ;; relay) print "push relay" ;; web) print "web relay" ;; esac; }
 fail() { # target, reason, details; optional outcome (restored/recovery/stopped) and previous label
   local name=$(target_name "$1") reason=$2 details=$3 outcome=${4:-failed} previous=${5:-last released version}
   print $HEAD >$ST/$1.failed; say "$1 FAILED at ${HEAD:0:9}: $reason; $details"
+  [[ $outcome == recovery ]] && print -r -- "$name: restoring $previous failed at ${HEAD:0:9}, since $(date '+%F %T')" >$ST/hold
   repair "$1" "$reason" "$details" "$outcome"
   local subject="Life release failed: $name" recovery="The update was not marked as released."
   case $outcome in
@@ -179,7 +182,6 @@ An agent needs to check why these updates failed. No action is needed from you."
         return
       fi ;;
     recovery) subject="Life recovery failed: $name"
-      print -r -- "$name: restoring $previous failed at ${HEAD:0:9}, since $(date '+%F %T')" >$ST/hold
       recovery="Restoring the previous version, $previous, also failed verification. Life has not marked the update as released.
 
 Releases are held until it is fixed, and an agent is on it. You do not need to run a command." ;;
@@ -283,6 +285,7 @@ The previous version, $previous, has been restored and verified." restored "$pre
 release_web() { release_relay; }
 
 for t in $DUE; do
+  [[ -s $ST/hold ]] && { say "held: $(<$ST/hold); ${t} and after wait"; break }
   from=$(<$ST/$t.released)
   "release_$t"
 done

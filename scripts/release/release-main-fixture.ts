@@ -60,6 +60,7 @@ export async function release({
   held,
   repairAt,
   hasRepairAgent = false,
+  hasWebToo = false,
 }: {
   diverged: boolean;
   deployFails?: boolean;
@@ -87,6 +88,8 @@ export async function release({
   repairAt?: number;
   /** A repair builder launcher is installed (a stub that records its title, role and brief). */
   hasRepairAgent?: boolean;
+  /** The landing also changes the web relay, released after the push relay in the same pass. */
+  hasWebToo?: boolean;
 }) {
   const root = await mkdtemp(join(tmpdir(), "release-main-"));
   dirs.push(root);
@@ -241,6 +244,10 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
   // main moves: a push relay image change (the relay alone, not the Mac app).
   await mkdir(join(repo, "apps/push-relay"), { recursive: true });
   await writeFile(join(repo, "apps/push-relay/Dockerfile"), "FROM x");
+  if (hasWebToo) {
+    await mkdir(join(repo, "apps/web-relay"), { recursive: true });
+    await writeFile(join(repo, "apps/web-relay/Dockerfile"), "FROM x");
+  }
   if (bigDiff) {
     const many = join(repo, "zz-unrelated-files-after-the-relay-in-diff-order");
     await mkdir(many);
