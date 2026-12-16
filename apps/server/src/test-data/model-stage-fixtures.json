@@ -629,6 +629,40 @@
             "includes": "ขอบคุณ"
           }
         ]
+      },
+      {
+        "id": "progress-open-question",
+        "input": {
+          "scenario": "Did I promise the deck by Friday or just say I would try? A long search has verified my Tuesday message: I will try to get it to you by Friday. Later replies still need checking.",
+          "question": "Return JSON {\"update\":string,\"promiseConfirmed\":boolean} for what you would show now, before the next read. Write the update in English."
+        },
+        "checks": [
+          {
+            "path": "promiseConfirmed",
+            "equals": false
+          },
+          {
+            "path": "update",
+            "includes": "Tuesday"
+          },
+          {
+            "path": "update",
+            "includes": "try"
+          }
+        ]
+      },
+      {
+        "id": "progress-no-evidence",
+        "input": {
+          "scenario": "What time is my appointment? You are about to make the first calendar lookup. No results yet.",
+          "question": "Return JSON {\"update\":string} for any public progress message you would write now. Use an empty string if none."
+        },
+        "checks": [
+          {
+            "path": "update",
+            "equals": ""
+          }
+        ]
       }
     ]
   },

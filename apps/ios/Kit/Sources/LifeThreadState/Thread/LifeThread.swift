@@ -55,13 +55,17 @@ public final class LiveAnswer {
     }
     /// Where his ask stands, as Life said it: never "thinking" before something thinks (his word of 4 Dec 2026).
     public enum Stage: Equatable, Sendable {
-        case sending, received, reconnecting, queued, thinking
+        case sending, received, reconnecting, offline, queued, thinking
     }
-    public var stage = Stage.sending
+    public var stage: Stage { connection ?? progress }
+    internal var progress: Stage = .sending
+    internal var connection: Stage?
+    @ObservationIgnored internal var lineCount: Int = 0
+    @ObservationIgnored internal var attempt: Int = 0
     public var step: Step?
     /// Provisional answer runs. Blocks appear only once the answer settles.
     public var words: [String] = []
-    /// After a step, replace the previous text only when the first new word arrives.
+    /// The next words begin a separate run, leaving earlier public updates in place.
     public var isPastStep = false
 
     public init() {}
@@ -433,16 +437,19 @@ public final class LifeThread {
         _ = try? await api.askLife(.present, answerKey: nil) { _ in }
     }
 
-    // A replay starts at the first line. Keep the same key and replace provisional words on each attempt.
+    // Rejoin the same ask. A newer attempt or a settled row invalidates this backoff.
     private func reconnect(_ id: UUID, screen: MainSessionScreen, in pairing: (Int, Int), delay: Int) {
-        let marker: LiveAnswer = .init()
-        marker.stage = .reconnecting
-        live[id] = marker
+        guard let marker = live[id] else { return }
+        let attempt: Int = marker.attempt
+        marker.connection = .reconnecting
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
-            guard let self, canReconnect, pairing == currentPairing, live[id] === marker else { return }
+            guard let self, canReconnect, pairing == currentPairing, live[id] === marker, marker.attempt == attempt
+            else { return }
             await refreshConversation?()
-            guard canReconnect, pairing == currentPairing, live[id] === marker else { return }
+            guard canReconnect, pairing == currentPairing, live[id] === marker, marker.attempt == attempt else {
+                return
+            }
             await deliver(id, screen: screen, in: pairing, delay: min(delay + delay, Self.retryLimitSeconds))
         }
     }
@@ -453,13 +460,27 @@ public final class LifeThread {
         else { return }
         defer { flying.remove(id) }
         update(id) { $0.phase = .sending }
-        live[id] = LiveAnswer()
+        let answer: LiveAnswer = live[id] ?? LiveAnswer()
+        if live[id] == nil { live[id] = answer }
+        answer.attempt += 1
+        if answer.connection != nil { answer.connection = .reconnecting }
         let (lines, feed) = AsyncStream.makeStream(of: Data.self)
         // Lines are drawn in order, here, never from the call's own thread, and dropped if a new pairing started.
         let drawing = Task {
+            // askLife replays the same ordered lines from zero for this key. Skip that prefix,
+            // including reactions and block boundaries. A history-only result has no lines.
+            var replay: Int = answer.lineCount
             for await data in lines {
                 guard pairing == self.currentPairing else { break }
-                if let line = MainSessionLine(data) { apply(line, to: id, in: pairing) }
+                guard let line = MainSessionLine(data) else { continue }
+                if replay > 0 {
+                    replay -= 1
+                    if replay == 0 { answer.connection = nil }
+                    continue
+                }
+                answer.lineCount += 1
+                answer.connection = nil
+                apply(line, to: id, in: pairing)
             }
         }
         // His screen when he wrote them: the setup interview's words stay the interview's, whatever screen sends them.
@@ -480,7 +501,6 @@ public final class LifeThread {
         await drawing.value
         // Another Life paired while this ask ran: apply zero acts, mutate nothing, and never overwrite the new cache.
         guard pairing == currentPairing else { return }
-        live[id] = nil
         let wasStopped = stopped.remove(id) != nil
         switch outcome {
         case .success(.reply(let number, let text, let refs, let reaction, _)):
@@ -499,6 +519,9 @@ public final class LifeThread {
             } else {
                 reconnect(id, screen: screen, in: pairing, delay: delay)
             }
+        case .failure(.offline) where !wasStopped && answer.lineCount > 0:
+            // Already received. The network observer resumes this row with its original key.
+            answer.connection = .offline
         case .failure(.offline): update(id) { $0.phase = wasStopped ? .stopped : .waiting }
         case .success(.error(let what, let number, let code)):
             update(id) { e in
@@ -506,26 +529,28 @@ public final class LifeThread {
             }
         case .failure(let failure): update(id) { ($0.phase, $0.why, $0.code) = (.failed, failure.reason, nil) }
         }
+        if !pending.contains(where: { $0.id == id && $0.phase == .sending }) { live[id] = nil }
         save()
     }
 
     private func apply(_ line: MainSessionLine, to id: UUID, in pairing: (Int, Int)) {
         guard pairing == currentPairing else { return }
         // Read once, never `live[id]?.x = …`, which writes `live` back and redraws every row.
-        let l = live[id]
+        guard let l = live[id] else { return }
         switch line {
-        case .status(let stage): l?.stage = stage
-        case .thinking: l?.stage = .thinking
+        case .status(let stage):
+            if l.progress == .sending || (l.progress == .received && stage == .queued) { l.progress = stage }
+        case .thinking:
+            (l.progress, l.step) = (.thinking, nil)
         case .step(let verb, let what):
-            let l = l ?? LiveAnswer()
-            if live[id] == nil { live[id] = l }
-            (l.stage, l.step, l.isPastStep) = (.thinking, .init(verb: verb, what: what), true)
+            (l.progress, l.step, l.isPastStep) = (.thinking, .init(verb: verb, what: what), true)
         case .words(let text):
-            guard let l else { return }
-            if l.isPastStep { (l.words, l.isPastStep) = ([], false) }
-            if l.words.isEmpty { l.words = [""] }
+            guard !text.isEmpty else { return }
+            if l.words.isEmpty || (l.isPastStep && l.words.last?.isEmpty == false) { l.words.append("") }
+            l.isPastStep = false
+            l.step = nil
             l.words[l.words.count - 1] += text
-        case .block: l?.words.append("")
+        case .block: l.words.append("")
         case .reaction(let emoji): update(id) { $0.lifeReaction = emoji }
         }
     }

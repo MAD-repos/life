@@ -30,8 +30,6 @@ extension RatingMark {
     }
 }
 
-/// Life's thinking mark: three dots that rise in turn (still under Reduce Motion).
-
 extension View {
     /// An accessibility id for the end-to-end tests, when there is one. Never on a container: it overrides its children's.
     @ViewBuilder func identified(_ id: String?) -> some View {

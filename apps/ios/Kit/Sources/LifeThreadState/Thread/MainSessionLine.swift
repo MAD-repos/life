@@ -1,8 +1,7 @@
 import Foundation
 import LifeWire
 
-/// A line the session streams before its answer. A `step` after words starts the answer again (it is the text after the
-/// last tool call), so the blocks and words so far are dropped.
+/// A step separates public updates from the next words. Only the settled answer has interactive blocks.
 enum MainSessionLine: Equatable {
     /// Where his ask stands before anything thinks: Life has it, or it waits behind his last ask.
     case status(LiveAnswer.Stage)
