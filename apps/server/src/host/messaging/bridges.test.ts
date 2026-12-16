@@ -13,6 +13,7 @@ import { mkdtemp, readdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rowsOf } from "../../core/jsonl";
+import { LIFE_CODE_DIR } from "../../core/paths";
 import { untilAnswers } from "../../core/proc";
 import { SECRETS } from "../../core/secret";
 import {
@@ -35,6 +36,9 @@ import {
   bridgeConfigOf,
   changeBridgeSource,
   doublePuppetTokenOf,
+  HOMESERVER_INSTALL_LIMIT_MS,
+  homeserverInstallStepsOf,
+  isHomeserverInstalled,
   parseAppKeyValues,
   RUN_BRIDGES,
   syncBundledBridge,
@@ -43,6 +47,45 @@ import {
 } from "./bridges";
 import type { PortalJoins } from "./portal-joins";
 import { readPortalJoins } from "./portal-joins";
+
+test("every uv call of the homeserver's install uses uv's own Python only, so no Mac is asked to install developer tools", () => {
+  const steps = homeserverInstallStepsOf(false, { PATH: "/made/up" });
+  expect(steps.map((s) => s.cmd.slice(0, 2))).toEqual([
+    ["uv", "venv"],
+    ["uv", "pip"],
+  ]);
+  for (const s of steps) {
+    expect(s.env).toEqual({
+      PATH: "/made/up",
+      UV_PYTHON_PREFERENCE: "only-managed",
+    });
+  }
+  // A venv already made (a half-done try) installs Synapse alone, the same way.
+  expect(
+    homeserverInstallStepsOf(true).map((s) => [
+      s.cmd[1],
+      s.env.UV_PYTHON_PREFERENCE,
+    ])
+  ).toEqual([["pip", "only-managed"]]);
+  // No Synapse in the test's bridges folder: a first sign-in here would download it.
+  expect(isHomeserverInstalled()).toBe(false);
+});
+
+test("the Mac's sign-in waits well past the homeserver's first install at its limits", () => {
+  const status = readFileSync(
+    join(LIFE_CODE_DIR, "apps/mac/Sources/LifeAppWire/Status.swift"),
+    "utf8"
+  );
+  const seconds = Number(
+    status
+      .match(/signInTimeout: TimeInterval = ([\d_]+)/)?.[1]
+      ?.replaceAll("_", "")
+  );
+  // Ten minutes beyond the uv steps: the config, the homeserver's start, his account and the bridge's own start.
+  expect(seconds * 1000).toBeGreaterThanOrEqual(
+    HOMESERVER_INSTALL_LIMIT_MS + 600_000
+  );
+});
 
 // A made-up program: says it started, and that it was stopped on TERM.
 const program = (name: string) =>

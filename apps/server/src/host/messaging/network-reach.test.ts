@@ -112,6 +112,7 @@ describe("messaging integration evidence", () => {
           ["line", { ok: false, signedIn: false, text: "signed out" }],
         ]) as never,
         failingStores: new Map(),
+        isHomeserverMissing: undefined,
         fullDiskAccess: "done",
         missing: new Map(),
         newest: new Map(

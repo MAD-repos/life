@@ -14,6 +14,7 @@ import { forgetCached } from "../../core/cached";
 import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
 import { bundledBridge } from "../../core/platform";
 import { execOk, untilAnswers } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
@@ -249,25 +250,74 @@ export async function healBridges(): Promise<void> {
 }
 
 /**
+ * The homeserver's install, each step a uv call on uv's own Python (`UV_MANAGED_PYTHON_ENV`), never the system's: its
+ * venv, then Synapse into it. Privacy: the first run downloads Python from python-build-standalone's GitHub releases
+ * (`github.com`) and Synapse with its packages from PyPI (`pypi.org`, `files.pythonhosted.org`), carrying nothing of his
+ * but the Mac's IP address; later runs ask PyPI for newer versions. Off: no messaging network added (SECURITY.md, "What
+ * leaves the Mac").
+ */
+export const homeserverInstallStepsOf = (
+  hasVenv: boolean,
+  env: Record<string, string | undefined> = process.env
+) => {
+  const uvEnv = { ...env, ...UV_MANAGED_PYTHON_ENV };
+  return [
+    ...(hasVenv
+      ? []
+      : [
+          {
+            cmd: ["uv", "venv", "-q", "-p", "3.12", ".venv"],
+            env: uvEnv,
+            timeout: 300_000,
+          },
+        ]),
+    {
+      cmd: [
+        "uv",
+        "pip",
+        "install",
+        "-q",
+        "-p",
+        PYTHON,
+        "matrix-synapse",
+        "qrcode",
+      ],
+      env: uvEnv,
+      timeout: 600_000,
+    },
+  ];
+};
+
+/** The longest the homeserver's install may take, every step at its limit: the Mac's sign-in waits longer. */
+export const HOMESERVER_INSTALL_LIMIT_MS = homeserverInstallStepsOf(
+  false
+).reduce((sum, step) => sum + step.timeout, 0);
+
+/**
+ * Whether Synapse is installed in its venv (its `register_new_matrix_user` script there): until then the first
+ * sign-in downloads Python and Synapse, which takes minutes. Read by the messaging integrations
+ * (`isHomeserverMissing`), so the Mac's sign-in window says so.
+ */
+export const isHomeserverInstalled = () =>
+  existsSync(join(VENV, "register_new_matrix_user"));
+
+/**
  * The homeserver, set up once and safe to run again after a half-done try: Synapse in its own venv, local only, kept
  * running; his account and its token (`SECRETS.matrix`, with its password, so a token can be had again).
  */
 async function addHomeserver(): Promise<void> {
   mkdirSync(SYNAPSE_DIR, { recursive: true });
-  if (!existsSync(PYTHON)) {
+  const hasVenv = existsSync(PYTHON);
+  if (!hasVenv) {
     log("run.entered", { step: "bridge.homeserver" });
-    await execOk(["uv", "venv", "-q", "-p", "3.12", ".venv"], {
+  }
+  for (const step of homeserverInstallStepsOf(hasVenv)) {
+    await execOk(step.cmd, {
       cwd: SYNAPSE_DIR,
-      timeout: 300_000,
+      env: step.env,
+      timeout: step.timeout,
     });
   }
-  await execOk(
-    ["uv", "pip", "install", "-q", "-p", PYTHON, "matrix-synapse", "qrcode"],
-    {
-      cwd: SYNAPSE_DIR,
-      timeout: 600_000,
-    }
-  );
   if (!existsSync(HOMESERVER_YAML)) {
     await execOk(
       [

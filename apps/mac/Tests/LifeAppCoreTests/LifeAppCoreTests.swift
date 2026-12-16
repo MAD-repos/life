@@ -215,6 +215,15 @@ private actor Gateway {
         #expect(phase == ends)
     }
 
+    @Test func aFirstSignInSaysItDownloadsTheMessagingServerUntilLifeAnswers() async throws {
+        let gateway = Gateway([.success(.step(try step(form)))])
+        let flow = NetworkSignIn(network: "whatsapp", isDownloadingServer: true) { try await gateway.answer($0) }
+        #expect(flow.startingNote == "First time: downloading the messaging server, a few minutes…")
+        await flow.run(.start("whatsapp"))
+        #expect(flow.startingNote == nil)
+        #expect(NetworkSignIn(network: "whatsapp") { _ in .done }.startingNote == nil)
+    }
+
     @Test func aCodeToScanSaysWhereOnThePhoneAndAnythingElseSaysItsOwnWords() throws {
         let code =
             #"{"loginId":"L1","stepId":"pin","type":"display_and_wait","instructions":"Type it.","display":{"type":"code","data":"12"}}"#

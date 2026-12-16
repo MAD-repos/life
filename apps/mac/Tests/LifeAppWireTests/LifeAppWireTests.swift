@@ -40,8 +40,14 @@ func statusIntegrationsDecode() throws {
     #expect(telegram.state == .waitingOnUser)
     #expect(telegram.needsSignIn == true)
     #expect(telegram.bridgeLinked == false)
+    #expect(telegram.isHomeserverMissing == true)
     #expect(telegram.holds != nil && telegram.backfill != nil && telegram.why != nil)
     #expect(telegram.requirements.map(\.kind) == ["key", "sign_in"])
+}
+
+@Test("the sign-in waits past the homeserver's first install (900 s of uv steps at their limits)")
+func signInOutlastsFirstInstall() {
+    #expect(Status.signInTimeout >= 1_500)
 }
 
 @Test("the helper's `life app` answer decodes, with the status reads' address and key")

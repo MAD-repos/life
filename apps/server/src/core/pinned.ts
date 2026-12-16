@@ -42,6 +42,15 @@ export const uvRelease = (arch: "amd64" | "arm64"): Pin => ({
   url: `https://github.com/astral-sh/uv/releases/download/0.12.24/uv-${arch === "arm64" ? "aarch64" : "x86_64"}-apple-darwin.tar.gz`,
 });
 
+/**
+ * Every uv call's Python: only uv's own downloaded build, never one of the system's. Without it uv probes
+ * `/usr/bin/python3`, and on a Mac without the command line tools that stub opens macOS's "install developer tools"
+ * prompt. Speaker recognition's install (`identityEnvOf`) and the bridges' homeserver (`homeserverInstallStepsOf`).
+ */
+export const UV_MANAGED_PYTHON_ENV = {
+  UV_PYTHON_PREFERENCE: "only-managed",
+} as const;
+
 /** gog (his Google accounts, Calendar, Contacts, Gmail send, Tasks; `core/gog.ts`), from its release: a folder holding the `gog` program. */
 export const GOG_VERSION = "0.48.0";
 export const gogRelease = (arch: "amd64" | "arm64"): Pin => ({

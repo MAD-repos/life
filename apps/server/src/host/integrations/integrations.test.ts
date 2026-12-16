@@ -33,6 +33,7 @@ const reads = (over: Partial<IntegrationReads> = {}): IntegrationReads => ({
   failingStores: new Map(),
   fullDiskAccess: "missing",
   google: [],
+  isHomeserverMissing: undefined,
   life: { error: "lifelog not set up", ok: false as const },
   missing: new Map(),
   newest: new Map(),
@@ -567,6 +568,7 @@ test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app d
           },
         ],
       ]),
+      isHomeserverMissing: true,
     }),
     () => ({
       backfill: "reading 2019, about 3 hours left",
@@ -581,6 +583,17 @@ test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app d
     // Every group of the union, so the app's strict `Integration.Group` decodes each one.
     ...source("voice"),
     ...source("apple-health"),
+  ]);
+});
+
+test("a messaging integration says the homeserver isn't installed yet, so the Mac's first sign-in says it downloads it", () => {
+  const missingOf = (isHomeserverMissing: true | undefined) =>
+    networkIntegrationsOf(reads({ isHomeserverMissing }))
+      .filter((i) => i.id === "network:telegram")
+      .map((i) => JSON.parse(JSON.stringify(i)).isHomeserverMissing);
+  expect([missingOf(true), missingOf(undefined)]).toEqual([
+    [true],
+    [undefined],
   ]);
 });
 

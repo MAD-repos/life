@@ -29,15 +29,19 @@ public struct Status: Decodable, Sendable {
         await readResult("status/integrations")
     }
 
+    /// How long one sign-in step may take: safely above the homeserver's first install, whose uv steps alone may take
+    /// 900 s at their limits (`HOMESERVER_INSTALL_LIMIT_MS`, `host/messaging/bridges.ts`), then its own start and the
+    /// bridge's; `bridges.test.ts` checks it stays above.
+    public static let signInTimeout: TimeInterval = 1_800
+
     /// One local messaging sign-in step (`POST /network/sign-in` on `LOCAL_PORT`, never `/mcp`).
-    /// Uses a 900 s timeout so first-time Synapse setup (`uv venv` + `uv pip install`) and held waits never time out early.
     public func signInToNetwork(_ request: SignInRequest) async throws -> SignInReply {
         guard let endpoint = URL(string: url + "network/sign-in") else {
             throw NetworkSignInError.unreachable
         }
         var req = URLRequest(url: endpoint)
         req.httpMethod = "POST"
-        req.timeoutInterval = 900
+        req.timeoutInterval = Self.signInTimeout
         req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONEncoder().encode(request)

@@ -40,6 +40,7 @@ import { readVoiceServerStatus } from "../../sources/voice-server/voice-server-s
 import { newestTurn } from "../../sources/voice-server/voice-store";
 import type { IntegrationTerms, Requirement } from "../../wire/integration";
 import { latestBridgeChecks } from "../messaging/bridge-check";
+import { isHomeserverInstalled } from "../messaging/bridges";
 import type { BackfillState, HoldingSource } from "../night/backfill";
 import {
   backfillEstimateOf,
@@ -104,6 +105,7 @@ export async function readNetworkIntegrationReads(now: Date) {
     ...mac,
     bridges: bridgeChecks,
     failingStores,
+    isHomeserverMissing: !isHomeserverInstalled() || undefined,
     newest,
     now,
     t: now.getTime(),
@@ -288,6 +290,8 @@ export interface Integration {
   id: string;
   /** Setup never offers it: Gmail (Google's row turns it on), Apple Health (the phone does), Payments (its own setting), an export source not imported. */
   isHiddenInSetup?: true;
+  /** On a messaging integration: true while the homeserver isn't installed, so its first sign-in downloads it first. */
+  isHomeserverMissing?: true;
   name: string;
   /** On a messaging integration: true only when its bridge needs app keys or signing in on the Mac (never missing FDA or a down store). */
   needsSignIn?: true;
@@ -575,17 +579,20 @@ export const networkIntegrationsOf = (
     SOURCES.filter((d) => d.bridge === n && appHere(d)).map((d) => ({ d, n }))
   ).map(({ d, n }) => {
     const bridge = reads.bridges.get(n.name);
-    return integrationOf({
-      ...linesFor(d),
-      bridgeLinked: bridge?.signedIn === true,
-      facts: integrationFactsOf(d, reads),
-      group: "messaging",
-      icon: n.name,
-      id: `network:${n.name}`,
-      name: n.label,
-      ...(bridge?.needsSignIn ? { needsSignIn: true as const } : {}),
-      terms: d.integration as IntegrationTerms,
-    });
+    return {
+      isHomeserverMissing: reads.isHomeserverMissing,
+      ...integrationOf({
+        ...linesFor(d),
+        bridgeLinked: bridge?.signedIn === true,
+        facts: integrationFactsOf(d, reads),
+        group: "messaging",
+        icon: n.name,
+        id: `network:${n.name}`,
+        name: n.label,
+        ...(bridge?.needsSignIn ? { needsSignIn: true as const } : {}),
+        terms: d.integration as IntegrationTerms,
+      }),
+    };
   });
 
 /** The AI's facts, from its engine check and terms: the keys he makes first, then what its terms ask. */
