@@ -71,6 +71,23 @@ public final class LiveAnswer {
 @preconcurrency
 @MainActor @Observable
 public final class LifeThread {
+    fileprivate struct Kept: Codable {
+        var pending: [ThreadEntry]
+        var wire: [ThreadWireEntry]
+        var changes: [PhoneChange]?
+        var known: [PhoneChange.Key: PhoneChange.Value]?
+        var read: String?
+        var readAt: Date?
+        var opening: OpeningScreen?
+        var rowIDs: [Int: UUID]?
+    }
+
+    private static let key = "thread"
+    private static let kept = 300
+    private static let retryLimitSeconds: Int = 30
+    /// The days one read of the thread holds (`PAGE_DAYS`, `host/life-thread.ts`), as seconds: older entries are the cache's.
+    private static let window: TimeInterval = 3 * 86_400
+
     public var scroll = ThreadScroll()
     /// The current sitting's opening screen, persisted across launches so a relaunch follows the 5-minute rule.
     public private(set) var opening: OpeningScreen { didSet { invalidateTimeline() } }
@@ -114,21 +131,7 @@ public final class LifeThread {
     private var known: [PhoneChange.Key: PhoneChange.Value]
     /// Last raw conversation and request time, so offline launches retain the original asks.
     public private(set) var keptRead: (text: String, at: Date)?
-    private static let key = "thread"
     @ObservationIgnored private var restored = false
-    private static let kept = 300
-    private static let retryLimitSeconds: Int = 30
-
-    fileprivate struct Kept: Codable {
-        var pending: [ThreadEntry]
-        var wire: [ThreadWireEntry]
-        var changes: [PhoneChange]?
-        var known: [PhoneChange.Key: PhoneChange.Value]?
-        var read: String?
-        var readAt: Date?
-        var opening: OpeningScreen?
-        var rowIDs: [Int: UUID]?
-    }
 
     @preconcurrency
     public init(
@@ -293,9 +296,6 @@ public final class LifeThread {
         keptRead = (text, at)
         save()
     }
-
-    /// The days one read of the thread holds (`PAGE_DAYS`, `host/life-thread.ts`), as seconds: older entries are the cache's.
-    private static let window: TimeInterval = 3 * 86_400
 
     private func entry(of w: ThreadWireEntry) -> ThreadEntry {
         let tail = String(format: "%012d", w.id)

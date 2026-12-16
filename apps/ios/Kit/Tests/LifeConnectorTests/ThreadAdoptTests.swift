@@ -50,8 +50,8 @@ private func record(_ id: Int, words: String, answer: String) throws -> ThreadWi
 
 @MainActor @Test(arguments: [MCPError.timedOut, .streamDropped])
 internal func droppedAskReattachesWithoutForegroundChange(_ failure: MCPError) async throws {
-    let life: FakeLife = FakeLife()
-    let thread: LifeThread = LifeThread(api: life)
+    let life: FakeLife = .init()
+    let thread: LifeThread = .init(api: life)
     life.asked = { _ in throw failure }
     let id: UUID = try #require(thread.ask("Hello", screen: MainSessionScreen()))
     try await until { thread.live[id]?.stage == .reconnecting }
@@ -63,8 +63,8 @@ internal func droppedAskReattachesWithoutForegroundChange(_ failure: MCPError) a
 }
 
 @MainActor @Test internal func droppedAskSettlesByKeyFromHistoryBeforeRetry() async throws {
-    let life: FakeLife = FakeLife()
-    let thread: LifeThread = LifeThread(api: life)
+    let life: FakeLife = .init()
+    let thread: LifeThread = .init(api: life)
     life.asked = { _ in throw MCPError.streamDropped }
     let id: UUID = try #require(thread.ask("Hello", screen: MainSessionScreen()))
     var finished: ThreadWireEntry = try record(4, words: "Hello", answer: "Done.")
@@ -76,8 +76,8 @@ internal func droppedAskReattachesWithoutForegroundChange(_ failure: MCPError) a
 }
 
 @MainActor @Test internal func stopDuringReconnectDoesNotResubmit() async throws {
-    let life: FakeLife = FakeLife()
-    let thread: LifeThread = LifeThread(api: life)
+    let life: FakeLife = .init()
+    let thread: LifeThread = .init(api: life)
     life.asked = { _ in throw MCPError.streamDropped }
     let id: UUID = try #require(thread.ask("Hello", screen: MainSessionScreen()))
     try await until { thread.live[id]?.stage == .reconnecting }
