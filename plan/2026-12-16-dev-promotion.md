@@ -78,6 +78,8 @@ Not yet evidenced: hosted pilot, promoter LaunchAgent, private launcher, any rea
 
 **Recovery.** `tools/promote.sh pause promotion|admissions`. The promoter reconciles only its own writes; anything ambiguous stays frozen (`docs/builders.md`). Device choices persist in `~/.local/state/life-release/pin/`.
 
+**Follow-up after the review fixes (coordinator, 2026-12-16).** Quota-aware coordinator selection: the private launcher offers Opus 5.5 Overflow as well as Neon for `coordinate`, so the router uses expiring eligible quota first. Approval stays separate and independent (Astra), with no paid fallback. This is private launcher configuration, outside Life. The Swift freeze was lifted by the owner, and the coordinator runs the feature handoff, so this thread sends none.
+
 **Shared blocker (fixed in this PR).** Main 9a6beedc7 failed SwiftLint `type_body_length` on `CatalogView` (5 over) and `accessibility_label_for_image` (18 over a ceiling of 17), so main's Swift cache wasn't saved. Nothing was in flight. `CatalogSample` moved to its own file and the checkmark got a label; `check:swiftlint` is 13 below its ceiling and no threshold changed.
 
 **Next action (owner: merge to main ASAP).** Land this PR. Then do cutover steps 1–3 without installing the promoter, run D6 as a follow-up PR before `tools/promote.sh install`, and run the hosted pilot.

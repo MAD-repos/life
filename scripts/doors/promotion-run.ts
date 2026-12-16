@@ -1,7 +1,9 @@
 // The promoter's hosted run: finds the dispatched portable.yml run of a candidate and verifies it, read through `gh`.
 // GitHub's field names are snake_case: they are named once here, as string constants.
+import process from "node:process";
 import { z } from "zod";
 import { hostedProofFromJobs } from "../gates/hosted-proof";
+import { commandOf } from "./promotion-io";
 
 const GROUPS = ["static", "voice", "application", "apple"] as const;
 const WORKFLOW = ".github/workflows/portable.yml";
@@ -12,6 +14,9 @@ const FULL_NAME = "full_name";
 const HEAD_BRANCH = "head_branch";
 const HEAD_SHA = "head_sha";
 const WORKFLOW_RUNS = "workflow_runs";
+const CREATED_AT = "created_at";
+/** A run created this long before the recorded dispatch is an earlier dispatch's (clock skew allowance). */
+const DISPATCH_SKEW_MS = 60_000;
 const RUNNER_FAULTS = ["cancelled", "timed_out", "startup_failure"];
 const PASSED = ["success", "skipped"];
 
@@ -32,7 +37,9 @@ const jobSchema = z.object({
   status: z.string(),
 });
 const runsSchema = z.object({
-  [WORKFLOW_RUNS]: z.array(z.object({ id: z.number() })).optional(),
+  [WORKFLOW_RUNS]: z
+    .array(z.object({ [CREATED_AT]: z.string(), id: z.number() }))
+    .optional(),
 });
 const jobsSchema = z.object({ jobs: z.array(jobSchema) });
 
@@ -58,19 +65,26 @@ const ghParsed = <S extends z.ZodType>(
   return parsed.success ? parsed.data : undefined;
 };
 
-/** Finds the dispatched run of portable.yml on the candidate branch and exact commit. */
+/** Finds this dispatch's run of portable.yml: the candidate's branch and commit, created at or after the dispatch. */
 const findRun = (
   io: GhReader,
-  state: { branch?: string; candidate?: string }
-): number | undefined =>
-  ghParsed(
-    io,
-    [
-      "api",
-      `repos/${io.repository}/actions/workflows/portable.yml/runs?event=workflow_dispatch&branch=${state.branch}&head_sha=${state.candidate}&per_page=${RUNS_PAGE}`,
-    ],
-    runsSchema
-  )?.[WORKFLOW_RUNS]?.at(-1)?.id;
+  state: { branch?: string; candidate?: string; lastStart?: number }
+): number | undefined => {
+  const runs =
+    ghParsed(
+      io,
+      [
+        "api",
+        `repos/${io.repository}/actions/workflows/portable.yml/runs?event=workflow_dispatch&branch=${state.branch}&head_sha=${state.candidate}&per_page=${RUNS_PAGE}`,
+      ],
+      runsSchema
+    )?.[WORKFLOW_RUNS] ?? [];
+  const since = (state.lastStart ?? 0) - DISPATCH_SKEW_MS;
+  const ids = runs
+    .filter((r: { created_at: string }): boolean => Date.parse(r.created_at) >= since)
+    .map((r: { id: number }): number => r.id);
+  return ids.length === 0 ? undefined : Math.max(...ids);
+};
 
 const readRun = (io: GhReader, run: number): RunRecord | undefined =>
   ghParsed(
@@ -79,7 +93,8 @@ const readRun = (io: GhReader, run: number): RunRecord | undefined =>
     runSchema
   );
 
-const readJobs = (io: GhReader, run: number): JobRecord[] =>
+/** The run's jobs, or undefined when GitHub could not be read (infrastructure, never a passing or failing run). */
+const readJobs = (io: GhReader, run: number): JobRecord[] | undefined =>
   ghParsed(
     io,
     [
@@ -87,7 +102,7 @@ const readJobs = (io: GhReader, run: number): JobRecord[] =>
       `repos/${io.repository}/actions/runs/${run}/jobs?per_page=${JOBS_PAGE}`,
     ],
     jobsSchema
-  )?.jobs ?? [];
+  )?.jobs;
 
 const identityProblemsOf = (
   run: RunRecord,
@@ -158,6 +173,39 @@ const verifyRunOf = (
     );
   return { groups, isRunnerFault, problems };
 };
+
+/**
+ * Re-reads a run from GitHub and verifies it for the candidate: the publisher and the pre-push hook call this, so a
+ * production write never rests on evidence its caller wrote. Exit 0 only for a verified run.
+ */
+const verifyFromGitHub = (args: string[]): number => {
+  const [runArg = "", candidate = "", branch = ""] = args;
+  const repository =
+    Bun.env.LIFE_PROMOTION_REPOSITORY ??
+    commandOf(["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]).stdout.trim();
+  const io: GhReader = {
+    gh: (ghArgs: string[]) => commandOf(["gh", ...ghArgs]),
+    repository,
+  };
+  const run = Number(runArg);
+  const record = Number.isInteger(run) && run > 0 ? readRun(io, run) : undefined;
+  const jobs = record === undefined ? undefined : readJobs(io, run);
+  if (record === undefined || jobs === undefined) {
+    process.stderr.write(`run ${runArg} could not be read from GitHub\n`);
+    return 1;
+  }
+  const { problems } = verifyRunOf(record, jobs, { branch, candidate, repository });
+  if (problems.length > 0) {
+    process.stderr.write(`run ${run} does not verify ${candidate}: ${problems.join("; ")}\n`);
+    return 1;
+  }
+  return 0;
+};
+
+if (import.meta.main) {
+  const [command, ...rest] = process.argv.slice(2);
+  process.exitCode = command === "verify" ? verifyFromGitHub(rest) : 2;
+}
 
 export type { GhReader, JobRecord, RunRecord };
 export { findRun, GROUPS, readJobs, readRun, verifyRunOf };

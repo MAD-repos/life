@@ -48,6 +48,7 @@ const INTERVAL_MS: number =
 const RUN_LOOKUP_MINUTES = 10;
 const RUN_LOOKUP_MS: number = RUN_LOOKUP_MINUTES * MINUTE;
 const TITLE_SHA = 9;
+const MAX_PUBLISH_RETRIES = 2;
 const JSON_INDENT = 2;
 const SHA = /^[0-9a-f]{40}$/u;
 const AWAITING_APPROVAL = "awaiting approval";
@@ -197,6 +198,64 @@ const finishPromotion = async (
   });
 };
 
+/** Pushes production P→C through the publisher with the promoter's evidence; every remote outcome is reconciled. */
+const publish = async (
+  io: Io,
+  state: PromotionState
+): Promise<PromotionState> => {
+  const candidate = state.candidate ?? "";
+  const pushed = io.publication([
+    "promote",
+    state.base ?? "",
+    candidate,
+    state.evidence ?? "",
+  ]);
+  await io.log(
+    `promote ${shortOf(state.base)}..${shortOf(candidate)}: ${pushed.out.trim()}`
+  );
+  if (pushed.code === 0) {
+    return finishPromotion(io, state);
+  }
+  const tips = fetchBoth(io);
+  if (tips.production === state.candidate) {
+    // The push landed but its response was lost: the next step reconciles the publisher's record first.
+    return state;
+  }
+  return reconcilePublishing(io, state, tips, pushed.out.trim());
+};
+
+/**
+ * After a refused, failed or lost promotion push: production at C finishes it; production still at P retries the push
+ * (bounded, infrastructure); production moved elsewhere (an emergency fix) drops the candidate so the next batch folds
+ * and verifies afresh.
+ */
+const reconcilePublishing = async (
+  io: Io,
+  state: PromotionState,
+  tips: Tips,
+  why: string
+): Promise<PromotionState> => {
+  if (tips.production === state.candidate) {
+    return finishPromotion(io, state);
+  }
+  if (tips.production !== state.base) {
+    await io.log(
+      `production moved to ${shortOf(tips.production)} while publishing: re-pinning after the fold`
+    );
+    return save(io, {
+      ...state,
+      lastStart: undefined,
+      note: "production moved during publishing",
+      phase: "idle",
+    });
+  }
+  const retries = (state.publishRetries ?? 0) + 1;
+  if (retries > MAX_PUBLISH_RETRIES) {
+    return fail(io, state, "the promotion push kept failing", why, "infra");
+  }
+  return save(io, { ...state, note: why, publishRetries: retries });
+};
+
 /** Runs the private checks on the candidate locally, then fast-forwards production through the publisher. */
 const runLocal = async (
   io: Io,
@@ -208,7 +267,15 @@ const runLocal = async (
   await mkdir(evidenceDir(io), { recursive: true });
   await writeFile(logPath, local.log);
   if (!local.isPassed) {
-    return fail(io, current, "local private checks failed", logPath);
+    return fail(
+      io,
+      current,
+      local.isInfra === true
+        ? "could not prepare the candidate checkout"
+        : "local private checks failed",
+      logPath,
+      local.isInfra === true ? "infra" : "check"
+    );
   }
   const evidencePath = join(evidenceDir(io), `${candidate}.json`);
   await writeFile(
@@ -216,45 +283,35 @@ const runLocal = async (
     JSON.stringify({
       at: new Date(io.now()).toISOString(),
       base: current.base,
+      branch: current.branch,
       candidate,
       local: logPath,
       run: current.run,
       verdict: "green",
     })
   );
-  const state = await save(io, {
-    ...current,
-    lastGreen: candidate,
-    phase: "publishing",
-  });
-  const pushed = io.publication([
-    "promote",
-    state.base ?? "",
-    candidate,
-    evidencePath,
-  ]);
-  await io.log(
-    `promote ${shortOf(state.base)}..${shortOf(candidate)}: ${pushed.out.trim()}`
+  return publish(
+    io,
+    await save(io, {
+      ...current,
+      evidence: evidencePath,
+      phase: "publishing",
+      publishRetries: 0,
+    })
   );
-  if (pushed.code === 0) {
-    return finishPromotion(io, state);
-  }
-  if (fetchBoth(io).production === state.base) {
-    // Production moved or the publisher refused before writing: verify a fresh batch after folding.
-    return save(io, { ...state, note: pushed.out.trim(), phase: "idle" });
-  }
-  return state;
 };
 
-/** A lost response: the publisher reconciled before this step. Production either moved to C or stayed at P. */
+/** Resumes publishing after a restart or a lost response: the publisher reconciled its own write before this step. */
 const resumePublishing = async (
   io: Io,
   state: PromotionState,
   tips: Tips
-): Promise<PromotionState> =>
-  tips.production === state.candidate
-    ? finishPromotion(io, state)
-    : runLocal(io, await save(io, { ...state, phase: "local" }));
+): Promise<PromotionState> => {
+  if (tips.production !== state.base || state.evidence === undefined) {
+    return reconcilePublishing(io, state, tips, "resumed");
+  }
+  return publish(io, state);
+};
 
 const requestApproval = async (
   io: Io,
@@ -457,6 +514,10 @@ const followHostedRun = async (
     return state;
   }
   const jobs = readJobs(io, run);
+  if (jobs === undefined) {
+    await io.log(`run ${run}: jobs unreadable, waiting`);
+    return state;
+  }
   const verdict = verifyRunOf(runData, jobs, {
     branch: state.branch ?? "",
     candidate: state.candidate ?? "",

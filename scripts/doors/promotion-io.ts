@@ -21,7 +21,7 @@ interface Io {
   localCheck: (
     candidate: string,
     groups: string[]
-  ) => Promise<{ isPassed: boolean; log: string }>;
+  ) => Promise<{ isInfra?: boolean; isPassed: boolean; log: string }>;
   log: (line: string) => Promise<void>;
   mail: (subject: string, text: string) => Promise<void>;
   now: () => number;
@@ -74,7 +74,7 @@ const localCheckIn =
   async (
     candidate: string,
     groups: string[]
-  ): Promise<{ isPassed: boolean; log: string }> => {
+  ): Promise<{ isInfra?: boolean; isPassed: boolean; log: string }> => {
     const dir = join(common, "life-promotion", "candidate");
     commandOf(["git", "worktree", "remove", "--force", dir]);
     await rm(dir, { force: true, recursive: true });
@@ -95,6 +95,8 @@ const localCheckIn =
             )
           : install;
       return {
+        // A failed install is the checkout, not the candidate's checks: infrastructure.
+        isInfra: install.code !== 0,
         isPassed: check.code === 0,
         log: `${check.stdout}\n${check.stderr}`,
       };
@@ -168,7 +170,8 @@ const agentOf =
       throw new Error("no agent launcher configured");
     }
     const res = execSyncResult(
-      ["sh", "-c", command, "promotion-agent", title, role],
+      // The configured command plus explicit title and role arguments (a bare path would otherwise receive none).
+      ["sh", "-c", `${command} "$@"`, "promotion-agent", title, role],
       { cwd: ROOT, stdin: brief }
     );
     if (res.code !== 0) {

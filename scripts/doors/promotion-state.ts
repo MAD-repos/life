@@ -47,6 +47,8 @@ interface PromotionState {
   base?: string;
   branch?: string;
   candidate?: string;
+  /** The promoter's evidence file for the candidate, once its hosted run and local checks passed. */
+  evidence?: string;
   /** Infrastructure failures of the current candidate (never a repair attempt, never a model call). */
   infra?: number;
   lastGreen?: string;
@@ -54,6 +56,8 @@ interface PromotionState {
   lastStart?: number;
   note?: string;
   phase: Phase;
+  /** Failed promotion pushes while production stayed at the base (infrastructure, bounded). */
+  publishRetries?: number;
   repair?: Repair;
   rerun?: boolean;
   run?: number;
