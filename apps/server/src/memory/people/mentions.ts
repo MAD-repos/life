@@ -77,6 +77,7 @@ export const monthsKept = () =>
     ? readdirSync(MENTIONS)
         .filter((n) => n.endsWith(".json"))
         .map((n) => n.slice(0, -".json".length))
+        .sort()
     : [];
 
 /**

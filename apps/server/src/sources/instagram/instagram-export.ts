@@ -206,7 +206,7 @@ const chatFolders = (folder: string): Map<string, ChatFolder> => {
   const chats = new Map<string, ChatFolder>();
   for (const box of ["inbox", "message_requests"]) {
     const root = join(folder, MESSAGES, box);
-    const names = existsSync(root) ? readdirSync(root) : [];
+    const names = existsSync(root) ? readdirSync(root).sort() : [];
     for (const name of names) {
       const id = CHAT_DIR.exec(name)?.groups?.id;
       const chat = id && chatFolder(join(root, name));

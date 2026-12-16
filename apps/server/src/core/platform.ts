@@ -17,6 +17,9 @@ import {
 
 export const WINDOWS = process.platform === "win32";
 export const isMac = process.platform === "darwin";
+/** Path passed to SQLite `ATTACH`: Linux bun:sqlite builds without SQLITE_USE_URI reject `file:...?mode=ro`. */
+export const sqliteAttachPath = (path: string): string =>
+  isMac ? `file:${path}?mode=ro` : path;
 /** Life.app's permissions helper (`life-eventkit`, set by the app): what Life checks, asks and writes in EventKit on the Mac through; none outside the app. */
 export const permissionsHelperPath = () =>
   process.env.LIFE_EVENTKIT || undefined;

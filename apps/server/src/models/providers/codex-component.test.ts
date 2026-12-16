@@ -80,6 +80,9 @@ const archive = async (
 };
 describe("codex package", () => {
   it("codex-managed-install: extract only the native file", async () => {
+    if (!targetTripleOf(process.platform, process.arch)) {
+      return;
+    }
     await using dir = await temporary();
     const { root } = dir;
     const { dest, data, target, file } = await archive(root);

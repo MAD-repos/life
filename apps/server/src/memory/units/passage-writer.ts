@@ -3,6 +3,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { clock, DAY, iso } from "../../core/clock";
 import { EMBEDDER_MODEL, textHashOf } from "../../core/embedder";
+import { sqliteAttachPath } from "../../core/platform";
 import { openReadOnly, openWritable } from "../../core/sqlite";
 import type { SourceEvent } from "../../records/source";
 import { chatGroups, eventKey } from "../../records/source";
@@ -347,7 +348,7 @@ function preparePassageTexts(db: Database): boolean {
     );
     return false;
   }
-  db.run("attach database ? as passage_store", [`file:${PASSAGES}?mode=ro`]);
+  db.run("attach database ? as passage_store", [sqliteAttachPath(PASSAGES)]);
   const f = readPassageFilter({});
   let parameter = 0;
   const where = f.sql.replaceAll("?", () => {

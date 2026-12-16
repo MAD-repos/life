@@ -43,8 +43,8 @@ const ALL_HOSTED_MATRIX: readonly HostedMatrixEntry[] = [
   },
   {
     group: "application",
-    label: "Server & script tests (macOS)",
-    runner: "xcode-27",
+    label: "Server & script tests (Linux)",
+    runner: "ubuntu-24.04",
   },
   {
     group: "apple",

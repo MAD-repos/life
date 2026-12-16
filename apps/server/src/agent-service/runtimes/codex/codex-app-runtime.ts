@@ -679,19 +679,20 @@ const openOf =
       return { begun, ended: trackUsage(turn, ended, named) };
     };
 
-    /** Interrupts the running turn and waits for its end; one past `EXIT_WITHIN_MS` ends cancelled, the server kept. */
+    /** Interrupts the running turn and waits for its end + interrupt reply so late helper notices land between turns. */
     const stop = async () => {
       const turn = turns.current;
       if (!turn) {
         return;
       }
       turns.cancel();
-      if (turn.turnId) {
-        server
-          .request("turn/interrupt", { threadId: ref, turnId: turn.turnId })
-          .catch(() => undefined);
-      }
-      await Promise.race([turns.ended, Bun.sleep(EXIT_WITHIN_MS)]);
+      const req = turn.turnId
+        ? server
+            .request("turn/interrupt", { threadId: ref, turnId: turn.turnId })
+            .catch(() => undefined)
+        : undefined;
+      const done = Promise.all([turns.ended, req]);
+      await Promise.race([done, Bun.sleep(EXIT_WITHIN_MS)]);
       if (turns.current === turn) {
         turn.resolve(CANCELLED);
         await close();
