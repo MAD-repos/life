@@ -198,7 +198,7 @@ release_phone() {
 
 $titles" </dev/null 2>/dev/null | grep '^- ')
     [[ -n $news ]] || news=$titles
-    out=$(child "$t" timeout -k 30 2700 bun run install:phone --delivery ota --notes "$news" 2>&1 | mask)
+    out=$(child "$t" timeout -k 30 2700 bun run install:phone --delivery ota --notes="$news" 2>&1 | mask)
     phone_rc=$?
     link=$(print -r -- $out | sed -n 's/^Install page: //p')
     if (( phone_rc == 0 )) && [[ -n $link ]]; then

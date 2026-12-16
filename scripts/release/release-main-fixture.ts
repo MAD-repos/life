@@ -41,6 +41,7 @@ export async function release({
   macBusyAt,
   phoneAt,
   bigDiff = false,
+  whatsNew,
 }: {
   diverged: boolean;
   deployFails?: boolean;
@@ -60,6 +61,8 @@ export async function release({
   phoneAt?: number;
   /** The landing also adds enough unrelated files that git's diff outlives a pipe reader stopping at its first match. */
   bigDiff?: boolean;
+  /** What the model writes as the phone build's notes, else nothing (the PR titles are used). */
+  whatsNew?: string;
 }) {
   const root = await mkdtemp(join(tmpdir(), "release-main-"));
   dirs.push(root);
@@ -100,10 +103,19 @@ export async function release({
   await Promise.all(
     ["gh", "resend", "claude", "pgrep"].map((name) => stub(name, "exit 1"))
   );
+  if (whatsNew !== undefined) {
+    await stub("claude", `printf '%s\\n' '${whatsNew}'`);
+  }
+  // The phone build refuses a dash-led value after a bare --notes, as node:util's parseArgs does.
   await stub(
     "bun",
     `[ -z "$FLY_API_TOKEN" ] || exit 79
-case "$*" in *--mask*) cat ;; *) exit ${checksFail ? 1 : 0} ;; esac`
+case "$*" in
+  *--mask*) cat ;;
+  *install:phone*) prev=""; for a in "$@"; do if [ "$prev" = --notes ]; then case "$a" in -*) echo "Option '--notes' argument is ambiguous." >&2; exit 1 ;; esac; fi; prev=$a; done
+    echo "Life 20261216.1200 (abc1234, 1.0 MB)"; echo "Install page: https://phone.example.invalid/" ;;
+  *) exit ${checksFail ? 1 : 0} ;;
+esac`
   );
   await stub(
     "curl",

@@ -67,7 +67,7 @@ The design data (`fixtures/design/`, one JSON file per connector read, wire shap
 - **Install on the phone** with `bun run install:phone -- --no-watch`; include the Watch only when the Watch app
   changed. If the Watch install fails with "Connection invalid", the owner restarts the Watch on its charger and you
   retry once.
-- **Remote OTA install** with `bun run install:phone --delivery ota [--notes "…"]` (full `Life` in Release, Watch + extensions +
+- **Remote OTA install** with `bun run install:phone --delivery ota [--notes="…"]` (full `Life` in Release, Watch + extensions +
   Bluetooth, served over private tailnet HTTPS on `:8445`). It archives the current working tree, exports an Ad Hoc
   `.ipa`, and serves it via `tailscale serve` so the phone installs away from the Mac.
 - **SwiftUI references** are optional. Xcode includes `swiftui-whats-new-27` and `swiftui-specialist`. See the [surface rules](../../.claude/rules/surfaces.md) for Life’s design references.

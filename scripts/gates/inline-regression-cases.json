@@ -351,6 +351,7 @@
     "release-mac-busy-retries",
     "release-main-refuses-non-ff",
     "release-never-starves",
+    "release-phone-notes-dash-list",
     "release-repeated-rollback-alert-once",
     "release-rollback-on-failed-probe",
     "reopen-rejects-completed-and-pending-refs",
