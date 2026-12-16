@@ -68,6 +68,13 @@ queued_at=$(date +%s)
 cmd_label=$(printf '%s' "$*" | tr '\n\r\t' '   ' | cut -c1-120)
 cwd_label=$(basename "$PWD")
 # Take a lock folder atomically; a dead holder's lock (or a pid-less one older than 10 s) is reaped under a reap guard.
+mtime() {
+  if [ "$(uname)" = Darwin ]; then
+    stat -f %m "$1" 2>/dev/null || echo 0
+  else
+    stat -c %Y "$1" 2>/dev/null || echo 0
+  fi
+}
 take() {
   local d="$1" p age
   if ! mkdir "$d" 2>/dev/null; then
@@ -75,19 +82,19 @@ take() {
     if [ -n "$p" ]; then
       kill -0 "$p" 2>/dev/null && return 1
     else
-      age=$(( $(date +%s) - $(stat -f %m "$d" 2>/dev/null || echo 0) ))
+      age=$(( $(date +%s) - $(mtime "$d") ))
       [ "$age" -lt 10 ] && return 1
     fi
     if mkdir "$d.reap" 2>/dev/null; then
       p=$(cat "$d/pid" 2>/dev/null)
       if [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null; then
         rm -rf "$d"
-      elif [ -z "$p" ] && [ $(( $(date +%s) - $(stat -f %m "$d" 2>/dev/null || echo 0) )) -ge 10 ]; then
+      elif [ -z "$p" ] && [ $(( $(date +%s) - $(mtime "$d") )) -ge 10 ]; then
         rm -rf "$d"
       fi
       rmdir "$d.reap" 2>/dev/null
     else
-      [ $(( $(date +%s) - $(stat -f %m "$d.reap" 2>/dev/null || echo 0) )) -ge 10 ] && rmdir "$d.reap" 2>/dev/null
+      [ $(( $(date +%s) - $(mtime "$d.reap") )) -ge 10 ] && rmdir "$d.reap" 2>/dev/null
       return 1
     fi
     mkdir "$d" 2>/dev/null || return 1

@@ -167,12 +167,37 @@ test("embedding reads indexed episode text and unit hashes through read-only sto
       text: episodeTextNow(episode),
     });
     expect(texts).toHaveLength(2);
+  } finally {
+    db.close();
+    setSettings({ sources: before });
+  }
+});
+
+test("readSearchedTexts attaches search_index read-only on macOS", () => {
+  if (process.platform !== "darwin") {
+    return;
+  }
+  const db = new Database(":memory:");
+  try {
+    buildIndex(
+      [],
+      INDEX,
+      {
+        corrections: [],
+        live: new Set(),
+        retired: new Map(),
+        standing: new Map(),
+      },
+      [{ unit: unit({ id: "unit_0000000000ro", title: "Readonly check" }) }],
+      new Date("2099-01-01"),
+      []
+    );
+    readSearchedTexts(db);
     expect(() => db.run("delete from search_index.searched_texts")).toThrow(
       "readonly"
     );
   } finally {
     db.close();
-    setSettings({ sources: before });
   }
 });
 
