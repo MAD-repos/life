@@ -24,7 +24,7 @@ test("merge-door-retirement-tree: missing and corrupt retirement metadata are li
         mergeBase: f.base,
       });
       f.git("update-ref", "refs/pull/7/head", f.config.pr.headRefOid);
-      f.git("checkout", "main");
+      f.git("checkout", "production");
       // biome-ignore lint/performance/noAwaitInLoops: each case mutates and checks the same repo before the next case.
       const result = await f.run("merge-pr.ts", ["7"]);
       expect(result.stderr.toString()).toContain("Refusing to merge");

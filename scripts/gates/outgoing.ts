@@ -9,6 +9,7 @@ import { scrub } from "./scrub-check";
 
 const ZERO = "0000000000000000000000000000000000000000";
 const MAIN = "refs/heads/main";
+const PRODUCTION = "refs/heads/production";
 const SHA = /^[a-f0-9]{40}$/u;
 const direct = policy.directToMain.map(
   (pattern: string) => new Bun.Glob(pattern)
@@ -19,24 +20,76 @@ const SENSITIVE =
 const directPath = (file: string): boolean =>
   direct.some((g: Bun.Glob) => g.match(file));
 
-const requirePublisher = (base: string, head: string): void => {
-  const file = join(
+type PublisherRecord = Record<string, unknown>;
+const commonFile = (name: string): string =>
+  join(
     gitOut(".", ["rev-parse", "--path-format=absolute", "--git-common-dir"]),
-    "life-publication.json"
+    name
   );
+
+/** The publisher's record for this exact write. Each write to main or dev needs its own matching record. */
+const requirePublisher = (
+  ref: string,
+  base: string,
+  head: string
+): PublisherRecord => {
+  const usage =
+    ref === MAIN
+      ? "Use tools/merge-pr.sh or tools/push-main.sh"
+      : "Production moves only by the promoter (tools/promote.sh) or an emergency PR";
+  const name =
+    ref === MAIN ? "life-publication.json" : "life-publication-production.json";
   if (!Bun.env.LIFE_PUSH_ATTEMPT) {
-    throw new Error("Use tools/push-main.sh");
+    throw new Error(usage);
   }
-  const record = JSON.parse(readFileSync(file, "utf8"));
+  const record = JSON.parse(readFileSync(commonFile(name), "utf8"));
   if (
     record.attempt !== Bun.env.LIFE_PUSH_ATTEMPT ||
     record.phase !== "publishing" ||
-    record.target !== MAIN ||
+    record.target !== ref ||
     record.head !== head ||
     record.base !== base ||
-    record.worktree !== process.cwd()
+    record.worktree !== process.cwd() ||
+    (ref === PRODUCTION && record.kind !== "promotion")
   ) {
-    throw new Error("Use tools/push-main.sh");
+    throw new Error(usage);
+  }
+  return record;
+};
+
+/** A promotion admits its whole range on the promoter's verified evidence for exactly this candidate. */
+const isVerifiedPromotion = (
+  record: PublisherRecord,
+  base: string,
+  head: string
+): boolean => {
+  if (record.kind !== "promotion" || typeof record.evidence !== "string") {
+    return false;
+  }
+  const evidence = JSON.parse(readFileSync(record.evidence, "utf8"));
+  return (
+    evidence.verdict === "green" &&
+    evidence.candidate === head &&
+    evidence.base === base &&
+    evidence.run === record.run
+  );
+};
+
+/** A fold is a two-parent merge of the recorded production into the old main, with Git's own merged tree. */
+const assertSync = (record: PublisherRecord, base: string, head: string) => {
+  const production = String(record.production);
+  const parents = gitOut(".", ["rev-list", "--parents", "-n", "1", head])
+    .trim()
+    .split(" ")
+    .slice(1);
+  const merged = gitOut(".", ["merge-tree", "--write-tree", base, production])
+    .split("\n")[0]
+    ?.trim();
+  if (
+    parents.join(" ") !== `${base} ${production}` ||
+    gitOut(".", ["rev-parse", `${head}^{tree}`]).trim() !== merged
+  ) {
+    throw new Error("A fold must merge production into main unchanged");
   }
 };
 
@@ -109,6 +162,9 @@ const checkRef = async (line: string, mode: string): Promise<void> => {
   if (isMain && (from === ZERO || oid === ZERO)) {
     throw new Error("Cannot create or delete main");
   }
+  if (ref === PRODUCTION && oid === ZERO) {
+    throw new Error("Cannot delete production");
+  }
   if (oid === ZERO) {
     return;
   }
@@ -118,14 +174,34 @@ const checkRef = async (line: string, mode: string): Promise<void> => {
     "--verify",
     from === ZERO ? "origin/main" : `${from}^{commit}`,
   ]);
+  // A promotion's code range is admitted by its evidence and a fold by its shape, never by the direct-push path list.
+  let isAdmittedRange = false;
+  if (ref === PRODUCTION && mode === "hook") {
+    if (from === ZERO) {
+      // Seeding production happens once, at main as checked by today's door.
+      if (head !== gitOut(".", ["rev-parse", "origin/main"]).trim()) {
+        throw new Error("Seed production at main");
+      }
+    } else if (
+      !isVerifiedPromotion(requirePublisher(ref, base, head), base, head)
+    ) {
+      throw new Error("Production needs the promoter's verified evidence");
+    }
+    gitOut(".", ["merge-base", "--is-ancestor", base, head]);
+    isAdmittedRange = true;
+  }
   if (isMain) {
     if (mode === "hook") {
-      requirePublisher(base, head);
+      const record = requirePublisher(ref, base, head);
+      if (record.kind === "sync") {
+        assertSync(record, base, head);
+        isAdmittedRange = true;
+      }
     }
     if (mode === "hook" || mode === "--direct") {
       gitOut(".", ["merge-base", "--is-ancestor", base, head]);
     }
-    if (mode === "--proof" || mode === "hook") {
+    if ((mode === "--proof" || mode === "hook") && !isAdmittedRange) {
       assertProof(base, head);
     }
   }
@@ -135,8 +211,9 @@ const checkRef = async (line: string, mode: string): Promise<void> => {
   const commits = gitOut(".", ["rev-list", head, `^${base}`])
     .split("\n")
     .filter(Boolean);
+  // Privacy inspection covers every commit of every write.
   await mapPool(commits, 1, (commit) =>
-    inspect(commit, isMain && mode !== "--pr")
+    inspect(commit, isMain && mode !== "--pr" && !isAdmittedRange)
   );
 };
 

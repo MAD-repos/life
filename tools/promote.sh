@@ -1,0 +1,60 @@
+#!/bin/zsh
+# promote.sh [tick|now|status|pause <promotion|admissions>|resume <promotion|admissions>|approve <sha> <reviewer> [note]|install|mail <subject> <text>]
+# Verifies main snapshots and moves production, which releases ship (scripts/doors/promotion.ts). Its LaunchAgent ticks
+# every 5 min; a new batch starts at most every 30 min (LIFE_PROMOTION_INTERVAL_MIN) when main has unverified work.
+# Each tick runs production's own promoter from a clean production checkout, never the code it verifies.
+source ~/.zshrc >/dev/null 2>&1; set -o pipefail
+REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
+ST=${LIFE_PROMOTION_STATE:-$HOME/.local/state/life-promotion}; mkdir -p $ST
+LABEL=com.ericedouard.life-promotion
+COMMON=$(git -C $REPO rev-parse --path-format=absolute --git-common-dir) || exit 1
+TRUSTED=$ST/production
+: ${LIFE_PROMOTION_AGENT:='t3 thread start "$LIFE_RELEASE_REPO" - --worktree origin/main --title "$1"'}
+export LIFE_RELEASE_REPO=$REPO LIFE_PROMOTION_AGENT
+
+trusted() {
+  git -C $REPO fetch -q origin +refs/heads/production:refs/remotes/origin/production || return 1
+  [[ -d $TRUSTED ]] || git -C $REPO worktree add -q --detach $TRUSTED origin/production || return 1
+  git -C $TRUSTED checkout -q --detach --force origin/production && git -C $TRUSTED clean -qfdx -e node_modules || return 1
+  (cd $TRUSTED && bun install --frozen-lockfile --ignore-scripts >/dev/null 2>&1)
+}
+
+case ${1:-tick} in
+tick|now)
+  mkdir $ST/lock 2>/dev/null || { kill -0 $(cat $ST/lock/pid 2>/dev/null) 2>/dev/null && exit 0; rm -rf $ST/lock; mkdir $ST/lock || exit 0 }
+  print $$ >$ST/lock/pid; trap 'rm -rf $ST/lock' EXIT
+  trusted || { print "could not refresh the production checkout" >&2; exit 1 }
+  cd $TRUSTED && bun scripts/doors/promotion.ts tick ${${1:#tick}:+--now} ;;
+status)
+  cd $REPO && bun scripts/doors/promotion.ts status
+  tail -5 $COMMON/life-promotion.log 2>/dev/null ;;
+pause|resume)
+  [[ $2 == (promotion|admissions) ]] || { print "usage: promote.sh $1 promotion|admissions"; exit 1 }
+  if [[ $1 == pause ]]; then touch $COMMON/life-$2-paused; else rm -f $COMMON/life-$2-paused; fi
+  # Resuming promotion also clears an escalation once someone has fixed main.
+  [[ $1/$2 == resume/promotion ]] && [[ -f $COMMON/life-promotion.json ]] &&
+    jq '.phase = "idle" | .failures = 0 | del(.repair)' $COMMON/life-promotion.json >$COMMON/life-promotion.json.tmp &&
+    mv $COMMON/life-promotion.json.tmp $COMMON/life-promotion.json
+  print "$2: ${1}d" ;;
+approve)
+  cd $REPO && bun scripts/doors/promotion.ts approve "${@:2}" ;;
+mail)
+  [[ -s $HOME/.local/state/life-release/mail-to ]] || exit 1
+  RESEND_API_KEY=$RESEND_PERSONAL_API_KEY resend emails send --from "Claude <alerts@send.ericedouard.com>" \
+    --to "$(<$HOME/.local/state/life-release/mail-to)" --subject "$2" --text "$(print -r -- $3 | bun $REPO/scripts/gates/scrub-check.ts --mask)" >/dev/null ;;
+install)
+  P=~/Library/LaunchAgents/$LABEL.plist
+  cat >$P <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key><array><string>/bin/zsh</string><string>$REPO/tools/promote.sh</string><string>tick</string></array>
+  <key>StartInterval</key><integer>300</integer>
+  <key>StandardOutPath</key><string>$ST/agent.log</string>
+  <key>StandardErrorPath</key><string>$ST/agent.log</string>
+</dict></plist>
+EOF
+  launchctl bootout gui/$UID/$LABEL 2>/dev/null; launchctl bootstrap gui/$UID $P && print "installed $LABEL" ;;
+*) print "usage: promote.sh [tick|now|status|pause|resume|approve|install]"; exit 1 ;;
+esac

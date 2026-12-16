@@ -26,7 +26,7 @@ const review = focusedReviewOf();
 const check = (body: string) =>
   checkPrForMerge({
     baseOid: BASE,
-    baseRefName: "main",
+    baseRefName: "production",
     body,
     files: ["apps/a.ts"],
     headRefOid: HEAD,
@@ -117,7 +117,7 @@ test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and
       ).errors
     ).toEqual([]);
     expect(() => readRetiringAt("bad-reference", f.dir)).toThrow("cannot read");
-    f.git("checkout", "main");
+    f.git("checkout", "production");
     f.write("apps/a.ts", "conflict\n");
     const advanced = f.commit();
     expect(() => mergedTreeOf(advanced, moved, f.dir)).toThrow(
@@ -218,6 +218,8 @@ test("close command rejects unknown flags and --no-fetch", async () => {
 test("close command checks proof, keeps check-only read-only and closes with evidence", async () => {
   const f = commandFixture();
   try {
+    // Epics close on main, where reviewed work lands.
+    f.git("branch", "main", "production");
     const checked = await f.run("close-epic.ts", ["7000", "--check-only"]);
     expect(checked.exitCode).toBe(0);
     expect(f.calls().some((a) => a[1] === "issue" && a[2] === "close")).toBe(
@@ -250,23 +252,44 @@ test("door-fetch-keeps-base: the doors' base fetch keeps and updates origin/<bas
     const first = remote.commit();
     remote.git("clone", "-q", remote.dir, clone);
     remote.git("-C", clone, "config", "fetch.prune", "true");
-    const [, ...args] = baseFetchOf("main");
+    const [, ...args] = baseFetchOf("production");
     remote.git("-C", clone, ...args);
     expect(
-      remote.git("-C", clone, "rev-parse", "--verify", "-q", "origin/main")
+      remote.git(
+        "-C",
+        clone,
+        "rev-parse",
+        "--verify",
+        "-q",
+        "origin/production"
+      )
     ).toBe(first);
     remote.write("a", "2\n");
     const second = remote.commit();
     remote.git("-C", clone, ...args);
     expect(
-      remote.git("-C", clone, "rev-parse", "--verify", "-q", "origin/main")
+      remote.git(
+        "-C",
+        clone,
+        "rev-parse",
+        "--verify",
+        "-q",
+        "origin/production"
+      )
     ).toBe(second);
     remote.git("reset", "--hard", first);
     remote.write("a", "3\n");
     const rebased = remote.commit();
     remote.git("-C", clone, ...args);
     expect(
-      remote.git("-C", clone, "rev-parse", "--verify", "-q", "origin/main")
+      remote.git(
+        "-C",
+        clone,
+        "rev-parse",
+        "--verify",
+        "-q",
+        "origin/production"
+      )
     ).toBe(rebased);
   } finally {
     rmSync(dir, { force: true, recursive: true });

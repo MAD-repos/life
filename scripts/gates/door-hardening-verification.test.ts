@@ -75,7 +75,7 @@ const targetOf = (
     passedTree,
     target: {
       admittedBaseOid: f.base,
-      baseRefName: "main",
+      baseRefName: "production",
       cwd: f.dir,
       expectedTree: passedTree,
       headRefOid: f.head,
@@ -127,13 +127,13 @@ describe("post-merge squash success and base race", (): void => {
         parents: [f.base],
         subject: "Update code (#7)",
         tree: passedTree,
-        updateRef: "refs/heads/main",
+        updateRef: "refs/heads/production",
       });
       commitTree(f, {
         parents: [squash],
         subject: "Later commit on main",
         tree: passedTree,
-        updateRef: "refs/heads/main",
+        updateRef: "refs/heads/production",
       });
       expect(runNormal(target, squash).exitCode).toBe(0);
       const lost = runLost(target, okJson(prMergedJson(squash)));
@@ -156,7 +156,7 @@ describe("post-merge squash success and base race", (): void => {
         parents: [outside],
         subject: "Update code (#7)",
         tree: baseTree,
-        updateRef: "refs/heads/main",
+        updateRef: "refs/heads/production",
       });
       const res = runNormal(target, raced);
       expect(res.exitCode).toBe(1);
@@ -176,7 +176,7 @@ describe("post-merge mismatch and reachability failures", (): void => {
         parents: [f.base, f.head],
         subject: "Merge pull request #7",
         tree: passedTree,
-        updateRef: "refs/heads/main",
+        updateRef: "refs/heads/production",
       });
       const ui = runLost(target, okJson(prMergedJson(uiMerge)));
       expect(ui.putCalls).toBe(1);
@@ -189,7 +189,7 @@ describe("post-merge mismatch and reachability failures", (): void => {
         parents: [f.base],
         subject: "Update code (#7)",
         tree: passedTree,
-        updateRef: "refs/heads/main",
+        updateRef: "refs/heads/production",
       });
       expect(runNormal(target, prodNone).stderr).toContain("trace trailer");
     });
@@ -207,7 +207,7 @@ describe("post-merge mismatch and reachability failures", (): void => {
       const { out, putCalls } = runLost(target, okJson(prMergedJson(orphan)));
       expect(putCalls).toBe(1);
       expect(out.exitCode).toBe(1);
-      expect(out.stderr).toContain("not reachable from origin/main");
+      expect(out.stderr).toContain("not reachable from origin/production");
       expect(out.stderr).toContain("Stop publication");
     });
   });
@@ -258,7 +258,7 @@ describe("post-merge unresolved state and non-production fast path", (): void =>
         parents: [movedBase],
         subject: "Update code (#7)",
         tree: mergedTree,
-        updateRef: "refs/heads/main",
+        updateRef: "refs/heads/production",
       });
       expect(runNormal(target, squash).exitCode).toBe(0);
       expect(runLost(target, okJson(prMergedJson(squash))).out.exitCode).toBe(
@@ -268,7 +268,7 @@ describe("post-merge unresolved state and non-production fast path", (): void =>
         parents: [movedBase],
         subject: "Update code (#7)",
         tree: mergedTree,
-        updateRef: "refs/heads/main",
+        updateRef: "refs/heads/production",
       });
       expect(runNormal(target, noTrailer).stderr).toContain("trailer");
     });
