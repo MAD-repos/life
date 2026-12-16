@@ -269,41 +269,25 @@ private struct EntryView: View {
 
     private var handedItems: [ThreadWireEntry.Handed] { (entry.handed ?? []).filter { $0.presentation != nil } }
     private var hasRunningHanded: Bool { handedItems.contains { $0.presentation == .underWay } }
+    private var handedRows: some View {
+        ForEach(Array(handedItems.enumerated()), id: \.offset) { offset, work in handedRow(work, offset: offset) }
+    }
 
     @ViewBuilder
     private func handedRow(_ work: ThreadWireEntry.Handed, offset: Int) -> some View {
-        switch work.presentation {
-        case .underWay:
-            let (progress, estimate) = line(of: work)
+        if let presentation = work.presentation {
+            let style: (state: ItemState, line: String?) =
+                switch presentation {
+                case .underWay: (.underWay(progress: line(of: work).0, estimate: line(of: work).1), nil)
+                case .waitingOnSomeone(let label): (.waitingOnSomeone, label)
+                case .settled(let label): (.settled, label)
+                case .status(let label): (.needsYou, label)
+                }
             ThreadItemRow(
-                title: work.title, state: .underWay(progress: progress, estimate: estimate),
-                icon: icon(of: work), canFold: false, isInteractive: work.matter != nil,
-                toggle: { open(work, from: offset) }
-            ) { EmptyView() }
-            .pageZoomSource(zoomID(zoomScope, "\(offset)"))
-        case .waitingOnSomeone(let label):
-            ThreadItemRow(
-                title: work.title, state: .waitingOnSomeone,
-                icon: icon(of: work), line: label, canFold: false, isInteractive: work.matter != nil,
-                toggle: { open(work, from: offset) }
-            ) { EmptyView() }
-            .pageZoomSource(zoomID(zoomScope, "\(offset)"))
-        case .settled(let label):
-            ThreadItemRow(
-                title: work.title, state: .settled,
-                icon: icon(of: work), line: label, canFold: false, isInteractive: work.matter != nil,
-                toggle: { open(work, from: offset) }
-            ) { EmptyView() }
-            .pageZoomSource(zoomID(zoomScope, "\(offset)"))
-        case .status(let label):
-            ThreadItemRow(
-                title: work.title, state: .needsYou,
-                icon: icon(of: work), line: label, canFold: false, isInteractive: work.matter != nil,
-                toggle: { open(work, from: offset) }
-            ) { EmptyView() }
-            .pageZoomSource(zoomID(zoomScope, "\(offset)"))
-        case nil:
-            EmptyView()
+                title: work.title, state: style.state, icon: icon(of: work), line: style.line,
+                canFold: false, isInteractive: work.matter != nil,
+                toggle: { open(work, from: offset) }, detail: { EmptyView() }
+            ).pageZoomSource(zoomID(zoomScope, "\(offset)"))
         }
     }
 
@@ -367,15 +351,9 @@ private struct EntryView: View {
                 if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) { ReactionMark(reaction: mine) }
                 // Running work counts down each minute; settled or waiting Matters render their grounded current state.
                 if hasRunningHanded {
-                    TimelineView(.everyMinute) { _ in
-                        ForEach(Array(handedItems.enumerated()), id: \.offset) { offset, work in
-                            handedRow(work, offset: offset)
-                        }
-                    }
+                    TimelineView(.everyMinute) { _ in handedRows }
                 } else if !handedItems.isEmpty {
-                    ForEach(Array(handedItems.enumerated()), id: \.offset) { offset, work in
-                        handedRow(work, offset: offset)
-                    }
+                    handedRows
                 }
             } else if entry.phase == .failed {
                 Text(entry.failure).font(.threadSecondary).foregroundStyle(Palette.muted)

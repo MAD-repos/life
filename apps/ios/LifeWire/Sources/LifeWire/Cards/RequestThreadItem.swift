@@ -94,13 +94,9 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
         let isOpen = try c.decodeIfPresent(Bool.self, forKey: .isOpen) ?? true
         let decodedRequest = isOpen ? try? c.decodeIfPresent(RequestForOwner.self, forKey: .requestForOwner) : nil
         requestForOwner = decodedRequest
-        if let id = decodedRequest?.pushId {
-            rawPushId = id
-        } else if isOpen {
-            rawPushId = (try? c.decodeIfPresent(PushIDOnly.self, forKey: .requestForOwner))?.pushId
-        } else {
-            rawPushId = nil
-        }
+        rawPushId =
+            decodedRequest?.pushId
+            ?? (isOpen ? (try? c.decodeIfPresent(PushIDOnly.self, forKey: .requestForOwner))?.pushId : nil)
         closed = isOpen ? nil : try? c.decodeIfPresent(Closed.self, forKey: .requestForOwner)
         asked = isOpen ? nil : try? c.decodeIfPresent(RequestForOwner.self, forKey: .requestForOwner)
     }
@@ -117,17 +113,16 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
     public func answered(_ request: AnswerRequest, at: Date) -> Self {
         var ask = self
         ask.state = .settled
+        let sent: Closed.Sent? =
+            requestForOwner?.options.contains { $0.outgoing == true && request.options.contains($0.id) } == true
+            ? Closed.Sent(at: at) : nil
         ask.closed =
             closed
             ?? Closed(
                 title: title, ask: nil, question: question, context: requestForOwner?.context,
                 options: requestForOwner?.options,
                 answer: .init(at: at, note: request.note, options: request.options),
-                rate: nil,
-                sent: requestForOwner?.options.contains { $0.outgoing == true && request.options.contains($0.id) }
-                    == true
-                    ? Closed.Sent(at: at) : nil,
-                undo: nil, withdrawn: nil, added: nil, ran: nil)
+                rate: nil, sent: sent, undo: nil, withdrawn: nil, added: nil, ran: nil)
         return ask
     }
     /// The newest card standing in for `ref`: each hand-edit's or redraft's `replacedBy`, followed while `ask` knows it.
@@ -195,12 +190,15 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         public let verb: String
         public let what: String
         public let at: Date?
+    }
 
-        public init(verb: String, what: String, at: Date? = nil) {
-            self.verb = verb
-            self.what = what
-            self.at = at
-        }
+    /// Grounded presentation of handed work in the thread: running work always shows under way;
+    /// non-running handed work backed by a Matter shows its current grounded Matter status.
+    public enum HandedPresentation: Equatable, Sendable {
+        case underWay
+        case waitingOnSomeone(String)
+        case settled(String)
+        case status(String)
     }
 
     /// Work handed on from it: what kind, since when, how long that kind takes (a median of the last, ms), its agent's
@@ -223,34 +221,23 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         /// Current Matter status when known (`open`, `waiting_on_someone`, `closed`, etc.).
         public var matterStatus: String?
 
-        /// Grounded presentation of handed work in the thread: running work always shows under way;
-        /// non-running handed work backed by a Matter shows its current grounded Matter status.
-        public enum Presentation: Equatable, Sendable {
-            case underWay
-            case waitingOnSomeone(String)
-            case settled(String)
-            case status(String)
-        }
-
-        public var presentation: Presentation? {
+        public var presentation: HandedPresentation? {
             if running == true { return .underWay }
-            guard let raw = matterStatus?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
-                return nil
-            }
-            switch raw {
-            case "waiting_on_someone": return .waitingOnSomeone("Waiting on someone")
-            case "done", "closed", "settled": return .settled("Done")
-            case "closing": return .status("Wrapping up")
-            case "stuck": return .status("Needs attention")
-            case "moving": return .status("In progress")
-            case "dormant": return .status("Quiet")
-            default: return .status(raw.replacingOccurrences(of: "_", with: " ").capitalized)
+            guard let raw = matterStatus?.wordsOrNil else { return nil }
+            return switch raw {
+            case "waiting_on_someone": .waitingOnSomeone("Waiting on someone")
+            case "done", "closed", "settled": .settled("Done")
+            case "closing": .status("Wrapping up")
+            case "stuck": .status("Needs attention")
+            case "moving": .status("In progress")
+            case "dormant": .status("Quiet")
+            default: .status(raw.replacingOccurrences(of: "_", with: " ").capitalized)
             }
         }
 
         /// Its row's title: what is being done, its agent's words, else its kind's; never his ask again.
         public var title: String {
-            if let doing = doing?.trimmingCharacters(in: .whitespacesAndNewlines), !doing.isEmpty { return doing }
+            if let doing = doing?.wordsOrNil { return doing }
             return switch kind {
             case .booking: "Booking it"
             case .lookup: "Looking it up"
@@ -378,8 +365,8 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
             let entry: Entry?
             init(from decoder: any Decoder) { entry = try? Entry(from: decoder) }
         }
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        entries = try c.decode([Kept].self, forKey: .entries).compactMap(\.entry)
+        entries = try decoder.container(keyedBy: CodingKeys.self).decode([Kept].self, forKey: .entries)
+            .compactMap(\.entry)
     }
 
     private enum CodingKeys: String, CodingKey { case entries }
@@ -398,45 +385,4 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
     }
 
     public mutating func remove(_ ref: String) { entries.removeAll { $0.request.ref == ref } }
-}
-
-/// Chat links always open chat. Use `forLink` to keep whole matter links open even with a held card.
-public enum LifeRefPage: Sendable, Equatable {
-    case matter, profile, ask, evidence, chat
-
-    public init(_ ref: String, kind: String? = nil, hasHeldAsk: Bool = false) {
-        if ref.hasPrefix("chat:") {
-            self = .chat
-            return
-        }
-        if hasHeldAsk || kind == "requestForOwner" || ref.hasPrefix("fix:") || ref.hasPrefix("move:") {
-            self = .ask
-            return
-        }
-        let read = LifeRef(ref)
-        switch kind.flatMap(LifeRef.Kind.init(rawValue:)) ?? read.kind {
-        case .requestForOwner: self = .ask
-        case .matter: self = read.isThread ? .evidence : .matter
-        case .person where ref.hasPrefix("person:") && (read.part == nil || read.part == "now"): self = .profile
-        default: self = .evidence
-        }
-    }
-
-    /// A profile ref as `ProfilePresentation` takes it: the person's, less `/now` (`person:maya/now` -> `person:maya`).
-    public static func profileRef(of ref: String) -> String {
-        ref.hasSuffix("/now") ? String(ref.dropLast("/now".count)) : ref
-    }
-
-    /// Tapped `life:` or deep link (`RootView.open`): whole matter links keep `.matter` past held ending/new-matter asks.
-    public static func forLink(_ ref: String, kind: String? = nil, hasHeldAsk: Bool = false) -> Self {
-        let read: LifeRef = .init(ref)
-        let isMatter: Bool = (kind == "matter" || (kind == nil && read.kind == .matter)) && !read.isThread
-        return Self(ref, kind: kind, hasHeldAsk: !isMatter && hasHeldAsk)
-    }
-
-    public static func opensFullScreenFromAnswer(_ ref: String, hasHeldAsk: Bool) -> Bool {
-        let page = Self.forLink(ref, hasHeldAsk: hasHeldAsk)
-        return page == .matter || page == .profile || page == .chat
-            || (page == .ask && (hasHeldAsk || ref.hasPrefix("dec_")))
-    }
 }

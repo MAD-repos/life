@@ -16,8 +16,7 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
     public struct Part: Codable, Equatable, Sendable {
         public let part: OpeningPart
         public let says: String
-        public let top: [CardRow]
-        public let more: [CardRow]
+        public let top, more: [CardRow]
     }
 
     /// When the screen last opened clean: the greeting's time. Nil until the first opening.
@@ -60,20 +59,14 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
 
     /// What survives a launch at `now`: a sitting left within `cleanAfter` stays whole; anything older (or with no
     /// recorded leave, such as a first launch or crash) starts clean while preserving earlier greeting timestamps.
-    public func acrossLaunch(at now: Date) -> Self {
-        isWithinCleanWindow(at: now) ? self : cleaned()
-    }
+    public func acrossLaunch(at now: Date) -> Self { isWithinCleanWindow(at: now) ? self : cleaned() }
 
     /// The app left the foreground; keeps the first timestamp until `came(at:)` clears it so consecutive
     /// inactive -> background transitions never extend a sitting.
-    public mutating func left(at now: Date) {
-        if leftAt == nil { leftAt = now }
-    }
+    public mutating func left(at now: Date) { if leftAt == nil { leftAt = now } }
 
     /// Unfolds the rest of `part`'s asks in place.
-    public mutating func showMore(_ part: OpeningPart) {
-        showsMore.insert(part)
-    }
+    public mutating func showMore(_ part: OpeningPart) { showsMore.insert(part) }
 
     /// The app is in front again: true when the screen opened clean (the first time, or after `cleanAfter` away).
     @discardableResult
@@ -140,10 +133,8 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
     /// A quoted question or tapped thread notification can target a turn behind Show earlier, including right after
     /// a clean cold opening (`shownFrom == at`). Ensures `date` is visible immediately.
     public mutating func reveal(_ date: Date, calendar: Calendar) {
-        let dayStart = calendar.startOfDay(for: date)
-        if !isShown(date) || shownFrom.map({ dayStart < $0 }) == true {
-            shownFrom = min(dayStart, date)
-        }
+        let dayStart: Date = calendar.startOfDay(for: date)
+        if let shown: Date = shownFrom, min(dayStart, date) < shown { shownFrom = min(dayStart, date) }
     }
 
     /// Show earlier: one more day of `dates` shows.

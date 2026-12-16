@@ -117,9 +117,7 @@ extension LifeAPI {
 public struct MCPLifeAPI: LifeAPI {
     let client: MCPClient
 
-    public init(client: MCPClient) {
-        self.client = client
-    }
+    public init(client: MCPClient) { self.client = client }
 
     /// Only the card a push names (none once answered), with the inbox's counts: what a notification reads.
     public func readPendingOwnerRequests(pushId: String, for target: PairingTarget) async throws -> String {

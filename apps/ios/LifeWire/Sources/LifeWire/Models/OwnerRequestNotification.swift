@@ -158,13 +158,8 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     )] {
         requestForOwner.optionsInOrder.compactMap { opt in
             guard !opt.isPutOff else { return nil }
-            if isOneTap(opt, of: requestForOwner) {
-                return ("\(optionPrefix)\(opt.id)", opt)
-            }
-            if isSend(opt, of: requestForOwner) {
-                return (send, opt)
-            }
-            return nil
+            if isOneTap(opt, of: requestForOwner) { return ("\(optionPrefix)\(opt.id)", opt) }
+            return isSend(opt, of: requestForOwner) ? (send, opt) : nil
         }
     }
 
@@ -236,9 +231,7 @@ public struct OwnerRequestNotification: Sendable, Equatable {
 
         let eligible = eligibleActions(requestForOwner)
         let main = mainButton(requestForOwner, among: eligible)
-        let ordered =
-            (main.map { [$0] } ?? [])
-            + eligible.filter { item in main.map { $0.id != item.id } ?? true }
+        let ordered = (main.map { [$0] } ?? []) + eligible.filter { item in main.map { $0.id != item.id } ?? true }
 
         let picked = ordered.prefix(optionSlots).map { id, opt in
             var opts: UNNotificationActionOptions = [.authenticationRequired]
@@ -310,17 +303,10 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     public static func deepLink(ref: String, life: String?, client: String?, kind: String? = nil) -> URL? {
         guard !ref.isEmpty, let life, !life.isEmpty, let client, !client.isEmpty else { return nil }
         var components = URLComponents()
-        components.scheme = "life"
-        components.host = "open"
-        var items = [
-            URLQueryItem(name: "ref", value: ref),
-            URLQueryItem(name: "life", value: life),
-            URLQueryItem(name: "client", value: client),
-        ]
-        if let kind, !kind.isEmpty {
-            items.append(URLQueryItem(name: "kind", value: kind))
-        }
-        components.queryItems = items
+        (components.scheme, components.host) = ("life", "open")
+        var items = [("ref", ref), ("life", life), ("client", client)]
+        if let kind, !kind.isEmpty { items.append(("kind", kind)) }
+        components.queryItems = items.map(URLQueryItem.init(name:value:))
         return components.url
     }
 

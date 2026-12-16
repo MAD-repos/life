@@ -27,8 +27,7 @@ extension RequestForOwner {
     public var cardWords: [CardWord] {
         switch group {
         case .newMatter:
-            let goal = self.goal?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return goal.isEmpty ? [] : [.goal(goal)]
+            return goal?.wordsOrNil.map { [.goal($0)] } ?? []
         case .ending:
             guard let since else { return [] }
             return [
@@ -58,11 +57,7 @@ extension RequestForOwner {
     /// The context under the lead question: a draft's whole reason, before its chat; else what the title and question
     /// don't already say.
     public func leadContext(beside title: String) -> String? {
-        guard draft == nil else {
-            let why = context?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return why.isEmpty ? nil : why
-        }
-        return contextBeyond([title, question])
+        draft == nil ? contextBeyond([title, question]) : context?.wordsOrNil
     }
 
     public var needParts: [NeedPart] {

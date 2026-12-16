@@ -64,10 +64,10 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             }
             return
         }
-        let kind = request.content.userInfo["kind"] as? String
+        let kind: String? = request.content.userInfo["kind"] as? String
         if request.content.categoryIdentifier == ThreadNotification.category || kind?.hasPrefix("thread.") == true {
             Task {
-                let read = try? await Self.readWithRetry {
+                let read: ThreadRead? = try? await Self.readWithRetry {
                     try await Self.api.readLifeConversation(
                         pushId: pushId, for: target, timeout: Self.readBudgetSeconds)
                 }
@@ -179,7 +179,7 @@ extension UNNotificationContent {
         byThread read: ThreadRead?, kind: String?, life: URL?, client: String?
     ) -> UNNotificationContent {
         guard let read,
-            let preview = ThreadNotification.of(kind: kind, read: read),
+            let preview: ThreadNotification = .of(kind: kind, read: read),
             let content = mutableCopy() as? UNMutableNotificationContent
         else { return stamped(life: life, client: client) }
         content.title = preview.title
