@@ -38,13 +38,15 @@ struct ConnectionToast: View {
                     }
                 }
                 .contentShape(.rect)
-                .onTapGesture { Motion.animate(Motion.standard) { isOpen.toggle() } }
+                .onTapGesture { toggle() }
                 .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { toggle() }
                 .accessibilityLabel(notice.title(since: life.outOfReachSince))
                 .accessibilityValue(line(notice))
                 .accessibilityIdentifier(AID.noticeOutOfReach)
                 .transition(Motion.appears)
-            } else if isBack {
+            } else if isBackShown {
                 let words = backWords
                 toast {
                     HStack(spacing: Metrics.Spacing.s) {
@@ -57,16 +59,24 @@ struct ConnectionToast: View {
                 .accessibilityIdentifier(AID.noticeBack)
                 .transition(Motion.appears)
                 // Again from the start when the waiting answers' count lands after Life is back.
-                .task(id: life.cards.caughtUp?.sent) { await settle() }
+                .task(id: life.cards.caughtUp) { await settle() }
             }
         }
         .frame(maxWidth: .infinity)
         .motion(Motion.standard, value: life.isOutOfReach)
-        .motion(Motion.standard, value: isBack)
+        .motion(Motion.standard, value: isBackShown)
         .onChange(of: life.isOutOfReach) { wasOut, isOut in
             isOpen = false
             isBack = wasOut && !isOut
+            // A count from an earlier time back never stands for this one.
+            if isOut { life.cards.caughtUp = nil }
         }
+    }
+
+    /// Back in reach, said once his waiting answers have gone (their count, `caughtUp`, comes after the flush that
+    /// follows reach), or at once when none waited.
+    private var isBackShown: Bool {
+        isBack && (life.cards.caughtUp != nil || life.cards.queued.entries.isEmpty)
     }
 
     private var backWords: String {
@@ -92,6 +102,8 @@ struct ConnectionToast: View {
         let waiting = life.cards.queued.entries.count
         return life.isOffline ? (waiting > 0 ? "\(waiting) waiting to go" : "What you do waits") : "Nothing is lost"
     }
+
+    private func toggle() { Motion.animate(Motion.standard) { isOpen.toggle() } }
 
     private func settle() async {
         try? await Task.sleep(for: .seconds(4))
