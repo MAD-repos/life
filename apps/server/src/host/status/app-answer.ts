@@ -4,7 +4,7 @@ import { readOpenRouterKey } from "../../core/secret";
 import { settings } from "../../core/settings";
 import { readOwner } from "../../memory/identity/read-truth";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
-import { LOCAL_PORT } from "../connector/connector-http";
+import { connectorOrigin, LOCAL_PORT } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { hostPlatform } from "../platform/host-platform";
@@ -16,6 +16,7 @@ import {
   supervisedOf,
 } from "../processes/supervised";
 import { canRunVoiceServerOf, voicePathsHere } from "../processes/voice";
+import { connectorAddressOf } from "../settings/settings-gate";
 import { isSetUp } from "../setup/init";
 
 // `life app`'s answer, one object: the Mac app reads it as the helper's JSON, the Windows host calls it in process.
@@ -44,10 +45,19 @@ const ownerInfo = () => {
   }
 };
 
-/** What `life app` answers: whether Life is set up, whether a phone is paired, the status page the gateway serves on this Mac with the key that opens it (`localKey`), and the helper commands a host keeps running with how often it runs the nightly and restarts a stopped command (`supervisedOf`), whether Life.app opens at login (`openAtLogin`) and whether its Sparkle looks for updates (`updateChecks`), both read at launch, and the setup catalog its setup window draws (`SETUP_CATALOG`). */
+/**
+ * What `life app` answers: whether Life is set up, whether a phone is paired, the status page the gateway serves on this
+ * Mac with the key that opens it (`localKey`), and the helper commands a host keeps running with how often it runs the
+ * nightly and restarts a stopped command (`supervisedOf`), whether Life.app opens at login (`openAtLogin`) and whether its
+ * Sparkle looks for updates (`updateChecks`), both read at launch, the setup catalog its setup window draws
+ * (`SETUP_CATALOG`), and where an assistant adds Life (`connectorAddress`, the phone's own rule, `connectorAddressOf`:
+ * the connector's `<origin>/mcp`, null while it is off or only this Mac reaches it), shown on `Pair an app…`.
+ */
 export function appAnswer() {
   const agentService = isOn("agentService");
   return {
+    connectorAddress:
+      connectorAddressOf(connectorOrigin()).connectorAddress ?? null,
     gatewayCommand: [...GATEWAY_COMMAND],
     gatewayFingerprint: digest(
       "sha256",

@@ -33,6 +33,9 @@ public struct Info: Decodable, Sendable {
     public let updateChecks: Bool
     /// What setup draws: its pages, lists and words (`SETUP_CATALOG`).
     public let setup: SetupCatalog
+    /// Where an assistant (Claude, ChatGPT, any MCP app) adds Life, `<origin>/mcp` (`connectorAddressOf`, the phone's rule);
+    /// nil while the connector is off or only this Mac reaches it.
+    public let connectorAddress: String?
 }
 
 /// What this computer is (`life computer`, `apps/server/src/host/setup/computer.ts`): its line for setup's first step, whether

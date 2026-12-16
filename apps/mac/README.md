@@ -11,7 +11,7 @@ The macOS menu-bar app (SwiftUI, macOS 14+) that installs and runs Life.
   - `MenuBar.swift`: the menu-bar window (one row per integration that is on, the Voice export and import, setup and Quit).
     `IntegrationRow.swift` draws each row, `MenuRow.swift` its hit area and hover, and `MenuBarIcon.swift` the L with a flag dot.
   - `IntegrationIcon.swift`: an integration's icon.
-  - `NetworkSignInView.swift`, `NetworkSignInWindow.swift` and `MacSignInWebView.swift`: a messaging sign-in's view, window and web view (LifeAppCore's `NetworkSignIn` drives it).
+  - `NetworkSignInView.swift`, `NetworkSignInWindow.swift` and `MacSignInWebView.swift`: a messaging sign-in's view, window (floating above setup while Life is the active app) and web view (LifeAppCore's `NetworkSignIn` drives it).
   - `Brand.swift`: Life's colours, type, radii and the L, copied from `assets/brand/tokens.css` (`docs/brand.md`).
   - `Helper.swift`: runs the helper with `LIFE_CODE_DIR`, `LIFE_OWNER_DATA_DIR` and `LIFE_STATE_DIR` (Life's secrets are
     files there), and reads its `app` and `computer` answers.

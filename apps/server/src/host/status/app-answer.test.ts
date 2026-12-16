@@ -50,3 +50,21 @@ describe("codex parity", () => {
     }
   });
 });
+
+test("connector-address-reaches-life-app: `life app` carries where an assistant adds Life, `<origin>/mcp`, as the phone does; none while only this Mac reaches it or the connector is off", () => {
+  const { connector } = readSettings();
+  try {
+    setSettings({ connector: { origin: "https://example.hostedbyme.app" } });
+    expect(appAnswer().connectorAddress).toBe(
+      "https://example.hostedbyme.app/mcp"
+    );
+    setSettings({ connector: null });
+    expect(appAnswer().connectorAddress).toBeNull();
+    setSettings({
+      connector: { off: true, origin: "https://example.hostedbyme.app" },
+    });
+    expect(appAnswer().connectorAddress).toBeNull();
+  } finally {
+    setSettings({ connector: connector ?? null });
+  }
+});

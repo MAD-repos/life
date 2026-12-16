@@ -1,4 +1,5 @@
 {
+  "connectorAddress": "https://life.example.test/mcp",
   "gatewayCommand": ["gateway"],
   "gatewayFingerprint": "11da94e23ce5f7794de5ef91eceaf71de30523e1ffb0a698b63f5092063e047e",
   "nightlyCommand": ["memory", "nightly"],

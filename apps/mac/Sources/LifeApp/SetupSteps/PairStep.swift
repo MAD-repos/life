@@ -1,11 +1,14 @@
 import AppKit
 import LifeAppCore
+import LifeAppWire
 import SwiftUI
 
 /// Step 9, pairing: on first setup, the invite and QR to pair his phone (closing once it pairs); reopened from
 /// `Pair an app…`, the QR and pairing code for a phone or any app he connects.
 struct PairStep: View {
     let setup: Setup
+    /// The connector address's copy confirmation, back to "Copy" after `Brand.Motion.copiedFor`.
+    @State private var copied = false
 
     private var mode: Setup.PairMode { setup.pairMode }
 
@@ -16,7 +19,10 @@ struct PairStep: View {
             Part(at: 2) {
                 switch mode {
                 case .app:
-                    scan
+                    VStack(alignment: .leading, spacing: Brand.Spacing.l) {
+                        scan
+                        connector
+                    }
                 case .firstPhone, .paired:
                     HStack(alignment: .top, spacing: Brand.Spacing.l) {
                         invite
@@ -27,6 +33,35 @@ struct PairStep: View {
         }
         .onAppear { setup.enterPair() }
         .onDisappear { setup.hideCode() }
+    }
+
+    /// Where an assistant adds Life (`life app`'s `connectorAddress`, the address the phone's Devices and pairing shows), with
+    /// its copy: the first thing Claude, ChatGPT or any MCP app asks, before the pairing code. None without a web address.
+    @ViewBuilder private var connector: some View {
+        if let url = setup.supervisor.info?.connectorAddress {
+            VStack(alignment: .leading, spacing: Brand.Spacing.row) {
+                Text("Connector address").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
+                HStack(spacing: Brand.Spacing.row) {
+                    Text(url).font(Brand.mono(Brand.TextSize.body)).foregroundStyle(Brand.fg)
+                        .textSelection(.enabled)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: Brand.Spacing.row)
+                    Chip(words: copied ? "Copied" : "Copy") { copy(url) }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func copy(_ url: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url, forType: .string)
+        copied = true
+        Task {
+            try? await Task.sleep(for: Brand.Motion.copiedFor)
+            copied = false
+        }
     }
 
     /// The mail he was sent, and where it is: one column, as it arrives.
@@ -112,7 +147,7 @@ private extension Setup.PairMode {
     var lead: String {
         switch self {
         case .firstPhone: "Everything else happens on your phone, with Life."
-        case .app: "Scan with Life on your iPhone, or type the pairing code in any app you connect."
+        case .app: "Scan with Life on your iPhone. Any other app takes the connector address, then the pairing code."
         case .paired: "Life goes on from there."
         }
     }
