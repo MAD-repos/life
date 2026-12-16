@@ -19,6 +19,7 @@ import type { FailureKind } from "./promotion-repair";
 import {
   claimRepair,
   deleteBranch,
+  escalate,
   failCandidate,
   reportRepair,
   stepRepair,
@@ -52,6 +53,9 @@ const MAX_PUBLISH_RETRIES = 2;
 const JSON_INDENT = 2;
 const SHA = /^[0-9a-f]{40}$/u;
 const AWAITING_APPROVAL = "awaiting approval";
+const APPROVAL_WAIT_HOURS = 4;
+const APPROVAL_WAIT_MS: number = APPROVAL_WAIT_HOURS * 60 * MINUTE;
+const MAX_APPROVAL_LAUNCHES = 2;
 
 // The verifier's own code: workflows, gates, proof selectors, hooks, publishers, packaging, signing and release.
 // A range touching any of these needs an approval bound to the candidate before it runs with privileges.
@@ -93,33 +97,64 @@ const evidenceDir = (io: Io): string => evidenceDirOf(io.common);
 const pausedPath = (common: string): string =>
   join(common, "life-promotion-paused");
 
-const isApproved = async (io: Io, candidate: string): Promise<boolean> => {
+const tokenHashOf = (token: string): string =>
+  new Bun.CryptoHasher("sha256").update(token).digest("hex");
+
+interface ApprovalEntry {
+  candidate?: string;
+  reviewer?: string;
+  token?: string;
+}
+
+/** Approved: an entry for C carries the one-time token only the launched approver's brief held. */
+const isApproved = async (io: Io, state: PromotionState): Promise<boolean> => {
   const file = Bun.file(approvalsPath(io.common));
-  if (!(await file.exists())) {
+  const expected = state.approval;
+  if (
+    !(await file.exists()) ||
+    expected === undefined ||
+    expected.candidate !== state.candidate
+  ) {
     return false;
   }
   return (await file.text())
     .split("\n")
     .filter(Boolean)
     .some((line: string): boolean => {
-      const entry: { candidate?: string; reviewer?: string } = JSON.parse(line);
-      return entry.candidate === candidate && Boolean(entry.reviewer);
+      const entry: ApprovalEntry = JSON.parse(line);
+      return (
+        entry.candidate === expected.candidate &&
+        Boolean(entry.reviewer) &&
+        tokenHashOf(entry.token ?? "") === expected.tokenHash
+      );
     });
 };
 
-/** Records an independent reviewer's approval of the verifier changes in M..C, bound to C. */
+/**
+ * Records the launched independent reviewer's approval of the verifier changes in P..C, bound to C by the one-time
+ * token in its brief. A builder without that brief cannot approve its own candidate.
+ */
 const approve = async (
   common: string,
-  candidate: string,
-  reviewer: string,
-  note: string
+  args: { candidate: string; note: string; reviewer: string; token: string }
 ): Promise<void> => {
-  if (!(SHA.test(candidate) && reviewer !== "")) {
-    throw new Error("Usage: approve <full candidate sha> <reviewer> [note]");
+  const { approval } = await readState(common);
+  if (!(SHA.test(args.candidate) && args.reviewer !== "")) {
+    throw new Error(
+      "Usage: approve <full candidate sha> <reviewer> <token> [note]"
+    );
+  }
+  if (
+    approval?.candidate !== args.candidate ||
+    tokenHashOf(args.token) !== approval.tokenHash
+  ) {
+    throw new Error(
+      "This approval's token was not issued for this candidate: only the launched approver can approve it"
+    );
   }
   await appendFile(
     approvalsPath(common),
-    `${JSON.stringify({ at: new Date().toISOString(), candidate, note, reviewer })}\n`
+    `${JSON.stringify({ at: new Date().toISOString(), ...args, thread: approval.thread })}\n`
   );
 };
 
@@ -313,6 +348,7 @@ const resumePublishing = async (
   return publish(io, state);
 };
 
+/** Launches one independent approver for C with a fresh one-time token; one relaunch if it never answers. */
 const requestApproval = async (
   io: Io,
   state: PromotionState,
@@ -320,21 +356,59 @@ const requestApproval = async (
 ): Promise<PromotionState> => {
   const base = state.base ?? "";
   const candidate = state.candidate ?? "";
-  if (state.note !== AWAITING_APPROVAL) {
-    await io.agent(
+  const current =
+    state.approval?.candidate === candidate ? state.approval : undefined;
+  if (
+    current !== undefined &&
+    io.now() - current.launchedAt < APPROVAL_WAIT_MS
+  ) {
+    return state;
+  }
+  const launches = (current?.launches ?? 0) + 1;
+  if (launches > MAX_APPROVAL_LAUNCHES) {
+    return escalate(
+      io,
+      state,
+      `no independent approval of ${trust.length} verifier files for ${shortOf(candidate)}`
+    );
+  }
+  const token = crypto.randomUUID();
+  const pending = await save(io, {
+    ...state,
+    approval: {
+      candidate,
+      launchedAt: io.now(),
+      launches,
+      tokenHash: tokenHashOf(token),
+    },
+    note: AWAITING_APPROVAL,
+  });
+  const thread = await io
+    .agent(
       [
         `Independently review the verifier changes in Life ${base}..${candidate} (production..main): ${trust.join(", ")}.`,
         "Check that no change weakens its own acceptance (checks, proof selection, hooks, publishers, signing, release).",
-        `If clear, record it: tools/promote.sh approve ${candidate} <your model and session> "<one line>". Otherwise fix it through a reviewed PR to main or report the finding. You did not write these changes.`,
+        `If clear, record it: tools/promote.sh approve ${candidate} <your model and thread> ${token} "<one line>". Otherwise fix it through a reviewed PR to main or report the finding. You did not write these changes. Never share the token.`,
       ].join("\n"),
       `Approve Life promotion ${candidate.slice(0, TITLE_SHA)}`,
       "approve"
-    );
-    await io.log(
-      `awaiting approval of ${trust.length} verifier files for ${shortOf(candidate)}`
-    );
-  }
-  return save(io, { ...state, note: AWAITING_APPROVAL });
+    )
+    .catch((error: unknown): string => `failed: ${String(error)}`);
+  await io.log(
+    `awaiting approval of ${trust.length} verifier files for ${shortOf(candidate)} (${thread})`
+  );
+  return save(io, {
+    ...pending,
+    approval: {
+      ...(pending.approval ?? {
+        candidate,
+        launchedAt: io.now(),
+        launches,
+        tokenHash: "",
+      }),
+      thread,
+    },
+  });
 };
 
 const dispatchHostedRun = async (
@@ -393,7 +467,7 @@ const approveOrDispatch = async (
       .split("\n")
       .filter(Boolean)
   );
-  if (trust.length > 0 && !(await isApproved(io, candidate))) {
+  if (trust.length > 0 && !(await isApproved(io, state))) {
     return requestApproval(io, state, trust);
   }
   return dispatchHostedRun(io, state);
@@ -621,25 +695,25 @@ const main = async (): Promise<void> => {
     allowPositionals: true,
     options: { now: { type: "boolean" } },
     usage:
-      "Usage: bun scripts/doors/promotion.ts step [--now] | status | approve <sha> <reviewer> [note] | claim <batch> <thread> | report <batch> repaired|unrepaired <causes json>",
+      "Usage: bun scripts/doors/promotion.ts step [--now] | status | approve <sha> <reviewer> <token> [note] | claim <batch> <thread> | report <batch> <thread> repaired|unrepaired <causes json>",
   });
   const [command = "step", ...rest] = positionals;
   if (command === "approve") {
-    await approve(
-      readCommon(),
-      rest[0] ?? "",
-      rest[1] ?? "",
-      rest.slice(2).join(" ")
-    );
+    await approve(readCommon(), {
+      candidate: rest[0] ?? "",
+      note: rest.slice(3).join(" "),
+      reviewer: rest[1] ?? "",
+      token: rest[2] ?? "",
+    });
   } else if (command === "claim") {
     await claimRepair(readCommon(), rest[0] ?? "", rest[1] ?? "");
   } else if (command === "report") {
-    await reportRepair(
-      readCommon(),
-      rest[0] ?? "",
-      rest[1] ?? "",
-      rest[2] ?? ""
-    );
+    await reportRepair(readCommon(), {
+      batch: rest[0] ?? "",
+      by: rest[1] ?? "",
+      causes: rest[3] ?? "",
+      outcome: rest[2] ?? "",
+    });
   } else if (command === "status") {
     await printStatus();
   } else if (command === "step") {

@@ -14,7 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execSyncResult } from "../shared/script-cli";
-import { stepPromotion } from "./promotion";
+import { approve, stepPromotion } from "./promotion";
 import type { Io } from "./promotion-io";
 import { claimRepair, reportRepair } from "./promotion-repair";
 import type { PromotionState } from "./promotion-state";
@@ -37,6 +37,7 @@ const HEAD_SHA = "head_sha";
 const WORKFLOW_RUNS = "workflow_runs";
 const JOBS_PAGE = 50;
 const CREATED_AT = "created_at";
+const APPROVAL_TOKEN = /(?<token>[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/u;
 const RUNS_OF_BRANCH = /branch=(?<b>[^&]+)/u;
 const JOBS_OF_RUN = /actions\/runs\/(?<id>\d+)\/jobs/u;
 const RUN_OF_ID = /actions\/runs\/(?<id>\d+)$/u;
@@ -377,6 +378,7 @@ const step = (r: Rehearsal, isNow = false): Promise<PromotionState> =>
 const repairs = (r: Rehearsal): string[] =>
   r.agents.filter((a: string): boolean => a.startsWith("Repair"));
 const CLAIM_WAIT_MINUTES = 21;
+const SILENT_COORDINATOR_MINUTES = 361;
 const RUN_LOOKUP_WAIT_MINUTES = 11;
 
 /** The coordinator's side: claim the open batch, then report it. */
@@ -384,11 +386,24 @@ const coordinate = async (
   r: Rehearsal,
   thread: string,
   outcome: "repaired" | "unrepaired",
-  causes: { id: string; status: "fixed" | "unfixed" }[]
+  causes: { id: string; landed?: string[]; status: "fixed" | "unfixed" }[]
 ): Promise<void> => {
   const batch = (await readState(r.common)).repair?.batch ?? "";
-  await claimRepair(r.common, batch, thread);
-  await reportRepair(r.common, batch, outcome, JSON.stringify(causes));
+  await claimRepair(r.common, batch, thread, r.clock);
+  await reportRepair(r.common, {
+    batch,
+    by: thread,
+    causes: JSON.stringify(causes),
+    outcome,
+  });
+};
+
+/** A combined recheck that fails its server tests again. */
+const failRecheck = async (r: Rehearsal): Promise<PromotionState> => {
+  await step(r);
+  await step(r);
+  finishRun(r, "failure", "Server & script tests (Linux)");
+  return step(r);
 };
 
 /** A batch whose hosted run fails its server tests. */
@@ -586,7 +601,7 @@ describe("promotion rehearsal: repair", () => {
     );
     // The coordinator claims; a duplicate coordinator is refused.
     const batch = failed.repair?.batch ?? "";
-    await claimRepair(r.common, batch, "thread-1");
+    await claimRepair(r.common, batch, "thread-1", r.clock);
     await expect(claimRepair(r.common, batch, "thread-dup")).rejects.toThrow(
       "already claimed"
     );
@@ -601,24 +616,38 @@ describe("promotion rehearsal: repair pinned batch", () => {
     await landReviewed(r, "bad.md", "bad");
     const failed = await failNextBatch(r);
     const batch = failed.repair?.batch ?? "";
-    await claimRepair(r.common, batch, "thread-1");
+    await claimRepair(r.common, batch, "thread-1", r.clock);
     // Builders keep landing; the promoter starts nothing new and counts nothing.
     const runs = r.runs.length;
     await landReviewed(r, "feature.md", "unrelated feature");
     advance(r);
     const waiting = await step(r);
     expect(waiting.phase).toBe("repairing");
-    expect(waiting.repair?.attempts).toBe(0);
+    expect(waiting.repair?.rounds).toBe(0);
     expect(r.runs).toHaveLength(runs);
     expect(repairs(r)).toHaveLength(1);
     // The coordinator lands a fix through main and reports.
     const fix = await landReviewed(r, "bad.md", "fixed");
-    await reportRepair(
-      r.common,
+    const report = {
       batch,
-      "repaired",
-      JSON.stringify([{ id: "server-test", landed: [fix], status: "fixed" }])
-    );
+      by: "thread-1",
+      causes: JSON.stringify([
+        { id: "server-test", landed: [fix], status: "fixed", workers: ["w-1"] },
+      ]),
+      outcome: "repaired",
+    };
+    await reportRepair(r.common, report);
+    // A repeated identical report (a lost response) changes nothing; another report or reporter is refused.
+    await reportRepair(r.common, report);
+    await expect(
+      reportRepair(r.common, { ...report, outcome: "unrepaired" })
+    ).rejects.toThrow("already reported");
+    await expect(
+      reportRepair(r.common, { ...report, by: "thread-dup" })
+    ).rejects.toThrow("Only the coordinator that claimed");
+    expect(
+      (await readState(r.common)).repair?.causes[0]?.workers
+    ).toStrictEqual(["w-1"]);
     // One combined recheck at once (no interval wait), including the later feature.
     await step(r);
     const recheck = await step(r);
@@ -641,19 +670,16 @@ describe("promotion rehearsal: repair escalation", () => {
     const before = tip(r, "production");
     await landReviewed(r, "bad.md", "bad");
     await failNextBatch(r);
-    await landReviewed(r, "try.md", "attempt one");
+    const attempt = await landReviewed(r, "try.md", "attempt one");
     await coordinate(r, "thread-1", "repaired", [
-      { id: "server-test", status: "fixed" },
+      { id: "server-test", landed: [attempt], status: "fixed" },
     ]);
-    await step(r);
-    await step(r);
-    finishRun(r, "failure", "Server & script tests (Linux)");
-    const second = await step(r);
+    const second = await failRecheck(r);
     expect(second.phase).toBe("repairing");
-    expect(second.repair?.attempts).toBe(1);
+    expect(second.repair?.rounds).toBe(1);
     expect(repairs(r)).toHaveLength(2);
-    expect(repairs(r)[1]).toContain("attempt 2 of 2");
-    // The second coordinator gives up on the cause: the loop stops and mails once.
+    expect(repairs(r)[1]).toContain("round 2");
+    // The same cause recurred and the second coordinator gives up on it: two failed attempts stop the loop once.
     await coordinate(r, "thread-2", "unrepaired", [
       { id: "server-test", status: "unfixed" },
     ]);
@@ -678,6 +704,58 @@ describe("promotion rehearsal: repair escalation", () => {
     const resumed = await promoteNextBatch(r);
     expect(tip(r, "production")).toBe(fixed);
     expect(resumed.repair).toBeUndefined();
+  });
+});
+
+describe("promotion rehearsal: repair attribution", () => {
+  it("counts attempts per cause: unrelated failures in later work never stop the loop, and an unlanded fix fails", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "bad.md", "bad");
+    await failNextBatch(r);
+    // Round 1 claims a fix that never reached main: that cause failed once, and a new round starts.
+    await coordinate(r, "thread-1", "repaired", [
+      { id: "a", landed: [fakeSha("d")], status: "fixed" },
+    ]);
+    const unlanded = await step(r);
+    expect(unlanded.repair?.causes[0]).toMatchObject({
+      failed: 1,
+      status: "unfixed",
+    });
+    expect(repairs(r)).toHaveLength(2);
+    // Round 2 fixes A; the recheck fails on new work (cause B); round 3 fixes B; the recheck then passes.
+    const fixA = await landReviewed(r, "bad.md", "fixed");
+    await coordinate(r, "thread-2", "repaired", [
+      { id: "a", landed: [fixA], status: "fixed" },
+    ]);
+    await landReviewed(r, "new.md", "new work breaks something else");
+    await failRecheck(r);
+    const fixB = await landReviewed(r, "new.md", "fixed too");
+    await coordinate(r, "thread-3", "repaired", [
+      { id: "b", landed: [fixB], status: "fixed" },
+    ]);
+    await step(r);
+    await step(r);
+    finishRun(r, "success");
+    await step(r);
+    expect(tip(r, "production")).toBe(fixB);
+    expect(r.mails).toHaveLength(0);
+  });
+
+  it("relaunches a claimed coordinator that never reports", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "bad.md", "bad");
+    const failed = await failNextBatch(r);
+    await claimRepair(
+      r.common,
+      failed.repair?.batch ?? "",
+      "thread-1",
+      r.clock
+    );
+    advance(r, SILENT_COORDINATOR_MINUTES);
+    const relaunched = await step(r);
+    expect(relaunched.repair?.launches).toBe(2);
+    expect(relaunched.repair?.claimedBy).toBeUndefined();
+    expect(repairs(r)).toHaveLength(2);
   });
 });
 
@@ -772,17 +850,32 @@ describe("promotion rehearsal: verifier approval", () => {
       r.agents.filter((a: string): boolean => a.startsWith("Approve"))
     ).toHaveLength(1);
     expect(r.runs.at(-1)?.branch).not.toBe(held.branch);
-    // An approval of another commit grants nothing.
+    // A self-approval without the approver's token, or a hand-written entry, grants nothing.
+    const candidate = held.candidate ?? "";
+    await expect(
+      approve(r.common, {
+        candidate,
+        note: "",
+        reviewer: "builder",
+        token: "guess",
+      })
+    ).rejects.toThrow("only the launched approver");
     const approvals = join(r.common, "life-promotion-approvals.jsonl");
     await writeFile(
       approvals,
-      `${JSON.stringify({ candidate: fakeSha("c"), reviewer: "r" })}\n`
+      `${JSON.stringify({ candidate, reviewer: "builder", token: "guess" })}\n`
     );
     expect((await step(r)).phase).toBe("approval");
-    await writeFile(
-      approvals,
-      `${JSON.stringify({ candidate: held.candidate, reviewer: "independent" })}\n`
-    );
+    // The launched approver's own token approves exactly this candidate.
+    const brief =
+      r.agents.find((a: string): boolean => a.startsWith("Approve")) ?? "";
+    const token = APPROVAL_TOKEN.exec(brief)?.groups?.token ?? "";
+    await approve(r.common, {
+      candidate,
+      note: "clear",
+      reviewer: "astra",
+      token,
+    });
     expect((await step(r)).phase).toBe("hosted");
     finishRun(r, "success");
     await step(r);

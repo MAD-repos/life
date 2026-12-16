@@ -16,34 +16,57 @@ type Phase =
   | "repairing"
   | "escalated";
 
-/** One root cause a repair coordinator named, and the attempts spent on it. */
+/** One root cause a repair coordinator named, and what its attempts achieved. */
 interface RepairCause {
+  /** Rounds that worked on it. */
   attempts: number;
+  /** Unsuccessful attempts: reported unfixed, a fix that never reached main, or reported fixed and then recurring. */
+  failed: number;
   id: string;
   /** The main commits (reviewed landings) that addressed it. */
   landed?: string[];
   status: "fixed" | "unfixed";
+  /** The workers (thread ids) the coordinator dispatched for it. */
+  workers?: string[];
+}
+
+/** A coordinator's report for its round, recorded once: a repeated identical report changes nothing. */
+interface RepairReport {
+  by: string;
+  digest: string;
+  outcome: "repaired" | "unrepaired";
 }
 
 /** The repair of one failed batch: persisted, so restarts and main's movement never duplicate or reset it. */
 interface Repair {
-  /** Unsuccessful attempts: a recheck that still failed, or a coordinator that reported it could not repair. */
-  attempts: number;
   /** The failed candidate this repair answers; rechecks keep it until production moves. */
   batch: string;
   causes: RepairCause[];
-  /** The coordinator's thread, recorded by its own claim; a second claim for the same attempt is refused. */
+  claimedAt?: number;
+  /** The coordinator's thread, recorded by its own claim; a second claim for the same round is refused. */
   claimedBy?: string;
   /** Local, private evidence for the coordinator: failure summary, logs, changed files, autofix patch. */
   evidence: string;
   launchedAt: number;
-  /** Launches of the current attempt's coordinator (lost or failed launches retry, bounded). */
+  /** Launches of the current round's coordinator (lost, failed or silent launches retry, bounded). */
   launches: number;
-  /** Set when the coordinator reports; the next step pins main for one combined recheck. */
-  reported?: "repaired" | "unrepaired";
+  /** Set by the coordinator's report; the next step checks its fixes on main and rechecks or starts another round. */
+  reported?: RepairReport;
+  /** Coordinator rounds completed for this batch. */
+  rounds: number;
+}
+
+/** The independent approval requested for a candidate that changes the verifier; only the token's hash is kept. */
+interface Approval {
+  candidate: string;
+  launchedAt: number;
+  launches: number;
+  thread?: string;
+  tokenHash: string;
 }
 
 interface PromotionState {
+  approval?: Approval;
   base?: string;
   branch?: string;
   candidate?: string;
@@ -99,7 +122,14 @@ const writeState = async (
 const save = (io: Io, state: PromotionState): Promise<PromotionState> =>
   writeState(io.common, state, io.now());
 
-export type { Phase, PromotionState, Repair, RepairCause };
+export type {
+  Approval,
+  Phase,
+  PromotionState,
+  Repair,
+  RepairCause,
+  RepairReport,
+};
 export {
   evidenceDirOf,
   readState,

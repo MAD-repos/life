@@ -1,6 +1,6 @@
 #!/bin/zsh
-# promote.sh [step|now|status|pause <promotion|admissions>|resume <promotion|admissions>|approve <sha> <reviewer> [note]|
-#             claim <batch> <thread>|report <batch> repaired|unrepaired <causes json>|install|mail <subject> <text>]
+# promote.sh [step|now|status|pause <promotion|admissions>|resume <promotion|admissions>|approve <sha> <reviewer> <token> [note]|
+#             claim <batch> <thread>|report <batch> <thread> repaired|unrepaired <causes json>|install|mail <subject> <text>]
 # Verifies main snapshots and moves production, which releases ship (scripts/doors/promotion.ts). Its LaunchAgent runs
 # every 5 min (one step); a new batch starts at most every 30 min (LIFE_PROMOTION_INTERVAL_MIN) when main has unverified work.
 # Each step runs production's own promoter from a clean production checkout, never the code it verifies.
