@@ -104,4 +104,11 @@ describe("release-phone-spacing", () => {
     expect(result.read("waiting")).toContain("phone waits 3 h");
     expect(result.read("relay.released")).toBe(result.head);
   });
+
+  it.concurrent("release-big-diff-releases: a landing too big for a pipe still releases what it touches", async () => {
+    // regression case: release-big-diff-releases
+    const result = await release({ diverged: false, bigDiff: true });
+    expect(result.deployed).toBe(true);
+    expect(result.read("relay.released")).toBe(result.head);
+  });
 });

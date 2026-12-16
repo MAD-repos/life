@@ -25,6 +25,8 @@ afterAll(async () => {
 });
 
 const OLD = "2001-01-01T00:00:00Z";
+/** Over 64 KiB of file names: more than a pipe holds once its reader has gone. */
+const BIG_DIFF_FILES = 2000;
 
 export async function release({
   diverged,
@@ -38,6 +40,7 @@ export async function release({
   dueSince,
   macBusyAt,
   phoneAt,
+  bigDiff = false,
 }: {
   diverged: boolean;
   deployFails?: boolean;
@@ -55,6 +58,8 @@ export async function release({
   macBusyAt?: number;
   /** The landing also touches the phone, whose last build was at this time (epoch seconds). */
   phoneAt?: number;
+  /** The landing also adds enough unrelated files that git's diff outlives a pipe reader stopping at its first match. */
+  bigDiff?: boolean;
 }) {
   const root = await mkdtemp(join(tmpdir(), "release-main-"));
   dirs.push(root);
@@ -187,6 +192,15 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
   // main moves: a push relay image change (the relay alone, not the Mac app).
   await mkdir(join(repo, "apps/push-relay"), { recursive: true });
   await writeFile(join(repo, "apps/push-relay/Dockerfile"), "FROM x");
+  if (bigDiff) {
+    const many = join(repo, "zz-unrelated-files-after-the-relay-in-diff-order");
+    await mkdir(many);
+    await Promise.all(
+      Array.from({ length: BIG_DIFF_FILES }, (_, i) =>
+        writeFile(join(many, `file-${i}`), String(i))
+      )
+    );
+  }
   if (phoneAt !== undefined) {
     await mkdir(join(repo, "apps/ios"), { recursive: true });
     await writeFile(join(repo, "apps/ios/x.swift"), "x");
