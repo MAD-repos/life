@@ -135,8 +135,13 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
     }),
     isHisOnly: true,
     name: "read_life_conversation",
-    run: ({ beforeId, before, ifNot }) =>
-      readLifeConversation({ beforeId, before, ifNot }),
+    run: ({ beforeId, before, ifNot }, call) =>
+      readLifeConversation({
+        beforeId,
+        before,
+        ifNot,
+        isHisPhone: call.isHisPhone,
+      }),
     says: [
       "His thread with Life, a page of 3 days, oldest first (JSON `items`: his asks with Life's answers and the work handed on, and cards with their state); `earlier` as `before` pages back; the first page also has `opening`, his phone's opening screen.",
       [

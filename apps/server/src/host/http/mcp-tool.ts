@@ -549,6 +549,23 @@ export function tool<S extends z.ZodObject>(
       // The steps go in order, and all before the result.
       let sent = Promise.resolve();
       let progress = 0;
+      // Message-less progress keeps the transport alive without inventing a model step.
+      const notify = (message?: string): void => {
+        if (progressToken !== undefined) {
+          progress += 1;
+          const params = {
+            ...(message === undefined ? {} : { message }),
+            progress,
+            progressToken,
+          };
+          // A closed stream never fails the action.
+          sent = sent
+            .then(() =>
+              ctx.mcpReq.notify({ method: "notifications/progress", params })
+            )
+            .catch(() => undefined);
+        }
+      };
       // Every step reported, with its ms from the call's start: where a slow action spent its time; a run of one step (a
       // streamed answer's `words`) is one entry with its `count`.
       const steps: { count?: number; ms: number; step: unknown }[] = [];
@@ -576,23 +593,15 @@ export function tool<S extends z.ZodObject>(
               step: stepName,
             });
           }
-          if (progressToken !== undefined) {
-            progress += 1;
-            const params = {
-              message: JSON.stringify(step),
-              progress,
-              progressToken,
-            };
-            // A closed stream never fails the action.
-            sent = sent
-              .then(() =>
-                ctx.mcpReq.notify({ method: "notifications/progress", params })
-              )
-              .catch(() => undefined);
-          }
+          notify(JSON.stringify(step));
         },
       };
       const isDataCall = isData ?? (access === "read" && !caller.can.isHisRead);
+      const heartbeatMs = 2000;
+      const heartbeat =
+        name === "ask_life" && progressToken !== undefined
+          ? setInterval(() => notify(), heartbeatMs)
+          : undefined;
       const result = await answer(
         () => {
           // A replayed copy keeps every write as an intent, as sent (what an agent tried is the replay's score); only a
@@ -621,7 +630,7 @@ export function tool<S extends z.ZodObject>(
         isBudgeted ? budget : Number.POSITIVE_INFINITY,
         isDataCall ? name : undefined,
         { field: def.paged, cursor: caller.page?.cursor }
-      );
+      ).finally(() => clearInterval(heartbeat));
       await sent;
       const body = result.content.map((c) => c.text).join("");
       log("mcp.call", {

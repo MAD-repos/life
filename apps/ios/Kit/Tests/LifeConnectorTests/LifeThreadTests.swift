@@ -291,7 +291,7 @@ private let replyText = #"{"kind":"reply","entry":4,"text":"Done.","refs":[],"ac
 
 @MainActor @Test func aRetryReusesItsKeyAndTwoSendsNeverSendTwice() async throws {
     let life = FakeLife()
-    life.asked = { _ in throw MCPError.timedOut }
+    life.asked = { _ in throw MCPError.offline }
     let thread = LifeThread(api: life)
     thread.ask("Hello", screen: MainSessionScreen())
     try await until { thread.entries.first?.phase == .waiting }
@@ -313,7 +313,7 @@ private let replyText = #"{"kind":"reply","entry":4,"text":"Done.","refs":[],"ac
     life.asked = { _ in #"{"entry":4}"# }
     let thread = LifeThread(api: life)
     thread.ask("Hello", screen: MainSessionScreen())
-    try await until { life.askedKeys.withLock { $0.count } == 1 && thread.live.isEmpty }
+    try await until { thread.live.values.first?.stage == .reconnecting }
     #expect(thread.entries[0].phase == .sending && thread.entries[0].why == nil)
 }
 
@@ -369,7 +369,7 @@ private func wireEntry(
 /// His ask Life's record now holds shows once, and a waiting ask keeps its key, so the send still happens once.
 @MainActor @Test func aReadThatHoldsHisAskShowsItOnceAndAWaitingAskKeepsItsKey() async throws {
     let life = FakeLife()
-    life.asked = { _ in throw MCPError.timedOut }
+    life.asked = { _ in throw MCPError.offline }
     let thread = LifeThread(api: life)
     thread.ask("Hello", screen: MainSessionScreen())
     try await until { thread.entries.first?.phase == .waiting }

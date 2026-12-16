@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
@@ -177,4 +177,59 @@ test("progress-step-closed: a step outside ProgressStep does not compile", () =>
   // @ts-expect-error "plann" is no step: tsc fails here when the union stops being closed.
   call.report({ step: "plann" });
   expect(steps).toHaveLength(1);
+});
+
+describe("Ask Life transport", () => {
+  test("ask_life keeps a quiet stream alive without reporting a fictional step", async () => {
+    const server = lifeServerOf(
+      "connector",
+      new McpServer({ name: "test", version: "1" })
+    );
+    tool(server, {
+      access: "read",
+      input: z.object({}),
+      name: "ask_life",
+      run: (_a, call): Promise<string> => {
+        call.report({ step: "thinking" });
+        const quietMs = 2200;
+        return Bun.sleep(quietMs).then(() => "ok");
+      },
+      says: "A made-up tool.",
+    });
+    const response = await createMcpHandler(() => server.mcp).fetch(
+      new Request("https://life.example.test/mcp", {
+        body: JSON.stringify({
+          id: 1,
+          jsonrpc: "2.0",
+          method: "tools/call",
+          params: {
+            _meta: { ...META, progressToken: "p" },
+            arguments: {},
+            name: "ask_life",
+          },
+        }),
+        headers: {
+          accept: "application/json, text/event-stream",
+          "content-type": "application/json",
+          "mcp-method": "tools/call",
+          "mcp-name": "ask_life",
+          "mcp-protocol-version": "2026-07-28",
+        },
+        method: "POST",
+      })
+    );
+    const events = (await response.text())
+      .split("\n")
+      .filter((l) => l.startsWith("data:"))
+      .map(
+        (l) =>
+          JSON.parse(l.slice("data:".length)) as {
+            params: { message?: string };
+            result?: unknown;
+          }
+      );
+    expect(events[0].params.message).toContain("thinking");
+    expect(events[1].params).toStrictEqual({ progressToken: "p", progress: 2 });
+    expect(events.at(-1).result).toBeDefined();
+  });
 });

@@ -74,6 +74,7 @@ public final class LiveAnswer {
         case sending
         /// Life holds it.
         case received
+        case reconnecting
         /// It waits for his last ask to finish.
         case queued
         case thinking
@@ -100,8 +101,13 @@ public final class LifeThread {
     public private(set) var latestLandedAnswer: UUID?
     /// Streaming state by entry. Individual words update the nested observable.
     public private(set) var live: [UUID: LiveAnswer] = [:]
-    /// Every completed reply, including a replay with no acts; never a history read or failed answer.
+    /// Every completed local ask, including one recovered by key. Unrelated history never triggers this.
     @ObservationIgnored public var completedReply: () -> Void = {}
+
+    /// The app is active with a network path. Foreground and network changes resume paused asks.
+    public var canReconnect: Bool = true
+    /// Read the conversation through the store before opening another stream.
+    @ObservationIgnored public var refreshConversation: (@MainActor () async -> Void)?
 
     private let api: any LifeAPI
     private let cache: ReadCache?
@@ -134,6 +140,7 @@ public final class LifeThread {
     private static let key = "thread"
     @ObservationIgnored private var restored = false
     private static let kept = 300
+    private static let retryLimitSeconds: Int = 30
 
     /// What the cache keeps: only a copy of what is above.
     fileprivate struct Kept: Codable {
@@ -286,6 +293,18 @@ public final class LifeThread {
         let from = (asked ?? now()).addingTimeInterval(-Self.window)
         wire = (wire.filter { w in w.at < from && !read.contains { r in r.id == w.id } } + read)
             .sorted { $0.at < $1.at }
+        // A completed record can win the race with a disconnected stream. Never settle by words or time.
+        for ask in pending where !flying.contains(ask.id) && (ask.phase == .sending || ask.phase == .waiting) {
+            guard let record = read.first(where: { $0.askKey == ask.key && ($0.answer != nil || $0.error != nil) })
+            else { continue }
+            rowIDs[record.id] = ask.id
+            live[ask.id] = nil
+            pending.removeAll { $0.id == ask.id }
+            if record.answer != nil {
+                latestLandedAnswer = ask.id
+                completedReply()
+            }
+        }
         let numbers = Set(read.map(\.id))
         for e in pending where e.phase == .answered {
             if let number = e.entry, numbers.contains(number) { rowIDs[number] = e.id }
@@ -329,7 +348,8 @@ public final class LifeThread {
 
     /// Whether Life's record holds this ask of his, still unanswered: the same words, within a minute.
     private func isTheAsk(_ e: ThreadEntry, _ w: ThreadWireEntry) -> Bool {
-        e.entry == nil && (w.words ?? "") == e.words && (w.files ?? []).map(\.id) == (e.files ?? []).map(\.id)
+        if let askKey = w.askKey { return e.entry == nil && askKey == e.key }
+        return e.entry == nil && (w.words ?? "") == e.words && (w.files ?? []).map(\.id) == (e.files ?? []).map(\.id)
             && abs(w.at.timeIntervalSince(e.at)) < 60
     }
 
@@ -427,7 +447,13 @@ public final class LifeThread {
     public func stop() async {
         let pairing = currentPairing
         guard let running = pending.first(where: { $0.phase == .sending && !stopped.contains($0.id) }) else { return }
-        stopped.insert(running.id)
+        if flying.contains(running.id) {
+            stopped.insert(running.id)
+        } else {
+            live[running.id] = nil
+            update(running.id) { $0.phase = .stopped }
+            save()
+        }
         guard pairing == currentPairing else { return }
         _ = try? await api.askLife(.stop, answerKey: running.key) { _ in }
     }
@@ -448,8 +474,23 @@ public final class LifeThread {
         _ = try? await api.askLife(.present, answerKey: nil) { _ in }
     }
 
-    private func deliver(_ id: UUID, screen: MainSessionScreen, in pairing: (Int, Int)) async {
-        guard pairing == currentPairing, let e = pending.first(where: { $0.id == id }), flying.insert(id).inserted
+    // A replay starts at the first line. Keep the same key and replace provisional words on each attempt.
+    private func reconnect(_ id: UUID, screen: MainSessionScreen, in pairing: (Int, Int), delay: Int) {
+        let marker: LiveAnswer = LiveAnswer()
+        marker.stage = .reconnecting
+        live[id] = marker
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let self, canReconnect, pairing == currentPairing, live[id] === marker else { return }
+            await refreshConversation?()
+            guard canReconnect, pairing == currentPairing, live[id] === marker else { return }
+            await deliver(id, screen: screen, in: pairing, delay: min(delay + delay, Self.retryLimitSeconds))
+        }
+    }
+
+    private func deliver(_ id: UUID, screen: MainSessionScreen, in pairing: (Int, Int), delay: Int = 1) async {
+        guard pairing == currentPairing, let e = pending.first(where: { $0.id == id }),
+            e.phase == .sending || e.phase == .waiting, flying.insert(id).inserted
         else { return }
         defer { flying.remove(id) }
         update(id) { $0.phase = .sending }
@@ -492,16 +533,29 @@ public final class LifeThread {
                 (e.phase, e.entry, e.answer, e.refs) = (.answered, number, text, refs)
                 e.lifeReaction = reaction ?? e.lifeReaction
             }
-        case .success(.working): update(id) { $0.phase = .sending }
+        case .success(.working):
+            if wasStopped {
+                update(id) { $0.phase = .stopped }
+            } else {
+                reconnect(id, screen: screen, in: pairing, delay: delay)
+            }
         case .success(.error(let what, let number, let code)):
             update(id) { e in
                 (e.phase, e.why, e.code, e.entry) = (wasStopped ? .stopped : .failed, what, code, number)
             }
         case .failure(let error):
-            switch MCPError.of(error) {
+            let failure: MCPError = .of(error)
+            switch failure {
             // It may have gone: the same key goes with the same words, so Life asks once.
-            case .cancelled, .offline, .unreachable, .timedOut, .streamDropped: update(id) { $0.phase = .waiting }
-            case let failure: update(id) { ($0.phase, $0.why, $0.code) = (.failed, failure.reason, nil) }
+            case .cancelled, .offline, .unreachable, .timedOut, .streamDropped:
+                if wasStopped {
+                    update(id) { $0.phase = .stopped }
+                } else if failure == .offline {
+                    update(id) { $0.phase = .waiting }
+                } else {
+                    reconnect(id, screen: screen, in: pairing, delay: delay)
+                }
+            default: update(id) { ($0.phase, $0.why, $0.code) = (.failed, failure.reason, nil) }
             }
         }
         save()

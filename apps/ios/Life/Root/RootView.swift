@@ -235,7 +235,11 @@ struct RootView: View {
                 readForTap()
             }
         }
+        .onChange(of: scenePhase == .active && life.hasPath, initial: true) { _, available in
+            thread.canReconnect = available
+        }
         .onChange(of: life.hasPath) {
+            if life.hasPath, scenePhase == .active { reconnected() }
             if life.hasPath, scenePhase == .active, life.isOutOfReach { refreshItems() }
         }
         .onChange(of: life.isOutOfReach) { if !life.isOutOfReach { reconnected() } }
