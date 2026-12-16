@@ -24,7 +24,8 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var entry: Int?
     /// Life's answer: Markdown, with its blocks fenced (`AnswerPart.parts`), every one checked by Life before it is sent.
     public var answer: String?
-    public var savedWords: [String]?
+    /// Saved lines confirmed by this phone’s reply.
+    public var memoryReceipt: MemoryReceipt?
     public var refs: [String] = []
     public var lifeReaction, ownerReaction: String?
     /// His words were a tap on a quick edit (a draft's chip): `edit:tap`, not `edit:words`.
@@ -247,10 +248,10 @@ public final class LifeThread {
         let record = wire.filter { w in
             w.follows == nil && !held.contains(w.id) && !retried.contains(w.id) && !pending.contains { isTheAsk($0, w) }
         }
-        let entries = (record.map(entry(of:)) + pending).enumerated()
+        let timelineEntries = (record.map(entry(of:)) + pending).enumerated()
             .sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element)
-        entriesCache = entries
-        return entries
+        entriesCache = timelineEntries
+        return timelineEntries
     }
 
     /// The late replies of an agent to his ask `entry` (Life's number), oldest first.
@@ -267,19 +268,19 @@ public final class LifeThread {
     public func adopt(_ read: [ThreadWireEntry], asked: Date? = nil) {
         let from = (asked ?? now()).addingTimeInterval(-Self.window)
         // A refresh replaces the answer. Carry its receipts only across the same phone ask.
-        var receipts: [String: [String]] = [:]
+        var receipts: [String: MemoryReceipt] = [:]
         for item in wire {
-            if let key = item.askKey, let words = item.savedWords, !words.isEmpty { receipts[key] = words }
+            if let key = item.askKey, let receipt = item.memoryReceipt { receipts[key] = receipt }
         }
         for item in pending where item.phase == .answered {
-            if let words = item.savedWords, !words.isEmpty { receipts[item.key] = words }
+            if let receipt = item.memoryReceipt { receipts[item.key] = receipt }
         }
-        let read = read.map { item in
-            var item = item
-            item.savedWords = item.askKey.flatMap { receipts[$0] }
+        let refreshed = read.map { record in
+            var item = record
+            item.memoryReceipt = item.askKey.flatMap { receipts[$0] }
             return item
         }
-        wire = (wire.filter { w in w.at < from && !read.contains { r in r.id == w.id } } + read)
+        wire = (wire.filter { w in w.at < from && !read.contains { r in r.id == w.id } } + refreshed)
             .sorted { $0.at < $1.at }
         // A completed record can win the race with a disconnected stream. Never settle by words or time.
         for ask in pending where !flying.contains(ask.id) && (ask.phase == .sending || ask.phase == .waiting) {
@@ -320,7 +321,7 @@ public final class LifeThread {
         e.timeZone = w.timeZone
         e.entry = w.id
         e.answer = w.answer
-        e.savedWords = w.savedWords
+        e.memoryReceipt = w.memoryReceipt
         e.refs = w.refs
         e.lifeReaction = w.reactions.last { $0.by == "life" }?.with
         e.ownerReaction = reacted[w.id] ?? Self.ownerReaction(w)
@@ -498,7 +499,7 @@ public final class LifeThread {
         live[id] = nil
         let wasStopped = stopped.remove(id) != nil
         switch outcome {
-        case .success(.reply(let number, let text, let refs, let reaction, let acts)):
+        case let .success(.reply(number, text, refs, reaction, acts)):
             latestLandedAnswer = id
             completedReply()
             // Life has the changes this ask carried; one noted while it ran goes with the next.
@@ -506,10 +507,7 @@ public final class LifeThread {
             update(id) { e in
                 (e.phase, e.entry, e.answer, e.refs) = (.answered, number, text, refs)
                 e.lifeReaction = reaction ?? e.lifeReaction
-                e.savedWords = acts.compactMap { act in
-                    guard case .done(_, let words?) = act, !words.isEmpty else { return nil }
-                    return words
-                }
+                e.memoryReceipt = MemoryReceipt(acts: acts)
             }
         case .success(.working), .failure(.cancelled), .failure(.unreachable), .failure(.timedOut),
             .failure(.streamDropped):

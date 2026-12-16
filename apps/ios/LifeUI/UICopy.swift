@@ -4,7 +4,9 @@ public enum UICopy {
     public static let unsendForEveryone = "Unsend for everyone"
     /// Successful network unsend.
     public static let deleted = "Unsent for everyone"
+    /// Accessibility value when details are visible.
     public static let expanded = "Expanded"
+    /// Accessibility value when details are hidden.
     public static let collapsed = "Collapsed"
     public static let keep = "Keep it"
     public static let later = "Later"

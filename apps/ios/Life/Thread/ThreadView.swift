@@ -317,8 +317,8 @@ private struct EntryView: View {
                 }
                 .frame(maxWidth: .infinity).appears(Motion.arrives)
             } else if entry.answer != nil {
-                if let words = entry.savedWords, !words.isEmpty {
-                    SavedMemoryRow(words: words)
+                if let receipt = entry.memoryReceipt {
+                    SavedMemoryRow(words: receipt.words)
                 }
                 AnswerView(parts: thread.parts(of: entry), actions: actions, arrives: wasLive && !wasStreamed)
                     // A long press selects his words in place; his reaction is in the selection's menu.
