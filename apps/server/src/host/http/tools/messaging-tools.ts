@@ -127,7 +127,7 @@ const changeLocalChatStateOf = (
     },
     says: [
       "Life-only chat marks: pin, mute, archive, hide.",
-      "On his tap, or (Ask Life only) on his words. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify` (`null`: back to the default); `archiveKinds` alone sets the kinds of chat archived in Life automatically (`business`: 1:1 chats with an organization; `[]`: none), and a chat he unarchives (`archived: false`) stays in his list. Exactly one scope. Each mark is one line in his action log naming the app or his words.",
+      "On his tap, or (Ask Life only) on his words. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify` (`null`: back to the default); `archiveKinds` alone sets the kinds of chat archived in Life automatically (`business`: 1:1 chats with an organization; `[]`: none), and a chat he unarchives (`archived: false`) stays listed. Exactly one scope. Each mark is one line in his action log naming the app or his words.",
     ],
   });
 

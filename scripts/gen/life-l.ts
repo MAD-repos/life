@@ -147,6 +147,25 @@ const androidXmlOf = (
 `;
 };
 
+/** Characters of path words on one line of the generated Swift file. */
+const SWIFT_LINE_WORDS = 90;
+
+/** A long SVG path as a Swift multi-line string's lines, broken at spaces (`\\` joins them), so no format check is switched off. */
+const swiftLinesOf = (path: string): string => {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of path.split(" ")) {
+    if (line !== "" && line.length + word.length > SWIFT_LINE_WORDS) {
+      lines.push(`        ${line} \\`);
+      line = word;
+    } else {
+      line = line === "" ? word : `${line} ${word}`;
+    }
+  }
+  lines.push(`        ${line}`);
+  return lines.join("\n");
+};
+
 /** Each text file the L is drawn in, by its path from the root, with its contents. */
 const markFilesOf = (): Record<string, string> => ({
   "apps/android/app/src/main/res/drawable/ic_launcher_foreground.xml":
@@ -167,12 +186,13 @@ const markFilesOf = (): Record<string, string> => ({
   <path d="${LIFE_L_OUTLINE}" fill="#000" transform="${markTransformOf(PLACEMENTS.tab)}"/>
 </svg>
 `,
-  "apps/ios/LifeUI/LifeLMark.swift": `// swift-format-ignore-file
-// ${GENERATED}
+  "apps/ios/LifeUI/LifeLMark.swift": `// ${GENERATED}
 
 /// Life's L on \`Glyph\`'s 24 grid, the right way up, at the size every place draws it (\`MARK_SCALE\`).
-enum LifeLMark {
-    static let path = "${phoneGlyphPathOf()}"
+internal enum LifeLMark {
+    internal static let path: String = """
+${swiftLinesOf(phoneGlyphPathOf())}
+        """
 }
 `,
   "assets/icon/icon.svg": `<svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
