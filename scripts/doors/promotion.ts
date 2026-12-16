@@ -22,11 +22,13 @@ import {
   deleteBranch,
   escalate,
   failCandidate,
+  RUN_STILL_RUNNING,
   reportRepair,
   stepRepair,
 } from "./promotion-repair";
 import type { JobRecord, RunRecord } from "./promotion-run";
 import {
+  failedJobsOf,
   findRun,
   latestRunOf,
   PROMOTION_GROUPS,
@@ -564,6 +566,24 @@ const waitOnUnreadable = async (
     : state;
 };
 
+/** A run still running: its first job failed for the code starts repair at once (the coordinator watches the rest). */
+const failEarlyOrWait = (
+  io: Io,
+  state: PromotionState,
+  jobs: JobRecord[],
+  runUrl: string
+): Promise<PromotionState> => {
+  const failed = failedJobsOf(jobs)
+    .map((j: JobRecord): string => `job "${j.name}" ${j.conclusion}`)
+    .join("; ");
+  if (failed !== "") {
+    return fail(io, state, `${failed} (${RUN_STILL_RUNNING})`, runUrl, "check");
+  }
+  return state.unreadableSince === undefined
+    ? Promise.resolve(state)
+    : save(io, { ...state, unreadableSince: undefined });
+};
+
 /** Follows the hosted run: waits, retries a runner fault once, fails on any problem, else runs the local checks. */
 const followHostedRun = async (
   io: Io,
@@ -583,17 +603,16 @@ const followHostedRun = async (
   }
   const state = await save(io, { ...current, run });
   const runData = readRun(io, run);
-  const jobs = runData?.status === "completed" ? readJobs(io, run) : undefined;
+  const jobs = runData === undefined ? undefined : readJobs(io, run);
   if (
     runData === undefined ||
     (runData.status === "completed" && jobs === undefined)
   ) {
     return waitOnUnreadable(io, state, run);
   }
+  const runUrl = `https://github.com/${io.repository}/actions/runs/${run}`;
   if (runData.status !== "completed" || jobs === undefined) {
-    return state.unreadableSince === undefined
-      ? state
-      : save(io, { ...state, unreadableSince: undefined });
+    return failEarlyOrWait(io, state, jobs ?? [], runUrl);
   }
   const verdict = verifyRunOf(runData, jobs, {
     branch: state.branch ?? "",
@@ -614,7 +633,7 @@ const followHostedRun = async (
     io,
     state,
     verdict.problems.join("; "),
-    `https://github.com/${io.repository}/actions/runs/${run}`,
+    runUrl,
     verdict.isRunnerFault ? "infra" : "check"
   );
 };

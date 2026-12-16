@@ -34,6 +34,7 @@ const JOBS_PAGE = 50;
 const CREATED_AT = "created_at";
 const RUNS_OF_BRANCH = /branch=(?<b>[^&]+)/u;
 const JOBS_OF_RUN = /actions\/runs\/(?<id>\d+)\/jobs/u;
+const JOB_LOG = /actions\/jobs\/\d+\/logs$/u;
 const RUN_OF_ID = /actions\/runs\/(?<id>\d+)$/u;
 const ENV: Record<string, string | undefined> = {
   ...Bun.env,
@@ -232,12 +233,20 @@ const readGh = (r: Rehearsal, path: string): GhResult | undefined => {
   if (jobsOf) {
     const run = runOf(jobsOf.groups?.id);
     return ok({
-      jobs: JOBS.map((name: string) => ({
-        conclusion: jobConclusionOf(run, name),
-        name,
-        status: "completed",
-      })),
+      jobs: JOBS.map((name: string, index: number) => {
+        const isDone = run?.status === "completed" || run?.failJob === name;
+        return {
+          // GitHub's null for a job still running; any non-passing value reads the same.
+          conclusion: isDone ? jobConclusionOf(run, name) : "",
+          id: (run?.id ?? 0) * JOBS.length + index,
+          name,
+          status: isDone ? "completed" : "in_progress",
+        };
+      }),
     });
+  }
+  if (JOB_LOG.test(path)) {
+    return { code: 0, stderr: "", stdout: "synthetic failed job log" };
   }
   const single = RUN_OF_ID.exec(path);
   return single ? ok(runJsonOf(runOf(single.groups?.id))) : undefined;
@@ -275,6 +284,15 @@ const finishRun = (
   }
   run.status = "completed";
   run.conclusion = conclusion;
+  run.failJob = failJob;
+};
+
+/** One job fails for the code while the rest of the run still runs. */
+const failJobEarly = (r: Rehearsal, failJob: string): void => {
+  const run = r.runs.at(-1);
+  if (!run) {
+    throw new Error("no run");
+  }
   run.failJob = failJob;
 };
 
@@ -543,6 +561,7 @@ export {
   CREATED_AT,
   coordinate,
   FIRST_RUN_ID,
+  failJobEarly,
   failNextBatch,
   failRecheck,
   fakeSha,

@@ -10,6 +10,7 @@ import {
   CLAIM_WAIT_MINUTES,
   CREATED_AT,
   coordinate,
+  failJobEarly,
   failNextBatch,
   failRecheck,
   fakeSha,
@@ -25,7 +26,11 @@ import {
   tip,
   WORKFLOW_RUNS,
 } from "./promotion-rehearsal-fixture";
-import { claimRepair, reportRepair } from "./promotion-repair";
+import {
+  claimRepair,
+  RUN_STILL_RUNNING,
+  reportRepair,
+} from "./promotion-repair";
 import { findRun, latestRunOf } from "./promotion-run";
 import { readState } from "./promotion-state";
 
@@ -450,5 +455,41 @@ describe("promotion rehearsal: uncertain write", () => {
     advance(r, UNCERTAIN_WAIT_MINUTES);
     await stepPromotion(io);
     expect(r.mails).toHaveLength(1);
+  });
+});
+
+describe("promotion rehearsal: early repair", () => {
+  it("starts repair on the first failed job while the run still runs, with that job's own log", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "bad.md", "bad");
+    advance(r);
+    await step(r);
+    failJobEarly(r, "Voice tests (Linux)");
+    const failed = await step(r);
+    expect(r.runs.at(-1)?.status).toBe("in_progress");
+    expect(failed.phase).toBe("repairing");
+    expect(failed.note).toContain(RUN_STILL_RUNNING);
+    expect(repairs(r)).toHaveLength(1);
+    expect(repairs(r)[0]).toContain("It is still running");
+    const evidence = failed.repair?.evidence ?? "";
+    const logs = await Bun.file(join(evidence, "failed-jobs.log")).text();
+    expect(logs).toContain("=== Voice tests (Linux)");
+    expect(logs).toContain("synthetic failed job log");
+  });
+});
+
+describe("promotion rehearsal: idle main", () => {
+  it("makes no model call and starts no run while main has no new commit", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "feature.md", "feature");
+    expect((await promoteNextBatch(r)).phase).toBe("idle");
+    const agents = r.agents.length;
+    const runs = r.runs.length;
+    const DayMinutes = 1440;
+    advance(r, DayMinutes);
+    await step(r);
+    await step(r, true);
+    expect(r.agents).toHaveLength(agents);
+    expect(r.runs).toHaveLength(runs);
   });
 });

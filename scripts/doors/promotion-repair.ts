@@ -12,6 +12,8 @@ import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
 import type { Io } from "./promotion-io";
+import type { JobRecord } from "./promotion-run";
+import { failedJobsOf, readJobs } from "./promotion-run";
 import type {
   PromotionState,
   Repair,
@@ -43,8 +45,10 @@ const MAX_INFRA_RETRIES = 2;
 const MAX_LAUNCHES = 3;
 const CLAIM_MINUTES = 20;
 const CLAIM_MS: number = CLAIM_MINUTES * MINUTE;
-const MAX_WORKERS = 4;
+const MAX_WORKERS = 8;
 const LOG_LIMIT = 200_000;
+/** Marks a failure found while the hosted run still runs: its coordinator watches the rest. */
+const RUN_STILL_RUNNING = "run still running";
 
 type FailureKind = "check" | "infra";
 
@@ -104,12 +108,15 @@ const collectEvidence = async (
     state.base ?? "",
     candidate,
   ]);
-  const logs =
-    state.run === undefined
-      ? ""
-      : io
-          .gh(["run", "view", String(state.run), "--log-failed"])
-          .stdout.slice(-LOG_LIMIT);
+  // Each failed job's own log: the run may still be running, so its whole-run failed log may not exist yet.
+  const failed =
+    state.run === undefined ? [] : failedJobsOf(readJobs(io, state.run) ?? []);
+  const logs = failed
+    .map((j: JobRecord): string => {
+      const path = `repos/${io.repository}/actions/jobs/${j.id}/logs`;
+      return `=== ${j.name}\n${io.gh(["api", path]).stdout.slice(-LOG_LIMIT)}`;
+    })
+    .join("\n");
   await Promise.all([
     writeFile(
       join(dir, "failure.md"),
@@ -131,7 +138,11 @@ const exhaustedOf = (repair: Repair): string[] =>
     .filter((c: RepairCause): boolean => c.attempts >= MAX_REPAIR_ATTEMPTS)
     .map((c: RepairCause): string => c.id);
 
-const coordinatorBriefOf = (state: PromotionState, repair: Repair): string =>
+const coordinatorBriefOf = (
+  state: PromotionState,
+  repair: Repair,
+  repository: string
+): string =>
   [
     `Coordinate the repair of Life promotion batch ${repair.batch} (round ${repair.rounds + 1} of at most ${MAX_ROUNDS}).`,
     `Latest failed candidate: ${state.candidate} (production ${state.base}). Why: ${state.note ?? "see evidence"}.`,
@@ -144,12 +155,20 @@ const coordinatorBriefOf = (state: PromotionState, repair: Repair): string =>
     ),
     "",
     `1. First run: ${promoterCommandOf("claim")} ${repair.batch} <your thread id>. If it refuses, another coordinator owns this batch: stop.`,
-    "2. The formatters already ran and landed what they could. Group the remaining failures by root cause. One repair per cause.",
-    `3. At most ${MAX_WORKERS} concurrent workers, only for independent changes, each in its own worktree; serialize changes to overlapping files.`,
-    "   Route every worker through model-router at dispatch with live availability, quotas and preferences, never the project default:",
-    "   mechanical lint, simple types and stale fixtures → Hydrogen; broken tests and integration regressions → Neon; Opus or Astra only for hard architectural failures. No paid fallback.",
+    ...(state.run === undefined
+      ? []
+      : [
+          `Hosted run: https://github.com/${repository}/actions/runs/${state.run}.${state.note?.includes(RUN_STILL_RUNNING) === true ? " It is still running: repair started on its first failed job. Watch it until it ends and repair later failures in this same batch before reporting." : ""}`,
+        ]),
+    "2. The formatters already ran and landed what they could. Reproduce each failure on current main with its focused test or gate only (never the full suite); drop what main already fixed. Group the rest by root cause, one repair per cause.",
+    "   Before any worker starts, write a scope map: cause → the exact files its worker owns, tier, model. A file several causes touch (a gate baseline, a shared fixture) has one owner; a worker needing a file outside its scope asks you instead of editing it.",
+    `3. Start every cause at once, at most ${MAX_WORKERS} concurrent workers, each in its own worktree from origin/main. Route each through model-router pick with exactly its tier's pairs, never the project default, no paid fallback:`,
+    "   mechanical (lint, unused export, stale count or fixture, copy): pick --task mechanical --available cursor:composer-2.5",
+    "   real debugging (broken test, behaviour regression, removing duplicated code): pick --task mechanical --available antigravity:gemini-4-hydrogen claudeAgent:claude-sonnet-5-5",
+    "   genuinely hard (architecture, cross-module design): pick --task complex --available claude-overflow:claude-opus-5-5 claudeAgent:claude-opus-5-5, or pick --task build --available antigravity:gemini-4-neon",
+    "   A worker brief names its cause, owned files and the focused command that must pass, and asks for the smallest diff.",
     "4. Never weaken a test or gate, drop a regression case or change intended behavior to get green. A verifier or gate change needs its separate approval at promotion.",
-    "5. Each fix: focused proof, a reviewed PR to main landed with tools/merge-pr.sh. Main keeps moving; do not wait for it to settle.",
+    "5. Each fix: its own small PR to main with focused proof. Mechanical fixes (lint, formatting, unused exports, stale counts) need no review: the worker writes its own Focused review and the combined recheck proves it. Fixes touching tests or behaviour get your quick check that no expectation was bent to fit a bug. Strict paths (.work-on-code.json) also get a strict review: pick --task review-strict --available claude-overflow:claude-opus-5-5 claudeAgent:claude-opus-5-5. Land with tools/merge-pr.sh. Main keeps moving; do not wait for it to settle.",
     `6. Then report once: ${promoterCommandOf("report")} ${repair.batch} <your thread id> repaired|unrepaired '[{"id":"<cause>","status":"fixed|unfixed","landed":["<main sha>"],"workers":["<thread id>"]}]'.`,
     "   A fix counts only when its landed commits are on main.",
     "   The promoter then runs ONE combined recheck of main, including later work. Do not dispatch full CI yourself.",
@@ -174,7 +193,7 @@ const launchCoordinator = async (
   });
   const ref = await io
     .agent(
-      coordinatorBriefOf(pending, pending.repair ?? repair),
+      coordinatorBriefOf(pending, pending.repair ?? repair, io.repository),
       `Repair Life promotion ${repair.batch.slice(0, TITLE_SHA)}`,
       "coordinate"
     )
@@ -509,6 +528,7 @@ export {
   deleteBranch,
   escalate,
   failCandidate,
+  RUN_STILL_RUNNING,
   reportRepair,
   stepRepair,
 };
