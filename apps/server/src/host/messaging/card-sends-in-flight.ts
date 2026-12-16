@@ -1,12 +1,15 @@
+import { clock } from "../../core/clock";
 import type { StoredDraft } from "../../memory/asks/draft";
 
 // A card's send in flight (glossary): the parts of a multi-part draft his answer has already sent, by card id, kept in
 // this process's memory only until the card's send line is written. A chat page tags each part's message with its card
 // (`sentByCard`) as soon as that part is confirmed, so his phone hands the draft's bubbles over one at a time; the send
-// line tags them all once it lands. Display only: nothing here is stored or changes what is sent.
+// line tags them all once it lands. Each part noted moves its card for `chat.changed`, so his open page reads it again.
+// Display only: nothing here is stored or changes what is sent.
 
-/** One card's send in flight: its draft's chat and the ids of the parts confirmed so far, in order. */
+/** One card's send in flight: its draft's chat, the ids of the parts confirmed so far, in order, and when the last was. */
 interface SendInFlight {
+  at: string;
   channel: string;
   chat: string;
   ids: string[];
@@ -24,6 +27,7 @@ export const noteCardPartSent = (
     return;
   }
   inFlight.set(card, {
+    at: clock().toISOString(),
     channel: draft.channel,
     chat: draft.chat,
     ids: [...(inFlight.get(card)?.ids ?? []), ...ids],

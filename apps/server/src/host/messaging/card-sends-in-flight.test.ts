@@ -37,11 +37,11 @@ const CARD = "dec_000000000001";
 const AT = "2026-12-09T11:59:00.000Z";
 const WHERE = { channel: "whatsapp", chat: CHAT } as const;
 const NONE: null = JSON.parse("null");
-const BUBBLES: readonly string[] = [
+const BUBBLES = [
   "Perfect, see you there",
   "I'll bring the wine",
   "Table is at 8",
-];
+] as const;
 /** His three parts' ids, as the network gives them back. */
 const PART_IDS: readonly string[] = ["out1", "out2", "out3"];
 
@@ -52,6 +52,7 @@ const ANSWERED: Partial<SubmittedRequestForOwner> = {
     kind: "answered",
     options: ["send"],
     schemaVersion: OWNER_REQUESTS_VERSION,
+    via: "connector",
   },
   state: "answered",
 };
@@ -328,7 +329,7 @@ describe("card-sends-in-flight from the answer", () => {
         report: (): void => undefined,
       }
     );
-    expect(seen).toStrictEqual([
+    expect(seen).toMatchObject([
       { ...WHERE, ids: ["$ev1"] },
       { ...WHERE, ids: ["$ev1", "$ev2"] },
     ]);

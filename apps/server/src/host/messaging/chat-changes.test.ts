@@ -10,6 +10,7 @@ import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { readerOf } from "../http/mcp-tool";
+import { endCardSendInFlight, noteCardPartSent } from "./card-sends-in-flight";
 import type { ChatChangedReads } from "./chat-changes";
 import {
   CHAT_CHANGES_SCHEMA,
@@ -169,6 +170,26 @@ const draftChangesOf = (
   };
   return [changesOf(delivered), changesOf(f.poll(delivered.cursor))];
 };
+
+describe("card-sends-in-flight on chat.changed", () => {
+  it("card-send-part-moves-its-chat: a part of a card's send confirmed is a draft fact for its chat, so his open page reads its tag", async () => {
+    const f = pollFixture();
+    const card = "dec_000000000009";
+    try {
+      openChatChanges(f.path).close();
+      addDraft(f, card);
+      const start = f.poll(f.poll().cursor);
+      expect(changesOf(f.poll(start.cursor))).toStrictEqual([]);
+      noteCardPartSent(card, { channel: "line", chat: "!b" }, ["out1"]);
+      const part = f.poll(start.cursor);
+      expect(changesOf(part)).toStrictEqual(["chat:line|!b draft"]);
+      expect(changesOf(f.poll(part.cursor))).toStrictEqual([]);
+    } finally {
+      endCardSendInFlight(card);
+      await rm(f.dir, { force: true, recursive: true });
+    }
+  });
+});
 
 it("chat.changed: marks and cards come through their own cursor parts; marks older than the kept entries get one reread; an agent is refused", () => {
   const f = pollFixture();
