@@ -39,7 +39,6 @@ const TAILNET_HOST = /^[a-z0-9.-]+\.ts\.net$/iu;
 const CONTENT_LENGTH = /^content-length:[ \t]*(?<bytes>\d+)[ \t]*$/imu;
 const HTTP_OK = "\n200";
 const TRAILING_DOT = /\.$/u;
-/** A build from a checkout with uncommitted changes carries `+` after its sha. */
 
 const APP = {
   defaultPort: 8445,
@@ -575,7 +574,7 @@ async function main() {
   const manifestUrl = `${baseUrl}/manifest.plist?v=${build}`;
   const installUrl = otaInstallLink(manifestUrl);
 
-  // The changes listed are those since the build the page offered before, when git still knows it.
+  // The build lists main's last 40 merges; the page splits them at his iPhone's build.
   let ipaBytes = 0;
   await publishOtaFeed(
     publicDir,

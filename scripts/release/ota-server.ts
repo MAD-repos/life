@@ -144,7 +144,13 @@ const statusOf = (
       ? { at: done.at, build: done.build, commit: done.commit }
       : null,
     latest,
-    progress: isUnderWay ? { at: last.at, kind: last.kind, ...sending } : null,
+    progress: isUnderWay
+      ? {
+          at: last.at,
+          kind: sending === undefined ? last.kind : "downloading",
+          ...sending,
+        }
+      : null,
   };
 };
 
