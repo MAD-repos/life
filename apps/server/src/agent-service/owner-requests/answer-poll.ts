@@ -8,6 +8,7 @@ import {
   requestAssignmentsOf,
 } from "../../agent-service-reads/owner-request-assignment-reads";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
+import { initiativeSince, ownerWorkSince } from "../../core/settings";
 import {
   DRAFT_CONTESTED,
   DRAFT_KEPT,
@@ -76,6 +77,24 @@ const resolveMatterCardAssignment = (
     : undefined;
 };
 
+// A claim itself creates a due first turn, even if dispatch later filters its event.
+const canClaimForCard = (
+  name: string,
+  data: { answer?: { at: string }; revision?: { at: string } }
+): boolean => {
+  if (
+    name !== OWNER_REQUEST_ANSWERED &&
+    name !== OWNER_REQUEST_REVISION_ASKED
+  ) {
+    return false;
+  }
+  const since = ownerWorkSince();
+  const action = name === OWNER_REQUEST_ANSWERED ? data.answer : data.revision;
+  return (
+    since === undefined || Date.parse(action?.at ?? "") >= Date.parse(since)
+  );
+};
+
 // His answers to the agents' cards, polled into their queues each tick (`agent-service-cycle.ts`).
 
 /**
@@ -96,9 +115,18 @@ export function pollAnswers(agentService: AgentService) {
   // Read after the polls, so every request they return is known.
   // Every answer poll uses the same snapshot, including this ownership lookup.
   const cards = new Map(all.map((d) => [d.id, d]));
-  const waiting = [...cards.values()].filter((d) => d.state === "waiting");
+  const start = initiativeSince();
+  const waiting = [...cards.values()].filter(
+    (d) =>
+      d.state === "waiting" &&
+      (start === undefined || Date.parse(d.at) >= Date.parse(start))
+  );
   // A keep is heard even when its card settled before this poll.
-  const kept = [...cards.values()].filter((d) => d.kept);
+  const kept = [...cards.values()].filter(
+    (d) =>
+      d.kept &&
+      (start === undefined || Date.parse(d.kept.at) >= Date.parse(start))
+  );
   const mergedByCard = new Map<
     string,
     ReturnType<typeof ownerRequestsHearingOf>
@@ -197,9 +225,7 @@ export function pollAnswers(agentService: AgentService) {
             card && name !== OWNER_REQUEST_REVISION_ASKED
               ? hearingOf(card)
               : [];
-          const canClaim =
-            name === OWNER_REQUEST_ANSWERED ||
-            name === OWNER_REQUEST_REVISION_ASKED;
+          const canClaim = canClaimForCard(name, e.data);
           return [
             ...wakesOf([e.data.id], deliveryId, e.data, canClaim),
             // The merged card's agent hears his answer, never the holder's words or its `onSilence`.

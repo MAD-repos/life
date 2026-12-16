@@ -27,6 +27,7 @@ import type { IsDirect, IsHeld } from "./wake-rule";
 import {
   assignmentWakeOf,
   eventsDataOf,
+  isClosedSubject,
   readIsHeld,
   wakingEventsOf,
 } from "./wake-rule";
@@ -188,9 +189,10 @@ async function steerTurn(
   const own = assignments.find(
     (s) => s.id === t.assignment_id && s.agent_id === a.id
   );
-  const events = own
-    ? ownEventsOf(db, own, isHeld).filter((e) => !isHandedBefore(e))
-    : [];
+  if (!own || isClosedSubject(own)) {
+    return;
+  }
+  const events = ownEventsOf(db, own, isHeld).filter((e) => !isHandedBefore(e));
   active.steeredFacts ??= new Set<string>();
   const { facts, siblings } = siblingWakesOf(
     db,

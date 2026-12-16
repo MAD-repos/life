@@ -25,6 +25,10 @@ const NOT_SETTINGS: Record<string, string> = {
     "set with the backup's key by its Mac step; `backup` turns it off",
   "connector.off":
     "connector's existing service switch preserves its configuration",
+  "agentService.initiative.since":
+    "automatic work starts when requests-only is switched off",
+  "agentService.initiative.requestedSince":
+    "preserves pending owner requests through activation",
   "agentService.off":
     "agentService's existing service switch preserves its configuration",
   lifeChat: "legacy: the retired bot's chat key, read only, never a want",

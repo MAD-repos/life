@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   assignmentOf,
+  openAssignmentOfMatter,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
 import { requestedWakeOf } from "../../agent-service-reads/requested-work";
@@ -13,9 +14,11 @@ import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-req
 import { tellAssignment } from "../assignments/assignment-writes";
 import { openEntry } from "../main-session/thread-entries";
 import { pollAnswers } from "../owner-requests/answer-poll";
+import { closeOpenAssignment } from "../store/agent-service-writes";
 import { holding, MATTER } from "../test-support/held-matter";
 import type { Fixture } from "../test-support/requested-controls-fixture";
 import {
+  activate,
   enable,
   finishTurn,
   moveToSecond,
@@ -29,6 +32,7 @@ import {
   toDo,
   withBook,
 } from "../test-support/test-agent-service";
+import { wakeDue } from "./wake-due";
 
 const pendingCard = async (
   agent: string,
@@ -182,4 +186,44 @@ describe("requested-work-restart matter ownership", () => {
       }
     );
   });
+});
+
+describe("delayed Matter card delivery across activation", () => {
+  for (const kind of ["answer", "revision"]) {
+    it.each(["pending", "historical"])(
+      `polls a delayed ${kind} before claiming a worker (%s)`,
+      async (period) => {
+        const isPending = period === "pending";
+        const t = await holding();
+        await t.waiting();
+        const card = await pendingCard(t.old, t.assignment);
+        const { db } = t.agentService;
+        pollAnswers(t.agentService);
+        advance(MIN);
+        if (isPending) {
+          enable();
+        }
+        if (kind === "answer") {
+          await answerSubmittedRequest(card, ["skip"]);
+        } else {
+          askRevision(card, "Move the meeting");
+        }
+        closeOpenAssignment(db, t.assignment, {
+          outcome: "Waiting for a reply",
+        });
+        if (!isPending) {
+          enable();
+        }
+        advance(MIN);
+        activate();
+        const before = t.fake.said.length;
+        pollAnswers(t.agentService);
+        await wakeDue(t.agentService);
+        pollAnswers(t.agentService);
+        await wakeDue(t.agentService);
+        expect(Boolean(openAssignmentOfMatter(db, MATTER.id))).toBe(isPending);
+        expect(t.fake.said.length - before).toBe(isPending ? 1 : 0);
+      }
+    );
+  }
 });

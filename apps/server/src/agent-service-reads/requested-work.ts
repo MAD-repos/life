@@ -1,11 +1,18 @@
 import type { Database } from "bun:sqlite";
-import { requestedWorkSince, settings } from "../core/settings";
+import {
+  initiativeSince,
+  ownerWorkSince,
+  requestedWorkSince,
+  settings,
+} from "../core/settings";
 import {
   ASK_TOLD,
   MAIN_QUESTION,
   MATTER_HANDED_BACK,
   OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_LAPSED,
   OWNER_REQUEST_REVISION_ASKED,
+  OWNER_REQUEST_WITHDRAWN,
   REPLY_REACTED,
 } from "../events/events";
 import type {
@@ -78,6 +85,29 @@ const readBoundary = (
 /** Event name for facts-only matter wakes (`host/matters/matter-waits.ts`). */
 const MATTER_WOKE_EVENT = "matter.woke";
 
+const initiativeEvents = (
+  db: Database,
+  s: AssignmentRow,
+  events: SelectedEvent[]
+): SelectedEvent[] => {
+  const period = settings().agentService?.initiative;
+  if (!period) {
+    return events;
+  }
+  const cutoff = Date.parse(period.since);
+  const boundary = readBoundary(db, s.id);
+  return events.filter((e) => {
+    const action = ownerActionAt(e, s.matter_id, boundary?.ref);
+    if (action !== undefined) {
+      return Date.parse(action) >= Date.parse(period.requestedSince);
+    }
+    if (e.name === OWNER_REQUEST_LAPSED || e.name === OWNER_REQUEST_WITHDRAWN) {
+      return Date.parse(JSON.parse(e.payload).at) >= cutoff;
+    }
+    return Date.parse(e.receivedAt) >= cutoff;
+  });
+};
+
 /** One deliberate resume or re-point, atomically recorded with the accepted change. */
 export const ASSIGNMENT_RESUMED = "assignment.resumed";
 
@@ -98,7 +128,7 @@ export const currentSubjectOf = (
   db: Database,
   assignment: string
 ): SubjectBoundary | undefined =>
-  requestedWorkSince() === undefined ? undefined : readBoundary(db, assignment);
+  ownerWorkSince() === undefined ? undefined : readBoundary(db, assignment);
 
 /** A turn already running when he changed the subject loses access to the new work,
  * even when the assignment has since returned to its earlier matter. */
@@ -154,6 +184,14 @@ export const listeningAssignments = (db: Database): AssignmentRow[] => {
   const since = requestedWorkSince();
   const open = openAssignments(db);
   if (since === undefined) {
+    const start = initiativeSince();
+    if (start !== undefined) {
+      for (const s of open) {
+        if (Date.parse(s.opened_at) < Date.parse(start)) {
+          s.opened_at = start;
+        }
+      }
+    }
     return open;
   }
   return open.flatMap((s) => {
@@ -181,6 +219,25 @@ export const isRegistrationAssignment = (
     )
     .get(agent)?.id === assignment;
 
+export const isPendingOwnerStart = (
+  db: Database,
+  s: AssignmentRow,
+  cutoff: number
+): boolean =>
+  !readBoundary(db, s.id) &&
+  s.opened_by === "owner" &&
+  Date.parse(s.opened_at) >= cutoff &&
+  (s.said !== null ||
+    (s.matter_id === null &&
+      isRegistrationAssignment(db, s.agent_id, s.id) &&
+      agentOf(db, s.agent_id)?.role === null &&
+      Date.parse(agentOf(db, s.agent_id)?.created_at ?? "") >= cutoff)) &&
+  !db
+    .query(
+      "select 1 from turn where assignment_id = ? and begun_at is not null limit 1"
+    )
+    .get(s.id);
+
 /** Admission for both the first selection and the recheck at claim, and for in-turn steering. */
 export const requestedWakeOf = (
   db: Database,
@@ -189,25 +246,12 @@ export const requestedWakeOf = (
   const since = requestedWorkSince();
   const events = selectQueuedEvents(db, s.id);
   if (since === undefined) {
-    return { events, allowClock: true };
+    return { events: initiativeEvents(db, s, events), allowClock: true };
   }
   const wait = requestedWaitSince(db, s, since);
   const cutoff = Date.parse(since);
   const boundary = readBoundary(db, s.id);
-  const isFirst =
-    !boundary &&
-    s.opened_by === "owner" &&
-    Date.parse(s.opened_at) >= cutoff &&
-    (s.said !== null ||
-      (s.matter_id === null &&
-        isRegistrationAssignment(db, s.agent_id, s.id) &&
-        agentOf(db, s.agent_id)?.role === null &&
-        Date.parse(agentOf(db, s.agent_id)?.created_at ?? "") >= cutoff)) &&
-    !db
-      .query(
-        "select 1 from turn where assignment_id = ? and begun_at is not null limit 1"
-      )
-      .get(s.id);
+  const isFirst = isPendingOwnerStart(db, s, cutoff);
   return {
     allowClock: wait !== undefined || isFirst,
     events: events.filter((e) => {

@@ -10,7 +10,7 @@ import { clock, iso } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { requestedWorkSince } from "../../core/settings";
+import { ownerWorkSince, requestedWorkSince } from "../../core/settings";
 import {
   callFilterOf,
   callMatchableOf,
@@ -109,7 +109,7 @@ const messageSourcesForWaits = (
   sources: ListenedSource[] | undefined,
   assignments: AssignmentRow[]
 ): ListenedSource[] | undefined => {
-  if (requestedWorkSince() === undefined) {
+  if (ownerWorkSince() === undefined) {
     return sources;
   }
   const start = Math.min(...assignments.map((s) => Date.parse(s.opened_at)));
