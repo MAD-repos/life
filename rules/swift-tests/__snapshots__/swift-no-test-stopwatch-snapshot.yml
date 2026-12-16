@@ -1,0 +1,20 @@
+id: swift-no-test-stopwatch
+snapshots:
+  "#expect(ContinuousClock.now - asked < .seconds(1))":
+    labels:
+    - source: ContinuousClock.now - asked
+      style: primary
+      start: 8
+      end: 35
+  "let elapsed = start.duration(to: ContinuousClock.now)":
+    labels:
+    - source: "start.duration(to: ContinuousClock.now)"
+      style: primary
+      start: 14
+      end: 53
+  let took = ContinuousClock.now - started:
+    labels:
+    - source: ContinuousClock.now - started
+      style: primary
+      start: 11
+      end: 40

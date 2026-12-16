@@ -1,0 +1,9 @@
+id: swift-no-test-stopwatch
+valid:
+  - "let deadline = ContinuousClock.now + .seconds(5)"
+  - "while ContinuousClock.now < deadline { await Task.yield() }"
+  - "#expect(clock.now - start == .seconds(1))"
+invalid:
+  - "let took = ContinuousClock.now - started"
+  - "#expect(ContinuousClock.now - asked < .seconds(1))"
+  - "let elapsed = start.duration(to: ContinuousClock.now)"

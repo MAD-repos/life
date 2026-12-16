@@ -7,6 +7,66 @@ import MacLink
 /// stream (progress, then the result). Nothing outside this file knows JSON-RPC or SSE. No retry inside, except one
 /// after a 401 with a fresh token.
 public struct MCPClient: Sendable {
+    private struct Unauthorized: Error {}
+
+    /// A JSON-RPC request: `tools/call` of tool `name` with its arguments, or `events/poll` of event `name` past `cursor`.
+    private struct Envelope<Arguments: Encodable>: Encodable {
+        let method: String
+        let name: String
+        let arguments: Arguments
+        var progressToken: String? = nil
+        var answerKey: String? = nil
+        var cursor: String? = nil
+        var wait: Int? = nil
+
+        func encode(to encoder: any Encoder) throws {
+            var root = encoder.container(keyedBy: Key.self)
+            try root.encode("2.0", forKey: .jsonrpc)
+            try root.encode(1, forKey: .id)
+            try root.encode(method, forKey: .method)
+            var params = root.nestedContainer(keyedBy: Key.self, forKey: .params)
+            try params.encode(name, forKey: .name)
+            try params.encode(arguments, forKey: .arguments)
+            try params.encodeIfPresent(cursor, forKey: .cursor)
+            try params.encodeIfPresent(wait, forKey: .wait)
+            var meta = params.nestedContainer(keyedBy: Key.self, forKey: .meta)
+            try meta.encode([String: String](), forKey: .capabilities)
+            try meta.encode(["name": "Life for iPhone", "version": "1"], forKey: .clientInfo)
+            try meta.encode(MCPClient.protocolVersion, forKey: .protocolVersion)
+            try meta.encodeIfPresent(progressToken, forKey: .progressToken)
+            try meta.encodeIfPresent(answerKey, forKey: .answerKey)
+        }
+
+        enum Key: String, CodingKey {
+            case jsonrpc, id, method, params, name, arguments, cursor, wait
+            case meta = "_meta"
+            case capabilities = "io.modelcontextprotocol/clientCapabilities"
+            case clientInfo = "io.modelcontextprotocol/clientInfo"
+            case protocolVersion = "io.modelcontextprotocol/protocolVersion"
+            case progressToken
+            case answerKey = "life/answerKey"
+        }
+    }
+
+    private struct Message: Decodable {
+        struct Params: Decodable {
+            let progressToken: String?
+            let message: String?
+        }
+        struct Result: Decodable {
+            struct Content: Decodable { let text: String? }
+            /// A tool call's; a poll's result has none.
+            let content: [Content]?
+            let isError: Bool?
+        }
+        struct Failure: Decodable { let message: String }
+        let id: Int?
+        let method: String?
+        let params: Params?
+        let result: Result?
+        let error: Failure?
+    }
+
     static let protocolVersion = "2026-07-28"
     /// A read gives up after this many seconds of silence: the Mac is asleep or the tunnel is down.
     static let readTimeoutSeconds: TimeInterval = 10
@@ -16,6 +76,8 @@ public struct MCPClient: Sendable {
 
     private let session: LifeSession
     private let http: LifeHTTP
+    /// Calls without progress consume one response body, even when the network delivers many chunks.
+    internal var readBody: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
     private let fileHTTP: LifeHTTP
     let fileCache: URLCache
     /// Where this client's calls record what only it sees (`life.call.failed`): the app's `appEvent` in the app.
@@ -28,6 +90,7 @@ public struct MCPClient: Sendable {
         self.session = session
         self.events = events
         http = LifeHTTP(session: urlSession ?? MacLinkURLProtocol.makeURLSession())
+        readBody = { [http] in try await http.data(for: $0) }
         let cache = URLCache(memoryCapacity: 64 * 1024 * 1024, diskCapacity: 0, directory: nil)
         fileCache = cache
         fileHTTP = LifeHTTP(session: urlSession ?? MacLinkURLProtocol.makeURLSession(cache: cache))
@@ -109,8 +172,6 @@ public struct MCPClient: Sendable {
         }
         throw MCPError.notPaired
     }
-
-    private struct Unauthorized: Error {}
 
     /// Keeps a photo's or file's bytes on Life's Mac (`POST /files`, the raw bytes), bound to `target`: Life's id for them.
     func uploadFile(_ data: Data, type: String, for target: PairingTarget) async throws -> String {
@@ -203,7 +264,7 @@ public struct MCPClient: Sendable {
     ) async throws -> String {
         // A call with no progress to give is one JSON body: read whole (`AsyncBytes` is slow byte by byte, and the inbox is large).
         guard let onProgress else {
-            let (data, answer) = try await http.data(for: request)
+            let (data, answer) = try await readBody(request)
             try Self.check(answer)
             guard let result = try Self.message(data, progressToken: nil, isToolCall: isToolCall, onProgress: nil)
             else {
@@ -272,64 +333,6 @@ public struct MCPClient: Sendable {
         guard let text = result.content?.first?.text else { return nil }
         if result.isError == true { throw MCPError.refused(text) }
         return text
-    }
-
-    /// A JSON-RPC request: `tools/call` of tool `name` with its arguments, or `events/poll` of event `name` past `cursor`.
-    private struct Envelope<Arguments: Encodable>: Encodable {
-        let method: String
-        let name: String
-        let arguments: Arguments
-        var progressToken: String? = nil
-        var answerKey: String? = nil
-        var cursor: String? = nil
-        var wait: Int? = nil
-
-        func encode(to encoder: any Encoder) throws {
-            var root = encoder.container(keyedBy: Key.self)
-            try root.encode("2.0", forKey: .jsonrpc)
-            try root.encode(1, forKey: .id)
-            try root.encode(method, forKey: .method)
-            var params = root.nestedContainer(keyedBy: Key.self, forKey: .params)
-            try params.encode(name, forKey: .name)
-            try params.encode(arguments, forKey: .arguments)
-            try params.encodeIfPresent(cursor, forKey: .cursor)
-            try params.encodeIfPresent(wait, forKey: .wait)
-            var meta = params.nestedContainer(keyedBy: Key.self, forKey: .meta)
-            try meta.encode([String: String](), forKey: .capabilities)
-            try meta.encode(["name": "Life for iPhone", "version": "1"], forKey: .clientInfo)
-            try meta.encode(MCPClient.protocolVersion, forKey: .protocolVersion)
-            try meta.encodeIfPresent(progressToken, forKey: .progressToken)
-            try meta.encodeIfPresent(answerKey, forKey: .answerKey)
-        }
-
-        enum Key: String, CodingKey {
-            case jsonrpc, id, method, params, name, arguments, cursor, wait
-            case meta = "_meta"
-            case capabilities = "io.modelcontextprotocol/clientCapabilities"
-            case clientInfo = "io.modelcontextprotocol/clientInfo"
-            case protocolVersion = "io.modelcontextprotocol/protocolVersion"
-            case progressToken
-            case answerKey = "life/answerKey"
-        }
-    }
-
-    private struct Message: Decodable {
-        struct Params: Decodable {
-            let progressToken: String?
-            let message: String?
-        }
-        struct Result: Decodable {
-            struct Content: Decodable { let text: String? }
-            /// A tool call's; a poll's result has none.
-            let content: [Content]?
-            let isError: Bool?
-        }
-        struct Failure: Decodable { let message: String }
-        let id: Int?
-        let method: String?
-        let params: Params?
-        let result: Result?
-        let error: Failure?
     }
 }
 
