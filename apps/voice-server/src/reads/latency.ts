@@ -71,7 +71,12 @@ export async function askForUploads(db: Db, nudge: Nudge, now = clock()) {
   const behindSeconds = Math.round(behind / 1000);
   await nudge("upload", { behindSeconds });
   const delay = switches().openAppAfterMinutes * 60_000;
-  if (delay > 0 && behind > delay && behind <= delay + TICK_MS) {
+  // The first tick past the delay, and never earlier than `BEHIND_MS`: a delay under it still gets a whole tick's window.
+  if (
+    delay > 0 &&
+    behind > delay &&
+    behind <= Math.max(delay, BEHIND_MS) + TICK_MS
+  ) {
     await nudge("open", { behindSeconds });
   }
   return true;

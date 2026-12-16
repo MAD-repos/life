@@ -112,6 +112,10 @@ test("the owner is asked to open the app once per episode, at his delay", async 
   expect(await tick(42, 25)).toBe(2);
   // Off: never.
   expect(await tick(200, 25, 0)).toBe(2);
+  // A delay under 5 minutes: the tick that first finds it behind alerts, even 9 minutes behind.
+  expect(await tick(300, 296, 2)).toBe(2);
+  expect(await tick(305, 296, 2)).toBe(3);
+  expect(await tick(310, 296, 2)).toBe(3);
   // Not recording: nothing.
   env.db
     .insert(heartbeats)
@@ -123,6 +127,6 @@ test("the owner is asked to open the app once per episode, at his delay", async 
       receivedAt: new Date(),
     })
     .run();
-  expect(await tick(400, 25)).toBe(2);
+  expect(await tick(400, 25)).toBe(3);
   setSwitches(env.db, { openAppAfterMinutes: 15 });
 });
