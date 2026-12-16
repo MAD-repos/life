@@ -727,3 +727,12 @@ test("relay-tls-one-source-cannot-evict-others: at the total, the address holdin
   }
   server.close();
 });
+
+// Regression case: relay-acme-bare-path (a scanner's bare request line threw "Invalid URL" on port 80).
+test("a request on port 80 with a bare path and no host is a 400, never a throw", async () => {
+  const bare = { headers: new Headers(), url: "/setup.cgi?cmd=x" } as Request;
+  const answer = await acmeHandler(storeWith("sam"), {
+    stream: () => Promise.reject(new Error("never dialed")),
+  })(bare);
+  expect(answer.status).toBe(400);
+});
