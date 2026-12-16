@@ -97,6 +97,10 @@ const threadRequestsOf = (thread: string | undefined) => {
 
 /** The requests a person's, organization's or matter's read names (none for any other read). */
 const pageRequestsOf = (path: string, tool: string) => {
+  // A text read (a `fetch` of a recording) names no request.
+  if (!path.endsWith(".json")) {
+    return [];
+  }
   const read = readFixture(path);
   return read.kind === "person" ||
     read.kind === "organization" ||

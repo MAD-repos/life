@@ -1,13 +1,29 @@
 import LifeWire
 import LifeUI
+import ServerAPI
 import SwiftUI
 
+/// What `fetch` gave for a `life:` link, unfolded in the thread or on its page; a recorded turn or conversation
+/// (`RecordingRef`) plays above it (`RecordingPlayer`).
 struct FetchedLinkBody: View {
     let read: LifeLinkRead
+    /// The link's ref, for what it plays.
+    internal var ref: String?
     var paragraph: TypeStep = .body15
     @Environment(\.openURL) private var openURL
 
     var body: some View {
+        if let recording = ref.flatMap(RecordingRef.init), !read.isMissing {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                RecordingPlayer(recording: recording)
+                words
+            }
+        } else {
+            words
+        }
+    }
+
+    @ViewBuilder private var words: some View {
         switch read {
         case .person(let name, let line):
             Text(verbatim: [name, line].compactMap { $0 }.joined(separator: "\n"))

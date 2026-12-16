@@ -229,7 +229,7 @@ struct CardFullScreenView: View {
             } else if let ask {
                 askBody(ask)
             } else if let fetched = fetchedLink.value {
-                FetchedLinkBody(read: fetched, paragraph: .threadBody)
+                FetchedLinkBody(read: fetched, ref: linkRef, paragraph: .threadBody)
                     .padding(.top, Metrics.Spacing.s)
             } else if fetchedLink.phase == .unreachable || resolution.phase == .unreachable {
                 PageLoadNotice.unreachable(isDisabled: resolution.isResolving) { resolveCard() }

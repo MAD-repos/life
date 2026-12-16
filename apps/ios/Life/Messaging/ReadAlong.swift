@@ -5,13 +5,14 @@ import SwiftUI
 /// A passage of what was said, only its words with a Play (owner, 26 Nov 2026: "the clip is only its words read
 /// along"): a card's voice clip, or a chat's voice note (§10.6). While it plays, the words said so far are `fg` and the
 /// ones to come `muted`: colour only, so no line moves. A tap on a word plays from it. Without word timings the words
-/// show whole; without audio there is no Play.
+/// show whole; without audio there is no Play. Under Play, its speed (`SpeedPill`, remembered across clips).
 struct ReadAlong: View {
     let source: ReadAlongSource
     /// Reads a chat note's bytes (`MessagingStore.readChatFile(token:form: .playable)`); a clip needs none.
     var read: ((String) async throws -> Data)?
 
     @Environment(PlaybackStore.self) private var playback
+    @AppStorage(SpeedPill.key) private var speed: Double = 1
     @State private var isFetching = false
     @State private var failed = false
     @State private var fetch: Task<Void, Never>?
@@ -22,7 +23,12 @@ struct ReadAlong: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Metrics.Spacing.m) {
-            if source.audio != nil { playButton }
+            if source.audio != nil {
+                VStack(spacing: Metrics.Spacing.zero) {
+                    playButton
+                    SpeedPill(speed: $speed) { if isCurrent { playback.setRate(Float($0)) } }
+                }
+            }
             ReadAlongWords(source: source, isCurrent: isCurrent) { begin(at: $0) }
                 .font(.body15).padding(.top, Metrics.Spacing.s)
         }
@@ -52,8 +58,8 @@ struct ReadAlong: View {
         .buttonStyle(.plain).disabled(isFetching)
         .accessibilityLabel(
             isFetching
-                ? "Loading the recording"
-                : failed ? "Couldn’t load it. Try again" : isPlaying ? GlanceCopy.pause : GlanceCopy.play
+                ? PhoneCopy.loadingTheRecording
+                : failed ? PhoneCopy.couldntLoadTheRecording : isPlaying ? GlanceCopy.pause : GlanceCopy.play
         )
     }
 
@@ -64,7 +70,12 @@ struct ReadAlong: View {
         fetch = Task {
             let played = await playback.play(source, at: seconds, id: id, read: read)
             isFetching = false
-            if !Task.isCancelled, !played { failed = true }
+            guard !Task.isCancelled else {
+                // Gone while it loaded: nothing plays with no control on screen.
+                if played, isCurrent { playback.stop() }
+                return
+            }
+            if played { playback.setRate(Float(speed)) } else { failed = true }
         }
     }
 }

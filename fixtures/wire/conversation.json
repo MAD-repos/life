@@ -1,0 +1,20 @@
+{
+  "captureEndedAt": "2026-10-14T10:00:50.000Z",
+  "captureStartedAt": "2026-10-14T10:00:00.000Z",
+  "id": "00000000-0000-4000-8000-000000000001",
+  "latestRun": null,
+  "ownerTitle": null,
+  "ownerTitleAt": null,
+  "parts": [
+    {
+      "jobId": "00000000-0000-4000-8000-000000000003",
+      "segments": [
+        [1791972000000, 1791972030000],
+        [1791972040000, 1791972070000]
+      ],
+      "separatorMs": 400
+    }
+  ],
+  "title": null,
+  "titleSource": "none"
+}
