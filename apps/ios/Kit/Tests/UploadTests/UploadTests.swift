@@ -759,7 +759,7 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
 
     // Analysis finishes over continuous speech; with `savedThrough: nil`, only a still-pending press cuts page 6.
-    await fixture.worker.run { _ in return }
+    await fixture.worker.run { _ in /* finish unanalyzed analysis pass */ }
     try await fixture.label(speech: [0..<10])
     try await uploader.run(savedThrough: nil)
     let sent: [(path: String, body: Data)] = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")

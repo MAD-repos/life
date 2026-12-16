@@ -358,7 +358,7 @@ public actor DrainCoordinator {
         case .battery(let battery): updateBattery(battery)
         case .button(let button):
             status.lastButton = Observed(button.event, at: now())
-            let received: Int64 = Int64(now().timeIntervalSince1970 * 1000)
+            let received = Int64(now().timeIntervalSince1970 * 1000)
             let previousPresses: UInt64? = session?.shortPresses
             if let offset = PressClock.offset(
                 button, previousPresses: previousPresses, receivedAtMillis: received)
