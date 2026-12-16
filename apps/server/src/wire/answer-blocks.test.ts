@@ -1,9 +1,10 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AnswerBlock } from "./answer-blocks";
 import {
   BLOCKS,
+  blockRefsOf,
   blockSplitter,
   PHONE_PAGES,
   parseBlock,
@@ -221,4 +222,98 @@ test("a which_person block of 2 to 4 faces is drawn on a phone of catalog 2, and
       2
     )
   ).toEqual({ error: "shape" });
+});
+
+/** The first catalog that draws a timeline, and the one before it. */
+const TIMELINE_CATALOG = 3;
+const BEFORE_TIMELINE = 2;
+
+describe("timeline block", () => {
+  test("a timeline of 2 to 20 dated rows is drawn on a phone of catalog 3 with its refs as life: refs, and dropped on one of catalog 2", () => {
+    const json = JSON.stringify({
+      items: [
+        { title: "Lease signed", when: "2026-10-01" },
+        {
+          ref: "msg:whatsapp|7",
+          state: "waiting",
+          title: "Deposit transfer",
+          when: "2026-11-12T09:30",
+        },
+      ],
+    });
+    const drawn = parseBlock({ json, kind: "timeline" }, TIMELINE_CATALOG);
+    expect(drawn).toStrictEqual({
+      body: {
+        items: [
+          { title: "Lease signed", when: "2026-10-01" },
+          {
+            ref: "life:msg:whatsapp|7",
+            state: "waiting",
+            title: "Deposit transfer",
+            when: "2026-11-12T09:30",
+          },
+        ],
+      },
+      kind: "timeline",
+    });
+    expect("error" in drawn ? [] : blockRefsOf(drawn)).toStrictEqual([
+      "msg:whatsapp|7",
+    ]);
+    expect(
+      parseBlock({ json, kind: "timeline" }, BEFORE_TIMELINE)
+    ).toStrictEqual({ error: "kind" });
+    // Newest first is still drawn: the phone puts the rows in time order.
+    const reversed = JSON.stringify({
+      items: [
+        { title: "Second", when: "2026-11-02" },
+        { title: "First", when: "2026-11-01" },
+      ],
+    });
+    expect(
+      parseBlock({ json: reversed, kind: "timeline" }, TIMELINE_CATALOG)
+    ).toMatchObject({ kind: "timeline" });
+  });
+});
+
+describe("timeline block's rows", () => {
+  test("a timeline's `when` is his wall time, a date or a date and a minute: an instant, a bad date, one row, an unknown state or field is refused", () => {
+    const withRow = (
+      row: Record<string, unknown>
+    ): ReturnType<typeof parseBlock> =>
+      parseBlock(
+        {
+          json: JSON.stringify({
+            items: [{ title: "Lease signed", when: "2026-10-01" }, row],
+          }),
+          kind: "timeline",
+        },
+        TIMELINE_CATALOG
+      );
+    for (const when of [
+      "2026-11-12T09:30:00Z",
+      "2026-11-12T09:30+07:00",
+      "2026-13-01",
+      "2026-11-12T24:00",
+      "12 Nov",
+    ]) {
+      expect(withRow({ title: "Paid", when }), when).toStrictEqual({
+        error: "shape",
+      });
+    }
+    expect(
+      withRow({ state: "late", title: "Paid", when: "2026-11-12" })
+    ).toStrictEqual({ error: "shape" });
+    expect(
+      withRow({ icon: "pin", title: "Paid", when: "2026-11-12" })
+    ).toStrictEqual({ error: "shape" });
+    expect(
+      parseBlock(
+        {
+          json: '{"items":[{"title":"Alone","when":"2026-11-12"}]}',
+          kind: "timeline",
+        },
+        TIMELINE_CATALOG
+      )
+    ).toStrictEqual({ error: "shape" });
+  });
 });

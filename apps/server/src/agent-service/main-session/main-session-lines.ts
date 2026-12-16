@@ -7,13 +7,18 @@ import type { SharedReads } from "../../memory/reads/find-refs";
 import { readRefsProblem, readsOnce } from "../../memory/reads/find-refs";
 import { openById } from "../../memory/reads/open-by-id";
 import { lifeRefsOf, parseRef } from "../../memory/refs/refs";
-import type { AnswerBlock, FencedBlock } from "../../wire/answer-blocks";
+import type {
+  AnswerBlock,
+  FencedBlock,
+  TimelineBody,
+} from "../../wire/answer-blocks";
 import {
   blockRefsOf,
   blockSourceOf,
   blockSplitter,
   parseBlock,
   tableLastColumnSumOf,
+  timelineOf,
   valueProblemOf,
 } from "../../wire/answer-blocks";
 import type { MainSessionLine } from "../../wire/main-session-wire";
@@ -82,7 +87,8 @@ export function logBlockCheck(
  * What of block `f` can be drawn: the block, or `why` it can't (a ref of the wrong kind or that opens nothing, a
  * written value not in its `from`: `valueProblemOf`, over the text `fetch` shows of it — with a visible fallback
  * linking `from` — or a check that threw: `check: <error>`, so the blocks and words after it still reach him). A list
- * block (`items`, `pictures`) keeps the refs that open and names the `dropped` ones, failing only when none is left.
+ * block (`items`, `pictures`) keeps the refs that open and names the `dropped` ones, failing only when none is left; a
+ * `timeline` keeps every row, a ref that does not open taken off its row.
  */
 export const checkedBlockOf = (
   ...args: Parameters<typeof readBlockCheck>
@@ -90,6 +96,23 @@ export const checkedBlockOf = (
   readBlockCheck(...args).catch((e: unknown) => ({
     why: `check: ${errorOf(e).error}`,
   }));
+
+/** A timeline's rows, each `ref` among `dropped` (`life:` dropped) taken off its row; the row stays. */
+const timelineWithoutRefsOf = (
+  body: TimelineBody,
+  dropped: string[]
+): TimelineBody => {
+  const gone = new Set(dropped);
+  return {
+    items: body.items.map((row) => {
+      if (!(row.ref && gone.has(row.ref.slice("life:".length)))) {
+        return row;
+      }
+      const { ref: _gone, ...rest } = row;
+      return rest;
+    }),
+  };
+};
 
 async function readBlockCheck(
   _db: AgentService["db"],
@@ -129,13 +152,21 @@ async function readBlockCheck(
   };
   const bad = await Promise.all(all.map(isBad));
   const isList = b.kind === "items" || b.kind === "pictures";
-  if (isList ? bad.every(Boolean) && all.length > 0 : bad.some(Boolean)) {
+  // A list fails only when none of its refs opens; a timeline never fails on refs (each row stands without its ref).
+  const isRefusedOnRefs = isList
+    ? bad.every(Boolean) && all.length > 0
+    : b.kind !== "timeline" && bad.some(Boolean);
+  if (isRefusedOnRefs) {
     return { why: "refs" };
   }
   const dropped = all.filter((_, i) => bad[i]);
-  const block = isList
-    ? { ...b, body: (b.body as string[]).filter((_, i) => !bad[i]) }
-    : b;
+  const timeline = timelineOf(b);
+  let block: AnswerBlock = b;
+  if (isList) {
+    block = { ...b, body: (b.body as string[]).filter((_, i) => !bad[i]) };
+  } else if (timeline) {
+    block = { ...b, body: timelineWithoutRefsOf(timeline, dropped) };
+  }
   const from = blockSourceOf(b);
   if (!from) {
     return { block, dropped };

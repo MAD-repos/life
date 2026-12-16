@@ -120,6 +120,9 @@
         }
       ]
     },
+    "answer block: timeline": {
+      "component": "TimelineBlock"
+    },
     "answer block: which_person": {
       "component": "WhichPersonBlock",
       "states": [
