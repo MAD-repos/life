@@ -43,7 +43,8 @@ interface Kept {
   /** Its agent, while its session is new: listed in his app (`listInApp`) once Life's process lets it go. ponytail: in memory, so a restart before that close drops this one listing. */
   agentToList?: Agent;
   c?: Connection;
-  /** The bearer key this warm connection was opened (or rotated) with: a different key without `setCredential` reopens cleanly. */
+  configuration: string;
+  /** The connection pins this key for both tools and spending checks. */
   credentialKey: string;
   id: string;
   /** It answers him (`talk`, `keep`): opened at an ask's effort; an agent service turn's is not. */
@@ -51,8 +52,6 @@ interface Kept {
   /** Life's own compaction run on it (`compact`), never one that answers: closed once it ends. */
   isCompact: boolean;
   isPrompting: boolean;
-  /** The agent's model and effort it was opened with: a change (`change_model`) opens it again. */
-  model: string;
   opening: Opening;
   ready: Promise<Connection>;
   ref?: string;
@@ -75,8 +74,6 @@ export interface Connection {
   /** Sends `message` as one run on the session; `onUpdate` hears what its model says and does. */
   prompt: (message: string, onUpdate?: (u: Update) => void) => Run;
   ref: string;
-  /** Optional live bearer-credential rotation for a warm connection reused across turns on the same subject. */
-  setCredential?: (key: string) => void;
   /** Gives the running prompt `text` as his words mid-run (`Runtime.steer`): true once the runtime took it. */
   steer: (text: string) => Promise<boolean>;
   /** Cancels the running prompt and waits for its end, its process killed after `EXIT_WITHIN_MS`; never prompted, nothing. */
@@ -290,7 +287,11 @@ function promptOf(c: Connection, a: Agent, message: string) {
 }
 
 /** Logs an ask's timings (`agent-service.runtime`, `what: "ask"`): to its first step, its first words and its whole answer, in ms; nothing waits on them. */
-function timedAsk(agent: string, onUpdate: (u: Update) => void) {
+function timedAsk(
+  agent: string,
+  onUpdate: (u: Update) => void,
+  prepareMs: number
+) {
   const at = performance.now();
   const ms = () => Math.round(performance.now() - at);
   let firstStepMs: number | undefined;
@@ -302,6 +303,7 @@ function timedAsk(agent: string, onUpdate: (u: Update) => void) {
         firstStepMs,
         firstWordsMs,
         ok,
+        prepareMs,
         what: "ask",
         wholeMs: ms(),
       }),
@@ -392,9 +394,39 @@ export function sessionRuntime(
     }
   }
 
-  const modelKeyOf = (a: Agent) => `${a.model ?? ""}|${a.effort ?? ""}`;
+  const configurationOf = (a: Agent): string =>
+    JSON.stringify([
+      a.model,
+      a.effort,
+      a.folder,
+      a.rules,
+      a.isMainSession,
+      a.routeSpeed,
+      a.agentToolConnection.url,
+    ]);
   const slotKeyOf = (a: Agent) =>
     a.subjectKey ? `${a.id}\0${a.subjectKey}` : a.id;
+
+  // Reserve before awaiting an open. Another claim must never replace a prompt still preparing.
+  const preparing = new Set<string>();
+
+  const reserve = (
+    a: Agent,
+    ref: string | null,
+    options: Parameters<typeof keptOf>[2]
+  ): Disposable & { ready: Promise<Kept> } => {
+    const key = slotKeyOf(a);
+    if (preparing.has(key) || kept.get(key)?.isPrompting === true) {
+      throw new SessionLive("session is answering");
+    }
+    preparing.add(key);
+    return {
+      ready: keptOf(a, ref, options),
+      [Symbol.dispose](): void {
+        preparing.delete(key);
+      },
+    };
+  };
 
   function isReusableWarm(
     k: Kept,
@@ -407,15 +439,12 @@ export function sessionRuntime(
     if (isNew) {
       return false;
     }
-    const credKey = a.agentToolConnection.key;
-    const canReuseCred =
-      k.credentialKey === credKey || Boolean(k.c?.setCredential);
     return (
       (ref === null || k.ref === ref) &&
       k.isAsk === isAsk &&
       k.isCompact === isCompact &&
-      k.model === modelKeyOf(a) &&
-      canReuseCred
+      k.configuration === configurationOf(a) &&
+      k.credentialKey === a.agentToolConnection.key
     );
   }
 
@@ -440,7 +469,7 @@ export function sessionRuntime(
       signal?: AbortSignal;
     }
   ) {
-    if (signal?.aborted) {
+    if (signal?.aborted === true) {
       throw new PrePromptCancelled("cancelled");
     }
     const slotKey = slotKeyOf(a);
@@ -448,17 +477,13 @@ export function sessionRuntime(
     const credKey = a.agentToolConnection.key;
     if (k !== undefined && isReusableWarm(k, a, ref, isAsk, isCompact, isNew)) {
       await awaitReady(k.ready, signal);
-      if (k.c && k.credentialKey !== credKey && k.c.setCredential) {
-        k.c.setCredential(credKey);
-        k.credentialKey = credKey;
-      }
       return k;
     }
-    if (k?.isPrompting) {
+    if (k?.isPrompting === true) {
       throw new SessionLive(`session ${k.ref} is answering`);
     }
     // Another slot's kept session on it: never two processes on one session.
-    if (ref && keptOn(ref) && keptOn(ref) !== k) {
+    if (ref !== null && keptOn(ref) !== undefined && keptOn(ref) !== k) {
       throw new SessionLive(`session ${ref} is running`);
     }
     const made = {
@@ -469,7 +494,7 @@ export function sessionRuntime(
       isAsk,
       isCompact,
       isPrompting: false,
-      model: modelKeyOf(a),
+      configuration: configurationOf(a),
       opening: openingOf(),
       ref: ref ?? undefined,
       slotKey,
@@ -549,8 +574,8 @@ export function sessionRuntime(
     },
     compact: row.canCompact
       ? async (a, ref) => {
-          // An idle kept process on it is let go first; one answering refuses (`keptOf`).
-          const k = await keptOf(a, ref, { isAsk: true, isCompact: true });
+          using reservation = reserve(a, ref, { isAsk: true, isCompact: true });
+          const k = await reservation.ready;
           try {
             if (!k.c?.compact || k.isPrompting || kept.get(k.slotKey) !== k) {
               throw new SessionLive(`session ${k.ref} is answering or closed`);
@@ -575,6 +600,12 @@ export function sessionRuntime(
         return pending ?? undefined;
       }),
     async keep(a, ref) {
+      if (
+        preparing.has(slotKeyOf(a)) ||
+        kept.get(slotKeyOf(a))?.isPrompting === true
+      ) {
+        return;
+      }
       const k = await keptOf(a, ref, { isAsk: true });
       if (!k.isPrompting) {
         keepFor(k);
@@ -587,15 +618,13 @@ export function sessionRuntime(
       if ((await runtime.state(ref)) === "running") {
         throw new SessionLive(`session ${ref} is running`);
       }
-      return promptOn(await keptOf(a, ref, { isAsk: false }), a, message);
+      using reservation = reserve(a, ref, { isAsk: false });
+      return promptOn(await reservation.ready, a, message);
     },
     async start(a, brief) {
       // A new session is listed in his app once Life's process lets it go (`closeKept`).
-      return promptOn(
-        await keptOf(a, null, { isAsk: false, isNew: true }),
-        a,
-        brief
-      );
+      using reservation = reserve(a, null, { isAsk: false, isNew: true });
+      return promptOn(await reservation.ready, a, brief);
     },
     async state(ref) {
       const k = keptOn(ref);
@@ -622,15 +651,18 @@ export function sessionRuntime(
         await closeKept(k);
       }
     },
-    async talk(a, ref, message, onUpdate, signal) {
-      if (signal?.aborted) {
+    async talk(a, ref, message, onUpdate, signal, isNew) {
+      const start = performance.now();
+      using reservation = reserve(a, ref, { isAsk: true, isNew, signal });
+      const k = await reservation.ready;
+      if (signal?.aborted === true) {
         throw new PrePromptCancelled("cancelled");
       }
-      const k = await keptOf(a, ref, { isAsk: true, signal });
-      if (signal?.aborted) {
-        throw new PrePromptCancelled("cancelled");
-      }
-      const timed = timedAsk(a.id, onUpdate);
+      const timed = timedAsk(
+        a.id,
+        onUpdate,
+        Math.round(performance.now() - start)
+      );
       return promptOn(k, a, message, timed.onUpdate, timed.ended);
     },
   };

@@ -28,6 +28,10 @@ import {
 } from "../assignments/assignment-writes";
 import { spendingGateOf } from "../owner-requests/spending-stop";
 import type { Runtime } from "../runtimes/contract";
+import {
+  activeTurnCredentialOf,
+  verifyTurnCredential,
+} from "../runtimes/session-tool-credentials";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import {
   advance,
@@ -204,13 +208,41 @@ it("a turn ending with neither while his app holds the session is reminded once,
 });
 
 it("a reminder held by his app survives a restart of the agent service", async () => {
-  const { agent, agentService, eventRow, path, release, reminders } =
+  const { agent, agentService, eventRow, path, release, reminders, turn } =
     await heldAtTheEnd();
+  const previous = activeTurnCredentialOf(agentService.db, turn);
   const restarted = { ...agentService, db: openAgentServiceStore(path) };
+  expect(activeTurnCredentialOf(restarted.db, turn)).toBeUndefined();
   release();
   await endLostTurns(restarted);
   expect(reminders()).toBe(1);
+  const renewed = activeTurnCredentialOf(restarted.db, turn);
+  expect(renewed).toMatchObject({
+    agentId: agent,
+    turnId: turn,
+    assignmentId: asgOf(agentService, agent),
+  });
+  expect(renewed?.key).not.toBe(previous?.key);
+  expect(
+    verifyTurnCredential(restarted.db, agent, previous?.key ?? "")
+  ).toBeUndefined();
   expect(eventRow(agent, "evt_test")?.dropped_at).toBeNull();
+});
+
+describe("parked reminder recovery", () => {
+  it("does not restore a grant after the assignment changes subject", async () => {
+    const { agent, agentService, path, release, reminders, seed, turn } =
+      await heldAtTheEnd();
+    seed.run("update assignment set matter_id = ? where id = ?", [
+      "matter_00000000ff02",
+      asgOf(agentService, agent),
+    ]);
+    const restarted = { ...agentService, db: openAgentServiceStore(path) };
+    release();
+    await endLostTurns(restarted);
+    expect(reminders()).toBe(0);
+    expect(activeTurnCredentialOf(restarted.db, turn)).toBeUndefined();
+  });
 });
 
 it("a reminder held by his app is dropped when he stops the agent: its turn ends with the default wait", async () => {

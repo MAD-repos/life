@@ -142,7 +142,8 @@ const nextCallAfterSubagent = async (
     key:
       (turnId === undefined
         ? undefined
-        : activeTurnCredentialOf(turnId)?.key) ?? agentToolConnectionOf(id).key,
+        : activeTurnCredentialOf(agentService.db, turnId)?.key) ??
+      agentToolConnectionOf(id).key,
     url: `http://127.0.0.1/mcp/${id}`,
   });
   on.get("agent_start")?.({}, {});

@@ -525,7 +525,7 @@ export async function stopOpenRun(
   id: string,
   turn = openTurn(agentService.db, id)
 ) {
-  revokeAgentTurnCredentials(id);
+  revokeAgentTurnCredentials(agentService.db, id);
   if (!turn?.session) {
     return;
   }

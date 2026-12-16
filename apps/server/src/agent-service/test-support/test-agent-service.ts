@@ -514,7 +514,9 @@ export async function agentToolRpcOf(
   rpc: { method: string; params?: object }
 ) {
   const turn = openTurn(agentService.db, id);
-  const token = turn ? activeTurnCredentialOf(turn.id)?.key : undefined;
+  const token = turn
+    ? activeTurnCredentialOf(agentService.db, turn.id)?.key
+    : undefined;
   const res = await agentToolRequestHandler(agentService)(
     new Request(`http://127.0.0.1/${path}/${id}`, {
       body: JSON.stringify({ id: 1, jsonrpc: "2.0", ...rpc }),

@@ -78,5 +78,5 @@ export function refusedStepAt(active: ActiveTurn | undefined, nowMs: number) {
 
 export const unwatchTurn = (db: AgentService["db"], turn: number) => {
   activeByDb.get(db)?.delete(turn);
-  revokeTurnCredential(turn);
+  revokeTurnCredential(db, turn);
 };

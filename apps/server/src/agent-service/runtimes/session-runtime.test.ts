@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +11,7 @@ import { sessionRuntime, turnSlot } from "./session-runtime";
 
 // Warm processes (3 Dec 2026): an agent's process is kept across its agent service turns, and let go once another holds its session.
 
+const noSession: string | null = null;
 const agent: Agent = {
   agentToolConnection: { key: "k", url: "http://127.0.0.1:1" },
   effort: null,
@@ -108,7 +109,7 @@ test("a stop lets the session go at the call: a new session opens at once, thoug
   );
   await rt.talk(agent, "sess_old", "Hello", () => undefined);
   rt.stop("sess_old");
-  const fresh = await rt.talk(agent, null, "Fresh", () => undefined);
+  const fresh = await rt.talk(agent, noSession, "Fresh", () => undefined);
   expect(fresh.ref).toBe("sess_new");
   expect(opens).toEqual(["sess_old", undefined]);
 });
@@ -134,4 +135,30 @@ test("cancelled-turn-keeps-usage: a cancelled turn still ends with what it spent
     logged: {},
   });
   expect(await run.ended).toEqual({ ok: false, usage, why: "cancelled" });
+});
+
+describe("managed turn ownership", () => {
+  test("a second claim cannot replace an opening prompt, and fresh asks ignore a kept ref", async () => {
+    const { rt, opens } = counted();
+    const first = rt.talk(agent, "old", "one", () => undefined);
+    const other = {
+      ...agent,
+      agentToolConnection: { ...agent.agentToolConnection, key: "different" },
+    };
+    await expect(rt.talk(other, "old", "two", () => undefined)).rejects.toThrow(
+      SessionLive
+    );
+    await (await first).ended;
+    const fresh = await rt.talk(
+      agent,
+      noSession,
+      "fresh",
+      () => undefined,
+      undefined,
+      true
+    );
+    await fresh.ended;
+    expect(opens).toStrictEqual(["old", undefined]);
+    await rt.stop(fresh.ref);
+  });
 });
