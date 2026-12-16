@@ -37,8 +37,14 @@ interface RepairReport {
   outcome: "repaired" | "unrepaired";
 }
 
+interface LaunchTrack {
+  launchedAt: number;
+  /** Launches of the current attempt (lost, failed or silent launches retry, bounded). */
+  launches: number;
+}
+
 /** The repair of one failed batch: persisted, so restarts and main's movement never duplicate or reset it. */
-interface Repair {
+interface Repair extends LaunchTrack {
   /** The failed candidate this repair answers; rechecks keep it until production moves. */
   batch: string;
   causes: RepairCause[];
@@ -47,9 +53,6 @@ interface Repair {
   claimedBy?: string;
   /** Local, private evidence for the coordinator: failure summary, logs, changed files, autofix patch. */
   evidence: string;
-  launchedAt: number;
-  /** Launches of the current round's coordinator (lost, failed or silent launches retry, bounded). */
-  launches: number;
   /** Set by the coordinator's report; the next step checks its fixes on main and rechecks or starts another round. */
   reported?: RepairReport;
   /** Coordinator rounds completed for this batch. */
@@ -57,10 +60,8 @@ interface Repair {
 }
 
 /** The independent approval requested for a candidate that changes the verifier; only the token's hash is kept. */
-interface Approval {
+interface Approval extends LaunchTrack {
   candidate: string;
-  launchedAt: number;
-  launches: number;
   thread?: string;
   /** sha256 of the receipt (itself sha256 of the one-time token): neither the token nor its receipt is derivable. */
   tokenHash: string;

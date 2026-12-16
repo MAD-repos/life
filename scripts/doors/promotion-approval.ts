@@ -1,6 +1,8 @@
 // The independent approval of verifier changes: a one-time token in the launched approver's brief, a hashed receipt.
 import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
+import { clock } from "@life/server/src/core/clock";
+import { sha256Hex } from "@life/server/src/core/hash";
 import type { PromotionState } from "./promotion-state";
 import { readState } from "./promotion-state";
 
@@ -9,8 +11,7 @@ const SHA = /^[0-9a-f]{40}$/u;
 const approvalsPath = (common: string): string =>
   join(common, "life-promotion-approvals.jsonl");
 
-const tokenHashOf = (token: string): string =>
-  new Bun.CryptoHasher("sha256").update(token).digest("hex");
+const tokenHashOf = (token: string): string => sha256Hex(token);
 
 interface ApprovalEntry {
   candidate?: string;
@@ -77,7 +78,7 @@ const approve = async (
   const { token, ...fields } = args;
   await appendFile(
     approvalsPath(common),
-    `${JSON.stringify({ at: new Date().toISOString(), ...fields, receipt: tokenHashOf(token), thread: approval.thread })}\n`
+    `${JSON.stringify({ at: clock().toISOString(), ...fields, receipt: tokenHashOf(token), thread: approval.thread })}\n`
   );
 };
 

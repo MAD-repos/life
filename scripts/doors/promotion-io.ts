@@ -3,6 +3,7 @@
 import { appendFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
+import { clock } from "@life/server/src/core/clock";
 import { execSyncResult } from "../shared/script-cli";
 import { readPushed } from "./merge-trace";
 
@@ -309,7 +310,7 @@ const autofixIn =
 const loggerOf =
   (common: string) =>
   async (line: string): Promise<void> => {
-    const stamped = `${new Date().toISOString()} ${line}`;
+    const stamped = `${clock().toISOString()} ${line}`;
     await appendFile(join(common, "life-promotion.log"), `${stamped}\n`);
     process.stdout.write(`${stamped}\n`);
   };
@@ -380,7 +381,7 @@ const realIo = (): Io => {
     localCheck: localCheckIn(common),
     log,
     mail: mailOf(log),
-    now: (): number => Date.now(),
+    now: (): number => clock().getTime(),
     publication: (args: string[]): Promise<{ code: number; out: string }> => {
       const res = commandOf([
         "python3",

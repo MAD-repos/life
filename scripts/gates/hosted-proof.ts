@@ -214,3 +214,5 @@ export const readHostedProof = (
     options?.baseRef
   );
 };
+
+export { jobsResponseSchema };
