@@ -142,7 +142,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   a fresh session's packet and an agent's rules are `assignments/agent-packet.ts`; the standing roles `role-agents.ts`.
 - The agent service's folders, bottom up, each importing only those before it (fallow's zones; tests and `test-support/` sit
   above them all): `runtimes/contract.ts`, `store/`, `wakes/wake-rule.ts`, `runtimes/`, `owner-requests/`,
-  `assignments/`, `agent-turns/`, `moves/`, `wakes/`, `caretaker/`, `main-session/`, `registered-agent-tools/`, then the top level.
+  `assignments/`, `agent-turns/`, `moves/`, `wakes/`, `main-session/`, `registered-agent-tools/`, then the top level.
   An upward import fails fallow: move the code down, never allow the edge.
 - A second Life's agent (`isOwnLife` false) gets its agent tool server alone: none of his settings, tools or environment
   (`claude-query-options.ts`, `codex-app-runtime.ts`, `pi-runtime.ts`), never in his Claude or Codex app; a Codex one runs in Life's own Codex home.

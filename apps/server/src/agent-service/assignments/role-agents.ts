@@ -31,7 +31,7 @@ export function standingAgentOf(db: AgentService["db"], role: AgentRole) {
 
 /**
  * Registers `role`'s agent on `brief` when none stands, each tick (his word of 22 Nov 2026): with no assignment, so it runs
- * no turn until his words or a complaint come (`roleAssignmentOf` opens one then). None while its last agent's first turn
+ * no turn until his words come (`roleAssignmentOf` opens one then). None while its last agent's first turn
  * never began (what comes next for it tries again: `roleStartBlockOf`), or on a full agent service.
  */
 export function standUp(

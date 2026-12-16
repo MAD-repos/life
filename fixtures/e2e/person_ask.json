@@ -55,9 +55,6 @@
         "title": "Link someone to an organization",
         "lifeLinks": [],
         "matter": null,
-        "misread": {
-          "cause": "db4d1f434bc9e964"
-        },
         "confirm": [],
         "openingPart": "questions",
         "pushId": "666b54da6e5315ad",
@@ -128,9 +125,6 @@
         "title": "Link someone to an organization",
         "lifeLinks": [],
         "matter": null,
-        "misread": {
-          "cause": "a2fc300ae36cf927"
-        },
         "confirm": [],
         "networkIdentity": null,
         "openingPart": "questions",
@@ -211,9 +205,6 @@
         "title": "Know who someone is",
         "lifeLinks": [],
         "matter": null,
-        "misread": {
-          "cause": "0e8471e709a2dc64"
-        },
         "confirm": [],
         "networkIdentity": {
           "chat": "33600000001@s.whatsapp.net",
@@ -304,9 +295,6 @@
         "title": "Join one person",
         "lifeLinks": [],
         "matter": null,
-        "misread": {
-          "cause": "6c04307dd5deaa49"
-        },
         "confirm": [],
         "networkIdentity": null,
         "openingPart": "questions",
@@ -391,9 +379,6 @@
             "id": "matter_aaaaaaaaaaaa",
             "important": true,
             "name": "Mend Gran's watch"
-          },
-          "misread": {
-            "cause": "b23e9f6aeed09f6b"
           },
           "confirm": [],
           "networkIdentity": null,

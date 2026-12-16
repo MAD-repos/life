@@ -1846,23 +1846,6 @@
     "related": ["budget", "approval"]
   },
   {
-    "id": "complaint",
-    "group": "delegate",
-    "title": "Report a problem to the caretaker",
-    "outcome": "When you flag a problem, Life routes the complaint and its context to the caretaker for investigation.",
-    "limit": "A stopped caretaker can refuse the report. Acceptance is separate from a verified fix.",
-    "journeys": [],
-    "sources": [
-      "apps/server/src/host/owner-requests/complaints.ts",
-      "apps/server/src/agent-service/caretaker/complaint-intake.ts"
-    ],
-    "tests": [
-      "apps/server/src/agent-service/caretaker/complaint-intake.test.ts"
-    ],
-    "evidence": "Intake and refusal when the service is unavailable.",
-    "related": ["agents"]
-  },
-  {
     "id": "history",
     "group": "delegate",
     "title": "Inspect what an agent actually did",

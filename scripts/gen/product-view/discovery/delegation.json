@@ -306,7 +306,7 @@
     {
       "title": "Who can correct or forget a record?",
       "trigger": "When the owner or authorized agent corrects facts, sets behavioral rules, or deletes content from memory",
-      "outcome": "Facts, matter states, and standing instructions are written through locked append-only writers: the caretaker can fix memory facts from complaint text but is blocked from matter ownership, deferrals, and dismissals; only the owner or main session on owner words can apply instructions or delete memory. Memory deletions require an exact preview digest match, hide matching units, thread entries, and dependent cards at read time, and remove linked to-dos.",
+      "outcome": "Facts, matter states, and standing instructions are written through locked append-only writers: only the owner or main session on owner words can correct memory, apply instructions, or delete memory; registered worker agents are refused. Memory deletions require an exact preview digest match, hide matching units, thread entries, and dependent cards at read time, and remove linked to-dos.",
       "limits": "Deletions hide records at read time without purging source apps, the archive, the voice server, git history, or backups, and a failed to-do removal leaves the memory deletion in place. Non-matter memory corrections and voice-server edits remain callable by paired external agent tokens, and memory CLI subcommands are not blocked by OWNER_WRITES.",
       "sources": [
         "apps/server/src/host/http/tools/memory-correction-tools.ts:35",
@@ -321,7 +321,7 @@
         "apps/server/src/host/acts/deletion-door.test.ts:57",
         "apps/server/src/host/http/tools/instruction-tools.test.ts:1"
       ],
-      "proof": "Inspected tests verify preview-digest checks, read-time hiding across indexes and transcripts, caretaker scope limits, and paired-agent refusal on dismissals. Residual source and backup persistence is verified by inspection.",
+      "proof": "Inspected tests verify preview-digest checks, read-time hiding across indexes and transcripts, main-only scope limits, and paired-agent refusal on dismissals. Residual source and backup persistence is verified by inspection.",
       "behaviors": ["correct-fact", "erase", "rules"],
       "journeys": ["J029", "J030", "J013"],
       "answer": "A correction can change what later reads show. Forgetting requires a preview and matching confirmation. Source apps and older copies may still contain the original."
@@ -405,7 +405,7 @@
     "Check local agent access in addition to guarded sends. A rule in an instruction and an operating-system permission have different force. See SECURITY.md:99.",
     "Delegated T3 coding threads run under T3's own permissions with no Life send guard or agent tool server (apps/server/src/agent-service/t3/t3-thread.ts:33), while Life plugin sessions run unguarded if session credentials have never been cached and skip failing closed for file tools when Life is unreachable (apps/claude-plugin/hooks/life.ts:85).",
     "Memory deletion (delete_from_memory) hides data at read time while leaving raw words in source apps, the archive, the voice server, git history, and backups, and does not roll back if removing linked to-do items fails (apps/server/src/host/acts/deletion-door.ts:17).",
-    "Verbatim said verification in the agent tool server checks only that the quoted substring exists in the owner's ask or complaint, not that the requested tool action matches the owner's intent (apps/server/src/agent-service/registered-agent-tools/agent-tool-caller.ts:40)."
+    "Verbatim said verification in the agent tool server checks only that the quoted substring exists in the owner's ask, not that the requested tool action matches the owner's intent (apps/server/src/agent-service/registered-agent-tools/agent-tool-caller.ts:40)."
   ],
   "outside": [
     "Android client enforcement parity for card draft visibility, paired-app revocation, and matter takeover controls beyond apps/android/app/src/main/kotlin/com/ericedouard/life/connector/LifeAPI.kt was only partially surveyed via behaviors.json.",

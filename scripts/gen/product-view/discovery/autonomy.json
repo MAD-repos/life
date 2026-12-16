@@ -206,7 +206,7 @@
       "title": "Can an old turn act on a new subject?",
       "trigger": "Owner runs change_registered_agent with action re_point or hand_over (to another agent or runtime).",
       "outcome": "Outside requestedWorkSince, re_point overwrites assignment matter_id via writeSubject; under requestedWorkSince, focusMatter records a subjectCursorOf boundary on the old assignment (isolating its cards, answers, and redrafts) and opens/switches to a per-matter assignment. hand_over fences running turns after RUNNING_WITHIN (10 minutes), commits the move, and rolls back if the new holder stops or fails to start within STARTING_WITHIN (30 minutes).",
-      "limits": "Fixed roles (main, caretaker) refuse re_point and cannot receive hand_over matters. Any turn already running when the subject changed (hasSubjectChanged) is refused further steers, finishes, or card acts. Switching only an agent's runtime under requestedWorkSince does not auto-start a turn.",
+      "limits": "The fixed standing role (`main`) refuses re_point and cannot receive hand_over matters. Any turn already running when the subject changed (hasSubjectChanged) is refused further steers, finishes, or card acts. Switching only an agent's runtime under requestedWorkSince does not auto-start a turn.",
       "sources": [
         "apps/server/src/agent-service/assignments/assignment-writes.ts:97",
         "apps/server/src/agent-service/assignments/assignment-writes.ts:154",

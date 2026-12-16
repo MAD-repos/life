@@ -559,7 +559,6 @@
         "instructions.jsonl",
         "publications.jsonl",
         "icon-picks.jsonl",
-        "complaints.jsonl",
         "read-replies/",
         "people-inferred.jsonl",
         "zones.jsonl",

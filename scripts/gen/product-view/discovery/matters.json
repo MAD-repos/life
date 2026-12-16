@@ -241,7 +241,7 @@
       "title": "Can someone else take over this work?",
       "trigger": "Owner issuing hand_over via change_registered_agent, focus shift across matters, or repo worker calling send_coding_brief_to_t3",
       "outcome": "hand_over fences any running turn after 10 minutes, moves the matter assignment (creating a runtime agent if requested) in one transaction and rolls back if the new holder fails to begin within 30 minutes. Workers in repo folders can launch one T3 thread per assignment while T3 seat is configured and owner does not hold the matter",
-      "limits": "Refuses moves to stopped, ended, fixed-subject (main/caretaker) or already-holding agents, blocked runtimes or overlapping unfinished moves. Moved assignments stay pinned against automatic folding; T3 runs without Life's send guard.",
+      "limits": "Refuses moves to stopped, ended, fixed-subject (main) or already-holding agents, blocked runtimes or overlapping unfinished moves. Moved assignments stay pinned against automatic folding; T3 runs without Life's send guard.",
       "sources": [
         "apps/server/src/agent-service/moves/agent-moves.ts:173",
         "apps/server/src/agent-service/moves/agent-moves.ts:221",
@@ -288,7 +288,7 @@
       "title": "What changes if I mark it done or drop it?",
       "trigger": "Owner calling correct_memory (on observations or whole matter), delete_from_memory or tapping Mark matter done / Drop matter on iOS",
       "outcome": "outdated or dropped on a matter ticks or removes open todo_items, marks open observations outdated (with dropped when dropped) and closes the matter or steps; outdated on a fact also writes step_ended immediately. delete_from_memory previews affected records and on matching confirm digest writes a deleted correction that hides the matter and its reached log events at read time",
-      "limits": "Caretaker is refused for owner-only matter corrections; retired kinds (matter-goal, matter-importance, matter-icon, matter-projects, matter-feedback) are rejected. Deleting a matter does not erase raw archive files; a failed todo-list write throws before writing the matter close.",
+      "limits": "Worker agents are refused for memory corrections; retired kinds (matter-goal, matter-importance, matter-icon, matter-projects, matter-feedback) are rejected. Deleting a matter does not erase raw archive files; a failed todo-list write throws before writing the matter close.",
       "sources": [
         "apps/server/src/host/http/tools/memory-correction-tools.ts:50",
         "apps/server/src/host/matters/correct-matter.ts:232",

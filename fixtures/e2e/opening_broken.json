@@ -44,9 +44,6 @@
         "subject": null,
         "title": "Sign LINE back in",
         "matter": null,
-        "misread": {
-          "cause": "0000000000000000"
-        },
         "confirm": [],
         "networkIdentity": null,
         "contactsCard": null,
@@ -102,9 +99,6 @@
         "subject": null,
         "title": "Sign Messenger back in",
         "matter": null,
-        "misread": {
-          "cause": "0000000000000000"
-        },
         "confirm": [],
         "networkIdentity": null,
         "contactsCard": null,
