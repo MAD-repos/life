@@ -17,7 +17,7 @@ const OUTLINE_HEIGHT = 625;
 
 /**
  * How big the L is drawn, against the size each place first drew it at: a bit smaller (owner, 16 Dec 2026). Code that
- * can't import this (the Mac's `Brand.Size.markInset` and `mailMark`, the Windows setup page's `.mark svg`) names it
+ * can't import this (the Mac's `Brand.Size.markInset`, the Windows setup page's `.mark svg`) names it
  * beside its own number.
  */
 const MARK_SCALE = 0.9;

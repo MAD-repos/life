@@ -118,7 +118,7 @@ move, and a long task is a still ring, never a spinner (owner, 26 Nov 2026). It 
   Windows tray from the same placements. The other pictures (the launch screen's `LaunchL`, `icon-512.png`, the install
   page's `app-icon-*.png` from Icon Composer's `ictool`, the design app's PWA icons) are drawn again by hand when
   `MARK_SCALE` changes. The Mac's menu bar PDF takes `MARK_SCALE` in `scripts/packaging/app.ts`; its setup marks
-  (`Brand.Size.markInset`, `mailMark`) and the Windows setup page's `.mark svg` name it beside their own numbers.
+  (`Brand.Size.markInset`) and the Windows setup page's `.mark svg` name it beside their own numbers.
 - **Icon.** The white L on ink, a rounded square with 22% corners: [`assets/icon/icon.svg`](../assets/icon/icon.svg)
   (the README's and the connector's, `/icon.svg`, rendered to `icon-512.png`), and `app.svg`, the same on macOS's icon
   grid. `scripts/packaging/app.ts` renders `app.svg` into `Life.icns`, and `life-l.svg` (the L alone, the menu bar's
