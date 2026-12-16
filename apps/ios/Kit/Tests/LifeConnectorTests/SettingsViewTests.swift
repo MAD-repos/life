@@ -12,6 +12,8 @@ import Testing
         #expect(read.settings.allSatisfy { $0.control != .unknown })
         #expect(read.settings.allSatisfy { s in read.sections.contains { $0.id == s.section } })
         #expect(read.holdsPhoneSettings)
+        // Where an assistant adds Life, the connector's /mcp on its web address.
+        #expect(read.connectorAddress?.path() == "/mcp")
     }
     let view = try SettingsView.parsed(designText("read_settings"))
     // A number says its unit: after it, or before it when Life says so.

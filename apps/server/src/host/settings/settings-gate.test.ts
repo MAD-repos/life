@@ -32,7 +32,11 @@ import { hostPlatform } from "../platform/host-platform";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { effectiveVoiceTranscriberOf } from "../setup/computer";
 import { OWNER_CHANGES } from "./owner-changes";
-import { changeSetting, readSettingsView } from "./settings-gate";
+import {
+  changeSetting,
+  connectorAddressOf,
+  readSettingsView,
+} from "./settings-gate";
 
 const BEFORE: Settings = readSettings();
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
@@ -180,6 +184,8 @@ test("settings-read-no-live-status: every setting has its words, value and defau
   const steady = async (steps: MacStep[] = []) =>
     new Map(steps.map(({ id }) => [id, odd[id] ?? "needed"]));
   const whole = await readSettingsView({}, steady);
+  // The tests' connector has a web address: the read names where an assistant adds Life.
+  expect(whole.connectorAddress).toBe("https://life.example.test/mcp");
   expect(
     whole.settings.filter(
       (s) => s.key === "transcription" || s.key === "vocabulary"
@@ -190,6 +196,15 @@ test("settings-read-no-live-status: every setting has its words, value and defau
   ]);
   // Its version is the tool's digest of the answer (`versioned`): pinned here, as `read_instructions`' is.
   expectWire("read_settings", { ...whole, version: "0123456789abcdef" });
+});
+
+test("connector-address-only-when-reachable: an assistant's address is the connector's /mcp on a tunnel or web address, never this Mac's loopback, none while off", (): void => {
+  expect(connectorAddressOf("https://mac.tail0.ts.net")).toStrictEqual({
+    connectorAddress: "https://mac.tail0.ts.net/mcp",
+  });
+  expect(connectorAddressOf("http://127.0.0.1:46200")).toStrictEqual({});
+  expect(connectorAddressOf("http://localhost:46200")).toStrictEqual({});
+  expect(connectorAddressOf(undefined)).toStrictEqual({});
 });
 
 test("settings-union-value-takes-each-shape: a setting whose value is one of several shapes takes each (the to-do list's Google account); a url or a date is drawn as text or a date", async (): Promise<void> => {

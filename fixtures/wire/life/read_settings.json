@@ -147,6 +147,7 @@
       "broken": "Stopped working"
     }
   },
+  "connectorAddress": "https://life.example.test/mcp",
   "pairedApps": [],
   "profile": {
     "about": "The owner, in tests.",

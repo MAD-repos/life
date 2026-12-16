@@ -36,6 +36,7 @@ import {
 } from "../../wire/settings/setting-definitions";
 import { SETTING_SECTIONS } from "../../wire/settings/setting-sections";
 import { autoAddOffOf, setAutoAdd } from "../acts/change-todo-item";
+import { connectorOrigin, isLoopbackOrigin } from "../connector/connector-http";
 import { readPairedApps } from "../connector/oauth-store";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
@@ -428,6 +429,16 @@ const overlayRowOf = (
   return { caption: d.caption, choices: d.choices };
 };
 
+/**
+ * Where an assistant (Claude, ChatGPT, any MCP client) adds Life: the connector's `/mcp` on the address a tunnel or the
+ * web address gave it. None while the connector is off or only this Mac reaches it (its loopback origin).
+ */
+export function connectorAddressOf(origin: string | undefined) {
+  return origin && !isLoopbackOrigin(origin)
+    ? { connectorAddress: `${origin}/mcp` }
+    : {};
+}
+
 export async function readSettingsView(
   q: z.infer<typeof SettingsQuery> = {},
   readStatuses = readMacStepStatuses,
@@ -525,7 +536,10 @@ export async function readSettingsView(
         ),
       },
     }),
-    ...(includes("devicesAndPairing") && { pairedApps: readPairedApps() }),
+    ...(includes("devicesAndPairing") && {
+      ...connectorAddressOf(connectorOrigin()),
+      pairedApps: readPairedApps(),
+    }),
     ...(includes("profile") && { profile: readProfile() }),
     sections: SETTING_SECTIONS.filter(
       (s) =>

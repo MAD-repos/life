@@ -20,6 +20,9 @@ struct SettingsSectionParts: View {
             if let profile = view?.profile { ProfileRows(profile: profile, path: $path) }
         case ("agents", true):
             YourAgents(path: $path)
+        case ("devicesAndPairing", true):
+            // First on the page: where an assistant adds Life, the thing he comes here for most.
+            if let view { ConnectorAddress(address: view.connectorAddress) }
         case ("devicesAndPairing", false):
             if let view { PairedApps(apps: view.pairedApps) }
         default:

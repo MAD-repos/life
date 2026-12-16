@@ -1,4 +1,5 @@
 {
+  "connectorAddress": "https://life.example.com/mcp",
   "sections": [
     {
       "id": "general",
