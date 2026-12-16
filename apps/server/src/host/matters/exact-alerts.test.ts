@@ -262,6 +262,72 @@ describe("exact local alerts & personal guide", () => {
     }
   });
 
+  it("pushes an alert again at the next poll when the voice server did not take it", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-exact-alerts-retry-"));
+    const storePath = join(dir, "exact-alerts.json");
+    try {
+      seedDeliveryRule();
+      const events = [
+        msg("m_retry", "2026-12-10T10:01:00.000Z", "Delivery arriving now"),
+      ];
+      const tried: string[] = [];
+      const poll = (
+        at: string,
+        isTaken: boolean
+      ): ReturnType<typeof pollExactAlerts> =>
+        pollExactAlerts({
+          now: new Date(at),
+          people: testPeople(),
+          push: (p: ExactAlertPush): { delivered: boolean } => {
+            tried.push(p.alertId);
+            return { delivered: isTaken };
+          },
+          sources: [fakeSource(events)],
+          storePath,
+        });
+      const first = await poll("2026-12-10T10:02:00.000Z", false);
+      const alertId = first.matched[0]?.id ?? "";
+      expect(tried).toStrictEqual([alertId]);
+      // The cursor is past the message: only the store's unsent list can bring the push back.
+      const second = await poll("2026-12-10T10:03:00.000Z", true);
+      expect(second.matched).toStrictEqual([]);
+      expect(tried).toStrictEqual([alertId, alertId]);
+      await poll("2026-12-10T10:04:00.000Z", true);
+      expect(tried).toStrictEqual([alertId, alertId]);
+      expect(readExactAlerts(storePath)).toHaveLength(1);
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("drops an unsent alert after a day: no longer news", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-exact-alerts-stale-"));
+    const storePath = join(dir, "exact-alerts.json");
+    try {
+      seedDeliveryRule();
+      const events = [
+        msg("m_stale", "2026-12-10T10:01:00.000Z", "Delivery arriving now"),
+      ];
+      const tried: string[] = [];
+      const poll = (at: string): ReturnType<typeof pollExactAlerts> =>
+        pollExactAlerts({
+          now: new Date(at),
+          people: testPeople(),
+          push: (p: ExactAlertPush): { delivered: boolean } => {
+            tried.push(p.alertId);
+            return { delivered: false };
+          },
+          sources: [fakeSource(events)],
+          storePath,
+        });
+      await poll("2026-12-10T10:02:00.000Z");
+      await poll("2026-12-11T10:02:00.000Z");
+      expect(tried).toHaveLength(1);
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
   it("delivers ID-only phone pushes through the production watch-jobs entry point", async () => {
     const dir = await mkdtemp(join(tmpdir(), "life-exact-alerts-watch-"));
     const voiceServerPush = await import(

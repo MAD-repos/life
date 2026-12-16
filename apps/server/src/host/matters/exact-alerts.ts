@@ -44,10 +44,14 @@ interface AlertStore {
   alerts: ExactAlertRecord[];
   cursor: string | null;
   seen: Record<string, string>;
+  /** Alerts whose push the voice server did not take: pushed again at the next poll, the cursor being past their message. */
+  unsent: string[];
 }
 
 const DEFAULT_STORE = join(LIFE_STATE_DIR, "watch", "exact-alerts.json");
 const MAX_STORED_ALERTS = 500;
+/** An alert still unsent this long after its message is no longer news: it stays readable, never pushed. */
+const UNSENT_FOR_MS = 86_400_000;
 const ALERT_ID_BYTES = 12;
 
 /** Deterministic opaque alert id for one `(instructionId, sourceEventId)` pair. Pure. */
@@ -66,6 +70,7 @@ const readAlertStore = (path: string): AlertStore => {
     cursor: typeof raw?.cursor === "string" ? raw.cursor : null,
     seen:
       raw?.seen !== undefined && typeof raw.seen === "object" ? raw.seen : {},
+    unsent: Array.isArray(raw?.unsent) ? raw.unsent : [],
   };
 };
 
@@ -223,32 +228,37 @@ const readMatchedAlerts = (params: {
  * Evaluates all live `effect: "alert"` instructions locally against incoming messages (no Matters, no model, no agent
  * service needed). Preserves bursts (N distinct matching messages -> N distinct opaque alerts), respects subscription
  * effective time (`at`) and revocation (`replaces`/`until`), suppresses push when marked sensitive or covered by a
- * live `sensitive` instruction, and advances the cursor only after recording matched alerts.
+ * live `sensitive` instruction, and advances the cursor only after recording matched alerts. A push the voice server
+ * did not take is pushed again at the next poll (`unsent`), for a day.
  */
 interface ExactAlertPushOutcome {
   delivered: boolean;
 }
 
+/** The pushes still owed from earlier polls: unsent, not silent, still stored and fresh. */
+const unsentPushesOf = (store: AlertStore, now: Date): ExactAlertPush[] =>
+  store.unsent.flatMap((alertId) => {
+    const record = store.alerts.find((a) => a.id === alertId);
+    return record !== undefined &&
+      !record.silent &&
+      now.getTime() - Date.parse(record.at) < UNSENT_FOR_MS
+      ? [{ alertId, kind: "exact_alert" as const, silent: false }]
+      : [];
+  });
+
+/** Pushes `pushed`; the ones the voice server did not take are kept in `unsent` for the next poll. */
 const deliverExactAlertPushes = async (
   deliver: NonNullable<Parameters<typeof pollExactAlerts>[0]>["push"],
   pushed: readonly ExactAlertPush[],
   store: AlertStore
 ): Promise<void> => {
-  if (deliver === undefined || pushed.length === 0) {
+  if (deliver === undefined) {
     return;
   }
   const outcomes = await Promise.all(pushed.map((payload) => deliver(payload)));
-  const failedIds = new Set(
-    outcomes.flatMap((outcome, i) => {
-      const id = outcome?.delivered === false ? pushed[i]?.alertId : undefined;
-      return id === undefined ? [] : [id];
-    })
+  store.unsent = pushed.flatMap((p, i) =>
+    outcomes[i]?.delivered === false ? [p.alertId] : []
   );
-  if (failedIds.size > 0) {
-    store.seen = Object.fromEntries(
-      Object.entries(store.seen).filter(([id]) => !failedIds.has(id))
-    );
-  }
 };
 
 const pollExactAlerts = async (
@@ -294,7 +304,11 @@ const pollExactAlerts = async (
     people,
     store,
   });
-  await deliverExactAlertPushes(opts.push, pushed, store);
+  await deliverExactAlertPushes(
+    opts.push,
+    [...unsentPushesOf(store, now), ...pushed],
+    store
+  );
   writeJson(storePath, { ...store, cursor: read.cursor });
   if (matched.length > 0) {
     log("watch.exact_alerts", {

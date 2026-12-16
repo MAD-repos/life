@@ -1,6 +1,6 @@
 // The archive check (archive-health.ts): every break it counts, and when it alerts.
 
-import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { EMBEDDER_DIMENSIONS } from "@life/server/src/core/embedder";
 import type { Turn } from "@voice/db/schema";
@@ -158,6 +158,51 @@ test("the hourly check reads the last one back and records each", async () => {
     .where(eq(events.name, "archive.checked"))
     .all();
   expect(checks).toHaveLength(2);
+});
+
+test("a rise whose mail failed is mailed again the next hour", async () => {
+  seed();
+  const watch = healthWatch(
+    env.db,
+    testConfig("http://localhost:1", {
+      ALERT_EMAIL_FROM: "life@example.test",
+      ALERT_EMAIL_TO: "owner@example.test",
+      RESEND_API_KEY: "test-resend-key",
+    })
+  );
+  const at = Date.now();
+  expect(await watch.hourly(at)).toEqual(clean);
+  // Two live conversations over the same minutes: overlaps rises.
+  env.db
+    .insert(conversations)
+    .values({
+      captureEndedAt: new Date(start + 60_000),
+      captureStartedAt: new Date(start),
+      id: randomUUID(),
+    })
+    .run();
+  const answers = [500, 200, 200];
+  const mails = spyOn(globalThis, "fetch").mockImplementation(
+    (async (): Promise<Response> =>
+      new Response("{}", {
+        status: answers.shift() ?? 200,
+      })) as unknown as typeof fetch
+  );
+  try {
+    await watch.hourly(at + 3_600_000);
+    await watch.hourly(at + 7_200_000);
+    await watch.hourly(at + 10_800_000);
+    expect(mails).toHaveBeenCalledTimes(2);
+  } finally {
+    mails.mockRestore();
+  }
+  const alerts = env.db
+    .select()
+    .from(events)
+    .where(eq(events.name, "archive.alert"))
+    .all()
+    .map((e) => (e.fields as { status: number }).status);
+  expect(alerts).toStrictEqual([500, 200]);
 });
 
 test("a turn is held by any live conversation around it, nested ones included, its end excluded", () => {
