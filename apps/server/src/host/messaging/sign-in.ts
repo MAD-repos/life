@@ -35,7 +35,7 @@ const WAIT_STEP = 500;
 /** How often it asks Claude Code whether he is in. */
 const STATUS_STEP = 2000;
 const AN_HTTPS_PAGE = /^https:\/\/\S+$/u;
-const A_LOCAL_CALLBACK = /^http:\/\/localhost:\d+\/callback$/u;
+const A_LOCAL_CALLBACK = /^http:\/\/(?:localhost|127\.0\.0\.1):\d+\/callback$/u;
 
 /** The verifier's challenge: its SHA-256, base64url without padding. */
 export const challengeOf = (verifier: string) =>
@@ -168,7 +168,7 @@ export async function installClaude(
  * (`redirect_uri=http://localhost:<port>/callback`), never the page that ends on a code to paste. Pure. */
 export const claudeSignInPageOf = (opened: string): string | undefined => {
   const page = opened.trim();
-  if (!AN_HTTPS_PAGE.test(page)) {
+  if (!(AN_HTTPS_PAGE.test(page) && URL.canParse(page))) {
     return undefined;
   }
   const back = new URL(page).searchParams.get("redirect_uri") ?? "";
@@ -180,9 +180,13 @@ export const claudeSignInPageOf = (opened: string): string | undefined => {
 const pageCatcherOf = (folder: string) => {
   const page = join(folder, "page");
   const browser = join(folder, "browser.sh");
-  writeFileSync(browser, `#!/bin/sh\nprintf '%s' "$1" > '${page}'\n`, {
-    mode: 0o700,
-  });
+  writeFileSync(
+    browser,
+    `#!/bin/sh\nprintf '%s' "$1" > '${page}.part' && mv '${page}.part' '${page}'\n`,
+    {
+      mode: 0o700,
+    }
+  );
   return { browser, page };
 };
 

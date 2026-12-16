@@ -112,6 +112,10 @@ test("the page Claude Code opens is handed on; its paste-a-code page and anythin
   expect(
     claudeSignInPageOf(pageBackTo("https://example.com/code/callback"))
   ).toBeUndefined();
+  expect(
+    claudeSignInPageOf(pageBackTo("http://127.0.0.1:5000/callback"))
+  ).toBeDefined();
+  expect(claudeSignInPageOf("https://[x")).toBeUndefined();
   expect(claudeSignInPageOf("file:///etc/passwd")).toBeUndefined();
   expect(claudeSignInPageOf("")).toBeUndefined();
 });
