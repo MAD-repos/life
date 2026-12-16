@@ -23,6 +23,7 @@ const SELF_CERTIFYING_PATHS = new Set([
   "scripts/gates/check-commands.ts",
   "scripts/gates/check.ts",
   "scripts/gates/hosted-check.ts",
+  "scripts/gates/hosted-plan.ts",
   "scripts/gates/hosted-proof.ts",
   "scripts/gates/swift-check-steps.ts",
 ]);

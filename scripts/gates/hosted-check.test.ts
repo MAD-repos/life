@@ -3,28 +3,36 @@ import { YAML } from "bun";
 import { z } from "zod";
 import { checkCommands } from "./check-commands";
 import { hostedGroups, hostedSteps } from "./hosted-check";
+import { ALL_HOSTED_MATRIX } from "./hosted-plan";
 import { swiftGateStepsOf } from "./swift-check-steps";
 
 const unsafeConfig =
   /secrets\.|environment:|self-hosted|pull_request_target|persist-credentials: true/u;
 const compare = (a: string, b: string): number => a.localeCompare(b);
 const workflowSchema = z.object({
-  on: z.unknown(),
-  permissions: z.unknown(),
   jobs: z.object({
     check: z.object({
       if: z.string(),
+      needs: z.string(),
+      steps: z.array(z.object({ run: z.string().optional() })),
       strategy: z.object({
         matrix: z.object({
-          include: z.array(z.object({ group: z.string(), runner: z.string() })),
+          include: z.string(),
         }),
       }),
+    }),
+    plan: z.object({
+      if: z.string(),
+      outputs: z.record(z.string(), z.string()),
+      "runs-on": z.string(),
       steps: z.array(z.object({ run: z.string().optional() })),
     }),
   }),
+  on: z.unknown(),
+  permissions: z.unknown(),
 });
 
-describe("hosted checks", () => {
+describe("hosted check commands", () => {
   it("each synthetic command runs once, with no private gate or proof writer", () => {
     const { steps, macSteps } = checkCommands(false);
     const all = {
@@ -41,11 +49,17 @@ describe("hosted checks", () => {
         .filter((name) => !local.has(name))
         .sort(compare)
     );
+    expect(
+      hostedSteps("apple", "darwin").find((step) => step.name === "periphery")
+        ?.command
+    ).toContain("--reuse-indexes");
     expect(() => hostedSteps("scrub")).toThrow();
     expect(() => hostedSteps("apple", "linux")).toThrow();
   });
+});
 
-  it("runs all synthetic groups read-only on main, pull requests and branch dispatch without credentials", async () => {
+describe("hosted workflow", () => {
+  it("runs planned synthetic groups read-only on main, pull requests and branch dispatch without credentials", async () => {
     const source = await Bun.file(".github/workflows/portable.yml").text();
     const workflow = workflowSchema.parse(YAML.parse(source));
     expect(workflow.on).toMatchObject({
@@ -54,14 +68,21 @@ describe("hosted checks", () => {
     });
     expect(workflow.permissions).toStrictEqual({ contents: "read" });
     expect(source).not.toMatch(unsafeConfig);
+    expect(workflow.jobs.plan.if).toContain("workflow_dispatch");
+    expect(workflow.jobs.plan["runs-on"]).toBe("ubuntu-24.04");
+    expect(workflow.jobs.plan.outputs.matrix).toContain("steps.plan.outputs");
+    expect(workflow.jobs.plan.steps.at(-1)?.run).toContain(
+      "bun scripts/gates/hosted-plan.ts"
+    );
     const job = workflow.jobs.check;
-    expect(job.if).toContain("workflow_dispatch");
+    expect(job.needs).toBe("plan");
+    expect(job.strategy.matrix.include).toContain(
+      "fromJSON(needs.plan.outputs.matrix)"
+    );
     expect(
-      job.strategy.matrix.include
-        .map((row: { group: string }) => row.group)
-        .sort(compare)
+      ALL_HOSTED_MATRIX.map((row): string => row.group).sort(compare)
     ).toStrictEqual(Object.keys(hostedGroups).sort(compare));
-    for (const { group, runner } of job.strategy.matrix.include) {
+    for (const { group, runner } of ALL_HOSTED_MATRIX) {
       expect(runner).toBe(
         group === "static" || group === "voice" ? "ubuntu-24.04" : "xcode-27"
       );

@@ -30,40 +30,85 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
-    name: ${{ matrix.label }}
+  plan:
+    name: Plan checks
     if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { group: static, label: "Static checks (Linux)", runner: ubuntu-24.04 }
-          - { group: voice, label: "Voice tests (Linux)", runner: ubuntu-24.04 }
-          - { group: application, label: "Server & script tests (macOS)", runner: xcode-27 }
-          - { group: apple, label: "iOS & macOS Swift checks (macOS)", runner: xcode-27 }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      has_jobs: ${{ steps.plan.outputs.has_jobs }}
+      matrix: ${{ steps.plan.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name != 'workflow_dispatch' || inputs.group == 'all' || inputs.group == matrix.group
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: github.event_name != 'workflow_dispatch' || inputs.group == 'all' || inputs.group == matrix.group
         with:
           bun-version-file: package.json
           no-cache: true
-      - if: github.event_name != 'workflow_dispatch' || inputs.group == 'all' || inputs.group == matrix.group
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-cache-${{ runner.os }}-
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - id: plan
+        name: Plan hosted check groups
         run: |
+          bun scripts/gates/hosted-plan.ts \
+            --event "${{ github.event_name }}" \
+            --group "${{ inputs.group }}" \
+            --base "${{ github.event.pull_request.base.sha }}" \
+            --head "${{ github.event.pull_request.head.sha || github.sha }}" \
+            --github-output "$GITHUB_OUTPUT"
+
+  check:
+    name: ${{ matrix.label }}
+    needs: plan
+    if: needs.plan.outputs.has_jobs == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-cache-${{ runner.os }}-
+      - run: |
           EXPECTED_SHA="${{ github.event.pull_request.head.sha || github.sha }}"
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           git config --global user.name "Life CI"
           git config --global user.email "ci@example.com"
           bun install --frozen-lockfile --ignore-scripts
+      - name: Cache TypeScript build info
+        if: matrix.group == 'static'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .build/tsc.tsbuildinfo
+            .build/tsc-design.tsbuildinfo
+          key: tsc-${{ runner.os }}-${{ hashFiles('tsconfig.json', 'apps/design/tsconfig.json', 'bun.lock') }}-${{ github.sha }}
+          restore-keys: |
+            tsc-${{ runner.os }}-${{ hashFiles('tsconfig.json', 'apps/design/tsconfig.json', 'bun.lock') }}-
       - name: Check the live GNU process table
-        if: runner.os == 'Linux' && (github.event_name != 'workflow_dispatch' || inputs.group == 'all' || inputs.group == matrix.group)
+        if: runner.os == 'Linux'
         run: |
           bun -e '
             import { PS_COMMAND, parseProcessTable } from "./scripts/gates/run-step";
@@ -71,18 +116,24 @@ jobs:
             if (!ps.success || !parseProcessTable(ps.stdout.toString()).some(row => row.pid === process.pid)) {
               throw new Error("Current process missing from parsed GNU ps output");
             }'
-      - if: runner.os == 'Linux' && (github.event_name != 'workflow_dispatch' || inputs.group == 'all' || inputs.group == matrix.group)
+      - if: runner.os == 'Linux'
         run: bun test --isolate scripts/gates/run-step.test.ts scripts/gates/check-trees.test.ts
       - name: Select Xcode
-        if: runner.os == 'macOS' && (github.event_name != 'workflow_dispatch' || inputs.group == 'all' || inputs.group == matrix.group)
+        if: runner.os == 'macOS'
         run: |
           test -d /Applications/Xcode_27.2.app/Contents/Developer
           echo 'DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer' >> "$GITHUB_ENV"
+      - name: Cache Homebrew downloads
+        if: matrix.group == 'application'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/Homebrew
+          key: brew-app-prereqs-xcode-27-v1
       - name: Check application prerequisites
-        if: matrix.group == 'application' && (github.event_name != 'workflow_dispatch' || inputs.group == 'all' || inputs.group == matrix.group)
+        if: matrix.group == 'application'
         run: |
           if ! command -v timeout >/dev/null 2>&1 || ! command -v restic >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1 || ! openssl version | grep -qi '^OpenSSL'; then
-            HOMEBREW_NO_AUTO_UPDATE=1 brew install coreutils restic openssl ffmpeg
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install coreutils restic openssl ffmpeg
           fi
           if [ -x /opt/homebrew/opt/coreutils/libexec/gnubin/timeout ] && ! command -v timeout >/dev/null 2>&1; then
             mkdir -p "$RUNNER_TEMP/bin"
@@ -101,23 +152,50 @@ jobs:
           ffmpeg -version | head -1
           openssl version
           bun -e 'import { Database } from "bun:sqlite"; console.log(new Database(":memory:").query("select sqlite_version(), iif(1, 1, 0, 0, 0)").get())'
+      - name: Cache Swift check tools
+        id: swift-tools-cache
+        if: matrix.group == 'apple'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/life-swift-tools
+          key: swift-tools-macos-arm64-0.65.1-3.8.0-0.51.3
       - name: Install Swift check tools
-        if: matrix.group == 'apple' && (github.event_name != 'workflow_dispatch' || inputs.group == 'all' || inputs.group == matrix.group)
+        if: matrix.group == 'apple'
         run: |
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
-          mkdir "$RUNNER_TEMP/swift-tools"
-          cd "$RUNNER_TEMP/swift-tools"
-          install_tool() {
-            curl --fail --silent --show-error --location --retry 3 "https://github.com/$1" -o tool.zip
-            echo "$2  tool.zip" | shasum -a 256 --check
-            unzip -oq tool.zip
-          }
-          install_tool realm/SwiftLint/releases/download/0.65.1/portable_swiftlint.zip c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0
-          install_tool peripheryapp/periphery/releases/download/3.8.0/periphery-3.8.0.zip 07d4e286e31dd79164df39097e0b59f533c94badbe18158464a455ea88a166d7
-          install_tool ast-grep/ast-grep/releases/download/0.51.3/app-aarch64-apple-darwin.zip 7954eab1e2803d1485f263377be7f359db6d3915312b5d773cd575eb009330b1
-          echo "$PWD" >> "$GITHUB_PATH"
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
+          fi
+          TOOLS_DIR="$HOME/.cache/life-swift-tools"
+          mkdir -p "$TOOLS_DIR"
+          if [[ "${{ steps.swift-tools-cache.outputs.cache-hit }}" != "true" ]]; then
+            cd "$TOOLS_DIR"
+            install_tool() {
+              curl --fail --silent --show-error --location --retry 3 "https://github.com/$1" -o tool.zip
+              echo "$2  tool.zip" | shasum -a 256 --check
+              unzip -oq tool.zip
+              rm -f tool.zip
+            }
+            install_tool realm/SwiftLint/releases/download/0.65.1/portable_swiftlint.zip c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0
+            install_tool peripheryapp/periphery/releases/download/3.8.0/periphery-3.8.0.zip 07d4e286e31dd79164df39097e0b59f533c94badbe18158464a455ea88a166d7
+            install_tool ast-grep/ast-grep/releases/download/0.51.3/app-aarch64-apple-darwin.zip 7954eab1e2803d1485f263377be7f359db6d3915312b5d773cd575eb009330b1
+          fi
+          echo "$TOOLS_DIR" >> "$GITHUB_PATH"
+      - name: Cache SwiftPM and Xcode builds
+        if: matrix.group == 'apple'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/life-spm
+            .build/life-wire
+            .build/kit
+            .build/life-mac
+            .build/voice-quiet
+            .build/DerivedData
+          key: swift-xcode-27.2-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'apps/mac/Package.swift', 'apps/voice-quiet/Package.swift') }}-${{ github.sha }}
+          restore-keys: |
+            swift-xcode-27.2-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'apps/mac/Package.swift', 'apps/voice-quiet/Package.swift') }}-
+            swift-xcode-27.2-
       - name: Run synthetic checks
-        if: github.event_name != 'workflow_dispatch' || inputs.group == 'all' || inputs.group == matrix.group
         env:
           GROUP: ${{ matrix.group }}
           TEST_FILTER: ${{ inputs.filter }}
