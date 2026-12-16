@@ -84,6 +84,18 @@ export const waitingSinceOf = (db: Database, id: string) =>
     )
     .get(id)?.at ?? null;
 
+/** The rules in effect when the agent opened this session, if recorded. */
+export const sessionRulesDigestOf = (
+  db: Database,
+  agent: string,
+  session: string
+): string | undefined =>
+  db
+    .query<{ rulesDigest: string | null }, [string, string]>(
+      "select rules_digest as rulesDigest from session where agent_id = ? and ref = ? and ended_at is null"
+    )
+    .get(agent, session)?.rulesDigest ?? undefined;
+
 /** When the last turn row of agent `id` on session `session` ended, a spend-only turn's too; none before one. */
 export const lastEndOnSession = (db: Database, id: string, session: string) =>
   db

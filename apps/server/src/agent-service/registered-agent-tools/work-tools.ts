@@ -17,6 +17,7 @@ import {
   READS_PACKET,
 } from "../../host/http/tools/shared-write";
 import { PersonRef, slug } from "../../records/fields";
+import { GoalText } from "../../records/matter";
 import { QuietLine } from "../../records/registered-agent";
 import { readAgentTurnContext } from "../assignments/agent-packet";
 import {
@@ -163,7 +164,8 @@ export function workToolsOf(
       allowedAgentRoles: ["main", "worker"],
       input: z.object({
         ask: z.string().min(1).optional(),
-        name: z.string().min(1).max(160).optional(),
+        goal: GoalText.optional(),
+        name: z.string().trim().min(1).max(160).optional(),
         people: z.array(PersonRef).max(12).optional(),
         projects: z.array(slug).max(6).optional(),
         said: z.string().min(1).max(8000).optional(),
@@ -174,7 +176,7 @@ export function workToolsOf(
         caller.acted({ kind: "done", matter: opened.id });
         return opened;
       },
-      says: "Open a durable matter directly from the owner's verbatim words (replaces `promote`; never writes `truth/` and never starts an agent). On a worker turn, pass `ask` (its `ask.told` event id); on the main session's turn, pass `said` (his own words of this ask, verbatim). Optionally pass `name` (short plain title), `projects` (existing project slugs as context), and `people` (`person:<id>` refs). Idempotent per ask.",
+      says: "Open one Matter per ask. Main session: pass `said` (owner’s exact words). Worker: pass `ask` (ask.told event id). For short confirmations, give `name` (title) and `goal` (outcome) from context. Optional `projects` (slugs) and `people` (person:<id>). No truth edits or agent launch.",
     }),
     registeredAgentTool({
       access: "read",

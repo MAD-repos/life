@@ -6,7 +6,11 @@ import { git, gitOut } from "@life/server/src/core/git";
 import { sha256Hex as digest } from "@life/server/src/core/hash";
 import { withSyncLock } from "@life/server/src/core/lock";
 import { execSyncResult } from "../shared/script-cli";
-import { isScriptsIsolatedLanding, isSwiftFile } from "./check-scope";
+import {
+  isScriptsIsolatedLanding,
+  isSwiftFile,
+  readChangedPaths,
+} from "./check-scope";
 
 const SHORT_SHA_LEN = 8;
 
@@ -243,13 +247,7 @@ export const readCheckChanges = (
     ? [
         ...new Set(
           [
-            ...gitOut(cwd, [
-              "diff",
-              "--no-renames",
-              "--name-only",
-              "-z",
-              baseRef,
-            ]).split("\0"),
+            ...readChangedPaths(cwd, baseRef),
             ...gitOut(cwd, [
               "ls-files",
               "--others",

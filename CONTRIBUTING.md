@@ -23,8 +23,8 @@ A maintainer inspects the submitted diff, dependencies, scripts and workflows in
 
 ## Owner publication
 
-Use a clean branch containing current `origin/main`. For routine, reversible changes use `tools/push-main.sh`. Check the entire history being pushed. Use a PR whenever effects are uncertain or involve access, private data, sends, persistence, migrations, runtime prompts, dependencies, gates, signing or release. A harmless-looking filename never authorizes those effects.
+Use a clean branch. Direct pushes must include current `origin/main`. For routine, reversible changes use `tools/push-main.sh`. Check the entire history being pushed. Use a PR whenever effects are uncertain or involve access, private data, sends, persistence, migrations, runtime prompts, dependencies, gates, signing or release. A harmless-looking filename never authorizes those effects.
 
-From the accepted PR branch use `tools/merge-pr.sh --land NUMBER` (plain NUMBER does the same). Both publishers prepare relevant checks before taking the shared lock. If the target moved, refresh the branch, reassess and retry. See [recovery](docs/builders.md#review-and-merge) for uncertain writes. Close an epic with `tools/close-epic.sh` after proving completion and clearing retirement searches.
+From the accepted PR branch use `tools/merge-pr.sh NUMBER`. If main advanced, a clean Git merge with confirmed mergeability runs the checks against the proposed squash in a temporary checkout. The branch stays untouched. Both publishers prepare relevant checks before taking the shared lock. If the target moved, refresh the branch, reassess and retry. See [recovery](docs/builders.md#review-and-merge) for uncertain writes. Close an epic with `tools/close-epic.sh` after proving completion and clearing retirement searches.
 
 GitHub restricts main updates to the owner. Local tools coordinate one clone and enforce evidence for participating writers. A bypassed or missing hook cannot prevent raw owner writes from elsewhere. Main can release automatically after ten quiet minutes. Keep signing, release checks and health probes intact.

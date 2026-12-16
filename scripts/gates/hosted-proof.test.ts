@@ -1,4 +1,5 @@
 import { describe, expect, test as it } from "bun:test";
+import { scopedHostedSteps } from "./hosted-check";
 import type { HostedRunRecord } from "./hosted-proof";
 import {
   canReuseHostedProof,
@@ -33,6 +34,19 @@ describe("hosted proof consumption", () => {
   it("refuses hosted proof when the diff modifies the workflow or gate harness", () => {
     expect(canReuseHostedProof(["apps/server/src/core/clock.ts"])).toBe(true);
     expect(canReuseHostedProof(null)).toBe(false);
+    for (const selector of [
+      "check-scope.ts",
+      "static-tests.json",
+      "check-swift-targets.ts",
+      "check-trees.ts",
+    ]) {
+      expect(
+        canReuseHostedProof([
+          "apps/server/example.ts",
+          `scripts/gates/${selector}`,
+        ])
+      ).toBe(false);
+    }
     expect(canReuseHostedProof([".github/workflows/portable.yml"])).toBe(false);
     expect(canReuseHostedProof(["scripts/gates/hosted-check.ts"])).toBe(false);
     expect(canReuseHostedProof(["scripts/gates/hosted-plan.ts"])).toBe(false);
@@ -84,30 +98,73 @@ describe("hosted proof consumption", () => {
     ).toBeUndefined();
   });
 
+  it("credits mixed fixture and server static tests only to the scoped application job", async () => {
+    const files = ["fixtures/e2e/opening.json", "apps/server/src/example.ts"];
+    const application = {
+      name: "Server & script tests (Linux)",
+      status: "completed",
+      conclusion: "success",
+    };
+    const lint = { ...application, name: "Static checks (Linux)" };
+    const scoped = makeRun(RUN_IDS.scoped, `Life CI [scoped:${OTHER_SHA}]`);
+    const selected = await scopedHostedSteps(
+      "application",
+      OTHER_SHA,
+      files,
+      "linux"
+    );
+    expect(
+      selected.find((step) => step.name === "static tests")?.command
+    ).toContain("./apps/server/");
+    const covers = (
+      run: HostedRunRecord,
+      job = application,
+      changed = files
+    ): boolean =>
+      hostedProofFromJobs(run, [job], changed, OTHER_SHA)?.steps.has(
+        "static tests"
+      ) ?? false;
+    expect(covers(scoped)).toBe(true);
+    expect(covers(scoped, lint)).toBe(false);
+    expect(covers(scoped, { ...application, conclusion: "cancelled" })).toBe(
+      false
+    );
+    expect(covers(scoped, application, ["package.json"])).toBe(false);
+    expect(covers(makeRun(RUN_IDS.scoped, "Life CI"))).toBe(false);
+    expect(
+      covers(makeRun(RUN_IDS.scoped, `Life CI [scoped:${HEAD_SHA}]`))
+    ).toBe(false);
+    expect(covers({ ...scoped, event: "workflow_dispatch" })).toBe(false);
+  });
+
   it("maps only successful hosted jobs to their exact synthetic steps and never includes private steps", () => {
-    const proof = hostedProofFromJobs(42, [
-      {
-        conclusion: "success",
-        name: "Static checks (Linux)",
-        status: "completed",
-      },
-      {
-        conclusion: "success",
-        name: "Voice tests (Linux)",
-        status: "completed",
-      },
-      {
-        conclusion: "failure",
-        name: "Server & script tests (Linux)",
-        status: "completed",
-      },
-      {
-        conclusion: "success",
-        name: "check (apple, ubuntu-24.04)",
-        status: "completed",
-      },
-    ]);
-    expect(proof?.runId).toBe(42);
+    const proof = hostedProofFromJobs(
+      makeRun(RUN_IDS.scoped, "Life CI"),
+      [
+        {
+          conclusion: "success",
+          name: "Static checks (Linux)",
+          status: "completed",
+        },
+        {
+          conclusion: "success",
+          name: "Voice tests (Linux)",
+          status: "completed",
+        },
+        {
+          conclusion: "failure",
+          name: "Server & script tests (Linux)",
+          status: "completed",
+        },
+        {
+          conclusion: "success",
+          name: "check (apple, ubuntu-24.04)",
+          status: "completed",
+        },
+      ],
+      []
+    );
+    expect(proof?.runId).toBe(RUN_IDS.scoped);
     expect(proof?.groups).toStrictEqual(["static", "voice"]);
     expect(proof?.steps.has("biome")).toBe(true);
     expect(proof?.steps.has("voice test")).toBe(true);

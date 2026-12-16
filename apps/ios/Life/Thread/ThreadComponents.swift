@@ -30,8 +30,6 @@ extension RatingMark {
     }
 }
 
-/// Life's thinking mark: three dots that rise in turn (still under Reduce Motion).
-
 extension View {
     /// An accessibility id for the end-to-end tests, when there is one. Never on a container: it overrides its children's.
     @ViewBuilder func identified(_ id: String?) -> some View {
@@ -103,7 +101,7 @@ struct OutOfReachNotice: Equatable {
     static func of(isOffline: Bool) -> OutOfReachNotice {
         isOffline
             ? OutOfReachNotice(
-                title: "You’re offline", mark: .offline, messagingWords: PhoneCopy.connectToChangeChats)
+                title: PhoneCopy.offline, mark: .offline, messagingWords: PhoneCopy.connectToChangeChats)
             : OutOfReachNotice(
                 title: GlanceCopy.yourComputerIsnTAnswering, mark: .mac,
                 messagingWords: "Chat changes are unavailable until your computer answers")

@@ -749,7 +749,7 @@ describe("release-clean-output-and-review", () => {
     const operations = await Bun.file(
       join(LIFE_CODE_DIR, "CONTRIBUTING.md")
     ).text();
-    expect(operations).toContain("tools/merge-pr.sh --land");
+    expect(operations).toContain("tools/merge-pr.sh NUMBER");
     expect(operations).not.toContain("head-of-queue");
   });
 

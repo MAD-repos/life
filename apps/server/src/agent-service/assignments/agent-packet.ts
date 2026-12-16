@@ -73,13 +73,13 @@ const BLOCK_GUIDE = Object.entries(BLOCKS)
   .join(", ");
 
 /**
- * The main session's brief (`prompts/main-session.v10.md`): what it is, how it answers and acts, read at each call so his
+ * The main session's brief (`prompts/main-session.v11.md`): what it is, how it answers and acts, read at each call so his
  * name stays current. His words come in each message after it. Its `answerFirst` (`prompts/answer-first.v2.md`) is how
  * an answer opens; regression (4 Dec 2026): asked who his usual taxi was, the answer drafted the card first, then
  * retold the draft at length instead of naming her.
  */
 export const readMainBrief = () =>
-  briefText("main-session.v10", [], {
+  briefText("main-session.v11", [], {
     answerFirst: briefText("answer-first.v2"),
     blockGuide: BLOCK_GUIDE,
     designHelper: JSON.stringify({

@@ -1768,10 +1768,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:ace52a0884d3002e"],
+    "after": ["sha256:191701a0f45f8a85"],
     "before": ["sha256:eedde19733cc509b"],
-    "key": "prompt:prompts/main-session.v10.md",
-    "ruling": "Owner ruling 15 Dec 2026 (retire caretaker) + owner-approved friction-gate removal 16 Dec 2026 (drop verbatim current-turn `said` rule and document unlocked low-risk settings)."
+    "key": "prompt:prompts/main-session.v11.md",
+    "ruling": "Owner ruling 15 Dec 2026 (retire caretaker) + owner-approved friction-gate removal 16 Dec 2026 (drop verbatim current-turn `said` rule and document unlocked low-risk settings). Owner approved grounded progress during longer asks on 16 Dec 2026."
   },
   {
     "after": null,
@@ -1886,5 +1886,21 @@
     "before": ["1"],
     "key": "refusal:Not done: the main session must pass `said` (his verbatim words).",
     "ruling": "Owner-approved friction-gate removal (16 Dec 2026): remove verbatim current-turn `said` gate (`hisWordsIn`); fall back to latest turn words if `said` is omitted."
+  },
+  {
+    "after": [
+      "\"on his words (`said`, his own words from this or a recent ask)\""
+    ],
+    "before": [
+      "\"on his words (`said`, his own words of this ask, verbatim)\""
+    ],
+    "key": "const:HIS_WORDS",
+    "ruling": "Owner request to fix Ask Life attribution (16 Dec 2026, #3256). Tool help allows quotes from a recent owner ask and excludes agent replies."
+  },
+  {
+    "after": ["sha256:a71569401036237e"],
+    "before": ["sha256:b40f22a67722973c"],
+    "key": "tool:create_matter",
+    "ruling": "Owner request to fix Matter naming (16 Dec 2026, #3256). Describe the contextual title and goal separately from the original confirmation."
   }
 ]

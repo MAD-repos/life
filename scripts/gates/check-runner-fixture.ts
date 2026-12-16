@@ -31,7 +31,7 @@ case "$3" in
   diff)
     case "$*" in
       *--diff-filter=*) ;;
-      *) echo apps/server/src/fixture.ts ;;
+      *) printf '%s\\0' apps/server/src/fixture.ts ;;
     esac
     ;;
 esac

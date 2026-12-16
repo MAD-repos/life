@@ -1,11 +1,11 @@
 // Read-only, synthetic diagnostics. Deliberately no check-trees writer or local gate bypass.
 import { mkdir } from "node:fs/promises";
-import { git } from "@life/server/src/core/git";
 import { parseScriptArgs, startScriptProcess } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
 import { checkCommands, TEST_ROOTS } from "./check-commands";
 import {
   DESIGN_TESTS,
+  readChangedPaths,
   SWIFT_DIR,
   scopedSteps,
   scopeOf,
@@ -17,6 +17,14 @@ import { prepareTestTimings } from "./slow-tests";
 import { swiftGateStepsOf } from "./swift-check-steps";
 
 const STATIC_CONCURRENCY = 4;
+const MS_PER_SECOND = 1000;
+const APPLE_LINT_STEPS = new Set([
+  "swift format",
+  "swiftlint",
+  "swift ast",
+  "swift ast fixtures",
+]);
+const APPLE_INDEX_STEPS = new Set(["periphery"]);
 const SWIFT_CONTRACT_TESTS: string[] = [
   ...new Set([
     ...WIRE_STATIC_TESTS,
@@ -173,10 +181,20 @@ const scopedHostedSteps = async (
   return baseSteps;
 };
 
+const formatStepOutcome = (
+  name: string,
+  elapsed: string,
+  code: number
+): string => {
+  const status = code === 0 ? "passed" : `failed (${code})`;
+  return `[${elapsed}s] ${name} ${status}\n::endgroup::\n`;
+};
+
 const runHostedStep = async (
   { command, name }: HostedStep,
   isParallel: boolean
 ): Promise<number> => {
+  const startedAt = performance.now();
   if (!isParallel) {
     process.stdout.write(`::group::${name}\n`);
     const child = startScriptProcess(command, {
@@ -184,7 +202,10 @@ const runHostedStep = async (
       stdout: "inherit",
     });
     const code = await child.exited;
-    process.stdout.write("::endgroup::\n");
+    const elapsed = ((performance.now() - startedAt) / MS_PER_SECOND).toFixed(
+      1
+    );
+    process.stdout.write(formatStepOutcome(name, elapsed, code));
     return code;
   }
   const child = startScriptProcess(command, {
@@ -196,30 +217,73 @@ const runHostedStep = async (
     new Response(child.stderr).text(),
     child.exited,
   ]);
-  process.stdout.write(`::group::${name}\n`);
+  const elapsed = ((performance.now() - startedAt) / MS_PER_SECOND).toFixed(1);
+  process.stdout.write(`::group::${name} (${elapsed}s)\n`);
   if (stdout) {
     process.stdout.write(stdout);
   }
   if (stderr) {
     process.stdout.write(stderr);
   }
-  process.stdout.write("::endgroup::\n");
+  process.stdout.write(formatStepOutcome(name, elapsed, code));
   return code;
 };
 
-const readDiffFiles = (base: string): string[] | undefined => {
-  if (!base) {
-    return undefined;
+interface AppleStepPhases {
+  builds: HostedStep[];
+  indexScans: HostedStep[];
+  linters: HostedStep[];
+}
+
+/** Splits Apple steps into fast read-only linters, bounded-parallel build/test targets, and post-build index scans. */
+const partitionAppleSteps = (steps: readonly HostedStep[]): AppleStepPhases => {
+  const linters: HostedStep[] = [];
+  const builds: HostedStep[] = [];
+  const indexScans: HostedStep[] = [];
+  for (const step of steps) {
+    if (APPLE_LINT_STEPS.has(step.name)) {
+      linters.push(step);
+    } else if (APPLE_INDEX_STEPS.has(step.name)) {
+      indexScans.push(step);
+    } else {
+      builds.push(step);
+    }
   }
-  const diff = git(".", ["diff", "--name-only", `${base}...HEAD`]);
-  if (diff.exitCode !== 0) {
-    return undefined;
+  return { builds, indexScans, linters };
+};
+
+const runApplePhases = async (
+  steps: readonly HostedStep[],
+  failed: string[]
+): Promise<void> => {
+  const { linters, builds, indexScans } = partitionAppleSteps(steps);
+  // Short-lived read-only linters run safely in parallel with buffered output.
+  await Promise.all(
+    linters.map(async (step: HostedStep): Promise<void> => {
+      const code = await runHostedStep(step, true);
+      if (code !== 0) {
+        failed.push(step.name);
+      }
+    })
+  );
+  // SwiftPM/Xcode spawn long-lived daemons (SWBBuildService) that can inherit piped stdout/stderr FDs
+  // and block EOF forever. Keep builds and index scans on inherited stdio for streaming and reliability.
+  const buildFailed: string[] = [];
+  await mapPool(builds, 1, async (step): Promise<void> => {
+    const code = await runHostedStep(step, false);
+    if (code !== 0) {
+      buildFailed.push(step.name);
+      failed.push(step.name);
+    }
+  });
+  if (buildFailed.length === 0) {
+    await mapPool(indexScans, 1, async (step): Promise<void> => {
+      const code = await runHostedStep(step, false);
+      if (code !== 0) {
+        failed.push(step.name);
+      }
+    });
   }
-  return diff.stdout
-    .toString()
-    .split("\n")
-    .map((line: string): string => line.trim())
-    .filter(Boolean);
 };
 
 const selectSteps = async (
@@ -237,7 +301,7 @@ const selectSteps = async (
         ]
       : [];
   }
-  const changed = readDiffFiles(base);
+  const changed = base ? readChangedPaths(".", `${base}...HEAD`) : undefined;
   if (changed && changed.length > 0) {
     return await scopedHostedSteps(group, base, changed);
   }
@@ -264,17 +328,21 @@ if (import.meta.main) {
   await mkdir(".build", { recursive: true });
   await prepareTestTimings();
   const failed: string[] = [];
-  const concurrency = group === "static" && !filter ? STATIC_CONCURRENCY : 1;
-  const isParallel = concurrency > 1;
-  await mapPool(selected, concurrency, async (step): Promise<void> => {
-    const code = await runHostedStep(step, isParallel);
-    if (code !== 0) {
-      failed.push(step.name);
-    }
-  });
+  if (group === "apple" && !filter) {
+    await runApplePhases(selected, failed);
+  } else {
+    const concurrency = group === "static" && !filter ? STATIC_CONCURRENCY : 1;
+    const isParallel = concurrency > 1;
+    await mapPool(selected, concurrency, async (step): Promise<void> => {
+      const code = await runHostedStep(step, isParallel);
+      if (code !== 0) {
+        failed.push(step.name);
+      }
+    });
+  }
   if (failed.length > 0) {
     throw new Error(`Failed hosted checks: ${failed.join(", ")}`);
   }
 }
 
-export { hostedGroups, hostedSteps, scopedHostedSteps };
+export { hostedGroups, hostedSteps, partitionAppleSteps, scopedHostedSteps };

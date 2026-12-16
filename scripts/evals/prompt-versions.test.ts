@@ -43,13 +43,18 @@ test("every prompt file is frozen by its digest, with its re-check recorded", as
   );
 });
 
-test("stage coverage has no exemption: every family has one suite and two distinct named cases", () => {
+test("stage coverage has no exemption: every family has one suite and distinct named cases", () => {
   expect(
     [...new Set(readPromptFiles().map((file) => file.name))].sort()
   ).toEqual(Object.keys(STAGES).sort());
   for (const [stage, fixture] of Object.entries(STAGES)) {
-    expect(fixture.cases.length).toBe(2);
-    expect(new Set(fixture.cases.map((item) => item.id)).size).toBe(2);
+    const answerAndProgressCases = 4;
+    expect(fixture.cases.length).toBe(
+      stage === "main-session" ? answerAndProgressCases : 2
+    );
+    expect(new Set(fixture.cases.map((item) => item.id)).size).toBe(
+      fixture.cases.length
+    );
     expect(fixture.suite).toStartWith("scripts/evals/");
     if (!fixture.cases.every((item) => item.id.length > 4)) {
       throw new Error(stage);
@@ -418,12 +423,12 @@ for (const [stage, fixture] of Object.entries(STAGES).filter(
         }
         into[key] = Object.hasOwn(check, "equals")
           ? check.equals
-          : check.includes;
+          : [into[key], check.includes].filter(Boolean).join(" ");
       }
       return Promise.resolve(result);
     });
     expect(receipt.mode).toBe("replay");
     expect(receipt.realCalls).toBe(0);
-    expect(receipt.outcomes.length).toBe(2);
+    expect(receipt.outcomes.length).toBe(fixture.cases.length);
   });
 }
