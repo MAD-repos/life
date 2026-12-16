@@ -410,17 +410,22 @@ export function sessionRuntime(
   // Reserve before awaiting an open. Another claim must never replace a prompt still preparing.
   const preparing = new Set<string>();
 
-  const reserved = async <T>(a: Agent, run: () => Promise<T>): Promise<T> => {
+  const reserve = (
+    a: Agent,
+    ref: string | null,
+    options: Parameters<typeof keptOf>[2]
+  ): Disposable & { ready: Promise<Kept> } => {
     const key = slotKeyOf(a);
     if (preparing.has(key) || kept.get(key)?.isPrompting === true) {
       throw new SessionLive("session is answering");
     }
     preparing.add(key);
-    try {
-      return await run();
-    } finally {
-      preparing.delete(key);
-    }
+    return {
+      ready: keptOf(a, ref, options),
+      [Symbol.dispose](): void {
+        preparing.delete(key);
+      },
+    };
   };
 
   function isReusableWarm(
@@ -464,7 +469,7 @@ export function sessionRuntime(
       signal?: AbortSignal;
     }
   ) {
-    if (signal?.aborted) {
+    if (signal?.aborted === true) {
       throw new PrePromptCancelled("cancelled");
     }
     const slotKey = slotKeyOf(a);
@@ -478,7 +483,7 @@ export function sessionRuntime(
       throw new SessionLive(`session ${k.ref} is answering`);
     }
     // Another slot's kept session on it: never two processes on one session.
-    if (ref && keptOn(ref) && keptOn(ref) !== k) {
+    if (ref !== null && keptOn(ref) !== undefined && keptOn(ref) !== k) {
       throw new SessionLive(`session ${ref} is running`);
     }
     const made = {
@@ -568,23 +573,20 @@ export function sessionRuntime(
       await answeringOn(ref)?.c?.stop();
     },
     compact: row.canCompact
-      ? (a, ref) =>
-          reserved(a, async () => {
-            // An idle kept process on it is let go first; one answering refuses (`keptOf`).
-            const k = await keptOf(a, ref, { isAsk: true, isCompact: true });
-            try {
-              if (!k.c?.compact || k.isPrompting || kept.get(k.slotKey) !== k) {
-                throw new SessionLive(
-                  `session ${k.ref} is answering or closed`
-                );
-              }
-              k.isPrompting = true;
-              clearTimeout(k.timer);
-              return await k.c.compact();
-            } finally {
-              await closeKept(k);
+      ? async (a, ref) => {
+          using reservation = reserve(a, ref, { isAsk: true, isCompact: true });
+          const k = await reservation.ready;
+          try {
+            if (!k.c?.compact || k.isPrompting || kept.get(k.slotKey) !== k) {
+              throw new SessionLive(`session ${k.ref} is answering or closed`);
             }
-          })
+            k.isPrompting = true;
+            clearTimeout(k.timer);
+            return await k.c.compact();
+          } finally {
+            await closeKept(k);
+          }
+        }
       : undefined,
     continueOnMac:
       row.continueOnMac &&
@@ -616,15 +618,13 @@ export function sessionRuntime(
       if ((await runtime.state(ref)) === "running") {
         throw new SessionLive(`session ${ref} is running`);
       }
-      return reserved(a, async () =>
-        promptOn(await keptOf(a, ref, { isAsk: false }), a, message)
-      );
+      using reservation = reserve(a, ref, { isAsk: false });
+      return promptOn(await reservation.ready, a, message);
     },
-    start(a, brief) {
+    async start(a, brief) {
       // A new session is listed in his app once Life's process lets it go (`closeKept`).
-      return reserved(a, async () =>
-        promptOn(await keptOf(a, null, { isAsk: false, isNew: true }), a, brief)
-      );
+      using reservation = reserve(a, null, { isAsk: false, isNew: true });
+      return promptOn(await reservation.ready, a, brief);
     },
     async state(ref) {
       const k = keptOn(ref);
@@ -651,20 +651,19 @@ export function sessionRuntime(
         await closeKept(k);
       }
     },
-    talk(a, ref, message, onUpdate, signal, isNew) {
-      return reserved(a, async () => {
-        const start = performance.now();
-        const k = await keptOf(a, ref, { isAsk: true, isNew, signal });
-        if (signal?.aborted) {
-          throw new PrePromptCancelled("cancelled");
-        }
-        const timed = timedAsk(
-          a.id,
-          onUpdate,
-          Math.round(performance.now() - start)
-        );
-        return promptOn(k, a, message, timed.onUpdate, timed.ended);
-      });
+    async talk(a, ref, message, onUpdate, signal, isNew) {
+      const start = performance.now();
+      using reservation = reserve(a, ref, { isAsk: true, isNew, signal });
+      const k = await reservation.ready;
+      if (signal?.aborted === true) {
+        throw new PrePromptCancelled("cancelled");
+      }
+      const timed = timedAsk(
+        a.id,
+        onUpdate,
+        Math.round(performance.now() - start)
+      );
+      return promptOn(k, a, message, timed.onUpdate, timed.ended);
     },
   };
   return runtime;
