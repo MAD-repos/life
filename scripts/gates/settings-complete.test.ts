@@ -279,11 +279,6 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   pendantKind: "paired pendant device kind",
   pendantPeripheral: "paired Bluetooth peripheral id",
   pendantSnapshot: "widget cache of pendant status",
-  "clientNamingMigration.chatList.v1":
-    "encrypted chat list conversion completed",
-  "clientNamingMigration.notifications.v1":
-    "timestamp separating pre-upgrade notification responses",
-  "clientNamingMigration.reads.v1": "cached settings conversion completed",
   phoneSettingsMoved: "one-time settings migration marker",
   phoneSettingsMovedKeys: "per-key settings migration markers",
   playbackEvictedAt: "last playback-cache eviction time",

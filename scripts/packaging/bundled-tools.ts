@@ -63,7 +63,7 @@ async function builtGit(cache: string) {
   ]);
   await execOk([...GIT_MAKE, `DESTDIR=${stage}`, "install"], {
     cwd: src,
-    timeout: 900_000,
+    timeout: 1_800_000,
   });
   await rename(stage, built);
   await rm(partial, { force: true, recursive: true });
@@ -186,7 +186,7 @@ const buildUncachedBridges = async (
     await rm(partial, { force: true });
     await execOk([...BRIDGE_GO_BUILD, "-o", partial, `./${cmd}`], {
       cwd: src,
-      timeout: 900_000,
+      timeout: 1_800_000,
     });
     await rename(partial, cachedBin);
   }

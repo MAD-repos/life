@@ -38,8 +38,7 @@ private final class PairingStubProtocol: URLProtocol, @unchecked Sendable {
                     auth: request.value(forHTTPHeaderField: "Authorization")))
         }
         let shouldHold = Self.holdHost.withLock { $0 == host }
-        let proto = self
-        Task {
+        Task { @Sendable in
             if shouldHold {
                 Self.heldStarted.withLock {
                     $0?.yield()
@@ -61,12 +60,12 @@ private final class PairingStubProtocol: URLProtocol, @unchecked Sendable {
                 let response = HTTPURLResponse(
                     url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])
             else {
-                proto.client?.urlProtocol(proto, didFailWithError: URLError(.unknown))
+                self.client?.urlProtocol(self, didFailWithError: URLError(.unknown))
                 return
             }
-            proto.client?.urlProtocol(proto, didReceive: response, cacheStoragePolicy: .notAllowed)
-            proto.client?.urlProtocol(proto, didLoad: Data(body.utf8))
-            proto.client?.urlProtocolDidFinishLoading(proto)
+            self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            self.client?.urlProtocol(self, didLoad: Data(body.utf8))
+            self.client?.urlProtocolDidFinishLoading(self)
         }
     }
 
