@@ -4,9 +4,13 @@ How-to for the maintainer: publish a signed release.
 
 The owner's own Mac, iPhone and relays follow main by themselves: `tools/release-main.sh` (a LaunchAgent,
 `install <mail-to>` once) swaps the Mac app, sends a phone build over the air (the install page on his tailnet) and
-deploys the push relay and the web relay for what each landing touches, 10 minutes after main was last seen to move,
-and mails him a failure or a new phone build. Its checkout stays on main. `tools/release-main.sh status` shows the last
-release of each target.
+deploys the push relay and the web relay for what each landing touches, 10 minutes after main was last seen to move
+(or once work has waited 45 minutes, so a steady stream of landings never starves delivery), and mails him a failure
+or a new phone build. The phone gets at most one build every 3 hours unless a PR says `phone-urgent`. A swap held by an
+open agent turn waits and retries on the next tick, never marked failed. Its checkout stays on main.
+`tools/release-main.sh status` shows each target's last release, when the Mac last swapped, the build on the phone
+install page (what he can download) and the build his phone last reported running (its heartbeat): the two differ
+until he installs.
 
 Three lines, three cadences: main reaches his own devices continuously; production moves only to main snapshots the
 promoter verified in full (see [Promotion](#promotion)); a public release is cut from production only on his decision

@@ -1,7 +1,8 @@
 #!/bin/zsh
 # release-main.sh [tick|status|install <mail-to>]: the owner's own Mac, iPhone and relays follow main, with no one at
 # the keys. Its checkout ($REPO) stays on the main branch. Production (tools/promote.sh) is only for public releases.
-# tick (its LaunchAgent, every 2 min): once origin/main has rested 10 min, release what its new commits touch, one target
+# tick (its LaunchAgent, every 2 min): once origin/main has rested 10 min, or work has waited 45 min under a steady stream
+# of landings, release what its new commits touch, one target
 # at a time: the Mac app (build-and-swap.sh, a BUILD_BAD retried once), the phone (OTA, at most one per 3 h unless a PR
 # says "phone-urgent"), the push relay and the web relay (fly; the web relay since the owner's yes of 10 Dec 2026). Each target keeps the last sha it released and the last that failed: a
 # failed sha is never retried and mails him once. Skipped on battery under 20 %, low memory or high swap, or beside a release.
@@ -39,6 +40,8 @@ status)
     print -r -- "$t: released $(cut -c1-9 $ST/$t.released 2>/dev/null)${$(cat $ST/$t.failed 2>/dev/null):+, failed at $(cut -c1-9 $ST/$t.failed)}"
   done
   [[ -f $ST/waiting ]] && print -r -- "waiting: $(<$ST/waiting)"
+  print -r -- "mac swapped: $(cat $ST/mac.swapped 2>/dev/null || print unknown)"
+  (cd $REPO && LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state" timeout 30 bun scripts/release/devices-now.ts)
   print "last releases:"; grep -E "released|FAILED" $LOG 2>/dev/null | tail -5
   exit 0 ;;
 install)
@@ -83,10 +86,12 @@ for t in $RELEASE_TARGETS; do
   from=$(cat $ST/$t.released 2>/dev/null); [[ -n $from ]] || { print "run install first" >&2; exit 1 }; [[ $from == $HEAD ]] && continue
   if git diff --name-only $from $HEAD | touches $t; then [[ $(cat $ST/$t.failed 2>/dev/null) == $HEAD ]] || DUE+=($t); else print $HEAD >$ST/$t.released; fi
 done
-(( ${#DUE} )) || { rm -f $ST/waiting; exit 0 }
+(( ${#DUE} )) || { rm -f $ST/waiting $ST/due.since; exit 0 }
+# Batching never starves: work that has waited 45 min is released even while main keeps moving.
+[[ -s $ST/due.since ]] || date +%s >$ST/due.since
 
 moved=$(git log -1 --format=%ct $HEAD); (( SEEN > moved )) && moved=$SEEN
-(( $(date +%s) - moved < 600 )) && wait_for "main moved under 10 min ago (${DUE[*]})"
+(( $(date +%s) - moved < 600 && $(date +%s) - $(<$ST/due.since) < 2700 )) && wait_for "main moved under 10 min ago (${DUE[*]})"
 batt=$(pmset -g batt); [[ $batt != *"AC Power"* ]] && (( ${${batt%%\%*}##*[^0-9]} < 20 )) && wait_for "on battery under 20 % (${DUE[*]})"
 read_memory_guard
 is_memory_blocked && wait_for "low memory or high swap (${DUE[*]})"
@@ -159,8 +164,10 @@ release_mac() {
       out=$(child "$t" timeout -k 30 45m zsh tools/build-and-swap.sh "$HEAD" 2>&1 | mask) || swap_rc=$?
       [[ $out == *BUILD_BAD* ]] || break
     done
+    # An open agent turn holds the swap: nothing changed, so the next tick tries again, never marked failed.
+    [[ $out == *DRAIN_BUSY* ]] && { print -r -- "$(date '+%F %T') mac waits for open agent turns to end" >$ST/waiting; return }
     if (( swap_rc == 0 )) && [[ $out == *SWAP_OK* ]]; then
-      print $HEAD >$ST/mac.released; print $HEAD >$ST/mac.installed; rm -f $ST/mac.rollbacks $ST/mac.rollback-alert; say "mac released ${HEAD:0:9}: $(print -r -- $out | grep SWAP_OK)"
+      print $HEAD >$ST/mac.released; print -r -- "${HEAD:0:9} at $(date '+%F %T')" >$ST/mac.swapped; rm -f $ST/mac.rollbacks $ST/mac.rollback-alert; say "mac released ${HEAD:0:9}: $(print -r -- $out | grep SWAP_OK)"
     else
       local outcome=failed reason="build failed"
       [[ $out == *SWAP_* || $out == *"rolling back"* ]] && reason="health check failed"
@@ -185,7 +192,7 @@ $titles" </dev/null 2>/dev/null | grep '^- ')
     phone_rc=$?
     link=$(print -r -- $out | sed -n 's/^Install page: //p')
     if (( phone_rc == 0 )) && [[ -n $link ]]; then
-      print $HEAD >$ST/phone.released; print $HEAD >$ST/phone.installed; rm -f $ST/phone.rollbacks $ST/phone.rollback-alert; date +%s >$ST/phone.at
+      print $HEAD >$ST/phone.released; rm -f $ST/phone.rollbacks $ST/phone.rollback-alert; date +%s >$ST/phone.at
       version=$(print -r -- $out | grep -E '^Life ' | tail -1)
       say "phone released ${HEAD:0:9}: $version $link"
       mail "New Life for your iPhone" "A new phone build is ready ($version).
@@ -236,3 +243,5 @@ for t in $DUE; do
   from=$(<$ST/$t.released)
   "release_$t"
 done
+# A finished pass restarts the 45-minute clock for whatever is still due (the phone's 3-hour spacing).
+rm -f $ST/due.since

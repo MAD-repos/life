@@ -33,6 +33,9 @@ export async function release({
   recoveryFails = false,
   priorRollbacks = 0,
   checksFail = false,
+  macBusy = false,
+  seenAt = 1,
+  dueSince,
 }: {
   diverged: boolean;
   deployFails?: boolean;
@@ -40,6 +43,12 @@ export async function release({
   recoveryFails?: boolean;
   priorRollbacks?: number;
   checksFail?: boolean;
+  /** The landing also touches the Mac app, whose swap finds an open agent turn. */
+  macBusy?: boolean;
+  /** When main was first seen at its head (epoch seconds; 1 = long ago). */
+  seenAt?: number;
+  /** When work first became due (epoch seconds), else none recorded. */
+  dueSince?: number;
 }) {
   const root = await mkdtemp(join(tmpdir(), "release-main-"));
   dirs.push(root);
@@ -53,6 +62,9 @@ export async function release({
   await mkdir(state);
   await writeFile(join(state, "mail-to"), "owner@example.invalid");
   await writeFile(join(state, "relay.rollbacks"), String(priorRollbacks));
+  if (dueSince !== undefined) {
+    await writeFile(join(state, "due.since"), `${dueSince}\n`);
+  }
   const calls = join(root, "calls");
   const stub = async (name: string, body: string): Promise<void> => {
     await writeFile(
@@ -62,6 +74,7 @@ export async function release({
     await chmod(join(stubs, name), 0o755);
   };
 
+  await stub("security", "exit 0");
   await stub("pmset", "echo \"Now drawing from 'AC Power'\"");
   await stub(
     "memory_pressure",
@@ -162,12 +175,21 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
   // main moves: a push relay image change (the relay alone, not the Mac app).
   await mkdir(join(repo, "apps/push-relay"), { recursive: true });
   await writeFile(join(repo, "apps/push-relay/Dockerfile"), "FROM x");
+  if (macBusy) {
+    await writeFile(join(repo, ".env"), "LIFE_SIGN_IDENTITY=fake\n");
+    await writeFile(
+      join(repo, "tools/build-and-swap.sh"),
+      'echo "build-and-swap $*" >>"$HOME/calls"; echo DRAIN_BUSY; exit 1\n'
+    );
+    await mkdir(join(repo, "apps/server"), { recursive: true });
+    await writeFile(join(repo, "apps/server/x.ts"), "x");
+  }
   await git(repo, "add", ".");
   await git(repo, "commit", "-qm", "relay");
   await git(repo, "push", "-q", "origin", "HEAD:main");
   const head = await git(repo, "rev-parse", "HEAD");
   // Main was seen at this head long ago: the quiet period is over.
-  await writeFile(join(state, "main.seen"), `${head} 1\n`);
+  await writeFile(join(state, "main.seen"), `${head} ${seenAt}\n`);
   await git(repo, "reset", "-q", "--hard", first);
   if (diverged) {
     await writeFile(join(repo, "local.txt"), "local");
