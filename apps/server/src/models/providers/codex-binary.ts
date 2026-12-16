@@ -148,6 +148,11 @@ const isExistingOrSymlink = async (p: string): Promise<boolean> => {
 const errorMessageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
+const codexHostName = (
+  platform: NodeJS.Platform
+): "codex-code-mode-host.exe" | "codex-code-mode-host" =>
+  platform === "win32" ? "codex-code-mode-host.exe" : "codex-code-mode-host";
+
 const targetTripleOf = (
   platform: NodeJS.Platform,
   arch: string
@@ -722,6 +727,7 @@ export type {
 };
 export {
   checkNativeBinaryFormat,
+  codexHostName,
   discoverCodexCandidates,
   hostPlatform,
   isProjectNodeBin,

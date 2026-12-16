@@ -2,6 +2,7 @@ import type { FSWatcher } from "node:fs";
 import { watch } from "node:fs";
 import { tmpdir } from "node:os";
 import { clock, HOUR } from "../../../core/clock";
+import { log } from "../../../core/log";
 import type { CodexWarmLease } from "../../../models/runtime-auth";
 import {
   CODEX_COMPONENT_ROOT,
@@ -64,8 +65,10 @@ export interface ThreadEar {
 }
 
 export interface CodexServer {
+  canReload?: (ref: string) => boolean;
   /** Closes the server immediately and waits for its process to exit. */
   close: () => Promise<void>;
+  mainHome?: string;
   /** Re-evaluates whether any subscribed thread still has active work. */
   refresh?: () => void;
   /** Stops hearing thread `id` and unsubscribes it. */
@@ -89,6 +92,7 @@ interface RpcLine {
 
 interface Server extends CodexServer {
   at: number;
+  claimed?: boolean;
   ready: Promise<void>;
   /** Takes no new thread, and ends once its own let go. */
   retire: () => void;
@@ -99,7 +103,12 @@ interface Server extends CodexServer {
  * the server's own requests (an approval) by the runtime's rule.
  */
 export function codexServerOf(
-  spec: () => Promise<{ command: string[]; env: Record<string, string> }>,
+  spec: () => Promise<{
+    command: string[];
+    env: Record<string, string>;
+    mainHome?: string;
+    dispose?: () => Promise<void>;
+  }>,
   answer: (
     method: string,
     params: Record<string, unknown> | undefined
@@ -194,6 +203,15 @@ export function codexServerOf(
 
     const s: Server = {
       at: clock().getTime(),
+      canReload: (ref: string): boolean =>
+        s.claimed === true &&
+        !isClosed &&
+        !isRetired &&
+        !hasActiveWork() &&
+        threads.size === 1 &&
+        threads.has(ref) &&
+        clock().getTime() - s.at <= FRESH_FOR_MS &&
+        !isCodexDrainRequested(componentRoot),
       close: closeNow,
       ready: Promise.resolve(),
       refresh: scheduleIdleCheck,
@@ -315,11 +333,13 @@ export function codexServerOf(
     };
 
     s.ready = (async () => {
-      const { child: p, lease: warmLease } = await startWithLease(
-        spec,
-        componentRoot
-      );
+      const {
+        child: p,
+        lease: warmLease,
+        mainHome,
+      } = await startWithLease(spec, componentRoot);
       lease = warmLease;
+      s.mainHome = mainHome;
       /** Why it ended: the spawn's error, else its exit code and signal. */
       const whyOf = (e: Error | undefined) =>
         e?.message ?? `code ${p.child.exitCode}, signal ${p.child.signalCode}`;
@@ -374,14 +394,20 @@ export function codexServerOf(
   }
 
   /** The server taking threads now: spawned when none does, one past `FRESH_FOR_MS` retired. */
-  return async (): Promise<CodexServer> => {
+  return async (isClaim = false): Promise<CodexServer> => {
     if (current && clock().getTime() - current.at > FRESH_FOR_MS) {
       const old = current;
       current = undefined;
       old.ready.then(old.retire).catch(() => undefined);
     }
+    if (isClaim && current?.claimed === true) {
+      current.retire();
+    }
     current ??= spawnServer();
     const s = current;
+    if (isClaim) {
+      s.claimed = true;
+    }
     await s.ready;
     return s;
   };
@@ -391,15 +417,30 @@ export function codexServerOf(
 const startWithLease = async (
   spec: Parameters<typeof codexServerOf>[0],
   componentRoot: string
-): Promise<{ child: ReturnType<typeof spawnFor>; lease: CodexWarmLease }> => {
+): Promise<{
+  child: ReturnType<typeof spawnFor>;
+  lease: CodexWarmLease;
+  mainHome?: string;
+}> => {
   const lease = await takeCodexWarmUse(componentRoot);
+  let cleanup: (() => Promise<void>) | undefined;
   try {
-    const { command, env } = await spec();
+    const { command, env, mainHome, dispose } = await spec();
+    cleanup = dispose;
     const child = spawnFor({ folder: tmpdir() }, command, env, openingOf());
     child.exited.then(lease.release, lease.release);
-    return { child, lease };
+    if (dispose) {
+      child.exited.then(dispose, dispose).catch(() =>
+        log("agent-service.runtime", {
+          what: "codex home cleanup",
+          ok: false,
+        })
+      );
+    }
+    return { child, lease, mainHome };
   } catch (error) {
     lease.release();
+    await cleanup?.();
     throw error;
   }
 };

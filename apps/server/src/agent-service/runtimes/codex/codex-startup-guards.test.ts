@@ -19,15 +19,17 @@ import {
   approvalReplyOf,
   codexAppRuntime,
   codexServerSpecOf,
-  codexThreadParamsOf,
-  MAIN_SESSION_CODEX,
-  SECOND_LIFE_CODEX,
 } from "./codex-app-runtime";
 import {
   CODEX_GUARD_KEY,
   mainCodexHome,
   readCodexHooksTrust,
 } from "./codex-sessions";
+import {
+  codexThreadParamsOf,
+  MAIN_SESSION_CODEX,
+  SECOND_LIFE_CODEX,
+} from "./codex-thread-params";
 
 const PRIVATE_DIR_MODE = 0o700;
 const MIN_SPEC_ARGS = 4;

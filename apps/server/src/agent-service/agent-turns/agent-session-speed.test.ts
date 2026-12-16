@@ -134,6 +134,8 @@ describe("managed turn ownership", () => {
     const start = { ...claim, session: a.session };
     const first = issueTurnCredential(db, claim);
     const second = issueTurnCredential(other, claim);
+    const managed = sessionAgentFor(db, { ...a, runtime: "codex" }, start);
+    expect(managed.hasTurnGrant?.()).toBe(true);
     expect(sessionAgentFor(db, a, start).agentToolConnection.key).toBe(
       first.key
     );
@@ -142,6 +144,7 @@ describe("managed turn ownership", () => {
       sessionAgentFor(db, a, { ...start, assignmentId: "different" })
     ).toThrow(PrePromptCancelled);
     revokeTurnCredential(db, claim.turnId);
+    expect(managed.hasTurnGrant?.()).toBe(false);
     expect(() => sessionAgentFor(db, a, start)).toThrow(PrePromptCancelled);
     expect(verifyTurnCredential(other, id, second.key)).toStrictEqual(second);
   });

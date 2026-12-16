@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { packTar } from "modern-tar";
 import { writeJson } from "../../core/files";
 import { untilAnswers } from "../../core/proc";
-import { targetTripleOf } from "./codex-binary";
+import { codexHostName, targetTripleOf } from "./codex-binary";
 import {
   installCodex,
   managedModelOf,
@@ -69,6 +69,8 @@ const archive = async (
     file,
     {
       [`package/vendor/${target.triple}/bin/${target.exe}`]: "fixture",
+      [`package/vendor/${target.triple}/bin/${codexHostName(process.platform)}`]:
+        "host",
       "package/postinstall": "ignored",
     },
     { compress: "gzip" }
@@ -79,7 +81,7 @@ const archive = async (
   return { dest, data, target, file };
 };
 describe("codex package", () => {
-  it("codex-managed-install: extract only the native file", async () => {
+  it("codex-managed-install: extract only the two native files", async () => {
     if (!targetTripleOf(process.platform, process.arch)) {
       return;
     }
@@ -96,10 +98,11 @@ describe("codex package", () => {
       );
     });
     expect(await readFile(path, "utf8")).toBe("fixture");
-    expect((await readdir(dest)).sort()).toStrictEqual([
-      target.exe,
-      "package.tgz",
-    ]);
+    const host = codexHostName(process.platform);
+    expect(await readFile(join(dest, host), "utf8")).toBe("host");
+    expect(new Set(await readdir(dest))).toStrictEqual(
+      new Set([target.exe, host, "package.tgz"])
+    );
     await expect(
       unpackCodex(
         file,
@@ -158,10 +161,16 @@ const fixture = async (
     root,
     latest: async () => version,
     download: async () => "fixture",
-    stage: async () => ({
-      ok: true as const,
-      binary,
-    }),
+    stage: async (
+      _: string,
+      folder: string
+    ): ReturnType<NonNullable<Options["stage"]>> => {
+      const dir = join(folder, digest);
+      await mkdir(dir, { mode: 0o700 });
+      await writeFile(join(dir, "codex"), "candidate");
+      await writeFile(join(dir, "codex-code-mode-host"), "host");
+      return { ...binary, stagedPath: join(dir, "codex"), hostSha256: digest };
+    },
     check: () => Promise.resolve(),
     idle: () => Promise.resolve(),
   };
@@ -202,6 +211,30 @@ describe("codex activation", () => {
   });
 });
 const offline = (): Promise<never> => Promise.reject(new Error("offline"));
+describe("codex same-version repair", () => {
+  it("restores the selected directory and model if confirming a same-version repair fails", async () => {
+    await using dir = await temporary();
+    const { root } = dir;
+    const { options, path } = await fixture(root);
+    const selected = {
+      active: { version, sha256: digest },
+      model: "chosen-model",
+    };
+    writeJson(join(root, "active.json"), selected);
+    await writeFile(path, "original");
+    await expect(
+      installCodex("install", { ...options, confirm: offline })
+    ).rejects.toThrow("offline");
+    expect(await readFile(path, "utf8")).toBe("original");
+    expect(
+      JSON.parse(await readFile(join(root, "active.json"), "utf8"))
+    ).toStrictEqual(selected);
+    await installCodex("install", options);
+    expect(await readFile(path, "utf8")).toBe("candidate");
+    expect(await readFile(`${path}-code-mode-host`, "utf8")).toBe("host");
+    expect(managedModelOf(root)).toBe("chosen-model");
+  });
+});
 describe("codex recovery", () => {
   it("preserves selection on failed or busy updates", async () => {
     await using dir = await temporary();
@@ -297,7 +330,18 @@ const upgradeFixture = async (
       ...options,
       confirm: async () => nextBinary,
       latest: async () => "2.0.0",
-      stage: async () => ({ binary: nextBinary, ok: true as const }),
+      stage: async (
+        _: string,
+        folder: string
+      ): ReturnType<NonNullable<Options["stage"]>> => {
+        const dir = join(folder, nextDigest);
+        await mkdir(dir, { mode: 0o700 });
+        return {
+          ...nextBinary,
+          stagedPath: join(dir, "codex"),
+          hostSha256: nextDigest,
+        };
+      },
     },
   };
 };
@@ -340,7 +384,11 @@ describe("codex warm leases", () => {
     await waitDrain;
     expect(
       JSON.parse(await readFile(join(root, "active.json"), "utf8")).active
-    ).toStrictEqual({ sha256: nextDigest, version: "2.0.0" });
+    ).toStrictEqual({
+      sha256: nextDigest,
+      hostSha256: nextDigest,
+      version: "2.0.0",
+    });
 
     const warmForRemove = await takeCodexWarmUse(root);
     warmForRemove.setBusy(false);
@@ -351,6 +399,23 @@ describe("codex warm leases", () => {
 });
 
 describe("codex archive bounds", () => {
+  it.each(["codex", "codex-code-mode-host"])(
+    "refuses a package containing only %s",
+    async (name) => {
+      await using dir = await temporary();
+      const file = join(dir.root, "fixture.tgz");
+      await Bun.Archive.write(
+        file,
+        {
+          [`package/vendor/aarch64-apple-darwin/bin/${name}`]: "fixture",
+        },
+        { compress: "gzip" }
+      );
+      await expect(
+        unpackCodex(file, dir.root, "darwin", "arm64")
+      ).rejects.toThrow("both executables");
+    }
+  );
   it.each(["package/../outside", "package/symlink"])(
     "rejects an unsafe archive entry %s",
     async (name) => {

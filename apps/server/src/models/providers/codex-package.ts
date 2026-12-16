@@ -7,7 +7,7 @@ import { createTarDecoder } from "modern-tar";
 import { z } from "zod";
 import { MIN } from "../../core/clock";
 import { parseJsonWith } from "../../core/json";
-import { hostPlatform, targetTripleOf } from "./codex-binary";
+import { codexHostName, hostPlatform, targetTripleOf } from "./codex-binary";
 
 // Only explicit installation and enabled update checks send public package requests to npm.
 // No login, machine identifier, Life data, redirect or package install script.
@@ -89,19 +89,25 @@ const unpackCodex = async (
   if (!target) {
     throw new Error("Unsupported Codex platform.");
   }
-  const expected = `package/vendor/${target.triple}/bin/${target.exe}`;
+  const prefix = `package/vendor/${target.triple}/bin/`;
   const output = join(folder, target.exe);
-  await extractNative(archive, expected, output);
+  const host = codexHostName(platform);
+  await extractNative(
+    archive,
+    new Map([
+      [prefix + target.exe, output],
+      [prefix + host, join(folder, host)],
+    ])
+  );
   return output;
 };
 
 const extractNative = async (
   archive: string,
-  expected: string,
-  output: string
+  expected: Map<string, string>
 ): Promise<void> => {
   let count = 0;
-  let hasFile = false;
+  const found = new Set<string>();
   const input = Bun.file(archive)
     .stream()
     .pipeThrough(new DecompressionStream("gzip"))
@@ -119,14 +125,19 @@ const extractNative = async (
         ) {
           throw new Error("Unsafe Codex archive.");
         }
-        if (header.name !== expected) {
+        const output = expected.get(header.name);
+        if (output === undefined) {
           await body.cancel();
           return;
         }
-        if (hasFile || header.type !== "file" || header.size === 0) {
+        if (
+          found.has(header.name) ||
+          header.type !== "file" ||
+          header.size === 0
+        ) {
           throw new Error("Invalid Codex executable entry.");
         }
-        hasFile = true;
+        found.add(header.name);
         await pipeline(
           body,
           createWriteStream(output, { flags: "wx", mode: 0o500 })
@@ -134,8 +145,10 @@ const extractNative = async (
       },
     })
   );
-  if (!hasFile) {
-    throw new Error("Codex package does not contain this platform.");
+  if (found.size !== expected.size) {
+    throw new Error(
+      "Codex package does not contain both executables for this platform."
+    );
   }
 };
 const downloadCodex = async (

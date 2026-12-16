@@ -18,10 +18,9 @@ import {
   codexAppRuntime,
   codexHooksArgOf,
   codexServerSpecOf,
-  codexThreadParamsOf,
-  SECOND_LIFE_CODEX,
 } from "./codex-app-runtime";
 import { CODEX_GUARD_KEY } from "./codex-sessions";
+import { codexThreadParamsOf, SECOND_LIFE_CODEX } from "./codex-thread-params";
 
 it("codexHooksArgOf formats startup -c hooks=... matching CODEX_GUARD_KEY", () => {
   const arg = codexHooksArgOf({

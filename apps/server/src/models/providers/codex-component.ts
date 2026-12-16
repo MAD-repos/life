@@ -1,12 +1,14 @@
-import { lstat, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { lstat, mkdir, mkdtemp, readdir, rename, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 import { DAY, realTime } from "../../core/clock";
 import { isThere, readJson, writeJson } from "../../core/files";
+import { sha256Of } from "../../core/hash";
 import { oneAtATimeAcross } from "../../core/lock";
 import { isMac, MACHINE_DIR, WINDOWS } from "../../core/platform";
 import { exec } from "../../core/proc";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
+import { codexHostName, hostPlatform } from "./codex-binary";
 import { supportedCodexModels } from "./codex-catalog";
 import {
   codexVersion,
@@ -27,6 +29,7 @@ const SHA = /^[a-f0-9]{64}$/u;
 const release = z.object({
   version: codexVersion,
   sha256: z.string().regex(SHA),
+  hostSha256: z.string().regex(SHA).optional(),
 });
 const manifest = z.object({
   active: release,
@@ -71,9 +74,14 @@ const resolveManagedCodex = async (
       await checkDirectory(root);
       const binary = await readPublishedCodex(
         versions(root),
-        state.active.sha256
+        state.active.sha256,
+        state.active.hostSha256
       );
-      if (readState(root)?.active.sha256 === state.active.sha256) {
+      const selected = readState(root)?.active;
+      if (
+        selected?.sha256 === state.active.sha256 &&
+        selected.hostSha256 === state.active.hostSha256
+      ) {
         return { ok: true, binary, rejections: [] };
       }
     } catch {
@@ -211,7 +219,7 @@ interface InstallOptions {
   idle?: typeof requireIdle;
   latest?: () => Promise<string>;
   root?: string;
-  stage?: typeof stageAndVerifyCodexBinary;
+  stage?: typeof stageManagedPair;
 }
 const installCodex = async (
   mode: "install" | "update" | "daily",
@@ -268,30 +276,37 @@ interface Upgrade {
   state?: Manifest;
   version: string;
 }
-const stageCandidate = async (
-  { root, options, version }: Upgrade,
+type ManagedPair = StagedCodexBinary & { hostSha256: string };
+
+// Preflight the exact pair in a private download directory. Never replace a live file during staging.
+const stageManagedPair = async (
+  source: string,
   folder: string
-): Promise<StagedCodexBinary> => {
-  if (isThere(versions(root))) {
-    await checkDirectory(versions(root));
-  }
-  const source = await (options.download ?? downloadCodex)(folder, version);
-  const stage = await (options.stage ?? stageAndVerifyCodexBinary)(source, {
-    stagingRoot: versions(root),
+): Promise<ManagedPair> => {
+  const stage = await stageAndVerifyCodexBinary(source, {
+    stagingRoot: folder,
   });
   if (!stage.ok) {
     throw new Error(
       `Could not verify the Codex publisher. ${stage.rejection.detail}`
     );
   }
-  return stage.binary;
+  const host = codexHostName(hostPlatform());
+  const path = join(folder, host);
+  const hostSha256 = await sha256Of(path);
+  const digest = stage.binary.identity.sha256;
+  await rename(path, join(folder, digest, host));
+  const binary = await readPublishedCodex(folder, digest, hostSha256);
+  return { ...binary, hostSha256 };
 };
+
 const checkCandidate = async (
   upgrade: Upgrade,
   folder: string
-): Promise<StagedCodexBinary> => {
+): Promise<ManagedPair> => {
   const { state, current, version, options, root } = upgrade;
-  const binary = await stageCandidate(upgrade, folder);
+  const source = await (options.download ?? downloadCodex)(folder, version);
+  const binary = await (options.stage ?? stageManagedPair)(source, folder);
   try {
     await (options.check ?? preflight)(binary, {
       version,
@@ -320,15 +335,21 @@ const confirmSelection = async (
   const confirm = options.confirm ?? readPublishedCodex;
   writeJson(statePath(root), next);
   try {
-    await confirm(versions(root), next.active.sha256);
+    await confirm(versions(root), next.active.sha256, next.active.hostSha256);
   } catch (error) {
     if (state && current.ok) {
-      await confirm(versions(root), state.active.sha256);
+      await confirm(
+        versions(root),
+        state.active.sha256,
+        state.active.hostSha256
+      );
       writeJson(statePath(root), {
         ...state,
         blocked: version,
         checkedAt: realTime(),
       });
+    } else if (state) {
+      writeJson(statePath(root), state);
     } else {
       await rm(statePath(root), { force: true });
     }
@@ -337,11 +358,15 @@ const confirmSelection = async (
 };
 const publishSelection = async (
   upgrade: Upgrade,
-  binary: StagedCodexBinary
+  binary: ManagedPair
 ): Promise<string> => {
   const { root, state, options, current, version } = upgrade;
   const next: Manifest = {
-    active: { version, sha256: binary.identity.sha256 },
+    active: {
+      version,
+      sha256: binary.identity.sha256,
+      hostSha256: binary.hostSha256,
+    },
     checkedAt: realTime(),
     model: managedModelOf(root),
     previous: current.ok ? state?.active : state?.previous,
@@ -352,7 +377,31 @@ const publishSelection = async (
       if (state) {
         await (options.idle ?? requireIdle)(root);
       }
-      await confirmSelection(upgrade, next);
+      const target = versions(root);
+      await mkdir(target, { mode: PRIVATE_MODE, recursive: true });
+      await checkDirectory(target);
+      const dir = join(target, next.active.sha256);
+      const candidate = dirname(binary.stagedPath);
+      if (current.ok && state?.active.sha256 === next.active.sha256) {
+        throw new Error("Codex update reused the active executable.");
+      }
+      const replaced = join(dirname(candidate), "replaced");
+      const hadDirectory = isThere(dir);
+      if (hadDirectory) {
+        await rename(dir, replaced);
+      }
+      try {
+        await rename(candidate, dir);
+        await confirmSelection(upgrade, next);
+      } catch (error) {
+        if (isThere(dir)) {
+          await rename(dir, candidate);
+        }
+        if (hadDirectory) {
+          await rename(replaced, dir);
+        }
+        throw error;
+      }
     },
     options.drainWaitMs
   );

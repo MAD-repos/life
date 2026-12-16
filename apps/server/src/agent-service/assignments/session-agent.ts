@@ -154,6 +154,12 @@ export function sessionAgentFor(
           routeSpeed: "fast" as const,
         }
       : {}),
+    ...(grant && a.role === "main" && a.runtime === "codex"
+      ? {
+          hasTurnGrant: (): boolean =>
+            activeTurnCredentialOf(db, grant.turnId) === grant,
+        }
+      : {}),
     agentToolConnection: agentToolConnectionOf(a.id, grant?.key),
     folder: a.folder,
     id: a.id,

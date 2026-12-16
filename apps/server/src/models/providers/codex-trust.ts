@@ -29,6 +29,7 @@ import type {
 } from "./codex-binary";
 import {
   checkNativeBinaryFormat,
+  codexHostName,
   discoverCodexCandidates,
   hostPlatform,
 } from "./codex-binary";
@@ -118,15 +119,19 @@ const verifyFailureDetail = (
 
 const verifyDarwinSignature = async (
   stagedPath: string,
-  runExec: SignatureExec
+  runExec: SignatureExec,
+  isHost = false
 ): Promise<SignatureVerifyResult> => {
+  const requirement = isHost
+    ? OPENAI_APPLE_REQUIREMENT.replace('"codex"', '"codex-code-mode-host"')
+    : OPENAI_APPLE_REQUIREMENT;
   const r = await runExec(
     [
       "/usr/bin/codesign",
       "--verify",
       "--strict",
       "-R",
-      `=${OPENAI_APPLE_REQUIREMENT}`,
+      `=${requirement}`,
       stagedPath,
     ],
     { timeout: VERIFY_TIMEOUT_MS }
@@ -695,15 +700,45 @@ const resolveTrustedCodexBinary = async (
 // Active copies already live in the private staging tree. Never replace one to verify it.
 const readPublishedCodex = async (
   root: string,
-  digest: string
+  digest: string,
+  hostDigest: string | undefined
 ): Promise<StagedCodexBinary> => {
+  if (hostDigest === undefined) {
+    throw new Error("Missing Codex host digest.");
+  }
   const dir = join(root, digest);
+  const host = join(dir, codexHostName(hostPlatform()));
+  await Promise.all([
+    checkPublishedFile(root, dir, host, hostDigest, true),
+    checkHostFormat(host),
+  ]);
+
   const path = join(dir, hostPlatform() === "win32" ? "codex.exe" : "codex");
+  return await checkPublishedFile(root, dir, path, digest, false);
+};
+
+const checkHostFormat = async (path: string): Promise<void> => {
+  if (!(await checkNativeBinaryFormat(path, hostPlatform(), process.arch)).ok) {
+    throw new Error("Unexpected Codex host format.");
+  }
+};
+
+const checkPublishedFile = async (
+  root: string,
+  dir: string,
+  path: string,
+  digest: string,
+  isHost: boolean
+): Promise<StagedCodexBinary> => {
   await checkPublishedPath(root, dir, path);
   const identity = await identityOf(path);
   if (
     identity?.sha256 !== digest ||
-    !(await verifyOsPublisherSignature(path)).ok
+    !(
+      await (isHost && hostPlatform() === "darwin"
+        ? verifyDarwinSignature(path, exec, true)
+        : verifyOsPublisherSignature(path))
+    ).ok
   ) {
     throw new Error("Codex verification failed.");
   }
