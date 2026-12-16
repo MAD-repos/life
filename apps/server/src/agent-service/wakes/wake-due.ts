@@ -23,7 +23,7 @@ import {
 import { clock, HOUR } from "../../core/clock";
 import { log } from "../../core/log";
 import { isOwnLife } from "../../core/platform";
-import { requestedWorkSince } from "../../core/settings";
+import { initiativeSince, requestedWorkSince } from "../../core/settings";
 import { monthBudgetOf } from "../../host/outputs/spending";
 import { readIsDirect } from "../../memory/matters/matter-direct";
 import {
@@ -65,12 +65,20 @@ import {
 // each one starts: a fresh session's packet, or the message that wakes a resumed one.
 
 /** A deadline wake of an agent's own assignment: since when to sweep (`since`: when its last turn ended); none for another cause or a first turn. A matter's wake carries its record instead (`resumedRecordOf`). */
-const sinceLineOf = (since?: string) =>
-  since
-    ? [
-        `Your last turn ended at ${since}: sweep what happened since then on your subject (\`read_memory_changes\` with \`since\`, \`read_matters\`, \`read_chat_history\`).`,
-      ]
-    : [];
+const sinceLineOf = (since?: string): string[] => {
+  if (since === undefined) {
+    return [];
+  }
+  const start = initiativeSince();
+  if (start !== undefined && Date.parse(since) < Date.parse(start)) {
+    return [
+      `Sweep what happened on your subject since initiative began at ${start} (read_memory_changes with that since, read_matters, read_chat_history).`,
+    ];
+  }
+  return [
+    `Your last turn ended at ${since}: sweep what happened since then on your subject (\`read_memory_changes\` with \`since\`, \`read_matters\`, \`read_chat_history\`).`,
+  ];
+};
 
 /** The message that wakes a session: why, what it is woken on (its matter's record, or `sinceLineOf` and handoff notes on a switched own wake), the channels it waits on that cannot be read (`unreadLinesOf`), and each queued event's facts (who, where, when, the id to read). */
 const wakeMessageOf = (
@@ -222,6 +230,10 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
           again &&
             again.at <= clock().getTime() &&
             again.rank === found.rank &&
+            again.cause === found.cause &&
+            found.selectedEvents.every((event) =>
+              again.selectedEvents.some((next) => next.rowid === event.rowid)
+            ) &&
             again.s.matter_id === found.s.matter_id
         );
       },

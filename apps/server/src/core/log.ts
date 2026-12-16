@@ -152,12 +152,12 @@ export async function timedLocalModel<T>(
   isOk: (t: T) => boolean = () => true
 ) {
   const started = performance.now();
-  const logged = (ok: boolean) =>
+  const logged = (isSucceeded: boolean) =>
     log("model.local", {
       count,
       model,
       ms: Math.round(performance.now() - started),
-      ok,
+      ok: isSucceeded,
     });
   try {
     const t = await work();

@@ -17,12 +17,17 @@ import {
 import { moveOn } from "../../agent-service-reads/move-read";
 import {
   ASSIGNMENT_RESUMED,
+  isPendingOwnerStart,
   requestedWakeOf,
 } from "../../agent-service-reads/requested-work";
 import { DAY, iso, MIN, SECOND } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
-import { readPreferences, requestedWorkSince } from "../../core/settings";
+import {
+  initiativeSince,
+  ownerWorkSince,
+  readPreferences,
+} from "../../core/settings";
 import {
   ASK_TOLD,
   DRAFT_CONTESTED,
@@ -35,6 +40,11 @@ import {
   REPLY_REACTED,
 } from "../../events/events";
 import type { readIsDirect } from "../../memory/matters/matter-direct";
+import { isEligibleForMatterReview } from "../../memory/matters/matter-events";
+import {
+  readMatterById,
+  readMergedInto,
+} from "../../memory/matters/matter-index-reads";
 import { readMatterHolds } from "../../memory/matters/matter-list";
 import type { WaitFilter } from "../../records/registered-agent";
 import { AgentWait, eventFilterOf } from "../../records/registered-agent";
@@ -248,7 +258,7 @@ export const isHoldingHisWords = (
   s: AssignmentRow,
   turn?: { started_at: string }
 ) => {
-  const since = requestedWorkSince();
+  const since = ownerWorkSince();
   // Only words visible to this worker can hold its turn open. Rows held for a later period stay intact.
   const visible =
     since === undefined
@@ -299,9 +309,14 @@ const isMatterDeadlineEvent = (e: EventRow): boolean => {
 
 const earliestDeadlineOf = (
   waitUntil: string | null,
-  deadlineEvent: EventRow | undefined
+  deadlineEvent: EventRow | undefined,
+  activation?: string
 ): { at: number; cause: "deadline" } | null => {
-  const sqlAt = waitUntil === null ? undefined : at(waitUntil);
+  const sqlAt =
+    waitUntil === null ||
+    (activation !== undefined && at(waitUntil) < at(activation))
+      ? undefined
+      : at(waitUntil);
   const eventAt =
     deadlineEvent === undefined ? undefined : at(deadlineEvent.received_at);
   if (sqlAt === undefined && eventAt === undefined) {
@@ -327,7 +342,8 @@ export function nextWakeOf(
   turns: TurnRow[],
   events: EventRow[],
   settleMs = DEFAULT_SETTLE_MS,
-  isDirect: (e: EventRow) => boolean = () => false
+  isDirect: (e: EventRow) => boolean = () => false,
+  activation?: string
 ): { at: number; cause: WakeCause } | null {
   const [last] = turns;
   if (last && !last.ended_at) {
@@ -357,7 +373,7 @@ export function nextWakeOf(
     };
   }
   const deadlineEvent = events.find(isMatterDeadlineEvent);
-  const deadline = earliestDeadlineOf(s.wait_until, deadlineEvent);
+  const deadline = earliestDeadlineOf(s.wait_until, deadlineEvent, activation);
   const rest =
     deadlineEvent === undefined
       ? events
@@ -403,6 +419,45 @@ export type IsDirect = ReturnType<typeof readIsDirect>;
 /** The events of his own answer to a card: they wake its agent first. */
 const HIS_ANSWER = [OWNER_REQUEST_ANSWERED, OWNER_REQUEST_REVISION_ASKED];
 
+const wakeRank = (
+  events: EventRow[],
+  cause: WakeCause,
+  isFirst: boolean,
+  move: string | null
+): 0 | 1 | 2 => {
+  if (events.some((e) => HIS_ANSWER.includes(e.name))) {
+    return 0;
+  }
+  return cause === "answer" || isFirst || move !== null ? 1 : 2;
+};
+
+// An explicit Start is stored as a deadline due at registration. Keep it until a turn begins.
+const deadlineBoundaryOf = (
+  db: AgentService["db"],
+  s: AssignmentRow,
+  activation?: string
+): string | undefined => {
+  const since = ownerWorkSince();
+  if (
+    activation !== undefined &&
+    since !== undefined &&
+    s.wait_until !== null &&
+    at(s.wait_until) < at(activation) &&
+    isPendingOwnerStart(db, s, at(since))
+  ) {
+    return undefined;
+  }
+  return activation;
+};
+
+export const isClosedSubject = (s: AssignmentRow): boolean => {
+  if (s.matter_id === null) {
+    return false;
+  }
+  const matter = readMatterById(readMergedInto()(s.matter_id));
+  return matter ? !isEligibleForMatterReview(matter) : false;
+};
+
 /**
  * When assignment `s` would next wake and why (`nextWakeOf`), as read now, with its rank: his answer 0, a first turn 1,
  * any other 2. Null before a move's commit, or while he holds its matter and nothing of his came (`isHeld` and
@@ -422,7 +477,7 @@ export function assignmentWakeOf(
   }
   // A committed move's turns name it until one begins (`unfinishedMoves`): its first, or a fresh one after a failed resume.
   const move = m ? m.ask : null;
-  const since = requestedWorkSince();
+  const since = ownerWorkSince();
   // Only an unfinished, committed matter handover is a new request. An agent's
   // runtime switch also marks work due, but never grants it a turn.
   const isHandedOver =
@@ -430,8 +485,10 @@ export function assignmentWakeOf(
     m.to_agent === s.agent_id &&
     since !== undefined &&
     Date.parse(m.asked_at) >= Date.parse(since);
+  const activation = initiativeSince();
+  const start = activation ?? since;
   const turns = lastTurns(db, s.id).filter(
-    (t) => since === undefined || Date.parse(t.started_at) >= Date.parse(since)
+    (t) => start === undefined || Date.parse(t.started_at) >= Date.parse(start)
   );
   // On a matter he holds, or an automatic one under his `out`, only his own words or answer wake it and are handed: no
   // deadline, no arrival; the rest stays queued for after his hand-back or his `out` lifted.
@@ -452,18 +509,13 @@ export function assignmentWakeOf(
           turns,
           events,
           settleMsOf(filtersOf(s), readPreferences().wakeSettleSeconds),
-          (e) => isDirect(s.matter_id, e.payload)
+          (e) => isDirect(s.matter_id, e.payload),
+          isHandedOver ? undefined : deadlineBoundaryOf(db, s, activation)
         );
-  if (!d) {
+  if (!d || isClosedSubject(s)) {
     return null;
   }
   const isFirst = turns.length === 0;
-  // His answer (or his change asked of a card) first; a contest or a lapse (also at once) goes with the first turns.
-  let rank = 2;
-  if (events.some((e) => HIS_ANSWER.includes(e.name))) {
-    rank = 0;
-  } else if (d.cause === "answer" || isFirst || move) {
-    rank = 1;
-  }
+  const rank = wakeRank(events, d.cause, isFirst, move);
   return { ...d, events, isFirst, move, rank, s, selectedEvents };
 }

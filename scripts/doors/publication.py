@@ -1,10 +1,17 @@
-"""Serialize participating main updates across worktrees, after preparing candidate checks."""
+"""Serialize participating writes to main and production across worktrees.
+
+main, where builders land: a reviewed PR squash with no landing check, a checked direct push of prose or tests, or
+the promoter's merge of production into main (`sync`).
+production, what releases ship: only the promoter's fast-forward to a verified main snapshot (`promote`), or an
+emergency PR through the full landing check.
+Each target has its own lock and recovery record, so an uncertain production write pauses only production."""
 import fcntl
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,23 +38,60 @@ def record(path, data):
     temp.replace(path)
 
 
+TARGETS = ("main", "production")
+
+
+def fetch(branch):
+    git("fetch", "--quiet", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}")
+    return git("rev-parse", f"refs/remotes/origin/{branch}")
+
+
 def fetch_main():
-    git("fetch", "--quiet", "origin", "refs/heads/main:refs/remotes/origin/main")
-    return git("rev-parse", "refs/remotes/origin/main")
+    return fetch("main")
+
+
+def common_dir():
+    return Path(git("rev-parse", "--path-format=absolute", "--git-common-dir"))
+
+
+def files_of(branch):
+    """The lock and recovery record for one target branch."""
+    suffix = "" if branch == "main" else f"-{branch}"
+    common = common_dir()
+    return common / f"life-publication{suffix}.lock", common / f"life-publication{suffix}.json"
+
+
+def is_paused(name):
+    return (common_dir() / f"life-{name}-paused").exists()
 
 
 def contains(base, head):
     return subprocess.run(["git", "merge-base", "--is-ancestor", base, head]).returncode == 0
 
 
-def inspect_range(attempt, mode):
+def inspect_range(attempt, mode, branch="main"):
     subprocess.run(["bun", str(ROOT / "scripts/gates/outgoing.ts"), mode],
-                   input=f"HEAD {attempt['head']} refs/heads/main {attempt['base']}\n", text=True, check=True)
+                   input=f"HEAD {attempt['head']} refs/heads/{branch} {attempt['base']}\n", text=True, check=True)
 
 
 def snapshot():
     require(not git("status", "--porcelain", "--untracked-files=normal"), "Commit or set aside local changes first.")
     return dict(head=git("rev-parse", "HEAD"), tree=git("rev-parse", "HEAD^{tree}"))
+
+
+def push(path, attempt, fd, branch="main"):
+    """One write with an expected old value. The remote is read even on failure: a lost response may have landed."""
+    head, base = attempt["head"], attempt["base"]
+    record(path, {**attempt, "phase": "publishing"})
+    pushed = subprocess.run(["git", "push", f"--force-with-lease=refs/heads/{branch}:{base}", "origin",
+                             f"{head}:refs/heads/{branch}"], pass_fds=(fd,),
+                            env={**os.environ, "LIFE_PUSH_ATTEMPT": attempt["attempt"]})
+    remote = fetch(branch)
+    if pushed.returncode != 0 and remote == base:
+        path.unlink()
+        raise SystemExit(f"Push refused. {branch} is unchanged.")
+    require(contains(head, remote), f"Unconfirmed push. Reconcile {path} before retrying.")
+    print(f"Verified {head} on origin/{branch}")
 
 
 def direct(path, attempt, fd):
@@ -57,57 +101,65 @@ def direct(path, attempt, fd):
         print("Already on main.")
         return
     inspect_range(attempt, "--direct")
-    record(path, {**attempt, "phase": "publishing"})
-    # A disconnected client can still have advanced main. Read the remote even on failure.
-    pushed = subprocess.run(["git", "push", "origin", f"{head}:refs/heads/main"], pass_fds=(fd,),
-                            env={**os.environ, "LIFE_PUSH_ATTEMPT": attempt["attempt"]})
-    remote = fetch_main()
-    if pushed.returncode == 1 and remote == base:
-        path.unlink()
-        raise SystemExit("Push refused. Main is unchanged.")
-    require(contains(head, remote), f"Unconfirmed push. Reconcile {path} before retrying.")
-    print(f"Verified {head} on origin/main")
+    push(path, attempt, fd)
 
 
-def can_merge_behind_main(base, head, mergeable):
-    if mergeable != "MERGEABLE":
-        return False
-    merge_tree = subprocess.run(["git", "merge-tree", "--write-tree", base, head], capture_output=True)
-    if merge_tree.returncode != 0:
-        return False
-    merge_base = git("merge-base", base, head)
-    base_files = set(git("diff", "--name-only", "--no-renames", "-z", merge_base, base).split("\0")) - {""}
-    head_files = set(git("diff", "--name-only", "--no-renames", "-z", merge_base, head).split("\0")) - {""}
-    return not (base_files & head_files)
-
-
-def admit(pr, attempt):
+def admit(pr, attempt, target="main"):
     data = json.loads(read("gh", "pr", "view", pr, "--json",
                            "state,isCrossRepository,baseRefName,headRefName,headRefOid,isDraft,reviewDecision,labels,mergeable"))
     branch = data["headRefName"]
     head, base = attempt["head"], attempt["base"]
     require(data["state"] == "OPEN" and not data["isCrossRepository"]
-            and data["baseRefName"] == "main" and branch != "main"
+            and data["baseRefName"] == target and branch not in TARGETS
             and git("symbolic-ref", "--short", "HEAD") == branch and head == data["headRefOid"],
-            "Expected the clean, current branch of an open same-repository PR targeting main.")
+            f"Expected the clean, current branch of an open same-repository PR targeting {target}.")
     require(not data.get("isDraft") and data.get("reviewDecision") not in ("CHANGES_REQUESTED", "REVIEW_REQUIRED")
             and not any(label["name"].lower() in ("hold", "do not merge", "do-not-merge") for label in data.get("labels", [])),
             "PR is on hold, draft or awaiting approval.")
     require(head != base, "No change to land.")
-    if not contains(base, head):
-        require(can_merge_behind_main(base, head, data.get("mergeable")),
-                "Branch is behind origin/main with conflicts, overlapping changes, or unconfirmed mergeability. Rebase/refresh, push and reassess before running tools/merge-pr.sh --land.")
+    if contains(base, head):
+        return git("rev-parse", head + "^{tree}")
+    merge = subprocess.run(["git", "merge-tree", "--write-tree", base, head], capture_output=True, text=True)
+    require(data.get("mergeable") == "MERGEABLE" and merge.returncode == 0,
+            f"Branch is behind origin/{target} with conflicts or unconfirmed mergeability. Resolve or refresh and retry.")
+    return merge.stdout.splitlines()[0]
 
 
-def prepare(pr, attempt):
+def check_candidate(attempt, env):
+    # A squash has one parent. The detached checkout writes proof to the shared Git directory.
+    print("Main advanced. Checking the proposed squash in a detached checkout.", flush=True)
+    candidate = git("commit-tree", attempt["candidateTree"], "-p", attempt["base"], "-m", "Check proposed squash")
+    with tempfile.TemporaryDirectory(prefix="life-merge-") as directory:
+        checkout = str(Path(directory) / "candidate")
+        git("worktree", "add", "--quiet", "--detach", checkout, candidate)
+        try:
+            env = {**env, "LIFE_CODE_DIR": checkout, "LIFE_NO_HOSTED_PROOF": "1"}
+            subprocess.run(["bun", "install", "--frozen-lockfile", "--ignore-scripts"], cwd=checkout, env=env, check=True)
+            subprocess.run(LAND_CHECK, cwd=checkout, env=env, check=True)
+        finally:
+            git("worktree", "remove", "--force", checkout)
+
+
+def prepare(pr, attempt, target="main"):
+    if pr and target == "main":
+        # Main admits reviewed work on its review and shown outcome: no landing check, hosted wait or heavy slot.
+        # The promoter verifies main snapshots in full before production moves.
+        attempt["candidateTree"] = admit(pr, attempt)
+        subprocess.run([*DOOR, pr, "--check-only"], check=True)
+        return
     if pr:
-        admit(pr, attempt)
+        # An emergency fix to production keeps the full landing check of its proposed squash.
+        attempt["candidateTree"] = admit(pr, attempt, target)
         subprocess.run([*DOOR, pr, "--check-only", "--ignore-base"], check=True)
     else:
         require(contains(attempt["base"], attempt["head"]), "Refresh this branch on origin/main before pushing.")
         inspect_range(attempt, "--direct")
     env = {k: v for k, v in os.environ.items() if not k.startswith("LIFE_CHECK_") and k != "HEAVY_HELD"}
-    subprocess.run(LAND_CHECK, env={**env, "HEAVY_LANE": "land"}, check=True)
+    env["HEAVY_LANE"] = "land"
+    if pr and not contains(attempt["base"], attempt["head"]):
+        check_candidate(attempt, env)
+    else:
+        subprocess.run(LAND_CHECK, env=env, check=True)
 
 
 def reconcile_first(path):
@@ -116,25 +168,31 @@ def reconcile_first(path):
         require(old.get("phase") == "preparing", f"Stop publication. Reconcile {path} first.")
 
 
-def publish(pr, path, lock):
-    attempt = dict(pid=os.getpid(), start=read("ps", "-p", str(os.getpid()), "-o", "lstart="),
-                   attempt=uuid.uuid4().hex, worktree=os.getcwd(), target=pr or "refs/heads/main",
-                   phase="preparing", **snapshot(), base=fetch_main())
+def new_attempt(target, **fields):
+    return dict(pid=os.getpid(), start=read("ps", "-p", str(os.getpid()), "-o", "lstart="),
+                attempt=uuid.uuid4().hex, worktree=os.getcwd(), target=target, phase="preparing", **fields)
+
+
+def publish(pr, path, lock, branch="main"):
+    attempt = new_attempt(pr or "refs/heads/main", branch=branch, **snapshot(), base=fetch(branch))
     fcntl.flock(lock, fcntl.LOCK_EX)
     reconcile_first(path)
     fcntl.flock(lock, fcntl.LOCK_UN)
     if not pr and attempt["base"] == attempt["head"]:
         print("Already on main.")
         return
-    prepare(pr, attempt)
+    prepare(pr, attempt, branch)
     fcntl.flock(lock, fcntl.LOCK_EX)
     reconcile_first(path)
-    require(fetch_main() == attempt["base"] and snapshot() == {k: attempt[k] for k in ("head", "tree")},
+    require(not (branch == "main" and pr and is_paused("admissions")), "Main admissions are paused.")
+    require(fetch(branch) == attempt["base"] and snapshot() == {k: attempt[k] for k in ("head", "tree")},
             "Publication target moved during checks. Refresh and reassess.")
-    inspect_range(attempt, "--proof")
     if pr:
-        admit(pr, attempt)
-        inspect_range(attempt, "--pr")
+        require(admit(pr, attempt, branch) == attempt["candidateTree"], "Merged tree changed during checks.")
+        # The merge command verifies candidate proof. Scrub every original commit here.
+        inspect_range(attempt, "--pr", branch)
+    else:
+        inspect_range(attempt, "--proof")
     record(path, attempt)
     if pr:
         subprocess.run([*DOOR, pr], check=True, pass_fds=(lock.fileno(),),
@@ -148,10 +206,86 @@ def mark(pr, branch, base, head, tree):
     path = Path(os.environ["LIFE_PUBLICATION_RECORD"])
     attempt = json.loads(path.read_text())
     require(attempt["phase"] == "preparing" and attempt["target"] == pr
-            and branch == "main" and attempt["head"] == head
-            and attempt["base"] == base and attempt["tree"] == tree,
+            and branch == attempt["branch"] and attempt["head"] == head
+            and attempt["base"] == base and attempt["candidateTree"] == tree,
             "Publication target moved during landing.")
     record(path, {**attempt, "base": base, "head": head, "tree": tree, "phase": "publishing"})
+
+
+def evidence_of(path, candidate):
+    data = json.loads(Path(path).read_text())
+    require(data.get("candidate") == candidate and data.get("verdict") == "green",
+            "Promotion evidence does not verify this candidate.")
+    return data
+
+
+def promote(production, candidate, evidence_path, path, lock):
+    """Fast-forward production from P to the verified main snapshot C. Run by the promoter from trusted production."""
+    evidence = evidence_of(evidence_path, candidate)
+    require(evidence.get("base") == production, "Promotion evidence names another production.")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    reconcile_first(path)
+    require(not is_paused("promotion"), "Promotion is paused.")
+    require(fetch("production") == production, "Production moved. Sync it into main and verify a fresh candidate.")
+    require(contains(production, candidate) and contains(candidate, fetch("main")),
+            "Candidate is no longer a main snapshot descending from production.")
+    attempt = new_attempt("refs/heads/production", kind="promotion", branch="production", base=production,
+                          head=candidate, evidence=str(Path(evidence_path).resolve()), run=evidence.get("run"))
+    record(path, attempt)
+    push(path, attempt, lock.fileno(), "production")
+    trace_promotion(production, candidate, evidence.get("run"))
+    path.unlink()
+
+
+def trace_promotion(production, candidate, run):
+    with (common_dir() / "life-promoted").open("a") as trace:
+        trace.write(f"{production}..{candidate} {read('date', '-u', '+%Y-%m-%dT%H:%M:%SZ')} run={run}\n")
+
+
+def sync(production, main_tip, path, lock):
+    """Fold production's own commits (an emergency fix) into main: a two-parent merge, never a squash or rewrite."""
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    reconcile_first(path)
+    require(fetch("main") == main_tip and fetch("production") == production, "Main or production moved. Re-pin and retry.")
+    if contains(production, main_tip):
+        print("Main already contains production.")
+        return
+    merge = subprocess.run(["git", "merge-tree", "--write-tree", main_tip, production], capture_output=True, text=True)
+    require(merge.returncode == 0,
+            f"Production {production[:12]} conflicts with main {main_tip[:12]}. Fold it in through a reviewed PR.")
+    head = git("commit-tree", merge.stdout.splitlines()[0], "-p", main_tip, "-p", production, "-m",
+               f"Fold production {production[:12]} into main\n\nSynced-production: {production}")
+    attempt = new_attempt("refs/heads/main", kind="sync", branch="main", base=main_tip, head=head, production=production)
+    record(path, attempt)
+    push(path, attempt, lock.fileno())
+    path.unlink()
+
+
+def reconcile(branch):
+    """Settle the promoter's interrupted write once: the writer is gone, so the remote decides what happened."""
+    lock_path, path = files_of(branch)
+    with lock_path.open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not path.exists():
+            return
+        attempt = json.loads(path.read_text())
+        if attempt.get("phase") == "preparing":
+            return
+        alive = subprocess.run(["ps", "-p", str(attempt["pid"]), "-o", "lstart="], capture_output=True, text=True)
+        require(attempt.get("kind") in ("promotion", "sync")
+                and alive.stdout.strip() != attempt.get("start"),
+                f"Stop. Reconcile {path} by hand (docs/builders.md).")
+        remote = fetch(branch)
+        if remote == attempt["head"]:
+            if attempt["kind"] == "promotion":
+                trace_promotion(attempt["base"], attempt["head"], attempt.get("run"))
+            print(f"Reconciled: {attempt['kind']} reached origin/{branch}.")
+        elif remote == attempt["base"]:
+            print(f"Reconciled: {attempt['kind']} never reached origin/{branch}.")
+        else:
+            raise SystemExit(f"origin/{branch} is at {remote[:12]}, neither side of {path}. Reconcile by hand.")
+        archive = path.with_name(f"{path.stem}-{attempt['attempt']}.reconciled.json")
+        path.replace(archive)
 
 
 def main(mode, *args):
@@ -159,15 +293,24 @@ def main(mode, *args):
         return mark(*args)
     if mode == "merge" and "--check-only" in args:
         os.execvp("bun", [*DOOR, *args])
-    if mode == "merge" and args[:1] == ("--land",):
-        mode, args = "land", args[1:]
+    if mode == "reconcile":
+        require(len(args) == 1 and args[0] in TARGETS, "Usage: publication.py reconcile main|production")
+        return reconcile(args[0])
+    if mode in ("promote", "sync"):
+        require(len(args) == (3 if mode == "promote" else 2), "Usage: publication.py promote P C EVIDENCE | sync P M")
+        lock_path, path = files_of("production" if mode == "promote" else "main")
+        with lock_path.open("a") as lock:
+            return promote(*args, path, lock) if mode == "promote" else sync(*args, path, lock)
     require((mode == "direct" and not args) or
-            (mode in ("merge", "land") and len(args) == 1 and args[0].isdecimal()),
-            "Usage: tools/merge-pr.sh [--land] NUMBER or tools/push-main.sh")
-    common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir"))
-    with (common / "life-publication.lock").open("a") as lock:
-        path = common / "life-publication.json"
-        publish(args[0] if args else None, path, lock)
+            (mode == "merge" and len(args) == 1 and args[0].isdecimal()),
+            "Usage: tools/merge-pr.sh NUMBER or tools/push-main.sh")
+    pr = args[0] if args else None
+    branch = json.loads(read("gh", "pr", "view", pr, "--json", "baseRefName"))["baseRefName"] if pr else "main"
+    require(branch in TARGETS, f"PRs target main or production, not {branch}.")
+    require(not (branch == "main" and pr and is_paused("admissions")), "Main admissions are paused.")
+    lock_path, path = files_of(branch)
+    with lock_path.open("a") as lock:
+        publish(pr, path, lock, branch)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@ import {
   openAssignments,
   readCursor,
 } from "../../agent-service-reads/agent-service-read";
-import { requestedWorkSince } from "../../core/settings";
+import { ownerWorkSince } from "../../core/settings";
 import { MATTER_HANDED_BACK } from "../../events/events";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readOpenMatterHolders } from "../../memory/matters/matter-folds";
@@ -61,7 +61,7 @@ export function pollHandBacks(
   snapshot?: ReadonlyMap<string, string | null>,
   matterNow: (id: string) => string = readMergedInto()
 ) {
-  const since = requestedWorkSince();
+  const since = ownerWorkSince();
   if (since !== undefined) {
     queueRequestedHandBacks(db, since, matterNow);
     return;

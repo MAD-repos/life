@@ -5,20 +5,21 @@ import { log } from "./log";
 // Carries only opaque random IDs, operation names, millisecond durations, and numeric counters:
 // never credentials, never owner content, never used for authentication or authorization.
 
-const TRACE_ID = /^[0-9a-f]{8,32}$/;
+const TRACE_ID = /^[0-9a-f]{8,32}$/u;
+const TRACE_BYTES = 8;
+const MS_PRECISION = 100;
 
-export const TRACE_HEADER = "x-life-trace-id";
+const TRACE_HEADER = "x-life-trace-id";
 
 /** Generates an ephemeral 16-hex-character trace or span identifier. */
-export const newTraceId = (): string => randomBytes(8).toString("hex");
+const newTraceId = (): string => randomBytes(TRACE_BYTES).toString("hex");
 
 /** Validates an untrusted trace header value; returns undefined if absent or malformed. */
-export const parseTraceId = (
-  raw: string | null | undefined
-): string | undefined => (raw && TRACE_ID.test(raw) ? raw : undefined);
+const parseTraceId = (raw: string | null | undefined): string | undefined =>
+  typeof raw === "string" && TRACE_ID.test(raw) ? raw : undefined;
 
 /** Records a completed timing span with metadata-only fields (durations and counters only). */
-export function recordSpan(
+const recordSpan = (
   op: string,
   ms: number,
   meta: {
@@ -28,20 +29,24 @@ export function recordSpan(
     spanId?: string;
     traceId?: string;
   } = {}
-) {
+): void => {
+  const hasTrace = typeof meta.traceId === "string" && meta.traceId !== "";
+  const hasSpan = typeof meta.spanId === "string" && meta.spanId !== "";
+  const hasParent =
+    typeof meta.parentSpanId === "string" && meta.parentSpanId !== "";
   log("perf.span", {
-    ms: Math.round(ms * 100) / 100,
+    ms: Math.round(ms * MS_PRECISION) / MS_PRECISION,
     ok: meta.ok ?? true,
     op,
-    ...(meta.traceId ? { traceId: meta.traceId } : {}),
-    ...(meta.spanId ? { spanId: meta.spanId } : {}),
-    ...(meta.parentSpanId ? { parentSpanId: meta.parentSpanId } : {}),
+    ...(hasTrace ? { traceId: meta.traceId } : {}),
+    ...(hasSpan ? { spanId: meta.spanId } : {}),
+    ...(hasParent ? { parentSpanId: meta.parentSpanId } : {}),
     ...meta.counters,
   });
-}
+};
 
 /** Measures an async operation under a child span and logs its duration on completion. */
-export async function withSpan<T>(
+const withSpan = async <T>(
   op: string,
   fn: (span: { spanId: string; traceId: string }) => Promise<T> | T,
   ctx: {
@@ -49,10 +54,10 @@ export async function withSpan<T>(
     parentSpanId?: string;
     traceId?: string;
   } = {}
-): Promise<T> {
-  const traceId = ctx.traceId ?? newTraceId();
-  const spanId = newTraceId();
-  const started = performance.now();
+): Promise<T> => {
+  const traceId: string = ctx.traceId ?? newTraceId();
+  const spanId: string = newTraceId();
+  const started: number = performance.now();
   try {
     const value = await fn({ spanId, traceId });
     recordSpan(op, performance.now() - started, {
@@ -72,4 +77,6 @@ export async function withSpan<T>(
     });
     throw error;
   }
-}
+};
+
+export { newTraceId, parseTraceId, recordSpan, TRACE_HEADER, withSpan };

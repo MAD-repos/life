@@ -86,3 +86,43 @@ internal func droppedAskReattachesWithoutForegroundChange(_ failure: MCPError) a
     #expect(thread.entries.first?.phase == .stopped)
     #expect(life.askedKeys.withLock { $0.count } == 2)
 }
+
+@MainActor @Test(arguments: [MCPError.offline, .streamDropped])
+internal func reconnectKeepsEarlierWordsAndSkipsTheReplay(_ failure: MCPError) async throws {
+    let life: FakeLife = .init()
+    let thread: LifeThread = .init(api: life)
+    thread.canReconnect = false
+    let prefix: [Data] = [
+        #"{"kind":"status","state":"received"}"#,
+        #"{"kind":"words","text":"Tuesday."}"#,
+        #"{"kind":"step","verb":"Reading","what":"your messages"}"#,
+        #"{"kind":"words","text":"On Thurs"}"#,
+    ].map { Data($0.utf8) }
+    life.asked = { progress in
+        for line in prefix { progress(line) }
+        throw failure
+    }
+    let id: UUID = try #require(thread.ask("When?", screen: MainSessionScreen()))
+    let offline: Bool
+    if case .offline = failure { offline = true } else { offline = false }
+    try await until { thread.live[id]?.stage == (offline ? .offline : .reconnecting) }
+    let live: LiveAnswer = try #require(thread.live[id])
+    #expect(live.words == ["Tuesday.", "On Thurs"])
+    #expect(thread.entries.first?.phase == .sending)
+    let (stream, hold): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream.makeStream()
+    defer { hold.finish() }
+    life.asked = { progress in
+        for line in prefix { progress(line) }
+        progress(Data(#"{"kind":"words","text":"day."}"#.utf8))
+        for await _ in stream { break }
+        return reply
+    }
+    let retry: Task<Void, Never> = Task { await thread.sendWaiting(screen: MainSessionScreen()) }
+    try await until { live.words == ["Tuesday.", "On Thursday."] }
+    #expect(thread.live[id] === live)
+    #expect(live.stage == .thinking && live.step == nil)
+    hold.finish()
+    await retry.value
+    #expect(thread.live[id] == nil)
+    #expect(Set(life.askedKeys.withLock { $0 }).count == 1)
+}

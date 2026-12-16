@@ -34,7 +34,7 @@ const commitOn = (
 };
 
 const rebaseOntoMovedMain = (f: CommandRepo): string => {
-  f.config.baseOid = commitOn(f, "main", "apps/b.ts", "moved\n");
+  f.config.baseOid = commitOn(f, "production", "apps/b.ts", "moved\n");
   f.git("checkout", "-q", "-B", "rebased", f.config.baseOid);
   f.git("cherry-pick", "--allow-empty", f.head);
   const rebased = f.git("rev-parse", "HEAD");
@@ -50,7 +50,7 @@ const rebaseOntoMovedMain = (f: CommandRepo): string => {
 // Regression case: door-base-in-head. Individual head and session changes are covered in merge-pr.test.ts.
 it("door-base-in-head: a clean cherry-pick needs current checks before landing", async () => {
   const f = commandFixture();
-  const base = f.git("rev-parse", "main");
+  const base = f.git("rev-parse", "production");
   const merged = () => f.calls().some(isDoorMerge);
   try {
     const rebased = rebaseOntoMovedMain(f);
@@ -70,8 +70,8 @@ it("door-base-in-head: a clean cherry-pick needs current checks before landing",
     expect((await f.run("merge-pr.ts", ["7"])).exitCode).toBe(0);
     expect(merged()).toBe(true);
   } finally {
-    f.git("checkout", "-qf", "main");
-    f.git("update-ref", "refs/heads/main", base);
+    f.git("checkout", "-qf", "production");
+    f.git("update-ref", "refs/heads/production", base);
     f.git("branch", "-qD", "rebased");
     f.config.baseOid = base;
     f.config.pr.headRefOid = f.head;

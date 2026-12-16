@@ -132,6 +132,50 @@ export function itemStateOf(x: {
     : "settled";
 }
 
+type ThreadRow = NonNullable<
+  ReturnType<typeof entryByPushIdOf>
+>["entries"][number];
+type HandedWire = ThreadRow["handed"][number] & { matterStatus?: string };
+
+function enrichHanded(
+  handed: readonly HandedWire[],
+  looks: ReadonlyMap<string, { status?: string }>
+): HandedWire[] {
+  const out: HandedWire[] = [];
+  for (const h of handed) {
+    const matterStatus = h.matter ? looks.get(h.matter)?.status : undefined;
+    out.push(matterStatus ? { ...h, matterStatus } : h);
+  }
+  return out;
+}
+
+function wireThreadEntryOf(
+  e: ThreadRow,
+  looks: ReadonlyMap<string, { status?: string }>,
+  isHisPhone: boolean | undefined
+) {
+  return {
+    answer: e.answer,
+    answeredAt: e.answered_at,
+    askKey:
+      isHisPhone === true && e.askKey !== null && ASK_UUID.test(e.askKey)
+        ? e.askKey
+        : undefined,
+    at: e.asked_at,
+    error: e.error,
+    files: e.files,
+    follows: e.follows,
+    handed: enrichHanded(e.handed, looks),
+    id: e.id,
+    kind: "entry" as const,
+    progress: e.progress ?? undefined,
+    reactions: JSON.parse(e.reactions) as unknown[],
+    refs: JSON.parse(e.refs) as string[],
+    timeZone: readEventZone(e.asked_at),
+    words: e.words,
+  };
+}
+
 /** How long an ask with neither answer nor error is taken to be under way: past it, it ended unanswered (`STALLED`). */
 const UNDER_WAY_FOR = 10 * 60_000;
 /** The error an ask past `UNDER_WAY_FOR` with no answer reads with. */
@@ -372,31 +416,7 @@ export async function readLifeConversation(
     const found = matched.state === "ok" ? matched.value : null;
     const entryItems = (found?.entries ?? [])
       .filter((e) => !isGoneOf(gone, e))
-      .map((e) => ({
-        answer: e.answer,
-        answeredAt: e.answered_at,
-        askKey:
-          o.isHisPhone === true && e.askKey !== null && ASK_UUID.test(e.askKey)
-            ? e.askKey
-            : undefined,
-        at: e.asked_at,
-        error: e.error,
-        files: e.files,
-        follows: e.follows,
-        handed: e.handed.map((h) => ({
-          ...h,
-          ...(h.matter && looks.get(h.matter)?.status
-            ? { matterStatus: looks.get(h.matter)?.status }
-            : {}),
-        })),
-        id: e.id,
-        kind: "entry" as const,
-        ...(e.progress ? { progress: e.progress } : {}),
-        reactions: JSON.parse(e.reactions) as unknown[],
-        refs: JSON.parse(e.refs) as string[],
-        timeZone: readEventZone(e.asked_at),
-        words: e.words,
-      }));
+      .map((e) => wireThreadEntryOf(e, looks, o.isHisPhone));
     const version = answerVersionOf(
       JSON.stringify({
         items: entryItems,
@@ -487,33 +507,7 @@ export async function readLifeConversation(
   const items = [
     ...entries
       .filter((e) => !isGoneOf(gone, e))
-      .map((e) => ({
-        answer: e.answer,
-        answeredAt: e.answered_at,
-        askKey:
-          o.isHisPhone === true && e.askKey !== null && ASK_UUID.test(e.askKey)
-            ? e.askKey
-            : undefined,
-        at: e.asked_at,
-        error: e.error,
-        // The files he attached, in his order (`GET /files/<id>` serves each).
-        files: e.files,
-        // A late reply of an agent: the entry of his ask it follows (no words of his).
-        follows: e.follows,
-        handed: e.handed.map((h) => ({
-          ...h,
-          ...(h.matter && looks.get(h.matter)?.status
-            ? { matterStatus: looks.get(h.matter)?.status }
-            : {}),
-        })),
-        id: e.id,
-        kind: "entry" as const,
-        ...(e.progress ? { progress: e.progress } : {}),
-        reactions: JSON.parse(e.reactions) as unknown[],
-        refs: JSON.parse(e.refs) as string[],
-        timeZone: readEventZone(e.asked_at),
-        words: e.words,
-      })),
+      .map((e) => wireThreadEntryOf(e, looks, o.isHisPhone)),
     ...cards.flatMap((d) => {
       const ownerRequest = open.get(d.id);
       return ownerRequest

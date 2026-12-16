@@ -143,17 +143,22 @@ public actor Uploader {
             try await client.postPress(source: deviceID, id: press.id, pressedAt: press.at.date)
             try markPressPosted(id: press.id)
         }
+        let analyzed = try await analyzedEnd(timeline)
         let pressInstants = pendingPresses.map(\.at)
         let unsent = try await sendSpeech(
             timeline, heardThrough: heard, pressInstants: pressInstants, state: &state)
         let sentThrough = unsent ?? heard
         try await sendTimeline(timeline, heard: heard, sentThrough: sentThrough, state: &state)
-        let covered = max(sentThrough ?? CaptureInstant(millis: .min), newestStored ?? CaptureInstant(millis: .min))
-        if unsent == nil || (sentThrough != nil && sentThrough! >= covered) {
-            try retireCoveredPresses(through: sentThrough ?? heard, newestUploaded: unsent == nil ? newestStored : nil)
-        } else {
-            try retireCoveredPresses(through: sentThrough, newestUploaded: nil)
+        var provenCoverage = analyzed
+        if let unsent {
+            let beforeUnsent = unsent.advanced(by: -1)
+            provenCoverage = provenCoverage.map { min($0, beforeUnsent) }
         }
+        if let nextStart = try await timeline.start(ofPage: state.nextPage) {
+            let beforeNextPage = nextStart.advanced(by: -1)
+            provenCoverage = provenCoverage.map { min($0, beforeNextPage) }
+        }
+        try retireCoveredPresses(through: provenCoverage)
     }
 
     /// Persists a live short press so fragment cutting and server notification survive restarts.
@@ -184,8 +189,7 @@ public actor Uploader {
             [.text(deviceID), .text(id)])
     }
 
-    private func retireCoveredPresses(through sentThrough: CaptureInstant?, newestUploaded: CaptureInstant?) throws {
-        let cutoff = [sentThrough, newestUploaded].compactMap { $0 }.max()
+    private func retireCoveredPresses(through cutoff: CaptureInstant?) throws {
         guard let cutoff else { return }
         try db.run(
             "DELETE FROM pending_presses WHERE source_id = ?1 AND posted = 1 AND pressed_at_ms <= ?2",

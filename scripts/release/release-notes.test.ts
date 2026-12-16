@@ -22,19 +22,19 @@ const repository = (cwd: string): ((...args: string[]) => string) => {
   run("init", "-b", "main");
   run("commit", "--allow-empty", "-m", "Start");
   run("commit", "--allow-empty", "-m", "Second");
-  run("update-ref", "refs/remotes/origin/main", "HEAD");
+  run("update-ref", "refs/remotes/origin/production", "HEAD");
   return run;
 };
 
 describe("release notes", () => {
-  it("main tip and initial contract", async () => {
+  it("production tip and initial contract", async () => {
     using dir = testWorkspace();
     const run = repository(dir.path);
     await Bun.write(`${dir.path}/apps/voice-server/openapi.json`, "{}");
     run("add", ".");
     run("commit", "-m", "Contract");
-    expect(() => releaseRange(dir.path)).toThrow("main tip");
-    run("update-ref", "refs/remotes/origin/main", "HEAD");
+    expect(() => releaseRange(dir.path)).toThrow("production tip");
+    run("update-ref", "refs/remotes/origin/production", "HEAD");
     expect(releaseRange(dir.path).version).toBe("v0.1.0");
     expect(releaseRange(dir.path).header).toContain(
       "Voice server contract: changed"
@@ -100,7 +100,7 @@ describe("failed release recovery", () => {
     await Bun.write(`${dir.path}/apps/voice-server/openapi.json`, "{}");
     run("add", ".");
     run("commit", "-m", "Contract");
-    run("update-ref", "refs/remotes/origin/main", "HEAD");
+    run("update-ref", "refs/remotes/origin/production", "HEAD");
     run("tag", "v0.1.0");
     const { version, header } = releaseRange(dir.path);
     expect(version).toBe("v0.1.1");

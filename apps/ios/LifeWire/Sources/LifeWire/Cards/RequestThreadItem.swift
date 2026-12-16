@@ -223,6 +223,31 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         /// Current Matter status when known (`open`, `waiting_on_someone`, `closed`, etc.).
         public var matterStatus: String?
 
+        /// Grounded presentation of handed work in the thread: running work always shows under way;
+        /// non-running handed work backed by a Matter shows its current grounded Matter status.
+        public enum Presentation: Equatable, Sendable {
+            case underWay
+            case waitingOnSomeone(String)
+            case settled(String)
+            case status(String)
+        }
+
+        public var presentation: Presentation? {
+            if running == true { return .underWay }
+            guard let raw = matterStatus?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+                return nil
+            }
+            switch raw {
+            case "waiting_on_someone": return .waitingOnSomeone("Waiting on someone")
+            case "done", "closed", "settled": return .settled("Done")
+            case "closing": return .status("Wrapping up")
+            case "stuck": return .status("Needs attention")
+            case "moving": return .status("In progress")
+            case "dormant": return .status("Quiet")
+            default: return .status(raw.replacingOccurrences(of: "_", with: " ").capitalized)
+            }
+        }
+
         /// Its row's title: what is being done, its agent's words, else its kind's; never his ask again.
         public var title: String {
             if let doing = doing?.trimmingCharacters(in: .whitespacesAndNewlines), !doing.isEmpty { return doing }
@@ -238,6 +263,8 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         }
     }
 
+    /// Local receipts from this phone's completed reply, retained across conversation reads.
+    public var memoryReceipt: MemoryReceipt?
     public var askKey: String?
     /// Life's number for the entry: what a reaction names.
     public let id: Int

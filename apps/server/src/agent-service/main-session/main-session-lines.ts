@@ -1,5 +1,6 @@
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { recordSpan } from "../../core/trace";
 import { readPeopleAndOrganizations } from "../../host/matters/matter-rows";
 import { readLifeConversation } from "../../host/owner-requests/life-thread";
 import type { SharedReads } from "../../memory/reads/find-refs";
@@ -50,12 +51,18 @@ function unverifiedFallbackOf(b: AnswerBlock, from: string): string {
 }
 
 /** A turn's log line for a block that failed (`block.miss`) or lost refs (`block.trim`, the `dropped` ones); none when drawn whole. */
-export function logBlockCheck(entry: number, kind: string, c: BlockCheck) {
+export function logBlockCheck(
+  entry: number,
+  kind: string,
+  c: BlockCheck,
+  traceId?: string
+) {
   if ("why" in c) {
     log("agent-service.turn", {
       block: kind,
       entry,
       ok: false,
+      ...(traceId ? { traceId } : {}),
       what: "block.miss",
       why: c.why,
     });
@@ -65,6 +72,7 @@ export function logBlockCheck(entry: number, kind: string, c: BlockCheck) {
       dropped: c.dropped,
       entry,
       ok: true,
+      ...(traceId ? { traceId } : {}),
       what: "block.trim",
     });
   }
@@ -164,66 +172,105 @@ async function readBlockCheck(
   };
 }
 
-/** The verb and object of a step, by the tool and what it is given (never a tool's name, an agent's or a ref). */
-const STEPS = new Map<
-  string,
-  (args: Record<string, unknown>) => [string, string]
->([
-  [
-    "remove_or_restore_life_appointment",
-    (): [string, string] => ["Updating", "your calendar"],
-  ],
-  [
-    "change_directory_entry",
-    (): [string, string] => ["Updating", "your people and projects"],
-  ],
-  [
-    "change_registered_agent",
-    (): [string, string] => ["Arranging", "the work"],
-  ],
-  ["change_todo_item", (): [string, string] => ["Updating", "your list"]],
-  ["correct_memory", (): [string, string] => ["Updating", "what Life knows"]],
-  ["fetch", (): [string, string] => ["Opening", "what Life holds"]],
-  ["read_assignment", (): [string, string] => ["Checking on", "the work"]],
-  ["read_chat_history", (): [string, string] => ["Reading", "your chats"]],
-  ["read_day", (): [string, string] => ["Reading", "your day"]],
-  [
-    "read_pending_owner_requests",
-    (): [string, string] => ["Reading", "what waits on you"],
-  ],
-  ["read_matter", (): [string, string] => ["Opening", "the matter"]],
-  ["read_matters", (): [string, string] => ["Reading", "your matters"]],
-  [
-    "read_people_and_organizations",
-    (a): [string, string] => [
-      "Looking up",
-      typeof a.name === "string" ? a.name : "your people",
-    ],
-  ],
-  [
-    "submit_request_for_owner",
-    (): [string, string] => ["Preparing", "a request for you"],
-  ],
-  // Never its query: it may hold an address or a number.
-  ["search", (): [string, string] => ["Searching", "your life"]],
-  [
-    "forward_owner_ask_to_agent",
-    (a): [string, string] =>
-      a.kind === "question"
-        ? ["Checking on", "the work"]
-        : ["Handing on", "the work"],
-  ],
-  [
-    "save_owner_words_to_memory",
-    (): [string, string] => ["Remembering", "that"],
-  ],
-  ["web_search", (): [string, string] => ["Searching", "the web"]],
+/** Only categories cross this boundary. Even a name, path or query may contain private text. */
+const ACTIVITIES = new Map<string, [string, string]>([
+  ["remove_or_restore_life_appointment", ["Updating", "your calendar"]],
+  ["change_directory_entry", ["Updating", "your people and projects"]],
+  ["change_registered_agent", ["Arranging", "the work"]],
+  ["change_todo_item", ["Updating", "your list"]],
+  ["correct_memory", ["Updating", "your memory"]],
+  ["read_assignment", ["Checking", "the latest update"]],
+  ["read_day", ["Checking", "your schedule"]],
+  ["read_pending_owner_requests", ["Checking", "what needs your attention"]],
+  ["read_matter", ["Reading", "the latest updates"]],
+  ["read_matters", ["Checking", "what’s in progress"]],
+  ["read_people_and_organizations", ["Checking", "your contacts"]],
+  ["submit_request_for_owner", ["Preparing", "a question for you"]],
+  ["search", ["Searching", "your life"]],
+  ["save_owner_words_to_memory", ["Remembering", "that"]],
+  ["read_life_conversation", ["Reading", "our conversation"]],
+  ["read_open_todo_items", ["Checking", "your list"]],
+  ["read_life_calendar_appointment", ["Checking", "your appointment"]],
+  ["read_observation", ["Checking", "the original source"]],
+  ["read_payments", ["Checking", "your payments"]],
+  ["read_places_visited", ["Checking", "where you’ve been"]],
+  ["read_area_page_by_area_or_project", ["Reading", "your project notes"]],
+  ["read_settings", ["Checking", "your settings"]],
+  ["change_setting", ["Updating", "your settings"]],
+  ["read_life_status", ["Checking", "how things are running"]],
+  ["read_action_log", ["Checking", "recent changes"]],
+  ["search_chat_messages", ["Searching", "your messages"]],
+  ["web_search", ["Searching", "the web"]],
+  ["websearch", ["Searching", "the web"]],
+  ["webfetch", ["Reading", "the page"]],
+  ["web_fetch", ["Reading", "the page"]],
+  ["read", ["Reading", "a file"]],
+  ["grep", ["Searching", "files"]],
+  ["find", ["Looking for", "files"]],
+  ["glob", ["Looking for", "files"]],
+  ["ls", ["Checking", "a folder"]],
+  ["shell", ["Running", "a command"]],
+  ["bash", ["Running", "a command"]],
+  ["edit", ["Editing", "a file"]],
+  ["filechange", ["Editing", "files"]],
+  ["write", ["Writing", "a file"]],
 ]);
 
-/** A tool call as a step on his screen, by its tool's name (a runtime's prefix dropped) and its arguments when given. */
+const SOURCES = new Map<string, string>([
+  ["message", "the original message"],
+  ["chat", "the conversation"],
+  ["conversation", "the conversation"],
+  ["file", "the attachment"],
+  ["appointment", "your appointment"],
+  ["person", "your contact"],
+  ["slip", "the payment receipt"],
+  ["payments", "your payments"],
+  ["matter", "the latest updates"],
+  ["observation", "the original source"],
+  ["turn", "the recording"],
+]);
+
+const HANDOFFS = new Map<string, [string, string]>([
+  ["question", ["Asking", "for an update"]],
+  ["booking", ["Passing on", "your booking request"]],
+  ["redraft", ["Passing on", "your edits"]],
+  ["reply", ["Requesting", "a reply draft"]],
+  ["research", ["Passing on", "your research request"]],
+  ["lookup", ["Asking", "for details"]],
+]);
+
+const activityOf = (
+  name: string,
+  args: Record<string, unknown>
+): [string, string] => {
+  switch (name) {
+    case "fetch": {
+      const ref = typeof args.id === "string" ? parseRef(args.id) : undefined;
+      const source = ref && "kind" in ref ? SOURCES.get(ref.kind) : undefined;
+      return ["Opening", source ?? "the original source"];
+    }
+    case "read_chat_history":
+      return [
+        "Reading",
+        typeof args.before === "string" ? "earlier messages" : "your messages",
+      ];
+    case "forward_owner_ask_to_agent":
+      return (
+        HANDOFFS.get(typeof args.kind === "string" ? args.kind : "") ?? [
+          "Passing on",
+          "your request",
+        ]
+      );
+    default:
+      return ACTIVITIES.get(name) ?? ["Working", "on your request"];
+  }
+};
+
 export function stepOf(title: string, args: Record<string, unknown> = {}) {
-  const name = title.split("__").at(-1) ?? title;
-  const [verb, what] = STEPS.get(name)?.(args) ?? ["Looking", "into it"];
+  const name = title.startsWith("mcp__")
+    ? (title.split("__").at(-1) ?? "")
+    : title;
+  const [verb, what] = activityOf(name.toLowerCase(), args);
   return { kind: "step" as const, verb, what };
 }
 
@@ -231,16 +278,32 @@ const LIFE_REACTION = /^\s*(👍)\s*/u;
 
 /**
  * How a turn's updates reach his phone: a step for each tool call, its words as they come and each block once checked
- * (`checkedBlockOf`), in order. A step after words starts them, and the blocks, again: the answer is its text after
+ * (`checkedBlockOf`), in order. Earlier words remain visible as updates. The settled answer is its text after
  * its last tool call. A step equal to the last one said, nothing said between, is said once. Its leading 👍 (an act
  * done) is Life's reaction to his words, never words; 👀 is code's alone (`eyesOn`, work handed on).
  */
+export function recordMainTurnSpan(
+  stage: "main-session.turn.claim" | "main-session.turn.settle",
+  ms: number,
+  entry: number,
+  turn: number | undefined,
+  traceId: string | undefined,
+  isOk = true
+): void {
+  recordSpan(stage, ms, {
+    counters: { entry, ...(turn === undefined ? {} : { turn }) },
+    ok: isOk,
+    traceId,
+  });
+}
+
 export function hearAnswer(
   agentService: AgentService,
   entry: number,
   catalog: number | undefined,
   sayLine: (l: MainSessionLine) => void,
-  onReaction: (emoji: string) => void
+  onReaction: (emoji: string) => void,
+  traceOf?: () => string | undefined
 ) {
   const reads = readsOnce();
   let parts: string[] = [];
@@ -250,6 +313,7 @@ export function hearAnswer(
   let pending = 0;
   /** The last step said, until words or a block are said after it. */
   let lastStep: string | undefined;
+  const active = new Map<string, ReturnType<typeof stepOf>>();
   const say = (l: MainSessionLine) => {
     if (l.kind === "step") {
       lastStep = `${l.verb} ${l.what}`;
@@ -257,6 +321,34 @@ export function hearAnswer(
       lastStep = undefined;
     }
     sayLine(l);
+  };
+  const show = (step: ReturnType<typeof stepOf>): void => {
+    if (`${step.verb} ${step.what}` !== lastStep) {
+      say(step);
+    }
+  };
+  const finish = (id: string, state: string): void => {
+    const finished = active.get(id);
+    active.delete(id);
+    // Parallel work can finish in either order. Never rewind a reply already streaming.
+    if (!finished || lastStep === undefined) {
+      return;
+    }
+    const remaining = [...active.values()].at(-1);
+    if (remaining) {
+      show(remaining);
+      return;
+    }
+    // Reading includes reviewing the result. A failure or a finished action cannot be shown as ongoing.
+    if (
+      state !== "completed" ||
+      !["Reading", "Checking", "Searching", "Opening", "Looking for"].includes(
+        finished.verb
+      )
+    ) {
+      lastStep = undefined;
+      say({ kind: "thinking" });
+    }
   };
   let out: Promise<void> = Promise.resolve();
   /** Runs `f` now when nothing heard before it is still checked, else after it, unless a step started the words again since. */
@@ -280,6 +372,7 @@ export function hearAnswer(
   const splitter = blockSplitter({
     block: (f, isOpen) =>
       inOrder(async (g) => {
+        const started = performance.now();
         const c = await checkedBlockOf(
           agentService.db,
           f,
@@ -287,10 +380,16 @@ export function hearAnswer(
           catalog,
           reads
         );
+        const traceId = traceOf?.();
+        recordSpan("main-session.block-check", performance.now() - started, {
+          counters: { entry },
+          ok: !("why" in c),
+          traceId,
+        });
         if (g !== generation) {
           return;
         }
-        logBlockCheck(entry, f.kind, c);
+        logBlockCheck(entry, f.kind, c, traceId);
         if ("why" in c) {
           if (c.fallback !== undefined && c.fallback.length > 0) {
             parts.push(c.fallback);
@@ -329,22 +428,23 @@ export function hearAnswer(
         return;
       }
       if (u.kind === "working") {
-        // A tool call: the words so far were not the answer.
-        splitter.end();
-        generation += 1;
-        parts = [];
-        refs = [];
-        const step = stepOf(u.title, (u.args ?? {}) as Record<string, unknown>);
-        // Nod's `task-ack.ts`: a step he already sees, with nothing said since, is not said again.
-        if (
-          (u.state === "in_progress" || u.state === "pending") &&
-          `${step.verb} ${step.what}` !== lastStep
-        ) {
-          say(step);
+        if (u.state !== "in_progress" && u.state !== "pending") {
+          finish(u.id, u.state);
+          return;
         }
-        return;
+        if (!active.has(u.id)) {
+          // A new call bounds the final answer. A completion cannot erase its first words.
+          splitter.end();
+          generation += 1;
+          parts = [];
+          refs = [];
+        }
+        const step = stepOf(u.title, (u.args ?? {}) as Record<string, unknown>);
+        active.set(u.id, step);
+        show(step);
       }
-      say(u);
+      // A stream of private reasoning deltas adds no public information.
+      // The session already announced its start.
     },
     get reaction() {
       return reaction;

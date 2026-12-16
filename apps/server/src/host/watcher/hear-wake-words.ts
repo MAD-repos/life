@@ -1,9 +1,20 @@
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
+import { deletionsNow } from "../../memory/corrections/corrections";
+import type { Deletions } from "../../memory/corrections/deletions";
+import {
+  isCut,
+  isGone,
+  NO_DELETIONS,
+} from "../../memory/corrections/deletions";
 import {
   readEach,
   readRequiredTranscript,
 } from "../../memory/units/unit-words";
+import {
+  markPressHandled,
+  previousHandledPressAt,
+} from "../../sources/voice-server/voice-server-feed";
 import { isSettledAfter } from "../../sources/voice-server/voice-server-speech";
 import type { TranscriptTurn } from "../../sources/voice-server/voice-server-transcript";
 import type { Store } from "../../sources/voice-server/voice-store";
@@ -93,7 +104,7 @@ export const spansIn = (turns: Turn[], from: string) =>
     const cut = rest.findIndex(
       (n, k) =>
         n.who !== t.who ||
-        wakeOf(n) ||
+        wakeOf(n) !== undefined ||
         Date.parse(n.at) - Date.parse((rest[k - 1] ?? t).end) > GAP_MS
     );
     const span = turns.slice(i, cut < 0 ? turns.length : i + 1 + cut);
@@ -187,79 +198,146 @@ export const hear = async (
       .map((t): string => t.ref)
   );
   // His misheard wake is an ask only once the voice server names him: a turn with no speaker yet waits too.
-  const misheard = turns.some(
+  const isMisheard = turns.some(
     (t): boolean =>
       t.who === "unknown" &&
       wakeWords(t).some((w) => !wakes().isName(w)) &&
       now - Date.parse(t.seen) < NAMING_MS
   );
-  return { heard: !(spans.some(held) || misheard), marked };
+  return { heard: !(spans.some(held) || isMisheard), marked };
 };
 
-/** Small grace past `pressedAt` so the final spoken syllable isn't clipped while excluding later sentences. */
+/** Small grace past `pressedAt` only for the tail/end of a word that started at or before `pressedAt`. */
 const PRESS_WORD_GRACE_MS = 500;
 /** How far back to scan turns in the conversation holding a press for continuations/corrections. */
 const PRESS_CONTEXT_LOOKBACK_MS = 120_000;
+/** Duplicate/bounced press window with zero fresh speech after a handled press on the same source. */
+const DUPLICATE_PRESS_WINDOW_MS = 3000;
+
+export interface BoundedTurnSlice {
+  ambiguous: boolean;
+  endMs: number;
+  text: string;
+  trimmedStart: boolean;
+}
+
+interface PressEvent {
+  id: string;
+  pressedAt: string;
+  readyAt?: string | null;
+  sourceId: string;
+}
+
+interface BoundedTurn extends Turn {
+  ambiguous: boolean;
+  boundedEndMs: number;
+  index: number;
+  trimmedStart: boolean;
+}
+
+const emptySlice = (endMs: number, isAmbiguous = false): BoundedTurnSlice => ({
+  ambiguous: isAmbiguous,
+  endMs,
+  text: "",
+  trimmedStart: false,
+});
+
+const sliceTimedWords = (
+  text: string,
+  baseMs: number,
+  words: readonly (readonly [number, number, number])[],
+  pressedMs: number,
+  afterMs: number
+): BoundedTurnSlice => {
+  let utf16 = 0;
+  let kept = "";
+  let lastEndMs = baseMs;
+  let hasTrimmedStart = false;
+  for (const [startOffset, endOffset, len] of words) {
+    const wordStart = baseMs + startOffset;
+    const wordEnd = baseMs + endOffset;
+    const slice = text.slice(utf16, utf16 + len);
+    utf16 += len;
+    if (wordStart <= afterMs) {
+      hasTrimmedStart = true;
+    } else if (
+      wordStart <= pressedMs &&
+      wordEnd <= pressedMs + PRESS_WORD_GRACE_MS
+    ) {
+      kept += slice;
+      lastEndMs = wordEnd;
+    } else if (wordStart > pressedMs) {
+      break;
+    }
+  }
+  return {
+    ambiguous: false,
+    endMs: lastEndMs,
+    text: kept.trim(),
+    trimmedStart: hasTrimmedStart,
+  };
+};
 
 /**
- * Slices one transcript turn's text up to `cutoffMs` using word-level capture timings when available.
- * Respects owner deletions (empty `turn.text` stays empty) and voice-server quiet/media exclusions
- * (empty `captureTiming.text` stays empty). Returns the bounded text and last included word end instant.
+ * Slices one transcript turn's text up to `pressedMs` (and strictly after `afterMs` if given) using word-level capture timings.
+ * - Never projects `captureTiming.text` on a deleted or partially cut turn (`isGone`/`isCut`, matching `recording-cut.ts`).
+ * - Bounds word starts at `pressedMs` (`wordStart <= pressedMs`), keeping a final overlapping syllable finishing within
+ *   `PRESS_WORD_GRACE_MS` while strictly excluding any word that begins after `pressedMs` or at/before `afterMs`.
+ * - Declines untimed turns that overlap `pressedMs` or `afterMs` (`ambiguous: true`) so adjacent speech never leaks in.
  */
-export function boundedTurnText(
+export const boundedTurnText = (
   turn: TranscriptTurn | undefined,
   turnStartMs: number,
   turnEndMs: number,
-  cutoffMs: number
-): { endMs: number; text: string } {
-  if (!turn || turn.text.trim() === "") {
-    return { endMs: turnStartMs, text: "" };
+  pressedMs: number,
+  ref = "",
+  deletions: Deletions = NO_DELETIONS,
+  afterMs = Number.NEGATIVE_INFINITY
+): BoundedTurnSlice => {
+  if (
+    !turn ||
+    turn.text.trim() === "" ||
+    (ref !== "" && (isGone(ref, deletions) || isCut(ref, deletions)))
+  ) {
+    return emptySlice(turnStartMs);
   }
   const timing = turn.captureTiming;
   if (timing) {
     if (timing.text.trim() === "") {
-      return { endMs: turnStartMs, text: "" };
+      return emptySlice(turnStartMs);
     }
     const baseMs = Date.parse(timing.at);
     if (Number.isFinite(baseMs) && timing.words.length > 0) {
-      let utf16 = 0;
-      let keptUtf16 = 0;
-      let lastEndMs = baseMs;
-      for (const [startOffset, endOffset, len] of timing.words) {
-        if (baseMs + startOffset <= cutoffMs) {
-          utf16 += len;
-          keptUtf16 = utf16;
-          lastEndMs = baseMs + endOffset;
-        } else {
-          break;
-        }
-      }
-      const text = timing.text.slice(0, keptUtf16).trim();
-      return { endMs: lastEndMs, text };
+      return sliceTimedWords(
+        timing.text,
+        baseMs,
+        timing.words,
+        pressedMs,
+        afterMs
+      );
     }
   }
-  if (turnStartMs > cutoffMs) {
-    return { endMs: turnStartMs, text: "" };
+  if (turnStartMs > pressedMs || turnEndMs <= afterMs) {
+    return emptySlice(turnStartMs);
   }
-  return { endMs: Math.min(turnEndMs, cutoffMs), text: turn.text.trim() };
-}
+  if (turnEndMs > pressedMs || (turnStartMs < afterMs && turnEndMs > afterMs)) {
+    return emptySlice(turnStartMs, true);
+  }
+  return {
+    ambiguous: false,
+    endMs: turnEndMs,
+    text: turn.text.trim(),
+    trimmedStart: false,
+  };
+};
 
-/**
- * Hears one settled short button press: extracts the trailing coherent verified owner request
- * ending at/just before `pressedAt` (including continuations and corrections separated by <= GAP_MS),
- * bounded at `pressedAt + PRESS_WORD_GRACE_MS` so later speech on the same page is never included.
- *
- * - Earlier conversation turns remain context via `conversation` + `turns`, never authority.
- * - Simultaneous spoken wake ("hey Life") inside the trailing owner span anchors at the wake turn,
- *   producing the exact same `ref` as `spansIn` so both triggers deduplicate to one ask across restarts.
- * - Unattributed trailing speech younger than `NAMING_MS` waits (`heard: false`) for speaker naming.
- * - Ambiguous/bystander/missing fresh speech records a truthful low-confidence or no-fresh-speech ask
- *   without executing any action or falling back to old speech.
- */
-function recordNoFreshSpeechPress(
-  press: { id: string; pressedAt: string },
-  now: number
-) {
+const recordNoFreshSpeechPress = (
+  store: Store,
+  press: PressEvent,
+  now: number,
+  extra: Record<string, unknown> = {},
+  reason = "pendant press with no fresh speech"
+): { heard: boolean; marked: boolean } => {
   ask(
     { at: press.pressedAt, quote: "", ref: `press:${press.id}` },
     {
@@ -267,42 +345,60 @@ function recordNoFreshSpeechPress(
       confidence: "none",
       noFreshSpeech: true,
       trigger: "press",
+      ...extra,
     },
     "watch",
-    "pendant press with no fresh speech",
+    reason,
     now
   );
+  markPressHandled(store, press.id, new Date(now).toISOString(), press);
   return { heard: true, marked: false };
-}
+};
 
-export async function hearPress(
+const findSourceJobsOf = (store: Store, sourceId: string): Set<string> =>
+  new Set(
+    store.db
+      .query<{ id: string }, [string]>(
+        "select id from transcription_jobs where source_id = ?"
+      )
+      .all(sourceId)
+      .map((r) => r.id)
+  );
+
+const latestConversationForPress = (
   store: Store,
-  press: { id: string; pressedAt: string; readyAt?: string | null },
-  now = clock().getTime()
-): Promise<{ heard: boolean; marked: boolean }> {
-  const pressedMs = Date.parse(press.pressedAt);
-  const cutoffMs = pressedMs + PRESS_WORD_GRACE_MS;
+  sourceId: string,
+  pressedMs: number
+): string | undefined => {
   const searchFrom = new Date(
     pressedMs - PRESS_CONTEXT_LOOKBACK_MS
   ).toISOString();
-  const searchTo = new Date(cutoffMs).toISOString();
-
-  // Find the conversation holding the latest live turn at or before `cutoffMs` within lookback.
-  const latestRow = store.db
-    .query<{ conversation: string }, [string, string]>(
+  const searchTo = new Date(pressedMs + PRESS_WORD_GRACE_MS).toISOString();
+  return store.db
+    .query<{ conversation: string }, [string, string, string]>(
       `select t.conversation_id as conversation
-      from turns t join conversations c on c.id = t.conversation_id
-      where ${LIVE} and t.start_at <= ?2 and coalesce(t.end_at, t.start_at) >= ?1
+      from turns t
+      join conversations c on c.id = t.conversation_id
+      join transcription_jobs j on j.id = t.job_id
+      where ${LIVE} and j.source_id = ?3 and t.start_at <= ?2 and coalesce(t.end_at, t.start_at) >= ?1
       order by t.start_at desc, t.job_id desc, t.turn_index desc limit 1`
     )
-    .get(searchFrom, searchTo);
+    .get(searchFrom, searchTo, sourceId)?.conversation;
+};
 
-  if (!latestRow) {
-    return recordNoFreshSpeechPress(press, now);
-  }
-
-  const { conversation } = latestRow;
-  const all = turnsBetween(store, conversation);
+const boundedTurnsForPress = async (
+  store: Store,
+  conversation: string,
+  sourceId: string,
+  pressedMs: number,
+  prevPressMs: number
+): Promise<BoundedTurn[]> => {
+  const sourceJobs = findSourceJobsOf(store, sourceId);
+  const all = turnsBetween(store, conversation).filter((t) =>
+    sourceJobs.has(t.jobId)
+  );
+  const cutoffMs = pressedMs + PRESS_WORD_GRACE_MS;
+  const deletions = deletionsNow();
   const windowJobs = all
     .filter(
       (t) =>
@@ -313,47 +409,104 @@ export async function hearPress(
   const words = await readEach(windowJobs, (jobId) =>
     readRequiredTranscript(jobId, true)
   );
-
-  interface BoundedTurn extends Turn {
-    boundedEndMs: number;
-    index: number;
-  }
-  const bounded: BoundedTurn[] = all.map((t, index) => {
+  return all.map((t, index) => {
     const startMs = Date.parse(t.at);
     const endMs = Date.parse(t.end ?? t.at);
+    const ref = turnRef(t.jobId, t.turnIndex, t.at);
     const slice = boundedTurnText(
       words.get(t.jobId)?.[t.turnIndex],
       startMs,
       endMs,
-      cutoffMs
+      pressedMs,
+      ref,
+      deletions,
+      prevPressMs
     );
     return {
+      ambiguous: slice.ambiguous,
       at: t.at,
       boundedEndMs: slice.endMs,
       end: t.end ?? t.at,
       index,
-      ref: turnRef(t.jobId, t.turnIndex, t.at),
+      ref,
       seen: t.seen ?? t.at,
       text: slice.text,
+      trimmedStart: slice.trimmedStart,
       who: whose(t),
     };
   });
+};
 
-  // Latest non-empty turn at or before `cutoffMs`.
-  let endIdx = -1;
+const findPressTailIndex = (
+  bounded: readonly BoundedTurn[],
+  pressedMs: number,
+  prevPressMs: number
+): number => {
   for (let i = bounded.length - 1; i >= 0; i -= 1) {
     const t = bounded[i];
-    if (t && Date.parse(t.at) <= cutoffMs && t.text !== "") {
-      endIdx = i;
+    if (
+      t &&
+      Date.parse(t.at) <= pressedMs &&
+      t.boundedEndMs > prevPressMs &&
+      t.text !== ""
+    ) {
+      return i;
+    }
+  }
+  return -1;
+};
+
+const ownerPressSpanOf = (
+  bounded: readonly BoundedTurn[],
+  endIdx: number,
+  prevPressMs: number
+): BoundedTurn[] => {
+  let startIdx = endIdx;
+  while (startIdx > 0) {
+    const prev = bounded[startIdx - 1];
+    const curr = bounded[startIdx];
+    if (
+      !(prev && curr) ||
+      prev.who !== "me" ||
+      prev.text === "" ||
+      prev.boundedEndMs <= prevPressMs ||
+      curr.trimmedStart ||
+      Date.parse(curr.at) - prev.boundedEndMs > GAP_MS
+    ) {
+      break;
+    }
+    startIdx -= 1;
+  }
+  for (let i = endIdx; i >= startIdx; i -= 1) {
+    const t = bounded[i];
+    if (t && wakeOf(t)) {
+      startIdx = i;
       break;
     }
   }
-  const tail = endIdx >= 0 ? bounded[endIdx] : undefined;
-  if (!tail || pressedMs - tail.boundedEndMs > GAP_MS) {
-    return recordNoFreshSpeechPress(press, now);
-  }
+  return bounded.slice(startIdx, endIdx + 1);
+};
 
-  // Wait for speaker naming if the trailing speech is still unattributed and fresh.
+const latestSeenOf = (
+  span: readonly BoundedTurn[],
+  fallback: string
+): string => {
+  let latest = fallback;
+  for (const s of span) {
+    if (s.seen > latest) {
+      latest = s.seen;
+    }
+  }
+  return latest;
+};
+
+const submitNonOwnerPress = (
+  store: Store,
+  press: PressEvent,
+  conversation: string,
+  tail: BoundedTurn,
+  now: number
+): { heard: boolean; marked: boolean } => {
   if (tail.who === "unknown") {
     if (now - Date.parse(tail.seen) < NAMING_MS) {
       return { heard: false, marked: false };
@@ -372,63 +525,39 @@ export async function hearPress(
       now,
       { arrived: tail.seen, ended: new Date(tail.boundedEndMs).toISOString() }
     );
+    markPressHandled(store, press.id, new Date(now).toISOString(), press);
     return { heard: true, marked: false };
   }
+  ask(
+    { at: press.pressedAt, quote: "", ref: `press:${press.id}` },
+    {
+      agent: AGENT_SERVICE_ID,
+      bystanderSpeech: true,
+      confidence: "low",
+      conversation,
+      trigger: "press",
+    },
+    "watch",
+    "pendant press after another speaker",
+    now
+  );
+  markPressHandled(store, press.id, new Date(now).toISOString(), press);
+  return { heard: true, marked: false };
+};
 
-  // Bystander spoke right before the press: never act on another speaker's words.
-  if (tail.who === "other") {
-    ask(
-      { at: press.pressedAt, quote: "", ref: `press:${press.id}` },
-      {
-        agent: AGENT_SERVICE_ID,
-        bystanderSpeech: true,
-        confidence: "low",
-        conversation,
-        trigger: "press",
-      },
-      "watch",
-      "pendant press after another speaker",
-      now
-    );
-    return { heard: true, marked: false };
-  }
-
-  // Verified owner speech: walk back across contiguous owner turns (continuations/corrections)
-  // separated by <= GAP_MS, stopping at any other speaker or pause > GAP_MS.
-  let startIdx = endIdx;
-  while (startIdx > 0) {
-    const prev = bounded[startIdx - 1];
-    const curr = bounded[startIdx];
-    if (!(prev && curr) || prev.who !== "me" || prev.text === "") {
-      break;
-    }
-    const gap = Date.parse(curr.at) - prev.boundedEndMs;
-    if (gap > GAP_MS) {
-      break;
-    }
-    startIdx -= 1;
-  }
-
-  // If the trailing owner span contains a spoken wake ("hey Life"), anchor at the latest wake turn
-  // so `ref` matches `spansIn` identically and both triggers deduplicate to one ask even after restart.
-  for (let i = endIdx; i >= startIdx; i -= 1) {
-    const t = bounded[i];
-    if (t && wakeOf(t)) {
-      startIdx = i;
-      break;
-    }
-  }
-
-  const span = bounded.slice(startIdx, endIdx + 1);
+const submitOwnerPress = (
+  store: Store,
+  press: PressEvent,
+  conversation: string,
+  span: readonly BoundedTurn[],
+  tail: BoundedTurn,
+  now: number
+): { heard: boolean; marked: boolean } => {
   const first = span[0] ?? tail;
   const quote = span.map((s) => s.text).join(" ");
-  const timing = {
-    arrived: span.reduce((a, s) => (s.seen > a ? s.seen : a), first.seen),
-    ended: new Date(tail.boundedEndMs).toISOString(),
-  };
-
+  const askRef = first.trimmedStart ? `press:${press.id}` : first.ref;
   ask(
-    { at: first.at, quote, ref: first.ref },
+    { at: first.at, quote, ref: askRef },
     {
       agent: AGENT_SERVICE_ID,
       confidence: "high",
@@ -439,17 +568,109 @@ export async function hearPress(
     "watch",
     "pendant press",
     now,
-    timing
+    {
+      arrived: latestSeenOf(span, first.seen),
+      ended: new Date(tail.boundedEndMs).toISOString(),
+    }
   );
-
-  // Record marks on the pressed turns without wiping existing spoken-wake marks.
+  markPressHandled(store, press.id, new Date(now).toISOString(), press);
   const marked = writeMarks(
     store,
     conversation,
     first.at,
     [span.map((s) => s.ref)],
-    [first.ref]
+    [askRef]
   );
-
   return { heard: true, marked };
-}
+};
+
+const settleMissingTailPress = (
+  store: Store,
+  press: PressEvent,
+  pressedMs: number,
+  prevPressMs: number,
+  hasAmbiguousOverlap: boolean,
+  now: number
+): { heard: boolean; marked: boolean } => {
+  if (
+    !hasAmbiguousOverlap &&
+    Number.isFinite(prevPressMs) &&
+    pressedMs - prevPressMs <= DUPLICATE_PRESS_WINDOW_MS
+  ) {
+    markPressHandled(store, press.id, new Date(now).toISOString(), press);
+    return { heard: true, marked: false };
+  }
+  return recordNoFreshSpeechPress(
+    store,
+    press,
+    now,
+    hasAmbiguousOverlap ? { ambiguousTiming: true, confidence: "low" } : {},
+    hasAmbiguousOverlap
+      ? "pendant press with ambiguous untimed overlap"
+      : "pendant press with no fresh speech"
+  );
+};
+
+/**
+ * Hears one settled short button press: extracts the trailing coherent verified owner request
+ * on `press.sourceId` ending at/just before `pressedAt` (including continuations and corrections
+ * separated by <= GAP_MS since the prior handled press on that source).
+ */
+export const hearPress = async (
+  store: Store,
+  press: PressEvent,
+  now = clock().getTime()
+): Promise<{ heard: boolean; marked: boolean }> => {
+  const pressedMs = Date.parse(press.pressedAt);
+  const conversation = latestConversationForPress(
+    store,
+    press.sourceId,
+    pressedMs
+  );
+  if (typeof conversation !== "string") {
+    return recordNoFreshSpeechPress(store, press, now);
+  }
+  const prevPressAt = previousHandledPressAt(
+    store,
+    press.sourceId,
+    press.pressedAt,
+    press.id
+  );
+  const prevPressMs =
+    typeof prevPressAt === "string"
+      ? Date.parse(prevPressAt)
+      : Number.NEGATIVE_INFINITY;
+  const bounded = await boundedTurnsForPress(
+    store,
+    conversation,
+    press.sourceId,
+    pressedMs,
+    prevPressMs
+  );
+  const endIdx = findPressTailIndex(bounded, pressedMs, prevPressMs);
+  const tail = endIdx >= 0 ? bounded[endIdx] : undefined;
+  if (!tail || pressedMs - tail.boundedEndMs > GAP_MS) {
+    const hasAmbiguousOverlap = bounded.some(
+      (t) => t.ambiguous && Date.parse(t.at) <= pressedMs
+    );
+    return settleMissingTailPress(
+      store,
+      press,
+      pressedMs,
+      prevPressMs,
+      hasAmbiguousOverlap,
+      now
+    );
+  }
+  if (tail.who !== "me") {
+    return submitNonOwnerPress(store, press, conversation, tail, now);
+  }
+  return submitOwnerPress(
+    store,
+    press,
+    conversation,
+    ownerPressSpanOf(bounded, endIdx, prevPressMs),
+    tail,
+    now
+  );
+};

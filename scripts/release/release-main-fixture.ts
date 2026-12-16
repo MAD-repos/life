@@ -25,6 +25,8 @@ afterAll(async () => {
 });
 
 const OLD = "2001-01-01T00:00:00Z";
+/** Over 64 KiB of file names: more than a pipe holds once its reader has gone. */
+const BIG_DIFF_FILES = 2000;
 
 export async function release({
   diverged,
@@ -33,6 +35,12 @@ export async function release({
   recoveryFails = false,
   priorRollbacks = 0,
   checksFail = false,
+  macBusy = false,
+  seenAt = 1,
+  dueSince,
+  macBusyAt,
+  phoneAt,
+  bigDiff = false,
 }: {
   diverged: boolean;
   deployFails?: boolean;
@@ -40,6 +48,18 @@ export async function release({
   recoveryFails?: boolean;
   priorRollbacks?: number;
   checksFail?: boolean;
+  /** The landing also touches the Mac app, whose swap finds an open agent turn. */
+  macBusy?: boolean;
+  /** When main was first seen at its head (epoch seconds; 1 = long ago). */
+  seenAt?: number;
+  /** When work first became due (epoch seconds), else none recorded. */
+  dueSince?: number;
+  /** When open agent turns last held the Mac swap (epoch seconds), else never. */
+  macBusyAt?: number;
+  /** The landing also touches the phone, whose last build was at this time (epoch seconds). */
+  phoneAt?: number;
+  /** The landing also adds enough unrelated files that git's diff outlives a pipe reader stopping at its first match. */
+  bigDiff?: boolean;
 }) {
   const root = await mkdtemp(join(tmpdir(), "release-main-"));
   dirs.push(root);
@@ -53,6 +73,15 @@ export async function release({
   await mkdir(state);
   await writeFile(join(state, "mail-to"), "owner@example.invalid");
   await writeFile(join(state, "relay.rollbacks"), String(priorRollbacks));
+  if (phoneAt !== undefined) {
+    await writeFile(join(state, "phone.at"), `${phoneAt}\n`);
+  }
+  if (macBusyAt !== undefined) {
+    await writeFile(join(state, "mac.busy-at"), `${macBusyAt}\n`);
+  }
+  if (dueSince !== undefined) {
+    await writeFile(join(state, "due.since"), `${dueSince}\n`);
+  }
   const calls = join(root, "calls");
   const stub = async (name: string, body: string): Promise<void> => {
     await writeFile(
@@ -62,6 +91,7 @@ export async function release({
     await chmod(join(stubs, name), 0o755);
   };
 
+  await stub("security", "exit 0");
   await stub("pmset", "echo \"Now drawing from 'AC Power'\"");
   await stub(
     "memory_pressure",
@@ -136,6 +166,7 @@ case "$*" in *--mask*) cat ;; *) exit ${checksFail ? 1 : 0} ;; esac`
   await git(repo, "add", ".");
   await git(repo, "commit", "-qm", "first");
   await git(repo, "push", "-q", "origin", "HEAD:main");
+  await git(repo, "checkout", "-q", "-B", "main", "--track", "origin/main");
   const first = await git(repo, "rev-parse", "HEAD");
   await stub(
     "fly",
@@ -161,10 +192,34 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
   // main moves: a push relay image change (the relay alone, not the Mac app).
   await mkdir(join(repo, "apps/push-relay"), { recursive: true });
   await writeFile(join(repo, "apps/push-relay/Dockerfile"), "FROM x");
+  if (bigDiff) {
+    const many = join(repo, "zz-unrelated-files-after-the-relay-in-diff-order");
+    await mkdir(many);
+    await Promise.all(
+      Array.from({ length: BIG_DIFF_FILES }, (_, i) =>
+        writeFile(join(many, `file-${i}`), String(i))
+      )
+    );
+  }
+  if (phoneAt !== undefined) {
+    await mkdir(join(repo, "apps/ios"), { recursive: true });
+    await writeFile(join(repo, "apps/ios/x.swift"), "x");
+  }
+  if (macBusy) {
+    await writeFile(join(repo, ".env"), "LIFE_SIGN_IDENTITY=fake\n");
+    await writeFile(
+      join(repo, "tools/build-and-swap.sh"),
+      'echo "build-and-swap $*" >>"$HOME/calls"; echo DRAIN_BUSY; exit 1\n'
+    );
+    await mkdir(join(repo, "apps/server"), { recursive: true });
+    await writeFile(join(repo, "apps/server/x.ts"), "x");
+  }
   await git(repo, "add", ".");
   await git(repo, "commit", "-qm", "relay");
   await git(repo, "push", "-q", "origin", "HEAD:main");
   const head = await git(repo, "rev-parse", "HEAD");
+  // Main was seen at this head long ago: the quiet period is over.
+  await writeFile(join(state, "main.seen"), `${head} ${seenAt}\n`);
   await git(repo, "reset", "-q", "--hard", first);
   if (diverged) {
     await writeFile(join(repo, "local.txt"), "local");

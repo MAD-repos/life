@@ -28,7 +28,8 @@ import {
   seeding,
   setup,
 } from "../test-support/test-agent-service";
-import { askLife, COULD_NOT_START, CUT_BY_RESTART } from "./main-session";
+import { askLife, CUT_BY_RESTART } from "./main-session";
+import { COULD_NOT_START } from "./main-turn-limit";
 import {
   NOT_SURE,
   receiveSpokenAndForwardedOwnerAsks,
@@ -161,8 +162,8 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
       )
       .get(`thread_progress:${entryId}`);
     expect(JSON.parse(progressRow?.value ?? "{}")).toMatchObject({
-      verb: "Reading",
-      what: "your day",
+      verb: "Checking",
+      what: "your schedule",
     });
     d.s.fake.hear(ref, { kind: "words", text: "Added test milk." });
     d.s.fake.exit(ref, true);

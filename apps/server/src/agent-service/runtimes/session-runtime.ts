@@ -480,6 +480,27 @@ export function sessionRuntime(
     }
   };
 
+  const assertNotTakenOver = async (
+    ref?: string,
+    c?: Connection
+  ): Promise<void> => {
+    if (ref === undefined) {
+      return;
+    }
+    try {
+      if ((await row.readSessionState(ref)) === "running") {
+        throw new SessionLive(`session ${ref} is running`);
+      }
+    } catch (error) {
+      try {
+        await c?.close();
+      } catch {
+        // best-effort teardown
+      }
+      throw error;
+    }
+  };
+
   const hasRotated = async (
     k: Kept,
     a: Agent,
@@ -487,12 +508,7 @@ export function sessionRuntime(
   ): Promise<boolean> => {
     clearTimeout(k.timer);
     try {
-      if (
-        k.ref !== undefined &&
-        (await row.readSessionState(k.ref)) === "running"
-      ) {
-        throw new SessionLive("session is running");
-      }
+      await assertNotTakenOver(k.ref);
       const { c } = k;
       if (!c?.rotateGrant || kept.get(k.slotKey) !== k) {
         return false;
@@ -504,12 +520,7 @@ export function sessionRuntime(
         return c;
       });
       await awaitReady(ready, signal, k);
-      if (
-        k.ref !== undefined &&
-        (await row.readSessionState(k.ref)) === "running"
-      ) {
-        throw new SessionLive("session is running");
-      }
+      await assertNotTakenOver(k.ref);
       if (kept.get(k.slotKey) !== k || a.hasTurnGrant?.() !== true) {
         throw new PrePromptCancelled("turn credential unavailable");
       }
@@ -521,27 +532,18 @@ export function sessionRuntime(
     }
   };
 
-  /**
-   * Agent `a`'s kept session on `ref` (null: the one kept, or with `isNew` a new one), opened when none fits. It is
-   * reserved in `kept` in the same synchronous step as the checks, so a `send`, a `keep` or a `talk` racing it waits on it
-   * or is refused; a session another process runs is refused. A kept session on another ref, or opened at another effort,
-   * model, or unrotatable turn credential, is closed first, unless it is answering.
-   */
+  /** Agent `a`'s kept session on `ref`, opened when none fits and reserved synchronously in `kept`. */
   async function keptOf(
     a: Agent,
     ref: string | null,
-    {
-      isAsk,
-      isCompact = false,
-      isNew = false,
-      signal,
-    }: {
+    opts: {
       isAsk: boolean;
       isCompact?: boolean;
       isNew?: boolean;
       signal?: AbortSignal;
     }
   ) {
+    const { isAsk, isCompact = false, isNew = false, signal } = opts;
     if (signal?.aborted === true) {
       throw new PrePromptCancelled("cancelled");
     }
@@ -582,10 +584,9 @@ export function sessionRuntime(
     kept.set(slotKey, made);
     made.ready = (async () => {
       await closing;
-      if (ref && (await row.readSessionState(ref)) === "running") {
-        throw new SessionLive(`session ${ref} is running`);
-      }
+      await assertNotTakenOver(ref ?? undefined);
       const c = await open(a, ref ?? undefined, made.opening, isAsk, isCompact);
+      await assertNotTakenOver(ref ?? undefined, c);
       Object.assign(made, { c, ref: c.ref });
       if (kept.get(slotKey) !== made) {
         await c.close();

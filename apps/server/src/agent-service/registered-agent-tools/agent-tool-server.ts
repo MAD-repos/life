@@ -239,22 +239,30 @@ export function agentToolRequestHandler(
             refusal: sendRefusalOf(call, readFacts()) ?? null,
           });
     },
-    mcp: (req, id, grant) =>
-      servedOnce(
+    mcp: (req, id, grant) => {
+      const traceId =
+        grant?.traceId ??
+        parseTraceId(req.headers.get(TRACE_HEADER)) ??
+        newTraceId();
+      return servedOnce(
         registeredAgentToolServer(agentService, id, grant),
         req,
         "registered-agent-tools",
         {
           agent: id,
+          traceId,
           ...(grant ? { turn: String(grant.turnId) } : {}),
         }
-      ),
-    reads: async (req, id) => {
+      );
+    },
+    reads: async (req, id, grant) => {
       if (!isReadingThisLife()) {
         return text("not found", 404);
       }
       const traceId =
-        parseTraceId(req.headers.get(TRACE_HEADER)) ?? newTraceId();
+        grant?.traceId ??
+        parseTraceId(req.headers.get(TRACE_HEADER)) ??
+        newTraceId();
       const spanId = newTraceId();
       const started = performance.now();
       try {

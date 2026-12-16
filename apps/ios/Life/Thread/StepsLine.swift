@@ -2,44 +2,35 @@ import LifeThreadState
 import LifeUI
 import SwiftUI
 
-/// What Life is doing for his ask, one line: "Looking at your calendar" (the verb muted, its object bright, a muted
-/// spinner); the thinking mark and "Thinking…" only once something thinks; before that, where his ask stands
-/// ("Sending…", "Waiting for your last ask"), with the muted spinner.
+/// A single, quiet line. An interrupted connection never animates as ongoing work.
 struct StepsLine: View {
     var verb: String?
     var what = ""
     var stage = LiveAnswer.Stage.thinking
 
-    private var standing: String {
+    private var line: String {
         switch stage {
         case .sending: UICopy.sending
         case .reconnecting: "Reconnecting…"
+        case .offline: PhoneCopy.offline
         case .received: UICopy.received
         case .queued: UICopy.queuedAsk
-        case .thinking: UICopy.thinking
+        case .thinking: verb.map { "\($0) \(what)" } ?? UICopy.thinking
         }
     }
 
     var body: some View {
-        HStack(spacing: Metrics.Spacing.s) {
-            if let verb {
-                Spinner(size: .small).foregroundStyle(Palette.muted)
-                // The verb is muted and its object bright; the shimmer sweeps the verb.
-                HStack(spacing: Metrics.Spacing.xs) {
-                    ShimmerText(text: Text(verb))
-                    Text(what).foregroundStyle(Palette.fg).fontWeight(.semibold).contentTransition(.opacity)
-                }
-                .font(.line)
-            } else if stage == .thinking {
-                ThinkingMark()
-                ShimmerText(text: Text(UICopy.thinking)).font(.line)
+        Group {
+            if stage == .thinking {
+                ShimmerText(text: Text(line), duration: Motion.askShimmer)
             } else {
-                Spinner(size: .small).foregroundStyle(Palette.muted)
-                ShimmerText(text: Text(standing)).font(.line).contentTransition(.opacity)
+                Text(line).foregroundStyle(Palette.muted)
             }
         }
-        .faces(verb ?? "")
-        .motion(Motion.standard, value: what)
-        .motion(Motion.standard, value: stage)
+        .font(.line)
+        .fixedSize(horizontal: false, vertical: true)
+        .contentTransition(.opacity)
+        .motion(Motion.standard, value: line)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

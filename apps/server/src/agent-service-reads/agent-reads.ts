@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { ownerWorkSince } from "../core/settings";
 import type { Matchable } from "../events/event-match";
 import { matcherOf } from "../events/event-match";
 import { CALL_ENDED, MESSAGE_RECEIVED } from "../events/events";
@@ -12,8 +13,10 @@ import {
   agentWaitOf,
   handedCountOf,
   openAssignments,
+  openAssignmentsOf,
   standingAgents,
 } from "./agent-service-read";
+import { requestedWakeOf } from "./requested-work";
 
 // The agent service store's reads behind an agent as read now (`host/agents/agents-now.ts`), the agents on a matter
 // (`host/agents/registered-agents.ts`), the action log's acts and his Undo of an answer. Raw rows only;
@@ -77,12 +80,23 @@ export const failedInARowOf = (db: Database, id: string) => {
 };
 
 /** When agent `id`'s oldest event not yet handed to a turn came, on any of its open assignments. */
-export const waitingSinceOf = (db: Database, id: string) =>
-  db
-    .query<{ at: string | null }, [string]>(
-      `select min(e.received_at) as at from event e join assignment s on s.id = e.assignment_id where s.agent_id = ? and s.closed_at is null and ${handedCountOf("e")} = 0 and e.consumed_at is null and e.dropped_at is null`
-    )
-    .get(id)?.at ?? null;
+export const waitingSinceOf = (db: Database, id: string): string | null => {
+  const visible =
+    ownerWorkSince() === undefined
+      ? ""
+      : JSON.stringify(
+          openAssignmentsOf(db, id).flatMap((s) =>
+            requestedWakeOf(db, s).events.map((e) => e.rowid)
+          )
+        );
+  return (
+    db
+      .query<{ at: string | null }, [string, string]>(
+        `select min(e.received_at) as at from event e join assignment s on s.id = e.assignment_id where s.agent_id = ? and s.closed_at is null and ${handedCountOf("e")} = 0 and e.consumed_at is null and e.dropped_at is null and (?2 = '' or e.rowid in (select value from json_each(nullif(?2,''))))`
+      )
+      .get(id, visible)?.at ?? null
+  );
+};
 
 /** The rules in effect when the agent opened this session, if recorded. */
 export const sessionRulesDigestOf = (

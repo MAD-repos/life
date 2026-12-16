@@ -743,3 +743,26 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
     #expect(try await uploader.status()?.unsent == .seconds(60))
 }
+
+@Test func aPendingPressIsNeverRetiredBeforeAnalysisReachesItsPage() async throws {
+    let host = "press-before-analysis-\(UUID().uuidString).test"
+    let fixture = try ScannerFixture()
+    // Store 10 one-second pages BEFORE analysis has run on them.
+    try await persistPages(0..<10, in: fixture.source)
+    let uploader = try makeUploader(fixture, host: host)
+    try await uploader.notePress(id: "press-1", at: at(6.4))
+
+    // First upload pass runs while pages 0..<10 are stored (`newestStored` = 10s) but unanalyzed.
+    // The press posts to the server, no speech uploads yet, and the press MUST stay pending for fragment cutting.
+    try await uploader.run(savedThrough: nil)
+    #expect(RebuildServer.requests(host, "POST", "/sources/pendant-1/presses").count == 1)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
+
+    // Analysis finishes over continuous speech; with `savedThrough: nil`, only a still-pending press cuts page 6.
+    await fixture.worker.run { _ in }
+    try await fixture.label(speech: [0..<10])
+    try await uploader.run(savedThrough: nil)
+    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    #expect(sent.count == 1, "press survived unanalyzed pass and cut speech through page 6")
+    #expect(try metadata(sent[0].body)["pages"] as? [[Int]] == [[0, 6]])
+}

@@ -14,6 +14,10 @@ import { lookForMatterWaits } from "../../host/matters/matter-waits";
 import { ask, asksFor } from "../../host/owner-requests/asks";
 import { LEDGER } from "../../memory/store/memory-paths";
 import type { AgentChange } from "../../records/registered-agent";
+import {
+  settingDefinitionOf,
+  settingsWithOf,
+} from "../../wire/settings/setting-definitions";
 import { setAssignmentWakeConditions } from "../assignments/assignment-writes";
 import { applyAgentChanges } from "../moves/agent-changes";
 import {
@@ -32,6 +36,14 @@ export type Fixture = ReturnType<typeof setup>;
 export const SECOND_MATTER = {
   id: "matter_00000000a079",
   steps: ["obs_00000000a079"],
+};
+
+export const activate = (): void => {
+  const def = settingDefinitionOf("agentService.requestedWorkSince");
+  if (!def) {
+    throw new Error("missing setting");
+  }
+  writeSettings(SETTINGS, settingsWithOf(readSettings(), def, false));
 };
 
 export const enable = (): void => {

@@ -160,7 +160,11 @@ export function sessionAgentFor(
           routeSpeed: "fast" as const,
         }
       : {}),
-    agentToolConnection: agentToolConnectionOf(a.id, grant?.key),
+    agentToolConnection: agentToolConnectionOf(
+      a.id,
+      grant?.key,
+      grant?.traceId
+    ),
     folder: a.folder,
     id: a.id,
     inForce: readInForce(),

@@ -21,23 +21,7 @@ import Wire
             _position = State(initialValue: ScrollPosition(y: scrolled))
         }
 
-        struct Sample: Identifiable {
-            let id: String
-            let route: (name: String, order: Int)?
-            let model: CatalogMetadata?
-            let render: () -> AnyView
-
-            init<V: View>(
-                _ name: String, route: (String, Int)? = nil, model: CatalogMetadata? = nil,
-                @ViewBuilder _ build: @escaping () -> V
-            ) {
-                id = name
-                self.route = route
-                self.model = model
-                render = { AnyView(VStack(alignment: .leading, spacing: Metrics.Spacing.m) { build() }) }
-            }
-        }
-
+        typealias Sample = CatalogSample
         typealias SectionSamples = (name: String, components: [Sample])
 
         private var groups: [SectionSamples] {
@@ -57,7 +41,7 @@ import Wire
 
         var body: some View {
             if let page {
-                let samples = groups.flatMap(\.components).filter { $0.route?.name == page }
+                let samples = groups.flatMap(\.components).filter { $0.route?.name == page || $0.id == page }
                     .sorted { ($0.route?.order ?? 0) < ($1.route?.order ?? 0) }
                 ZStack {
                     Palette.bg.ignoresSafeArea()
@@ -160,7 +144,7 @@ import Wire
                             Button("No") {}.buttonStyle(.pill(.quiet, size: .compact))
                             Button {
                             } label: {
-                                Image(systemName: "checkmark")
+                                Image(systemName: "checkmark").accessibilityLabel("Done")
                             }.buttonStyle(.pill(.done, size: .compact))
                         }
                         HStack {
@@ -347,13 +331,21 @@ import Wire
                     }
                 },
                 Sample("StepsLine", route: ("thread", 5)) {
-                    StepsLine(verb: "Looking at", what: "your calendar")
-                    StepsLine()
-                    StepsLine(stage: .sending)
-                    StepsLine(stage: .queued)
+                    ThreadTurnQuestion(words: "Did I promise the deck by Friday or just say I’d try?")
+                    AnswerView(parts: [.markdown("On Tuesday, you said you’d try.")], actions: BlockActions())
+                    StepsLine(verb: "Reading", what: "earlier messages")
+                    section("Before the first words") {
+                        StepsLine(stage: .sending)
+                        StepsLine(stage: .received)
+                        StepsLine(stage: .queued)
+                        StepsLine()
+                    }
+                    section("Interrupted") {
+                        StepsLine(stage: .reconnecting)
+                        StepsLine(stage: .offline)
+                    }
                 },
                 Sample("ThreadItemRow", route: ("items", 0)) { items },
-                Sample("ThinkingMark") { ThinkingMark() },
                 Sample("ItemDisc") {
                     HStack {
                         ItemDisc(face: nil)

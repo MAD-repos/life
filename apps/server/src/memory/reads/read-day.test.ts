@@ -1,5 +1,6 @@
-import { expect, spyOn, test } from "bun:test";
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { describe, expect, spyOn, test } from "bun:test";
+import { mkdirSync, readFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { writeWhole } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
@@ -57,9 +58,31 @@ test("day: its key observations in no episode, then its units, a recorded conver
   ]);
 });
 
+const minimalEpisode = (
+  id: string,
+  overrides: Partial<Episode> = {}
+): Episode =>
+  Episode.parse({
+    copies: [],
+    day: "2026-10-15",
+    end: null,
+    id,
+    importance: 1,
+    madeBy,
+    people: [],
+    place: null,
+    schemaVersion: 1,
+    start: "2026-10-15 10:00",
+    title: "Test episode",
+    units: ["unit_000000000001"],
+    what: "Test summary.",
+    within: null,
+    ...overrides,
+  });
+
 test("a fact sits under the episode shown that reads its unit; one read by an episode not shown sits under none", () => {
-  const dinner = { id: "ep_000000000001" } as Episode;
-  const later = { id: "ep_000000000002" } as Episode;
+  const dinner = minimalEpisode("ep_000000000001");
+  const later = minimalEpisode("ep_000000000002");
   const of = shownEpisode(
     new Map([
       ["unit_000000000001", dinner],
@@ -72,42 +95,44 @@ test("a fact sits under the episode shown that reads its unit; one read by an ep
   expect(of("unit_000000000003")).toBeUndefined();
 });
 
+const roadTripEpisode = minimalEpisode("ep_000000000001", {
+  people: [
+    { ref: "person:bastien", role: "with" },
+    { ref: "unknown:Cédric", role: "with" },
+  ],
+  place: "Claire's house",
+  start: "2026-10-16 16:20",
+  title: "Road trip to see the sisters with Bastien",
+  what: "They drove to Rouen.",
+});
+
+const sisterUnit = (id: string, importance: number | null) => ({
+  date: "2026-10-16",
+  id,
+  importance,
+  source: "whatsapp" as const,
+  title: "Sisters",
+  topics: "",
+});
+
 test("a day opens with what he did: its episodes in plain words, where he was, what happened and their facts; units worth nothing only counted", () => {
-  const m = {
-    day: "2026-10-15",
-    end: null,
-    id: "ep_000000000001",
-    people: [
-      { ref: "person:bastien", role: "with" },
-      { ref: "unknown:Cédric", role: "with" },
-    ],
-    place: "Claire's house",
-    start: "2026-10-16 16:20",
-    title: "Road trip to see the sisters with Bastien",
-    units: ["unit_000000000001"],
-    what: "They drove to Rouen.",
-  } as Episode;
+  const m = roadTripEpisode;
   expect(episodeLine(m)).toStartWith(
     "- ep_000000000001 Road trip to see the sisters with Bastien, 16 Oct"
   );
   expect(episodeLine(m)).toEndWith(
     ", at Claire's house; with bastien, Cédric. [unit_000000000001]"
   );
-  const unit = (id: string, importance: number | null) => ({
-    date: "2026-10-16",
-    id,
-    importance,
-    source: "whatsapp" as const,
-    title: "Sisters",
-    topics: "",
-  });
   expect(
     dayLines({
       episodes: [
         { episode: m, facts: ["- obs_1 a fact of the trip"], stay: "Rouen" },
       ],
       facts: ["- obs_2 a fact in no episode"],
-      units: [unit("unit_000000000001", 2), unit("unit_000000000002", 0)],
+      units: [
+        sisterUnit("unit_000000000001", 2),
+        sisterUnit("unit_000000000002", 0),
+      ],
       whereUnknown: false,
     })
   ).toEqual([
@@ -123,21 +148,27 @@ test("a day opens with what he did: its episodes in plain words, where he was, w
     "Units (2; `fetch <unit id>`; 1 worth nothing not listed):",
     "- unit_000000000001 2026-10-16 whatsapp: Sisters",
   ]);
-  // Who it talked about is its own line; the episode line (the memory line) is not touched.
-  expect(
-    dayLines({
-      episodes: [{ episode: m, facts: [], talkedAbout: ["Alma", "Hugo"] }],
-    })
-  ).toContain("    Talked about: Alma, Hugo");
-  expect(
-    dayLines({ episodes: [{ episode: m, facts: [], talkedAbout: [] }] })
-  ).not.toContain("    Talked about: ");
-  expect(
-    dayLines({ episodes: [{ episode: m, facts: [] }], whereUnknown: true })
-  ).toContain("Where Test was is unknown: the voice server could not be read.");
-  expect(dayLines({ units: [] })[0]).toStartWith("Units (0;");
-  // No units given: no Units section (a day record's lines show none).
-  expect(dayLines({}).join("\n")).not.toContain("Units (");
+});
+
+describe("dayLines optional fields", (): void => {
+  test("dayLines renders talkedAbout, unknown location, and empty/absent units cleanly", (): void => {
+    const m = roadTripEpisode;
+    expect(
+      dayLines({
+        episodes: [{ episode: m, facts: [], talkedAbout: ["Alma", "Hugo"] }],
+      })
+    ).toContain("    Talked about: Alma, Hugo");
+    expect(
+      dayLines({ episodes: [{ episode: m, facts: [], talkedAbout: [] }] })
+    ).not.toContain("    Talked about: ");
+    expect(
+      dayLines({ episodes: [{ episode: m, facts: [] }], whereUnknown: true })
+    ).toContain(
+      "Where Test was is unknown: the voice server could not be read."
+    );
+    expect(dayLines({ units: [] })[0]).toStartWith("Units (0;");
+    expect(dayLines({}).join("\n")).not.toContain("Units (");
+  });
 });
 
 test("day: the conversation summaries follow the episodes, each with what opens it", () => {
@@ -255,67 +286,134 @@ test("a payment after crossing the date line stays under its episode on that his
     money.mockRestore();
     writeWhole(ZONES, zoneFile);
     for (const path of [episodePath, unitPath, INDEX]) {
-      rmSync(path, { force: true });
+      // biome-ignore lint/performance/noAwaitInLoops: test cleanup
+      await rm(path, { force: true });
     }
   }
 });
 
-const DAY_CURSOR_PATTERN = /Cursor: (day:[^\s]+)/u;
+const DAY_CURSOR_PATTERN = /Cursor: (?<cursor>day:[^\s]+)/u;
+const DAY_OFFSET_CURSOR = /^day:2026-12-17:[0-9a-f]{12}:\d+$/u;
+const PAGE_UNIT_COUNT = 600;
+const UNIT_ID_PAD = 12;
+const SESSION_PAD = 3;
+const MAX_PAGE_CHARS = 25_000;
+const MAX_PAGE_HOPS = 10;
+const OFFSET_CURSOR_PARTS = 4;
 
-test("read_day default output is unchanged while opt-in summary and section views return a version-bound cursor", async () => {
-  const day = "2026-12-16";
-  const u = voiceUnit({
-    date: day,
-    end: `${day}T10:30:00Z`,
-    id: "unit_000000000901",
-    start: `${day}T10:00:00Z`,
-    title: "Morning planning",
-  });
+const seedPagedDay = (day: string): void => {
+  const units = Array.from({ length: PAGE_UNIT_COUNT }, (_, i) =>
+    voiceUnit({
+      date: day,
+      end: `${day}T10:30:00Z`,
+      id: `unit_${String(i + 1).padStart(UNIT_ID_PAD, "0")}`,
+      start: `${day}T10:00:00Z`,
+      title: `Session #${String(i + 1).padStart(SESSION_PAD, "0")} — agenda detail`,
+    })
+  );
   buildIndex(
     [],
     INDEX,
     {
       corrections: [],
-      live: new Set([u.id]),
+      live: new Set(units.map((u) => u.id)),
       retired: new Map(),
       standing: new Map(),
     },
-    [
-      {
-        unit: u,
-        verdict: unitVerdict(u, { topics: ["planning"] }),
-      },
-    ]
+    units.map((u) => ({
+      unit: u,
+      verdict: unitVerdict(u, { topics: ["long-day"] }),
+    }))
   );
-  try {
-    const full = await readDay(day);
-    expect(full).toContain("Morning planning");
-    expect(full).not.toContain("Cursor: day:");
+};
 
-    const summary = await readDay(day, { view: "summary" });
-    expect(summary).toContain(`Day summary for ${day}`);
-    expect(summary).toContain("- units: 1");
-    const cursor = DAY_CURSOR_PATTERN.exec(summary)?.[1];
-    expect(cursor).toBeDefined();
-    if (!cursor) {
-      throw new Error("missing cursor");
+describe("read_day opt-in summary", (): void => {
+  test("read_day default output is unchanged while opt-in summary and section views return a version-bound cursor", async (): Promise<void> => {
+    const day = "2026-12-16";
+    const u = voiceUnit({
+      date: day,
+      end: `${day}T10:30:00Z`,
+      id: "unit_000000000901",
+      start: `${day}T10:00:00Z`,
+      title: "Morning planning",
+    });
+    buildIndex(
+      [],
+      INDEX,
+      {
+        corrections: [],
+        live: new Set([u.id]),
+        retired: new Map(),
+        standing: new Map(),
+      },
+      [{ unit: u, verdict: unitVerdict(u, { topics: ["planning"] }) }]
+    );
+    try {
+      const full = await readDay(day);
+      expect(full).toContain("Morning planning");
+      expect(full).not.toContain("Cursor: day:");
+      const summary = await readDay(day, { view: "summary" });
+      expect(summary).toContain(`Day summary for ${day}`);
+      expect(summary).toContain("- units: 1");
+      const cursor = DAY_CURSOR_PATTERN.exec(summary)?.groups?.cursor;
+      expect(cursor).toBeDefined();
+      if (!cursor) {
+        throw new Error("missing cursor");
+      }
+      const unitsOnly = await readDay(day, { cursor, sections: ["units"] });
+      expect(unitsOnly).toContain("Morning planning");
+      expect(unitsOnly).not.toContain("changed since cursor");
+      expect(unitsOnly).toContain(`Cursor: ${cursor}`);
+      const stale = await readDay(day, {
+        cursor: `day:${day}:000000000000`,
+        sections: ["units"],
+      });
+      expect(stale).toContain("changed since cursor");
+      expect(stale).toContain("Morning planning");
+    } finally {
+      await rm(INDEX, { force: true });
     }
+  });
+});
 
-    const unitsOnly = await readDay(day, {
-      cursor,
-      sections: ["units"],
-    });
-    expect(unitsOnly).toContain("Morning planning");
-    expect(unitsOnly).not.toContain("changed since cursor");
-    expect(unitsOnly).toContain(`Cursor: ${cursor}`);
-
-    const stale = await readDay(day, {
-      cursor: `day:${day}:000000000000`,
-      sections: ["units"],
-    });
-    expect(stale).toContain("changed since cursor");
-    expect(stale).toContain("Morning planning");
-  } finally {
-    rmSync(INDEX, { force: true });
-  }
+describe("read_day oversized section pagination", (): void => {
+  test("read_day paginates oversized sections below the 30k agent budget and continues cleanly with version-bound cursors", async (): Promise<void> => {
+    const day = "2026-12-17";
+    seedPagedDay(day);
+    try {
+      const page1 = await readDay(day, { sections: ["units"] });
+      expect(page1.length).toBeLessThan(MAX_PAGE_CHARS);
+      expect(page1).toContain("Session #001");
+      expect(page1).toContain("More:");
+      const nextCursor = DAY_CURSOR_PATTERN.exec(page1)?.groups?.cursor;
+      expect(nextCursor).toMatch(DAY_OFFSET_CURSOR);
+      if (!nextCursor) {
+        throw new Error("missing continuation cursor");
+      }
+      const seen: string[] = [page1];
+      let cursor: string | undefined = nextCursor;
+      let guard = 0;
+      while (
+        cursor &&
+        cursor.split(":").length === OFFSET_CURSOR_PARTS &&
+        guard < MAX_PAGE_HOPS
+      ) {
+        guard += 1;
+        // biome-ignore lint/performance/noAwaitInLoops: sequential cursor pagination test
+        const page = await readDay(day, { cursor, sections: ["units"] });
+        expect(page.length).toBeLessThan(MAX_PAGE_CHARS);
+        expect(page).not.toContain("changed since cursor");
+        seen.push(page);
+        cursor = DAY_CURSOR_PATTERN.exec(page)?.groups?.cursor;
+      }
+      const combined = seen.join("\n");
+      expect(combined).toContain("Session #001");
+      expect(combined).toContain(
+        `Session #${String(PAGE_UNIT_COUNT).padStart(SESSION_PAD, "0")}`
+      );
+      expect(seen.at(-1)).not.toContain("More:");
+    } finally {
+      await rm(INDEX, { force: true });
+    }
+  });
 });

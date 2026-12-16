@@ -23,21 +23,116 @@ import {
 } from "drizzle-orm";
 import { logChange } from "./change-log";
 
-export type ButtonPressRow = typeof buttonPresses.$inferSelect;
+type ButtonPressRow = typeof buttonPresses.$inferSelect;
 
 /** How far back before a press an overlapping unfinished job can still hold words for it. */
 const PRESS_OVERLAP_LOOKBACK_MS = 120_000;
 /** Ancient pending presses that never received audio coverage expire rather than holding forever. */
 const PRESS_EXPIRE_MS = 3_600_000;
 
-/**
- * Records a live short press idempotently. A repeat with the same `id` returns the stored row.
- */
-export function recordPress(
+const hasOpenWorkForPress = (
+  tx: Db,
+  sourceId: string,
+  pressedMs: number
+): boolean => {
+  const pressedDate = new Date(pressedMs);
+  const openBefore = tx
+    .select({ id: speechFragments.id })
+    .from(speechFragments)
+    .where(
+      and(
+        eq(speechFragments.sourceId, sourceId),
+        isNotNull(speechFragments.objectKey),
+        lte(speechFragments.captureStart, pressedDate)
+      )
+    )
+    .limit(1)
+    .get();
+  if (openBefore) {
+    return true;
+  }
+  const lookbackDate = new Date(pressedMs - PRESS_OVERLAP_LOOKBACK_MS);
+  const unfinished = tx
+    .select({ id: transcriptionJobs.id })
+    .from(transcriptionJobs)
+    .where(
+      and(
+        eq(transcriptionJobs.sourceId, sourceId),
+        inArray(transcriptionJobs.state, [...unfinishedJobStates]),
+        sql`(${transcriptionJobs.captureStart} is null or ${transcriptionJobs.captureStart} <= ${pressedMs})`,
+        sql`(${transcriptionJobs.captureEnd} is null or ${transcriptionJobs.captureEnd} >= ${lookbackDate.getTime()})`
+      )
+    )
+    .limit(1)
+    .get();
+  return Boolean(unfinished);
+};
+
+const hasAudioCoverageForPress = (
+  tx: Db,
+  sourceId: string,
+  pressedMs: number
+): boolean => {
+  const pressedDate = new Date(pressedMs);
+  const source = tx
+    .select({
+      heardThrough: sources.heardThrough,
+      sentThrough: sources.sentThrough,
+    })
+    .from(sources)
+    .where(eq(sources.id, sourceId))
+    .get();
+  if (
+    source?.sentThrough &&
+    source.heardThrough &&
+    source.sentThrough.getTime() >= pressedMs &&
+    source.heardThrough.getTime() >= pressedMs
+  ) {
+    return true;
+  }
+  const coveredFragment = tx
+    .select({ id: speechFragments.id })
+    .from(speechFragments)
+    .where(
+      and(
+        eq(speechFragments.sourceId, sourceId),
+        isNull(speechFragments.objectKey),
+        gte(speechFragments.captureEnd, pressedDate)
+      )
+    )
+    .limit(1)
+    .get();
+  if (coveredFragment) {
+    return true;
+  }
+  const settledJob = tx
+    .select({ id: transcriptionJobs.id })
+    .from(transcriptionJobs)
+    .where(
+      and(
+        eq(transcriptionJobs.sourceId, sourceId),
+        gte(transcriptionJobs.captureEnd, pressedDate)
+      )
+    )
+    .limit(1)
+    .get();
+  return Boolean(settledJob);
+};
+
+const isPressCoveredAndComplete = (
+  tx: Db,
+  sourceId: string,
+  pressedMs: number
+): boolean =>
+  !hasOpenWorkForPress(tx, sourceId, pressedMs) &&
+  hasAudioCoverageForPress(tx, sourceId, pressedMs);
+
+/** Records a live short press idempotently. A repeat with the same `id` returns the stored row. */
+const recordPress = (
   db: Db,
   press: { id: string; pressedAt: Date; sourceId: string }
-): ButtonPressRow {
-  return db.transaction((tx) => {
+): ButtonPressRow =>
+  db.transaction((tx) => {
     const existing = tx
       .select()
       .from(buttonPresses)
@@ -61,11 +156,10 @@ export function recordPress(
     }
     return row;
   });
-}
 
 /** Pending (unsettled) press capture instants for one source, oldest first. */
-export function pendingPressesForSource(db: Db, sourceId: string): number[] {
-  return db
+const pendingPressesForSource = (db: Db, sourceId: string): number[] =>
+  db
     .select({ pressedAt: buttonPresses.pressedAt })
     .from(buttonPresses)
     .where(
@@ -74,10 +168,9 @@ export function pendingPressesForSource(db: Db, sourceId: string): number[] {
     .orderBy(asc(buttonPresses.pressedAt))
     .all()
     .map((row) => row.pressedAt.getTime());
-}
 
 /** Current rows for feed press refs. */
-export function pressesByIds(db: Db, ids: string[]): ButtonPressRow[] {
+const pressesByIds = (db: Db, ids: string[]): ButtonPressRow[] => {
   if (ids.length === 0) {
     return [];
   }
@@ -87,23 +180,14 @@ export function pressesByIds(db: Db, ids: string[]): ButtonPressRow[] {
     .where(inArray(buttonPresses.id, ids))
     .orderBy(asc(buttonPresses.pressedAt), asc(buttonPresses.id))
     .all();
-}
+};
 
-/**
- * Marks pending presses ready once:
- * 1. Mac ordered proof covers `pressedAt` (`vouchedAt >= pressedAt`),
- * 2. Phone audio covers `pressedAt` (`sentThrough >= pressedAt` and `heardThrough >= pressedAt`,
- *    or an admitted/covered fragment or job for this source reaches `captureEnd >= pressedAt`),
- * 3. No open fragment for this source starts at or before `pressedAt`,
- * 4. No unfinished (`queued`/`submitted`) job for this source overlaps `(pressedAt - 120s, pressedAt]`.
- *
- * Logs each newly ready press to `change_log` in the same transaction so `GET /changes` wakes Life.
- */
-export function settlePendingPresses(
+/** Marks pending presses ready once Mac ordered proof and phone audio cover `pressedAt`, then logs to `change_log`. */
+const settlePendingPresses = (
   db: Db,
   vouchedAt: Date,
   now = clock()
-): ButtonPressRow[] {
+): ButtonPressRow[] => {
   const pending = db
     .select()
     .from(buttonPresses)
@@ -118,17 +202,15 @@ export function settlePendingPresses(
   const settled: ButtonPressRow[] = [];
 
   db.transaction((tx) => {
-    for (const press of pending) {
+    const ready = pending.filter((press) => {
       const pressedMs = press.pressedAt.getTime();
-      if (vouchedMs < pressedMs) {
-        continue;
-      }
-      const expired = nowMs - press.receivedAt.getTime() >= PRESS_EXPIRE_MS;
-      if (
-        !(expired || isPressCoveredAndComplete(tx, press.sourceId, pressedMs))
-      ) {
-        continue;
-      }
+      const isExpired = nowMs - press.receivedAt.getTime() >= PRESS_EXPIRE_MS;
+      return (
+        vouchedMs >= pressedMs &&
+        (isExpired || isPressCoveredAndComplete(tx, press.sourceId, pressedMs))
+      );
+    });
+    for (const press of ready) {
       const updated = tx
         .update(buttonPresses)
         .set({ readyAt: now })
@@ -151,96 +233,12 @@ export function settlePendingPresses(
   });
 
   return settled;
-}
+};
 
-function isPressCoveredAndComplete(
-  tx: Db,
-  sourceId: string,
-  pressedMs: number
-): boolean {
-  const pressedDate = new Date(pressedMs);
-  // Any open fragment starting at or before the press still needs cutting before settlement.
-  const openBefore = tx
-    .select({ id: speechFragments.id })
-    .from(speechFragments)
-    .where(
-      and(
-        eq(speechFragments.sourceId, sourceId),
-        isNotNull(speechFragments.objectKey),
-        lte(speechFragments.captureStart, pressedDate)
-      )
-    )
-    .limit(1)
-    .get();
-  if (openBefore) {
-    return false;
-  }
-
-  // Any queued/submitted job overlapping the lookback window through `pressedAt` is still transcribing.
-  const lookbackDate = new Date(pressedMs - PRESS_OVERLAP_LOOKBACK_MS);
-  const unfinished = tx
-    .select({ id: transcriptionJobs.id })
-    .from(transcriptionJobs)
-    .where(
-      and(
-        eq(transcriptionJobs.sourceId, sourceId),
-        inArray(transcriptionJobs.state, [...unfinishedJobStates]),
-        sql`(${transcriptionJobs.captureStart} is null or ${transcriptionJobs.captureStart} <= ${pressedMs})`,
-        sql`(${transcriptionJobs.captureEnd} is null or ${transcriptionJobs.captureEnd} >= ${lookbackDate.getTime()})`
-      )
-    )
-    .limit(1)
-    .get();
-  if (unfinished) {
-    return false;
-  }
-
-  // Check whether phone audio coverage has reached `pressedAt`.
-  const source = tx
-    .select({
-      heardThrough: sources.heardThrough,
-      sentThrough: sources.sentThrough,
-    })
-    .from(sources)
-    .where(eq(sources.id, sourceId))
-    .get();
-  if (
-    source?.sentThrough &&
-    source.heardThrough &&
-    source.sentThrough.getTime() >= pressedMs &&
-    source.heardThrough.getTime() >= pressedMs
-  ) {
-    return true;
-  }
-
-  // Otherwise, a non-open (admitted/covered) fragment or completed/failed job reaching `pressedAt`
-  // proves the page covering the press was already received and settled.
-  const coveredFragment = tx
-    .select({ id: speechFragments.id })
-    .from(speechFragments)
-    .where(
-      and(
-        eq(speechFragments.sourceId, sourceId),
-        isNull(speechFragments.objectKey),
-        gte(speechFragments.captureEnd, pressedDate)
-      )
-    )
-    .limit(1)
-    .get();
-  if (coveredFragment) {
-    return true;
-  }
-
-  const settledJob = tx
-    .select({ id: transcriptionJobs.id })
-    .from(transcriptionJobs)
-    .where(
-      and(
-        eq(transcriptionJobs.sourceId, sourceId),
-        gte(transcriptionJobs.captureEnd, pressedDate)
-      )
-    )
-    .limit(1)
-    .get();
-  return Boolean(settledJob);
-}
+export type { ButtonPressRow };
+export {
+  pendingPressesForSource,
+  pressesByIds,
+  recordPress,
+  settlePendingPresses,
+};

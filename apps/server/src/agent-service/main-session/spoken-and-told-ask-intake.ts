@@ -10,7 +10,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pushIdOf } from "../../core/push-id";
 import { notDone } from "../../core/refused";
-import { requestedWorkSince } from "../../core/settings";
+import { ownerWorkSince } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { parseLedgerEntry } from "../../memory/ledger/read-ledger";
@@ -72,7 +72,7 @@ function toldPlaceOf(db: AgentService["db"], to: string) {
     return s?.id ?? null;
   }
   const now =
-    requestedWorkSince() === undefined
+    ownerWorkSince() === undefined
       ? currentAssignmentOf(db, s.agent_id)
       : undefined;
   return now?.closed_at === null ? now.id : undefined;
@@ -94,10 +94,9 @@ const isSuperseded = (
   to: string,
   a: LedgerEntry
 ): boolean =>
-  requestedWorkSince() !== undefined &&
+  ownerWorkSince() !== undefined &&
   (a.after.subjectRef !== currentSubjectOf(db, to)?.ref ||
-    Date.parse(a.instruction?.at ?? a.at) <
-      Date.parse(requestedWorkSince() ?? ""));
+    Date.parse(a.instruction?.at ?? a.at) < Date.parse(ownerWorkSince() ?? ""));
 
 /** Whether ask `a` needs nothing more here: told and received, or spoken and its entry answered or deleted. */
 function isSettled(db: AgentService["db"], a: LedgerEntry) {
@@ -172,7 +171,7 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
   };
   const before = askEntryOf(db, a.id);
   const said = Date.parse(a.instruction?.at ?? a.at);
-  const since = requestedWorkSince();
+  const since = ownerWorkSince();
   const why =
     (a.after.noFreshSpeech === true && NO_FRESH_SPEECH) ||
     (a.after.bystanderSpeech === true && BYSTANDER_SPEECH) ||
@@ -275,7 +274,7 @@ export async function receiveSpokenAndForwardedOwnerAsks(
       )
     );
   })();
-  const since = requestedWorkSince();
+  const since = ownerWorkSince();
   const orphans = told.filter(
     ({ place, a }) =>
       !place &&
@@ -357,10 +356,10 @@ const entryOfAsk = (db: AgentService["db"], a: LedgerEntry) =>
   typeof a.after.entry === "number"
     ? a.after.entry
     : db
-        .query<{ entry_id: number }, [string, string]>(
-          "select entry_id from handed_work where assignment_id = ? and handed_at = ?"
+        .query<{ entryId: number }, [string, string]>(
+          "select entry_id as entryId from handed_work where assignment_id = ? and handed_at = ?"
         )
-        .get(String(a.after.to), a.at)?.entry_id;
+        .get(String(a.after.to), a.at)?.entryId;
 
 /**
  * His words through Ask Life that the main session told an agent (`forward_owner_ask_to_agent`), as that agent reads them through its

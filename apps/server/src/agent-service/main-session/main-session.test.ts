@@ -113,7 +113,7 @@ test("his first words register the main session and start its session holding it
   expect(lines[3]).toEqual({
     kind: "step",
     verb: "Opening",
-    what: "what Life holds",
+    what: "the original source",
   });
   const a = main();
   expect(a).toMatchObject({ role: "main", session: ref, status: "active" });
@@ -675,10 +675,9 @@ test("`forward_owner_ask_to_agent` on an assignment the agent holds open puts hi
 test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an appointment, what he tells Life and his directory, each only on his words of this ask, through the connector's own writers", async () => {
   const results: Record<string, string> = {};
   const since = clock();
-  await asked("Remember to use violet for project charts", (r) =>
-    t.fake.hear(r, { kind: "words", text: "Okay." })
-  );
-  await asked(
+  const prior = "Remember to use violet for project charts";
+  await asked(prior, (r) => t.fake.hear(r, { kind: "words", text: "Okay." }));
+  const { answer } = await asked(
     "Remember that the test boiler is fixed. Add a project Home under the area nowhere.",
     async (r) => {
       const id = main()?.id ?? "";
@@ -694,7 +693,7 @@ test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an a
         said: "the test boiler is fixed",
       });
       await call("priorTurn", "save_owner_words_to_memory", {
-        said: "Remember to use violet for project charts",
+        said: prior,
       });
       // Checked on a copy first, as the connector's: refused, nothing changed.
       await call("dir", "change_directory_entry", {
@@ -710,12 +709,12 @@ test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an a
   expect(results.apt).toContain('\\"result\\":\\"failed\\"');
   expect(results.told).toContain("Kept");
   expect(results.priorTurn).toContain("Kept");
-  expect(readToldLife(since).map((e) => e.text)).toContain(
-    "the test boiler is fixed"
-  );
-  expect(readToldLife(since).map((e) => e.text)).toContain(
-    "Remember to use violet for project charts"
-  );
+  const saved = readToldLife(since).map((e) => e.text);
+  expect(saved).toStrictEqual(["the test boiler is fixed", prior]);
+  expect(
+    answer.kind === "reply" &&
+      answer.acts.filter((a) => a.kind === "done" && a.savedWords !== undefined)
+  ).toStrictEqual(saved.map((savedWords) => ({ kind: "done", savedWords })));
   expect(results.dir).toContain("unknown area nowhere");
   // No other agent has them.
   const other = register(t.agentService, {

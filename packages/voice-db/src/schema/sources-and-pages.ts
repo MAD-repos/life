@@ -161,24 +161,3 @@ export const backupFiles = sqliteTable(
   },
   (t) => [index("backup_files_source").on(t.sourceId, t.kind)]
 );
-
-// Live short button presses from a wearable (docs/voice/research/hey-life.md): each marks the end
-// of a preceding spoken request. The voice server accelerates block closure through `pressedAt`,
-// waits for Mac ordered proof and any overlapping transcription job, then stamps `readyAt` and
-// emits the press on the change feed for Life's watcher. Instants and ids only.
-export const buttonPresses = sqliteTable(
-  "button_presses",
-  {
-    id: text("id").primaryKey(),
-    pressedAt: instant("pressed_at").notNull(),
-    readyAt: instant("ready_at"),
-    receivedAt: instant("received_at").notNull().$defaultFn(clock),
-    sourceId: text("source_id").notNull(),
-  },
-  (t) => [
-    index("button_presses_source_pressed").on(t.sourceId, t.pressedAt),
-    index("button_presses_pending")
-      .on(t.sourceId, t.pressedAt)
-      .where(sql`${t.readyAt} is null`),
-  ]
-);

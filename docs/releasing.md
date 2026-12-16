@@ -2,10 +2,43 @@
 
 How-to for the maintainer: publish a signed release.
 
-The owner's own Life follows main by itself: `tools/release-main.sh` (a LaunchAgent, `install <mail-to>` once) swaps
-the Mac app, sends a phone build over the air and deploys the push relay and the web relay for what each merge touches,
-10 minutes after the last merge, and mails him a failure or a new phone build. `tools/release-main.sh status` shows the
-last release.
+The owner's own Mac, iPhone and relays follow main by themselves: `tools/release-main.sh` (a LaunchAgent,
+`install <mail-to>` once) swaps the Mac app, sends a phone build over the air (the install page on his tailnet) and
+deploys the push relay and the web relay for what each landing touches, 10 minutes after main was last seen to move
+(or once work has waited 45 minutes, so a steady stream of landings never starves delivery), and mails him a failure
+or a new phone build. The phone gets at most one build every 3 hours unless a PR says `phone-urgent`. A swap held by an
+open agent turn is never marked failed: the Mac is tried again 15 minutes later at the earliest. Its checkout stays on main, so the
+release job's own code is main's too: release checks, swap health and rollback guard what it ships, not the job itself.
+`tools/release-main.sh status` shows each target's last release, when the Mac last swapped, the build on the phone
+install page (what he can download) and the build his phone last reported running (its heartbeat): the two differ
+until he installs.
+
+Three lines, three cadences: main reaches his own devices continuously; production moves only to main snapshots the
+promoter verified in full (see [Promotion](#promotion)); a public release is cut from production only on his decision
+(see [Each release](#each-release)).
+
+## Promotion
+
+`tools/promote.sh` (a LaunchAgent, `install` once; `now` starts a batch at once) moves production to an exact, verified
+main snapshot. It runs production's own promoter (`scripts/doors/promotion.ts`) from a clean production checkout, one
+persisted step at a time, at most one batch every 30 minutes while main has unverified work:
+
+1. Folds any commit production has that main lacks (an emergency PR to production) into main as a two-parent merge.
+2. Pins production P and main C. Lists commits no door admitted; they are verified like any other.
+3. If P..C changes the verifier (workflows, gates, hooks, doors, release, packaging, tools, `package.json`), waits for an
+   independent reviewer's approval bound to C (`tools/promote.sh approve <C> <reviewer> <note>`); it asks one agent once.
+4. Dispatches all four groups of `.github/workflows/portable.yml` on a temporary `promote/<C>` branch and verifies the
+   run's workflow, event, branch, commit, repository and every job. A runner fault reruns the missing jobs once.
+5. Runs `bun scripts/gates/check.ts --promotion` on C in a separate checkout without GitHub or Git credentials: every
+   full step except those the hosted groups proved on C. Private and live steps always run.
+6. Fast-forwards production from P to C through `scripts/doors/publication.py promote`, under production's lock, with
+   the evidence the pre-push hook requires.
+
+A failure leaves production alone, records the evidence beside `life-promotion.json` in the Git directory and gives one
+repair agent the failing commit, logs and reproduction; it fixes or reverts through a reviewed PR to main. A second
+failure after that repair escalates to the owner by mail and stops further automated repair until
+`tools/promote.sh resume promotion`. `tools/promote.sh pause promotion|admissions` stops promotion or new main PR
+admissions independently. `tools/promote.sh status` shows the batch.
 
 The targets and their child credential names are declared in `tools/release-targets.zsh`. Every automatic release uses
 one clean, fast-forwarded commit. It runs the two made-up-data headless flows first; the latest completed nightly
@@ -50,7 +83,7 @@ GitHub release (`scripts/release/release.ts`).
 
 ## Each release
 
-Use a clean full checkout of the reviewed main tip. Fetch main and all tags. Run
+Use a clean full checkout of the production tip. Fetch production and all tags. Run
 `bun scripts/release/release-notes.ts prepare` in the maintainer's AI session. It proposes the next patch
 (first release `v0.1.0`) or accepts an explicit higher numeric tag. It prints the version, commit,
 baseline, voice contract disclosure and public commit subjects. Every numeric tag reserves a version, but only a published stable release advances the notes baseline. Have the session draft a short list of
@@ -79,11 +112,11 @@ in the release's notes.
 
 ## From GitHub's runner, attested
 
-PR checks and merge gates run locally. The advisory synthetic jobs on main request no signing credentials. Only
+Merge gates run locally. The synthetic jobs (promotion batches, main's Swift cache refresh) request no signing credentials. Only
 `.github/workflows/release.yml` runs `scripts/release/release.ts` on GitHub's macOS runner for
 each pushed `v*` tag: it builds, attests the zip and the DMG (`actions/attest-build-provenance`), and only then
 publishes, so anyone can check that a file was built from that tag by that workflow:
-`gh attestation verify Life-<version>.dmg --repo eric-edouard/life`. Use numeric tags such as `v1.2.3`. Prerelease suffixes are rejected. Run it manually from `main` with a numeric `x.y.z` version for a dry run. Windows distribution stays off unless the maintainer explicitly enables the LIFE_WINDOWS_RELEASE repository variable for tags. The Mac runner selects Xcode 26.3 and Go 1.27.4 with automatic compiler switching disabled. Before opening the signing keychain it checks the packaging tools, parses the three Swift manifests and installs Homebrew’s `librsvg` for `rsvg-convert`. A local check with Xcode 27.2 does not prove the hosted build. This rehearsal signs and notarizes the Mac build without attesting or publishing it. Run one before the first tag. The `release-manual` environment accepts only branch `main` and starts signing without a reviewer once dispatched. The `release-tags` environment accepts only tags matching `v*` and requires owner approval. Verify the exact tag and workflow revision before approving. Keep administrator bypass disabled. Both environments need the same seven secrets. Repository copies still exist during migration, so other workflows could still request them. Keep PR jobs disabled until removal and access tests are complete.
+`gh attestation verify Life-<version>.dmg --repo eric-edouard/life`. Use numeric tags such as `v1.2.3`. Prerelease suffixes are rejected. Run it manually from `production` with a numeric `x.y.z` version for a dry run. Windows distribution stays off unless the maintainer explicitly enables the LIFE_WINDOWS_RELEASE repository variable for tags. The Mac runner selects Xcode 26.3 and Go 1.27.4 with automatic compiler switching disabled. Before opening the signing keychain it checks the packaging tools, parses the three Swift manifests and installs Homebrew’s `librsvg` for `rsvg-convert`. A local check with Xcode 27.2 does not prove the hosted build. This rehearsal signs and notarizes the Mac build without attesting or publishing it. Run one before the first tag. The `release-manual` environment accepts only branch `production` and starts signing without a reviewer once dispatched. The `release-tags` environment accepts only tags matching `v*` and requires owner approval. Verify the exact tag and workflow revision before approving. Keep administrator bypass disabled. Both environments need the same seven secrets. Repository copies still exist during migration, so other workflows could still request them. Keep PR jobs disabled until removal and access tests are complete.
 
 - Secrets: `DEVELOPER_ID_P12_BASE64` and `DEVELOPER_ID_P12_PASSWORD` (the Developer ID Application certificate, exported
   from the release keychain), `ASC_KEY_P8`, `ASC_KEY_ID` and `ASC_ISSUER_ID` (the App Store Connect API key),

@@ -11,7 +11,11 @@ import {
 import { requestedWaitSince } from "../../agent-service-reads/requested-work";
 import { clock, daysBefore, HOUR } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
-import { readPreferences, requestedWorkSince } from "../../core/settings";
+import {
+  initiativeSince,
+  readPreferences,
+  requestedWorkSince,
+} from "../../core/settings";
 import type { ArrivalFacts } from "../../events/events";
 import type { MatterWake } from "../../host/matters/matter-waits";
 import { MATTER_WOKE, readMatterWakes } from "../../host/matters/matter-waits";
@@ -87,7 +91,7 @@ export function matterArrivalFactsOf(
   const found = matterChatOfNow(m, units, refOf);
   return (
     found && {
-      at: m.lastEventAt,
+      at: found.at,
       chat: found.chat,
       id: found.id,
       people: [...found.people],
@@ -210,6 +214,18 @@ const isWakeStillActive = (
     : w.why !== "until" || found.until === w.until;
 };
 
+const isFreshWake = (w: MatterWake, start: string): boolean => {
+  const at = w.why === "until" ? w.until : w.source?.at;
+  if (at === undefined) {
+    return false;
+  }
+  // Day-only payments are represented as midnight UTC by the watcher.
+  if (w.source?.channel === "payments" && at.endsWith("T00:00:00.000Z")) {
+    return at.slice(0, 10) > localDate(start);
+  }
+  return Date.parse(at) >= Date.parse(start);
+};
+
 export function routeMatterWakes(
   agentService: AgentService,
   wakes: readonly MatterWake[],
@@ -223,6 +239,9 @@ export function routeMatterWakes(
   const isOwnerHolding = opts.isOwnerHolding ?? readIsOwnerHolding();
   const isDirect = readIsDirect();
   const matterNow = opts.matterNow ?? readMergedInto();
+  const start = initiativeSince();
+  const eligible =
+    start === undefined ? wakes : wakes.filter((w) => isFreshWake(w, start));
   const queued: MatterWake[] = [];
   const unleased: MatterWake[] = [];
   runAgentServiceTransaction(agentService.db, () => {
@@ -231,7 +250,7 @@ export function routeMatterWakes(
       eventId: string;
       payload: Omit<MatterWake, "eventId">;
     }[] = [];
-    for (const w of wakes) {
+    for (const w of eligible) {
       const canonical = matterNow(w.matter);
       if (
         isOwnerHolding(w.matter) ||
@@ -340,10 +359,17 @@ function loadArrivalNews(
     instructionsNow(now),
     new Map(offerable.map((m) => [m.id, m]))
   );
+  const start = initiativeSince();
   const out: MatterNow[] = [];
   const items: { facts: ArrivalFacts; matter: MatterNow }[] = [];
   for (const m of offerable) {
     const facts = matterArrivalFactsOf(m, unitList, refOf);
+    if (
+      start !== undefined &&
+      (!facts || Date.parse(facts.at) < Date.parse(start))
+    ) {
+      continue;
+    }
     if (
       isOut({
         chats: facts?.chat ? [facts.chat] : [],
@@ -355,9 +381,7 @@ function loadArrivalNews(
       })
     ) {
       out.push(m);
-      continue;
-    }
-    if (facts) {
+    } else if (facts) {
       items.push({ facts, matter: m });
     }
   }

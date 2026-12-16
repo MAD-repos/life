@@ -24,6 +24,8 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var entry: Int?
     /// Life's answer: Markdown, with its blocks fenced (`AnswerPart.parts`), every one checked by Life before it is sent.
     public var answer: String?
+    /// Saved lines confirmed by this phone’s reply.
+    public var memoryReceipt: MemoryReceipt?
     public var refs: [String] = []
     public var lifeReaction, ownerReaction: String?
     /// His words were a tap on a quick edit (a draft's chip): `edit:tap`, not `edit:words`.
@@ -56,13 +58,17 @@ public final class LiveAnswer {
     }
     /// Where his ask stands, as Life said it: never "thinking" before something thinks (his word of 4 Dec 2026).
     public enum Stage: Equatable, Sendable {
-        case sending, received, reconnecting, queued, thinking
+        case sending, received, reconnecting, offline, queued, thinking
     }
-    public var stage = Stage.sending
+    public var stage: Stage { connection ?? progress }
+    internal var progress: Stage = .sending
+    internal var connection: Stage?
+    @ObservationIgnored internal var lineCount: Int = 0
+    @ObservationIgnored internal var attempt: Int = 0
     public var step: Step?
     /// Provisional answer runs. Blocks appear only once the answer settles.
     public var words: [String] = []
-    /// After a step, replace the previous text only when the first new word arrives.
+    /// The next words begin a separate run, leaving earlier public updates in place.
     public var isPastStep = false
 
     public init() {}
@@ -94,6 +100,7 @@ public final class LifeThread {
     /// kept until resolved so cold-launch `came()` never resets scroll to the top or hides the target behind Show earlier.
     public private(set) var pendingExchangeReveal: Int?
     public var hasPendingExchangeReveal: Bool { pendingExchangeReveal != nil || isAwaitingExchangeReveal }
+    private var pinnedEntryID: Int?
     private var isAwaitingExchangeReveal = false
     /// The current sitting's opening screen, persisted across launches so a relaunch follows the 5-minute rule.
     public private(set) var opening: OpeningScreen { didSet { invalidateTimeline() } }
@@ -183,6 +190,7 @@ public final class LifeThread {
         )
         scroll = ThreadScroll()
         pendingExchangeReveal = nil
+        pinnedEntryID = nil
         isAwaitingExchangeReveal = false
         opening = OpeningScreen()
         latestLandedAnswer = nil
@@ -222,6 +230,7 @@ public final class LifeThread {
     /// Immediately reveals and scrolls to the entry if cached; otherwise holds focus until the read arrives.
     public func focusExchange(entryId: Int?, calendar: Calendar = .current) {
         pendingExchangeReveal = entryId
+        pinnedEntryID = entryId
         isAwaitingExchangeReveal = true
         if let entryId, let found = entries.first(where: { $0.entry == entryId }) {
             reveal(found.at, calendar: calendar)
@@ -232,13 +241,16 @@ public final class LifeThread {
     /// Merges a targeted single-exchange read (`read_life_conversation(pushId:)`) without discarding the rest of the
     /// thread cache, then reveals and scrolls directly to that exact exchange.
     public func adoptFocusedExchange(_ read: ThreadRead, calendar: Calendar = .current) {
+        let targetId =
+            read.matchedEntryId ?? pendingExchangeReveal ?? read.entries.first(where: { $0.follows == nil })?.id
+        if let targetId {
+            pinnedEntryID = targetId
+        }
         if !read.entries.isEmpty {
             let incomingIDs = Set(read.entries.map(\.id))
             wire = (wire.filter { !incomingIDs.contains($0.id) } + read.entries).sorted { $0.at < $1.at }
             save()
         }
-        let targetId =
-            read.matchedEntryId ?? pendingExchangeReveal ?? read.entries.first(where: { $0.follows == nil })?.id
         if let targetId, let found = entries.first(where: { $0.entry == targetId }) {
             reveal(found.at, calendar: calendar)
             scroll.go(.row(found.id))
@@ -300,10 +312,10 @@ public final class LifeThread {
         let record = wire.filter { w in
             w.follows == nil && !held.contains(w.id) && !retried.contains(w.id) && !pending.contains { isTheAsk($0, w) }
         }
-        let entries = (record.map(entry(of:)) + pending).enumerated()
+        let timelineEntries = (record.map(entry(of:)) + pending).enumerated()
             .sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element)
-        entriesCache = entries
-        return entries
+        entriesCache = timelineEntries
+        return timelineEntries
     }
 
     /// The late replies of an agent to his ask `entry` (Life's number), oldest first.
@@ -319,7 +331,20 @@ public final class LifeThread {
     /// Replace the read window, keep older entries and adopt any answered pending asks.
     public func adopt(_ read: [ThreadWireEntry], asked: Date? = nil) {
         let from = (asked ?? now()).addingTimeInterval(-Self.window)
-        wire = (wire.filter { w in w.at < from && !read.contains { r in r.id == w.id } } + read)
+        // A refresh replaces the answer. Carry its receipts only across the same phone ask.
+        var receipts: [String: MemoryReceipt] = [:]
+        for item in wire {
+            if let key = item.askKey, let receipt = item.memoryReceipt { receipts[key] = receipt }
+        }
+        for item in pending where item.phase == .answered {
+            if let receipt = item.memoryReceipt { receipts[item.key] = receipt }
+        }
+        let refreshed = read.map { record in
+            var item = record
+            item.memoryReceipt = item.askKey.flatMap { receipts[$0] }
+            return item
+        }
+        wire = (wire.filter { w in w.at < from && !read.contains { r in r.id == w.id } } + refreshed)
             .sorted { $0.at < $1.at }
         // A completed record can win the race with a disconnected stream. Never settle by words or time.
         for ask in pending where !flying.contains(ask.id) && (ask.phase == .sending || ask.phase == .waiting) {
@@ -353,21 +378,14 @@ public final class LifeThread {
 
     private func entry(of w: ThreadWireEntry) -> ThreadEntry {
         let tail = String(format: "%012d", w.id)
-        var e = ThreadEntry(
+        return ThreadEntry(
             id: rowIDs[w.id] ?? UUID(uuidString: "00000000-0000-0000-0000-\(tail)") ?? UUID(), at: w.at,
-            words: w.words ?? "", key: "",
-            phase: w.error != nil ? .failed : w.answer == nil ? .sending : .answered)
-        e.timeZone = w.timeZone
-        e.entry = w.id
-        e.answer = w.answer
-        e.refs = w.refs
-        e.lifeReaction = w.reactions.last { $0.by == "life" }?.with
-        e.ownerReaction = reacted[w.id] ?? Self.ownerReaction(w)
-        e.why = w.error
-        e.files = w.files
-        e.progress = w.progress
-        (e.follows, e.handed, e.reactions) = (w.follows, w.handed, w.reactions)
-        return e
+            timeZone: w.timeZone, words: w.words ?? "", files: w.files, key: "",
+            phase: w.error != nil ? .failed : w.answer == nil ? .sending : .answered,
+            entry: w.id, answer: w.answer, memoryReceipt: w.memoryReceipt, refs: w.refs,
+            lifeReaction: w.reactions.last { $0.by == "life" }?.with,
+            ownerReaction: reacted[w.id] ?? Self.ownerReaction(w), why: w.error,
+            follows: w.follows, handed: w.handed, reactions: w.reactions, progress: w.progress)
     }
 
     private static func ownerReaction(_ w: ThreadWireEntry) -> String? { w.reactions.last { $0.by == "owner" }?.with }
@@ -387,12 +405,10 @@ public final class LifeThread {
     ) -> UUID? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !files.isEmpty else { return nil }
-        var entry = ThreadEntry(
-            id: UUID(), at: now(), timeZone: TimeZone.current.identifier, words: text, key: UUID().uuidString,
-            phase: .sending)
-        (entry.tap, entry.files, entry.matter, entry.screen) = (
-            tap ? true : nil, files.isEmpty ? nil : files, matter, screen
-        )
+        let entry = ThreadEntry(
+            id: UUID(), at: now(), timeZone: TimeZone.current.identifier, words: text,
+            files: files.isEmpty ? nil : files,
+            key: UUID().uuidString, phase: .sending, tap: tap ? true : nil, matter: matter, screen: screen)
         scroll.go(.follow(entry.id))
         pending.append(entry)
         save()
@@ -440,18 +456,16 @@ public final class LifeThread {
 
     /// A tap on his question when Life couldn't answer: the same words, as a new ask.
     public func askAgain(_ id: UUID, screen: MainSessionScreen) {
-        let pairing = currentPairing
-        if let at = pending.firstIndex(where: { $0.id == id }), pending[at].phase == .failed {
-            (pending[at].phase, pending[at].key, pending[at].why) = (.sending, UUID().uuidString, nil)
-        } else if let old = entries.first(where: { $0.id == id }), old.phase == .failed, let number = old.entry,
-            old.follows == nil
-        {
+        guard let at = pending.firstIndex(where: { $0.id == id && $0.phase == .failed }) else {
+            guard let old = entries.first(where: { $0.id == id && $0.phase == .failed && $0.follows == nil }),
+                let number = old.entry
+            else { return }
             retried.insert(number)
             ask(old.words, files: old.files ?? [], screen: screen, matter: old.matter)
             return
-        } else {
-            return
         }
+        let pairing = currentPairing
+        (pending[at].phase, pending[at].key, pending[at].why) = (.sending, UUID().uuidString, nil)
         scroll.go(.follow(id))
         save()
         Task { await deliver(id, screen: screen, in: pairing) }
@@ -488,16 +502,18 @@ public final class LifeThread {
         _ = try? await api.askLife(.present, answerKey: nil) { _ in }
     }
 
-    // A replay starts at the first line. Keep the same key and replace provisional words on each attempt.
+    // Rejoin the same ask. A newer attempt or a settled row invalidates this backoff.
     private func reconnect(_ id: UUID, screen: MainSessionScreen, in pairing: (Int, Int), delay: Int) {
-        let marker: LiveAnswer = .init()
-        marker.stage = .reconnecting
-        live[id] = marker
-        Task { [weak self] in
+        guard let marker = live[id] else { return }
+        marker.connection = .reconnecting
+        Task { [weak self, attempt = marker.attempt] in
             try? await Task.sleep(for: .seconds(delay))
-            guard let self, canReconnect, pairing == currentPairing, live[id] === marker else { return }
+            guard let self, canReconnect, pairing == currentPairing, live[id] === marker, marker.attempt == attempt
+            else { return }
             await refreshConversation?()
-            guard canReconnect, pairing == currentPairing, live[id] === marker else { return }
+            guard canReconnect, pairing == currentPairing, live[id] === marker, marker.attempt == attempt else {
+                return
+            }
             await deliver(id, screen: screen, in: pairing, delay: min(delay + delay, Self.retryLimitSeconds))
         }
     }
@@ -508,13 +524,22 @@ public final class LifeThread {
         else { return }
         defer { flying.remove(id) }
         update(id) { $0.phase = .sending }
-        live[id] = LiveAnswer()
+        let answer: LiveAnswer = live[id] ?? LiveAnswer()
+        if live[id] == nil { live[id] = answer }
+        answer.attempt += 1
+        if answer.connection != nil { answer.connection = .reconnecting }
         let (lines, feed) = AsyncStream.makeStream(of: Data.self)
-        // Lines are drawn in order, here, never from the call's own thread, and dropped if a new pairing started.
+        // Each attempt replays this key's ordered lines from zero. Rejoin at the last drawn line.
         let drawing = Task {
+            var position: Int = 0
             for await data in lines {
-                guard pairing == self.currentPairing else { break }
-                if let line = MainSessionLine(data) { apply(line, to: id, in: pairing) }
+                guard pairing == currentPairing else { break }
+                guard let line = MainSessionLine(data) else { continue }
+                position += 1
+                if answer.connection != nil, position >= answer.lineCount { answer.connection = nil }
+                guard position > answer.lineCount else { continue }
+                answer.lineCount = position
+                apply(line, to: answer, id: id)
             }
         }
         // His screen when he wrote them: the setup interview's words stay the interview's, whatever screen sends them.
@@ -535,10 +560,9 @@ public final class LifeThread {
         await drawing.value
         // Another Life paired while this ask ran: apply zero acts, mutate nothing, and never overwrite the new cache.
         guard pairing == currentPairing else { return }
-        live[id] = nil
         let wasStopped = stopped.remove(id) != nil
         switch outcome {
-        case .success(.reply(let number, let text, let refs, let reaction, _)):
+        case let .success(.reply(number, text, refs, reaction, acts)):
             latestLandedAnswer = id
             completedReply()
             // Life has the changes this ask carried; one noted while it ran goes with the next.
@@ -546,6 +570,7 @@ public final class LifeThread {
             update(id) { e in
                 (e.phase, e.entry, e.answer, e.refs) = (.answered, number, text, refs)
                 e.lifeReaction = reaction ?? e.lifeReaction
+                e.memoryReceipt = MemoryReceipt(acts: acts)
             }
         case .success(.working), .failure(.cancelled), .failure(.unreachable), .failure(.timedOut),
             .failure(.streamDropped):
@@ -554,6 +579,9 @@ public final class LifeThread {
             } else {
                 reconnect(id, screen: screen, in: pairing, delay: delay)
             }
+        case .failure(.offline) where !wasStopped && answer.lineCount > 0:
+            // Already received. The network observer resumes this row with its original key.
+            answer.connection = .offline
         case .failure(.offline): update(id) { $0.phase = wasStopped ? .stopped : .waiting }
         case .success(.error(let what, let number, let code)):
             update(id) { e in
@@ -561,26 +589,24 @@ public final class LifeThread {
             }
         case .failure(let failure): update(id) { ($0.phase, $0.why, $0.code) = (.failed, failure.reason, nil) }
         }
+        if !pending.contains(where: { $0.id == id && $0.phase == .sending }) { live[id] = nil }
         save()
     }
 
-    private func apply(_ line: MainSessionLine, to id: UUID, in pairing: (Int, Int)) {
-        guard pairing == currentPairing else { return }
-        // Read once, never `live[id]?.x = …`, which writes `live` back and redraws every row.
-        let l = live[id]
+    private func apply(_ line: MainSessionLine, to answer: LiveAnswer, id: UUID) {
         switch line {
-        case .status(let stage): l?.stage = stage
-        case .thinking: l?.stage = .thinking
+        case .status(let stage):
+            if answer.progress == .sending || answer.progress == .received { answer.progress = stage }
+        case .thinking: (answer.progress, answer.step) = (.thinking, nil)
         case .step(let verb, let what):
-            let l = l ?? LiveAnswer()
-            if live[id] == nil { live[id] = l }
-            (l.stage, l.step, l.isPastStep) = (.thinking, .init(verb: verb, what: what), true)
+            (answer.progress, answer.step, answer.isPastStep) = (.thinking, .init(verb: verb, what: what), true)
         case .words(let text):
-            guard let l else { return }
-            if l.isPastStep { (l.words, l.isPastStep) = ([], false) }
-            if l.words.isEmpty { l.words = [""] }
-            l.words[l.words.count - 1] += text
-        case .block: l?.words.append("")
+            guard !text.isEmpty else { return }
+            let startsRun: Bool = answer.isPastStep && answer.words.last?.isEmpty == false
+            if answer.words.isEmpty || startsRun { answer.words.append("") }
+            (answer.isPastStep, answer.step) = (false, nil)
+            answer.words[answer.words.count - 1] += text
+        case .block: answer.words.append("")
         case .reaction(let emoji): update(id) { $0.lifeReaction = emoji }
         }
     }
@@ -593,7 +619,15 @@ public final class LifeThread {
         restoreIfNeeded()
         guard cache == nil || restored else { return }
         pending = Array(pending.suffix(Self.kept))
-        wire = Array(wire.suffix(Self.kept))
+        var trimmed = Array(wire.suffix(Self.kept))
+        if let pinned = pinnedEntryID {
+            let keptIDs = Set(trimmed.map(\.id))
+            let extra = wire.filter { ($0.id == pinned || $0.follows == pinned) && !keptIDs.contains($0.id) }
+            if !extra.isEmpty {
+                trimmed = (extra + trimmed).sorted { $0.at < $1.at }
+            }
+        }
+        wire = trimmed
         let held = Set(wire.map(\.id))
         rowIDs = rowIDs.filter { held.contains($0.key) }
         if let data = try? JSONEncoder().encode(

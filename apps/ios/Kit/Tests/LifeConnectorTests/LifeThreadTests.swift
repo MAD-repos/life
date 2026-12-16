@@ -354,7 +354,7 @@ private let replyText = #"{"kind":"reply","entry":4,"text":"Done.","refs":[],"ac
     #expect(keys.count == 2 && keys[1] == firstKey)
 }
 
-private func wireEntry(
+func wireEntry(
     _ id: Int, words: String, answer: String? = nil, error: String? = nil, at: Date = Date()
 ) throws -> ThreadWireEntry {
     var fields: [String: Any] = [
@@ -612,7 +612,7 @@ private func wireEntry(
             progress(Data(line.utf8))
         }
         for await _ in stream {}
-        // A later step keeps the words on screen until the next words replace them.
+        // A later step separates the next words without removing what was read.
         progress(Data(#"{"kind":"step","verb":"Reading","what":"Again"}"#.utf8))
         for await _ in again {}
         progress(Data(#"{"kind":"words","text":"Fresh."}"#.utf8))
@@ -633,7 +633,7 @@ private func wireEntry(
     #expect(thread.live[id]?.words.filter { !$0.isEmpty } == ["Here are your choices."])
     #expect(thread.live[id]?.step?.what == "Again")
     holdAgain.finish()
-    try await until { thread.live[id]?.words == ["Fresh."] }
+    try await until { thread.live[id]?.words.filter { !$0.isEmpty } == ["Here are your choices.", "Fresh."] }
     #expect(thread.live[id] === answering)
     holdLast.finish()
     try await until { thread.entries.first?.phase == .answered }

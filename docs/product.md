@@ -77,9 +77,11 @@ that safe.
    is said to be one before it is built (his ask of 23 Nov 2026).
 10. Every ask gets a reply (his "Yes, always reply" of 27 Nov 2026). A spoken "hey Life" shows in the thread as heard at
     once, then ends in the answer, a card, or a plain line saying what Life couldn't do and why; never silence.
-    Until the answer, one line under his words says where it stands, never "Thinking…" before something thinks:
-    "Sending…", "Life has it", "Waiting for your last ask", then "Thinking…" and
-    each step (4 Dec 2026).
+    A quiet line says “Sending…”, “Life has it” or “Waiting for your last ask”. As work starts the whole
+    line shimmers gently (still with Reduce Motion). Show the activity when known. A longer search can
+    share one grounded finding and the question still open. Keep the words above the line through later
+    steps and reconnects. Offline or reconnecting, show that instead of animated work. Once complete,
+    the checked reply stands on its own (16 Dec 2026).
     Only the latest answer's question buttons can be tapped: once he has said more, an earlier answer's questions are
     stale and are not drawn (his ask of 5 Dec 2026). When the keyboard opens while he reads the end, the chat and a page ride
     up with it so their end stays above it; scrolled back to earlier lines, nothing moves (his ask of 6 Dec 2026).
@@ -88,6 +90,8 @@ that safe.
 
 The dated picks behind each line are in [`design/philosophy.md`](design/philosophy.md).
 
+- When an Ask Life reply confirms a memory save, the receiving phone shows “Saved to memory” above the answer. Tap to
+  read the exact words kept, in order. The receipt stays with that phone’s cached exchange across thread refreshes.
 - The thread is chat-first. Asks and matters in it are text links (`ChatLinkRow`), never cards. A tapped ask, matter
   or person opens full screen over the thread with a blurred backdrop, zoomed from the centre, swiped sideways to close,
   the thread's scroll kept.

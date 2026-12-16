@@ -16,10 +16,10 @@ import {
   askLife,
   isAsking,
   STOP_NEEDS_KEY,
-  STOPPED,
   stopMainSession,
 } from "../main-session/main-session";
 import { messageOf } from "../main-session/main-session-prompt";
+import { STOPPED } from "../main-session/main-turn-limit";
 import {
   askEntryOf,
   openEntry,

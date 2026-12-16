@@ -1,0 +1,298 @@
+import { describe, expect, test } from "bun:test";
+import { rm } from "node:fs/promises";
+import { appendJsonl } from "../../core/jsonl";
+import { readTasks } from "../../memory/ledger/read-ledger";
+import { CORRECTIONS, LEDGER } from "../../memory/store/memory-paths";
+import { Correction } from "../../records/correction";
+import { apply } from "../../sources/voice-server/voice-server-feed";
+import {
+  conversation,
+  turnFixture as fed,
+  pageFixture,
+  voiceServer,
+  voiceStore,
+} from "../../test-data/store-fixtures";
+import { boundedTurnText, hearPress } from "./hear-wake-words";
+
+const NOW = Date.parse("2026-10-19T10:05:00.000Z");
+const FIVE_SEC_MS = 5000;
+const WORD_STEP_MS = 350;
+const OVERLAP_START_MS = 1900;
+const OVERLAP_END_MS = 2150;
+const AFTER_PRESS_START_MS = 2200;
+const AFTER_PRESS_END_MS = 2450;
+const TAIL_START_MS = 2500;
+const TAIL_END_MS = 2900;
+const CUT_DIGEST_LEN = 16;
+const CUT_PREFIX_LEN = 17;
+const LAST_PAGE = 4;
+const NONE: null = null;
+
+const uniformWords = (text: string): [number, number, number][] => {
+  const parts = text.match(/\S+\s*/gu) ?? [];
+  return parts.map((part, idx) => [
+    idx * WORD_STEP_MS,
+    (idx + 1) * WORD_STEP_MS,
+    part.length,
+  ]);
+};
+
+const overlapWords = (text: string): [number, number, number][] => {
+  const parts = text.match(/\S+\s*/gu) ?? [];
+  const starts = [
+    0,
+    WORD_STEP_MS,
+    WORD_STEP_MS + WORD_STEP_MS,
+    OVERLAP_START_MS,
+    AFTER_PRESS_START_MS,
+    TAIL_START_MS,
+  ];
+  const ends = [
+    WORD_STEP_MS,
+    WORD_STEP_MS + WORD_STEP_MS,
+    OVERLAP_START_MS - WORD_STEP_MS,
+    OVERLAP_END_MS,
+    AFTER_PRESS_END_MS,
+    TAIL_END_MS,
+  ];
+  return parts.map((part, i) => [starts[i] ?? 0, ends[i] ?? 0, part.length]);
+};
+
+const jobRow = (id: string, sourceId: string, captureEnd: string) => ({
+  captureEnd,
+  captureStart: "2026-10-19T10:00:00.000Z",
+  endedOnSilence: false,
+  firstPage: 1,
+  id,
+  lastPage: LAST_PAGE,
+  sourceId,
+  state: "transcribed" as const,
+});
+
+const seedCutCorrection = (): void => {
+  appendJsonl(CORRECTIONS, Correction, [
+    {
+      at: "2026-10-19T10:00:04.000Z",
+      cuts: [
+        {
+          digest: "a".repeat(CUT_DIGEST_LEN),
+          from: 0,
+          ref: "job-1:0",
+          to: CUT_PREFIX_LEN,
+        },
+      ],
+      kind: "deleted",
+      note: "remove private prefix",
+      oldHashes: [],
+      refs: [],
+      said: "b".repeat(CUT_DIGEST_LEN),
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    },
+  ]);
+};
+
+const seedStore = (
+  convId: string,
+  jobId: string,
+  sourceId: string,
+  captureEnd: string,
+  turns: ReturnType<typeof fed>[]
+) => {
+  const store = voiceStore();
+  apply(
+    store,
+    pageFixture({
+      conversations: [conversation(convId)],
+      jobs: [jobRow(jobId, sourceId, captureEnd)],
+      turns,
+    }),
+    captureEnd
+  );
+  return store;
+};
+
+describe("hearPress guard: partial deletion", (): void => {
+  test("partially deleted timed turn never restores deleted words into an ask", async (): Promise<void> => {
+    const text = "Private note 9999 remind me to call the glazier";
+    const server = voiceServer({
+      "/transcription-jobs/job-1/transcript": () => ({
+        turns: [
+          {
+            captureTiming: {
+              at: "2026-10-19T10:00:00.000Z",
+              text,
+              words: uniformWords(text),
+            },
+            speakerId: undefined,
+            text,
+          },
+        ],
+      }),
+    });
+    const store = seedStore(
+      "c1",
+      "job-1",
+      "pendant-1",
+      "2026-10-19T10:00:05.000Z",
+      [
+        {
+          ...fed(0, "2026-10-19T10:00:00.000Z", "p-me", "Me", "c1", true),
+          endAt: "2026-10-19T10:00:03.000Z",
+        },
+      ]
+    );
+    seedCutCorrection();
+    try {
+      const res = await hearPress(
+        store,
+        {
+          id: "p-cut",
+          pressedAt: "2026-10-19T10:00:03.500Z",
+          sourceId: "pendant-1",
+        },
+        NOW
+      );
+      expect(res.heard).toBe(true);
+      const tasks = readTasks();
+      expect(tasks).toHaveLength(1);
+      expect(tasks[0]?.ask.instruction.quote).toBe("");
+      expect(tasks[0]?.ask.after.noFreshSpeech).toBe(true);
+    } finally {
+      server.close();
+      await rm(CORRECTIONS, { force: true });
+      await rm(LEDGER, { force: true });
+    }
+  });
+});
+
+describe("hearPress guard: word start boundary and untimed overlap", (): void => {
+  test("word starting after press is excluded, overlapping final syllable is kept, and untimed overlap is declined", (): void => {
+    const baseIso = "2026-10-19T10:00:00.000Z";
+    const pressedMs = Date.parse("2026-10-19T10:00:02.000Z");
+    const phrase = "Check my flight now Delete everything";
+    const timed = boundedTurnText(
+      {
+        captureTiming: {
+          at: baseIso,
+          text: phrase,
+          words: overlapWords(phrase),
+        },
+        speakerId: NONE,
+        text: phrase,
+      },
+      Date.parse(baseIso),
+      Date.parse("2026-10-19T10:00:03.000Z"),
+      pressedMs
+    );
+    expect(timed.ambiguous).toBe(false);
+    expect(timed.text).toBe("Check my flight now");
+    const untimed = boundedTurnText(
+      { speakerId: NONE, text: "Check my flight and also cancel dinner" },
+      Date.parse(baseIso),
+      Date.parse("2026-10-19T10:00:04.000Z"),
+      pressedMs
+    );
+    expect(untimed.ambiguous).toBe(true);
+    expect(untimed.text).toBe("");
+  });
+});
+
+describe("hearPress guard: consecutive requests within 15s", (): void => {
+  test("two distinct owner requests five seconds apart each produce their own ask", async (): Promise<void> => {
+    const server = voiceServer({
+      "/transcription-jobs/job-1/transcript": () => ({
+        turns: [
+          { speakerId: undefined, text: "Check my flight tomorrow" },
+          { speakerId: undefined, text: "Also tell the baker I am late" },
+        ],
+      }),
+    });
+    const store = seedStore(
+      "c1",
+      "job-1",
+      "pendant-1",
+      "2026-10-19T10:00:12.000Z",
+      [
+        {
+          ...fed(0, "2026-10-19T10:00:00.000Z", "p-me", "Me", "c1", true),
+          endAt: "2026-10-19T10:00:02.000Z",
+        },
+        {
+          ...fed(1, "2026-10-19T10:00:05.000Z", "p-me", "Me", "c1", true),
+          endAt: "2026-10-19T10:00:07.000Z",
+        },
+      ]
+    );
+    try {
+      await hearPress(
+        store,
+        {
+          id: "p-first",
+          pressedAt: "2026-10-19T10:00:03.000Z",
+          sourceId: "pendant-1",
+        },
+        NOW
+      );
+      await hearPress(
+        store,
+        {
+          id: "p-second",
+          pressedAt: "2026-10-19T10:00:08.000Z",
+          sourceId: "pendant-1",
+        },
+        NOW + FIVE_SEC_MS
+      );
+      expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
+        "Check my flight tomorrow",
+        "Also tell the baker I am late",
+      ]);
+    } finally {
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
+  });
+});
+
+describe("hearPress guard: source isolation", (): void => {
+  test("press on silent pendant never steals speech from another recording source", async (): Promise<void> => {
+    const server = voiceServer({
+      "/transcription-jobs/job-other/transcript": () => ({
+        turns: [{ speakerId: undefined, text: "Book a flight to Oslo" }],
+      }),
+    });
+    const store = seedStore(
+      "c-other",
+      "job-other",
+      "mac-mic-1",
+      "2026-10-19T10:00:04.000Z",
+      [
+        {
+          ...fed(0, "2026-10-19T10:00:00.000Z", "p-me", "Me", "c-other", true),
+          endAt: "2026-10-19T10:00:03.000Z",
+          jobId: "job-other",
+        },
+      ]
+    );
+    try {
+      const res = await hearPress(
+        store,
+        {
+          id: "p-pendant-silent",
+          pressedAt: "2026-10-19T10:00:03.500Z",
+          sourceId: "pendant-1",
+        },
+        NOW
+      );
+      expect(res.heard).toBe(true);
+      const tasks = readTasks();
+      expect(tasks).toHaveLength(1);
+      expect(tasks[0]?.ask.instruction.quote).toBe("");
+      expect(tasks[0]?.ask.after.noFreshSpeech).toBe(true);
+    } finally {
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
+  });
+});

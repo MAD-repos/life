@@ -44,7 +44,7 @@ export const focusedReviewOf = (
   const base = opts.base ?? BASE;
   const mergeBase = opts.mergeBase ?? base;
   const head = opts.head ?? HEAD;
-  const targetRef = opts.targetRef ?? "origin/main";
+  const targetRef = opts.targetRef ?? "origin/production";
   return [
     "## Focused review",
     `Reviewer: ${opts.reviewer ?? "example/model"}`,
@@ -98,7 +98,7 @@ export function fixture() {
     );
     return git("rev-parse", "HEAD");
   };
-  git("init", "--template=", "-qb", "main");
+  git("init", "--template=", "-qb", "production");
   return {
     cleanup: () => rmSync(dir, { force: true, recursive: true }),
     commit,
@@ -149,7 +149,7 @@ Bun.spawnSync = (cmd, options) => {
     stderr = c.mergeStderr ?? "";
     const shouldLand = c.mergeExit === 0 || c.mergeLanded === true;
     if (shouldLand) {
-      const baseRef = c.pr?.baseRefName || "main";
+      const baseRef = c.pr?.baseRefName || "production";
       const sha = fieldVal(args, "sha");
       const parent = c.mergeParentOid || gitIn(directory, ["rev-parse", "refs/heads/" + baseRef]);
       const tree = c.mergeTreeOid || gitIn(directory, ["merge-tree", "--write-tree", parent, sha]);
@@ -217,7 +217,7 @@ Bun.spawnSync = (cmd, options) => {
     }
     const f = commandRepo;
     const { base, head } = f;
-    f.git("checkout", "-f", "main");
+    f.git("checkout", "-f", "production");
     f.git("reset", "--hard", base);
     f.git("branch", "-f", "topic", head);
     f.git("update-ref", "refs/pull/7/head", head);
@@ -251,7 +251,7 @@ Bun.spawnSync = (cmd, options) => {
       prGetStderr?: string;
       prState?: Record<string, unknown>;
     } = {
-      baseOid: f.git("rev-parse", "main"),
+      baseOid: f.git("rev-parse", "production"),
       evidence: {
         "repos/example/repo/issues/7001": {
           html_url: "https://github.com/example/repo/issues/7001",
@@ -267,7 +267,7 @@ Bun.spawnSync = (cmd, options) => {
       },
       mergeExit: 0,
       pr: {
-        baseRefName: "main",
+        baseRefName: "production",
         body: focusedReviewOf({ base, head, mergeBase: base }),
         headRefOid: head,
         number: 7,
@@ -281,10 +281,17 @@ Bun.spawnSync = (cmd, options) => {
         "attempt.json",
         JSON.stringify({
           target: "7",
+          branch: "production",
           phase: "preparing",
           head: config.pr.headRefOid,
           base: config.baseOid,
           tree: f.git("rev-parse", `${config.pr.headRefOid}^{tree}`),
+          candidateTree: f.git(
+            "merge-tree",
+            "--write-tree",
+            "production",
+            config.pr.headRefOid
+          ),
         })
       );
       const child = Bun.spawn(
@@ -327,7 +334,7 @@ Bun.spawnSync = (cmd, options) => {
       ...f,
       calls,
       cleanup: () => {
-        f.git("checkout", "-f", "main");
+        f.git("checkout", "-f", "production");
         f.git("reset", "--hard", base);
         f.write("pr-state.json", "");
       },

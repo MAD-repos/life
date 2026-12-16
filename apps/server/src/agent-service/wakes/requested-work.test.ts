@@ -21,6 +21,7 @@ import {
   ASK_TOLD,
   MESSAGE_RECEIVED,
   OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_LAPSED,
   OWNER_REQUEST_REVISION_ASKED,
   REPLY_REACTED,
 } from "../../events/events";
@@ -51,6 +52,7 @@ import {
   phaseOf,
   STEP,
 } from "../test-support/held-matter";
+import { activate } from "../test-support/requested-controls-fixture";
 import {
   ANA,
   advance,
@@ -219,6 +221,83 @@ const reply = async (t: TestService): Promise<void> => {
   await wakeDue(t.agentService);
 };
 
+describe("pending owner work across activation", () => {
+  it("dispatches a committed owner handover across activation", async () => {
+    await withBook([toDo(STEP, "Fix the boiler")], MATTER, async () => {
+      const { agentService, agent, assignment } = await handOverMatter();
+      advance(MIN);
+      activate();
+      await wakeDue(agentService);
+      await flush();
+      expect(openTurn(agentService.db, agent)?.assignment_id).toBe(assignment);
+    });
+  });
+
+  it("dispatches a pending owner Start once across activation", async () => {
+    const t = setup();
+    enable();
+    const id = register(t.agentService, {
+      brief: "Check a receipt",
+      folder: t.dir,
+      runtime: "fake",
+    });
+    advance(MIN);
+    activate();
+    await wakeDue(t.agentService);
+    await flush();
+    await wakeDue(t.agentService);
+    expect(t.turns(id)).toHaveLength(1);
+    expect(t.fake.said).toHaveLength(1);
+  });
+});
+
+describe("fresh initiative", () => {
+  it("initiative ignores stale clocks and delayed lapses, keeps an actual pending answer and admits a new message once", async () => {
+    const t = setup();
+    const id = await t.waiting(HOUR);
+    const assignment = asgOf(t.agentService, id);
+    const { db } = t.agentService;
+    t.queue(id, "old");
+    advance(2 * HOUR);
+    enable();
+    const earlier = ahead(0);
+    advance(MIN);
+    activate();
+    queue(db, OWNER_REQUEST_LAPSED, [
+      { assignment, eventId: "lapsed", payload: { at: earlier } },
+    ]);
+    await wakeDue(t.agentService);
+    await wakeDue(t.agentService);
+    expect(t.fake.said).toHaveLength(1);
+    queue(db, OWNER_REQUEST_ANSWERED, [
+      { assignment, eventId: "answer", payload: { answer: { at: earlier } } },
+    ]);
+    await wakeDue(t.agentService);
+    expect(t.eventRow(id, "answer")?.handed).toBe(1);
+    await flush();
+    t.queue(id, "new");
+    await steerRunningTurns(t.agentService);
+    await steerRunningTurns(t.agentService);
+    expect(t.eventRow(id, "new")?.handed).toBe(1);
+    expect(t.eventRow(id, "old")?.handed).toBe(0);
+    expect(t.eventRow(id, "lapsed")?.handed).toBe(0);
+  });
+
+  it("an upcoming deadline survives activation and limits the provider sweep to the fresh period", async () => {
+    const t = setup();
+    await t.waiting(HOUR);
+    advance(MIN);
+    enable();
+    const start = ahead(0);
+    activate();
+    advance(HOUR);
+    await wakeDue(t.agentService);
+    expect(t.fake.said.at(-1)?.message).toContain(
+      `since initiative began at ${start}`
+    );
+  });
+});
+
 describe("requested-work-restart", () => {
   it("the setting keeps the original boundary until switched off", () => {
     setup();
@@ -230,7 +309,21 @@ describe("requested-work-restart", () => {
     const initial = settingsWithOf(base, def, true);
     advance(HOUR);
     expect(settingsWithOf(initial, def, true)).toStrictEqual(initial);
-    expect(settingsWithOf(initial, def, false)).toStrictEqual(base);
+    const active = settingsWithOf(initial, def, false);
+    expect(active).toStrictEqual({
+      agentService: {
+        runtimes: {},
+        initiative: {
+          requestedSince: ahead(-HOUR),
+          since: ahead(0),
+        },
+      },
+    });
+    advance(MIN);
+    expect(settingsWithOf(active, def, false)).toStrictEqual(active);
+    expect(settingsWithOf(active, def, true)).toStrictEqual({
+      agentService: { runtimes: {}, requestedWorkSince: ahead(0) },
+    });
   });
 
   it("holds overdue work, old answers and inferred completions across polls", async () => {

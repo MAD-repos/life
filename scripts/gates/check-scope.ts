@@ -3,7 +3,30 @@ import { existsSync } from "node:fs";
 import { git } from "@life/server/src/core/git";
 import staticTests from "./static-tests.json" with { type: "json" };
 
-// App-level contributor instructions still require a PR. They are not build inputs.
+/** Include both sides of renames and preserve unusual paths in every check selector. */
+export const readChangedPaths = (
+  cwd: string,
+  base: string,
+  head?: string
+): string[] => {
+  const diff = git(cwd, [
+    "diff",
+    "--no-renames",
+    "--name-only",
+    "-z",
+    base,
+    ...(head === undefined ? [] : [head]),
+    "--",
+  ]);
+  if (diff.exitCode !== 0) {
+    throw new Error(
+      `Cannot determine check scope: ${diff.stderr.toString().trim()}`
+    );
+  }
+  return diff.stdout.toString().split("\0").filter(Boolean);
+};
+
+// App-level contributor instructions are not build inputs.
 const APP_GUIDE =
   /^apps\/(?:ios|voice-(?:server|quiet|identity))\/(?:AGENTS|CLAUDE)\.md$/u;
 const INSTRUCTIONS =
@@ -29,6 +52,12 @@ const RELEASE_FILES = new Set([
   "scripts/gates/exemptions.ts",
   "scripts/gates/retiring.ts",
   "scripts/doors/publication.py",
+  "scripts/doors/promotion.ts",
+  "scripts/doors/promotion-io.ts",
+  "scripts/doors/promotion-run.ts",
+  "tools/promote.sh",
+  "tools/release-main.sh",
+  "tools/build-and-swap.sh",
   ".work-on-code.json",
   "scripts/gates/check-scope.ts",
   "scripts/shared/script-cli.ts",
@@ -219,6 +248,7 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
     "./scripts/gates/door-hardening-whole-check.test.ts",
   ],
   "tools/relay-rollback.sh": ["./scripts/release/relay-rollback.test.ts"],
+  "tools/promote.sh": ["./scripts/doors/promotion-rehearsal.test.ts"],
   "tools/release-main.sh": [
     "./scripts/release/release-eligibility.test.ts",
     "./scripts/release/release-recovery.test.ts",
@@ -552,6 +582,9 @@ const needsLive = (
   }
   return true;
 };
+export const hasStaticTests = (scope: TestScope | null): boolean =>
+  scope?.changed === true && scope.extra.length > 0;
+
 export const scopedSteps = (
   steps: Record<string, string[]>,
   files: string[],
@@ -589,10 +622,7 @@ export const scopedSteps = (
       inputs.some((f) => PYTHON_APPS.test(f)) && steps["py compile"],
     // Run whole-repo static tests in a bounded parallel pool beside the affected suite (SpawnSyncEventLoop is guarded
     // in `note-test-file.ts`, #1650).
-    "static tests":
-      scope.changed &&
-      scope.extra.length > 0 &&
-      testStep(scope.extra, "static"),
+    "static tests": hasStaticTests(scope) && testStep(scope.extra, "static"),
     test: scope.changed
       ? testStep([`--changed=${baseRef}`, ...testRoots])
       : scope.extra.length > 0 && testStep(scope.extra),

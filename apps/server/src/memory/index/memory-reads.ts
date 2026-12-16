@@ -229,13 +229,12 @@ export function readRecentEpisodesForPeople(
       )
       .all(minImportance);
     const byCanon = new Map<string, string[]>();
-    for (const r of rawRefs) {
-      const canon = people.refOf(r.person);
-      if (!wanted.has(canon) || canon === OWNER) {
-        continue;
-      }
+    const keptRefs = rawRefs
+      .map((r) => ({ canon: people.refOf(r.person), person: r.person }))
+      .filter(({ canon }) => wanted.has(canon) && canon !== OWNER);
+    for (const { canon, person } of keptRefs) {
       const list = byCanon.get(canon) ?? [];
-      list.push(r.person);
+      list.push(person);
       byCanon.set(canon, list);
     }
     const newestFor = db.prepare(
@@ -244,14 +243,19 @@ export function readRecentEpisodesForPeople(
     const windowFor = db.prepare(
       "select episode from episode_people_raw where person in (select value from json_each(?)) and importance >= ? and day >= ?"
     );
-    for (const raws of byCanon.values()) {
-      const json = JSON.stringify(raws);
-      const latest = (
-        newestFor.all(json, minImportance) as { day: string; episode: string }[]
-      ).find((r) => !excluded.has(r.episode));
-      if (!latest) {
-        continue;
-      }
+    const windows = [...byCanon.values()]
+      .map((raws) => {
+        const json = JSON.stringify(raws);
+        const latest = (
+          newestFor.all(json, minImportance) as {
+            day: string;
+            episode: string;
+          }[]
+        ).find((r) => !excluded.has(r.episode));
+        return latest ? { json, latest } : undefined;
+      })
+      .filter((w): w is NonNullable<typeof w> => w !== undefined);
+    for (const { json, latest } of windows) {
       const since = daysBefore(latest.day, windowDays);
       for (const r of windowFor.all(json, minImportance, since) as {
         episode: string;
@@ -317,17 +321,14 @@ export function hydrateObservationsInDb(
       seq: number;
     }[];
     const nextIds: string[] = [];
-    for (const r of found) {
-      if (seenSup.has(r.seq)) {
-        continue;
-      }
+    const unseen = found.filter((row) => !seenSup.has(row.seq));
+    for (const r of unseen) {
       seenSup.add(r.seq);
       supRows.push(JSON.parse(r.raw_json) as Supersession);
-      if (obsSet.has(r.by_id)) {
-        continue;
+      if (!obsSet.has(r.by_id)) {
+        obsSet.add(r.by_id);
+        nextIds.push(r.by_id);
       }
-      obsSet.add(r.by_id);
-      nextIds.push(r.by_id);
     }
     if (nextIds.length > 0) {
       const loaded = obsById.all(JSON.stringify(nextIds)) as {
@@ -770,11 +771,11 @@ export function readObservationsForExtract<S extends Observation>(
 }
 
 /** Voice/chapter units mentioning any person in `subjects` (for `personal/personas.ts`, replacing whole `readUnits()`). */
-export function readVoiceUnitsForPeople(
+export const readVoiceUnitsForPeople = (
   subjects: readonly string[],
   people: Pick<PeopleReads, "corrections" | "refOf">,
   indexPath = INDEX_PATH
-): Unit[] {
+): Unit[] => {
   if (subjects.length === 0) {
     return [];
   }
@@ -782,22 +783,16 @@ export function readVoiceUnitsForPeople(
   const deleted = deletionsNow();
   return withMemoryStore((db) => {
     syncUnitsInDb(db);
-    const rawRefs = db
-      .query<{ person: string }, []>(
-        "select distinct person from unit_people_raw"
-      )
-      .all()
-      .map((r) => r.person)
-      .filter((p) => wanted.has(people.refOf(p)));
+    const rawRefs = idsOf(
+      db,
+      "select distinct person from unit_people_raw"
+    ).filter((p) => wanted.has(people.refOf(p)));
     if (rawRefs.length === 0) {
       return [];
     }
-    return rawRowsOf<Unit>(
-      db,
-      `select distinct u.raw_json from unit_lines u join unit_people_raw p on p.unit = u.id where u.is_drop = 0 and u.source in ('voice', 'voice-notes', 'lifelog') and p.person ${IN} order by u.date, u.id`,
-      JSON.stringify(rawRefs)
-    )
+    const q = `select distinct u.raw_json from unit_lines u join unit_people_raw p on p.unit = u.id where u.is_drop = 0 and u.source in ('voice', 'voice-notes', 'lifelog') and p.person ${IN} order by u.date, u.id`;
+    return rawRowsOf<Unit>(db, q, JSON.stringify(rawRefs))
       .filter((u) => !deleted.refs.has(u.id))
       .map((u) => unitNow(u, people.refOf));
   }, indexPath);
-}
+};

@@ -1,7 +1,6 @@
 // Plans which hosted CI check groups must run for an event, diff, and proof-cache hits.
 // Single source of truth: delegates all path/scope rules to check-scope.ts, hosted-digest.ts and swift-check-steps.ts.
 import { appendFile } from "node:fs/promises";
-import { git } from "@life/server/src/core/git";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { parseScriptArgs } from "../shared/script-cli";
 import {
@@ -9,6 +8,7 @@ import {
   isNonProductionOnly,
   isSwiftFile,
   NON_IMPORT_EDGES,
+  readChangedPaths,
   scopeOf,
 } from "./check-scope";
 import { scopedHostedSteps } from "./hosted-check";
@@ -140,6 +140,16 @@ const planHostedMatrix = ({
     return withProofKeys(matched, proofKeys);
   }
 
+  // A push to main only refreshes main's Swift build cache. Nobody waits on it; promotion verifies in full.
+  if (eventName === "push") {
+    return withProofKeys(
+      ALL_HOSTED_MATRIX.filter(
+        (entry: HostedMatrixEntry): boolean => entry.group === "apple"
+      ),
+      proofKeys
+    );
+  }
+
   if (eventName !== "pull_request" || changedFiles === undefined) {
     return withProofKeys(ALL_HOSTED_MATRIX, proofKeys);
   }
@@ -151,24 +161,6 @@ const planHostedMatrix = ({
 
   const skipSet = new Set(skipGroups.filter(Boolean));
   return withProofKeys(planPullRequestMatrix(files, skipSet), proofKeys);
-};
-
-const readPrChangedFiles = (
-  base: string,
-  head: string
-): string[] | undefined => {
-  if (!(base && head)) {
-    return undefined;
-  }
-  const diff = git(".", ["diff", "--name-only", `${base}...${head}`]);
-  if (diff.exitCode !== 0) {
-    return undefined;
-  }
-  return diff.stdout
-    .toString()
-    .split("\n")
-    .map((line: string): string => line.trim())
-    .filter(Boolean);
 };
 
 const BASE_PREFIX_LENGTH = 8;
@@ -232,7 +224,9 @@ const runCli = async (): Promise<void> => {
   const head = values.head?.trim() || "HEAD";
   const outputPath = values["github-output"]?.trim() ?? "";
   const changedFiles =
-    eventName === "pull_request" ? readPrChangedFiles(base, head) : undefined;
+    eventName === "pull_request" && base
+      ? readChangedPaths(".", `${base}...${head}`)
+      : undefined;
   const keys = await proofKeysOf(
     readHostedGroupDigests(".", head),
     eventName,

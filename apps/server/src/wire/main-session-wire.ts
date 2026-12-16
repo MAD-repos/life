@@ -159,7 +159,7 @@ export type MainSessionAsk = z.infer<typeof MainSessionAsk>;
  * T3), `setting` (one of his phone's own settings changed: his phone reads `read_settings` again).
  */
 export type MainSessionAct =
-  | { kind: "done"; matter?: string }
+  | { kind: "done"; matter?: string; savedWords?: string }
   | { kind: "setting" }
   | { agent: string; kind: "agent"; told: string }
   | { kind: "requestForOwner"; requestForOwner: string }
@@ -201,7 +201,7 @@ export type MainSessionAnswer =
 /**
  * A streamed line before the answer: where his ask stands (`status`: Life holds it, or it waits behind his last ask),
  * that it thinks, a step (`verb` and `what`, written by code from the tool it calls), a chunk of its words, a block once checked, Life's reaction to his words (the eyes when work is handed on, the thumb when
- * an act is done); a `step` after words starts them, and the blocks, again: the answer is its text after its last tool
+ * an act is done); a new tool separates earlier public updates from the final reply. Keep updates visible during work, and settle on the text after the last tool
  * call. Then `answer`.
  */
 export type MainSessionLine =

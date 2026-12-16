@@ -604,6 +604,20 @@ as documented in [SCHEMA.md](SCHEMA.md).
 | MAI slot | A place in the voice server's shared limit for simultaneous paid transcription sends. Interactive dictation goes first. | |
 | record | One of the zod schemas of what Life writes, in `apps/server/src/records/`, one file per record (`unit.ts`, `episode.ts`, `ledger-entry.ts`…). | |
 
+## Delivery
+
+| Word | Means | Use in context |
+|---|---|---|
+| main | The branch builders land on: reviewed PR squashes (`Reviewed-landing:` trailer), checked direct pushes of prose and tests, and the promoter's folds. Not yet verified in full; never released by itself. | |
+| production | The branch releases ship and the running checkout follows: only exact main snapshots the promoter verified, or an emergency PR through the full landing check. | Stable |
+| reviewed landing | A main PR admitted on a clear focused review of its exact head and its proof of the shown outcome (`reviewEvidenceOf`, `scripts/doors/merge-pr.ts`), without a landing check. Grants nothing on production. | |
+| shown outcome | What a builder showed a change doing: a UI journey with synthetic data, or a request's observed response and resulting state; the review's `Proof:` (any length, media welcome), referenced from the squash as `Shown-outcome: #<PR> Focused review`. Not a check run. | Proof |
+| promotion | Moving production from P to a verified main snapshot C by fast-forward (`scripts/doors/promotion.ts`, `publication.py promote`). One batch: candidate C, its hosted run, its local private checks, its evidence. | |
+| promoter | The job that runs promotions from a clean production checkout, one step at a time (`tools/promote.sh`, LaunchAgent `com.ericedouard.life-promotion`). Not the release job (`tools/release-main.sh`). | |
+| candidate | The main commit a promotion batch pinned. Later main commits wait for the next batch. | |
+| fold | The promoter's two-parent merge of production's own commits into main (`Synced-production:` trailer). Never a squash or rewrite. | |
+| verifier change | A promotion range touching the code that judges it (workflows, gates, hooks, doors, release, packaging, tools); it waits for an independent approval bound to the candidate. | |
+
 ## The phone
 
 | Word | Means | Use in context |

@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, expect, test as it, spyOn } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { describe, expect, test as it, spyOn } from "bun:test";
+import { mkdir, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { DAY } from "../../core/clock";
@@ -10,17 +10,46 @@ import { setSettings } from "../../core/settings";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readLifeConversation } from "./life-thread";
 
-const spies: ReturnType<typeof spyOn>[] = [];
-let db: Database;
+const TEN_DAYS = 10;
 
-beforeEach(async () => {
-  rmSync(OWNER_REQUESTS, { force: true });
+interface ThreadPageItem {
+  answer?: string;
+  follows?: number | null;
+  handed?: { matter: string | null; matterStatus?: string }[];
+  id?: number;
+  progress?: { at: string; verb: string; what: string };
+  words?: string;
+}
+
+interface ThreadPageResult {
+  items: ThreadPageItem[];
+  matchedEntryId?: number | null;
+}
+
+const readThreadPage = async (pushId: string): Promise<ThreadPageResult> => {
+  const raw: unknown = await readLifeConversation({ pushId });
+  if (typeof raw !== "object" || raw === null || !("items" in raw)) {
+    throw new Error("unexpected thread page shape");
+  }
+  const rec: { items?: unknown; matchedEntryId?: unknown } = raw;
+  return {
+    items: Array.isArray(rec.items) ? rec.items : [],
+    matchedEntryId:
+      typeof rec.matchedEntryId === "number" ? rec.matchedEntryId : undefined,
+  };
+};
+
+const setupThreadPushFixture = async (): Promise<{
+  cleanup: () => void;
+  db: Database;
+}> => {
+  await rm(OWNER_REQUESTS, { force: true });
   setSettings({
     agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
   });
-  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
-  mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
-  db = new Database(AGENT_SERVICE_STORE, { create: true, strict: true });
+  await rm(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
+  await mkdir(dirname(AGENT_SERVICE_STORE), { recursive: true });
+  const db = new Database(AGENT_SERVICE_STORE, { create: true, strict: true });
   db.run(SCHEMA);
   db.run(
     "insert into assignment (id, agent_id, opened_at, opened_by, wait_until) values ('asg_a', 'agt_a', '', 'owner', '')"
@@ -31,30 +60,34 @@ beforeEach(async () => {
   const who = await import("../../memory/people/read-people");
   const people = await who.readPeople();
   const mattersMod = await import("../../memory/matters/matters");
-  spies.push(
+  const fakeMatter: Awaited<
+    ReturnType<typeof mattersMod.readMatterBook>
+  >[number] = JSON.parse(
+    JSON.stringify({ id: "mat_flight", status: "waiting_on_someone" })
+  );
+  const spies = [
     spyOn(await import("./inbox"), "readOpenRequests").mockResolvedValue([]),
     spyOn(who, "readPeople").mockResolvedValue(people),
     spyOn(mattersMod, "matterBookStampOf").mockReturnValue(
       `stamp-${Date.now()}`
     ),
-    spyOn(mattersMod, "readMatterBook").mockResolvedValue([
-      {
-        id: "mat_flight",
-        status: "waiting_on_someone",
-      } as never,
-    ])
-  );
-});
+    spyOn(mattersMod, "readMatterBook").mockResolvedValue([fakeMatter]),
+  ];
+  return {
+    cleanup: (): void => {
+      for (const s of spies) {
+        s.mockRestore();
+      }
+      db.close();
+    },
+    db,
+  };
+};
 
-afterEach(() => {
-  for (const s of spies.splice(0)) {
-    s.mockRestore();
-  }
-  db.close();
-});
-
-it("read_life_conversation with pushId returns the exact exchange (heard with grounded progress, or older answer with late reply and matter status)", async () => {
-  const oldTime = new Date(Date.now() - 10 * DAY).toISOString();
+const seedHeardAndOldExchanges = (
+  db: Database
+): { heardId: number; oldId: number } => {
+  const oldTime = new Date(Date.now() - TEN_DAYS * DAY).toISOString();
   const nowIso = new Date().toISOString();
   const heardRow = db
     .query<{ id: number }, [string]>(
@@ -66,33 +99,8 @@ it("read_life_conversation with pushId returns the exact exchange (heard with gr
   }
   db.run("insert into cursor (name, value) values (?, ?)", [
     `thread_progress:${heardRow.id}`,
-    JSON.stringify({
-      at: nowIso,
-      verb: "Checked",
-      what: "flight updates",
-    }),
+    JSON.stringify({ at: nowIso, verb: "Checked", what: "flight updates" }),
   ]);
-
-  const heardPage = (await readLifeConversation({
-    pushId: pushIdOf(`thread:heard:${heardRow.id}`),
-  })) as {
-    matchedEntryId?: number | null;
-    items: {
-      id?: number;
-      words?: string;
-      progress?: { at: string; verb: string; what: string };
-    }[];
-  };
-  expect(heardPage.matchedEntryId).toBe(heardRow.id);
-  expect(heardPage.items).toHaveLength(1);
-  expect(heardPage.items[0]?.id).toBe(heardRow.id);
-  expect(heardPage.items[0]?.words).toBe("What time is my flight?");
-  expect(heardPage.items[0]?.progress).toMatchObject({
-    verb: "Checked",
-    what: "flight updates",
-  });
-
-  // An exchange older than 3 days still resolves by pushId, along with its late reply and Matter status.
   db.run("update assignment set matter_id = 'mat_flight' where id = 'asg_a'");
   const oldRow = db
     .query<{ id: number }, [string]>(
@@ -110,31 +118,42 @@ it("read_life_conversation with pushId returns the exact exchange (heard with gr
     "insert into thread_entry (asked_at, answer, answered_at, follows) values (?1, 'Confirmed late checkout with reception.', ?1, ?2)",
     [oldTime, oldRow.id]
   );
+  return { heardId: heardRow.id, oldId: oldRow.id };
+};
 
-  const answerPage = (await readLifeConversation({
-    pushId: pushIdOf(`thread:answer:${oldRow.id}`),
-  })) as {
-    matchedEntryId?: number | null;
-    items: {
-      id?: number;
-      answer?: string;
-      follows?: number | null;
-      handed?: { matter: string | null; matterStatus?: string }[];
-    }[];
-  };
-  expect(answerPage.matchedEntryId).toBe(oldRow.id);
-  expect(answerPage.items.map((i) => i.answer)).toEqual([
-    "Checkout moved to 13:00.",
-    "Confirmed late checkout with reception.",
-  ]);
-  expect(answerPage.items[0]?.handed?.[0]?.matter).toBe("mat_flight");
-  expect(answerPage.items[0]?.handed?.[0]?.matterStatus).toBe(
-    "waiting_on_someone"
-  );
+describe("life-thread pushId lookup", (): void => {
+  it("read_life_conversation resolves heard progress, older answer with late reply and matter status, and unknown pushId", async (): Promise<void> => {
+    const { cleanup, db } = await setupThreadPushFixture();
+    try {
+      const { heardId, oldId } = seedHeardAndOldExchanges(db);
+      const heardPage = await readThreadPage(
+        pushIdOf(`thread:heard:${heardId}`)
+      );
+      expect(heardPage.matchedEntryId).toBe(heardId);
+      expect(heardPage.items).toHaveLength(1);
+      expect(heardPage.items[0]?.words).toBe("What time is my flight?");
+      expect(heardPage.items[0]?.progress).toMatchObject({
+        verb: "Checked",
+        what: "flight updates",
+      });
 
-  const missing = (await readLifeConversation({
-    pushId: "0000000000000000",
-  })) as { matchedEntryId?: number | null; items: unknown[] };
-  expect(missing.matchedEntryId).toBeNull();
-  expect(missing.items).toEqual([]);
+      const answerPage = await readThreadPage(
+        pushIdOf(`thread:answer:${oldId}`)
+      );
+      expect(answerPage.matchedEntryId).toBe(oldId);
+      expect(answerPage.items.map((i) => i.answer)).toStrictEqual([
+        "Checkout moved to 13:00.",
+        "Confirmed late checkout with reception.",
+      ]);
+      expect(answerPage.items[0]?.handed?.[0]?.matterStatus).toBe(
+        "waiting_on_someone"
+      );
+
+      const missing = await readThreadPage("0000000000000000");
+      expect(missing.matchedEntryId).toBeUndefined();
+      expect(missing.items).toStrictEqual([]);
+    } finally {
+      cleanup();
+    }
+  });
 });

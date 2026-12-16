@@ -81,7 +81,7 @@ function chatOfSources(
           u.source === source && u.people.some((up) => people.has(refOf(up)))
       ))
     : undefined;
-  return { chat: unit?.key ?? "", id, people, source };
+  return { at: newest.at, chat: unit?.key ?? "", id, people, source };
 }
 
 /** Current matter's newest source placed among an arrival's already-read units. */

@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, open, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { AGENT_SERVICE_ID } from "../../../core/life-names";
 import { MACHINE_DIR } from "../../../core/platform";
+import { TRACE_HEADER } from "../../../core/trace";
 import { connectorReadsOf } from "../connector-reads";
 import type { Agent } from "../contract";
 import { PrePromptCancelled, READS_SERVER } from "../contract";
@@ -13,13 +14,19 @@ import { mainCodexHome } from "./codex-sessions";
 const PRIVATE_FILE = 0o600;
 const withMainTools = async <T>(
   home: string,
-  tools: { key: string; url: string },
+  tools: { key: string; traceId?: string; url: string },
   reads: string,
   setup: () => Promise<T>
 ): Promise<T> => {
   const bearer = JSON.stringify(`Bearer ${tools.key}`);
+  const headerEntries = [
+    `Authorization = ${bearer}`,
+    ...(tools.traceId
+      ? [`${JSON.stringify(TRACE_HEADER)} = ${JSON.stringify(tools.traceId)}`]
+      : []),
+  ].join(", ");
   const section = (name: string, url: string): string =>
-    `[mcp_servers.${name}]\nurl = ${JSON.stringify(url)}\nhttp_headers = { Authorization = ${bearer} }\n`;
+    `[mcp_servers.${name}]\nurl = ${JSON.stringify(url)}\nhttp_headers = { ${headerEntries} }\n`;
   const path = join(home, "config.toml");
   const file = await open(path, "wx", PRIVATE_FILE);
   try {

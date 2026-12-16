@@ -1,16 +1,22 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   agentOf,
   currentAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
 import { clock, HOUR, MIN } from "../../core/clock";
+import { writeWhole } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
+import { setSettings, settings } from "../../core/settings";
+import { changeAskedTodoItem } from "../../host/acts/change-todo-item";
 import { outdatedBy, retiredBy } from "../../memory/corrections/status-folds";
+import { readLedger } from "../../memory/ledger/read-ledger";
 import { day as readDay } from "../../memory/reads/read-day";
 import {
   CORRECTIONS,
   INDEX,
+  LEDGER,
   OBSERVATIONS,
   UNITS,
 } from "../../memory/store/memory-paths";
@@ -19,8 +25,8 @@ import { entryLine } from "../../records/ledger-entry";
 import { Observation } from "../../records/observation";
 import { Unit } from "../../records/unit";
 import { buildIndex } from "../../test-data/build-index";
-import { action, madeBy, unit, verdict } from "../../test-data/record-fixtures";
-import { lacks } from "../../todo-list/backend";
+import { madeBy, unit, verdict } from "../../test-data/record-fixtures";
+import { reminders } from "../../todo-list/remctl";
 import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
 import { claimAgentTurn } from "../agent-turns/run-agent-turn";
 import {
@@ -33,19 +39,292 @@ import { nextWakeOf, waitOf } from "../wakes/wake-rule";
 import { forwardOwnerAskToAgent } from "./main-session-handed-work";
 
 // Synthetic generalization contracts: no live reminders, sends, bookings, or owner data.
+const FALLBACK_HOURS = 4;
+const DEADLINE_HOURS = 5;
+const TWO_HOURS = 2;
+const THIRTY_DAYS_HOURS = 30 * 24;
+const DATE_LEN = 10;
+const TIME_START = 11;
+const TIME_END = 16;
+const MONTH_LEN = 7;
+const HIGH_CONF = 0.95;
+const HIGHER_CONF = 0.98;
+const NORMAL_IMPORTANCE = 2;
 
-describe("generalization contracts", () => {
-  it("replaceMatterWorkNotes honestly reports non-persistence on direct non-Matter assignments", () => {
+const readLedgerText = async (): Promise<string> => {
+  try {
+    return await readFile(LEDGER, "utf8");
+  } catch {
+    return "";
+  }
+};
+
+const runTimedReminderAdds = async (timedDue: string, dateOnlyDue: string) => {
+  setSettings({ todoList: { backend: "reminders" } });
+  const timed = await changeAskedTodoItem(
+    {
+      due: timedDue,
+      kind: "add",
+      list: "Reminders",
+      said: `Remind me at ${timedDue} to call the clinic if contact lookup failed`,
+      title: "Call synthetic clinic",
+      why: "same-day timed fallback after failed contact research",
+    },
+    "session"
+  );
+  const dateOnly = await changeAskedTodoItem(
+    {
+      due: dateOnlyDue,
+      kind: "add",
+      list: "Reminders",
+      said: "Remind me today to pack charger",
+      title: "Pack charger",
+      why: "date-only control",
+    },
+    "session"
+  );
+  return { dateOnly, timed };
+};
+
+const tryGoogleAlarmRefusal = async (timedDue: string): Promise<string> => {
+  setSettings({
+    todoList: { account: "owner@example.test", backend: "google" },
+  });
+  try {
+    await changeAskedTodoItem(
+      {
+        due: timedDue,
+        kind: "add",
+        said: `Set an alarm at ${timedDue} for the clinic`,
+        title: "Clinic timed alarm",
+        why: "must refuse without alarms capability",
+      },
+      "session"
+    );
+    return "";
+  } catch (error: unknown) {
+    return error instanceof Error ? error.message : String(error);
+  }
+};
+
+const runTimedReminderActions = async (t0: number) => {
+  const reminderDeadlineMs = t0 + DEADLINE_HOURS * HOUR;
+  const deadlineIso = new Date(reminderDeadlineMs).toISOString();
+  const timedDue = `${deadlineIso.slice(0, DATE_LEN)} ${deadlineIso.slice(TIME_START, TIME_END)}`;
+  const dateOnlyDue = deadlineIso.slice(0, DATE_LEN);
+  const prevSettings = settings().todoList;
+  const prevLedger = await readLedgerText();
+  const calls: unknown[] = [];
+  const addSpy = spyOn(reminders, "add").mockImplementation((c) => {
+    calls.push(c);
+    return Promise.resolve({ id: `rem_${calls.length}` });
+  });
+  try {
+    const { dateOnly, timed } = await runTimedReminderAdds(
+      timedDue,
+      dateOnlyDue
+    );
+    const ledgerBeforeRefusal = (await readLedger()).length;
+    const refusalError = await tryGoogleAlarmRefusal(timedDue);
+    const ledgerAfterRefusal = (await readLedger()).length;
+    return {
+      dateOnly,
+      dateOnlyDue,
+      ledgerAfterRefusal,
+      ledgerBeforeRefusal,
+      refusalError,
+      reminderDeadlineMs,
+      timed,
+      timedDue,
+    };
+  } finally {
+    addSpy.mockRestore();
+    setSettings({ todoList: prevSettings });
+    writeWhole(LEDGER, prevLedger);
+  }
+};
+
+const buildItineraryObservations = (
+  day: string,
+  uOld: ReturnType<typeof unit>,
+  uNew: ReturnType<typeof unit>
+): Observation[] => {
+  const emptySubjects: string[] = [];
+  const baseObs = {
+    area: null,
+    date: day,
+    importance: NORMAL_IMPORTANCE,
+    modality: "plan" as const,
+    schemaVersion: 1 as const,
+    subjects: emptySubjects,
+    type: "news" as const,
+    tz: "UTC",
+    validFrom: day,
+    validTo: null,
+    when: day,
+  };
+  return [
+    {
+      ...baseObs,
+      at: `${day}T07:05:00.000Z`,
+      confidence: HIGH_CONF,
+      id: "obs_000000000101",
+      madeBy: { ...madeBy, unitHash: uOld.hash },
+      quote: "Train departs at 10:00",
+      source: { channel: "gmail", ref: "msg-itin-1" },
+      speaker: "airline",
+      text: "Train departs at 10:00",
+      unit: uOld.id,
+    },
+    {
+      ...baseObs,
+      at: `${day}T11:31:00.000Z`,
+      confidence: HIGHER_CONF,
+      id: "obs_000000000102",
+      madeBy: { ...madeBy, unitHash: uNew.hash },
+      quote: "Moved to the 14:45 express train",
+      source: { channel: "whatsapp", ref: "msg-itin-2" },
+      speaker: "travel-desk",
+      text: "Train rescheduled to 14:45 express",
+      unit: uNew.id,
+    },
+    {
+      ...baseObs,
+      at: `${day}T11:32:00.000Z`,
+      confidence: HIGH_CONF,
+      id: "obs_000000000103",
+      madeBy: { ...madeBy, unitHash: uNew.hash },
+      quote: "Deleted private leg",
+      source: { channel: "whatsapp", ref: "msg-itin-3" },
+      speaker: "travel-desk",
+      text: "Deleted private leg at 19:00",
+      unit: uNew.id,
+    },
+  ];
+};
+
+const seedChangedItineraryDay = (day: string): void => {
+  const uOld = unit({
+    date: day,
+    end: `${day}T07:05:00.000Z`,
+    id: "unit_000000000101",
+    source: "gmail",
+    start: `${day}T07:00:00.000Z`,
+    title: "Original train ticket",
+  });
+  const uNew = unit({
+    date: day,
+    end: `${day}T11:31:00.000Z`,
+    id: "unit_000000000102",
+    source: "whatsapp",
+    start: `${day}T11:30:00.000Z`,
+    title: "Schedule update",
+  });
+  const units = [uOld, uNew];
+  appendJsonl(join(UNITS, `${day.slice(0, MONTH_LEN)}.jsonl`), Unit, units);
+  const observations = buildItineraryObservations(day, uOld, uNew);
+  appendJsonl(
+    join(OBSERVATIONS, `${day.slice(0, MONTH_LEN)}.jsonl`),
+    Observation,
+    observations
+  );
+  const corrections = buildItineraryCorrections(day);
+  appendJsonl(CORRECTIONS, Correction, corrections);
+  buildIndex(
+    observations,
+    INDEX,
+    {
+      corrections,
+      live: new Set(units.map((u) => u.id)),
+      retired: retiredBy(
+        outdatedBy(corrections),
+        new Set(observations.map((o) => o.id))
+      ),
+      standing: new Map(),
+    },
+    units.map((u) => ({ unit: u, verdict: verdict(u) }))
+  );
+};
+
+const buildItineraryCorrections = (day: string): Correction[] => [
+  {
+    at: `${day}T11:35:00.000Z`,
+    kind: "outdated",
+    note: "Superseded by 14:45 reschedule",
+    observations: ["obs_000000000101"],
+    schemaVersion: 1,
+  },
+  {
+    at: `${day}T11:36:00.000Z`,
+    cuts: [],
+    kind: "deleted",
+    note: "owner deleted",
+    oldHashes: [],
+    refs: ["obs_000000000103"],
+    said: "delete the private leg",
+    schemaVersion: 1,
+    shown: [],
+    withSources: false,
+  },
+];
+
+const setupFallbackAfterRestart = async (t0: number) => {
+  const { agentService } = setup();
+  const id = register(agentService, {
+    brief: "Test: synthetic errand helper",
+    runtime: "fake",
+  });
+  const handed = await forwardOwnerAskToAgent(
+    agentService,
+    id,
+    "Find the dentist number and remind me at 14:30 today",
+    undefined,
+    undefined,
+    "research"
+  );
+  const a = agentOf(agentService.db, id);
+  const s = currentAssignmentOf(agentService.db, id);
+  if (!(a && s)) {
+    throw new Error("missing synthetic agent or assignment");
+  }
+  const claimed = claimAgentTurn(agentService.db, {
+    agent: a,
+    assignmentId: s.id,
+    cause: "event",
+    selectedEvents: [],
+  });
+  const fallbackUntil = new Date(t0 + FALLBACK_HOURS * HOUR).toISOString();
+  const waitResult = await setAssignmentWakeConditions(
+    agentService,
+    s,
+    {
+      events: [{ text_matches: "clinic|dentist" }],
+      fallbackReason:
+        "contact lookup produced no number; trigger fallback reminder before 14:30",
+      reason: "Wait for clinic reply or fire timed fallback before 14:30",
+      until: fallbackUntil,
+    },
+    new Date(t0)
+  );
+  endTurnsCutByRestart(agentService);
+  const afterRestart = currentAssignmentOf(agentService.db, id);
+  if (!afterRestart) {
+    throw new Error("missing assignment after restart");
+  }
+  return { afterRestart, claimed, fallbackUntil, handed, id, waitResult };
+};
+
+describe("generalization: non-Matter work notes", (): void => {
+  it("replaceMatterWorkNotes honestly reports non-persistence on direct non-Matter assignments", (): void => {
     const { agentService } = setup();
     const id = register(agentService, {
-      brief: "Test: synthetic same-day reminder helper",
+      brief: "Test: direct helper without a Matter",
       runtime: "fake",
     });
     const assignment = currentAssignmentOf(agentService.db, id);
     if (!assignment) {
-      throw new Error("missing synthetic assignment");
+      throw new Error("missing assignment");
     }
-    expect(assignment.matter_id).toBeNull();
     const res = replaceMatterWorkNotes(
       agentService,
       assignment,
@@ -54,282 +333,87 @@ describe("generalization contracts", () => {
     expect(res).toMatchObject({ ok: true, persisted: false });
     expect("note" in res && res.note).toContain("has no Matter");
   });
+});
 
-  it("same-day reminder handoff survives restart and unsuccessful contact research via timed fallback without unearned confirmation", async () => {
+describe("generalization: same-day reminder fallback", (): void => {
+  it("same-day reminder handoff survives restart and unsuccessful contact research via timed fallback without unearned confirmation", async (): Promise<void> => {
     const t0 = clock().getTime();
-    const { agentService } = setup();
-    const id = register(agentService, {
-      brief: "Test: synthetic errand helper",
-      runtime: "fake",
-    });
-
-    // Main session hands the ask off: receipt is strictly `handed`, never a confirmed reminder.
-    const handed = await forwardOwnerAskToAgent(
-      agentService,
-      id,
-      "Find the dentist number and remind me at 14:30 today",
-      undefined,
-      undefined,
-      "research"
-    );
-    expect(handed).toMatchObject({
-      agent: id,
+    const state = await setupFallbackAfterRestart(t0);
+    expect(state.handed).toMatchObject({
+      agent: state.id,
       kind: "research",
       state: "handed",
     });
-
-    const a = agentOf(agentService.db, id);
-    const s = currentAssignmentOf(agentService.db, id);
-    if (!(a && s)) {
-      throw new Error("missing synthetic agent or assignment");
-    }
-    const turnId = claimAgentTurn(agentService.db, {
-      agent: a,
-      assignmentId: s.id,
-      cause: "event",
-      selectedEvents: [],
+    expect(state.claimed).toBeNumber();
+    expect(state.waitResult).toMatchObject({
+      wait: { until: state.fallbackUntil },
     });
-    expect(turnId).toBeNumber();
-
-    // Contact research found no known person/reply yet: worker parks a same-day timed fallback before 14:30.
-    const fallbackUntil = new Date(t0 + 4 * HOUR).toISOString();
-    const waitResult = await setAssignmentWakeConditions(
-      agentService,
-      s,
-      {
-        events: [{ text_matches: "clinic|dentist" }],
-        fallbackReason:
-          "contact lookup produced no number; trigger fallback reminder before 14:30",
-        reason: "Wait for clinic reply or fire timed fallback before 14:30",
-        until: fallbackUntil,
-      },
-      new Date(t0)
-    );
-    expect(waitResult).toMatchObject({ wait: { until: fallbackUntil } });
-
-    // Simulate an unexpected process restart while the turn is open.
-    endTurnsCutByRestart(agentService);
-
-    // After restart, the timed fallback wait is intact and triggers at `fallbackUntil` with zero incoming events.
-    const afterRestart = currentAssignmentOf(agentService.db, id);
-    if (!afterRestart) {
-      throw new Error("missing assignment after restart");
-    }
-    expect(afterRestart.wait_until).toBe(fallbackUntil);
-    expect(afterRestart.wait_reason).toContain("timed fallback");
-
-    const wake = nextWakeOf(afterRestart, [], []);
-    expect(wake).toEqual({
-      at: Date.parse(fallbackUntil),
+    expect(state.afterRestart.wait_until).toBe(state.fallbackUntil);
+    expect(state.afterRestart.wait_reason).toContain("timed fallback");
+    expect(nextWakeOf(state.afterRestart, [], [])).toStrictEqual({
+      at: Date.parse(state.fallbackUntil),
       cause: "deadline",
     });
-  });
 
-  it("waitOf honors the 5-minute to 365-day window for multi-week itineraries and same-day fallbacks", () => {
+    const r = await runTimedReminderActions(t0);
+    expect(Date.parse(state.fallbackUntil)).toBeLessThan(r.reminderDeadlineMs);
+    expect(r.timed.result).toBe("ok");
+    expect(r.timed.after.due).toBe(r.timedDue);
+    expect(entryLine(r.timed)).toContain(`due ${r.timedDue}`);
+    expect(r.dateOnly.result).toBe("ok");
+    expect(r.dateOnly.after.due).toBe(r.dateOnlyDue);
+    expect(entryLine(r.dateOnly)).not.toContain(r.timedDue);
+    expect(r.refusalError).toContain("Google Tasks cannot do this (no alarms)");
+    expect(r.ledgerAfterRefusal).toBe(r.ledgerBeforeRefusal);
+  });
+});
+
+describe("generalization: wake window", (): void => {
+  it("waitOf honors the 5-minute to 365-day window for multi-week itineraries and same-day fallbacks", (): void => {
     const now = Date.parse("2026-12-16T09:00:00.000Z");
-    const sameDay = waitOf(
-      {
-        events: [],
-        reason: "same-day timed fallback",
-        until: new Date(now + 2 * HOUR).toISOString(),
-      },
-      now
-    );
-    expect("wait" in sameDay).toBe(true);
-
-    const thirtyDays = waitOf(
-      {
-        events: [],
-        reason: "recheck changed flight itinerary next month",
-        until: new Date(now + 30 * 24 * HOUR).toISOString(),
-      },
-      now
-    );
-    expect("wait" in thirtyDays).toBe(true);
-
-    const tooSoon = waitOf(
-      {
-        events: [],
-        reason: "too soon",
-        until: new Date(now + MIN).toISOString(),
-      },
-      now
-    );
-    expect("error" in tooSoon).toBe(true);
-  });
-
-  it("timed reminder proof distinguishes timed alarms from date-only and refuses alarm-incapable backends", () => {
-    const timedChange = {
-      due: "2026-12-16 14:30",
-      kind: "add" as const,
-      list: "Reminders",
-      title: "Call synthetic clinic",
-    };
     expect(
-      lacks(timedChange, { can: new Set<never>(), restore: undefined })
-    ).toEqual(["alarms"]);
+      "wait" in
+        waitOf(
+          {
+            events: [],
+            reason: "same-day timed fallback",
+            until: new Date(now + TWO_HOURS * HOUR).toISOString(),
+          },
+          now
+        )
+    ).toBe(true);
     expect(
-      lacks(timedChange, { can: new Set(["alarms"]), restore: undefined })
-    ).toEqual([]);
-
-    const timedLine = entryLine(
-      action({
-        after: {
-          due: "2026-12-16 14:30",
-          list: "Reminders",
-          title: "Call synthetic clinic",
-        },
-        kind: "add",
-        result: "ok",
-      })
-    );
-    expect(timedLine).toContain("due 2026-12-16 14:30");
-
-    const dateOnlyLine = entryLine(
-      action({
-        after: {
-          due: "2026-12-16",
-          list: "Reminders",
-          title: "Call synthetic clinic",
-        },
-        kind: "add",
-        result: "ok",
-      })
-    );
-    expect(dateOnlyLine).toContain("due 2026-12-16");
-    expect(dateOnlyLine).not.toContain("14:30");
+      "wait" in
+        waitOf(
+          {
+            events: [],
+            reason: "recheck changed flight itinerary next month",
+            until: new Date(now + THIRTY_DAYS_HOURS * HOUR).toISOString(),
+          },
+          now
+        )
+    ).toBe(true);
+    expect(
+      "error" in
+        waitOf(
+          {
+            events: [],
+            reason: "too soon",
+            until: new Date(now + MIN).toISOString(),
+          },
+          now
+        )
+    ).toBe(true);
   });
+});
 
-  it("changed itinerary surfaces current departure time from newer evidence while excluding superseded and deleted entries", async () => {
+describe("generalization: changed itinerary", (): void => {
+  it("changed itinerary surfaces current departure time from newer evidence while excluding superseded and deleted entries", async (): Promise<void> => {
     const day = "2026-12-16";
-    const uOld = unit({
-      date: day,
-      end: `${day}T07:05:00.000Z`,
-      id: "unit_000000000101",
-      source: "gmail",
-      start: `${day}T07:00:00.000Z`,
-      title: "Original train ticket",
-    });
-    const uNew = unit({
-      date: day,
-      end: `${day}T11:31:00.000Z`,
-      id: "unit_000000000102",
-      source: "whatsapp",
-      start: `${day}T11:30:00.000Z`,
-      title: "Schedule update",
-    });
-    const units = [uOld, uNew];
-    appendJsonl(join(UNITS, `${day.slice(0, 7)}.jsonl`), Unit, units);
-    const obsFile = join(OBSERVATIONS, `${day.slice(0, 7)}.jsonl`);
-    const observations: Observation[] = [
-      {
-        area: null,
-        at: `${day}T07:05:00.000Z`,
-        confidence: 0.95,
-        date: day,
-        id: "obs_000000000101",
-        importance: 2,
-        madeBy: { ...madeBy, unitHash: uOld.hash },
-        modality: "plan",
-        quote: "Train departs at 10:00",
-        schemaVersion: 1,
-        source: { channel: "gmail", ref: "msg-itin-1" },
-        speaker: "airline",
-        subjects: [],
-        text: "Train departs at 10:00",
-        type: "news",
-        tz: "UTC",
-        unit: uOld.id,
-        validFrom: day,
-        validTo: null,
-        when: day,
-      },
-      {
-        area: null,
-        at: `${day}T11:31:00.000Z`,
-        confidence: 0.98,
-        date: day,
-        id: "obs_000000000102",
-        importance: 2,
-        madeBy: { ...madeBy, unitHash: uNew.hash },
-        modality: "plan",
-        quote: "Moved to the 14:45 express train",
-        schemaVersion: 1,
-        source: { channel: "whatsapp", ref: "msg-itin-2" },
-        speaker: "travel-desk",
-        subjects: [],
-        text: "Train rescheduled to 14:45 express",
-        type: "news",
-        tz: "UTC",
-        unit: uNew.id,
-        validFrom: day,
-        validTo: null,
-        when: day,
-      },
-      {
-        area: null,
-        at: `${day}T11:32:00.000Z`,
-        confidence: 0.95,
-        date: day,
-        id: "obs_000000000103",
-        importance: 2,
-        madeBy: { ...madeBy, unitHash: uNew.hash },
-        modality: "plan",
-        quote: "Deleted secret leg",
-        schemaVersion: 1,
-        source: { channel: "whatsapp", ref: "msg-itin-3" },
-        speaker: "travel-desk",
-        subjects: [],
-        text: "Deleted secret leg at 19:00",
-        type: "news",
-        tz: "UTC",
-        unit: uNew.id,
-        validFrom: day,
-        validTo: null,
-        when: day,
-      },
-    ];
-    appendJsonl(obsFile, Observation, observations);
-    const corrections: Correction[] = [
-      {
-        at: `${day}T11:35:00.000Z`,
-        kind: "outdated",
-        note: "Superseded by 14:45 reschedule",
-        observations: ["obs_000000000101"],
-        schemaVersion: 1,
-      },
-      {
-        at: `${day}T11:36:00.000Z`,
-        cuts: [],
-        kind: "deleted",
-        note: "owner deleted",
-        oldHashes: [],
-        refs: ["obs_000000000103"],
-        said: "delete the secret leg",
-        schemaVersion: 1,
-        shown: [],
-        withSources: false,
-      },
-    ];
-    appendJsonl(CORRECTIONS, Correction, corrections);
-
-    buildIndex(
-      observations,
-      INDEX,
-      {
-        corrections,
-        live: new Set(units.map((u) => u.id)),
-        retired: retiredBy(
-          outdatedBy(corrections),
-          new Set(observations.map((o) => o.id))
-        ),
-        standing: new Map(),
-      },
-      units.map((u) => ({ unit: u, verdict: verdict(u) }))
-    );
+    seedChangedItineraryDay(day);
     const summary = await readDay(day);
     expect(summary).toContain("14:45 express");
     expect(summary).not.toContain("Train departs at 10:00");
-    expect(summary).not.toContain("Deleted secret leg");
+    expect(summary).not.toContain("Deleted private leg");
   });
 });

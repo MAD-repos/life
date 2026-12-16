@@ -76,3 +76,88 @@ import Testing
     let cachedRow = try #require(warmThread.entries.first { $0.entry == 101 })
     #expect(warmThread.scroll.target == .row(cachedRow.id))
 }
+
+@MainActor @Test func tappingAnOlderNotificationTargetSurvivesAFull300EntryCache() async throws {
+    let calendar = Calendar(identifier: .gregorian)
+    let baseAt = Date(timeIntervalSince1970: 1_790_000_000)
+    let life = FakeLife()
+    let thread = LifeThread(api: life, now: { baseAt.addingTimeInterval(400_000) })
+
+    // Pre-populate a full cache with 320 newer entries (IDs 1001...1320).
+    let newerItems = (1001...1320).map { id in
+        let ts = baseAt.addingTimeInterval(Double(id) * 60).ISO8601Format()
+        return """
+            {"kind":"entry","id":\(id),"at":"\(ts)","words":"Ask \(id)","answer":"Answer \(id)","answeredAt":"\(ts)","error":null,"follows":null,"handed":[],"reactions":[],"refs":[]}
+            """
+    }.joined(separator: ",")
+    thread.adopt(try ThreadRead.parsed("{\"items\":[\(newerItems)]}").entries)
+    #expect(thread.entries.count == 300)
+
+    // Tap a notification for much older entry #12 -> targeted read arrives and must NOT be evicted by `save()`.
+    let oldAt = baseAt.addingTimeInterval(12 * 60)
+    let olderJSON = """
+        {
+          "matchedEntryId": 12,
+          "items": [
+            {
+              "kind": "entry",
+              "id": 12,
+              "at": "\(oldAt.ISO8601Format())",
+              "words": "Did the hotel confirm late checkout?",
+              "answer": "Yes, reception confirmed 13:00.",
+              "answeredAt": "\(oldAt.addingTimeInterval(5).ISO8601Format())",
+              "error": null,
+              "follows": null,
+              "handed": [{"kind": "booking", "running": false, "matter": "mat_hotel", "matterStatus": "done"}],
+              "reactions": [],
+              "refs": []
+            }
+          ]
+        }
+        """
+    thread.focusExchange(entryId: 12, calendar: calendar)
+    thread.adoptFocusedExchange(try ThreadRead.parsed(olderJSON), calendar: calendar)
+    #expect(thread.hasPendingExchangeReveal == false)
+    #expect(thread.opening.isShown(oldAt) == true)
+    let olderRow = try #require(thread.entries.first { $0.entry == 12 })
+    #expect(thread.scroll.target == .row(olderRow.id))
+    #expect(olderRow.answer == "Yes, reception confirmed 13:00.")
+}
+
+@Test func handedWorkPresentationCoversRunningWaitingAndCompletedMatterStates() throws {
+    let json = """
+        {
+          "items": [
+            {
+              "kind": "entry",
+              "id": 200,
+              "at": "2026-12-16T10:00:00Z",
+              "words": "Handle the hotel and dentist",
+              "answer": "On it.",
+              "answeredAt": "2026-12-16T10:00:03Z",
+              "error": null,
+              "follows": null,
+              "handed": [
+                {"kind": "booking", "running": true, "matter": "mat_1", "matterStatus": "moving"},
+                {"kind": "reply", "running": false, "matter": "mat_2", "matterStatus": "waiting_on_someone"},
+                {"kind": "lookup", "running": false, "matter": "mat_3", "matterStatus": "done"},
+                {"kind": "research", "running": false, "matter": "mat_4", "matterStatus": "stuck"},
+                {"kind": "other", "running": false, "matter": null}
+              ],
+              "reactions": [],
+              "refs": []
+            }
+          ]
+        }
+        """
+    let read = try ThreadRead.parsed(json)
+    let handed = try #require(read.entries.first?.handed)
+    #expect(
+        handed.map(\.presentation) == [
+            .underWay,
+            .waitingOnSomeone("Waiting on someone"),
+            .settled("Done"),
+            .status("Needs attention"),
+            nil,
+        ])
+}

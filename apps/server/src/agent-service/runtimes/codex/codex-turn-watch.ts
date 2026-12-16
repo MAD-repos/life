@@ -55,6 +55,22 @@ export interface ActiveTurn extends ActiveTurnBase {
   turnId?: string;
 }
 
+const commandTitleOf = (actions: unknown): "read" | "ls" | "grep" | "shell" => {
+  if (Array.isArray(actions) && actions.length === 1) {
+    switch (actions[0]?.type) {
+      case "read":
+        return "read";
+      case "listFiles":
+        return "ls";
+      case "search":
+        return "grep";
+      default:
+        break;
+    }
+  }
+  return "shell";
+};
+
 export function itemUpdateOf(
   item: Record<string, unknown>,
   state: string
@@ -66,7 +82,8 @@ export function itemUpdateOf(
         id,
         kind: "working",
         state,
-        title: typeof item.command === "string" ? item.command : "shell",
+        // Do not let shell text masquerade as an MCP name or escape as a title.
+        title: commandTitleOf(item.commandActions),
       };
     case "mcpToolCall":
       return {

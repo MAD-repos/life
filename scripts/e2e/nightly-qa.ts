@@ -248,6 +248,12 @@ export async function runCmd(cmd: string[], cwd: string) {
 }
 
 /** Launch without a login shell; only the executable search path is needed. */
+/**
+ * The release check's flows, as a path: a bare name is a filter, and the live checkout's `derived/` (a link into Life's
+ * state) holds other checkouts whose copies of the file would run too, without their dependencies.
+ */
+export const RELEASE_CHECK_TEST = "./scripts/e2e/e2e-key-flows.test.ts";
+
 export const nightlyArgs = (bun = process.execPath): string[] => [
   "/usr/bin/env",
   `PATH=${dirname(bun)}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`,
@@ -425,7 +431,7 @@ if (import.meta.main) {
     if (hasNightlyFailedAt(readNightlyLog(join(repo, LOG_FILE)), sha)) {
       throw new Error("nightly QA failed on the release SHA");
     }
-    await execOk(["bun", "test", "scripts/e2e/e2e-key-flows.test.ts"], {
+    await execOk(["bun", "test", RELEASE_CHECK_TEST], {
       cwd: repo,
     });
   } else if (cmd === "status") {

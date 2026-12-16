@@ -267,7 +267,45 @@ private struct EntryView: View {
     /// Its words streamed in on screen: the settled answer takes their place without arriving again.
     @State private var wasStreamed = false
 
-    private var underWay: [ThreadWireEntry.Handed] { (entry.handed ?? []).filter { $0.running == true } }
+    private var handedItems: [ThreadWireEntry.Handed] { (entry.handed ?? []).filter { $0.presentation != nil } }
+    private var hasRunningHanded: Bool { handedItems.contains { $0.presentation == .underWay } }
+
+    @ViewBuilder
+    private func handedRow(_ work: ThreadWireEntry.Handed, offset: Int) -> some View {
+        switch work.presentation {
+        case .underWay:
+            let (progress, estimate) = line(of: work)
+            ThreadItemRow(
+                title: work.title, state: .underWay(progress: progress, estimate: estimate),
+                icon: icon(of: work), canFold: false, isInteractive: work.matter != nil,
+                toggle: { open(work, from: offset) }
+            ) { EmptyView() }
+            .pageZoomSource(zoomID(zoomScope, "\(offset)"))
+        case .waitingOnSomeone(let label):
+            ThreadItemRow(
+                title: work.title, state: .waitingOnSomeone,
+                icon: icon(of: work), line: label, canFold: false, isInteractive: work.matter != nil,
+                toggle: { open(work, from: offset) }
+            ) { EmptyView() }
+            .pageZoomSource(zoomID(zoomScope, "\(offset)"))
+        case .settled(let label):
+            ThreadItemRow(
+                title: work.title, state: .settled,
+                icon: icon(of: work), line: label, canFold: false, isInteractive: work.matter != nil,
+                toggle: { open(work, from: offset) }
+            ) { EmptyView() }
+            .pageZoomSource(zoomID(zoomScope, "\(offset)"))
+        case .status(let label):
+            ThreadItemRow(
+                title: work.title, state: .needsYou,
+                icon: icon(of: work), line: label, canFold: false, isInteractive: work.matter != nil,
+                toggle: { open(work, from: offset) }
+            ) { EmptyView() }
+            .pageZoomSource(zoomID(zoomScope, "\(offset)"))
+        case nil:
+            EmptyView()
+        }
+    }
 
     private func line(of work: ThreadWireEntry.Handed) -> (Double, String?) {
         guard let ms = work.estimateMs, let since = work.since else { return (0, nil) }
@@ -301,22 +339,20 @@ private struct EntryView: View {
         // entry's own `LiveAnswer`, so it redraws this turn alone.
         let live = thread.live[entry.id]
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            if let live, case let words = live.words.filter({ !$0.isEmpty }), !words.isEmpty {
-                AnswerView(parts: words.map(AnswerPart.markdown), actions: BlockActions())
-                    .disabled(true).allowsHitTesting(false).accessibilityHidden(true)
-                if live.isPastStep, let step = live.step {
-                    StepsLine(verb: step.verb, what: step.what).frame(maxWidth: .infinity).appears(Motion.arrives)
+            if let live {
+                let words: [String] = live.words.filter { !$0.isEmpty }
+                if !words.isEmpty {
+                    AnswerView(parts: words.map(AnswerPart.markdown), actions: BlockActions())
+                        .disabled(true).allowsHitTesting(false)
                 }
-            } else if let live {
-                Group {
-                    if let step = live.step {
-                        StepsLine(verb: step.verb, what: step.what)
-                    } else {
-                        StepsLine(stage: live.stage)
-                    }
+                if words.isEmpty || live.isPastStep || live.stage == .reconnecting || live.stage == .offline {
+                    StepsLine(verb: live.step?.verb, what: live.step?.what ?? "", stage: live.stage)
+                        .appears(Motion.fade)
                 }
-                .frame(maxWidth: .infinity).appears(Motion.arrives)
             } else if entry.answer != nil {
+                if let receipt = entry.memoryReceipt {
+                    SavedMemoryRow(words: receipt.words)
+                }
                 AnswerView(parts: thread.parts(of: entry), actions: actions, arrives: wasLive && !wasStreamed)
                     // A long press selects his words in place; his reaction is in the selection's menu.
                     .selectionMenu { _ in
@@ -329,19 +365,16 @@ private struct EntryView: View {
                         ]
                     }
                 if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) { ReactionMark(reaction: mine) }
-                // "About N min left" counts down: drawn again each minute.
-                if !underWay.isEmpty {
+                // Running work counts down each minute; settled or waiting Matters render their grounded current state.
+                if hasRunningHanded {
                     TimelineView(.everyMinute) { _ in
-                        ForEach(Array(underWay.enumerated()), id: \.offset) { offset, work in
-                            let (progress, estimate) = line(of: work)
-                            // Titled by what is being done; it opens the matter its work is on, when there is one.
-                            ThreadItemRow(
-                                title: work.title, state: .underWay(progress: progress, estimate: estimate),
-                                icon: icon(of: work), canFold: false, isInteractive: work.matter != nil,
-                                toggle: { open(work, from: offset) }
-                            ) { EmptyView() }
-                            .pageZoomSource(zoomID(zoomScope, "\(offset)"))
+                        ForEach(Array(handedItems.enumerated()), id: \.offset) { offset, work in
+                            handedRow(work, offset: offset)
                         }
+                    }
+                } else if !handedItems.isEmpty {
+                    ForEach(Array(handedItems.enumerated()), id: \.offset) { offset, work in
+                        handedRow(work, offset: offset)
                     }
                 }
             } else if entry.phase == .failed {

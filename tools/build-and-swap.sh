@@ -1,5 +1,6 @@
 #!/bin/zsh
-# Build Life.app from main, verify, wait until no agent turn is open, swap with rollback.
+# Build Life.app from main (or the revision given, from a clean checkout), verify, wait until no agent turn is open,
+# swap with rollback.
 set -o pipefail
 : ${LIFE_SIGN_IDENTITY:=8FAFA5E5A85BE2903317DB3CB253478D856C37EE}
 SP=$(cd "$(dirname "$0")" && pwd); S=${LIFE_TOOLS_STATE:-/private/tmp/life-tools}; mkdir -p "$S"

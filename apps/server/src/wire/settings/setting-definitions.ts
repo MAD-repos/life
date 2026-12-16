@@ -9,7 +9,7 @@ import {
 } from "../../core/settings";
 import { FIXED_MAC_STEPS } from "./mac-step-catalog";
 import { editorOf } from "./setting-editor";
-import ROWS from "./setting-rows.json";
+import ROWS from "./setting-rows.json" with { type: "json" };
 import type { SettingSection } from "./setting-sections";
 import { SETTING_SECTIONS } from "./setting-sections";
 
@@ -306,6 +306,26 @@ export function settingValueOf(def: SettingDefinition, settings: unknown) {
   return stored ?? def.default;
 }
 
+const withInitiative = (
+  service: Record<string, unknown>,
+  next: unknown
+): Record<string, unknown> => {
+  const { requestedWorkSince, initiative: _, ...rest } = service;
+  if (next !== undefined) {
+    return { ...rest, requestedWorkSince: next };
+  }
+  if (typeof requestedWorkSince !== "string") {
+    return service;
+  }
+  return {
+    ...rest,
+    initiative: {
+      requestedSince: requestedWorkSince,
+      since: clock().toISOString(),
+    },
+  };
+};
+
 /**
  * `settings` with `value` set at `def`'s key (`null`: its default, the key removed); a parent left empty goes, unless it
  * is a switch that keeps it (`keepsEmpty`). Pure; the caller parses the whole.
@@ -351,6 +371,9 @@ export function settingsWithOf(
         Object.keys(next).length === 0 &&
         !settingDefinitionOf(here)?.kept?.keepsEmpty);
     const { [part as string]: _, ...others } = at;
+    if (here === "agentService.requestedWorkSince") {
+      return withInitiative(at, next);
+    }
     return isGone ? others : { ...others, [part as string]: next };
   };
   return put(settings, def.key.split("."), "");

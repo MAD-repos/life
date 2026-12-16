@@ -275,26 +275,29 @@ async function drainPendingPresses(
       pendingPresses.set(press.id, { press, tries: 0 });
     }
   }
-  for (const [pressId, entry] of [...pendingPresses]) {
-    // biome-ignore lint/performance/noAwaitInLoops: one press at a time
-    const done = await hearPress(store, entry.press).then(
-      ({ heard, marked }) => {
-        if (marked) {
-          nextOwed = earliest(nextOwed, new Date(entry.press.pressedAt));
-        }
-        return heard;
-      },
-      (e: Error) => {
-        const lost = entry.tries + 1 >= TRIES;
-        entry.tries += 1;
-        log("run.error", { ...errorOf(e), lost, step: "watch.hear_press" });
-        return lost;
+  const finished: string[] = [];
+  for (const [pressId, entry] of pendingPresses) {
+    try {
+      // biome-ignore lint/performance/noAwaitInLoops: one press at a time
+      const res = await hearPress(store, entry.press);
+      if (res.marked) {
+        nextOwed = earliest(nextOwed, new Date(entry.press.pressedAt));
       }
-    );
-    if (done) {
-      markPressHandled(store, pressId);
-      pendingPresses.delete(pressId);
+      if (res.heard) {
+        finished.push(pressId);
+      }
+    } catch (error: unknown) {
+      const lost = entry.tries + 1 >= TRIES;
+      entry.tries += 1;
+      log("run.error", { ...errorOf(error), lost, step: "watch.hear_press" });
+      if (lost) {
+        finished.push(pressId);
+      }
     }
+  }
+  for (const pressId of finished) {
+    markPressHandled(store, pressId);
+    pendingPresses.delete(pressId);
   }
   return nextOwed;
 }
@@ -328,14 +331,16 @@ async function listen(
         waitS = pendingPresses.size > 0 ? Math.min(2, held) : held;
       }
       const page = await poll(store, waitS);
-      ({ more } = page);
+      const nextMore = page.more;
+      more = nextMore;
       owed = earliest(owed, page.touched);
-      owed = await drainPendingPresses(
+      const afterPresses = await drainPendingPresses(
         store,
         pendingPresses,
         page.presses,
         owed
       );
+      owed = afterPresses;
       for (const h of hearings(
         pending,
         page.owner,
@@ -371,7 +376,8 @@ async function listen(
       // The nightly rewrites the same unit files and index: while it holds the lock (`isLocked` spares the log a line
       // each poll), `owed` keeps the sync due.
       if (!(more || isLocked())) {
-        owed = await syncVoiceIndex(store, page.cursor, owed);
+        const afterSync = await syncVoiceIndex(store, page.cursor, owed);
+        owed = afterSync;
       }
       return { cursor: page.cursor };
     },

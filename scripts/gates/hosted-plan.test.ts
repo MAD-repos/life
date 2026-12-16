@@ -10,16 +10,16 @@ const groupsOf = (entries: { group: string }[]): string[] =>
 const allGroups = groupsOf([...ALL_HOSTED_MATRIX]);
 
 describe("hosted CI push and dispatch planning", () => {
-  it("runs all 4 groups on push to main and unfiltered dispatch, ignoring skipGroups", () => {
+  it("refreshes only the Swift cache on push to main and runs all 4 groups on unfiltered dispatch", () => {
     expect(
       groupsOf(
         planHostedMatrix({
-          changedFiles: ["docs/architecture.md"],
+          changedFiles: ["apps/ios/Life/App.swift"],
           eventName: "push",
           skipGroups: ["application", "apple", "voice"],
         })
       )
-    ).toStrictEqual(allGroups);
+    ).toStrictEqual(["apple"]);
     expect(
       groupsOf(
         planHostedMatrix({

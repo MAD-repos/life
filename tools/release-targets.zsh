@@ -8,16 +8,17 @@ typeset -A RELEASE_CREDENTIALS=(
 )
 
 # release-main.sh's pure parts, sourced by it and tested by scripts/release/release-targets.test.ts: which targets a diff
-# touches, and the PRs its merges name. Both read stdin, so the caller pipes git's output in.
+# touches, and the PRs its merges name. Both read stdin; the caller feeds a value it read whole (a pipe from git breaks on an early match).
 
 # touches <target>: whether the file names on stdin need <target> released. Each relay's image is its own folder, less
 # its tests (its Dockerfile copies nothing else; scripts/gates/imports.test.ts keeps it self-contained). The Mac app reads
-# the push relay's wire (push.ts), never the web relay.
+# the push relay's wire (push.ts), never the web relay. The relays' second grep reads to the end (no -q): stopping at
+# a first match would kill the first grep, which pipefail reads as "nothing".
 touches() {
   case $1 in
   phone) grep -qE '^(apps/ios|assets/fonts)/' ;;
-  relay) grep -vE '\.test\.ts$' | grep -q '^apps/push-relay/' ;;
-  web) grep -vE '\.test\.ts$|/test-support/' | grep -q '^apps/web-relay/' ;;
+  relay) grep -vE '\.test\.ts$' | grep '^apps/push-relay/' >/dev/null ;;
+  web) grep -vE '\.test\.ts$|/test-support/' | grep '^apps/web-relay/' >/dev/null ;;
   mac) grep -qvE '^(docs/|tools/|\.github/|\.claude/|apps/design/|apps/web-relay/|apps/(ios|android)/|apps/push-relay/(Dockerfile|fly\.toml|image/|\.dockerignore$))|\.md$' ;;
   esac
 }
