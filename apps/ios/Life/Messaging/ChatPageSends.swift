@@ -23,22 +23,38 @@ struct ChatPageSends: View {
             ForEach(sends.outgoing) { one in
                 outgoing(one).transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
-            // One draft view for the open draft and his send of it: the same identity, so it changes in place.
-            if let draft = sends.activeDraft?.draft ?? page.read.value?.draft,
-                life.cards.draftEdit(in: target)?.ref != draft.requestForOwner
-            {
-                ChatAgentDraft(target: target, chat: chat, draft: draft, active: sends.activeDraft)
-                    .id(draft.requestForOwner).transition(.identity)
+            // One draft view for the open draft and his send of it: the same identity, so it changes in place. A newer
+            // draft Life writes for the chat meanwhile shows under it, open.
+            ForEach(draftsShown, id: \.draft.requestForOwner) { shown in
+                ChatAgentDraft(target: target, chat: chat, draft: shown.draft, active: shown.active)
+                    .transition(.identity)
             }
         }
         .padding(.top, Metrics.Spacing.s)
         .motion(Motion.rise, value: sends.outgoing)
         // A sent one's messages landed, each as its part was confirmed: each stands in for its own no more.
-        .onChange(of: page.messages.compactMap(\.sentByCard), initial: true) { _, cards in
+        // Only messages with words count: a part's files arrive as messages of their own before its words.
+        .onChange(of: page.messages.filter(\.hasWords).compactMap(\.sentByCard), initial: true) { _, cards in
             sends.shown(byCards: cards.reduce(into: [:]) { counts, card in counts[card, default: 0] += 1 })
         }
         // An edited message's words landed: his edit stands in for them no more.
         .onChange(of: editedTexts, initial: true) { _, texts in sends.shown(texts: texts) }
+    }
+
+    private typealias ShownDraft = (draft: LifeWire.ChatPage.Draft, active: ChatSends.ActiveDraftSend?)
+
+    /// The draft he sent from here, standing in for its messages, and the page's open draft when it is another one;
+    /// never one he is changing in the field.
+    private var draftsShown: [ShownDraft] {
+        let active = sends.activeDraft
+        var shown: [ShownDraft] = active.map { [($0.draft, $0)] } ?? []
+        if let open = page.read.value?.draft,
+            ![active?.originalRef, active?.activeRef].contains(open.requestForOwner)
+        {
+            shown.append((open, nil))
+        }
+        let editing = life.cards.draftEdit(in: target)?.ref
+        return shown.filter { $0.draft.requestForOwner != editing }
     }
 
     /// The words the page shows on each message he is editing.

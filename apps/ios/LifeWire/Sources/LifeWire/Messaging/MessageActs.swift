@@ -14,11 +14,13 @@ public enum MessageAct: Equatable, Sendable {
 }
 
 extension ChatMessage {
+    /// Whether it carries words of its own, not only files.
+    public var hasWords: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
     /// Its menu's acts in order, by what its chat takes (`takes`, nil where it can't send), whether its
     /// language is one he reads translated (`isTranslated`), at `now`.
     public func acts(takes: ChatTakes?, isTranslated: Bool, now: Date) -> [MessageAct] {
         guard kind != .call, kind != .system, deleted == nil, !hidden else { return [] }
-        let hasWords = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         var acts: [MessageAct] = []
         if takes?.reply == true { acts.append(.reply) }
         if fromMe, hasWords, files.isEmpty, let edit = takes?.edit, edit.isOpen(sentAt: at, now: now),
