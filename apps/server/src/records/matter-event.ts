@@ -93,7 +93,7 @@ export type MatterEnding = z.infer<typeof MatterEnding>;
 /** What proved a close: the closing event's `by` (code's ending match, a model on a person's own raw line, his word). */
 export type MatterClosureProof = MatterEventBy;
 
-/** Why a matter exists: his ask (goal verbatim), an agent on his words, or an obligation inferred from raw evidence. */
+/** Why a matter exists: his ask (words kept separately from the goal), an agent on his words, or an obligation inferred from raw evidence. */
 export const MatterOrigin = z.enum(["ask", "agent", "inferred"]);
 
 /**

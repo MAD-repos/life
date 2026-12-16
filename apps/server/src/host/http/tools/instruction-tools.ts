@@ -84,7 +84,7 @@ export const SAVE_OWNER_WORDS_TO_MEMORY = sharedWrite({
   isOffered: () => enabledSources().some((s) => s.toldLife),
   name: "save_owner_words_to_memory",
   run: ({ asked, said }, caller) => {
-    const saved = recordToldLife(caller.hisWords(said), asked);
+    const saved = recordToldLife(caller.hisWords(said, "quote"), asked);
     caller.acted({ kind: "done", savedWords: saved.said });
     return Promise.resolve("Kept: Life reads it at the night's run.");
   },

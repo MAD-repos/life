@@ -7,6 +7,7 @@ import { askFilesOf } from "../../agent-service-reads/ask-files";
 import { MOVE_REASONS, moveOn } from "../../agent-service-reads/move-read";
 import { isRequestedRuntime } from "../../agent-service-reads/requested-work";
 import { clock, MIN } from "../../core/clock";
+import { sha256Hex } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { lifeRefsOf } from "../../memory/refs/refs";
@@ -41,6 +42,7 @@ import {
   carriedOf,
   compactSession,
   freshenSession,
+  hasCurrentRules,
   isCompactable,
   isCompacting,
   isOutgrown,
@@ -67,20 +69,9 @@ import {
   recordTold,
 } from "./thread-entries";
 
-// The main session (Ask Life, his decisions of 21 Nov 2026; the study of that day): the registered agent in role
-// `main`, registered by the agent service from its start (`standUp`), its session made on his first words, woken only by them
-// (never by the clock: `dueOf`). Each ask is one thread entry (`thread_entry`, the agent service's store) and one agent service turn (cause
-// `main_ask`, claimed with `outcome = null` via `runAgentTurn` and settled as `replied` on completion via `settleAgentTurn`,
-// with its usage, no reminder, no wait) on one session
-// the runtime keeps open across asks (`Runtime.talk`), made again once gone (deleted, archived) or outgrown
-// (`main-session-fresh.ts`, its first message then opening with his last exchanges): its brief is never a
-// message but its standing instructions, sent from code on every open (`mainAgentOf`), so a brief changed by an update
-// reaches the same session and its conversation; an ask while one opens or runs steers it (`answer`). His presence on the Ask
-// Life screen warms the runtime (`keepMainSession`). Its answer is its Markdown, with Life's blocks
-// (`wire/answer-blocks.ts`) checked before he sees them. It runs as one of his own sessions in full and acts on his
-// word with full power (his yes of 21 Nov 2026): its agent tool server's acts (`main-session-tools.ts`, the shared writes) each take `said`, his words of this
-// ask found by `hisWordsIn`; the send guard still refuses its sends and his connector's writes, so anything outward in
-// his name stays a card he taps.
+// Ask Life wakes only on the owner's words. Each ask gets a thread entry. New asks steer an opening or running turn.
+// The runtime keeps the main session warm across asks. A missing, outgrown or stale session starts fresh with the
+// current brief and recent exchanges as data. The send guard keeps outgoing drafts behind his tap.
 
 /** How many asks are kept by his app's key: a retry of one replays its lines and ends as it does, never asks twice. */
 const ASKS_KEPT = 20;
@@ -161,7 +152,8 @@ export async function keepMainSession(
   // An outgrown session is not warmed: the next ask replaces it. One compacting is left to finish.
   if (
     isCompacting(agentService.db, a.session) ||
-    isOutgrown(agentService.db, a.id, a.session)
+    isOutgrown(agentService.db, a.id, a.session) ||
+    !hasCurrentRules(agentService.db, a.id, a.session)
   ) {
     return undefined;
   }
@@ -200,7 +192,8 @@ export function compactMainSession(
       a?.status === "active" &&
       a.session &&
       compact &&
-      isCompactable(agentService.db, a.id, a.session)
+      isCompactable(agentService.db, a.id, a.session) &&
+      hasCurrentRules(agentService.db, a.id, a.session)
     )
   ) {
     return;
@@ -546,12 +539,13 @@ async function answerNow(
         if (signal.aborted) {
           throw new PrePromptCancelled("cancelled");
         }
-        // A session gone or outgrown is made again, with his last exchanges; a brief changed in code reaches the same one.
+        // Carry recent exchanges as data when the session or its rules need replacing.
         const isFresh = await freshenSession(db, runtime, a);
+        const session = isFresh ? null : a.session;
         const moved = (
           await movedLinesOf(agentService, move, s, {
             ...a,
-            session: isFresh ? null : a.session,
+            session,
           })
         )
           .map((l) => `${l}\n\n`)
@@ -561,14 +555,15 @@ async function answerNow(
         }
         const message = messageOf(db, ask, entry);
         recordTold(db, entry, message.told);
+        const agent = sessionAgentFor(db, a, {
+          assignmentId: s.id,
+          cause: MAIN_ASK,
+          session,
+          turnId: turn,
+        });
         const run = await runtime.talk(
-          sessionAgentFor(db, a, {
-            assignmentId: s.id,
-            cause: MAIN_ASK,
-            session: isFresh ? null : a.session,
-            turnId: turn,
-          }),
-          isFresh ? null : a.session,
+          agent,
+          session,
           `${moved}${isFresh ? carriedOf(db, entry) : ""}${message.text}`,
           heard.hear,
           signal,
@@ -586,7 +581,11 @@ async function answerNow(
           cancel: cancelRun,
           isFresh,
           run,
-          session: { link: run.link, ref: run.ref },
+          session: {
+            link: run.link,
+            ref: run.ref,
+            rulesDigest: sha256Hex(agent.rules ?? ""),
+          },
         };
       },
       move,

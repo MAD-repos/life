@@ -94,7 +94,7 @@ test("each shared write has one text: the connector shows its line, the agent to
   const said = (tools: Listed, name: string) =>
     tools.find((t) => t.name === name)?.description;
   const mainOnly =
-    "The main session only, on his words (`said`, his own words of this ask, verbatim): ";
+    "The main session only, on his words (`said`, his own words from this or a recent ask): ";
   for (const w of SHARED) {
     const [line, page] = saysOf(w.says);
     const role =

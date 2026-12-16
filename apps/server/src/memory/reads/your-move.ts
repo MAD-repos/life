@@ -90,6 +90,20 @@ const askOf =
       : base;
   };
 
+const PAYMENT_ACTION = /^(?:pay|transfer|send money|settle)\b/iu;
+
+/** Paying is his move even when the observer wrote "do". An amount alone can also be a quote to investigate. */
+export const isOwnerPayment = (
+  c: MoveGate,
+  v: Pick<MatterView, "id" | "nextStep"> & { openSteps?: readonly Step[] }
+): boolean => {
+  if (!PAYMENT_ACTION.test(v.nextStep?.text.trim() ?? "")) {
+    return false;
+  }
+  const move = yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v));
+  return Boolean(move && amountNeedOf(move.step, undefined).length > 0);
+};
+
 /**
  * His step on a matter, what its card shows: of its open steps he owes (`OWED_BY_HIM`), one asked before one hidden
  * (`ask`), then the one due first (`dueOf`: a missed day comes first), else the newest; none when nothing is his to do,
@@ -238,7 +252,7 @@ export function yourMovesOf(c: YourMoveInputs) {
         next?.kind !== "wait_owner_request" &&
         !c.requestsForOwner.some((d) => d.matter === v.id) &&
         !c.isParked(v.id) &&
-        (!isWorkedOn(v) || next?.kind === "wait_owner")
+        (!isWorkedOn(v) || next?.kind === "wait_owner" || isOwnerPayment(c, v))
         ? [[v.id, { held, ...shown }] as const]
         : [];
     })
@@ -288,12 +302,16 @@ function lastMentionedOf(
 
 type SaidLine = Parameters<typeof saidOfLine>[0];
 
+const BAHT = /(?<=\d)[-\s]?baht\b/giu;
+const stepAmountOf = (text: string): ReturnType<typeof parseAmount> =>
+  parseAmount(text.replace(BAHT, " THB"));
+
 /** A step naming one amount (`parseAmount`, its text, else its quote) is a payment: its `amount` need, with its matter's payer. */
 const amountNeedOf = (
   step: Pick<Step, "quote" | "text">,
   payer: string | undefined
 ): RequestNeed[] => {
-  const amount = parseAmount(step.text) ?? parseAmount(step.quote);
+  const amount = stepAmountOf(step.text) ?? stepAmountOf(step.quote);
   return amount ? [{ ...amount, ...(payer && { payer }) }] : [];
 };
 
@@ -341,6 +359,7 @@ export function ownerStepRequestsOf(
       c.heldByAgents !== null &&
       !held &&
       !noStart.has(v.id) &&
+      !isOwnerPayment(c, v) &&
       !(c.isForAutomaticAssignment(v.id) && isOpenAndNotDormant(v));
     const check: Omit<
       RequestForOwner,
