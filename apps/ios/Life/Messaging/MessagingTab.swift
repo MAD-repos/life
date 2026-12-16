@@ -38,10 +38,9 @@ struct MessagingTab: View {
 }
 
 /// A chat list (§10.2): Messaging's, or the archived one (`ArchivedChats`). The chats in Life's order, pinned first; the
-/// networks' filter and "Archived (N)" on Messaging's alone. Out of reach, the app's own notice (`NoticeBlock`,
-/// Messaging's words from `OutOfReachNotice`) stands at the top of the content column, never over it (P6): the rows
-/// this session holds stay under it at full contrast, still read and opened, only their swipes and menus off; with
-/// none held, the notice alone says it. A network that can't send says so in the same place; its chats keep every
+/// networks' filter and "Archived (N)" on Messaging's alone. Out of reach, the app's `ConnectionToast` says so at the
+/// top of the screen: the rows this session holds stay at full contrast, still read and opened, only their swipes and
+/// menus off. A network that can't send says so in the same place; its chats keep every
 /// mark, each Life's own.
 
 /// One chat row of a list: the row as he sees it, a tap opening its chat page out of it, its swipes and its menu

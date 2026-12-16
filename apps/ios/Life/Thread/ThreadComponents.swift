@@ -89,7 +89,7 @@ enum ItemFace: Equatable {
 /// "How am I doing?": one quiet pill under a settled ask, its own row. A tap keeps the picked mark, says "Thanks" and
 /// dims the row; the cross takes it away.
 
-/// What the one out-of-reach mark says, the same `NoticeBlock` in the thread (`Notices`) and on every Messaging screen:
+/// What the one out-of-reach mark says, the app's `ConnectionToast` and a sheet's inline `MessagingOutOfReach`:
 /// the title and mark by why Life can't be reached, with since when beside the title (so the line under it stays
 /// short at any text size), and Messaging's own words, where nothing waits to go (P6).
 struct OutOfReachNotice: Equatable {
@@ -110,7 +110,12 @@ struct OutOfReachNotice: Equatable {
     /// The thread's title, then since when, on the chat rows' clock (the phone's locale; past today, their day):
     /// "You're offline · since 5:00 PM", "… · since Mon".
     func title(since: Date?, now: Date = Date()) -> String {
-        since.map { "\(title) · \(unbroken("since \(Self.time($0, now: now))"))" } ?? title
+        self.since(since, now: now).map { "\(title) · \($0)" } ?? title
+    }
+
+    /// "since 5:00 PM", unbroken, that the connection toast sets beside the title in its own colour.
+    func since(_ since: Date?, now: Date = Date()) -> String? {
+        since.map { unbroken("since \(Self.time($0, now: now))") }
     }
 
     /// Messaging's line under the plain title, since when first, so the title never wraps on a dangling "·":

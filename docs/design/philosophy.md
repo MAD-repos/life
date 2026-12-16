@@ -536,6 +536,10 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 [parity][parity], [catalog][catalog], [assembly][assembly], [final][final], [integrate 2][integrate-2],
 [layout][layout], [nav][nav].
 
+### 16 Dec 2026
+
+- **One connection toast:** Life out of reach is said once for the whole app, a small glass capsule at the top of the screen above both tabs and every page pushed on them ("You're offline", "Your computer isn't answering", since when); a tap shows what it means where he is; back in reach it reads "Back online" (and how many waiting answers went) for 4 s, then goes. It sits above the tab view, which gives it the room, so it never covers the thread's or a chat's newest words nor their top bars; a sheet covers it, so a Messaging sheet repeats the notice inline. Replaces the thread's notice turn and the inline mark atop every Messaging screen: his veto of P6's reading of the "global toast" (owner's overnight ask of 16 Dec 2026, "Global connection toast: one app-wide indicator for no internet and Mac not reachable, replacing the in-chat offline component"; placement and behavior decided overnight, named for his veto). Supersedes `out-of-reach-notice-only` and `messaging-offline-muted`'s inline mark; a network down and the muted acts stay as they were. <!-- picks: connection-toast -->
+
 ### 9 Dec 2026
 
 - **Pair an app, not only iPhone:** Pairing codes connect any app (phone, Codex, Claude, ChatGPT, CLI), not only iPhone. Life's Mac menu bar and Windows tray use `Pair an app…` (matching Settings' `Pair an app` in `mac-step-words.json`), the phone onboarding instruction says `then Pair an app.`, the reopened pairing window on Mac and Windows is titled `Pair an app` with the pairing code shown for any app, and Life's OAuth approval page points to `Pair an app` in Life's menu. Supersedes the `Pair iPhone…` label from [2 Dec](#2-dec-2026) ("Sometimes pairing is not just with iPhone but menu bar menu says that", owner, 9 Dec 2026). <!-- picks: pair-an-app-wording -->
@@ -641,14 +645,15 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 
 | Decision ID | Status | Picked behavior | Scene |
 |---|---|---|---|
+| `connection-toast` | approved | Out of reach, one glass toast at the top of the app above both tabs (title, mark, since; a tap for the line; "Back online" for 4 s); a sheet repeats it inline | [ConnectionToast](../../apps/ios/Life/DesignSystem/ConnectionToast.swift) |
 | `pair-an-app-wording` | approved | Pairing uses the single label `Pair an app` (from `mac-step-words.json`) across Mac menu bar, Mac/Windows pairing window, iOS onboarding, Windows tray, and OAuth approval page | [MenuBar](../../apps/mac/Sources/LifeApp/MenuBar.swift) |
-| `out-of-reach-notice-only` | approved | Out of reach, the Life tab says it once: the thread's notice in words; no '!' in the top bar | [Notices](../../apps/ios/Life/Items/Notices.swift) |
+| `out-of-reach-notice-only` | superseded by `connection-toast` | Out of reach, the Life tab says it once: the thread's notice in words; no '!' in the top bar | [Notices](../../apps/ios/Life/Items/Notices.swift) |
 | `glass-close-everywhere` | approved | Every sheet's Close is the system's glass `Button(role: .close)`, in the bar (`CloseItem`) or the sheet's head (`SheetHeader`) | [Sheets](../../apps/ios/Life/DesignSystem/Sheets.swift) |
 | `compact-tabs` | approved | Compact width: the two tabs as small icon-only glass buttons under the field, the chosen one in a morphing glass pill, hidden while the keyboard is up or under a chat page; regular width and the Duo keep the system's side tabs | [CompactTabBar](../../apps/ios/Life/Root/CompactTabBar.swift) |
 | `messaging-tab` | approved | Two tabs once paired, Life and Messaging, in the system's tab bar (compact width: `compact-tabs`); the field and the pendant on Life only; Messaging its own stack | [MessagingTab](../../apps/ios/Life/Messaging/MessagingTab.swift) |
 | `messaging-full-history` | approved | A chat page scrolls its whole history, paged, opening on the newest; the chat strip stays bounded | [ChatPage](../../apps/ios/Life/Messaging/ChatPage.swift) |
 | `messaging-network-reactions` | approved | A chat page shows the network's reactions, any emoji, in colour | [ReactionPills](../../apps/ios/Life/Messaging/MessagingComponents.swift) |
-| `messaging-offline-muted` | approved | Out of reach, every Messaging screen shows the one out-of-reach mark inline at its top with Messaging's line, never a toast | [MessagingTab](../../apps/ios/Life/Messaging/MessagingTab.swift) |
+| `messaging-offline-muted` | superseded by `connection-toast` | Out of reach, every Messaging screen shows the one out-of-reach mark inline at its top with Messaging's line, never a toast | [MessagingTab](../../apps/ios/Life/Messaging/MessagingTab.swift) |
 | `messaging-not-doing-scope` | approved | "Not doing: many conversations" means AI-chat conversations, never his real chats | [Current brief](../../.claude/skills/life-design/SKILL.md) |
 | `draft-ready-notification` | approved | A chat draft notifies "Draft for X is ready", every bubble whole; the tap lands on its chat page through a loading skeleton, never the last screen; messages never notify | [DraftLandingPage](../../apps/ios/Life/Messaging/DraftLandingPage.swift) |
 | `messaging-message-menu` | approved | A long-pressed message lifts with the reaction bar over it and Reply, Edit, Unsend, Forward…, Translate as its chat takes them; a swipe right replies; every send goes as his card's answer | [ChatPage](../../apps/ios/Life/Messaging/ChatPage.swift) |

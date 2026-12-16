@@ -131,7 +131,6 @@ struct ChatPage: View {
     /// bubble, and when it opens. Never a blank page.
     private var heldOnly: some View {
         VStack(spacing: Metrics.Spacing.m) {
-            notices(of: nil)
             Spacer(minLength: 0)
             if let row = heldRow {
                 // The message's own words, never the list's "You: …" line.
@@ -145,9 +144,9 @@ struct ChatPage: View {
         .padding(.horizontal, Metrics.Spacing.l).padding(.bottom, Metrics.Spacing.l)
     }
 
-    /// Life out of reach, then this chat's network when it can't send, at the top of the content column (P6).
+    /// This chat's network when it can't send, at the top of the content column (Life out of reach is the app's
+    /// `ConnectionToast`).
     @ViewBuilder private func notices(of chat: ChatPageChat?) -> some View {
-        if life.isOutOfReach { MessagingOutOfReach().padding(.vertical, Metrics.Spacing.s) }
         if let chat, let line = chat.networkReach.notice(NetworkName.name(chat.networks.first)) {
             NoticeBlock(
                 title: line,

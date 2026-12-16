@@ -631,24 +631,28 @@ import XCTest
     }
 }
 
-/// L6: Life out of reach is a turn inside the thread, scrolling with it, and so is "Back online"; the top bar has no
-/// mark of its own (owner, 9 Dec 2026).
-@MainActor final class L6OutOfReachIsATurnTests: FlowTest {
-    func testOutOfReachIsATurn() {
+/// L6: Life out of reach is one toast for the whole app, outside the thread's scroll, on both tabs; back in reach it
+/// says "Back online" and goes (owner, 16 Dec 2026).
+@MainActor final class L6OutOfReachIsOneToastTests: FlowTest {
+    func testOutOfReachIsOneToast() {
         launch("O3")
         openTheAsk()
         appears(element(AID.askAnswer(Self.ask, "send")), "Send")
         step(1)
+        // Over a pushed page too: the toast is the app's, not the thread's.
+        appears(element(AID.noticeOutOfReach), "Your computer isn't answering, over the ask's page")
         tap(AID.askAnswer(Self.ask, "send"))
-        // A pushed page hides the thread under it: the notice is read once back.
         goBack("the ask's page")
-        appears(inThread(AID.noticeOutOfReach), "Your computer isn't answering, in the thread")
+        appears(element(AID.noticeOutOfReach), "the toast over the thread")
+        XCTAssertFalse(inThread(AID.noticeOutOfReach).exists, "never a turn in the thread")
         XCTAssertFalse(app.buttons["Life is out of reach"].exists, "no '!' in the top bar")
+        tap(AID.messagingTab)
+        appears(element(AID.noticeOutOfReach), "the same toast on Messaging")
         step(2)
-        appears(inThread(AID.noticeBack), "Back online, in the thread")
+        appears(element(AID.noticeBack), "Back online")
+        vanishes(element(AID.noticeBack), "the toast gone once settled")
     }
 
-    /// Inside a scroll view: it scrolls with the thread, never pinned over it.
     private func inThread(_ id: String) -> XCUIElement {
         app.scrollViews.descendants(matching: .any).matching(identifier: id).firstMatch
     }

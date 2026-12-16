@@ -15,7 +15,6 @@ struct ChatSearchResults: View {
     var body: some View {
         List {
             Group {
-                if life.isOutOfReach { MessagingOutOfReach().padding(.vertical, Metrics.Spacing.s) }
                 content
             }
             .listRowInsets(EdgeInsets(top: 0, leading: Metrics.Spacing.l, bottom: 0, trailing: Metrics.Spacing.l))

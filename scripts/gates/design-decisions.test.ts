@@ -5,9 +5,9 @@ import { join } from "node:path";
 const CHAT_HEIGHT =
   /\.defaultScrollAnchor\(\.bottom\)\s*\}\s*\.frame\(maxHeight: (?!\.infinity)/;
 const SCENE_LINK = /^\[.+\](?:\(.+\)|\[.+\])$/;
-/** No tab bar during onboarding or while unpaired: the tab view is drawn only past them. */
+/** No tab bar during onboarding or while unpaired: the tab view (under the connection toast) is drawn only past them. */
 const TABS_ONCE_SET_UP =
-  /if showsDedicatedOnboarding \{[\s\S]+\} else \{\s*TabView/;
+  /if showsDedicatedOnboarding \{[\s\S]+\} else \{\s*(?:\/\/.*\s*)*VStack\(spacing: Metrics\.Spacing\.zero\) \{\s*ConnectionToast\(\)\s*TabView/;
 const SUPERSEDED = /^superseded by `([\w-]+)`$/;
 
 const root = join(import.meta.dir, "../..");
@@ -113,6 +113,23 @@ const checks: Record<string, () => void> = {
       ".matchedGeometryEffect(id: selection, in: pill, isSource: false)"
     );
     expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
+  },
+  "connection-toast": () => {
+    // One toast for the whole app, above the tab view (which gives it the room), never a turn in the thread nor an
+    // inline mark atop a Messaging screen; a sheet, which covers it, repeats the notice inline.
+    const toast = app("DesignSystem/ConnectionToast");
+    expect(toast).toContain("OutOfReachNotice.of(isOffline: life.isOffline)");
+    expect(toast).toContain(".accessibilityIdentifier(AID.noticeOutOfReach)");
+    expect(toast).toContain(".accessibilityIdentifier(AID.noticeBack)");
+    expect(toast).toContain(".glassEffect(");
+    expect(app("Root/RootView")).toMatch(TABS_ONCE_SET_UP);
+    expect(app("Items/Notices")).not.toContain("isOutOfReach");
+    for (const screen of ["ChatListScreen", "ChatPage", "ChatSearchResults"]) {
+      expect(app(`Messaging/${screen}`)).not.toContain("MessagingOutOfReach()");
+    }
+    for (const sheet of ["ChatInfoSheet", "ForwardSheet", "MessageVersions"]) {
+      expect(app(`Messaging/${sheet}`)).toContain("MessagingOutOfReach()");
+    }
   },
   "decision-follow-up": () => {
     const html = library.ItemRow({
@@ -307,24 +324,6 @@ const checks: Record<string, () => void> = {
       "Messaging's chats are his real chats"
     );
   },
-  "messaging-offline-muted": () => {
-    // The one out-of-reach mark (`MessagingOutOfReach`), inline at the top of every Messaging screen with Messaging's
-    // own line; never the thread's notices.
-    const mark = app("Messaging/MessagingOutOfReach");
-    expect(mark).toContain("OutOfReachNotice.of(isOffline: life.isOffline)");
-    expect(mark).toContain(
-      "message: notice.messagingLine(since: life.outOfReachSince)"
-    );
-    for (const screen of [
-      "ChatListScreen",
-      "ChatPage",
-      "ChatSearchResults",
-      "ChatInfoSheet",
-    ]) {
-      expect(app(`Messaging/${screen}`)).toContain("MessagingOutOfReach()");
-      expect(app(`Messaging/${screen}`)).not.toContain("Notices()");
-    }
-  },
   "messaging-tab": () => {
     // Two tabs once paired: Life's thread with its field and pendant, and Messaging's own stack.
     const rootView = app("Root/RootView");
@@ -362,12 +361,6 @@ const checks: Record<string, () => void> = {
     expect(app("Root/LaunchSplashView")).toContain(
       "struct LaunchSplashOverlay"
     );
-  },
-  "out-of-reach-notice-only": () => {
-    const rootView = app("Root/RootView");
-    expect(rootView).not.toContain('glassEffectID("offline"');
-    expect(rootView).not.toContain('Text("!")');
-    expect(app("Items/Notices")).toContain("id: AID.noticeOutOfReach");
   },
   // Regression case: pair-an-app-wording.
   "pair-an-app-wording": () => {

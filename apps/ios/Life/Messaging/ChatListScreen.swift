@@ -47,9 +47,8 @@ struct ChatListScreen: View {
 
     // MARK: Notices
 
-    /// Life out of reach, then each network that can't send, at the top of the content column.
+    /// Each network that can't send, at the top of the content column (Life out of reach is the app's `ConnectionToast`).
     @ViewBuilder private var notices: some View {
-        if life.isOutOfReach { MessagingOutOfReach().padding(.vertical, Metrics.Spacing.s) }
         ForEach(held?.networkReach.filter { $0.notice != nil } ?? [], id: \.source) { network in
             NoticeBlock(
                 title: network.notice ?? "",
