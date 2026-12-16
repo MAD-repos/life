@@ -406,6 +406,14 @@ private actor FirstDialFails {
     #expect(try #require(URL(string: "https://life.example.com:8443")).addressWords == "life.example.com:8443")
 }
 
+/// Regression case: the pairing lead read "Checking Your computer (encrypted link)" mid-sentence.
+@Test func theLinkReadsLowercaseInsideASentence() throws {
+    #expect(
+        try #require(URL(string: "http://127.0.0.1:46200")).addressWordsInSentence == "your computer (encrypted link)")
+    #expect(
+        try #require(URL(string: "https://life.example.com:8443")).addressWordsInSentence == "life.example.com:8443")
+}
+
 @Test(.timeLimit(.minutes(1))) func withinReturnsValueAndTimesOutWhenStalled() async throws {
     let fast = try await MacLinkDialer.within(.seconds(5)) { 42 }
     #expect(fast == 42)

@@ -26,7 +26,7 @@ struct YouStep: View {
             }
             Part(at: 6) {
                 PrivacyLine(
-                    "Life uses your name and phone to know which messages are yours. The email is where your phone’s invite goes."
+                    "Life uses your name, email and phone to know which messages and mail are yours."
                 )
             }
         }

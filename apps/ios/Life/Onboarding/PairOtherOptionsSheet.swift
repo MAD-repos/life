@@ -5,36 +5,16 @@ import SwiftUI
 struct PairOtherOptionsSheet: View {
     let onClose: () -> Void
 
-    @State private var pasteRefusal: String?
-
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             SheetHeader(title: PhoneCopy.pairOtherWaysTitle, font: .header, close: onClose)
 
-            VStack(spacing: Metrics.Spacing.m) {
-                OnboardingNoteCard(
-                    icon: .camera,
-                    title: PhoneCopy.pairCameraScanTitle,
-                    message: PhoneCopy.pairCameraScanMessage
-                )
-
-                OnboardingNoteCard(
-                    icon: .doc,
-                    title: PhoneCopy.pairPasteLinkTitle,
-                    message: PhoneCopy.pairPasteLinkMessage
-                ) {
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                        PairLinkPaste(refusal: $pasteRefusal, isLarge: true, onAccepted: onClose)
-                            .tint(Palette.card)
-                            .foregroundStyle(Palette.fg)
-                        if let pasteRefusal {
-                            Text(pasteRefusal)
-                                .font(.line)
-                                .foregroundStyle(Palette.flag)
-                        }
-                    }
-                }
-            }
+            // No paste option: the Mac's setup shows a QR and a code, never a link to copy.
+            OnboardingNoteCard(
+                icon: .camera,
+                title: PhoneCopy.pairCameraScanTitle,
+                message: PhoneCopy.pairCameraScanMessage
+            )
 
             Spacer(minLength: 0)
         }

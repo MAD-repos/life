@@ -21,10 +21,20 @@ extension URL {
     /// A server as the owner reads it: its host, and its port when it isn't the usual one. Over the Mac link the host
     /// is the loopback the Mac pipes to (`127.0.0.1:46200`), which means nothing to him: it reads as the link.
     public var addressWords: String {
-        if let host = host(), ["127.0.0.1", "localhost", "::1"].contains(host) {
-            return "Your computer (encrypted link)"
-        }
-        return [host(), port.map(String.init)].compactMap(\.self).joined(separator: ":")
+        isMacLinkLoopback ? "Your computer (encrypted link)" : hostAndPort
+    }
+
+    /// `addressWords` inside a sentence ("Checking your computer (encrypted link)"): the link reads lowercase there.
+    public var addressWordsInSentence: String {
+        isMacLinkLoopback ? "your computer (encrypted link)" : hostAndPort
+    }
+
+    private var isMacLinkLoopback: Bool {
+        host().map { ["127.0.0.1", "localhost", "::1"].contains($0) } ?? false
+    }
+
+    private var hostAndPort: String {
+        [host(), port.map(String.init)].compactMap(\.self).joined(separator: ":")
     }
 }
 

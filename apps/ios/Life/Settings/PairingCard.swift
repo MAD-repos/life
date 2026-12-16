@@ -44,6 +44,11 @@ import SwiftUI
         (connection == .life ? life?.origin : server?.server)?.addressWords ?? ""
     }
 
+    /// `address(of:)` inside a sentence, where the Mac link reads lowercase.
+    func addressInSentence(of connection: Connection) -> String {
+        (connection == .life ? life?.origin : server?.server)?.addressWordsInSentence ?? ""
+    }
+
     var isAllKept: Bool {
         connections.allSatisfy { runs[$0]?.isKept == true }
     }
@@ -51,8 +56,8 @@ import SwiftUI
     /// What this pairing replaces, naming where the phone sends now: a link never repoints the app unseen.
     @MainActor func replaced(life: LifeStore, sync: SyncStore) -> String? {
         let now = [
-            self.life.flatMap { _ in life.pairedOrigin.map { "Life at \($0.addressWords)" } },
-            server.flatMap { _ in sync.server.map { "the server at \($0.addressWords)" } },
+            self.life.flatMap { _ in life.pairedOrigin.map { "Life at \($0.addressWordsInSentence)" } },
+            server.flatMap { _ in sync.server.map { "the server at \($0.addressWordsInSentence)" } },
         ].compactMap(\.self)
         guard !now.isEmpty else { return nil }
         return

@@ -24,11 +24,6 @@ nonisolated public enum PhoneCopy {
     /// Camera pairing option explanation.
     public static let pairCameraScanMessage: String =
         "Point your iPhone Camera at the QR code on your computer and tap the yellow banner. No camera access needed here."
-    /// Paste-link pairing option title.
-    public static let pairPasteLinkTitle: String = "Paste pairing link"
-    /// Paste-link pairing option explanation.
-    public static let pairPasteLinkMessage: String =
-        "Copied the pairing link on your computer? Universal Clipboard shares it to this iPhone."
     // A chat's marks, in the chat list and the chat's info.
     public static let pin = "Pin"
     public static let mute = "Mute"
