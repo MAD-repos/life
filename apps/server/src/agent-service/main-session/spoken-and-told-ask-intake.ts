@@ -18,6 +18,10 @@ import { LEDGER } from "../../memory/store/memory-paths";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";
+import type {
+  MainSessionAnswer,
+  MainSessionLine,
+} from "../../wire/main-session-wire";
 import { roleAssignmentOf, roleStartBlockOf } from "../assignments/role-agents";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -153,6 +157,88 @@ export const threadPushIdOf = (
     stage === "heard" ? `thread:heard:${entryId}` : `thread:answer:${entryId}`
   );
 
+/** Sends a thread notification push for `entryId` with a stage-distinct push ID. */
+const sendThreadPush = async (
+  kind: "thread.answered" | "thread.failed" | "thread.heard",
+  entryId: number | undefined
+): Promise<void> => {
+  if (entryId === undefined) {
+    return;
+  }
+  const stage = kind === "thread.heard" ? "heard" : "outcome";
+  await notifyPhone({
+    kind,
+    pushId: threadPushIdOf(entryId, stage),
+  });
+};
+
+const SPOKEN_REJECTIONS: readonly [string, string][] = [
+  ["transcriptUnavailable", TRANSCRIPT_UNAVAILABLE],
+  ["ambiguousTiming", AMBIGUOUS_TIMING],
+  ["noFreshSpeech", NO_FRESH_SPEECH],
+  ["bystanderSpeech", BYSTANDER_SPEECH],
+];
+
+/** Why spoken ask `a` should end without starting a turn, or undefined when ready for the main session. */
+const spokenRejectionOf = (a: LedgerEntry): string | undefined => {
+  for (const [flag, message] of SPOKEN_REJECTIONS) {
+    if (a.after[flag] === true) {
+      return message;
+    }
+  }
+  const said = Date.parse(a.instruction?.at ?? a.at);
+  const since = ownerWorkSince();
+  if (
+    (since !== undefined && said < Date.parse(since)) ||
+    !(clock().getTime() - said < SPOKEN_ASK_FRESH)
+  ) {
+    return TOO_OLD;
+  }
+  return a.after.confidence === "low" ? NOT_SURE : undefined;
+};
+
+/** Records grounded tool step progress on the spoken ask's thread entry while the turn runs. */
+const recordSpokenStepProgress = (
+  db: AgentService["db"],
+  askKey: string,
+  line: MainSessionLine
+): void => {
+  if (line.kind !== "step") {
+    return;
+  }
+  const currentId = askEntryOf(db, askKey)?.id;
+  if (currentId !== undefined) {
+    recordThreadEntryProgress(db, currentId, {
+      at: clock().toISOString(),
+      verb: line.verb,
+      what: line.what,
+    });
+  }
+};
+
+/** Clears transient step progress and sends the distinct outcome push once the spoken turn and receipt finish. */
+const settleSpokenOutcome = (
+  db: AgentService["db"],
+  askKey: string,
+  answered: Promise<MainSessionAnswer>,
+  heard: Promise<void>
+): void => {
+  Promise.all([answered, heard])
+    .then(([x]) => {
+      const id = x.entry ?? askEntryOf(db, askKey)?.id;
+      if (id !== undefined) {
+        recordThreadEntryProgress(db, id, null);
+      }
+      return sendThreadPush(
+        x.kind === "error" ? "thread.failed" : "thread.answered",
+        id
+      );
+    })
+    .catch((error: unknown) =>
+      log("agent-service.asks", { ...errorOf(error), ok: false, what: "main" })
+    );
+};
+
 /**
  * Spoken ask `a`, asked of the main session unless this process waits on it: one receipt push once the entry is
  * registered (`thread:heard:<id>`), grounded step progress recorded as real tool steps arrive, then one distinct
@@ -164,35 +250,13 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
   if (isAsking(agentService, a.id)) {
     return;
   }
-  const sendPush = (
-    kind: "thread.answered" | "thread.failed" | "thread.heard",
-    entryId: number | undefined
-  ) => {
-    if (entryId === undefined) {
-      return Promise.resolve(false);
-    }
-    const stage = kind === "thread.heard" ? "heard" : "outcome";
-    return notifyPhone({
-      kind,
-      pushId: threadPushIdOf(entryId, stage),
-    });
-  };
   const before = askEntryOf(db, a.id);
-  const said = Date.parse(a.instruction?.at ?? a.at);
-  const since = ownerWorkSince();
-  const why =
-    (a.after.transcriptUnavailable === true && TRANSCRIPT_UNAVAILABLE) ||
-    (a.after.ambiguousTiming === true && AMBIGUOUS_TIMING) ||
-    (a.after.noFreshSpeech === true && NO_FRESH_SPEECH) ||
-    (a.after.bystanderSpeech === true && BYSTANDER_SPEECH) ||
-    (since !== undefined && said < Date.parse(since) && TOO_OLD) ||
-    (!(clock().getTime() - said < SPOKEN_ASK_FRESH) && TOO_OLD) ||
-    (a.after.confidence === "low" && NOT_SURE);
+  const why = spokenRejectionOf(a);
   if (why) {
     const id =
       before?.id ?? openEntry(db, { key: a.id, words: a.instruction?.quote });
     endEntryWith(db, id, why, true);
-    sendPush("thread.failed", id);
+    sendThreadPush("thread.failed", id);
     return;
   }
   // Not waited for: a turn of minutes never holds the tick.
@@ -204,40 +268,16 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
       spoken: spokenOf(a),
       words: a.instruction?.quote ?? "",
     },
-    (line) => {
-      if (line.kind === "step") {
-        const currentId = askEntryOf(db, a.id)?.id;
-        if (currentId !== undefined) {
-          recordThreadEntryProgress(db, currentId, {
-            at: clock().toISOString(),
-            verb: line.verb,
-            what: line.what,
-          });
-        }
-      }
-    }
+    (line) => recordSpokenStepProgress(db, a.id, line)
   );
   // Receipt push fires only once the thread entry is durably registered.
   const registeredId = askEntryOf(db, a.id)?.id;
   const heard =
     before || registeredId === undefined
-      ? Promise.resolve(true)
-      : sendPush("thread.heard", registeredId);
+      ? Promise.resolve()
+      : sendThreadPush("thread.heard", registeredId);
   // The outcome push uses a distinct pushId after the receipt push so both deliver cleanly.
-  Promise.all([answered, heard])
-    .then(([x]) => {
-      const id = x.entry ?? askEntryOf(db, a.id)?.id;
-      if (id !== undefined) {
-        recordThreadEntryProgress(db, id, null);
-      }
-      return sendPush(
-        x.kind === "error" ? "thread.failed" : "thread.answered",
-        id
-      );
-    })
-    .catch((error: unknown) =>
-      log("agent-service.asks", { ...errorOf(error), ok: false, what: "main" })
-    );
+  settleSpokenOutcome(db, a.id, answered, heard);
 }
 
 /** Receives his new asks of the agent service, each once: a spoken one asked of the main session, a told one queued for its agent. */

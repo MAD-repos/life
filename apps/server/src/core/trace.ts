@@ -45,38 +45,4 @@ const recordSpan = (
   });
 };
 
-/** Measures an async operation under a child span and logs its duration on completion. */
-const withSpan = async <T>(
-  op: string,
-  fn: (span: { spanId: string; traceId: string }) => Promise<T> | T,
-  ctx: {
-    countersOf?: (value: T) => Record<string, number | boolean>;
-    parentSpanId?: string;
-    traceId?: string;
-  } = {}
-): Promise<T> => {
-  const traceId: string = ctx.traceId ?? newTraceId();
-  const spanId: string = newTraceId();
-  const started: number = performance.now();
-  try {
-    const value = await fn({ spanId, traceId });
-    recordSpan(op, performance.now() - started, {
-      counters: ctx.countersOf?.(value),
-      ok: true,
-      parentSpanId: ctx.parentSpanId,
-      spanId,
-      traceId,
-    });
-    return value;
-  } catch (error) {
-    recordSpan(op, performance.now() - started, {
-      ok: false,
-      parentSpanId: ctx.parentSpanId,
-      spanId,
-      traceId,
-    });
-    throw error;
-  }
-};
-
-export { newTraceId, parseTraceId, recordSpan, TRACE_HEADER, withSpan };
+export { newTraceId, parseTraceId, recordSpan, TRACE_HEADER };
