@@ -2,6 +2,7 @@ import { describe, expect, it, spyOn, test } from "bun:test";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { MATTER_OBSERVER_PROMPT } from "@life/server/src/memory/matters/matter-observer";
 import { readsOf } from "@life/server/src/memory/runs/run";
 import type { MatterPopulationMetrics } from "./matter-eval";
 import {
@@ -268,7 +269,7 @@ test("matter-eval-call-timeout: a hung call is terminated and retried once", asy
         dir,
         input: {},
         llm: { engine: "claude", model: "fixture" },
-        prompt: "memory-matter-observer.v13",
+        prompt: MATTER_OBSERVER_PROMPT,
         reads: readsOf([{ source: "memory", unit: "fixture" }]),
         run: "fixture",
         timeoutMs: CALL_TIMEOUT_MS,
