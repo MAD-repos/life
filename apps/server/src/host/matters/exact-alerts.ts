@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { clock } from "../../core/clock";
+import { clock, DAY } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { digest } from "../../core/hash";
 import { log } from "../../core/log";
@@ -51,7 +51,7 @@ interface AlertStore {
 const DEFAULT_STORE = join(LIFE_STATE_DIR, "watch", "exact-alerts.json");
 const MAX_STORED_ALERTS = 500;
 /** An alert still unsent this long after its message is no longer news: it stays readable, never pushed. */
-const UNSENT_FOR_MS = 86_400_000;
+const UNSENT_FOR_MS = DAY;
 const ALERT_ID_BYTES = 12;
 
 /** Deterministic opaque alert id for one `(instructionId, sourceEventId)` pair. Pure. */

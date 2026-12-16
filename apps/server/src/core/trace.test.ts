@@ -1,6 +1,4 @@
 import { describe, expect, spyOn, test } from "bun:test";
-// biome-ignore lint/performance/noNamespaceImport: test spies on log
-import * as logs from "./log";
 import { newTraceId, parseTraceId, recordSpan, TRACE_HEADER } from "./trace";
 
 const TRACE_HEX = /^[0-9a-f]{16}$/u;
@@ -23,7 +21,8 @@ describe("trace", (): void => {
     expect(parseTraceId(undefined)).toBeUndefined();
   });
 
-  test("recordSpan logs rounded perf.span metadata without empty ids", (): void => {
+  test("recordSpan logs rounded perf.span metadata without empty ids", async (): Promise<void> => {
+    const logs = await import("./log");
     const logged = spyOn(logs, "log").mockImplementation(() => undefined);
     try {
       recordSpan("synthetic.op", RAW_MS, {
