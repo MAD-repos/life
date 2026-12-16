@@ -332,7 +332,7 @@ export function acmeHandler(
   { acmeWaitMs = ACME_WAIT_MS }: Timings = {},
   asks = slotsOf(ACME_PER_HOST, ACME_IN_FLIGHT)
 ) {
-  return async (req: Request) => {
+  return async (req: Pick<Request, "headers" | "signal" | "url">) => {
     // A scanner's raw request line (a bare path, no Host) parses against a stand-in, then has no host to answer for.
     const url = new URL(req.url, "http://no-host.invalid");
     const host =

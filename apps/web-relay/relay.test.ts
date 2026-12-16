@@ -1,4 +1,4 @@
-import { expect, test as it, test } from "bun:test";
+import { describe, expect, test as it, test } from "bun:test";
 import { once } from "node:events";
 import type { AddressInfo, Socket } from "node:net";
 import { connect as tcp } from "node:net";
@@ -729,10 +729,16 @@ test("relay-tls-one-source-cannot-evict-others: at the total, the address holdin
 });
 
 // Regression case: relay-acme-bare-path (a scanner's bare request line threw "Invalid URL" on port 80).
-test("a request on port 80 with a bare path and no host is a 400, never a throw", async () => {
-  const bare = { headers: new Headers(), url: "/setup.cgi?cmd=x" } as Request;
-  const answer = await acmeHandler(storeWith("sam"), {
-    stream: () => Promise.reject(new Error("never dialed")),
-  })(bare);
-  expect(answer.status).toBe(400);
+describe("relay-acme-bare-path", () => {
+  test("a request on port 80 with a bare path and no host is refused, never a throw", async () => {
+    const bare = {
+      headers: new Headers(),
+      signal: new AbortController().signal,
+      url: "/setup.cgi?cmd=x",
+    };
+    const answer = await acmeHandler(storeWith("sam"), {
+      stream: () => Promise.reject(new Error("never dialed")),
+    })(bare);
+    expect(await answer.text()).toBe("no host");
+  });
 });
