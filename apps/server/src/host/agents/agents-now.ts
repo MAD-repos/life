@@ -46,10 +46,8 @@ import {
 import {
   ASK_TOLD,
   CALL_ENDED,
-  COMPLAINT_RECEIVED,
   DRAFT_CONTESTED,
   DRAFT_KEPT,
-  IMPORT_PAUSED,
   MAIN_QUESTION,
   MATTER_HANDED_BACK,
   MESSAGE_RECEIVED,
@@ -154,7 +152,7 @@ export interface AgentNow {
   /** The matter he chose for its current assignment (`matter_id`), its whole subject when it has one; null: none. */
   matterId: string | null;
   model: string | null;
-  /** The first line of its notes: what it took its subject to be; none for the caretaker (its notes are about his complaints). */
+  /** The first line of its working document: what it took its subject to be. */
   notes: string;
   /** Why its first turn never began, when it did not (it was ended). */
   notStarted: string | null;
@@ -162,7 +160,7 @@ export interface AgentNow {
   outcome: string | null;
   /** While its session is open outside the agent service: what waits for it there, oldest first, at most `QUEUED_SHOWN`, in words (`queuedWordsOf`). */
   queued?: string[];
-  /** Its standing role (`caretaker`, `main`): what the app calls it ("the caretaker"); null for any other. */
+  /** Its standing role (`main`), or null for any worker. */
   role: AgentRole | null;
   runtime: string;
   /** Where its session is open outside the agent service while it waits (his Claude app, Claude Code elsewhere): its wakes wait until that lets go (`isSessionOpen`); null when it is not. */
@@ -224,7 +222,6 @@ const QUEUED_SHOWN = 10;
 const QUEUED_WORDS: Record<string, string> = {
   [ASK_TOLD]: "what you said for it",
   [CALL_ENDED]: "a call that ended",
-  [COMPLAINT_RECEIVED]: "your complaint",
   [CONVERSATION_RECORDED]: "a recorded conversation",
   [OWNER_REQUEST_ANSWERED]: "your answer to its card",
   [OWNER_REQUEST_LAPSED]: "its card, lapsed",
@@ -232,7 +229,6 @@ const QUEUED_WORDS: Record<string, string> = {
   [OWNER_REQUEST_WITHDRAWN]: "its card, withdrawn",
   [DRAFT_CONTESTED]: "a draft held back",
   [DRAFT_KEPT]: "a draft kept",
-  [IMPORT_PAUSED]: "a paused import",
   [MAIN_QUESTION]: "a question from the main session",
   [MATTER_HANDED_BACK]: "its matter, handed back",
   [MATTER_WOKE]: "news on its matter",
@@ -341,10 +337,9 @@ function subjectPartOf(
       : null;
   const line = quietLineOf(db, s.id);
   const filters = filtersOf(s);
-  const storedMatter =
-    a.role !== "caretaker" && s.matter_id
-      ? readMatterById(readMergedInto()(s.matter_id))
-      : undefined;
+  const storedMatter = s.matter_id
+    ? readMatterById(readMergedInto()(s.matter_id))
+    : undefined;
   return {
     amber: amberOf(a, s, last, open, dropped, now, openIn),
     assignment: s.id,
@@ -354,7 +349,6 @@ function subjectPartOf(
     eta: line?.eta ?? null,
     filters,
     matterId: s.matter_id,
-    // The caretaker's notes stay private; Matter rows render their canonical working document.
     notes: storedMatter ? headOf(renderMatterDocument(storedMatter)) : "",
     notStarted: s.why_not_started,
     ...(openIn ? { queued: queuedWordsOf(queuedEvents(db, s.id)) } : {}),

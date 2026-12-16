@@ -40,13 +40,10 @@ test("first-turn-primary-channel-instruction: revised sources keep the primary c
     text: "Prepare messages in this channel",
   });
   expect(
-    firstTurnOf(
-      { role: null },
-      {
-        id: "assignment-test-primary",
-        matter_id: matterId,
-        opened_by: "agent_service",
-      }
-    )
+    firstTurnOf({
+      id: "assignment-test-primary",
+      matter_id: matterId,
+      opened_by: "agent_service",
+    })
   ).toContain("Test's mode here is prepare");
 });

@@ -36,7 +36,7 @@ describe("retired tool dispatch", (): void => {
     );
   });
 
-  for (const role of ["main", "caretaker", undefined] as const) {
+  for (const role of ["main", undefined] as const) {
     it(`refuses retired names on both ${role ?? "worker"} endpoints`, async (): Promise<void> => {
       const { agentService } = setup();
       const { id } = insertAgent(agentService.db, {

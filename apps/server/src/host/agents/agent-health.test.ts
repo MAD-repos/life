@@ -103,12 +103,12 @@ test("the agent service: off, a standing role missing, the plugin off", () => {
       agentService: "ok",
       helper: "running",
       isPluginOn: false,
-      missingRoles: ["caretaker"],
+      missingRoles: ["main"],
     })
   ).toEqual({
     verdict: "broken",
     why: [
-      "No caretaker: your complaints have no one to fix them.",
+      "No main session: Ask Life can't answer.",
       "The Life plugin is off in Claude Code: an agent's session you open by hand has no send guard.",
     ],
   });

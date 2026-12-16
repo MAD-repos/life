@@ -152,8 +152,8 @@ describe("the old shape", () => {
     expect(shapes).toStrictEqual([false, false, true, true]);
   });
 
-  it("runStoreSteps upgrades a v8 store holding retired T3/life-work tables to exact v9 schema parity", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 1);
+  it("runStoreSteps upgrades a v8 store holding retired T3/life-work tables to exact current schema parity", () => {
+    const { dir, path } = freshAt(STORE_VERSION - STORE_STEPS.length);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run(
       "create table t3_thread (assignment_id text primary key, thread_id text not null, link text not null, sent_at text not null, sent_turn integer, taken_at text, seen text not null default '')"
@@ -193,5 +193,60 @@ describe("the old shape", () => {
     const below = isRefused(path);
     stamp(path, STORE_VERSION);
     expect([below, isRefused(path)]).toStrictEqual([true, false]);
+  });
+
+  // Regression case complaint-record-old-kind: retiring caretaker deletes the complaints cursor and never reads legacy complaint rows on tick.
+  it("retire-caretaker upgrades a v8 store, ends active caretaker rows and clears its state", () => {
+    const { dir, path } = freshAt(8);
+    const seed = openWritable(path, WAIT_MS, { strict: true });
+    seed.run(
+      "insert into agent (id, brief, runtime, folder, status, role, created_at) values ('agt_care', 'b', 'pi', '/tmp', 'active', 'caretaker', '2026-12-01T00:00:00Z'), ('agt_main', 'b', 'pi', '/tmp', 'active', 'main', '2026-12-01T00:00:00Z')"
+    );
+    seed.run(
+      "insert into assignment (id, agent_id, opened_at, opened_by, wait_until) values ('asg_care', 'agt_care', '2026-12-01T00:00:00Z', 'owner', '2026-12-02T00:00:00Z')"
+    );
+    seed.run(
+      "insert into role_runtime_seen (role, runtime, seen_at) values ('caretaker', 'pi', '2026-12-01T00:00:00Z'), ('main', 'pi', '2026-12-01T00:00:00Z')"
+    );
+    seed.run(
+      "insert into cursor (name, value) values ('complaints', '42'), ('spoken-asks', '{\"line\":1,\"waiting\":[]}')"
+    );
+    seed.close();
+
+    runStoreSteps(path, dir);
+
+    const db = openAgentServiceStore(path);
+    try {
+      expect(storeVersionOf(db)).toBe(STORE_VERSION);
+      expect(
+        db
+          .query<{ id: string; status: string }, []>(
+            "select id, status from agent order by id"
+          )
+          .all()
+      ).toEqual([
+        { id: "agt_care", status: "ended" },
+        { id: "agt_main", status: "active" },
+      ]);
+      expect(
+        db
+          .query<{ closed_at: string | null }, []>(
+            "select closed_at from assignment where id = 'asg_care'"
+          )
+          .get()?.closed_at
+      ).toBeTruthy();
+      expect(
+        db
+          .query<{ role: string }, []>(
+            "select role from role_runtime_seen order by role"
+          )
+          .all()
+      ).toEqual([{ role: "main" }]);
+      expect(
+        db.query<{ name: string }, []>("select name from cursor").all()
+      ).toEqual([{ name: "spoken-asks" }]);
+    } finally {
+      db.close();
+    }
   });
 });

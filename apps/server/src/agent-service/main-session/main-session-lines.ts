@@ -193,10 +193,6 @@ const STEPS = new Map<
     (): [string, string] => ["Arranging", "the work"],
   ],
   ["change_todo_item", (): [string, string] => ["Updating", "your list"]],
-  [
-    "report_life_problem",
-    (): [string, string] => ["Passing on", "what went wrong"],
-  ],
   ["correct_memory", (): [string, string] => ["Updating", "what Life knows"]],
   ["fetch", (): [string, string] => ["Opening", "what Life holds"]],
   ["read_assignment", (): [string, string] => ["Checking on", "the work"]],

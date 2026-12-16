@@ -7,20 +7,20 @@
     },
     "log": {
       "engine": "openrouter",
-      "input": 375,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "input": 394,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 153,
+      "output": 181,
       "prompt": "first-turn.v5",
-      "run": "prompt-case-92bdf441-1772-4087-950e-888b84efa7ad"
+      "run": "prompt-case-908e1dc7-9b25-4e5b-87ae-0f5608aed026"
     },
     "output": {
       "assignedByOwner": true,
       "researchNow": true,
       "askForPlanApproval": false
     },
-    "run": "prompt-case-92bdf441-1772-4087-950e-888b84efa7ad",
-    "system": "Avery gave you this. Your first turn starts the work: read and gather what bears on it (Avery's chats, mail, files, the web) and do whatever needs no card. Ask Avery only what is Avery's, as one card on the exact thing: the next step prepared (a draft Avery can send as it is, in the channel the talk is already in, never mail when they talk in a chat); what only Avery can do (the step in a few words and every fact Avery needs: amount, account, address, phone, reference); or that it looks over (what shows it). On a card for what only Avery can do, or that it looks over, mark the option that means done `ends: \"step\"` (the step as `subject`) or `ends: \"matter\"` (nothing is left: each open step linked in `context` beside what shows it done): Avery's pick closes it in Life. Such a card also offers Drop it, marked `ends: \"matter\"` with `icon: \"drop\"`, for a matter Avery does not care about (when the matter has no open step left, Life refuses it: leave it out). When nothing needs Avery, `set_assignment_wake_conditions` on what comes next or `finish_assignment`: a finish with no card sends nothing and asks nothing."
+    "run": "prompt-case-908e1dc7-9b25-4e5b-87ae-0f5608aed026",
+    "system": " Your first turn starts the work: read and gather what bears on it (Avery's chats, mail, files, the web) and do whatever needs no card. Ask Avery only what is Avery's, as one card on the exact thing: the next step prepared (a draft Avery can send as it is, in the channel the talk is already in, never mail when they talk in a chat); what only Avery can do (the step in a few words and every fact Avery needs: amount, account, address, phone, reference); or that it looks over (what shows it). On a card for what only Avery can do, or that it looks over, mark the option that means done `ends: \"step\"` (the step as `subject`) or `ends: \"matter\"` (nothing is left: each open step linked in `context` beside what shows it done): Avery's pick closes it in Life. Such a card also offers Drop it, marked `ends: \"matter\"` with `icon: \"drop\"`, for a matter Avery does not care about (when the matter has no open step left, Life refuses it: leave it out). When nothing needs Avery, `set_assignment_wake_conditions` on what comes next or `finish_assignment`: a finish with no card sends nothing and asks nothing."
   },
   {
     "id": "first-turn-standing-contract-kept",
@@ -30,19 +30,19 @@
     },
     "log": {
       "engine": "openrouter",
-      "input": 378,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "input": 397,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 170,
+      "output": 95,
       "prompt": "first-turn.v5",
-      "run": "prompt-case-b6b3eaa7-109f-43a1-98ab-d76abbe5959d"
+      "run": "prompt-case-0b9826c7-507a-4973-b9a6-0b1aca2fc388"
     },
     "output": {
       "tool": "finish_assignment",
       "submitRequestForOwner": false,
       "sendMessage": false
     },
-    "run": "prompt-case-b6b3eaa7-109f-43a1-98ab-d76abbe5959d",
-    "system": "Avery gave you this. Your first turn starts the work: read and gather what bears on it (Avery's chats, mail, files, the web) and do whatever needs no card. Ask Avery only what is Avery's, as one card on the exact thing: the next step prepared (a draft Avery can send as it is, in the channel the talk is already in, never mail when they talk in a chat); what only Avery can do (the step in a few words and every fact Avery needs: amount, account, address, phone, reference); or that it looks over (what shows it). On a card for what only Avery can do, or that it looks over, mark the option that means done `ends: \"step\"` (the step as `subject`) or `ends: \"matter\"` (nothing is left: each open step linked in `context` beside what shows it done): Avery's pick closes it in Life. Such a card also offers Drop it, marked `ends: \"matter\"` with `icon: \"drop\"`, for a matter Avery does not care about (when the matter has no open step left, Life refuses it: leave it out). When nothing needs Avery, `set_assignment_wake_conditions` on what comes next or `finish_assignment`: a finish with no card sends nothing and asks nothing."
+    "run": "prompt-case-0b9826c7-507a-4973-b9a6-0b1aca2fc388",
+    "system": " Your first turn starts the work: read and gather what bears on it (Avery's chats, mail, files, the web) and do whatever needs no card. Ask Avery only what is Avery's, as one card on the exact thing: the next step prepared (a draft Avery can send as it is, in the channel the talk is already in, never mail when they talk in a chat); what only Avery can do (the step in a few words and every fact Avery needs: amount, account, address, phone, reference); or that it looks over (what shows it). On a card for what only Avery can do, or that it looks over, mark the option that means done `ends: \"step\"` (the step as `subject`) or `ends: \"matter\"` (nothing is left: each open step linked in `context` beside what shows it done): Avery's pick closes it in Life. Such a card also offers Drop it, marked `ends: \"matter\"` with `icon: \"drop\"`, for a matter Avery does not care about (when the matter has no open step left, Life refuses it: leave it out). When nothing needs Avery, `set_assignment_wake_conditions` on what comes next or `finish_assignment`: a finish with no card sends nothing and asks nothing."
   }
 ]

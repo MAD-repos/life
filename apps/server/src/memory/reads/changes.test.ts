@@ -138,7 +138,7 @@ test("changes about task:<id> is one task's history: its ask, updates and replie
   }
 });
 
-test("his complaint is never fed, nor listed: its words and card reach the caretaker alone", async () => {
+test("a legacy complaint line is never fed, nor listed", async () => {
   const complaint = action({
     after: {
       agent: "agent_service",

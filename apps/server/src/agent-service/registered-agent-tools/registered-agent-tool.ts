@@ -37,19 +37,12 @@ export const registeredAgentTool = <S extends z.ZodObject>(
   def: RegisteredAgentTool<S>
 ): RegisteredAgentTool<z.ZodObject> => def;
 
-/** Which agent tool server agent `a` gets: the main session's, the caretaker's, else a worker's (every other agent). */
+/** Which agent tool server agent `a` gets: the main session's, else a worker's (every other agent). */
 export const agentToolRoleOf = (a: AgentRow | null): AgentToolRole =>
-  a?.role === "main" || a?.role === "caretaker" ? a.role : "worker";
+  a?.role === "main" ? "main" : "worker";
 
 /** What each agent tool server role may do (`Caller.can`): the role policy, one row per role; a new role is one row. */
 export const capabilitiesOfRole: Record<AgentToolRole, CallerCapabilities> = {
-  caretaker: {
-    actsOnHisTurnOnly: false,
-    isHisRead: false,
-    requiresSaid: false,
-    word: "complaint",
-    writesQuietLine: false,
-  },
   main: {
     actsOnHisTurnOnly: true,
     isHisRead: false,

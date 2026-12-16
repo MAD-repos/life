@@ -12,6 +12,7 @@ import { readySources, SOURCES } from "../../memory/units/sources";
 import { isModelProviderReachable } from "../../models/llm";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
+import { offerPausedImportReports } from "../integrations/paused-import-requests";
 import {
   deliverExactAlertPush,
   pollExactAlerts,
@@ -222,6 +223,11 @@ const WATCH_JOB_DEFINITIONS: {
   { every: HOUR, name: "watch.pictures", run: writePersonPictures },
   appointments,
   { every: HOUR, name: "watch.draft-files", run: sweepDraftFiles },
+  {
+    every: HOUR,
+    name: "watch.paused-imports",
+    run: () => offerPausedImportReports(),
+  },
   {
     every: STYLE_REFRESH_EVERY,
     name: "watch.style-refresh",

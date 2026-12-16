@@ -143,10 +143,9 @@ export interface AgentServiceHealthFacts {
 }
 
 /** The roles the agent service keeps standing from its start (`standUp`). */
-export const STANDING_ROLES = ["main", "caretaker"] as const;
+export const STANDING_ROLES = ["main"] as const;
 
 const ROLE_WORDS: Record<string, string> = {
-  caretaker: "No caretaker: your complaints have no one to fix them.",
   main: "No main session: Ask Life can't answer.",
 };
 

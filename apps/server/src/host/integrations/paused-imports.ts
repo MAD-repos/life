@@ -11,9 +11,9 @@ import { SOURCES } from "../../memory/units/sources";
 
 /** One export copy that cannot be read now: its source, its shape report, the report's digest, and when it was copied. */
 export interface PausedImport {
-  /** When its copy was made (the latest, for a report two copies share): the caretaker's "anything new since". */
+  /** When its copy was made (the latest, for a report two copies share). */
   at: string;
-  /** A hash of the report's JSON: the caretaker's event id is `import-paused:<digest>`. */
+  /** A hash of the report's JSON: dedupes `offerPausedImportReports` so each shape is offered once. */
   digest: string;
   report: Shape;
   source: SourceName;

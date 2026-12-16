@@ -6,10 +6,6 @@ import { readLedgerByKind, readLedgerIncremental } from "./ledger-store";
 export const readLedger = (): readonly LedgerEntry[] =>
   readLedgerIncremental().entries;
 
-/** Where ask `id` is in the actions ledger (its index in `readLedger`), if recorded. */
-export const readAskPlace = (id: string) =>
-  readLedgerIncremental().asks.get(id);
-
 /** One actions ledger line, null for a blank one. */
 export const parseLedgerEntry = (line: string) =>
   line ? LedgerEntry.parse(JSON.parse(line)) : null;

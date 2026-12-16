@@ -11,7 +11,7 @@ export const AGENT_SERVICE_ID = "agent_service";
 export const RULES_HEADING = "# Life's rules";
 
 /**
- * Life's developer contact: where a caretaker's feedback mail goes, a card's draft sent only on his Send (his ruling of
+ * Life's developer contact: where feedback and paused-import mail drafts go, sent only on his Send (his ruling of
  * 22 Nov 2026: "Bug reports should be an email to me"). Public on purpose: the scrub skips it.
  */
 export const DEVELOPER_CONTACT = "feedback@ericedouard.com";

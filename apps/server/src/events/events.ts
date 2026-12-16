@@ -82,10 +82,6 @@ export interface ArrivalFacts {
 }
 /** A call of his that ended, once the voice server holds its words (`ended-calls.ts`). */
 export const CALL_ENDED = "call.ended";
-/** His complaint (his words through Ask Life), received for the caretaker: the agent service's event alone, its payload the ask's id, never his words (`agent-service/caretaker/complaint-intake.ts`). */
-export const COMPLAINT_RECEIVED = "complaint.received";
-/** An export copy Life cannot read yet (a shape report: file-name patterns, keys and counts, never words), received for the caretaker: the agent service's event alone, its payload the source and the report (`agent-service/caretaker/complaint-intake.ts`). */
-export const IMPORT_PAUSED = "import.paused";
 /** His hand-back of a matter he held, to its open assignment: the agent service's event alone, facts only (the matter, since when he held it; `agent-service/wakes/hand-back.ts`). */
 export const MATTER_HANDED_BACK = "matter.handed_back";
 /** His words the main session told one agent (`forward_owner_ask_to_agent`): the agent service's event alone, facts only (where his words are, never them; `agent-service/main-session/spoken-and-told-ask-intake.ts`). */

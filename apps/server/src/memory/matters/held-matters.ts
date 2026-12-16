@@ -63,9 +63,8 @@ export interface WorkerNeed {
   ownerPick?: string;
 }
 
-/** Whether `a` is a worker profile (never the standing `main` or `caretaker` system roles). */
-const isWorkerProfile = (a: Pick<StandingAgent, "role">) =>
-  a.role !== "main" && a.role !== "caretaker";
+/** Whether `a` is a worker profile (never the standing `main` system role). */
+const isWorkerProfile = (a: Pick<StandingAgent, "role">) => a.role !== "main";
 
 /**
  * Capability-based worker selection over active registered agents (`standing`, oldest first):

@@ -3,7 +3,7 @@ import { capOf, readActorPrice } from "../../apify/backend";
 import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
-import { OWNER_ASKER } from "../../core/life-names";
+import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
 import { log } from "../../core/log";
 import { notDone } from "../../core/refused";
 import type { Cursor, StoredDraft } from "../asks/draft";
@@ -207,6 +207,7 @@ type Claim = (
 /** A card's draft with its chat resolved now (`readChat`); refused when its options don't fit what Life can send (`outgoingProblemOf`), or, anyone's but his typed card, without its chat's style (`draftStyleRefusalOf`). */
 async function resolveAskDraft(
   ask: z.infer<typeof Ask>,
+  asker: string,
   readChat: typeof resolveDraft,
   now: Date,
   typed: true | undefined,
@@ -219,9 +220,10 @@ async function resolveAskDraft(
   if (outgoingProblem) {
     throw notDone(`${outgoingProblem}.`);
   }
-  // Every draft but his typed card is written in the chat's communication style, named by its digest (D39).
+  // Every draft but his typed card or Life's own structural report is written in the chat's communication style, named by its digest (D39).
   const styleRefusal =
     !typed &&
+    asker !== LIFE_ASKER &&
     draft &&
     (await draftStyleRefusalOf(draft, styleDigest, now, () =>
       sentDraftsNow(now)
@@ -343,11 +345,18 @@ async function submitRequestForOwner(
   const subject =
     matter && matter.id === ask.subject ? newest?.ref : ask.subject;
   let since: Cursor | undefined;
-  const draft = await resolveAskDraft(ask, readChat, now, typed, (cursor) => {
-    if (!typed) {
-      since = cursor;
+  const draft = await resolveAskDraft(
+    ask,
+    asker,
+    readChat,
+    now,
+    typed,
+    (cursor) => {
+      if (!typed) {
+        since = cursor;
+      }
     }
-  });
+  );
   const {
     instructions = [],
     proactiveReply,

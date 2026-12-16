@@ -160,8 +160,8 @@
   "agentService": "ok",
   "health": {
     "verdict": "broken",
-    "why": ["No caretaker: your complaints have no one to fix them."]
+    "why": ["No main session: Ask Life can't answer."]
   },
   "helper": "running",
-  "version": "24d0258e507f90f9"
+  "version": "1fea46a6ffa407c2"
 }

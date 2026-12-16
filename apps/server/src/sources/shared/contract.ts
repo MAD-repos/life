@@ -364,7 +364,7 @@ export interface ExportDoor {
   };
   /** Keeps it in his data, never replacing an earlier one. */
   keep: (path: string, ctx: ExportContext) => KeptExport;
-  /** The kept copies Life cannot read now, each with its shape report and when it was copied: what the caretaker reports as paused. `dirs` names other places than his data's own (a test). */
+  /** The kept copies Life cannot read now, each with its shape report and when it was copied: reported as paused (`offerPausedImportReports`). `dirs` names other places than his data's own (a test). */
   paused?: (dirs: { archive?: string; data?: string }) => {
     at: string;
     report: ShapeReport;
