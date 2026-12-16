@@ -785,7 +785,7 @@ export const readVoiceUnitsForPeople = (
     syncUnitsInDb(db);
     const rawRefs = idsOf(
       db,
-      "select distinct person from unit_people_raw"
+      "select distinct person as id from unit_people_raw"
     ).filter((p) => wanted.has(people.refOf(p)));
     if (rawRefs.length === 0) {
       return [];
