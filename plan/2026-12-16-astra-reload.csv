@@ -1,0 +1,10 @@
+trial,task,mode,setupSeconds,firstWordsSeconds,endSeconds,lastInputTokens,lastCachedInputTokens,lastOutputTokens,toolCalls
+0,greeting,seed,2.83,4.616,4.922,6409,4608,15,0
+1,greeting,warm,0.007,1.607,1.81,6435,6406,16,0
+2,greeting,resume,1.13,3.872,4.344,6462,6432,17,0
+3,greeting,resume,2.439,4.353,4.67,6490,6459,16,0
+4,greeting,warm,0.005,1.654,2.537,6517,6487,18,0
+5,lookup,resume,1.863,10.31,10.357,6786,6723,6,1
+6,lookup,warm,0.004,4.777,4.832,6874,6811,6,1
+7,lookup,warm,0.003,3.339,3.385,6962,6899,6,1
+8,lookup,resume,2.265,7.351,7.519,7084,7021,6,1

@@ -14,8 +14,6 @@ import {
   approvalReplyOf,
   codexAppServerCommandOf,
   codexHooksArgOf,
-  MAIN_SESSION_CODEX,
-  SECOND_LIFE_CODEX,
 } from "./codex-app-runtime";
 import type { CodexServer } from "./codex-server";
 import { codexServerOf } from "./codex-server";
@@ -24,6 +22,7 @@ import {
   codexWindowsSandboxArgsOf,
   readCodexHooksTrust,
 } from "./codex-sessions";
+import { MAIN_SESSION_CODEX, SECOND_LIFE_CODEX } from "./codex-thread-params";
 import type { LoopbackCapture, UpgradeFixture } from "./codex-upgrade-loopback";
 import {
   assertLinkedMainHome,
@@ -330,7 +329,8 @@ const settleTurnCompletion = (
 const runTurnOnThread = async (
   server: CodexServer,
   threadId: string,
-  text: string
+  text: string,
+  isKept = false
 ): Promise<string> => {
   const done = Promise.withResolvers<string>();
   let reply = "";
@@ -368,7 +368,9 @@ const runTurnOnThread = async (
     return await done.promise;
   } finally {
     clearTimeout(timer);
-    server.release(threadId);
+    if (!isKept) {
+      server.release(threadId);
+    }
   }
 };
 
@@ -781,4 +783,4 @@ const verifyCodexAgentUpgrade = async (
   }
 };
 
-export { verifyCodexAgentUpgrade };
+export { loopbackConfigArgsOf, runTurnOnThread, verifyCodexAgentUpgrade };

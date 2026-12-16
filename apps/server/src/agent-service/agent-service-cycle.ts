@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import { sweepAskFiles } from "../agent-service-reads/ask-files";
-import { clock, SECOND } from "../core/clock";
+import { clock, isMeasuredCopy, SECOND } from "../core/clock";
 import { onFileChange } from "../core/file-trigger";
 import { log, logFileOf } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -21,7 +21,7 @@ import {
   stopWithdrawn,
 } from "./agent-turns/recover-agent-turns";
 import { readMainBrief } from "./assignments/agent-packet";
-import { standUp } from "./assignments/role-agents";
+import { standingAgentOf, standUp } from "./assignments/role-agents";
 import { applyThreadDeletions } from "./main-session/main-questions";
 import { compactMainSession } from "./main-session/main-session";
 import { receiveSpokenAndForwardedOwnerAsks } from "./main-session/spoken-and-told-ask-intake";
@@ -37,6 +37,7 @@ import { takeBackMainIfLeft } from "./moves/continue-on-mac";
 import { pollAnswers } from "./owner-requests/answer-poll";
 import { checkPendingOwnerRequests } from "./owner-requests/gate";
 import { recordArrivalHome } from "./owner-requests/later-home";
+import { runtimeFor } from "./runtimes/runtime-fallback";
 import type { AgentService } from "./store/agent-service-writes";
 import {
   pollCalls,
@@ -65,6 +66,31 @@ const AGENT_SERVICE_INPUTS = new Set(
     basename(p)
   )
 );
+
+const failedWarmups = new WeakSet<AgentService>();
+
+// The first poll runs at startup. Keep readiness independent of phone presence
+// and never hold up a wake, create a conversation, or defer compaction for it.
+const warmSelectedMain = (service: AgentService): void => {
+  const agent = standingAgentOf(service.db, "main");
+  if (agent?.status === "active") {
+    runtimeFor(service, agent.runtime)
+      ?.warmMain?.(agent.session ?? undefined)
+      .then(() => failedWarmups.delete(service))
+      .catch((error: unknown) => {
+        if (failedWarmups.has(service)) {
+          return;
+        }
+        failedWarmups.add(service);
+        log("agent-service.runtime", {
+          agent: agent.id,
+          ...errorOf(error),
+          ok: false,
+          what: "keep",
+        });
+      });
+  }
+};
 
 /** How often: the fallback tick, the messages' poll, and how long a write settles before its tick (also the least time between a tick and the next a write starts; a fallback tick for a missed write runs at once). */
 export const EVERY = { poll: 30 * SECOND, settle: 250, tick: 5 * SECOND };
@@ -200,8 +226,11 @@ export const TICK_PHASES: readonly TickPhase[] = [
   {
     after: ["agent_changes"],
     name: "stand_up",
-    run: (agentService) => {
+    run: (agentService: AgentService, { isPollDue }: TickInputs): void => {
       standUp(agentService, "main", readMainBrief());
+      if (isPollDue && !isMeasuredCopy()) {
+        warmSelectedMain(agentService);
+      }
     },
   },
   // Ask Life may come at any moment: the main session is taken back from his Mac whenever he left it, no wake needed.

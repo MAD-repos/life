@@ -62,6 +62,8 @@ interface Kept {
 
 /** One adapter process on one session (`open`): a prompt at a time on it, until `close`. */
 export interface Connection {
+  /** A retired process must be allowed to expire even while its replacement is warm. */
+  canStayWarm?: () => boolean;
   close: () => Promise<void>;
   /** Compacts the session through its runtime's own compaction, on a process opened for it (`Open`'s `isCompact`): resolves once compacted, with what it spent, rejects when it did not. */
   compact?: () => Promise<Usage | undefined>;
@@ -74,6 +76,8 @@ export interface Connection {
   /** Sends `message` as one run on the session; `onUpdate` hears what its model says and does. */
   prompt: (message: string, onUpdate?: (u: Update) => void) => Run;
   ref: string;
+  /** Switch both tool and spending authority, only between managed asks under the slot reservation. */
+  rotateGrant?: (next: Agent) => Promise<boolean>;
   /** Gives the running prompt `text` as his words mid-run (`Runtime.steer`): true once the runtime took it. */
   steer: (text: string) => Promise<boolean>;
   /** Cancels the running prompt and waits for its end, its process killed after `EXIT_WITHIN_MS`; never prompted, nothing. */
@@ -322,7 +326,8 @@ function timedAsk(
 export function sessionRuntime(
   row: SessionRow,
   open: Open,
-  keepWarm = KEEP_WARM_MS
+  keepWarm = KEEP_WARM_MS,
+  prewarm?: () => Promise<unknown>
 ): Runtime {
   /** The sessions kept open across prompts, by agent, each closed after `keepWarm` without a prompt. */
   const kept = new Map<string, Kept>();
@@ -444,9 +449,66 @@ export function sessionRuntime(
       k.isAsk === isAsk &&
       k.isCompact === isCompact &&
       k.configuration === configurationOf(a) &&
-      k.credentialKey === a.agentToolConnection.key
+      (k.credentialKey === a.agentToolConnection.key ||
+        (isAsk &&
+          !isCompact &&
+          a.hasTurnGrant !== undefined &&
+          k.c?.rotateGrant !== undefined))
     );
   }
+
+  const rethrowUnsafeRotation = async (
+    k: Kept,
+    a: Agent,
+    error: unknown,
+    signal?: AbortSignal
+  ): Promise<void> => {
+    if (error instanceof PrePromptCancelled || error instanceof SessionLive) {
+      if (kept.get(k.slotKey) === k) {
+        await closeKept(k);
+      }
+      throw error;
+    }
+    if (signal?.aborted === true || a.hasTurnGrant?.() === false) {
+      await closeKept(k);
+      throw new PrePromptCancelled("cancelled");
+    }
+  };
+
+  const hasRotated = async (
+    k: Kept,
+    a: Agent,
+    signal?: AbortSignal
+  ): Promise<boolean> => {
+    clearTimeout(k.timer);
+    try {
+      if (
+        k.ref !== undefined &&
+        (await row.readSessionState(k.ref)) === "running"
+      ) {
+        throw new SessionLive("session is running");
+      }
+      const { c } = k;
+      if (!c?.rotateGrant || kept.get(k.slotKey) !== k) {
+        return false;
+      }
+      const ready = c.rotateGrant(a).then((ok) => {
+        if (!ok) {
+          throw new Error("Cannot refresh this session");
+        }
+        return c;
+      });
+      await awaitReady(ready, signal, k);
+      if (kept.get(k.slotKey) !== k || a.hasTurnGrant?.() !== true) {
+        throw new PrePromptCancelled("turn credential unavailable");
+      }
+      k.credentialKey = a.agentToolConnection.key;
+      return true;
+    } catch (error) {
+      await rethrowUnsafeRotation(k, a, error, signal);
+      return false;
+    }
+  };
 
   /**
    * Agent `a`'s kept session on `ref` (null: the one kept, or with `isNew` a new one), opened when none fits. It is
@@ -477,7 +539,9 @@ export function sessionRuntime(
     const credKey = a.agentToolConnection.key;
     if (k !== undefined && isReusableWarm(k, a, ref, isAsk, isCompact, isNew)) {
       await awaitReady(k.ready, signal);
-      return k;
+      if (k.credentialKey === credKey || (await hasRotated(k, a, signal))) {
+        return k;
+      }
     }
     if (k?.isPrompting === true) {
       throw new SessionLive(`session ${k.ref} is answering`);
@@ -569,6 +633,22 @@ export function sessionRuntime(
 
   const runtime: Runtime = {
     block: row.block,
+    warmMain:
+      prewarm &&
+      (async (ref?: string): Promise<void> => {
+        const k = ref ? keptOn(ref) : undefined;
+        if (
+          k?.isAsk &&
+          !k.isCompact &&
+          !k.isPrompting &&
+          k.c &&
+          k.c.canStayWarm?.() !== false &&
+          !preparing.has(k.slotKey)
+        ) {
+          keepFor(k);
+        }
+        await prewarm();
+      }),
     async cancel(ref) {
       await answeringOn(ref)?.c?.stop();
     },
@@ -655,7 +735,8 @@ export function sessionRuntime(
       const start = performance.now();
       using reservation = reserve(a, ref, { isAsk: true, isNew, signal });
       const k = await reservation.ready;
-      if (signal?.aborted === true) {
+      if (signal?.aborted === true || a.hasTurnGrant?.() === false) {
+        await closeKept(k);
         throw new PrePromptCancelled("cancelled");
       }
       const timed = timedAsk(

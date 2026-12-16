@@ -99,6 +99,8 @@ export interface Agent {
   /** Its effort and model (`modelOf`): null leaves the runtime's own default. */
   effort: string | null;
   folder: string;
+  /** Rechecks this exact managed turn grant against the service that issued it. */
+  hasTurnGrant?: () => boolean;
   id: string;
   /**
    * What holds on every request (Life's voice, his standing instructions), added after compaction and never part of it:
@@ -206,4 +208,6 @@ export interface Runtime {
     signal?: AbortSignal,
     isNew?: boolean
   ) => Promise<Run & { link: string; ref: string }>;
+  /** Keep the selected main runtime ready even before the first ask. Never starts a turn. */
+  warmMain?: (ref?: string) => Promise<void>;
 }

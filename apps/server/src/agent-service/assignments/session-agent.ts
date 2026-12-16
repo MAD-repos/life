@@ -151,6 +151,12 @@ export function sessionAgentFor(
       ? {
           effort: model.effort ?? MAIN_EFFORT,
           isMainSession: true,
+          ...(grant
+            ? {
+                hasTurnGrant: (): boolean =>
+                  activeTurnCredentialOf(db, grant.turnId) === grant,
+              }
+            : {}),
           routeSpeed: "fast" as const,
         }
       : {}),
