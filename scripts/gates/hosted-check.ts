@@ -17,7 +17,9 @@ import { prepareTestTimings } from "./slow-tests";
 import { swiftGateStepsOf } from "./swift-check-steps";
 
 const STATIC_CONCURRENCY = 4;
-const APPLE_BUILD_CONCURRENCY = 2;
+// Serialize SwiftPM/Xcode builds to avoid shared `life-spm` cache contention and oversubscribing 3-4 core Mac runners,
+// while still overlapping all read-only Swift linters in parallel with the build queue.
+const APPLE_BUILD_CONCURRENCY = 1;
 const MS_PER_SECOND = 1000;
 const APPLE_LINT_STEPS = new Set([
   "swift format",
