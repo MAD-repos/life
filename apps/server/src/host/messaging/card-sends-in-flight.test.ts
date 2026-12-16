@@ -1,6 +1,12 @@
-import { describe, expect, it, onTestFinished, spyOn } from "bun:test";
+import {
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  setSystemTime,
+  spyOn,
+} from "bun:test";
 import { rm } from "node:fs/promises";
-import { DAY } from "../../core/clock";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
@@ -277,7 +283,7 @@ const askBen = async (): Promise<string> => {
     "planner",
     {
       context: "A made-up reason to ask.",
-      deadline: new Date(Date.now() + 2 * DAY).toISOString(),
+      deadline: "2026-06-03T09:00:00.000Z",
       draft: { ...draft, styleDigest: "none" },
       onSilence: "wait",
       options: [
@@ -302,6 +308,10 @@ const versionOf = async (id: string): Promise<string> => {
 
 describe("card-sends-in-flight from the answer", () => {
   it("card-sends-in-flight-from-the-answer: each confirmed part is noted while the send runs, gone once the send line is written; the card's draft is what is sent", async () => {
+    setSystemTime(new Date("2026-06-01T09:00:00.000Z"));
+    onTestFinished((): void => {
+      setSystemTime();
+    });
     await rm(OWNER_REQUESTS, { force: true });
     onTestFinished((): Promise<void> => rm(OWNER_REQUESTS, { force: true }));
     const sends = spyOn(
