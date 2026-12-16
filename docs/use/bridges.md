@@ -18,7 +18,7 @@ bun life bridge remove <network>        # logs out and removes the bridge; what 
 ```
 
 `add` sets up the Matrix server the first time (with `uv` and uv's own Python, never the system's: no developer
-tools needed; uv downloads that Python from `releases.astral.sh`, its mirror of python-build-standalone, and Synapse
+tools needed; uv downloads that Python from releases.astral.sh, its mirror of python-build-standalone, and Synapse
 from PyPI), puts the bridge that Life.app carries in place, and
 runs it. `add` again puts the app's current build in place, which an update of Life brings. In a checkout there is
 none: build them once with `bun scripts/packaging/bundled-tools.ts <folder>` (it needs `go`) and set `LIFE_BRIDGES_DIR=<folder>`. `link` shows a QR code in the terminal, or asks for what the

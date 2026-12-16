@@ -290,11 +290,6 @@ interface InstallStep {
   timeout: number;
 }
 
-/** The longest the homeserver's install may take, every step at its limit: the Mac's sign-in waits longer. */
-const firstInstall = homeserverInstallStepsOf(false);
-export const HOMESERVER_INSTALL_LIMIT_MS: number =
-  firstInstall.pip.timeout + (firstInstall.venv?.timeout ?? 0);
-
 /**
  * Whether Synapse is installed in its venv (its `register_new_matrix_user` script there): until then the first
  * sign-in downloads Python and Synapse, which takes minutes. Read by the messaging integrations

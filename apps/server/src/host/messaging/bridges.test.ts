@@ -37,7 +37,6 @@ import {
   bridgeConfigOf,
   changeBridgeSource,
   doublePuppetTokenOf,
-  HOMESERVER_INSTALL_LIMIT_MS,
   homeserverInstallStepsOf,
   isHomeserverInstalled,
   parseAppKeyValues,
@@ -77,6 +76,8 @@ describe("the homeserver's install on a Mac without developer tools", () => {
   });
 
   it("is outlasted by the Mac's sign-in wait, every step at its limit", async () => {
+    const first = homeserverInstallStepsOf(false);
+    const installLimitMs = first.pip.timeout + (first.venv?.timeout ?? 0);
     const status = await Bun.file(
       join(LIFE_CODE_DIR, "apps/mac/Sources/LifeAppWire/Status.swift")
     ).text();
@@ -84,7 +85,7 @@ describe("the homeserver's install on a Mac without developer tools", () => {
       status.match(SIGN_IN_TIMEOUT)?.groups?.seconds?.replaceAll("_", "")
     );
     expect(seconds * MS_PER_SECOND).toBeGreaterThanOrEqual(
-      HOMESERVER_INSTALL_LIMIT_MS + AFTER_INSTALL_MS
+      installLimitMs + AFTER_INSTALL_MS
     );
   });
 });
