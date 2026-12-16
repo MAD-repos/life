@@ -41,7 +41,7 @@ struct TimelineBlock: View {
     @ViewBuilder private func row(_ item: LifeBlock.Timeline.Item, isLast: Bool) -> some View {
         let line = HStack(alignment: .top, spacing: Metrics.Spacing.m) {
             if hasTimes {
-                Text(item.date(in: calendar).flatMap { item.time == nil ? nil : $0 }.map(clock) ?? "")
+                Text(item.date(in: calendar.timeZone).flatMap { item.time == nil ? nil : $0 }.map(clock) ?? "")
                     .font(.monoTime)
                     .foregroundStyle(Palette.muted)
                     .frame(width: timeWidth, alignment: .leading)
@@ -110,7 +110,7 @@ struct TimelineBlock: View {
 
     /// What VoiceOver says: the time, the title, its state, its detail.
     private func spoken(_ item: LifeBlock.Timeline.Item) -> String {
-        let time = item.time == nil ? nil : item.date(in: calendar).map(clock)
+        let time = item.time == nil ? nil : item.date(in: calendar.timeZone).map(clock)
         let state: String? =
             switch item.state {
             case .done: "done"
@@ -128,13 +128,19 @@ struct TimelineBlock: View {
 
     /// The day by the system's relative name (Today, Yesterday, Tomorrow), else its date.
     private func dayName(_ day: String) -> String {
-        guard let date = LifeBlock.Timeline.Item(day: day, title: day).date(in: calendar) else { return day }
-        let formatter = DateFormatter()
+        guard let date = LifeBlock.Timeline.Item(day: day, title: day).date(in: calendar.timeZone) else { return day }
+        let formatter = Self.dayFormatter
         formatter.calendar = calendar
         formatter.timeZone = calendar.timeZone
+        return formatter.string(from: date)
+    }
+
+    /// One formatter for every day header, made once: its calendar and zone are set from the environment on each use.
+    @MainActor private static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
         formatter.dateStyle = .medium
         formatter.timeStyle = .none
         formatter.doesRelativeDateFormatting = true
-        return formatter.string(from: date)
-    }
+        return formatter
+    }()
 }

@@ -98,11 +98,21 @@ import Wire
     #expect(timeline.items[4].state == nil)
     #expect(timeline.days.map(\.day) == ["2026-11-05", "2026-11-12"])
     #expect(timeline.days.map(\.items.count) == [3, 2])
-    // His wall time, as written: the same hour and minute in any zone.
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(identifier: "Asia/Bangkok")!
-    let agreed = timeline.items[2].date(in: calendar).map { calendar.dateComponents([.hour, .minute], from: $0) }
-    #expect(agreed?.hour == 14 && agreed?.minute == 30)
+    // His wall time, as written: the same year, hour and minute in any zone, whatever his phone's calendar.
+    let bangkok = TimeZone(identifier: "Asia/Bangkok")!
+    var gregorian = Calendar(identifier: .gregorian)
+    gregorian.timeZone = bangkok
+    let agreed = timeline.items[2].date(in: bangkok).map {
+        gregorian.dateComponents([.year, .hour, .minute], from: $0)
+    }
+    #expect(agreed?.year == 2026 && agreed?.hour == 14 && agreed?.minute == 30)
+    var buddhist = Calendar(identifier: .buddhist)
+    buddhist.timeZone = bangkok
+    #expect(timeline.items[2].date(in: buddhist.timeZone).map { buddhist.component(.year, from: $0) } == 2569)
+    // A day or time that does not exist is no date, never rolled over to the next month.
+    #expect(LifeBlock.Timeline.Item(day: "2026-13-01", title: "A").date(in: bangkok) == nil)
+    #expect(LifeBlock.Timeline.Item(day: "2026-02-30", title: "A").date(in: bangkok) == nil)
+    #expect(LifeBlock.Timeline.Item(day: "2026-11-05", time: "24:10", title: "A").date(in: bangkok) == nil)
     // One row alone, a row with no title, an instant for `when`: dropped whole, never drawn.
     for body in [
         #"{"items":[{"title":"Alone","when":"2026-11-12"}]}"#,

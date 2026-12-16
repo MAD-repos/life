@@ -59,13 +59,21 @@ public enum LifeBlock: Equatable, Sendable {
                     (day, time, title, detail, state, ref)
             }
 
-            /// The day's calendar date, and with its time when it has one, as wall time in `calendar`'s zone.
-            public func date(in calendar: Calendar) -> Date? {
+            /// The day, and its time when it has one, as wall time in `zone`: read in the Gregorian calendar whatever
+            /// his phone's calendar (Buddhist, Japanese), and nil for a day or time no calendar has (no rollover).
+            public func date(in zone: TimeZone) -> Date? {
                 let d = day.split(separator: "-").compactMap { Int($0) }
                 let t = time?.split(separator: ":").compactMap { Int($0) } ?? [0, 0]
                 guard d.count == 3, t.count == 2 else { return nil }
-                return calendar.date(
-                    from: DateComponents(year: d[0], month: d[1], day: d[2], hour: t[0], minute: t[1]))
+                let asWritten = DateComponents(year: d[0], month: d[1], day: d[2], hour: t[0], minute: t[1])
+                // Checked in GMT, which skips no hour, so a wall time a clock change skips still draws.
+                var gregorian = Calendar(identifier: .gregorian)
+                gregorian.timeZone = .gmt
+                guard let check = gregorian.date(from: asWritten),
+                    gregorian.dateComponents([.year, .month, .day, .hour, .minute], from: check) == asWritten
+                else { return nil }
+                gregorian.timeZone = zone
+                return gregorian.date(from: asWritten)
             }
         }
         /// One day's rows, in time order.
@@ -194,7 +202,7 @@ public enum LifeBlock: Equatable, Sendable {
                 day: parts[0], time: parts.count == 2 ? parts[1] : nil, title: title, detail: detail,
                 state: (row["state"] as? String).flatMap(Timeline.Item.State.init(rawValue:)),
                 ref: ref.map { $0.hasPrefix("life:") ? String($0.dropFirst(5)) : $0 })
-            return item.date(in: Calendar(identifier: .gregorian)) == nil ? nil : item
+            return item.date(in: TimeZone.gmt) == nil ? nil : item
         }
         return items.count == rows.count ? items : nil
     }
