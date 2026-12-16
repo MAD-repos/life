@@ -11,6 +11,7 @@ struct TimelineBlock: View {
 
     @Environment(\.openURL) private var openURL
     @Environment(\.calendar) private var calendar
+    @Environment(\.locale) private var locale
     /// The time column, wide enough for "23:59" or "11:59 PM" at his text size.
     @ScaledMetric(relativeTo: .footnote) private var timeWidth: CGFloat = 64
     /// The ↗ drawn tight, as `ChatLinkRow` draws it.
@@ -131,6 +132,7 @@ struct TimelineBlock: View {
         guard let date = LifeBlock.Timeline.Item(day: day, title: day).date(in: calendar.timeZone) else { return day }
         let formatter = Self.dayFormatter
         formatter.calendar = calendar
+        formatter.locale = locale
         formatter.timeZone = calendar.timeZone
         return formatter.string(from: date)
     }
