@@ -77,7 +77,7 @@ private func next(_ kept: [Range<Double>], speech: [Range<Double>]? = nil, pages
 @Test func aPendingShortPressCutsRightAtItsCoveringPageWithoutWaitingForAPauseOrSplittingPages() throws {
     // Ongoing speech across 12 one-second pages; no pause yet, heardThrough still behind.
     // A press arrives at 6.4 s (inside page 6, which covers 6.0..<7.0 s).
-    let fragment = try #require(
+    let fragment: SpeechFragment = try #require(
         SpeechFragment.next(
             kept: instants([0..<12]), runs: runs(0..<12), speech: instants([0..<12]),
             heardThrough: at(4), pressInstants: [at(6.4)]))
@@ -745,11 +745,11 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
 }
 
 @Test func aPendingPressIsNeverRetiredBeforeAnalysisReachesItsPage() async throws {
-    let host = "press-before-analysis-\(UUID().uuidString).test"
-    let fixture = try ScannerFixture()
+    let host: String = "press-before-analysis-\(UUID().uuidString).test"
+    let fixture: ScannerFixture = try ScannerFixture()
     // Store 10 one-second pages BEFORE analysis has run on them.
     try await persistPages(0..<10, in: fixture.source)
-    let uploader = try makeUploader(fixture, host: host)
+    let uploader: Uploader = try makeUploader(fixture, host: host)
     try await uploader.notePress(id: "press-1", at: at(6.4))
 
     // First upload pass runs while pages 0..<10 are stored (`newestStored` = 10s) but unanalyzed.
@@ -759,10 +759,10 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
 
     // Analysis finishes over continuous speech; with `savedThrough: nil`, only a still-pending press cuts page 6.
-    await fixture.worker.run { _ in }
+    await fixture.worker.run { _ in return }
     try await fixture.label(speech: [0..<10])
     try await uploader.run(savedThrough: nil)
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    let sent: [(path: String, body: Data)] = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
     #expect(sent.count == 1, "press survived unanalyzed pass and cut speech through page 6")
     #expect(try metadata(sent[0].body)["pages"] as? [[Int]] == [[0, 6]])
 }

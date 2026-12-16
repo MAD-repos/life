@@ -4,8 +4,10 @@ import LifeWire
 /// A chat page's "Draft a reply" ask: shown when no open agent draft card exists and the newest message is not the
 /// owner's, sending an ordinary Ask Life turn naming the chat on the Messaging tab.
 public enum DraftReplyAsk {
-    public static let words = "Draft a reply"
-    public static let tab = "messaging"
+    /// The Ask Life words for drafting a reply in the open chat.
+    public static let words: String = "Draft a reply"
+    /// The Messaging tab id carried with the ask's screen context.
+    public static let tab: String = "messaging"
 
     /// The chat ref to draft a reply for, when the page holds the newest message, it is not the owner's, no agent
     /// draft is open, and nothing of the owner's is on its way; nil otherwise.

@@ -39,8 +39,12 @@ enum PressClock {
     /// - Same connection, counter unchanged: duplicate status notification, never live.
     /// - Counter reset (reboot) or first status of a connection: fresh only if its corrected RTC stamp is
     ///   within `liveMillis` of receipt.
+    static func isLive(_ press: ButtonStatus, previousPresses: UInt64?, receivedAtMillis: Int64) -> Bool {
+        isLive(press, previousPresses: previousPresses, receivedAtMillis: receivedAtMillis, clockOffsetMillis: nil)
+    }
+
     static func isLive(
-        _ press: ButtonStatus, previousPresses: UInt64?, receivedAtMillis: Int64, clockOffsetMillis: Int64? = nil
+        _ press: ButtonStatus, previousPresses: UInt64?, receivedAtMillis: Int64, clockOffsetMillis: Int64?
     ) -> Bool {
         if let previousPresses {
             if press.shortPressesSinceBoot > previousPresses { return true }
@@ -50,7 +54,7 @@ enum PressClock {
         guard let stamp = press.eventTimestampMillis.flatMap({ Int64(exactly: $0) }),
             stamp > ClockModel.earliestPlausibleMillis
         else { return false }
-        let adjusted = stamp - (clockOffsetMillis ?? 0)
+        let adjusted: Int64 = stamp - (clockOffsetMillis ?? 0)
         return abs(adjusted - receivedAtMillis) <= liveMillis
     }
 
@@ -60,7 +64,7 @@ enum PressClock {
             let stamp = press.eventTimestampMillis.flatMap({ Int64(exactly: $0) }),
             stamp > ClockModel.earliestPlausibleMillis
         else { return nil }
-        let offset = stamp - receivedAtMillis
+        let offset: Int64 = stamp - receivedAtMillis
         return (floorMillis...ceilingMillis).contains(abs(offset)) ? offset : nil
     }
 
@@ -73,8 +77,8 @@ enum PressClock {
         else {
             return CaptureInstant(millis: receivedAtMillis)
         }
-        let corrected = stamp - (clockOffsetMillis ?? 0)
-        let clamped = min(max(corrected, receivedAtMillis - liveMillis), receivedAtMillis + 2_000)
+        let corrected: Int64 = stamp - (clockOffsetMillis ?? 0)
+        let clamped: Int64 = min(max(corrected, receivedAtMillis - liveMillis), receivedAtMillis + 2_000)
         return CaptureInstant(millis: clamped)
     }
 }
@@ -89,9 +93,11 @@ public struct PressGate: Sendable {
     }
 
     private var recent: [Accepted] = []
-    private static let maxKept = 16
+    private static let maxKept: Int = 16
 
-    public init() {}
+    public init() {
+        // Empty gate; deduplication state grows on accepted presses.
+    }
 
     /// Returns the corrected capture instant if `press` is a brand-new live short press, else `nil`.
     public mutating func accept(
@@ -104,10 +110,10 @@ public struct PressGate: Sendable {
                 clockOffsetMillis: clockOffsetMillis)
         else { return nil }
 
-        let stamp = press.eventTimestampMillis.flatMap { Int64(exactly: $0) }
+        let stamp: Int64? = press.eventTimestampMillis.flatMap { Int64(exactly: $0) }
         // Reject replays across reconnects or duplicate status pushes carrying the same press stamp,
         // or the same non-zero boot counter within the replay window without a newer stamp.
-        let isReplay = recent.contains { prior in
+        let isReplay: Bool = recent.contains { prior in
             if let stamp, let priorStamp = prior.stampMillis, stamp == priorStamp {
                 return true
             }

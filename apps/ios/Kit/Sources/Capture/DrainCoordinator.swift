@@ -87,7 +87,7 @@ public actor DrainCoordinator {
     private let shortPressContinuation: AsyncStream<ShortPress>.Continuation
     var connection = ConnectionMachine()
     private var recording = RecordingControl()
-    private var pressGate = PressGate()
+    private var pressGate: PressGate = .init()
     var session: Session?
     var drainCounter: UInt64 = 0
     var measuredAudio: (seconds: Double, pages: Int) = (0, 0)
@@ -358,14 +358,14 @@ public actor DrainCoordinator {
         case .battery(let battery): updateBattery(battery)
         case .button(let button):
             status.lastButton = Observed(button.event, at: now())
-            let received = Int64(now().timeIntervalSince1970 * 1000)
-            let previousPresses = session?.shortPresses
+            let received: Int64 = Int64(now().timeIntervalSince1970 * 1000)
+            let previousPresses: UInt64? = session?.shortPresses
             if let offset = PressClock.offset(
                 button, previousPresses: previousPresses, receivedAtMillis: received)
             {
                 session?.clockOffsetMillis = offset
             }
-            let acceptedAt = pressGate.accept(
+            let acceptedAt: CaptureInstant? = pressGate.accept(
                 button, previousPresses: previousPresses, clockOffsetMillis: session?.clockOffsetMillis,
                 receivedAtMillis: received)
             session?.shortPresses = button.shortPressesSinceBoot
@@ -373,7 +373,8 @@ public actor DrainCoordinator {
             // Long press alone toggles recording via firmware.
             if let acceptedAt {
                 let isPaused: Bool = if case .paused = recording.state { true } else { false }
-                let press = ShortPress(id: UUID().uuidString.lowercased(), at: acceptedAt, isPausedAtPress: isPaused)
+                let press: ShortPress = .init(
+                    id: UUID().uuidString.lowercased(), at: acceptedAt, isPausedAtPress: isPaused)
                 shortPressContinuation.yield(press)
                 event("capture.short_press", ["id": press.id, "paused": isPaused ? "1" : "0"])
                 await catchUp(generation)

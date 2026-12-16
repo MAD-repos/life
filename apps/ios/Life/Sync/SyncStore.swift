@@ -75,7 +75,7 @@ final class SyncStore {
     @ObservationIgnored private var audioOnly = false
     @ObservationIgnored private var lastRunStart = Date.distantPast
     /// While a live short press's trailing audio page is sealing, new audio bypasses `audioGap`.
-    @ObservationIgnored private var pressWindowUntil = Date.distantPast
+    @ObservationIgnored private var pressWindowUntil: Date = .distantPast
     /// The long poll (or its wait after a failure) going on, which a trigger cancels.
     @ObservationIgnored private var polling: Task<Void, Never>?
     /// The raw backup's round going on, beside the runs (`backUp`).
@@ -142,8 +142,8 @@ final class SyncStore {
     /// `audioGap`, remembered, unless another trigger comes first or a short-press window is active.
     func run(audio: Bool = false) {
         if UIApplication.shared.applicationState == .background { requestBackgroundRun() }
-        let urgentAudio = audio && Date.now < pressWindowUntil
-        let effectiveAudio = audio && !urgentAudio
+        let urgentAudio: Bool = audio && Date.now < pressWindowUntil
+        let effectiveAudio: Bool = audio && !urgentAudio
         audioOnly = effectiveAudio && (!again || audioOnly)
         again = true
         polling?.cancel()

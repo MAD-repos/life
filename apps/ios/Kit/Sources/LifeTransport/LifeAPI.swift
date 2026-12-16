@@ -102,8 +102,9 @@ public protocol LifeAPI: Sendable {
         -> WebAddressProof.Answer
 }
 
-public extension LifeAPI {
-    func readLifeConversation(pushId _: String, for _: PairingTarget, timeout _: TimeInterval?) async throws
+extension LifeAPI {
+    /// Default for test doubles: falls back to the ordinary thread read.
+    public func readLifeConversation(pushId _: String, for _: PairingTarget, timeout _: TimeInterval?) async throws
         -> ThreadRead
     {
         switch try await readLifeConversation(before: nil, ifNot: nil) {
@@ -144,7 +145,7 @@ public struct MCPLifeAPI: LifeAPI {
     public func readLifeConversation(pushId: String, for target: PairingTarget, timeout: TimeInterval? = nil)
         async throws -> ThreadRead
     {
-        let text = try await client.call(
+        let text: String = try await client.call(
             "read_life_conversation", ["pushId": pushId], for: target, timeout: timeout)
         return try ThreadRead.parsed(text)
     }

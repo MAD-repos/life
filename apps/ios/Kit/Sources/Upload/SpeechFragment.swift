@@ -42,7 +42,7 @@ extension SpeechFragment {
         var quiet: Int?
         var full: Int?
         var waiting: Int64 = 0
-        let sortedPresses = pressInstants.sorted()
+        let sortedPresses: [CaptureInstant] = pressInstants.sorted()
         // Each page's end: its last run.
         for index in runs.indices where index + 1 == runs.count || runs[index + 1].page != runs[index].page {
             let end = runs[index].end

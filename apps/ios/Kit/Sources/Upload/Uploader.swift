@@ -137,25 +137,25 @@ public actor Uploader {
             savedThrough: saved,
             newestStored: newestStored,
             unanalyzedFrom: timeline.unanalyzedFrom, sent: state.heardThrough)
-        let pendingPresses = try pendingPresses()
+        let pendingPresses: [PendingPress] = try pendingPresses()
         // Post unposted presses immediately so the voice server requests Mac ordered proof in parallel with upload.
         for press in pendingPresses where !press.posted {
             try await client.postPress(source: deviceID, id: press.id, pressedAt: press.at.date)
             try markPressPosted(id: press.id)
         }
-        let analyzed = try await analyzedEnd(timeline)
-        let pressInstants = pendingPresses.map(\.at)
-        let unsent = try await sendSpeech(
-            timeline, heardThrough: heard, pressInstants: pressInstants, state: &state)
-        let sentThrough = unsent ?? heard
+        let analyzed: CaptureInstant? = try await analyzedEnd(timeline)
+        let pressInstants: [CaptureInstant] = pendingPresses.map(\.at)
+        let unsent: CaptureInstant? = try await sendSpeech(
+            timeline, heardThrough: heard, state: &state, pressInstants: pressInstants)
+        let sentThrough: CaptureInstant? = unsent ?? heard
         try await sendTimeline(timeline, heard: heard, sentThrough: sentThrough, state: &state)
-        var provenCoverage = analyzed
+        var provenCoverage: CaptureInstant? = analyzed
         if let unsent {
-            let beforeUnsent = unsent.advanced(by: -1)
+            let beforeUnsent: CaptureInstant = unsent.advanced(by: -1)
             provenCoverage = provenCoverage.map { min($0, beforeUnsent) }
         }
-        if let nextStart = try await timeline.start(ofPage: state.nextPage) {
-            let beforeNextPage = nextStart.advanced(by: -1)
+        if let nextStart: CaptureInstant = try await timeline.start(ofPage: state.nextPage) {
+            let beforeNextPage: CaptureInstant = nextStart.advanced(by: -1)
             provenCoverage = provenCoverage.map { min($0, beforeNextPage) }
         }
         try retireCoveredPresses(through: provenCoverage)
@@ -260,8 +260,8 @@ public actor Uploader {
     /// trigger. Returns where the first kept second not sent starts (`nil`: none waits), and measures the speech
     /// waiting from there in the window it stopped in.
     private func sendSpeech(
-        _ timeline: TimelineSnapshot, heardThrough: CaptureInstant?, pressInstants: [CaptureInstant] = [],
-        state: inout State
+        _ timeline: TimelineSnapshot, heardThrough: CaptureInstant?, state: inout State,
+        pressInstants: [CaptureInstant]
     )
         async throws -> CaptureInstant?
     {
