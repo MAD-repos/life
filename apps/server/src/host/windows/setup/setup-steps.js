@@ -645,9 +645,9 @@ export function createStepsUI(ctx) {
         ? `<div class="num">${badge}Set a reachable HTTPS address first</div><div class="why">${esc(originWhy)}</div><div class="field"><label for="origin">HTTPS address (tunnel)</label><input id="origin" placeholder="https://life.example.com" value="${esc(S.origin)}" autocomplete="off"></div><div class="chips"><button type="button" class="chip" data-save-origin>Save address</button></div>${whyLine(S.originWhy)}`
         : `${heading}${qrBlock}${waiting}`;
       if (pairedAtEntry) {
-        return `${mark()}<h2 class="q">Pair an app</h2><p class="lead">Scan with Life on your iPhone, or type the pairing code in any app you connect.</p><div class="qrw">${scan}</div>`;
+        return `${mark()}<h2 class="q">Pair an app</h2><p class="lead">Scan with Life on your phone, or type the pairing code in any app you connect.</p><div class="qrw">${scan}</div>`;
       }
-      return `${mark()}<h2 class="q">Now your iPhone</h2><p class="lead">Everything else happens on your phone, with Life.</p><div class="two-up"><div class="num"><i>1</i>Open the invite we emailed to ${esc(S.email || "your address")}</div><div><div class="qrw">${scan}</div></div></div>`;
+      return `${mark()}<h2 class="q">Now your phone</h2><p class="lead">Everything else happens on your phone, with Life.</p><div class="two-up"><div class="num"><i>1</i>Open the invite we emailed to ${esc(S.email || "your address")}</div><div><div class="qrw">${scan}</div></div></div>`;
     },
     sources() {
       const list = sources();

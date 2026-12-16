@@ -103,7 +103,7 @@ struct PairStep: View {
 private extension Setup.PairMode {
     var title: String {
         switch self {
-        case .firstPhone: "Now your iPhone"
+        case .firstPhone: "Now your phone"
         case .app: "Pair an app"
         case .paired: "Your phone is in"
         }
@@ -112,7 +112,7 @@ private extension Setup.PairMode {
     var lead: String {
         switch self {
         case .firstPhone: "Everything else happens on your phone, with Life."
-        case .app: "Scan with Life on your iPhone, or type the pairing code in any app you connect."
+        case .app: "Scan with Life on your phone, or type the pairing code in any app you connect."
         case .paired: "Life goes on from there."
         }
     }
