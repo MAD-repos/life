@@ -266,8 +266,8 @@ Everything the owner reads is on the phone, so every screen works offline and op
 - **Dictation is stored, never processed.** The raw packs on the server (the phone's backup) hold everything the
   Pendant heard, dictation to the Mac included, and a speech fragment may hold dictation the Mac hasn't reported yet
   until its block closes. Only jobs, with the quiet ranges of the Mac's dictation and
-  of audio played out loud cut out, reach MAI, `apps/voice-identity` or a model. One exception: the minutes before
-  the owner presses the Pendant's button, transcribed at once as they are (`docs/voice/decisions.md`).
+  of audio played out loud cut out, reach MAI, `apps/voice-identity` or a model. A button press grants
+  [no exception](decisions.md).
 - **One owner per fact.** The server owns conversations, words, speakers and summaries; the phone caches them and
   sends the owner's edits as requests. Never run the app on a copy of the phone's data with the production token.
   Details: [`docs/voice/sync.md`](sync.md).

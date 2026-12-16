@@ -200,6 +200,9 @@ How to set it up, once, on the iPhone:
 
 ## Button and lights (official help)
 
+These are the current controls. See [Hey Life research](research/hey-life.md#button-first) for the proposed
+short press to submit a spoken request.
+
 | Gesture | Effect |
 | --- | --- |
 | Quick press | While paused, it resumes recording (below). Otherwise the app does nothing with it: the quick question to AI was cut for v1 (owner, 18 Nov 2026) |
