@@ -76,7 +76,6 @@ public struct MCPClient: Sendable {
 
     private let session: LifeSession
     private let http: LifeHTTP
-    /// Calls without progress consume one response body, even when the network delivers many chunks.
     internal var readBody: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
     private let fileHTTP: LifeHTTP
     let fileCache: URLCache
@@ -185,8 +184,7 @@ public struct MCPClient: Sendable {
         return kept.id
     }
 
-    /// A file's bytes (`GET /files/<id>`), bound to `target`, while an entry of his thread
-    /// shows it.
+    /// A thread attachment’s bytes (`GET /files/<id>`), bound to `target`.
     func readFile(_ id: String, for target: PairingTarget) async throws -> Data {
         try await files(method: "GET", path: "files/\(id)", body: nil, type: nil, for: target)
     }
@@ -241,7 +239,6 @@ public struct MCPClient: Sendable {
             case 401:
                 guard attempt == 0 else { throw MCPError.notPaired }
                 bearer = try await session.refreshed(rejecting: bearer, of: pairing)
-                continue
             case 413: throw MCPError.failed("Too large: Life takes files up to 25 MB.")
             case 404: throw MCPError.failed("Life no longer has this file.")
             case 410: throw MCPError.gone
