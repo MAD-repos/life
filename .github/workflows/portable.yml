@@ -1,5 +1,5 @@
 name: Life CI
-run-name: ${{ inputs.filter != '' && format('Life CI [filtered: {0}]', inputs.filter) || 'Life CI' }}
+run-name: "${{ inputs.filter != '' && format('Life CI [filtered: {0}]', inputs.filter) || 'Life CI' }}"
 on:
   push:
     branches: [ main ]
