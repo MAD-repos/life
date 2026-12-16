@@ -21,13 +21,10 @@ import { readState } from "./promotion-state";
 const ROOT = join(import.meta.dir, "../..");
 const REPOSITORY = "owner/life";
 const SHA_LENGTH = 40;
-const SHORT_SHA = 12;
 const MINUTE = 60_000;
 const NEXT_BATCH_MINUTES = 31;
 const FIRST_RUN_ID = 100;
 const EXECUTABLE = 0o755;
-const CASE_TIMEOUT_MS = 120_000;
-const MERGE_PARENT_LINE_PARTS = 3;
 const DISPLAY_TITLE = "display_title";
 const FULL_NAME = "full_name";
 const HEAD_BRANCH = "head_branch";
@@ -35,7 +32,6 @@ const HEAD_SHA = "head_sha";
 const WORKFLOW_RUNS = "workflow_runs";
 const JOBS_PAGE = 50;
 const CREATED_AT = "created_at";
-const APPROVAL_TOKEN = /(?<token>[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/u;
 const RUNS_OF_BRANCH = /branch=(?<b>[^&]+)/u;
 const JOBS_OF_RUN = /actions\/runs\/(?<id>\d+)\/jobs/u;
 const RUN_OF_ID = /actions\/runs\/(?<id>\d+)$/u;
@@ -376,9 +372,6 @@ const step = (r: Rehearsal, isNow = false): Promise<PromotionState> =>
   stepPromotion(ioOf(r), { isNow });
 const repairs = (r: Rehearsal): string[] =>
   r.agents.filter((a: string): boolean => a.startsWith("Repair"));
-const CLAIM_WAIT_MINUTES = 21;
-const SILENT_COORDINATOR_MINUTES = 361;
-const RUN_LOOKUP_WAIT_MINUTES = 11;
 
 /** The coordinator's side: claim the open batch, then report it. */
 const coordinate = async (
@@ -535,12 +528,18 @@ const landHotfix = async (r: Rehearsal): Promise<string> => {
   return hotfix;
 };
 
+export const APPROVAL_TOKEN: RegExp =
+  /(?<token>[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/u;
+export const CASE_TIMEOUT_MS = 120_000;
+export const CLAIM_WAIT_MINUTES = 21;
+export const MERGE_PARENT_LINE_PARTS = 3;
+export const RUN_LOOKUP_WAIT_MINUTES = 11;
+export const SHORT_SHA = 12;
+export const SILENT_COORDINATOR_MINUTES = 361;
+
 export type { GhResult, Paths, Rehearsal, Run };
 export {
-  APPROVAL_TOKEN,
   advance,
-  CASE_TIMEOUT_MS,
-  CLAIM_WAIT_MINUTES,
   CREATED_AT,
   coordinate,
   FIRST_RUN_ID,
@@ -552,14 +551,10 @@ export {
   ioOf,
   landHotfix,
   landReviewed,
-  MERGE_PARENT_LINE_PARTS,
   ownerDataEnvOf,
   promoteNextBatch,
-  RUN_LOOKUP_WAIT_MINUTES,
   rehearsalOf,
   repairs,
-  SHORT_SHA,
-  SILENT_COORDINATOR_MINUTES,
   sh,
   step,
   tip,
