@@ -235,8 +235,8 @@ public struct ChatList: Decodable, Sendable, Equatable {
     public let earlier: String?
     public let unreadChats: Int
     public let archivedCount: Int
-    /// The kinds of chat archived in Life automatically (Settings → Messaging).
-    public let archiveKinds: [ChatKind]
+    /// The kinds of chat archived in Life automatically (Settings → Messaging); none when absent.
+    @DefaultEmpty public var archiveKinds: [ChatKind]
     /// Who reads it; nil from an older Life.
     public let owner: Owner?
 

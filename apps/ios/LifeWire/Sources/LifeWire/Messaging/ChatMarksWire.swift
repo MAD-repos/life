@@ -105,7 +105,7 @@ public struct ChatMarksResult: Decodable, Sendable, Equatable {
         /// A `chat:`, `person:` or source name, or `list` for `archiveKinds`.
         public let scope: String
         /// With the `list` scope: the kinds of chat archived in Life automatically now.
-        public let archiveKinds: [ChatKind]?
+        @DefaultEmpty public var archiveKinds: [ChatKind]
         public let pinned: Int?
         public let mutedUntil: ChatMute?
         public let archived: Bool?

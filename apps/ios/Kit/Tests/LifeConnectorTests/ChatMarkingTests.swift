@@ -655,7 +655,7 @@ private func archivingKinds(_ kinds: [String], archived: Bool = false) throws ->
 }
 
 /// Case `chat-kind-archive`: a switch Life answered as kept that the list's next read contradicts is "Not saved".
-@Test @MainActor func archiveAutomaticallyContradictedByTheNextRead() async throws {
+@Test @MainActor func archiveAutomaticallyContradictedByTheNextRead() async {
     let life = FakeLife()
     let store = messaging(life)
     await store.list.refresh()
