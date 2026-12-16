@@ -1,4 +1,7 @@
-import { lastEndOnSession } from "../../agent-service-reads/agent-reads";
+import {
+  lastEndOnSession,
+  sessionRulesDigestOf,
+} from "../../agent-service-reads/agent-reads";
 import type {
   AgentRow,
   AssignmentRow,
@@ -21,7 +24,9 @@ import {
   isRequestedRuntime,
 } from "../../agent-service-reads/requested-work";
 import { clock, HOUR } from "../../core/clock";
+import { sha256Hex } from "../../core/hash";
 import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { isOwnLife } from "../../core/platform";
 import { requestedWorkSince } from "../../core/settings";
 import { monthBudgetOf } from "../../host/outputs/spending";
@@ -37,7 +42,7 @@ import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
 import { readAgentTurnContext } from "../assignments/agent-packet";
 import { resumedRecordOf } from "../assignments/packet-records";
-import { sessionAgentFor } from "../assignments/session-agent";
+import { sessionAgentFor, sessionRulesOf } from "../assignments/session-agent";
 import {
   hasPendingContinue,
   openSessions,
@@ -248,6 +253,43 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
   return result.kind === "started" || result.kind === "settled";
 }
 
+const isStaleWorkerRules = (
+  db: AgentService["db"],
+  agentId: string,
+  session: string | null,
+  rulesDigest: string
+): boolean =>
+  typeof session === "string" &&
+  session.length > 0 &&
+  sessionRulesDigestOf(db, agentId, session) !== rulesDigest;
+
+const stopStaleWorkerSession = async (
+  runtime: Pick<NonNullable<ReturnType<typeof runtimeFor>>, "stop">,
+  agentId: string,
+  session: string | null,
+  state: "running" | "idle" | "gone" | null,
+  isStaleRules: boolean
+): Promise<void> => {
+  if (
+    !(
+      isStaleRules &&
+      session !== null &&
+      session.length > 0 &&
+      state !== "gone"
+    )
+  ) {
+    return;
+  }
+  await runtime.stop(session).catch((error: unknown) =>
+    log("agent-service.runtime", {
+      agent: agentId,
+      ...errorOf(error),
+      ok: false,
+      what: "stop",
+    })
+  );
+};
+
 /** Dispatches a wake turn in its runtime using the frozen, revalidated `events`. */
 async function dispatchWake(
   agentService: AgentService,
@@ -288,8 +330,13 @@ async function dispatchWake(
       ? lastSweptEnd(db, s.id, turn)
       : undefined;
   const { session } = a;
+  const rulesDigest = sha256Hex(sessionRulesOf(db, a, s.id));
+  const isStaleRules = isStaleWorkerRules(db, a.id, session, rulesDigest);
   const isFresh =
-    !session || state === "gone" || !canResumeWork(db, s, session, turn);
+    !session ||
+    state === "gone" ||
+    isStaleRules ||
+    !canResumeWork(db, s, session, turn);
   const moved = [
     ...(requestedWorkSince() === undefined
       ? await movedLinesOf(agentService, move, s, a)
@@ -317,6 +364,7 @@ async function dispatchWake(
     turnId: turn,
   });
   if (isFresh) {
+    await stopStaleWorkerSession(runtime, a.id, session, state, isStaleRules);
     const packet = [
       await readAgentTurnContext(agentService, s, isOwnLife(), turn, events),
       ...moved,
@@ -330,7 +378,7 @@ async function dispatchWake(
     return {
       isFresh: true,
       run: started,
-      session: { link: started.link, ref: started.ref },
+      session: { link: started.link, ref: started.ref, rulesDigest },
     };
   }
   const msg = wakeMessageOf(

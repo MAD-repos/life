@@ -110,6 +110,22 @@ export function sessionSpeedOf(
   return "cheap";
 }
 
+/** Standing rules pinned for agent `a` on assignment `assignmentId` (`rulesOf`, using the worker brief on other work in requests-only mode). */
+export const sessionRulesOf = (
+  db: AgentService["db"],
+  a: Pick<AgentRow, "brief" | "created_at" | "id" | "role">,
+  assignmentId?: string
+): string => {
+  const since = requestedWorkSince();
+  const isOtherWork =
+    since !== undefined &&
+    !a.role &&
+    (Date.parse(a.created_at) < Date.parse(since) ||
+      !isRegistrationAssignment(db, a.id, assignmentId));
+  const profile = isOtherWork ? { ...a, brief: readWorkerBrief() } : a;
+  return rulesOf(profile, isOwnLife());
+};
+
 /**
  * Builds the runtime `SessionAgent` for `a`: its agent tool server, working folder, title, model/effort, sticky routing
  * speed (`sessionSpeedOf`), standing rules (`rulesOf`, including `main`), and `readInForce`, read fresh.
@@ -164,7 +180,7 @@ export function sessionAgentFor(
     folder: a.folder,
     id: a.id,
     inForce: readInForce(),
-    rules: rulesOf(profile, isOwnLife()),
+    rules: sessionRulesOf(db, a, start.assignmentId),
     ...(subjectKey ? { subjectKey } : {}),
     title: `${AGENT_TITLE}${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (profile.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,
   };
