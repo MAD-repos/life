@@ -252,9 +252,8 @@ const runGhOnce: ExecFn = (a: string[]) => execSyncResult(["gh", ...a]);
 const runGhRead: ExecFn = (a: string[]) => execGhWithRetry(a);
 type RetiringRow = Pick<RetiringEntry, "args" | "issue" | "max">;
 export interface MergeTarget
-  extends Pick<PrMergeInput, "headRefOid" | "title"> {
+  extends Pick<PrMergeInput, "baseRefName" | "headRefOid" | "title"> {
   admittedBaseOid: string;
-  baseRefName: string;
   cwd?: string;
   expectedTree: string;
   label: string;
@@ -263,17 +262,6 @@ export interface MergeTarget
   /** Main only: whether the review carried proof; the squash references it on the PR, never copies it. */
   proof?: string;
   repository: string;
-}
-export interface MergePullRequestDeps {
-  execMerge?: ExecFn;
-  execReadPr?: ExecFn;
-}
-export interface MergePullRequestOutcome {
-  exitCode: number;
-  isReconciled: boolean;
-  squashSha?: string;
-  stderr: string;
-  stdout: string;
 }
 
 const failMerge = (
@@ -434,6 +422,18 @@ export const mergeArgs = (t: MergeTarget): string[] => {
     ].flatMap((x: string): string[] => ["-f", x]),
   ];
 };
+
+export interface MergePullRequestDeps {
+  execMerge?: ExecFn;
+  execReadPr?: ExecFn;
+}
+export interface MergePullRequestOutcome {
+  exitCode: number;
+  isReconciled: boolean;
+  squashSha?: string;
+  stderr: string;
+  stdout: string;
+}
 
 /** Single-shot REST squash merge (never blindly retried) with remote squash verification on normal and lost-response paths. */
 export const mergeAndVerifyPullRequest = (

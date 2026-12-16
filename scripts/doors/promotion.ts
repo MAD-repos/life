@@ -28,8 +28,8 @@ import {
 import type { JobRecord, RunRecord } from "./promotion-run";
 import {
   findRun,
-  GROUPS,
   latestRunOf,
+  PROMOTION_GROUPS,
   readJobs,
   readRun,
   verifyRunOf,
@@ -259,7 +259,7 @@ const runLocal = async (
   current: PromotionState
 ): Promise<PromotionState> => {
   const candidate = current.candidate ?? "";
-  const local = await io.localCheck(candidate, [...GROUPS]);
+  const local = await io.localCheck(candidate, [...PROMOTION_GROUPS]);
   const logPath = join(evidenceDir(io), `${candidate}-local.log`);
   await mkdir(evidenceDir(io), { recursive: true });
   await writeFile(logPath, local.log);

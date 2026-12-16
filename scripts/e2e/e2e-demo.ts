@@ -40,26 +40,11 @@ import {
  * agent's turns to end), then what must show (`until`) or be gone (`gone`). `refresh` reopens the app between looks, as
  * a push would.
  */
-interface Step {
-  /** After the tap, accept this many of the system's own prompts (a permission, then the one it brings). */
-  alerts?: number;
-  back?: boolean;
-  gone?: string;
-  name: string;
-  open?: string;
-  refresh?: boolean;
-  /** Scrolls down once before the check: what it checks is below the fold. */
-  scroll?: boolean;
-  tap?: string;
-  /** Taps the element with this accessibility id (a label several elements share). */
-  tapId?: string;
-  /** Wait until the agent has ended this many turns. */
-  turnsEnded?: number;
-  /** Types these words into the thread's field ("Ask Life or hold to talk", a label of its own), then taps its "Send". */
-  type?: string;
-  until?: string;
-  waitS?: number;
-}
+type Step = { name: string } & Partial<
+  Record<"gone" | "open" | "tap" | "tapId" | "type" | "until", string>
+> &
+  Partial<Record<"back" | "refresh" | "scroll", boolean>> &
+  Partial<Record<"alerts" | "turnsEnded" | "waitS", number>>;
 
 /** The new matter the demo holds, found to closed: Life assigns it to an agent (no Start since 4 Dec 2026), its work, Mark matter done. */
 const FOUND_TO_CLOSED: Step[] = [

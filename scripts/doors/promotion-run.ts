@@ -2,11 +2,12 @@
 // GitHub's field names are snake_case: they are named once here, as string constants.
 import process from "node:process";
 import { z } from "zod";
-import { hostedProofFromJobs } from "../gates/hosted-proof";
+import type { HostedJobRecord } from "../gates/hosted-proof";
+import { hostedProofFromJobs, jobsResponseSchema } from "../gates/hosted-proof";
 import { parseScriptArgs } from "../shared/script-cli";
 import { commandOf } from "./promotion-io";
 
-const GROUPS = ["static", "voice", "application", "apple"] as const;
+const PROMOTION_GROUPS = ["static", "voice", "application", "apple"] as const;
 const WORKFLOW = ".github/workflows/portable.yml";
 const RUNS_PAGE = 5;
 const JOBS_PAGE = 50;
@@ -32,11 +33,7 @@ const runSchema = z.object({
   repository: z.object({ [FULL_NAME]: z.string() }),
   status: z.string(),
 });
-const jobSchema = z.object({
-  conclusion: z.string().nullable(),
-  name: z.string(),
-  status: z.string(),
-});
+type JobRecord = HostedJobRecord;
 const runsSchema = z.object({
   [WORKFLOW_RUNS]: z
     .array(z.object({ [CREATED_AT]: z.string(), id: z.number() }))
@@ -46,10 +43,8 @@ const runsSchema = z.object({
 const listedRunsSchema = z.object({
   [WORKFLOW_RUNS]: z.array(z.object({ id: z.number() })),
 });
-const jobsSchema = z.object({ jobs: z.array(jobSchema) });
 
 type RunRecord = z.infer<typeof runSchema>;
-type JobRecord = z.infer<typeof jobSchema>;
 
 /** What reading a run needs: `gh` and the repository it runs in. */
 interface GhReader {
@@ -140,7 +135,7 @@ const readJobs = (io: GhReader, run: number): JobRecord[] | undefined =>
       "api",
       `repos/${io.repository}/actions/runs/${run}/jobs?per_page=${JOBS_PAGE}`,
     ],
-    jobsSchema
+    jobsResponseSchema
   )?.jobs;
 
 const identityProblemsOf = (
@@ -172,7 +167,7 @@ const provenGroupsOf = (run: RunRecord, jobs: JobRecord[]): string[] => {
     // A dispatch is no pull request: its changed files never select extra steps.
     []
   );
-  return GROUPS.filter(
+  return PROMOTION_GROUPS.filter(
     (g: string): boolean => proof?.groups.includes(g) === true
   );
 };
@@ -197,7 +192,7 @@ const verifyRunOf = (
     ...(run.status === "completed" && run.conclusion === "success"
       ? []
       : [`run ${run.status}/${run.conclusion}`]),
-    ...GROUPS.filter((g: string): boolean => !groups.includes(g)).map(
+    ...PROMOTION_GROUPS.filter((g: string): boolean => !groups.includes(g)).map(
       (g: string): string => `group ${g} has no passing job`
     ),
     ...unfinished.map(
@@ -267,4 +262,11 @@ if (import.meta.main) {
 }
 
 export type { GhReader, JobRecord, RunRecord };
-export { findRun, GROUPS, latestRunOf, readJobs, readRun, verifyRunOf };
+export {
+  findRun,
+  latestRunOf,
+  PROMOTION_GROUPS,
+  readJobs,
+  readRun,
+  verifyRunOf,
+};

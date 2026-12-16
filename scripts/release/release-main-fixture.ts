@@ -43,6 +43,43 @@ const writeStateFiles = async (
   );
 };
 
+interface ReleaseFaultOptions {
+  checksFail?: boolean;
+  deployFails?: boolean;
+  /** The landing also touches the Mac app, whose swap finds an open agent turn. */
+  macBusy?: boolean;
+  probeFails?: boolean;
+  recoveryFails?: boolean;
+}
+
+interface ReleaseTimingOptions {
+  /** When work first became due (epoch seconds), else none recorded. */
+  dueSince?: number;
+  /** When open agent turns last held the Mac swap (epoch seconds), else never. */
+  macBusyAt?: number;
+  /** The landing also touches the phone, whose last build was at this time (epoch seconds). */
+  phoneAt?: number;
+  /** When a repair builder was last started for the relay (epoch seconds), else never. */
+  repairAt?: number;
+  /** When main was first seen at its head (epoch seconds; 1 = long ago). */
+  seenAt?: number;
+}
+
+interface ReleaseOptions extends ReleaseFaultOptions, ReleaseTimingOptions {
+  /** The landing also adds enough unrelated files that git's diff outlives a pipe reader stopping at its first match. */
+  bigDiff?: boolean;
+  diverged: boolean;
+  /** A repair builder launcher is installed (a stub that records its title, role and brief). */
+  hasRepairAgent?: boolean;
+  /** The landing also changes the web relay, released after the push relay in the same pass. */
+  hasWebToo?: boolean;
+  /** The kill switch's reason, when releases are held. */
+  held?: string;
+  priorRollbacks?: number;
+  /** What the model writes as the phone build's notes, else nothing (the PR titles are used). */
+  whatsNew?: string;
+}
+
 export async function release({
   diverged,
   deployFails = false,
@@ -61,36 +98,7 @@ export async function release({
   repairAt,
   hasRepairAgent = false,
   hasWebToo = false,
-}: {
-  diverged: boolean;
-  deployFails?: boolean;
-  probeFails?: boolean;
-  recoveryFails?: boolean;
-  priorRollbacks?: number;
-  checksFail?: boolean;
-  /** The landing also touches the Mac app, whose swap finds an open agent turn. */
-  macBusy?: boolean;
-  /** When main was first seen at its head (epoch seconds; 1 = long ago). */
-  seenAt?: number;
-  /** When work first became due (epoch seconds), else none recorded. */
-  dueSince?: number;
-  /** When open agent turns last held the Mac swap (epoch seconds), else never. */
-  macBusyAt?: number;
-  /** The landing also touches the phone, whose last build was at this time (epoch seconds). */
-  phoneAt?: number;
-  /** The landing also adds enough unrelated files that git's diff outlives a pipe reader stopping at its first match. */
-  bigDiff?: boolean;
-  /** What the model writes as the phone build's notes, else nothing (the PR titles are used). */
-  whatsNew?: string;
-  /** The kill switch's reason, when releases are held. */
-  held?: string;
-  /** When a repair builder was last started for the relay (epoch seconds), else never. */
-  repairAt?: number;
-  /** A repair builder launcher is installed (a stub that records its title, role and brief). */
-  hasRepairAgent?: boolean;
-  /** The landing also changes the web relay, released after the push relay in the same pass. */
-  hasWebToo?: boolean;
-}) {
+}: ReleaseOptions) {
   const root = await mkdtemp(join(tmpdir(), "release-main-"));
   dirs.push(root);
   const [stubs = "", origin = "", repo = "", state = ""] = [

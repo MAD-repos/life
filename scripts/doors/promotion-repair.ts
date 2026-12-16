@@ -8,6 +8,8 @@
 // budget, without a model. Two unsuccessful attempts escalate with the evidence and stop the loop.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { clock } from "@life/server/src/core/clock";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
 import type { Io } from "./promotion-io";
 import type {
@@ -392,7 +394,7 @@ const claimRepair = async (
   common: string,
   batch: string,
   claimant: string,
-  now: number = Date.now()
+  now: number = clock().getTime()
 ): Promise<void> => {
   const state = await repairingStateOf(common, batch);
   if (claimant === "") {
@@ -480,9 +482,7 @@ const reportRepair = async (
       'Causes must be [{"id","status":"fixed|unfixed","landed"?,"workers"?}]'
     );
   }
-  const digest = new Bun.CryptoHasher("sha256")
-    .update(`${report.outcome}\n${JSON.stringify(parsed.data)}`)
-    .digest("hex");
+  const digest = sha256Hex(`${report.outcome}\n${JSON.stringify(parsed.data)}`);
   if (state.repair.reported !== undefined) {
     if (state.repair.reported.digest === digest) {
       return;
@@ -499,7 +499,7 @@ const reportRepair = async (
         reported: { by: report.by, digest, outcome: report.outcome },
       },
     },
-    Date.now()
+    clock().getTime()
   );
 };
 

@@ -83,30 +83,14 @@ interface Run {
   status: string;
 }
 
-interface Rehearsal extends AsyncDisposable {
-  /** The next agent launches fail (the launcher is down) while this is above zero. */
-  agentFailures: number;
-  agents: string[];
-  /** A file the fake formatters fix and land; "" when they change nothing landable. */
-  autofixFile: string;
-  autofixPatch: string;
-  clock: number;
-  common: string;
-  dir: string;
-  /** GitHub stops answering for runs and jobs (the run list still answers). */
-  isGitHubDown: boolean;
-  isKillingAfterPush: boolean;
-  /** The mail command fails (Resend down, no network). */
-  isMailDown: boolean;
-  localCalls: number;
-  logs: string[];
-  mails: string[];
-  origin: string;
-  prs: number;
-  runs: Run[];
-  trusted: string;
-  writer: string;
-}
+type Rehearsal = AsyncDisposable &
+  Paths &
+  Record<"autofixFile" | "autofixPatch" | "common", string> &
+  Record<"agentFailures" | "clock" | "localCalls" | "prs", number> &
+  Record<"isGitHubDown" | "isKillingAfterPush" | "isMailDown", boolean> &
+  Record<"agents" | "logs" | "mails", string[]> & {
+    runs: Run[];
+  };
 
 interface GhResult {
   code: number;
@@ -559,54 +543,25 @@ export {
   CLAIM_WAIT_MINUTES,
   CREATED_AT,
   coordinate,
-  DISPLAY_TITLE,
-  ENV,
-  EXECUTABLE,
-  FAKE_GH,
   FIRST_RUN_ID,
-  FULL_NAME,
   failNextBatch,
   failRecheck,
-  fakeGhOf,
   fakeSha,
   finishRun,
   git,
-  HEAD_BRANCH,
-  HEAD_SHA,
-  installHookAndSeed,
   ioOf,
-  JOBS,
-  JOBS_OF_RUN,
-  JOBS_PAGE,
-  jobConclusionOf,
-  LOCAL_PASS,
   landHotfix,
   landReviewed,
   MERGE_PARENT_LINE_PARTS,
-  MINUTE,
-  NEXT_BATCH_MINUTES,
-  ok,
   ownerDataEnvOf,
-  PUBLISHER,
   promoteNextBatch,
-  publicationOf,
-  REPOSITORY,
-  ROOT,
   RUN_LOOKUP_WAIT_MINUTES,
-  RUN_OF_ID,
-  RUNS_OF_BRANCH,
-  readGh,
   rehearsalOf,
   repairs,
-  runJsonOf,
-  SHA_LENGTH,
   SHORT_SHA,
   SILENT_COORDINATOR_MINUTES,
-  seedOrigin,
   sh,
   step,
   tip,
   WORKFLOW_RUNS,
-  writeGh,
-  writeGitHubAnswers,
 };
