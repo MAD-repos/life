@@ -3,7 +3,9 @@
 #             claim <batch> <thread>|report <batch> <thread> repaired|unrepaired <causes json>|install|mail <subject> <text>]
 # Verifies main snapshots and moves production, which releases ship (scripts/doors/promotion.ts). Its LaunchAgent runs
 # every 5 min (one step); a new batch starts at most every 30 min (LIFE_PROMOTION_INTERVAL_MIN) when main has unverified work.
-# Each step runs production's own promoter from a clean production checkout, never the code it verifies.
+# Each step runs production's own promoter from a clean production checkout, never the code it verifies. The live
+# checkout follows main (personal delivery), so every subcommand runs production's code: the LaunchAgent runs a copy of
+# production's promote.sh ($ST/promote.sh), and status, approve, claim, report and mail run from that trusted checkout.
 source ~/.zshrc >/dev/null 2>&1; set -o pipefail
 REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
 ST=${LIFE_PROMOTION_STATE:-$HOME/.local/state/life-promotion}; mkdir -p $ST
@@ -31,8 +33,11 @@ trusted() {
   git -C $REPO fetch -q origin +refs/heads/production:refs/remotes/origin/production || return 1
   [[ -d $TRUSTED ]] || git -C $REPO worktree add -q --detach $TRUSTED origin/production || return 1
   git -C $TRUSTED checkout -q --detach --force origin/production && git -C $TRUSTED clean -qfdx -e node_modules || return 1
-  (cd $TRUSTED && bun install --frozen-lockfile --ignore-scripts >/dev/null 2>&1)
+  (cd $TRUSTED && bun install --frozen-lockfile --ignore-scripts >/dev/null 2>&1) || return 1
+  cp $TRUSTED/tools/promote.sh $ST/promote.sh.tmp && chmod +x $ST/promote.sh.tmp && mv $ST/promote.sh.tmp $ST/promote.sh
 }
+# The trusted checkout as it is: never re-checked-out here, since a running step may be using it.
+ready() { [[ -f $ST/promote.sh && -d $TRUSTED ]] || trusted; }
 
 case ${1:-step} in
 step|now)
@@ -40,7 +45,7 @@ step|now)
   trusted || { print "could not refresh the production checkout" >&2; exit 1 }
   cd $TRUSTED && bun scripts/doors/promotion.ts step ${${1:#step}:+--now} ;;
 status)
-  cd $REPO && bun scripts/doors/promotion.ts status
+  ready && cd $TRUSTED && bun scripts/doors/promotion.ts status
   tail -5 $COMMON/life-promotion.log 2>/dev/null ;;
 pause|resume)
   [[ $2 == (promotion|admissions) ]] || { print "usage: promote.sh $1 promotion|admissions"; exit 1 }
@@ -51,23 +56,24 @@ pause|resume)
     mv $COMMON/life-promotion.json.tmp $COMMON/life-promotion.json
   print "$2: ${1}d" ;;
 approve)
-  cd $REPO && bun scripts/doors/promotion.ts approve "${@:2}" ;;
+  ready && cd $TRUSTED && bun scripts/doors/promotion.ts approve "${@:2}" ;;
 claim|report)
   take_lock 30 || { print "the promoter is busy; retry" >&2; exit 1 }
-  cd $REPO && bun scripts/doors/promotion.ts $1 "${@:2}" ;;
+  ready && cd $TRUSTED && bun scripts/doors/promotion.ts $1 "${@:2}" ;;
 mail)
   [[ -s $HOME/.local/state/life-release/mail-to ]] || exit 1
   RESEND_API_KEY=$RESEND_PERSONAL_API_KEY resend emails send --from "Claude <alerts@send.ericedouard.com>" \
-    --to "$(<$HOME/.local/state/life-release/mail-to)" --subject "$2" --text "$(print -r -- $3 | bun $REPO/scripts/gates/scrub-check.ts --mask)" >/dev/null ;;
+    --to "$(<$HOME/.local/state/life-release/mail-to)" --subject "$2" --text "$(print -r -- $3 | (ready && cd $TRUSTED && bun scripts/gates/scrub-check.ts --mask))" >/dev/null ;;
 install)
   [[ -n $LIFE_PROMOTION_AGENT ]] || { print "install the private agent launcher first (LIFE_PROMOTION_AGENT)" >&2; exit 1 }
+  take_lock 30 && trusted || { print "could not prepare the production checkout" >&2; exit 1 }
   P=~/Library/LaunchAgents/$LABEL.plist
   cat >$P <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>$LABEL</string>
-  <key>ProgramArguments</key><array><string>/bin/zsh</string><string>$REPO/tools/promote.sh</string><string>step</string></array>
+  <key>ProgramArguments</key><array><string>/bin/zsh</string><string>$ST/promote.sh</string><string>step</string></array>
   <key>StartInterval</key><integer>300</integer>
   <key>StandardOutPath</key><string>$ST/agent.log</string>
   <key>StandardErrorPath</key><string>$ST/agent.log</string>
