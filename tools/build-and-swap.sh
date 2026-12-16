@@ -1,11 +1,11 @@
 #!/bin/zsh
-# Build Life.app from production (or the revision given, from a clean checkout), verify, wait until no agent turn is open,
+# Build Life.app from main (or the revision given, from a clean checkout), verify, wait until no agent turn is open,
 # swap with rollback.
 set -o pipefail
 : ${LIFE_SIGN_IDENTITY:=8FAFA5E5A85BE2903317DB3CB253478D856C37EE}
 SP=$(cd "$(dirname "$0")" && pwd); S=${LIFE_TOOLS_STATE:-/private/tmp/life-tools}; mkdir -p "$S"
 cd "${LIFE_RELEASE_REPO:-$HOME/Work/life}" || exit 1
-EXPECTED=${1:-$(git rev-parse origin/production)}
+EXPECTED=${1:-$(git rev-parse origin/main)}
 [[ $(git rev-parse HEAD) == $EXPECTED ]] || { echo HEAD_CHANGED; exit 1; }
 bun install >/dev/null 2>&1 || { echo INSTALL_FAILED; exit 1; }
 rm -rf $S/life-build && mkdir -p $S/life-build
