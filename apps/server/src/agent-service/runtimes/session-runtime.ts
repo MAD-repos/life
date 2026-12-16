@@ -43,6 +43,8 @@ interface Kept {
   /** Its agent, while its session is new: listed in his app (`listInApp`) once Life's process lets it go. ponytail: in memory, so a restart before that close drops this one listing. */
   agentToList?: Agent;
   c?: Connection;
+  /** Whether a managed main ask slot can rotate its per-turn grant in place once ready. */
+  canRotate: boolean;
   configuration: string;
   /** The connection pins this key for both tools and spending checks. */
   credentialKey: string;
@@ -261,6 +263,8 @@ export interface SessionRow {
   block: () => Promise<string | undefined>;
   /** Whether its sessions compact on Life's ask (`Connection.compact`); else the runtime has no `compact`. */
   canCompact?: boolean;
+  /** Whether a managed main ask connection rotates per-turn grants in place (`Connection.rotateGrant`). */
+  canRotateMainGrant?: boolean;
   continueOnMac?: Runtime["continueOnMac"];
   link: (ref: string) => string;
   listInApp?: (a: Agent, ref: string) => Promise<void>;
@@ -449,11 +453,12 @@ export function sessionRuntime(
       k.isAsk === isAsk &&
       k.isCompact === isCompact &&
       k.configuration === configurationOf(a) &&
+      (k.c === undefined || k.c.canStayWarm?.() !== false) &&
       (k.credentialKey === a.agentToolConnection.key ||
         (isAsk &&
           !isCompact &&
           a.hasTurnGrant !== undefined &&
-          k.c?.rotateGrant !== undefined))
+          (k.canRotate || k.c?.rotateGrant !== undefined)))
     );
   }
 
@@ -499,6 +504,12 @@ export function sessionRuntime(
         return c;
       });
       await awaitReady(ready, signal, k);
+      if (
+        k.ref !== undefined &&
+        (await row.readSessionState(k.ref)) === "running"
+      ) {
+        throw new SessionLive("session is running");
+      }
       if (kept.get(k.slotKey) !== k || a.hasTurnGrant?.() !== true) {
         throw new PrePromptCancelled("turn credential unavailable");
       }
@@ -553,6 +564,9 @@ export function sessionRuntime(
     const made = {
       // Only a session this call makes is new; one resumed was listed when it was.
       agentToList: ref === null ? a : undefined,
+      canRotate: Boolean(
+        isAsk && !isCompact && a.isMainSession && row.canRotateMainGrant
+      ),
       credentialKey: credKey,
       id: a.id,
       isAsk,
@@ -608,11 +622,11 @@ export function sessionRuntime(
     k.isPrompting = true;
     clearTimeout(k.timer);
     const run = c.prompt(promptOf(c, a, message), onUpdate);
-    const ended = run.ended.then((end) => {
+    const ended = run.ended.then(async (end) => {
       onEnded?.(end.ok);
       k.isPrompting = false;
       if (kept.get(k.slotKey) === k) {
-        keepFor(k);
+        await settleIdle(k);
       }
       return end;
     });
@@ -624,6 +638,31 @@ export function sessionRuntime(
       step: run.step,
     };
   }
+
+  const settleIdle = (k: Kept): Promise<void> | undefined => {
+    if (k.isPrompting) {
+      return undefined;
+    }
+    if (k.c?.canStayWarm?.() === false) {
+      return closeKept(k);
+    }
+    keepFor(k);
+    return undefined;
+  };
+
+  const renewWarmAsk = async (
+    slotKey: string,
+    existing: Kept
+  ): Promise<void> => {
+    try {
+      await existing.ready;
+    } catch {
+      return;
+    }
+    if (kept.get(slotKey) === existing) {
+      await settleIdle(existing);
+    }
+  };
 
   /** The kept session on `ref` while its talk runs; never a compaction run (`isCompact`), which takes no words. */
   const answeringOn = (ref: string) =>
@@ -680,16 +719,23 @@ export function sessionRuntime(
         return pending ?? undefined;
       }),
     async keep(a, ref) {
-      if (
-        preparing.has(slotKeyOf(a)) ||
-        kept.get(slotKeyOf(a))?.isPrompting === true
-      ) {
+      const slotKey = slotKeyOf(a);
+      const existing = kept.get(slotKey);
+      if (preparing.has(slotKey) || existing?.isPrompting === true) {
         return;
       }
-      const k = await keptOf(a, ref, { isAsk: true });
-      if (!k.isPrompting) {
-        keepFor(k);
+      if (
+        existing?.canRotate === true &&
+        existing.ref === ref &&
+        existing.isAsk &&
+        !existing.isCompact &&
+        existing.configuration === configurationOf(a) &&
+        (existing.c === undefined || existing.c.canStayWarm?.() !== false)
+      ) {
+        await renewWarmAsk(slotKey, existing);
+        return;
       }
+      await settleIdle(await keptOf(a, ref, { isAsk: true }));
     },
     readExchanges: row.readExchanges,
     readSpentSince: row.readSpentSince,
