@@ -14,23 +14,50 @@ LOG=$ST/release.log
 say() { print -r -- "$(date '+%F %T') try-dev: $*" | tee -a $LOG; }
 die() { say "$*"; exit 1 }
 # Paths whose change makes a revision unsafe to swap to or back from without a separate, approved data conversion.
-CONTRACT='^(packages/voice-db/(drizzle|src/schema)/|apps/server/src/[^ ]*/(store|stores|migrations?)/|apps/server/src/core/sqlite\.ts$|apps/server/src/wire/|apps/voice-server/openapi\.json$|apps/(push|web)-relay/|fixtures/wire/|docs/SCHEMA\.md$)'
+CONTRACT='^(packages/voice-db/(drizzle|src/(schema|migrations))/|apps/server/src/((.*/)?(stores?|migrations?)/|.*(schema|-store|-shape|migration)[^/]*\.ts$|core/sqlite\.ts$|records/|wire/|host/connector/)|apps/voice-server/(openapi\.json$|src/(store/|shared/wire\.ts$))|apps/(push|web)-relay/|fixtures/wire/|docs/SCHEMA\.md$)'
 : ${LIFE_TRY_MAC:='LIFE_RELEASE_REPO=$1 zsh $REPO/tools/build-and-swap.sh $2'}
 : ${LIFE_TRY_PHONE:='bun run --cwd $REPO install:phone -- $2 $3'}
 
-installed() { cat $ST/$1.installed 2>/dev/null || cat $ST/$1.released 2>/dev/null }
+baseline_rev() {
+  if [[ -s $ST/$1.installed ]]; then
+    cat $ST/$1.installed
+  elif [[ $1 == phone && -s $ST/phone.published ]]; then
+    cat $ST/phone.published
+  elif [[ -s $ST/$1.released ]]; then
+    cat $ST/$1.released
+  fi
+}
 
-# Prints the contract paths that differ between two revisions; empty means compatible both ways.
-risky() { git -C $REPO diff --name-only $1 $2 | grep -E $CONTRACT }
+baseline_note() {
+  if [[ -s $ST/$1.installed ]]; then
+    print -r -- "installed"
+  elif [[ $1 == phone ]]; then
+    print -r -- "published, unconfirmed"
+  else
+    print -r -- "installed"
+  fi
+}
 
 check() { # target, sha
-  local from=$(installed $1)
-  [[ -n $from ]] || die "$1: unknown installed revision; release it once through tools/release-main.sh first"
-  local changed=$(risky $from $2)
-  [[ -z $changed ]] || die "$1: blocked. ${from:0:9} -> ${2:0:9} changes stored data or a contract the other side reads:
+  [[ $1 == mac || $1 == phone ]] || die "targets: mac or phone"
+  local from=$(baseline_rev $1) note=$(baseline_note $1)
+  [[ -n $from ]] || die "$1: unknown baseline revision; release it once through tools/release-main.sh first"
+  local from_sha to_sha
+  from_sha=$(git -C $REPO rev-parse --verify -q "${from}^{commit}") || die "$1: baseline revision '$from' could not be resolved; refusing switch"
+  to_sha=$(git -C $REPO rev-parse --verify -q "${2}^{commit}") || die "$1: target revision '$2' could not be resolved; refusing switch"
+  local diff_out
+  diff_out=$(git -C $REPO diff --name-only "$from_sha" "$to_sha") || die "$1: could not diff ${from_sha:0:9}..${to_sha:0:9}; refusing switch"
+  local changed="" grep_rc=0
+  if [[ -n $diff_out ]]; then
+    changed=$(print -r -- "$diff_out" | grep -E "$CONTRACT") || grep_rc=$?
+    (( grep_rc <= 1 )) || die "$1: contract check failed (grep exited $grep_rc); refusing switch"
+  fi
+  local from_label=${from_sha:0:9}
+  [[ $note == installed ]] || from_label+=" ($note)"
+  [[ -z $changed ]] || die "$1: blocked. $from_label -> ${to_sha:0:9} changes stored data or a contract the other side reads:
 $changed
 Switching would leave data or a peer the other build may not read. Ask the owner before any data conversion."
-  say "$1: ${from:0:9} -> ${2:0:9} keeps data and contracts compatible"
+  say "$1: $from_label -> ${to_sha:0:9} keeps data and contracts compatible"
 }
 
 checkout() { # sha -> a clean separate checkout at it
@@ -43,11 +70,14 @@ checkout() { # sha -> a clean separate checkout at it
 
 lock() {
   mkdir $ST/lock 2>/dev/null || { kill -0 $(cat $ST/lock/pid 2>/dev/null) 2>/dev/null && die "a release is running; try again shortly"; rm -rf $ST/lock; mkdir $ST/lock || exit 1 }
-  print $$ >$ST/lock/pid; trap 'rm -rf $ST/lock' EXIT
+  print $$ >$ST/lock/pid
+  zshexit() { (( ZSH_SUBSHELL == 0 )) && rm -rf $ST/lock; }
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
 }
 
 mac() { # sha -> builds and swaps; rolls back on a failed health check
-  local dir; dir=$(checkout $1) || die "mac: could not prepare a checkout at ${1:0:9}"
+  local dir; dir=$(checkout $1) || { say "mac: could not prepare a checkout at ${1:0:9}"; return 1 }
   local out; out=$(zsh -c "$LIFE_TRY_MAC" try-dev $dir $1 2>&1); local rc=$?
   print -r -- $out | tail -3 >>$LOG
   (( rc == 0 )) && [[ $out == *SWAP_OK* ]]
@@ -61,12 +91,42 @@ install() { # targets..., sha, label
   # Both builds succeed before either device changes: the phone builds first, the Mac builds and only then swaps.
   if (( ${targets[(Ie)phone]} )); then phone $sha --no-install || die "phone: build of ${sha:0:9} failed; nothing installed"; fi
   if (( ${targets[(Ie)mac]} )); then
-    mac $sha || die "mac: ${sha:0:9} failed; the previous build stays or was restored (see $LOG). Phone untouched."
-    print $sha >$ST/mac.installed; say "mac: installed $label ${sha:0:9}"
+    local had_pin=0 prev_pin=""
+    if [[ $label == dev ]]; then
+      if [[ -f $ST/pin/mac ]]; then had_pin=1; prev_pin=$(<$ST/pin/mac); fi
+      print -r -- "$sha" >$ST/pin/mac
+    fi
+    if ! mac $sha; then
+      if [[ $label == dev ]]; then
+        if (( had_pin )); then print -r -- "$prev_pin" >$ST/pin/mac; else rm -f $ST/pin/mac; fi
+      fi
+      die "mac: ${sha:0:9} failed; the previous build stays or was restored (see $LOG). Phone untouched."
+    fi
+    print -r -- "$sha" >$ST/mac.installed
+    if [[ $label == stable ]]; then
+      rm -f $ST/pin/mac
+      print -r -- "$sha" >$ST/mac.released
+    fi
+    say "mac: installed $label ${sha:0:9}"
   fi
   if (( ${targets[(Ie)phone]} )); then
-    phone $sha || die "phone: install of ${sha:0:9} failed; the previous app stays on the phone"
-    print $sha >$ST/phone.installed; say "phone: installed $label ${sha:0:9}"
+    local had_pin=0 prev_pin=""
+    if [[ $label == dev ]]; then
+      if [[ -f $ST/pin/phone ]]; then had_pin=1; prev_pin=$(<$ST/pin/phone); fi
+      print -r -- "$sha" >$ST/pin/phone
+    fi
+    if ! phone $sha; then
+      if [[ $label == dev ]]; then
+        if (( had_pin )); then print -r -- "$prev_pin" >$ST/pin/phone; else rm -f $ST/pin/phone; fi
+      fi
+      die "phone: install of ${sha:0:9} failed; the previous app stays on the phone"
+    fi
+    print -r -- "$sha" >$ST/phone.installed
+    if [[ $label == stable ]]; then
+      rm -f $ST/pin/phone
+      print -r -- "$sha" >$ST/phone.released
+    fi
+    say "phone: installed $label ${sha:0:9}"
   fi
 }
 
@@ -79,20 +139,30 @@ mac|phone|both)
   sha=$(git -C $REPO rev-parse --verify -q "$2^{commit}") || die "unknown revision $2"
   git -C $REPO merge-base --is-ancestor $sha origin/main || die "${sha:0:9} is not on main"
   T=($(targets_of $1))
-  install $T $sha dev
-  for t in $T; do print $sha >$ST/pin/$t; done ;;
+  install $T $sha dev ;;
 stable)
-  sha=$(git -C $REPO rev-parse origin/production)
+  sha=$(git -C $REPO rev-parse --verify -q "origin/production^{commit}") || die "unknown revision origin/production"
   T=($(targets_of ${2:-both}))
-  install $T $sha stable
-  for t in $T; do rm -f $ST/pin/$t; print $sha >$ST/$t.released; done ;;
+  install $T $sha stable ;;
 check)
+  [[ -n $2 && -n $3 ]] || die "usage: try-dev.sh check <mac|phone> <revision>"
   sha=$(git -C $REPO rev-parse --verify -q "$3^{commit}") || die "unknown revision $3"
   check $2 $sha ;;
 status)
   for t in mac phone; do
-    print -r -- "$t: installed $(installed $t | cut -c1-9)${$(cat $ST/pin/$t 2>/dev/null):+, pinned to dev $(cut -c1-9 $ST/pin/$t)}"
+    rev=$(baseline_rev $t)
+    note=$(baseline_note $t)
+    pin=$(cat $ST/pin/$t 2>/dev/null)
+    if [[ -z $rev ]]; then
+      print -r -- "$t: unknown${pin:+, pinned to dev ${pin:0:9}}"
+    elif [[ $note == installed ]]; then
+      print -r -- "$t: installed ${rev:0:9}${pin:+, pinned to dev ${pin:0:9}}"
+    else
+      print -r -- "$t: published ${rev:0:9} (unconfirmed)${pin:+, pinned to dev ${pin:0:9}}"
+    fi
   done
-  print "stable: $(git -C $REPO rev-parse --short origin/production)  main: $(git -C $REPO rev-parse --short origin/main)" ;;
+  prod_short=$(git -C $REPO rev-parse --short --verify -q "origin/production^{commit}") || die "unknown revision origin/production"
+  main_short=$(git -C $REPO rev-parse --short --verify -q "origin/main^{commit}") || die "unknown revision origin/main"
+  print "stable: $prod_short  main: $main_short" ;;
 *) print "usage: try-dev.sh <mac|phone|both> <rev> | stable [mac|phone|both] | check <mac|phone> <rev> | status"; exit 1 ;;
 esac

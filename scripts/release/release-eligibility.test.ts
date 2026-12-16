@@ -27,4 +27,16 @@ describe("release-eligibility", () => {
     expect(result.deployed).toBe(false);
     expect(result.read("waiting")).toContain("release checks failed");
   });
+
+  it.concurrent("release-main-phone-published: an OTA phone release records phone.published and never phone.installed", async () => {
+    const result = await release({
+      diverged: false,
+      priorPhoneInstalled: true,
+      target: "phone",
+    });
+    expect(result.code).toBe(0);
+    expect(result.read("phone.released")).toBe(result.head);
+    expect(result.read("phone.published")).toBe(result.head);
+    expect(result.read("phone.installed")).toBe("");
+  });
 });

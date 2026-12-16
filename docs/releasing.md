@@ -9,11 +9,15 @@ on the production branch. `tools/release-main.sh status` shows the last release 
 
 Builders land on main; only verified snapshots reach production (see [Promotion](#promotion)). To try a main revision
 before that, `tools/try-dev.sh <mac|phone|both> <revision>` builds it from a clean separate checkout (the phone build
-first, then the Mac build and swap, then the phone install, so a failed build changes neither device) and pins those
-targets: automatic releases skip a pinned target until `tools/try-dev.sh stable [mac|phone|both]` installs production
+first, then the Mac build and swap, then the phone install, so a failed build changes neither device) and pins each
+target before its own install (restoring the prior pin state if that install fails, while an interruption keeps the pin
+in place): automatic releases skip a pinned target until `tools/try-dev.sh stable [mac|phone|both]` installs production
 again. It refuses any switch, either way, whose range changes stored data, its schema, or the app, connector or relay
-contracts (`tools/try-dev.sh check <target> <revision>` shows why): a binary rollback cannot undo a write, and a data
-conversion needs the owner's own approval. It never tags, publishes, writes the stable OTA feed or deploys a relay.
+contracts, and fails closed if a revision cannot be resolved or `git diff` fails
+(`tools/try-dev.sh check <target> <revision>` shows why): a binary rollback cannot undo a write, and a data conversion
+needs the owner's own approval. Because automatic phone releases only publish an OTA download (`phone.published`) rather
+than confirming installation, `try-dev.sh` compares the phone against the published, unconfirmed revision until a direct
+install confirms it. It never tags, publishes, writes the stable OTA feed or deploys a relay.
 
 ## Promotion
 

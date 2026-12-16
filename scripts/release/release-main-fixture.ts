@@ -33,6 +33,8 @@ export async function release({
   recoveryFails = false,
   priorRollbacks = 0,
   checksFail = false,
+  target = "relay",
+  priorPhoneInstalled = false,
 }: {
   diverged: boolean;
   deployFails?: boolean;
@@ -40,6 +42,8 @@ export async function release({
   recoveryFails?: boolean;
   priorRollbacks?: number;
   checksFail?: boolean;
+  target?: "relay" | "phone";
+  priorPhoneInstalled?: boolean;
 }) {
   const root = await mkdtemp(join(tmpdir(), "release-main-"));
   dirs.push(root);
@@ -73,7 +77,13 @@ export async function release({
   await stub(
     "bun",
     `[ -z "$FLY_API_TOKEN" ] || exit 79
-case "$*" in *--mask*) cat ;; *) exit ${checksFail ? 1 : 0} ;; esac`
+case "$*" in
+  *--mask*) cat ;;
+  *install:phone*)
+    printf 'Life 1.0 (1)\\nInstall page: https://ota.example.invalid/install\\n'
+    exit 0 ;;
+  *) exit ${checksFail ? 1 : 0} ;;
+esac`
   );
   await stub(
     "curl",
@@ -163,15 +173,23 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
   ]);
 
   await Promise.all(
-    ["mac", "phone", "relay", "web"].map((target) =>
-      writeFile(join(state, `${target}.released`), `${first}\n`)
+    ["mac", "phone", "relay", "web"].map((name) =>
+      writeFile(join(state, `${name}.released`), `${first}\n`)
     )
   );
-  // production moves: a push relay image change (the relay alone, not the Mac app).
-  await mkdir(join(repo, "apps/push-relay"), { recursive: true });
-  await writeFile(join(repo, "apps/push-relay/Dockerfile"), "FROM x");
+  if (priorPhoneInstalled) {
+    await writeFile(join(state, "phone.installed"), `${first}\n`);
+  }
+  // production moves: a change touching only the requested target (not the Mac app).
+  if (target === "phone") {
+    await mkdir(join(repo, "apps/ios"), { recursive: true });
+    await writeFile(join(repo, "apps/ios/App.swift"), "// updated\n");
+  } else {
+    await mkdir(join(repo, "apps/push-relay"), { recursive: true });
+    await writeFile(join(repo, "apps/push-relay/Dockerfile"), "FROM x");
+  }
   await git(repo, "add", ".");
-  await git(repo, "commit", "-qm", "relay");
+  await git(repo, "commit", "-qm", target);
   await git(repo, "push", "-q", "origin", "HEAD:main", "HEAD:production");
   const head = await git(repo, "rev-parse", "HEAD");
   // Production was seen at this head long ago: the quiet period is over.
