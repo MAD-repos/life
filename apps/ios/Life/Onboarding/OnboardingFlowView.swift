@@ -165,7 +165,7 @@ struct OnboardingFlowView: View {
                         Glyph(.back, size: 24)
                             .foregroundStyle(Palette.fg)
                             .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                            .glassEffect(.regular.interactive(), in: .circle)
+                            .glassEffect(.bar.interactive(), in: .circle)
                             .contentShape(.circle)
                     }
                     .buttonStyle(.plain)

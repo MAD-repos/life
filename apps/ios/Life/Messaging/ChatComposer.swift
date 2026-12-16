@@ -231,7 +231,7 @@ struct ChatComposer: View {
                 draftReplyProgress(for: entry)
                     .padding(.horizontal, Metrics.Spacing.m)
                     .frame(minHeight: Metrics.chip)
-                    .glassEffect(.overContent, in: .rect(cornerRadius: Metrics.Radius.pill))
+                    .glassEffect(.bar, in: .rect(cornerRadius: Metrics.Radius.pill))
                     .frame(minHeight: Metrics.tapTarget)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .transition(Motion.appears)
@@ -246,7 +246,7 @@ struct ChatComposer: View {
                         )
                         .padding(.horizontal, Metrics.Spacing.m)
                         .frame(minHeight: Metrics.chip)
-                        .glassEffect(.overContent.interactive(), in: .rect(cornerRadius: Metrics.Radius.pill))
+                        .glassEffect(.bar.interactive(), in: .rect(cornerRadius: Metrics.Radius.pill))
                         .frame(minHeight: Metrics.tapTarget)
                         .contentShape(.rect)
                 }
@@ -299,7 +299,7 @@ struct ChatComposer: View {
             fixes: isTranslationLacking ? translationFixes : [], look: .of(into?.source),
             canBetterWord: !life.isOutOfReach, isBetterWordingBusy: isBetterWording, betterWording: betterWording
         )
-        .glassEffect(.overContent, in: .rect(cornerRadius: Metrics.Radius.sheet))
+        .glassEffect(.bar, in: .rect(cornerRadius: Metrics.Radius.sheet))
     }
 
     /// A failed translation is never a dead end: Send takes his words as typed, and the language can download.
@@ -571,7 +571,7 @@ private struct NoticeLine: View {
             if let (title, act) = action { QuietChip(title, action: act).fixedSize() }
         }
         .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.s)
-        .glassEffect(.regular, in: .rect(cornerRadius: Metrics.Radius.sheet))
+        .glassEffect(.bar, in: .rect(cornerRadius: Metrics.Radius.sheet))
         .transition(Motion.appears)
         .accessibilityElement(children: .combine)
     }

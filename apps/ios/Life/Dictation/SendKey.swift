@@ -27,9 +27,12 @@ struct SendKey: View {
                     Circle().fill(isOn ? Palette.fg : Palette.fg.opacity(Metrics.Opacity.faded / 5))
                 }
             }
-            // Inline fields keep their own glass disc; the card field already sits inside Liquid Glass.
+            // Inline fields keep their own glass disc (the bar's clear glass until lit); the card field already sits
+            // inside Liquid Glass.
             .modifier(
-                CardOrGlass(isCard: isCard, glass: .regular.tint(Palette.fg.opacity(isOn ? 1 : 0.35)).interactive())
+                CardOrGlass(
+                    isCard: isCard, glass: isOn ? Glass.regular.tint(Palette.fg).interactive() : Glass.bar.interactive()
+                )
             )
             .scaleEffect(isCard && !isOn ? 0.96 : 1)
             .motion(Motion.standard, value: isOn)

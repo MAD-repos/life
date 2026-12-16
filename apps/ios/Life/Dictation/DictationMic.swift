@@ -83,7 +83,7 @@ struct DictationMic: View {
 
     private var glass: Glass {
         if press.isArmed || flight != nil { return .regular.tint(Palette.fg).interactive() }
-        return isRunning ? .regular.tint(Palette.fg).interactive() : .regular.interactive()
+        return isRunning ? .regular.tint(Palette.fg).interactive() : Glass.bar.interactive()
     }
 
     @ViewBuilder private var glyph: some View {

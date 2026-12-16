@@ -37,8 +37,8 @@ struct CompactTabBar: View {
         .sensoryFeedback(.selection, trigger: selection)
     }
 
-    /// The field's own glass (`.regular`, not interactive: the button under it takes the touch), so the two read alike.
-    private static var glassPill: some View { Capsule().fill(.clear).glassEffect(.regular, in: .capsule) }
+    /// The field's own glass (`Glass.bar`, not interactive: the button under it takes the touch), so the two read alike.
+    private static var glassPill: some View { Capsule().fill(.clear).glassEffect(.bar, in: .capsule) }
 
     private func item(_ tab: AppTab, title: String, image: String) -> some View {
         let isOn = selection == tab

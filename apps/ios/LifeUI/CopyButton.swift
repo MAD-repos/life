@@ -30,7 +30,7 @@ public struct CopyButton: View {
             if isCopied {
                 Text(GlanceCopy.copied).font(.meta).foregroundStyle(Palette.fg)
                     .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.compact)
-                    .floatingGlass()
+                    .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
                     .fixedSize()
                     .offset(y: -Metrics.tapTarget + Metrics.Spacing.xs)
                     .transition(.scale(scale: 0.5, anchor: .bottom).combined(with: .opacity))
