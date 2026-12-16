@@ -88,9 +88,8 @@ struct TimelineBlock: View {
         let opens = Text(
             "\u{00A0}\u{202F}\(Text(Glyph.image(.open, size: openCrop * 2.2, crop: openCrop)).baselineOffset(-2.0 / 3))"
         )
-        return Text(item.ref == nil ? words : Text("\(words)\(opens)"))
-            .font(.rowTitle)
-            .foregroundStyle(isCancelled ? Palette.muted : item.ref == nil ? Palette.fg : Palette.ai)
+        let color = isCancelled ? Palette.muted : item.ref == nil ? Palette.fg : Palette.ai
+        return (item.ref == nil ? words : Text("\(words)\(opens)")).font(.rowTitle).foregroundStyle(color)
     }
 
     /// The row's mark on the rail: a sage check when done, a clock while waiting, a muted dash when cancelled, else a dot.
