@@ -23,11 +23,23 @@ export const searchFor = (
 // Only search reads run here; no watcher, connector, or memory writer.
 parentPort?.on(
   "message",
-  async (asked: Parameters<typeof searchFor>[0] & { id: number }) => {
+  async (
+    asked: Parameters<typeof searchFor>[0] & { id: number; traceId?: string }
+  ) => {
+    const started = performance.now();
     try {
-      parentPort?.postMessage({ id: asked.id, result: await searchFor(asked) });
+      const result = await searchFor(asked);
+      parentPort?.postMessage({
+        id: asked.id,
+        result,
+        workerMs: performance.now() - started,
+      });
     } catch (e) {
-      parentPort?.postMessage({ error: (e as Error).message, id: asked.id });
+      parentPort?.postMessage({
+        error: (e as Error).message,
+        id: asked.id,
+        workerMs: performance.now() - started,
+      });
     }
   }
 );

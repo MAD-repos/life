@@ -95,7 +95,7 @@ export type Update =
 
 /** What the agent service gives a session it starts or wakes: the agent, where it runs, its model, and its agent tool server (its MCP address and key). */
 export interface Agent {
-  agentToolConnection: { key: string; url: string };
+  agentToolConnection: { key: string; traceId?: string; url: string };
   /** Its effort and model (`modelOf`): null leaves the runtime's own default. */
   effort: string | null;
   folder: string;

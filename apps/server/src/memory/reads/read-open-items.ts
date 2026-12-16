@@ -1,6 +1,9 @@
+import { join } from "node:path";
+import { BoundedCache } from "../../core/cached";
 import { clock, daysBefore } from "../../core/clock";
+import { readChangeStamp } from "../../core/file-stamp";
 import type { Call } from "../../core/log";
-import { isReviewCall, recentEvents } from "../../core/log";
+import { isReviewCall, LOG_DIR, logDays, logEvents } from "../../core/log";
 import { ClosenessLevel } from "../../records/closeness-line";
 import { goalProjects } from "../../records/owner-text";
 import { isOpenMatter } from "../matters/matter-events";
@@ -11,6 +14,7 @@ import { nextStepNow, readMatterBookAndRecords } from "../matters/matters";
 import { closerOf, levelsWith } from "../people/closeness";
 import type { People } from "../people/read-people";
 import { QUOTE_MAX } from "../search/index-rows";
+import { ZONES } from "../store/memory-paths";
 import { dayNow, dayStart, localDate } from "../time/zone-store";
 import { oneLineOf } from "../units/units";
 import type { Candidate, OpenItem } from "./open-items";
@@ -200,29 +204,78 @@ export async function dueContext(
     clock().getTime(),
     dayStart(daysBefore(date, -1)).getTime()
   );
-  const { book, ownerSteps } =
-    matters ?? (await readMatterBookAndRecords(people, today));
+  const [{ book, ownerSteps }, replies, shown] = await Promise.all([
+    matters
+      ? Promise.resolve(matters)
+      : readMatterBookAndRecords(people, today),
+    repliesOwed(new Date(end), people),
+    shownDays(date),
+  ]);
   return {
     ...rankContextOf(people),
     done: doneLinesOf(book, date),
     items: [
       ...matterItems([...book, ...ownerSteps], people.nameOf, date),
-      ...(await repliesOwed(new Date(end))),
+      ...replies,
     ],
-    shown: await shownDays(date),
+    shown,
     today,
   };
+}
+
+/** Per-log-file cache of review `mcp.call` id->dates, keyed by file + zones change stamp so historical logs are parsed once. */
+const shownFileCache = new BoundedCache<
+  string,
+  { days: Map<string, string[]>; stamp: string }
+>(32);
+
+function shownInLogFile(
+  name: string,
+  zonesStamp: string
+): Map<string, string[]> {
+  const filePath = join(LOG_DIR, name);
+  const stamp = `${readChangeStamp([filePath])}|${zonesStamp}`;
+  const cached = shownFileCache.get(filePath);
+  if (cached?.stamp === stamp) {
+    return cached.days;
+  }
+  const perId = new Map<string, Set<string>>();
+  for (const c of logEvents<Call>(name, "mcp.call", LOG_DIR)) {
+    if (!isReviewCall(c)) {
+      continue;
+    }
+    const on = localDate(c.at);
+    for (const id of c.ids ?? []) {
+      let set = perId.get(id);
+      if (!set) {
+        set = new Set();
+        perId.set(id, set);
+      }
+      set.add(on);
+    }
+  }
+  const days = new Map([...perId].map(([id, s]) => [id, [...s]]));
+  shownFileCache.set(filePath, { days, stamp });
+  return days;
 }
 
 /** The days before `date` on which the agent's daily review got each id from `read_day` (the logged `mcp.call` ids). */
 async function shownDays(date: string) {
   const days = new Map<string, Set<string>>();
-  const calls = await recentEvents<Call>(OVERDUE_DAYS + 2, "mcp.call");
-  for (const c of calls) {
-    const on = localDate(c.at);
-    if (isReviewCall(c) && on < date) {
-      for (const id of c.ids ?? []) {
-        days.set(id, (days.get(id) ?? new Set()).add(on));
+  const zonesStamp = readChangeStamp([ZONES]);
+  const files = (await logDays(LOG_DIR)).slice(0, OVERDUE_DAYS + 2).reverse();
+  for (const name of files) {
+    for (const [id, onDays] of shownInLogFile(name, zonesStamp)) {
+      for (const on of onDays) {
+        if (!(on < date)) {
+          continue;
+        }
+        let set = days.get(id);
+        if (!set) {
+          set = new Set();
+          days.set(id, set);
+        }
+        set.add(on);
       }
     }
   }

@@ -137,9 +137,13 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
         return earlier.prefix { calendar.dayOf($0.at, zone: $0.zone) == day }.last?.at
     }
 
-    /// A quoted question can name a day behind Show earlier.
+    /// A quoted question or tapped thread notification can target a turn behind Show earlier, including right after
+    /// a clean cold opening (`shownFrom == at`). Ensures `date` is visible immediately.
     public mutating func reveal(_ date: Date, calendar: Calendar) {
-        if !isShown(date) { shownFrom = calendar.startOfDay(for: date) }
+        let dayStart = calendar.startOfDay(for: date)
+        if !isShown(date) || shownFrom.map({ dayStart < $0 }) == true {
+            shownFrom = min(dayStart, date)
+        }
     }
 
     /// Show earlier: one more day of `dates` shows.

@@ -31,8 +31,10 @@ import {
   insertFragment,
   inTransaction,
   openFragments,
+  pendingPressesForSource,
   record,
   reportError,
+  settlePendingPresses,
   storeAudio,
   takeOpenFragment,
   touchesQuiet,
@@ -75,10 +77,9 @@ const widestGap = (open: Span[], from: number, to: number, said: number) => {
     const span = open[j] ?? { end: 0, kept: 0, start: 0 };
     kept += span.kept;
     const gap = (open[j + 1]?.start ?? said) - span.end;
-    if (kept >= CUT_FROM_MS && gap > widest) {
-      best = j;
-      widest = gap;
-    }
+    const isBest = kept >= CUT_FROM_MS && gap > widest;
+    best = isBest ? j : best;
+    widest = isBest ? gap : widest;
   }
   return best;
 };
@@ -94,13 +95,14 @@ const widestGap = (open: Span[], from: number, to: number, said: number) => {
 // 3. 30 s after its end by the server's clock, when nothing kept came in those 30 s: the next
 //    fragment starts later, and the phone sent through them or had nothing left (`sent` reached
 //    `heard`).
-export function blockFrom(
+export const blockFrom = (
   open: Span[],
   from: number,
   sent: number | null,
   heard: number | null,
-  now: number
-) {
+  now: number,
+  presses: readonly number[] = []
+): { last: number | null; onSilence: boolean; wakeAt: number | null } => {
   const said = sent ?? Number.NEGATIVE_INFINITY;
   const idle = sent !== null && heard !== null && sent >= heard;
   let kept = 0;
@@ -119,8 +121,20 @@ export function blockFrom(
     const seen = Math.min(next, said) - end;
     const silent = idle ? next - end : seen;
     const rule = closesNow(seen, silent, kept, now - end);
-    if (rule) {
+    if (rule !== null) {
       return { last: k, onSilence: rule === "silence", wakeAt: null };
+    }
+    // A pending button press closes the block right at the fragment covering it, or at the last
+    // fragment before it once the phone confirms no further speech up to the press.
+    const pressed = presses.some(
+      (p) =>
+        (p <= end && p >= (open[from]?.start ?? 0)) ||
+        (p > end &&
+          next > p &&
+          (said >= p || (idle && heard !== null && heard >= p)))
+    );
+    if (pressed) {
+      return { last: k, onSilence: false, wakeAt: null };
     }
     wakeAt ??=
       silent >= RECORDING_ENDS_ON_SILENCE_AFTER
@@ -128,11 +142,16 @@ export function blockFrom(
         : null;
   }
   return { last: null, onSilence: false, wakeAt };
-}
+};
 
 // Rule 3, nothing kept (`silent`) for 30 s by the server's clock (`waited`); rule 2, a pause the
 // phone saw (`seen`) once the block holds a minute. Null: it stays open.
-function closesNow(seen: number, silent: number, kept: number, waited: number) {
+const closesNow = (
+  seen: number,
+  silent: number,
+  kept: number,
+  waited: number
+): "pause" | "silence" | null => {
   if (
     silent >= RECORDING_ENDS_ON_SILENCE_AFTER &&
     waited >= RECORDING_ENDS_ON_SILENCE_AFTER
@@ -140,20 +159,20 @@ function closesNow(seen: number, silent: number, kept: number, waited: number) {
     return "silence";
   }
   return seen >= PAUSE_MS && kept >= LONG_MS ? "pause" : null;
-}
+};
 
 // Closes every block that is due into a job, oldest first, and says when the server's clock may
 // close the next. A block ending past what the Mac vouches for waits, with those after it: every
 // state the Mac sends runs the worker again. It is read again once a block's audio is read and
 // stored, just before its job is admitted. A block that fails is recorded and the next goes on;
 // its third failure withdraws its fragments, so the phone sends their pages again.
-export async function cut(
+export const cut = async (
   db: Db,
   audio: AudioStore,
   vouched: () => Date,
   now: number,
   price: AdmissionPrice
-) {
+): Promise<number | null> => {
   const wakes: number[] = [];
   let heldSource: string | undefined;
   for (const group of fragmentBlocks(db, now)) {
@@ -168,8 +187,10 @@ export async function cut(
       wakes.push(result.wakeAt);
     }
   }
+  // Settle any pending button presses whose audio and Mac ordered proof are now complete.
+  settlePendingPresses(db, vouched(), new Date(now));
   return wakes.length > 0 ? Math.min(...wakes) : null;
-}
+};
 
 interface FragmentRow {
   fragment: Fragment;
@@ -185,7 +206,8 @@ interface FragmentBlock {
 const decidedBlocks = function* decidedBlocks(
   group: FragmentRow[],
   now: number,
-  isComplete: boolean
+  isComplete: boolean,
+  presses: readonly number[]
 ): Generator<FragmentBlock> {
   while (group.length > 0) {
     const decision = blockFrom(
@@ -193,7 +215,8 @@ const decidedBlocks = function* decidedBlocks(
       0,
       group[0]?.sent?.getTime() ?? null,
       group[0]?.heard?.getTime() ?? null,
-      now
+      now,
+      presses
     );
     if (
       !isComplete &&
@@ -210,17 +233,27 @@ const decidedBlocks = function* decidedBlocks(
   }
 };
 
-function* fragmentBlocks(db: Db, now: number): Generator<FragmentBlock> {
+const fragmentBlocks = function* fragmentBlocks(
+  db: Db,
+  now: number
+): Generator<FragmentBlock> {
   const group: FragmentRow[] = [];
+  let presses: number[] = [];
   for (const row of openFragments(db)) {
-    if (group[0] && group[0].fragment.sourceId !== row.fragment.sourceId) {
-      yield* decidedBlocks(group, now, true);
+    if (
+      group[0] !== undefined &&
+      group[0].fragment.sourceId !== row.fragment.sourceId
+    ) {
+      yield* decidedBlocks(group, now, true, presses);
+    }
+    if (group.length === 0) {
+      presses = pendingPressesForSource(db, row.fragment.sourceId);
     }
     group.push(row);
-    yield* decidedBlocks(group, now, false);
+    yield* decidedBlocks(group, now, false, presses);
   }
-  yield* decidedBlocks(group, now, true);
-}
+  yield* decidedBlocks(group, now, true, presses);
+};
 
 const cutSource = async (
   db: Db,
@@ -248,40 +281,42 @@ const cutSource = async (
 };
 
 const MAX_FAILURES = 3;
-async function failed(
+const MAX_ERROR_LEN = 120;
+const failed = async (
   db: Db,
   audio: AudioStore,
   block: Fragment[],
   error: unknown
-) {
+): Promise<void> => {
   const fragment = block[0]?.id ?? "";
   record(db, "block.failed", {
-    error: String(error).slice(0, 120),
+    error: String(error).slice(0, MAX_ERROR_LEN),
     fragment,
   });
   const [tries] = fragmentFailures(db, fragment);
-  for (const f of (tries?.n ?? 0) >= MAX_FAILURES ? block : []) {
+  const toWithdraw = (tries?.n ?? 0) >= MAX_FAILURES ? block : [];
+  for (const f of toWithdraw) {
     // biome-ignore lint/performance/noAwaitInLoops: one after the other
     await withdraw(db, audio, f, "failed");
   }
-}
+};
 
 // A closed block: the fragments bought already are covered and those a quiet range touches
 // withdrawn; the rest are joined and admitted as one job that takes them, in one transaction.
 // "held" when, meanwhile, the Mac's watermark moved before its end or a quiet range came on one of
 // its fragments: nothing admitted.
-async function close(
+const close = async (
   db: Db,
   audio: AudioStore,
   block: Fragment[],
   endedOnSilence: boolean,
   isPastVouched: () => boolean,
   price: AdmissionPrice
-): Promise<"held" | undefined> {
+): Promise<"held" | undefined> => {
   const parts = await readable(db, audio, block);
   const own = parts.map((p) => p.fragment);
   const [first] = own;
-  if (!first) {
+  if (first === undefined) {
     return undefined;
   }
   // Each fragment was checked to join at upload.
@@ -336,89 +371,101 @@ async function close(
   await Promise.all(own.map((f) => dropAudio(db, audio, f)));
   record(db, "block.closed", { fragments: own.length, job: job.id });
   return undefined;
-}
+};
 
 // The block's fragments with their audio. Those bought already are covered and those a quiet range
 // touches, or whose audio the audio store lost, withdrawn: none is read.
-async function readable(db: Db, audio: AudioStore, block: Fragment[]) {
+const readable = async (
+  db: Db,
+  audio: AudioStore,
+  block: Fragment[]
+): Promise<{ audio: Uint8Array; fragment: Fragment; map: JobMap }[]> => {
   const parts: { audio: Uint8Array; fragment: Fragment; map: JobMap }[] = [];
   for (const fragment of block) {
     if (bought(db, fragment.map, fragment.sourceId)) {
       // biome-ignore lint/performance/noAwaitInLoops: a few fragments, in order
       await cover(db, audio, fragment);
-      continue;
-    }
-    const bytes =
-      !touchesQuiet(db, fragment.map) &&
-      (await audio.get(fragment.objectKey ?? ""));
-    if (bytes) {
-      parts.push({ audio: bytes, fragment, map: fragment.map });
     } else {
-      await withdraw(
-        db,
-        audio,
-        fragment,
-        bytes === false ? "quiet" : "no_audio"
-      );
+      const bytes =
+        !touchesQuiet(db, fragment.map) &&
+        (await audio.get(fragment.objectKey ?? ""));
+      if (bytes) {
+        parts.push({ audio: bytes, fragment, map: fragment.map });
+      } else {
+        await withdraw(
+          db,
+          audio,
+          fragment,
+          bytes === false ? "quiet" : "no_audio"
+        );
+      }
     }
   }
   return parts;
-}
+};
 
-const dropAudio = (db: Db, audio: AudioStore, fragment: Fragment) =>
+const dropAudio = (
+  db: Db,
+  audio: AudioStore,
+  fragment: Fragment
+): Promise<void> =>
   audio
     .delete(fragment.objectKey ?? "")
     .catch((error: unknown) => reportError(db, "fragment delete", error));
 
 // Audio bought already, or from before the quiet ranges: it leaves the audio store unread, and its pages
 // stay held.
-async function cover(db: Db, audio: AudioStore, fragment: Fragment) {
+const cover = async (
+  db: Db,
+  audio: AudioStore,
+  fragment: Fragment
+): Promise<void> => {
   const row = coverFragment(db, fragment);
-  if (row) {
+  if (row !== undefined) {
     await dropAudio(db, audio, fragment);
     record(db, "fragment.covered", { fragment: fragment.id });
   }
-}
+};
 
 // A fragment a quiet range touches, or whose audio the audio store lost, goes: its row and its audio.
 // The feed lists its id as a removed job with its first page, so the phone sends its pages again
 // (without the range).
-async function withdraw(
+const withdraw = async (
   db: Db,
   audio: AudioStore,
   fragment: Fragment,
   why: string
-) {
+): Promise<void> => {
   const gone = await withdrawRows(db, audio, (tx) => {
     const row = takeOpenFragment(tx, fragment);
-    return row && { ...row, ids: [fragment.id] };
+    return row === undefined ? undefined : { ...row, ids: [fragment.id] };
   });
   if (gone) {
     record(db, "fragment.withdrawn", { fragment: fragment.id, why });
   }
-}
+};
 
 // The same fragment (an upload sent again), "held" when a job or another fragment holds any of
 // these pages, else null.
-function holding(db: Db, upload: BlockIdentity) {
+const holding = (db: Db, upload: BlockIdentity): Fragment | "held" | null => {
   const holder = holderOf(db, upload);
   if (holder?.kind === "fragment" && holder.same) {
     const row = fragmentRow(db, holder);
     return row ?? ("held" as const);
   }
-  return holder && ("held" as const);
-}
+  return holder === null ? null : ("held" as const);
+};
 
 // Stores a fragment, or says what holds its pages; idempotent. "unavailable": the audio store failed
 // and nothing was kept.
-export async function storeFragment(
+export const storeFragment = async (
   db: Db,
   audio: AudioStore,
   upload: BlockIdentity,
   bytes: Uint8Array
-): Promise<Fragment | "held" | "unavailable"> {
+): Promise<Fragment | "held" | "unavailable"> => {
   const known = holding(db, upload);
-  if (known) {
+  if (known !== null) {
     return known;
   }
   const key = fragmentKey(
@@ -433,21 +480,21 @@ export async function storeFragment(
   try {
     return inTransaction(db, (tx) => {
       const holder = holding(tx, upload);
-      if (holder) {
+      if (holder !== null) {
         return holder;
       }
       const row = insertFragment(tx, upload, range, key);
-      if (!row) {
+      if (row === undefined) {
         throw new Error("fragment write lost");
       }
       return row;
     });
   } finally {
     const owned = fragmentWithObject(db, key);
-    if (!owned) {
+    if (owned === undefined) {
       await audio
         .delete(key)
         .catch((error) => reportError(db, "orphan fragment", error));
     }
   }
-}
+};

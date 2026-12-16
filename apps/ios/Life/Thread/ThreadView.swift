@@ -181,7 +181,7 @@ struct ThreadView: View {
                     let at = isClean ? life.now() : max(life.now(), thread.entries.last?.at ?? .distantPast)
                     thread.takeOpening(read, at: at)
                 }
-                if isClean {
+                if isClean, !thread.hasPendingExchangeReveal {
                     thread.scroll.go(.follow(nil))
                     position.scrollTo(edge: .top)
                 }
@@ -267,7 +267,45 @@ private struct EntryView: View {
     /// Its words streamed in on screen: the settled answer takes their place without arriving again.
     @State private var wasStreamed = false
 
-    private var underWay: [ThreadWireEntry.Handed] { (entry.handed ?? []).filter { $0.running == true } }
+    private var handedItems: [ThreadWireEntry.Handed] { (entry.handed ?? []).filter { $0.presentation != nil } }
+    private var hasRunningHanded: Bool { handedItems.contains { $0.presentation == .underWay } }
+
+    @ViewBuilder
+    private func handedRow(_ work: ThreadWireEntry.Handed, offset: Int) -> some View {
+        switch work.presentation {
+        case .underWay:
+            let (progress, estimate) = line(of: work)
+            ThreadItemRow(
+                title: work.title, state: .underWay(progress: progress, estimate: estimate),
+                icon: icon(of: work), canFold: false, isInteractive: work.matter != nil,
+                toggle: { open(work, from: offset) }
+            ) { EmptyView() }
+            .pageZoomSource(zoomID(zoomScope, "\(offset)"))
+        case .waitingOnSomeone(let label):
+            ThreadItemRow(
+                title: work.title, state: .waitingOnSomeone,
+                icon: icon(of: work), line: label, canFold: false, isInteractive: work.matter != nil,
+                toggle: { open(work, from: offset) }
+            ) { EmptyView() }
+            .pageZoomSource(zoomID(zoomScope, "\(offset)"))
+        case .settled(let label):
+            ThreadItemRow(
+                title: work.title, state: .settled,
+                icon: icon(of: work), line: label, canFold: false, isInteractive: work.matter != nil,
+                toggle: { open(work, from: offset) }
+            ) { EmptyView() }
+            .pageZoomSource(zoomID(zoomScope, "\(offset)"))
+        case .status(let label):
+            ThreadItemRow(
+                title: work.title, state: .needsYou,
+                icon: icon(of: work), line: label, canFold: false, isInteractive: work.matter != nil,
+                toggle: { open(work, from: offset) }
+            ) { EmptyView() }
+            .pageZoomSource(zoomID(zoomScope, "\(offset)"))
+        case nil:
+            EmptyView()
+        }
+    }
 
     private func line(of work: ThreadWireEntry.Handed) -> (Double, String?) {
         guard let ms = work.estimateMs, let since = work.since else { return (0, nil) }
@@ -327,25 +365,24 @@ private struct EntryView: View {
                         ]
                     }
                 if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) { ReactionMark(reaction: mine) }
-                // "About N min left" counts down: drawn again each minute.
-                if !underWay.isEmpty {
+                // Running work counts down each minute; settled or waiting Matters render their grounded current state.
+                if hasRunningHanded {
                     TimelineView(.everyMinute) { _ in
-                        ForEach(Array(underWay.enumerated()), id: \.offset) { offset, work in
-                            let (progress, estimate) = line(of: work)
-                            // Titled by what is being done; it opens the matter its work is on, when there is one.
-                            ThreadItemRow(
-                                title: work.title, state: .underWay(progress: progress, estimate: estimate),
-                                icon: icon(of: work), canFold: false, isInteractive: work.matter != nil,
-                                toggle: { open(work, from: offset) }
-                            ) { EmptyView() }
-                            .pageZoomSource(zoomID(zoomScope, "\(offset)"))
+                        ForEach(Array(handedItems.enumerated()), id: \.offset) { offset, work in
+                            handedRow(work, offset: offset)
                         }
+                    }
+                } else if !handedItems.isEmpty {
+                    ForEach(Array(handedItems.enumerated()), id: \.offset) { offset, work in
+                        handedRow(work, offset: offset)
                     }
                 }
             } else if entry.phase == .failed {
                 Text(entry.failure).font(.threadSecondary).foregroundStyle(Palette.muted)
             } else if entry.phase == .stopped {
                 Text(GlanceCopy.stopped).font(.threadCaption).foregroundStyle(Palette.muted)
+            } else if entry.phase == .sending, let progress = entry.progress {
+                StepsLine(verb: progress.verb, what: progress.what).frame(maxWidth: .infinity)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

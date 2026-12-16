@@ -38,7 +38,7 @@ and it never pays twice for the same audio.
   searchable by keyword offline and by meaning online.
 - **Listening that follows the words:** the transcript lights as audio plays; tap a line to jump there.
 - **Who spoke:** speaker recognition that only learns from your own answers, and one short list of voices to name.
-- **The recorder's button:** one press transcribes the last minute and hands it to Claude or ChatGPT.
+- **Limitless Pendant controls:** hold the button to pause or resume recording.
 - **Dictation stays out:** when you dictate to your Mac, the recorder hears it too; the voice server keeps that audio but never
   sends it to a transcriber or a model.
 - **Glances:** widgets, Control Center, Shortcuts and a Watch app, each showing the recorder's last report with its
@@ -162,6 +162,7 @@ Contributor and agent rules, with the invariants no change may break: [AGENTS.md
 | [Processing](processing.md)                        | From speech to words, conversations, speakers and summaries                   |
 | [Transcription server](transcription-server.md)    | Jobs, paying once, running the server, export and backups                     |
 | [Pendant](pendant.md)                              | The Bluetooth protocol, the drain, ACK and the button                         |
+| [Hey Life research](research/hey-life.md)          | Asking after speaking, hands-free detection and battery tests                 |
 | [Timeline](timeline.md)                            | Capture time, the speech rules and grouping                                   |
 | [Formats](formats.md)                              | The export format and the raw backup                                          |
 | [Providers](providers.md)                          | What each outside service sees and keeps                                      |

@@ -319,12 +319,14 @@ export async function search(
       ? { ...asked, to: today }
       : asked;
   const ranges = dayRanges(o.from, o.to);
-  const { note, vector } = await embedQuery(words);
   const holds = holdsAll(words);
   const voice = voiceHits(words, ranges);
-  const summaries = await currentSummaries(readStore).catch(
-    (e: Error) => `(conversation summaries unavailable: ${e.message})`
-  );
+  const [{ note, vector }, summaries] = await Promise.all([
+    embedQuery(words),
+    currentSummaries(readStore).catch(
+      (e: Error) => `(conversation summaries unavailable: ${e.message})`
+    ),
+  ]);
   const corrections = readCorrections();
   const rangedEpisodes =
     o.from || o.to
@@ -391,14 +393,14 @@ export async function search(
   const foundSummaries = topSummaries.flatMap(
     (id) => spoken.find((h) => h.ref === id) ?? []
   );
-  const situations = await readSituations(
-    words,
-    (cited) => readEpisodesByIds(cited, corrections, INDEX, 0),
-    new Set(found.map((m) => m.id)),
-    !(asked.from || asked.to),
-    extraSituationRefs
-  );
-  const [voiceLines, chats, mailLines] = await Promise.all([
+  const [situations, voiceLines, chats, mailLines] = await Promise.all([
+    readSituations(
+      words,
+      (cited) => readEpisodesByIds(cited, corrections, INDEX, 0),
+      new Set(found.map((m) => m.id)),
+      !(asked.from || asked.to),
+      extraSituationRefs
+    ),
     voice,
     chatHits(words, o, vector, { candidates: chat, near: near.chats }),
     mailHits(words, o, vector, { candidates: mail, near: near.mail }),

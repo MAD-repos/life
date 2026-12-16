@@ -551,13 +551,23 @@ export function replaceMatterWorkNotes(
   s: AssignmentRow,
   text: string,
   opts: { expectedRevision?: number; opId?: string } = {}
-): { error: string } | { ok: true } {
+):
+  | { error: string }
+  | { ok: true; persisted: true }
+  | { note: string; ok: true; persisted: false } {
   const written = writeStoredMatterBody(s, text, opts);
   if ("error" in written) {
     return written;
   }
   markTurnHeard(agentService.db, s);
-  return { ok: true };
+  if ("skipped" in written) {
+    return {
+      note: "This assignment has no Matter; work notes were not persisted (quiet line updated if provided). Create a Matter or keep state in set_assignment_wake_conditions.",
+      ok: true,
+      persisted: false,
+    };
+  }
+  return { ok: true, persisted: true };
 }
 
 /**

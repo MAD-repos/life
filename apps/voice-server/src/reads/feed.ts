@@ -26,6 +26,7 @@ import {
   loadAll,
   loadChapters,
   neighboursOf,
+  pressesByIds,
   quietForTurns,
   quietRangesByIds,
   quietView,
@@ -64,7 +65,7 @@ export async function waitForChange(
   signal?: AbortSignal
 ) {
   const until = clock().getTime() + seconds * 1000;
-  for (;;) {
+  while (true) {
     if (latestSeq(db) > since) {
       return true;
     }
@@ -110,6 +111,7 @@ export function feed(
   );
   const jobRows = readJobsByIds(db, refs("job"));
   const personRows = loadAll(db, people, refs("person"));
+  const pressRows = pressesByIds(db, refs("press"));
   const quiet = quietRangesByIds(db, refs("quietRange"));
   const edits = loadAll(db, ownerEdits, refs("edit"));
   const [stored] = live ? [] : feedMacRows(db);
@@ -157,6 +159,12 @@ export function feed(
     })),
     more: log.length === page,
     people: personRows.map(personRow),
+    presses: pressRows.map((p) => ({
+      id: p.id,
+      pressedAt: p.pressedAt.toISOString(),
+      readyAt: iso(p.readyAt),
+      sourceId: p.sourceId,
+    })),
     quietRanges: quiet.map(quietView),
     removed: [
       ...gone("chapter", chapterRows),

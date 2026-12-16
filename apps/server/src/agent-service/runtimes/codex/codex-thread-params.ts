@@ -1,5 +1,6 @@
 import { AGENT_SERVICE_ID, RULES_HEADING } from "../../../core/life-names";
 import { WINDOWS } from "../../../core/platform";
+import { TRACE_HEADER } from "../../../core/trace";
 import { CODEX_AGENT_OFF, CODEX_OFF } from "../../../models/runtime-auth";
 import { hostReadsOf } from "../connector-reads";
 import type { Agent } from "../contract";
@@ -35,15 +36,24 @@ export function codexThreadParamsOf(
 ) {
   const reads = hostReadsOf(a, isOwn);
   const isSlim = isOwn && a.isMainSession === true;
+  const traceHeaders = a.agentToolConnection.traceId
+    ? { [TRACE_HEADER]: a.agentToolConnection.traceId }
+    : {};
   const mcpServers: Record<string, unknown> = {
     [AGENT_SERVICE_ID]: {
-      http_headers: { Authorization: `Bearer ${a.agentToolConnection.key}` },
+      http_headers: {
+        Authorization: `Bearer ${a.agentToolConnection.key}`,
+        ...traceHeaders,
+      },
       url: a.agentToolConnection.url,
     },
     ...(reads
       ? {
           [READS_SERVER]: {
-            http_headers: { Authorization: `Bearer ${reads.key}` },
+            http_headers: {
+              Authorization: `Bearer ${reads.key}`,
+              ...traceHeaders,
+            },
             url: reads.url,
           },
         }

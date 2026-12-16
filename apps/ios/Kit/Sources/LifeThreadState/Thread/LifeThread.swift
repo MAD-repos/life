@@ -46,6 +46,7 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var follows: Int?
     public var handed: [ThreadWireEntry.Handed]?
     public var reactions: [ThreadWireEntry.Reaction]?
+    public var progress: ThreadWireEntry.Progress?
 }
 
 /// Streaming progress observed by one row.
@@ -95,6 +96,12 @@ public final class LifeThread {
     private static let window: TimeInterval = 3 * 86_400
 
     public var scroll = ThreadScroll()
+    /// Exchange id targeted by a tapped thread notification (`thread.heard`, `thread.answered`, `thread.failed`),
+    /// kept until resolved so cold-launch `came()` never resets scroll to the top or hides the target behind Show earlier.
+    public private(set) var pendingExchangeReveal: Int?
+    public var hasPendingExchangeReveal: Bool { pendingExchangeReveal != nil || isAwaitingExchangeReveal }
+    private var pinnedEntryID: Int?
+    private var isAwaitingExchangeReveal = false
     /// The current sitting's opening screen, persisted across launches so a relaunch follows the 5-minute rule.
     public private(set) var opening: OpeningScreen { didSet { invalidateTimeline() } }
 
@@ -182,6 +189,9 @@ public final class LifeThread {
             [], [], [:], [:], [], [], [], [:], [:]
         )
         scroll = ThreadScroll()
+        pendingExchangeReveal = nil
+        pinnedEntryID = nil
+        isAwaitingExchangeReveal = false
         opening = OpeningScreen()
         latestLandedAnswer = nil
         keptRead = nil
@@ -215,6 +225,56 @@ public final class LifeThread {
 
     /// Reveals a quoted question's hidden day and keeps it across a short relaunch.
     public func reveal(_ date: Date, calendar: Calendar) { updateOpening { $0.reveal(date, calendar: calendar) } }
+
+    /// Targets an exact thread exchange from a tapped notification (cold or warm open).
+    /// Immediately reveals and scrolls to the entry if cached; otherwise holds focus until the read arrives.
+    public func focusExchange(entryId: Int?, calendar: Calendar = .current) {
+        pendingExchangeReveal = entryId
+        pinnedEntryID = entryId
+        isAwaitingExchangeReveal = true
+        if let entryId, let found = entries.first(where: { $0.entry == entryId }) {
+            reveal(found.at, calendar: calendar)
+            scroll.go(.row(found.id))
+        }
+    }
+
+    /// Merges a targeted single-exchange read (`read_life_conversation(pushId:)`) without discarding the rest of the
+    /// thread cache, then reveals and scrolls directly to that exact exchange.
+    public func adoptFocusedExchange(_ read: ThreadRead, calendar: Calendar = .current) {
+        let targetId =
+            read.matchedEntryId ?? pendingExchangeReveal ?? read.entries.first(where: { $0.follows == nil })?.id
+        if let targetId {
+            pinnedEntryID = targetId
+        }
+        if !read.entries.isEmpty {
+            let incomingIDs = Set(read.entries.map(\.id))
+            wire = (wire.filter { !incomingIDs.contains($0.id) } + read.entries).sorted { $0.at < $1.at }
+            save()
+        }
+        if let targetId, let found = entries.first(where: { $0.entry == targetId }) {
+            reveal(found.at, calendar: calendar)
+            scroll.go(.row(found.id))
+            pendingExchangeReveal = nil
+            isAwaitingExchangeReveal = false
+        } else if pendingExchangeReveal == nil {
+            isAwaitingExchangeReveal = false
+        }
+    }
+
+    /// Resolves any pending exchange reveal after a full conversation read lands.
+    public func resolvePendingExchangeReveal(calendar: Calendar = .current) {
+        defer {
+            pendingExchangeReveal = nil
+            isAwaitingExchangeReveal = false
+        }
+        if let targetId = pendingExchangeReveal, let found = entries.first(where: { $0.entry == targetId }) {
+            reveal(found.at, calendar: calendar)
+            scroll.go(.row(found.id))
+        } else if isAwaitingExchangeReveal, let latest = entries.last {
+            reveal(latest.at, calendar: calendar)
+            scroll.go(.row(latest.id))
+        }
+    }
 
     private var threadRevision: UInt64 = 0
     @ObservationIgnored private var entriesCache: [ThreadEntry]?
@@ -325,7 +385,7 @@ public final class LifeThread {
             entry: w.id, answer: w.answer, memoryReceipt: w.memoryReceipt, refs: w.refs,
             lifeReaction: w.reactions.last { $0.by == "life" }?.with,
             ownerReaction: reacted[w.id] ?? Self.ownerReaction(w), why: w.error,
-            follows: w.follows, handed: w.handed, reactions: w.reactions)
+            follows: w.follows, handed: w.handed, reactions: w.reactions, progress: w.progress)
     }
 
     private static func ownerReaction(_ w: ThreadWireEntry) -> String? { w.reactions.last { $0.by == "owner" }?.with }
@@ -559,7 +619,15 @@ public final class LifeThread {
         restoreIfNeeded()
         guard cache == nil || restored else { return }
         pending = Array(pending.suffix(Self.kept))
-        wire = Array(wire.suffix(Self.kept))
+        var trimmed = Array(wire.suffix(Self.kept))
+        if let pinned = pinnedEntryID {
+            let keptIDs = Set(trimmed.map(\.id))
+            let extra = wire.filter { ($0.id == pinned || $0.follows == pinned) && !keptIDs.contains($0.id) }
+            if !extra.isEmpty {
+                trimmed = (extra + trimmed).sorted { $0.at < $1.at }
+            }
+        }
+        wire = trimmed
         let held = Set(wire.map(\.id))
         rowIDs = rowIDs.filter { held.contains($0.key) }
         if let data = try? JSONEncoder().encode(

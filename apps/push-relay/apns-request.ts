@@ -34,16 +34,22 @@ const ORIGINS = {
 } as const;
 // Apple refuses a provider token older than an hour and one renewed more often than every
 // 20 minutes.
-const TOKEN_RENEW_S = 30 * 60;
+const SECONDS_PER_MINUTE = 60;
+const TOKEN_RENEW_MINUTES = 30;
+const TOKEN_RENEW_S = TOKEN_RENEW_MINUTES * SECONDS_PER_MINUTE;
 const TIMEOUT_MS = 10_000;
+const FIRST_RETRY_DELAY_MS = 250;
+const SECOND_RETRY_DELAY_MS = 750;
+const MS_PER_SECOND = 1000;
+const HTTP_BAD_REQUEST = 400;
 
-function providerToken(
+const providerToken = (
   key: KeyObject,
   keyId: string,
   teamId: string,
   issuedAt: number
-) {
-  const part = (value: object) =>
+): string => {
+  const part = (value: object): string =>
     Buffer.from(JSON.stringify(value)).toString("base64url");
   const input = `${part({ alg: "ES256", kid: keyId })}.${part({ iat: issuedAt, iss: teamId })}`;
   const signature = sign("sha256", Buffer.from(input), {
@@ -51,22 +57,22 @@ function providerToken(
     key,
   });
   return `${input}.${signature.toString("base64url")}`;
-}
+};
 
-const RETRY_DELAYS_MS = [250, 750] as const;
+const RETRY_DELAYS_MS = [FIRST_RETRY_DELAY_MS, SECOND_RETRY_DELAY_MS] as const;
 
 // One persistent HTTP/2 session per APNs origin: avoids rapid reconnects in bursts (which Apple throttles/resets)
 // while dropping and recreating the session on GOAWAY, close, error, or stream timeout.
 const sessions = new Map<string, ClientHttp2Session>();
 
-function sessionFor(origin: string): ClientHttp2Session {
+const sessionFor = (origin: string): ClientHttp2Session => {
   const existing = sessions.get(origin);
   if (existing && !existing.closed && !existing.destroyed) {
     return existing;
   }
   const session = connect(origin);
   session.unref();
-  const drop = () => {
+  const drop = (): void => {
     if (sessions.get(origin) === session) {
       sessions.delete(origin);
     }
@@ -76,7 +82,7 @@ function sessionFor(origin: string): ClientHttp2Session {
   session.on("error", drop);
   sessions.set(origin, session);
   return session;
-}
+};
 
 export const http2Post: Transport = (origin, request) =>
   new Promise((resolve, reject) => {
@@ -147,7 +153,7 @@ export type Pusher = (token: string, push: Push) => Promise<PushResponse>;
  * (timeouts, resets) retry up to twice with short backoff, and a token the host calls bad is tried once on the other
  * host. `transport` is the test's way to see the request.
  */
-export function apnsPusher(
+export const apnsPusher = (
   {
     environment,
     keyId,
@@ -161,8 +167,9 @@ export function apnsPusher(
   },
   topic: string,
   transport: Transport = http2Post,
-  pause: (ms: number) => Promise<void> = (ms) => Bun.sleep(ms)
-): Pusher {
+  pause: (ms: number) => Promise<void> = (ms: number): Promise<void> =>
+    Bun.sleep(ms)
+): Pusher => {
   const key = createPrivateKey(privateKey);
   const origin = ORIGINS[environment];
   const other =
@@ -180,25 +187,30 @@ export function apnsPusher(
       if (attempt >= RETRY_DELAYS_MS.length) {
         throw error;
       }
-      await pause(RETRY_DELAYS_MS[attempt] ?? 250);
+      await pause(RETRY_DELAYS_MS[attempt] ?? FIRST_RETRY_DELAY_MS);
       return sendWithRetry(to, req, attempt + 1);
     }
   };
-  return async (pushToken, push) => {
-    const now = Math.floor(Date.now() / 1000);
+  return async (pushToken: string, push: Push): Promise<PushResponse> => {
+    const now = Math.floor(Date.now() / MS_PER_SECOND);
     if (now - issuedAt >= TOKEN_RENEW_S) {
       issuedAt = now;
       token = providerToken(key, keyId, teamId, now);
     }
     const request = apnsRequestOf(push, topic);
-    const send = (to: string) =>
+    const send = (to: string): Promise<PushResponse> =>
       sendWithRetry(to, {
         ...request,
         headers: { ...request.headers, authorization: `bearer ${token}` },
         path: `/3/device/${pushToken}`,
       });
     const first = await send(origin);
-    if (!(first.status === 400 && first.body.includes("BadDeviceToken"))) {
+    if (
+      !(
+        first.status === HTTP_BAD_REQUEST &&
+        first.body.includes("BadDeviceToken")
+      )
+    ) {
       return first;
     }
     // A token of the other host (an Ad Hoc OTA build's is production, an Xcode build's sandbox; 5 Dec 2026): try it there.
@@ -206,13 +218,13 @@ export function apnsPusher(
     // Its answer stands: still bad there drops the token; a passing outage keeps it.
     return send(other);
   };
-}
+};
 
 /**
  * The pusher the install's own key makes, when its env holds all three (its id, its .p8 and the team's id), and nothing
  * when one is missing: `apns.ts` then goes through the relay, and the relay refuses to start without a key.
  */
-export function apnsPusherFrom(
+export const apnsPusherFrom = (
   env: {
     APNS_KEY_ID?: string | undefined;
     APNS_PRIVATE_KEY?: string | undefined;
@@ -221,9 +233,16 @@ export function apnsPusherFrom(
   environment: keyof typeof ORIGINS,
   topic: string,
   transport?: Transport
-): Pusher | undefined {
+): Pusher | undefined => {
   const { APNS_KEY_ID, APNS_PRIVATE_KEY, APNS_TEAM_ID } = env;
-  if (!(APNS_KEY_ID && APNS_PRIVATE_KEY && APNS_TEAM_ID)) {
+  if (
+    typeof APNS_KEY_ID !== "string" ||
+    APNS_KEY_ID === "" ||
+    typeof APNS_PRIVATE_KEY !== "string" ||
+    APNS_PRIVATE_KEY === "" ||
+    typeof APNS_TEAM_ID !== "string" ||
+    APNS_TEAM_ID === ""
+  ) {
     return undefined;
   }
   return apnsPusher(
@@ -236,7 +255,7 @@ export function apnsPusherFrom(
     topic,
     transport
   );
-}
+};
 
 /** The words an alert shows, per kind: the one place they live (a card's own text is written by the phone, from the connector). */
 const ALERTS: Record<
@@ -267,13 +286,22 @@ const ALERTS: Record<
   },
   "thread.answered": {
     body: "Tap to read the answer.",
+    category: "life.thread",
+    thread: "life-thread",
     title: "Life answered you",
   },
   "thread.failed": {
     body: "Tap to see why.",
+    category: "life.thread",
+    thread: "life-thread",
     title: "Life couldn't do what you asked",
   },
-  "thread.heard": { body: "On it.", title: "Life heard you" },
+  "thread.heard": {
+    body: "On it.",
+    category: "life.thread",
+    thread: "life-thread",
+    title: "Life heard you",
+  },
   "voice.waiting": {
     body: "Your Pendant has audio waiting to sync.",
     title: "Open Life",

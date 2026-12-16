@@ -7,6 +7,7 @@ import {
   SESSION_ID,
 } from "../../../../claude-plugin/agent-tool-wire";
 import { SECRET_DIRS, same, secretIn, writePrivate } from "../../core/secret";
+import { newTraceId } from "../../core/trace";
 import { AGENT_TOOL_PORT } from "../../host/connector/connector-http";
 import { SEND_GUARD_HOOK } from "./send-guard";
 
@@ -27,6 +28,7 @@ export interface TurnCredentialGrant {
   readonly assignmentId: string;
   readonly key: string;
   readonly subjectId?: string | null;
+  readonly traceId: string;
   readonly turnId: number;
 }
 
@@ -35,11 +37,15 @@ const grants = new WeakMap<Database, Map<number, TurnCredentialGrant>>();
 
 export function issueTurnCredential(
   db: Database,
-  input: Omit<TurnCredentialGrant, "key">
+  input: Omit<TurnCredentialGrant, "key" | "traceId"> & { traceId?: string }
 ): TurnCredentialGrant {
   const turns = grants.get(db) ?? new Map<number, TurnCredentialGrant>();
   const key = `${TURN_CREDENTIAL_PREFIX}${randomBytes(TURN_TOKEN_BYTES).toString("hex")}`;
-  const grant = { ...input, key };
+  const grant: TurnCredentialGrant = {
+    ...input,
+    key,
+    traceId: input.traceId ?? newTraceId(),
+  };
   turns.set(input.turnId, grant);
   grants.set(db, turns);
   return grant;
@@ -90,8 +96,13 @@ export const keyOf = (id: string) =>
   createHmac("sha256", secretIn("agentServiceKey")).update(id).digest("hex");
 
 /** Where agent `id`'s session reaches its agent tool server, and the bearer key it shows (`token` for a managed turn, else manual key). */
-export const agentToolConnectionOf = (id: string, token?: string) => ({
+export const agentToolConnectionOf = (
+  id: string,
+  token?: string,
+  traceId?: string
+) => ({
   key: token ?? keyOf(id),
+  ...(traceId ? { traceId } : {}),
   url: agentToolUrlsOf(`http://127.0.0.1:${AGENT_TOOL_PORT}`, id).mcp,
 });
 

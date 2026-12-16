@@ -129,7 +129,9 @@ export const isComplaint = (a: LedgerEntry) =>
 export const isSpokenOrForwardedOwnerAsk = (a: LedgerEntry) =>
   a.kind === "ask" &&
   a.after.agent === AGENT_SERVICE_ID &&
-  (a.after.conversation !== undefined || a.after.to !== undefined);
+  (a.after.conversation !== undefined ||
+    a.after.to !== undefined ||
+    a.after.trigger === "press");
 
 /** Instruction ref prefix for a follow-up told ask derived from a Start on an already-held matter (`startOnHisWords`). */
 export const START_HELD_REF_PREFIX = "start-held:";
@@ -154,7 +156,7 @@ export function entryLine(a: LedgerEntry) {
     .map(([k, v]) => `${k} ${v}`)
     .join(", ");
   const kinds: Partial<Record<LedgerEntry["kind"], string>> = {
-    add: `“${a.after.title}”${a.after.list ? ` in ${a.after.list}` : ""}`,
+    add: `“${a.after.title}”${a.after.list ? ` in ${a.after.list}` : ""}${a.after.due ? ` due ${a.after.due}` : ""}`,
     // Until 19 Oct Life also emailed Instinct; those lines stay in ledger.jsonl.
     auto_add: `the auto-add permission ${a.after.on ? "on" : "off"}`,
     done: `done “${was}”`,

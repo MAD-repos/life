@@ -9,6 +9,7 @@ import { clock } from "../../../core/clock";
 import { AGENT_SERVICE_ID, RULES_HEADING } from "../../../core/life-names";
 import { exec } from "../../../core/proc";
 import { settings } from "../../../core/settings";
+import { TRACE_HEADER } from "../../../core/trace";
 import { readClaudeAuthStatus } from "../../../models/runtime-auth";
 import { hostReadsOf, isSecondLifeReading } from "../connector-reads";
 import type { Agent } from "../contract";
@@ -150,10 +151,10 @@ export function sendGuardHookOf(
       }
       if (!isOwn) {
         const name = input.tool_name;
-        const ok = (allowedPrefixes ?? []).some(
+        const isAllowed = (allowedPrefixes ?? []).some(
           (p) => name.startsWith(p) && BARE_TOOL.test(name.slice(p.length))
         );
-        return ok
+        return isAllowed
           ? {}
           : denyPreToolUse(
               `This session may only call its registered agent tools (${(allowedPrefixes ?? []).join(", ")}).`
@@ -182,17 +183,28 @@ export function claudeMcpServersOf(
   reads: ReturnType<typeof hostReadsOf>
 ): Record<string, McpServerConfig> {
   // Given at `initialize`, never in Claude's arguments or environment (`MIN_CLAUDE_VERSION`).
+  // Main session loopback MCP servers set `alwaysLoad: true` (`defer_loading: false`) so Turn 1
+  // and post-idle reattaches invoke Life tools directly without a `ToolSearch` discovery round-trip.
   const bearer = `Bearer ${a.agentToolConnection.key}`;
+  const headers: Record<string, string> = {
+    Authorization: bearer,
+    ...(a.agentToolConnection.traceId
+      ? { [TRACE_HEADER]: a.agentToolConnection.traceId }
+      : {}),
+  };
+  const eager = a.isMainSession ? { alwaysLoad: true } : {};
   return {
     [AGENT_SERVICE_ID]: {
-      headers: { Authorization: bearer },
+      ...eager,
+      headers,
       type: "http",
       url: a.agentToolConnection.url,
     },
     ...(reads
       ? {
           [READS_SERVER]: {
-            headers: { Authorization: bearer },
+            ...eager,
+            headers,
             type: "http",
             url: reads.url,
           },

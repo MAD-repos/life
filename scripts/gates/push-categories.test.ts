@@ -37,6 +37,10 @@ test("every push notification category is registered in IncidentNotifier and ric
       "CalendarNotification",
       "apps/ios/LifeWire/Sources/LifeWire/Models/Appointment.swift",
     ],
+    [
+      "ThreadNotification",
+      "apps/ios/LifeWire/Sources/LifeWire/Models/ThreadNotification.swift",
+    ],
   ];
 
   // Discover every `life.*` category constant defined in Kit (symbol -> id).

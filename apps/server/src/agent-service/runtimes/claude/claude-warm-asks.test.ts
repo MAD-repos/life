@@ -178,8 +178,12 @@ describe("claude warm reuse and presence", () => {
       expect(captured).toHaveLength(1);
       expect(mcpCalls).toHaveLength(EXPECTED_FOUR_CALLS);
       expect(authHeaderOf(mcpCalls[0] ?? {})).toBe("Bearer trn_first");
+      expect(mcpCalls[0]?.agent_service).toMatchObject({ alwaysLoad: true });
+      expect(mcpCalls[0]?.life_connector).toMatchObject({ alwaysLoad: true });
       expect(mcpCalls[1]).toStrictEqual({});
       expect(authHeaderOf(mcpCalls[2] ?? {})).toBe("Bearer trn_second");
+      expect(mcpCalls[2]?.agent_service).toMatchObject({ alwaysLoad: true });
+      expect(mcpCalls[2]?.life_connector).toMatchObject({ alwaysLoad: true });
       expect(mcpCalls[3]).toStrictEqual({});
     } finally {
       await runtime.stop(ref);

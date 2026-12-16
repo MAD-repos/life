@@ -107,15 +107,15 @@ older firmware use other storage commands, and Omi's own app picks the protocol 
 
 ## Against lifelog's pipeline
 
-| Omi | lifelog | Fit |
-| --- | --- | --- |
-| Ring record, 64-bit number | a page, its index | Good: store the raw record as the page |
-| READ from a number after reconnect | resend after a disconnect | Good: ask from the oldest page not stored |
-| ADVANCE frees below a number | ACK frees at or below an index | Good: send `ackableIndex + 1` |
-| 3.0.21 frees on delivery | only `ackableIndex` deletes | Conflict; fixed in 3.0.24 |
-| Live notifications | pages | Poor: no durable number, lossy, not in the ring |
-| UTC seconds per record | page time in ms | Coarse: count 20 ms frames from the stamp |
-| Ring full overwrites | Pendant flash full stops | Different: dropped records become gaps |
+| Omi                                | lifelog                        | Fit                                             |
+| ---------------------------------- | ------------------------------ | ----------------------------------------------- |
+| Ring record, 64-bit number         | a page, its index              | Good: store the raw record as the page          |
+| READ from a number after reconnect | resend after a disconnect      | Good: ask from the oldest page not stored       |
+| ADVANCE frees below a number       | ACK frees at or below an index | Good: send `ackableIndex + 1`                   |
+| 3.0.21 frees on delivery           | only `ackableIndex` deletes    | Conflict; fixed in 3.0.24                       |
+| Live notifications                 | pages                          | Poor: no durable number, lossy, not in the ring |
+| UTC seconds per record             | page time in ms                | Coarse: count 20 ms frames from the stamp       |
+| Ring full overwrites               | Pendant flash full stops       | Different: dropped records become gaps          |
 
 Everything after the page store is generic already: `SourceStore`, `Timeline`, `DerivedAudioWorker`, the uploader and
 the server, which knows only a source id and page numbers (`PUT /sources/{id}/speech/{firstPage}`). The
@@ -138,8 +138,19 @@ Pendant-specific code is `PendantProtocol/`, `CoreBluetoothTransport`, `DrainCoo
    button and sound activity are lost between drains.
 7. **Server and screens (S).** A new source id is enough for audio. The heartbeat and the Pendant screen assume one
    Limitless device and should ignore the Omi.
-8. **Battery and button (S, optional).** Standard battery service; one button characteristic. There is no start or
-   stop recording command.
+8. **Battery and button (assessed against `Omi_CV1_v3.0.26`, 16 Dec 2026).** Standard battery service; one button
+   characteristic (`23BA7924-0000-1000-7450-346EAC492E92`). Checked directly against `BasedHardware/omi` tag
+   `Omi_CV1_v3.0.26` (`button.c:90-155`, `transport.c:1954-1967`):
+   - `SINGLE_TAP` only notifies while a BLE connection is active (`if (conn != NULL) bt_gatt_notify(...)`) with a
+     2-byte payload `[SINGLE_TAP, 0]`: **no device timestamp, no monotonic press counter, and no persistence in the
+     offline ring**.
+   - On custody firmware (`>= 3.0.24`, confirmed in `3.0.26`), `pusher()` writes audio to the offline ring when
+     `conn != NULL && !is_subscribed` (`if (is_sd_on()) write_to_storage(...)`), unlike pre-3.0.24 firmware which
+     dropped audio while connected unsubscribed.
+   - **No parity claimed yet.** Life keeps disconnecting between drains (`ConnectionState.resting`) and does not
+     subscribe to the Omi button yet: keeping a persistent BLE link on Omi would need hardware verification on a real
+     CV1 unit (custody ring durability while connected unsubscribed, background BLE wake reliability, battery impact,
+     and phone-clock stamping/dedup for a counterless button event). There is no start or stop recording command.
 
 The friend's own Omi app must not drain the pendant at the same time: on 3.0.21 each read frees for everyone, and on
 3.0.24 its ADVANCE frees what Life hasn't read.

@@ -1,5 +1,6 @@
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { recordSpan } from "../../core/trace";
 import { readPeopleAndOrganizations } from "../../host/matters/matter-rows";
 import { readLifeConversation } from "../../host/owner-requests/life-thread";
 import type { SharedReads } from "../../memory/reads/find-refs";
@@ -50,12 +51,18 @@ function unverifiedFallbackOf(b: AnswerBlock, from: string): string {
 }
 
 /** A turn's log line for a block that failed (`block.miss`) or lost refs (`block.trim`, the `dropped` ones); none when drawn whole. */
-export function logBlockCheck(entry: number, kind: string, c: BlockCheck) {
+export function logBlockCheck(
+  entry: number,
+  kind: string,
+  c: BlockCheck,
+  traceId?: string
+) {
   if ("why" in c) {
     log("agent-service.turn", {
       block: kind,
       entry,
       ok: false,
+      ...(traceId ? { traceId } : {}),
       what: "block.miss",
       why: c.why,
     });
@@ -65,6 +72,7 @@ export function logBlockCheck(entry: number, kind: string, c: BlockCheck) {
       dropped: c.dropped,
       entry,
       ok: true,
+      ...(traceId ? { traceId } : {}),
       what: "block.trim",
     });
   }
@@ -274,12 +282,28 @@ const LIFE_REACTION = /^\s*(👍)\s*/u;
  * its last tool call. A step equal to the last one said, nothing said between, is said once. Its leading 👍 (an act
  * done) is Life's reaction to his words, never words; 👀 is code's alone (`eyesOn`, work handed on).
  */
+export function recordMainTurnSpan(
+  stage: "main-session.turn.claim" | "main-session.turn.settle",
+  ms: number,
+  entry: number,
+  turn: number | undefined,
+  traceId: string | undefined,
+  isOk = true
+): void {
+  recordSpan(stage, ms, {
+    counters: { entry, ...(turn === undefined ? {} : { turn }) },
+    ok: isOk,
+    traceId,
+  });
+}
+
 export function hearAnswer(
   agentService: AgentService,
   entry: number,
   catalog: number | undefined,
   sayLine: (l: MainSessionLine) => void,
-  onReaction: (emoji: string) => void
+  onReaction: (emoji: string) => void,
+  traceOf?: () => string | undefined
 ) {
   const reads = readsOnce();
   let parts: string[] = [];
@@ -348,6 +372,7 @@ export function hearAnswer(
   const splitter = blockSplitter({
     block: (f, isOpen) =>
       inOrder(async (g) => {
+        const started = performance.now();
         const c = await checkedBlockOf(
           agentService.db,
           f,
@@ -355,10 +380,16 @@ export function hearAnswer(
           catalog,
           reads
         );
+        const traceId = traceOf?.();
+        recordSpan("main-session.block-check", performance.now() - started, {
+          counters: { entry },
+          ok: !("why" in c),
+          traceId,
+        });
         if (g !== generation) {
           return;
         }
-        logBlockCheck(entry, f.kind, c);
+        logBlockCheck(entry, f.kind, c, traceId);
         if ("why" in c) {
           if (c.fallback !== undefined && c.fallback.length > 0) {
             parts.push(c.fallback);

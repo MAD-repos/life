@@ -62,6 +62,9 @@
         "body": "Tap to read the answer.",
         "title": "Life answered you"
       },
+      "category": "life.thread",
+      "mutable-content": 1,
+      "thread-id": "life-thread",
       "sound": "default"
     },
     "kind": "thread.answered",
@@ -73,6 +76,9 @@
         "body": "Tap to see why.",
         "title": "Life couldn't do what you asked"
       },
+      "category": "life.thread",
+      "mutable-content": 1,
+      "thread-id": "life-thread",
       "sound": "default"
     },
     "kind": "thread.failed",
@@ -84,6 +90,9 @@
         "body": "On it.",
         "title": "Life heard you"
       },
+      "category": "life.thread",
+      "mutable-content": 1,
+      "thread-id": "life-thread",
       "sound": "default"
     },
     "kind": "thread.heard",

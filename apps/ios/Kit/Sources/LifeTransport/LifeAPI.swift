@@ -9,6 +9,9 @@ public protocol LifeAPI: Sendable {
     func readDesignCatalog(ifNot: String?) async throws -> VersionedReadResponse<DesignCatalog>
     /// A page of his thread, newest 3 days first (`before`: the page `earlier` named); `ifNot` the version held.
     func readLifeConversation(before: String?, ifNot: String?) async throws -> VersionedReadResponse<ThreadRead>
+    /// One exact thread exchange addressed by its opaque notification `pushId` (for notification previews & deep links).
+    func readLifeConversation(pushId: String, for target: PairingTarget, timeout: TimeInterval?) async throws
+        -> ThreadRead
     /// What a `life:` link names, opened by its ref from `target` (nil: the Life paired now).
     func fetch(_ ref: String, for target: PairingTarget) async throws -> String
     /// The pictures these ids name (a party's `picture.id`), at most 64 (`PictureCache`).
@@ -103,6 +106,17 @@ public protocol LifeAPI: Sendable {
         -> WebAddressProof.Answer
 }
 
+public extension LifeAPI {
+    func readLifeConversation(pushId _: String, for _: PairingTarget, timeout _: TimeInterval?) async throws
+        -> ThreadRead
+    {
+        switch try await readLifeConversation(before: nil, ifNot: nil) {
+        case .value(let read, _): return read
+        case .unchanged: return try ThreadRead.parsed(#"{"items":[]}"#)
+        }
+    }
+}
+
 public struct MCPLifeAPI: LifeAPI {
     let client: MCPClient
 
@@ -130,6 +144,13 @@ public struct MCPLifeAPI: LifeAPI {
         let arguments: [String: String] = ["before": before, "ifNot": ifNot].compactMapValues { $0 }
         return try await VersionedReadResponse.decoded(
             try await client.call("read_life_conversation", arguments), parse: ThreadRead.parsed)
+    }
+    public func readLifeConversation(pushId: String, for target: PairingTarget, timeout: TimeInterval? = nil)
+        async throws -> ThreadRead
+    {
+        let text = try await client.call(
+            "read_life_conversation", ["pushId": pushId], for: target, timeout: timeout)
+        return try ThreadRead.parsed(text)
     }
     public func fetch(_ ref: String, for target: PairingTarget) async throws -> String {
         try await client.call("fetch", ["id": ref], for: target)

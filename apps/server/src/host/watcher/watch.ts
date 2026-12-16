@@ -30,7 +30,12 @@ import { listening } from "../../memory/units/sources";
 import { installCodex } from "../../models/runtime-auth";
 import type { SourceEvent } from "../../records/source";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
-import { poll } from "../../sources/voice-server/voice-server-feed";
+import type { StoredPress } from "../../sources/voice-server/voice-server-feed";
+import {
+  markPressHandled,
+  poll,
+  unhandledPresses,
+} from "../../sources/voice-server/voice-server-feed";
 import { openStore } from "../../sources/voice-server/voice-store";
 import { hostObserverReaders } from "../matters/observer-readers";
 import { readOpenRequests } from "../owner-requests/inbox";
@@ -39,7 +44,12 @@ import {
   pushNewRequestsIfChanged,
 } from "../owner-requests/owner-request-push";
 import { readRunning, untilNewCode } from "../processes/running-code";
-import { hear, speechIn } from "./hear-wake-words";
+import {
+  hear,
+  hearPress,
+  recordTranscriptUnavailablePress,
+  speechIn,
+} from "./hear-wake-words";
 import type { Speech } from "./hearing-queue";
 import { fold, hearings, holdFor, resumed, TRIES } from "./hearing-queue";
 import { supervisedJob } from "./job-status";
@@ -258,6 +268,50 @@ export async function watch(
   }
 }
 
+export const drainPendingPresses = async (
+  store: Parameters<typeof hearPress>[0],
+  pendingPresses: Map<string, { press: StoredPress; tries: number }>,
+  incoming: readonly StoredPress[],
+  owed: Date | null
+): Promise<Date | null> => {
+  let nextOwed = owed;
+  for (const press of incoming) {
+    if (!pendingPresses.has(press.id)) {
+      pendingPresses.set(press.id, { press, tries: 0 });
+    }
+  }
+  const finished: string[] = [];
+  for (const [pressId, entry] of pendingPresses) {
+    try {
+      // biome-ignore lint/performance/noAwaitInLoops: one press at a time
+      const res = await hearPress(store, entry.press);
+      if (res.marked) {
+        nextOwed = earliest(nextOwed, new Date(entry.press.pressedAt));
+      }
+      if (res.heard) {
+        finished.push(pressId);
+      }
+    } catch (error: unknown) {
+      const isLost = entry.tries + 1 >= TRIES;
+      entry.tries += 1;
+      log("run.error", {
+        ...errorOf(error),
+        lost: isLost,
+        step: "watch.hear_press",
+      });
+      if (isLost) {
+        recordTranscriptUnavailablePress(store, entry.press);
+        finished.push(pressId);
+      }
+    }
+  }
+  for (const pressId of finished) {
+    markPressHandled(store, pressId);
+    pendingPresses.delete(pressId);
+  }
+  return nextOwed;
+};
+
 async function listen(
   running: string,
   started: Date,
@@ -265,6 +319,9 @@ async function listen(
 ): Promise<{ state: "restarting" }> {
   const store = openStore();
   const pending = resumed(store, clock().getTime());
+  const pendingPresses = new Map<string, { press: StoredPress; tries: number }>(
+    unhandledPresses(store).map((press) => [press.id, { press, tries: 0 }])
+  );
   const speech: Speech = (conversation, from) =>
     speechIn(store, conversation, from);
   let health = readWatcherHealth();
@@ -278,12 +335,22 @@ async function listen(
     persistRuns: false,
     onFailure: () => undefined,
     run: async () => {
-      const page = await poll(
-        store,
-        more ? 0 : holdFor(pending, clock().getTime(), speech)
-      );
-      ({ more } = page);
+      let waitS = 0;
+      if (!more) {
+        const held = holdFor(pending, clock().getTime(), speech);
+        waitS = pendingPresses.size > 0 ? Math.min(2, held) : held;
+      }
+      const page = await poll(store, waitS);
+      const nextMore = page.more;
+      more = nextMore;
       owed = earliest(owed, page.touched);
+      const afterPresses = await drainPendingPresses(
+        store,
+        pendingPresses,
+        page.presses,
+        owed
+      );
+      owed = afterPresses;
       for (const h of hearings(
         pending,
         page.owner,
@@ -319,7 +386,8 @@ async function listen(
       // The nightly rewrites the same unit files and index: while it holds the lock (`isLocked` spares the log a line
       // each poll), `owed` keeps the sync due.
       if (!(more || isLocked())) {
-        owed = await syncVoiceIndex(store, page.cursor, owed);
+        const afterSync = await syncVoiceIndex(store, page.cursor, owed);
+        owed = afterSync;
       }
       return { cursor: page.cursor };
     },

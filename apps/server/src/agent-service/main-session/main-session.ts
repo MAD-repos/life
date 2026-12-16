@@ -10,7 +10,6 @@ import { clock, MIN } from "../../core/clock";
 import { sha256Hex } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { lifeRefsOf } from "../../memory/refs/refs";
 import type {
   AskFile,
   MainSessionAnswer,
@@ -26,7 +25,7 @@ import {
 } from "../assignments/role-agents";
 import { sessionAgentFor } from "../assignments/session-agent";
 import { movedLinesOf } from "../moves/moved-lines";
-import type { RunEnd, Runtime } from "../runtimes/contract";
+import type { Runtime } from "../runtimes/contract";
 import { PrePromptCancelled } from "../runtimes/contract";
 import {
   applyRuntimeFallbackIfNeeded,
@@ -48,7 +47,7 @@ import {
   isOutgrown,
   keptNow,
 } from "./main-session-fresh";
-import { hearAnswer } from "./main-session-lines";
+import { hearAnswer, recordMainTurnSpan } from "./main-session-lines";
 import type { Ask } from "./main-session-prompt";
 import { messageOf, steeredOf } from "./main-session-prompt";
 import type { TurnState } from "./main-session-turn-state";
@@ -58,8 +57,12 @@ import {
   screenKeyOf,
   turnsIn,
 } from "./main-session-turn-state";
-import { COULD_NOT_FINISH, endWithinLimit } from "./main-turn-limit";
-import { blankDeletedThreadEntries } from "./thread-deletions";
+import {
+  COULD_NOT_START,
+  endWithinLimit,
+  STOPPED,
+  settleMainSessionAnswer,
+} from "./main-turn-limit";
 import {
   answerEntry,
   askEntryOf,
@@ -81,11 +84,6 @@ const MAIN_STOPPED = "Life's main session is stopped.";
 /** What he sees when a restart cut the main session's turn on his ask: never asked again, its acts would run twice. */
 export const CUT_BY_RESTART =
   "Life restarted before it finished this: say it again.";
-/** What he sees when Life failed on his ask for a reason of its own: the reason goes to the log (`agent-service.turn`), never to him. */
-export const COULD_NOT_START =
-  "Life couldn't start on this: say it again in a moment.";
-/** What he sees on an ask his Stop ended. */
-export const STOPPED = "You stopped this.";
 
 type AskPhase = "queued" | "opening" | "running" | "settled";
 
@@ -250,6 +248,11 @@ function waitForTurn(
   });
 }
 
+const markHandleOpening = (handle: ActiveAsk): void => {
+  handle.launched = Promise.withResolvers<void>();
+  handle.phase = "opening";
+};
+
 /**
  * A wake for a busy agent steers its running turn; it never queues (his ruling of 4 Dec 2026): ask `ask` goes into the
  * main session's turn opening or running, and ends with it. Only a turn whose runtime refuses his words is waited out,
@@ -298,8 +301,7 @@ async function steerIntoTurn(
     }
   }
   // No turn: this ask claims the next before any await, so the asks woken with it steer into it.
-  handle.launched = Promise.withResolvers<void>();
-  handle.phase = "opening";
+  markHandleOpening(handle);
   currentAskOf.set(db, handle);
   return undefined;
 }
@@ -387,63 +389,6 @@ const steerOf =
     return isTaken;
   };
 
-/**
- * How a main-session turn that ended `end` answers entry `entry`: its answer, and the write that stores it with the
- * turn's settlement. A reaction alone is an answer: an act done with nothing to add.
- */
-async function settleMainSessionAnswer(
-  end: RunEnd,
-  heard: ReturnType<typeof hearAnswer>,
-  state: TurnState,
-  entry: number,
-  isOwnFailure = false
-): Promise<{
-  answer: MainSessionAnswer;
-  write: (txDb: AgentService["db"]) => void;
-}> {
-  const failed = (why: string) => ({
-    answer: { entry, kind: "error", what: why } as const,
-    write: (txDb: AgentService["db"]) => endEntryWith(txDb, entry, why, true),
-  });
-  if (!end.ok) {
-    // A run his Stop cancelled ends with his Stop's line.
-    if (end.why === "cancelled") {
-      return failed(STOPPED);
-    }
-    // The turn limit's own line is already plain; any other reason (Life's own failure before the launch or inside the
-    // agent service, a runtime that exited mid-turn, a provider error) goes to the log, and he sees a plain line.
-    if (end.why === COULD_NOT_FINISH) {
-      return failed(COULD_NOT_FINISH);
-    }
-    log("agent-service.turn", {
-      ok: false,
-      what: "main.failed",
-      why: end.why ?? "no reason",
-    });
-    return failed(isOwnFailure ? COULD_NOT_START : COULD_NOT_FINISH);
-  }
-  const text = await heard.text();
-  if (!(text || heard.reaction)) {
-    return failed("Life gave no answer.");
-  }
-  const refs = [...new Set([...lifeRefsOf(text), ...heard.refs])];
-  return {
-    answer: {
-      acts: state.acts,
-      entry,
-      kind: "reply",
-      ...(heard.reaction ? { reaction: heard.reaction } : {}),
-      refs,
-      text,
-    },
-    write: (txDb) => {
-      // An entry his deletion named during the turn is blanked first, and takes no answer.
-      blankDeletedThreadEntries(txDb);
-      answerEntry(txDb, entry, { refs, text });
-    },
-  };
-}
-
 /** One ask's turn, run now through the unified agent-turn lifecycle. */
 async function answerNow(
   agentService: AgentService,
@@ -497,10 +442,17 @@ async function answerNow(
     say,
     words: [wordsOf(ask, entry)],
   };
-  const heard = hearAnswer(agentService, entry, ask.catalog, say, (emoji) =>
-    lifeReacts(agentService, entry, emoji, say)
-  );
   let claimedTurn: number | undefined;
+  let turnTraceId: string | undefined;
+  const started = performance.now();
+  const heard = hearAnswer(
+    agentService,
+    entry,
+    ask.catalog,
+    say,
+    (emoji) => lifeReacts(agentService, entry, emoji, say),
+    () => turnTraceId
+  );
   let answerResult: MainSessionAnswer | undefined;
   try {
     const result = await runAgentTurn(agentService, {
@@ -513,9 +465,7 @@ async function answerNow(
         entry,
         mode: "ask",
         onDispatched: () => {
-          // His words reached the session only now: a failure before keeps no retry key, so a retry asks again.
           asked();
-          // The stored brief follows the code's, as a record (the agents view's title reads it); no session hangs on it.
           const brief = readMainBrief();
           if (a.brief !== brief) {
             updateAgentProfile(db, a.id, { brief });
@@ -529,6 +479,14 @@ async function answerNow(
             entry,
             isOwnFailure
           );
+          recordMainTurnSpan(
+            "main-session.turn.settle",
+            performance.now() - started,
+            entry,
+            claimedTurn,
+            turnTraceId,
+            settled.answer.kind === "reply"
+          );
           answerResult = settled.answer;
           return settled.write;
         },
@@ -539,14 +497,10 @@ async function answerNow(
         if (signal.aborted) {
           throw new PrePromptCancelled("cancelled");
         }
-        // Carry recent exchanges as data when the session or its rules need replacing.
         const isFresh = await freshenSession(db, runtime, a);
         const session = isFresh ? null : a.session;
         const moved = (
-          await movedLinesOf(agentService, move, s, {
-            ...a,
-            session,
-          })
+          await movedLinesOf(agentService, move, s, { ...a, session })
         )
           .map((l) => `${l}\n\n`)
           .join("");
@@ -561,6 +515,14 @@ async function answerNow(
           session,
           turnId: turn,
         });
+        turnTraceId = agent.agentToolConnection.traceId;
+        recordMainTurnSpan(
+          "main-session.turn.claim",
+          performance.now() - started,
+          entry,
+          turn,
+          turnTraceId
+        );
         const run = await runtime.talk(
           agent,
           session,

@@ -26,6 +26,7 @@ import {
   recordToldWork,
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
+import { recordThreadEntryProgress } from "../store/thread-writes";
 import { askLife, isAsking } from "./main-session";
 import {
   askEntryOf,
@@ -107,13 +108,14 @@ function isSettled(db: AgentService["db"], a: LedgerEntry) {
   return Boolean(e && (e.answered_at || e.deleted_at));
 }
 
-/** Where spoken ask `a` was said, when the hearing recorded it: its conversation and the turn it starts at. */
+/** Where spoken ask `a` was said, when the hearing recorded it: its conversation, turn and trigger. */
 const spokenOf = (a: LedgerEntry) => {
-  const { conversation, turns } = a.after;
+  const { conversation, trigger, turns } = a.after;
   const turn = Array.isArray(turns) ? turns[0] : undefined;
+  const how = trigger === "press" ? ("press" as const) : ("wake" as const);
   return typeof conversation === "string" && typeof turn === "number"
-    ? { conversation, turn }
-    : {};
+    ? { conversation, trigger: how, turn }
+    : { trigger: how };
 };
 
 /** What he sees on a spoken ask older than `SPOKEN_ASK_FRESH`: never run late, never twice. */
@@ -126,41 +128,75 @@ export const SPOKEN_ASK_FRESH = HOUR;
 export const NOT_SURE =
   "Life wasn't sure you were talking to it: say it again.";
 
+/** What he sees when a short button press had no fresh verified speech before it. */
+export const NO_FRESH_SPEECH =
+  "You pressed the Pendant, but Life didn't hear any fresh speech to act on.";
+
+/** What he sees when another speaker was talking right before a short button press. */
+export const BYSTANDER_SPEECH =
+  "Life heard someone else right before you pressed the button: say it again if you meant that for Life.";
+
+/** What he sees when an untimed turn overlaps a short button press so pre- and post-press speech cannot be separated safely. */
+export const AMBIGUOUS_TIMING =
+  "Life couldn't separate what you said before the press from speech right after it: say it again if you meant that for Life.";
+
+/** What he sees when transcript retrieval fails permanently for a short button press. */
+export const TRANSCRIPT_UNAVAILABLE =
+  "Life couldn't fetch the recording for your Pendant press: say it again if you still want it.";
+
+/** Distinct opaque push IDs for a thread exchange's receipt vs outcome so APNs never collapses them. */
+export const threadPushIdOf = (
+  entryId: number,
+  stage: "heard" | "outcome"
+): string =>
+  pushIdOf(
+    stage === "heard" ? `thread:heard:${entryId}` : `thread:answer:${entryId}`
+  );
+
 /**
- * Spoken ask `a`, asked of the main session unless this process waits on it: one push that Life heard him, which its
- * outcome replaces (the same `pushId`, a kind of `apps/push-relay/push.ts`; never a word of his or Life's through Apple). Words
- * heard with low confidence run no turn; one a restart cut ends in `askLife` (`storedAnswerOf`). Each ends with
- * a line.
+ * Spoken ask `a`, asked of the main session unless this process waits on it: one receipt push once the entry is
+ * registered (`thread:heard:<id>`), grounded step progress recorded as real tool steps arrive, then one distinct
+ * outcome push (`thread:answer:<id>`) so APNs never collapses the answer into the receipt. Zero owner text leaves
+ * through APNs; the phone's notification service fetches the private preview locally.
  */
 function askSpoken(agentService: AgentService, a: LedgerEntry) {
   const { db } = agentService;
   if (isAsking(agentService, a.id)) {
     return;
   }
-  const outcome =
-    (kind: "thread.answered" | "thread.failed" | "thread.heard") => () =>
-      notifyPhone({
-        kind,
-        pushId: pushIdOf(`thread:${askEntryOf(db, a.id)?.id}`),
-      });
+  const sendPush = (
+    kind: "thread.answered" | "thread.failed" | "thread.heard",
+    entryId: number | undefined
+  ) => {
+    if (entryId === undefined) {
+      return Promise.resolve(false);
+    }
+    const stage = kind === "thread.heard" ? "heard" : "outcome";
+    return notifyPhone({
+      kind,
+      pushId: threadPushIdOf(entryId, stage),
+    });
+  };
   const before = askEntryOf(db, a.id);
   const said = Date.parse(a.instruction?.at ?? a.at);
   const since = ownerWorkSince();
   const why =
+    (a.after.transcriptUnavailable === true && TRANSCRIPT_UNAVAILABLE) ||
+    (a.after.ambiguousTiming === true && AMBIGUOUS_TIMING) ||
+    (a.after.noFreshSpeech === true && NO_FRESH_SPEECH) ||
+    (a.after.bystanderSpeech === true && BYSTANDER_SPEECH) ||
     (since !== undefined && said < Date.parse(since) && TOO_OLD) ||
     (!(clock().getTime() - said < SPOKEN_ASK_FRESH) && TOO_OLD) ||
     (a.after.confidence === "low" && NOT_SURE);
   if (why) {
-    endEntryWith(
-      db,
-      before?.id ?? openEntry(db, { key: a.id, words: a.instruction?.quote }),
-      why,
-      true
-    );
-    outcome("thread.failed")();
+    const id =
+      before?.id ?? openEntry(db, { key: a.id, words: a.instruction?.quote });
+    endEntryWith(db, id, why, true);
+    sendPush("thread.failed", id);
     return;
   }
   // Not waited for: a turn of minutes never holds the tick.
+  // Record only grounded tool steps so notification/thread reads show real progress, never fake activity.
   const answered = askLife(
     agentService,
     {
@@ -168,14 +204,37 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
       spoken: spokenOf(a),
       words: a.instruction?.quote ?? "",
     },
-    () => undefined
+    (line) => {
+      if (line.kind === "step") {
+        const currentId = askEntryOf(db, a.id)?.id;
+        if (currentId !== undefined) {
+          recordThreadEntryProgress(db, currentId, {
+            at: clock().toISOString(),
+            verb: line.verb,
+            what: line.what,
+          });
+        }
+      }
+    }
   );
-  const heard = before ? Promise.resolve(true) : outcome("thread.heard")();
-  // The outcome after the heard push, so his phone ends on it.
+  // Receipt push fires only once the thread entry is durably registered.
+  const registeredId = askEntryOf(db, a.id)?.id;
+  const heard =
+    before || registeredId === undefined
+      ? Promise.resolve(true)
+      : sendPush("thread.heard", registeredId);
+  // The outcome push uses a distinct pushId after the receipt push so both deliver cleanly.
   Promise.all([answered, heard])
-    .then(([x]) =>
-      outcome(x.kind === "error" ? "thread.failed" : "thread.answered")()
-    )
+    .then(([x]) => {
+      const id = x.entry ?? askEntryOf(db, a.id)?.id;
+      if (id !== undefined) {
+        recordThreadEntryProgress(db, id, null);
+      }
+      return sendPush(
+        x.kind === "error" ? "thread.failed" : "thread.answered",
+        id
+      );
+    })
     .catch((error: unknown) =>
       log("agent-service.asks", { ...errorOf(error), ok: false, what: "main" })
     );
@@ -307,10 +366,10 @@ const entryOfAsk = (db: AgentService["db"], a: LedgerEntry) =>
   typeof a.after.entry === "number"
     ? a.after.entry
     : db
-        .query<{ entry_id: number }, [string, string]>(
-          "select entry_id from handed_work where assignment_id = ? and handed_at = ?"
+        .query<{ entryId: number }, [string, string]>(
+          "select entry_id as entryId from handed_work where assignment_id = ? and handed_at = ?"
         )
-        .get(String(a.after.to), a.at)?.entry_id;
+        .get(String(a.after.to), a.at)?.entryId;
 
 /**
  * His words through Ask Life that the main session told an agent (`forward_owner_ask_to_agent`), as that agent reads them through its

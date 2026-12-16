@@ -11,8 +11,6 @@ public enum RecordingEvent: Sendable, Equatable {
     case telemetry(DeviceRecordingState, at: Date, answersControl: Bool)
     /// A ~2 s hold: the firmware toggled recording on its own.
     case firmwareToggle(at: Date)
-    /// A fresh quick press. While paused it asks to resume, like the owner's own request.
-    case quickPress(at: Date)
     /// What flash pages say about the firmware's mode (`FlashPage.recordingMode`), `nil` when they say nothing. Sent
     /// once a drain has seen every page, or for a live page as it arrives.
     case flash(Observed<Bool>?)
@@ -93,9 +91,6 @@ public struct RecordingControl: Sendable {
             // A request in flight is settled only by the reply to its own query; a live page is just evidence.
             guard pendingIntent == nil else { return [] }
             return interpret(deliberate: false)
-        case .quickPress(let at):
-            guard case .paused = state else { return [] }
-            return handle(.requested(.resume, at: at))
         case .firmwareToggle:
             // Reflect, never reverse: no command, just ask what the device now does.
             firmwareToggled = true

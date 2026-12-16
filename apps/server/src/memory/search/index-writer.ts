@@ -1,4 +1,4 @@
-import type { Database } from "bun:sqlite";
+import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { isSectionOn } from "../../core/add-ons";
 import { EMBEDDER_MODEL, textHashOf } from "../../core/embedder";
@@ -46,6 +46,10 @@ import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { lidPhonesNow } from "../people/who";
 import {
+  CORRECTIONS,
+  EPISODES,
+  FACT_CHECK_ANSWERS,
+  FACT_CHECKS,
   INDEX,
   PAGES,
   READ_REPLIES,
@@ -57,6 +61,8 @@ import {
   IN,
   idsOf,
   isBusy,
+  isFileSyncNeeded,
+  isFolderSyncNeeded,
   peekFile,
   rawRowsOf,
   readProjectionStamp,
@@ -365,6 +371,15 @@ function projectEpisodes(
   indexEpisodes(db, standing, refOf ? epRows : { ...epRows, people: [] });
 }
 
+const SEARCHED_EPISODES_DIRTY_STAMP = "searched_episodes_dirty";
+
+const maxEpisodeDirtySeq = (db: Database): number =>
+  db
+    .query<{ n: number }, []>(
+      "select coalesce(max(seq), 0) as n from index_dirty where kind in ('episode', 'ref')"
+    )
+    .get()?.n ?? 0;
+
 const syncSearchedEpisodesInDb = (
   db: Database,
   corrections: Correction[]
@@ -379,11 +394,20 @@ const syncSearchedEpisodesInDb = (
     syncEpisodesInDb(db);
     syncCorrectionRefsInDb(db);
     syncAnsweredChecksInDb(db);
+    const maxSeq = maxEpisodeDirtySeq(db);
+    const lastSynced = Number(
+      readProjectionStamp(db, SEARCHED_EPISODES_DIRTY_STAMP) ?? "0"
+    );
+    if (maxSeq === 0 || maxSeq <= lastSynced) {
+      return;
+    }
     const refs = idsOf(
       db,
-      "select id from index_dirty where kind in ('episode', 'ref')"
+      "select id from index_dirty where kind in ('episode', 'ref') and seq > ?",
+      lastSynced
     );
     if (refs.length === 0) {
+      writeProjectionStamp(db, SEARCHED_EPISODES_DIRTY_STAMP, String(maxSeq));
       return;
     }
     const json = JSON.stringify([...new Set(refs)]);
@@ -393,6 +417,7 @@ const syncSearchedEpisodesInDb = (
       json
     );
     projectEpisodes(db, episodes, corrections);
+    writeProjectionStamp(db, SEARCHED_EPISODES_DIRTY_STAMP, String(maxSeq));
   }).immediate();
 };
 
@@ -402,12 +427,42 @@ const syncSearchedEpisodesInDb = (
  * toggle or a directory change stays the locked writer's). The episodes stay in `index_dirty` for the next `reindex`.
  * Waits at most `busyMs` for another writer, then leaves the last indexed text (one locked write behind at most).
  */
+const needsSearchedEpisodeSync = (path: string): boolean => {
+  let ro: Database | undefined;
+  try {
+    ro = new Database(path, { readonly: true });
+    if (
+      ro.query<[number], []>("pragma user_version").values()[0]?.[0] !==
+      MEMORY_STORE_VERSION
+    ) {
+      return false;
+    }
+    if (
+      isFolderSyncNeeded(ro, EPISODES) ||
+      isFileSyncNeeded(ro, CORRECTIONS) ||
+      isFileSyncNeeded(ro, FACT_CHECK_ANSWERS) ||
+      isFileSyncNeeded(ro, FACT_CHECKS)
+    ) {
+      return true;
+    }
+    const maxSeq = maxEpisodeDirtySeq(ro);
+    const lastSynced = Number(
+      readProjectionStamp(ro, SEARCHED_EPISODES_DIRTY_STAMP) ?? "0"
+    );
+    return maxSeq > lastSynced;
+  } catch {
+    return true;
+  } finally {
+    ro?.close();
+  }
+};
+
 export function syncSearchedEpisodes(
   corrections: Correction[],
   path = INDEX,
   busyMs = 2000
 ) {
-  if (!existsSync(path)) {
+  if (!(existsSync(path) && needsSearchedEpisodeSync(path))) {
     return;
   }
   let db: Database | undefined;

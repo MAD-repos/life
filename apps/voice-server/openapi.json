@@ -2138,6 +2138,30 @@
               "$ref": "#/components/schemas/Person"
             }
           },
+          "presses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "pressedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "readyAt": {
+                  "type": ["string", "null"],
+                  "format": "date-time"
+                },
+                "sourceId": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "pressedAt", "readyAt", "sourceId"]
+            },
+            "description": "Settled live short button presses: instants and ids only, emitted once audio and Mac proof cover pressedAt"
+          },
           "quietRanges": {
             "type": "array",
             "items": {
@@ -2193,6 +2217,7 @@
           "mac",
           "more",
           "people",
+          "presses",
           "quietRanges",
           "removed",
           "switches",
@@ -3471,6 +3496,42 @@
           "startAt",
           "unanalyzed"
         ]
+      },
+      "ButtonPress": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "pressedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "readyAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "sourceId": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "pressedAt", "readyAt", "sourceId"]
+      },
+      "ButtonPressInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "pressedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Corrected capture instant of the short button press"
+          }
+        },
+        "required": ["id", "pressedAt"]
       }
     },
     "parameters": {}
@@ -6127,6 +6188,47 @@
                     }
                   },
                   "required": ["heardThrough", "spans"]
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "device"
+      }
+    },
+    "/sources/{sourceId}/presses": {
+      "post": {
+        "description": "Record a live short button press on a wearable: requests immediate Mac ordered proof, accelerates block closure through `pressedAt`, and emits the press on `/changes` once audio and proof through `pressedAt` have settled. Idempotent by `id`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
+              "description": "A Pendant's deviceID, or import:<oldId>"
+            },
+            "required": true,
+            "description": "A Pendant's deviceID, or import:<oldId>",
+            "name": "sourceId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ButtonPressInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Press recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ButtonPress"
                 }
               }
             }

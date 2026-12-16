@@ -1,5 +1,6 @@
 import AudioPipeline
 import BackgroundTasks
+import Capture
 import FieldDictation
 import Foundation
 import Library
@@ -73,6 +74,8 @@ final class SyncStore {
     /// Only new audio asked for the run waiting, which in the background may wait for `audioGap`.
     @ObservationIgnored private var audioOnly = false
     @ObservationIgnored private var lastRunStart = Date.distantPast
+    /// While a live short press's trailing audio page is sealing, new audio bypasses `audioGap`.
+    @ObservationIgnored private var pressWindowUntil = Date.distantPast
     /// The long poll (or its wait after a failure) going on, which a trigger cancels.
     @ObservationIgnored private var polling: Task<Void, Never>?
     /// The raw backup's round going on, beside the runs (`backUp`).
@@ -120,12 +123,28 @@ final class SyncStore {
     /// cheap runs back to back cost CPU for no gain.
     private static let audioGap: TimeInterval = 15
 
+    /// Live short button press: persists the press for accelerated upload/server notification, opens a short
+    /// arrival window so trailing pages bypass `audioGap`, and triggers an immediate run.
+    func pressTriggered(_ press: ShortPress) {
+        pressWindowUntil = max(pressWindowUntil, Date.now.addingTimeInterval(4.5))
+        if let uploader = setUp()?.uploader {
+            Task {
+                try? await uploader.notePress(id: press.id, at: press.at)
+                run(audio: false)
+            }
+        } else {
+            run(audio: false)
+        }
+    }
+
     /// New audio was saved, the server pushed, the owner edited or came back: run now, or once more after the run going
     /// on. A long poll going on stops for it. `audio`: a Bluetooth sync saved pages; in the background that waits out
-    /// `audioGap`, remembered, unless another trigger comes first.
+    /// `audioGap`, remembered, unless another trigger comes first or a short-press window is active.
     func run(audio: Bool = false) {
         if UIApplication.shared.applicationState == .background { requestBackgroundRun() }
-        audioOnly = audio && (!again || audioOnly)
+        let urgentAudio = audio && Date.now < pressWindowUntil
+        let effectiveAudio = audio && !urgentAudio
+        audioOnly = effectiveAudio && (!again || audioOnly)
         again = true
         polling?.cancel()
         guard current == nil else { return }

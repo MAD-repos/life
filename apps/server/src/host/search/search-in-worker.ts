@@ -1,9 +1,12 @@
 import { Worker } from "node:worker_threads";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
+import { newTraceId, recordSpan } from "../../core/trace";
 import type { Reader } from "../../memory/corrections/visibility";
 import type { DayRange } from "../../memory/time/zone-time";
 
-type Reply = { id: number; result: string } | { id: number; error: string };
+type Reply =
+  | { id: number; result: string; workerMs?: number }
+  | { id: number; error: string; workerMs?: number };
 
 /** Concurrent read-only search workers, so parallel searches do not queue behind one slow query. */
 const POOL_SIZE = 3;
@@ -11,7 +14,12 @@ const POOL_SIZE = 3;
 interface Slot {
   pending: Map<
     number,
-    { resolve: (value: string) => void; reject: (error: Error) => void }
+    {
+      reject: (error: Error) => void;
+      resolve: (value: string) => void;
+      started: number;
+      traceId?: string;
+    }
   >;
   worker: Worker;
 }
@@ -30,6 +38,17 @@ function spawnSlot(): Slot {
   worker.on("message", (data: Reply) => {
     const call = slot.pending.get(data.id);
     slot.pending.delete(data.id);
+    if (call) {
+      recordSpan("search.worker.roundtrip", performance.now() - call.started, {
+        counters: {
+          ...(typeof data.workerMs === "number"
+            ? { workerMs: Math.round(data.workerMs * 100) / 100 }
+            : {}),
+        },
+        ok: !("error" in data),
+        traceId: call.traceId,
+      });
+    }
     if ("error" in data) {
       call?.reject(new Error(data.error));
     } else {
@@ -71,14 +90,27 @@ function pickSlot(): Slot {
  * searches run concurrently (each worker keeps its own read caches); each reader crosses as data, and what it may
  * not see (`hiddenFor`) is read there when the search ranks.
  */
-export function searchInWorker(words: string, range: DayRange, reader: Reader) {
+export function searchInWorker(
+  words: string,
+  range: DayRange,
+  reader: Reader,
+  traceId?: string
+) {
   const slot = pickSlot();
   next += 1;
   const id = next;
+  const started = performance.now();
+  const activeTrace = traceId ?? newTraceId();
   return new Promise<string>((resolve, reject) => {
-    slot.pending.set(id, { reject, resolve });
+    slot.pending.set(id, { reject, resolve, started, traceId: activeTrace });
     try {
-      slot.worker.postMessage({ id, range, reader, words });
+      slot.worker.postMessage({
+        id,
+        range,
+        reader,
+        traceId: activeTrace,
+        words,
+      });
     } catch (e) {
       slot.pending.delete(id);
       reject(e);

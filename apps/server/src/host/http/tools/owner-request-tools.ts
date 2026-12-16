@@ -129,15 +129,22 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
         .optional()
         .describe("An instant: the page ending there"),
       ifNot: IfNot,
+      pushId: z
+        .string()
+        .optional()
+        .describe(
+          "An opaque thread notification pushId: returns only that exact exchange, its grounded progress, and its late replies"
+        ),
     }),
     isHisOnly: true,
     name: "read_life_conversation",
-    run: ({ beforeId, before, ifNot }, call) =>
+    run: ({ beforeId, before, ifNot, pushId }, call) =>
       readLifeConversation({
         beforeId,
         before,
         ifNot,
         isHisPhone: call.isHisPhone,
+        pushId,
       }),
     says: [
       "His thread with Life, a page of 3 days, oldest first (JSON `items`: his asks with Life's answers and the work handed on, and cards with their state); `earlier` as `before` pages back; the first page also has `opening`, his phone's opening screen.",

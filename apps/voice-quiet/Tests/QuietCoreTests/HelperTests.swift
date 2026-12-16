@@ -154,3 +154,35 @@ func captureEdgesKeepFIFOOrder() throws {
     let events = try #require(persisted?["events"] as? [[String: Any]])
     #expect(events.compactMap { $0["seq"] as? Int } == expected)
 }
+
+@Test("voice-quiet-proof-request: on-demand proof drains unacked events before sending ordered heartbeat")
+func proofRequestDrainsEventsFirst() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = folder.appending(path: "outbox.json")
+    let helper = Helper(
+        server: "http://localhost:1234", outboxFile: file, secrets: Secrets(macToken: "fixture-token"), log: { _ in })
+    let socket = TestSocket()
+    helper.queue.sync {
+        helper.makeSocket = { _ in socket }
+        helper.connect()
+        helper.welcomed(socket, generation: helper.fence.generation, applied: 5)
+    }
+    helper.queue.sync {}
+    let beforeCount = socket.sent.count
+    helper.queue.sync {
+        helper.enqueue(capturing: ["com.FluidApp.app"])
+    }
+    socket.received?(.success(.string("{\"type\":\"proof.request\"}")))
+    helper.queue.sync {}
+    helper.queue.sync {}
+    let added = try socket.sent.dropFirst(beforeCount).map {
+        try #require(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any])
+    }
+    // Mic event is sent first, then heartbeat carrying lastSeq >= that mic event's seq.
+    #expect(added.first?["type"] as? String == "mic")
+    #expect(added.last?["type"] as? String == "heartbeat")
+    let micSeq = try #require(added.first?["seq"] as? Int)
+    let proofSeq = try #require(added.last?["lastSeq"] as? Int)
+    #expect(proofSeq >= micSeq)
+}

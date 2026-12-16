@@ -374,6 +374,11 @@ final class CaptureStore {
         run = Task {
             await withDiscardingTaskGroup { group in
                 group.addTask { await coordinator.run(knownDevice: knownDevice) }
+                group.addTask {
+                    for await press in coordinator.shortPresses {
+                        await MainActor.run { self.onShortPress?(press) }
+                    }
+                }
                 for await status in coordinator.statusUpdates {
                     self.receive(status, persistKnownDevice: persistKnownDevice)
                 }
@@ -383,6 +388,8 @@ final class CaptureStore {
 
     /// Called whenever a sync settles, so new audio is processed while the app is open, not only at the next launch.
     @ObservationIgnored var onAudioSaved: (() -> Void)?
+    /// Called on every accepted live short press so sync accelerates audio and submits the press immediately.
+    @ObservationIgnored var onShortPress: ((ShortPress) -> Void)?
 
     private func receive(_ new: CaptureStatus, persistKnownDevice: Bool) {
         // Runs for every page the Pendant seals while it hears sound. MetricKit measures the process over the

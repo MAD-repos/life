@@ -1,4 +1,4 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { PUSH_ID } from "@life/push-relay/push";
 import {
@@ -28,11 +28,15 @@ import {
   seeding,
   setup,
 } from "../test-support/test-agent-service";
-import { askLife, COULD_NOT_START, CUT_BY_RESTART } from "./main-session";
+import { askLife, CUT_BY_RESTART } from "./main-session";
+import { COULD_NOT_START } from "./main-turn-limit";
 import {
+  AMBIGUOUS_TIMING,
+  NO_FRESH_SPEECH,
   NOT_SURE,
   receiveSpokenAndForwardedOwnerAsks,
   TOO_OLD,
+  TRANSCRIPT_UNAVAILABLE,
 } from "./spoken-and-told-ask-intake";
 
 // His spoken asks ("hey Life") from the ledger: each one ask of the main session, which always ends with something he
@@ -94,12 +98,13 @@ function agentServiceOf() {
           answer: string | null;
           answered_at: string | null;
           error: string | null;
+          id: number;
           reactions: string;
           words: string;
         },
         [string]
       >(
-        "select words, answer, error, answered_at, reactions from thread_entry where ask_key = ?"
+        "select id, words, answer, error, answered_at, reactions from thread_entry where ask_key = ?"
       )
       .get(id);
   return { entryOf, receive, s, toldMain };
@@ -144,16 +149,40 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
       waiting: [id],
     });
     await d.receive();
+    // Grounded tool progress is recorded while running and cleared on settlement.
+    d.s.fake.hear(ref, {
+      args: {},
+      id: "u1",
+      kind: "working",
+      state: "in_progress",
+      title: "read_day",
+    });
+    const entryId = d.entryOf(id)?.id;
+    expect(entryId).toBeNumber();
+    const progressRow = d.s.agentService.db
+      .query<{ value: string }, [string]>(
+        "select value from cursor where name = ?"
+      )
+      .get(`thread_progress:${entryId}`);
+    expect(JSON.parse(progressRow?.value ?? "{}")).toMatchObject({
+      verb: "Checking",
+      what: "your schedule",
+    });
     d.s.fake.hear(ref, { kind: "words", text: "Added test milk." });
     d.s.fake.exit(ref, true);
     await settle();
     expect(d.entryOf(id)).toMatchObject({ answer: "Added test milk." });
+    expect(
+      d.s.agentService.db
+        .query("select value from cursor where name = ?")
+        .get(`thread_progress:${entryId}`)
+    ).toBeNull();
     await d.receive();
     expect(
       readSpokenAndForwardedOwnerAsksCursor(d.s.agentService.db).waiting
     ).toEqual([]);
     expect(d.s.fake.said).toHaveLength(1);
-    // Its answer replaces the heard push: the same id, still no words.
+    // Receipt and outcome use distinct opaque push IDs so APNs never collapses the answer into the receipt.
     expect(pushes.mock.calls).toEqual([
       [{ kind: "thread.heard", pushId }],
       [{ kind: "thread.answered", pushId }],
@@ -161,7 +190,7 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
     const ids = pushes.mock.calls.map(([p]) =>
       "pushId" in p ? p.pushId : null
     );
-    expect(ids[1]).toBe(ids[0]);
+    expect(ids[1]).not.toBe(ids[0]);
     // No agent was woken for it.
     expect(defaultWorkerOf(d.s.agentService.db)).toBeUndefined();
   } finally {
@@ -477,4 +506,50 @@ test("deleted-while-running: a spoken ask he deletes while its turn runs leaves 
   } finally {
     pushes.mockRestore();
   }
+});
+
+const pressAsk = (ref: string, after: Record<string, unknown>, now: number) =>
+  ask(
+    { at: new Date(now).toISOString(), quote: "", ref },
+    { agent: AGENT_SERVICE_ID, trigger: "press", ...after },
+    "watch",
+    ref,
+    now
+  ).id;
+
+describe("press-only failure asks reach spoken intake without conversation or to", (): void => {
+  test("silent, ambiguous, and transcript-unavailable presses create visible failed thread entries and pushes without starting a model turn", async (): Promise<void> => {
+    const d = agentServiceOf();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    const now = Date.now();
+    try {
+      const silentId = pressAsk(
+        "press:p-silent",
+        { confidence: "none", noFreshSpeech: true },
+        now
+      );
+      const ambigId = pressAsk(
+        "press:p-ambig",
+        { ambiguousTiming: true, confidence: "low", noFreshSpeech: true },
+        now
+      );
+      const unavailId = pressAsk(
+        "press:p-unavail",
+        { confidence: "low", transcriptUnavailable: true },
+        now
+      );
+      await d.receive();
+      expect(d.s.fake.said).toHaveLength(0);
+      expect(d.entryOf(silentId)?.error).toBe(NO_FRESH_SPEECH);
+      expect(d.entryOf(ambigId)?.error).toBe(AMBIGUOUS_TIMING);
+      expect(d.entryOf(unavailId)?.error).toBe(TRANSCRIPT_UNAVAILABLE);
+      expect(pushes.mock.calls.map(([p]) => p.kind)).toStrictEqual([
+        "thread.failed",
+        "thread.failed",
+        "thread.failed",
+      ]);
+    } finally {
+      pushes.mockRestore();
+    }
+  });
 });

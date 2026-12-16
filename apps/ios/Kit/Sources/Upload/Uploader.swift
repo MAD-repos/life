@@ -137,8 +137,63 @@ public actor Uploader {
             savedThrough: saved,
             newestStored: newestStored,
             unanalyzedFrom: timeline.unanalyzedFrom, sent: state.heardThrough)
-        let unsent = try await sendSpeech(timeline, heardThrough: heard, state: &state)
-        try await sendTimeline(timeline, heard: heard, sentThrough: unsent ?? heard, state: &state)
+        let pendingPresses = try pendingPresses()
+        // Post unposted presses immediately so the voice server requests Mac ordered proof in parallel with upload.
+        for press in pendingPresses where !press.posted {
+            try await client.postPress(source: deviceID, id: press.id, pressedAt: press.at.date)
+            try markPressPosted(id: press.id)
+        }
+        let analyzed = try await analyzedEnd(timeline)
+        let pressInstants = pendingPresses.map(\.at)
+        let unsent = try await sendSpeech(
+            timeline, heardThrough: heard, pressInstants: pressInstants, state: &state)
+        let sentThrough = unsent ?? heard
+        try await sendTimeline(timeline, heard: heard, sentThrough: sentThrough, state: &state)
+        var provenCoverage = analyzed
+        if let unsent {
+            let beforeUnsent = unsent.advanced(by: -1)
+            provenCoverage = provenCoverage.map { min($0, beforeUnsent) }
+        }
+        if let nextStart = try await timeline.start(ofPage: state.nextPage) {
+            let beforeNextPage = nextStart.advanced(by: -1)
+            provenCoverage = provenCoverage.map { min($0, beforeNextPage) }
+        }
+        try retireCoveredPresses(through: provenCoverage)
+    }
+
+    /// Persists a live short press so fragment cutting and server notification survive restarts.
+    public func notePress(id: String, at: CaptureInstant) throws {
+        try db.run(
+            "INSERT OR IGNORE INTO pending_presses (source_id, id, pressed_at_ms, posted) VALUES (?1, ?2, ?3, 0)",
+            [.text(deviceID), .text(id), .int(at.millis)])
+    }
+
+    private struct PendingPress: Equatable {
+        let id: String
+        let at: CaptureInstant
+        let posted: Bool
+    }
+
+    private func pendingPresses() throws -> [PendingPress] {
+        try db.query(
+            "SELECT id, pressed_at_ms, posted FROM pending_presses WHERE source_id = ?1 ORDER BY pressed_at_ms ASC",
+            [.text(deviceID)]
+        ) {
+            PendingPress(id: $0.text(0), at: CaptureInstant(millis: $0.int(1)), posted: $0.int(2) != 0)
+        }
+    }
+
+    private func markPressPosted(id: String) throws {
+        try db.run(
+            "UPDATE pending_presses SET posted = 1 WHERE source_id = ?1 AND id = ?2",
+            [.text(deviceID), .text(id)])
+    }
+
+    private func retireCoveredPresses(through cutoff: CaptureInstant?) throws {
+        guard let cutoff else { return }
+        try db.run(
+            "DELETE FROM pending_presses WHERE source_id = ?1 AND posted = 1 AND pressed_at_ms <= ?2",
+            [.text(deviceID), .int(cutoff.millis)])
     }
 
     /// Clears upload cursors and backup records belonging to an earlier paired server so a new server starts fresh via
@@ -147,6 +202,7 @@ public actor Uploader {
         try db.transaction {
             try db.run("DELETE FROM sources")
             try db.run("DELETE FROM backup")
+            try db.run("DELETE FROM pending_presses")
         }
         held = nil
         completedParts = nil
@@ -166,6 +222,7 @@ public actor Uploader {
         try db.transaction {
             try db.run("DELETE FROM sources")
             try db.run("DELETE FROM backup")
+            try db.run("DELETE FROM pending_presses")
         }
     }
 
@@ -202,7 +259,10 @@ public actor Uploader {
     /// render starts past `budget`, nor while a failure waits its backoff; offline stops the run until the next
     /// trigger. Returns where the first kept second not sent starts (`nil`: none waits), and measures the speech
     /// waiting from there in the window it stopped in.
-    private func sendSpeech(_ timeline: TimelineSnapshot, heardThrough: CaptureInstant?, state: inout State)
+    private func sendSpeech(
+        _ timeline: TimelineSnapshot, heardThrough: CaptureInstant?, pressInstants: [CaptureInstant] = [],
+        state: inout State
+    )
         async throws -> CaptureInstant?
     {
         guard let end = try await analyzedEnd(timeline) else {
@@ -238,7 +298,8 @@ public actor Uploader {
             }
             let speech = try await timeline.windows(overlapping: [from..<whole]).speech()
             if let fragment = SpeechFragment.next(
-                kept: free.kept, runs: runs, speech: speech, heardThrough: heardThrough)
+                kept: free.kept, runs: runs, speech: speech, heardThrough: heardThrough,
+                pressInstants: pressInstants)
             {
                 if !fragment.segments.isEmpty {
                     guard canRunHeavyWork(), ContinuousClock.now < deadline, (failure?.retryAt ?? .now) <= .now,
@@ -517,6 +578,16 @@ public actor Uploader {
         // Oct 23: a handover before the server's `sentThrough` started the cursor at page 0, below derived files a new
         // phone doesn't have; such an install hands over again once, from `sentThrough` (`restore`).
         "DELETE FROM sources WHERE next_page = 0;",
+        // Live short presses waiting for accelerated upload and server notification.
+        """
+        CREATE TABLE pending_presses (
+            source_id TEXT NOT NULL,
+            id TEXT NOT NULL,
+            pressed_at_ms INTEGER NOT NULL,
+            posted INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (source_id, id)
+        ) WITHOUT ROWID;
+        """,
     ]
 }
 

@@ -91,7 +91,7 @@ export const STARTS_PER_TICK = 3;
 
 const at = (t: string) => new Date(t).getTime();
 
-/** A wait an agent asks for, or why it is refused (its shape, or `until` outside 5 minutes to 7 days from `now`). */
+/** A wait an agent asks for, or why it is refused (its shape, or `until` outside 5 minutes to 365 days from `now`). */
 export function waitOf(input: unknown, now: number) {
   const parsed = AgentWaitAsk.safeParse(input);
   if (!parsed.success) {

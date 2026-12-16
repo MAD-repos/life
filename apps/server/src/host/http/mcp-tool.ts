@@ -106,6 +106,93 @@ const respond = (body: string, isError: boolean, refusal?: RefusalKind) => ({
   ...(refusal ? { _meta: { "life/refusal": refusal } } : {}),
 });
 
+const traceIdOf = (authInfo: AuthInfo | undefined): string | undefined =>
+  typeof authInfo?.extra?.traceId === "string"
+    ? authInfo.extra.traceId
+    : undefined;
+
+const createNotifier = (
+  ctx: ServerContext,
+  progressToken: string | number | undefined
+): { flush: () => Promise<void>; notify: (message?: string) => void } => {
+  let sent = Promise.resolve();
+  let progress = 0;
+  return {
+    flush: () => sent,
+    notify: (message?: string): void => {
+      if (progressToken === undefined) {
+        return;
+      }
+      progress += 1;
+      const params = {
+        ...(message === undefined ? {} : { message }),
+        progress,
+        progressToken,
+      };
+      sent = sent
+        .then(() =>
+          ctx.mcpReq.notify({ method: "notifications/progress", params })
+        )
+        .catch(() => undefined);
+    },
+  };
+};
+
+const logMcpCall = (params: {
+  args: unknown;
+  authInfo: AuthInfo | undefined;
+  body: string;
+  name: string;
+  read: boolean;
+  reader: Reader;
+  result: ReturnType<typeof respond>;
+  started: number;
+  steps: { count?: number; ms: number; step: unknown }[];
+  traceId: string | undefined;
+}): void => {
+  const {
+    args,
+    authInfo,
+    body,
+    name,
+    read,
+    reader,
+    result,
+    started,
+    steps,
+    traceId,
+  } = params;
+  log("mcp.call", {
+    ...callerOf(authInfo, reader),
+    args: isMeasuredCopy() ? cut(args) : argNamesOf(args),
+    chars: body.length,
+    error: result.isError,
+    ids: [...new Set(body.match(IDS))],
+    ms: Math.round(performance.now() - started),
+    read,
+    ...(result.isError
+      ? { refused: result._meta?.["life/refusal"] ?? refusalClassOf(body) }
+      : {}),
+    ...(steps.length ? { steps } : {}),
+    tool: name,
+    ...(traceId ? { traceId } : {}),
+  });
+};
+
+const recordStep = (
+  steps: { count?: number; ms: number; step: unknown }[],
+  step: Record<string, unknown>,
+  started: number
+): void => {
+  const stepName = step.step ?? "plan";
+  const last = steps.at(-1);
+  if (last?.step === stepName) {
+    last.count = (last.count ?? 1) + 1;
+  } else {
+    steps.push({ ms: Math.round(performance.now() - started), step: stepName });
+  }
+};
+
 /**
  * The answer as text, JSON sent once as text (null: the question named nothing to look for), in the data tag as tool
  * `dataOf` when given (`asDataOf`); a throw is an error to the client, never wrapped: its words are Life's, and a
@@ -546,30 +633,10 @@ export function tool<S extends z.ZodObject>(
     async (args, ctx) => {
       const started = performance.now();
       const { progressToken, "life/answerKey": key } = ctx.mcpReq._meta ?? {};
-      // The steps go in order, and all before the result.
-      let sent = Promise.resolve();
-      let progress = 0;
-      // Message-less progress keeps the transport alive without inventing a model step.
-      const notify = (message?: string): void => {
-        if (progressToken !== undefined) {
-          progress += 1;
-          const params = {
-            ...(message === undefined ? {} : { message }),
-            progress,
-            progressToken,
-          };
-          // A closed stream never fails the action.
-          sent = sent
-            .then(() =>
-              ctx.mcpReq.notify({ method: "notifications/progress", params })
-            )
-            .catch(() => undefined);
-        }
-      };
-      // Every step reported, with its ms from the call's start: where a slow action spent its time; a run of one step (a
-      // streamed answer's `words`) is one entry with its `count`.
+      const { flush, notify } = createNotifier(ctx, progressToken);
       const steps: { count?: number; ms: number; step: unknown }[] = [];
       const agent = agentIn(ctx.http?.authInfo);
+      const traceId = traceIdOf(ctx.http?.authInfo);
       const isBudgeted = isBudgetedOn(agent);
       const isReplayed = isReplayedCopy();
       const { parsed, paging, version } = parsedOf(args, isReplayed);
@@ -581,18 +648,10 @@ export function tool<S extends z.ZodObject>(
         page: pageArgsOf(paging.data, isBudgeted),
         server,
         ...(typeof key === "string" ? { answerKey: key } : {}),
+        ...(traceId ? { traceId } : {}),
         reader: readerOf(ctx.http?.authInfo),
         report: (step) => {
-          const stepName = step.step ?? "plan";
-          const last = steps.at(-1);
-          if (last?.step === stepName) {
-            last.count = (last.count ?? 1) + 1;
-          } else {
-            steps.push({
-              ms: Math.round(performance.now() - started),
-              step: stepName,
-            });
-          }
+          recordStep(steps, step, started);
           notify(JSON.stringify(step));
         },
       };
@@ -631,21 +690,19 @@ export function tool<S extends z.ZodObject>(
         isDataCall ? name : undefined,
         { field: def.paged, cursor: caller.page?.cursor }
       ).finally(() => clearInterval(heartbeat));
-      await sent;
+      await flush();
       const body = result.content.map((c) => c.text).join("");
-      log("mcp.call", {
-        ...callerOf(ctx.http?.authInfo, caller.reader),
-        args: isMeasuredCopy() ? cut(args) : argNamesOf(args),
-        chars: body.length,
-        error: result.isError,
-        ids: [...new Set(body.match(IDS))],
-        ms: Math.round(performance.now() - started),
+      logMcpCall({
+        args,
+        authInfo: ctx.http?.authInfo,
+        body,
+        name,
         read: annotations.readOnlyHint,
-        ...(result.isError
-          ? { refused: result._meta?.["life/refusal"] ?? refusalClassOf(body) }
-          : {}),
-        ...(steps.length ? { steps } : {}),
-        tool: name,
+        reader: caller.reader,
+        result,
+        started,
+        steps,
+        traceId,
       });
       return result;
     }

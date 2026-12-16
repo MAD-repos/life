@@ -48,6 +48,16 @@ export const Page = z.object({
     })
   ),
   more: z.boolean(),
+  presses: z
+    .array(
+      z.object({
+        id: z.string(),
+        pressedAt: z.string(),
+        readyAt: z.string().nullable(),
+        sourceId: z.string(),
+      })
+    )
+    .optional(),
   removed: z.array(
     z.object({
       firstPage: z.number().optional(),
@@ -84,10 +94,10 @@ type Page = z.infer<typeof Page>;
 
 const DIGITS = /^\d+(\.\d+)?$/;
 
-function readCursor(store: Store) {
+const readCursor = (store: Store): string => {
   const cursor = readJson<{ cursor?: string }>(store.cursor)?.cursor;
-  return cursor && DIGITS.test(cursor) ? cursor : "0";
-}
+  return typeof cursor === "string" && DIGITS.test(cursor) ? cursor : "0";
+};
 
 /** A stored turn's owner flag, by recording and turn. */
 const ownerRow = (store: Store) =>
@@ -139,14 +149,14 @@ const dropTurn = (
 };
 
 /** Deletes what the feed says went: a conversation or a turn (`<job>:<turn>`). Returns its stored start. */
-function drop(db: Database, r: Page["removed"][number]) {
+const drop = (db: Database, r: Page["removed"][number]): string | undefined => {
   if (r.kind === "conversation") {
     const at = storedStartOf(db).conversation(r.ref);
     db.run("delete from conversations where id = ?", [r.ref]);
     return at;
   }
   return r.kind === "turn" ? dropTurn(db, r.ref) : undefined;
-}
+};
 
 /** A page's recordings as stored rows. A withdrawn one (a removed `job` with its first page) is kept, not dropped: its pages are not in until the phone sends them again (`voice-server-speech.ts`). */
 const jobRowsOf = (page: Page) => [
@@ -174,14 +184,28 @@ const jobRowsOf = (page: Page) => [
  * keeps when it was first `seen`: when the hearing could first have heard it. Returns the earliest instant the page
  * touched (a row's start before and after it), where its units begin; null when it carried nothing units are built from.
  */
-export function apply(store: Store, page: Page, seen = clock().toISOString()) {
-  const { db } = store;
+const recordFeedPresses = (
+  db: Database,
+  presses: NonNullable<Page["presses"]> | undefined
+): void => {
+  for (const p of presses ?? []) {
+    db.run(
+      `insert into button_presses (id, source_id, pressed_at, ready_at, handled_at)
+      values (?, ?, ?, ?, null) on conflict (id) do update set
+      source_id = excluded.source_id, pressed_at = excluded.pressed_at,
+      ready_at = coalesce(excluded.ready_at, button_presses.ready_at)`,
+      [p.id, p.sourceId, p.pressedAt, p.readyAt]
+    );
+  }
+};
+
+const insertFeedTurns = (
+  db: Database,
+  page: Page,
+  seen: string,
+  starts: (string | undefined)[]
+): void => {
   const stored = storedStartOf(db);
-  const starts: (string | undefined)[] = [];
-  const conversation = db.prepare(
-    `insert or replace into conversations (id, start_at, end_at, kind, state, successor, closed)
-    values (?, ?, ?, ?, ?, ?, ?)`
-  );
   const turn = db.prepare(
     `insert into turns (job_id, turn_index, conversation_id, start_at, person_id, person_name, is_owner, end_at, seen_at)
     values (?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (job_id, turn_index) do update set
@@ -189,60 +213,88 @@ export function apply(store: Store, page: Page, seen = clock().toISOString()) {
     person_name = excluded.person_name, is_owner = excluded.is_owner, end_at = excluded.end_at,
     seen_at = coalesce(turns.seen_at, excluded.seen_at)`
   );
-  db.transaction(() => {
-    const refolding = db
+  const isRefolding =
+    db
       .query<{ refolding: number }, []>(
         "select refolding from feed_state where id = 1"
       )
-      .get()?.refolding;
-    const priorSeen = db.query<{ seen_at: string }, [string, number]>(
-      "select seen_at from refold_turn_seen where job_id = ? and turn_index = ?"
+      .get()?.refolding === 1;
+  const priorSeen = db.query<{ seen_at: string }, [string, number]>(
+    "select seen_at from refold_turn_seen where job_id = ? and turn_index = ?"
+  );
+  for (const t of page.turns) {
+    starts.push(stored.turn(t.jobId, t.turnIndex), t.startAt);
+    turn.run(
+      t.jobId,
+      t.turnIndex,
+      t.conversationId,
+      t.startAt,
+      t.speaker.personId,
+      t.speaker.personName,
+      t.speaker.isOwner ? 1 : 0,
+      t.endAt,
+      isRefolding
+        ? (priorSeen.get(t.jobId, t.turnIndex)?.seen_at ?? t.startAt)
+        : seen
     );
-    for (const j of jobRowsOf(page)) {
-      db.run(
-        "insert or replace into transcription_jobs (id, ended_on_silence, state, source_id, first_page, last_page, capture_start, capture_end) values (?, ?, ?, ?, ?, ?, ?, ?)",
-        j
-      );
-    }
-    for (const c of page.conversations) {
-      starts.push(stored.conversation(c.id), c.startAt);
-      conversation.run(
-        c.id,
-        c.startAt,
-        c.endAt,
-        c.kind,
-        c.state,
-        successor(c),
-        c.closed ? 1 : 0
-      );
-    }
-    for (const t of page.turns) {
-      starts.push(stored.turn(t.jobId, t.turnIndex), t.startAt);
-      turn.run(
-        t.jobId,
-        t.turnIndex,
-        t.conversationId,
-        t.startAt,
-        t.speaker.personId,
-        t.speaker.personName,
-        t.speaker.isOwner ? 1 : 0,
-        t.endAt,
-        refolding
-          ? (priorSeen.get(t.jobId, t.turnIndex)?.seen_at ?? t.startAt)
-          : seen
-      );
-    }
-    for (const r of page.removed) {
-      starts.push(drop(db, r));
-    }
-    if (!page.more) {
-      verifyReplay(db);
-    }
+  }
+};
+
+const applyPageRows = (
+  db: Database,
+  page: Page,
+  seen: string,
+  starts: (string | undefined)[]
+): void => {
+  const stored = storedStartOf(db);
+  const conversation = db.prepare(
+    `insert or replace into conversations (id, start_at, end_at, kind, state, successor, closed)
+    values (?, ?, ?, ?, ?, ?, ?)`
+  );
+  for (const j of jobRowsOf(page)) {
+    db.run(
+      "insert or replace into transcription_jobs (id, ended_on_silence, state, source_id, first_page, last_page, capture_start, capture_end) values (?, ?, ?, ?, ?, ?, ?, ?)",
+      j
+    );
+  }
+  for (const c of page.conversations) {
+    starts.push(stored.conversation(c.id), c.startAt);
+    conversation.run(
+      c.id,
+      c.startAt,
+      c.endAt,
+      c.kind,
+      c.state,
+      successor(c),
+      c.closed === true ? 1 : 0
+    );
+  }
+  insertFeedTurns(db, page, seen, starts);
+  for (const r of page.removed) {
+    starts.push(drop(db, r));
+  }
+  recordFeedPresses(db, page.presses);
+  if (!page.more) {
+    verifyReplay(db);
+  }
+};
+
+export const apply = (
+  store: Store,
+  page: Page,
+  seen = clock().toISOString()
+): Date | null => {
+  const { db } = store;
+  const starts: (string | undefined)[] = [];
+  db.transaction((): void => {
+    applyPageRows(db, page, seen, starts);
   })();
   // A removed row never stored built no unit: it touches nothing.
-  const [earliest] = starts.filter((s): s is string => !!s).sort();
-  return earliest ? new Date(earliest) : null;
-}
+  const [earliest] = starts
+    .filter((s): s is string => typeof s === "string" && s !== "")
+    .sort();
+  return typeof earliest === "string" ? new Date(earliest) : null;
+};
 
 // Identity and the local timestamp must both survive. A count can match after one turn replaces another.
 const verifyReplay = (db: Database): void => {
@@ -262,7 +314,16 @@ const verifyReplay = (db: Database): void => {
  * Reads one page of the feed after the saved cursor (holding the request up to `wait` seconds for news), folds it into
  * the store and saves its cursor. `touched`: where the units it changed begin (`apply`); `more`: ask again now.
  */
-export async function poll(store: Store, wait: number) {
+export const poll = async (
+  store: Store,
+  wait: number
+): Promise<{
+  cursor: string;
+  more: boolean;
+  owner: { at: string; conversation: string }[];
+  presses: StoredPress[];
+  touched: Date | null;
+}> => {
   const since = readCursor(store);
   const page = Page.parse(
     await call(`/changes?since=${since}&wait=${wait}`, {
@@ -277,14 +338,24 @@ export async function poll(store: Store, wait: number) {
     "select 1 from refold_turn_seen where job_id = ? and turn_index = ?"
   );
   const owner = page.turns.filter((t) => {
-    if (retained.get(t.jobId, t.turnIndex)) {
+    if (retained.get(t.jobId, t.turnIndex) !== null) {
       return false;
     }
     const row = stored.get(t.jobId, t.turnIndex);
     return t.speaker.isOwner
-      ? !row?.is_owner
-      : !(row || t.speaker.personId || t.speaker.personName);
+      ? row?.is_owner !== 1
+      : row === null &&
+          t.speaker.personId === null &&
+          t.speaker.personName === null;
   });
+  const handledPress = store.db.query<{ handled_at: string | null }, [string]>(
+    "select handled_at from button_presses where id = ?"
+  );
+  const presses = (page.presses ?? []).filter(
+    (p): p is typeof p & { readyAt: string } =>
+      p.readyAt !== null &&
+      typeof handledPress.get(p.id)?.handled_at !== "string"
+  );
   const touched = apply(store, page);
   writeFileSync(store.cursor, `${JSON.stringify({ cursor: page.cursor })}\n`);
   if (!page.more) {
@@ -303,12 +374,70 @@ export async function poll(store: Store, wait: number) {
       at: t.startAt,
       conversation: t.conversationId,
     })),
+    /** Settled short button presses ready for immediate press-to-ask hearing. */
+    presses,
     touched,
   };
+};
+
+export interface StoredPress {
+  id: string;
+  pressedAt: string;
+  readyAt: string;
+  sourceId: string;
 }
 
+/** Ready button presses not yet handled by the watcher (replayed on restart). */
+export const unhandledPresses = (store: Store): StoredPress[] =>
+  store.db
+    .query<StoredPress, []>(
+      `select id, source_id as sourceId, pressed_at as pressedAt, ready_at as readyAt
+      from button_presses where ready_at is not null and handled_at is null
+      order by pressed_at, id`
+    )
+    .all();
+
+/** Marks a button press handled so restarts never re-process it (inserting the row if called directly without feed apply). */
+export const markPressHandled = (
+  store: Store,
+  id: string,
+  at = clock().toISOString(),
+  press?: { pressedAt: string; sourceId: string }
+): void => {
+  if (press) {
+    store.db.run(
+      `insert into button_presses (id, source_id, pressed_at, ready_at, handled_at)
+      values (?1, ?2, ?3, ?4, ?4)
+      on conflict (id) do update set handled_at = coalesce(button_presses.handled_at, excluded.handled_at)`,
+      [id, press.sourceId, press.pressedAt, at]
+    );
+    return;
+  }
+  store.db.run(
+    "update button_presses set handled_at = coalesce(handled_at, ?) where id = ?",
+    [at, id]
+  );
+};
+
+/** The latest already-handled press instant on `sourceId` at or before `beforePressedAt`, excluding `excludeId`. */
+export const previousHandledPressAt = (
+  store: Store,
+  sourceId: string,
+  beforePressedAt: string,
+  excludeId: string
+): string | null =>
+  store.db
+    .query<{ at: string | null }, [string, string, string]>(
+      `select max(pressed_at) as at from button_presses
+      where source_id = ?1 and handled_at is not null and id != ?2 and pressed_at <= ?3`
+    )
+    .get(sourceId, excludeId, beforePressedAt)?.at ?? null;
+
 /** The turns first seen in the `seconds` before the newest one: what a restarted watcher hears again (apps/server/src/host/watcher/watch.ts). */
-export const lastSeen = (store: Store, seconds: number) =>
+export const lastSeen = (
+  store: Store,
+  seconds: number
+): { at: string; conversation: string }[] =>
   store.db
     .query<{ at: string; conversation: string }, [string]>(
       `select start_at as at, conversation_id as conversation from turns
