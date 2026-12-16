@@ -253,7 +253,7 @@ test("an items block with one ref that opens nothing among open ones is drawn wi
 describe("timeline block", () => {
   test("a timeline with one ref that opens nothing keeps that row without its ref, and its other rows as written", async () => {
     const refs = spyOn(findRefs, "readRefsProblem").mockImplementation(
-      (ids: string[]): Promise<string | undefined> =>
+      (ids: readonly string[]): Promise<string | undefined> =>
         Promise.resolve(
           ids.includes("msg:whatsapp|gone") ? "no such message" : undefined
         )
