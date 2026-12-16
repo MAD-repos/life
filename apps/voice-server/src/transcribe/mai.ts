@@ -37,7 +37,7 @@ export function submit(
   heldBack?: () => string | null
 ): Promise<SubmitOutcome> {
   const { languageCode, numSpeakers, keyterms } = job.settings;
-  if (languageCode || numSpeakers) {
+  if ([languageCode, numSpeakers].some(Boolean)) {
     return Promise.resolve({
       kind: "refused",
       error: "MAI detects language and speaker count automatically",
@@ -149,10 +149,11 @@ function refusalOf(status: number): SubmitOutcome {
   };
 }
 
+const Usage = z.object({ seconds: z.number().nonnegative() });
 const Answer = z.object({
   language: z.string().trim().min(1),
   text: z.string(),
-  usage: z.object({ seconds: z.number().nonnegative() }),
+  usage: Usage,
   words: z.array(
     z.object({
       word: z.string().trim().min(1),
@@ -163,25 +164,89 @@ const Answer = z.object({
   ),
 });
 
-// MAI supplies spacing in the full text only. Match every word in order, including punctuation.
+// For silence MAI can omit both language and words and return one empty, full-duration segment.
+const Silence = z
+  .object({
+    duration: z.number().positive(),
+    language: z.never().optional(),
+    words: z.never().optional(),
+    text: z.literal(""),
+    segments: z.tuple([
+      z.object({ start: z.literal(0), end: z.number(), text: z.literal("") }),
+    ]),
+    usage: Usage,
+  })
+  .refine((s) => s.segments[0].end === s.duration)
+  .transform(({ usage }) => ({ language: "und", text: "", words: [], usage }));
+const TimedAnswer = Answer.or(Silence);
+const LETTER = /\p{L}/u;
+
+const Segments = z.object({
+  segments: z.array(z.object({ text: z.string() })),
+});
+
+// Timed words and segments can mask letters that MAI leaves in the full text.
+// Accept only a character-for-character mask, still requiring exact alignment with the words.
+const maskedText = (body: unknown, text: string): string | undefined => {
+  const parsed = Segments.safeParse(body);
+  if (!parsed.success) {
+    return undefined;
+  }
+  const masked = parsed.data.segments.map((s) => s.text.trim()).join("\n");
+  if (masked.length !== text.length) {
+    return undefined;
+  }
+  for (let i = 0; i < text.length; i += 1) {
+    if (
+      masked[i] !== text[i] &&
+      !(masked[i] === "*" && LETTER.test(text.charAt(i)))
+    ) {
+      return undefined;
+    }
+  }
+  return masked;
+};
+
+// Match every word in order, including punctuation, keeping MAI's spacing.
 // An incomplete alignment or missing metadata is an uncertain paid result, never a retry.
 function answerOf(body: unknown): SubmitOutcome {
   const invalid = {
     kind: "unknown",
     error: "Invalid timed MAI response, possibly billed",
   } as const;
-  const answer = Answer.safeParse(body);
+  const answer = TimedAnswer.safeParse(body);
   if (!answer.success) {
     return invalid;
   }
   const { language, text, words, usage } = answer.data;
+  const full = text.trim();
+  const tokens =
+    alignedTokens(words, full) ?? alignedTokens(words, maskedText(body, full));
+  if (tokens === undefined) {
+    return invalid;
+  }
+  // The storage format requires a number. MAI reports no language confidence.
+  return {
+    kind: "completed",
+    billableSeconds: usage.seconds,
+    raw: { language_code: language, language_probability: 0, words: tokens },
+  };
+}
+
+const alignedTokens = (
+  words: z.infer<typeof Answer>["words"],
+  text: string | undefined
+): z.infer<typeof ProviderToken>[] | undefined => {
+  if (text === undefined) {
+    return undefined;
+  }
   const tokens: z.infer<typeof ProviderToken>[] = [];
-  let rest = text.trim();
+  let rest = text;
   let previous = 0;
   for (const { word, start, end, speaker } of words) {
     const next = rest.trimStart();
     if (start < previous || end < start || !next.startsWith(word)) {
-      return invalid;
+      return undefined;
     }
     if (next.length !== rest.length) {
       tokens.push({
@@ -199,16 +264,8 @@ function answerOf(body: unknown): SubmitOutcome {
     previous = start;
     rest = next.slice(word.length);
   }
-  if (rest.length > 0) {
-    return invalid;
-  }
-  // The storage format requires a number. MAI reports no language confidence.
-  return {
-    kind: "completed",
-    billableSeconds: usage.seconds,
-    raw: { language_code: language, language_probability: 0, words: tokens },
-  };
-}
+  return rest.length === 0 ? tokens : undefined;
+};
 
 // Stored spacing events can omit both timestamps. Older word records may contain explicit nulls.
 const optionalNumber = z.number().nullish();

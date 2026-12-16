@@ -8,4 +8,7 @@ timestamps, diarization, verbose JSON and up to 1,000 keyterms. Azure appears in
 Life posts Ogg Opus in JSON to [audio transcriptions](https://openrouter.ai/docs/guides/overview/multimodal/stt).
 The request permits Azure alone, requires zero retention and denies collection. No redirects or alternative provider.
 The adapter aligns timed words to the returned text to preserve spacing, then stores the usual transcript shape.
-Missing timestamps, speaker labels, usage or text alignment leave the send uncertain. Never retry it automatically.
+When the timed words and segments agree on a mask, Life keeps that mask only if it replaces letters one
+for one in the full text. An empty answer without language or words counts as metered silence only when
+one empty segment spans the entire recording. Missing word timestamps, speaker labels, usage or text
+alignment leave the send uncertain. Never retry it automatically.

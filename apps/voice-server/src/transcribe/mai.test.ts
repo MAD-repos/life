@@ -1,4 +1,4 @@
-import { expect, test as it } from "bun:test";
+import { describe, expect, test as it } from "bun:test";
 import { setSwitches } from "../store/switches";
 import { fakeMai, providerTranscript, testDb } from "../test-support/testing";
 import { parseTranscript, submit, textOf, transcribeNow } from "./mai";
@@ -176,6 +176,59 @@ it("one Azure-only ZDR request preserves text, speakers, keyterms and metered se
   ]);
 });
 
+const silent = {
+  duration: 2.9,
+  text: "",
+  segments: [{ id: 0, start: 0, end: 2.9, text: "" }],
+  usage: result.usage,
+} as const;
+
+describe("timed MAI response variants", () => {
+  it("keeps a mask shared by segments and timed words when full text is unmasked", async () => {
+    using api = endpoint("hybrid");
+    const masked = {
+      ...result,
+      text: "Hello.\nTest!",
+      segments: [{ text: "Hello." }, { text: "****!" }],
+      words: [
+        { ...result.words[0], word: "Hello" },
+        { ...result.words[1], word: "." },
+        { ...result.words[2], word: "****!" },
+      ],
+    };
+    api.fake.respond = (): Response => Response.json(masked);
+    const answer = await transcribeNow(api.config, audio, [], {
+      required: "hybrid",
+    });
+    if (answer.kind !== "done") {
+      throw new Error("Missing masked words");
+    }
+    expect(textOf(answer.transcript.words)).toBe("Hello.\n****!");
+    expect(answer.transcript.words.at(-1)).toMatchObject({
+      start: 2,
+      end: 2.4,
+      speakerId: "speaker_1",
+    });
+    expect(answer.billableSeconds).toBe(result.usage.seconds);
+    expect(api.calls).toHaveLength(1);
+  });
+
+  it("recognizes metered silence only with an empty segment covering the recording", async () => {
+    using api = endpoint("mai");
+    api.fake.respond = (): Response => Response.json(silent);
+    const answer = await api.send();
+    if (answer.kind !== "completed") {
+      throw new Error("Missing metered silence");
+    }
+    expect(answer.billableSeconds).toBe(silent.usage.seconds);
+    expect(parseTranscript(answer.raw).transcript).toMatchObject({
+      languageCode: "und",
+      words: [],
+      turns: [],
+    });
+  });
+});
+
 it("missing credentials and oversized keyterm lists never leave", async () => {
   using api = endpoint("mai");
   const keyterms = Array.from({ length: 1001 }, () => "x");
@@ -224,6 +277,26 @@ it("redirects and malformed answers are uncertain and never retried", async () =
     Response.redirect(api.config.mai.baseUrl, 307);
   expect((await api.send()).kind).toBe("unknown");
   for (const body of [
+    { ...result, text: "こんにちは。 Bye", segments: [{ text: result.text }] },
+    {
+      ...result,
+      text: `${result.text} lost`,
+      segments: [{ text: result.text }],
+    },
+    {
+      ...result,
+      text: "こんにちは。 Hi!",
+      words: [
+        ...result.words.slice(0, 2),
+        { start: 2, end: 3, speaker: 1, word: "**!" },
+      ],
+    },
+    { ...silent, segments: [] },
+    { ...silent, duration: 3.2 },
+    { ...silent, text: "missing" },
+    { ...silent, words: result.words },
+    { ...silent, segments: [{ start: 0, end: 2.9, text: "missing" }] },
+    { ...silent, usage: undefined },
     { ...result, words: [] },
     { ...result, usage: null },
     { ...result, text: "mismatch" },
@@ -233,5 +306,5 @@ it("redirects and malformed answers are uncertain and never retried", async () =
     // biome-ignore lint/performance/noAwaitInLoops: the fake endpoint serves one response at a time
     expect((await api.send()).kind).toBe("unknown");
   }
-  expect(api.calls).toHaveLength(5);
+  expect(api.calls).toHaveLength(14);
 });
