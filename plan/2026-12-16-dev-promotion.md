@@ -36,9 +36,12 @@ A builder shows the requested behavior, lands on main and takes another task. On
 - [x] Land reviewed work on main without the landing check (implemented) · D02
 - [x] Promote a verified snapshot (implemented, rehearsed) · D03
 - [x] Try a personal build and return to stable (implemented, rehearsed with fake builds) · D04
-- [ ] Batched repairs with persisted repairing state (D6, follow-up PR, before activation) · D03
+- [x] Batched repairs with persisted repairing state (D6, implemented and rehearsed; follow-up PR, before activation) · D03
 - [ ] Hosted pilot on real Actions · D03
-- [ ] Land through today's door, then cut over · D05
+- [x] Land on main: #3265 squash `f491a7c74` (landed through its own review door; the independent review covers it with D6) · D05
+- [x] Cutover 1/2: `production` created at `f491a7c74`; both rulesets and `release-manual` cover production; live checkout on `production` · D05
+- [ ] Independent review of 9a6beedc7..D6 head, then land D6 · D05
+- [ ] Private launcher, `tools/promote.sh install`, hosted pilot · D05
 - [ ] Measure the first eight changes · D05
 
 ## What exists (branch t3/life-dev-promotion)
@@ -59,7 +62,11 @@ Local, synthetic:
 - Promotion rehearsal (`scripts/doors/promotion-rehearsal.test.ts`): file-only origin, two writers, trusted production checkout, real publisher and pre-push hook, fake GitHub runs. 6/6: raw production push refused; only the pinned snapshot promoted while a third builder lands; next cycle carries it; runner fault rerun once; failure keeps production, one repair agent, repeat escalates once by mail; fix plus later work promoted; emergency production fix folded then two clean promotions; verifier change waits for an approval bound to C (another commit's approval refused); lost push response reconciled once; stale evidence refused; untraced commit listed and verified.
 - Publisher 11/11, door hardening 20/20 (fixture retargeted to production), merge door/trace 16/16, hosted plan/check/proof 21/21, release notes and script helpers, try-dev 4/4.
 
-Not yet evidenced: hosted pilot, merge, production branch, rulesets, LaunchAgent, live checkout switch, any real device install.
+- Repair rehearsal (D6), 10/10 with the cases above plus: a runner fault retried once, then evidence (failure, logs, files, autofix patch) and one coordinator a duplicate cannot claim; main moving while repairing starts and counts nothing; one combined recheck including later work promotes the fix; two unsuccessful attempts escalate once and stop; a failed or lost launch is retried without duplicates, then escalates; infrastructure failures retry without a model; healthy batches make no model call.
+
+Live: #3265 merged (`f491a7c74`); `production` branch, rulesets and `release-manual` policy set. Found already disabled in launchd and left so: `com.ericedouard.life-release`, `com.ericedouard.life-pull` (an existing hold).
+
+Not yet evidenced: hosted pilot, promoter LaunchAgent, private launcher, any real device install. Routing limits (four workers, model tiers) are in the coordinator's brief and the private launcher, not enforced by Life's code.
 
 ## Cutover (needs the branch landed first)
 

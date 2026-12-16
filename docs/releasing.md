@@ -32,11 +32,29 @@ persisted step at a time, at most one batch every 30 minutes while main has unve
 6. Fast-forwards production from P to C through `scripts/doors/publication.py promote`, under production's lock, with
    the evidence the pre-push hook requires.
 
-A failure leaves production alone, records the evidence beside `life-promotion.json` in the Git directory and gives one
-repair agent the failing commit, logs and reproduction; it fixes or reverts through a reviewed PR to main. A second
-failure after that repair escalates to the owner by mail and stops further automated repair until
-`tools/promote.sh resume promotion`. `tools/promote.sh pause promotion|admissions` stops promotion or new main PR
-admissions independently. `tools/promote.sh status` shows the batch.
+A healthy batch makes no model call except that approval. An infrastructure failure (a dispatch that fails, a run that
+never appears, a runner fault after its rerun) retries the same snapshot, twice at most, without a model, then mails.
+
+A failed check starts a **repair** (`scripts/doors/promotion-repair.ts`) and leaves production alone. The batch stays
+pinned in the persisted `repairing` state. Main keeps admitting work, and its movement never starts a batch or counts
+as a repair.
+
+1. **Evidence.** The promoter writes the evidence locally beside `life-promotion.json`: the failure, the failed job
+   logs, the changed files, and a formatter-only `autofix.patch` made without a model.
+2. **One coordinator.** It launches ONE coordinator per batch through the private launcher (`LIFE_PROMOTION_AGENT`,
+   outside Life), which picks the model for the role with the owner's model router.
+3. **Claim.** The coordinator first runs `tools/promote.sh claim <batch> <thread>`. A duplicate is refused. A launch
+   that fails or never claims within 20 minutes is retried, three launches at most.
+4. **Repair.** It groups the failures by root cause, with one repair per cause and at most four isolated workers routed
+   through the model router. It lands focused, proved fixes through main's review door, then reports with
+   `tools/promote.sh report <batch> repaired|unrepaired '<causes>'`.
+5. **Recheck.** The next step pins main at once for ONE combined recheck that includes later work. Only that exact
+   verified snapshot reaches production.
+
+Two unsuccessful attempts on the batch, or the same cause unfixed twice, escalate to the owner by mail with the
+evidence. Automated repair then stops until `tools/promote.sh resume promotion`. Repairs never weaken a check, drop a
+regression case or change intended behavior. `tools/promote.sh pause promotion|admissions` stops promotion or new main
+PR admissions independently. `tools/promote.sh status` shows the batch.
 
 The targets and their child credential names are declared in `tools/release-targets.zsh`. Every automatic release uses
 one clean, fast-forwarded commit. It runs the two made-up-data headless flows first; the latest completed nightly

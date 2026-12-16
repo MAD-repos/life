@@ -1,5 +1,5 @@
 // The promoter's real IO, from the trusted production checkout it runs in: git, gh, the publisher, the local private
-// check on a detached candidate worktree, the repair agent launcher and mail.
+// check on a detached candidate worktree, the formatter-only autofix, the agent launcher and mail.
 import { appendFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
@@ -10,7 +10,10 @@ const ROOT = join(import.meta.dir, "../..");
 
 /** Everything the promoter does outside its own state files. Tests pass a fake. */
 interface Io {
-  agent: (brief: string, title: string) => Promise<string>;
+  /** Starts one agent through the private launcher (LIFE_PROMOTION_AGENT), which picks its model for the role. */
+  agent: (brief: string, title: string, role: AgentRole) => Promise<string>;
+  /** A patch of formatter-only fixes to the files base..candidate changed, or "" (no model involved). */
+  autofix: (base: string, candidate: string) => Promise<string>;
   common: string;
   gh: (args: string[]) => { code: number; stdout: string; stderr: string };
   git: (args: string[], cwd?: string) => string;
@@ -28,6 +31,11 @@ interface Io {
 }
 
 type Env = Record<string, string | undefined>;
+/** coordinate: one repair coordinator per failed batch. approve: the independent verifier-change approval. */
+type AgentRole = "approve" | "coordinate";
+
+const FORMATTED = /\.(?:ts|tsx|js|mjs|json|jsonc|css)$/u;
+const SWIFT = /\.swift$/u;
 
 const commandOf = (
   cmd: string[],
@@ -95,6 +103,54 @@ const localCheckIn =
     }
   };
 
+/** Runs the formatters on the changed files in a scratch worktree at the candidate and returns the diff. */
+const autofixIn =
+  (common: string) =>
+  async (base: string, candidate: string): Promise<string> => {
+    const dir = join(common, "life-promotion", "autofix");
+    commandOf(["git", "worktree", "remove", "--force", dir]);
+    await rm(dir, { force: true, recursive: true });
+    gitIn(["worktree", "add", "--quiet", "--detach", dir, candidate]);
+    const env = candidateEnvOf(dir, []);
+    try {
+      const changed = gitIn(
+        [
+          "diff",
+          "--name-only",
+          "--no-renames",
+          "--diff-filter=AM",
+          base,
+          candidate,
+        ],
+        dir
+      )
+        .split("\n")
+        .filter(Boolean);
+      const formatted = changed.filter((f: string): boolean =>
+        FORMATTED.test(f)
+      );
+      const swift = changed.filter((f: string): boolean => SWIFT.test(f));
+      if (formatted.length > 0) {
+        commandOf(
+          ["bun", "install", "--frozen-lockfile", "--ignore-scripts"],
+          dir,
+          env
+        );
+        commandOf(
+          ["bunx", "biome", "format", "--write", ...formatted],
+          dir,
+          env
+        );
+      }
+      if (swift.length > 0) {
+        commandOf(["swift", "format", "--in-place", ...swift], dir, env);
+      }
+      return commandOf(["git", "diff"], dir).stdout;
+    } finally {
+      commandOf(["git", "worktree", "remove", "--force", dir]);
+    }
+  };
+
 const loggerOf =
   (common: string) =>
   async (line: string): Promise<void> => {
@@ -105,18 +161,19 @@ const loggerOf =
 
 const agentOf =
   (log: (line: string) => Promise<void>) =>
-  async (brief: string, title: string): Promise<string> => {
+  async (brief: string, title: string, role: AgentRole): Promise<string> => {
     const command = Bun.env.LIFE_PROMOTION_AGENT;
     if (command === undefined || command === "") {
-      await log(
-        `no agent launcher configured; brief kept in the log: ${title}`
-      );
-      return "none";
+      await log(`no agent launcher configured for ${role}: ${title}`);
+      throw new Error("no agent launcher configured");
     }
     const res = execSyncResult(
-      ["sh", "-c", command, "promotion-agent", title],
+      ["sh", "-c", command, "promotion-agent", title, role],
       { cwd: ROOT, stdin: brief }
     );
+    if (res.code !== 0) {
+      throw new Error(`launcher exited ${res.code}: ${res.stderr.trim()}`);
+    }
     return res.stdout.trim() || "started";
   };
 
@@ -158,6 +215,7 @@ const realIo = (): Io => {
   const log = loggerOf(common);
   return {
     agent: agentOf(log),
+    autofix: autofixIn(common),
     common,
     gh: (args: string[]) => commandOf(["gh", ...args]),
     git: gitIn,
@@ -179,5 +237,5 @@ const realIo = (): Io => {
   };
 };
 
-export type { Io };
+export type { AgentRole, Io };
 export { commandOf, realIo };

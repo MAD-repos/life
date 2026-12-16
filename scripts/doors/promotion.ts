@@ -5,27 +5,40 @@
 // Steps: fold production's own commits (an emergency fix) into main; check that the range P..C holds only traced
 // landings; require an independent approval bound to C when the range changes the verifier; run all four hosted groups
 // on a temporary promote/* branch at C; run the remaining private checks locally on C; fast-forward production from P
-// to C through scripts/doors/publication.py. A failure leaves production alone and hands one repair agent the evidence.
-import { appendFile, mkdir, rename, writeFile } from "node:fs/promises";
+// to C through scripts/doors/publication.py. A failure leaves production alone; promotion-repair.ts repairs the batch.
+// A healthy batch makes no model call except a required independent approval.
+import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 import policy from "../../.work-on-code.json" with { type: "json" };
 import { parseScriptArgs } from "../shared/script-cli";
 import { untracedOf } from "./merge-trace";
-import type { Io as PromotionIo } from "./promotion-io";
+import type { Io } from "./promotion-io";
 import { commandOf, realIo } from "./promotion-io";
+import type { FailureKind } from "./promotion-repair";
+import {
+  claimRepair,
+  deleteBranch,
+  failCandidate,
+  reportRepair,
+  stepRepair,
+} from "./promotion-repair";
 import type { JobRecord, RunRecord } from "./promotion-run";
 import {
   findRun,
   GROUPS,
   readJobs,
   readRun,
-  verifyRunOf as verifyHostedRunOf,
+  verifyRunOf,
 } from "./promotion-run";
-
-/** The promoter's IO and hosted-run check, named here for callers of the promoter. */
-type Io = PromotionIo;
-const verifyRunOf: typeof verifyHostedRunOf = verifyHostedRunOf;
+import type { PromotionState } from "./promotion-state";
+import {
+  evidenceDirOf,
+  readState,
+  SHORT_SHA,
+  save,
+  shortOf,
+} from "./promotion-state";
 
 const MINUTE = 60_000;
 const DEFAULT_INTERVAL_MINUTES = 30;
@@ -34,8 +47,6 @@ const INTERVAL_MS: number =
   MINUTE;
 const RUN_LOOKUP_MINUTES = 10;
 const RUN_LOOKUP_MS: number = RUN_LOOKUP_MINUTES * MINUTE;
-const MAX_FAILURES_BEFORE_ESCALATION = 2;
-const SHORT_SHA = 12;
 const TITLE_SHA = 9;
 const JSON_INDENT = 2;
 const SHA = /^[0-9a-f]{40}$/u;
@@ -64,32 +75,6 @@ const TRUST_BOUNDARY: Bun.Glob[] = [
   ),
 ].map((glob: string): Bun.Glob => new Bun.Glob(glob));
 
-type Phase =
-  | "idle"
-  | "approval"
-  | "hosted"
-  | "local"
-  | "publishing"
-  | "failed"
-  | "escalated";
-
-interface PromotionState {
-  base?: string;
-  branch?: string;
-  candidate?: string;
-  /** Consecutive failed candidates since the last promotion. */
-  failures: number;
-  lastGreen?: string;
-  lastPromoted?: { at: string; base: string; head: string; run: number };
-  lastStart?: number;
-  note?: string;
-  phase: Phase;
-  repair?: { at: string; candidate: string; ref: string };
-  rerun?: boolean;
-  run?: number;
-  updatedAt?: string;
-}
-
 interface Tips {
   main: string;
   production: string;
@@ -101,34 +86,11 @@ const isTrustPath = (file: string): boolean =>
 /** The verifier files a range changes. Pure over the file list. */
 const trustChangesOf = (files: string[]): string[] => files.filter(isTrustPath);
 
-const shortOf = (sha: string | undefined): string | undefined =>
-  sha?.slice(0, SHORT_SHA);
-const statePath = (io: Io): string => join(io.common, "life-promotion.json");
 const approvalsPath = (common: string): string =>
   join(common, "life-promotion-approvals.jsonl");
-const evidenceDir = (io: Io): string => join(io.common, "life-promotion");
+const evidenceDir = (io: Io): string => evidenceDirOf(io.common);
 const pausedPath = (common: string): string =>
   join(common, "life-promotion-paused");
-
-const readState = async (common: string): Promise<PromotionState> => {
-  const file = Bun.file(join(common, "life-promotion.json"));
-  if (!(await file.exists())) {
-    return { failures: 0, phase: "idle" };
-  }
-  const state: PromotionState = JSON.parse(await file.text());
-  return state;
-};
-
-const save = async (io: Io, state: PromotionState): Promise<PromotionState> => {
-  const next = { ...state, updatedAt: new Date(io.now()).toISOString() };
-  await writeFile(
-    `${statePath(io)}.tmp`,
-    `${JSON.stringify(next, undefined, JSON_INDENT)}\n`
-  );
-  // Rename is atomic: a crash leaves the old or the new state, never half of one.
-  await rename(`${statePath(io)}.tmp`, statePath(io));
-  return next;
-};
 
 const isApproved = async (io: Io, candidate: string): Promise<boolean> => {
   const file = Bun.file(approvalsPath(io.common));
@@ -194,57 +156,13 @@ const rangeCommits = (
       };
     });
 
-const deleteBranch = (io: Io, branch?: string): void => {
-  if (branch?.startsWith("promote/") === true) {
-    io.gh([
-      "api",
-      "-X",
-      "DELETE",
-      `repos/${io.repository}/git/refs/heads/${branch}`,
-    ]);
-  }
-};
-
-const repairBriefOf = (
-  state: PromotionState,
-  why: string,
-  evidence: string
-): string =>
-  [
-    `Life promotion failed for main snapshot ${state.candidate} (production ${state.base}).`,
-    `Why: ${why}`,
-    `Evidence: ${evidence}`,
-    "Reproduce on that commit, find the offending change and fix it or revert it safely through a reviewed PR to main",
-    "(tools/merge-pr.sh). Never silence a check, drop a regression case or touch production. The next batch verifies the fix.",
-  ].join("\n");
-
-const fail = async (
+const fail = (
   io: Io,
   state: PromotionState,
   why: string,
-  evidence: string
-): Promise<PromotionState> => {
-  deleteBranch(io, state.branch);
-  const failures = state.failures + 1;
-  await io.log(`FAILED ${shortOf(state.candidate)}: ${why}`);
-  const brief = repairBriefOf(state, why, evidence);
-  if (failures >= MAX_FAILURES_BEFORE_ESCALATION && state.repair) {
-    await io.mail(
-      "Life promotion needs attention",
-      `${brief}\n\nThis is failure ${failures} in a row after one repair attempt, so automated repair is paused. Production and releases are unchanged. An agent resumes it with tools/promote.sh resume once main is fixed.`
-    );
-    return save(io, { ...state, failures, note: why, phase: "escalated" });
-  }
-  const repair = state.repair ?? {
-    at: new Date(io.now()).toISOString(),
-    candidate: state.candidate ?? "",
-    ref: await io.agent(
-      brief,
-      `Repair Life main ${state.candidate?.slice(0, TITLE_SHA)}`
-    ),
-  };
-  return save(io, { ...state, failures, note: why, phase: "failed", repair });
-};
+  detail: string,
+  kind: FailureKind = "check"
+): Promise<PromotionState> => failCandidate(io, state, why, detail, kind);
 
 /** Reconciles an interrupted promotion or sync write once against the remote. */
 const reconcileWrites = (io: Io): string | undefined => {
@@ -267,7 +185,6 @@ const finishPromotion = async (
     `promoted ${shortOf(base)}..${shortOf(head)} (run ${state.run})`
   );
   return save(io, {
-    failures: 0,
     lastGreen: head,
     lastPromoted: {
       at: new Date(io.now()).toISOString(),
@@ -353,7 +270,8 @@ const requestApproval = async (
         "Check that no change weakens its own acceptance (checks, proof selection, hooks, publishers, signing, release).",
         `If clear, record it: tools/promote.sh approve ${candidate} <your model and session> "<one line>". Otherwise fix it through a reviewed PR to main or report the finding. You did not write these changes.`,
       ].join("\n"),
-      `Approve Life promotion ${candidate.slice(0, TITLE_SHA)}`
+      `Approve Life promotion ${candidate.slice(0, TITLE_SHA)}`,
+      "approve"
     );
     await io.log(
       `awaiting approval of ${trust.length} verifier files for ${shortOf(candidate)}`
@@ -393,7 +311,8 @@ const dispatchHostedRun = async (
       io,
       state,
       "could not start the hosted run",
-      made.stderr.trim()
+      made.stderr.trim(),
+      "infra"
     );
   }
   await io.log(`dispatched ${state.branch} for ${shortOf(candidate)}`);
@@ -429,10 +348,7 @@ const isBatchDue = (
   tips: Tips,
   isNow: boolean
 ): boolean => {
-  if (
-    tips.main === state.lastGreen ||
-    (state.phase === "failed" && tips.main === state.candidate)
-  ) {
+  if (tips.main === state.lastGreen) {
     return false;
   }
   return (
@@ -496,7 +412,6 @@ const startBatch = async (
   if (tips.main === tips.production) {
     return save(io, {
       ...state,
-      failures: 0,
       note: "nothing to promote",
       phase: "idle",
     });
@@ -531,7 +446,8 @@ const followHostedRun = async (
           io,
           current,
           "the hosted run never appeared",
-          `branch ${current.branch}`
+          `branch ${current.branch}`,
+          "infra"
         )
       : current;
   }
@@ -560,7 +476,8 @@ const followHostedRun = async (
     io,
     state,
     verdict.problems.join("; "),
-    `https://github.com/${io.repository}/actions/runs/${run}`
+    `https://github.com/${io.repository}/actions/runs/${run}`,
+    verdict.isRunnerFault ? "infra" : "check"
   );
 };
 
@@ -574,8 +491,9 @@ const stepOf = (
     case "publishing":
       return resumePublishing(io, state, tips);
     case "idle":
-    case "failed":
       return startBatch(io, state, tips, isNow);
+    case "repairing":
+      return stepRepair(io, state, tips.main);
     case "approval":
       return approveOrDispatch(io, state);
     case "hosted":
@@ -642,7 +560,7 @@ const main = async (): Promise<void> => {
     allowPositionals: true,
     options: { now: { type: "boolean" } },
     usage:
-      "Usage: bun scripts/doors/promotion.ts step [--now] | status | approve <sha> <reviewer> [note]",
+      "Usage: bun scripts/doors/promotion.ts step [--now] | status | approve <sha> <reviewer> [note] | claim <batch> <thread> | report <batch> repaired|unrepaired <causes json>",
   });
   const [command = "step", ...rest] = positionals;
   if (command === "approve") {
@@ -651,6 +569,15 @@ const main = async (): Promise<void> => {
       rest[0] ?? "",
       rest[1] ?? "",
       rest.slice(2).join(" ")
+    );
+  } else if (command === "claim") {
+    await claimRepair(readCommon(), rest[0] ?? "", rest[1] ?? "");
+  } else if (command === "report") {
+    await reportRepair(
+      readCommon(),
+      rest[0] ?? "",
+      rest[1] ?? "",
+      rest[2] ?? ""
     );
   } else if (command === "status") {
     await printStatus();
@@ -665,12 +592,4 @@ if (import.meta.main) {
   await main();
 }
 
-export type { Io, Phase, PromotionState };
-export {
-  approve,
-  pausedPath,
-  readState,
-  stepPromotion,
-  trustChangesOf,
-  verifyRunOf,
-};
+export { approve, pausedPath, stepPromotion, trustChangesOf };

@@ -14,8 +14,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execSyncResult } from "../shared/script-cli";
-import type { Io, PromotionState } from "./promotion";
-import { readState, stepPromotion } from "./promotion";
+import { stepPromotion } from "./promotion";
+import type { Io } from "./promotion-io";
+import { claimRepair, reportRepair } from "./promotion-repair";
+import type { PromotionState } from "./promotion-state";
+import { readState } from "./promotion-state";
 
 const ROOT = join(import.meta.dir, "../..");
 const REPOSITORY = "owner/life";
@@ -79,7 +82,10 @@ interface Run {
 }
 
 interface Rehearsal extends AsyncDisposable {
+  /** The next agent launches fail (the launcher is down) while this is above zero. */
+  agentFailures: number;
   agents: string[];
+  autofixPatch: string;
   clock: number;
   common: string;
   dir: string;
@@ -291,10 +297,15 @@ const publicationOf =
     });
 
 const ioOf = (r: Rehearsal): Io => ({
-  agent: (brief: string, title: string): Promise<string> => {
-    r.agents.push(`${title}\n${brief}`);
+  agent: (brief: string, title: string, role: string): Promise<string> => {
+    if (r.agentFailures > 0) {
+      r.agentFailures -= 1;
+      return Promise.reject(new Error("launcher down"));
+    }
+    r.agents.push(`${title}\n[${role}]\n${brief}`);
     return Promise.resolve(`thread-${r.agents.length}`);
   },
+  autofix: (): Promise<string> => Promise.resolve(r.autofixPatch),
   common: r.common,
   gh: fakeGhOf(r),
   git: (args: string[], cwd: string = r.trusted): string => git(cwd, ...args),
@@ -325,6 +336,28 @@ const step = (r: Rehearsal, isNow = false): Promise<PromotionState> =>
   stepPromotion(ioOf(r), { isNow });
 const repairs = (r: Rehearsal): string[] =>
   r.agents.filter((a: string): boolean => a.startsWith("Repair"));
+const CLAIM_WAIT_MINUTES = 21;
+const RUN_LOOKUP_WAIT_MINUTES = 11;
+
+/** The coordinator's side: claim the open batch, then report it. */
+const coordinate = async (
+  r: Rehearsal,
+  thread: string,
+  outcome: "repaired" | "unrepaired",
+  causes: { id: string; status: "fixed" | "unfixed" }[]
+): Promise<void> => {
+  const batch = (await readState(r.common)).repair?.batch ?? "";
+  await claimRepair(r.common, batch, thread);
+  await reportRepair(r.common, batch, outcome, JSON.stringify(causes));
+};
+
+/** A batch whose hosted run fails its server tests. */
+const failNextBatch = async (r: Rehearsal): Promise<PromotionState> => {
+  advance(r);
+  await step(r);
+  finishRun(r, "failure", "Server & script tests (Linux)");
+  return step(r);
+};
 
 interface Paths {
   dir: string;
@@ -395,7 +428,9 @@ const rehearsalOf = async (): Promise<Rehearsal> => {
   );
   return {
     ...paths,
+    agentFailures: 0,
     agents: [],
+    autofixPatch: "",
     clock: 0,
     common,
     isKillingAfterPush: false,
@@ -483,43 +518,118 @@ describe("promotion rehearsal: pinned snapshot", () => {
     const next = await promoteNextBatch(r);
     expect(tip(r, "production")).toBe(later);
     expect(next.lastPromoted?.head).toBe(later);
+    // Healthy batches make no model call.
+    expect(r.agents).toHaveLength(0);
   });
 });
 
-describe("promotion rehearsal: failure", () => {
-  it("keeps production on failure, launches one repair, retries a runner fault once and escalates a repeat", async () => {
+describe("promotion rehearsal: repair", () => {
+  it("retries a runner fault once, then collects evidence and launches one coordinator a duplicate cannot claim", async () => {
     await using r = await rehearsalOf();
-    const before = tip(r, "production");
+    r.autofixPatch = "diff --git a/bad.md b/bad.md\n";
     await landReviewed(r, "bad.md", "bad");
     advance(r);
     await step(r);
+    // A runner fault reruns the missing jobs once, without a model.
     finishRun(r, "cancelled", "Voice tests (Linux)");
-    const retried = await step(r);
-    expect(retried.rerun).toBe(true);
-    expect(retried.phase).toBe("hosted");
+    expect((await step(r)).rerun).toBe(true);
     finishRun(r, "failure", "Server & script tests (Linux)");
-    expect((await step(r)).phase).toBe("failed");
-    expect(tip(r, "production")).toBe(before);
+    const failed = await step(r);
+    expect(failed.phase).toBe("repairing");
+    expect(failed.repair?.batch).toBe(failed.candidate);
     expect(repairs(r)).toHaveLength(1);
-    // The same failed snapshot is never re-run.
+    expect(repairs(r)[0]).toContain("[coordinate]");
+    const evidence = failed.repair?.evidence ?? "";
+    expect(await Bun.file(join(evidence, "failure.md")).exists()).toBe(true);
+    expect(await Bun.file(join(evidence, "autofix.patch")).text()).toContain(
+      "bad.md"
+    );
+    // The coordinator claims; a duplicate coordinator is refused.
+    const batch = failed.repair?.batch ?? "";
+    await claimRepair(r.common, batch, "thread-1");
+    await expect(claimRepair(r.common, batch, "thread-dup")).rejects.toThrow(
+      "already claimed"
+    );
+    expect(r.mails).toHaveLength(0);
+  });
+});
+
+describe("promotion rehearsal: repair pinned batch", () => {
+  it("keeps the failed batch pinned while main moves, runs one coordinator and promotes one combined recheck", async () => {
+    await using r = await rehearsalOf();
+    const before = tip(r, "production");
+    await landReviewed(r, "bad.md", "bad");
+    const failed = await failNextBatch(r);
+    const batch = failed.repair?.batch ?? "";
+    await claimRepair(r.common, batch, "thread-1");
+    // Builders keep landing; the promoter starts nothing new and counts nothing.
+    const runs = r.runs.length;
+    await landReviewed(r, "feature.md", "unrelated feature");
     advance(r);
-    expect((await step(r)).phase).toBe("failed");
-    expect(r.runs.at(-1)?.status).toBe("completed");
-    // The repair lands but the next batch still fails: escalate once, no second agent.
-    await landReviewed(r, "fix.md", "attempt");
+    const waiting = await step(r);
+    expect(waiting.phase).toBe("repairing");
+    expect(waiting.repair?.attempts).toBe(0);
+    expect(r.runs).toHaveLength(runs);
+    expect(repairs(r)).toHaveLength(1);
+    // The coordinator lands a fix through main and reports.
+    const fix = await landReviewed(r, "bad.md", "fixed");
+    await reportRepair(
+      r.common,
+      batch,
+      "repaired",
+      JSON.stringify([{ id: "server-test", landed: [fix], status: "fixed" }])
+    );
+    // One combined recheck at once (no interval wait), including the later feature.
+    await step(r);
+    const recheck = await step(r);
+    expect(recheck.phase).toBe("hosted");
+    expect(recheck.candidate).toBe(tip(r, "main"));
+    expect(r.runs).toHaveLength(runs + 1);
+    finishRun(r, "success");
+    const promoted = await step(r);
+    expect(promoted.phase).toBe("idle");
+    expect(promoted.repair).toBeUndefined();
+    expect(tip(r, "production")).toBe(fix);
+    expect(tip(r, "production")).not.toBe(before);
+    expect(r.mails).toHaveLength(0);
+  });
+});
+
+describe("promotion rehearsal: repair escalation", () => {
+  it("escalates once after two unsuccessful attempts and resumes after a real fix", async () => {
+    await using r = await rehearsalOf();
+    const before = tip(r, "production");
+    await landReviewed(r, "bad.md", "bad");
+    await failNextBatch(r);
+    await landReviewed(r, "try.md", "attempt one");
+    await coordinate(r, "thread-1", "repaired", [
+      { id: "server-test", status: "fixed" },
+    ]);
+    await step(r);
+    await step(r);
+    finishRun(r, "failure", "Server & script tests (Linux)");
+    const second = await step(r);
+    expect(second.phase).toBe("repairing");
+    expect(second.repair?.attempts).toBe(1);
+    expect(repairs(r)).toHaveLength(2);
+    expect(repairs(r)[1]).toContain("attempt 2 of 2");
+    // The second coordinator gives up on the cause: the loop stops and mails once.
+    await coordinate(r, "thread-2", "unrepaired", [
+      { id: "server-test", status: "unfixed" },
+    ]);
+    const stopped = await step(r);
+    expect(stopped.phase).toBe("escalated");
+    expect(r.mails).toHaveLength(1);
     advance(r);
     await step(r);
-    finishRun(r, "failure", "Static checks (Linux)");
-    expect((await step(r)).phase).toBe("escalated");
+    expect(repairs(r)).toHaveLength(2);
     expect(r.mails).toHaveLength(1);
-    expect(repairs(r)).toHaveLength(1);
     expect(tip(r, "production")).toBe(before);
     // Resumed after a real fix, the batch includes the fix and everything after it.
     await writeFile(
       join(r.common, "life-promotion.json"),
       JSON.stringify({
         ...(await readState(r.common)),
-        failures: 0,
         phase: "idle",
         repair: undefined,
       })
@@ -527,7 +637,57 @@ describe("promotion rehearsal: failure", () => {
     const fixed = await landReviewed(r, "bad.md", "fixed");
     const resumed = await promoteNextBatch(r);
     expect(tip(r, "production")).toBe(fixed);
-    expect(resumed.failures).toBe(0);
+    expect(resumed.repair).toBeUndefined();
+  });
+});
+
+describe("promotion rehearsal: repair launches", () => {
+  it("retries an unclaimed or failed coordinator launch without duplicating it, then escalates", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "bad.md", "bad");
+    r.agentFailures = 1;
+    const down = await failNextBatch(r);
+    expect(down.phase).toBe("repairing");
+    expect(down.repair?.launches).toBe(1);
+    expect(repairs(r)).toHaveLength(0);
+    // Restarts before the claim window: no relaunch.
+    await step(r);
+    await step(r);
+    expect(repairs(r)).toHaveLength(0);
+    advance(r, CLAIM_WAIT_MINUTES);
+    const relaunched = await step(r);
+    expect(relaunched.repair?.launches).toBe(2);
+    expect(repairs(r)).toHaveLength(1);
+    // That launch was lost (never claims): one more, then escalate.
+    advance(r, CLAIM_WAIT_MINUTES);
+    await step(r);
+    expect(repairs(r)).toHaveLength(2);
+    advance(r, CLAIM_WAIT_MINUTES);
+    expect((await step(r)).phase).toBe("escalated");
+    expect(repairs(r)).toHaveLength(2);
+    expect(r.mails).toHaveLength(1);
+  });
+});
+
+describe("promotion rehearsal: repair infrastructure", () => {
+  it("retries infrastructure failures on the same snapshot without a model", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "j.md", "j");
+    advance(r);
+    const started = await step(r);
+    // The run never appears (lost dispatch): retry the same candidate.
+    r.runs.length = 0;
+    advance(r, RUN_LOOKUP_WAIT_MINUTES);
+    const retry = await step(r);
+    expect(retry.phase).toBe("approval");
+    expect(retry.infra).toBe(1);
+    const again = await step(r);
+    expect(again.phase).toBe("hosted");
+    expect(again.candidate).toBe(started.candidate);
+    finishRun(r, "success");
+    await step(r);
+    expect(tip(r, "production")).toBe(started.candidate ?? "");
+    expect(r.agents).toHaveLength(0);
   });
 });
 
