@@ -119,6 +119,13 @@ describe("release-phone-spacing", () => {
     expect(result.read("phone.released")).toBe(result.head);
   });
 
+  it.concurrent("release-phone-keeps-username: the phone build sees the user's name, which XcodeGen needs", async () => {
+    // regression case: release-phone-keeps-username
+    const result = await release({ diverged: false, phoneAt: 1 });
+    expect(result.read("phone.failed")).toBe("");
+    expect(result.read("phone.released")).toBe(result.head);
+  });
+
   it.concurrent("release-big-diff-releases: a landing too big for a pipe still releases what it touches", async () => {
     // regression case: release-big-diff-releases
     const result = await release({ diverged: false, bigDiff: true });

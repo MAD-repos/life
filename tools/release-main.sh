@@ -19,7 +19,8 @@ child() (
   local target=$1 key; shift
   typeset +x -m '*' >/dev/null
   TMPDIR=${TMPDIR:-/tmp}; LIFE_RELEASE_REPO=$REPO
-  export HOME PATH TMPDIR LIFE_RELEASE_REPO
+  # XcodeGen and Xcode need the user's name ("Couldn't find current username" without it).
+  export HOME PATH TMPDIR LIFE_RELEASE_REPO USER LOGNAME
   for key in ${(z)RELEASE_CREDENTIALS[$target]}; do
     [[ -v $key ]] && export "$key"
   done

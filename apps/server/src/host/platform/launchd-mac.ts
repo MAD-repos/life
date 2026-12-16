@@ -97,7 +97,8 @@ export const stopRunning = async (job: string) => {
   rmSync(plistOf(job, "", []).path, { force: true });
 };
 
-const stopJob = async (label: string) => {
+/** Stops the launchd job labelled `label` and waits until it is gone, so a bootstrap after it can succeed. */
+export const stopJob = async (label: string) => {
   const target = `${launchdDomain()}/${label}`;
   await exec(["launchctl", "bootout", target]);
   // bootout returns before the job is gone, and a bootstrap then fails (6 Nov 2026: every bridge down): wait for it.
