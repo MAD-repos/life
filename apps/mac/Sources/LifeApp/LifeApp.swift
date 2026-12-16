@@ -33,7 +33,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Run from its disk image or a translocated copy: move to Applications before anything points at this path.
         let place = MoveToApplications.plan()
         guard place == .stay else {
-            MoveToApplications.follow(place)
+            // One hop only: a Life this move already opened that still isn't in place asks him to move it by hand.
+            if ProcessInfo.processInfo.arguments.contains(MoveToApplications.relaunched) {
+                MoveToApplications.showMoveByHand()
+            } else {
+                MoveToApplications.follow(place)
+            }
             return
         }
         // Unknown status never opens setup. Apply launch settings after the first successful read, including a retry.

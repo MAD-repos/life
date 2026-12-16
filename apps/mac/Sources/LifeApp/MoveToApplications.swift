@@ -6,6 +6,9 @@ import os
 /// Life already at Applications when that one is its original or as new, else offers to copy itself there, opens that
 /// copy and quits. A copy that can't be made says how to do it by hand.
 @MainActor internal enum MoveToApplications {
+    /// Passed to the Life this launch opens: a launch that carries it and still isn't where it belongs moves no further.
+    internal static let relaunched: String = "--life-relaunched"
+
     private static let log: Logger = .init(subsystem: "app.life.mac", category: "move")
 
     /// This launch's plan, read from the bundle, macOS's translocation and what sits at Applications.
@@ -68,7 +71,7 @@ import os
         return ask.runModal() == .alertFirstButtonReturn
     }
 
-    private static func showMoveByHand() {
+    internal static func showMoveByHand() {
         NSApp.activate()
         let howTo = NSAlert()
         howTo.messageText = "Life couldn't move itself"
@@ -82,6 +85,7 @@ import os
         Task {
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.createsNewApplicationInstance = true
+            configuration.arguments = [relaunched]
             do {
                 _ = try await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
             } catch {
@@ -114,6 +118,9 @@ import os
         do {
             try unmark.run()
             unmark.waitUntilExit()
+            if unmark.terminationStatus != 0 {
+                log.info("xattr answered \(unmark.terminationStatus, privacy: .public) for the quarantine mark")
+            }
         } catch {
             log.error("Could not run xattr: \(error.localizedDescription, privacy: .public)")
         }

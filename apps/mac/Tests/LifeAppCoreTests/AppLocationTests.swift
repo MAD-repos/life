@@ -6,8 +6,9 @@ import Testing
     private static let image: String = "/Volumes/Life/Life.app"
     private static let translocated: String = "/private/var/folders/x1/abc/T/AppTranslocation/0A1B2C3D/d/Life.app"
 
+    /// `original` defaults to the bundle's own path; `.some(nil)` is macOS unable to say where a translocated copy lives.
     private static func plan(
-        _ path: String = image, original: String? = nil, installed: AppLocation.Installed? = nil
+        _ path: String = image, original: String?? = .none, installed: AppLocation.Installed? = nil
     ) -> AppLocation.Plan {
         AppLocation.plan(
             bundlePath: path, originalPath: original ?? path, ownIdentifier: "app.life.mac", ownVersion: "0.9.0",
@@ -54,5 +55,11 @@ import Testing
     internal func neverReplacesAnotherApp() {
         #expect(Self.plan(installed: .init(identifier: "com.example.other", version: "1.0")) == .moveByHand)
         #expect(Self.plan(installed: .init(identifier: nil, version: nil)) == .moveByHand)
+    }
+
+    @Test("app-location-unknown-original: a translocated copy macOS can't trace opens the same Life at Applications")
+    internal func unknownOriginalOpensInstalled() {
+        let installed: AppLocation.Installed = .init(identifier: "app.life.mac", version: "0.9.0")
+        #expect(Self.plan(Self.translocated, original: .some(nil), installed: installed) == .openInstalled)
     }
 }
