@@ -120,12 +120,11 @@ public enum LifeLinkRead: Sendable, Equatable {
             let day = item.at.formatted(dayFormat)
             let head = "\(day) · \(item.channel)"
             let body: String
-            if let summary = item.summary?.trimmingCharacters(in: .whitespacesAndNewlines), !summary.isEmpty {
+            if let summary = item.summary?.wordsOrNil {
                 body = summary
             } else if let said = item.lines, !said.isEmpty {
                 body = said.compactMap { line -> String? in
-                    let trimmed = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !trimmed.isEmpty else { return nil }
+                    guard let trimmed = line.text.wordsOrNil else { return nil }
                     switch line.by {
                     case .him: return "You: \(trimmed)"
                     case .them, .unknown: return trimmed

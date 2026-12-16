@@ -79,16 +79,12 @@ import Foundation
     }
 
     /// The edit that began take `token` was sent: the matter stays his, nothing hands it back.
-    func keep(_ matter: String, token: UUID) {
-        if takes[matter]?.token == token { takes[matter] = nil }
-    }
+    func keep(_ matter: String, token: UUID) { if takes[matter]?.token == token { takes[matter] = nil } }
 
     /// Waits for any hand-back of `matter` in flight, so the Mac never applies it after a sent edit.
     func waitForHandBack(_ matter: String?) async {
         guard let matter, handBacks[matter] != nil else { return }
-        await withCheckedContinuation { continuation in
-            handBacks[matter]?.waiters.append(continuation)
-        }
+        await withCheckedContinuation { handBacks[matter]?.waiters.append($0) }
     }
 
     /// Another Life, or none: every take and hand-back is called off, and whoever waits on one goes on.

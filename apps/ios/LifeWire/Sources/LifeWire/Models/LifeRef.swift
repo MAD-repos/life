@@ -10,9 +10,9 @@ public struct LifeRef: Sendable, Equatable {
     /// A matter's thread: `<matter or step id>/thread[/before/<day>]`.
     public let isThread: Bool
 
-    public init(_ ref: String) {
-        (kind, part, isThread) = Self.parsed(ref)
-    }
+    public init(_ ref: String) { (kind, part, isThread) = Self.parsed(ref) }
+
+    internal static func isPersonRef(_ ref: String) -> Bool { ref.hasPrefix("person:") }
 
     /// The server's order: ask pages, subjects, messages and chats, threads, files, payments, slips, ids by their form,
     /// turns, and any other id a conversation's.
@@ -31,8 +31,7 @@ public struct LifeRef: Sendable, Equatable {
         // Ids told by their form: a prefix, then 12 lowercase hex. A to-do item's key opens the matter holding it.
         let forms: [(String, Kind)] = [
             ("apt_", .appointment), ("dec_", .requestForOwner), ("ep_", .episode), ("matter_", .matter),
-            ("entry_", .matter),
-            ("obs_", .observation), ("unit_", .unit),
+            ("entry_", .matter), ("obs_", .observation), ("unit_", .unit),
         ]
         if let form = forms.first(where: { ref.hasPrefix($0.0) && isHex12(ref.dropFirst($0.0.count)) }) {
             return (form.1, nil, false)

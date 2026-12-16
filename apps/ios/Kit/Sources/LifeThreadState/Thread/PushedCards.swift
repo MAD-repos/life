@@ -16,9 +16,7 @@ public struct PushedCards {
     /// authoritative thread read asked at or after `at` already reconciled without `ask.ref`.
     @discardableResult
     public mutating func hold(_ ask: RequestThreadItem, at: Date) -> Bool {
-        if let existing = held.first(where: { $0.ask.ref == ask.ref }), at < existing.at {
-            return true
-        }
+        if let existing = held.first(where: { $0.ask.ref == ask.ref }), at < existing.at { return true }
         if let lastReconciled, !(lastReconciled.asked < at), !lastReconciled.refs.contains(ask.ref) {
             withdrawn.insert(ask.ref)
             return false
@@ -40,9 +38,7 @@ public struct PushedCards {
             lastReconciled = (asked: asked, refs: Set(read.cards.map(\.ref)))
         }
         withdrawn = withdrawn.filter { read.ask($0) == nil }
-        for item in held where !(asked < item.at) && read.ask(item.ask.ref) == nil {
-            withdrawn.insert(item.ask.ref)
-        }
+        for item in held where !(asked < item.at) && read.ask(item.ask.ref) == nil { withdrawn.insert(item.ask.ref) }
         if case .focus(let ref) = scroll.target,
             held.contains(where: { $0.ask.ref == ref && !(asked < $0.at) }), read.ask(ref) == nil
         {

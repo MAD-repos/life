@@ -11,10 +11,7 @@ public struct ThreadScroll: Equatable, Sendable {
     }
     public struct Frame: Equatable, Sendable {
         public let top, height: Double
-        public init(top: Double, height: Double) {
-            self.top = top
-            self.height = height
-        }
+        public init(top: Double, height: Double) { (self.top, self.height) = (top, height) }
     }
     public struct Move: Equatable, Sendable {
         public let request: UUID

@@ -87,56 +87,39 @@ import Testing
     }
 }
 
-@Test func threadNotificationBuildsPrivateLocalPreviewWithoutLeakingToAPNs() throws {
-    let answeredJSON = """
+@Test internal func threadNotificationBuildsPrivateLocalPreviewWithoutLeakingToAPNs() throws {
+    let answeredJSON: String = """
         {
           "matchedEntryId": 77,
-          "items": [
-            {
-              "kind": "entry",
-              "id": 77,
-              "at": "2026-12-16T10:00:00.000Z",
-              "words": "When does my train leave?",
-              "answer": "Your train to **Lyon** leaves at [18:42](life:cal_1).\\n```life:items\\n[\\"mat_1\\"]\\n```",
-              "answeredAt": "2026-12-16T10:00:05.000Z",
-              "error": null,
-              "follows": null,
-              "handed": [],
-              "reactions": [],
-              "refs": ["cal_1"]
-            }
-          ]
+          "items": [{
+            "kind": "entry", "id": 77, "at": "2026-12-16T10:00:00.000Z",
+            "words": "When does my train leave?",
+            "answer": "Your train to **Lyon** leaves at [18:42](life:cal_1).\\n```life:items\\n[\\"mat_1\\"]\\n```",
+            "answeredAt": "2026-12-16T10:00:05.000Z",
+            "error": null, "follows": null, "handed": [], "reactions": [], "refs": ["cal_1"]
+          }]
         }
         """
-    let read = try ThreadRead.parsed(answeredJSON)
-    let preview = try #require(ThreadNotification.of(kind: "thread.answered", read: read))
+    let read: ThreadRead = try ThreadRead.parsed(answeredJSON)
+    let preview: ThreadNotification = try #require(ThreadNotification.of(kind: "thread.answered", read: read))
     #expect(preview.entryId == 77)
     #expect(preview.title == "Life")
     #expect(preview.body == "Your train to Lyon leaves at 18:42.")
 
-    let runningJSON = """
+    let runningJSON: String = """
         {
           "matchedEntryId": 78,
-          "items": [
-            {
-              "kind": "entry",
-              "id": 78,
-              "at": "2026-12-16T10:01:00.000Z",
-              "words": "Check my itinerary",
-              "answer": null,
-              "answeredAt": null,
-              "error": null,
-              "follows": null,
-              "handed": [],
-              "progress": { "verb": "Reading", "what": "your day", "at": "2026-12-16T10:01:01.000Z" },
-              "reactions": [],
-              "refs": []
-            }
-          ]
+          "items": [{
+            "kind": "entry", "id": 78, "at": "2026-12-16T10:01:00.000Z",
+            "words": "Check my itinerary", "answer": null, "answeredAt": null, "error": null, "follows": null,
+            "handed": [], "progress": { "verb": "Reading", "what": "your day", "at": "2026-12-16T10:01:01.000Z" },
+            "reactions": [], "refs": []
+          }]
         }
         """
-    let runningRead = try ThreadRead.parsed(runningJSON)
-    let runningPreview = try #require(ThreadNotification.of(kind: "thread.heard", read: runningRead))
+    let runningRead: ThreadRead = try ThreadRead.parsed(runningJSON)
+    let runningPreview: ThreadNotification = try #require(
+        ThreadNotification.of(kind: "thread.heard", read: runningRead))
     #expect(runningPreview.entryId == 78)
     #expect(runningPreview.title == "Life heard you")
     #expect(runningPreview.body == "Reading your day")

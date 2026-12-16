@@ -24,9 +24,7 @@ public enum NotificationRoute: Sendable, Equatable {
     case removed(Set<String>)
 
     /// The push id a card's notification carries: what `removed` names.
-    public var pushId: String? {
-        if case .requestForOwner(let id, _, _, _) = self { id } else { nil }
-    }
+    public var pushId: String? { if case .requestForOwner(let id, _, _, _) = self { id } else { nil } }
 
     /// The `route` of the phone's own Pendant alerts.
     public static let pendantRoute = "pendant"
@@ -47,17 +45,9 @@ public enum NotificationRoute: Sendable, Equatable {
                 client: userInfo[OwnerRequestNotification.pairingKey] as? String)
         } else if kind == "exactAlert.matched" || kind?.hasPrefix("thread.") == true {
             // A spoken ask heard, answered or failed, or a local exact alert match: target that exact exchange.
-            let rawEntry = userInfo[ThreadNotification.entryIdKey]
             let entryId: Int? =
-                if let intVal = rawEntry as? Int {
-                    intVal
-                } else if let numVal = rawEntry as? NSNumber {
-                    numVal.intValue
-                } else if let strVal = rawEntry as? String {
-                    Int(strVal)
-                } else {
-                    nil
-                }
+                userInfo[ThreadNotification.entryIdKey] as? Int
+                ?? (userInfo[ThreadNotification.entryIdKey] as? String).flatMap(Int.init)
             self = .thread(
                 pushId: userInfo["pushId"] as? String,
                 entryId: entryId,

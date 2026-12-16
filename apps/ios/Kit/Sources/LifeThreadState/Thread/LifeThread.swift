@@ -57,9 +57,7 @@ public final class LiveAnswer {
         public let verb, what: String
     }
     /// Where his ask stands, as Life said it: never "thinking" before something thinks (his word of 4 Dec 2026).
-    public enum Stage: Equatable, Sendable {
-        case sending, received, reconnecting, offline, queued, thinking
-    }
+    public enum Stage: Equatable, Sendable { case sending, received, reconnecting, offline, queued, thinking }
     public var stage: Stage { connection ?? progress }
     internal var progress: Stage = .sending
     internal var connection: Stage?
@@ -70,7 +68,6 @@ public final class LiveAnswer {
     public var words: [String] = []
     /// The next words begin a separate run, leaving earlier public updates in place.
     public var isPastStep = false
-
     public init() {}
 }
 
@@ -88,7 +85,7 @@ public final class LifeThread {
         var opening: OpeningScreen?
         var rowIDs: [Int: UUID]?
     }
-
+    private enum ExchangeReveal { case entry(Int), latest }
     private static let key = "thread"
     private static let kept = 300
     private static let retryLimitSeconds: Int = 30
@@ -96,12 +93,10 @@ public final class LifeThread {
     private static let window: TimeInterval = 3 * 86_400
 
     public var scroll = ThreadScroll()
-    /// Exchange id targeted by a tapped thread notification (`thread.heard`, `thread.answered`, `thread.failed`),
-    /// kept until resolved so cold-launch `came()` never resets scroll to the top or hides the target behind Show earlier.
-    public private(set) var pendingExchangeReveal: Int?
-    public var hasPendingExchangeReveal: Bool { pendingExchangeReveal != nil || isAwaitingExchangeReveal }
+    /// Whether a tapped thread notification still awaits reveal, so cold-launch `came()` keeps its scroll target.
+    public var hasPendingExchangeReveal: Bool { exchangeReveal != nil }
+    private var exchangeReveal: ExchangeReveal?
     private var pinnedEntryID: Int?
-    private var isAwaitingExchangeReveal = false
     /// The current sitting's opening screen, persisted across launches so a relaunch follows the 5-minute rule.
     public private(set) var opening: OpeningScreen { didSet { invalidateTimeline() } }
 
@@ -159,42 +154,31 @@ public final class LifeThread {
     /// A failed read or conversion keeps the original file authoritative until unlock.
     public func restoreIfNeeded() {
         guard !restored, let cache else { return }
-        switch cache.loadForMigration(Self.key) {
-        case .missing: restored = true
-        case .unavailable, .unreadable: return
-        case let .loaded(text, _):
-            guard var saved = try? JSONDecoder.json().decode(Kept.self, from: Data(text.utf8)) else {
-                return
-            }
-            // Keep changes made during a locked launch. Only interrupted sends go back to waiting.
-            for index in saved.pending.indices where saved.pending[index].phase == .sending {
-                saved.pending[index].phase = .waiting
-            }
-            pending = saved.pending + pending
-            if wire.isEmpty { wire = saved.wire }
-            changes = (saved.changes ?? []).filter { prior in !changes.contains { $0.key == prior.key } } + changes
-            known.merge(saved.known ?? [:]) { current, _ in current }
-            rowIDs.merge(saved.rowIDs ?? [:]) { current, _ in current }
-            if keptRead == nil, let read = saved.read, let at = saved.readAt { keptRead = (read, at) }
-            opening = saved.opening?.acrossLaunch(at: now()) ?? opening
-            restored = true
+        guard var saved: Kept = cache.loadJSON(Self.key, restored: &restored) else { return }
+        // Keep changes made during a locked launch. Only interrupted sends go back to waiting.
+        for idx in saved.pending.indices where saved.pending[idx].phase == .sending {
+            saved.pending[idx].phase = .waiting
         }
+        pending = saved.pending + pending
+        if wire.isEmpty { wire = saved.wire }
+        changes = (saved.changes ?? []).filter { prior in !changes.contains { $0.key == prior.key } } + changes
+        known.merge(saved.known ?? [:]) { current, _ in current }
+        rowIDs.merge(saved.rowIDs ?? [:]) { current, _ in current }
+        if keptRead == nil, let read = saved.read, let at = saved.readAt { keptRead = (read, at) }
+        opening = saved.opening?.acrossLaunch(at: now()) ?? opening
+        restored = true
     }
 
     /// Forget the previous pairing.
     public func startOver() {
         restored = true
         epoch += 1
-        (pending, wire, reacted, live, stopped, retried, changes, known, rowIDs) = (
-            [], [], [:], [:], [], [], [], [:], [:]
-        )
+        (
+            pending, wire, reacted, live, stopped, retried, changes, known, rowIDs, exchangeReveal, pinnedEntryID,
+            opening,
+            latestLandedAnswer, keptRead
+        ) = ([], [], [:], [:], [], [], [], [:], [:], nil, nil, OpeningScreen(), nil, nil)
         scroll = ThreadScroll()
-        pendingExchangeReveal = nil
-        pinnedEntryID = nil
-        isAwaitingExchangeReveal = false
-        opening = OpeningScreen()
-        latestLandedAnswer = nil
-        keptRead = nil
         cache?.clear()
     }
 
@@ -225,56 +209,6 @@ public final class LifeThread {
 
     /// Reveals a quoted question's hidden day and keeps it across a short relaunch.
     public func reveal(_ date: Date, calendar: Calendar) { updateOpening { $0.reveal(date, calendar: calendar) } }
-
-    /// Targets an exact thread exchange from a tapped notification (cold or warm open).
-    /// Immediately reveals and scrolls to the entry if cached; otherwise holds focus until the read arrives.
-    public func focusExchange(entryId: Int?, calendar: Calendar = .current) {
-        pendingExchangeReveal = entryId
-        pinnedEntryID = entryId
-        isAwaitingExchangeReveal = true
-        if let entryId, let found = entries.first(where: { $0.entry == entryId }) {
-            reveal(found.at, calendar: calendar)
-            scroll.go(.row(found.id))
-        }
-    }
-
-    /// Merges a targeted single-exchange read (`read_life_conversation(pushId:)`) without discarding the rest of the
-    /// thread cache, then reveals and scrolls directly to that exact exchange.
-    public func adoptFocusedExchange(_ read: ThreadRead, calendar: Calendar = .current) {
-        let targetId =
-            read.matchedEntryId ?? pendingExchangeReveal ?? read.entries.first(where: { $0.follows == nil })?.id
-        if let targetId {
-            pinnedEntryID = targetId
-        }
-        if !read.entries.isEmpty {
-            let incomingIDs = Set(read.entries.map(\.id))
-            wire = (wire.filter { !incomingIDs.contains($0.id) } + read.entries).sorted { $0.at < $1.at }
-            save()
-        }
-        if let targetId, let found = entries.first(where: { $0.entry == targetId }) {
-            reveal(found.at, calendar: calendar)
-            scroll.go(.row(found.id))
-            pendingExchangeReveal = nil
-            isAwaitingExchangeReveal = false
-        } else if pendingExchangeReveal == nil {
-            isAwaitingExchangeReveal = false
-        }
-    }
-
-    /// Resolves any pending exchange reveal after a full conversation read lands.
-    public func resolvePendingExchangeReveal(calendar: Calendar = .current) {
-        defer {
-            pendingExchangeReveal = nil
-            isAwaitingExchangeReveal = false
-        }
-        if let targetId = pendingExchangeReveal, let found = entries.first(where: { $0.entry == targetId }) {
-            reveal(found.at, calendar: calendar)
-            scroll.go(.row(found.id))
-        } else if isAwaitingExchangeReveal, let latest = entries.last {
-            reveal(latest.at, calendar: calendar)
-            scroll.go(.row(latest.id))
-        }
-    }
 
     private var threadRevision: UInt64 = 0
     @ObservationIgnored private var entriesCache: [ThreadEntry]?
@@ -333,14 +267,12 @@ public final class LifeThread {
         let from = (asked ?? now()).addingTimeInterval(-Self.window)
         // A refresh replaces the answer. Carry its receipts only across the same phone ask.
         var receipts: [String: MemoryReceipt] = [:]
-        for item in wire {
-            if let key = item.askKey, let receipt = item.memoryReceipt { receipts[key] = receipt }
-        }
+        for item in wire { if let key = item.askKey, let receipt = item.memoryReceipt { receipts[key] = receipt } }
         for item in pending where item.phase == .answered {
             if let receipt = item.memoryReceipt { receipts[item.key] = receipt }
         }
-        let refreshed = read.map { record in
-            var item = record
+        let refreshed: [ThreadWireEntry] = read.map { record in
+            var item: ThreadWireEntry = record
             item.memoryReceipt = item.askKey.flatMap { receipts[$0] }
             return item
         }
@@ -363,10 +295,8 @@ public final class LifeThread {
             if let number = e.entry, numbers.contains(number) { rowIDs[number] = e.id }
         }
         pending.removeAll { $0.phase == .answered && $0.entry.map(numbers.contains) == true }
-        for (number, emoji) in reacted where read.first(where: { $0.id == number }).flatMap(Self.ownerReaction) == emoji
-        {
-            reacted[number] = nil
-        }
+        for (number, emoji) in reacted
+        where read.first(where: { $0.id == number }).flatMap(Self.ownerReaction) == emoji { reacted[number] = nil }
         save()
     }
 
@@ -398,6 +328,42 @@ public final class LifeThread {
 
     /// Whether an ask is active or reconnecting.
     public var isWorking: Bool { entries.contains { $0.phase == .sending } }
+
+    /// Targets an exact thread exchange from a tapped notification, revealing it at once if cached.
+    public func focusExchange(entryId: Int?, calendar: Calendar = .current) {
+        (exchangeReveal, pinnedEntryID) = (entryId.map(ExchangeReveal.entry) ?? .latest, entryId)
+        _ = revealEntry(entryId, calendar: calendar)
+    }
+
+    /// Merges a targeted single-exchange read without discarding the cache, then reveals and scrolls to it.
+    public func adoptFocusedExchange(_ read: ThreadRead, calendar: Calendar = .current) {
+        let pendingID: Int? = if case .entry(let id) = exchangeReveal { id } else { nil }
+        let targetID: Int? = read.matchedEntryId ?? pendingID ?? read.entries.first { $0.follows == nil }?.id
+        if let targetID { pinnedEntryID = targetID }
+        if !read.entries.isEmpty {
+            let incomingIDs: Set<Int> = Set(read.entries.map(\.id))
+            wire = (wire.filter { !incomingIDs.contains($0.id) } + read.entries).sorted { $0.at < $1.at }
+            save()
+        }
+        if revealEntry(targetID, calendar: calendar) || pendingID == nil { exchangeReveal = nil }
+    }
+
+    /// Resolves any pending exchange reveal after a full conversation read lands.
+    public func resolvePendingExchangeReveal(calendar: Calendar = .current) {
+        guard let target: ExchangeReveal = exchangeReveal else { return }
+        let targetID: Int? = if case .entry(let id) = target { id } else { nil }
+        exchangeReveal = nil
+        _ = revealEntry(targetID, calendar: calendar, fallbackLatest: true)
+    }
+
+    private func revealEntry(_ id: Int?, calendar: Calendar, fallbackLatest: Bool = false) -> Bool {
+        let found: ThreadEntry? =
+            id.flatMap { target in entries.first { $0.entry == target } } ?? (fallbackLatest ? entries.last : nil)
+        guard let found else { return false }
+        reveal(found.at, calendar: calendar)
+        scroll.go(.row(found.id))
+        return true
+    }
 
     /// Submit words or files and preserve the screen for retries.
     @discardableResult public func ask(
@@ -498,8 +464,10 @@ public final class LifeThread {
     }
 
     /// His presence on the screen: the session is kept warm, so his first words start at once.
-    public func keepWarm() async {
-        _ = try? await api.askLife(.present, answerKey: nil) { _ in }
+    public func keepWarm() async { _ = try? await api.askLife(.present, answerKey: nil) { _ in } }
+
+    private func isCurrentAttempt(_ id: UUID, marker: LiveAnswer, attempt: Int, in pairing: (Int, Int)) -> Bool {
+        canReconnect && pairing == currentPairing && live[id] === marker && marker.attempt == attempt
     }
 
     // Rejoin the same ask. A newer attempt or a settled row invalidates this backoff.
@@ -508,12 +476,9 @@ public final class LifeThread {
         marker.connection = .reconnecting
         Task { [weak self, attempt = marker.attempt] in
             try? await Task.sleep(for: .seconds(delay))
-            guard let self, canReconnect, pairing == currentPairing, live[id] === marker, marker.attempt == attempt
-            else { return }
+            guard let self, isCurrentAttempt(id, marker: marker, attempt: attempt, in: pairing) else { return }
             await refreshConversation?()
-            guard canReconnect, pairing == currentPairing, live[id] === marker, marker.attempt == attempt else {
-                return
-            }
+            guard isCurrentAttempt(id, marker: marker, attempt: attempt, in: pairing) else { return }
             await deliver(id, screen: screen, in: pairing, delay: min(delay + delay, Self.retryLimitSeconds))
         }
     }
@@ -567,10 +532,11 @@ public final class LifeThread {
             completedReply()
             // Life has the changes this ask carried; one noted while it ran goes with the next.
             changes.removeAll(where: sent.contains)
-            update(id) { e in
-                (e.phase, e.entry, e.answer, e.refs) = (.answered, number, text, refs)
-                e.lifeReaction = reaction ?? e.lifeReaction
-                e.memoryReceipt = MemoryReceipt(acts: acts)
+            update(id) { item in
+                (item.phase, item.entry, item.answer, item.refs, item.memoryReceipt) = (
+                    .answered, number, text, refs, MemoryReceipt(acts: acts)
+                )
+                item.lifeReaction = reaction ?? item.lifeReaction
             }
         case .success(.working), .failure(.cancelled), .failure(.unreachable), .failure(.timedOut),
             .failure(.streamDropped):
@@ -584,9 +550,7 @@ public final class LifeThread {
             answer.connection = .offline
         case .failure(.offline): update(id) { $0.phase = wasStopped ? .stopped : .waiting }
         case .success(.error(let what, let number, let code)):
-            update(id) { e in
-                (e.phase, e.why, e.code, e.entry) = (wasStopped ? .stopped : .failed, what, code, number)
-            }
+            update(id) { ($0.phase, $0.why, $0.code, $0.entry) = (wasStopped ? .stopped : .failed, what, code, number) }
         case .failure(let failure): update(id) { ($0.phase, $0.why, $0.code) = (.failed, failure.reason, nil) }
         }
         if !pending.contains(where: { $0.id == id && $0.phase == .sending }) { live[id] = nil }
@@ -619,25 +583,21 @@ public final class LifeThread {
         restoreIfNeeded()
         guard cache == nil || restored else { return }
         pending = Array(pending.suffix(Self.kept))
-        var trimmed = Array(wire.suffix(Self.kept))
-        if let pinned = pinnedEntryID {
-            let keptIDs = Set(trimmed.map(\.id))
-            let extra = wire.filter { ($0.id == pinned || $0.follows == pinned) && !keptIDs.contains($0.id) }
-            if !extra.isEmpty {
-                trimmed = (extra + trimmed).sorted { $0.at < $1.at }
-            }
+        var trimmed: [ThreadWireEntry] = Array(wire.suffix(Self.kept))
+        if let pinned: Int = pinnedEntryID {
+            let keptIDs: Set<Int> = Set(trimmed.map(\.id))
+            let extra: [ThreadWireEntry] =
+                wire.filter { ($0.id == pinned || $0.follows == pinned) && !keptIDs.contains($0.id) }
+            if !extra.isEmpty { trimmed = (extra + trimmed).sorted { $0.at < $1.at } }
         }
         wire = trimmed
-        let held = Set(wire.map(\.id))
+        let held: Set<Int> = Set(wire.map(\.id))
         rowIDs = rowIDs.filter { held.contains($0.key) }
-        if let data = try? JSONEncoder().encode(
+        cache?.storeJSON(
             Kept(
                 pending: pending, wire: wire, changes: changes, known: known, read: keptRead?.text,
-                readAt: keptRead?.at, opening: opening, rowIDs: rowIDs
-            ))
-        {
-            cache?.store(String(decoding: data, as: UTF8.self), key: Self.key)
-        }
+                readAt: keptRead?.at, opening: opening, rowIDs: rowIDs),
+            key: Self.key)
     }
 }
 
@@ -649,15 +609,15 @@ extension LifeThread.Kept {
     }
 
     internal init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        pending = try c.decode([ThreadEntry].self, forKey: .pending)
-        wire = try c.decode([ThreadWireEntry].self, forKey: .wire)
-        changes = try c.decodeIfPresent([Known].self, forKey: .changes)?.compactMap(\.change)
+        let container: KeyedDecodingContainer<CodingKeys> = try decoder.container(keyedBy: CodingKeys.self)
+        pending = try container.decode([ThreadEntry].self, forKey: .pending)
+        wire = try container.decode([ThreadWireEntry].self, forKey: .wire)
+        changes = try container.decodeIfPresent([Known].self, forKey: .changes)?.compactMap(\.change)
         // Last states only: one with a key this build dropped is forgotten whole, and each is noted again.
-        known = (try? c.decodeIfPresent([PhoneChange.Key: PhoneChange.Value].self, forKey: .known))
-        read = try c.decodeIfPresent(String.self, forKey: .read)
-        readAt = try c.decodeIfPresent(Date.self, forKey: .readAt)
-        opening = try c.decodeIfPresent(OpeningScreen.self, forKey: .opening)
-        rowIDs = try c.decodeIfPresent([Int: UUID].self, forKey: .rowIDs)
+        known = try? container.decodeIfPresent([PhoneChange.Key: PhoneChange.Value].self, forKey: .known)
+        read = try container.decodeIfPresent(String.self, forKey: .read)
+        readAt = try container.decodeIfPresent(Date.self, forKey: .readAt)
+        opening = try container.decodeIfPresent(OpeningScreen.self, forKey: .opening)
+        rowIDs = try container.decodeIfPresent([Int: UUID].self, forKey: .rowIDs)
     }
 }

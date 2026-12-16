@@ -52,15 +52,12 @@ public struct CardViewResolution: Equatable, Sendable {
             guard let fetched else { return .unresolve }
             if fetched.isMissing { return .clear }
             return link.map(OpenedAskChange.evidence)
-        case .unreachable:
-            phase = .unreachable
-        case .failed(let message):
-            phase = .failed(message)
+        case .unreachable: phase = .unreachable
+        case .failed(let message): phase = .failed(message)
         case .notFound:
             phase = .notFound
             return .clear
-        case .stalePairing:
-            break
+        case .stalePairing: break
         }
         return nil
     }

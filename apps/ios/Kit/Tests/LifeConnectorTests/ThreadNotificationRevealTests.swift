@@ -3,12 +3,23 @@ import LifeThreadState
 import LifeWire
 import Testing
 
-@MainActor @Test func tappingAThreadNotificationRevealsExactExchangeOnColdAndWarmOpens() async throws {
-    let calendar = Calendar(identifier: .gregorian)
-    let entryAt = Date(timeIntervalSince1970: 1_790_000_000)
-    let coldOpenAt = entryAt.addingTimeInterval(600)  // 10 minutes later -> clean opening normally hides earlier turns
-    let life = FakeLife()
-    let thread = LifeThread(api: life, now: { coldOpenAt })
+private func entryJSON(
+    id: Int, date: Date, words: String, answer: String, answeredAt: Date, handed: String = "[]"
+) -> String {
+    """
+    {"kind":"entry","id":\(id),"at":"\(date.ISO8601Format())","words":"\(words)","answer":"\(answer)",\
+    "answeredAt":"\(answeredAt.ISO8601Format())","error":null,"follows":null,\
+    "handed":\(handed),"reactions":[],"refs":[]}
+    """
+}
+
+@MainActor @Test internal func tappingAThreadNotificationRevealsExactExchangeOnColdOpen() throws {
+    let calendar: Calendar = .init(identifier: .gregorian)
+    let entryAt: Date = .init(timeIntervalSince1970: 1_790_000_000)
+    // 10 minutes later -> clean opening normally hides earlier turns
+    let coldOpenAt: Date = entryAt.addingTimeInterval(600)
+    let life: FakeLife = .init()
+    let thread: LifeThread = .init(api: life) { coldOpenAt }
 
     // Cold open: `came()` starts a clean sitting at `coldOpenAt`, setting `shownFrom = coldOpenAt`.
     #expect(thread.came() == true)
@@ -19,113 +30,70 @@ import Testing
     #expect(thread.hasPendingExchangeReveal == true)
 
     // Targeted read lands for entry 99 (including grounded progress / answer / Matter status).
-    let focusedJSON = """
-        {
-          "matchedEntryId": 99,
-          "items": [
-            {
-              "kind": "entry",
-              "id": 99,
-              "at": "\(entryAt.ISO8601Format())",
-              "words": "When does my train leave?",
-              "answer": "Your train leaves at 18:42.",
-              "answeredAt": "\(entryAt.addingTimeInterval(4).ISO8601Format())",
-              "error": null,
-              "follows": null,
-              "handed": [{"kind": "lookup", "running": false, "matter": "mat_train", "matterStatus": "open"}],
-              "reactions": [],
-              "refs": []
-            }
-          ]
-        }
-        """
+    let entry: String = entryJSON(
+        id: 99, date: entryAt, words: "When does my train leave?", answer: "Your train leaves at 18:42.",
+        answeredAt: entryAt.addingTimeInterval(4),
+        handed: #"[{"kind":"lookup","running":false,"matter":"mat_train","matterStatus":"open"}]"#)
+    let focusedJSON: String = #"{"matchedEntryId":99,"items":[\#(entry)]}"#
     thread.adoptFocusedExchange(try ThreadRead.parsed(focusedJSON), calendar: calendar)
     #expect(thread.hasPendingExchangeReveal == false)
     #expect(thread.opening.isShown(entryAt) == true, "targeted exchange is revealed past Show earlier")
-    let revealed = try #require(thread.entries.first { $0.entry == 99 })
+    let revealed: ThreadEntry = try #require(thread.entries.first { $0.entry == 99 })
     #expect(thread.scroll.target == .row(revealed.id))
     #expect(revealed.handed?.first?.matterStatus == "open")
+}
 
-    // Warm open on an already-cached entry reveals & scrolls immediately without waiting for network.
-    let secondAt = coldOpenAt.addingTimeInterval(3600)
-    let warmThread = LifeThread(api: life, now: { secondAt })
-    let cachedJSON = """
-        {
-          "items": [
-            {
-              "kind": "entry",
-              "id": 101,
-              "at": "\(entryAt.ISO8601Format())",
-              "words": "Cached ask",
-              "answer": "Cached answer.",
-              "answeredAt": "\(entryAt.addingTimeInterval(2).ISO8601Format())",
-              "error": null,
-              "follows": null,
-              "handed": [],
-              "reactions": [],
-              "refs": []
-            }
-          ]
-        }
-        """
+@MainActor @Test internal func tappingAThreadNotificationRevealsCachedExchangeOnWarmOpen() throws {
+    let calendar: Calendar = .init(identifier: .gregorian)
+    let entryAt: Date = .init(timeIntervalSince1970: 1_790_000_000)
+    let secondAt: Date = entryAt.addingTimeInterval(4_200)
+    let life: FakeLife = .init()
+    let warmThread: LifeThread = .init(api: life) { secondAt }
+    let entry: String = entryJSON(
+        id: 101, date: entryAt, words: "Cached ask", answer: "Cached answer.",
+        answeredAt: entryAt.addingTimeInterval(2))
+    let cachedJSON: String = #"{"items":[\#(entry)]}"#
     warmThread.adopt(try ThreadRead.parsed(cachedJSON).entries)
     #expect(warmThread.came() == true)
     #expect(warmThread.opening.isShown(entryAt) == false)
     warmThread.focusExchange(entryId: 101, calendar: calendar)
     #expect(warmThread.opening.isShown(entryAt) == true)
-    let cachedRow = try #require(warmThread.entries.first { $0.entry == 101 })
+    let cachedRow: ThreadEntry = try #require(warmThread.entries.first { $0.entry == 101 })
     #expect(warmThread.scroll.target == .row(cachedRow.id))
 }
 
-@MainActor @Test func tappingAnOlderNotificationTargetSurvivesAFull300EntryCache() async throws {
-    let calendar = Calendar(identifier: .gregorian)
-    let baseAt = Date(timeIntervalSince1970: 1_790_000_000)
-    let life = FakeLife()
-    let thread = LifeThread(api: life, now: { baseAt.addingTimeInterval(400_000) })
+@MainActor @Test internal func tappingAnOlderNotificationTargetSurvivesAFull300EntryCache() throws {
+    let calendar: Calendar = .init(identifier: .gregorian)
+    let baseAt: Date = .init(timeIntervalSince1970: 1_790_000_000)
+    let life: FakeLife = .init()
+    let thread: LifeThread = .init(api: life) { baseAt.addingTimeInterval(400_000) }
 
     // Pre-populate a full cache with 320 newer entries (IDs 1001...1320).
-    let newerItems = (1001...1320).map { id in
-        let ts = baseAt.addingTimeInterval(Double(id) * 60).ISO8601Format()
-        return """
-            {"kind":"entry","id":\(id),"at":"\(ts)","words":"Ask \(id)","answer":"Answer \(id)","answeredAt":"\(ts)","error":null,"follows":null,"handed":[],"reactions":[],"refs":[]}
-            """
+    let newerItems: String = (1001...1320).map { id in
+        let timestamp: Date = baseAt.addingTimeInterval(Double(id) * 60)
+        return entryJSON(id: id, date: timestamp, words: "Ask \(id)", answer: "Answer \(id)", answeredAt: timestamp)
     }.joined(separator: ",")
     thread.adopt(try ThreadRead.parsed("{\"items\":[\(newerItems)]}").entries)
     #expect(thread.entries.count == 300)
 
     // Tap a notification for much older entry #12 -> targeted read arrives and must NOT be evicted by `save()`.
-    let oldAt = baseAt.addingTimeInterval(12 * 60)
-    let olderJSON = """
-        {
-          "matchedEntryId": 12,
-          "items": [
-            {
-              "kind": "entry",
-              "id": 12,
-              "at": "\(oldAt.ISO8601Format())",
-              "words": "Did the hotel confirm late checkout?",
-              "answer": "Yes, reception confirmed 13:00.",
-              "answeredAt": "\(oldAt.addingTimeInterval(5).ISO8601Format())",
-              "error": null,
-              "follows": null,
-              "handed": [{"kind": "booking", "running": false, "matter": "mat_hotel", "matterStatus": "done"}],
-              "reactions": [],
-              "refs": []
-            }
-          ]
-        }
-        """
+    let oldAt: Date = baseAt.addingTimeInterval(12 * 60)
+    let olderEntry: String = entryJSON(
+        id: 12, date: oldAt, words: "Did the hotel confirm late checkout?",
+        answer: "Yes, reception confirmed 13:00.", answeredAt: oldAt.addingTimeInterval(5),
+        handed: #"[{"kind":"booking","running":false,"matter":"mat_hotel","matterStatus":"done"}]"#)
+    let olderJSON: String = #"{"matchedEntryId":12,"items":[\#(olderEntry)]}"#
     thread.focusExchange(entryId: 12, calendar: calendar)
     thread.adoptFocusedExchange(try ThreadRead.parsed(olderJSON), calendar: calendar)
     #expect(thread.hasPendingExchangeReveal == false)
     #expect(thread.opening.isShown(oldAt) == true)
-    let olderRow = try #require(thread.entries.first { $0.entry == 12 })
+    let olderRow: ThreadEntry = try #require(thread.entries.first { $0.entry == 12 })
     #expect(thread.scroll.target == .row(olderRow.id))
     #expect(olderRow.answer == "Yes, reception confirmed 13:00.")
 }
 
-@Test func handedWorkPresentationCoversRunningWaitingAndCompletedMatterStates() throws {
-    let json = """
+@Test internal func handedWorkPresentationCoversRunningWaitingAndCompletedMatterStates() throws {
+    let json: String = """
         {
           "items": [
             {
@@ -150,8 +118,8 @@ import Testing
           ]
         }
         """
-    let read = try ThreadRead.parsed(json)
-    let handed = try #require(read.entries.first?.handed)
+    let read: ThreadRead = try ThreadRead.parsed(json)
+    let handed: [ThreadWireEntry.Handed] = try #require(read.entries.first?.handed)
     #expect(
         handed.map(\.presentation) == [
             .underWay,
@@ -160,4 +128,50 @@ import Testing
             .status("Needs attention"),
             nil,
         ])
+}
+
+private func threadNotificationRead(answer: String = "null", error: String = "null") throws -> ThreadRead {
+    let json: String = """
+        {
+          "matchedEntryId": 50,
+          "items": [{
+            "kind": "entry", "id": 50, "at": "2026-12-16T10:00:00Z",
+            "words": null, "answer": \(answer), "answeredAt": null,
+            "error": \(error), "follows": null, "handed": [],
+            "progress": null, "reactions": [], "refs": []
+          }]
+        }
+        """
+    return try ThreadRead.parsed(json)
+}
+
+@Test internal func threadNotificationPreviewPreservesNonLifeFenceStrippingAndExactClipping() throws {
+    // Non-life fenced code block and ```swift block are both stripped completely.
+    let plainFence: ThreadNotification = try #require(
+        ThreadNotification.of(
+            kind: "thread.answered",
+            read: try threadNotificationRead(answer: #""Run this:\n```\nnpm install\n```\nDone.""#)))
+    #expect(plainFence.body == "Run this: Done.")
+
+    let swiftFence: ThreadNotification = try #require(
+        ThreadNotification.of(
+            kind: "thread.answered",
+            read: try threadNotificationRead(answer: #""Look:\n```swift\nlet x = 1\n```\nAfter.""#)))
+    #expect(swiftFence.body == "Look: After.")
+
+    // Long answer (>180 chars) truncates mid-word at 179 chars + "…".
+    let longText: String = String(repeating: "word ", count: 35) + "alphabetical"
+    let longPreview: ThreadNotification = try #require(
+        ThreadNotification.of(
+            kind: "thread.answered", read: try threadNotificationRead(answer: "\"\(longText)\"")))
+    #expect(longPreview.body.hasSuffix("…"))
+    #expect(longPreview.body.count == 180)
+    #expect(longPreview.body.hasSuffix(" word alph…"))
+
+    // Error with newline preserves the newline (not flattened to a space) and trims outer whitespace.
+    let newlineError: ThreadNotification = try #require(
+        ThreadNotification.of(
+            kind: "thread.failed", read: try threadNotificationRead(error: #""First line\nSecond line ""#)))
+    #expect(newlineError.title == "Life couldn’t do what you asked")
+    #expect(newlineError.body == "First line\nSecond line")
 }

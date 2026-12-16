@@ -63,10 +63,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         public let icon: AnswerIcon?
 
         /// What its button says once Life has done it: "Sent" for a send, "Dropped" for a drop, else "Done".
-        public var doneLabel: String {
-            if outgoing == true { return "Sent" }
-            return icon == .drop ? "Dropped" : "Done"
-        }
+        public var doneLabel: String { outgoing == true ? "Sent" : icon == .drop ? "Dropped" : "Done" }
 
         public enum Role: String, UnknownTolerant, Sendable {
             case later, start, decline, organization, send
@@ -75,9 +72,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         }
 
         /// Whether this option is a put-off already covered by the dedicated Later control.
-        public var isPutOff: Bool {
-            role == .later || role == .putOff
-        }
+        public var isPutOff: Bool { role == .later || role == .putOff }
     }
 
     public struct Clip: Decodable, Sendable, Equatable {
@@ -505,7 +500,7 @@ extension RequestForOwner {
     /// The words of the link that opens its context: the code's, by what it asks, never the agent's (the context
     /// sheet's table, decision 81); nil with no context, so a card with none has no link.
     public var contextLinkTitle: String? {
-        guard let context, !context.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        guard context?.wordsOrNil != nil else { return nil }
         if draft != nil { return "Why this reply?" }
         switch group {
         case .ending: return "Why done?"
@@ -647,9 +642,7 @@ extension RequestForOwner {
     public var isRecipientGuessed: Bool { !(confirm ?? []).isEmpty }
 
     /// The `kind` Life recorded for `ref` in `lifeLinks`; shared by in-app card links and expanded notifications.
-    public func linkKind(for ref: String) -> String? {
-        lifeLinks?.first { $0.ref == ref }?.kind.rawValue
-    }
+    public func linkKind(for ref: String) -> String? { lifeLinks?.first { $0.ref == ref }?.kind.rawValue }
 
     /// One muted line on what a tap leads to (calendar add, paid run, or payment verification including a `maybe`
     /// candidate transfer); shared by the app and expanded notifications.
@@ -693,7 +686,7 @@ public enum Naming: Sendable, Equatable {
 
 extension String {
     /// The words, trimmed; nil when there are none.
-    fileprivate var wordsOrNil: String? {
+    internal var wordsOrNil: String? {
         let words = trimmingCharacters(in: .whitespacesAndNewlines)
         return words.isEmpty ? nil : words
     }
