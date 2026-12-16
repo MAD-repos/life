@@ -14,6 +14,7 @@ import { resticBinaryPath } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
 import { buildServer } from "../../apps/voice-server/scripts/build-server";
 import { inHeavyLane } from "../gates/heavy-lane";
+import { MARK_SCALE } from "../gen/life-l";
 import { parseScriptArgs } from "../shared/script-cli";
 import {
   bundleBridges,
@@ -323,9 +324,13 @@ const copyResources = async (): Promise<void> => {
   ]);
 };
 
+/** The menu bar's L at full size, in points: the height the bar's other icons are drawn at. */
+const MENU_BAR_L_FULL_HEIGHT = 18;
+
 const buildIcons = async (): Promise<void> => {
   // Life's icon from assets/icon (rsvg-convert, Homebrew's librsvg): app.svg as the bundle's icon at every size macOS
-  // asks for, plus the L (the menu bar's and setup's) as a vector template image at 72 dpi (18 px = 18 pt).
+  // asks for, plus the L (the menu bar's and setup's) as a vector template image at 72 dpi (16 px = 16 pt: 18 pt at
+  // the L's `MARK_SCALE`, whole points so it stays crisp).
   const iconset = join(out, "Life.iconset");
   await mkdir(iconset, { recursive: true });
   await Promise.all([
@@ -352,7 +357,7 @@ const buildIcons = async (): Promise<void> => {
       "-p",
       "72",
       "-h",
-      "18",
+      String(Math.round(MENU_BAR_L_FULL_HEIGHT * MARK_SCALE)),
       "-o",
       join(resources, "life-l.pdf"),
       join(ROOT, "assets", "brand", "life-l.svg"),

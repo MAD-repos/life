@@ -111,9 +111,10 @@ button:focus-visible {
   border-radius: 9px;
 }
 
-.mark img {
-  width: 22px;
-  height: 22px;
+/* Life's L, inlined: 22 px at full size, at the L's MARK_SCALE (scripts/gen/life-l.ts, 0.9), as the Mac's setup mark. */
+.mark svg {
+  width: 20px;
+  height: 20px;
 }
 
 h2.q {

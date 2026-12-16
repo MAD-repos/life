@@ -133,7 +133,10 @@ export function Brand() {
         <div className="flex flex-wrap items-end gap-10 rounded-panel bg-card p-8">
           <Drawn className="h-14 w-[6.4rem]" src="/assets/brand/life.svg" />
           <span className="grid size-24 place-items-center rounded-[22%] bg-bg">
-            <Drawn className="h-12 w-[2.4rem]" src="/assets/brand/life-l.svg" />
+            <Drawn
+              className="h-10.75 w-[2.12rem]"
+              src="/assets/brand/life-l.svg"
+            />
           </span>
         </div>
         <p className="m-0 text-muted text-row-line">
