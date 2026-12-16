@@ -1,0 +1,141 @@
+import LifeUI
+import LifeWire
+import SwiftUI
+
+/// A chronology (a `timeline` block): its rows by day, oldest first, each day under its name (the system's relative
+/// date: Today, Yesterday, else the date), then each row's time, its mark on a quiet rail, its title and detail. A row
+/// with a ref reads as what opens (`ai`, `↗` glued to its last word) and opens through the answer's link router. No
+/// rules and no card: spacing only.
+struct TimelineBlock: View {
+    let timeline: LifeBlock.Timeline
+
+    @Environment(\.openURL) private var openURL
+    @Environment(\.calendar) private var calendar
+    /// The time column, wide enough for "23:59" or "11:59 PM" at his text size.
+    @ScaledMetric(relativeTo: .footnote) private var timeWidth: CGFloat = 64
+    /// The ↗ drawn tight, as `ChatLinkRow` draws it.
+    @ScaledMetric(relativeTo: .body) private var openCrop: CGFloat = 10
+
+    private var hasTimes: Bool { timeline.items.contains { $0.time != nil } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            ForEach(timeline.days) { day in
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    Text(dayName(day.day))
+                        .font(.heading)
+                        .foregroundStyle(Palette.muted)
+                        .accessibilityAddTraits(.isHeader)
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                        ForEach(Array(day.items.enumerated()), id: \.offset) { i, item in
+                            row(item, isLast: i == day.items.count - 1)
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(Palette.fg)
+    }
+
+    @ViewBuilder private func row(_ item: LifeBlock.Timeline.Item, isLast: Bool) -> some View {
+        let line = HStack(alignment: .top, spacing: Metrics.Spacing.m) {
+            if hasTimes {
+                Text(item.date(in: calendar).flatMap { item.time == nil ? nil : $0 }.map(clock) ?? "")
+                    .font(.monoTime)
+                    .foregroundStyle(Palette.muted)
+                    .frame(width: timeWidth, alignment: .leading)
+                    .padding(.top, Metrics.Spacing.optical)
+            }
+            VStack(spacing: Metrics.Spacing.xs) {
+                mark(item.state)
+                if !isLast {
+                    Palette.tint.frame(width: Metrics.Spacing.optical).frame(maxHeight: .infinity)
+                }
+            }
+            .padding(.top, Metrics.Spacing.optical)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                title(item)
+                if let detail = item.detail {
+                    Text(detail).font(.line).foregroundStyle(Palette.muted)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, isLast ? Metrics.Spacing.zero : Metrics.Spacing.m)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        if let ref = item.ref, let url = URL.lifeOpen(ref, name: item.title) {
+            Button {
+                openURL(url)
+            } label: {
+                line.contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .frame(minHeight: Metrics.tapTarget)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken(item))
+            .accessibilityAddTraits(.isButton)
+        } else {
+            line.accessibilityElement(children: .ignore).accessibilityLabel(spoken(item))
+        }
+    }
+
+    /// The title: what opens in `ai` with its `↗`, a cancelled one struck through and muted.
+    private func title(_ item: LifeBlock.Timeline.Item) -> some View {
+        let isCancelled = item.state == .cancelled
+        let words = Text(item.title).strikethrough(isCancelled, color: Palette.muted)
+        let opens = Text(
+            "\u{00A0}\u{202F}\(Text(Glyph.image(.open, size: openCrop * 2.2, crop: openCrop)).baselineOffset(-2.0 / 3))"
+        )
+        return Text(item.ref == nil ? words : Text("\(words)\(opens)"))
+            .font(.rowTitle)
+            .foregroundStyle(isCancelled ? Palette.muted : item.ref == nil ? Palette.fg : Palette.ai)
+    }
+
+    /// The row's mark on the rail: a sage check when done, a clock while waiting, a muted dash when cancelled, else a dot.
+    @ViewBuilder private func mark(_ state: LifeBlock.Timeline.Item.State?) -> some View {
+        switch state {
+        case .done: StateGlyph.ok
+        case .waiting: quiet(.clock)
+        case .cancelled: quiet(.minus)
+        case nil: StateGlyph.off
+        }
+    }
+
+    private func quiet(_ glyph: Glyph.Mark) -> some View {
+        Glyph(glyph, size: Metrics.Spacing.l).foregroundStyle(Palette.muted)
+            .frame(width: Metrics.Spacing.l, height: Metrics.Spacing.l)
+            .accessibilityHidden(true)
+    }
+
+    /// What VoiceOver says: the time, the title, its state, its detail.
+    private func spoken(_ item: LifeBlock.Timeline.Item) -> String {
+        let time = item.time == nil ? nil : item.date(in: calendar).map(clock)
+        let state: String? =
+            switch item.state {
+            case .done: "done"
+            case .waiting: "waiting"
+            case .cancelled: "cancelled"
+            case nil: nil
+            }
+        return [time, [item.title, state].compactMap(\.self).joined(separator: ", "), item.detail]
+            .compactMap(\.self).joined(separator: ", ")
+    }
+
+    private func clock(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).hour().minute())
+    }
+
+    /// The day by the system's relative name (Today, Yesterday, Tomorrow), else its date.
+    private func dayName(_ day: String) -> String {
+        guard let date = LifeBlock.Timeline.Item(day: day, title: day).date(in: calendar) else { return day }
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        formatter.doesRelativeDateFormatting = true
+        return formatter.string(from: date)
+    }
+}

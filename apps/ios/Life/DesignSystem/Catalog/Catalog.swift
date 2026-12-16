@@ -93,6 +93,21 @@ import Wire
             #"[{"ref":"person:lena","kind":"person","name":"Lena Moreau","line":"From climbing"},{"ref":"person:sara","kind":"person","name":"Sara","line":"Next door"}]"#
         )
 
+        /// A made-up chronology: today's and yesterday's rows by their relative day names, one opening a matter.
+        static var timeline: LifeBlock.Timeline {
+            let day = { (back: Int) in
+                (Calendar.current.date(byAdding: .day, value: -back, to: .now) ?? .now)
+                    .formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+            }
+            return .init(items: [
+                .init(day: day(3), title: "Asked the landlord for the deposit back", state: .done),
+                .init(
+                    day: day(1), time: "14:30", title: "Landlord agreed to return it", detail: "In full, within a week",
+                    ref: "matter_aaaaaaaaaaaa"),
+                .init(day: day(0), time: "09:05", title: "Deposit transfer", state: .waiting),
+            ])
+        }
+
         var valueSamples: [Sample] {
             [
                 Sample("Palette", route: ("values", 0)) {
@@ -388,6 +403,14 @@ import Wire
                     PlaceAnswer(place: place).environment(\.isEveryAppInstalled, false)
                 },
                 Sample("WhichPersonBlock", model: .which_person) { WhichPersonBlock(people: Self.people) },
+                Sample("TimelineBlock", model: .timeline) {
+                    TimelineBlock(timeline: Self.timeline)
+                    TimelineBlock(
+                        timeline: .init(items: [
+                            .init(day: "2026-10-01", title: "Lease signed"),
+                            .init(day: "2026-10-20", title: "Viewing moved", state: .cancelled),
+                        ]))
+                },
                 Sample("SettingRow", model: .settings) { settingRows },
                 Sample("SettingName") {
                     SettingName(title: "Ask ahead", info: Self.settingsSample.first?.info)

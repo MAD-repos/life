@@ -550,6 +550,28 @@ import XCTest
     }
 }
 
+/// TL1: a timeline draws its rows by day in time order (one written out of order among them); its row with a ref opens
+/// that matter's page. One read, no model.
+@MainActor final class TL1TimelineInAnswerTests: FlowTest {
+    func testATimelineDrawsByDayAndItsRefOpens() {
+        launch("TL1")
+        askLife("How did the watch repair go?")
+        let row = { (words: String) in
+            self.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        }
+        let opens = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Shop quoted the repair")).firstMatch
+        appears(opens, "the row that opens its matter")
+        let took = row("Took the watch to the repair shop, done")
+        let cancelled = row("Second shop visit, cancelled")
+        appears(took, "the first row, done")
+        appears(cancelled, "the row written out of order, cancelled")
+        XCTAssertLessThan(took.frame.minY, cancelled.frame.minY, "rows in time order")
+        XCTAssertLessThan(cancelled.frame.minY, opens.frame.minY, "rows in time order")
+        opens.tap()
+        appears(text("Getting the watch repaired"), "the matter's page")
+    }
+}
+
 /// P1: a person's link opens their page, the ask about them live above Life's reading of them; a matter's link opens its
 /// page, its ask's draft above Life's reading of it. One read each, no model.
 @MainActor final class P1PersonAndMatterPagesTests: FlowTest {
