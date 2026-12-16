@@ -4,7 +4,8 @@ import LifeUI
 import SwiftUI
 
 /// Settings → Messaging's networks (§8.3), under the section's own rows from `read_settings` ("Show chats by",
-/// `phone.messagingRows`, carried out by `PhoneSettings`): each network Life reads (the chat list's `networkReach`):
+/// `phone.messagingRows`, carried out by `PhoneSettings`): first "Archive automatically", a switch per kind of chat Life
+/// archives in Life on its own (`change_local_chat_state {archiveKinds}`, the list's `archiveKinds`); then each network Life reads (the chat list's `networkReach`):
 /// its draft notifications (On, Quiet, Off: `change_local_chat_state {source, notify}`) and his two signals, "Send read
 /// receipts" and "Show when you’re typing" (`change_setting` of `messaging.<signal>`, rule `phone`), each drawn only
 /// where the network carries it. Every network row acts at once, its tick only once Life saved the value shown, and goes back
@@ -31,6 +32,7 @@ struct MessagingSettings: View {
                 SettingsNote(text: "Connect your chats on your computer to choose how each one notifies.").padding(
                     .horizontal, Metrics.Spacing.l)
             }
+            if !held.isEmpty { archiveAutomatically }
             ForEach(held, id: \.source) { network($0) }
         } else if life.isOutOfReach {
             // Nothing read yet: the notice above says why, this what waits on it.
@@ -95,6 +97,31 @@ struct MessagingSettings: View {
         }
     }
 
+    /// "Archive automatically": a switch per kind of chat, its tick once Life saved it and, under it, why Life refused
+    /// it. Out of reach the last read shows, off, the card faded as one.
+    private var archiveAutomatically: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            Caps("Archive automatically")
+                .padding(.horizontal, Metrics.Spacing.l)
+                .accessibilityAddTraits(.isHeader)
+            SettingsBlock {
+                ForEach(ChatKind.shown, id: \.self) { kind in
+                    let key = ChatMarkKey.archiveKind(kind)
+                    SettingSwitchRow(
+                        title: kind.title, isOn: list.isArchivedAutomatically(kind), isTicked: list.isSaved(key),
+                        refusal: refusal(key)
+                    ) { isOn in
+                        Task { await list.archiveAutomatically(kind, isOn: isOn) }
+                    }
+                }
+                SettingsNote(text: "They move to Archived in Life only, and any chat you unarchive stays in your list.")
+                    .padding(.bottom, Metrics.Spacing.m)
+            }
+            .disabled(life.isOutOfReach)
+            .accessibilityHint(life.isOutOfReach ? OutOfReachNotice.of(isOffline: life.isOffline).messagingWords : "")
+        }
+    }
+
     /// Why Life refused his newest write under `key`, while it shows.
     private func refusal(_ key: ChatMarkKey) -> String? {
         if case .failed(let failure, _) = list.markRuns[key] { return ChatListStore.notSaved(failure) }
@@ -121,6 +148,18 @@ extension ChatNotify {
         case .on, .unknown: "A notification when a draft is ready"
         case .quiet: "Delivered quietly, with no sound"
         case .off: "No notification. Drafts still wait in your inbox"
+        }
+    }
+}
+
+extension ChatKind {
+    /// The kinds he switches, in order.
+    static let shown: [ChatKind] = [.business]
+
+    /// Its switch's words.
+    var title: String {
+        switch self {
+        case .business, .unknown: "Business chats"
         }
     }
 }

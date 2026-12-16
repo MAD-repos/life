@@ -10,9 +10,16 @@ public enum ChatNotify: String, UnknownTolerant, Encodable, Sendable {
     case unknown
 }
 
+/// A kind of chat he can have archived in Life automatically (`ChatKind` in `records/chat-mark.ts`): `business`, a 1:1
+/// chat with an organization.
+public enum ChatKind: String, UnknownTolerant, Encodable, Sendable {
+    case business
+    case unknown
+}
+
 /// One change of chat marks (`change_local_chat_state`, `ChatMarksChange` in `records/chat-mark.ts`): exactly one scope, and
 /// each field absent while untouched. Each applies to every chat listed but `readInLifeThrough`, which each chat carries;
-/// `hide` and `unhide` take exactly one chat; a person or a network takes `notify` alone.
+/// `hide` and `unhide` take exactly one chat; a person or a network takes `notify` alone; `archiveKinds` is a scope alone.
 public struct ChatMarksChange: Encodable, Sendable, Equatable {
     public enum Scope: Sendable, Equatable {
         /// One chat, or every member chat of a merged row.
@@ -21,6 +28,8 @@ public struct ChatMarksChange: Encodable, Sendable, Equatable {
         case person(String)
         /// A network, by its source name.
         case source(String)
+        /// The whole list: the kinds of chat archived in Life automatically, every other kind off (`[]`: none).
+        case archiveKinds([ChatKind])
     }
 
     public struct Chat: Encodable, Sendable, Equatable {
@@ -64,6 +73,7 @@ public struct ChatMarksChange: Encodable, Sendable, Equatable {
         case .chats(let chats): try container.encode(chats, forKey: .chats)
         case .person(let person): try container.encode(person, forKey: .person)
         case .source(let source): try container.encode(source, forKey: .source)
+        case .archiveKinds(let kinds): try container.encode(kinds, forKey: .archiveKinds)
         }
         try Self.encode(pinned, .pinned, in: &container)
         try Self.encode(mutedUntil, .mutedUntil, in: &container)
@@ -85,15 +95,17 @@ public struct ChatMarksChange: Encodable, Sendable, Equatable {
     }
 
     private enum Key: String, CodingKey {
-        case chats, person, source, pinned, mutedUntil, archived, markedUnread, hide, unhide, notify
+        case chats, person, source, archiveKinds, pinned, mutedUntil, archived, markedUnread, hide, unhide, notify
     }
 }
 
 /// `change_local_chat_state`' answer: each scope's Life-only marks as they now stand, each absent while unset.
 public struct ChatMarksResult: Decodable, Sendable, Equatable {
     public struct Scope: Decodable, Sendable, Equatable {
-        /// A `chat:`, `person:` or source name.
+        /// A `chat:`, `person:` or source name, or `list` for `archiveKinds`.
         public let scope: String
+        /// With the `list` scope: the kinds of chat archived in Life automatically now.
+        public let archiveKinds: [ChatKind]?
         public let pinned: Int?
         public let mutedUntil: ChatMute?
         public let archived: Bool?

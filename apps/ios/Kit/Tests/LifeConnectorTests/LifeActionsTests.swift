@@ -159,6 +159,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
             scopes = chats.map(\.chat.description)
         case .person(let person): scopes = [person]
         case .source(let source): scopes = [source]
+        case .archiveKinds(let kinds):
+            let kept: [String: Any] = ["scope": "list", "archiveKinds": kinds.map(\.rawValue)]
+            return String(decoding: try JSONSerialization.data(withJSONObject: ["marks": [kept]]), as: UTF8.self)
         }
         let kept = scopes.map { scope -> [String: Any] in
             if case .set(let notify) = change.notify { return ["scope": scope, "notify": notify.rawValue] }

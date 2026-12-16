@@ -334,7 +334,8 @@ private func header(_ seen: Seen, _ name: String) -> String? {
             method == "events/poll"
                 ? #"{"jsonrpc":"2.0","id":1,"result":\#(poll)}"#
                 : resultMessage(
-                    #"{"chats":[],"networkReach":[],"unreadChats":0,"archivedCount":0,"earlier":null,"version":"v1"}"#))
+                    #"{"chats":[],"networkReach":[],"unreadChats":0,"archivedCount":0,"archiveKinds":[],"earlier":null,"version":"v1"}"#
+                ))
     }
     let api = MCPLifeAPI(client: mcp)
     let text = try await api.pollChatChanges(cursor: "c1", wait: .seconds(50))
