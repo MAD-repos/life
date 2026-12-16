@@ -70,7 +70,11 @@ struct ReadAlong: View {
         fetch = Task {
             let played = await playback.play(source, at: seconds, id: id, read: read)
             isFetching = false
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                // Gone while it loaded: nothing plays with no control on screen.
+                if played, isCurrent { playback.stop() }
+                return
+            }
             if played { playback.setRate(Float(speed)) } else { failed = true }
         }
     }

@@ -33,7 +33,8 @@ struct RecordingPlayer: View {
     private var isPlaying: Bool { isCurrent && playback.isPlaying }
 
     var body: some View {
-        Group {
+        // A stack, never a bare `Group`: its task runs while nothing has loaded yet (an empty view runs none).
+        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             switch loaded {
             case .loading, .none: EmptyView()
             case .turn(let source): ReadAlong(source: source).padding(.bottom, Metrics.Spacing.m)
@@ -109,7 +110,11 @@ struct RecordingPlayer: View {
         fetch = Task {
             let played = await playback.play(spans, id: id)
             isFetching = false
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                // Folded away while it loaded: nothing plays with no control on screen.
+                if played, isCurrent { playback.stop() }
+                return
+            }
             if played { playback.setRate(Float(speed)) } else { failed = true }
         }
     }
