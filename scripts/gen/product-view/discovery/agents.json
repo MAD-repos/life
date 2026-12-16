@@ -314,27 +314,27 @@
     },
     {
       "title": "Does every AI feature start an agent?",
-      "trigger": "Nightly extraction, backfill (`backfillEngine`), unanswered-chat quick suggestions, photo indexing (`describePhotos`), memory vector search, or on-device speech runs.",
-      "outcome": "`askOnce` executes single-shot memory, extraction, backfill, and up to three chat `quick-suggestions` with zero tools, zero MCP servers, and isolated empty working dirs (`cli-engines.ts` or OpenRouter ZDR `api-engines.ts`). Separately, local models run purely on `127.0.0.1` without sending raw media off the Mac: Qwen3.5-9B (`llama-server` on `:47616`) describes Photos library images locally, `embeddinggemma-300m-q8` (`:47615`) embeds memory chunks, and Parakeet/Apple Speech/Silero VAD/speaker identity (`:47614`) handle audio locally unless the user explicitly opts into cloud transcription (`hybrid`/`mai`).",
-      "limits": "Quick suggestions never send messages and never create agent approval cards. Local photo descriptions produce text on Mac that subsequently enters memory prompts sent to the configured text AI provider; iCloud-only photo originals without a local copy are skipped.",
+      "trigger": "Nightly extraction, backfill (`backfillEngine`), chat message adaptation (`adapt_message_to_chat_language`), photo indexing (`describePhotos`), memory vector search, or on-device speech runs.",
+      "outcome": "`askOnce` executes single-shot memory, extraction, backfill, and outgoing chat-wording adaptation (`translate-text.ts`) with zero tools, zero MCP servers, and isolated empty working dirs (`cli-engines.ts` or OpenRouter ZDR `api-engines.ts`). Separately, local models run purely on `127.0.0.1` without sending raw media off the Mac: Qwen3.5-9B (`llama-server` on `:47616`) describes Photos library images locally, `embeddinggemma-300m-q8` (`:47615`) embeds memory chunks, and Parakeet/Apple Speech/Silero VAD/speaker identity (`:47614`) handle audio locally unless the user explicitly opts into cloud transcription (`hybrid`/`mai`).",
+      "limits": "Message adaptation never sends messages and never creates agent approval cards. Local photo descriptions produce text on Mac that subsequently enters memory prompts sent to the configured text AI provider; iCloud-only photo originals without a local copy are skipped.",
       "sources": [
         "apps/server/src/models/llm.ts:216",
         "apps/server/src/models/providers/cli-engines.ts:55",
-        "apps/server/src/host/messaging/quick-suggestions.ts:1",
+        "apps/server/src/host/messaging/translate-text.ts:1",
         "apps/server/src/models/describer.ts:14",
         "apps/server/src/core/embedder.ts:10",
         "apps/server/src/host/processes/voice.ts:216"
       ],
       "tests": [
-        "apps/server/src/host/messaging/quick-suggestions.test.ts:1",
+        "apps/server/src/host/messaging/translate-text.test.ts:1",
         "apps/server/src/host/watcher/describe-photos.test.ts:40",
         "apps/server/src/core/embedder.test.ts:22",
         "apps/voice-server/src/transcribe/route-turns.test.ts:1"
       ],
       "proof": "Unit and watcher tests verify single-shot isolation, photo model start/stop around eligible images, embedder byte-boundary chunking and dimension checks, and speech provider routing with local stubs.",
-      "behaviors": ["backfill", "suggest", "photos"],
+      "behaviors": ["backfill", "translate", "photos"],
       "journeys": ["J022", "J042", "J060"],
-      "answer": "No. Some steps make an isolated model call without tools. Others use a local model. For example, quick suggestions can propose wording without creating a sendable card."
+      "answer": "No. Some steps make an isolated model call without tools. Others use a local model. For example, outgoing wording adaptation rewrites your draft in the chat's language without starting a worker or creating a sendable card."
     },
     {
       "title": "Is a paired assistant one of my workers?",

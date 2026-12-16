@@ -38,7 +38,6 @@ import {
 interface SendSteps {
   /** Host's catch-up of the channel's archive before each bubble after the first (`Freshen`); none: the gap alone. */
   freshen?: Freshen;
-  isCurrent?: (ids?: ReadonlySet<string>) => boolean;
   /** His typed card's send: a refusal speaks to him ("since you started typing"), never of a card asked. */
   isTyped?: boolean;
   onStep?: OnStep;
@@ -242,13 +241,9 @@ export async function sendDraft(
         throw refusalKindOf(e) === "not_sent" ? e : notSent(e.message);
       }
     );
-    checkReplyEvidence(steps, s.send, draft, []);
     const ids = await sendBubbles(draft, txn, {
       bytes,
-      check: async (sentSoFar): Promise<void> => {
-        await checkNextBubble(draft, s, steps, sentSoFar);
-        checkReplyEvidence(steps, s.send, draft, sentSoFar);
-      },
+      check: (sentSoFar) => checkNextBubble(draft, s, steps, sentSoFar),
       freshen: steps.freshen,
       onStep: steps.onStep,
       path: s.send,
@@ -261,20 +256,3 @@ export async function sendDraft(
     throw e;
   }
 }
-
-const checkReplyEvidence = (
-  steps: SendSteps,
-  path: SendPath,
-  draft: StoredDraft,
-  previous: readonly string[]
-): void => {
-  if (
-    steps.isCurrent?.(
-      new Set(
-        previous.map((id) => path.messageIdOf?.(draft.chat ?? "", id) ?? id)
-      )
-    ) === false
-  ) {
-    throw notSent("reply evidence changed. Read the conversations again.");
-  }
-};

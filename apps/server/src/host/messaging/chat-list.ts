@@ -2,7 +2,7 @@ import { z } from "zod";
 import { sliceWellFormedOf } from "../../core/clip-words";
 import { byInstant } from "../../core/clock";
 import { digest } from "../../core/hash";
-import { isAgentRepliesOn, readMessagingSignals } from "../../core/settings";
+import { readMessagingSignals } from "../../core/settings";
 import { bubblesOf } from "../../memory/asks/draft";
 import { chatMessagesShownOf } from "../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
@@ -199,11 +199,11 @@ export const draftBubblesOf = (card: Card) => {
   return bubbles.length > 0 ? bubbles : [card.draft?.reaction ?? ""];
 };
 
-/** A row's draft: an agent's open card, or a suggestion Life made (no card). */
+/** A row's draft: an agent's open card. */
 interface RowDraft {
-  by: "agent" | "suggestion";
+  by: "agent";
   preview: string;
-  requestForOwner: string | null;
+  requestForOwner: string;
 }
 
 /** A chat's open card, newest first: the list's draft. */
@@ -217,12 +217,6 @@ const rowDraftOf = (cards: Card[] | undefined): RowDraft | null => {
       }
     : null;
 };
-
-/** The chats with a stored suggestion of Life's (`readSuggestedChats`): its words, and the message it answers. */
-export type SuggestedChats = ReadonlyMap<
-  string,
-  { forMessage: string; preview: string }
->;
 
 /** One member chat of a row, as the list and a merged page name it. */
 export interface RowMember {
@@ -499,28 +493,6 @@ export type ChatListAnswer =
       version: string;
     };
 
-const rowDraftWithSuggestionOf = (
-  row: ChatRow,
-  head: ChatEntry | undefined,
-  fold: ChatFoldNow,
-  suggested: SuggestedChats
-): RowDraft | null => {
-  if (row.draft) {
-    return row.draft;
-  }
-  const made =
-    head && !fold.heldSuggestionChats.has(head.ref)
-      ? suggested.get(head.ref)
-      : undefined;
-  return made && made.forMessage === row.last.id
-    ? {
-        by: "suggestion",
-        preview: clippedOf(made.preview),
-        requestForOwner: null,
-      }
-    : null;
-};
-
 /**
  * A listed row with what only a page's rows carry: its open link (`chatOpenLinkOf`), and, on it and on each merged
  * member, his receipts switch for its network (`signals`) and whether its chat takes his receipt now (`takes`), so a
@@ -529,7 +501,6 @@ const rowDraftWithSuggestionOf = (
 function listedRowOf(
   fold: ChatFoldNow,
   signals: Record<string, ReturnType<typeof readMessagingSignals>>,
-  suggested: SuggestedChats,
   row: ChatRow
 ) {
   const receiptsOf = (ref: string) => {
@@ -546,7 +517,6 @@ function listedRowOf(
   const d = fold.sources.find((s) => s.name === head?.source);
   return {
     ...row,
-    draft: rowDraftWithSuggestionOf(row, head, fold, suggested),
     ...receiptsOf(head?.ref ?? ""),
     merged: row.merged?.map((m) => ({ ...m, ...receiptsOf(m.ref) })) ?? null,
     open: head && d ? chatOpenLinkOf(d, head.summary) : null,
@@ -589,11 +559,8 @@ function listedReachesOf(fold: ChatFoldNow): ListedReach[] {
   });
 }
 
-const listVersionOf = (
-  parts: readonly unknown[],
-  isAgentReplies: boolean
-): string =>
-  `v_${digest("sha256", JSON.stringify([...parts, ...(isAgentReplies ? ["agentReplies"] : [])]), 12)}`;
+const listVersionOf = (parts: readonly unknown[]): string =>
+  `v_${digest("sha256", JSON.stringify(parts), 12)}`;
 
 const ownerMetaOf = (isHisPhone: boolean) => ({
   languages: readOwnerLanguages() ?? null,
@@ -614,10 +581,9 @@ const listPageAnswerOf = (args: {
   owner: ReturnType<typeof ownerMetaOf>;
   request: ChatListRequest;
   signals: Record<string, ReturnType<typeof readMessagingSignals>>;
-  suggested: SuggestedChats;
   version: string;
 }): ChatListAnswer => {
-  const { fold, owner, request, signals, suggested, version } = args;
+  const { fold, owner, request, signals, version } = args;
   const rows = chatRowsOf(fold, Boolean(request.merged));
   const live = rows.filter((r) => !r.marks.archived);
   const isAsked = (r: ChatRow) =>
@@ -633,9 +599,7 @@ const listPageAnswerOf = (args: {
     : listed;
   return {
     archivedCount: archived.length,
-    chats: from
-      .slice(0, limit)
-      .map((r) => listedRowOf(fold, signals, suggested, r.row)),
+    chats: from.slice(0, limit).map((r) => listedRowOf(fold, signals, r.row)),
     earlier: earlierCursorOf(from, limit),
     networkReach: listedReachesOf(fold),
     owner,
@@ -653,11 +617,7 @@ const listPageAnswerOf = (args: {
  * asked (so "Archived (N)" under a filter counts that filter's). Whether the asking app is his phone is in the version
  * too: pairing again turns sending on without any chat changing.
  */
-export function chatListReader(
-  readFold: () => Promise<ChatFoldNow>,
-  readSuggested: () => Promise<SuggestedChats> | SuggestedChats = () =>
-    new Map()
-) {
+export function chatListReader(readFold: () => Promise<ChatFoldNow>) {
   let kept: { version: string; answer: ChatListAnswer } | undefined;
   return async (
     request: ChatListRequest,
@@ -671,14 +631,7 @@ export function chatListReader(
     const signals = Object.fromEntries(
       fold.sources.map((d) => [d.name, readMessagingSignals(d.name)])
     );
-    const isAgentReplies = isAgentRepliesOn();
-    const suggested: SuggestedChats = isAgentReplies
-      ? new Map()
-      : await readSuggested();
-    const version = listVersionOf(
-      [fold.stamp, asked, owner, signals, [...suggested]],
-      isAgentReplies
-    );
+    const version = listVersionOf([fold.stamp, asked, owner, signals]);
     if (request.ifNot === version) {
       return { unchanged: true, version };
     }
@@ -690,7 +643,6 @@ export function chatListReader(
       owner,
       request,
       signals,
-      suggested,
       version,
     });
     kept = { answer, version };

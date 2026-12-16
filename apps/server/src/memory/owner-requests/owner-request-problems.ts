@@ -70,7 +70,7 @@ export function outgoingProblemOf(
   }
   return (
     outgoing > 0 &&
-    `Life can't send into ${draft.to} now (${draft.sendBlocked}): the draft is his to copy and send himself, so no option is \`outgoing\`; for an automatic reply use "Sent it myself" (id done) and Skip (id skip) with no actions. For a matter mark the one for when he sent it \`ends\``
+    `Life can't send into ${draft.to} now (${draft.sendBlocked}): the draft is his to copy and send himself, so no option is \`outgoing\`; mark the one for when he sent it \`ends\``
   );
 }
 
@@ -392,7 +392,6 @@ function repeatProblemOf(
     | "matter"
     | "options"
     | "sourceVersions"
-    | "proactiveReply"
     | "state"
     | "subject"
     | "withdrawn"

@@ -679,18 +679,6 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(life.markChanges.withLock { $0.isEmpty })
 }
 
-/// Regression case `messaging-phone-speed`: suggestions begin while the page request is still held.
-@Test @MainActor func openingReadsSuggestionsBesideThePage() async throws {
-    let life = FakeLife()
-    let held = Held<String>()
-    life.paged = { _ in try await held.wait() }
-    let page = messaging(life).page(.chat(ben))
-    let opened = Task { await page.open() }
-    try await until { held.waiting == 1 && page.suggestions != nil }
-    held.give(.success(try pageText([1])))
-    await opened.value
-}
-
 /// Regression case `messaging-phone-speed`: an edit to a closed prefetched page forces a fresh open read.
 @Test @MainActor func anEditInvalidatesAPrefetchedPage() async throws {
     let life = FakeLife()

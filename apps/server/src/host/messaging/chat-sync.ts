@@ -42,10 +42,6 @@ import {
   PORTAL_JOINS,
   readPortalJoins,
 } from "./portal-joins";
-import {
-  startQuickSuggestions,
-  suggestionSyncDepsNow,
-} from "./suggestion-sync";
 
 // `chat-sync` (`bun life chat-sync`, supervised on the Mac only): the one writer of `chat-changes.sqlite`, the
 // `chat.changed` facts his app's held poll reads. Its producers, each on its own trigger so none waits on another:
@@ -80,8 +76,6 @@ export interface ChatSyncDeps {
   reaches: () => Promise<Map<string, NetworkReach>>;
   sources: () => IndexedSource[];
   stamp: string;
-  /** Life's quick suggestions in this process (`startQuickSuggestions`): handed each chat that got messages. */
-  suggestions: () => ReturnType<typeof startQuickSuggestions>;
   /** One `/sync` from `since`; none while he has no homeserver account. */
   sync: (since: string | undefined) => Promise<SyncAnswer | undefined>;
 }
@@ -129,7 +123,6 @@ export const chatSyncDepsNow = (): ChatSyncDeps => ({
     networkReachesOf(await readNetworkIntegrationReads(clock())),
   sources: messagingSources,
   stamp: CHAT_CHANGES_WRITTEN,
-  suggestions: () => startQuickSuggestions(suggestionSyncDepsNow()),
   sync: (since) => {
     const at = account();
     return at ? readMatrixSync(since, at) : Promise.resolve(undefined);
@@ -651,13 +644,12 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
     }
   })();
 
-  const suggestions = deps.suggestions();
   const changed = supervisedJob({
     every: MIN,
     name: "chat-sync.changed",
     persistRuns: false,
     run: (): void => {
-      suggestions.arrived(changedPass(db, deps, deps.sources()));
+      changedPass(db, deps, deps.sources());
       indexSoon();
     },
   }).run;
@@ -681,7 +673,7 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
               every: IN_PLACE_FALLBACK_MS,
               name: `chat-sync.in-place.${s.name}`,
               run: (): void => {
-                suggestions.arrived(inPlacePass(db, deps, s));
+                inPlacePass(db, deps, s);
                 indexSoon();
               },
             });
@@ -724,7 +716,6 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
   indexSoon();
   return (): void => {
     isStopped = true;
-    suggestions.stop();
     clearInterval(typing);
     clearInterval(readTyping);
     clearInterval(reaches);

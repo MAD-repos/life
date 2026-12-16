@@ -2,21 +2,15 @@ import Foundation
 import UserNotifications
 import Wire
 
-/// A draft-ready notification (an agent's chat-draft card, or a quick suggestion): its words, and what it keeps.
-/// iOS stores a notification's userInfo on disk until it goes, so it keeps the words shown and ids only (spec §8.1):
-/// never the chat ref, the draft's `to`, `networkIdentity`, `recent` or `forMessage`. The tap and the answer read the
+/// A draft-ready notification (an agent's chat-draft card): its words, and what it keeps.
+/// iOS stores a notification's userInfo on disk until it goes, so it keeps the words shown and its digest only
+/// (spec §8.1): never the chat ref, the draft's `to`, `networkIdentity` or `recent`. The tap and the answer read the
 /// draft again from Life in memory, and go on only when its bubbles' digest is the kept one.
 public enum DraftReadyNotification {
     /// Where the service extension keeps `Kept` (JSON) in the notification's `userInfo`, beside the pairing stamp
     /// (`OwnerRequestNotification.lifeKey`, `pairingKey`).
     public static let keptKey = "draftReady"
 
-    /// The `kind` of a quick suggestion's push (`chat.suggestions_ready`, `host/suggestion-sync.ts`).
-    public static let suggestionKind = "chat.suggestions_ready"
-    /// A suggestion's push (`ALERTS`): the fixed words, no Send, until the service reads it.
-    public static let suggestionCategory = "life.suggestion"
-    /// A suggestion the service read: Send, on the Watch too.
-    public static let suggestionSendCategory = "life.suggestion.send"
     /// Edit…: opens the chat page, its draft in hand.
     public static let edit = "edit"
 
@@ -26,10 +20,9 @@ public enum DraftReadyNotification {
             icon: UNNotificationActionIcon(systemImageName: "pencil"))
     }
 
-    /// A draft-ready notification's actions: Send, Edit… and, on an agent's card, Later. A suggestion has no Later
-    /// (nothing holds it: a newer message replaces it).
-    public static func actions(isSuggestion: Bool) -> [UNNotificationAction] {
-        [OwnerRequestNotification.sendAction, editAction] + (isSuggestion ? [] : [OwnerRequestNotification.laterAction])
+    /// A draft-ready notification's actions: Send, Edit… and Later.
+    public static var actions: [UNNotificationAction] {
+        [OwnerRequestNotification.sendAction, editAction, OwnerRequestNotification.laterAction]
     }
 
     /// A chat draft's words, one per message it sends (`bubbleWords`); none (an ordinary card, its draft drawn whole
@@ -40,16 +33,6 @@ public enum DraftReadyNotification {
             return []
         }
         return draft.bubbleWords
-    }
-
-    /// A suggestion push's words and ids from its read: the suggestion Life made first, into its chat; nil when the
-    /// read holds none (the push keeps its fixed words, no Send).
-    public static func written(_ read: QuickSuggestions) -> (title: String, body: String, kept: Kept)? {
-        guard read.state == .ready, let chat = read.chat, let first = read.suggestions.first, !first.bubbles.isEmpty
-        else { return nil }
-        return (
-            title(to: chat.name), body(first.bubbles), Kept(suggestion: first.id, digest: digest(of: first.bubbles))
-        )
     }
 
     /// What `userInfo` keeps under `keptKey`, if it reads.
@@ -71,14 +54,12 @@ public enum DraftReadyNotification {
         return isUnchanged(requestForOwner.draft.map(words) ?? [], kept: kept) ? nil : changed
     }
 
-    /// What a draft-ready notification keeps: the suggestion's id (none for a card: its push id names it) and the
-    /// digest of the bubbles it shows.
+    /// What a draft-ready notification keeps: the digest of the bubbles it shows (the card's push id names it).
     public struct Kept: Codable, Sendable, Equatable {
-        public let suggestion: String?
         public let digest: String
 
-        public init(suggestion: String? = nil, digest: String) {
-            (self.suggestion, self.digest) = (suggestion, digest)
+        public init(digest: String) {
+            self.digest = digest
         }
     }
 
@@ -99,6 +80,4 @@ public enum DraftReadyNotification {
 
     /// The answer refused: the draft read again is not the one shown.
     public static let changed = "That draft changed. Open the chat"
-    /// The tap found the draft gone: answered, withdrawn or replaced.
-    public static let handled = "That draft was already handled"
 }

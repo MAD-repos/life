@@ -306,19 +306,11 @@ const followUpsOf = (
   );
 };
 
-/** One agent can handle many unrelated, subjectless chats. Revisions keep their original trigger. */
+/** One agent can handle many unrelated, subjectless chats. */
 export const sentBackKeyOf = (
-  {
-    subject,
-    proactiveReply,
-  }: Pick<SubmittedRequestForOwner, "subject" | "proactiveReply">,
+  { subject }: Pick<SubmittedRequestForOwner, "subject">,
   assignment: string | null
-): string =>
-  JSON.stringify(
-    proactiveReply
-      ? ["reply", proactiveReply.trigger, assignment]
-      : ["subject", subject, assignment]
-  );
+): string => JSON.stringify(["subject", subject, assignment]);
 
 /** How far the gate queued sent-back cards: the card index's position (`owner_request_lines` seq) and its epoch. */
 const SENT_BACK_CURSOR = "gate:sent_back";

@@ -27,8 +27,6 @@
 				<string>life.requestForOwner</string>
 				<string>life.requestForOwner.send</string>
 				<string>life.requestForOwner.who</string>
-				<string>life.suggestion</string>
-				<string>life.suggestion.send</string>
 			</array>
 			<key>UNNotificationExtensionDefaultContentHidden</key>
 			<true/>

@@ -53,6 +53,7 @@ import {
 } from "../runtimes/runtime-fallback";
 import type { AgentService } from "../store/agent-service-writes";
 import { unreadLinesOf } from "./agent-service-polls";
+import { isUnaskedReplyOf } from "./arrival-route";
 import type { WakeCause } from "./wake-rule";
 import {
   assignmentWakeOf,
@@ -125,6 +126,54 @@ function dueOf(
 }
 
 /**
+ * Whether a due wake's inferred matter refuses unattended work (read here, at dispatch):
+ * - Trust boundary (SECURITY.md:82, `isOneOfHis`): an inferred Matter from a stranger cannot independently trigger
+ *   unattended tool use unless opened by the owner, woken by an explicit owner ask/answer, or matched by an explicitly
+ *   authorized wait filter.
+ * - A reply matter's worker runs only on his standing ask: a wake queued before he turned Draft my replies off, or
+ *   muted or archived the chat, is not delivered (`isUnaskedReplyOf`).
+ */
+async function isRefusedOnItsMatter(
+  found: NonNullable<ReturnType<typeof dueOf>>
+): Promise<boolean> {
+  if (!found.s.matter_id || found.s.opened_by === "owner" || found.rank === 0) {
+    return false;
+  }
+  const matter = readMatterById(readMergedInto()(found.s.matter_id));
+  if (!matter) {
+    return false;
+  }
+  const isExplicitWaitMatch =
+    found.cause === "event" &&
+    found.selectedEvents.some(
+      (e) =>
+        e.name === "message.received" ||
+        e.name === "call.ended" ||
+        e.name.startsWith("channel.")
+    );
+  let why: string | undefined;
+  if (isUnaskedReplyOf(matter)) {
+    why = "reply_not_asked";
+  } else if (
+    !(
+      isExplicitWaitMatch ||
+      isMatterAuthorizedForUnattendedWork(matter, await readPeople())
+    )
+  ) {
+    why = "stranger_inferred_matter";
+  }
+  if (why) {
+    log("agent-service.trust_boundary", {
+      assignment: found.s.id,
+      cause: found.cause,
+      matter: matter.id,
+      why,
+    });
+  }
+  return why !== undefined;
+}
+
+/**
  * What his own run of `a`'s session on his Mac spent, once it let go (`readSpentSince`):
  * a spend-only turn of what its file holds after the session's last row, an agent service turn's or an earlier spend's, so nothing
  * counts twice. ponytail: an opening and its end both while the helper was down are never seen, so never counted.
@@ -173,36 +222,8 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
   if (!found || found.at > clock().getTime()) {
     return false;
   }
-  // Trust boundary (SECURITY.md:82, `isOneOfHis`): an inferred Matter from a stranger cannot independently trigger
-  // unattended tool use unless opened by the owner, woken by an explicit owner ask/answer, or matched by an
-  // explicitly authorized wait filter.
-  const isExplicitWaitMatch =
-    found.cause === "event" &&
-    found.selectedEvents.some(
-      (e) =>
-        e.name === "message.received" ||
-        e.name === "call.ended" ||
-        e.name.startsWith("channel.")
-    );
-  if (
-    found.s.matter_id &&
-    found.s.opened_by !== "owner" &&
-    found.rank !== 0 &&
-    !isExplicitWaitMatch
-  ) {
-    const matter = readMatterById(readMergedInto()(found.s.matter_id));
-    if (
-      matter &&
-      !isMatterAuthorizedForUnattendedWork(matter, await readPeople())
-    ) {
-      log("agent-service.trust_boundary", {
-        assignment: found.s.id,
-        cause: found.cause,
-        matter: matter.id,
-        why: "stranger_inferred_matter",
-      });
-      return false;
-    }
+  if (await isRefusedOnItsMatter(found)) {
+    return false;
   }
   // Read here, not at the tick (a cap or month's amount changed while a runtime was asked counts); his answer landing
   // meanwhile wins the claim (`canClaim`, pinned by stop-loses-to-answer).

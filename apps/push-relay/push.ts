@@ -28,8 +28,6 @@ const alertSchemaOf = <Kind extends string>(kind: Kind) =>
 export const Push = z.discriminatedUnion("kind", [
   alertSchemaOf("requestForOwner.new"),
   alertSchemaOf("calendar.added"),
-  // A quick suggestion Life made for a chat (on arrival or after a blocked send): its id is the chat's and newest message's.
-  alertSchemaOf("chat.suggestions_ready"),
   // A local exact alert rule matched an incoming event: its id is an opaque HMAC of the alert id, zero private text.
   alertSchemaOf("exactAlert.matched"),
   alertSchemaOf("thread.heard"),

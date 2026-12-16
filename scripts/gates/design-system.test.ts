@@ -101,9 +101,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "Messaging/StickerView.swift": {
     font: 1,
   },
-  "Messaging/SuggestionChips.swift": {
-    capsule: 1,
-  },
   "Messaging/VoiceNoteBubble.swift": {
     capsule: 1,
   },

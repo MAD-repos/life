@@ -172,7 +172,6 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/server/src/host/messaging:agentQuestionsNow": {
     "apps/server/src/host/messaging/chat-changes.ts": 1,
     "apps/server/src/host/messaging/chat-fold.ts": 1,
-    "apps/server/src/host/messaging/quick-suggestions.ts": 1,
   },
   "apps/server/src/host/night:readLedger": {
     "apps/server/src/host/night/nightly.ts": 1,

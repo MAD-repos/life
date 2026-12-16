@@ -157,7 +157,7 @@ public final class ChatSends {
         return end
     }
 
-    /// A newer draft or suggestion landed: the redraft is over.
+    /// A newer draft landed: the redraft is over.
     public func redrafted() {
         if redrafting != nil { movedBy = nil }
         (redrafting, activeDraft) = (nil, nil)

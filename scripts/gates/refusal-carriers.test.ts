@@ -58,7 +58,6 @@ const HAND_THROW_BASELINE: Record<string, number> = {
   "apps/server/src/host/messaging/chat-acts.ts": 1,
   "apps/server/src/host/messaging/chat-marks.ts": 11,
   "apps/server/src/host/messaging/chat-page.ts": 3,
-  "apps/server/src/host/messaging/quick-suggestions.ts": 1,
   "apps/server/src/host/messaging/translate-text.ts": 1,
   "apps/server/src/host/settings/settings-gate.ts": 17,
   "apps/server/src/host/setup/mac-steps.ts": 3,

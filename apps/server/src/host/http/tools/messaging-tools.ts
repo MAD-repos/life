@@ -1,19 +1,11 @@
-import { join } from "node:path";
 import { z } from "zod";
 import type { FilePart } from "../../../core/chat-file-token";
 import { chatFileTokenOf } from "../../../core/chat-file-token";
 import { clock } from "../../../core/clock";
 import { reportToDeveloper } from "../../../core/developer-reporting";
-import { readJson } from "../../../core/files";
-import {
-  CHAT_LEASES,
-  LIFE_STATE_DIR,
-  QUICK_SUGGESTIONS,
-  SUGGESTION_PUSHES,
-} from "../../../core/paths";
+import { CHAT_LEASES, LIFE_STATE_DIR } from "../../../core/paths";
 import { notDone, Refused } from "../../../core/refused";
 import { secretIn } from "../../../core/secret";
-import { isAgentRepliesOn } from "../../../core/settings";
 import {
   chatFileShownOf,
   chatVersionsShownOf,
@@ -46,17 +38,6 @@ import {
   chatOf,
 } from "../../messaging/chat-marks";
 import { chatPageReader } from "../../messaging/chat-page";
-import type { SuggestionDeps } from "../../messaging/quick-suggestions";
-import {
-  answerOf,
-  chatHeadOf,
-  isChatHeldByCard,
-  readSuggestedChats,
-  readSuggestionPushes,
-  StoredSuggestions,
-  suggestionDepsNow,
-  suggestionsFor,
-} from "../../messaging/quick-suggestions";
 import type { TranslateDeps } from "../../messaging/translate-text";
 import {
   adaptMessageToChatLanguage,
@@ -161,10 +142,8 @@ export const changeLocalChatStateOver = (deps: ChatReadDeps) =>
 export const CHANGE_LOCAL_CHAT_STATE =
   changeLocalChatStateOver(chatReadDepsNow);
 
-/** What the model-calling reads use beside the chat reads (`SuggestionDeps`, `TranslateDeps`), a test's or Life's. */
+/** What the model-calling reads use beside the chat reads (`TranslateDeps`), a test's or Life's. */
 interface ModelReads {
-  pushes: string;
-  suggestions: SuggestionDeps;
   translate: TranslateDeps;
 }
 
@@ -177,15 +156,9 @@ const isAsked = (
 export function messagingToolsOf(
   deps: ChatReadDeps = chatReadDepsNow,
   key?: string,
-  model: ModelReads = {
-    pushes: SUGGESTION_PUSHES,
-    suggestions: suggestionDepsNow,
-    translate: translateDepsNow,
-  },
+  model: ModelReads = { translate: translateDepsNow },
   readFold = chatFoldReader(deps),
-  readList = chatListReader(readFold, () =>
-    readSuggestedChats(model.suggestions.dir)
-  )
+  readList = chatListReader(readFold)
 ) {
   const readPage = chatPageReader(readFold);
   let searchHeads:
@@ -274,71 +247,6 @@ export function messagingToolsOf(
         });
       },
       says: "An edited chat message's texts, oldest first.",
-      surfaces: ["connector"],
-    }),
-    connectorTool({
-      access: "read",
-      input: z
-        .object({
-          chat: ChatRef.optional(),
-          pushId: z.string().min(1).max(64).optional(),
-        })
-        .strict(),
-      // Its suggestions kept for a while (`suggestionsFor`): Life-side state, not a write.
-      effects: [QUICK_SUGGESTIONS],
-      isHisOnly: true,
-      isOffered,
-      name: "read_quick_suggestions",
-      run: async (a) => {
-        if (a.chat) {
-          const { file: _, ...answer } = await suggestionsFor(
-            a.chat,
-            model.suggestions
-          );
-          return answer;
-        }
-        if (!a.pushId) {
-          throw new Refused(
-            "invalid_arguments",
-            "Not read: give a chat or a pushId."
-          );
-        }
-        const push = readSuggestionPushes(model.pushes)[a.pushId];
-        const found = push && (await model.suggestions.chat(push.chat));
-        if (!(push && found)) {
-          return { chat: null, state: "gone" };
-        }
-        const head = chatHeadOf(found.chat);
-        if (isAgentRepliesOn()) {
-          return { chat: head, state: "gone" };
-        }
-        const [newest] = found.chat.messages;
-        const stored = StoredSuggestions.safeParse(
-          readJson(join(model.suggestions.dir, push.file))
-        );
-        if (
-          !(newest && stored.success) ||
-          messageRefOf(found.chat.source, newest.id) !== push.forMessage ||
-          isChatHeldByCard(
-            model.suggestions.cards(),
-            found.key,
-            newest.id,
-            model.suggestions.now()
-          )
-        ) {
-          return { chat: head, state: "gone" };
-        }
-        // The notification's strip: the chat's last three messages, oldest first.
-        const page = await readPage({ chat: push.chat, limit: 3 });
-        return {
-          ...answerOf(head, stored.data),
-          recent: page.messages.toReversed().map((m) => sealedOf(m, key)),
-        };
-      },
-      says: [
-        "Life's quick suggestions for a chat.",
-        "Up to three replies Life drafted for a chat he has not answered (`chat`), in his style there, or the ones its notification named (`pushId`, with the chat's last three messages as `recent`). Made on his provider from the chat's last 30 messages and its style (off: mute or archive the chat, or set its notifications off). Answers `ready` with `suggestions` (each its `bubbles` and, when the chat's language is translated for him, `translations`), `none` with `why`, `being made` while the chat's style is, or `gone` once the chat moved on.",
-      ],
       surfaces: ["connector"],
     }),
     connectorTool({
@@ -502,9 +410,7 @@ export function messagingToolsOf(
 }
 
 const liveFold = chatFoldReader();
-const liveList = chatListReader(liveFold, () =>
-  readSuggestedChats(suggestionDepsNow.dir)
-);
+const liveList = chatListReader(liveFold);
 export const MESSAGING_TOOLS = messagingToolsOf(
   undefined,
   undefined,

@@ -192,7 +192,7 @@
     {
       "title": "Which decision am I approving?",
       "trigger": "Owner taps option pills, ticks multiSelect rows, enters free-text note, or answers offline on iPhone",
-      "outcome": "answer_request_for_owner validates cardVersion on acting answers and proactiveReply currency, appends answered once via oneAnswerAtATime, and runs outgoing sends, ends, looks, calendar adds, or Apify runs; sending a new-message draft calls preemptChatOf to withdraw all other pending or held cards into that same chat, and typed sends also take those matters for the owner.",
+      "outcome": "answer_request_for_owner validates cardVersion on acting answers, appends answered once via oneAnswerAtATime, and runs outgoing sends, ends, looks, calendar adds, or Apify runs; sending a new-message draft calls preemptChatOf to withdraw all other pending or held cards into that same chat, and typed sends also take those matters for the owner.",
       "limits": "multiSelect forbids drafts, plans, and action marks, and rejects combining its plain-no option with other picks; outgoing chat drafts cannot queue offline on iOS; cards without a plain-no option auto-receive Life's Drop option; agents can only keep 1 pending non-lapsed card per matter.",
       "sources": [
         "apps/server/src/host/http/tools/owner-request-tools.ts:181",
@@ -240,22 +240,22 @@
     {
       "title": "What if I already replied elsewhere?",
       "trigger": "Owner replies directly in a draft's chat/mail, or background ticks scan ranked matters and unanswered chats",
-      "outcome": "withdrawDraftsAnsweredInChat detects owner replies in chat or mail, withdraws pending drafts ('he answered in the chat himself'), and sets matter control to owner (pausing non-owner wakes via readIsHeld); assignNextMatters starts up to 3 concurrent automatic assignments (closing after 2 hours if no card or wait is set); readReplyWakes proposes standalone reply drafts.",
-      "limits": "Automatic matter pickup and proactive replies stop when monthBudgetOf is passed or requestedWorkSince is active; proactive replies are also suppressed on out/tell chats and matters.",
+      "outcome": "withdrawDraftsAnsweredInChat detects owner replies in chat or mail, withdraws pending drafts ('he answered in the chat himself'), and sets matter control to owner (pausing non-owner wakes via readIsHeld); assignNextMatters starts up to 3 concurrent automatic assignments (closing after 2 hours if no card or wait is set); arrival-route assigns reply matters when Draft my replies is on.",
+      "limits": "Automatic matter pickup stops when monthBudgetOf is passed or requestedWorkSince is active; reply matters still run under requestedWorkSince while Draft my replies is on.",
       "sources": [
         "apps/server/src/memory/owner-requests/answered-himself.ts:71",
         "apps/server/src/memory/owner-requests/answered-himself.ts:129",
         "apps/server/src/agent-service/wakes/assign-next-matters.ts:94",
         "apps/server/src/agent-service/wakes/automatic-matter-assignment.ts:16",
-        "apps/server/src/agent-service/wakes/route-chat-replies.ts:106",
+        "apps/server/src/agent-service/wakes/arrival-route.ts:1",
         "apps/server/src/agent-service/wakes/wake-rule.ts:337"
       ],
       "tests": [
         "apps/server/src/agent-service/main-session/matter-conversation.test.ts:285",
         "apps/server/src/agent-service/wakes/assign-next-matters.test.ts:201",
-        "apps/server/src/agent-service/wakes/route-chat-replies.test.ts:144"
+        "apps/server/src/agent-service/wakes/arrival-route.test.ts:1"
       ],
-      "proof": "Inspected tests verify direct chat reply withdrawal and owner takeover, automatic assignment concurrency cap and slot freeing, and proactive reply drafting gating.",
+      "proof": "Inspected tests verify direct chat reply withdrawal and owner takeover, automatic assignment concurrency cap and slot freeing, and reply-matter routing.",
       "behaviors": ["takeover", "assign", "authority", "agent-reply"],
       "journeys": ["J006", "J049", "J001"],
       "answer": "When Life sees your own reply it can withdraw a competing draft and give you control. A saved Gmail draft alone should leave the approval open."
@@ -420,7 +420,7 @@
     "Android client lacks major intent surfaces: apps/android/app/src/main/kotlin/com/ericedouard/life/ThreadScreen.kt:108 supports basic askLife and card answering without matter conversation routing, attachments, screen refs, phoneChanges, tap, stop, reactions, rating, offline answer queue, or draft edit/revision controls."
   ],
   "outside": [
-    "ChatPage composer and quick-suggestion draft routing (apps/ios/Life/Messaging/ChatComposer.swift and apps/server/src/host/messaging/quick-suggestions.ts) were only cross-referenced for typed card submission and could hold additional intent/draft preemption edges.",
+    "ChatPage composer draft routing (apps/ios/Life/Messaging/ChatComposer.swift) was only cross-referenced for typed card submission and could hold additional intent/draft preemption edges.",
     "Live runtime steering internals across Claude SDK, Codex App Server, and Pi extension (apps/server/src/agent-service/runtimes/) were only searched for steer signatures; per-runtime steer refusal timing and step-id reporting differences were not audited in detail.",
     "Card delivery gate heuristics (apps/server/src/agent-service/owner-requests/gate.ts) and bad-moment visibility overrides were only partially inspected via owner-request-delivery.ts."
   ]

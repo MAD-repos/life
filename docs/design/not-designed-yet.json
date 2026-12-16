@@ -212,7 +212,6 @@
   "StickerView": "Messaging/StickerView.swift",
   "StillRing": "Thread/StillRing.swift",
   "StructuredSettingEditor": "Settings/StructuredSettingEditor.swift",
-  "SuggestionChips": "Messaging/SuggestionChips.swift",
   "TapLine": "DesignSystem/TapLine.swift",
   "TextAndSpacingPage": "Settings/TextAndSpacingPage.swift",
   "TextBubble": "Messaging/TextBubble.swift",

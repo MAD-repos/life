@@ -36,11 +36,7 @@ import type {
 import type { SyncState } from "./chat-changes";
 import { readSyncState } from "./chat-changes";
 import type { Card, VisibleCards } from "./chat-draft-visibility";
-import {
-  cardsStampOf,
-  hasStaleReply,
-  readVisibleCards,
-} from "./chat-draft-visibility";
+import { cardsStampOf, readVisibleCards } from "./chat-draft-visibility";
 import type { MessagingOf } from "./chat-marks";
 import {
   chatOf,
@@ -580,8 +576,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
         isPeopleMoved ||
         isTurned ||
         d !== fold.deletions ||
-        now.getTime() >= fold.cardsUntil ||
-        hasStaleReply(fold.cards, now)
+        now.getTime() >= fold.cardsUntil
       ) {
         const all = deps.cards();
         Object.assign(fold, readVisibleCards(all, now, d.refs));
@@ -636,7 +631,6 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       entries: fold.entries,
       fileTexts: deps.fileTexts,
       handlePictures,
-      heldSuggestionChats: fold.heldSuggestionChats,
       marks,
       messagingOf,
       /** His notify marks on a person and on a network (`chat-marks.json`), each absent while unset. */

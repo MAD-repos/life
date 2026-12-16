@@ -311,11 +311,10 @@ final class LifeStore {
 
     /// A card answered anywhere (here, in another app, withdrawn) leaves his notifications too: on a read, only one
     /// delivered before the read was asked, or on Life's push naming the cards that left (`NotificationRoute.removed`),
-    /// which spares the result of his answer from a notification (`sparingResults`). Only that push names a quick
-    /// suggestion's (`withSuggestions`): his inbox never holds one, so a read says nothing of it.
+    /// which spares the result of his answer from a notification (`sparingResults`).
     /// Off the main actor: the notification center's calls are synchronous IPC (`IncidentNotifier.remove`).
     @concurrent nonisolated static func removeNotifications(
-        deliveredBefore asked: Date = .distantFuture, sparingResults: Bool = false, withSuggestions: Bool = false,
+        deliveredBefore asked: Date = .distantFuture, sparingResults: Bool = false,
         where isGone: @Sendable (String) -> Bool
     ) async {
         #if DEBUG
@@ -325,8 +324,7 @@ final class LifeStore {
         let gone = await center.deliveredNotifications().filter {
             let info = $0.request.content.userInfo
             guard $0.date < asked, !(sparingResults && info[IncidentNotifier.resultKey] != nil),
-                let route = NotificationRoute(userInfo: info), let pushId = route.pushId,
-                withSuggestions || route.pushId == route.cardPushId
+                let route = NotificationRoute(userInfo: info), let pushId = route.pushId
             else {
                 return false
             }

@@ -89,7 +89,6 @@ export const agentQuestionVersionOf = (
     {
       ...(closingSteps === undefined ? {} : { closingSteps }),
       ...(doneSeen ? { doneSeen } : {}),
-      replyEvidence: d.proactiveReply?.digest,
     }
   );
 };

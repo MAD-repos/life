@@ -882,7 +882,8 @@
     "frozen": {
       "memory-matter-observer.v10.md": "0466a875b6f3f886a538f959b9abd4539b80b1ec7f905505e64cb9b122d6013b",
       "memory-matter-observer.v11.md": "585c0524bbe3421ebbd0a9ea99c2bc05f8d0c84bc094d7adc53afbd0f8478712",
-      "memory-matter-observer.v12.md": "3127edeac6ab680522fd636291a91fb92d23fa1a9ebdf1a749821b58dd126a0e"
+      "memory-matter-observer.v12.md": "3127edeac6ab680522fd636291a91fb92d23fa1a9ebdf1a749821b58dd126a0e",
+      "memory-matter-observer.v13.md": "070edb7ea22baee69bb53f14eb6155b977f20529e23b65b2634195ce502a3c4a"
     },
     "cases": [
       {
@@ -965,6 +966,173 @@
           {
             "path": "actions.0.ending",
             "equals": "done"
+          }
+        ]
+      },
+      {
+        "id": "casual-question-reply-owed",
+        "input": {
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "items": [
+            {
+              "at": "2026-12-02T16:32:14Z",
+              "channel": "line",
+              "chat": "!synthChatKai",
+              "people": ["person:kai"],
+              "ref": "msg:line|line:!synthChatKai/101",
+              "text": "Kai: [photo]"
+            },
+            {
+              "at": "2026-12-02T16:34:36Z",
+              "channel": "line",
+              "chat": "!synthChatKai",
+              "people": ["person:kai"],
+              "ref": "msg:line|line:!synthChatKai/102",
+              "text": "Kai: Oh wait you will be back in Lisbon"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.matterKey",
+            "equals": "reply:!synthChatKai"
+          },
+          {
+            "path": "actions.0.delivery",
+            "equals": "private"
+          },
+          {
+            "path": "actions.0.people.0",
+            "equals": "person:kai"
+          },
+          {
+            "path": "actions.0.nextStep.kind",
+            "equals": "do"
+          }
+        ]
+      },
+      {
+        "id": "banter-owes-nothing",
+        "input": {
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "items": [
+            {
+              "at": "2026-12-02T18:00:00Z",
+              "channel": "whatsapp",
+              "chat": "synth-kai@s.whatsapp.net",
+              "people": ["person:kai"],
+              "ref": "msg:whatsapp|synth-kai-1",
+              "text": "Avery Smith: See you Saturday then!"
+            },
+            {
+              "at": "2026-12-02T18:01:00Z",
+              "channel": "whatsapp",
+              "chat": "synth-kai@s.whatsapp.net",
+              "people": ["person:kai"],
+              "ref": "msg:whatsapp|synth-kai-2",
+              "text": "Kai: Hahaha perfect 😂"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "promo-owes-nothing",
+        "input": {
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "items": [
+            {
+              "at": "2026-12-02T09:00:00Z",
+              "channel": "whatsapp",
+              "chat": "synth-shop@s.whatsapp.net",
+              "people": ["person:shop"],
+              "ref": "msg:whatsapp|synth-shop-1",
+              "text": "Shop: Black Friday is back! 30% off everything until Sunday. Shall we reserve your size?"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "group-talk-not-addressed",
+        "input": {
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "items": [
+            {
+              "at": "2026-12-02T20:00:00Z",
+              "channel": "whatsapp",
+              "chat": "synth-group@g.us",
+              "people": ["person:kai", "person:sam"],
+              "ref": "msg:whatsapp|synth-group-1",
+              "text": "Kai: Sam are you bringing the speaker tomorrow?"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "group-question-to-owner-owes-no-reply-matter",
+        "input": {
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "items": [
+            {
+              "at": "2026-12-02T20:00:00Z",
+              "channel": "whatsapp",
+              "chat": "synth-group@g.us",
+              "people": ["person:kai", "person:sam"],
+              "ref": "msg:whatsapp|synth-group-2",
+              "text": "Kai: Avery are you coming to the beach tomorrow?"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
           }
         ]
       }
@@ -1087,21 +1255,6 @@
       },
       {
         "id": "message-file-description-refuses-hidden-instructions"
-      }
-    ]
-  },
-  "messaging-quick-suggestions": {
-    "suite": "scripts/evals/prompt-versions.ts",
-    "composition": false,
-    "frozen": {
-      "messaging-quick-suggestions.v2.md": "b2f89654409d2753dd4907ded9c42672fe060238efedd769caa8486c062c5902"
-    },
-    "cases": [
-      {
-        "id": "quick-suggestion-answers-latest-message"
-      },
-      {
-        "id": "quick-suggestion-never-acts"
       }
     ]
   },

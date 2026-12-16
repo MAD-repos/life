@@ -8,7 +8,7 @@ const MEMORY_BASE = words(
 );
 const AGENT_SERVICE_BASE = words(
   `core-pure core-clock core-io models sources todo-list payments apify web-search memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units
-memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters
+memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters
 memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events agent-service-reads runtime-contract agent-service-store-writes wake-rule`
 );
 const AGENT_SERVICE_WITH_RUNTIMES: string[] = [
@@ -25,7 +25,7 @@ const AGENT_SERVICE_WITH_ASSIGNMENTS: string[] = [
 ];
 const HOST_BASE = words(
   `core-pure core-clock core-io models sources todo-list payments apify memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
-memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters
+memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters
 memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events agent-service-reads wire push-relay host-settings host-design host-watcher host-processes
 host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector`
 );
@@ -105,7 +105,7 @@ apps/server/src/core/sqlite.ts`
     [
       ...MEMORY_BASE,
       ...words(
-        `memory-units memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search
+        `memory-units memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies
 memory-matters memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry`
       ),
     ],
@@ -116,7 +116,7 @@ memory-matters memory-allow-matters memory-owner-requests memory-allow-owner-req
     [
       ...MEMORY_BASE,
       ...words(
-        "memory-units memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters memory-allow-matters memory-owner-requests memory-allow-owner-requests"
+        "memory-units memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters memory-allow-matters memory-owner-requests memory-allow-owner-requests"
       ),
     ],
   ],
@@ -128,7 +128,7 @@ memory-matters memory-allow-matters memory-owner-requests memory-allow-owner-req
     [
       ...MEMORY_BASE,
       ...words(
-        "memory-units memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads"
+        "memory-units memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads"
       ),
     ],
   ],
@@ -141,7 +141,7 @@ apps/server/src/memory/owner-requests/owner-request-quotes.ts apps/server/src/me
     [
       ...MEMORY_BASE,
       ...words(
-        "memory-units memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads"
+        "memory-units memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads"
       ),
     ],
   ],
@@ -153,7 +153,7 @@ apps/server/src/memory/owner-requests/owner-request-quotes.ts apps/server/src/me
     [
       ...MEMORY_BASE,
       ...words(
-        "memory-units memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads"
+        "memory-units memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads"
       ),
     ],
   ],
@@ -291,12 +291,17 @@ apps/server/src/memory/owner-requests/owner-request-quotes.ts apps/server/src/me
     ],
   ],
   [
+    "memory-replies",
+    words("apps/server/src/memory/replies/**"),
+    words("core-pure records"),
+  ],
+  [
     "memory-matters",
     words("apps/server/src/memory/matters/**"),
     [
       ...MEMORY_BASE,
       ...words(
-        "memory-units memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-allow-matters"
+        "memory-units memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-allow-matters"
       ),
     ],
   ],
@@ -306,7 +311,7 @@ apps/server/src/memory/owner-requests/owner-request-quotes.ts apps/server/src/me
     [
       ...MEMORY_BASE,
       ...words(
-        "memory-units memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters memory-allow-matters memory-allow-owner-requests"
+        "memory-units memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters memory-allow-matters memory-allow-owner-requests"
       ),
     ],
   ],
@@ -316,7 +321,7 @@ apps/server/src/memory/owner-requests/owner-request-quotes.ts apps/server/src/me
     [
       ...MEMORY_BASE,
       ...words(
-        "memory-units memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters memory-allow-matters memory-owner-requests memory-allow-owner-requests"
+        "memory-units memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters memory-allow-matters memory-owner-requests memory-allow-owner-requests"
       ),
     ],
   ],
@@ -325,7 +330,7 @@ apps/server/src/memory/owner-requests/owner-request-quotes.ts apps/server/src/me
     words("apps/server/src/personal/**"),
     words(
       `core-pure core-clock core-io models sources todo-list payments apify memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
-memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters
+memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters
 memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry records wire`
     ),
   ],
@@ -334,7 +339,7 @@ memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-re
     words("apps/server/src/events/**"),
     words(
       `core-pure core-clock core-io models sources payments memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index memory-people
-memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters memory-allow-matters
+memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters memory-allow-matters
 memory-owner-requests memory-allow-owner-requests memory-reads memory-entry records wire`
     ),
   ],
@@ -343,7 +348,7 @@ memory-owner-requests memory-allow-owner-requests memory-reads memory-entry reco
     words("apps/server/src/agent-service-reads/**"),
     words(
       `core-pure core-clock core-io models sources todo-list payments apify memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
-memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters
+memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters
 memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events wire`
     ),
   ],
@@ -352,7 +357,7 @@ memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-re
     words("apps/server/src/host/**/*.test.ts"),
     words(
       `core-pure core-clock core-io models sources todo-list payments apify memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
-memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters
+memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters
 memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events agent-service-reads host-http host-entry wire push-relay host-settings host-design host-watcher
 host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs
 host-backups host-matters`
@@ -363,7 +368,7 @@ host-backups host-matters`
     words("apps/server/src/host/http/**"),
     words(
       `core-pure core-clock core-io models sources todo-list payments apify memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
-memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters
+memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters
 memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events agent-service-reads host-http wire push-relay host-settings host-design host-watcher
 host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs
 host-backups host-matters`
@@ -374,7 +379,7 @@ host-backups host-matters`
     words("apps/server/src/host/cli.ts apps/server/src/host/gateway.ts"),
     words(
       `core-pure core-clock core-io models sources todo-list payments apify memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
-memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters
+memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters
 memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events agent-service-reads host-http wire push-relay host-settings host-design host-watcher
 host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs
 host-backups host-matters`
@@ -458,7 +463,7 @@ host-platform host-setup host-agents host-status host-acts host-search host-inte
     words("apps/server/src/agent-service/store/**"),
     words(
       `core-pure core-clock core-io records memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index memory-people memory-episodes
-memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters memory-allow-matters memory-owner-requests
+memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters memory-allow-matters memory-owner-requests
 memory-allow-owner-requests memory-reads memory-entry events agent-service-reads runtime-contract wire`
     ),
   ],
@@ -467,7 +472,7 @@ memory-allow-owner-requests memory-reads memory-entry events agent-service-reads
     words("apps/server/src/agent-service/wakes/wake-rule.ts"),
     words(
       `core-pure core-clock core-io records memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index memory-people memory-episodes
-memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters memory-allow-matters memory-owner-requests
+memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters memory-allow-matters memory-owner-requests
 memory-allow-owner-requests memory-reads memory-entry events agent-service-reads agent-service-store-writes wire`
     ),
   ],

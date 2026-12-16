@@ -317,8 +317,8 @@
     {
       "title": "How does Life learn how I write?",
       "trigger": "Nightly runs or watcher styleRefresher detect new messages, owner-sent typed drafts, or hand edits, or the owner enables messaging.agentReplies or taps Better wording.",
-      "outcome": "Inferred style profiles under communication-styles/ are built from 1:1 chats/mail (excluding Life-sent drafts) or per-chat samples, requiring quoted backing in chat messages. Agents submitting drafts must pass the current styleDigest or wait while a style want is built. styleRefresher builds queued wants and refreshes styles after a 10-minute debounce on owner typed sends, hand-edits, or 30 new messages (capped at once per day per target and 20 refreshes/hour). adapt_message_to_chat_language translates and rewrites a draft in that chat's style without storing anything. Turning on phone-only messaging.agentReplies replaces quick suggestions with worker-authored draft cards.",
-      "limits": "Style profiles are inferred preferences, not explicit instructions; explicit style instructions override via readInForce. Chats with fewer than minimum owner messages stay at none. Refresh skips when the memory lock is held by a nightly run. Better wording refuses if the chat style is still being built. messaging.agentReplies is restricted to phone clients and pauses when Only what I ask for is enabled.",
+      "outcome": "Inferred style profiles under communication-styles/ are built from 1:1 chats/mail (excluding Life-sent drafts) or per-chat samples, requiring quoted backing in chat messages. Agents submitting drafts must pass the current styleDigest or wait while a style want is built. styleRefresher builds queued wants and refreshes styles after a 10-minute debounce on owner typed sends, hand-edits, or 30 new messages (capped at once per day per target and 20 refreshes/hour). adapt_message_to_chat_language translates and rewrites a draft in that chat's style without storing anything. Turning on phone-only Draft my replies (messaging.agentReplies) lets an agent work reply matters and propose draft cards even while Only what I ask for is on.",
+      "limits": "Style profiles are inferred preferences, not explicit instructions; explicit style instructions override via readInForce. Chats with fewer than minimum owner messages stay at none. Refresh skips when the memory lock is held by a nightly run. Better wording refuses if the chat style is still being built. messaging.agentReplies is restricted to phone clients; off, no reply drafts are produced.",
       "sources": [
         "apps/server/src/memory/communication-styles/communication-styles.ts:159",
         "apps/server/src/memory/communication-styles/communication-styles.ts:258",
@@ -330,14 +330,14 @@
       ],
       "tests": [
         "apps/server/src/host/watcher/style-refresh.test.ts:120",
-        "apps/server/src/host/messaging/quick-suggestions.test.ts:704",
+        "apps/server/src/host/messaging/translate-text.test.ts:1",
         "apps/server/src/host/http/tools/messaging-words-tools.test.ts:234",
-        "apps/server/src/agent-service/wakes/route-chat-replies.test.ts:1"
+        "apps/server/src/agent-service/wakes/arrival-route.test.ts:1"
       ],
-      "proof": "Tests verify debounce, daily/hourly caps, lock yielding, styleDigest gating on suggestions and translation, and proactive reply routing with mocked models and fake messaging stores.",
-      "behaviors": ["suggest", "agent-reply", "translate", "style"],
+      "proof": "Tests verify debounce, daily/hourly caps, lock yielding, styleDigest gating on translation, and reply-matter routing with mocked models and fake messaging stores.",
+      "behaviors": ["agent-reply", "translate", "style"],
       "journeys": ["J042"],
-      "answer": "Life can derive writing patterns from your own exchanges with a person. These help shape suggested wording without authorizing a send."
+      "answer": "Life can derive writing patterns from your own exchanges with a person. These help shape drafted wording without authorizing a send."
     },
     {
       "title": "What does editing or rating teach Life?",
@@ -368,7 +368,7 @@
       "title": "Does muting change anything outside Life?",
       "trigger": "The owner changes per-chat, per-person, or per-network notify levels, mutes/pins/archives/hides locally, toggles read receipts or typing indicators, or configures mail alerts.",
       "outcome": "changeLocalChatState writes Life-only marks (pinned, mutedUntil, archived, markedUnread, hide/unhide, notify) to chat-marks.json and logs owner changes. chatNotifyOf resolves notification state by muted -> off, else chat notify -> person notify -> network notify -> on. pushLevelOf determines push urgency: within urgentWithinHours of deadline -> time-sensitive; else chatNotify quiet -> passive; else effectOf(interrupt, quiet). messaging.readReceipts and messaging.typing toggle per-network signals on the phone only. Configuring mail (both from and to) routes nightly reports and health alerts by email instead of local Mac notifications.",
-      "limits": "Local chat marks never modify external messaging networks; max 4000 marked chats and bounded hidden messages per chat. messaging.readReceipts and messaging.typing default off for all networks and reject non-phone callers. An off or muted chat suppresses card pushes and quick suggestions without deleting inbox cards. Disabling mail or clearing it requires confirmation.",
+      "limits": "Local chat marks never modify external messaging networks; max 4000 marked chats and bounded hidden messages per chat. messaging.readReceipts and messaging.typing default off for all networks and reject non-phone callers. An off or muted chat suppresses card pushes without deleting inbox cards. Disabling mail or clearing it requires confirmation.",
       "sources": [
         "apps/server/src/host/messaging/chat-marks.ts:207",
         "apps/server/src/host/messaging/chat-marks.ts:511",

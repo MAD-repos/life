@@ -13,12 +13,18 @@ import { clock, daysBefore, HOUR } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import {
   initiativeSince,
+  isAgentRepliesOn,
   readPreferences,
   requestedWorkSince,
 } from "../../core/settings";
 import type { ArrivalFacts } from "../../events/events";
 import type { MatterWake } from "../../host/matters/matter-waits";
 import { MATTER_WOKE, readMatterWakes } from "../../host/matters/matter-waits";
+import {
+  chatNotifyOf,
+  messagingNow,
+  readChatMarks,
+} from "../../host/messaging/chat-marks";
 import { cursorAt } from "../../memory/asks/draft";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { sourceRefOf } from "../../memory/corrections/deletions";
@@ -44,6 +50,8 @@ import {
 } from "../../memory/matters/matter-subject";
 import { wroteSince } from "../../memory/owner-requests/draft-send";
 import type { People } from "../../memory/people/read-people";
+import { chatRefOf } from "../../memory/refs/refs";
+import { isReplyMatterKeyOf } from "../../memory/replies/reply-matter";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { localDate } from "../../memory/time/zone-store";
 import { readUnitDays } from "../../memory/units/read-units";
@@ -127,24 +135,94 @@ const isListeningFor = (
   );
 };
 
+const isReplyMatterOf = (m: Pick<MatterNow, "matterKey">): boolean =>
+  isReplyMatterKeyOf(m.matterKey);
+
+/**
+ * Whether reply matter `m`'s chat is one Draft my replies works: a one-to-one chat, as its source lists it now (a group
+ * with one speaker that day is still a group: a stranger there must not ride on a known participant's trust), neither
+ * muted, archived nor silenced in Life (as a person would). Fails closed: no chat channel, no messaging reads for it,
+ * or no such chat listed. A person's notify applies as for a card's push.
+ */
+const isReplyChatDraftableOf = (m: MatterNow): boolean => {
+  const source = m.primary.channel;
+  const messaging = source ? messagingNow(source) : undefined;
+  if (!(source && messaging)) {
+    return false;
+  }
+  const key = messaging.readChatKeyOf()(
+    (m.matterKey ?? "").slice("reply:".length)
+  );
+  const [summary] = messaging.chatList(clock(), undefined, {
+    chats: [key],
+  });
+  if (!summary || summary.isGroup || summary.members.length !== 1) {
+    return false;
+  }
+  const chat = chatRefOf(source, key);
+  const marks = readChatMarks();
+  const person = m.people.length === 1 ? (m.people[0] ?? null) : null;
+  return !(
+    marks.chats[chat]?.archived === true ||
+    chatNotifyOf(marks, chat, person, source) === "off"
+  );
+};
+
+/**
+ * Whether a reply matter is his standing ask (his "Draft my replies", `isAgentRepliesOn`): claimable under his
+ * requests-only mode too (still inferred, still behind the trust boundary; `requestedWakeOf` admits its first wake).
+ * Off, or in a group or a chat he muted or archived, a reply matter gets no worker and wakes none.
+ */
+const isAskedReplyOf = (matter: MatterNow): boolean =>
+  isReplyMatterOf(matter) &&
+  isAgentRepliesOn() &&
+  isReplyChatDraftableOf(matter);
+
+/** A reply matter he has not asked to be drafted (`isAskedReplyOf`). */
+export const isUnaskedReplyOf = (matter: MatterNow): boolean =>
+  isReplyMatterOf(matter) && !isAskedReplyOf(matter);
+
+/**
+ * Whether assignment `s` works a reply matter he has not asked to be drafted (`isUnaskedReplyOf`), read now: what
+ * dispatch and steering never hand it. His own assignments are never refused here.
+ */
+export const isUnaskedReplyAssignmentOf = (
+  s: Pick<AssignmentRow, "matter_id" | "opened_by">
+): boolean => {
+  if (!s.matter_id || s.opened_by === "owner") {
+    return false;
+  }
+  const matter = readMatterById(readMergedInto()(s.matter_id));
+  return Boolean(matter && isUnaskedReplyOf(matter));
+};
+
 const isAuthorizedForClaim = (
   matter: MatterNow,
   w: MatterWake,
   people?: Pick<People, "isKnownToHim">
 ): boolean => {
+  const since = requestedWorkSince();
+  const cutoff = since === undefined ? undefined : Date.parse(since);
+  const wakeAt = Date.parse(w.source?.at ?? w.until ?? w.at);
+  if (isReplyMatterOf(matter)) {
+    // A reply matter is trusted only through who wrote it (never a step the model wrote), and only on news since
+    // requests-only began: his standing ask covers new messages, not a backlog.
+    return (
+      isAskedReplyOf(matter) &&
+      Boolean(people && matter.people.some((p) => people.isKnownToHim(p))) &&
+      (cutoff === undefined || wakeAt >= cutoff)
+    );
+  }
   const isAllowed = people
     ? isMatterAuthorizedForUnattendedWork(matter, people)
     : matter.origin !== "inferred";
   if (!isAllowed) {
     return false;
   }
-  const since = requestedWorkSince();
-  if (since === undefined) {
+  if (cutoff === undefined) {
     return true;
   }
-  const cutoff = Date.parse(since);
   const openedAt = Date.parse(matter.openedAt ?? matter.lastEventAt);
-  const wakeAt = Date.parse(w.source?.at ?? w.until ?? w.at);
   return (
     w.why !== "news" &&
     matter.origin !== "inferred" &&
@@ -275,6 +353,7 @@ export function routeMatterWakes(
       const rawId = rawWatchEventIdOf(w);
       if (
         !(isFreshlyClaimed || isListeningFor(agentService.db, s, w)) ||
+        isUnaskedReplyAssignmentOf(s) ||
         (rawId && agentHasEventId(agentService.db, s.agent_id, rawId))
       ) {
         continue;
@@ -461,12 +540,20 @@ export async function pollMatterWakes(
     });
   }
 
-  if (requestedWorkSince() !== undefined) {
+  // His requests-only mode lets through only the news of his standing ask, reply matters (`isAskedReplyOf`).
+  const isRequestsOnly = requestedWorkSince() !== undefined;
+  if (isRequestsOnly && !isAgentRepliesOn()) {
     return;
   }
   const since = new Date(now.getTime() - LOOK_BACK).toISOString();
   const people = await readPeopleNow();
-  const { items, out } = loadArrivalNews(o, since, now, people.refOf);
+  const news = loadArrivalNews(o, since, now, people.refOf);
+  const items = isRequestsOnly
+    ? news.items.filter((x) => isAskedReplyOf(x.matter))
+    : news.items;
+  const out = isRequestsOnly
+    ? news.out.filter((m) => isAskedReplyOf(m))
+    : news.out;
   const shown = [...out];
   if (items.length > 0) {
     shown.push(

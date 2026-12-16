@@ -216,13 +216,6 @@ import LifeWire
                         failure: "Thai isn’t downloaded on this iPhone. Send goes as you typed it.",
                         fixes: [("Download Thai", {})], betterWording: {})
                 },
-                Sample("SuggestionChips", route: ("messaging", 20)) {
-                    SuggestionChips(
-                        suggestions: [
-                            ["Sounds good, see you at 10"], ["Can we make it 11?", "Traffic is bad"], ["Yes!"],
-                        ]
-                    ) { _ in }
-                },
                 Sample("NotSentBubble", route: ("messaging", 21)) {
                     NotSentBubble(
                         text: "On my way", outcome: .notSent(line: "Not sent: WhatsApp is signed out on your computer"),

@@ -402,10 +402,10 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
-    "after": ["\"messaging-quick-suggestions.v2\""],
+    "after": null,
     "before": ["\"messaging-quick-suggestions.v1\""],
     "key": "const:SUGGESTIONS_PROMPT",
-    "ruling": "round-1-unaudited: Wave 4 audit"
+    "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): quick suggestions and messaging-quick-suggestions.v2.md deleted in favour of reply matters."
   },
   {
     "after": null,
@@ -1122,10 +1122,10 @@
     "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
   },
   {
-    "after": ["sha256:4d99338ac4fdb7bb"],
+    "after": ["sha256:60eb1ce12c8cf5f4"],
     "before": ["sha256:087405f4dd1d95d6"],
     "key": "const:ALERTS",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13) + Matter/agent replacement exactAlert.matched ID-only alert push (2026-12-15)."
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13) + exactAlert.matched (2026-12-15) + Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): chat.suggestions_ready push kind removed."
   },
   {
     "after": ["\"requestForOwner.answered\""],
@@ -1475,10 +1475,10 @@
     "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
   },
   {
-    "after": ["\"memory-matter-observer.v13\""],
+    "after": ["\"memory-matter-observer.v14\""],
     "before": ["\"memory-matter-observer.v12\""],
     "key": "const:MATTER_OBSERVER_PROMPT",
-    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+    "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): reply matters observer prompt v14."
   },
   {
     "after": null,
@@ -1908,5 +1908,63 @@
     "before": ["1000"],
     "key": "const:OLD_ANSWER_KEPT",
     "ruling": "Owner request to unhobble Pi to match Claude and Codex (16 Dec 2026): remove Pi-only `contextOf` old-turn tool-result stripping so KV prompt cache prefixes hold across follow-up turns; `resultTextOf` and `compactionOf` remain in force."
+  },
+  {
+    "after": null,
+    "before": ["6000"],
+    "key": "const:CHARS",
+    "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): quick suggestions deleted in favour of reply matters."
+  },
+  {
+    "after": ["\"your_instagram_activity/messages\""],
+    "before": ["30"],
+    "key": "const:MESSAGES",
+    "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): quick suggestions deleted; chat read limit moved to translate-text.ts as CHAT_READ_LIMIT."
+  },
+  {
+    "after": [
+      "[\"contests\",\"draft\",\"drafts\",\"merges\",\"revises\",\"seenUpTo\",\"since\"]"
+    ],
+    "before": [
+      "[\"contests\",\"draft\",\"drafts\",\"fromSuggestion\",\"merges\",\"revises\",\"seenUpTo\",\"since\"]"
+    ],
+    "key": "const:NOT_COPIED",
+    "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): fromSuggestion removed from typed cards."
+  },
+  {
+    "after": null,
+    "before": ["\"/[?？؟;]|ไหม|มั้ย|หรือเปล่า|ใช่ไหม|est-ce|qu['’]est-ce/i\""],
+    "key": "const:QUESTION",
+    "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): quick suggestions deleted in favour of reply matters."
+  },
+  {
+    "after": null,
+    "before": ["14"],
+    "key": "const:SUGGESTION_DAYS",
+    "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): quick suggestions deleted in favour of reply matters."
+  },
+  {
+    "after": null,
+    "before": ["\"/^sug_([0-9a-f]{32})_([0-2])$/\""],
+    "key": "const:SUGGESTION_ID",
+    "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): quick suggestions deleted in favour of reply matters."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not asked: that suggestion is gone; read suggestions again.",
+    "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): fromSuggestion removed from submit_request_for_owner."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${ref} is no chat Life reads.",
+    "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): read_quick_suggestions connector tool removed."
+  },
+  {
+    "after": null,
+    "before": ["sha256:2f4819ed543564df"],
+    "key": "tool:read_quick_suggestions",
+    "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): read_quick_suggestions connector tool removed."
   }
 ]

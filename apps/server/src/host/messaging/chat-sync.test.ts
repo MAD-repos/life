@@ -86,7 +86,6 @@ function made(more: Partial<ChatSyncDeps> = {}) {
   ];
   let now = Date.parse("2026-12-09T10:00:00.000Z");
   const joins: string[] = [];
-  const arrivals: string[] = [];
   const deps: ChatSyncDeps = {
     copyNowDir: join(dir, "copy-now"),
     imessageTyping: () => Promise.resolve(undefined),
@@ -105,17 +104,10 @@ function made(more: Partial<ChatSyncDeps> = {}) {
     reaches: () => Promise.resolve(new Map()),
     sources: () => sources,
     stamp: join(dir, "chat-changes.stamp"),
-    suggestions: () => ({
-      arrived: (refs) => {
-        arrivals.push(...refs);
-      },
-      stop: () => undefined,
-    }),
     sync: () => new Promise(() => undefined),
     ...more,
   };
   return {
-    arrivals,
     asked,
     deps,
     dir,
@@ -340,7 +332,7 @@ describe("chat sync 5", (): void => {
       at: "2026-12-09T10:00:00.000Z",
       id: "!line-room/2",
     });
-    // The chats that got messages go to Life's quick suggestions.
+    // Returns the chats that got messages.
     expect(changedPass(db, m.deps, [line as IndexedSource])).toStrictEqual([
       "chat:line|!line-room",
     ]);
@@ -467,12 +459,12 @@ describe("chat sync 9", (): void => {
       sync: () => new Promise<SyncAnswer>((resolve) => answers.push(resolve)),
     });
     stops.push(startChatSync(m.deps));
-    const answer = async (next_batch: string): Promise<void> => {
+    const answer = async (nextBatch: string): Promise<void> => {
       while (answers.length === 0) {
         // biome-ignore lint/performance/noAwaitInLoops: waits on the loop's next /sync
         await Bun.sleep(5);
       }
-      answers.shift()?.({ next_batch });
+      answers.shift()?.({ next_batch: nextBatch });
       await Bun.sleep(10);
     };
     // The invite came before b1: no later answer lists it.

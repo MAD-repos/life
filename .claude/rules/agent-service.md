@@ -69,9 +69,9 @@ The dated rulings below say what each step may and may not do.
     holding its `matter_work` lease, as a facts-only `matter.woke`; an unleased one is marked offered for the
     automatic assignment. None once he wrote in its chat after another person's lines, while he
     holds it, or while his mode on it is `out` (`isOutOf`, also automatic assignment's).
-- With `messaging.agentReplies` on outside requests-only mode, an unanswered chat may wake the default worker's own open assignment
-  (`chat.unanswered`, facts only). Preserve explicit waits and matter ownership. The worker judges relevance and
-  how far to read. A handed lead never confers owner-requested status, even in a mixed turn.
+- With Draft my replies (`messaging.agentReplies`) on, a reply matter (`reply:<chat key>`) acts as his standing ask and
+  routes to a worker on his default runtime even while Only what I ask for is on (`agent-service/wakes/arrival-route.ts`);
+  off, reply matters are still recorded without waking a worker. Preserve explicit waits and matter ownership.
 - His spoken ask (`wakeOf` high, `host/watcher/hear-wake-words.ts`) wakes no agent: it is an ask of the main session, like Ask Life
   (`agent-service/main-session/spoken-and-told-ask-intake.ts`), which hands work on with `forward_owner_ask_to_agent` (`ask.told`: facts only).
 - His `direct` instruction (his word of 7 Dec 2026, "answer this person directly") only quickens: an event on its subject

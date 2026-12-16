@@ -141,12 +141,6 @@
     },
     "sha256": "6f5f34760e292b3e59194d5b28dd73e5b914574e0322ca911aaa8ec294168859"
   },
-  "apps/server/src/host/messaging/suggestion-sync.ts": {
-    "contracts": {
-      "n4-network-reach-ok": "non-network-status"
-    },
-    "sha256": "5eeb2923e618d12aee9e32fd4f05f9e03bbb84e1fc484f875828e5c6ded5e4b2"
-  },
   "apps/server/src/host/night/processing-steps.ts": {
     "contracts": {
       "n4-network-reach-ok": "non-network-status"

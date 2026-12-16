@@ -57,8 +57,6 @@ Models return JSON that zod validates; every quote is checked against its source
   connector), his words at Ask Life (the main session's agent tool server, `said`) and `bun life chat-marks '<change>' --said '…'`
   (`host/commands/chat-marks-command.ts`, one of `OWNER_WRITES`: never a registered agent); each mark one action-log line naming the
   app or his words.
-- A proactive reply uses the ordinary request and send path. Bind its trigger, canonical chat and cited evidence
-  through preview, revision, delivery and Send. Skip acts on this proposal alone.
 - His read receipts and typing, only on networks he switched on (`messaging.readReceipts`, `messaging.typing`, off by
   default, each default in the settings schema alone), through his chat acts below.
 
@@ -158,7 +156,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `apply_owner_instruction` (his token, his screen's tap included, `via: "tap"`; or the main session through the agent tool server on his
   words), through `applyInstruction` alone, the one way in for every door (`bun life instructions` too)
 - Messaging's reads, `read_chat_list`, `read_messaging_chat_page`, `read_message_versions`, `search_chat_messages`,
-  `read_quick_suggestions`, `adapt_message_to_chat_language` and `read_voice_note_transcript` (his token:
+  `adapt_message_to_chat_language` and `read_voice_note_transcript` (his token:
   any of his apps, a model's connector included, never an agent; `SECURITY.md`, "What leaves the Mac"), and
   `change_local_chat_state`, a write of Life-only state (`changeLocalChatState`, `host/messaging/chat-marks.ts`), his token or the main
   session through the agent tool server on his words (`bun life chat-marks` too), never a network; each mark one line in the action log

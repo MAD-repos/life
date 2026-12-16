@@ -4,7 +4,7 @@ import type { SourceEvent } from "../../records/source";
 import type { MessagingReads } from "../../sources/shared/contract";
 import type { ChatMessage } from "../../wire/chat-message";
 import type { StoredDraft } from "../asks/draft";
-import { bubbleDigestsOf, bubblesOf } from "../asks/draft";
+import { bubblesOf } from "../asks/draft";
 import { deletionsNow } from "../corrections/corrections";
 import { deletedEventsOf } from "../corrections/deletions";
 import { pagedNow } from "../people/closeness";
@@ -43,7 +43,6 @@ export type ReadSentDrafts = (now?: Date) => ReadonlySet<string>;
 export interface SentCard {
   changed?: readonly string[];
   draft?: StoredDraft;
-  fromSuggestion?: { digest: string };
   id: string;
   origin?: string;
   send?: unknown;
@@ -72,8 +71,7 @@ const draftKeyOf = (source: string, chat: string, text: string) =>
 /**
  * The bubbles Life sent for him that are not his words, each keyed as his message coming back from the chat is: every
  * bubble of an agent's card; of his hand edit's copy, the bubbles left as the card he edited had them; of his typed
- * card, all of a translated one (Apple's or the model's words) and any bubble kept unchanged from a quick suggestion
- * (`fromSuggestion`). His typed and hand-edited bubbles teach his style.
+ * card, all of a translated one (Apple's or the model's words). His typed and hand-edited bubbles teach his style.
  */
 export function sentDraftsOf(list: readonly SentCard[]) {
   const editedFrom = new Map(
@@ -102,14 +100,7 @@ function notHisBubblesOf(
 ) {
   const bubbles = bubblesOf(x);
   if (d.origin === "typed") {
-    if (x.translation || x.translations) {
-      return bubbles;
-    }
-    if (!d.fromSuggestion) {
-      return [];
-    }
-    const suggested = new Set(d.fromSuggestion.digest.split(" "));
-    return bubbles.filter((b) => suggested.has(bubbleDigestsOf([b.trim()])));
+    return x.translation || x.translations ? bubbles : [];
   }
   if (d.changed?.includes("edit:hand")) {
     const kept = new Set(

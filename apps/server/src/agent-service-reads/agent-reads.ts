@@ -1,7 +1,5 @@
 import type { Database } from "bun:sqlite";
 import { ownerWorkSince } from "../core/settings";
-import type { Matchable } from "../events/event-match";
-import { matcherOf } from "../events/event-match";
 import { CALL_ENDED, MESSAGE_RECEIVED } from "../events/events";
 import type { StandingAgent } from "../memory/matters/held-matters";
 import { agentForMatterOf } from "../memory/matters/matter-list";
@@ -9,10 +7,7 @@ import type { People } from "../memory/people/read-people";
 import type { AgentRow, TurnRow } from "./agent-service-read";
 import {
   AGENT_SERVICE_RUN,
-  agentOf,
-  agentWaitOf,
   handedCountOf,
-  openAssignments,
   openAssignmentsOf,
   standingAgents,
 } from "./agent-service-read";
@@ -265,22 +260,6 @@ export function isEventHandedToTurn(db: Database, eventId: string) {
   );
 }
 
-/**
- * Whether an agent will wake for `probe`, a message arriving in a chat: an active agent's standing wait has a filter
- * that matches it, through the one matcher (`matcherOf`). Life's quick suggestions skip such a chat: its agent drafts.
- */
-export const isChatWatchedByAgent = (
-  db: Database,
-  probe: Matchable,
-  people?: People
-) =>
-  openAssignments(db).some((s) => {
-    const a = agentOf(db, s.agent_id);
-    return Boolean(
-      a && agentWaitOf(a, s)?.events.some((f) => matcherOf(f, people)?.(probe))
-    );
-  });
-
 /** The event ids from `eventIds` already recorded in `event`, using `event_by_event_id`. */
 export function seenEventIdsOf(db: Database, eventIds: readonly string[]) {
   if (eventIds.length === 0) {
@@ -307,15 +286,6 @@ export const isEventHandedToAssignment = (
       "select 1 as n from event e join assignment s on s.id = e.assignment_id where e.event_id = ?1 and s.agent_id = (select agent_id from assignment where id = ?2)"
     )
     .get(eventId, assignmentId) !== null;
-
-/** The agent wakes since `since`, each name and payload: the messages a registered agent's standing wait queued, and the matters' wakes. */
-export const agentWakesSince = (db: Database, since: string) =>
-  db
-    .query<{ name: string; payload: string }, [string, string]>(
-      // `MATTER_WOKE` (host/matters/matter-waits.ts, which the agent service store may not import).
-      "select name, payload from event where name in (?, 'matter.woke') and received_at >= ?"
-    )
-    .all(MESSAGE_RECEIVED, since);
 
 export const activeAgentIdForBrief = (
   db: Database,

@@ -376,40 +376,23 @@
     },
     {
       "title": "Can Life spend money when no worker is running?",
-      "trigger": "Nightly episode/extraction/page jobs, Voice rolling digests, pending card delivery checks, or on-demand chat suggestions and translations.",
-      "outcome": "Executes tool-free metered runs for episodes, extractions, and area pages, runs Voice rolling summaries at 24k chars and concurrency 3, gates agent card delivery under a 5-second timeout via readGate, and serves stateless chat suggestions (14 days / 30 messages / 6k chars) and translations.",
-      "limits": "Card-delivery gate calls incur LLM latency and token cost before showing agent replies even when turns already ran. Quick suggestions and translations operate on small sliding windows without session caching.",
+      "trigger": "Nightly episode/extraction/page jobs, Voice rolling digests, pending card delivery checks, or on-demand chat translations.",
+      "outcome": "Executes tool-free metered runs for episodes, extractions, and area pages, runs Voice rolling summaries at 24k chars and concurrency 3, gates agent card delivery under a 5-second timeout via readGate, and serves stateless chat translations.",
+      "limits": "Card-delivery gate calls incur LLM latency and token cost before showing agent replies even when turns already ran. Translations operate on small sliding windows without session caching.",
       "sources": [
         "apps/server/src/host/night/processing-steps.ts:318",
         "apps/server/src/host/night/processing-steps.ts:481",
         "apps/voice-server/src/intelligence/rolling.ts:31",
         "apps/server/src/agent-service/owner-requests/gate.ts:63",
         "apps/server/src/agent-service/owner-requests/gate.ts:302",
-        "apps/server/src/host/messaging/quick-suggestions.ts:630",
         "apps/server/src/host/messaging/translate-text.ts:56",
         "apps/server/src/memory/runs/run.ts:1"
       ],
       "tests": ["apps/server/src/host/outputs/spending-read.test.ts:1"],
-      "proof": "Inspected run accounting code and spending-read tests show top-caller breakdown by prompt stage on synthetic data. Isolated unit tests for card gate cost and suggestion/translation prompt spend were not seen.",
-      "behaviors": ["episodes", "suggest", "translate", "listen"],
+      "proof": "Inspected run accounting code and spending-read tests show top-caller breakdown by prompt stage on synthetic data. Isolated unit tests for card gate cost and translation prompt spend were not seen.",
+      "behaviors": ["episodes", "translate", "listen"],
       "journeys": ["J027", "J042", "J040"],
       "answer": "Yes. Summaries, extraction, speech and writing assistance can call models independently of a worker session."
-    },
-    {
-      "title": "How do we know whether extra initiative is worth it?",
-      "trigger": "A controlled comparison pitted quick suggestions against a worker with tools on the same messages.",
-      "outcome": "The worker caught an invoice discrepancy but missed a repeated question. Both stayed quiet on an already settled chat.",
-      "limits": "The meeting case used the wrong conversation and the corrected attempt timed out. Exclude it from the paired totals. Tool fixtures and different timing boundaries rule out a live speed comparison.",
-      "sources": [
-        "plan/2026-12-14-unify-agent-replies.md:161",
-        "apps/server/src/agent-service/wakes/route-chat-replies.ts:91",
-        "apps/server/src/host/messaging/quick-suggestions.ts:380"
-      ],
-      "tests": [],
-      "proof": "See the corrected Worker comparison in the linked plan. A simulated submission is not evidence that an approved draft reached a real recipient.",
-      "behaviors": ["suggest", "agent-reply", "budget"],
-      "journeys": ["J042"],
-      "answer": "Compare useful responses, missed needs, correct silence, time and spend on the same situations. In three usable synthetic reply comparisons, each approach helped in a different case."
     }
   ],
   "gaps": [

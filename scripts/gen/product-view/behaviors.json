@@ -877,7 +877,7 @@
       "apps/server/src/host/watcher/style-refresh.test.ts"
     ],
     "evidence": "Profile selection and refresh behavior.",
-    "related": ["suggest", "review"]
+    "related": ["agent-reply", "review"]
   },
   {
     "id": "search",
@@ -1411,40 +1411,21 @@
     "related": ["bridges", "networks"]
   },
   {
-    "id": "suggest",
-    "group": "send",
-    "title": "Get quick reply suggestions",
-    "outcome": "With agent replies off, Life can prepare up to three suggestions for an unanswered conversation. Tap one to work with the words in the composer.",
-    "limit": "Muted or archived chats can be skipped. A new message can invalidate the suggestion. Nothing is sent by generating it.",
-    "journeys": ["J042"],
-    "sources": [
-      "apps/server/src/host/messaging/quick-suggestions.ts",
-      "apps/ios/Life/Messaging/SuggestionChips.swift"
-    ],
-    "tests": ["apps/server/src/host/messaging/quick-suggestions.test.ts"],
-    "evidence": "Eligibility, freshness and wording with model replies supplied.",
-    "related": ["style", "review", "agent-reply"]
-  },
-  {
     "id": "agent-reply",
     "group": "send",
-    "title": "Review one agent draft in Home or Messaging",
-    "outcome": "With agent replies on, a fresh unanswered chat can reach an existing worker instead of producing quick suggestions. The worker can check other evidence, stay quiet or offer one draft that you can edit from either place.",
-    "limit": "Requests-only mode, a missing worker or an exhausted budget can leave no proposal. Skip dismisses this proposal. New evidence can stop a send between parts. Check the outcome before trying again.",
+    "title": "Review an agent reply draft in Home or Messaging",
+    "outcome": "With Draft my replies on, an incoming message that owes a reply opens a reply matter for your default agent runtime, even while Only what I ask for is on. The worker can check other evidence, stay quiet or offer a draft card that you can edit from either place.",
+    "limit": "With Draft my replies off, no drafts are produced. An exhausted budget can also leave no draft. New evidence can stop a send between parts. Check the outcome before trying again.",
     "journeys": ["J042", "J002", "J001"],
     "sources": [
-      "apps/server/src/agent-service/wakes/route-chat-replies.ts",
-      "apps/server/src/agent-service/owner-requests/chat-replies.ts",
-      "apps/server/src/memory/owner-requests/proactive-reply.ts",
+      "apps/server/src/agent-service/wakes/arrival-route.ts",
       "apps/server/src/memory/owner-requests/owner-request-send.ts"
     ],
     "tests": [
-      "apps/server/src/agent-service/wakes/route-chat-replies.test.ts",
-      "apps/server/src/memory/owner-requests/proactive-reply.test.ts",
-      "apps/ios/Kit/Tests/LifeConnectorTests/AgentReplyDraftTests.swift"
+      "apps/server/src/agent-service/wakes/reply-matter-routing.test.ts"
     ],
-    "evidence": "Fixtures check routing, stale evidence and phone choices. The related journeys cover parts of approval and sending. No live test here measures the usefulness of unsolicited drafts.",
-    "related": ["suggest", "wait", "review", "delivery", "partial"]
+    "evidence": "Fixtures check reply-matter routing, stale evidence and phone choices. The related journeys cover parts of approval and sending.",
+    "related": ["wait", "review", "delivery", "partial"]
   },
   {
     "id": "translate",
@@ -1458,7 +1439,7 @@
       "apps/server/src/host/messaging/translate-text.ts",
       "apps/ios/Life/Messaging/ChatComposer.swift"
     ],
-    "tests": ["apps/server/src/host/messaging/quick-suggestions.test.ts"],
+    "tests": ["apps/server/src/host/messaging/translate-text.test.ts"],
     "evidence": "Related wording checks only. No live on-device translation run is recorded.",
     "related": ["phrase", "review"]
   },

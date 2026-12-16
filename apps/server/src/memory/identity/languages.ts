@@ -38,11 +38,3 @@ export const readOwnerLanguages = () => readOwnerEntry()?.languages;
 // ponytail: English when the setting names a language with no code; a picker that stores codes would end the guess.
 export const readTranslateInto = () =>
   languageCodeOf(settings().memoryLanguage) ?? "en";
-
-/** Whether a text in `lang` is translated for him: he has languages and `lang`'s base is none of theirs. */
-export const isTranslated = (
-  lang: string,
-  owner: readonly string[] | undefined = readOwnerLanguages()
-) =>
-  owner !== undefined &&
-  !owner.map(baseLanguageOf).includes(baseLanguageOf(lang));

@@ -31,11 +31,6 @@ export const SubmittedRequestDetails = Ask.extend({
   draft: StoredDraft.optional(),
   /** Suggested next asks, written by cards before 3 Dec 2026 and never shown: kept so those lines parse, never read. */
   follow: z.array(z.string()).optional(),
-  /** His typed card's: the quick suggestion his composer started from, its id and its bubbles' digests (`bubbleDigestsOf`), stamped at ask from Life's own file, so his style never learns its words. */
-  fromSuggestion: z
-    .object({ digest: z.string().min(1), id: z.string().min(1) })
-    .strict()
-    .optional(),
   id: SubmittedRequestId,
   /** The ids of his instructions in force on it when asked (`instructionsFor`), the agent service's; cards before it, or with none, have none. */
   instructions: z.array(InstructionId).optional(),
@@ -46,16 +41,6 @@ export const SubmittedRequestDetails = Ask.extend({
   origin: z.literal("typed").optional(),
   /** The asking agent's project, on cards from 4 to 8 Dec 2026 only (no new card carries it): his instructions on it still hold on them at the gate and the push (`requestInstructionsOf`). */
   project: optionalNonemptyText,
-  /** Verified chat references and their content and cursor digest, only on proactive replies. */
-  proactiveReply: z
-    .object({
-      trigger: z.string().min(1),
-      sent: z.array(z.string()).optional(),
-      refs: z.array(z.string().min(1)),
-      digest: z.string().regex(/^[a-f0-9]{64}$/u),
-    })
-    .strict()
-    .optional(),
   /** A remainder card's: the answered card whose draft bubbles stopped, this one holding the unsent ones (`sendOnAnswer`). */
   remainderOf: SubmittedRequestId.optional(),
   schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
@@ -306,18 +291,17 @@ export const Stored = z.union([SubmittedRequestEvent, Historical]);
 
 export type SubmittedRequestDetails = z.infer<typeof SubmittedRequestDetails>;
 
-/** The fields a card's copy (a hand edit's, a remainder's) never takes from it: its contest, merge, old drafts, its draft, cursors and suggestion, which the copy sets. */
+/** The fields a card's copy (a hand edit's, a remainder's) never takes from it: its contest, merge, old drafts, its draft and cursors, which the copy sets. */
 const NOT_COPIED = new Set([
   "contests",
   "draft",
   "drafts",
-  "fromSuggestion",
   "merges",
   "revises",
   "seenUpTo",
   "since",
 ]);
-/** Card `d`'s own `asked` fields a copy of it keeps (never its contest, merge, old drafts, cursors or suggestion): the copy sets the rest. */
+/** Card `d`'s own `asked` fields a copy of it keeps (never its contest, merge, old drafts or cursors): the copy sets the rest. */
 export const askedCopyOf = (d: object) =>
   Object.fromEntries(
     Object.entries(d).filter(

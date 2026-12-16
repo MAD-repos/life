@@ -454,7 +454,7 @@ export const readPreferences = (): Required<Preferences> => ({
   ...settings().preferences,
 });
 
-/** When enabled, registered workers handle proactive chat replies. */
+/** When enabled ("Draft my replies"), reply-owed matters get a worker on his default runtime even under requests-only. */
 export const isAgentRepliesOn = (): boolean =>
   settings().messaging.agentReplies === true;
 

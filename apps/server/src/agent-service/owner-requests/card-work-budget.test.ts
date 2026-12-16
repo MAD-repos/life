@@ -4,7 +4,6 @@ import { appendFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  agentWakesSince,
   droppedEventsSince,
   isEventHandedToAssignment,
   isEventHandedToTurn,
@@ -249,7 +248,6 @@ const readRetained = (db: Database, asg: string): unknown[] => [
   isEventHandedToTurn(db, "evt_pending_1"),
   seenEventIdsOf(db, ["evt_old_5", "evt_missing"]),
   isEventHandedToAssignment(db, "evt_old_5", asg),
-  agentWakesSince(db, "2026-11-01T00:00:00.000Z").length > 0,
   hasPendingEventMatching(db, "evt_pending_1", "evt_pending_1.*"),
   droppedEventsSince(db, asg, "2026-10-01T00:00:00.000Z"),
   reactedThreadEntriesSince(db, 0).length,
@@ -260,7 +258,6 @@ const RETAINED_ANSWERS = [
   true,
   false,
   new Set(["evt_old_5"]),
-  true,
   true,
   true,
   0,

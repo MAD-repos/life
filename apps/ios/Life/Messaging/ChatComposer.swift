@@ -1,17 +1,18 @@
 import LifeMessaging
+import LifeThreadState
 import LifeWire
 import LifeUI
 import SwiftUI
 import Translation
 
 /// A chat page's field (§10.5): his words for this chat, kept in its `ComposerStore` slot (they survive tabs, chats,
-/// sheets and the page being popped), and over them what this Send needs: the thread-moved banner, Life's suggestions,
-/// the translation of what goes, the "via" network on a merged page. Its Send asks a typed card through
-/// `MessagingStore.answerSend` and nothing else: never Life's thread. His typing shows in the chat only while his
-/// switch for the network and the chat both take it.
+/// sheets and the page being popped), and over them what this Send needs: the thread-moved banner, the translation of
+/// what goes, the "via" network on a merged page. Its Send asks a typed card through `MessagingStore.answerSend` and
+/// nothing else: never Life's thread. His typing shows in the chat only while his switch for the network and the chat
+/// both take it.
 struct ChatComposer: View {
     let target: ChatPageTarget
-    /// A message's menu is open over the page: Life's suggestions step aside.
+    /// A message's menu is open over the page: floating controls over the composer step aside.
     var isMenuOpen = false
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
@@ -95,10 +96,7 @@ struct ChatComposer: View {
     var body: some View {
         VStack(spacing: Metrics.Spacing.s) {
             banner
-            if draftEdit == nil, slot.isEmpty, canSend, !isFocused, !isMenuOpen, let suggestions = readySuggestions {
-                SuggestionChips(suggestions: suggestions.suggestions.map(\.bubbles)) { pick(suggestions, $0) }
-                    .transition(.asymmetric(insertion: Motion.appears, removal: .identity))
-            }
+            draftReplyRow
             if isTranslated, draftEdit == nil, !isEditUnchanged, !isAllInChatLanguage,
                 !slot.text.isEmpty || !slot.rows.isEmpty
             {
@@ -111,6 +109,7 @@ struct ChatComposer: View {
         .padding(.vertical, Metrics.Spacing.s)
         .motion(Motion.standard, value: sends.movedBy)
         .motion(Motion.standard, value: slot.isEmpty)
+        .motion(Motion.standard, value: isDraftingReply)
         .task(id: translationKey) { await translate() }
         .downloadsTranslation(download) {
             // Asked; the words translate again, downloaded or not.
@@ -139,6 +138,7 @@ struct ChatComposer: View {
             }
         }
         .onChange(of: draftRevision) {
+            if page.read.value?.draft != nil { page.draftAskID = nil }
             sends.redrafted()
             guard page.read.value != nil,
                 let submission = life.cards.captureDraftEditSubmission(in: target),
@@ -156,7 +156,9 @@ struct ChatComposer: View {
                     file: AskAttachment.init(returned:))
             }
         }
-        .onChange(of: page.suggestions) { if page.suggestions?.state == .ready { sends.redrafted() } }
+        .onChange(of: page.messages.last?.id) {
+            if !isDraftingReply { page.draftAskID = nil }
+        }
         .onDisappear {
             typing?.stop()
             sends.stopHolding()
@@ -185,20 +187,100 @@ struct ChatComposer: View {
             .transition(.identity)
         } else if let refusal = sends.refusal {
             NoticeLine(text: refusal, isFlag: true)
+        } else if let failure = draftAskFailure {
+            NoticeLine(text: failure, isFlag: true)
         }
     }
 
-    /// Life's suggestions while they still answer the chat's newest message, no agent draft is open on the page,
-    /// and nothing of his is on its way: never expose two proposals or repeat what just went.
-    private var readySuggestions: QuickSuggestions? {
-        let newest = page.messages.last
-        guard let suggestions = page.suggestions,
-            suggestions.isShown(
-                newest: newest?.id, isMine: newest?.fromMe == true,
-                hasAgentDraft: page.read.value?.draft != nil),
-            sends.outgoing.isEmpty
-        else { return nil }
-        return suggestions
+    private var draftReplyChat: ChatRef? {
+        DraftReplyAsk.chatRef(
+            target: target, newest: page.messages.last, hasLater: page.hasLater,
+            hasDraft: page.read.value?.draft != nil, hasOutgoing: !sends.outgoing.isEmpty)
+    }
+
+    private var draftAskEntry: ThreadEntry? {
+        guard let chat = draftReplyChat else { return nil }
+        if let id = page.draftAskID, let entry = life.thread.entries.first(where: { $0.id == id }) {
+            return entry
+        }
+        let openRef = chat.description
+        return life.thread.entries.last { entry in
+            entry.words == DraftReplyAsk.words
+                && entry.screen?.tab == DraftReplyAsk.tab
+                && entry.screen?.open == openRef
+                && (entry.phase == .sending || entry.phase == .waiting)
+        }
+    }
+
+    private var isDraftingReply: Bool {
+        guard let entry = draftAskEntry else { return false }
+        if entry.phase == .sending || entry.phase == .waiting { return true }
+        return entry.handed?.contains(where: { $0.running == true }) == true
+    }
+
+    private var draftAskFailure: String? {
+        guard let entry = draftAskEntry, entry.phase == .failed else { return nil }
+        return entry.failure
+    }
+
+    /// One quiet control over the composer when no agent draft is open and the newest message is not the owner's:
+    /// taps send an ordinary Ask Life turn for this chat and show live ask progress while under way.
+    @ViewBuilder private var draftReplyRow: some View {
+        if draftEdit == nil, slot.isEmpty, !isFocused, !isMenuOpen, let chat = draftReplyChat {
+            if isDraftingReply, let entry = draftAskEntry {
+                draftReplyProgress(for: entry)
+                    .lineLimit(1)
+                    .padding(.horizontal, Metrics.Spacing.m)
+                    .frame(minHeight: Metrics.chip)
+                    .glassEffect(.overContent, in: .rect(cornerRadius: Metrics.Radius.pill))
+                    .frame(minHeight: Metrics.tapTarget)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .transition(Motion.appears)
+            } else {
+                Button {
+                    draftReply(for: chat)
+                } label: {
+                    Text(DraftReplyAsk.words)
+                        .font(.heading)
+                        .foregroundStyle(
+                            Palette.fg.opacity(life.isOutOfReach ? Metrics.Opacity.dim : Metrics.Opacity.notSent)
+                        )
+                        .padding(.horizontal, Metrics.Spacing.m)
+                        .frame(minHeight: Metrics.chip)
+                        .glassEffect(.overContent.interactive(), in: .rect(cornerRadius: Metrics.Radius.pill))
+                        .frame(minHeight: Metrics.tapTarget)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .disabled(life.isOutOfReach)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .transition(.asymmetric(insertion: Motion.appears, removal: .identity))
+            }
+        }
+    }
+
+    @ViewBuilder private func draftReplyProgress(for entry: ThreadEntry) -> some View {
+        if let live = life.thread.live[entry.id] {
+            if let step = live.step {
+                StepsLine(verb: step.verb, what: step.what)
+            } else {
+                StepsLine(stage: live.stage)
+            }
+        } else if entry.phase == .waiting {
+            StepsLine(stage: .queued)
+        } else if let work = entry.handed?.first(where: { $0.running == true }) {
+            HStack(spacing: Metrics.Spacing.s) {
+                Spinner(size: .small).foregroundStyle(Palette.muted)
+                ShimmerText(text: Text(work.title)).font(.line)
+            }
+        } else {
+            StepsLine(stage: .thinking)
+        }
+    }
+
+    private func draftReply(for chat: ChatRef) {
+        guard !isDraftingReply else { return }
+        page.draftAskID = life.thread.ask(DraftReplyAsk.words, screen: DraftReplyAsk.screen(for: chat))
     }
 
     /// In the composer's glass, tinted with the page so what scrolls under it never shows through as a blob.
@@ -401,15 +483,6 @@ struct ChatComposer: View {
                 if let matter = submission.edit.matter { await life.cards.handBackMatter(matter) }
             }
         }
-    }
-
-    /// A suggestion into the field as editable bubbles, seen up to the message it answers; not his typing.
-    private func pick(_ suggestions: QuickSuggestions, _ i: Int) {
-        let slot = ComposerStore<AskAttachment>.Slot(
-            suggestion: suggestions.suggestions[i], seenUpTo: suggestions.forMessage)
-        typing?.load(slot.text)
-        life.composers[target] = slot
-        isFocused = true
     }
 
     /// His typing, said to the chat; finished even if the app goes away meanwhile.

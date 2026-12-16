@@ -1,8 +1,8 @@
 import Foundation
 import Wire
 
-/// His own message from a chat page's composer (`submit_request_for_owner`'s `typed` part, §4.6): the draft, the newest
-/// message the page showed when the words entered the field (`seenUpTo`), and the quick suggestion it started from.
+/// His own message from a chat page's composer (`submit_request_for_owner`'s `typed` part, §4.6): the draft and the
+/// newest message the page showed when the words entered the field (`seenUpTo`).
 /// Life fills the card (title, options, a 1 h deadline) and asks it silently; his Send answers it.
 public struct OwnerComposedMessage: Encodable, Sendable, Equatable {
     public struct Draft: Encodable, Sendable, Equatable {
@@ -47,20 +47,18 @@ public struct OwnerComposedMessage: Encodable, Sendable, Equatable {
     /// The other messages stamped in `seenUpTo`'s second, as their read ids (`MessagingStore` fills it at each ask from
     /// the page, a forward from its preview's read): one he saw never stops the send.
     public var sameSecond: [String]?
-    /// The `sug_…` id of the quick suggestion he picked, when he sends it.
-    public let fromSuggestion: String?
     /// The composer's bubbles it was made from (his words with their translation as shown): never sent, what goes back
     /// in his composer if it does not go.
     public let composed: [ComposerBubble]
 
-    private enum CodingKeys: String, CodingKey { case draft, seenUpTo, sameSecond, fromSuggestion }
+    private enum CodingKeys: String, CodingKey { case draft, seenUpTo, sameSecond }
 
     /// A send of `bubbles` (each its words and, translated, his own beside) into `chat`, made from the composer's
     /// `composed`: one bubble as `text`, 2 to 6 as `bubbles`, none (files alone) neither, translations only when any
     /// bubble has one.
     public init(
         chat: ChatRef, bubbles: [ComposerBubble.Outgoing], composed: [ComposerBubble], files: [ThreadFile] = [],
-        replyTo: MessageRef? = nil, seenUpTo: MessageRef?, fromSuggestion: String? = nil
+        replyTo: MessageRef? = nil, seenUpTo: MessageRef?
     ) {
         let texts = bubbles.map(\.text)
         let translations = bubbles.contains { $0.translation != nil } ? bubbles.map { $0.translation ?? $0.text } : nil
@@ -70,12 +68,12 @@ public struct OwnerComposedMessage: Encodable, Sendable, Equatable {
             translation: isOne ? translations?[0] : nil, bubbles: isMany ? texts : nil,
             translations: isMany ? translations : nil, onMessage: replyTo?.id,
             files: files.isEmpty ? nil : files.map { File(upload: $0.id, name: $0.name, type: $0.type) })
-        (self.seenUpTo, self.fromSuggestion, self.composed) = (seenUpTo, fromSuggestion, composed)
+        (self.seenUpTo, self.composed) = (seenUpTo, composed)
     }
 
     /// One act as a typed card; `composed`, what goes back in his composer if it does not go (an edit's words).
     private init(act draft: Draft, seenUpTo: MessageRef? = nil, composed: [ComposerBubble] = []) {
-        (self.draft, self.seenUpTo, fromSuggestion, self.composed) = (draft, seenUpTo, nil, composed)
+        (self.draft, self.seenUpTo, self.composed) = (draft, seenUpTo, composed)
     }
 
     /// His reaction `key` on `message`, in the message's own chat (on a merged page too): one emoji, nothing else; it
@@ -237,43 +235,4 @@ public struct VoiceNoteWords: Decodable, Sendable, Equatable {
 /// `adapt_message_to_chat_language`'s answer: his words in the chat's language, as he writes there.
 public struct TranslatedText: Decodable, Sendable, Equatable {
     public let text: String
-}
-
-/// Chat and notification suggestions. The phone leaves `recent` unread.
-public struct QuickSuggestions: Decodable, Sendable, Equatable {
-    public enum State: String, UnknownTolerant, Sendable {
-        case ready, none, gone
-        case beingMade = "being made"
-        case unknown
-    }
-
-    public struct Suggestion: Decodable, Sendable, Equatable, Identifiable {
-        /// Its `sug_…` id: a typed card sent from it names it (`fromSuggestion`).
-        public let id: String
-        public let bubbles: [String]
-        public let translations: [String]?
-    }
-
-    public struct Chat: Decodable, Sendable, Equatable {
-        public let ref: ChatRef
-        public let name: String
-        public let source: String
-    }
-
-    public let state: State
-    public let chat: Chat?
-    /// The message they answer: a send from one is seen up to it.
-    public let forMessage: MessageRef?
-    @DefaultEmpty public var suggestions: [Suggestion]
-    public let why: String?
-
-    /// The suggestion a notification kept (its id), as Life holds it now.
-    public func suggestion(_ id: String?) -> Suggestion? { suggestions.first { $0.id == id } }
-
-    /// Hide stale suggestions after a reply, a new arrival or delivery of the agent draft.
-    public func isShown(newest: MessageRef?, isMine: Bool, hasAgentDraft: Bool = false) -> Bool {
-        guard !hasAgentDraft, state == .ready, !suggestions.isEmpty else { return false }
-        guard let newest else { return true }
-        return !isMine && (forMessage.map { $0 == newest } ?? true)
-    }
 }

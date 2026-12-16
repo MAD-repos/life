@@ -3,7 +3,6 @@ import { describe, expect, it } from "bun:test";
 import {
   actTurnsOf,
   agentChangesOf,
-  agentWakesSince,
   droppedEventsSince,
   isEventHandedToAssignment,
   isEventHandedToTurn,
@@ -78,7 +77,6 @@ const readEveryAgentServiceRead = (
     openAssignmentAgentsOf(db, ["assignment"])
   );
   read(isEventHandedToTurn.name, () => isEventHandedToTurn(db, "evt_1"));
-  read("agentWakesSince", () => agentWakesSince(db, "2026-12-01"));
   read("droppedEventsSince", () =>
     droppedEventsSince(db, "assignment", "2026-12-01")
   );

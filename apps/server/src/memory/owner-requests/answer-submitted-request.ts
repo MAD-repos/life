@@ -10,10 +10,8 @@ import { isPending, isSameChat } from "./draft-contest";
 import { sendDraft } from "./draft-send";
 import type { Freshen, OnStep } from "./draft-send-parts";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./owner-request-add";
-import { isVisibleToOwner } from "./owner-request-delivery";
 import { sendOnAnswer } from "./owner-request-send";
 import { STALE_WORDS } from "./owner-request-version";
-import { isReplyCurrent } from "./proactive-reply";
 import { appendWithdrawals } from "./submit-owner-request";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import {
@@ -274,7 +272,6 @@ export async function answerSubmittedRequest(
   const d = readOpenSubmittedRequest(id, now, {
     includeOwnerComposedMessages: true,
   });
-  checkReplyApproval(d, options, now);
   const problem = answerProblemOf(d, options, note, {
     canAdd: Boolean(add),
     canEnd: Boolean(end),
@@ -386,19 +383,3 @@ async function actOnAnswer(
     ),
   ];
 }
-
-const checkReplyApproval = (
-  d: SubmittedRequestForOwner,
-  options: string[],
-  now: Date
-): void => {
-  if (!d.proactiveReply) {
-    return;
-  }
-  const isOutgoing = d.options.some(
-    (o) => o.outgoing && options.includes(o.id)
-  );
-  if (!isVisibleToOwner(d, now) || (isOutgoing && !isReplyCurrent(d))) {
-    throw cardMoved(STALE_WORDS);
-  }
-};

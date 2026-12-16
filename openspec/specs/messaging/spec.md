@@ -93,7 +93,7 @@ Capability: Reading
 - **WHEN** only an app link is available
 - **THEN** Life will identify it as opening the app.
 
-### Requirement: LIFE-J042 Reply, translate, refine wording or use a suggestion
+### Requirement: LIFE-J042 Reply, translate or refine wording
 
 Life SHALL keep message composition under the owner’s control.
 
@@ -115,11 +115,6 @@ Capability: Composition
 
 - **WHEN** outgoing translation is pending
 - **THEN** Life will keep send unavailable until the outgoing text can be reviewed.
-
-#### Scenario: Limit · A new message invalidates a suggested reply
-
-- **WHEN** a new message invalidates a suggested reply
-- **THEN** Life will remove the obsolete suggestion without sending it.
 
 ### Requirement: LIFE-J043 Forward content after reviewing the destination
 

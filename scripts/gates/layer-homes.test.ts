@@ -145,6 +145,7 @@ export const MEMORY_FOLDERS = [
   "communication-styles",
   "appointments",
   "search",
+  "replies",
   "matters",
   "owner-requests",
   "reads",

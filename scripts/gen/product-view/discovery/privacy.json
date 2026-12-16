@@ -252,17 +252,16 @@
       ],
       "tests": ["apps/push-relay/relay.test.ts:62"],
       "proof": "relay.test.ts proves push-relay validates tokens and relays IDs-only APNs requests without storing message bodies.",
-      "behaviors": ["notify", "suggest", "agent-reply"],
+      "behaviors": ["notify", "agent-reply"],
       "journeys": ["J005", "J012", "J027", "J045"],
       "answer": "Life sends an identifier and generic routing information through the notification path. The phone retrieves details. Once displayed, those details may remain visible on the device."
     },
     {
-      "title": "Do suggestions or translations leave the phone?",
-      "trigger": "The Messaging tab or tools read chats, draft suggestions, translate a bubble, or maintain Matrix bridge sessions.",
-      "outcome": "Quick reply suggestions (last 30 messages within 14 days) and better-wording adaptations send recent chat turns to the configured remote chat model unless disabled, whereas iOS message translation calls Apple TranslationSession on device; Google OAuth stores tokens in gog keyring and Matrix bridges persist LINE credentials for re-login.",
-      "limits": "Messaging tools expose unredacted chat content; quick suggestions never auto-send; remembering LINE login stores plaintext username/password in SECRETS.networkForms (mode 0600); double puppeting, read receipts, and typing presence are per-network opt-ins that disable on failure.",
+      "title": "Do message adaptations or translations leave the phone?",
+      "trigger": "The Messaging tab or tools read chats, adapt wording, translate a bubble, or maintain Matrix bridge sessions.",
+      "outcome": "Better-wording adaptations send recent chat turns (last 30 messages) to the configured remote chat model when requested, whereas iOS message translation calls Apple TranslationSession on device; Google OAuth stores tokens in gog keyring and Matrix bridges persist LINE credentials for re-login.",
+      "limits": "Messaging tools expose unredacted chat content; wording adaptation never auto-sends; remembering LINE login stores plaintext username/password in SECRETS.networkForms (mode 0600); double puppeting, read receipts, and typing presence are per-network opt-ins that disable on failure.",
       "sources": [
-        "apps/server/src/host/messaging/quick-suggestions.ts:217",
         "apps/server/src/host/messaging/translate-text.ts:56",
         "apps/ios/Life/Messaging/TranslationRow.swift:33",
         "apps/server/src/host/messaging/bridges.ts:99",
@@ -270,16 +269,9 @@
         "apps/server/src/sources/matrix/matrix-remembered-sign-in.ts:55",
         "apps/server/src/host/setup/connect-google.ts:44"
       ],
-      "tests": ["apps/server/src/host/messaging/quick-suggestions.test.ts:704"],
-      "proof": "The fixture checks how stored chat style enters reply and wording requests. It does not check translation on a device, actual network traffic or storage of credentials by a bridge.",
-      "behaviors": [
-        "suggest",
-        "translate",
-        "presence",
-        "join",
-        "edit",
-        "delivery"
-      ],
+      "tests": ["apps/server/src/host/messaging/translate-text.test.ts:1"],
+      "proof": "The fixture checks how stored chat style enters wording adaptation requests. It does not check translation on a device, actual network traffic or storage of credentials by a bridge.",
+      "behaviors": ["translate", "presence", "join", "edit", "delivery"],
       "journeys": ["J032", "J042", "J052", "J053"],
       "answer": "An incoming on-device translation differs from a model request for a better reply. An agent drafting a response can read additional records and use a different provider."
     },
