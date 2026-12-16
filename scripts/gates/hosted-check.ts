@@ -62,8 +62,27 @@ const hostedSteps = (
 if (import.meta.main) {
   const {
     positionals: [group],
-  } = parseScriptArgs({ allowPositionals: true });
-  const selected = hostedSteps(group ?? "");
+    values,
+  } = parseScriptArgs({
+    allowPositionals: true,
+    options: {
+      filter: { type: "string" },
+    },
+  });
+  const filter = values.filter?.trim() ?? "";
+  if (filter.startsWith("-")) {
+    throw new Error("Hosted test filter must be a test path, not a flag");
+  }
+  const selected = filter
+    ? group === "application" || group === "voice"
+      ? [
+          {
+            command: ["bun", "test", "--isolate", "--timeout", "30000", filter],
+            name: `filtered (${filter})`,
+          },
+        ]
+      : []
+    : hostedSteps(group ?? "");
   await mkdir(".build", { recursive: true });
   await prepareTestTimings();
   const failed: string[] = [];

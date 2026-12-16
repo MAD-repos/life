@@ -6,6 +6,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/eric-edouard/life/actions/workflows/portable.yml"><img src="https://github.com/eric-edouard/life/actions/workflows/portable.yml/badge.svg?branch=main" alt="Life CI"></a>
   <a href="#install"><img src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20iPhone%20%C2%B7%20Android-1f2328?style=flat-square" alt="macOS, Windows, iPhone and Android"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-59636e?style=flat-square&labelColor=1f2328" alt="MIT license"></a>
   <a href="SECURITY.md#what-leaves-the-mac"><img src="https://img.shields.io/badge/memory-on%20your%20computer-59636e?style=flat-square&labelColor=1f2328" alt="Memory on your computer"></a>

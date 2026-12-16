@@ -1,8 +1,26 @@
-name: Synthetic checks
+name: Life CI
+run-name: ${{ inputs.filter != '' && format('Life CI [filtered: {0}]', inputs.filter) || 'Life CI' }}
 on:
   push:
     branches: [ main ]
-  workflow_dispatch: {}
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      group:
+        description: Check group to run (all, static, voice, application, apple)
+        default: all
+        type: choice
+        options:
+          - all
+          - static
+          - voice
+          - application
+          - apple
+      filter:
+        description: Optional test file path for targeted branch runs (never counts as full proof)
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -13,20 +31,22 @@ concurrency:
 
 jobs:
   check:
-    if: github.ref == 'refs/heads/main'
+    name: ${{ matrix.label }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.group == 'all' || inputs.group == matrix.group }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { group: static, runner: ubuntu-24.04 }
-          - { group: voice, runner: ubuntu-24.04 }
-          - { group: application, runner: xcode-27 }
-          - { group: apple, runner: xcode-27 }
+          - { group: static, label: "Static checks (Linux)", runner: ubuntu-24.04 }
+          - { group: voice, label: "Voice tests (Linux)", runner: ubuntu-24.04 }
+          - { group: application, label: "Server & script tests (macOS)", runner: xcode-27 }
+          - { group: apple, label: "iOS & macOS Swift checks (macOS)", runner: xcode-27 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -34,7 +54,8 @@ jobs:
           bun-version-file: package.json
           no-cache: true
       - run: |
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          EXPECTED_SHA="${{ github.event.pull_request.head.sha || github.sha }}"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           git config --global user.name "Life CI"
           git config --global user.email "ci@example.com"
           bun install --frozen-lockfile --ignore-scripts
@@ -95,11 +116,16 @@ jobs:
       - name: Run synthetic checks
         env:
           GROUP: ${{ matrix.group }}
+          TEST_FILTER: ${{ inputs.filter }}
         run: |
           if [[ "$RUNNER_OS" = macOS ]]; then xcodebuild -version && swift format --version; fi
           git rev-parse HEAD "HEAD^{tree}"
           bun --version
-          if ! bun scripts/gates/hosted-check.ts "$GROUP"; then
+          FILTER_ARGS=()
+          if [[ -n "$TEST_FILTER" ]]; then
+            FILTER_ARGS=(--filter "$TEST_FILTER")
+          fi
+          if ! bun scripts/gates/hosted-check.ts "$GROUP" "${FILTER_ARGS[@]}"; then
             if [[ "$GROUP" = apple ]]; then
               swift build --build-tests --package-path apps/ios/Kit --scratch-path .build/kit --cache-path "$HOME/Library/Caches/life-spm" || true
             fi
