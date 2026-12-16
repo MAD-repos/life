@@ -135,7 +135,16 @@ case "$*" in *--mask*) cat ;; *) exit ${checksFail ? 1 : 0} ;; esac`
   await writeFile(join(repo, "a.txt"), "a");
   await git(repo, "add", ".");
   await git(repo, "commit", "-qm", "first");
-  await git(repo, "push", "-q", "origin", "HEAD:main");
+  await git(repo, "push", "-q", "origin", "HEAD:main", "HEAD:production");
+  await git(
+    repo,
+    "checkout",
+    "-q",
+    "-B",
+    "production",
+    "--track",
+    "origin/production"
+  );
   const first = await git(repo, "rev-parse", "HEAD");
   await stub(
     "fly",
@@ -158,13 +167,15 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
       writeFile(join(state, `${target}.released`), `${first}\n`)
     )
   );
-  // main moves: a push relay image change (the relay alone, not the Mac app).
+  // production moves: a push relay image change (the relay alone, not the Mac app).
   await mkdir(join(repo, "apps/push-relay"), { recursive: true });
   await writeFile(join(repo, "apps/push-relay/Dockerfile"), "FROM x");
   await git(repo, "add", ".");
   await git(repo, "commit", "-qm", "relay");
-  await git(repo, "push", "-q", "origin", "HEAD:main");
+  await git(repo, "push", "-q", "origin", "HEAD:main", "HEAD:production");
   const head = await git(repo, "rev-parse", "HEAD");
+  // Production was seen at this head long ago: the quiet period is over.
+  await writeFile(join(state, "production.seen"), `${head} 1\n`);
   await git(repo, "reset", "-q", "--hard", first);
   if (diverged) {
     await writeFile(join(repo, "local.txt"), "local");

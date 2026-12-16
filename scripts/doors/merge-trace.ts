@@ -23,12 +23,17 @@ const DOOR_TRAILER = new RegExp(
 const PR_SUBJECT = /\(#\d+\)$/;
 const REVIEWED_TRAILER = new RegExp(
   `^Reviewed-landing: ${SHA} ${SHA} clear$`,
-  "m"
+  "mu"
 );
-const SYNC_TRAILER = new RegExp(`^Synced-production: ${SHA}$`, "m");
+const SYNC_TRAILER = new RegExp(`^Synced-production: ${SHA}$`, "mu");
+const SHORT_SHA = 12;
+const SUBJECT_WIDTH = 90;
 
 /** A main squash admitted on review: the reviewed PR head, the merged tree and the verdict. Grants nothing on production. */
-export const reviewedLandingMessageOf = (head: string, tree: string) => {
+export const reviewedLandingMessageOf = (
+  head: string,
+  tree: string
+): string => {
   const message = `Reviewed-landing: ${head} ${tree} clear`;
   if (!REVIEWED_TRAILER.test(message)) {
     throw new Error(`not a review trailer: ${message}`);
@@ -48,9 +53,9 @@ export const doorMergeMessageOf = (head: string, tree: string | null) => {
 const isDoorSquash = (c: MainCommit) =>
   PR_SUBJECT.test(c.subject) && DOOR_TRAILER.test(c.body);
 
-const isReviewedSquash = (c: MainCommit) =>
+const isReviewedSquash = (c: MainCommit): boolean =>
   PR_SUBJECT.test(c.subject) && REVIEWED_TRAILER.test(c.body);
-const isSync = (c: MainCommit) => SYNC_TRAILER.test(c.body);
+const isProductionFold = (c: MainCommit): boolean => SYNC_TRAILER.test(c.body);
 
 /**
  * The commits neither door nor a recorded push brought in, oldest first. Pure. A checked squash, a reviewed squash, the
@@ -59,10 +64,15 @@ const isSync = (c: MainCommit) => SYNC_TRAILER.test(c.body);
 export const untracedOf = (
   commits: MainCommit[],
   isPushed: (sha: string) => boolean
-) =>
+): MainCommit[] =>
   commits.filter(
-    (c) =>
-      !(isDoorSquash(c) || isReviewedSquash(c) || isSync(c) || isPushed(c.sha))
+    (c: MainCommit): boolean =>
+      !(
+        isDoorSquash(c) ||
+        isReviewedSquash(c) ||
+        isProductionFold(c) ||
+        isPushed(c.sha)
+      )
   );
 
 /** A pushed range line: `<remote sha>..<local sha> <iso>`. */
@@ -79,7 +89,10 @@ export const pushedFileOf = (cwd: string) =>
   );
 
 /** Every commit inside a recorded range (never a range's ancestors: a later push can't launder an earlier skip). */
-export function readPushed(cwd: string, name = "life-pushed-main") {
+export function readPushed(
+  cwd: string,
+  name = "life-pushed-main"
+): Set<string> {
   const file = join(dirname(pushedFileOf(cwd)), name);
   const shas = new Set<string>();
   if (!existsSync(file)) {
@@ -148,7 +161,7 @@ if (import.meta.main) {
     pushed.has(sha)
   )) {
     console.log(
-      `  untraced on main: ${c.sha.slice(0, 12)} ${c.subject.slice(0, 90)}`
+      `  untraced on main: ${c.sha.slice(0, SHORT_SHA)} ${c.subject.slice(0, SUBJECT_WIDTH)}`
     );
   }
 }

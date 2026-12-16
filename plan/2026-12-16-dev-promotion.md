@@ -1,75 +1,76 @@
-# Let builders move on while Life verifies releases [READY]
+# Let builders move on while Life verifies releases [IN PROGRESS]
 
 Created: 2026-12-16
 Updated: 2026-12-16
-Branch: t3/speed-up-swift-ci (plan), t3/life-dev-promotion (implementation)
-Work-Outcome: dev-delivery | performance | developer_tooling
+Branch: t3/life-dev-promotion
+Work-Outcome: main-delivery | performance | developer_tooling
 Work-Outcome: verified-promotion | hardening | infrastructure
 Work-Outcome: personal-dev-builds | improvement | developer_tooling
 
-A builder can show the requested behavior, land on `dev` and take another task while the Mac runner is busy. One integration job earns the right to move `main`. The owner can try a chosen dev revision on Mac and iPhone before that happens.
+A builder shows the requested behavior, lands on main and takes another task. One background promoter earns the right to move production, which releases ship. The owner can try a chosen main revision on Mac and iPhone before that, and return to stable.
+
+## Decisions
+
+- **D1 · 2026-12-16 · Owner.** No dev branch. Main is the fast branch; a `production` branch gets only verified snapshots and drives releases. Production's own commits (an emergency fix) fold back into main. His message was cut off after "folded into main when"; read as: when production has commits main lacks. Confirm.
+- **D2 · 2026-12-16 · Owner.** Avoid conflicts with #3257; stacked on it, then rebased once it and #3264 landed on main.
+- **D3 · 2026-12-16 · Agent.** Commits no door admitted (GitHub's merge button, as #3257 and #3264 landed) are listed, never blocking, like merge-trace: a repair agent can't rewrite history, and full verification plus the verifier-change approval still cover the range.
+- **D4 · 2026-12-16 · Agent.** GitHub already closes issues when a PR merges into main (the default branch); the promoter does no issue closing.
+- **D5 · 2026-12-16 · Agent.** The full landing check stays only for emergency PRs to production. Main PRs land on a focused review of the exact head plus a `Proof:` line.
+- **D6 · 2026-12-16 · Owner (via coordinator).** Cheap batched repairs, before activation:
+  - One pinned candidate per batch (every 30 min when main changed). Healthy batches make zero model calls except a required independent approval.
+  - Infrastructure failures retry separately and never count as a repair attempt.
+  - A failed batch collects every failure, log and relevant diff, keeping private evidence local. Safe deterministic autofixes (format, lint `--write`) run first, without a model.
+  - The remaining failures go to ONE Neon coordinator per batch. It groups failures by root cause, with one repair per cause and at most four concurrent workers on independent changes, isolated and coordinated on overlapping files.
+  - Routing goes through the model-router at dispatch: Hydrogen for mechanical lint, simple types and stale fixtures; Neon for broken tests and integration regressions; Opus or Astra only for hard architectural failures. No paid fallback, and the private routing config stays outside Life.
+  - A verifier or gate change still needs an independent Astra approval tied to the exact candidate.
+  - Persisted `repairing` state records the batch, workers, attempts and outcomes. Main keeps admitting work. A main move is never mistaken for repair completion and never starts a new batch mid-repair.
+  - Restart, lost responses and failed launches are reconciled without duplicate workers or getting stuck.
+  - Two real failed attempts on a cause trigger an escalation with evidence, and the automatic loop stops.
+  - Repairs never weaken tests or gates, drop regression cases, or change intended behavior.
+  - Each repair is focused, proved and lands through main. One combined verification batch includes later work, and only that exact snapshot reaches production.
+  - Synthetic regressions cover concurrent main movement while repairing, deduplication, bounded routing, restart and launch failure, and the combined recheck.
 
 ## Milestones
 
-- [ ] Rehearse the split · D01
-- [ ] Land reviewed work on dev · D02
-- [ ] Promote a verified snapshot · D03
-- [ ] Try a personal build and return to stable · D04
-- [ ] Cut over and measure · D05
+- [x] Rehearse the split (synthetic) · D01
+- [x] Land reviewed work on main without the landing check (implemented) · D02
+- [x] Promote a verified snapshot (implemented, rehearsed) · D03
+- [x] Try a personal build and return to stable (implemented, rehearsed with fake builds) · D04
+- [ ] Batched repairs with persisted repairing state (D6) · D03
+- [ ] Hosted pilot on real Actions · D03
+- [ ] Land through today's door, then cut over · D05
+- [ ] Measure the first eight changes · D05
 
-D01 through D03 are the first delivery. Run D04 independently so personal builds never delay builder relief. Pilot the workflow before broad cutover.
+## What exists (branch t3/life-dev-promotion)
 
-## D01. Rehearse the split
+- `scripts/doors/publication.py`: targets main and production, a lock and record each. Main PRs: admit, `merge-pr.ts --check-only` (review evidence), no landing check, privacy scan, merge. Production PRs: the full landing check. `promote P C evidence`, `sync P M` (fold), `reconcile <target>`. `tools/promote.sh pause admissions` stops main PR admissions.
+- `scripts/doors/merge-pr.ts`: `reviewEvidenceOf` for main; squash trailer `Reviewed-landing: <head> <tree> clear` plus `Shown-outcome:`; production keeps `Merged-through-door:`.
+- `scripts/gates/outgoing.ts` (pre-push hook): production writes need the promoter's record and green evidence for exactly P..C; folds must be Git's own two-parent merge; production can't be deleted; seeding only at main.
+- `scripts/doors/promotion.ts`, `tools/promote.sh`: the promoter (steps in `docs/releasing.md`, "Promotion"). State, evidence, approvals and log in the Git common directory.
+- `scripts/gates/check.ts --promotion`: full steps less hosted groups proved on C.
+- `.github/workflows/portable.yml`: no PR runs; main pushes only refresh the Swift cache when Swift inputs change; dispatch for promotion and focused runs.
+- `tools/release-main.sh`, `tools/build-and-swap.sh`, `release.yml`, `release-notes.ts`: follow production; quiet period from observed movement; pinned targets skipped.
+- `tools/try-dev.sh`: personal builds (phone build first, Mac build and swap, phone install), pins, contract/data block both ways, `stable`.
 
-Keep the live checkout and default branch on main. Ship the delivery changes through today's checks with the new behavior inactive. Respect existing holds. Before changing shared files, reconcile the Swift runner repair and the proposed squash verification work with current main. Resolve real baseline failures once. A historical naming match in prose belongs with integration maintenance. Keep detection of retired calls in executable code.
+## Evidence
 
-Start with a temporary local bare remote, two writers, fake CI and fake release targets. Record current proof-to-merge time and CI waiting from available traces, including unknowns. Run the same exercise through D02 and D03 before enabling either on the real repo.
+Local, synthetic:
 
-## D02. Land reviewed work on dev
+- Promotion rehearsal (`scripts/doors/promotion-rehearsal.test.ts`): file-only origin, two writers, trusted production checkout, real publisher and pre-push hook, fake GitHub runs. 6/6: raw production push refused; only the pinned snapshot promoted while a third builder lands; next cycle carries it; runner fault rerun once; failure keeps production, one repair agent, repeat escalates once by mail; fix plus later work promoted; emergency production fix folded then two clean promotions; verifier change waits for an approval bound to C (another commit's approval refused); lost push response reconciled once; stale evidence refused; untraced commit listed and verified.
+- Publisher 11/11, door hardening 20/20 (fixture retargeted to production), merge door/trace 16/16, hosted plan/check/proof 21/21, release notes and script helpers, try-dev 4/4.
 
-Branch from current dev in a worktree. Target dev for ordinary PRs. Keep normal review and intent verification. Require review of the diff and the result, resolve blockers and retain any required independent review or approval. Let the builder choose the smallest convincing proof. A fix carries its regression case. For a UI interaction show the relevant transition with synthetic data. For a request show the observed response and resulting state. Exercise rejection when changing a boundary. Label local, simulated and live evidence accurately. Keep private proof off GitHub.
+Not yet evidenced: hosted pilot, merge, production branch, rulesets, LaunchAgent, live checkout switch, any real device install.
 
-Extend the [publisher](../scripts/doors/publication.py) and [PR checks](../scripts/doors/merge-pr.ts) with an explicit dev target. Preserve source, head, holds, outgoing privacy scan, conflict checks, short publication lock, uncertain-write recovery and remote verification. Check the actual combined change. If the base moves, reuse unaffected evidence and reassess changed behavior. Dev evidence never authorizes main. No full landing check, blanket lint, hosted wait, shared heavy slot or automatic full CI on dev PRs or pushes. Keep optional focused runs available. A proof needing a device may still take time.
+## Cutover (needs the branch landed first)
 
-Keep checks protecting actual access, sends, data loss, secrets, signing and publication at the point of risk. Protect changes to the verifier itself from self-approval. Only trusted maintainer code may drive privileged checks and releases. Keep the existing contributor isolation. Update [contributor instructions](../CONTRIBUTING.md), AGENTS.md, docs/builders.md, .work-on-code.json, hooks and agent defaults together. Verify a fresh builder starts on dev and stops after the verified dev merge without a main watcher.
+1. Create `production` at main; add it to the "Only the owner can update" and "Protect" rulesets; allow branch `production` in the `release-manual` environment.
+2. Land this PR through today's door (it still requires the landing check).
+3. Switch the live checkout `~/Work/life` to `production` (life-pull then pulls production); `tools/promote.sh install`.
+4. Report the verified revision and any remaining holds here, and steer coordinator 956cbadc if it's running (it wakes the feature owners; this thread doesn't). Don't announce a release if only the cache cleared.
+5. Builders follow CONTRIBUTING from then on. Retire nothing else until the first eight changes are measured.
 
-Pass the actual target base through check-trees.ts, ts-static.ts and baselines.ts. Use a short lock and a recoverable publication record per target, so an uncertain main update pauses only main. Extend [outgoing inspection](../scripts/gates/outgoing.ts) and the pre-push hook to distinguish dev admission, main synchronization and promotion. Require a matching authorized record for each branch write. For server-side PR squashes enforce the equivalent checks in the publisher, since GitHub never runs a local hook.
+**Recovery.** `tools/promote.sh pause promotion|admissions`. The promoter reconciles only its own writes; anything ambiguous stays frozen (`docs/builders.md`). Device choices persist in `~/.local/state/life-release/pin/`.
 
-Use a separate dev trailer with reviewed head, verdict and a safe proof reference. Verify it against the accepted PR and actual resulting tree. Reject missing, forged or stale evidence. A trailer alone grants no permission. Update [merge tracing](../scripts/doors/merge-trace.ts) to distinguish reviewed dev squashes from a verified main range. Preserve PR numbers and report outstanding issue closures only after checking main.
+**Shared blocker.** Main 9a6beedc7 fails SwiftLint `type_body_length` on the unchanged `CatalogView` (5 lines over), so main's Swift cache isn't saved. #3258 has parked it. Check for a fix in flight, then fix it once with the threshold intact.
 
-**Prove it.** Hold the Mac job indefinitely. Two nonconflicting builders land while it waits. No full jobs start for them. A conflict, changed head, blocked review, personal fixture or attempted dev proof on main is refused. A lost merge response reconciles once. Refuse a raw dev push through the hook, a stale trailer and a main update with only dev evidence. Confirm another builder can land during main recovery.
-
-## D03. Promote a verified snapshot
-
-One maintainer job, initially every 30 minutes when work exists, with manual trigger and pause. Use existing scheduling and completion notifications. Skip unchanged green work. Persist the base, candidate, run, outcome and any open repair across restarts. Coalesce arrivals into the next batch. Never restart a running batch on each dev push.
-
-1. **Keep the histories connected.** Pin current main M and a descendant dev commit C. When main advances separately, fast-forward dev if possible. For divergence, add a checked two-parent merge of M into dev, preserving both histories. Resolve conflicts through review. Never squash that sync. Re-pin after it lands.
-2. **Verify from trusted main.** Run promotion, approval checks and evidence validation from a clean M checkout against a separate C checkout. Use M's strict policy to cover the full range including workflows, gates, proof selectors, hooks, publisher, packaging, signing and release code. Include hosted-proof.ts and hosted-plan.ts. Require independent approval bound to C for changes to this trust boundary before executing them with privileges. Prevent candidate code from accessing publisher credentials. Never let a change weaken its own acceptance criteria.
-3. **Run one immutable batch.** Create a unique candidate branch at C, dispatch all four unfiltered [portable groups](../.github/workflows/portable.yml) there, and isolate concurrency from dev, main and other runs. Verify repository, workflow, event, ref, run identity, head SHA, tree and completed job conclusions. Retain the result before deleting only the owned temporary ref. Never use release tags or signing credentials.
-4. **Account for every step.** Today's [explicit full check](../scripts/gates/check.ts) disables [hosted reuse](../scripts/gates/hosted-proof.ts). Introduce promotion mode selecting every full step. Deduct only demonstrated equivalent successes with matching inputs, base, coverage and toolchain. Always run uncovered private checks locally. Keep explicit full mode intact. No partial, filtered, scoped, cancelled or self-certified proof. For changed verification machinery require independent trusted coverage or stop. Keep the main-only Swift cache warm with a separate nonblocking Apple refresh when inputs change, without repeating all groups on main.
-5. **Publish exactly C.** Under the main lock confirm M, green C, approvals and continued ancestry on dev. Fast-forward only from M to C with an expected-old-value check. In the hook, admit the whole code range only with that verified promotion record, retaining privacy inspection on every commit. Leave ordinary direct-push restrictions intact until those routes close. Verify the remote, record the range and time, then reconcile any outstanding issue references. Never grant a blanket owner bypass.
-6. On failure keep main unchanged. Give one repair agent the failing revision, logs and reproduction. Fix or safely revert the offending change through dev, then verify a fresh candidate. Prioritize a broken build immediately on detection. For runner faults retry only the missing job once. Escalate persistent failures with evidence and leave further automated repair paused. Never silence checks, discard regression cases or launch unlimited agents to turn a batch green.
-
-**Prove it.** Push D while C runs. Only C reaches main, then D in the next cycle. Inject a bad batch, stale main, cancelled job, concurrent trigger, restart and lost push response. No duplicate promotion or release. A repaired batch includes the fix and later work. Inject an emergency main commit, sync it and demonstrate two consecutive promotions without history drift. Refuse a candidate that edits the verifier to declare success. Admit a checked production code batch that an ordinary direct push would reject.
-
-**Hosted pilot.** A fake remote cannot prove GitHub behavior. Dispatch a real synthetic candidate while another commit lands on dev. Confirm the original run survives and verifies C, the exact full step inventory runs once, private checks stay local and a subsequent candidate restores the main Swift cache. Confirm unrelated pushes cannot sign or release. Record evidence before enabling unattended promotion.
-
-## D04. Try a personal build and return to stable
-
-Add one explicit operation to install a pinned dev revision and one to return to verified main. Reuse [Mac build and swap](../tools/build-and-swap.sh) from a clean separate checkout and [direct phone install](../scripts/release/install-phone-usb.ts) with the same commit. Split out a Mac build-only step and use the phone’s `--no-install` so both builds succeed before swapping either when requested together. Keep signing, symbols, readiness, drain, health probes and recovery. No dev public tags, stable OTA feed writes, TestFlight, relay deployment or change to the running checkout.
-
-Persist selection per device outside Git. Coordinate with [automatic release](../tools/release-main.sh) and the phone updater so stable never silently replaces a selected dev install. Skip pinned targets without advancing their release or failure markers. Preserve the ten-minute quiet period from observed main movement or recorded promotion time, even for an old commit. Keep other targets on main. Before either app launches, compare installed and target revisions for migration and schema changes and check app, connector, relay and stored data compatibility in both directions. Block unsafe live installs or downgrades and explain why. Data conversion needs separate owner approval. A binary rollback cannot undo a write.
-
-**Prove it.** Rehearse build-only and simulated failures first. Test a stable release during dev use, one failed device, restart, incompatible data and a return to stable. Preserve the prior build and report actual device versions separately. For an authorized live trial, verify the installed commit and a working Mac to phone request after both transitions. A staged package alone proves no install.
-
-## D05. Cut over and measure
-
-After the rehearsal, seed protected dev at verified main and enable one pilot. Protect dev from deletion and force pushes. Verify direct writer restrictions and test bypass behavior, including agents sharing owner credentials. Local hooks alone cannot enforce server policy. Document any residual owner bypass. Confirm trusted CI, scheduler and release isolation. Only then change the default work instructions and move eligible open PRs with their authors. Preserve holds, dependencies, original heads, review findings and valid evidence. Reconcile already merged work first. Leave unrelated and blocked PRs alone. Retire superseded ordinary main routes once the pilot passes.
-
-Measure the first eight changes against the baseline. Require zero full-suite waits per ordinary builder, no full runs per dev PR, and no unverified main updates. Report time from proof to dev, age of unpromoted work, time dev is broken, reopened defects and repair cost. Tune the interval from observations.
-
-**Recovery.** Pause promotion and new dev admissions independently. Reconcile any uncertain write against the remote. Preserve every dev commit, PR and proof. Restore the checked main workflow from the last trusted version if needed. Keep device choices intact. Never reset shared history, silently migrate data or equate a green batch with a successful install.
-
-**Independent review.** Review of 82c90a1f5 requested changes. This revision addresses ancestry, dispatch identity, full coverage, verifier trust and publication evidence. The checks above must still prove each assumption during implementation.
-
-**Next action.** Confirm current shared changes and run D01. This plan records intended checks. No rehearsal, cutover, recurring agent or installation is evidenced here.
+**Next action.** Commit the green lint state, build D6, fix the shared SwiftLint blocker, run the hosted pilot, open the PR.

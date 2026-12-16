@@ -2,6 +2,8 @@ import { describe, expect, test as it } from "bun:test";
 import { recordPassed } from "./check-trees";
 import { isDoorMerge, makeCommandHarness } from "./door-hardening-fixture.test";
 
+const TARGET = "production";
+
 const commandFixture = makeCommandHarness();
 const DOOR_TEST_TIMEOUT_MS = 30_000;
 
@@ -58,7 +60,7 @@ describe("door-base-in-head", () => {
         );
         recordPassed(f.dir, tree, { base: f.config.baseOid, full: true });
         expect((await f.run("merge-pr.ts", ["7"])).exitCode).toBe(0);
-        expect(f.git("rev-parse", "production^{tree}")).toBe(tree);
+        expect(f.git("rev-parse", `${TARGET}^{tree}`)).toBe(tree);
         expect(f.git("log", "-1", "--format=%b", "production")).toContain(
           `Merged-through-door: ${f.head} ${tree}`
         );

@@ -78,11 +78,11 @@ const { values: cli } = parseScriptArgs({
 });
 // Promotion selects every full step, less the hosted groups the promoter verified on this exact commit
 // (LIFE_PROMOTION_GROUPS, set only by scripts/doors/promotion.ts). Private and live steps always run here.
-const promotion = Boolean(cli.promotion);
-const promotedGroups = promotion
+const isPromotion = Boolean(cli.promotion);
+const promotedGroups: string[] = isPromotion
   ? (checkEnvironment.LIFE_PROMOTION_GROUPS ?? "").split(",").filter(Boolean)
   : [];
-const fullFlag = Boolean(cli.full) || promotion;
+const fullFlag: boolean = Boolean(cli.full) || isPromotion;
 const unlessPassed = Boolean(cli["unless-passed"]);
 const full = fullFlag;
 const STEP_MINUTES = { deferred: 30, other: 10, test: 5, voice: 6 } as const;
@@ -401,12 +401,11 @@ if (!hasProof) {
   Object.assign(steps, swiftGateStepsOf(changed, fullFlag));
 }
 
-if (promotion) {
+if (isPromotion) {
   const proven = new Set(
-    promotedGroups.flatMap((group: string): string[] =>
-      Object.hasOwn(hostedGroups, group)
-        ? hostedGroups[group as keyof typeof hostedGroups]
-        : []
+    Object.entries(hostedGroups).flatMap(
+      ([group, names]: [string, string[]]): string[] =>
+        promotedGroups.includes(group) ? names : []
     )
   );
   const skipped = Object.keys(steps).filter(

@@ -200,7 +200,7 @@ const missingScriptRefs = (text: string): string[] =>
     .filter((path) => !existsSync(join(LIFE_CODE_DIR, path)));
 
 const releaseWorkflow = readCode(".github/workflows/release.yml");
-const mainRef = "refs/heads/main";
+const mainRef = "refs/heads/production";
 
 // Regression case: release-ref-boundary
 const jobSchema = z.object({

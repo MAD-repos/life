@@ -1,8 +1,8 @@
 #!/bin/zsh
-# promote.sh [tick|now|status|pause <promotion|admissions>|resume <promotion|admissions>|approve <sha> <reviewer> [note]|install|mail <subject> <text>]
-# Verifies main snapshots and moves production, which releases ship (scripts/doors/promotion.ts). Its LaunchAgent ticks
-# every 5 min; a new batch starts at most every 30 min (LIFE_PROMOTION_INTERVAL_MIN) when main has unverified work.
-# Each tick runs production's own promoter from a clean production checkout, never the code it verifies.
+# promote.sh [step|now|status|pause <promotion|admissions>|resume <promotion|admissions>|approve <sha> <reviewer> [note]|install|mail <subject> <text>]
+# Verifies main snapshots and moves production, which releases ship (scripts/doors/promotion.ts). Its LaunchAgent runs
+# every 5 min (one step); a new batch starts at most every 30 min (LIFE_PROMOTION_INTERVAL_MIN) when main has unverified work.
+# Each step runs production's own promoter from a clean production checkout, never the code it verifies.
 source ~/.zshrc >/dev/null 2>&1; set -o pipefail
 REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
 ST=${LIFE_PROMOTION_STATE:-$HOME/.local/state/life-promotion}; mkdir -p $ST
@@ -19,12 +19,12 @@ trusted() {
   (cd $TRUSTED && bun install --frozen-lockfile --ignore-scripts >/dev/null 2>&1)
 }
 
-case ${1:-tick} in
-tick|now)
+case ${1:-step} in
+step|now)
   mkdir $ST/lock 2>/dev/null || { kill -0 $(cat $ST/lock/pid 2>/dev/null) 2>/dev/null && exit 0; rm -rf $ST/lock; mkdir $ST/lock || exit 0 }
   print $$ >$ST/lock/pid; trap 'rm -rf $ST/lock' EXIT
   trusted || { print "could not refresh the production checkout" >&2; exit 1 }
-  cd $TRUSTED && bun scripts/doors/promotion.ts tick ${${1:#tick}:+--now} ;;
+  cd $TRUSTED && bun scripts/doors/promotion.ts step ${${1:#step}:+--now} ;;
 status)
   cd $REPO && bun scripts/doors/promotion.ts status
   tail -5 $COMMON/life-promotion.log 2>/dev/null ;;
@@ -49,12 +49,12 @@ install)
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>$LABEL</string>
-  <key>ProgramArguments</key><array><string>/bin/zsh</string><string>$REPO/tools/promote.sh</string><string>tick</string></array>
+  <key>ProgramArguments</key><array><string>/bin/zsh</string><string>$REPO/tools/promote.sh</string><string>step</string></array>
   <key>StartInterval</key><integer>300</integer>
   <key>StandardOutPath</key><string>$ST/agent.log</string>
   <key>StandardErrorPath</key><string>$ST/agent.log</string>
 </dict></plist>
 EOF
   launchctl bootout gui/$UID/$LABEL 2>/dev/null; launchctl bootstrap gui/$UID $P && print "installed $LABEL" ;;
-*) print "usage: promote.sh [tick|now|status|pause|resume|approve|install]"; exit 1 ;;
+*) print "usage: promote.sh [step|now|status|pause|resume|approve|install]"; exit 1 ;;
 esac

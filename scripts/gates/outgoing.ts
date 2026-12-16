@@ -21,6 +21,10 @@ const directPath = (file: string): boolean =>
   direct.some((g: Bun.Glob) => g.match(file));
 
 type PublisherRecord = Record<string, unknown>;
+const readRecord = (file: string): PublisherRecord => {
+  const record: PublisherRecord = JSON.parse(readFileSync(file, "utf8"));
+  return record;
+};
 const commonFile = (name: string): string =>
   join(
     gitOut(".", ["rev-parse", "--path-format=absolute", "--git-common-dir"]),
@@ -42,7 +46,7 @@ const requirePublisher = (
   if (!Bun.env.LIFE_PUSH_ATTEMPT) {
     throw new Error(usage);
   }
-  const record = JSON.parse(readFileSync(commonFile(name), "utf8"));
+  const record = readRecord(commonFile(name));
   if (
     record.attempt !== Bun.env.LIFE_PUSH_ATTEMPT ||
     record.phase !== "publishing" ||
@@ -66,7 +70,7 @@ const isVerifiedPromotion = (
   if (record.kind !== "promotion" || typeof record.evidence !== "string") {
     return false;
   }
-  const evidence = JSON.parse(readFileSync(record.evidence, "utf8"));
+  const evidence = readRecord(record.evidence);
   return (
     evidence.verdict === "green" &&
     evidence.candidate === head &&
@@ -76,7 +80,11 @@ const isVerifiedPromotion = (
 };
 
 /** A fold is a two-parent merge of the recorded production into the old main, with Git's own merged tree. */
-const assertSync = (record: PublisherRecord, base: string, head: string) => {
+const assertProductionFold = (
+  record: PublisherRecord,
+  base: string,
+  head: string
+): void => {
   const production = String(record.production);
   const parents = gitOut(".", ["rev-list", "--parents", "-n", "1", head])
     .trim()
@@ -153,6 +161,58 @@ const assertProof = (base: string, head: string): void => {
   }
 };
 
+/** Production's hook write: a one-time seed at main, or a verified promotion. Returns whether the range is admitted. */
+const isProductionWriteAdmitted = (w: {
+  base: string;
+  from: string;
+  head: string;
+  mode: string;
+  ref: string;
+}): boolean => {
+  if (!(w.ref === PRODUCTION && w.mode === "hook")) {
+    return false;
+  }
+  if (w.from === ZERO) {
+    // Seeding production happens once, at main as checked by today's door.
+    if (w.head !== gitOut(".", ["rev-parse", "origin/main"]).trim()) {
+      throw new Error("Seed production at main");
+    }
+  } else if (
+    !isVerifiedPromotion(
+      requirePublisher(w.ref, w.base, w.head),
+      w.base,
+      w.head
+    )
+  ) {
+    throw new Error("Production needs the promoter's verified evidence");
+  }
+  gitOut(".", ["merge-base", "--is-ancestor", w.base, w.head]);
+  return true;
+};
+
+/** Main's write: the publisher's record, ancestry and proof; a fold is admitted by its shape. */
+const isMainWriteAdmitted = (
+  mode: string,
+  base: string,
+  head: string
+): boolean => {
+  let isAdmittedRange = false;
+  if (mode === "hook") {
+    const record = requirePublisher(MAIN, base, head);
+    if (record.kind === "sync") {
+      assertProductionFold(record, base, head);
+      isAdmittedRange = true;
+    }
+  }
+  if (mode === "hook" || mode === "--direct") {
+    gitOut(".", ["merge-base", "--is-ancestor", base, head]);
+  }
+  if ((mode === "--proof" || mode === "hook") && !isAdmittedRange) {
+    assertProof(base, head);
+  }
+  return isAdmittedRange;
+};
+
 const checkRef = async (line: string, mode: string): Promise<void> => {
   const [, oid, ref, from] = line.split(" ");
   if (!(oid && ref && from && SHA.test(oid) && SHA.test(from))) {
@@ -175,36 +235,9 @@ const checkRef = async (line: string, mode: string): Promise<void> => {
     from === ZERO ? "origin/main" : `${from}^{commit}`,
   ]);
   // A promotion's code range is admitted by its evidence and a fold by its shape, never by the direct-push path list.
-  let isAdmittedRange = false;
-  if (ref === PRODUCTION && mode === "hook") {
-    if (from === ZERO) {
-      // Seeding production happens once, at main as checked by today's door.
-      if (head !== gitOut(".", ["rev-parse", "origin/main"]).trim()) {
-        throw new Error("Seed production at main");
-      }
-    } else if (
-      !isVerifiedPromotion(requirePublisher(ref, base, head), base, head)
-    ) {
-      throw new Error("Production needs the promoter's verified evidence");
-    }
-    gitOut(".", ["merge-base", "--is-ancestor", base, head]);
-    isAdmittedRange = true;
-  }
-  if (isMain) {
-    if (mode === "hook") {
-      const record = requirePublisher(ref, base, head);
-      if (record.kind === "sync") {
-        assertSync(record, base, head);
-        isAdmittedRange = true;
-      }
-    }
-    if (mode === "hook" || mode === "--direct") {
-      gitOut(".", ["merge-base", "--is-ancestor", base, head]);
-    }
-    if ((mode === "--proof" || mode === "hook") && !isAdmittedRange) {
-      assertProof(base, head);
-    }
-  }
+  const isAdmittedRange = isMain
+    ? isMainWriteAdmitted(mode, base, head)
+    : isProductionWriteAdmitted({ base, from, head, mode, ref });
   if (mode === "--proof") {
     return;
   }

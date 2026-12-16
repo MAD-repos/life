@@ -1,9 +1,11 @@
 #!/bin/zsh
-# release-main.sh [tick|status|install <mail-to>]: the owner's Life follows main with no one at the keys.
-# tick (its LaunchAgent, every 2 min): once origin/main has rested 10 min, release what its new commits touch, one target
+# release-main.sh [tick|status|install <mail-to>]: the owner's Life follows production, main's verified snapshots
+# (tools/promote.sh), with no one at the keys. Its checkout ($REPO) stays on the production branch.
+# tick (its LaunchAgent, every 2 min): once origin/production has rested 10 min, release what its new commits touch, one target
 # at a time: the Mac app (build-and-swap.sh, a BUILD_BAD retried once), the phone (OTA, at most one per 3 h unless a PR
 # says "phone-urgent"), the push relay and the web relay (fly; the web relay since the owner's yes of 10 Dec 2026). Each target keeps the last sha it released and the last that failed: a
 # failed sha is never retried and mails him once. Skipped on battery under 20 %, low memory or high swap, or beside a release.
+# A target pinned to a main revision by tools/try-dev.sh is skipped, its markers untouched, until `try-dev.sh stable`.
 source ~/.zshrc >/dev/null 2>&1; set -o pipefail; unset GITHUB_TOKEN GH_TOKEN
 source ${0:A:h}/release-targets.zsh
 source ${0:A:h}/memory-guard.sh
@@ -35,7 +37,7 @@ exec > >(mask) 2>&1
 case ${1:-tick} in
 status)
   for t in $RELEASE_TARGETS; do
-    print -r -- "$t: released $(cut -c1-9 $ST/$t.released 2>/dev/null)${$(cat $ST/$t.failed 2>/dev/null):+, failed at $(cut -c1-9 $ST/$t.failed)}"
+    print -r -- "$t: released $(cut -c1-9 $ST/$t.released 2>/dev/null)${$(cat $ST/$t.failed 2>/dev/null):+, failed at $(cut -c1-9 $ST/$t.failed)}${$(cat $ST/pin/$t 2>/dev/null):+, pinned to dev $(cut -c1-9 $ST/pin/$t)}"
   done
   [[ -f $ST/waiting ]] && print -r -- "waiting: $(<$ST/waiting)"
   print "last releases:"; grep -E "released|FAILED" $LOG 2>/dev/null | tail -5
@@ -44,7 +46,7 @@ install)
   [[ $2 == *@* ]] || { print "usage: release-main.sh install <mail-to>"; exit 1 }
   print -r -- $2 >$ST/mail-to
   git -C $REPO fetch -q origin
-  for t in $RELEASE_TARGETS; do [[ -s $ST/$t.released ]] || git -C $REPO rev-parse origin/main >$ST/$t.released; done
+  for t in $RELEASE_TARGETS; do [[ -s $ST/$t.released ]] || git -C $REPO rev-parse origin/production >$ST/$t.released; done
   P=~/Library/LaunchAgents/$LABEL.plist
   cat >$P <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -68,7 +70,10 @@ mkdir $ST/lock 2>/dev/null || { kill -0 $(cat $ST/lock/pid 2>/dev/null) 2>/dev/n
 print $$ >$ST/lock/pid; trap 'rm -rf $ST/lock' EXIT
 wait_for() { print -r -- "$(date '+%F %T') $*" >$ST/waiting; exit 0 }
 cd $REPO && git fetch -q origin || wait_for "fetch failed"
-HEAD=$(git rev-parse origin/main)
+HEAD=$(git rev-parse origin/production)
+# The quiet period counts from when production was seen to move: a promotion carries commits made long before.
+[[ $(cut -d' ' -f1 $ST/production.seen 2>/dev/null) == $HEAD ]] || print "$HEAD $(date +%s)" >$ST/production.seen
+SEEN=$(cut -d' ' -f2 $ST/production.seen)
 
 # The targets whose files changed since their last release (release-targets.zsh); one with nothing to do moves to HEAD
 # silently.
@@ -76,20 +81,22 @@ DUE=()
 for t in $RELEASE_TARGETS; do
   # A target added after install (the web relay, 10 Dec 2026) starts from HEAD: its next change releases it.
   [[ -s $ST/$t.released || ! -s $ST/mac.released ]] || print $HEAD >$ST/$t.released
+  [[ -s $ST/pin/$t ]] && continue
   from=$(cat $ST/$t.released 2>/dev/null); [[ -n $from ]] || { print "run install first" >&2; exit 1 }; [[ $from == $HEAD ]] && continue
   if git diff --name-only $from $HEAD | touches $t; then [[ $(cat $ST/$t.failed 2>/dev/null) == $HEAD ]] || DUE+=($t); else print $HEAD >$ST/$t.released; fi
 done
 (( ${#DUE} )) || { rm -f $ST/waiting; exit 0 }
 
-(( $(date +%s) - $(git log -1 --format=%ct $HEAD) < 600 )) && wait_for "main moved under 10 min ago (${DUE[*]})"
+moved=$(git log -1 --format=%ct $HEAD); (( SEEN > moved )) && moved=$SEEN
+(( $(date +%s) - moved < 600 )) && wait_for "production moved under 10 min ago (${DUE[*]})"
 batt=$(pmset -g batt); [[ $batt != *"AC Power"* ]] && (( ${${batt%%\%*}##*[^0-9]} < 20 )) && wait_for "on battery under 20 % (${DUE[*]})"
 read_memory_guard
 is_memory_blocked && wait_for "low memory or high swap (${DUE[*]})"
 pgrep -f "tools/build-and-swap.sh|scripts/(voice|release)/install-phone" >/dev/null && wait_for "another release is running"
 rm -f $ST/waiting
-if ! git merge -q --ff-only origin/main; then
-  [[ $(cat $ST/ff.failed 2>/dev/null) == $HEAD ]] || { print $HEAD >$ST/ff.failed; say "FAILED: $REPO does not fast-forward to main"
-    mail "Life release stopped: the checkout does not follow main" "$REPO does not fast-forward to main (${HEAD:0:9}), so nothing is released until it does." }
+if [[ $(git branch --show-current) != production ]] || ! git merge -q --ff-only origin/production; then
+  [[ $(cat $ST/ff.failed 2>/dev/null) == $HEAD ]] || { print $HEAD >$ST/ff.failed; say "FAILED: $REPO is not on production or does not fast-forward to it"
+    mail "Life release stopped: the checkout does not follow production" "$REPO is not on the production branch or does not fast-forward to it (${HEAD:0:9}), so nothing is released until it does." }
   exit 1
 fi
 
@@ -155,7 +162,7 @@ release_mac() {
       [[ $out == *BUILD_BAD* ]] || break
     done
     if (( swap_rc == 0 )) && [[ $out == *SWAP_OK* ]]; then
-      print $HEAD >$ST/mac.released; rm -f $ST/mac.rollbacks $ST/mac.rollback-alert; say "mac released ${HEAD:0:9}: $(print -r -- $out | grep SWAP_OK)"
+      print $HEAD >$ST/mac.released; print $HEAD >$ST/mac.installed; rm -f $ST/mac.rollbacks $ST/mac.rollback-alert; say "mac released ${HEAD:0:9}: $(print -r -- $out | grep SWAP_OK)"
     else
       local outcome=failed reason="build failed"
       [[ $out == *SWAP_* || $out == *"rolling back"* ]] && reason="health check failed"
@@ -180,7 +187,7 @@ $titles" </dev/null 2>/dev/null | grep '^- ')
     phone_rc=$?
     link=$(print -r -- $out | sed -n 's/^Install page: //p')
     if (( phone_rc == 0 )) && [[ -n $link ]]; then
-      print $HEAD >$ST/phone.released; rm -f $ST/phone.rollbacks $ST/phone.rollback-alert; date +%s >$ST/phone.at
+      print $HEAD >$ST/phone.released; print $HEAD >$ST/phone.installed; rm -f $ST/phone.rollbacks $ST/phone.rollback-alert; date +%s >$ST/phone.at
       version=$(print -r -- $out | grep -E '^Life ' | tail -1)
       say "phone released ${HEAD:0:9}: $version $link"
       mail "New Life for your iPhone" "A new phone build is ready ($version).

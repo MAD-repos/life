@@ -204,7 +204,7 @@ const isFullSha = (v: unknown): v is string =>
   typeof v === "string" && FULL_SHA.test(v.toLowerCase());
 const shortSha = (sha: string): string => sha.slice(0, SHORT_SHA_LEN);
 const doorTrailerOf = (head: string, tree?: string, base = "main"): string =>
-  base === "main" && tree
+  base === "main" && tree !== undefined && tree !== ""
     ? reviewedLandingMessageOf(head.toLowerCase(), tree.toLowerCase())
     : doorMergeMessageOf(head.toLowerCase(), tree?.toLowerCase() ?? null);
 type ExecFn = (a: string[]) => { code: number; stderr: string; stdout: string };
@@ -387,7 +387,9 @@ const mergeArgs = (t: MergeTarget): string[] => {
       `commit_title=${t.title ?? ""} (#${t.number})`,
       `commit_message=${[
         doorTrailerOf(t.headRefOid, t.passedTree, t.baseRefName),
-        ...(t.proof ? [`Shown-outcome: ${t.proof}`] : []),
+        ...(t.proof === undefined || t.proof === ""
+          ? []
+          : [`Shown-outcome: ${t.proof}`]),
       ].join("\n")}`,
     ].flatMap((x: string): string[] => ["-f", x]),
   ];
@@ -430,6 +432,39 @@ const mergePullRequest = (target: MergeTarget): never => {
   process.stdout.write(stdout);
   process.stderr.write(stderr);
   process.exit(exitCode);
+};
+
+/** Main admits on its review; another base on the merged tree's check evidence (unless the base is ignored). */
+const admissionOf = (o: {
+  baseOid: string;
+  baseRefName: string;
+  body: string;
+  files: string[];
+  headRefOid: string;
+  isBaseIgnored: boolean;
+  mergeBaseOid: string;
+  pr: string;
+  tree: string;
+}): { problems: string[]; proof: string } => {
+  if (o.baseRefName === "main") {
+    return reviewEvidenceOf(o.body, o.headRefOid);
+  }
+  if (o.isBaseIgnored) {
+    return { problems: [], proof: "" };
+  }
+  const repo = runOrExit(["git", "rev-parse", "--show-toplevel"]).trim();
+  const candidateFiles =
+    o.mergeBaseOid === o.baseOid
+      ? o.files
+      : readChangedPaths(repo, o.baseOid, o.tree);
+  return {
+    problems: hasPublicationProof(repo, o.tree, o.baseOid, candidateFiles)
+      ? []
+      : [
+          `Merged tree ${shortSha(o.tree)} lacks matching check evidence. Run tools/merge-pr.sh ${o.pr} from the current branch.`,
+        ],
+    proof: "",
+  };
 };
 
 const main = (): void => {
@@ -476,22 +511,19 @@ const main = (): void => {
   try {
     const tree = mergedTreeOf(baseOid, data.headRefOid);
     mergedTree = tree;
-    if (baseRefName === "main") {
-      const evidence = reviewEvidenceOf(body, headRefOid);
-      errors.push(...evidence.problems);
-      reviewProof = evidence.proof;
-    } else if (!ignoreBase) {
-      const repo = runOrExit(["git", "rev-parse", "--show-toplevel"]).trim();
-      const candidateFiles =
-        mergeBaseOid === baseOid
-          ? files
-          : readChangedPaths(repo, baseOid, tree);
-      if (!hasPublicationProof(repo, tree, baseOid, candidateFiles)) {
-        errors.push(
-          `Merged tree ${shortSha(tree)} lacks matching check evidence. Run tools/merge-pr.sh ${pr} from the current branch.`
-        );
-      }
-    }
+    const admission = admissionOf({
+      baseOid,
+      baseRefName,
+      body,
+      files,
+      headRefOid,
+      isBaseIgnored: ignoreBase,
+      mergeBaseOid,
+      pr,
+      tree,
+    });
+    errors.push(...admission.problems);
+    reviewProof = admission.proof;
     const readRetiringSide = (ref: string): string => {
       const moved = runGitProc(".", [
         "show",
