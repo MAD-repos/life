@@ -249,7 +249,6 @@ export {
   updatePersonName,
 } from "./people";
 export {
-  type ButtonPressRow,
   pendingPressesForSource,
   pressesByIds,
   recordPress,

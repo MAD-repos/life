@@ -358,7 +358,10 @@ test("every kind's push: the words, the category, and no id or word of ours besi
   expect(payload({ kind: "thread.heard", pushId: PUSH_ID })).toEqual({
     aps: {
       alert: { body: "On it.", title: "Life heard you" },
+      category: "life.thread",
+      "mutable-content": 1,
       sound: "default",
+      "thread-id": "life-thread",
     },
     kind: "thread.heard",
     pushId: PUSH_ID,
@@ -366,7 +369,10 @@ test("every kind's push: the words, the category, and no id or word of ours besi
   expect(payload({ kind: "thread.answered", pushId: PUSH_ID })).toEqual({
     aps: {
       alert: { body: "Tap to read the answer.", title: "Life answered you" },
+      category: "life.thread",
+      "mutable-content": 1,
       sound: "default",
+      "thread-id": "life-thread",
     },
     kind: "thread.answered",
     pushId: PUSH_ID,
@@ -377,7 +383,10 @@ test("every kind's push: the words, the category, and no id or word of ours besi
         body: "Tap to see why.",
         title: "Life couldn't do what you asked",
       },
+      category: "life.thread",
+      "mutable-content": 1,
       sound: "default",
+      "thread-id": "life-thread",
     },
     kind: "thread.failed",
     pushId: PUSH_ID,
