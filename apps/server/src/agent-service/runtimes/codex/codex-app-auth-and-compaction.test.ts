@@ -12,12 +12,12 @@ import {
 import { runtimeFakeShell } from "../../test-support/runtime-fakes";
 import { TEST_LAUNCH_WITHIN_MS } from "../../test-support/test-launch";
 import { READS_SERVER } from "../contract";
+import { codexAppRuntime } from "./codex-app-runtime";
 import {
-  codexAppRuntime,
   codexThreadParamsOf,
   MAIN_SESSION_CODEX,
   SECOND_LIFE_CODEX,
-} from "./codex-app-runtime";
+} from "./codex-thread-params";
 
 test("Codex is blocked while its home is signed out (`codex login status`), and compacts a thread by `thread/compact/start` once its compaction item came, with what it spent (codex-compaction-tokens-uncounted)", async () => {
   const rt = codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, 5000, {

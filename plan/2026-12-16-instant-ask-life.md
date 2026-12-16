@@ -2,9 +2,9 @@
 
 Created: 2026-12-16
 Updated: 2026-12-16
-Branch: t3/ask-life-pending-ux
+Branch: t3/ask-life-codex-startup
 
-Revision 6. Gemini requested changes on revision 4. The first implementation reuses the process and keeps per-claim resumes. Full connection reuse remains blocked. Speed first. Defer UI, status copy, animation and notification design. Preserve one conversation, the current writers and approval boundaries. The two lanes describe what the owner is waiting for. They do not require two agents, a classifier or a new queue.
+Revision 8. Gemini cleared the isolated Mac design after revisions 4 and 7 required changes. The first implementation reused the process and kept per-claim resumes. The current branch tests reusing the subscribed thread. Speed first. Defer UI, status copy, animation and notification design. Preserve one conversation, the current writers and approval boundaries. The two lanes describe what the owner is waiting for. They do not require two agents, a classifier or a new queue.
 
 ## Outcome
 
@@ -159,3 +159,29 @@ Start with three paired repeats per scenario for diagnosis. Before adoption use 
 ## References
 
 [Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/) · [Latency optimization](https://developers.openai.com/api/docs/guides/latency-optimization) · [Claude effort](https://platform.claude.com/docs/en/build-with-claude/effort)
+
+## Revision 7. Managed Codex and warm Ask Life
+
+- [x] Repair the optional managed component. Extract only codex and codex-code-mode-host from the same integrity-checked platform archive, verify both native files and publisher identities on private paths, pin both digests in the selection and recheck both on resolution. Preserve the CLI digest directory for voice. Reject incomplete downloads and unverified replacements. Reuse the install lock, idle switch and preflight. Test a synthetic tool on the managed build in isolation.
+- [x] Keep one existing owner main Codex thread subscribed. Keep presence process-only. No settings, model, UI, manual agent, worker or compaction changes. Keep fresh grants per turn. In the dedicated main server only, supply the two MCP endpoints through an exclusive mode 0600 config.toml in Life's private main home for start/resume and config/mcpServer/reload. Remove it immediately after the RPC in finally. Never overwrite another file or edit personal config. Omit inline mcp_servers for this route. Check the home and isolate simultaneous instances. Exclude servers with any other loaded threads, spawned helpers or unresolved prior work from reload. Never let a helper or another agent receive a later grant. Keep worker pool separate. Only rotate under the synchronous claim reservation on a matching idle session with a revoked prior managed grant. Bind spending to the new turn as well. On failure discard the connection before any prompt, never replay a started turn. Test cancellation, concurrent ownership, server exit and stale grants. If process-wide broadcast cannot be isolated do not ship it.
+- [x] Compare first and repeat asks, tool authentication and token counts on synthetic inputs. Preserve the current conversation and medium effort. Distinguish phone and provider evidence.
+
+Codex 0.178.0 loopback fixture on 16 December. Inline MCP headers retained the old key on all five reloads. File-only MCP config rotated successfully on five consecutive turns including when replaced immediately after reload. Local simulated provider and harmless tool, no inference or device delivery.
+
+[Reload pilot](2026-12-16-astra-reload.csv). One isolated signed 0.178.0 pair through the revised installer with the same CLI digest as the managed version. Same disposable thread, read-only sandbox, GPT-6.3 Astra medium, tool configuration removed after each setup. Seed then repeat a greeting four times and a workshop time lookup four times. Reverse ordering for the second task. Setup includes unsubscribe and resume or a loaded-thread check and reload. First words and end include setup. Each lookup returned the right time and hit the synthetic MCP endpoint once with the expected new credential. Tokens are the last inference of each turn, so lookup totals cannot be inferred. No additional cache savings established. Two observations per comparison, separate from Life's prompt, app delivery and actual phone latency.
+
+A separate local Responses fixture alternated reload, resume, resume, reload four times on the same thread. Each tool call used the current credential. Median complete turn including setup was 24.5 ms on reload and 2235 ms on resume. This fixture has no provider inference.
+
+## Revision 8. Isolation after Gemini review
+
+The managed pair now stages privately under the download folder. Verify both publisher identities and digests before preflight and again on use. Swap the directory only after draining readers, restoring the prior directory and manifest on failure. At watcher startup, a selection without a host digest triggers a verified repair of the selected version, preserving its model even if the daily check is recent or blocked. Resolution stays closed until verification succeeds. Single-binary discovery and voice paths stay unchanged.
+
+- Only managed owner main Mac asks use reload. One isolated app-server per conversation lifetime with a unique private temporary home, linking only authentication and sessions. Create the temporary config exclusively for each setup RPC, unlink it before any prompt, clean the home on process exit. A crash leaves an inert revoked token in a unique directory that is never reused. Separate pool for compaction and other roles. Presence may prelaunch only an unclaimed server. Keep an owned server out of circulation and terminate it on close. Never retry a dispatched prompt.
+- Require an idle, successful previous turn, matching slot and configuration, no helper history, a fresh server with no drain, no outstanding calls, and exactly the target loaded. Recheck external writer state. The agent factory supplies a closure checking that exact grant in its own database. Check previous revocation and next liveness, rebind spending before prompt, discard on abort or failure. Fall back to the existing one-resume route before prompting if rotation is unavailable. Test cancellation, concurrent claims and late spending.
+- Verify both tool routes in a synthetic loopback with actual config deletion and the guard, including resume after presence and after reload. Require an authenticated tool call in the upgrade probe. No change to Windows reload behavior.
+
+The managed Mac upgrade probe ran on the matched 0.178.0 pair with a synthetic hook and both local MCP servers. The fake runtime verified credential rebinding on both endpoints and spending, refusal while the prior grant remains active, cancellation during reload and isolation when another thread is loaded. Integrated phone latency, cold startup with a large rollout directory and token savings remain unverified.
+
+### Revision 9 · Ready at startup
+
+With agents enabled and Codex selected for the main agent, warm the process on the first service poll and renew idle timers on subsequent polls. Use no new scheduler, conversation, turn or tool grant. Actual phone presence alone postpones compaction. Switching away stops renewal. Existing drain, freshness, cancellation and ownership rules still apply. Exercise the dedicated Mac path with a fake server on Linux as well.

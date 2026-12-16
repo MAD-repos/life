@@ -1,16 +1,11 @@
 import { cliEnv } from "../../../core/cli-env";
-import { AGENT_SERVICE_ID, RULES_HEADING } from "../../../core/life-names";
 import { errorOf, fromModel } from "../../../core/log-line";
-import { isOwnLife, WINDOWS } from "../../../core/platform";
+import { isMac, isOwnLife, WINDOWS } from "../../../core/platform";
 import type { CodexResolveResult } from "../../../models/runtime-auth";
-import {
-  CODEX_AGENT_OFF,
-  CODEX_OFF,
-  codexLoginEnvOf,
-} from "../../../models/runtime-auth";
-import { hostReadsOf } from "../connector-reads";
+import { codexLoginEnvOf } from "../../../models/runtime-auth";
+import { connectorReadsOf } from "../connector-reads";
 import type { Agent, Run, Runtime, Update, Usage } from "../contract";
-import { AGENT_CONTEXT_TOKENS, READS_SERVER, SessionLive } from "../contract";
+import { SessionLive } from "../contract";
 import { guardEnv, loginEnvLess } from "../host-sessions";
 import { invalidCallsOf } from "../invalid-calls";
 import { isProviderFailure, providerPause } from "../provider-pause";
@@ -24,6 +19,11 @@ import {
   withinLaunch,
 } from "../session-runtime";
 import { inTurnSpendingStop } from "../spending-in-turn";
+import {
+  hasReloadedMainTools,
+  mainServerSpec,
+  withMainTools,
+} from "./codex-main-tools";
 import type { CodexServer } from "./codex-server";
 import { codexServerOf } from "./codex-server";
 import {
@@ -34,6 +34,7 @@ import {
   readCodexHooksTrust,
   resolveCodexRuntimeProgram,
 } from "./codex-sessions";
+import { codexThreadParamsOf } from "./codex-thread-params";
 import type { ActiveTurn, TokenBreakdown } from "./codex-turn-watch";
 import {
   codexTurnUsageOf,
@@ -47,28 +48,6 @@ import {
 } from "./codex-turn-watch";
 
 const CODEX_ENGINE_KEYS = ["CODEX_API_KEY", "OPENAI_API_KEY"];
-
-/** A second Life uses its own CODEX_HOME, without personal config, project docs, skills, extra features or web search. */
-export const SECOND_LIFE_CODEX = {
-  features: Object.fromEntries(
-    [...CODEX_OFF, ...CODEX_AGENT_OFF].map((f) => [f, false])
-  ),
-  project_doc_max_bytes: 0,
-  skills: { bundled: { enabled: false }, include_instructions: false },
-  web_search: "disabled",
-};
-
-/**
- * The main session's Codex on his own Life, kept small like Claude's (`MAIN_SESSION_TOOLS`, `settingSources: []`):
- * no personal instructions, plugins, apps, project docs, skills or MCP servers. Keep the guard, shell and web.
- */
-export const MAIN_SESSION_CODEX = {
-  features: Object.fromEntries(
-    CODEX_OFF.filter((f) => f !== "hooks").map((f) => [f, false])
-  ),
-  project_doc_max_bytes: 0,
-  skills: { bundled: { enabled: false }, include_instructions: false },
-};
 
 /** Formats Life's hooks (the send guard, the outside-result notice) + `hooks.state` for `codex app-server -c hooks=...` so `CODEX_GUARD_KEY` matches. */
 export function codexHooksArgOf(
@@ -85,6 +64,8 @@ export function codexHooksArgOf(
 
 export interface CodexAppDeps {
   componentRoot?: string;
+  /** Override platform detection in synthetic runtime tests. */
+  mac?: boolean;
   /** `codex login status`'s bound (5 s), longer in tests on a loaded Mac. */
   probeWithin?: number;
   readCodexHooksTrust?: (
@@ -96,7 +77,6 @@ export interface CodexAppDeps {
   resolveBinary?: () => Promise<CodexResolveResult>;
   /** `SILENT_CODEX_MS`, shorter in tests. */
   silentWithin?: number;
-  /** Override Windows platform detection in tests (`WINDOWS` in production). */
   windows?: boolean;
 }
 
@@ -139,66 +119,6 @@ export async function codexServerSpecOf(
     ...configHome,
   };
   return { command: codexAppServerCommandOf(program, extraArgs), env };
-}
-
-/** Agent `a`'s thread params on the shared server: its agent tool server, model, folder, rules, and its tools' agent. */
-export function codexThreadParamsOf(
-  a: Agent,
-  isOwn: boolean,
-  isWindows = WINDOWS
-) {
-  const reads = hostReadsOf(a, isOwn);
-  const isSlim = isOwn && a.isMainSession;
-  const mcpServers: Record<string, unknown> = {
-    [AGENT_SERVICE_ID]: {
-      http_headers: { Authorization: `Bearer ${a.agentToolConnection.key}` },
-      url: a.agentToolConnection.url,
-    },
-    ...(reads
-      ? {
-          [READS_SERVER]: {
-            http_headers: { Authorization: `Bearer ${reads.key}` },
-            url: reads.url,
-          },
-        }
-      : {}),
-  };
-  // `LIFE_AGENT_SERVICE_AGENT`: the resource sample sums every tool the thread runs under its agent (`agentPidsOf`).
-  const agentEnv = { set: { LIFE_AGENT_SERVICE_AGENT: a.id } };
-  const config: Record<string, unknown> = {
-    ...(isOwn
-      ? {
-          shell_environment_policy: {
-            ignore_default_excludes: true,
-            inherit: "all",
-            ...agentEnv,
-          },
-        }
-      : {
-          ...SECOND_LIFE_CODEX,
-          ...(isWindows ? { windows: { sandbox: "unelevated" } } : {}),
-          shell_environment_policy: agentEnv,
-        }),
-    ...(isSlim ? MAIN_SESSION_CODEX : {}),
-    mcp_servers: mcpServers,
-    // The thread compacts past an agent's window (Codex's own: near its model's, 500k on Sol).
-    model_auto_compact_token_limit: AGENT_CONTEXT_TOKENS,
-    // A thinking model shows an open reasoning item, so the silent-model timer never cuts it (`SILENT_CODEX_MS`).
-    model_reasoning_summary: "auto",
-    ...(a.model ? { model: a.model } : {}),
-    ...(a.effort ? { model_reasoning_effort: a.effort } : {}),
-  };
-  const threadParams: Record<string, unknown> = {
-    approvalPolicy: isOwn ? "never" : "on-request",
-    config,
-    cwd: a.folder,
-    sandbox: isOwn ? "danger-full-access" : "workspace-write",
-    ...(a.model ? { model: a.model } : {}),
-    ...(a.rules
-      ? { developerInstructions: `${RULES_HEADING}\n\n${a.rules}` }
-      : {}),
-  };
-  return threadParams;
 }
 
 /** Handles server-initiated approval requests: accepts for `isOwn`, declines everything for `!isOwn`. */
@@ -404,13 +324,36 @@ const openOf =
     isOwn: boolean,
     launchWithin: number,
     pause: ReturnType<typeof providerPause>,
-    serverOf: (main: boolean) => Promise<CodexServer>,
-    silentWithin?: number,
-    isWindows = WINDOWS
+    serverOf: (main: boolean, isDedicated?: boolean) => Promise<CodexServer>,
+    deps: CodexAppDeps,
+    canReload: boolean
   ): Open =>
-  async (a, resume, opening, isAsk) => {
-    const threadParams = codexThreadParamsOf(a, isOwn, isWindows);
-    const server = await serverOf(isOwn && a.isMainSession === true);
+  async (a, resume, opening, isAsk, isCompact) => {
+    const isMain = isOwn && a.isMainSession === true;
+    const isDedicated =
+      isMain &&
+      canReload &&
+      isAsk === true &&
+      !isCompact &&
+      a.hasTurnGrant !== undefined;
+    const server = await serverOf(isMain, isDedicated);
+    const home = server.mainHome;
+    const threadParams = codexThreadParamsOf(
+      a,
+      isOwn,
+      deps.windows ?? WINDOWS,
+      home !== undefined
+    );
+    const state: { isSuccessful: boolean; previous: Agent } = {
+      isSuccessful: false,
+      previous: a,
+    };
+    const rebind = (next: Agent): void => {
+      state.previous = next;
+      tools.key = next.agentToolConnection.key;
+      state.isSuccessful = false;
+    };
+    const tools = { ...a.agentToolConnection };
     const turns = turnSlot<ActiveTurn>(a, isAsk, pause);
     const gone = Promise.withResolvers<void>();
     // A fresh thread starts at zero tokens; a resumed thread's baseline is unknown until `thread/resume` or a
@@ -422,14 +365,14 @@ const openOf =
     const subscribedHelpers = new Set<string>();
     let ref = resume ?? "";
     let inForce = "";
-    const spending = inTurnSpendingStop(a.agentToolConnection);
+    const spending = inTurnSpendingStop(tools);
     const onNotified = watchTurnOf(
       a,
       () => ref,
       () => inForce,
       spending,
       server.request,
-      silentWithin
+      deps.silentWithin
     );
     let compacting: Compacting | undefined;
     const early: [string, Record<string, unknown>][] = [];
@@ -543,7 +486,7 @@ const openOf =
         server.release(id);
       }
       gone.resolve();
-      return Promise.resolve();
+      return home === undefined ? Promise.resolve() : server.close();
     };
     const resumeExistingThread = async (threadId: string): Promise<void> => {
       server.subscribe(threadId, ear);
@@ -568,7 +511,7 @@ const openOf =
         throw error;
       }
     };
-    const setup = (async () => {
+    const startThread = async (): Promise<void> => {
       if (resume) {
         await resumeExistingThread(resume);
         return;
@@ -583,7 +526,11 @@ const openOf =
       if (isClosed) {
         server.release(ref);
       }
-    })();
+    };
+    const setup =
+      home === undefined
+        ? startThread()
+        : withMainTools(home, tools, connectorReadsOf(a).url, startThread);
     setup.catch(() => undefined);
     await withinLaunch(setup, "codex app-server", launchWithin, close);
     if (opening.isKilled) {
@@ -599,6 +546,7 @@ const openOf =
       named: PromiseWithResolvers<string | undefined>
     ): Run["ended"] =>
       ended.then((end) => {
+        state.isSuccessful = end.ok && !turn.isCancelled;
         early.length = 0;
         named.resolve(undefined);
         clearTimeout(turn.silence);
@@ -743,19 +691,43 @@ const openOf =
       },
       prompt,
       ref,
+      ...(home === undefined
+        ? {}
+        : {
+            canStayWarm: (): boolean => server.canReload?.(ref) === true,
+            rotateGrant: async (next: Agent): Promise<boolean> => {
+              if (
+                state.isSuccessful !== true ||
+                subscribedHelpers.size > 0 ||
+                helperTotals.size > 0 ||
+                !(await hasReloadedMainTools(
+                  server,
+                  home,
+                  ref,
+                  state.previous,
+                  next
+                ))
+              ) {
+                return false;
+              }
+              rebind(next);
+              return true;
+            },
+          }),
       steer,
       stop,
     };
   };
 
-/** Codex as a native runtime: each agent's thread on one shared `codex app-server` (`codex-server.ts`). */
-export const codexAppRuntime = (
-  isOwn = isOwnLife(),
-  launchWithin = LAUNCH_WITHIN_MS,
-  keepWarm = KEEP_WARM_MS,
-  deps: CodexAppDeps = {}
-): Runtime => {
-  const pause = providerPause("codex");
+const poolsOf = (
+  isOwn: boolean,
+  deps: CodexAppDeps,
+  keepWarm: number,
+  launchWithin: number
+): {
+  asks: ReturnType<typeof codexServerOf>;
+  serverOf: (isMain: boolean, isDedicated?: boolean) => Promise<CodexServer>;
+} => {
   const pool = (isMain: boolean): ReturnType<typeof codexServerOf> =>
     codexServerOf(
       async () =>
@@ -771,27 +743,49 @@ export const codexAppRuntime = (
     );
   const workers = pool(false);
   const mainServer = pool(true);
+  const asks = codexServerOf(
+    () => mainServerSpec((home) => codexServerSpecOf(isOwn, deps, home)),
+    (method, params) => approvalReplyOf(method, params, isOwn),
+    keepWarm,
+    launchWithin,
+    deps.componentRoot
+  );
+  const serverOf = (
+    isMain: boolean,
+    isDedicated = false
+  ): Promise<CodexServer> => {
+    if (isDedicated) {
+      return asks(true);
+    }
+    return isMain ? mainServer() : workers();
+  };
+  return { asks, serverOf };
+};
+
+/** Codex as a native runtime: each agent's thread on one shared `codex app-server` (`codex-server.ts`). */
+export const codexAppRuntime = (
+  isOwn = isOwnLife(),
+  launchWithin = LAUNCH_WITHIN_MS,
+  keepWarm = KEEP_WARM_MS,
+  deps: CodexAppDeps = {}
+): Runtime => {
+  const pause = providerPause("codex");
+  const { asks, serverOf } = poolsOf(isOwn, deps, keepWarm, launchWithin);
   const row = codexSessionRow(
     isOwn,
     deps.readProgram?.("codex"),
     deps.probeWithin,
     deps.resolveBinary
   );
-  const serverOf = (isMain: boolean): Promise<CodexServer> =>
-    isMain ? mainServer() : workers();
-  const open = openOf(
-    isOwn,
-    launchWithin,
-    pause,
-    serverOf,
-    deps.silentWithin,
-    deps.windows ?? WINDOWS
-  );
+  const dedicated = isOwn && (deps.mac ?? isMac) && !(deps.windows ?? WINDOWS);
+  const open = openOf(isOwn, launchWithin, pause, serverOf, deps, dedicated);
+  const prewarm = dedicated
+    ? asks
+    : (): Promise<CodexServer> => serverOf(isOwn);
   return {
-    ...sessionRuntime(row, open, keepWarm),
-    // A resumed thread pins its MCP headers. Only warm the shared process until the claim supplies its key.
+    ...sessionRuntime(row, open, keepWarm, prewarm),
     async keep(a): Promise<void> {
-      await serverOf(isOwn && a.isMainSession === true);
+      await (a.isMainSession ? prewarm() : serverOf(false));
     },
     paused: pause.block,
   };

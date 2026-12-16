@@ -302,6 +302,7 @@ export {
   OWNER_AGENTS_SENTINEL,
   OWNER_SYNTHETIC_TOKEN,
   removeUpgradeFixture,
+  responseEventsFor,
   SECOND_SYNTHETIC_TOKEN,
   startUpgradeLoopback,
 };

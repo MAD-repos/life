@@ -151,6 +151,24 @@ const stagedFixtureBinary = (
   stagedPath,
 });
 
+const stagedUpgrade =
+  (
+    v2Binary: ReturnType<typeof stagedFixtureBinary>,
+    v2Digest: string
+  ): NonNullable<NonNullable<Parameters<typeof installCodex>[1]>["stage"]> =>
+  async (
+    _: string,
+    folder: string
+  ): Promise<typeof v2Binary & { hostSha256: string }> => {
+    const dir = join(folder, v2Digest);
+    await mkdir(dir, { mode: 0o700 });
+    return {
+      ...v2Binary,
+      stagedPath: join(dir, "codex"),
+      hostSha256: v2Digest,
+    };
+  };
+
 const warmUpgradeFixture = async (): Promise<{
   dailyOptions: NonNullable<Parameters<typeof installCodex>[1]>;
   resolvedVersions: string[];
@@ -198,8 +216,7 @@ const warmUpgradeFixture = async (): Promise<{
     idle: (): Promise<void> => Promise.resolve(),
     latest: (): Promise<string> => Promise.resolve(nextVersion),
     root,
-    stage: (): Promise<{ binary: typeof v2Binary; ok: true }> =>
-      Promise.resolve({ binary: v2Binary, ok: true as const }),
+    stage: stagedUpgrade(v2Binary, v2Digest),
   };
   return {
     dailyOptions,

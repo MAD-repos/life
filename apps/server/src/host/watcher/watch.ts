@@ -1,4 +1,4 @@
-import { clock, MIN, SECOND } from "../../core/clock";
+import { clock, isMeasuredCopy, MIN, SECOND } from "../../core/clock";
 import { fileAt, onFileChange } from "../../core/file-trigger";
 import { hold } from "../../core/lock";
 import { log } from "../../core/log";
@@ -27,6 +27,7 @@ import { dayNow } from "../../memory/time/zone-store";
 import type { gather } from "../../memory/units/gather";
 import { describeFilesOnArrival } from "../../memory/units/message-files";
 import { listening } from "../../memory/units/sources";
+import { installCodex } from "../../models/runtime-auth";
 import type { SourceEvent } from "../../records/source";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
 import { poll } from "../../sources/voice-server/voice-server-feed";
@@ -218,6 +219,11 @@ export async function watch(
   // The code it runs, read before it may wait for another install: new code meanwhile restarts it on taking over.
   const running = readRunning(LIFE_CODE_DIR);
   await hold("watch");
+  if (!isMeasuredCopy()) {
+    installCodex("startup").catch((error: unknown) =>
+      log("run.error", { ...errorOf(error), step: "watch.codex" })
+    );
+  }
   const started = clock();
   // Before the first minute: a watched list is read by its trigger alone.
   const stopTodoListRead = startTodoListRead();

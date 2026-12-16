@@ -100,6 +100,7 @@ checkout. It also refuses a little too much: any call that names a messaging sit
 instruction only, as does a one-off project's first look staying read-only on his things until he approves a preview (the owner's decision of 28 Nov 2026): the guard cannot tell a read from a change on his Mac. A turn that fails keeps the adapter's last error lines in the agent service's store; with his environment passed
 in, those lines may hold whatever the adapter printed. Its door
 is on loopback only; each agent's key is derived from the agent service's key and reaches the sessions the agent service starts in their environment, and the Life plugin's module (never the model) for a session he opens himself, from that session's session credential file (`LIFE_STATE_DIR/agent-service/session-tool-credentials/`, mode 600 beside `agent-service.key`, never exported): any process of his can read it, as it can `agent-service.key`. The key names an agent; it is no wall between his own processes.
+For managed Ask Life on Mac, the agent service writes the revocable turn key into a private file (0600) inside one process’s temporary Codex home. It removes that file after setup, before dispatch. The process links the existing login and conversation history. A crash can leave an inactive key in a directory that is never reused.
 What an agent of his own did beyond reading is kept on his Mac as one line per call (`core/agent-acts.ts`, beside the
 guard on every runtime): the programs a shell ran with their subcommand, the files a writer changed, an outside tool's
 name; never a command's arguments, a file's contents or a tool's input. Only his action log reads it; nothing leaves the Mac.
@@ -151,6 +152,7 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
 
 - Optional Codex downloads go to npm (`registry.npmjs.org`, `models/providers/codex-package.ts`). npm sees the IP address,
   package, platform, architecture and version. No Life content, login credentials or device identifiers are sent.
+  Life verifies the publisher and digest of both Codex and its code-mode host from the same package before use.
   Choosing Install or Update requests the stable release. Automatic checks run at most daily while installed.
   Turn off update checks (`updateChecks: false`) or remove the component to stop them.
 - To n0's public iroh relay in Singapore (`aps1-1.relay.n0.iroh.link`), from the first phone pairing on, with the connector on: the Mac link's

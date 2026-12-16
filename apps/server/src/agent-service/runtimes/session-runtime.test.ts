@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, jest, onTestFinished, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import { SessionLive } from "./contract";
 import type { SessionState } from "./host-sessions";
 import { providerPause } from "./provider-pause";
 import type { ActiveTurnBase, Connection } from "./session-runtime";
-import { sessionRuntime, turnSlot } from "./session-runtime";
+import { KEEP_WARM_MS, sessionRuntime, turnSlot } from "./session-runtime";
 
 // Warm processes (3 Dec 2026): an agent's process is kept across its agent service turns, and let go once another holds its session.
 
@@ -22,7 +22,7 @@ const agent: Agent = {
 };
 
 /** A runtime whose every open is counted, each run ending at once; `held` says what another process does with a session. */
-function counted() {
+function counted(canStayWarm?: () => boolean) {
   const opens: (string | undefined)[] = [];
   let closes = 0;
   const held: { state: SessionState } = { state: "idle" };
@@ -37,6 +37,7 @@ function counted() {
       opens.push(resume);
       const exited = Promise.withResolvers<void>();
       return Promise.resolve({
+        canStayWarm,
         close: () => {
           closes += 1;
           exited.resolve();
@@ -51,7 +52,9 @@ function counted() {
         steer: () => Promise.resolve(false),
         stop: () => Promise.resolve(),
       } satisfies Connection);
-    }
+    },
+    KEEP_WARM_MS,
+    () => Promise.resolve()
   );
   return { closes: () => closes, held, opens, rt };
 }
@@ -160,5 +163,26 @@ describe("managed turn ownership", () => {
     await fresh.ended;
     expect(opens).toStrictEqual(["old", undefined]);
     await rt.stop(fresh.ref);
+  });
+});
+
+describe("idle main session", () => {
+  test("polls prolong a reusable session but allow its retired process to exit", async () => {
+    jest.useFakeTimers();
+    onTestFinished(() => jest.useRealTimers());
+    let isFresh = true;
+    const { rt, closes } = counted(() => isFresh);
+    const run = await rt.talk(agent, "main", "Hello", () => undefined);
+    await run.ended;
+    const half = KEEP_WARM_MS / 2;
+    jest.advanceTimersByTime(half);
+    await rt.warmMain?.(run.ref);
+    jest.advanceTimersByTime(half);
+    expect(closes()).toBe(0);
+    isFresh = false;
+    await rt.warmMain?.(run.ref);
+    jest.advanceTimersByTime(half);
+    await Promise.resolve();
+    expect(closes()).toBe(1);
   });
 });

@@ -34,7 +34,7 @@ beforeAll(() => {
 // Fake codex app-server script run by Bun: records every incoming JSON-RPC message + LIFE_AGENT_SERVICE_AGENT and replies.
 const fakeCodex = runtimeFakeProgram(
   `
-import { appendFileSync, existsSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 const dir = process.env.TEST_CODEX_RUNTIME_DIR;
 if (process.argv[2] === "login") {
@@ -43,6 +43,7 @@ if (process.argv[2] === "login") {
   process.exit(isOut ? 1 : 0);
 }
 const log = join(dir, "rpc.jsonl");
+let loaded;
 let threadCounter = 0;
 let turnCounter = 0;
 let cumInput = 0;
@@ -63,7 +64,21 @@ process.stdin.on("data", (chunk) => {
     if (!line.trim()) continue;
     const msg = JSON.parse(line);
     appendFileSync(log, JSON.stringify({ agent: process.env.LIFE_AGENT_SERVICE_AGENT, argv: process.argv.slice(2), msg }) + "\\n");
-    if (msg.method === "initialize") {
+    const home = process.env.CODEX_HOME;
+    if(home?.includes("codex-main-runs")){
+      const config = join(home, "config.toml");
+      if(msg.method==="thread/resume" || msg.method==="config/mcpServer/reload"){
+        const contents = readFileSync(config,"utf8");
+        const key = ["trn_first","trn_second","trn_third"].find(k => contents.split("Bearer "+k).length===3);
+        appendFileSync(log, JSON.stringify({ key, mode: statSync(config).mode & 511, pid:process.pid })+"\\n");
+      } else if(msg.method==="turn/start" && existsSync(config)){throw Error("unexpected config");}
+    }
+    if (msg.method === "thread/loaded/list") {
+      send({id:msg.id,result:{data:existsSync(join(dir,"other-loaded"))?[loaded,"helper"]:[loaded],nextCursor:null}});
+    } else if(msg.method==="config/mcpServer/reload"){
+      if(existsSync(join(dir,"stall-reload"))) continue;
+      send({id:msg.id,result:{}});
+    } else if (msg.method === "initialize") {
       send({ id: msg.id, result: { userAgent: "fake-codex/1" } });
     } else if (msg.method === "thread/start") {
       threadCounter += 1;
@@ -74,6 +89,7 @@ process.stdin.on("data", (chunk) => {
       }
       send(started);
     } else if (msg.method === "thread/resume") {
+      loaded=msg.params.threadId;
       if (msg.params.threadId === "busy") {
         send({ id: msg.id, error: { message: "thread busy already has an active writer" } });
         continue;

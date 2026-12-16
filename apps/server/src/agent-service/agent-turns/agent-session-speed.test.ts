@@ -3,7 +3,10 @@ import {
   agentOf,
   currentAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
+import { clock } from "../../core/clock";
+import { logEvents, logFileOf } from "../../core/log";
 import { MAIN_QUESTION } from "../../events/events";
+import { TICK_PHASES } from "../agent-service-cycle";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { sessionAgentFor, sessionSpeedOf } from "../assignments/session-agent";
 import { PrePromptCancelled } from "../runtimes/contract";
@@ -134,6 +137,8 @@ describe("managed turn ownership", () => {
     const start = { ...claim, session: a.session };
     const first = issueTurnCredential(db, claim);
     const second = issueTurnCredential(other, claim);
+    const managed = sessionAgentFor(db, a, start);
+    expect(managed.hasTurnGrant?.()).toBe(true);
     expect(sessionAgentFor(db, a, start).agentToolConnection.key).toBe(
       first.key
     );
@@ -142,7 +147,60 @@ describe("managed turn ownership", () => {
       sessionAgentFor(db, a, { ...start, assignmentId: "different" })
     ).toThrow(PrePromptCancelled);
     revokeTurnCredential(db, claim.turnId);
+    expect(managed.hasTurnGrant?.()).toBe(false);
     expect(() => sessionAgentFor(db, a, start)).toThrow(PrePromptCancelled);
     expect(verifyTurnCredential(other, id, second.key)).toStrictEqual(second);
+  });
+});
+
+describe("runtime readiness", () => {
+  it("warms the selected main runtime on startup and polls before any ask, without starting a turn", async () => {
+    const { agentService } = setup();
+    const id = register(agentService, {
+      brief: "Main",
+      role: "main",
+      runtime: "fake",
+    });
+    const calls: (string | undefined)[] = [];
+    const runtime = agentService.runtimes.fake;
+    if (!runtime) {
+      throw new Error("Missing fake runtime");
+    }
+    runtime.warmMain = (ref?: string): Promise<void> => {
+      calls.push(ref);
+      return Promise.resolve();
+    };
+    const phase = TICK_PHASES.find((item) => item.name === "stand_up");
+    if (!phase) {
+      throw new Error("Missing startup phase");
+    }
+    const people = (): Promise<never> =>
+      Promise.reject(new Error("unexpected poll"));
+    await phase.run(agentService, { isPollDue: true, people });
+    await phase.run(agentService, { isPollDue: false, people });
+    await phase.run(agentService, { isPollDue: true, people });
+    expect(calls).toStrictEqual([undefined, undefined]);
+    expect(agentOf(agentService.db, id)?.session).toBeNull();
+
+    const fail = (): Promise<void> =>
+      Promise.reject(new Error("warm fixture offline"));
+    runtime.warmMain = fail;
+    const poll = async (): Promise<void> => {
+      await phase.run(agentService, { isPollDue: true, people });
+      await Promise.resolve();
+    };
+    await poll();
+    await poll();
+    runtime.warmMain = () => Promise.resolve();
+    await poll();
+    runtime.warmMain = fail;
+    await poll();
+    const errors = logEvents<{ error?: string; agent?: string }>(
+      logFileOf(clock().toISOString()),
+      "agent-service.runtime"
+    ).filter(
+      (event) => event.agent === id && event.error === "warm fixture offline"
+    );
+    expect(errors).toHaveLength(2);
   });
 });
