@@ -79,36 +79,36 @@ const archive = async (
   return { dest, data, target, file };
 };
 describe("codex package", () => {
-  it.if(Boolean(targetTripleOf(process.platform, process.arch)))(
-    "codex-managed-install: extract only the native file",
-    async () => {
-      await using dir = await temporary();
-      const { root } = dir;
-      const { dest, data, target, file } = await archive(root);
-      const path = await downloadCodex(dest, version, (url, options) => {
-        expect(options.credentials).toBe("omit");
-        expect(options.redirect).toBe("error");
-        expect(options.headers).toBeUndefined();
-        expect(new URL(url).origin).toBe("https://registry.npmjs.org");
-        return Promise.resolve(
-          url === tarball ? new Response(new Uint8Array(data)) : metadata(data)
-        );
-      });
-      expect(await readFile(path, "utf8")).toBe("fixture");
-      expect((await readdir(dest)).sort()).toStrictEqual([
-        target.exe,
-        "package.tgz",
-      ]);
-      await expect(
-        unpackCodex(
-          file,
-          root,
-          "darwin",
-          process.arch === "arm64" ? "x64" : "arm64"
-        )
-      ).rejects.toThrow("does not contain");
+  it("codex-managed-install: extract only the native file", async () => {
+    if (!targetTripleOf(process.platform, process.arch)) {
+      return;
     }
-  );
+    await using dir = await temporary();
+    const { root } = dir;
+    const { dest, data, target, file } = await archive(root);
+    const path = await downloadCodex(dest, version, (url, options) => {
+      expect(options.credentials).toBe("omit");
+      expect(options.redirect).toBe("error");
+      expect(options.headers).toBeUndefined();
+      expect(new URL(url).origin).toBe("https://registry.npmjs.org");
+      return Promise.resolve(
+        url === tarball ? new Response(new Uint8Array(data)) : metadata(data)
+      );
+    });
+    expect(await readFile(path, "utf8")).toBe("fixture");
+    expect((await readdir(dest)).sort()).toStrictEqual([
+      target.exe,
+      "package.tgz",
+    ]);
+    await expect(
+      unpackCodex(
+        file,
+        root,
+        "darwin",
+        process.arch === "arm64" ? "x64" : "arm64"
+      )
+    ).rejects.toThrow("does not contain");
+  });
 });
 describe("codex metadata", () => {
   it("codex-managed-install rejects redirects, wrong package identities, prereleases and damaged downloads", async () => {

@@ -4,6 +4,7 @@ import { isSectionOn } from "../../core/add-ons";
 import { EMBEDDER_MODEL, textHashOf } from "../../core/embedder";
 import { readChangeStamp } from "../../core/file-stamp";
 import { newestIn, readJson } from "../../core/files";
+import { sqliteAttachPath } from "../../core/platform";
 import { openWritable } from "../../core/sqlite";
 import type { Correction } from "../../records/correction";
 import type { Episode } from "../../records/episode";
@@ -267,10 +268,7 @@ export function readSearchedTexts(
 ): boolean {
   const hasIndex = existsSync(INDEX);
   if (hasIndex) {
-    // Linux bun:sqlite builds without SQLITE_USE_URI fail on `file:...?mode=ro` in ATTACH.
-    db.run("attach database ? as search_index", [
-      process.platform === "darwin" ? `file:${INDEX}?mode=ro` : INDEX,
-    ]);
+    db.run("attach database ? as search_index", [sqliteAttachPath(INDEX)]);
   }
   const unitRows = `select u.date as at, h.hash, ${UNIT_TEXT} as text from search_index.unit_search s join search_index.units u on u.id = s.id join search_index.search_hashes h on h.id = u.id`;
   if (units) {

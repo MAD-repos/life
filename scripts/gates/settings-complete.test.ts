@@ -398,9 +398,9 @@ function phoneStorageKeysOf(
 
 test("phone-storage-complete: every Swift defaults key has an explicit non-setting reason", () => {
   const dir = join(import.meta.dir, "../../apps/ios");
-  const files = [...new Glob("**/*.swift").scanSync(dir)].filter(
-    (f) => !PHONE_TEST_PATH.test(f)
-  );
+  const files = [...new Glob("**/*.swift").scanSync(dir)]
+    .filter((f) => !PHONE_TEST_PATH.test(f))
+    .sort((a, b) => a.localeCompare(b));
   const constants = files
     .map((f) => readFileSync(join(dir, f), "utf8"))
     .join("\n");

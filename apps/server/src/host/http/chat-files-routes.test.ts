@@ -106,7 +106,7 @@ writeFileSync(
 );
 chmodSync(at("big-ffmpeg"), 0o755);
 writeFileSync(at("big.ogg"), Buffer.alloc(4096));
-if (hasTools) {
+if (Bun.which("ffmpeg")) {
   const ff = (args: string) =>
     Bun.$`ffmpeg -loglevel error -y ${{ raw: args }}`.quiet();
   await ff(
@@ -237,7 +237,7 @@ test("messaging-his-only: /chat-files refuses an agent's token through the share
   expect(res.status).toBe(403);
 });
 
-test.skipIf(!hasTools)(
+test.if(hasTools)(
   "chat-files-forms-and-gone: thumb is a JPEG at most 512 px made by toJpeg, cached; full the bytes unchanged",
   async () => {
     const t = tokenOf("photo", { file: 0 });
@@ -268,7 +268,7 @@ test.skipIf(!hasTools)(
   }
 );
 
-test.skipIf(!hasTools)(
+test.if(hasTools)(
   "playable: the ogg and the caf become AAC m4a, the WebM sticker an mp4; a failing or slow ffmpeg answers 404",
   async () => {
     for (const name of ["ogg", "caf"]) {
@@ -370,9 +370,7 @@ test("gone: a message deleted from memory, a file deleted on its own, a file gon
   expect(JSON.parse(icloud.body.toString("utf8"))).toEqual({
     reason: "On iCloud, not on this Mac",
   });
-  if (hasTools) {
-    expect((await get(tokenOf("cut", "preview"), "full")).res.status).toBe(200);
-  }
+  expect((await get(tokenOf("cut", "preview"), "full")).res.status).toBe(200);
   deletions = {
     ...NO_DELETIONS,
     cuts: new Map([

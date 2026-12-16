@@ -4,6 +4,7 @@ import { keptReader } from "./file-read-cache";
 import { readJson, writeJson } from "./files";
 import { LIFE_STATE_DIR } from "./paths";
 import { IMESSAGE_CLI_VERSION } from "./pinned";
+import { isMac } from "./platform";
 
 // iMessage automation (glossary): what its live test proved on this Mac (`proveAutomation`, `sources/imessage/imessage-automation-proof.ts`,
 // on his tap only), and the rows the test made, read here so memory leaves them out by id (`isLifeOutput`). Life's
@@ -66,8 +67,8 @@ let build: string | undefined;
 
 /** This Mac's `<cli version> <macOS build>`, read once per process: an OS update restarts Life. */
 export function automationBuildNow() {
-  if (process.platform !== "darwin") {
-    build ??= `${IMESSAGE_CLI_VERSION} ${process.platform}`;
+  if (!isMac) {
+    build ??= `${IMESSAGE_CLI_VERSION} non-darwin`;
     return build;
   }
   build ??= `${IMESSAGE_CLI_VERSION} ${new TextDecoder()
