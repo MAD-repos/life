@@ -8,6 +8,10 @@ const SCENE_LINK = /^\[.+\](?:\(.+\)|\[.+\])$/;
 /** No tab bar during onboarding or while unpaired: the tab view (under the connection toast) is drawn only past them. */
 const TABS_ONCE_SET_UP =
   /if showsDedicatedOnboarding \{[\s\S]+\} else \{\s*(?:\/\/.*\s*)*VStack\(spacing: Metrics\.Spacing\.zero\) \{\s*ConnectionToast\(\)\s*TabView/;
+/** Frosted glass on a bar (`clear-bar-glass`). */
+const FROSTED_GLASS = /glassEffect\(\.regular/u;
+const OLD_BAR_RECIPE = /\.regular|floatingGlass/u;
+const OVER_CONTENT_GLASS = /glassEffect\(\.(?:regular|overContent)/u;
 const SUPERSEDED = /^superseded by `([\w-]+)`$/;
 
 const root = join(import.meta.dir, "../..");
@@ -35,6 +39,18 @@ const askScreen = () =>
   ["CardFullScreenView", "AskHeader", "AskActionsSection", "DraftChangeSection"]
     .map((name) => app(`Items/${name}`))
     .join("\n");
+
+/** What a file under `apps/ios/` lacks (`code`) or still has (`gone`), for a pick checked across many files. */
+const barGlassProblemsOf = (
+  files: [path: string, code: string, gone?: RegExp][]
+): string[] =>
+  files.flatMap(([path, code, gone]) => {
+    const text = phone(`${path}.swift`);
+    return [
+      ...(text.includes(code) ? [] : [`${path} lacks ${code}`]),
+      ...(gone?.test(text) ? [`${path} still has ${gone}`] : []),
+    ];
+  });
 
 // Scope each assertion to the path that actually handles the interaction. A comment about the pick is not evidence.
 const library = await import(join(root, "docs/design/system/index.js"));
@@ -87,6 +103,42 @@ const checks: Record<string, () => void> = {
     expect(chat).toContain("ScrollView { chat }.defaultScrollAnchor(.bottom)");
     expect(chat).toMatch(CHAT_HEIGHT);
     expect(chat).toContain("openURL(url)");
+  },
+  "clear-bar-glass": () => {
+    // Bars and the composer are one clear, unfrosted glass; cards and sheets keep their own.
+    const problems = barGlassProblemsOf([
+      [
+        "LifeUI/Glass",
+        "public static var bar: Glass { .clear.tint(Palette.bg.opacity(Metrics.Opacity.notSent)) }",
+        OLD_BAR_RECIPE,
+      ],
+      [
+        "Life/Field/AskField",
+        ".barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))",
+        FROSTED_GLASS,
+      ],
+      [
+        "Life/Root/CompactTabBar",
+        ".glassEffect(.bar, in: .capsule)",
+        FROSTED_GLASS,
+      ],
+      ["Life/Root/RootView", ".glassEffect(.bar.interactive())", FROSTED_GLASS],
+      [
+        "Life/Messaging/ChatComposer",
+        ".glassEffect(.bar, in: .rect(cornerRadius: Metrics.Radius.sheet))",
+        OVER_CONTENT_GLASS,
+      ],
+      [
+        "Life/Onboarding/OnboardingFlowView",
+        ".glassEffect(.bar.interactive(), in: .circle)",
+        FROSTED_GLASS,
+      ],
+      ["Life/Dictation/DictationMic", ": Glass.bar.interactive()"],
+      ["Life/Dictation/SendKey", ": Glass.bar.interactive()"],
+    ]);
+    if (problems.length > 0) {
+      throw new Error(problems.join("\n"));
+    }
   },
   "compact-tabs": () => {
     // Compact width: Life's glass tabs drawn once over the tab view, in the room each tab keeps under its field, the

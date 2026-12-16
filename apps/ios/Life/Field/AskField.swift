@@ -124,7 +124,7 @@ struct AskField: View {
             .padding(.bottom, hasBar ? Metrics.Spacing.xs : Metrics.Spacing.zero)
         }
         // Not `.interactive()`: it takes the taps meant for the +'s menu once the field grows.
-        .floatingGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
+        .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
         .motion(Motion.standard, value: attachments)
         .onChange(of: owner) { old, new in
             if old != new, !old.resolvedInto(new) {

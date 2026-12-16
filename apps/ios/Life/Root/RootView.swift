@@ -606,19 +606,19 @@ struct RootView: View {
                         #endif
                         settingsButton.floatingTapTarget()
                     }
-                    .glassEffect(.regular.interactive())
+                    .glassEffect(.bar.interactive())
                     .glassEffectID("settings", in: navGlass)
                 } else {
                     #if DEBUG
                         galleryButton
                             .floatingTapTarget()
-                            .glassEffect(.regular.interactive(), in: .circle)
+                            .glassEffect(.bar.interactive(), in: .circle)
                             .glassEffectID("gallery", in: navGlass)
                     #endif
                 }
                 pendantButton
                     .floatingTapTarget()
-                    .glassEffect(.regular.interactive(), in: .circle)
+                    .glassEffect(.bar.interactive(), in: .circle)
                     .glassEffectID("primary-nav", in: navGlass)
             }
             .padding(.horizontal, Metrics.Spacing.l)

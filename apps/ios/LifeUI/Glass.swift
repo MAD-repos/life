@@ -1,13 +1,20 @@
 import SwiftUI
 
-/// Native Liquid Glass only. Bars and toolbar buttons get glass from the system; these cover the floating controls
-/// the app draws itself. Group neighbouring glass in a `GlassEffectContainer` so the pieces sample each other, and
-/// use `.buttonStyle(.glass)` with `.buttonBorderShape(.circle)` for round secondary controls.
+/// Native Liquid Glass only. System bars and toolbar buttons keep the system's glass; these cover the glass the app
+/// draws itself. Group neighbouring glass in a `GlassEffectContainer` so the pieces sample each other, and use
+/// `.buttonStyle(.glass)` with `.buttonBorderShape(.circle)` for round secondary controls.
+extension Glass {
+    /// The bars and the composer (the field, the tab pill, the top bar and what sits on them): clear Liquid Glass with
+    /// no frost, so over the black page only the lens edge shows and content scrolling under it refracts (owner,
+    /// 16 Dec 2026). The page tint dims what passes under it so the field's words stay legible; its opacity is the
+    /// one knob.
+    public static var bar: Glass { .clear.tint(Palette.bg.opacity(Metrics.Opacity.notSent)) }
+}
+
 extension View {
-    /// A floating bar or control (the selection bar, the mini player, AskField): page-tinted Liquid Glass so
-    /// scrolling bubbles and text never wash through it.
-    public func floatingGlass(in shape: some Shape = Capsule()) -> some View {
-        glassEffect(.regular.tint(Palette.bg.opacity(Metrics.Opacity.notSent)), in: shape)
+    /// `Glass.bar` in the given shape.
+    public func barGlass(in shape: some Shape) -> some View {
+        glassEffect(.bar, in: shape)
     }
 
     /// A card on an ask's page (the amount, the bank details, a link): clear Liquid Glass, the page showing through
