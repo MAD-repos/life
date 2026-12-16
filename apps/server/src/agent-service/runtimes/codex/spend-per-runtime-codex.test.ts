@@ -80,19 +80,25 @@ process.stdin.on("data", (chunk) => {
         send({ method: "item/started", params: { ...t, item: { id: "c1", receiverThreadIds: ["thr_helper"], type: "collabAgentToolCall" } } });
         send({ method: "thread/tokenUsage/updated", params: { threadId: "thr_helper", turnId: "h1", tokenUsage: { total: { cachedInputTokens: 0, inputTokens: 1000, outputTokens: 100, totalTokens: 1100 } } } });
       }
-      if (isLate) active = { ...t, isLate };
+      if (isLate) active = { ...t, isLate, isSplitChunk: text.includes("[split]") };
       else if (text.includes("[hang]")) active = t;
       else if (text.includes("[fail]")) end(t, "failed", { message: "provider down" });
       else end(t, "completed");
     } else if (msg.method === "turn/interrupt") {
       if (active) end(active, "interrupted");
-      if (active?.isLate) {
-        // A subagent still spending once its parent's turn ended: heard between turns.
-        send({ method: "thread/tokenUsage/updated", params: { threadId: "thr_helper", turnId: "h2", tokenUsage: { total: { cachedInputTokens: 0, inputTokens: 5000, outputTokens: 500, totalTokens: 5500 } } } });
-      }
+      const late = active?.isLate;
+      const splitChunk = active?.isSplitChunk;
       active = null;
-      // Last: the client's cancel waits for it, so it has heard every line above.
-      send({ id: msg.id, result: {} });
+      const finish = () => {
+        if (late) {
+          // A subagent still spending once its parent's turn ended: heard between turns.
+          send({ method: "thread/tokenUsage/updated", params: { threadId: "thr_helper", turnId: "h2", tokenUsage: { total: { cachedInputTokens: 0, inputTokens: 5000, outputTokens: 500, totalTokens: 5500 } } } });
+        }
+        // Last: the client's cancel waits for it, so it has heard every line above.
+        send({ id: msg.id, result: {} });
+      };
+      if (splitChunk) setImmediate(finish);
+      else finish();
     }
   }
 });
@@ -175,6 +181,7 @@ describe("the codex runtime's spend per turn", () => {
 
 /** A turn's own thread spends 100 in and 10 out; its subagent's thread 1,000 in and 100 out (`FAKE_CODEX`). */
 const WITH_HELPER = { in: 1100, out: 110 };
+const LATE_HELPER = "[helper] [late helper] [split]";
 
 describe("codex-subagent-tokens-count", () => {
   it(
@@ -200,7 +207,7 @@ describe("codex-subagent-tokens-count", () => {
       const rt = runtime(MIN);
       const first = await rt.start(agent, "Go");
       await first.ended;
-      const late = await rt.send(agent, first.ref, "[helper] [late helper]");
+      const late = await rt.send(agent, first.ref, LATE_HELPER);
       await late.begun;
       await rt.cancel(first.ref);
       await late.ended;
