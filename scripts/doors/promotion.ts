@@ -35,6 +35,7 @@ import {
 import type { PromotionState } from "./promotion-state";
 import {
   evidenceDirOf,
+  promoterCommandOf,
   readState,
   SHORT_SHA,
   save,
@@ -102,18 +103,25 @@ const tokenHashOf = (token: string): string =>
 
 interface ApprovalEntry {
   candidate?: string;
+  receipt?: string;
   reviewer?: string;
-  token?: string;
 }
 
-/** Approved: an entry for C carries the one-time token only the launched approver's brief held. */
-const isApproved = async (io: Io, state: PromotionState): Promise<boolean> => {
-  const file = Bun.file(approvalsPath(io.common));
-  const expected = state.approval;
+/**
+ * Approved: a receipt for C, the sha256 of the one-time token only the launched approver's brief held. The state keeps
+ * only the receipt's own hash, so neither the token nor a receipt can be forged from it; the journal never holds the
+ * token, and a token approves once.
+ */
+const isApproved = async (
+  common: string,
+  candidate: string | undefined,
+  expected: PromotionState["approval"]
+): Promise<boolean> => {
+  const file = Bun.file(approvalsPath(common));
   if (
     !(await file.exists()) ||
     expected === undefined ||
-    expected.candidate !== state.candidate
+    expected.candidate !== candidate
   ) {
     return false;
   }
@@ -125,7 +133,7 @@ const isApproved = async (io: Io, state: PromotionState): Promise<boolean> => {
       return (
         entry.candidate === expected.candidate &&
         Boolean(entry.reviewer) &&
-        tokenHashOf(entry.token ?? "") === expected.tokenHash
+        tokenHashOf(entry.receipt ?? "") === expected.tokenHash
       );
     });
 };
@@ -146,15 +154,19 @@ const approve = async (
   }
   if (
     approval?.candidate !== args.candidate ||
-    tokenHashOf(args.token) !== approval.tokenHash
+    tokenHashOf(tokenHashOf(args.token)) !== approval.tokenHash
   ) {
     throw new Error(
       "This approval's token was not issued for this candidate: only the launched approver can approve it"
     );
   }
+  if (await isApproved(common, args.candidate, approval)) {
+    throw new Error("This approval's token was already used");
+  }
+  const { token, ...fields } = args;
   await appendFile(
     approvalsPath(common),
-    `${JSON.stringify({ at: new Date().toISOString(), ...args, thread: approval.thread })}\n`
+    `${JSON.stringify({ at: new Date().toISOString(), ...fields, receipt: tokenHashOf(token), thread: approval.thread })}\n`
   );
 };
 
@@ -383,7 +395,7 @@ const requestApproval = async (
       candidate,
       launchedAt: io.now(),
       launches,
-      tokenHash: tokenHashOf(token),
+      tokenHash: tokenHashOf(tokenHashOf(token)),
     },
     note: AWAITING_APPROVAL,
   });
@@ -392,7 +404,7 @@ const requestApproval = async (
       [
         `Independently review the verifier changes in Life ${base}..${candidate} (production..main): ${trust.join(", ")}.`,
         "Check that no change weakens its own acceptance (checks, proof selection, hooks, publishers, signing, release).",
-        `If clear, record it: tools/promote.sh approve ${candidate} <your model and thread> ${token} "<one line>". Otherwise fix it through a reviewed PR to main or report the finding. You did not write these changes. Never share the token.`,
+        `If clear, record it: ${promoterCommandOf("approve")} ${candidate} <your model and thread> ${token} "<one line>". Otherwise fix it through a reviewed PR to main or report the finding. You did not write these changes. Never share the token.`,
       ].join("\n"),
       `Approve Life promotion ${candidate.slice(0, TITLE_SHA)}`,
       "approve"
@@ -420,6 +432,7 @@ const dispatchHostedRun = async (
   state: PromotionState
 ): Promise<PromotionState> => {
   const candidate = state.candidate ?? "";
+  const priorRun = findRun(io, { ...state, lastStart: 0 }) ?? 0;
   const made = io.gh([
     "api",
     "-X",
@@ -456,6 +469,8 @@ const dispatchHostedRun = async (
     lastStart: io.now(),
     note: undefined,
     phase: "hosted",
+    priorRun,
+    unreadableSince: undefined,
   });
 };
 
@@ -471,7 +486,10 @@ const approveOrDispatch = async (
       .split("\n")
       .filter(Boolean)
   );
-  if (trust.length > 0 && !(await isApproved(io, state))) {
+  if (
+    trust.length > 0 &&
+    !(await isApproved(io.common, state.candidate, state.approval))
+  ) {
     return requestApproval(io, state, trust);
   }
   return dispatchHostedRun(io, state);
@@ -569,6 +587,28 @@ const writeRunEvidence = async (
   );
 };
 
+/** GitHub not answering for a dispatched run or its jobs: wait a bounded time, then count it as infrastructure. */
+const waitOnUnreadable = async (
+  io: Io,
+  state: PromotionState,
+  run: number
+): Promise<PromotionState> => {
+  const since = state.unreadableSince ?? io.now();
+  if (io.now() - since > RUN_LOOKUP_MS) {
+    return fail(
+      io,
+      state,
+      `run ${run} stayed unreadable`,
+      `run ${run}`,
+      "infra"
+    );
+  }
+  await io.log(`run ${run}: unreadable, waiting`);
+  return state.unreadableSince === undefined
+    ? save(io, { ...state, unreadableSince: since })
+    : state;
+};
+
 /** Follows the hosted run: waits, retries a runner fault once, fails on any problem, else runs the local checks. */
 const followHostedRun = async (
   io: Io,
@@ -588,13 +628,17 @@ const followHostedRun = async (
   }
   const state = await save(io, { ...current, run });
   const runData = readRun(io, run);
-  if (runData?.status !== "completed") {
-    return state;
+  const jobs = runData?.status === "completed" ? readJobs(io, run) : undefined;
+  if (
+    runData === undefined ||
+    (runData.status === "completed" && jobs === undefined)
+  ) {
+    return waitOnUnreadable(io, state, run);
   }
-  const jobs = readJobs(io, run);
-  if (jobs === undefined) {
-    await io.log(`run ${run}: jobs unreadable, waiting`);
-    return state;
+  if (runData.status !== "completed" || jobs === undefined) {
+    return state.unreadableSince === undefined
+      ? state
+      : save(io, { ...state, unreadableSince: undefined });
   }
   const verdict = verifyRunOf(runData, jobs, {
     branch: state.branch ?? "",

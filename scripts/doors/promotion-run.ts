@@ -66,10 +66,15 @@ const ghParsed = <S extends z.ZodType>(
   return parsed.success ? parsed.data : undefined;
 };
 
-/** Finds this dispatch's run of portable.yml: the candidate's branch and commit, created at or after the dispatch. */
+/** Finds this dispatch's run of portable.yml: the candidate's branch and commit, created at or after the dispatch and newer than any run seen before it. */
 const findRun = (
   io: GhReader,
-  state: { branch?: string; candidate?: string; lastStart?: number }
+  state: {
+    branch?: string;
+    candidate?: string;
+    lastStart?: number;
+    priorRun?: number;
+  }
 ): number | undefined => {
   const runs =
     ghParsed(
@@ -86,7 +91,8 @@ const findRun = (
       (r: { [CREATED_AT]: string }): boolean =>
         Date.parse(r[CREATED_AT]) >= since
     )
-    .map((r: { id: number }): number => r.id);
+    .map((r: { id: number }): number => r.id)
+    .filter((id: number): boolean => id > (state.priorRun ?? 0));
   return ids.length === 0 ? undefined : Math.max(...ids);
 };
 

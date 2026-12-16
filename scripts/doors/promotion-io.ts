@@ -158,32 +158,35 @@ const runFormatters = (
   return commandOf(["git", "diff"], dir).stdout;
 };
 
-/** Lands a deterministic fix through main's review door: the formatter's own diff, labelled as such. */
-const landFormatterDiff = (dir: string, candidate: string): string => {
-  const short = candidate.slice(0, SHORT_SHA);
-  const branch = `autofix/${short}`;
-  gitIn(["switch", "--quiet", "--create", branch], dir);
-  gitIn(
+const ENV_GITHUB_TOKENS = new Set(["GH_TOKEN", "GITHUB_TOKEN"]);
+
+/** Opens the autofix PR, or reuses the one a crashed earlier attempt left on the same branch, with this head's body. */
+const openFormatterPr = (
+  dir: string,
+  branch: string,
+  title: string,
+  body: string
+): string => {
+  const existing = commandOf(
     [
-      "commit",
-      "--quiet",
-      "--all",
-      "--message",
-      `Apply formatters to the files ${short} changed`,
+      "gh",
+      "pr",
+      "list",
+      "--head",
+      branch,
+      "--json",
+      "number",
+      "--jq",
+      ".[0].number",
     ],
     dir
-  );
-  gitIn(["push", "--quiet", "origin", `HEAD:refs/heads/${branch}`], dir);
-  const head = gitIn(["rev-parse", "HEAD"], dir);
-  const body = [
-    `The promoter's deterministic autofix for main snapshot ${candidate}: \`biome check --write\` and \`swift format\` on the files it changed. No model wrote this.`,
-    "",
-    "## Focused review",
-    `Reviewed head: ${head}`,
-    "Result: clear",
-    "Reviewer: the formatters themselves (deterministic, no model)",
-    "Proof: the diff is exactly the formatters' output on the changed files; the promoter's next combined recheck verifies the result in full.",
-  ].join("\n");
+  ).stdout.trim();
+  if (existing !== "") {
+    return commandOf(["gh", "pr", "edit", existing, "--body", body], dir)
+      .code === 0
+      ? existing
+      : "";
+  }
   const pr = commandOf(
     [
       "gh",
@@ -194,18 +197,69 @@ const landFormatterDiff = (dir: string, candidate: string): string => {
       "--head",
       branch,
       "--title",
-      `Format the files ${short} changed`,
+      title,
       "--body",
       body,
     ],
     dir
   );
-  const number = pr.stdout.trim().split("/").at(-1) ?? "";
-  if (pr.code !== 0 || number === "") {
+  return pr.code === 0 ? (pr.stdout.trim().split("/").at(-1) ?? "") : "";
+};
+
+/**
+ * Lands a deterministic fix through main's review door: the formatter's own diff, labelled as such. The door runs from
+ * this checkout's own code against the autofix worktree, which has the PR branch checked out at its head. A branch or
+ * PR left by a crashed attempt is reused, never a reason to stop.
+ */
+const landFormatterDiff = (dir: string, candidate: string): string => {
+  const short = candidate.slice(0, SHORT_SHA);
+  const branch = `autofix/${short}`;
+  gitIn(["switch", "--quiet", "--force-create", branch], dir);
+  gitIn(
+    [
+      "commit",
+      "--quiet",
+      "--all",
+      "--message",
+      `Apply formatters to the files ${short} changed`,
+    ],
+    dir
+  );
+  gitIn(
+    ["push", "--quiet", "--force", "origin", `HEAD:refs/heads/${branch}`],
+    dir
+  );
+  const head = gitIn(["rev-parse", "HEAD"], dir);
+  const body = [
+    `The promoter's deterministic autofix for main snapshot ${candidate}: \`biome check --write\` and \`swift format\` on the files it changed. No model wrote this.`,
+    "",
+    "## Focused review",
+    `Reviewed head: ${head}`,
+    "Result: clear",
+    "Reviewer: the formatters themselves (deterministic, no model)",
+    "Proof: the diff is exactly the formatters' output on the changed files; the promoter's next combined recheck verifies the result in full.",
+  ].join("\n");
+  const number = openFormatterPr(
+    dir,
+    branch,
+    `Format the files ${short} changed`,
+    body
+  );
+  if (number === "") {
     return "";
   }
-  const merged = commandOf([join(ROOT, "tools/merge-pr.sh"), number], dir);
-  return merged.code === 0 ? gitIn(["rev-parse", "HEAD"], dir) : "";
+  // As tools/merge-pr.sh does: gh's own login, never a token from the environment.
+  const merged = commandOf(
+    ["python3", join(ROOT, "scripts/doors/publication.py"), "merge", number],
+    dir,
+    Object.fromEntries(
+      Object.entries(Bun.env).filter(
+        ([name]: [string, string | undefined]): boolean =>
+          !ENV_GITHUB_TOKENS.has(name)
+      )
+    )
+  );
+  return merged.code === 0 ? head : "";
 };
 
 /**
@@ -235,12 +289,17 @@ const autofixIn =
       dir,
       "refs/remotes/origin/main",
     ]);
+    let patch = "";
     try {
-      const patch = runFormatters(dir, formattableIn(dir, base, candidate));
+      patch = runFormatters(dir, formattableIn(dir, base, candidate));
       return {
         landed: patch === "" ? "" : landFormatterDiff(dir, candidate),
         patch,
       };
+    } catch (error: unknown) {
+      // An autofix that cannot land is no stop: the failure goes on to repair, with the patch as evidence.
+      process.stderr.write(`autofix did not land: ${String(error)}\n`);
+      return { landed: "", patch };
     } finally {
       commandOf(["git", "worktree", "remove", "--force", dir]);
     }

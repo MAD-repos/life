@@ -121,21 +121,28 @@ describe("promotion rehearsal: verifier approval", () => {
       })
     ).rejects.toThrow("only the launched approver");
     const approvals = join(r.common, "life-promotion-approvals.jsonl");
+    const stateHash = JSON.parse(
+      await readFile(join(r.common, "life-promotion.json"), "utf8")
+    ).approval.tokenHash;
     await writeFile(
       approvals,
-      `${JSON.stringify({ candidate, reviewer: "builder", token: "guess" })}\n`
+      [
+        { candidate, reviewer: "builder", token: "guess" },
+        { candidate, receipt: stateHash, reviewer: "builder" },
+      ]
+        .map((entry) => `${JSON.stringify(entry)}\n`)
+        .join("")
     );
     expect((await step(r)).phase).toBe("approval");
     // The launched approver's own token approves exactly this candidate.
     const brief =
       r.agents.find((a: string): boolean => a.startsWith("Approve")) ?? "";
     const token = APPROVAL_TOKEN.exec(brief)?.groups?.token ?? "";
-    await approve(r.common, {
-      candidate,
-      note: "clear",
-      reviewer: "astra",
-      token,
-    });
+    const approval = { candidate, note: "clear", reviewer: "astra", token };
+    await approve(r.common, approval);
+    // The journal keeps a receipt, never the token, and the token approves once.
+    expect(await readFile(approvals, "utf8")).not.toContain(token);
+    await expect(approve(r.common, approval)).rejects.toThrow("already used");
     expect((await step(r)).phase).toBe("hosted");
     finishRun(r, "success");
     await step(r);
@@ -206,6 +213,30 @@ describe("promotion rehearsal: lost response", () => {
     expect(r.localCalls).toBeGreaterThan(0);
   });
 
+  it("settles an interrupted promotion once production moved elsewhere", async () => {
+    await using r = await rehearsalOf();
+    await promoteLosingResponse(r);
+    const record = join(r.common, "life-publication-production.json");
+    // The interrupted write named a snapshot production never got, and production moved on by a hotfix since.
+    const unpublished = await landReviewed(r, "u.md", "u");
+    await writeFile(
+      record,
+      JSON.stringify({
+        ...JSON.parse(await readFile(record, "utf8")),
+        head: unpublished,
+      })
+    );
+    await landHotfix(r);
+    const settled = await step(r);
+    expect(await Bun.file(record).exists()).toBe(false);
+    expect(settled.phase).not.toBe("publishing");
+    expect(
+      r.logs.some((line: string): boolean => line.includes("uncertain write"))
+    ).toBe(false);
+  });
+});
+
+describe("promotion rehearsal: forged evidence", () => {
   it("refuses stale, fabricated and outside evidence", async () => {
     await using r = await rehearsalOf();
     const { fixed } = await promoteLosingResponse(r);

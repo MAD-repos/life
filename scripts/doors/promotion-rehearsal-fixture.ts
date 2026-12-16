@@ -93,6 +93,8 @@ interface Rehearsal extends AsyncDisposable {
   clock: number;
   common: string;
   dir: string;
+  /** GitHub stops answering for runs and jobs (the run list still answers). */
+  isGitHubDown: boolean;
   isKillingAfterPush: boolean;
   localCalls: number;
   logs: string[];
@@ -240,6 +242,9 @@ const readGh = (r: Rehearsal, path: string): GhResult | undefined => {
         .filter((x: Run): boolean => x.branch === branch)
         .map(runJsonOf),
     });
+  }
+  if (r.isGitHubDown) {
+    return { code: 1, stderr: "HTTP 502", stdout: "" };
   }
   const jobsOf = JOBS_OF_RUN.exec(path);
   if (jobsOf) {
@@ -495,6 +500,7 @@ const rehearsalOf = async (): Promise<Rehearsal> => {
     autofixPatch: "",
     clock: 0,
     common,
+    isGitHubDown: false,
     isKillingAfterPush: false,
     localCalls: 0,
     logs: [],

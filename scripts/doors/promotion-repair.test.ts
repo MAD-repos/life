@@ -2,10 +2,12 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { Rehearsal } from "./promotion-rehearsal-fixture";
 import {
   advance,
   CASE_TIMEOUT_MS,
   CLAIM_WAIT_MINUTES,
+  CREATED_AT,
   coordinate,
   failNextBatch,
   failRecheck,
@@ -19,8 +21,10 @@ import {
   SILENT_COORDINATOR_MINUTES,
   step,
   tip,
+  WORKFLOW_RUNS,
 } from "./promotion-rehearsal-fixture";
 import { claimRepair, reportRepair } from "./promotion-repair";
+import { findRun } from "./promotion-run";
 import { readState } from "./promotion-state";
 
 setDefaultTimeout(CASE_TIMEOUT_MS);
@@ -154,6 +158,39 @@ describe("promotion rehearsal: repair escalation", () => {
   });
 });
 
+const THIRD_ROUND = 3;
+
+/** One round: the coordinator lands a fix for the same cause and the combined recheck still fails. */
+const fixThenFail = async (
+  r: Rehearsal,
+  thread: string,
+  file: string
+): Promise<void> => {
+  const fix = await landReviewed(r, file, "an attempt");
+  await coordinate(r, thread, "repaired", [
+    { id: "server-test", landed: [fix], status: "fixed" },
+  ]);
+  await failRecheck(r);
+};
+
+describe("promotion rehearsal: exhausted cause", () => {
+  it("tells the coordinator after two fixes of one cause not to repair it a third time", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "bad.md", "bad");
+    await failNextBatch(r);
+    await fixThenFail(r, "thread-1", "one.md");
+    await fixThenFail(r, "thread-2", "two.md");
+    const [, second, third] = repairs(r);
+    expect(repairs(r)).toHaveLength(THIRD_ROUND);
+    expect(third).toContain("Cause server-test already had 2 fixes");
+    expect(second).not.toContain("already had");
+    await coordinate(r, "thread-3", "unrepaired", [
+      { id: "server-test", status: "unfixed" },
+    ]);
+    expect((await step(r)).phase).toBe("escalated");
+  });
+});
+
 describe("promotion rehearsal: repair attribution", () => {
   it("counts attempts per cause: unrelated failures in later work never stop the loop, and an unlanded fix fails", async () => {
     await using r = await rehearsalOf();
@@ -280,5 +317,51 @@ describe("promotion rehearsal: repair infrastructure", () => {
     await step(r);
     expect(tip(r, "production")).toBe(started.candidate ?? "");
     expect(r.agents).toHaveLength(0);
+  });
+
+  it("counts a run GitHub stops answering for as infrastructure, after a bounded wait", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "k.md", "k");
+    advance(r);
+    const started = await step(r);
+    finishRun(r, "success");
+    Object.assign(r, { isGitHubDown: true });
+    expect((await step(r)).phase).toBe("hosted");
+    advance(r, RUN_LOOKUP_WAIT_MINUTES);
+    const retry = await step(r);
+    expect(retry.phase).toBe("approval");
+    expect(retry.infra).toBe(1);
+    expect(retry.candidate).toBe(started.candidate);
+    expect(r.agents).toHaveLength(0);
+  });
+});
+
+const EPOCH = Date.parse("2026-01-01T00:00:00Z");
+const SECOND = 1000;
+const SKEWED_SECONDS = 30;
+const EARLIER_RUN = 41;
+
+describe("promotion rehearsal: dispatch correlation", () => {
+  it("never takes a run that existed before this dispatch for its own", () => {
+    const at = (seconds: number): string =>
+      new Date(EPOCH + seconds * SECOND).toISOString();
+    const io = {
+      gh: () => ({
+        code: 0,
+        stderr: "",
+        stdout: JSON.stringify({
+          [WORKFLOW_RUNS]: [{ [CREATED_AT]: at(0), id: EARLIER_RUN }],
+        }),
+      }),
+      repository: "owner/life",
+    };
+    const dispatch = {
+      branch: "promote/x",
+      candidate: "c",
+      lastStart: Date.parse(at(SKEWED_SECONDS)),
+    };
+    // An earlier run inside the clock skew: taken without knowing the runs before dispatch, never with it.
+    expect(findRun(io, dispatch)).toBe(EARLIER_RUN);
+    expect(findRun(io, { ...dispatch, priorRun: EARLIER_RUN })).toBeUndefined();
   });
 });

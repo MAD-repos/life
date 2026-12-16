@@ -55,11 +55,11 @@ pause|resume)
     jq '.phase = "idle" | .infra = 0 | del(.repair)' $COMMON/life-promotion.json >$COMMON/life-promotion.json.tmp &&
     mv $COMMON/life-promotion.json.tmp $COMMON/life-promotion.json
   print "$2: ${1}d" ;;
-approve)
-  ready && cd $TRUSTED && bun scripts/doors/promotion.ts approve "${@:2}" ;;
-claim|report)
+approve|claim|report)
+  # Answered by the promoter code that asked (LIFE_PROMOTION_ROOT, named in the agent's brief), else production's.
   take_lock 30 || { print "the promoter is busy; retry" >&2; exit 1 }
-  ready && cd $TRUSTED && bun scripts/doors/promotion.ts $1 "${@:2}" ;;
+  if [[ -n $LIFE_PROMOTION_ROOT ]]; then cd $LIFE_PROMOTION_ROOT; else ready && cd $TRUSTED; fi &&
+    bun scripts/doors/promotion.ts $1 "${@:2}" ;;
 mail)
   [[ -s $HOME/.local/state/life-release/mail-to ]] || exit 1
   RESEND_API_KEY=$RESEND_PERSONAL_API_KEY resend emails send --from "Claude <alerts@send.ericedouard.com>" \

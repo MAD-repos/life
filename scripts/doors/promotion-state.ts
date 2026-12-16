@@ -62,6 +62,7 @@ interface Approval {
   launchedAt: number;
   launches: number;
   thread?: string;
+  /** sha256 of the receipt (itself sha256 of the one-time token): neither the token nor its receipt is derivable. */
   tokenHash: string;
 }
 
@@ -81,13 +82,24 @@ interface PromotionState {
   lastStart?: number;
   note?: string;
   phase: Phase;
+  /** The newest hosted run already on the branch before this dispatch: the dispatch's own run is newer. */
+  priorRun?: number;
   /** Failed promotion pushes while production stayed at the base (infrastructure, bounded). */
   publishRetries?: number;
   repair?: Repair;
   rerun?: boolean;
   run?: number;
+  /** When GitHub first failed to answer for the dispatched run or its jobs (bounded, then infrastructure). */
+  unreadableSince?: number;
   updatedAt?: string;
 }
+
+/**
+ * The command an agent runs to answer this promoter: promote.sh (its lock), pointed at the code that issued the
+ * request, so a bootstrap run from a reviewed checkout is answered by that same code, not production's older copy.
+ */
+const promoterCommandOf = (subcommand: string): string =>
+  `LIFE_PROMOTION_ROOT=${join(import.meta.dir, "../..")} tools/promote.sh ${subcommand}`;
 
 const shortOf = (sha: string | undefined): string | undefined =>
   sha?.slice(0, SHORT_SHA);
@@ -134,6 +146,7 @@ export type {
 };
 export {
   evidenceDirOf,
+  promoterCommandOf,
   readState,
   SHORT_SHA,
   save,

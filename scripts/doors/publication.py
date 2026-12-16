@@ -288,14 +288,13 @@ def reconcile(branch):
                 and alive.stdout.strip() != attempt.get("start"),
                 f"Stop. Reconcile {path} by hand (docs/builders.md).")
         remote = fetch(branch)
-        if remote == attempt["head"]:
+        # The remote decides, wherever it moved since: the write reached it exactly when its head is in the remote.
+        if remote == attempt["head"] or contains(attempt["head"], remote):
             if attempt["kind"] == "promotion":
                 trace_promotion(attempt["base"], attempt["head"], attempt.get("run"))
             print(f"Reconciled: {attempt['kind']} reached origin/{branch}.")
-        elif remote == attempt["base"]:
-            print(f"Reconciled: {attempt['kind']} never reached origin/{branch}.")
         else:
-            raise SystemExit(f"origin/{branch} is at {remote[:12]}, neither side of {path}. Reconcile by hand.")
+            print(f"Reconciled: {attempt['kind']} never reached origin/{branch} (now {remote[:12]}).")
         archive = path.with_name(f"{path.stem}-{attempt['attempt']}.reconciled.json")
         path.replace(archive)
 

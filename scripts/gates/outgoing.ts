@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { gitOut } from "@life/server/src/core/git";
 import policy from "../../.work-on-code.json" with { type: "json" };
 import { execSyncResult } from "../shared/script-cli";
@@ -69,6 +69,12 @@ const isVerifiedPromotion = (
   head: string
 ): boolean => {
   if (record.kind !== "promotion" || typeof record.evidence !== "string") {
+    return false;
+  }
+  // Only the promoter's own record counts, as in publication.py.
+  if (
+    resolve(dirname(record.evidence)) !== resolve(commonFile("life-promotion"))
+  ) {
     return false;
   }
   const evidence = readRecord(record.evidence);

@@ -26,6 +26,7 @@ persisted step at a time, at most one batch every 30 minutes while main has unve
 3. If P..C changes the verifier (workflows, gates, hooks, doors, release, packaging, tools, `package.json`), waits for an
    independent reviewer's approval bound to C. It launches one approver (role `approve`) whose brief alone holds a
    one-time token (`tools/promote.sh approve <C> <reviewer> <token> <note>`), so a builder cannot approve its own change.
+   The journal keeps only a receipt (the token's hash), the state only the receipt's hash, and a token approves once.
    An approver that never answers is relaunched once, then escalates.
 4. Dispatches all four groups of `.github/workflows/portable.yml` on a temporary `promote/<C>` branch and verifies the
    run's workflow, event, branch, commit, repository and every job. A runner fault reruns the missing jobs once.
@@ -71,7 +72,9 @@ PR admissions independently. `tools/promote.sh status` shows the batch.
 revision that was independently reviewed. Run it once, by hand, from a clean worktree at that reviewed main commit:
 `bun scripts/doors/promotion.ts step --now`, then repeat `step` until it finishes. It verifies that commit in full
 (hosted all-groups run, approval, local checks) and publishes it to production. This doubles as the hosted pilot.
-After that, `tools/promote.sh install` runs production's copy unattended.
+Its agents' briefs name `LIFE_PROMOTION_ROOT=<that worktree> tools/promote.sh …`, so approvals, claims and reports
+are answered by the same reviewed code, not production's older copy. After that, `tools/promote.sh install` runs
+production's copy unattended.
 
 The targets and their child credential names are declared in `tools/release-targets.zsh`. Every automatic release uses
 one clean, fast-forwarded commit. It runs the two made-up-data headless flows first; the latest completed nightly

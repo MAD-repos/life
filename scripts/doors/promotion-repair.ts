@@ -18,6 +18,7 @@ import type {
 } from "./promotion-state";
 import {
   evidenceDirOf,
+  promoterCommandOf,
   readState,
   SHORT_SHA,
   save,
@@ -115,6 +116,12 @@ const collectEvidence = async (
   return dir;
 };
 
+/** Causes that already used their attempts: one more recurrence escalates, so no coordinator repairs them again. */
+const exhaustedOf = (repair: Repair): string[] =>
+  repair.causes
+    .filter((c: RepairCause): boolean => c.attempts >= MAX_REPAIR_ATTEMPTS)
+    .map((c: RepairCause): string => c.id);
+
 const coordinatorBriefOf = (state: PromotionState, repair: Repair): string =>
   [
     `Coordinate the repair of Life promotion batch ${repair.batch} (round ${repair.rounds + 1} of at most ${MAX_ROUNDS}).`,
@@ -122,15 +129,19 @@ const coordinatorBriefOf = (state: PromotionState, repair: Repair): string =>
     `Private evidence on this Mac (never publish it): ${repair.evidence}. failure.md, failed-jobs.log, changed-files.txt, and autofix.patch when the formatters changed something but could not land it.`,
     `Earlier causes (a cause failing ${MAX_REPAIR_ATTEMPTS} times stops the loop): ${JSON.stringify(repair.causes)}.`,
     "Attribute each current failure: reuse an earlier cause's id only when it is the same root cause recurring.",
+    ...exhaustedOf(repair).map(
+      (id: string): string =>
+        `Cause ${id} already had ${MAX_REPAIR_ATTEMPTS} fixes. If it recurs, do not repair it: report it unfixed at once and the promoter escalates to the owner.`
+    ),
     "",
-    `1. First run: tools/promote.sh claim ${repair.batch} <your thread id>. If it refuses, another coordinator owns this batch: stop.`,
+    `1. First run: ${promoterCommandOf("claim")} ${repair.batch} <your thread id>. If it refuses, another coordinator owns this batch: stop.`,
     "2. The formatters already ran and landed what they could. Group the remaining failures by root cause. One repair per cause.",
     `3. At most ${MAX_WORKERS} concurrent workers, only for independent changes, each in its own worktree; serialize changes to overlapping files.`,
     "   Route every worker through model-router at dispatch with live availability, quotas and preferences, never the project default:",
     "   mechanical lint, simple types and stale fixtures → Hydrogen; broken tests and integration regressions → Neon; Opus or Astra only for hard architectural failures. No paid fallback.",
     "4. Never weaken a test or gate, drop a regression case or change intended behavior to get green. A verifier or gate change needs its separate approval at promotion.",
     "5. Each fix: focused proof, a reviewed PR to main landed with tools/merge-pr.sh. Main keeps moving; do not wait for it to settle.",
-    `6. Then report once: tools/promote.sh report ${repair.batch} <your thread id> repaired|unrepaired '[{"id":"<cause>","status":"fixed|unfixed","landed":["<main sha>"],"workers":["<thread id>"]}]'.`,
+    `6. Then report once: ${promoterCommandOf("report")} ${repair.batch} <your thread id> repaired|unrepaired '[{"id":"<cause>","status":"fixed|unfixed","landed":["<main sha>"],"workers":["<thread id>"]}]'.`,
     "   A fix counts only when its landed commits are on main.",
     "   The promoter then runs ONE combined recheck of main, including later work. Do not dispatch full CI yourself.",
   ].join("\n");
