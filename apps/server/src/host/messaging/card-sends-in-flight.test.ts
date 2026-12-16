@@ -21,6 +21,8 @@ import {
 } from "./card-sends-in-flight";
 import type { ChatPeople, ChatReadDeps, MessagingSource } from "./chat-fold";
 import { chatFoldReader } from "./chat-fold";
+import type { ChatListAnswer } from "./chat-list";
+import { chatListReader } from "./chat-list";
 import type { CallSource } from "./chat-page";
 import { chatPageReader } from "./chat-page";
 
@@ -96,6 +98,8 @@ const sentCard = (): SubmittedRequestForOwner =>
 type Page = Awaited<ReturnType<ReturnType<typeof chatPageReader>>>;
 
 interface PageFixture {
+  /** His chat list as his phone reads it now (his phone's token: it may send from here). */
+  chatsNow: () => Promise<ChatListAnswer>;
   /** His part `n` (from 1) lands in the chat, as the network gives it back. */
   lands: (n: number) => void;
   /** Ben's chat page as his phone reads it now, as it goes on the wire. */
@@ -117,18 +121,19 @@ const pageFixture = (): PageFixture => {
     cards: [cardOf(ANSWERED)],
     stamp: "d0",
   };
-  const page = chatPageReader(
-    chatFoldReader(
-      depsOf(state, [
-        { label: "WhatsApp", messaging: wa.reads, name: "whatsapp" },
-      ])
-    ),
-    (): CallSource[] => []
+  const fold = chatFoldReader(
+    depsOf(state, [
+      { label: "WhatsApp", messaging: wa.reads, name: "whatsapp" },
+    ])
   );
+  const page = chatPageReader(fold, (): CallSource[] => []);
+  const list = chatListReader(fold);
   const pageNow = async (): Promise<Page> =>
     JSON.parse(JSON.stringify(await page({ chat: REF })));
   onTestFinished((): void => endCardSendInFlight(CARD));
   return {
+    chatsNow: async (): Promise<ChatListAnswer> =>
+      JSON.parse(JSON.stringify(await list({}, true))),
     lands: (n: number): void =>
       wa.add(CHAT, {
         at: `2026-12-09T12:00:0${n}.000Z`,
@@ -172,10 +177,11 @@ const depsOf = (
     names: readonly string[]
   ): ReturnType<ChatReadDeps["sync"]> => ({
     moved: [],
+    // WhatsApp is up, so his phone may send the draft.
     reach: new Map(
-      names.map((n: string): [string, { state: "unknown" }] => [
+      names.map((n: string): [string, { state: "ready" }] => [
         n,
-        { state: "unknown" },
+        { state: "ready" },
       ])
     ),
     seq: 0,
@@ -232,8 +238,9 @@ describe("card-sends-in-flight on a chat page", () => {
 
 describe("draft-send-in-place on the wire", () => {
   it("draft-send-in-place-wire: each step of a three-bubble send as Ben's chat page reads it", async () => {
-    const { lands, pageNow, state } = pageFixture();
+    const { chatsNow, lands, pageNow, state } = pageFixture();
     state.cards = [cardOf()];
+    expectWire("read_chat_list_draft_send", await chatsNow());
     const open = await pageNow();
     expect(open.draft).toMatchObject({
       bubbles: BUBBLES,
