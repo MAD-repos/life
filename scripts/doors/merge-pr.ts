@@ -162,6 +162,7 @@ const PROOF_START =
 
 const HEADING = /^\s*(?<hashes>#{1,6})\s+/u;
 const LINE_BREAK = /\r?\n/u;
+const FENCE_DELIMITER = /^\s*(?:`{3,}|~{3,})/u;
 const REVIEW_FIELD =
   /^\s*(?:[-*+]\s+)?(?:\*\*)?(?:Reviewed head|Reviewed target|Reviewed base|Target ref|Reviewer|Result|Checks|Coverage)\b[^:\n]*(?:\*\*)?:/iu;
 
@@ -226,7 +227,9 @@ export const reviewEvidenceOf = (
         : [
             `Focused review must name one Reviewed head matching ${shortSha(head)}; review the current head`,
           ]),
-      ...(proof.length > 0
+      ...(proof
+        .split(LINE_BREAK)
+        .some((line) => line.trim() !== "" && !FENCE_DELIMITER.test(line))
         ? []
         : [
             "Focused review needs its proof: a Proof: line or ### Proof section showing the outcome",

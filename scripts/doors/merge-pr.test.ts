@@ -291,6 +291,7 @@ describe("reviewed landing proof: refusals and squash", () => {
       "### Proof\n\n",
       "### Proof\n\n### Notes\n\nsomething else",
       "Proof:\nResult: clear",
+      "### Proof\n\n```mermaid\n```",
     ]) {
       expect(reviewEvidenceOf(reviewOf(proof), HEAD).problems).toStrictEqual([
         EMPTY_PROOF,
