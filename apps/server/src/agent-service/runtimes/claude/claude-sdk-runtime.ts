@@ -11,6 +11,8 @@ import { isOwnLife, WINDOWS } from "../../../core/platform";
 import { readProgram } from "../../../core/proc";
 import { isUsingOwnerClaudeLogin } from "../../../core/settings";
 import type { Runtime, Update, Usage } from "../contract";
+import type { SessionState } from "../host-sessions";
+import { readSendFacts } from "../host-sessions";
 import { invalidCallsOf } from "../invalid-calls";
 import { providerPause } from "../provider-pause";
 import type {
@@ -28,6 +30,7 @@ import {
 } from "../session-runtime";
 import { inTurnSpendingStop } from "../spending-in-turn";
 import { asyncQueue } from "./async-queue";
+import { createClaudeMainTools } from "./claude-main-tools";
 import {
   readClaudeBlock,
   readClaudeQueryOptions,
@@ -54,6 +57,8 @@ export interface ClaudeSdkDeps {
   query?: typeof query;
   readBlock?: (program: string) => Promise<string | undefined>;
   readProgram?: (name: string) => string;
+  readSendFacts?: typeof readSendFacts;
+  readSessionState?: (ref: string) => Promise<SessionState>;
 }
 
 interface ActiveTurn extends ActiveTurnBase {
@@ -335,133 +340,197 @@ function handleSystemMessage(
   }
 }
 
-const openOf =
-  (
-    isOwn: boolean,
-    launchWithin: number,
-    pause: ReturnType<typeof providerPause>,
-    deps: ClaudeSdkDeps
-  ): Open =>
-  async (a, resume, opening, isAsk, isCompact) => {
-    const program = (deps.readProgram ?? readProgram)("claude");
-    const blocked = await (deps.readBlock ?? readClaudeBlock)(program);
-    if (blocked) {
-      throw new Error(blocked);
-    }
-    const ref = resume ?? randomUUID();
-    const spending = inTurnSpendingStop(a.agentToolConnection);
-    let inForce = "";
-    const turns = turnSlot<ActiveTurn>(a, isAsk, pause);
-    const options = await readClaudeQueryOptions(a, {
-      isAsk,
-      isCompact,
-      isOwn,
-      program,
-      ref,
-      resume,
-      turnHooks: turnHooksOf(
-        a,
-        () => turns.current,
-        () => inForce,
-        spending,
-        () => {
-          q.interrupt().catch(() => undefined);
-        }
-      ),
-      windowOf: windowOfSession(() => q),
-    });
-    const input = asyncQueue<SDKUserMessage>();
-    const q: Query = (deps.query ?? query)({
-      options,
-      prompt: input.iterable,
-    });
-    opening.kill = () => {
-      opening.isKilled = true;
-      input.end();
-      q.close();
-    };
-    if (opening.isKilled) {
-      input.end();
-      q.close();
-      throw new Error("session closed while opening");
-    }
-
-    await withinLaunch(q.initializationResult(), "Claude", launchWithin, () => {
-      input.end();
-      q.close();
-    });
-
-    const exited = (async () => {
-      try {
-        for await (const msg of q) {
-          const t = turns.current;
-          if (t) {
-            handleSdkMessage(msg, t);
-          }
-          if (t?.stopWhy && !t.isStopping) {
-            t.isStopping = true;
-            q.interrupt().catch(() => undefined);
-          }
-        }
-      } catch (error) {
-        const t = turns.current;
-        t?.resolve({
-          end: {
-            ok: false,
-            usage: spentSoFarOf(t),
-            why: (error as Error).message || String(error),
-          },
-          isProviderError: false,
-          logged: errorOf(fromModel(error)),
-        });
-      } finally {
-        const t = turns.current;
-        t?.resolve({
-          end: {
-            ok: false,
-            usage: spentSoFarOf(t),
-            why: "Claude exited before finishing the turn",
-          },
-          isProviderError: false,
-          logged: { error: "exited" },
-        });
+const consumeQueryStream = async (
+  q: Query,
+  turns: ReturnType<typeof turnSlot<ActiveTurn>>,
+  onHelper?: () => void
+): Promise<void> => {
+  try {
+    for await (const msg of q) {
+      if (
+        onHelper !== undefined &&
+        "parent_tool_use_id" in msg &&
+        msg.parent_tool_use_id !== null
+      ) {
+        onHelper();
       }
-    })();
+      const t = turns.current;
+      if (t) {
+        handleSdkMessage(msg, t);
+      }
+      if (t?.stopWhy && !t.isStopping) {
+        t.isStopping = true;
+        q.interrupt().catch(() => undefined);
+      }
+    }
+  } catch (error) {
+    const t = turns.current;
+    t?.resolve({
+      end: {
+        ok: false,
+        usage: spentSoFarOf(t),
+        why: (error as Error).message || String(error),
+      },
+      isProviderError: false,
+      logged: errorOf(fromModel(error)),
+    });
+  } finally {
+    const t = turns.current;
+    t?.resolve({
+      end: {
+        ok: false,
+        usage: spentSoFarOf(t),
+        why: "Claude exited before finishing the turn",
+      },
+      isProviderError: false,
+      logged: { error: "exited" },
+    });
+  }
+};
 
-    const prompt = (message: string, onUpdate?: (u: Update) => void) => {
-      spending.begin();
-      const { begun, ended, step, turn } = turns.begin(onUpdate, {
-        calls: 0,
-        first: null,
-        invalidCalls: invalidCallsOf(),
-        last: null,
-        spent: new Map(),
-        steered: 0,
-        toolTitles: new Map(),
-      });
-      input.push({
-        message: { content: message, role: "user" },
-        parent_tool_use_id: null,
-        session_id: ref,
-        type: "user",
-      });
+const openSession = async (
+  isOwn: boolean,
+  launchWithin: number,
+  pause: ReturnType<typeof providerPause>,
+  deps: ClaudeSdkDeps,
+  ...[a, resume, opening, isAsk, isCompact]: Parameters<Open>
+): ReturnType<Open> => {
+  const program = (deps.readProgram ?? readProgram)("claude");
+  const blocked = await (deps.readBlock ?? readClaudeBlock)(program);
+  if (blocked) {
+    throw new Error(blocked);
+  }
+  const ref = resume ?? randomUUID();
+  const isManagedMain =
+    isOwn && a.isMainSession === true && isAsk === true && !isCompact;
+  let spending = inTurnSpendingStop(a.agentToolConnection);
+  const readFacts = deps.readSendFacts ?? readSendFacts;
+  let sendFacts = isOwn ? readFacts() : { ownAddresses: [] };
+  let inForce = "";
+  const turns = turnSlot<ActiveTurn>(a, isAsk, pause);
+  let closeNow: (() => Promise<void>) | undefined;
+  const closeQuietly = async (): Promise<void> => {
+    try {
+      await closeNow?.();
+    } catch {
+      // Closing an unhealthy connection is best-effort.
+    }
+  };
+  const mainTools = isManagedMain
+    ? createClaudeMainTools({
+        closeInBackground: (): void => {
+          queueMicrotask(async () => {
+            await closeQuietly();
+          });
+        },
+        closeQuietly,
+        hasActiveTurn: () => turns.current !== undefined,
+        isOwn,
+        launchWithin,
+        refreshSendFacts: (): ReturnType<typeof readSendFacts> => {
+          sendFacts = readFacts();
+          return sendFacts;
+        },
+        setSpending: (next: ReturnType<typeof inTurnSpendingStop>): void => {
+          spending = next;
+        },
+      })
+    : undefined;
+  const options = await readClaudeQueryOptions(a, {
+    isAsk,
+    isCompact,
+    isDynamicMcp: isManagedMain,
+    isOwn,
+    program,
+    readFacts: () => sendFacts,
+    ref,
+    resume,
+    turnHooks: turnHooksOf(
+      a,
+      () => turns.current,
+      () => inForce,
+      () => spending,
+      () => {
+        q.interrupt().catch(() => undefined);
+      },
+      mainTools?.markHelper
+    ),
+    windowOf: windowOfSession(() => q),
+  });
+  const input = asyncQueue<SDKUserMessage>();
+  const q: Query = (deps.query ?? query)({
+    options,
+    prompt: input.iterable,
+  });
+  opening.kill = () => {
+    opening.isKilled = true;
+    input.end();
+    q.close();
+  };
+  if (opening.isKilled) {
+    input.end();
+    q.close();
+    throw new Error("session closed while opening");
+  }
+
+  await withinLaunch(q.initializationResult(), "Claude", launchWithin, () => {
+    input.end();
+    q.close();
+  });
+
+  const exited = consumeQueryStream(q, turns, mainTools?.markHelper);
+
+  const close = async () => {
+    input.end();
+    q.close();
+    await Promise.race([exited, Bun.sleep(EXIT_WITHIN_MS)]);
+  };
+  closeNow = close;
+
+  if (mainTools !== undefined) {
+    await mainTools.attachInitial(a, q);
+  }
+
+  const prompt = (message: string, onUpdate?: (u: Update) => void) => {
+    spending.begin();
+    const { begun, ended, step, turn } = turns.begin(onUpdate, {
+      calls: 0,
+      first: null,
+      invalidCalls: invalidCallsOf(),
+      last: null,
+      spent: new Map(),
+      steered: 0,
+      toolTitles: new Map(),
+    });
+    input.push({
+      message: { content: message, role: "user" },
+      parent_tool_use_id: null,
+      session_id: ref,
+      type: "user",
+    });
+    if (mainTools === undefined) {
       return { begun, ended, step, turn };
-    };
+    }
+    const settled = ended.then(async (end) => {
+      await mainTools.clearAfterTurn(end.ok, q);
+      return end;
+    });
+    return { begun, ended: settled, step, turn };
+  };
 
-    /** Claude's own compaction (`/compact`), only on a process opened for it (`isCompact`): one that wrote no boundary did not compact. */
-    const compact = async () => {
-      const { ended, turn } = prompt("/compact");
-      const end = await ended;
-      if (!(end.ok && turn.isCompacted)) {
-        throw new Error(end.why ?? "it did not compact");
-      }
-      return end.usage;
-    };
+  /** Claude's own compaction (`/compact`), only on a process opened for it (`isCompact`): one that wrote no boundary did not compact. */
+  const compact = async () => {
+    const { ended, turn } = prompt("/compact");
+    const end = await ended;
+    if (!(end.ok && turn.isCompacted)) {
+      throw new Error(end.why ?? "it did not compact");
+    }
+    return end.usage;
+  };
 
-    const stop = async () => {
-      if (!turns.current) {
-        return;
-      }
+  const stop = async () => {
+    mainTools?.markCancelled();
+    if (turns.current) {
       turns.cancel();
       // Counted from the stop: an interrupt Claude never answers still ends it within `EXIT_WITHIN_MS`.
       const kill = setTimeout(() => {
@@ -470,57 +539,76 @@ const openOf =
       }, EXIT_WITHIN_MS);
       q.interrupt().catch(() => undefined);
       await turns.ended?.finally(() => clearTimeout(kill));
-    };
-
-    const close = async () => {
-      input.end();
-      q.close();
-      await Promise.race([exited, Bun.sleep(EXIT_WITHIN_MS)]);
-    };
-
-    /** His words into the running turn at its next step (`priority: "next"`); none once it has ended. */
-    // biome-ignore lint/suspicious/useAwait: one shape for every runtime's steer
-    const steer = async (text: string) => {
-      const turn = turns.current;
-      if (!turn || turn.held) {
-        return false;
-      }
-      turn.steered += 1;
-      input.push({
-        message: { content: text, role: "user" },
-        parent_tool_use_id: null,
-        priority: "next",
-        session_id: ref,
-        type: "user",
-      });
-      return true;
-    };
-
-    return {
-      close,
-      ...(isCompact ? { compact } : {}),
-      exited,
-      inForce: (text: string) => {
-        inForce = text;
-      },
-      prompt,
-      ref,
-      steer,
-      stop,
-    };
+    }
+    if (mainTools !== undefined) {
+      await mainTools.waitCleanup();
+    }
   };
 
+  /** His words into the running turn at its next step (`priority: "next"`); none once it has ended. */
+  // biome-ignore lint/suspicious/useAwait: one shape for every runtime's steer
+  const steer = async (text: string) => {
+    const turn = turns.current;
+    if (!turn || turn.held) {
+      return false;
+    }
+    turn.steered += 1;
+    input.push({
+      message: { content: text, role: "user" },
+      parent_tool_use_id: null,
+      priority: "next",
+      session_id: ref,
+      type: "user",
+    });
+    return true;
+  };
+
+  return {
+    close,
+    ...(isCompact ? { compact } : {}),
+    exited,
+    inForce: (text: string) => {
+      inForce = text;
+    },
+    prompt,
+    ref,
+    ...(mainTools === undefined
+      ? {}
+      : {
+          canStayWarm: mainTools.canStayWarm,
+          rotateGrant: (next): Promise<boolean> =>
+            mainTools.rotateGrant(next, q),
+        }),
+    steer,
+    stop,
+  };
+};
+
+const openOf =
+  (
+    isOwn: boolean,
+    launchWithin: number,
+    pause: ReturnType<typeof providerPause>,
+    deps: ClaudeSdkDeps
+  ): Open =>
+  (...args) =>
+    openSession(isOwn, launchWithin, pause, deps, ...args);
+
 /** Claude Code's host row (`SessionRow`). */
-const claudeSessionRow = (isOwn: boolean): SessionRow => ({
+const claudeSessionRow = (
+  isOwn: boolean,
+  deps: ClaudeSdkDeps = {}
+): SessionRow => ({
   block: () => readClaudeBlock(readProgram("claude")),
   canCompact: true,
+  canRotateMainGrant: isOwn,
   continueOnMac: isOwn && !WINDOWS ? continueInClaudeApp : undefined,
   // His app opens the link only when it sees the agent service's sessions; else no link, as pi's.
   link: (ref) =>
     isUsingOwnerClaudeLogin() ? `claude://claude.ai/epitaxy/local_${ref}` : "",
   listInApp: isOwn && !WINDOWS ? listInClaudeApp : undefined,
   readExchanges: readClaudeExchanges,
-  readSessionState: readClaudeSessionState,
+  readSessionState: deps.readSessionState ?? readClaudeSessionState,
   readSpentSince: readClaudeSpentSince,
 });
 
@@ -532,11 +620,13 @@ export const claudeSdkRuntime = (
   deps: ClaudeSdkDeps = {}
 ): Runtime => {
   const pause = providerPause("claude");
+  const prewarm = isOwn ? async (): Promise<void> => undefined : undefined;
   return {
     ...sessionRuntime(
-      claudeSessionRow(isOwn),
+      claudeSessionRow(isOwn, deps),
       openOf(isOwn, launchWithin, pause, deps),
-      keepWarm
+      keepWarm,
+      prewarm
     ),
     paused: pause.block,
   };

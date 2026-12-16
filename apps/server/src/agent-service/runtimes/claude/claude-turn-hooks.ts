@@ -10,8 +10,18 @@ interface HookHeard {
   tool_name?: string;
 }
 
+type SpendingStop = ReturnType<typeof inTurnSpendingStop>;
+
 /** A `PreToolUse` hook's refusal of the call, with `reason`. */
-export const denyPreToolUse = (reason: string) => ({
+const denyPreToolUse = (
+  reason: string
+): {
+  hookSpecificOutput: {
+    hookEventName: "PreToolUse";
+    permissionDecision: "deny";
+    permissionDecisionReason: string;
+  };
+} => ({
   hookSpecificOutput: {
     hookEventName: "PreToolUse" as const,
     permissionDecision: "deny" as const,
@@ -19,18 +29,23 @@ export const denyPreToolUse = (reason: string) => ({
   },
 });
 
-/** The hooks on a connection's running turn: its spending stop before each call, his context again every `IN_FORCE_EVERY` calls of its own (a helper's skipped). */
-export function turnHooksOf(
-  a: Agent,
-  current: () => { calls: number; spent: Map<string, Usage> } | undefined,
-  inForce: () => string,
-  stop: ReturnType<typeof inTurnSpendingStop>,
-  end: () => void
-) {
+const postHookOf =
+  (
+    current: () => { calls: number; spent: Map<string, Usage> } | undefined,
+    inForce: () => string,
+    onHelper?: () => void
+  ) =>
   // biome-ignore lint/suspicious/useAwait: a hook returns a promise (the SDK's HookCallback)
-  const post = async (input: HookHeard) => {
+  async (input: HookHeard): Promise<Record<string, unknown>> => {
+    if (input.hook_event_name !== "PostToolUse") {
+      return {};
+    }
+    if (input.agent_id !== undefined) {
+      onHelper?.();
+      return {};
+    }
     const t = current();
-    if (input.hook_event_name !== "PostToolUse" || !t || input.agent_id) {
+    if (!t) {
       return {};
     }
     t.calls += 1;
@@ -44,17 +59,58 @@ export function turnHooksOf(
         }
       : {};
   };
-  const pre = async (input: HookHeard) => {
-    const t = current();
-    if (input.hook_event_name !== "PreToolUse" || !t) {
+
+const preHookOf =
+  (
+    a: Agent,
+    current: () => { calls: number; spent: Map<string, Usage> } | undefined,
+    currentStop: () => SpendingStop,
+    end: () => void,
+    onHelper?: () => void
+  ) =>
+  async (input: HookHeard): Promise<Record<string, unknown>> => {
+    if (input.hook_event_name !== "PreToolUse") {
       return {};
     }
-    await stop.heard(runningUsdOf("claude", a.model, [...t.spent.values()]));
-    const { isEnd, why } = stop.callOf(input.tool_name ?? "");
+    if (input.agent_id !== undefined && onHelper !== undefined) {
+      onHelper();
+      return denyPreToolUse(
+        "Helper tool calls are not permitted on a warm main session."
+      );
+    }
+    const t = current();
+    if (!t) {
+      return {};
+    }
+    const activeStop = currentStop();
+    await activeStop.heard(
+      runningUsdOf("claude", a.model, [...t.spent.values()])
+    );
+    const { isEnd, why } = activeStop.callOf(input.tool_name ?? "");
     if (isEnd) {
       end();
     }
-    return why ? denyPreToolUse(why) : {};
+    return why !== undefined && why.length > 0 ? denyPreToolUse(why) : {};
   };
-  return { post, pre };
+
+/** The hooks on a connection's running turn: its spending stop before each call, his context again every `IN_FORCE_EVERY` calls of its own (a helper's skipped). */
+export function turnHooksOf(
+  a: Agent,
+  current: () => { calls: number; spent: Map<string, Usage> } | undefined,
+  inForce: () => string,
+  stop: SpendingStop | (() => SpendingStop),
+  end: () => void,
+  onHelper?: () => void
+): {
+  post: (input: HookHeard) => Promise<Record<string, unknown>>;
+  pre: (input: HookHeard) => Promise<Record<string, unknown>>;
+} {
+  const currentStop = (): SpendingStop =>
+    typeof stop === "function" ? stop() : stop;
+  return {
+    post: postHookOf(current, inForce, onHelper),
+    pre: preHookOf(a, current, currentStop, end, onHelper),
+  };
 }
+
+export { denyPreToolUse };
