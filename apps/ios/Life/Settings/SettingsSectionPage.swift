@@ -24,10 +24,11 @@ struct SettingsSectionPage: View {
                 LiveSettingRow(setting: row.setting, instruction: row.pick)
             }
             ForEach(
-                view?.settings(in: id).filter {
-                    !$0.rules.contains(.phone)
+                // Read receipts and typing are per network: `MessagingSettings` draws them in each network's card.
+                view?.settings(in: id).filter { setting in
+                    !ChatSignal.allCases.contains { $0.settingKey == setting.key }
                         && isVisibleSetting(
-                            $0, view: view, isOmi: (capture.status.deviceKind ?? CaptureStore.pairedKind) == .omi)
+                            setting, view: view, isOmi: (capture.status.deviceKind ?? CaptureStore.pairedKind) == .omi)
                 } ?? []
             ) { setting in
                 LiveSettingRow(setting: setting) { path.append(.value(setting.key)) }
