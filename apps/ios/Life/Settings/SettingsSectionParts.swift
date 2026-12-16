@@ -21,7 +21,10 @@ struct SettingsSectionParts: View {
         case ("agents", true):
             YourAgents(path: $path)
         case ("devicesAndPairing", false):
-            if let view { PairedApps(apps: view.pairedApps) }
+            if let view {
+                ConnectorAddress(address: view.connectorAddress)
+                PairedApps(apps: view.pairedApps)
+            }
         default:
             EmptyView()
         }

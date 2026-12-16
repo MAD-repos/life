@@ -327,10 +327,13 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     public let macSteps: [MacStep]
     public let macStepWords: MacStepWords?
     public let pairedApps: [PairedApp]
+    /// Where an assistant (Claude, ChatGPT, any MCP client) adds Life: the connector's `/mcp` on its web address. Nil
+    /// while only his computer reaches it, or outside Devices and pairing.
+    public let connectorAddress: URL?
     public let profile: ProfileSummary?
 
     private enum CodingKeys: String, CodingKey {
-        case version, sections, settings, macSteps, macStepWords, pairedApps, profile
+        case version, sections, settings, macSteps, macStepWords, pairedApps, connectorAddress, profile
     }
 
     public init(from decoder: any Decoder) throws {
@@ -340,6 +343,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         macSteps = try c.decodeIfPresent([MacStep].self, forKey: .macSteps) ?? []
         macStepWords = try c.decodeIfPresent(MacStepWords.self, forKey: .macStepWords)
         pairedApps = try c.decodeIfPresent([PairedApp].self, forKey: .pairedApps) ?? []
+        connectorAddress = try c.decodeIfPresent(String.self, forKey: .connectorAddress).flatMap(URL.init(string:))
         profile = try c.decodeIfPresent(ProfileSummary.self, forKey: .profile)
         // Android's own pendant sync never shows on the iPhone.
         settings = try c.decode([Setting].self, forKey: .settings).filter {
