@@ -1,3 +1,4 @@
+import { sessionRulesDigestOf } from "../../agent-service-reads/agent-reads";
 import { AGENT_SERVICE_RUN } from "../../agent-service-reads/agent-service-read";
 
 import { isAskSqlOf } from "../../agent-service-reads/ask-files";
@@ -187,14 +188,8 @@ export const hasCurrentRules = (
   db: AgentService["db"],
   agent: string,
   session: string
-): boolean => {
-  const row = db
-    .query<{ rulesDigest: string | null }, [string, string]>(
-      "select rules_digest as rulesDigest from session where agent_id = ? and ref = ? and ended_at is null"
-    )
-    .get(agent, session);
-  return row?.rulesDigest === sha256Hex(readMainBrief());
-};
+): boolean =>
+  sessionRulesDigestOf(db, agent, session) === sha256Hex(readMainBrief());
 
 /**
  * Whether the main session's ask starts a fresh session, ending an outgrown one first (`Runtime.stop`): its session

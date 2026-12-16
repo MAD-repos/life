@@ -1,4 +1,5 @@
 import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
+import { recentOwnerAsksBefore } from "../../agent-service-reads/thread-reads";
 import { digest } from "../../core/hash";
 import { notDone } from "../../core/refused";
 import type { CHANGES } from "../../memory/owner-requests/request-submission";
@@ -46,12 +47,7 @@ const previousQuoteOf = (
   entry: number,
   said: string
 ): { entry: number; verbatim: string } | undefined => {
-  const rows = db
-    .query<{ id: number; words: string; screen: string | null }, [number]>(
-      "select id, words, screen from thread_entry where id < ? and deleted_at is null and turn_id is not null and words != '' order by id desc limit 10"
-    )
-    .all(entry);
-  for (const row of rows) {
+  for (const row of recentOwnerAsksBefore(db, entry)) {
     const text = hisOwnWordsOf({ words: row.words, ...screenOf(row.screen) });
     const verbatim = quoteOf(text, said);
     if (verbatim !== undefined) {
