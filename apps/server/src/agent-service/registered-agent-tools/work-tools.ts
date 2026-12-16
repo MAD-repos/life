@@ -176,7 +176,7 @@ export function workToolsOf(
         caller.acted({ kind: "done", matter: opened.id });
         return opened;
       },
-      says: "Open a durable matter directly from the owner's verbatim words (replaces `promote`; never writes `truth/` and never starts an agent). On a worker turn, pass `ask` (its `ask.told` event id); on the main session's turn, pass `said` (the owner’s words). Give `name` (short title) and `goal` (desired outcome) from context, especially for a short confirmation. Keep them separate from `said`. You can also pass `projects` (existing project slugs as context) and `people` (`person:<id>` refs). Idempotent per ask.",
+      says: "Open one Matter per ask. Main session: pass `said` (owner’s exact words). Worker: pass `ask` (ask.told event id). For short confirmations, give `name` (title) and `goal` (outcome) from context. Optional `projects` (slugs) and `people` (person:<id>). No truth edits or agent launch.",
     }),
     registeredAgentTool({
       access: "read",
