@@ -10,9 +10,7 @@ public struct ChatOpen: Decodable, Sendable, Equatable {
     public let fallback: URL?
 
     public init(label: String, url: URL, fallback: URL? = nil) {
-        self.label = label
-        self.url = url
-        self.fallback = fallback
+        (self.label, self.url, self.fallback) = (label, url, fallback)
     }
 
     /// The app it opens in, read off the label ("WhatsApp" from "Open in WhatsApp", "LINE" from "Open LINE"): what a

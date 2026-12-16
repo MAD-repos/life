@@ -224,10 +224,7 @@ public struct NeedRow: Sendable, Equatable {
     public let action: Action?
 
     public init(glyph: Glyph, text: String, detail: String? = nil, isFigure: Bool = false, action: Action? = nil) {
-        self.glyph = glyph
-        self.text = text
-        self.detail = detail
-        self.isFigure = isFigure
-        self.action = action
+        (self.glyph, self.text, self.detail) = (glyph, text, detail)
+        (self.isFigure, self.action) = (isFigure, action)
     }
 }

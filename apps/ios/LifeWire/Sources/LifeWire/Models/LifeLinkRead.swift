@@ -8,8 +8,7 @@ public enum LifeLinkRead: Sendable, Equatable {
         public let body: String
 
         public init(heading: String?, body: String) {
-            self.heading = heading
-            self.body = body
+            (self.heading, self.body) = (heading, body)
         }
     }
 
@@ -18,8 +17,7 @@ public enum LifeLinkRead: Sendable, Equatable {
         public let ref: String?
 
         public init(label: String, ref: String?) {
-            self.label = label
-            self.ref = ref
+            (self.label, self.ref) = (label, ref)
         }
     }
 

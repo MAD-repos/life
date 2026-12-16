@@ -45,13 +45,8 @@ public struct WakeClause: Equatable, Sendable {
         pieces: [Piece], glyph: Glyph, apps: [String] = [], source: String? = nil, aside: String? = nil,
         requestForOwner: String? = nil, brokenReason: String? = nil
     ) {
-        self.pieces = pieces
-        self.glyph = glyph
-        self.apps = apps
-        self.source = source
-        self.aside = aside
-        self.requestForOwner = requestForOwner
-        self.brokenReason = brokenReason
+        (self.pieces, self.glyph, self.apps, self.source) = (pieces, glyph, apps, source)
+        (self.aside, self.requestForOwner, self.brokenReason) = (aside, requestForOwner, brokenReason)
     }
 }
 

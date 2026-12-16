@@ -37,8 +37,7 @@ public struct ChatMarksChange: Encodable, Sendable, Equatable {
         public let readInLifeThrough: MessageRef?
 
         public init(_ chat: ChatRef, readInLifeThrough: MessageRef? = nil) {
-            self.chat = chat
-            self.readInLifeThrough = readInLifeThrough
+            (self.chat, self.readInLifeThrough) = (chat, readInLifeThrough)
         }
     }
 

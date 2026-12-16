@@ -69,8 +69,7 @@ public enum DraftReadyNotification {
         public let isSendable: Bool
 
         public init(digest: String, isSendable: Bool) {
-            self.digest = digest
-            self.isSendable = isSendable
+            (self.digest, self.isSendable) = (digest, isSendable)
         }
     }
 
