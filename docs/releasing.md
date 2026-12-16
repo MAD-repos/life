@@ -7,7 +7,8 @@ The owner's own Mac, iPhone and relays follow main by themselves: `tools/release
 deploys the push relay and the web relay for what each landing touches, 10 minutes after main was last seen to move
 (or once work has waited 45 minutes, so a steady stream of landings never starves delivery), and mails him a failure
 or a new phone build. The phone gets at most one build every 3 hours unless a PR says `phone-urgent`. A swap held by an
-open agent turn waits and retries on the next tick, never marked failed. Its checkout stays on main.
+open agent turn is never marked failed: the Mac is tried again 15 minutes later. Its checkout stays on main, so the
+release job's own code is main's too: release checks, swap health and rollback guard what it ships, not the job itself.
 `tools/release-main.sh status` shows each target's last release, when the Mac last swapped, the build on the phone
 install page (what he can download) and the build his phone last reported running (its heartbeat): the two differ
 until he installs.

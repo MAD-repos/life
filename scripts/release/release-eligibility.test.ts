@@ -5,6 +5,9 @@ import { release } from "./release-main-fixture";
 const QUIET_S = 600;
 const STARVE_S = 2700;
 const MS_PER_S = 1000;
+const MAC_HOLD_S = 900;
+/** The fixture's build-and-swap stub ran (not merely named in the tick's pgrep). */
+const SWAP_RAN = /^build-and-swap /mu;
 
 describe("release-eligibility", () => {
   it.concurrent("release-main-refuses-non-ff: a checkout that is not on main or does not fast-forward to it releases nothing and exits 1", async () => {
@@ -38,11 +41,32 @@ describe("release-cadence", () => {
   it.concurrent("release-mac-busy-retries: an open agent turn holds the Mac swap without marking it failed", async () => {
     // regression case: release-mac-busy-retries
     const result = await release({ diverged: false, macBusy: true });
-    expect(result.calls).toContain("build-and-swap");
+    expect(result.calls).toMatch(SWAP_RAN);
     expect(result.read("mac.failed")).toBe("");
     expect(result.read("mac.released")).not.toBe(result.head);
-    expect(result.read("waiting")).toContain("mac waits for open agent turns");
+    expect(Number(result.read("mac.busy-at"))).toBeGreaterThan(0);
+    expect(result.read("release.log")).toContain(
+      "mac waits for open agent turns"
+    );
     expect(result.read("relay.released")).toBe(result.head);
+  });
+
+  it.concurrent("release-mac-busy-retries: a held Mac is not rebuilt for 15 min, then tried again", async () => {
+    const now = Math.floor(Date.now() / MS_PER_S);
+    const held = await release({
+      diverged: false,
+      macBusy: true,
+      macBusyAt: now,
+    });
+    expect(held.calls).not.toMatch(SWAP_RAN);
+    expect(held.read("waiting")).toContain("mac waits for open agent turns");
+    expect(held.read("relay.released")).toBe(held.head);
+    const again = await release({
+      diverged: false,
+      macBusy: true,
+      macBusyAt: now - MAC_HOLD_S,
+    });
+    expect(again.calls).toMatch(SWAP_RAN);
   });
 
   it.concurrent("release-batches-quiet-main: a landing under 10 min old waits", async () => {
@@ -67,5 +91,17 @@ describe("release-cadence", () => {
     expect(result.deployed).toBe(true);
     expect(result.read("relay.released")).toBe(result.head);
     expect(result.read("due.since")).toBe("");
+  });
+});
+
+describe("release-phone-spacing", () => {
+  it.concurrent("release-phone-spacing-held-early: a phone build within 3 h is held before any check or build", async () => {
+    const now = Math.floor(Date.now() / MS_PER_S);
+    const result = await release({ diverged: false, phoneAt: now });
+    expect(result.calls).not.toContain("install:phone");
+    expect(result.read("phone.failed")).toBe("");
+    expect(result.read("phone.released")).not.toBe(result.head);
+    expect(result.read("waiting")).toContain("phone waits 3 h");
+    expect(result.read("relay.released")).toBe(result.head);
   });
 });

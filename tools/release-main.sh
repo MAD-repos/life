@@ -42,7 +42,7 @@ status)
   [[ -f $ST/waiting ]] && print -r -- "waiting: $(<$ST/waiting)"
   print -r -- "mac swapped: $(cat $ST/mac.swapped 2>/dev/null || print unknown)"
   (cd $REPO && LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state" timeout 30 bun scripts/release/devices-now.ts)
-  print "last releases:"; grep -E "released|FAILED" $LOG 2>/dev/null | tail -5
+  print "last releases:"; grep -E "released|FAILED|waits" $LOG 2>/dev/null | tail -5
   exit 0 ;;
 install)
   [[ $2 == *@* ]] || { print "usage: release-main.sh install <mail-to>"; exit 1 }
@@ -77,16 +77,30 @@ HEAD=$(git rev-parse origin/main)
 [[ $(cut -d' ' -f1 $ST/main.seen 2>/dev/null) == $HEAD ]] || print "$HEAD $(date +%s)" >$ST/main.seen
 SEEN=$(cut -d' ' -f2 $ST/main.seen)
 
+# The PRs merged since a sha: "#n title", most recent first; their bodies too with -b. A train's PR lists the PRs it
+# landed. Each long step below has a time limit (`timeout` signals its whole tree); a timeout fails like any error.
+prs() { git log --first-parent --format='%s' $1..$HEAD | pr_numbers |
+  while read n; do gh pr view $n --json title,body,state -q "select(.state==\"MERGED\") | \"#$n \" + .title${2:+ + \" \" + .body}" 2>/dev/null; done | grep -v '^#[0-9]* Land train' }
 # The targets whose files changed since their last release (release-targets.zsh); one with nothing to do moves to HEAD
-# silently.
-DUE=()
+# silently. Held before any check or build: the Mac for 15 min after open agent turns held its swap, the phone for 3 h
+# after its last build unless a PR since says "phone-urgent" (asked once per head).
+DUE=(); HELD=(); NOW=$(date +%s)
 for t in $RELEASE_TARGETS; do
   # A target added after install (the web relay, 10 Dec 2026) starts from HEAD: its next change releases it.
   [[ -s $ST/$t.released || ! -s $ST/mac.released ]] || print $HEAD >$ST/$t.released
   from=$(cat $ST/$t.released 2>/dev/null); [[ -n $from ]] || { print "run install first" >&2; exit 1 }; [[ $from == $HEAD ]] && continue
-  if git diff --name-only $from $HEAD | touches $t; then [[ $(cat $ST/$t.failed 2>/dev/null) == $HEAD ]] || DUE+=($t); else print $HEAD >$ST/$t.released; fi
+  git diff --name-only $from $HEAD | touches $t || { print $HEAD >$ST/$t.released; continue }
+  [[ $(cat $ST/$t.failed 2>/dev/null) == $HEAD ]] && continue
+  if [[ $t == mac && -s $ST/mac.busy-at ]] && (( NOW - $(<$ST/mac.busy-at) < 900 )); then
+    HELD+=("mac waits for open agent turns"); continue
+  fi
+  if [[ $t == phone && -s $ST/phone.at ]] && (( NOW - $(<$ST/phone.at) < 10800 )); then
+    [[ $(cut -d' ' -f1 $ST/phone.urgent 2>/dev/null) == $HEAD ]] || print "$HEAD $(prs $from -b | grep -qi phone-urgent && print yes || print no)" >$ST/phone.urgent
+    [[ $(cut -d' ' -f2 $ST/phone.urgent) == yes ]] || { HELD+=("phone waits 3 h since the last phone build"); continue }
+  fi
+  DUE+=($t)
 done
-(( ${#DUE} )) || { rm -f $ST/waiting $ST/due.since; exit 0 }
+(( ${#DUE} )) || { if (( ${#HELD} )); then print -r -- "$(date '+%F %T') ${(j:; :)HELD}" >$ST/waiting; else rm -f $ST/waiting; fi; rm -f $ST/due.since; exit 0 }
 # Batching never starves: work that has waited 45 min is released even while main keeps moving.
 [[ -s $ST/due.since ]] || date +%s >$ST/due.since
 
@@ -96,7 +110,7 @@ batt=$(pmset -g batt); [[ $batt != *"AC Power"* ]] && (( ${${batt%%\%*}##*[^0-9]
 read_memory_guard
 is_memory_blocked && wait_for "low memory or high swap (${DUE[*]})"
 pgrep -f "tools/build-and-swap.sh|scripts/(voice|release)/install-phone" >/dev/null && wait_for "another release is running"
-rm -f $ST/waiting
+if (( ${#HELD} )); then print -r -- "$(date '+%F %T') ${(j:; :)HELD}" >$ST/waiting; else rm -f $ST/waiting; fi
 if [[ $(git branch --show-current) != main ]] || ! git merge -q --ff-only origin/main; then
   [[ $(cat $ST/ff.failed 2>/dev/null) == $HEAD ]] || { print $HEAD >$ST/ff.failed; say "FAILED: $REPO is not on main or does not fast-forward to it"
     mail "Life release stopped: the checkout does not follow main" "$REPO is not on the main branch or does not fast-forward to it (${HEAD:0:9}), so nothing is released until it does." }
@@ -108,10 +122,6 @@ if ! child check bun scripts/e2e/nightly-qa.ts release-check "$HEAD" "$REPO" 2>&
   wait_for "release checks failed (${HEAD:0:9})"
 fi
 
-# The PRs merged since a sha: "#n title", most recent first; their bodies too with -b. A train's PR lists the PRs it
-# landed. Each long step below has a time limit (`timeout` signals its whole tree); a timeout fails like any error.
-prs() { git log --first-parent --format='%s' $1..$HEAD | pr_numbers |
-  while read n; do gh pr view $n --json title,body,state -q "select(.state==\"MERGED\") | \"#$n \" + .title${2:+ + \" \" + .body}" 2>/dev/null; done | grep -v '^#[0-9]* Land train' }
 target_name() { case $1 in mac) print "Mac app" ;; phone) print "iPhone download" ;; relay) print "push relay" ;; web) print "web relay" ;; esac; }
 fail() { # target, reason, details; optional outcome (restored/recovery/stopped) and previous label
   local name=$(target_name "$1") reason=$2 details=$3 outcome=${4:-failed} previous=${5:-last released version}
@@ -164,10 +174,10 @@ release_mac() {
       out=$(child "$t" timeout -k 30 45m zsh tools/build-and-swap.sh "$HEAD" 2>&1 | mask) || swap_rc=$?
       [[ $out == *BUILD_BAD* ]] || break
     done
-    # An open agent turn holds the swap: nothing changed, so the next tick tries again, never marked failed.
-    [[ $out == *DRAIN_BUSY* ]] && { print -r -- "$(date '+%F %T') mac waits for open agent turns to end" >$ST/waiting; return }
+    # An open agent turn holds the swap: nothing changed, so it is tried again after 15 min, never marked failed.
+    [[ $out == *DRAIN_BUSY* ]] && { date +%s >$ST/mac.busy-at; say "mac waits for open agent turns (${HEAD:0:9})"; return }
     if (( swap_rc == 0 )) && [[ $out == *SWAP_OK* ]]; then
-      print $HEAD >$ST/mac.released; print -r -- "${HEAD:0:9} at $(date '+%F %T')" >$ST/mac.swapped; rm -f $ST/mac.rollbacks $ST/mac.rollback-alert; say "mac released ${HEAD:0:9}: $(print -r -- $out | grep SWAP_OK)"
+      print $HEAD >$ST/mac.released; rm -f $ST/mac.busy-at; print -r -- "${HEAD:0:9} at $(date '+%F %T')" >$ST/mac.swapped; rm -f $ST/mac.rollbacks $ST/mac.rollback-alert; say "mac released ${HEAD:0:9}: $(print -r -- $out | grep SWAP_OK)"
     else
       local outcome=failed reason="build failed"
       [[ $out == *SWAP_* || $out == *"rolling back"* ]] && reason="health check failed"
@@ -178,9 +188,6 @@ release_mac() {
     fi
 }
 release_phone() {
-    if [[ -f $ST/phone.at ]] && (( $(date +%s) - $(<$ST/phone.at) < 10800 )) && ! prs $from -b | grep -qi phone-urgent; then
-      print -r -- "$(date '+%F %T') phone waits for 3 h since the last phone build" >$ST/waiting; return
-    fi
     titles=$(prs $from)
     news=$(
       typeset +x -m '*' >/dev/null; export HOME PATH

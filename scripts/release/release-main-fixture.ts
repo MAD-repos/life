@@ -36,6 +36,8 @@ export async function release({
   macBusy = false,
   seenAt = 1,
   dueSince,
+  macBusyAt,
+  phoneAt,
 }: {
   diverged: boolean;
   deployFails?: boolean;
@@ -49,6 +51,10 @@ export async function release({
   seenAt?: number;
   /** When work first became due (epoch seconds), else none recorded. */
   dueSince?: number;
+  /** When open agent turns last held the Mac swap (epoch seconds), else never. */
+  macBusyAt?: number;
+  /** The landing also touches the phone, whose last build was at this time (epoch seconds). */
+  phoneAt?: number;
 }) {
   const root = await mkdtemp(join(tmpdir(), "release-main-"));
   dirs.push(root);
@@ -62,6 +68,12 @@ export async function release({
   await mkdir(state);
   await writeFile(join(state, "mail-to"), "owner@example.invalid");
   await writeFile(join(state, "relay.rollbacks"), String(priorRollbacks));
+  if (phoneAt !== undefined) {
+    await writeFile(join(state, "phone.at"), `${phoneAt}\n`);
+  }
+  if (macBusyAt !== undefined) {
+    await writeFile(join(state, "mac.busy-at"), `${macBusyAt}\n`);
+  }
   if (dueSince !== undefined) {
     await writeFile(join(state, "due.since"), `${dueSince}\n`);
   }
@@ -175,6 +187,10 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
   // main moves: a push relay image change (the relay alone, not the Mac app).
   await mkdir(join(repo, "apps/push-relay"), { recursive: true });
   await writeFile(join(repo, "apps/push-relay/Dockerfile"), "FROM x");
+  if (phoneAt !== undefined) {
+    await mkdir(join(repo, "apps/ios"), { recursive: true });
+    await writeFile(join(repo, "apps/ios/x.swift"), "x");
+  }
   if (macBusy) {
     await writeFile(join(repo, ".env"), "LIFE_SIGN_IDENTITY=fake\n");
     await writeFile(
