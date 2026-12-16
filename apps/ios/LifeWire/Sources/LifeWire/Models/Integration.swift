@@ -44,7 +44,7 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
     }
 
     public let backfill, holds, why: String?
-    public let bridgeLinked, isHiddenInSetup, needsSignIn: Bool?
+    public let bridgeLinked, isHiddenInSetup, isHomeserverMissing, needsSignIn: Bool?
     public let howFarBack: HowFarBack?
     public let value: Value?
     public let id, name, icon, privacy: String

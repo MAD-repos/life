@@ -10,9 +10,12 @@ enum NetworkSignInWindow {
     @MainActor private static var closeObserver: (any NSObjectProtocol)?
 
     @MainActor
-    static func show(network: String, title: String, supervisor: Supervisor, onDone: (@MainActor () -> Void)? = nil) {
+    static func show(
+        network: String, title: String, isDownloadingServer: Bool = false, supervisor: Supervisor,
+        onDone: (@MainActor () -> Void)? = nil
+    ) {
         close()
-        let signIn = NetworkSignIn(network: network) { request in
+        let signIn = NetworkSignIn(network: network, isDownloadingServer: isDownloadingServer) { request in
             guard let status = await MainActor.run(body: { supervisor.info?.status }) else {
                 throw NetworkSignInError.unreachable
             }

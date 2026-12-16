@@ -85,7 +85,7 @@ private struct Gateway: WebAddressGateway {
                     return self.languageResult
                 },
                 icloudAccounts: { "" },
-                open: { _ in }, activate: {}, closeWindow: { self.closed += 1 }, signIn: { _, _, _ in },
+                open: { _ in }, activate: {}, closeWindow: { self.closed += 1 }, signIn: { _, _, _, _ in },
                 qrImage: { _ in
                     CGContext(
                         data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0,

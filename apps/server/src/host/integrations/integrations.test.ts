@@ -33,6 +33,7 @@ const reads = (over: Partial<IntegrationReads> = {}): IntegrationReads => ({
   failingStores: new Map(),
   fullDiskAccess: "missing",
   google: [],
+  isHomeserverMissing: undefined,
   life: { error: "lifelog not set up", ok: false as const },
   missing: new Map(),
   newest: new Map(),
@@ -567,6 +568,7 @@ test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app d
           },
         ],
       ]),
+      isHomeserverMissing: true,
     }),
     () => ({
       backfill: "reading 2019, about 3 hours left",
@@ -582,6 +584,19 @@ test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app d
     ...source("voice"),
     ...source("apple-health"),
   ]);
+});
+
+describe("a first messaging sign-in", () => {
+  it("is marked on each messaging integration while the homeserver isn't installed, so the Mac says it downloads it", () => {
+    const missingOf = (isHomeserverMissing: true | undefined): unknown[] =>
+      networkIntegrationsOf(reads({ isHomeserverMissing }))
+        .filter((i) => i.id === "network:telegram")
+        .map((i) => i.isHomeserverMissing);
+    expect([missingOf(true), missingOf(undefined)]).toStrictEqual([
+      [true],
+      [undefined],
+    ]);
+  });
 });
 
 describe("google-revoked-second-account", () => {

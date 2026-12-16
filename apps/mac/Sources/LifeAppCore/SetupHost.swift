@@ -20,8 +20,9 @@ public struct SetupHost {
     /// Life to the front, back from his browser.
     let activate: @MainActor () -> Void
     let closeWindow: @MainActor () -> Void
-    /// A messaging network's sign-in window, by its name and title; `done` runs once it closes.
-    let signIn: @MainActor (String, String, @escaping @MainActor () -> Void) -> Void
+    /// A messaging network's sign-in window, by its name, its title and whether it downloads the messaging server first;
+    /// `done` runs once it closes.
+    let signIn: @MainActor (String, String, Bool, @escaping @MainActor () -> Void) -> Void
     /// The pairing link as a QR image; nil when it can't be drawn.
     let qrImage: (String) -> CGImage?
     /// Where his place in setup is kept.
@@ -37,7 +38,7 @@ public struct SetupHost {
         open: @escaping @MainActor (URL) -> Void,
         activate: @escaping @MainActor () -> Void,
         closeWindow: @escaping @MainActor () -> Void,
-        signIn: @escaping @MainActor (String, String, @escaping @MainActor () -> Void) -> Void,
+        signIn: @escaping @MainActor (String, String, Bool, @escaping @MainActor () -> Void) -> Void,
         qrImage: @escaping (String) -> CGImage?,
         defaults: UserDefaults,
         sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }

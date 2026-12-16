@@ -73,8 +73,10 @@ extension SetupHost {
             open: { Browser.open($0) },
             activate: { NSApp.activate() },
             closeWindow: { SetupWindow.close() },
-            signIn: { network, title, done in
-                NetworkSignInWindow.show(network: network, title: title, supervisor: supervisor, onDone: done)
+            signIn: { network, title, isDownloadingServer, done in
+                NetworkSignInWindow.show(
+                    network: network, title: title, isDownloadingServer: isDownloadingServer, supervisor: supervisor,
+                    onDone: done)
             },
             qrImage: { QR.image($0) },
             defaults: .standard)

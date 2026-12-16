@@ -16,6 +16,9 @@ public final class NetworkSignIn {
 
     public let network: String
     public private(set) var phase = Phase.starting
+    /// Whether this start downloads the messaging server first (the integration's `isHomeserverMissing`): true until
+    /// Life's first answer, so a later start (another way) never claims it again.
+    public private(set) var isDownloadingServer: Bool
     private var activeFlow: String?
     private let call: @Sendable (SignInRequest) async throws -> SignInReply
     private var task: Task<Void, Never>?
@@ -23,8 +26,12 @@ public final class NetworkSignIn {
 
     public static let needsNoSignIn = "doesn't need signing in now."
 
-    public init(network: String, call: @escaping @Sendable (SignInRequest) async throws -> SignInReply) {
+    public init(
+        network: String, isDownloadingServer: Bool = false,
+        call: @escaping @Sendable (SignInRequest) async throws -> SignInReply
+    ) {
         self.network = network
+        self.isDownloadingServer = isDownloadingServer
         self.call = call
     }
 
@@ -57,7 +64,9 @@ public final class NetworkSignIn {
             let reply: SignInReply
             do {
                 reply = try await call(request)
+                isDownloadingServer = false
             } catch {
+                isDownloadingServer = false
                 if isStopped || Task.isCancelled { return }
                 phase = Self.ending(error)
                 return
@@ -84,6 +93,11 @@ public final class NetworkSignIn {
                 request = .answering(step, of: network, with: nil)
             }
         }
+    }
+
+    /// The line under "Setting up …" while the first sign-in downloads the messaging server, else none.
+    public var startingNote: String? {
+        isDownloadingServer ? "First time: downloading the messaging server, a few minutes…" : nil
     }
 
     /// What a waiting step tells him: how to scan a WhatsApp or Telegram code from the phone, else the step's own words.

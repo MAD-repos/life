@@ -14,6 +14,7 @@ import { forgetCached } from "../../core/cached";
 import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
 import { bundledBridge } from "../../core/platform";
 import { execOk, untilAnswers } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
@@ -182,9 +183,23 @@ for c in */config.yaml; do [ -e "$c" ] && keep "\${c%/config.yaml}" ./bridge -c 
 wait
 `;
 
+/**
+ * The one job's command: `RUN_BRIDGES` given Synapse's version, so Synapse never asks git for one at import
+ * (`synapse/util/__init__.py`): under launchd's PATH `git` is `/usr/bin/git`, whose stub on a Mac without the command
+ * line tools opens macOS's "install developer tools" prompt at every start. (Setup's own Synapse calls run from Life's
+ * helper, whose PATH finds Life's bundled git first.)
+ */
+export const BRIDGES_JOB: string[] = [
+  "/usr/bin/env",
+  "SYNAPSE_VERSION_STRING=life",
+  "/bin/sh",
+  "-c",
+  RUN_BRIDGES,
+];
+
 /** (Re)starts the one job, so it runs what is added now, and waits for the homeserver. */
 export async function restartBridges(): Promise<void> {
-  await keepRunning("bridges", BRIDGES, ["/bin/sh", "-c", RUN_BRIDGES]);
+  await keepRunning("bridges", BRIDGES, BRIDGES_JOB);
   await untilAnswers(
     () => fetch(`${HOMESERVER_URL}/_matrix/client/versions`).then(() => true),
     "the homeserver"
@@ -249,25 +264,66 @@ export async function healBridges(): Promise<void> {
 }
 
 /**
+ * The homeserver's install, each step a uv call on uv's own Python (`UV_MANAGED_PYTHON_ENV`), never the system's: its
+ * venv, then Synapse into it. Privacy: the first run downloads Python from `releases.astral.sh` (Astral's mirror of
+ * python-build-standalone; its GitHub release, `github.com`, only when the mirror fails) and Synapse with its packages
+ * from PyPI (`pypi.org`, `files.pythonhosted.org`), carrying nothing of his but the Mac's IP address; later runs ask
+ * PyPI for newer versions. Off: no messaging network added (SECURITY.md, "What leaves the Mac").
+ */
+export const homeserverInstallStepsOf = (
+  hasVenv: boolean,
+  env: Record<string, string | undefined> = Bun.env
+): { pip: InstallStep; venv?: InstallStep } => {
+  const uvEnv = { ...env, ...UV_MANAGED_PYTHON_ENV };
+  const venv = ["uv", "venv", "-q", "-p", "3.12", ".venv"];
+  const pip = ["uv", "pip", "install", "-q", "-p", PYTHON, "matrix-synapse"];
+  return {
+    pip: { cmd: [...pip, "qrcode"], env: uvEnv, timeout: 600_000 },
+    ...(hasVenv ? {} : { venv: { cmd: venv, env: uvEnv, timeout: 300_000 } }),
+  };
+};
+
+/** One step of the homeserver's install: a uv call, its environment and its limit. */
+interface InstallStep {
+  cmd: string[];
+  env: Record<string, string | undefined>;
+  timeout: number;
+}
+
+/** The longest the homeserver's install may take, every step at its limit: the Mac's sign-in waits longer. */
+const firstInstall = homeserverInstallStepsOf(false);
+export const HOMESERVER_INSTALL_LIMIT_MS: number =
+  firstInstall.pip.timeout + (firstInstall.venv?.timeout ?? 0);
+
+/**
+ * Whether Synapse is installed in its venv (its `register_new_matrix_user` script there): until then the first
+ * sign-in downloads Python and Synapse, which takes minutes. Read by the messaging integrations
+ * (`isHomeserverMissing`), so the Mac's sign-in window says so.
+ */
+export const isHomeserverInstalled = (): Promise<boolean> =>
+  Bun.file(join(VENV, "register_new_matrix_user")).exists();
+
+/**
  * The homeserver, set up once and safe to run again after a half-done try: Synapse in its own venv, local only, kept
  * running; his account and its token (`SECRETS.matrix`, with its password, so a token can be had again).
  */
 async function addHomeserver(): Promise<void> {
   mkdirSync(SYNAPSE_DIR, { recursive: true });
-  if (!existsSync(PYTHON)) {
+  const hasVenv = existsSync(PYTHON);
+  if (!hasVenv) {
     log("run.entered", { step: "bridge.homeserver" });
-    await execOk(["uv", "venv", "-q", "-p", "3.12", ".venv"], {
-      cwd: SYNAPSE_DIR,
-      timeout: 300_000,
-    });
   }
-  await execOk(
-    ["uv", "pip", "install", "-q", "-p", PYTHON, "matrix-synapse", "qrcode"],
-    {
+  const install = homeserverInstallStepsOf(hasVenv);
+  const run = (step: InstallStep): Promise<string> =>
+    execOk(step.cmd, {
       cwd: SYNAPSE_DIR,
-      timeout: 600_000,
-    }
-  );
+      env: step.env,
+      timeout: step.timeout,
+    });
+  if (install.venv) {
+    await run(install.venv);
+  }
+  await run(install.pip);
   if (!existsSync(HOMESERVER_YAML)) {
     await execOk(
       [

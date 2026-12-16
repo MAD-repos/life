@@ -13,6 +13,7 @@ import { mkdtemp, readdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rowsOf } from "../../core/jsonl";
+import { LIFE_CODE_DIR } from "../../core/paths";
 import { untilAnswers } from "../../core/proc";
 import { SECRETS } from "../../core/secret";
 import {
@@ -32,9 +33,13 @@ import { NETWORKS } from "../../sources/shared/networks";
 import { OWNER_CHANGES } from "../settings/owner-changes";
 import { pendingKeysOf } from "./app-keys";
 import {
+  BRIDGES_JOB,
   bridgeConfigOf,
   changeBridgeSource,
   doublePuppetTokenOf,
+  HOMESERVER_INSTALL_LIMIT_MS,
+  homeserverInstallStepsOf,
+  isHomeserverInstalled,
   parseAppKeyValues,
   RUN_BRIDGES,
   syncBundledBridge,
@@ -43,6 +48,46 @@ import {
 } from "./bridges";
 import type { PortalJoins } from "./portal-joins";
 import { readPortalJoins } from "./portal-joins";
+
+// `signInTimeout` in the Mac's Status.swift, in seconds.
+const SIGN_IN_TIMEOUT = /signInTimeout: TimeInterval = (?<seconds>[\d_]+)/u;
+const MS_PER_SECOND = 1000;
+// Beyond the uv steps: the config, the homeserver's start, his account and the bridge's own start.
+const AFTER_INSTALL_MS = 600_000;
+
+describe("the homeserver's install on a Mac without developer tools", () => {
+  it("runs every uv call on uv's own Python only, never the system's", async () => {
+    const first = homeserverInstallStepsOf(false);
+    // A venv already made (a half-done try) installs Synapse alone, the same way.
+    const again = homeserverInstallStepsOf(true);
+    expect(
+      [first.venv, first.pip, again.venv, again.pip].map((step) => [
+        step?.cmd.slice(0, 2),
+        step?.env.UV_PYTHON_PREFERENCE,
+        step?.env.PATH === Bun.env.PATH,
+      ])
+    ).toStrictEqual([
+      [["uv", "venv"], "only-managed", true],
+      [["uv", "pip"], "only-managed", true],
+      [undefined, undefined, false],
+      [["uv", "pip"], "only-managed", true],
+    ]);
+    // No Synapse in the test's bridges folder: a first sign-in here would download it.
+    expect(await isHomeserverInstalled()).toBe(false);
+  });
+
+  it("is outlasted by the Mac's sign-in wait, every step at its limit", async () => {
+    const status = await Bun.file(
+      join(LIFE_CODE_DIR, "apps/mac/Sources/LifeAppWire/Status.swift")
+    ).text();
+    const seconds = Number(
+      status.match(SIGN_IN_TIMEOUT)?.groups?.seconds?.replaceAll("_", "")
+    );
+    expect(seconds * MS_PER_SECOND).toBeGreaterThanOrEqual(
+      HOMESERVER_INSTALL_LIMIT_MS + AFTER_INSTALL_MS
+    );
+  });
+});
 
 // A made-up program: says it started, and that it was stopped on TERM.
 const program = (name: string) =>
@@ -58,16 +103,32 @@ test("the one job runs the homeserver and every added bridge, and stops each on 
   const dir = mkdtempSync(join(tmpdir(), "bridges-"));
   const out = join(dir, "out");
   mkdirSync(out);
-  put(join(dir, "synapse", ".venv", "bin", "python"), program("synapse"));
+  // The homeserver is given its version, so Synapse never runs git (a developer-tools prompt on a Mac without them).
+  put(
+    join(dir, "synapse", ".venv", "bin", "python"),
+    program("synapse").replace(
+      "\n",
+      '\nprintf %s "$SYNAPSE_VERSION_STRING" > "$OUT/synapse.version"\n'
+    )
+  );
   put(join(dir, "line", "bridge"), program("line"));
   put(join(dir, "line", "config.yaml"), "");
   put(join(dir, "gone", "bridge"), program("gone")); // no config: not added
   // Ubuntu's /bin/sh (dash) drops `jobs -p` inside `$(...)`, whereas macOS /bin/sh and Linux bash keep it.
   const shell = process.platform === "darwin" ? "/bin/sh" : "bash";
-  const job = Bun.spawn([shell, "-c", RUN_BRIDGES], {
-    cwd: dir,
-    env: { ...process.env, OUT: out },
-  });
+  // The job as launchd runs it (`BRIDGES_JOB`), its shell the platform's.
+  const job = Bun.spawn(
+    [
+      ...BRIDGES_JOB.slice(0, BRIDGES_JOB.indexOf("/bin/sh")),
+      shell,
+      "-c",
+      RUN_BRIDGES,
+    ],
+    {
+      cwd: dir,
+      env: { ...process.env, OUT: out },
+    }
+  );
   const has = (f: string) => existsSync(join(out, f));
   await untilAnswers(
     async () => (has("synapse.started") && has("line.started")) || undefined,
@@ -75,6 +136,7 @@ test("the one job runs the homeserver and every added bridge, and stops each on 
     5000
   );
   expect(has("gone.started")).toBe(false);
+  expect(await Bun.file(join(out, "synapse.version")).text()).toBe("life");
   job.kill("SIGTERM");
   await job.exited;
   expect(has("synapse.stopped") && has("line.stopped")).toBe(true);

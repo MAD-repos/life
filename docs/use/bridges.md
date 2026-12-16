@@ -17,7 +17,9 @@ bun life bridge link <network> [flow]   # links it again, by its login flow (or 
 bun life bridge remove <network>        # logs out and removes the bridge; what Life archived of it stays
 ```
 
-`add` sets up the Matrix server the first time (it needs `uv`), puts the bridge that Life.app carries in place, and
+`add` sets up the Matrix server the first time (with `uv` and uv's own Python, never the system's: no developer
+tools needed; uv downloads that Python from `releases.astral.sh`, its mirror of python-build-standalone, and Synapse
+from PyPI), puts the bridge that Life.app carries in place, and
 runs it. `add` again puts the app's current build in place, which an update of Life brings. In a checkout there is
 none: build them once with `bun scripts/packaging/bundled-tools.ts <folder>` (it needs `go`) and set `LIFE_BRIDGES_DIR=<folder>`. `link` shows a QR code in the terminal, or asks for what the
 network needs (your email and password, a code), hidden as you type. When a network needs your browser's cookies
@@ -33,7 +35,9 @@ During Mac setup ("Any messaging apps?") or later from Life's menu bar ("Sign ba
 on your Mac (`POST /network/sign-in` on `LOCAL_PORT`), one step at a time: a QR code (with phone fallback for WhatsApp
 and Telegram), Telegram's API keys, a short form and phone PIN (LINE), or a non-persistent web window (Instagram,
 Messenger, LinkedIn: password autofill and passkeys don't work there, so sign in with your password or a code; the
-session is never written to disk). When a bridge signs you out, the phone card tells you to sign back in in Life on
+session is never written to disk). The first sign-in downloads the Matrix server first and says so ("First time:
+downloading the messaging server, a few minutes…", from the integration's `isHomeserverMissing`); the window waits 30
+minutes for a step, past the install's own limits. When a bridge signs you out, the phone card tells you to sign back in in Life on
 your Mac. LINE is the exception: Life keeps the email and password you signed in with (a private file on your Mac, never sent anywhere but LINE), signs back in by
 itself, and the card shows the PIN to enter in LINE on your phone; a new one at most every 3 hours while you don't. If
 LINE refuses the password, Life forgets it and the card asks you to sign in on your Mac again. A network that is already signed in

@@ -48,7 +48,7 @@ extension Setup {
     /// Opens the Mac-native bridge sign-in window for `integration` (WhatsApp send bridge, Telegram, LINE, Instagram, Messenger, LinkedIn).
     public func openNetworkSignIn(_ integration: Integration) {
         guard let network = integration.network else { return }
-        host.signIn(network, integration.name) { [weak self] in
+        host.signIn(network, integration.name, integration.isHomeserverMissing == true) { [weak self] in
             Task {
                 await self?.readSettings(refreshVoice: false)
                 await self?.refresh()

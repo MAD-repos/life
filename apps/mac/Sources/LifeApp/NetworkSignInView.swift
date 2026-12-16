@@ -59,6 +59,9 @@ struct NetworkSignInView: View {
                 Text("Setting up \(title)…").font(Brand.sans(Brand.FontSize.largeBody)).foregroundStyle(Brand.muted)
             }
             .padding(.top, Brand.Spacing.m)
+            if let note = flow.startingNote {
+                Text(note).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
+            }
         case .step(let step) where step.cookies != nil:
             if let cookies = step.cookies {
                 Text(

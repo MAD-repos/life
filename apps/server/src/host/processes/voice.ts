@@ -16,6 +16,7 @@ import {
   OWNER_DATA_DIR,
   TEST,
 } from "../../core/paths";
+import { UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
 import {
   APP_MACHINE_DIR,
   isOwnLife,
@@ -206,7 +207,7 @@ export const identityEnvOf = (
     PORT: String(IDENTITY_PORT),
     UV_PROJECT_ENVIRONMENT: join(home, "venv"),
     UV_PYTHON_INSTALL_DIR: join(home, "python"),
-    UV_PYTHON_PREFERENCE: "only-managed",
+    ...UV_MANAGED_PYTHON_ENV,
   });
 
 /**
