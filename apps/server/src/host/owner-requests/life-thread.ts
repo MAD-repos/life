@@ -10,13 +10,17 @@ import {
   quietLineOf,
   quietLineRefOf,
   quietLinesOf,
+  recentThreadEntryIds,
   THREAD_PAGE,
   threadEntriesAskedIn,
   threadEntriesUpTo,
   threadEntryOf,
+  threadEntryProgressOf,
+  threadEntryWithRepliesOf,
   undeletedThreadEntriesOf,
 } from "../../agent-service-reads/thread-reads";
 import { clock, DAY } from "../../core/clock";
+import { pushIdOf } from "../../core/push-id";
 import { settings } from "../../core/settings";
 import { requestAnswerEventMatchOf } from "../../events/events";
 import type { AccessStatuses } from "../../memory/asks/access";
@@ -133,6 +137,61 @@ const UNDER_WAY_FOR = 10 * 60_000;
 /** The error an ask past `UNDER_WAY_FOR` with no answer reads with. */
 export const STALLED = "Life did not answer.";
 
+/** Shapes raw thread_entry rows with files, handed work, and grounded in-flight progress. */
+function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
+  return rows.map((e) => {
+    const error =
+      e.error ??
+      (e.answer === null &&
+      now.getTime() - Date.parse(e.asked_at) > UNDER_WAY_FOR
+        ? STALLED
+        : null);
+    const progress =
+      e.answer === null && error === null
+        ? threadEntryProgressOf(db, e.id)
+        : null;
+    return {
+      ...e,
+      error,
+      files: shownAskFilesOf(db, e.id),
+      handed: handedWorkOfEntry(db, e.id).map((h) => {
+        const q = h.running ? quietLineOf(db, h.assignment_id) : undefined;
+        const line = q && q.at >= h.handed_at ? q : undefined;
+        const etaMs = line?.eta
+          ? Date.parse(line.eta) - Date.parse(h.handed_at)
+          : Number.NaN;
+        return {
+          doing: line?.doing ?? null,
+          estimateMs:
+            Number.isFinite(etaMs) && etaMs >= 0
+              ? etaMs
+              : estimateOf(db, h.kind),
+          kind: h.kind,
+          matter: h.matter,
+          running: Boolean(h.running),
+          since: h.handed_at,
+        };
+      }),
+      progress,
+    };
+  });
+}
+
+/** Finds the exact thread entry matching an opaque thread notification `pushId` (heard, outcome, or legacy). */
+function entryByPushIdOf(db: Database, pushId: string, now: Date) {
+  const id = recentThreadEntryIds(db).find(
+    (entryId) =>
+      pushIdOf(`thread:heard:${entryId}`) === pushId ||
+      pushIdOf(`thread:answer:${entryId}`) === pushId ||
+      pushIdOf(`thread:${entryId}`) === pushId
+  );
+  if (id === undefined) {
+    return null;
+  }
+  const rows = threadEntryWithRepliesOf(db, id);
+  return { entries: shapeEntries(db, rows, now), matchedEntryId: id };
+}
+
 /** The entries asked in [`from`, `to`) with their handed work (its kind, since when, whether it runs, its quiet line, its estimate and its assignment's matter), and whether any is older. */
 function entriesOf(
   db: Database,
@@ -151,36 +210,7 @@ function entriesOf(
   const rows = threadEntriesAskedIn(db, from, to, { beforeId });
   const isOlder = hasThreadEntryBefore(db, from);
   return {
-    entries: rows.map((e) => ({
-      ...e,
-      error:
-        e.error ??
-        (e.answer === null &&
-        now.getTime() - Date.parse(e.asked_at) > UNDER_WAY_FOR
-          ? STALLED
-          : null),
-      files: shownAskFilesOf(db, e.id),
-      handed: handedWorkOfEntry(db, e.id).map((h) => {
-        // While it runs, its agent's quiet line written since the hand-over: what it does now, its eta as the time from
-        // the hand-over (else the kind's estimate).
-        const q = h.running ? quietLineOf(db, h.assignment_id) : undefined;
-        const line = q && q.at >= h.handed_at ? q : undefined;
-        const etaMs = line?.eta
-          ? Date.parse(line.eta) - Date.parse(h.handed_at)
-          : Number.NaN;
-        return {
-          doing: line?.doing ?? null,
-          estimateMs:
-            Number.isFinite(etaMs) && etaMs >= 0
-              ? etaMs
-              : estimateOf(db, h.kind),
-          kind: h.kind,
-          matter: h.matter,
-          running: Boolean(h.running),
-          since: h.handed_at,
-        };
-      }),
-    })),
+    entries: shapeEntries(db, rows, now),
     isOlder,
     nextEntryId: rows.length === THREAD_PAGE ? rows[0]?.id : undefined,
   };
@@ -328,12 +358,61 @@ export async function readLifeConversation(
     before?: string;
     ifNot?: string;
     isHisPhone?: boolean;
+    pushId?: string;
   } = {}
 ) {
   const now = clock();
+  const gone = deletionsNow().refs;
+  if (o.pushId) {
+    const matched = readAgentServiceStore(
+      (db) => entryByPushIdOf(db, o.pushId ?? "", now),
+      null
+    );
+    const looks = await matterLooks();
+    const found = matched.state === "ok" ? matched.value : null;
+    const entryItems = (found?.entries ?? [])
+      .filter((e) => !isGoneOf(gone, e))
+      .map((e) => ({
+        answer: e.answer,
+        answeredAt: e.answered_at,
+        askKey:
+          o.isHisPhone === true && e.askKey !== null && ASK_UUID.test(e.askKey)
+            ? e.askKey
+            : undefined,
+        at: e.asked_at,
+        error: e.error,
+        files: e.files,
+        follows: e.follows,
+        handed: e.handed.map((h) => ({
+          ...h,
+          ...(h.matter && looks.get(h.matter)?.status
+            ? { matterStatus: looks.get(h.matter)?.status }
+            : {}),
+        })),
+        id: e.id,
+        kind: "entry" as const,
+        ...(e.progress ? { progress: e.progress } : {}),
+        reactions: JSON.parse(e.reactions) as unknown[],
+        refs: JSON.parse(e.refs) as string[],
+        timeZone: readEventZone(e.asked_at),
+        words: e.words,
+      }));
+    const version = answerVersionOf(
+      JSON.stringify({
+        items: entryItems,
+        matchedEntryId: found?.matchedEntryId ?? null,
+      })
+    );
+    return {
+      earlier: null,
+      items: entryItems,
+      matchedEntryId: found?.matchedEntryId ?? null,
+      opening: undefined,
+      version,
+    };
+  }
   const to = o.before ?? now.toISOString();
   const from = new Date(Date.parse(to) - PAGE_DAYS * DAY).toISOString();
-  const gone = deletionsNow().refs;
   const agentService = readAgentServiceStore(
     (db) =>
       entriesOf(db, {
@@ -421,9 +500,15 @@ export async function readLifeConversation(
         files: e.files,
         // A late reply of an agent: the entry of his ask it follows (no words of his).
         follows: e.follows,
-        handed: e.handed,
+        handed: e.handed.map((h) => ({
+          ...h,
+          ...(h.matter && looks.get(h.matter)?.status
+            ? { matterStatus: looks.get(h.matter)?.status }
+            : {}),
+        })),
         id: e.id,
         kind: "entry" as const,
+        ...(e.progress ? { progress: e.progress } : {}),
         reactions: JSON.parse(e.reactions) as unknown[],
         refs: JSON.parse(e.refs) as string[],
         timeZone: readEventZone(e.asked_at),

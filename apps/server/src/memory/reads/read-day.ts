@@ -1,4 +1,5 @@
 import { daysBefore } from "../../core/clock";
+import { digest } from "../../core/hash";
 import { isPromptFamily, readOwnerName } from "../../models/prompt-parts";
 import type { Episode } from "../../records/episode";
 import type { LedgerEntry } from "../../records/ledger-entry";
@@ -254,9 +255,6 @@ export async function readDayParts(
   shared?: DayShared
 ): Promise<DayParts | string> {
   const people = shared?.people ?? (await readPeople());
-  const born = (await readBirthdaysNear(people, date)).map(
-    (b) => `- ${b.name} (\`person ${b.id}\`): ${b.text}`
-  );
   const actions = (shared?.ledger ?? readLedgerNearDay(date)).filter(
     (a) => isListed(a) && localDate(a.at) === date
   );
@@ -308,10 +306,17 @@ export async function readDayParts(
     .map(({ episode }) => episode);
   const byEpisode = readBy(all);
   // None without the voice server; null when it is set up but could not be read.
-  const stays = voiceServerMissing()
-    ? []
-    : await readStays({ at: date }).catch(() => null);
-  const context = await dueContext(date, people, shared?.matters);
+  const [bornList, stays, context, summariesList] = await Promise.all([
+    readBirthdaysNear(people, date),
+    voiceServerMissing()
+      ? Promise.resolve([])
+      : readStays({ at: date }).catch(() => null),
+    dueContext(date, people, shared?.matters),
+    shared?.summaries ? Promise.resolve(shared.summaries) : currentSummaries(),
+  ]);
+  const born = bornList.map(
+    (b) => `- ${b.name} (\`person ${b.id}\`): ${b.text}`
+  );
   const mentions = readMentionsOn(date);
   const ties = tiesNow(people);
   const place = (m: Mention) => placementOf(m, people, ties)?.ref;
@@ -322,9 +327,7 @@ export async function readDayParts(
     () => Promise.resolve(stays ?? []),
     spans
   );
-  const held = (shared?.summaries ?? (await currentSummaries())).filter(
-    (h) => localDate(h.at) === date
-  );
+  const held = summariesList.filter((h) => localDate(h.at) === date);
   const deleted = deletionsNow();
   return withIndex((db) => {
     const facts = db
@@ -389,19 +392,130 @@ export async function readDayParts(
   });
 }
 
+export const DAY_SECTIONS = [
+  "record",
+  "birthdays",
+  "due",
+  "done",
+  "episodes",
+  "summaries",
+  "facts",
+  "units",
+  "actions",
+  "payments",
+  "coverage",
+] as const;
+export type DaySection = (typeof DAY_SECTIONS)[number];
+
+function daySectionsText(
+  parts: DayParts,
+  recordLines: string[] | undefined,
+  sections: readonly DaySection[],
+  staleNote: string[],
+  cursor: string
+) {
+  const pick = new Set<DaySection>(sections);
+  const filtered = dayLines({
+    actions: pick.has("actions") ? parts.actions : [],
+    born: pick.has("birthdays") ? parts.born : [],
+    covered: pick.has("coverage") ? parts.covered : [],
+    done: pick.has("done") ? parts.done : [],
+    due: pick.has("due") ? parts.due : [],
+    episodes: pick.has("episodes") ? parts.episodes : [],
+    facts: pick.has("facts") ? parts.facts : [],
+    payments: pick.has("payments") ? parts.payments : [],
+    ...(pick.has("record") && recordLines ? { record: recordLines } : {}),
+    summaries: pick.has("summaries") ? parts.summaries : [],
+    ...(pick.has("units") ? { units: parts.units } : {}),
+    whereUnknown: pick.has("episodes") ? parts.whereUnknown : false,
+  });
+  return asData([...staleNote, ...filtered, `Cursor: ${cursor}`]);
+}
+
+function daySummaryText(
+  date: string,
+  parts: DayParts,
+  recordLines: string[] | undefined,
+  staleNote: string[],
+  cursor: string
+) {
+  const TOP_ITEMS = 5;
+  return asData([
+    ...staleNote,
+    `Day summary for ${date} (expand any section with \`read_day\` \`sections\` + \`cursor\`):`,
+    ...(recordLines?.length
+      ? [`- record: ${recordLines.length} lines (first: ${recordLines[0]})`]
+      : []),
+    `- birthdays: ${parts.born.length}`,
+    `- due: ${parts.due.length}`,
+    ...parts.due.slice(0, TOP_ITEMS).map((line) => `  ${line}`),
+    ...(parts.due.length > TOP_ITEMS
+      ? [`  (+${parts.due.length - TOP_ITEMS} more in section "due")`]
+      : []),
+    `- done: ${parts.done.length}`,
+    `- episodes: ${parts.episodes.length}`,
+    ...parts.episodes
+      .slice(0, TOP_ITEMS)
+      .map(({ episode }) => `  ${episodeLine(episode)}`),
+    ...(parts.episodes.length > TOP_ITEMS
+      ? [`  (+${parts.episodes.length - TOP_ITEMS} more in section "episodes")`]
+      : []),
+    `- facts: ${parts.facts.length}`,
+    `- units: ${parts.units.length}`,
+    `- summaries: ${parts.summaries.length}`,
+    `- actions: ${parts.actions.length}`,
+    `- payments: ${parts.payments.length}`,
+    ...(parts.covered?.length ? coveredLines(parts.covered) : []),
+    `Cursor: ${cursor}`,
+  ]);
+}
+
 /** `read_day`: the day's lines, its record first when the night wrote one (`dayRecordLines`). */
-export async function day(date: string) {
+export async function day(
+  date: string,
+  options?: {
+    cursor?: string;
+    sections?: readonly DaySection[];
+    view?: "full" | "summary";
+  }
+) {
   const parts = await readDayParts(date);
   if (typeof parts === "string") {
     return parts;
   }
   const record = readDayRecord(date);
-  return asData(
-    dayLines({
-      ...parts,
-      ...(record ? { record: dayRecordLines(record.reply) } : {}),
-    })
-  );
+  const recordLines = record ? dayRecordLines(record.reply) : undefined;
+  const full = dayLines({
+    ...parts,
+    ...(recordLines ? { record: recordLines } : {}),
+  });
+  // Default call (no view, no sections, no cursor): preserve exact historical output byte-for-byte.
+  if (
+    !(
+      options?.view === "summary" ||
+      options?.sections?.length ||
+      options?.cursor
+    )
+  ) {
+    return asData(full);
+  }
+  const cursor = `day:${date}:${digest("sha256", full.join("\n"), 12)}`;
+  const staleNote =
+    options.cursor && options.cursor !== cursor
+      ? [
+          `Note: day ${date} changed since cursor ${options.cursor}; showing current state.`,
+        ]
+      : [];
+  if (options.sections && options.sections.length > 0) {
+    return daySectionsText(
+      parts,
+      recordLines,
+      options.sections,
+      staleNote,
+      cursor
+    );
+  }
+  return daySummaryText(date, parts, recordLines, staleNote, cursor);
 }
 
 type DayRecordLine = Extract<

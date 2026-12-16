@@ -212,6 +212,8 @@ public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
                         save()
                     } else if let applied = Outbox.welcome(message: message) {
                         welcomed(task, generation: generation, applied: applied)
+                    } else if Self.isProofRequest(message) {
+                        sendOrderedProof(task, generation: generation)
                     } else if let request = LLMRequest(message: message) {
                         run(request)
                     }
@@ -268,17 +270,7 @@ public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
         heartbeats += 1
         let shouldPing = heartbeats % 3 == 0
         if shouldPing, awaitingPong { drop(task, generation: generation, "no pong in 30 s"); return }
-        refresh()
-        let seq = outbox.proofSeq(acked: ackedSeq)
-        let at = Date.now
-        // Drain unacked events first, then send an ordered heartbeat proving progress through (at, seq).
-        sendEvents { [self] in
-            guard task === socket, fence.isCurrent(generation), fence.isOpen else { return }
-            task.send(.string(heartbeatMessage(at: at, lastSeq: seq))) { [self] error in
-                guard let error else { return }
-                queue.async { [self] in drop(task, generation: generation, error.localizedDescription) }
-            }
-        }
+        sendOrderedProof(task, generation: generation)
         guard shouldPing else { return }
         awaitingPong = true
         task.sendPing { [self] error in
@@ -291,6 +283,29 @@ public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
                 }
             }
         }
+    }
+
+    /// Re-reads Core Audio state, drains unacked events in order, then sends a fresh ordered proof.
+    /// Shared by the 10 s heartbeat and on-demand `proof.request` messages.
+    func sendOrderedProof(_ task: any HelperSocket, generation: Int) {
+        guard task === socket, fence.isCurrent(generation), fence.isOpen else { return }
+        refresh()
+        let seq = outbox.proofSeq(acked: ackedSeq)
+        let at = Date.now
+        sendEvents { [self] in
+            guard task === socket, fence.isCurrent(generation), fence.isOpen else { return }
+            task.send(.string(heartbeatMessage(at: at, lastSeq: seq))) { [self] error in
+                guard let error else { return }
+                queue.async { [self] in drop(task, generation: generation, error.localizedDescription) }
+            }
+        }
+    }
+
+    private static func isProofRequest(_ message: String) -> Bool {
+        guard let data = message.data(using: .utf8),
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return false }
+        return object["type"] as? String == "proof.request"
     }
 
     /// Forgets a socket that closed or went quiet and opens another after the backoff. Asleep, it waits for the wake.

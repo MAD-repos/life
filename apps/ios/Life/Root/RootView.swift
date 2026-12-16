@@ -229,6 +229,12 @@ struct RootView: View {
                 UIApplication.shared.open(url)
             } else if case .pendant = route {
                 door.replace(with: .pendant)
+            } else if case .thread(let pushId, let entryId, let origin, let client) = route {
+                let trustedEntryId =
+                    PairingStamp(life: origin, client: client).isMismatched(life.pairedLife) ? nil : entryId
+                toThread()
+                thread.focusExchange(entryId: trustedEntryId, calendar: Calendar.current)
+                readForTap(pushId: pushId, entryId: trustedEntryId)
             } else {
                 toThread()
                 thread.scroll.go(.follow(nil))
@@ -689,7 +695,9 @@ struct RootView: View {
 
     private func refreshItems() { Task { await life.refreshItems() } }
 
-    private func readForTap() { Task { await life.readForTap() } }
+    private func readForTap(pushId: String? = nil, entryId: Int? = nil) {
+        Task { await life.readForTap(pushId: pushId, entryId: entryId, calendar: Calendar.current) }
+    }
 
     private func cardPushed() {
         Task {

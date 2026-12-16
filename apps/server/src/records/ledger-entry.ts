@@ -154,7 +154,7 @@ export function entryLine(a: LedgerEntry) {
     .map(([k, v]) => `${k} ${v}`)
     .join(", ");
   const kinds: Partial<Record<LedgerEntry["kind"], string>> = {
-    add: `“${a.after.title}”${a.after.list ? ` in ${a.after.list}` : ""}`,
+    add: `“${a.after.title}”${a.after.list ? ` in ${a.after.list}` : ""}${a.after.due ? ` due ${a.after.due}` : ""}`,
     // Until 19 Oct Life also emailed Instinct; those lines stay in ledger.jsonl.
     auto_add: `the auto-add permission ${a.after.on ? "on" : "off"}`,
     done: `done “${was}”`,

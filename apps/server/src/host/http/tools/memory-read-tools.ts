@@ -9,7 +9,7 @@ import { readObservation } from "../../../memory/reads/changes";
 import { readsOnce } from "../../../memory/reads/find-refs";
 import { openById } from "../../../memory/reads/open-by-id";
 import { area } from "../../../memory/reads/read-area-page";
-import { day } from "../../../memory/reads/read-day";
+import { DAY_SECTIONS, day } from "../../../memory/reads/read-day";
 import { offersOf } from "../../../memory/reads/read-person-page";
 import { readChatsPage } from "../../../memory/reads/words";
 import { deepLinkOf } from "../../../memory/refs/refs";
@@ -159,10 +159,35 @@ export const MEMORY_READ_TOOLS = [
   }),
   connectorTool({
     access: "read",
-    input: z.object({ date: Day }),
+    input: z.object({
+      cursor: z
+        .string()
+        .max(120)
+        .optional()
+        .describe(
+          "Optional version-bound cursor from a prior summary/section read"
+        ),
+      date: Day,
+      sections: z
+        .array(z.enum(DAY_SECTIONS))
+        .min(1)
+        .max(DAY_SECTIONS.length)
+        .optional()
+        .describe("Optional subset of sections to expand"),
+      view: z
+        .enum(["full", "summary"])
+        .optional()
+        .describe(
+          "Default full; pass summary for compact counts, top items, and cursor"
+        ),
+    }),
     name: "read_day",
-    run: ({ date }) => day(date),
-    says: "To plan a day (a week: one call per day), review a past one, or see what is due: everything on one day, with ids. Birthdays of that day and the next 7 (name, date, days left, age); what is due, most pressing first (to-dos, promises and list items of that day or up to a week late, waiting items on their day, undated ones and replies he owes the day after and 3 days after); its episodes; recorded conversations with their chapters; matters that ended (Done); key observations; chat and mail units.",
+    run: ({ cursor, date, sections, view }) =>
+      day(date, { cursor, sections, view }),
+    says: [
+      "To plan a day (a week: one call per day), review a past one, or see what is due: everything on one day, with ids. Birthdays of that day and the next 7 (name, date, days left, age); what is due, most pressing first (to-dos, promises and list items of that day or up to a week late, waiting items on their day, undated ones and replies he owes the day after and 3 days after); its episodes; recorded conversations with their chapters; matters that ended (Done); key observations; chat and mail units.",
+      'Optional `view: "summary"` returns compact counts, highlights, and a `cursor`; `sections` expands specific sections.',
+    ].join(" "),
     surfaces: ["connector", "reads"],
   }),
   connectorTool({

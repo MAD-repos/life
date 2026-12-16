@@ -177,7 +177,7 @@ const PHONE_KEYS: Record<string, string[]> = {
   read_quick_suggestions: ["chat", "pushId"],
   read_registered_agents: [],
   read_settings: [],
-  read_life_conversation: ["before", "ifNot"],
+  read_life_conversation: ["before", "ifNot", "pushId"],
   read_voice_note_transcript: ["message"],
   apply_owner_instruction: [
     "scope",

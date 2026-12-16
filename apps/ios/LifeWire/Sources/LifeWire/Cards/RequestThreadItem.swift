@@ -190,6 +190,19 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         public let at: Date?
     }
 
+    /// Grounded live progress step recorded while an ask is still running, never invented.
+    public struct Progress: Codable, Sendable, Equatable {
+        public let verb: String
+        public let what: String
+        public let at: Date?
+
+        public init(verb: String, what: String, at: Date? = nil) {
+            self.verb = verb
+            self.what = what
+            self.at = at
+        }
+    }
+
     /// Work handed on from it: what kind, since when, how long that kind takes (a median of the last, ms), its agent's
     /// quiet line and the matter it works on.
     public struct Handed: Codable, Sendable, Equatable {
@@ -207,6 +220,8 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         public let doing: String?
         /// The matter its work is on, else nil: the page its row opens.
         public let matter: String?
+        /// Current Matter status when known (`open`, `waiting_on_someone`, `closed`, etc.).
+        public var matterStatus: String?
 
         /// Its row's title: what is being done, its agent's words, else its kind's; never his ask again.
         public var title: String {
@@ -237,6 +252,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     public let reactions: [Reaction]
     public let refs: [String]
     public var files: [ThreadFile]?
+    public var progress: Progress?
 }
 
 /// One page of `read_life_conversation`: its asks and its entries.
@@ -259,9 +275,10 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
     public let earlier: String?
     public let version: String?
     public let opening: Opening?
+    public let matchedEntryId: Int?
     private let byRef: [String: RequestThreadItem]
 
-    private enum CodingKeys: String, CodingKey { case items, earlier, version, opening }
+    private enum CodingKeys: String, CodingKey { case items, earlier, version, opening, matchedEntryId }
     private enum OpeningKeys: String, CodingKey { case cards = "asks" }
     private struct Kind: Decodable { let kind: String }
 
@@ -270,6 +287,7 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         earlier = try c.decodeIfPresent(String.self, forKey: .earlier)
         version = try c.decodeIfPresent(String.self, forKey: .version)
         opening = try? c.decodeIfPresent(Opening.self, forKey: .opening)
+        matchedEntryId = try c.decodeIfPresent(Int.self, forKey: .matchedEntryId)
         var cards: [RequestThreadItem] = []
         var entries: [ThreadWireEntry] = []
         var items = try c.nestedUnkeyedContainer(forKey: .items)

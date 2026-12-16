@@ -71,7 +71,7 @@ export const unlinkThreadEntryTurn = (db: Database, entryId: number) =>
     [entryId]
   );
 
-/** Writes an answer or error outcome onto non-deleted `thread_entry` `entryId`. */
+/** Writes an answer or error outcome onto non-deleted `thread_entry` `entryId` and clears any live progress. */
 export function recordThreadEntryOutcome(
   db: Database,
   entryId: number,
@@ -79,6 +79,9 @@ export function recordThreadEntryOutcome(
     | { answer: string; answeredAt: string; refs: readonly string[] }
     | { answeredAt: string | null; error: string }
 ) {
+  runWrite(db, "delete from cursor where name = ?", [
+    `thread_progress:${entryId}`,
+  ]);
   if ("answer" in outcome) {
     runWrite(
       db,
@@ -97,6 +100,23 @@ export function recordThreadEntryOutcome(
       [outcome.error, outcome.answeredAt, entryId]
     );
   }
+}
+
+/** Stores the latest grounded tool step for an active thread entry so notification reads show real progress. */
+export function recordThreadEntryProgress(
+  db: Database,
+  entryId: number,
+  progress: { at: string; verb: string; what: string } | null
+) {
+  const key = `thread_progress:${entryId}`;
+  if (!progress) {
+    runWrite(db, "delete from cursor where name = ?", [key]);
+    return;
+  }
+  runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
+    key,
+    JSON.stringify(progress),
+  ]);
 }
 
 /** Records the card ids shown to `thread_entry` `entryId`'s prompt. */
@@ -132,6 +152,7 @@ export function blankThreadEntries(
     const blank = db.prepare(
       "update thread_entry set words = '', answer = '', screen = null, deleted_at = ? where id = ? and deleted_at is null"
     );
+    const clearProgress = db.prepare("delete from cursor where name = ?");
     const unname = db.prepare(
       "update thread_entry_file set name = '' where entry_id = ?"
     );
@@ -143,6 +164,7 @@ export function blankThreadEntries(
       unquote.run(q.assignment_id, q.rev);
     }
     return ids.reduce((n, id) => {
+      clearProgress.run(`thread_progress:${id}`);
       question.run(id);
       unname.run(id);
       return n + blank.run(at, id).changes;

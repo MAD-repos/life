@@ -31,8 +31,10 @@ import {
   insertFragment,
   inTransaction,
   openFragments,
+  pendingPressesForSource,
   record,
   reportError,
+  settlePendingPresses,
   storeAudio,
   takeOpenFragment,
   touchesQuiet,
@@ -75,10 +77,11 @@ const widestGap = (open: Span[], from: number, to: number, said: number) => {
     const span = open[j] ?? { end: 0, kept: 0, start: 0 };
     kept += span.kept;
     const gap = (open[j + 1]?.start ?? said) - span.end;
-    if (kept >= CUT_FROM_MS && gap > widest) {
-      best = j;
-      widest = gap;
+    if (!(kept >= CUT_FROM_MS && gap > widest)) {
+      continue;
     }
+    best = j;
+    widest = gap;
   }
   return best;
 };
@@ -99,7 +102,8 @@ export function blockFrom(
   from: number,
   sent: number | null,
   heard: number | null,
-  now: number
+  now: number,
+  presses: readonly number[] = []
 ) {
   const said = sent ?? Number.NEGATIVE_INFINITY;
   const idle = sent !== null && heard !== null && sent >= heard;
@@ -121,6 +125,18 @@ export function blockFrom(
     const rule = closesNow(seen, silent, kept, now - end);
     if (rule) {
       return { last: k, onSilence: rule === "silence", wakeAt: null };
+    }
+    // A pending button press closes the block right at the fragment covering it, or at the last
+    // fragment before it once the phone confirms no further speech up to the press.
+    const pressed = presses.some(
+      (p) =>
+        (p <= end && p >= (open[from]?.start ?? 0)) ||
+        (p > end &&
+          next > p &&
+          (said >= p || (idle && heard !== null && heard >= p)))
+    );
+    if (pressed) {
+      return { last: k, onSilence: false, wakeAt: null };
     }
     wakeAt ??=
       silent >= RECORDING_ENDS_ON_SILENCE_AFTER
@@ -168,6 +184,8 @@ export async function cut(
       wakes.push(result.wakeAt);
     }
   }
+  // Settle any pending button presses whose audio and Mac ordered proof are now complete.
+  settlePendingPresses(db, vouched(), new Date(now));
   return wakes.length > 0 ? Math.min(...wakes) : null;
 }
 
@@ -185,7 +203,8 @@ interface FragmentBlock {
 const decidedBlocks = function* decidedBlocks(
   group: FragmentRow[],
   now: number,
-  isComplete: boolean
+  isComplete: boolean,
+  presses: readonly number[]
 ): Generator<FragmentBlock> {
   while (group.length > 0) {
     const decision = blockFrom(
@@ -193,7 +212,8 @@ const decidedBlocks = function* decidedBlocks(
       0,
       group[0]?.sent?.getTime() ?? null,
       group[0]?.heard?.getTime() ?? null,
-      now
+      now,
+      presses
     );
     if (
       !isComplete &&
@@ -212,14 +232,18 @@ const decidedBlocks = function* decidedBlocks(
 
 function* fragmentBlocks(db: Db, now: number): Generator<FragmentBlock> {
   const group: FragmentRow[] = [];
+  let presses: number[] = [];
   for (const row of openFragments(db)) {
     if (group[0] && group[0].fragment.sourceId !== row.fragment.sourceId) {
-      yield* decidedBlocks(group, now, true);
+      yield* decidedBlocks(group, now, true, presses);
+    }
+    if (group.length === 0) {
+      presses = pendingPressesForSource(db, row.fragment.sourceId);
     }
     group.push(row);
-    yield* decidedBlocks(group, now, false);
+    yield* decidedBlocks(group, now, false, presses);
   }
-  yield* decidedBlocks(group, now, true);
+  yield* decidedBlocks(group, now, true, presses);
 }
 
 const cutSource = async (

@@ -16,6 +16,7 @@ export type ChangeKind =
   | "job"
   | "mac"
   | "person"
+  | "press"
   | "quietRange"
   | "switches"
   | "turn"

@@ -86,6 +86,11 @@ final class IncidentNotifier: NSObject {
     private static let calendarCategory = UNNotificationCategory(
         identifier: CalendarNotification.category, actions: CalendarNotification.actions, intentIdentifiers: [])
 
+    /// A spoken/pressed Life thread exchange: tap opens and reveals that exact exchange.
+    private static let threadCategory = UNNotificationCategory(
+        identifier: ThreadNotification.category, actions: [], intentIdentifiers: [],
+        options: [.hiddenPreviewsShowTitle])
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         reducer =
@@ -105,7 +110,7 @@ final class IncidentNotifier: NSObject {
         center.delegate = self
         center.setNotificationCategories([
             Self.cardCategory, Self.sendCategory, Self.whoCategory, Self.suggestionCategory,
-            Self.suggestionSendCategory, Self.calendarCategory,
+            Self.suggestionSendCategory, Self.calendarCategory, Self.threadCategory,
         ])
     }
 

@@ -28,15 +28,21 @@ extension SpeechFragment {
     /// 1. at the last pause: outside kept audio, with kept audio after it or `heardThrough` past it (the Pendant
     ///    vouches for the quiet). Kept stretches are 3 s or more apart, so seams fall in silence, and speech still
     ///    going on never ends one;
-    /// 2. with no pause and `waitingMillis` of speech waiting, inside the latest second the analyzers call non-speech;
-    /// 3. with neither, once `forcedMillis` waits.
+    /// 2. at a live button press (`pressInstants`): the first page whose end reaches or passes a pending press,
+    ///    keeping the whole page intact in one fragment while accelerating speech through the press without waiting
+    ///    for a 3 s pause;
+    /// 3. with no pause and `waitingMillis` of speech waiting, inside the latest second the analyzers call non-speech;
+    /// 4. with neither, once `forcedMillis` waits.
     public static func next(
-        kept: [Range<CaptureInstant>], runs: [PlacedRun], speech: [Range<CaptureInstant>], heardThrough: CaptureInstant?
+        kept: [Range<CaptureInstant>], runs: [PlacedRun], speech: [Range<CaptureInstant>],
+        heardThrough: CaptureInstant?, pressInstants: [CaptureInstant] = []
     ) -> SpeechFragment? {
         var pause: Int?
+        var pressCut: Int?
         var quiet: Int?
         var full: Int?
         var waiting: Int64 = 0
+        let sortedPresses = pressInstants.sorted()
         // Each page's end: its last run.
         for index in runs.indices where index + 1 == runs.count || runs[index + 1].page != runs[index].page {
             let end = runs[index].end
@@ -47,6 +53,12 @@ extension SpeechFragment {
             {
                 pause = index
             }
+            if pressCut == nil, let firstKept = kept.first?.lowerBound,
+                sortedPresses.contains(where: { $0 >= firstKept && end >= $0 })
+            {
+                pressCut = index
+                if pause == nil { break }
+            }
             // Strictly inside a non-speech second, never at the edge of speech.
             if !speech.contains(where: { $0.lowerBound <= end && end <= $0.upperBound }) { quiet = index }
             if waiting >= forcedMillis {
@@ -54,7 +66,7 @@ extension SpeechFragment {
                 break
             }
         }
-        guard let cut = pause ?? (waiting >= waitingMillis ? quiet : nil) ?? full else { return nil }
+        guard let cut = pause ?? pressCut ?? (waiting >= waitingMillis ? quiet : nil) ?? full else { return nil }
         let end = runs[cut].end
         let segments = kept.filter { $0.lowerBound < end }.map { $0.lowerBound..<min($0.upperBound, end) }
             .filter { $0.millis >= minSegmentMillis }

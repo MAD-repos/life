@@ -25,6 +25,7 @@ import {
   record,
   releaseCreditWaits,
   reportError,
+  settlePendingPresses,
   switches,
   touchesQuiet,
   withdrawJob,
@@ -488,6 +489,7 @@ export function jobWorker(
     await closeDue();
     releaseAuthorizedCreditWaits();
     await drainPool(w, sendable);
+    settlePendingPresses(db, w.vouched(), new Date(now()));
   });
   // `work` for a caller that doesn't wait; a failure is logged.
   const poke = () => {

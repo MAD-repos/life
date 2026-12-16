@@ -18,7 +18,8 @@ import {
   statusInputsOf,
 } from "../corrections/status-folds";
 import { OWNER } from "../identity/read-truth";
-import { IN, idsOf, rawRowsOf } from "../store/projection";
+import { EPISODES } from "../store/memory-paths";
+import { IN, idsOf, isFolderSyncNeeded, rawRowsOf } from "../store/projection";
 import { daysOf, inDays } from "../time/zone-time";
 import { unitNow } from "../units/unit-now";
 import type { HandleFrom } from "../units/units";
@@ -79,6 +80,8 @@ export function readEpisodeLineById(
   }, indexPath);
 }
 
+const isEpisodesDirty = (db: Database) => isFolderSyncNeeded(db, EPISODES);
+
 /** Episodes by explicit `ids`, id-closed, `episodesNow`; `busyMs === 0` reads read-only, else waits `busyMs` at most (`withMemoryStoreRead`). */
 export function readEpisodesByIds(
   ids: readonly string[],
@@ -91,7 +94,12 @@ export function readEpisodesByIds(
   }
   return withMemoryStoreRead(
     (db) => episodesInDayOrder(episodeLinesForIds(db, ids), corrections),
-    { busyMs, path: indexPath, sync: syncEpisodesInDb }
+    {
+      busyMs,
+      isSyncNeeded: isEpisodesDirty,
+      path: indexPath,
+      sync: syncEpisodesInDb,
+    }
   );
 }
 
@@ -116,7 +124,12 @@ export function readEpisodesOverlapping(
         corrections
       ).filter(inDays(range));
     },
-    { busyMs, path: indexPath, sync: syncEpisodesInDb }
+    {
+      busyMs,
+      isSyncNeeded: isEpisodesDirty,
+      path: indexPath,
+      sync: syncEpisodesInDb,
+    }
   );
 }
 
@@ -310,10 +323,11 @@ export function hydrateObservationsInDb(
       }
       seenSup.add(r.seq);
       supRows.push(JSON.parse(r.raw_json) as Supersession);
-      if (!obsSet.has(r.by_id)) {
-        obsSet.add(r.by_id);
-        nextIds.push(r.by_id);
+      if (obsSet.has(r.by_id)) {
+        continue;
       }
+      obsSet.add(r.by_id);
+      nextIds.push(r.by_id);
     }
     if (nextIds.length > 0) {
       const loaded = obsById.all(JSON.stringify(nextIds)) as {

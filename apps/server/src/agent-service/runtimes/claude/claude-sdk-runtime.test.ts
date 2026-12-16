@@ -282,6 +282,7 @@ test(
     expect(ask.settingSources).toEqual([]);
     expect(bg.settingSources).toBeUndefined();
     expect(ask.mcpServers?.[READS_SERVER]).toEqual({
+      alwaysLoad: true,
       headers: { Authorization: `Bearer ${agent.agentToolConnection.key}` },
       type: "http",
       url: connectorReadsOf(agent).url,

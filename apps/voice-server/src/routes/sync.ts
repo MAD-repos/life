@@ -181,6 +181,18 @@ const Feed = z
     }),
     more: z.boolean().describe("Ask again at once with the new cursor"),
     people: z.array(Person),
+    presses: z
+      .array(
+        z.object({
+          id: z.string(),
+          pressedAt: Instant,
+          readyAt: Instant.nullable(),
+          sourceId: z.string(),
+        })
+      )
+      .describe(
+        "Settled live short button presses: instants and ids only, emitted once audio and Mac proof cover pressedAt"
+      ),
     quietRanges: z.array(QuietRange),
     removed: z
       .array(

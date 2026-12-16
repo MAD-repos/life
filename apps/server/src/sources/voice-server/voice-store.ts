@@ -31,6 +31,8 @@ export function openStore(dir = WATCH) {
       .query<{ user_version: number }, []>("pragma user_version")
       .get()?.user_version;
     if (version === STORE_VERSION) {
+      db.run(`create table if not exists button_presses (
+        id text primary key, source_id text not null, pressed_at text not null, ready_at text, handled_at text)`);
       return;
     }
     // seen_at belongs to Life, not the feed; retain it until the replay finishes, including across restarts.
@@ -65,6 +67,8 @@ export function openStore(dir = WATCH) {
         state text, source_id text, first_page integer, last_page integer, capture_start text, capture_end text);
       create table if not exists marks (
         job_id text not null, turn_index integer not null, refs text not null, primary key (job_id, turn_index));
+      create table if not exists button_presses (
+        id text primary key, source_id text not null, pressed_at text not null, ready_at text, handled_at text);
       create index turns_conversation on turns (conversation_id, start_at);
       create index turns_start on turns (start_at);
       create index turns_person on turns (person_id, start_at);

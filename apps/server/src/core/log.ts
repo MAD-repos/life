@@ -58,6 +58,7 @@ type LogKind =
   | "model.run"
   | "offline"
   | "paused_imports.offer"
+  | "perf.span"
   | "photos.describe"
   | "quota.read"
   | "resource.sample"

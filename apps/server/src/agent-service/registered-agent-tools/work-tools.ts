@@ -93,7 +93,7 @@ export function workToolsOf(
       },
       says: [
         `Set what you wait for before you stop: \`events\` (filters on new messages, any one matching wakes you: \`person\`, \`channels\`, \`chat\`, \`from_me\` (omit for both his own and others'; \`true\` for only his, \`false\` for only others'), \`account\` (one of his mail addresses: mail that reached that account), \`is_group\` (group chats or 1:1 only), \`text_matches\`, a regular expression on the text, any case, 200 characters at most: keep it to plain words, such as`,
-        "`zort|invitation`; `after`/`before`, ISO, keep only events overlapping that window), `until` (5 minutes to 7 days ahead, ISO), `reason`. The agent service wakes you at `until`, on a matching message, on a call that ended with a person a filter names (in any app, whatever its other keys) or in a chat it names, once its words are in (`recordings` lists them; empty means it was not recorded, and another `call.ended` comes if a recording lands within 7 days: never call its",
+        "`zort|invitation`; `after`/`before`, ISO, keep only events overlapping that window), `until` (5 minutes to 365 days ahead, ISO), `reason`. The agent service wakes you at `until`, on a matching message, on a call that ended with a person a filter names (in any app, whatever its other keys) or in a chat it names, once its words are in (`recordings` lists them; empty means it was not recorded, and another `call.ended` comes if a recording lands within 7 days: never call its",
         `transcript missing), on his answer to your request, or on its withdrawal when he answered in its draft's chat himself (read the chat again). A wake names the message, never its text: read it yourself. Other channels wake you only when a filter names them: ${EVENT_CHANNELS.map((c) => `\`${c.name}\` (${c.quantities.length ? `quantities ${c.quantities.map((q) => `\`${q}\``).join(", ")}; ` : ""}${c.about})`).join(", ")}. \`quantity\` with \`above\` and/or \`below\` compares. A`,
         `channel that is off or unknown is refused. A wake hands facts and quantities, never text. Waits cover only Life's own sources; watch anything else yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never his name or common words; when a wake brought nothing for your work, tighten the wait. New events wake you once quiet for his default (\`wakeSettleSeconds\`); give a filter \`settle_seconds\` to wait longer for a chatty person`,
         `or matter. When he asks you to watch a whole chat or person until he says stop, mark that filter \`standing: true\`: every later wait keeps it without naming it again; on his word to stop, set \`end_standing: true\`. ${QUIET_LINE}`,
@@ -134,7 +134,10 @@ export function workToolsOf(
           }
           return written;
         });
-        return "error" in result ? result : undefined;
+        if ("error" in result) {
+          return result;
+        }
+        return result.persisted ? undefined : result.note;
       },
       says: `Replace the working document on this turn's matter (what you did, wait on, why; optional expectedRevision/opId). ${QUIET_LINE}`,
     }),

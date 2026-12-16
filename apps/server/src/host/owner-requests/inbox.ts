@@ -6,7 +6,9 @@ import {
   readAgentServiceStore,
   requestOwnersOf,
 } from "../../agent-service-reads/agent-service-read";
+import { BoundedCache } from "../../core/cached";
 import { clock } from "../../core/clock";
+import { readChangeStamp } from "../../core/file-stamp";
 import { digest } from "../../core/hash";
 import { NO_LONGER_OPEN } from "../../memory/owner-requests/answer-owner-request";
 import {
@@ -29,7 +31,8 @@ import { readPaymentEvidenceProblem } from "../../memory/reads/payment-evidence"
 import { readObservationSource } from "../../memory/reads/read-appointments";
 import { withPayeeAccountsOf } from "../../memory/reads/your-move";
 import { askDeepLinkOf } from "../../memory/refs/refs";
-import { readEventZone, zoneNow } from "../../memory/time/zone-store";
+import { ZONES } from "../../memory/store/memory-paths";
+import { dayNow, readEventZone, zoneNow } from "../../memory/time/zone-store";
 import { readMessageById } from "../../memory/units/message-by-id";
 import { readFiles, showFiles } from "../../memory/units/read-files";
 import { monthBudgetOf } from "../outputs/spending";
@@ -165,28 +168,59 @@ const withRequestDeepLink = <C extends Partial<RequestForOwner>>(c: C) => {
  * the version does. Answered ones leave, so reading again shows the next. With `pushId` (a push's), only that card, or
  * none when it is answered; the counts stay the whole inbox's. With `ifNot` its version, only `unchangedOf` it.
  */
+type InboxCard = Awaited<
+  ReturnType<typeof readOpenRequestsAndKey>
+>["requestsForOwner"][number];
+
+const inboxAnswerCache = new BoundedCache<
+  string,
+  {
+    counts: ReturnType<typeof inboxOf>;
+    shown: InboxCard[];
+    version: string;
+  }
+>(4);
+
 export async function readPendingOwnerRequests(
   limit: number,
   o: { after?: string; his?: boolean; ifNot?: string; pushId?: string } = {}
 ) {
-  const shown = requestsForReaderOf(
-    (await readOpenRequestsAndKey()).requestsForOwner
+  const { key, requestsForOwner } = await readOpenRequestsAndKey();
+  const his = o.his ?? false;
+  const now = clock();
+  const zone = zoneNow();
+  const cacheKey = JSON.stringify([
+    key,
+    his,
+    dayNow(),
+    zone,
+    readChangeStamp([ZONES]),
+  ]);
+  let cached = inboxAnswerCache.get(cacheKey);
+  if (!cached) {
+    // `readOpenRequestsAndKey` already filtered unsafe payment cards; enrich once per cache key.
+    const inboxCards = requestsForOwner
       .filter(isInboxRequestForOwner)
-      .map(requestWithEventZones),
-    o.his
-  );
+      .map(requestWithEventZones);
+    const shown = his
+      ? withPayeeAccountsOf(inboxCards, readStepSourceText)
+      : inboxCards;
+    // The answer's own version, never the key's: under the lock a card can change under the same files' stamp (life#779),
+    // checked enrichment and payment withholding included, and the counts change with his day while the cards stay the same.
+    const counts = inboxOf(shown, now, zone);
+    const version = answerVersionOf(
+      JSON.stringify([shown, counts.deadlinesToday])
+    );
+    cached = { counts, shown, version };
+    inboxAnswerCache.set(cacheKey, cached);
+  }
+  const { counts, shown, version } = cached;
   const from = o.after ? shown.findIndex((c) => c.ref === o.after) + 1 : 0;
   if (from === 0 && o.after) {
     throw new Error(
       `No open request ${o.after}: the inbox changed, read it from the start.`
     );
   }
-  // The answer's own version, never the key's: under the lock a card can change under the same files' stamp (life#779),
-  // checked enrichment and payment withholding included, and the counts change with his day while the cards stay the same.
-  const counts = inboxOf(shown, clock(), zoneNow());
-  const version = answerVersionOf(
-    JSON.stringify([shown, counts.deadlinesToday])
-  );
   if (o.ifNot === version) {
     return unchangedOf(version);
   }

@@ -74,6 +74,17 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             }
             return
         }
+        let kind = request.content.userInfo["kind"] as? String
+        if request.content.categoryIdentifier == ThreadNotification.category || kind?.hasPrefix("thread.") == true {
+            Task {
+                let read = try? await Self.readWithRetry {
+                    try await Self.api.readLifeConversation(
+                        pushId: pushId, for: target, timeout: Self.readBudgetSeconds)
+                }
+                deliver { $0.written(byThread: read, kind: kind, life: paired, client: clientID) }
+            }
+            return
+        }
         Task {
             let read = await OwnerRequestNotification.read(
                 pushId: pushId, pairedWith: target
@@ -184,6 +195,23 @@ extension UNNotificationContent {
         (content.title, content.body) = (written.title, written.body)
         content.categoryIdentifier = DraftReadyNotification.suggestionSendCategory
         content.userInfo[DraftReadyNotification.keptKey] = DraftReadyNotification.keptText(written.kept)
+        content.userInfo[OwnerRequestNotification.lifeKey] = life?.absoluteString
+        content.userInfo[OwnerRequestNotification.pairingKey] = client
+        return content
+    }
+
+    /// A spoken/thread notification rewritten locally with a concise private preview and the exact `threadEntryId`,
+    /// keeping owner text out of APNs/relay. Falls back cleanly to the generic stamped alert if unreachable.
+    nonisolated fileprivate func written(
+        byThread read: ThreadRead?, kind: String?, life: URL?, client: String?
+    ) -> UNNotificationContent {
+        guard let read,
+            let preview = ThreadNotification.of(kind: kind, read: read),
+            let content = mutableCopy() as? UNMutableNotificationContent
+        else { return stamped(life: life, client: client) }
+        content.title = preview.title
+        content.body = preview.body
+        content.userInfo[ThreadNotification.entryIdKey] = preview.entryId
         content.userInfo[OwnerRequestNotification.lifeKey] = life?.absoluteString
         content.userInfo[OwnerRequestNotification.pairingKey] = client
         return content

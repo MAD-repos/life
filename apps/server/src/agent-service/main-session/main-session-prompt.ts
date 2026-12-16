@@ -29,7 +29,7 @@ export const SETUP_INTERVIEW = "setup interview";
 
 /** An ask, or one of his spoken asks (`spoken-and-told-ask-intake.ts`: its conversation and the turn it starts at; never on the strict wire). */
 export type Ask = MainSessionAsk & {
-  spoken?: { conversation?: string; turn?: number };
+  spoken?: { conversation?: string; trigger?: "press" | "wake"; turn?: number };
 };
 
 /** A duration in words: seconds under a minute and a half, else minutes. */
@@ -152,7 +152,9 @@ const reactionsSinceOf = (db: AgentService["db"], entry: number) => {
 /** His words of an ask as he spoke or wrote them, or that he sent files alone. */
 function wordsLineOf(ask: Ask) {
   if (ask.spoken) {
-    return `His words, spoken to Life ("hey Life"${ask.spoken.conversation ? `, turn ${ask.spoken.turn} of conversation \`${ask.spoken.conversation}\`` : ""}): ${JSON.stringify(ask.words)}`;
+    const how =
+      ask.spoken.trigger === "press" ? "pendant short press" : '"hey Life"';
+    return `His words, spoken to Life (${how}${ask.spoken.conversation ? `, turn ${ask.spoken.turn} of conversation \`${ask.spoken.conversation}\`` : ""}): ${JSON.stringify(ask.words)}`;
   }
   const words = hisOwnWordsOf(ask);
   const about = ask.screen?.title

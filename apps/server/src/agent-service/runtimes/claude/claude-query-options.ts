@@ -182,9 +182,13 @@ export function claudeMcpServersOf(
   reads: ReturnType<typeof hostReadsOf>
 ): Record<string, McpServerConfig> {
   // Given at `initialize`, never in Claude's arguments or environment (`MIN_CLAUDE_VERSION`).
+  // Main session loopback MCP servers set `alwaysLoad: true` (`defer_loading: false`) so Turn 1
+  // and post-idle reattaches invoke Life tools directly without a `ToolSearch` discovery round-trip.
   const bearer = `Bearer ${a.agentToolConnection.key}`;
+  const eager = a.isMainSession ? { alwaysLoad: true } : {};
   return {
     [AGENT_SERVICE_ID]: {
+      ...eager,
       headers: { Authorization: bearer },
       type: "http",
       url: a.agentToolConnection.url,
@@ -192,6 +196,7 @@ export function claudeMcpServersOf(
     ...(reads
       ? {
           [READS_SERVER]: {
+            ...eager,
             headers: { Authorization: bearer },
             type: "http",
             url: reads.url,

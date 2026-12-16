@@ -74,6 +74,23 @@ private func next(_ kept: [Range<Double>], speech: [Range<Double>]? = nil, pages
     #expect(fragment.pages == [0...4, 10...19])
 }
 
+@Test func aPendingShortPressCutsRightAtItsCoveringPageWithoutWaitingForAPauseOrSplittingPages() throws {
+    // Ongoing speech across 12 one-second pages; no pause yet, heardThrough still behind.
+    // A press arrives at 6.4 s (inside page 6, which covers 6.0..<7.0 s).
+    let fragment = try #require(
+        SpeechFragment.next(
+            kept: instants([0..<12]), runs: runs(0..<12), speech: instants([0..<12]),
+            heardThrough: at(4), pressInstants: [at(6.4)]))
+    #expect(fragment.pages == [0...6], "whole page 6 stays intact in one fragment")
+    #expect(fragment.last == 6, "pages 7...11 stay untouched for normal memory upload")
+    #expect(fragment.segments == instants([0..<7]))
+    // Without the press, continuous speech under 60 s still waits.
+    #expect(
+        SpeechFragment.next(
+            kept: instants([0..<12]), runs: runs(0..<12), speech: instants([0..<12]),
+            heardThrough: at(4), pressInstants: []) == nil)
+}
+
 // MARK: Server
 
 /// A server for the rebuild's routes, one state per host so tests run in parallel. Each request is recorded;
@@ -334,7 +351,9 @@ func makeUploader(
     let upload = fixture.directory.appending(path: "upload")
     try FileManager.default.createDirectory(at: upload, withIntermediateDirectories: true)
     let old = try SQLite(path: upload.appending(path: "upload.sqlite").path)
-    try old.migrate(Array(Uploader.migrations.dropLast()), tooNew: { _ in CancellationError() })
+    try old.migrate(
+        Array(Uploader.migrations.prefix { !$0.contains("DELETE FROM sources WHERE next_page = 0") }),
+        tooNew: { _ in CancellationError() })
     try old.execute("INSERT INTO sources VALUES ('pendant-1', 0, NULL)")
     // The old phone sent or decided everything before page 5.
     RebuildServer.hosts.withLock {

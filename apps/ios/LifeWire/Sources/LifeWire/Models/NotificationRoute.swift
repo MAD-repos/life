@@ -1,3 +1,5 @@
+import Foundation
+
 /// What a push from Life says, read from its payload: where a tapped notification opens the app, or the cards whose
 /// notifications go. One mapping for every kind Life sends (`apps/push-relay/push.ts`): its cards, the appointments it added, and
 /// the spoken asks it heard, answered or could not do, and the phone's own Pendant alerts.
@@ -17,9 +19,9 @@ public enum NotificationRoute: Sendable, Equatable {
     case suggestion(String, kept: String?, life: String?, client: String?)
     /// A Pendant alert the phone posted itself (`IncidentNotifier`, `route` `pendant`): a tap opens the Pendant.
     case pendant
-    /// Life's thread, no card named: a spoken ask heard, answered or failed (`thread.heard`, `thread.answered`,
-    /// `thread.failed`), whose one id makes each replace the last.
-    case thread
+    /// Life's thread targeting a specific spoken/thread exchange (`thread.heard`, `thread.answered`, `thread.failed`),
+    /// or a local exact alert match. Preserves `pushId`, the extension-resolved `entryId`, and pairing stamp.
+    case thread(pushId: String? = nil, entryId: Int? = nil, life: String? = nil, client: String? = nil)
     /// Cards that left Life's inbox (answered anywhere, withdrawn, lapsed): their `pushId`s, a background push never
     /// shown, so never tapped (`kind` `requestsForOwner.removed`). Their notifications are removed.
     case removed(Set<String>)
@@ -62,8 +64,23 @@ public enum NotificationRoute: Sendable, Equatable {
                 life: userInfo[OwnerRequestNotification.lifeKey] as? String,
                 client: userInfo[OwnerRequestNotification.pairingKey] as? String)
         } else if kind == "exactAlert.matched" || kind?.hasPrefix("thread.") == true {
-            // A spoken ask heard, answered or not done, or a local exact alert match: Life's thread.
-            self = .thread
+            // A spoken ask heard, answered or failed, or a local exact alert match: target that exact exchange.
+            let rawEntry = userInfo[ThreadNotification.entryIdKey]
+            let entryId: Int? =
+                if let intVal = rawEntry as? Int {
+                    intVal
+                } else if let numVal = rawEntry as? NSNumber {
+                    numVal.intValue
+                } else if let strVal = rawEntry as? String {
+                    Int(strVal)
+                } else {
+                    nil
+                }
+            self = .thread(
+                pushId: userInfo["pushId"] as? String,
+                entryId: entryId,
+                life: userInfo[OwnerRequestNotification.lifeKey] as? String,
+                client: userInfo[OwnerRequestNotification.pairingKey] as? String)
         } else if let pushId = userInfo["pushId"] as? String {
             self = .requestForOwner(
                 pushId,

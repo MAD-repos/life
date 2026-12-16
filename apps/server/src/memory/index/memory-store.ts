@@ -318,18 +318,37 @@ export const withMemoryStoreRead = <T>(
   read: (db: Database) => T,
   {
     busyMs = DEFAULT_BUSY_MS,
+    isSyncNeeded,
     path = INDEX_PATH,
     sync,
   }: {
     busyMs?: number;
+    isSyncNeeded?: (db: Database) => boolean;
     path?: string;
     sync?: (db: Database) => unknown;
   } = {}
 ): T => {
-  const direct = busyMs === 0 ? openReadOnlyMemoryStore(path) : undefined;
-  const { db, writable } = direct
-    ? { db: direct, writable: false }
-    : openWritableOrFallback(path, busyMs > 0 ? busyMs : DEFAULT_BUSY_MS);
+  if (busyMs === 0) {
+    const direct = openReadOnlyMemoryStore(path);
+    if (direct) {
+      return runWithClose(direct, read);
+    }
+  } else if (isSyncNeeded && sync) {
+    const direct = openReadOnlyMemoryStore(path);
+    if (direct) {
+      try {
+        if (!isSyncNeeded(direct)) {
+          return read(direct);
+        }
+      } finally {
+        direct.close();
+      }
+    }
+  }
+  const { db, writable } = openWritableOrFallback(
+    path,
+    busyMs > 0 ? busyMs : DEFAULT_BUSY_MS
+  );
   return runWithClose(db, (handle) => {
     if (writable && sync) {
       syncUnlessBusy(() => sync(handle));

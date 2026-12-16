@@ -5,9 +5,15 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { DAY } from "@life/server/src/core/clock";
 import { regroupAfterCommit } from "../cut/index";
 import type { Services } from "../services";
-import { OffsetInstant, TimelineSpan } from "../shared/index";
-import { record, recorded, saveTimeline } from "../store/index";
-import { json, router, sizeLimit } from "./common";
+import { Instant, OffsetInstant, TimelineSpan } from "../shared/index";
+import {
+  record,
+  recorded,
+  recordPress,
+  saveTimeline,
+  settlePendingPresses,
+} from "../store/index";
+import { json, router, SourceId, sizeLimit } from "./common";
 
 const Timeline = z
   .object({
@@ -23,12 +29,31 @@ const Timeline = z
   })
   .openapi("Timeline");
 
+const PressInput = z
+  .object({
+    id: z.string().min(1).max(120),
+    pressedAt: OffsetInstant.describe(
+      "Corrected capture instant of the short button press"
+    ),
+  })
+  .openapi("ButtonPressInput");
+
+const PressResponse = z
+  .object({
+    id: z.string(),
+    pressedAt: Instant,
+    readyAt: Instant.nullable(),
+    sourceId: z.string(),
+  })
+  .openapi("ButtonPress");
+
 export function timelineRoutes({
   db,
+  mac,
   rolling,
   states,
   worker,
-}: Pick<Services, "db" | "rolling" | "states" | "worker">) {
+}: Pick<Services, "db" | "mac" | "rolling" | "states" | "worker">) {
   // What the request marked dirty (grouping.ts `markDirty`) is regrouped once it committed.
   // In the background after it: the voices read of what is still going on, and waiting reasons.
   const regroup = (sourceIds: string[]) => {
@@ -105,8 +130,9 @@ export function timelineRoutes({
         for (const fields of done.moved) {
           record(db, "job.span_moved", fields);
         }
-        // What the phone sent through may close a block (cutter.ts).
-        if (done.sent) {
+        // What the phone sent through may close a block (cutter.ts) or settle a pending press.
+        if (done.sent || done.heardThrough) {
+          settlePendingPresses(db, mac.vouchedThrough());
           worker.poke();
         }
         regroup([sourceId]);
@@ -114,6 +140,48 @@ export function timelineRoutes({
           {
             heardThrough: done.heardThrough?.toISOString() ?? null,
             spans: done.stored,
+          },
+          200
+        );
+      }
+    )
+    .openapi(
+      createRoute({
+        description:
+          "Record a live short button press on a wearable: requests immediate Mac ordered proof, " +
+          "accelerates block closure through `pressedAt`, and emits the press on `/changes` once " +
+          "audio and proof through `pressedAt` have settled. Idempotent by `id`.",
+        method: "post",
+        path: "/sources/{sourceId}/presses",
+        request: {
+          body: {
+            content: { "application/json": { schema: PressInput } },
+            required: true,
+          },
+          params: z.object({ sourceId: SourceId }),
+        },
+        responses: {
+          200: json(PressResponse, "Press recorded"),
+        },
+      }),
+      (c) => {
+        const { sourceId } = c.req.valid("param");
+        const { id, pressedAt } = c.req.valid("json");
+        const row = recordPress(db, {
+          id,
+          pressedAt: new Date(pressedAt),
+          sourceId,
+        });
+        record(db, "press.received", { id: row.id, sourceId });
+        mac.requestProof();
+        settlePendingPresses(db, mac.vouchedThrough());
+        worker.poke();
+        return c.json(
+          {
+            id: row.id,
+            pressedAt: row.pressedAt.toISOString(),
+            readyAt: row.readyAt?.toISOString() ?? null,
+            sourceId: row.sourceId,
           },
           200
         );

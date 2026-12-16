@@ -210,6 +210,13 @@ export function macSocket(
     onState(listener: () => void) {
       onState = listener;
     },
+    // Asks the Mac helper to flush any pending capture events and reply with a fresh ordered
+    // proof immediately, rather than waiting up to 10 s for the next periodic heartbeat.
+    requestProof(): boolean {
+      return (
+        (current?.send(JSON.stringify({ type: "proof.request" })) ?? 0) !== 0
+      );
+    },
     resetUnable: calls.resetUnable,
     // Since when a refused event blocks the watermark, else null (`mac.stuck` recorded it). The
     // conversations ending after it are held by the watermark (grouping.ts: waiting reason

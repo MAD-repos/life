@@ -1,5 +1,5 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { z } from "zod";
 import type { FileCursor } from "../../core/jsonl";
@@ -197,6 +197,58 @@ const isSameCursor = (a: FileCursor | undefined, b: FileCursor | undefined) =>
     a.birthtimeMs === b.birthtimeMs &&
     a.offset === b.offset &&
     a.tailDigest === b.tailDigest);
+
+const isStatCurrent = (
+  file: string,
+  cursor: FileCursor | undefined
+): boolean => {
+  try {
+    const st = statSync(file);
+    return (
+      cursor !== undefined &&
+      st.ino === cursor.ino &&
+      st.birthtimeMs === cursor.birthtimeMs &&
+      st.mtimeMs === cursor.mtimeMs &&
+      st.size === cursor.size &&
+      st.size === cursor.offset
+    );
+  } catch {
+    return cursor === undefined;
+  }
+};
+
+/** Lock-free read-only check: true only if `file` was created, removed, or changed since its stored cursor. */
+export function isFileSyncNeeded(
+  db: Database,
+  file: string,
+  as = file
+): boolean {
+  return !isStatCurrent(file, readCursor(db, as));
+}
+
+/** Lock-free read-only check: true only if any `.jsonl` file in `dir` was added, removed, or changed since its stored cursor. */
+export function isFolderSyncNeeded(
+  db: Database,
+  dir: string,
+  as = dir
+): boolean {
+  const cursors = readCursorsUnder(db, as);
+  let names: string[];
+  try {
+    names = readdirSync(dir).filter((name) => name.endsWith(".jsonl"));
+  } catch {
+    return cursors.size > 0;
+  }
+  if (names.length !== cursors.size) {
+    return true;
+  }
+  for (const name of names) {
+    if (!isStatCurrent(join(dir, name), cursors.get(name))) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /**
  * `file`'s lines past its stored cursor, nothing written: for a projection that derives first and commits later, then

@@ -267,13 +267,22 @@ const ALERTS: Record<
   },
   "thread.answered": {
     body: "Tap to read the answer.",
+    category: "life.thread",
+    thread: "life-thread",
     title: "Life answered you",
   },
   "thread.failed": {
     body: "Tap to see why.",
+    category: "life.thread",
+    thread: "life-thread",
     title: "Life couldn't do what you asked",
   },
-  "thread.heard": { body: "On it.", title: "Life heard you" },
+  "thread.heard": {
+    body: "On it.",
+    category: "life.thread",
+    thread: "life-thread",
+    title: "Life heard you",
+  },
   "voice.waiting": {
     body: "Your Pendant has audio waiting to sync.",
     title: "Open Life",

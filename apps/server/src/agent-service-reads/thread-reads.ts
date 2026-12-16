@@ -109,6 +109,55 @@ export const threadEntryOf = (db: Database, entry: number) =>
     )
     .get(entry);
 
+/** Grounded live step recorded for an in-flight thread entry, or null when settled or none. */
+export function threadEntryProgressOf(
+  db: Database,
+  entry: number
+): { at: string; verb: string; what: string } | null {
+  const raw = db
+    .query<{ value: string }, [string]>(
+      "select value from cursor where name = ?"
+    )
+    .get(`thread_progress:${entry}`)?.value;
+  if (!raw) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(raw) as {
+      at?: unknown;
+      verb?: unknown;
+      what?: unknown;
+    };
+    return typeof parsed.verb === "string" &&
+      typeof parsed.what === "string" &&
+      typeof parsed.at === "string"
+      ? { at: parsed.at, verb: parsed.verb, what: parsed.what }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Recent undeleted entry ids (newest first) for matching an opaque thread notification pushId. */
+export const recentThreadEntryIds = (db: Database, limit = 1000) =>
+  db
+    .query<{ id: number }, [number]>(
+      "select id from thread_entry where deleted_at is null and follows is null order by id desc limit ?"
+    )
+    .all(limit)
+    .map((r) => r.id);
+
+/** One full undeleted thread entry and any late replies following it, oldest first. */
+export const threadEntryWithRepliesOf = (db: Database, entryId: number) =>
+  db
+    .query<ThreadEntryRow, [number, number]>(
+      `select id, ask_key as askKey, asked_at, words, answer, error, refs, reactions, answered_at, follows
+      from thread_entry
+      where deleted_at is null and (id = ? or follows = ?)
+      order by id asc`
+    )
+    .all(entryId, entryId);
+
 /** Entry `entry` and up to `before` entries asked in [`from`, `at`), not deleted, newest first. */
 export const threadEntriesUpTo = (
   db: Database,

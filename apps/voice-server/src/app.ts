@@ -72,6 +72,7 @@ export const DEVICE = [
   "POST /people/{id}/merge",
   "POST /quiet-ranges",
   "POST /search",
+  "POST /sources/{sourceId}/presses",
   "POST /voice-notes/transcript",
   "PUT /backup/packs/{sourceId}/{name}",
   "PUT /backup/source-db/{sourceId}",

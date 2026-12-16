@@ -200,39 +200,38 @@ How to set it up, once, on the iPhone:
 
 ## Button and lights (official help)
 
-These are the current controls. See [Hey Life research](research/hey-life.md#button-first) for the proposed
-short press to submit a spoken request.
+These are the current controls. See [Hey Life research](research/hey-life.md#button-first) for the full design and
+timing notes.
 
-| Gesture | Effect |
-| --- | --- |
-| Quick press | While paused, it resumes recording (below). Otherwise the app does nothing with it: the quick question to AI was cut for v1 (owner, 18 Nov 2026) |
-| Hold ~2 s | Recording on/off. The Pendant does this itself; the app only reflects it, never reverses it |
-| Hold until red, release | Recovery mode; hold again until off to leave |
-| Hold until red, release, hold until off, then press | 🟢 Restart: keeps every page; red ×3 until the phone sets the clock. A Pendant that stopped advertising after a link timeout came back at once. The "Pendant not answering" notice gives these steps |
-| Press, then press-and-hold through purple | **Factory reset: deletes unsynced audio.** Never a recovery step |
+| Gesture                                             | Effect                                                                                                                                                                                                                                          |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Quick press                                         | Submits the preceding spoken request to Life without a wake phrase: accelerates the covering page, posts `POST /sources/{sourceId}/presses`, and ends the trailing verified owner turn(s). Never pauses or resumes recording, even while paused |
+| Hold ~2 s                                           | Recording on/off. The Pendant does this itself; the app only reflects it, never reverses it                                                                                                                                                     |
+| Hold until red, release                             | Recovery mode; hold again until off to leave                                                                                                                                                                                                    |
+| Hold until red, release, hold until off, then press | 🟢 Restart: keeps every page; red ×3 until the phone sets the clock. A Pendant that stopped advertising after a link timeout came back at once. The "Pendant not answering" notice gives these steps                                            |
+| Press, then press-and-hold through purple           | **Factory reset: deletes unsynced audio.** Never a recovery step                                                                                                                                                                                |
 
-| Light | Meaning |
-| --- | --- |
-| White | Recording (alternating with orange/green while charging/full) |
-| Orange / green | Charging / full |
-| Blue | Ready to pair |
-| Purple | Factory reset in progress |
-| Red ×3, repeated | Clock needs a sync before recording can restart; reconnecting fixes it |
-| Red ×10, repeated | Storage full; sync fully |
-| Red ×4 every 5 s | Temperature out of range |
-| Breathing red | Microphone failed to start; restart |
-| Very fast red | Device init error; recovery mode, then exit |
+| Light             | Meaning                                                                |
+| ----------------- | ---------------------------------------------------------------------- |
+| White             | Recording (alternating with orange/green while charging/full)          |
+| Orange / green    | Charging / full                                                        |
+| Blue              | Ready to pair                                                          |
+| Purple            | Factory reset in progress                                              |
+| Red ×3, repeated  | Clock needs a sync before recording can restart; reconnecting fixes it |
+| Red ×10, repeated | Storage full; sync fully                                               |
+| Red ×4 every 5 s  | Temperature out of range                                               |
+| Breathing red     | Microphone failed to start; restart                                    |
+| Very fast red     | Device init error; recovery mode, then exit                            |
 
-🟢 A paused Pendant still reports a quick press at once (the press reached the phone before the
-Pendant woke). It is also stored on flash. So a press while paused resumes recording through the normal resume:
-the Pendant must confirm it, and nothing else happens. Only a fresh press counts, one whose counter rose on this
-connection or whose time is within 10 s of now, so a press replayed at connect never turns recording on or asks
-anything.
-
-The app does nothing else with a press: the quick question to AI (the last minute transcribed and offered to Claude or
-ChatGPT), its card, notification and Presses tab, and the server's `POST /quick-transcriptions`, were cut for v1 (owner,
-18 Nov 2026). The press clock (`PressClock`) still tells a live press from a replayed one. The firmware's `double`
-event (raw 3) does nothing.
+🟢 A quick press arrives over BLE and is also written to flash. It never toggles recording (long press alone pauses and
+resumes recording). Only a fresh press passes `PressClock` and `PressGate` (deduplicating stale, replayed, and
+duplicate presses across reconnects while handling reboot counter resets). A live quick press opens a short upload
+window (bypassing the background 15 s audio-only throttle), cuts the covering speech fragment at that page without
+dropping later pages, posts `POST /sources/{sourceId}/presses`, and triggers an ordered Mac quiet-proof refresh
+(`proof.request`) so the voice server closes and transcribes the block without waiting 30 s of silence. Life's spoken
+intake then trims any words spoken after the press (`captureTiming.words`), deduplicates against any simultaneous
+spoken "Hey Life" wake, and runs the same main-session spoken-ask path (never typed-ask authority and never the cut
+`POST /quick-transcriptions` shortcut). The firmware's `double` event (raw 3) does nothing.
 
 ⚠️ LED brightness: revived in Settings (`phone.pendantLight`: Dim 10, Low 35, Medium 65, Bright 100; Limitless only, no
 Off; applied when the Pendant is connected or on next connect unless it matches the last level sent,

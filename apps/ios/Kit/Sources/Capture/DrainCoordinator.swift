@@ -84,8 +84,10 @@ public actor DrainCoordinator {
     /// Every timer's clock, so tests can move time on instead of waiting for it.
     let clock: any Clock<Duration>
     private let statusContinuation: AsyncStream<CaptureStatus>.Continuation
+    private let shortPressContinuation: AsyncStream<ShortPress>.Continuation
     var connection = ConnectionMachine()
     private var recording = RecordingControl()
+    private var pressGate = PressGate()
     var session: Session?
     var drainCounter: UInt64 = 0
     var measuredAudio: (seconds: Double, pages: Int) = (0, 0)
@@ -108,6 +110,8 @@ public actor DrainCoordinator {
 
     /// Latest snapshot first, then every change. Single consumer.
     nonisolated public let statusUpdates: AsyncStream<CaptureStatus>
+    /// Every accepted live short press, in order. Single consumer.
+    nonisolated public let shortPresses: AsyncStream<ShortPress>
     public internal(set) var status = CaptureStatus() {
         didSet { if status != oldValue { statusContinuation.yield(status) } }
     }
@@ -132,6 +136,7 @@ public actor DrainCoordinator {
         self.clock = clock
         self.isLowPowerModeEnabled = isLowPowerModeEnabled
         (statusUpdates, statusContinuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
+        (shortPresses, shortPressContinuation) = AsyncStream.makeStream(bufferingPolicy: .unbounded)
         statusContinuation.yield(CaptureStatus())
     }
 
@@ -354,16 +359,27 @@ public actor DrainCoordinator {
         case .button(let button):
             status.lastButton = Observed(button.event, at: now())
             let received = Int64(now().timeIntervalSince1970 * 1000)
+            let previousPresses = session?.shortPresses
             if let offset = PressClock.offset(
-                button, previousPresses: session?.shortPresses, receivedAtMillis: received)
+                button, previousPresses: previousPresses, receivedAtMillis: received)
             {
                 session?.clockOffsetMillis = offset
             }
-            let live = PressClock.isLive(button, previousPresses: session?.shortPresses, receivedAtMillis: received)
+            let acceptedAt = pressGate.accept(
+                button, previousPresses: previousPresses, clockOffsetMillis: session?.clockOffsetMillis,
+                receivedAtMillis: received)
             session?.shortPresses = button.shortPressesSinceBoot
-            // While paused a press only turns recording back on (the Pendant reports presses in idle mode).
-            if live, button.event == .short, case .paused = recording.state {
-                await applyRecording(.quickPress(at: now()), generation)
+            // Short press submits the preceding spoken request and NEVER toggles recording, even while paused.
+            // Long press alone toggles recording via firmware.
+            if let acceptedAt {
+                let isPaused: Bool = if case .paused = recording.state { true } else { false }
+                let press = ShortPress(id: UUID().uuidString.lowercased(), at: acceptedAt, isPausedAtPress: isPaused)
+                shortPressContinuation.yield(press)
+                event("capture.short_press", ["id": press.id, "paused": isPaused ? "1" : "0"])
+                await catchUp(generation)
+                if !isPaused {
+                    schedulePressFollowUp(generation)
+                }
             }
             if button.event == .long { await applyRecording(.firmwareToggle(at: now()), generation) }
         case .deviceInfo(let info): await identified(info, generation)
@@ -434,6 +450,19 @@ public actor DrainCoordinator {
     private func handshakeTimedOut(_ generation: UInt64) async {
         guard let current = session, current.generation == generation, !current.hasReplied else { return }
         await apply(connection.handle(.unresponsive(current.peripheral)))
+    }
+
+    /// Fetches status shortly after a live short press so a quiet/VAD-paused pendant still advances `storage.at`
+    /// past `savedMarginMillis` without waiting for a foreground cycle.
+    private func schedulePressFollowUp(_ generation: UInt64) {
+        Task {
+            for delay in [Duration.milliseconds(1_800), Duration.milliseconds(1_600)] {
+                guard (try? await clock.sleep(for: delay)) != nil else { return }
+                guard session?.generation == generation else { return }
+                await refreshStatus()
+                await catchUp(generation)
+            }
+        }
     }
 
     func query(_ purpose: StatusPurpose, _ generation: UInt64) async {

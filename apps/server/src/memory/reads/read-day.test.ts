@@ -7,13 +7,22 @@ import { Episode } from "../../records/episode";
 import { Unit } from "../../records/unit";
 import { buildIndex } from "../../test-data/build-index";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
-import { madeBy, unit as voiceUnit } from "../../test-data/record-fixtures";
+import {
+  madeBy,
+  verdict as unitVerdict,
+  unit as voiceUnit,
+} from "../../test-data/record-fixtures";
 import type { Step } from "../runs/run";
 import { episodeLine } from "../search/index-rows";
 import { EPISODES, INDEX, UNITS, ZONES } from "../store/memory-paths";
 import { noteZones } from "../time/note-zones";
 import { dayRecords } from "./day-records";
-import { dayLines, readDayParts, shownEpisode } from "./read-day";
+import {
+  dayLines,
+  day as readDay,
+  readDayParts,
+  shownEpisode,
+} from "./read-day";
 
 test("day: its key observations in no episode, then its units, a recorded conversation among them", () => {
   const lines = dayLines({
@@ -248,5 +257,65 @@ test("a payment after crossing the date line stays under its episode on that his
     for (const path of [episodePath, unitPath, INDEX]) {
       rmSync(path, { force: true });
     }
+  }
+});
+
+const DAY_CURSOR_PATTERN = /Cursor: (day:[^\s]+)/u;
+
+test("read_day default output is unchanged while opt-in summary and section views return a version-bound cursor", async () => {
+  const day = "2026-12-16";
+  const u = voiceUnit({
+    date: day,
+    end: `${day}T10:30:00Z`,
+    id: "unit_000000000901",
+    start: `${day}T10:00:00Z`,
+    title: "Morning planning",
+  });
+  buildIndex(
+    [],
+    INDEX,
+    {
+      corrections: [],
+      live: new Set([u.id]),
+      retired: new Map(),
+      standing: new Map(),
+    },
+    [
+      {
+        unit: u,
+        verdict: unitVerdict(u, { topics: ["planning"] }),
+      },
+    ]
+  );
+  try {
+    const full = await readDay(day);
+    expect(full).toContain("Morning planning");
+    expect(full).not.toContain("Cursor: day:");
+
+    const summary = await readDay(day, { view: "summary" });
+    expect(summary).toContain(`Day summary for ${day}`);
+    expect(summary).toContain("- units: 1");
+    const cursor = DAY_CURSOR_PATTERN.exec(summary)?.[1];
+    expect(cursor).toBeDefined();
+    if (!cursor) {
+      throw new Error("missing cursor");
+    }
+
+    const unitsOnly = await readDay(day, {
+      cursor,
+      sections: ["units"],
+    });
+    expect(unitsOnly).toContain("Morning planning");
+    expect(unitsOnly).not.toContain("changed since cursor");
+    expect(unitsOnly).toContain(`Cursor: ${cursor}`);
+
+    const stale = await readDay(day, {
+      cursor: `day:${day}:000000000000`,
+      sections: ["units"],
+    });
+    expect(stale).toContain("changed since cursor");
+    expect(stale).toContain("Morning planning");
+  } finally {
+    rmSync(INDEX, { force: true });
   }
 });

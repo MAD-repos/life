@@ -94,12 +94,13 @@ function agentServiceOf() {
           answer: string | null;
           answered_at: string | null;
           error: string | null;
+          id: number;
           reactions: string;
           words: string;
         },
         [string]
       >(
-        "select words, answer, error, answered_at, reactions from thread_entry where ask_key = ?"
+        "select id, words, answer, error, answered_at, reactions from thread_entry where ask_key = ?"
       )
       .get(id);
   return { entryOf, receive, s, toldMain };
@@ -144,16 +145,40 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
       waiting: [id],
     });
     await d.receive();
+    // Grounded tool progress is recorded while running and cleared on settlement.
+    d.s.fake.hear(ref, {
+      args: {},
+      id: "u1",
+      kind: "working",
+      state: "in_progress",
+      title: "read_day",
+    });
+    const entryId = d.entryOf(id)?.id;
+    expect(entryId).toBeNumber();
+    const progressRow = d.s.agentService.db
+      .query<{ value: string }, [string]>(
+        "select value from cursor where name = ?"
+      )
+      .get(`thread_progress:${entryId}`);
+    expect(JSON.parse(progressRow?.value ?? "{}")).toMatchObject({
+      verb: "Reading",
+      what: "your day",
+    });
     d.s.fake.hear(ref, { kind: "words", text: "Added test milk." });
     d.s.fake.exit(ref, true);
     await settle();
     expect(d.entryOf(id)).toMatchObject({ answer: "Added test milk." });
+    expect(
+      d.s.agentService.db
+        .query("select value from cursor where name = ?")
+        .get(`thread_progress:${entryId}`)
+    ).toBeNull();
     await d.receive();
     expect(
       readSpokenAndForwardedOwnerAsksCursor(d.s.agentService.db).waiting
     ).toEqual([]);
     expect(d.s.fake.said).toHaveLength(1);
-    // Its answer replaces the heard push: the same id, still no words.
+    // Receipt and outcome use distinct opaque push IDs so APNs never collapses the answer into the receipt.
     expect(pushes.mock.calls).toEqual([
       [{ kind: "thread.heard", pushId }],
       [{ kind: "thread.answered", pushId }],
@@ -161,7 +186,7 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
     const ids = pushes.mock.calls.map(([p]) =>
       "pushId" in p ? p.pushId : null
     );
-    expect(ids[1]).toBe(ids[0]);
+    expect(ids[1]).not.toBe(ids[0]);
     // No agent was woken for it.
     expect(defaultWorkerOf(d.s.agentService.db)).toBeUndefined();
   } finally {

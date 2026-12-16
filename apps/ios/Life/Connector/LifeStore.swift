@@ -268,11 +268,20 @@ final class LifeStore {
     /// Tapped notifications' reads under way: two taps close together keep the notice until both land.
     private var tapReads = 0
 
-    /// A tapped notification that opens the thread: its read, shown as under way.
-    func readForTap() async {
+    /// A tapped notification that opens the thread: fetches the exact exchange (by `pushId` when present,
+    /// including exchanges older than the 3-day window) alongside the full thread read, revealing it cleanly.
+    func readForTap(pushId: String? = nil, entryId: Int? = nil, calendar: Calendar = .current) async {
         tapReads += 1
         defer { tapReads -= 1 }
+        if let pushId, let target = pairedTarget {
+            if let focused = try? await api.readLifeConversation(pushId: pushId, for: target, timeout: nil) {
+                thread.adoptFocusedExchange(focused, calendar: calendar)
+            }
+        }
         await refreshItems()
+        if pushId != nil || entryId != nil {
+            thread.resolvePendingExchangeReveal(calendar: calendar)
+        }
     }
 
     /// `sparingResults`: a read on Life's push naming the cards that left keeps his answers' results, as that push does.

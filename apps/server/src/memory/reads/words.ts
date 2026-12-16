@@ -571,8 +571,11 @@ const WROTE_DAYS = 60;
  * The replies he owes up to `end` (`owed`, apps/server/src/memory/reads/open-items.ts), as open items for `read_day`: in a 1:1 chat (its source can tell
  * a group) of his last 60 days, the last word is theirs. Who wrote is the person's name when Life has one.
  */
-export async function repliesOwed(end: Date): Promise<Candidate[]> {
-  const people = await readPeople();
+export async function repliesOwed(
+  end: Date,
+  existingPeople?: People
+): Promise<Candidate[]> {
+  const people = existingPeople ?? (await readPeople());
   const from = new Date(end.getTime() - WROTE_DAYS * DAY).toISOString();
   const { events } = readChatHistory(
     { from, to: end.toISOString() },

@@ -44,6 +44,7 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var follows: Int?
     public var handed: [ThreadWireEntry.Handed]?
     public var reactions: [ThreadWireEntry.Reaction]?
+    public var progress: ThreadWireEntry.Progress?
 }
 
 /// Streaming progress observed by one row.
@@ -89,6 +90,11 @@ public final class LifeThread {
     private static let window: TimeInterval = 3 * 86_400
 
     public var scroll = ThreadScroll()
+    /// Exchange id targeted by a tapped thread notification (`thread.heard`, `thread.answered`, `thread.failed`),
+    /// kept until resolved so cold-launch `came()` never resets scroll to the top or hides the target behind Show earlier.
+    public private(set) var pendingExchangeReveal: Int?
+    public var hasPendingExchangeReveal: Bool { pendingExchangeReveal != nil || isAwaitingExchangeReveal }
+    private var isAwaitingExchangeReveal = false
     /// The current sitting's opening screen, persisted across launches so a relaunch follows the 5-minute rule.
     public private(set) var opening: OpeningScreen { didSet { invalidateTimeline() } }
 
@@ -176,6 +182,8 @@ public final class LifeThread {
             [], [], [:], [:], [], [], [], [:], [:]
         )
         scroll = ThreadScroll()
+        pendingExchangeReveal = nil
+        isAwaitingExchangeReveal = false
         opening = OpeningScreen()
         latestLandedAnswer = nil
         keptRead = nil
@@ -209,6 +217,52 @@ public final class LifeThread {
 
     /// Reveals a quoted question's hidden day and keeps it across a short relaunch.
     public func reveal(_ date: Date, calendar: Calendar) { updateOpening { $0.reveal(date, calendar: calendar) } }
+
+    /// Targets an exact thread exchange from a tapped notification (cold or warm open).
+    /// Immediately reveals and scrolls to the entry if cached; otherwise holds focus until the read arrives.
+    public func focusExchange(entryId: Int?, calendar: Calendar = .current) {
+        pendingExchangeReveal = entryId
+        isAwaitingExchangeReveal = true
+        if let entryId, let found = entries.first(where: { $0.entry == entryId }) {
+            reveal(found.at, calendar: calendar)
+            scroll.go(.row(found.id))
+        }
+    }
+
+    /// Merges a targeted single-exchange read (`read_life_conversation(pushId:)`) without discarding the rest of the
+    /// thread cache, then reveals and scrolls directly to that exact exchange.
+    public func adoptFocusedExchange(_ read: ThreadRead, calendar: Calendar = .current) {
+        if !read.entries.isEmpty {
+            let incomingIDs = Set(read.entries.map(\.id))
+            wire = (wire.filter { !incomingIDs.contains($0.id) } + read.entries).sorted { $0.at < $1.at }
+            save()
+        }
+        let targetId =
+            read.matchedEntryId ?? pendingExchangeReveal ?? read.entries.first(where: { $0.follows == nil })?.id
+        if let targetId, let found = entries.first(where: { $0.entry == targetId }) {
+            reveal(found.at, calendar: calendar)
+            scroll.go(.row(found.id))
+            pendingExchangeReveal = nil
+            isAwaitingExchangeReveal = false
+        } else if pendingExchangeReveal == nil {
+            isAwaitingExchangeReveal = false
+        }
+    }
+
+    /// Resolves any pending exchange reveal after a full conversation read lands.
+    public func resolvePendingExchangeReveal(calendar: Calendar = .current) {
+        defer {
+            pendingExchangeReveal = nil
+            isAwaitingExchangeReveal = false
+        }
+        if let targetId = pendingExchangeReveal, let found = entries.first(where: { $0.entry == targetId }) {
+            reveal(found.at, calendar: calendar)
+            scroll.go(.row(found.id))
+        } else if isAwaitingExchangeReveal, let latest = entries.last {
+            reveal(latest.at, calendar: calendar)
+            scroll.go(.row(latest.id))
+        }
+    }
 
     private var threadRevision: UInt64 = 0
     @ObservationIgnored private var entriesCache: [ThreadEntry]?
@@ -311,6 +365,7 @@ public final class LifeThread {
         e.ownerReaction = reacted[w.id] ?? Self.ownerReaction(w)
         e.why = w.error
         e.files = w.files
+        e.progress = w.progress
         (e.follows, e.handed, e.reactions) = (w.follows, w.handed, w.reactions)
         return e
     }

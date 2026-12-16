@@ -201,6 +201,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             "sinceHeartbeatS": HealthReporter.saved?.lastSent.map { "\(Int(Date.now.timeIntervalSince($0)))" } ?? "",
         ]
         capture.onAudioSaved = { [sync] in sync.run(audio: true) }
+        capture.onShortPress = { [sync] press in sync.pressTriggered(press) }
         capture.start(client: { [sync] in sync.client })
         appEvent("app.launch", launch)
         // Titles in Life's faces: a large title (over 24 pt) in DM Sans, every title in cream, never the system's white.

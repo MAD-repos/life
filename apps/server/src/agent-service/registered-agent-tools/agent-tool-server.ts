@@ -14,6 +14,12 @@ import {
 import { clock, MIN } from "../../core/clock";
 import { same } from "../../core/secret";
 import {
+  newTraceId,
+  parseTraceId,
+  recordSpan,
+  TRACE_HEADER,
+} from "../../core/trace";
+import {
   AGENT_TOOL_PORT,
   MAIN_SESSION_PATH,
   text,
@@ -243,12 +249,40 @@ export function agentToolRequestHandler(
           ...(grant ? { turn: String(grant.turnId) } : {}),
         }
       ),
-    reads: (req, id) =>
-      isReadingThisLife()
-        ? servedOnce(readsServerOf(agentService, id), req, `reads:${id}`, {
+    reads: async (req, id) => {
+      if (!isReadingThisLife()) {
+        return text("not found", 404);
+      }
+      const traceId =
+        parseTraceId(req.headers.get(TRACE_HEADER)) ?? newTraceId();
+      const spanId = newTraceId();
+      const started = performance.now();
+      try {
+        const res = await servedOnce(
+          readsServerOf(agentService, id),
+          req,
+          `reads:${id}`,
+          {
             readsFor: id,
-          })
-        : Promise.resolve(text("not found", 404)),
+            traceId,
+          }
+        );
+        recordSpan("agent-tool-server.reads", performance.now() - started, {
+          counters: { status: res.status },
+          ok: res.ok,
+          spanId,
+          traceId,
+        });
+        return res;
+      } catch (error) {
+        recordSpan("agent-tool-server.reads", performance.now() - started, {
+          ok: false,
+          spanId,
+          traceId,
+        });
+        throw error;
+      }
+    },
     spending: (req, id, grant) => spendingFetch(agentService, id, req, grant),
   };
   return async (req: Request, server?: Bun.Server<undefined>) => {

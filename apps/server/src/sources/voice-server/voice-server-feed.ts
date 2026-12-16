@@ -48,6 +48,16 @@ export const Page = z.object({
     })
   ),
   more: z.boolean(),
+  presses: z
+    .array(
+      z.object({
+        id: z.string(),
+        pressedAt: z.string(),
+        readyAt: z.string().nullable(),
+        sourceId: z.string(),
+      })
+    )
+    .optional(),
   removed: z.array(
     z.object({
       firstPage: z.number().optional(),
@@ -174,6 +184,21 @@ const jobRowsOf = (page: Page) => [
  * keeps when it was first `seen`: when the hearing could first have heard it. Returns the earliest instant the page
  * touched (a row's start before and after it), where its units begin; null when it carried nothing units are built from.
  */
+function recordFeedPresses(
+  db: Database,
+  presses: NonNullable<Page["presses"]> | undefined
+) {
+  for (const p of presses ?? []) {
+    db.run(
+      `insert into button_presses (id, source_id, pressed_at, ready_at, handled_at)
+      values (?, ?, ?, ?, null) on conflict (id) do update set
+      source_id = excluded.source_id, pressed_at = excluded.pressed_at,
+      ready_at = coalesce(excluded.ready_at, button_presses.ready_at)`,
+      [p.id, p.sourceId, p.pressedAt, p.readyAt]
+    );
+  }
+}
+
 export function apply(store: Store, page: Page, seen = clock().toISOString()) {
   const { db } = store;
   const stored = storedStartOf(db);
@@ -235,6 +260,7 @@ export function apply(store: Store, page: Page, seen = clock().toISOString()) {
     for (const r of page.removed) {
       starts.push(drop(db, r));
     }
+    recordFeedPresses(db, page.presses);
     if (!page.more) {
       verifyReplay(db);
     }
@@ -285,6 +311,13 @@ export async function poll(store: Store, wait: number) {
       ? !row?.is_owner
       : !(row || t.speaker.personId || t.speaker.personName);
   });
+  const handledPress = store.db.query<{ handled_at: string | null }, [string]>(
+    "select handled_at from button_presses where id = ?"
+  );
+  const presses = (page.presses ?? []).filter(
+    (p): p is typeof p & { readyAt: string } =>
+      p.readyAt !== null && !handledPress.get(p.id)?.handled_at
+  );
   const touched = apply(store, page);
   writeFileSync(store.cursor, `${JSON.stringify({ cursor: page.cursor })}\n`);
   if (!page.more) {
@@ -303,9 +336,40 @@ export async function poll(store: Store, wait: number) {
       at: t.startAt,
       conversation: t.conversationId,
     })),
+    /** Settled short button presses ready for immediate press-to-ask hearing. */
+    presses,
     touched,
   };
 }
+
+export interface StoredPress {
+  id: string;
+  pressedAt: string;
+  readyAt: string;
+  sourceId: string;
+}
+
+/** Ready button presses not yet handled by the watcher (replayed on restart). */
+export const unhandledPresses = (store: Store): StoredPress[] =>
+  store.db
+    .query<StoredPress, []>(
+      `select id, source_id as sourceId, pressed_at as pressedAt, ready_at as readyAt
+      from button_presses where ready_at is not null and handled_at is null
+      order by pressed_at, id`
+    )
+    .all();
+
+/** Marks a button press handled so restarts never re-process it. */
+export const markPressHandled = (
+  store: Store,
+  id: string,
+  at = clock().toISOString()
+) => {
+  store.db.run(
+    "update button_presses set handled_at = coalesce(handled_at, ?) where id = ?",
+    [at, id]
+  );
+};
 
 /** The turns first seen in the `seconds` before the newest one: what a restarted watcher hears again (apps/server/src/host/watcher/watch.ts). */
 export const lastSeen = (store: Store, seconds: number) =>

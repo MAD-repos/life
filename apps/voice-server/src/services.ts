@@ -21,7 +21,12 @@ import { Hex64 } from "./shared/index";
 import type { VoiceUpkeep } from "./speakers/index";
 import { voiceUpkeep } from "./speakers/index";
 import type { AudioStore } from "./store/index";
-import { memoryAudioStore, reportError, switches } from "./store/index";
+import {
+  memoryAudioStore,
+  reportError,
+  settlePendingPresses,
+  switches,
+} from "./store/index";
 import type { PageProcessor, VadWorker } from "./thin-phone/index";
 import { pageProcessor, vadWorker } from "./thin-phone/index";
 import type { JobWorker, MaiTransport } from "./transcribe/index";
@@ -108,6 +113,7 @@ export function services(
   worker.onCompleted(async (job) => {
     const log = (what: string) => (error: unknown) =>
       reportError(db, what, error);
+    settlePendingPresses(db, mac.vouchedThrough());
     rolling.drain().catch(log("rolling"));
     excerpts.job(job.id).catch(log("excerpts"));
     await nudge("transcript", { job: job.id });

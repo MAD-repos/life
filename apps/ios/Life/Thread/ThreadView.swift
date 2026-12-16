@@ -181,7 +181,7 @@ struct ThreadView: View {
                     let at = isClean ? life.now() : max(life.now(), thread.entries.last?.at ?? .distantPast)
                     thread.takeOpening(read, at: at)
                 }
-                if isClean {
+                if isClean, !thread.hasPendingExchangeReveal {
                     thread.scroll.go(.follow(nil))
                     position.scrollTo(edge: .top)
                 }
@@ -348,6 +348,8 @@ private struct EntryView: View {
                 Text(entry.failure).font(.threadSecondary).foregroundStyle(Palette.muted)
             } else if entry.phase == .stopped {
                 Text(GlanceCopy.stopped).font(.threadCaption).foregroundStyle(Palette.muted)
+            } else if entry.phase == .sending, let progress = entry.progress {
+                StepsLine(verb: progress.verb, what: progress.what).frame(maxWidth: .infinity)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

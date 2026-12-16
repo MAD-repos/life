@@ -65,16 +65,81 @@ import Testing
     #expect(NotificationRoute(userInfo: alert) == .pendant)
 }
 
-@Test func aSpokenAsksReplyOpensTheThreadNeverACard() {
-    // Every `thread.` kind — `thread.heard`, `thread.answered`, `thread.failed`: its `pushId` only collapses the last
-    // into the newest; no category.
+@Test func aSpokenAsksReplyPreservesTargetPushIdEntryIdAndPairingStamp() {
     for kind in ["thread.heard", "thread.answered", "thread.failed"] {
         let reply: [AnyHashable: Any] = [
-            "aps": ["alert": ["title": "Life answered you", "body": "Tap to read the answer."]],
-            "kind": kind, "pushId": "0123456789abcdef",
+            "aps": [
+                "alert": ["title": "Life answered you", "body": "Tap to read the answer."],
+                "category": "life.thread",
+                "mutable-content": 1,
+            ],
+            "kind": kind,
+            "pushId": "0123456789abcdef",
+            "threadEntryId": 42,
+            "requestForOwnerLife": "https://life.example.test",
+            "requestForOwnerClient": "client-a",
         ]
-        #expect(NotificationRoute(userInfo: reply) == .thread, "\(kind)")
+        #expect(
+            NotificationRoute(userInfo: reply)
+                == .thread(
+                    pushId: "0123456789abcdef", entryId: 42, life: "https://life.example.test", client: "client-a"),
+            "\(kind)")
     }
+}
+
+@Test func threadNotificationBuildsPrivateLocalPreviewWithoutLeakingToAPNs() throws {
+    let answeredJSON = """
+        {
+          "matchedEntryId": 77,
+          "items": [
+            {
+              "kind": "entry",
+              "id": 77,
+              "at": "2026-12-16T10:00:00.000Z",
+              "words": "When does my train leave?",
+              "answer": "Your train to **Lyon** leaves at [18:42](life:cal_1).\\n```life:items\\n[\\"mat_1\\"]\\n```",
+              "answeredAt": "2026-12-16T10:00:05.000Z",
+              "error": null,
+              "follows": null,
+              "handed": [],
+              "reactions": [],
+              "refs": ["cal_1"]
+            }
+          ]
+        }
+        """
+    let read = try ThreadRead.parsed(answeredJSON)
+    let preview = try #require(ThreadNotification.of(kind: "thread.answered", read: read))
+    #expect(preview.entryId == 77)
+    #expect(preview.title == "Life")
+    #expect(preview.body == "Your train to Lyon leaves at 18:42.")
+
+    let runningJSON = """
+        {
+          "matchedEntryId": 78,
+          "items": [
+            {
+              "kind": "entry",
+              "id": 78,
+              "at": "2026-12-16T10:01:00.000Z",
+              "words": "Check my itinerary",
+              "answer": null,
+              "answeredAt": null,
+              "error": null,
+              "follows": null,
+              "handed": [],
+              "progress": { "verb": "Reading", "what": "your day", "at": "2026-12-16T10:01:01.000Z" },
+              "reactions": [],
+              "refs": []
+            }
+          ]
+        }
+        """
+    let runningRead = try ThreadRead.parsed(runningJSON)
+    let runningPreview = try #require(ThreadNotification.of(kind: "thread.heard", read: runningRead))
+    #expect(runningPreview.entryId == 78)
+    #expect(runningPreview.title == "Life heard you")
+    #expect(runningPreview.body == "Reading your day")
 }
 
 @Test func aReadyBackgroundPushOpensNothing() {
@@ -90,12 +155,12 @@ import Testing
     let expected: [String: NotificationRoute?] = [
         "calendar.added": .appointment("0123456789abcdef", kept: nil),
         "chat.suggestions_ready": .suggestion("1122334455667788", kept: nil, life: nil, client: nil),
-        "exactAlert.matched": .thread,
+        "exactAlert.matched": .thread(pushId: "0123456789abcdef", entryId: nil, life: nil, client: nil),
         "requestForOwner.new": .requestForOwner("9f2c41d07ab35e68", requestForOwner: nil, life: nil),
         "requestsForOwner.removed": .removed(["9f2c41d07ab35e68", "0123456789abcdef"]),
-        "thread.answered": .thread,
-        "thread.failed": .thread,
-        "thread.heard": .thread,
+        "thread.answered": .thread(pushId: "0123456789abcdef", entryId: nil, life: nil, client: nil),
+        "thread.failed": .thread(pushId: "0123456789abcdef", entryId: nil, life: nil, client: nil),
+        "thread.heard": .thread(pushId: "0123456789abcdef", entryId: nil, life: nil, client: nil),
         "voice.ready": nil,
         "voice.waiting": nil,
     ]
