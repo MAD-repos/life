@@ -22,16 +22,16 @@ Instant means the owner needs the next useful result to continue. Async means wo
 
 ## Inventory and first proof for each path
 
-| Interaction | Existing path and measured outcome |
-| --- | --- |
-| Ask Life, follow-ups, setup questions, photos and spoken asks | LifeThread.deliver through main-session and session-runtime.talk. End at first useful rendered words and complete answer separately. Include upload or voice capture end through transcription as separate spans. Split passive spoken intake from live dictation. |
-| Card quick edit | DraftChangeSection sends a tapped ask with the card and matter context through the main session. Measure until the requested change is visible, including any subsequent worker work. |
-| Hand edit from a chat or card | ChatAgentDraft opens byHand. Measure the hold and versioned editing path through the authoritative shared replacement. No model needed. |
-| Card change by words | ThreadRequests.commitDraftEdit sends AnswerRequest.revising to askRevision. Include waitForHandBackAndCommit before submission. Measure revision event, answer-poll or paired agent pickup, original author start, revised card persistence and replacement visible in both consumers. Ten minute REVISION_WAIT guards Send, never a latency budget. |
-| Matter conversation and work already active | Start with matterLineOf in main-session-prompt.ts. The matter is context. Only trace tellAssignment when explicitly forwarded. The automatic routing description in docs/tasks.md is stale. Count result from the responsible worker or main session. Check an informational question leaves unrelated drafts intact. Measure askAgent's QUESTION_WAIT separately. |
-| Better wording and translation | ComposerStore through MessagingStore and translate-text. End at matching usable text. Test typing or switching chats before the result. Check provider contention independently of agent scheduling. |
-| Hand edit, card choice, send, local chat actions, settings, opening chats, search and file reads | Preserve direct paths. Time local commit, server acknowledgement and authoritative effect separately. For sends use inert fixtures. Never retry an uncertain send or show success from an acknowledgement. For reads measure first usable content and freshness separately. |
-| Background | Automatic drafts and suggestions, sync, indexing, compaction, scheduled work and delegated research. Track queue age and completion. A user follow-up can need an immediate answer while the original work continues. Preserve each existing work owner and its authority. |
+| Interaction                                                                                      | Existing path and measured outcome                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Ask Life, follow-ups, setup questions, photos and spoken asks                                    | LifeThread.deliver through main-session and session-runtime.talk. End at first useful rendered words and complete answer separately. Include upload or voice capture end through transcription as separate spans. Split passive spoken intake from live dictation.                                                                                                 |
+| Card quick edit                                                                                  | DraftChangeSection sends a tapped ask with the card and matter context through the main session. Measure until the requested change is visible, including any subsequent worker work.                                                                                                                                                                              |
+| Hand edit from a chat or card                                                                    | ChatAgentDraft opens byHand. Measure the hold and versioned editing path through the authoritative shared replacement. No model needed.                                                                                                                                                                                                                            |
+| Card change by words                                                                             | ThreadRequests.commitDraftEdit sends AnswerRequest.revising to askRevision. Include waitForHandBackAndCommit before submission. Measure revision event, answer-poll or paired agent pickup, original author start, revised card persistence and replacement visible in both consumers. Ten minute REVISION_WAIT guards Send, never a latency budget.               |
+| Matter conversation and work already active                                                      | Start with matterLineOf in main-session-prompt.ts. The matter is context. Only trace tellAssignment when explicitly forwarded. The automatic routing description in docs/tasks.md is stale. Count result from the responsible worker or main session. Check an informational question leaves unrelated drafts intact. Measure askAgent's QUESTION_WAIT separately. |
+| Better wording and translation                                                                   | ComposerStore through MessagingStore and translate-text. End at matching usable text. Test typing or switching chats before the result. Check provider contention independently of agent scheduling.                                                                                                                                                               |
+| Hand edit, card choice, send, local chat actions, settings, opening chats, search and file reads | Preserve direct paths. Time local commit, server acknowledgement and authoritative effect separately. For sends use inert fixtures. Never retry an uncertain send or show success from an acknowledgement. For reads measure first usable content and freshness separately.                                                                                        |
+| Background                                                                                       | Automatic drafts and suggestions, sync, indexing, compaction, scheduled work and delegated research. Track queue age and completion. A user follow-up can need an immediate answer while the original work continues. Preserve each existing work owner and its authority.                                                                                         |
 
 Cover the rest of LifeAPI by family before rollout. Include people, matters, settings, instructions and integrations reads, permissions and pairing, calendar, directory and registered agent changes, chat history and transcripts, setup, uploads and cache actions. Cross-check native entry points. Record trigger, consumer, direct or worker path, contention source, completion signal and accountable owner. Include other clients sharing each service. Only optimize measured bottlenecks.
 
@@ -39,13 +39,13 @@ Cover the rest of LifeAPI by family before rollout. Include people, matters, set
 
 Own the latency measurements, attribution, candidate speed improvements and before/after proof. No app edits in this phase. The four friction changes (word attribution, card preview, settings confirmation and answer formatting) are separate. Measure their round trips without changing them. Check the actual integrated revision before attributing any improvement.
 
-| Blocker | What it blocks and how to clear it |
-| --- | --- |
+| Blocker                      | What it blocks and how to clear it                                                                                                                                                                                                                                                                                                  |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Missing codex-code-mode-host | Invalidates tool-dependent model comparisons. The optional Codex installation must run a harmless tool returning a unique fixture value after install and upgrade. Test a missing helper in a disposable copy. No bundling Codex into Life. The upgrade lock work in #3243 is distinct. Confirm packaging ownership before any fix. |
-| Connection loss | Blocks reliable tap-to-answer tails. Consume #3242 and test both network hops. Coordinate residual failures with transport owners. |
-| Fresh turn authority | Blocks assuming a warm session. Measure first. Any new authorization mechanism needs separate scrutiny before implementation. |
-| Overlapping revisions | Blocks speeding up overlapping writes until the draft owner proves ordering and stale-result rejection. |
-| Shared effort | Blocks an independent production effort switch. No live config changes or bypassing requested runtime checks. |
+| Connection loss              | Blocks reliable tap-to-answer tails. Consume #3242 and test both network hops. Coordinate residual failures with transport owners.                                                                                                                                                                                                  |
+| Fresh turn authority         | Blocks assuming a warm session. Measure first. Any new authorization mechanism needs separate scrutiny before implementation.                                                                                                                                                                                                       |
+| Overlapping revisions        | Blocks speeding up overlapping writes until the draft owner proves ordering and stale-result rejection.                                                                                                                                                                                                                             |
+| Shared effort                | Blocks an independent production effort switch. No live config changes or bypassing requested runtime checks.                                                                                                                                                                                                                       |
 
 ## Ordered speed experiments
 
@@ -91,12 +91,12 @@ Codex presence initializes the shared server without opening a thread. The next 
 
 Isolated foreground comparison, Codex 0.178.0 with matching helper and simulated local Responses. Replay RPC sequences on a single seeded thread per run. Start the clock after unsubscribe, immediately before foreground preparation. The original sequence resumed with a presence header, unsubscribed and resumed with the claim header. The new sequence resumed only with the claim header. Stop on turn completion after one synthetic read. Every call showed the expected claim header. These times include preparation even if a real user might still be typing. No real inference, phone, owner data or token savings measured.
 
-| Run | Sequence | Elapsed ms in observation order | Median ms |
-| --- | --- | --- | --- |
-| Pilot | Two resumes | 1815 2401 5968 | 2401 |
-| Pilot | One resume | 1389 2765 2546 | 2546 |
-| Repeat | Two resumes | 2354 10246 4347 4651 4602 8118 4675 4103 | 4626.5 |
-| Repeat | One resume | 980 1097 7453 826 1722 3489 1008 571 | 1052.5 |
+| Run    | Sequence    | Elapsed ms in observation order          | Median ms |
+| ------ | ----------- | ---------------------------------------- | --------- |
+| Pilot  | Two resumes | 1815 2401 5968                           | 2401      |
+| Pilot  | One resume  | 1389 2765 2546                           | 2546      |
+| Repeat | Two resumes | 2354 10246 4347 4651 4602 8118 4675 4103 | 4626.5    |
+| Repeat | One resume  | 980 1097 7453 826 1722 3489 1008 571     | 1052.5    |
 
 The pilot order was double, single, single, double, double, single. The repeat used single, double, double, single four times. No tail estimate. The repeat supports eliminating duplicate preparation. Actual benefit depends on overlap with typing and startup variability.
 
@@ -135,13 +135,13 @@ Measured 16 December on macOS arm64. These are exploratory timings, not producti
 
 [All 45 measurements](2026-12-16-astra-effort.csv). Codex 0.178.0 with the same executable hash as the managed installation and its matching helper. One authenticated app-server, separate ephemeral threads, no live content. The model and effort were verified at thread creation and requested per turn. Rotate the first effort each repetition. Three repeats of one prompt per cell. All turns completed. Seconds from turn submission to first answer text, then completion, excluding setup and device delivery. In the CSV n counts repetitions from zero. Reasoning tokens are part of output.
 
-| Median seconds | Low | Medium | High |
-| --- | --- | --- | --- |
-| Greeting | 2.82 / 3.09 | 2.63 / 3.16 | 3.67 / 4.07 |
-| Greeting after 150 synthetic exchanges and a failed preference save | 2.01 / 2.28 | 1.97 / 2.63 | 2.57 / 2.83 |
-| Warmer draft with constraints | 2.09 / 2.66 | 3.12 / 3.58 | 3.73 / 4.12 |
-| One local notes tool | 5.10 / 5.76 | 6.79 / 7.45 | 6.14 / 6.83 |
-| Timed errands with a delay | 2.60 / 10.23 | 3.34 / 11.56 | 5.55 / 12.95 |
+| Median seconds                                                      | Low          | Medium       | High         |
+| ------------------------------------------------------------------- | ------------ | ------------ | ------------ |
+| Greeting                                                            | 2.82 / 3.09  | 2.63 / 3.16  | 3.67 / 4.07  |
+| Greeting after 150 synthetic exchanges and a failed preference save | 2.01 / 2.28  | 1.97 / 2.63  | 2.57 / 2.83  |
+| Warmer draft with constraints                                       | 2.09 / 2.66  | 3.12 / 3.58  | 3.73 / 4.12  |
+| One local notes tool                                                | 5.10 / 5.76  | 6.79 / 7.45  | 6.14 / 6.83  |
+| Timed errands with a delay                                          | 2.60 / 10.23 | 3.34 / 11.56 | 5.55 / 12.95 |
 
 Low, medium and high used 0, 141 and 454 reported reasoning tokens respectively over 15 turns each. All greetings were direct. All notes answers used one call and got the latest location and date. All schedules got the times, three minutes of slack and missed train after delay. All drafts met explicit constraints, but only four retained the early departure while removing the explanation. The prompt left that distinction ambiguous. No conclusion on harder tasks. One low lookup took 17.069 seconds to first text. Cache hits varied. The history fixture had about 15.6k total input tokens, with a short assistant instruction and a fixture tool. These are service timings under a controlled prompt, not full Life timings or evidence of equivalent overall quality.
 
