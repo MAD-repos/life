@@ -41,7 +41,6 @@ const PREFIX_PARSE_BASELINE: Record<string, number> = {
 /** Refusals thrown by hand outside the swept paths at W1-ENGINE: a count may only go down. */
 const HAND_THROW_BASELINE: Record<string, number> = {
   "apps/server/src/agent-service/assignments/assignment-writes.ts": 1,
-  "apps/server/src/agent-service/caretaker/complaint-intake.ts": 2,
   "apps/server/src/agent-service/owner-requests/owner-request-asks.ts": 12,
   "apps/server/src/agent-service/owner-requests/owner-request-home.ts": 2,
   "apps/server/src/agent-service/owner-requests/spending-stop.ts": 2,
@@ -52,7 +51,6 @@ const HAND_THROW_BASELINE: Record<string, number> = {
   "apps/server/src/host/agents/change-registered-agent.ts": 3,
   "apps/server/src/host/owner-requests/answer-result.ts": 1,
   "apps/server/src/host/owner-requests/answer-undo.ts": 2,
-  "apps/server/src/host/owner-requests/complaints.ts": 5,
   "apps/server/src/host/owner-requests/owner-request-event-calendar.ts": 1,
   "apps/server/src/host/owner-requests/draft-files.ts": 3,
   "apps/server/src/host/commands/instructions-command.ts": 1,

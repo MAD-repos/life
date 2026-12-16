@@ -121,7 +121,6 @@
         "important": true,
         "name": "Mend Gran's watch"
       },
-      "misread": null,
       "confirm": [
         {
           "about": ["+33600000001"],
@@ -187,9 +186,6 @@
           "lifeLinks": [],
           "cardVersion": "a92b33a2ed67b568",
           "matter": null,
-          "misread": {
-            "cause": "0e8471e709a2dc64"
-          },
           "confirm": [],
           "networkIdentity": {
             "chat": "33600000001@s.whatsapp.net",
@@ -292,9 +288,6 @@
       "lifeLinks": [],
       "cardVersion": "95b5f55dd281bf4f",
       "matter": null,
-      "misread": {
-        "cause": "a2fc300ae36cf927"
-      },
       "confirm": [],
       "networkIdentity": null,
       "openingPart": "questions",
@@ -366,9 +359,6 @@
       "lifeLinks": [],
       "cardVersion": "a92b33a2ed67b568",
       "matter": null,
-      "misread": {
-        "cause": "0e8471e709a2dc64"
-      },
       "confirm": [],
       "networkIdentity": {
         "chat": "33600000001@s.whatsapp.net",
@@ -450,9 +440,6 @@
       "lifeLinks": [],
       "cardVersion": "d55907e1f9be5684",
       "matter": null,
-      "misread": {
-        "cause": "6c04307dd5deaa49"
-      },
       "confirm": [],
       "networkIdentity": null,
       "openingPart": "questions",
@@ -526,7 +513,6 @@
       "title": "Kit asked when you'll sign.",
       "lifeLinks": [],
       "matter": null,
-      "misread": null,
       "confirm": [
         {
           "about": ["+33600000001"],
@@ -592,9 +578,6 @@
           "lifeLinks": [],
           "cardVersion": "a92b33a2ed67b568",
           "matter": null,
-          "misread": {
-            "cause": "0e8471e709a2dc64"
-          },
           "confirm": [],
           "networkIdentity": {
             "chat": "33600000001@s.whatsapp.net",
@@ -739,7 +722,6 @@
       "title": "Pay the deposit",
       "lifeLinks": [],
       "matter": null,
-      "misread": null,
       "confirm": [],
       "networkIdentity": null,
       "contactsCard": null,
@@ -830,7 +812,6 @@
         }
       ],
       "matter": null,
-      "misread": null,
       "confirm": [],
       "networkIdentity": null,
       "contactsCard": null,
@@ -919,9 +900,6 @@
         "id": "matter_bbbbbbbbbbbb",
         "name": "Renew the lease"
       },
-      "misread": {
-        "cause": "3f8aa0d63fc5994e"
-      },
       "confirm": [],
       "networkIdentity": null,
       "contactsCard": null,
@@ -988,9 +966,6 @@
       "matter": {
         "id": "matter_cccccccccccc",
         "name": "Frame Gran's photo"
-      },
-      "misread": {
-        "cause": "e33422a9ac5b7ce7"
       },
       "confirm": [],
       "networkIdentity": null,
@@ -1097,9 +1072,6 @@
       ],
       "cardVersion": "2ab6764944fdb633",
       "matter": null,
-      "misread": {
-        "cause": "3b404043a79bbfd0"
-      },
       "confirm": [],
       "networkIdentity": null,
       "openingPart": "now",
@@ -1164,9 +1136,6 @@
       "lifeLinks": [],
       "cardVersion": "947b5e18c5b21d8e",
       "matter": null,
-      "misread": {
-        "cause": "eab9c455c7fa456b"
-      },
       "confirm": [],
       "networkIdentity": null,
       "openingPart": "now",
@@ -1255,9 +1224,6 @@
       "lifeLinks": [],
       "cardVersion": "523add262ff2a994",
       "matter": null,
-      "misread": {
-        "cause": "f094d10b549822d0"
-      },
       "confirm": [],
       "networkIdentity": null,
       "contactsCard": null,
@@ -1280,5 +1246,5 @@
   "deadlinesToday": 0,
   "now": 6,
   "total": 12,
-  "version": "ebc4ddd1e9d71d2a"
+  "version": "7f1d38206eba625e"
 }

@@ -215,8 +215,6 @@ export interface RequestForOwner {
   asker: string;
   /** When it was asked; null for Life's guesses (worked out when read). */
   at: string | null;
-  /** His complaint on this card's cause at work with the caretaker (received, its assignment open, its event not dropped): the complaint (an ask id), since when, and the caretaker's own line when only this complaint is its work; absent: none. Such a card leaves his opening screen (`openingPartOf`). */
-  beingFixed?: BeingFixed;
   /** Digest of the card's act-read fields (`cardVersionOf`): clients send it back on acting answers and `edit` so an answer never acts on a card that changed underneath. */
   cardVersion: string;
   /** The spans of recording a card plays (`audio` is what the app plays from the voice server): a voice's, newest first as the voice server gives them, or a spoken name's one clip of its sentence (`owner-request-sentences.ts`); none for every other kind. */
@@ -268,8 +266,6 @@ export interface RequestForOwner {
   links: string[];
   /** The matter it belongs to: the one holding its `subject`, else its `ref` (`matterFinderOf`), closed ones too (an ending check is about a matter that reads probably done), `important` when he marked it; null: none. */
   matter: RequestMatterSummary | null;
-  /** On Life's own cards only (none of an agent's, the caretaker's included): `cause`, what its guess rests on (`causeOf`), which shows his "Wrong…" (to Ask Life) and marks it being fixed; null on an agent's. */
-  misread?: { cause: string } | null;
   /** What he needs in hand to do a request's step (or a fix's: a sign-in's PIN), each with Life's `line` of it, in the order to show them; absent on every other kind. */
   needs?: ReturnType<typeof needsShownOf>;
   /** A request whose draft his last answer did not send (nothing went): when, why, and whether the same tap could work again; null: none. */
@@ -284,7 +280,7 @@ export interface RequestForOwner {
   onMatters: RequestMatterSummary[];
   /** The option the agent takes when he does not answer; null: none is taken (Life keeps using its guess, never writing it). */
   onSilence: string | null;
-  /** What he can answer (`OwnerAnswerOption`: his button's label and what his answer takes); with two or more, the first is the one recommended (Life: its guess). Besides them he can always answer in his own words (a request's `note`; on Life's own cards, his complaint, `misread`). */
+  /** What he can answer (`OwnerAnswerOption`: his button's label and what his answer takes); with two or more, the first is the one recommended (Life: its guess). Besides them he can always answer in his own words (a request's `note`). */
   options: OwnerAnswerOption[];
   /** A plan card's steps, in order (`PlanStep`); null on a request with none (an older plan card: its plan is in `context`); absent on every other kind. */
   plan?: z.infer<typeof PlanStep>[] | null;
@@ -321,30 +317,17 @@ export interface RequestForOwner {
   [HOW_ASKED]?: HowAsked;
 }
 
-/** A card whose cause his complaint is at work on (`RequestForOwner.beingFixed`). */
-export interface BeingFixed {
-  ask: string;
-  /** The caretaker's open card's `context`, beside its question (`line`); null with no card. */
-  context: string | null;
-  /** The caretaker's open card's question on that complaint's assignment; null with none (the plain "fixing this"). */
-  line: string | null;
-  since: string;
-}
-
 /** Open cards by id, each as its holder's: the agent and its session now, if any. */
 export type RequestHoldersById = Readonly<
   Record<string, { agent: string; session?: string }>
 >;
 
-/** What registered agents hold, as the inbox reads it from the agent service: a cheap stamp for the key (host's `heldStampOf`), and the facts (`heldByAgents`), read only when the list is read again; null facts when the agent service can't be read then. And his complaints the caretaker holds (host's `complaintsAtWork`: a few rows, in the stamp), as cards show them over the requests for the owner read (host's `beingFixedOf`). */
+/** What registered agents hold, as the inbox reads it from the agent service: a cheap stamp for the key (host's `heldStampOf`), and the facts (`heldByAgents`), read only when the list is read again; null facts when the agent service can't be read then. */
 export interface HeldRead {
   /** Each of the open `requestsForOwner` a registered agent asked, as its holder's, with that agent's session now (host's `requestHoldersOf`): given the one list the inbox reads, so a card asked meanwhile is never shown without it. */
   cardHolders?: (
     requestsForOwner: readonly SubmittedRequestForOwner[]
   ) => RequestHoldersById;
-  complaints?: (
-    requestsForOwner: readonly SubmittedRequestForOwner[]
-  ) => readonly BeingFixed[];
   read: () => readonly AgentHold[] | null;
   stamp: string;
 }

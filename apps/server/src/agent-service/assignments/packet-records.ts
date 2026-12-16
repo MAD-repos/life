@@ -208,12 +208,11 @@ export function marksLinesOf(
 export async function resumedRecordOf(
   agentService: AgentService,
   {
-    a,
     isOwn,
     s,
     turn,
   }: {
-    a: AgentRow;
+    a?: AgentRow;
     isOwn: boolean;
     move?: string | null;
     s: AssignmentRow;
@@ -228,7 +227,7 @@ export async function resumedRecordOf(
   }
   return [
     await matterRecordOf(agentService, s, turn),
-    ...(prevTurns.length > 0 ? [] : [firstTurnOf(a, s).trim()]),
+    ...(prevTurns.length > 0 ? [] : [firstTurnOf(s).trim()]),
     ...marks,
   ].join("\n");
 }

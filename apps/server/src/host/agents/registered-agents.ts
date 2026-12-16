@@ -295,7 +295,7 @@ export type RegisteredAgent = Omit<
 export interface RegisteredAgents {
   agentService: AgentServiceRead<unknown>["state"];
   agents: RegisteredAgent[];
-  /** The agent service's own health (`agentServiceHealthOf`): on, its helper, the main session and the caretaker standing, the Life plugin. */
+  /** The agent service's own health (`agentServiceHealthOf`): on, its helper, the main session standing, the Life plugin. */
   health: Health;
   helper: "running" | "not running";
   /** Why its store could not be read. */

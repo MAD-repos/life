@@ -21,7 +21,7 @@ import type { Fix } from "./fix-owner-requests";
 import type { Quote } from "./owner-request-quotes";
 import type { NameContext, nameGroupsOf } from "./owner-request-sentences";
 import type { RequestVersionAction } from "./owner-request-version";
-import type { BeingFixed, RequestForOwner } from "./requests-for-owner";
+import type { RequestForOwner } from "./requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "./requests-for-owner";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 
@@ -62,8 +62,6 @@ export interface RequestInputs {
   dismissedChecks: ReadonlySet<string>;
   /** The fix asks now (`fixesNow`), code's fixed list. */
   fixes?: readonly Fix[];
-  /** His complaints at work with the caretaker, by the cause each names (`causeOf`): that card shows it being fixed. */
-  fixing?: ReadonlyMap<string, BeingFixed>;
   /** Every registered agent's anchors as facts (host's `heldByAgents`), for the hold rule (`isHeldOf`); null while the agent service is off or unreadable: then no new matter is offered. */
   heldByAgents: readonly AgentHold[] | null;
   /** Closing matters with a closing ref surface as ending checks until confirmed or rejected. */
@@ -153,8 +151,6 @@ export interface RequestInputs {
 }
 
 export interface Ranked {
-  /** What the guess also rests on, for its cause (`causeOf`): an ending's later step. */
-  basis?: string;
   check: Omit<
     RequestForOwner,
     "cardVersion" | "confirm" | "lifeLinks" | "matter"

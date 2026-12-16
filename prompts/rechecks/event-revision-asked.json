@@ -1,5 +1,5 @@
 {
-  "codeSha256": "8a9a1fe96c77ae5fa6a014fe7f498e790dd0c6b732f915a86ffafcbb19a00116",
+  "codeSha256": "0f17daba8d98a867dca617a1df2b89f00327bab42fe7d331c27957f50b4bf27f",
   "engine": "openrouter",
   "file": "event-revision-asked.v3.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/event-revision-asked.calls.json",
-  "outputsSha256": "812c5b42fe93e5ecfb20e9d1ab724e26a9f5247f4890d524894a31356034cedd",
+  "outputsSha256": "bbd804db2ba1ebff268771ad66e6418bbe04bcb22420d5ad62b6e7878cd9a9b6",
   "promptSha256": "132f5c7ff81bf9c794a9a75db9ad1c42bbd244d798a7249ff5bf76934934dd40",
   "realCalls": 2
 }

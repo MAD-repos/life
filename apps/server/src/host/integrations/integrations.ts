@@ -405,7 +405,7 @@ export function holdsLineOf(holding: Holding | null) {
   return `${COUNT.format(holding.count)} ${noun}${since}`;
 }
 
-/** A paused import's line, the same for every source: the caretaker offers its shape report. */
+/** A paused import's line, the same for every source: Life offers its shape report. */
 const PAUSED_LINE =
   "Import paused: Life is learning this format. It resumes by itself after an update";
 

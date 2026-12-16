@@ -535,7 +535,7 @@ export async function applyAgentChanges(agentService: AgentService) {
  */
 export async function followRuntimeSettings(agentService: AgentService) {
   const { db } = agentService;
-  for (const role of ["main", "caretaker"] as AgentRole[]) {
+  for (const role of ["main"] as AgentRole[]) {
     const want = runtimeOf({ role });
     const seen = db
       .query<{ runtime: string }, [string]>(

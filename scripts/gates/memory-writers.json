@@ -23,14 +23,6 @@
   },
   {
     "locked": "single-line",
-    "stored": "complaints.jsonl",
-    "writers": [
-      "memory/ledger/complaint-record.ts:mendTail",
-      "memory/ledger/complaint-record.ts:recordComplaints"
-    ]
-  },
-  {
-    "locked": "single-line",
     "stored": "corrections.jsonl",
     "writers": ["memory/corrections/record-corrections.ts:recordCorrections"]
   },

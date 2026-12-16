@@ -443,7 +443,7 @@ host-backups host-matters`
     [
       ...AGENT_SERVICE_WITH_ASSIGNMENTS,
       ...words(
-        `agent-service-agent-turns agent-service-moves agent-service-wakes agent-service-caretaker agent-service-main-session agent-service-registered-agent-tools agent-service host-entry host-http wire push-relay host-settings host-design host-watcher host-processes host-owner-requests
+        `agent-service-agent-turns agent-service-moves agent-service-wakes agent-service-main-session agent-service-registered-agent-tools agent-service host-entry host-http wire push-relay host-settings host-design host-watcher host-processes host-owner-requests
 host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters`
       ),
     ],
@@ -532,23 +532,12 @@ memory-allow-owner-requests memory-reads memory-entry events agent-service-reads
     ],
   ],
   [
-    "agent-service-caretaker",
-    words("apps/server/src/agent-service/caretaker/**"),
-    [
-      ...AGENT_SERVICE_WITH_ASSIGNMENTS,
-      ...words(
-        `agent-service-agent-turns agent-service-moves agent-service-wakes wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations
-host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters`
-      ),
-    ],
-  ],
-  [
     "agent-service-main-session",
     words("apps/server/src/agent-service/main-session/**"),
     [
       ...AGENT_SERVICE_WITH_ASSIGNMENTS,
       ...words(
-        `agent-service-agent-turns agent-service-moves agent-service-wakes agent-service-caretaker wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search
+        `agent-service-agent-turns agent-service-moves agent-service-wakes wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search
 host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters`
       ),
     ],
@@ -559,7 +548,7 @@ host-integrations host-connector host-commands host-windows host-night host-mess
     [
       ...AGENT_SERVICE_WITH_ASSIGNMENTS,
       ...words(
-        `agent-service-agent-turns agent-service-moves agent-service-wakes agent-service-caretaker agent-service-main-session host-http wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status
+        `agent-service-agent-turns agent-service-moves agent-service-wakes agent-service-main-session host-http wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status
 host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters`
       ),
     ],
@@ -570,7 +559,7 @@ host-acts host-search host-integrations host-connector host-commands host-window
     [
       ...AGENT_SERVICE_WITH_ASSIGNMENTS,
       ...words(
-        `agent-service-agent-turns agent-service-moves agent-service-wakes agent-service-caretaker agent-service-main-session agent-service-registered-agent-tools host-entry host-http wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup
+        `agent-service-agent-turns agent-service-moves agent-service-wakes agent-service-main-session agent-service-registered-agent-tools host-entry host-http wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup
 host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters`
       ),
     ],

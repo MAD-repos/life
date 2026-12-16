@@ -172,7 +172,6 @@ function cloningReadAppendedOf(
 
 const MEMORY_JSONL_DEFS = new Set([
   "apps/server/src/memory/store/memory-paths.ts",
-  "apps/server/src/memory/ledger/complaint-record.ts",
   "apps/server/src/memory/units/told-life.ts",
   "apps/server/src/memory/ledger/icon-picks.ts",
   "apps/server/src/memory/ledger/instructions.ts",

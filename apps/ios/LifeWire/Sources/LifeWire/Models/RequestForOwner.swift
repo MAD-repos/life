@@ -424,10 +424,6 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     /// While its draft is redone, Send waits (Life refuses it too).
     public var isRedoing: Bool { revision?.state == .redoing }
 
-    /// Set on Life's own cards only, nil on an agent's: it offers "Wrong…", which opens Ask Life on the card.
-    public let misread: Misread?
-    /// His complaint about this card that the caretaker is at work on: it no longer blocks.
-    public let beingFixed: BeingFixed?
     /// The ask this card belongs to (`read_life_conversation`'s `ask`), and the option Life suggests (its id).
     public let ask: String?
     public let recommended: String?
@@ -449,20 +445,6 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         case editWords = "edit:words"
         case editHand = "edit:hand"
         case unknown
-    }
-
-    /// What a card of Life's rests on (`causeOf`, `memory/owner-requests/complaint-owner-requests.ts`).
-    public struct Misread: Decodable, Sendable, Equatable {
-        public let cause: String
-    }
-
-    /// His complaint at work (`BeingFixed`, `memory/owner-requests/requests-for-owner.ts`): the caretaker's open card on it, its question
-    /// (`line`) and its Markdown (`context`, with `life:` links); both nil when it has none, or holds more than one complaint.
-    public struct BeingFixed: Decodable, Sendable, Equatable {
-        public let ask: String
-        public let since: Date?
-        public let line: String?
-        public let context: String?
     }
 
     /// Life's outcome on a step it sees done itself (`doneSeen`, the asks contract): never his answer.
@@ -499,34 +481,8 @@ extension RequestForOwner {
     /// Life's own question, which Ask Life answers.
     public var conversationMatter: String? { isLifesOwn ? nil : matterID }
 
-    /// Who hears his own words on it (decision 75), as the answer names it ("Tell the caretaker"): its holder by
-    /// its standing role, any other agent "the agent"; Life on Life's own question.
-    public func hearer(among agents: [RegisteredAgent]) -> String {
-        if isLifesOwn { return "Life" }
-        let role: RegisteredAgent.Role? = agents.first { $0.id == agent }?.role
-        return role == .caretaker ? "the caretaker" : "the agent"
-    }
-
     /// The words of what opens his own words on it: "Tell the agent…", or "Ask Life…" on Life's own question.
     public var ownWordsTitle: String { isLifesOwn ? "Ask Life…" : "Tell the agent…" }
-
-    /// A context as he opened it, copied at his tap: an inbox refresh never empties or replaces an open sheet.
-    public struct OpenedContext: Identifiable, Equatable, Sendable {
-        public let title: String
-        public let markdown: String
-        /// Its `life:` links' kinds; none for the caretaker's, whose links open by ref all the same.
-        public let lifeLinks: [LifeLink]
-        /// What its "Open in" opens; nil for the caretaker's.
-        public let session: String?
-
-        public var id: String { markdown }
-    }
-
-    /// The caretaker's open question's context, under that question; nil with none.
-    public var fixContext: OpenedContext? {
-        guard let line = beingFixed?.line, let context = beingFixed?.context else { return nil }
-        return OpenedContext(title: line, markdown: context, lifeLinks: [], session: nil)
-    }
 
     /// The person Life suggests for this card (`subject` when it matches a party in `likelyPeople` or `voiceGuesses`,
     /// falling back to `likelyPeople.first` for cards whose subject is not a person ref).

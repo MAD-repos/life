@@ -32,7 +32,6 @@ import { ownerStepRequestsOf } from "../reads/your-move";
 import { shownCardOf } from "../refs/refs";
 import { isLocked } from "../store/memory-lock";
 import { dayNow, localDate } from "../time/zone-store";
-import { fixingOf, withComplaintFields } from "./complaint-owner-requests";
 import { withDraftConfirms } from "./draft-ask";
 import type { Fix, MonthBudget } from "./fix-owner-requests";
 import { fixesNow } from "./fix-owner-requests";
@@ -130,7 +129,6 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
       const quote = closingSource?.quote ?? titleOfMatter(m);
       return [
         {
-          basis: closingRef,
           check: {
             about: [],
             asker: LIFE_ASKER,
@@ -380,6 +378,11 @@ const readDismissedChecks = () =>
     )
   );
 
+const rankedRequestOf = <T extends object, M extends object>(
+  shown: T,
+  meta: M
+): T & M => ({ ...shown, ...meta });
+
 export const requestsForOwnerOf = (
   inputs: RequestInputs
 ): RequestForOwner[] => {
@@ -395,52 +398,38 @@ export const requestsForOwnerOf = (
       .filter(
         ({ check }) => !inputs.dismissedChecks.has(requestSubjectOf(check.ref))
       )
-      .map(
-        ({
-          basis,
-          check,
+      .map(({ check, day, matter: pick, quote, matterRank, versionAct }) => {
+        const context = withQuoteOf(
+          check.context,
+          (id) => inputs.where.has(id),
+          quote
+        );
+        const resolvedMatter =
+          cardMatterOf(matterOf([check.subject ?? check.ref], pick)) ?? null;
+        const closingSteps = closingStepsForVersion(
+          {
+            group: check.group,
+            matter: pick ?? resolvedMatter?.id,
+            options: check.options,
+            subject: check.subject,
+          },
+          inputs.matters,
+          inputs.ownerSteps
+        );
+        const shown = shownCardOf({ ...check, context });
+        return rankedRequestOf(shown, {
+          cardVersion: cardVersionOf(shown, {
+            ...versionAct,
+            ...(closingSteps === undefined ? {} : { closingSteps }),
+          }),
           day,
-          matter: pick,
-          quote,
+          matter: resolvedMatter,
           matterRank,
-          versionAct,
-        }) => {
-          const context = withQuoteOf(
-            check.context,
-            (id) => inputs.where.has(id),
-            quote
-          );
-          const resolvedMatter =
-            cardMatterOf(matterOf([check.subject ?? check.ref], pick)) ?? null;
-          const closingSteps = closingStepsForVersion(
-            {
-              group: check.group,
-              matter: pick ?? resolvedMatter?.id,
-              options: check.options,
-              subject: check.subject,
-            },
-            inputs.matters,
-            inputs.ownerSteps
-          );
-          const shown = shownCardOf({ ...check, context });
-          const card = {
-            ...shown,
-            cardVersion: cardVersionOf(shown, {
-              ...versionAct,
-              ...(closingSteps === undefined ? {} : { closingSteps }),
-            }),
-            matter: resolvedMatter,
-            onMatters: check.ridesOn.matterIds.flatMap(
-              (id) => cardMatterOf(byId.get(id)) ?? []
-            ),
-          };
-          return {
-            ...withComplaintFields(card, inputs.fixing, basis, quote?.text),
-            day,
-            matterRank,
-          };
-        }
-      ),
+          onMatters: check.ridesOn.matterIds.flatMap(
+            (id) => cardMatterOf(byId.get(id)) ?? []
+          ),
+        });
+      }),
     // A deadline from today on still ranks: one passed before today no longer does.
     new Date(c.today)
   ).map(({ day: _, matterRank: __, ...check }) => check);
@@ -586,7 +575,6 @@ export async function ownerRequestsAndKeyNow(
     held,
     voices,
     requestsForOwner.map((d) => ({ ...d, ...holders[d.id] })),
-    requestsForOwner,
     fixes,
     contactStores
   );
@@ -622,7 +610,6 @@ async function readOpenOwnerRequests(
   held: HeldRead | null,
   voices: RequestInputs["voices"],
   requestsForOwner: RequestInputs["requestsForOwner"],
-  openCards: SubmittedRequestForOwner[],
   fixes: readonly Fix[],
   contactStores: readonly string[]
 ): Promise<InboxRequestForOwner[]> {
@@ -655,7 +642,6 @@ async function readOpenOwnerRequests(
     dismissed: readDismissedMatterIds(),
     dismissedChecks: readDismissedChecks(),
     fixes,
-    fixing: fixingOf(held?.complaints?.(openCards) ?? []),
     heldByAgents: held?.read() ?? null,
     heldMatter: storedMatters.filter(
       (m) =>

@@ -15,7 +15,7 @@ import { setSettings } from "../../core/settings";
 import { requested } from "../../host/acts/change-todo-item";
 import { agentsNow } from "../../host/agents/agents-now";
 import { ask } from "../../host/owner-requests/asks";
-import { roleAssignmentOf, standUp } from "../assignments/role-agents";
+import { register } from "../assignments/assignment-writes";
 import { applyAgentChanges } from "../moves/agent-changes";
 import { advanceReassignmentsAndRuntimeSwitches } from "../moves/agent-moves";
 import { fakeRuntime } from "../test-support/fake-runtime";
@@ -108,29 +108,6 @@ test("main-session-switch-sticks: his switch of the main session waits for his n
   expect(m && movePhaseOf(t.agentService.db, m).phase).toBe("done");
 });
 
-test("a standing agent with nothing open (the caretaker) keeps its switch until something opens; its first turn then has 30 minutes from that opening", async () => {
-  standUp(t.agentService, "caretaker", "Test: caretaker brief");
-  const id = agentInRole(t.agentService.db, "caretaker")?.id ?? "";
-  t.agentService.runtimes.other = fakeRuntime().runtime;
-  await switchTo(id, "other");
-  advance(45 * MIN);
-  await advanceReassignmentsAndRuntimeSwitches(t.agentService);
-  const failedOf = () => latestMoveOf(t.agentService.db, { agent: id })?.failed;
-  expect(failedOf()).toBeNull();
-  // A complaint opens its assignment 45 minutes after the commit: no rollback before its turn could run.
-  roleAssignmentOf(
-    t.agentService,
-    "caretaker",
-    "Test: caretaker brief",
-    undefined
-  );
-  await advanceReassignmentsAndRuntimeSwitches(t.agentService);
-  expect(failedOf()).toBeNull();
-  advance(31 * MIN);
-  await advanceReassignmentsAndRuntimeSwitches(t.agentService);
-  expect(failedOf()).toBe("not_started");
-});
-
 test("his second switch of a main session still waiting for his words replaces the first, which fails as replaced", async () => {
   await askedOf(t, "Hello", (r) =>
     t.fake.hear(r, { kind: "words", text: "Hi." })
@@ -173,22 +150,18 @@ test("agentRuntimeMoveWaitsForRead: agentsNow exposes waiting for a committed ma
     to: "other",
   });
 
-  // Standing caretaker with an open assignment: committed switch is `starting` until its first turn fails (`failed`).
-  standUp(t.agentService, "caretaker", "Test: caretaker brief");
-  const caretakerId = agentInRole(t.agentService.db, "caretaker")?.id ?? "";
-  roleAssignmentOf(
-    t.agentService,
-    "caretaker",
-    "Test: caretaker brief",
-    undefined
-  );
-  await switchTo(caretakerId, "other");
+  // Worker with an open assignment: committed switch is `starting` until its first turn fails (`failed`).
+  const workerId = register(t.agentService, {
+    brief: "Test: worker brief",
+    runtime: "pi",
+  });
+  await switchTo(workerId, "other");
   const startingRead = agentsNow(t.agentService.db, clock().getTime()).find(
-    (a) => a.id === caretakerId
+    (a) => a.id === workerId
   );
-  const caretakerMove = latestMoveOf(t.agentService.db, { agent: caretakerId });
+  const workerMove = latestMoveOf(t.agentService.db, { agent: workerId });
   expect(startingRead?.switch).toMatchObject({
-    ask: caretakerMove?.ask,
+    ask: workerMove?.ask,
     at: null,
     phase: "starting",
     to: "other",
@@ -197,11 +170,11 @@ test("agentRuntimeMoveWaitsForRead: agentsNow exposes waiting for a committed ma
   advance(31 * MIN);
   await advanceReassignmentsAndRuntimeSwitches(t.agentService);
   const failedRead = agentsNow(t.agentService.db, clock().getTime()).find(
-    (a) => a.id === caretakerId
+    (a) => a.id === workerId
   );
-  expect(failedRead?.runtime).toBe("claude");
+  expect(failedRead?.runtime).toBe("pi");
   expect(failedRead?.switch).toMatchObject({
-    ask: caretakerMove?.ask,
+    ask: workerMove?.ask,
     phase: "failed",
     reason: "other did not start.",
     to: "other",
@@ -210,7 +183,7 @@ test("agentRuntimeMoveWaitsForRead: agentsNow exposes waiting for a committed ma
   // Settled switches leave the read after an hour.
   advance(HOUR + MIN);
   const aged = agentsNow(t.agentService.db, clock().getTime()).find(
-    (a) => a.id === caretakerId
+    (a) => a.id === workerId
   );
   expect(aged?.switch).toBeUndefined();
 });

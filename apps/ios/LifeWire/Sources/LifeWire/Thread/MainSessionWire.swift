@@ -96,7 +96,7 @@ public enum MainSessionAct: Equatable, Sendable {
     case agent(name: String, told: String)
     /// A request asked as his own.
     case requestForOwner(String)
-    /// His complaint, received by the caretaker.
+    /// A Life fix delegated from Ask Life.
     case fix
     /// A setting Life changed on his words: the phone reads `read_settings` again on receipt.
     case setting

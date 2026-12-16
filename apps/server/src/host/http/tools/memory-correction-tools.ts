@@ -17,20 +17,12 @@ import { sharedWrite } from "./shared-write";
 /** His words of this ask, verbatim, as the agent tool server takes them. */
 const OWNER_WORDS_AT_AGENT_TOOL = z.string().min(1).max(8000);
 
-/** What on a matter is his word alone, never the caretaker's fix: the correction kind and what it decides. */
-const HIS_WORD_ALONE: Record<string, string> = {
-  "owner-request-dismissed": "a question not worth asking",
-  deferred: "a Later on his inbox",
-  "matter-holder": "who moves next on a matter",
-  "matter-later": "when a matter comes back",
-};
-
 const MEMORY_CORRECTION = z.record(z.string(), z.unknown());
 const CORRECTION_KINDS = z.enum(["memory", ...FORWARD_KINDS]);
 
 /**
  * One correction he asked for: one of the voice server's four (the connector's alone), or one to Life's memory (one on
- * a whole matter by its id: his word alone, `isHisOnly`; what decides a matter never the caretaker's). Returns the lines written.
+ * a whole matter by its id: his word alone, `isHisOnly`). Returns the lines written.
  */
 export const CORRECT_MEMORY = sharedWrite({
   access: "write",
@@ -39,7 +31,7 @@ export const CORRECT_MEMORY = sharedWrite({
     fields: { correction: MEMORY_CORRECTION, said: OWNER_WORDS_AT_AGENT_TOOL },
     omit: [...Object.keys(Fix.shape), "kind"],
   },
-  allowedAgentRoles: ["caretaker", "main"],
+  allowedAgentRoles: ["main"],
   input: Fix.extend({
     correction: MEMORY_CORRECTION.optional().describe(
       "memory: a Life correction as `bun life memory correct` takes it, e.g. {kind:'wrong', observations:['<obs_ or ep_ id>']}; on a whole matter, `matter` (its id) instead of `observations` or `steps`"
@@ -56,13 +48,6 @@ export const CORRECT_MEMORY = sharedWrite({
     const { correction } = a;
     if (!correction) {
       throw notDone("give the `correction`.");
-    }
-    const hisAlone =
-      caller.can.word === "complaint"
-        ? HIS_WORD_ALONE[String(correction.kind)]
-        : undefined;
-    if (hisAlone) {
-      throw notDone(`${hisAlone} is his word.`);
     }
     if (caller.can.word === "agent" && isHisOnly(correction)) {
       throw notHis();
@@ -83,8 +68,8 @@ export const CORRECT_MEMORY = sharedWrite({
     "Change something he asked to. `memory`: a correction to Life's memory (a fact `wrong` or `outdated`, with its obs_ ids; on a whole matter by `matter`: done, dropped, reopened, who moves next, his Later), or a name he said of one conversation (`this-is` with `inConversation`); else `speaker`, `title`, `rename_person`, `merge_people`. These write; the matter kinds marked his token only refuse an agent.",
     [
       "Change something, only when he asked for it. `memory` (`correction`): a fact wrong, kind `wrong`, or no longer true or already done, kind `outdated`, with its obs_ ids. On a whole matter, `matter` its id: kind `outdated` (he says it is done: Life closes every open step, those only a link or Life's reading ended included, its to-do items ticked, his words its note; with `outcome` `dropped`, he drops it: its to-do items removed, not ticked); `matter-reopened` (a closed matter he reopens: its ticked to-do items",
-      "unticked, its facts open again; this request writes matter events and a fact restoration, never a matter-reopened correction; refused when open or missing); `matter-holder` (`holder` `owner`: his \"I'm handling it\", Life starts nothing on it; `life`: his hand-back; `done` empty: it already was); `matter-later` (his Later: `until` an ISO time to come, off his list until then, or none: until something about it changes). The connector only: on a whole matter, his token only (an agent's is refused); who moves next on it and when it comes back, never the caretaker's.",
-      'On a card or question of his inbox, by its `ref`: his Later, kind `deferred` (`until` an ISO time to come, or none: Life\'s time), when his words put it off (never tell him to tap Later); kind `owner-request-dismissed` when his words dismiss one of Life\'s questions about who someone is ("I don\'t care", "skip"): never asked again; both his token only (the caretaker never may). When his words answer one of them, as his tap would (the person he means added first with `change_directory_entry` when not in his directory): a guessed person or a Contacts card, kind',
+      "unticked, its facts open again; this request writes matter events and a fact restoration, never a matter-reopened correction; refused when open or missing); `matter-holder` (`holder` `owner`: his \"I'm handling it\", Life starts nothing on it; `life`: his hand-back; `done` empty: it already was); `matter-later` (his Later: `until` an ISO time to come, off his list until then, or none: until something about it changes). The connector only: on a whole matter, his token only (an agent's is refused).",
+      'On a card or question of his inbox, by its `ref`: his Later, kind `deferred` (`until` an ISO time to come, or none: Life\'s time), when his words put it off (never tell him to tap Later); kind `owner-request-dismissed` when his words dismiss one of Life\'s questions about who someone is ("I don\'t care", "skip"): never asked again; both his token only. When his words answer one of them, as his tap would (the person he means added first with `change_directory_entry` when not in his directory): a guessed person or a Contacts card, kind',
       "`same-person` from its `ref` to that person (a guess Life got right: kind `this-is`, `person` its `ref`, `nameOrHandle` its first name); a name, kind `this-is` for each of its names (`nameOrHandle`) with `person` that person; `save_owner_words_to_memory` alone leaves it asked. A name he said of one conversation (the David of that call is X): kind `this-is` with `inConversation` (`<source>|<unit key>`), so it reads so only there, never every person of that name. The connector only: `speaker` (who said",
       "a voice or a turn), `title` (a conversation's title), `rename_person`, `merge_people`. Returns the lines written.",
     ].join(" "),

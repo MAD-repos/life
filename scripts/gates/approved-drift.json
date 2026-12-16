@@ -847,12 +847,6 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:62747fe867740706"],
-    "before": ["sha256:553ddeba6a96924f"],
-    "key": "tool:correct_memory",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
-  },
-  {
     "after": null,
     "before": ["sha256:90d816a89eb0080b"],
     "key": "tool:follow_life_work",
@@ -863,12 +857,6 @@
     "before": ["sha256:7c5bfbd0b9cf5b9b"],
     "key": "tool:read_assignment",
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
-  },
-  {
-    "after": ["sha256:82cef21acb2cac82"],
-    "before": ["sha256:90b9178216403f0a"],
-    "key": "tool:read_pending_owner_requests",
-    "ruling": "Owner-approved naming plan D01 and D02 clarifies request direction in tool help. B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes.; Owner-approved naming switch, 2026-12-12 (D16–D20) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
   },
   {
     "after": ["sha256:e7b169a32f082856"],
@@ -931,22 +919,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:0bbcd66cf1bfb4d1"],
-    "before": ["sha256:22f14a88b87fc0c4"],
-    "key": "tool:read_registered_agents",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved service, tool and request terminology (D02, D14) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
-  },
-  {
     "after": ["sha256:49eecf947ba7f2ba"],
     "before": ["sha256:66c7447d44e9cc5e"],
     "key": "tool:read_life_conversation",
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
-  },
-  {
-    "after": ["sha256:6ed83d03da13697a"],
-    "before": ["sha256:ad19158e459a0daa"],
-    "key": "tool:submit_request_for_owner",
-    "ruling": "Owner approved one request vocabulary, 2026-12-13, D28–D30, and explicit draft approval with no send on silence, 2026-12-14. Condensed preview instructions to fit the same description budget."
   },
   {
     "after": ["sha256:b503887449af646b"],
@@ -992,12 +968,6 @@
     "after": ["sha256:a00c29c4ba262561"],
     "before": ["sha256:848eadd3ad540bef"],
     "key": "const:NO_TURN",
-    "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
-  },
-  {
-    "after": ["sha256:7a7dffa1ba5c41d0"],
-    "before": ["sha256:16526c6fa4de4faf"],
-    "key": "tool:ask_life",
     "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
   },
   {
@@ -1234,12 +1204,6 @@
     "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
   },
   {
-    "after": ["sha256:9ded4be3e6348bcf"],
-    "before": ["sha256:c2ae4071c25630df"],
-    "key": "tool:read_complaint",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
-  },
-  {
     "key": "const:DEFAULTS",
     "before": [
       "{\"ai\":false,\"dictationHeard\":\"mac\",\"engine\":\"claude\",\"openAppAfterMinutes\":15,\"transcriber\":\"scribe\",\"transcription\":true}"
@@ -1287,12 +1251,6 @@
     "key": "const:HIS_ONLY_KINDS",
     "before": ["[\"matter-reopened\",\"deferred\",\"decision-dismissed\"]"],
     "after": ["[\"matter-reopened\",\"deferred\",\"owner-request-dismissed\"]"],
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
-  },
-  {
-    "key": "const:HIS_WORD_ALONE",
-    "before": ["sha256:a6334bc64452762a"],
-    "after": ["sha256:3162fd21e1eeafd1"],
     "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
@@ -1671,12 +1629,6 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:14bd64698af26c7d"],
-    "before": ["sha256:c4727732f4aad7f5"],
-    "key": "prompt:prompts/caretaker-brief.v4.md",
-    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
-  },
-  {
     "after": ["sha256:f4fed500a385b692"],
     "before": ["sha256:a9d2940c4aec06c0"],
     "key": "prompt:prompts/agent-service-brief.v4.md",
@@ -1686,12 +1638,6 @@
     "after": null,
     "before": ["sha256:c11f50cff8538574"],
     "key": "prompt:prompts/life-work-opening.v1.md",
-    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
-  },
-  {
-    "after": ["sha256:6bafba0c64883978"],
-    "before": ["sha256:eedde19733cc509b"],
-    "key": "prompt:prompts/main-session.v8.md",
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
@@ -1765,5 +1711,133 @@
     "before": ["sha256:e0fc1d6ab3763b06"],
     "key": "tool:read_settings",
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["\"complaints\""],
+    "key": "const:COMPLAINTS_CURSOR",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": null,
+    "before": ["\"complaint.received\""],
+    "key": "const:COMPLAINT_RECEIVED",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": null,
+    "before": ["sha256:a6334bc64452762a"],
+    "key": "const:HIS_WORD_ALONE",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": null,
+    "before": ["\"import.paused\""],
+    "key": "const:IMPORT_PAUSED",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": ["{\"main\":\"Ask Life\"}"],
+    "before": ["{\"caretaker\":\"Caretaker\",\"main\":\"Ask Life\"}"],
+    "key": "const:ROLE_NAMES",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": ["{\"main\":\"No main session: Ask Life can't answer.\"}"],
+    "before": [
+      "{\"caretaker\":\"No caretaker: your complaints have no one to fix them.\",\"main\":\"No main session: Ask Life can't answer.\"}"
+    ],
+    "key": "const:ROLE_WORDS",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": ["[\"main\"]"],
+    "before": ["[\"main\",\"caretaker\"]"],
+    "key": "const:STANDING_ROLES",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": null,
+    "before": ["sha256:c4727732f4aad7f5"],
+    "key": "prompt:prompts/caretaker-brief.v1.md",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": null,
+    "before": ["sha256:bc409ad7ff72563c"],
+    "key": "prompt:prompts/caretaker-first-turn.v1.md",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": ["sha256:537e1cdde063cf80"],
+    "before": ["sha256:eedde19733cc509b"],
+    "key": "prompt:prompts/main-session.v9.md",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${hisAlone} is his word.",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${r.why}. His words are recorded: the caretaker gets them once it can start; a new complaint tries again.",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: `said` must be his own words of a complaint you are fixing, verbatim (8 characters at least).",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: no complaint ${ask} was received here.",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: the caretaker (${r.value.stoppedId}) is stopped, so nothing will fix it until it resumes. His words are recorded: tell him so and offer to resume it (`change_registered_agent`, resume, agent ${r.value.stoppedId}, on his yes).",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": ["sha256:89ae8984f0460532"],
+    "before": ["sha256:16526c6fa4de4faf"],
+    "key": "tool:ask_life",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": ["sha256:87fcec78cd19f5f0"],
+    "before": ["sha256:553ddeba6a96924f"],
+    "key": "tool:correct_memory",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": null,
+    "before": ["sha256:c2ae4071c25630df"],
+    "key": "tool:read_complaint",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": ["sha256:5a0b06ca2b715348"],
+    "before": ["sha256:90b9178216403f0a"],
+    "key": "tool:read_pending_owner_requests",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": ["sha256:066a423f8bd8b5ea"],
+    "before": ["sha256:22f14a88b87fc0c4"],
+    "key": "tool:read_registered_agents",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": ["sha256:82f17f4905bb3faa"],
+    "before": ["sha256:ad19158e459a0daa"],
+    "key": "tool:submit_request_for_owner",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   }
 ]
