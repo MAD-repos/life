@@ -83,9 +83,7 @@ describe("hosted workflow", () => {
       ALL_HOSTED_MATRIX.map((row): string => row.group).sort(compare)
     ).toStrictEqual(Object.keys(hostedGroups).sort(compare));
     for (const { group, runner } of ALL_HOSTED_MATRIX) {
-      expect(runner).toBe(
-        group === "static" || group === "voice" ? "ubuntu-24.04" : "xcode-27"
-      );
+      expect(runner).toBe(group === "apple" ? "xcode-27" : "ubuntu-24.04");
     }
     expect(source).toContain("/Applications/Xcode_27.2.app/Contents/Developer");
     expect(

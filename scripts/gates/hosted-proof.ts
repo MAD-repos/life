@@ -13,6 +13,7 @@ const ALLOWED_EVENTS = new Set(["pull_request", "push", "workflow_dispatch"]);
 const HOSTED_JOB_LABELS: Record<string, keyof typeof hostedGroups> = {
   "Static checks (Linux)": "static",
   "Voice tests (Linux)": "voice",
+  "Server & script tests (Linux)": "application",
   "Server & script tests (macOS)": "application",
   "iOS & macOS Swift checks (macOS)": "apple",
 };

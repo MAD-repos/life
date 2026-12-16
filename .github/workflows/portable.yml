@@ -164,13 +164,26 @@ jobs:
           test -d /Applications/Xcode_27.2.app/Contents/Developer
           echo 'DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer' >> "$GITHUB_ENV"
       - name: Cache Homebrew downloads
-        if: matrix.group == 'application'
+        if: runner.os == 'macOS' && matrix.group == 'application'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/Library/Caches/Homebrew
           key: brew-app-prereqs-xcode-27-v1
+      - name: Install Linux application prerequisites
+        if: runner.os == 'Linux' && matrix.group == 'application'
+        run: |
+          if ! command -v restic >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq restic ffmpeg jq openssl
+          fi
+          command -v jq timeout restic ffmpeg openssl
+          timeout 5 jq --version
+          restic version
+          ffmpeg -version | head -1
+          openssl version
+          bun -e 'import { Database } from "bun:sqlite"; console.log(new Database(":memory:").query("select sqlite_version(), iif(1, 1, 0, 0, 0)").get())'
       - name: Check application prerequisites
-        if: matrix.group == 'application'
+        if: runner.os == 'macOS' && matrix.group == 'application'
         run: |
           if ! command -v timeout >/dev/null 2>&1 || ! command -v restic >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1 || ! openssl version | grep -qi '^OpenSSL'; then
             HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install coreutils restic openssl ffmpeg
