@@ -3,6 +3,8 @@ import LifeWire
 /// The phone's own words that more than one screen says, each owned once here (`scripts/ui-copy.test.ts`). Words the
 /// design library shares are `UICopy`'s.
 nonisolated public enum PhoneCopy {
+    /// Connection status in the thread and on a running ask.
+    public static let offline: String = "You’re offline"
     /// Offline guidance for chat changes.
     public static let connectToChangeChats: String = "Connect to change chats"
     public static let scanAgain = "Scan again"

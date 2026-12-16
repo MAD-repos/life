@@ -12,7 +12,7 @@ struct StepsLine: View {
         switch stage {
         case .sending: UICopy.sending
         case .reconnecting: "Reconnecting…"
-        case .offline: "You’re offline"
+        case .offline: PhoneCopy.offline
         case .received: UICopy.received
         case .queued: UICopy.queuedAsk
         case .thinking: verb.map { "\($0) \(what)" } ?? UICopy.thinking

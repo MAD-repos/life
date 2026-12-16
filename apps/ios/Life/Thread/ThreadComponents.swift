@@ -101,7 +101,7 @@ struct OutOfReachNotice: Equatable {
     static func of(isOffline: Bool) -> OutOfReachNotice {
         isOffline
             ? OutOfReachNotice(
-                title: "You’re offline", mark: .offline, messagingWords: PhoneCopy.connectToChangeChats)
+                title: PhoneCopy.offline, mark: .offline, messagingWords: PhoneCopy.connectToChangeChats)
             : OutOfReachNotice(
                 title: GlanceCopy.yourComputerIsnTAnswering, mark: .mac,
                 messagingWords: "Chat changes are unavailable until your computer answers")
