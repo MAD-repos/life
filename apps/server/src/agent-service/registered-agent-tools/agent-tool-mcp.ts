@@ -37,7 +37,8 @@ import { workToolsOf } from "./work-tools";
 // only the tools of its role (`allowedAgentRoles`, `agentToolRoleOf`); each tool's run gets its caller (`agentToolCallerOf`).
 
 /** His words, as the agent tool server finds them in his ask: the main session's `said`. */
-const HIS_WORDS = "on his words (`said`, his own words of this ask, verbatim)";
+const HIS_WORDS =
+  "on his words (`said`, his own words from this or a recent ask)";
 
 /**
  * A shared write's first line through the agent tool server, by the roles whose agent tool server lists it (`allowedAgentRoles`): who may call it, on whose

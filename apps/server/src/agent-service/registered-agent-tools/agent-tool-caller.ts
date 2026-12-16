@@ -36,8 +36,8 @@ export function agentToolCallerOf(
 ): WriteCaller {
   const can = agentToolCapabilitiesOf(a);
   const { word } = can;
-  const hisWords = (said: string | undefined): string =>
-    hisWordsIn(agentService, turn?.id, said ?? "");
+  const hisWords = (said: string | undefined, mode?: "act" | "quote"): string =>
+    hisWordsIn(agentService, turn?.id, said ?? "", mode);
   const isSpoken = (said: string): boolean =>
     isSpokenWords(agentService, turn?.id, said);
   const acted: WriteCaller["acted"] = (act) => {

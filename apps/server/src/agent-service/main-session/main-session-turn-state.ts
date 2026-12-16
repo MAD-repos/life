@@ -1,4 +1,5 @@
 import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
+import { recentOwnerAsksBefore } from "../../agent-service-reads/thread-reads";
 import { digest } from "../../core/hash";
 import { notDone } from "../../core/refused";
 import type { CHANGES } from "../../memory/owner-requests/request-submission";
@@ -8,8 +9,9 @@ import type {
   MainSessionAct,
   MainSessionLine,
 } from "../../wire/main-session-wire";
+import { hisOwnWordsOf } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
-import { askEntryOf, react } from "./thread-entries";
+import { askEntryOf, react, screenOf } from "./thread-entries";
 
 // A running turn of his words on the main session (`main-session.ts`), as its agent tool server's acts read it: his words
 // (`hisWordsIn`), its acts in order, its thread entry and the durable refs of what it asks of the agent service.
@@ -39,35 +41,55 @@ export const turnsIn = (db: AgentService["db"]) => {
   return byTurn;
 };
 
-/**
- * The owner's words on main-session turn `turn`: accepts `said` as given (including paraphrases or references to an
- * earlier turn), falling back to this turn's latest words when `said` is blank. Requires an active main-session turn.
- */
+/** Only asks that reached a turn count, including failed turns. Never search answers or phone-supplied titles. */
+const previousQuoteOf = (
+  db: AgentService["db"],
+  entry: number,
+  said: string
+): { entry: number; verbatim: string } | undefined => {
+  for (const row of recentOwnerAsksBefore(db, entry)) {
+    const text = hisOwnWordsOf({ words: row.words, ...screenOf(row.screen) });
+    const verbatim = quoteOf(text, said);
+    if (verbatim !== undefined) {
+      return { entry: row.id, verbatim };
+    }
+  }
+  return undefined;
+};
+
+/** Separate the act's arguments from its evidence. A paraphrase can direct an act but never become a quote. */
 export function hisWordsIn(
   agentService: AgentService,
   turn: number | undefined,
-  said: string
+  said: string,
+  mode: "act" | "quote" = "act"
 ): string {
   const state =
     turn === undefined ? undefined : turnsIn(agentService.db).get(turn);
   if (!state) {
     throw notDone("the main session acts only on a turn of his words.");
   }
-  const trimmed = said.trim();
-  if (trimmed.length > 0) {
-    return trimmed;
+  if (said.trim()) {
+    const source =
+      hisWordMatchOf(state, said) ??
+      previousQuoteOf(agentService.db, state.entry, said);
+    if (source) {
+      return source.verbatim;
+    }
   }
-  const fallback = state.words.at(-1)?.text.trim() ?? "";
-  if (fallback.length > 0) {
-    return fallback;
+  if (mode === "quote") {
+    throw notDone(
+      "quote the owner's words from this turn or a recent ask. An agent's answer is not an owner quote."
+    );
   }
-  throw notDone("provide what he asked in `said`.");
+  const fallback = state.words.at(-1)?.text.trim();
+  if (!fallback) {
+    throw notDone("provide what he asked in `said`.");
+  }
+  return fallback;
 }
 
-/**
- * His thread entry holding `said`: the matching steered ask when found (still refusing colliding same-words asks across
- * different screens in the same turn), otherwise falling back to the turn's own thread entry.
- */
+/** Locate the source of a handoff, refusing collisions between steered asks on different screens. */
 export function hisWordsEntryOf(
   agentService: AgentService,
   turn: number | undefined,
@@ -79,8 +101,10 @@ export function hisWordsEntryOf(
     return null;
   }
   const matched = hisWordMatchOf(state, said);
-  if (matched === null) {
-    return state.entry;
+  if (matched === undefined) {
+    return (
+      previousQuoteOf(agentService.db, state.entry, said)?.entry ?? state.entry
+    );
   }
   if (new Set(matched.holding.map((w) => foldedOf(w.text))).size > 1) {
     throw notDone(
@@ -101,40 +125,39 @@ export function hisWordsEntryOf(
 /** A message's words as `said` is matched against them whole: no accents, case or outer spaces. */
 const foldedOf = (text: string) => folded(text).out.trim();
 
-/**
- * Best-effort non-throwing match of `said` against the messages of a running turn, used to attribute a steered ask's
- * entry or spoken origin without rejecting paraphrases or prior-turn references.
- */
-function hisWordMatchOf(state: TurnState, said: string) {
-  const { words } = state;
+/** Never join fragments across asks to manufacture a quote. */
+const quoteOf = (text: string, said: string): string | undefined =>
+  foldedOf(text) === foldedOf(said) ? text : locate(said, [text])?.verbatim;
+
+const hisWordMatchOf = (
+  { words }: TurnState,
+  said: string
+):
+  | {
+      ask: string;
+      holding: TurnState["words"];
+      isSpoken: boolean;
+      verbatim: string;
+    }
+  | undefined => {
   const wanted = foldedOf(said);
-  if (wanted.length === 0) {
-    return null;
+  if (!wanted) {
+    return undefined;
   }
   const whole = words.filter((w) => foldedOf(w.text) === wanted);
-  const [first] = whole;
-  if (first !== undefined) {
-    return {
-      ask: first.ask,
-      holding: whole,
-      isSpoken: first.isSpoken,
-      verbatim: first.text,
-    };
-  }
-  const texts = words.map((w) => w.text);
-  const found = locate(said, texts);
-  if (!found) {
-    return null;
+  const holding =
+    whole.length > 0 ? whole : words.filter((w) => locate(said, [w.text]));
+  const [first] = holding;
+  if (first === undefined) {
+    return undefined;
   }
   return {
-    ask: words[found.line]?.ask ?? "",
-    holding: words.filter((_, n) => locate(said, texts, n)?.line === n),
-    isSpoken: words
-      .slice(found.line, found.lastLine + 1)
-      .some((w) => w.isSpoken),
-    verbatim: found.verbatim,
+    ask: first.ask,
+    holding,
+    isSpoken: holding.some((w) => w.isSpoken),
+    verbatim: quoteOf(first.text, said) ?? first.text,
   };
-}
+};
 
 /**
  * What a card the main session asks on its turn `turn` says changed: a redraft (`edit:tap` or `edit:words`, whichever it
@@ -156,8 +179,7 @@ export function changedOn(
 }
 
 /**
- * Whether `said` on turn `turn` came spoken to Life, or the turn opened on spoken words: either way its
- * answer never reaches his phone's Ask Life. Never throws on paraphrases or prior-turn references.
+ * Apply spoken restrictions to spoken asks and to earlier evidence without reliable typed provenance.
  */
 export function isSpokenWords(
   agentService: AgentService,
@@ -171,7 +193,8 @@ export function isSpokenWords(
   }
   return (
     state.words[0]?.isSpoken === true ||
-    hisWordMatchOf(state, said)?.isSpoken === true
+    // Prior entries do not prove typed origin. Only current typed words can authorize typed-only changes.
+    hisWordMatchOf(state, said)?.isSpoken !== false
   );
 }
 

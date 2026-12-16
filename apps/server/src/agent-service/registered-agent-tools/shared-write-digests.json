@@ -1,47 +1,47 @@
 {
   "remove_or_restore_life_appointment": {
     "connector": "defbab0da31fcf53",
-    "agentTool": "560b6af4b0ad5aa9"
+    "agentTool": "47f1fde2d621304b"
   },
   "change_local_chat_state": {
     "connector": "e1f5f5bc4324bbad",
-    "agentTool": "562be4357237bc66"
+    "agentTool": "01f377bb97d9b1bd"
   },
   "change_design": {
     "connector": "371eb2a55cb5fbab",
-    "agentTool": "ffb574d4a6b73047"
+    "agentTool": "d757e5699cdef202"
   },
   "change_directory_entry": {
     "connector": "7e4da3841166e1ff",
-    "agentTool": "17a71724883ee531"
+    "agentTool": "62d7a067cfe72786"
   },
   "change_registered_agent": {
     "connector": "dbf451932c56595b",
-    "agentTool": "d04ed4aa3afecc4b"
+    "agentTool": "6036a5caa44f3e21"
   },
   "change_setting": {
     "connector": "8ae3b6b4cb94aeab",
-    "agentTool": "44dffa406987b16b"
+    "agentTool": "480898e79ce5ef82"
   },
   "change_todo_item": {
     "connector": "2e1826c58bd6e3c0",
-    "agentTool": "698d753a6b9d21c9"
+    "agentTool": "b337123bea560a84"
   },
   "correct_memory": {
     "connector": "02282b86d0b724fa",
-    "agentTool": "9dcdabddca7af6ae"
+    "agentTool": "c6abc4e2e67ae895"
   },
   "delete_from_memory": {
     "connector": "f5c3224766a79d7c",
-    "agentTool": "7e06a0087b8d8ff0"
+    "agentTool": "6d4bfea203ce6865"
   },
   "open_mac_setup_step": {
     "connector": "46c5c01237d45895",
-    "agentTool": "a6214bf933ad8304"
+    "agentTool": "797092050011dcea"
   },
   "apply_owner_instruction": {
     "connector": "71484ada0688d1da",
-    "agentTool": "bcf79c1473748502"
+    "agentTool": "dd56cde1c86c07a1"
   },
   "submit_request_for_owner": {
     "connector": "0ae3e51bb3392669",
@@ -49,10 +49,10 @@
   },
   "revoke_paired_app": {
     "connector": "718c7d3092860c8c",
-    "agentTool": "909af9aa46aaa20e"
+    "agentTool": "fdc7939638d539fb"
   },
   "save_owner_words_to_memory": {
     "connector": "e35601b97390c331",
-    "agentTool": "ba05fc4142d6bfca"
+    "agentTool": "7e8bfd4ec6e70547"
   }
 }

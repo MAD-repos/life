@@ -27,7 +27,9 @@ import { agentToolCapabilitiesOf } from "./registered-agent-tool";
 export interface CreateMatterInput {
   /** A worker's received `ask.told` event id (non-main sessions). */
   ask?: string;
-  /** Short plain title for the matter; defaults to the first line of his words. */
+  /** The outcome inferred from the conversation, distinct from the words authorizing it. */
+  goal?: string;
+  /** Short plain title shown in lists. */
   name?: string;
   /** People involved (`person:<id>` refs), if any. */
   people?: string[];
@@ -91,7 +93,8 @@ export async function createMatter(
     o
   );
   const trimmed = words.trim();
-  const goal = GoalText.parse(trimmed.slice(0, 200));
+  const title = o.name?.trim() || undefined;
+  const goal = GoalText.parse(o.goal ?? title ?? trimmed.slice(0, 200));
   const existing = readMatterByKey(sourceRef);
   if (existing) {
     return { id: existing.id, state: "already_open" as const };
@@ -115,6 +118,7 @@ export async function createMatter(
     primary: { at, ref: sourceRef },
     projects,
     said: trimmed.slice(0, 2000),
+    title,
   });
   if ("refused" in written) {
     throw notDone(`matter log refused open (${written.refused}).`);
