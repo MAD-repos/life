@@ -32,15 +32,15 @@ afterEach(() => {
 /** What a call did: which `auth` verb, `credentials`' own for a pair. */
 const did = (cmd: string[]) => (cmd[2] === "credentials" ? cmd[3] : cmd[2]);
 
-/**
- * A made-up gog holding the clients named: its `credentials list` answers them, a read of a service in `refused` answers
- * Google's 403, everything else succeeds. `calls` holds its `auth` calls alone.
- */
 /** How a made-up gog answers a command. */
 type GogRun = (
   cmd: string[]
 ) => Promise<{ code: number; stderr: string; stdout: string }>;
 
+/**
+ * A made-up gog holding the clients named: its `credentials list` answers them, a read of a service in `refused` answers
+ * Google's 403, everything else succeeds. `calls` holds its `auth` calls alone.
+ */
 function gog(clients: string[] = [], refused: string[] = []) {
   const calls: string[][] = [];
   const run: GogRun = (cmd: string[]) => {
