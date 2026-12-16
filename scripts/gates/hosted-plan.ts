@@ -140,6 +140,16 @@ const planHostedMatrix = ({
     return withProofKeys(matched, proofKeys);
   }
 
+  // A push to main only refreshes main's Swift build cache. Nobody waits on it; promotion verifies in full.
+  if (eventName === "push") {
+    return withProofKeys(
+      ALL_HOSTED_MATRIX.filter(
+        (entry: HostedMatrixEntry): boolean => entry.group === "apple"
+      ),
+      proofKeys
+    );
+  }
+
   if (eventName !== "pull_request" || changedFiles === undefined) {
     return withProofKeys(ALL_HOSTED_MATRIX, proofKeys);
   }

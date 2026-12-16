@@ -23,7 +23,7 @@ jobs:
   release:
     name: Build, sign & notarize macOS
     if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production') ||
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !github.event.deleted)
     environment: ${{ github.event_name == 'push' && 'release-tags' || 'release-manual' }}
     outputs:
@@ -41,7 +41,7 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
           case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
-            workflow_dispatch:refs/heads/main) version="$INPUT_VERSION" ;;
+            workflow_dispatch:refs/heads/production) version="$INPUT_VERSION" ;;
             push:refs/tags/v*) version="${GITHUB_REF#refs/tags/v}" ;;
             *) exit 1 ;;
           esac
@@ -60,7 +60,7 @@ jobs:
         if: github.event_name == 'push'
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse refs/remotes/origin/main)" = "$GITHUB_SHA"
+          test "$(git rev-parse refs/remotes/origin/production)" = "$GITHUB_SHA"
           bun scripts/release/release-notes.ts verify > "$RUNNER_TEMP/approved-notes.md"
       - run: bun install --frozen-lockfile
 

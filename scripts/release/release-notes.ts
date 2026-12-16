@@ -52,13 +52,15 @@ const versions = (
   }
   return { previous, version };
 };
-const mainTip = (cwd: string): string => {
+const productionTip = (cwd: string): string => {
   const commit = gitOut(cwd, ["rev-parse", "HEAD"]);
   if (
     gitOut(cwd, ["rev-parse", "--is-shallow-repository"]) !== "false" ||
-    commit !== gitOut(cwd, ["rev-parse", "refs/remotes/origin/main"])
+    commit !== gitOut(cwd, ["rev-parse", "refs/remotes/origin/production"])
   ) {
-    throw new Error("Release requires the current main tip with full history");
+    throw new Error(
+      "Release requires the current production tip with full history"
+    );
   }
   return commit;
 };
@@ -68,7 +70,7 @@ const releaseRange = (
   isVerifying = false,
   published: string[] = []
 ): { commit: string; header: string; range: string; version: string } => {
-  const commit = mainTip(cwd);
+  const commit = productionTip(cwd);
   const { previous, version } = versions(cwd, tag, isVerifying, published);
   const base = previous === undefined ? "" : `refs/tags/${previous}`;
   if (base) {

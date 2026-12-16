@@ -52,7 +52,7 @@ Apply the `unhobble` skill when designing or changing model behavior, agent capa
 ## Development
 
 See [Contributing](CONTRIBUTING.md) for synthetic setup, checks, access and publication.
-Keep the running checkout on main. Work in a separate clone or worktree.
+Keep the running checkout on production (verified; releases ship it). Branch from main in a separate worktree; land on main.
 Use `bun life validate` for truth only from the live checkout.
 
 ## Working with the owner
@@ -194,5 +194,5 @@ normal publication rules would refuse it. Verify the remote result. The exceptio
 - Cover fixes with regression cases. Measure prompt changes on relevant cases. Prove reprocessing on the smallest useful copy first.
 - Prefer a single implementation and preserve [layer boundaries](.claude/rules/one-way.md). Tests use fixtures independent of live remotes.
 - Keep automatic runner tests synthetic, read-only and secret-free on published main. Only the release workflow signs releases.
-- Run single-file tests locally for fast iteration; offload full suites and heavy checks to GitHub runners (`gh workflow run portable.yml --ref <branch>` or PR checks).
+- Land on main on review and a shown outcome, then move on; the promoter runs full suites before production (`docs/releasing.md`, "Promotion"). Run focused tests locally; dispatch a hosted group only when useful.
 - When pairing from a worktree set `LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"` so keys stay out of the worktree.
