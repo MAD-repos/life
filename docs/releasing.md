@@ -24,13 +24,18 @@ persisted step at a time, at most one batch every 30 minutes while main has unve
 1. Folds any commit production has that main lacks (an emergency PR to production) into main as a two-parent merge.
 2. Pins production P and main C. Lists commits no door admitted; they are verified like any other.
 3. If P..C changes the verifier (workflows, gates, hooks, doors, release, packaging, tools, `package.json`), waits for an
-   independent reviewer's approval bound to C (`tools/promote.sh approve <C> <reviewer> <note>`); it asks one agent once.
+   independent reviewer's approval bound to C. It launches one approver (role `approve`) whose brief alone holds a
+   one-time token (`tools/promote.sh approve <C> <reviewer> <token> <note>`), so a builder cannot approve its own change.
+   An approver that never answers is relaunched once, then escalates.
 4. Dispatches all four groups of `.github/workflows/portable.yml` on a temporary `promote/<C>` branch and verifies the
    run's workflow, event, branch, commit, repository and every job. A runner fault reruns the missing jobs once.
 5. Runs `bun scripts/gates/check.ts --promotion` on C in a separate checkout without GitHub or Git credentials: every
    full step except those the hosted groups proved on C. Private and live steps always run.
-6. Fast-forwards production from P to C through `scripts/doors/publication.py promote`, under production's lock, with
-   the evidence the pre-push hook requires.
+6. Fast-forwards production from P to C through `scripts/doors/publication.py promote`, under production's lock. The
+   publisher and the pre-push hook both re-read the hosted run from GitHub (`scripts/doors/promotion-run.ts verify`),
+   and accept only the promoter's own evidence file, so no hand-written evidence moves production. A refused or lost
+   push is reconciled against the remote. If production still sits at P, the push is retried (bounded). If an
+   emergency fix moved production, the candidate is dropped so the next batch folds and verifies afresh.
 
 A healthy batch makes no model call except that approval. An infrastructure failure (a dispatch that fails, a run that
 never appears, a runner fault after its rerun) retries the same snapshot, twice at most, without a model, then mails.
@@ -39,22 +44,34 @@ A failed check starts a **repair** (`scripts/doors/promotion-repair.ts`) and lea
 pinned in the persisted `repairing` state. Main keeps admitting work, and its movement never starts a batch or counts
 as a repair.
 
-1. **Evidence.** The promoter writes the evidence locally beside `life-promotion.json`: the failure, the failed job
-   logs, the changed files, and a formatter-only `autofix.patch` made without a model.
+1. **Deterministic fixes first.** The promoter runs `biome check --write` and `swift format` on the files the batch
+   changed, at main's tip, without credentials. If they change anything, it lands that diff through main's door and
+   rechecks at once, with no model involved. This happens once per batch lineage.
+   **Evidence.** For what remains, the promoter writes the evidence locally beside `life-promotion.json`: the failure,
+   the failed job logs and the changed files.
 2. **One coordinator.** It launches ONE coordinator per batch through the private launcher (`LIFE_PROMOTION_AGENT`,
    outside Life), which picks the model for the role with the owner's model router.
 3. **Claim.** The coordinator first runs `tools/promote.sh claim <batch> <thread>`. A duplicate is refused. A launch
-   that fails or never claims within 20 minutes is retried, three launches at most.
+   that fails, never claims within 20 minutes, or claims and then stays silent for 6 hours is relaunched, three
+   launches at most.
 4. **Repair.** It groups the failures by root cause, with one repair per cause and at most four isolated workers routed
-   through the model router. It lands focused, proved fixes through main's review door, then reports with
-   `tools/promote.sh report <batch> repaired|unrepaired '<causes>'`.
+   through the model router. It lands focused, proved fixes through main's review door, then reports once with
+   `tools/promote.sh report <batch> <thread> repaired|unrepaired '<causes>'`. Each cause lists its landed commits and
+   workers. An identical repeated report is a no-op. A fix counts only when its landed commits are on main.
 5. **Recheck.** The next step pins main at once for ONE combined recheck that includes later work. Only that exact
    verified snapshot reaches production.
 
-Two unsuccessful attempts on the batch, or the same cause unfixed twice, escalate to the owner by mail with the
-evidence. Automated repair then stops until `tools/promote.sh resume promotion`. Repairs never weaken a check, drop a
+Attempts are counted per cause. A cause reported unfixed, a fix that never reached main, or a fixed cause that recurs
+counts as a failed attempt on that cause. Unrelated failures from later work are new causes. Two failed attempts on
+one cause, or four rounds on one batch, escalate to the owner by mail with the evidence. Automated repair then stops until `tools/promote.sh resume promotion`. Repairs never weaken a check, drop a
 regression case or change intended behavior. `tools/promote.sh pause promotion|admissions` stops promotion or new main
 PR admissions independently. `tools/promote.sh status` shows the batch.
+
+**Bootstrap.** The promoter runs production's own code, so the first promotion of a promoter change must run from a
+revision that was independently reviewed. Run it once, by hand, from a clean worktree at that reviewed main commit:
+`bun scripts/doors/promotion.ts step --now`, then repeat `step` until it finishes. It verifies that commit in full
+(hosted all-groups run, approval, local checks) and publishes it to production. This doubles as the hosted pilot.
+After that, `tools/promote.sh install` runs production's copy unattended.
 
 The targets and their child credential names are declared in `tools/release-targets.zsh`. Every automatic release uses
 one clean, fast-forwarded commit. It runs the two made-up-data headless flows first; the latest completed nightly

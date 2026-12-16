@@ -3,6 +3,7 @@
 import process from "node:process";
 import { z } from "zod";
 import { hostedProofFromJobs } from "../gates/hosted-proof";
+import { parseScriptArgs } from "../shared/script-cli";
 import { commandOf } from "./promotion-io";
 
 const GROUPS = ["static", "voice", "application", "apple"] as const;
@@ -82,7 +83,8 @@ const findRun = (
   const since = (state.lastStart ?? 0) - DISPATCH_SKEW_MS;
   const ids = runs
     .filter(
-      (r: { created_at: string }): boolean => Date.parse(r.created_at) >= since
+      (r: { [CREATED_AT]: string }): boolean =>
+        Date.parse(r[CREATED_AT]) >= since
     )
     .map((r: { id: number }): number => r.id);
   return ids.length === 0 ? undefined : Math.max(...ids);
@@ -180,7 +182,7 @@ const verifyRunOf = (
  * Re-reads a run from GitHub and verifies it for the candidate: the publisher and the pre-push hook call this, so a
  * production write never rests on evidence its caller wrote. Exit 0 only for a verified run.
  */
-const verifyFromGitHub = (args: string[]): number => {
+const verifyFromGitHub = (args: string[]): 0 | 1 => {
   const [runArg = "", candidate = "", branch = ""] = args;
   const repository =
     Bun.env.LIFE_PROMOTION_REPOSITORY ??
@@ -220,7 +222,12 @@ const verifyFromGitHub = (args: string[]): number => {
 };
 
 if (import.meta.main) {
-  const [command, ...rest] = process.argv.slice(2);
+  const { positionals } = parseScriptArgs({
+    allowPositionals: true,
+    usage:
+      "Usage: bun scripts/doors/promotion-run.ts verify <run> <candidate> <branch>",
+  });
+  const [command, ...rest] = positionals;
   process.exitCode = command === "verify" ? verifyFromGitHub(rest) : 2;
 }
 

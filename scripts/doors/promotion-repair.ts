@@ -1,5 +1,6 @@
 // Batched repair of a failed promotion. A healthy batch never reaches this file. A failed batch keeps its pinned
-// candidate: the promoter collects the evidence locally, prepares a formatter-only autofix patch without a model, and
+// candidate: the promoter first lands the formatters' own fixes through main without a model and rechecks; then it
+// collects the evidence locally and
 // launches ONE coordinator for the batch (role "coordinate"; the private launcher picks its model, outside Life). The
 // coordinator claims the batch (a duplicate is refused), groups the failures by root cause, lands focused fixes through
 // main's review door and reports. The next step pins main once for a combined recheck. Main keeps admitting work the
@@ -80,7 +81,8 @@ const collectEvidence = async (
   io: Io,
   state: PromotionState,
   why: string,
-  detail: string
+  detail: string,
+  patch: string
 ): Promise<string> => {
   const candidate = state.candidate ?? "";
   const dir = join(evidenceDirOf(io.common), `${candidate}-repair`);
@@ -98,7 +100,6 @@ const collectEvidence = async (
       : io
           .gh(["run", "view", String(state.run), "--log-failed"])
           .stdout.slice(-LOG_LIMIT);
-  const patch = await io.autofix(state.base ?? "", candidate);
   await Promise.all([
     writeFile(
       join(dir, "failure.md"),
@@ -118,12 +119,12 @@ const coordinatorBriefOf = (state: PromotionState, repair: Repair): string =>
   [
     `Coordinate the repair of Life promotion batch ${repair.batch} (round ${repair.rounds + 1} of at most ${MAX_ROUNDS}).`,
     `Latest failed candidate: ${state.candidate} (production ${state.base}). Why: ${state.note ?? "see evidence"}.`,
-    `Private evidence on this Mac (never publish it): ${repair.evidence}. failure.md, failed-jobs.log, changed-files.txt, and autofix.patch when a formatter could fix something.`,
+    `Private evidence on this Mac (never publish it): ${repair.evidence}. failure.md, failed-jobs.log, changed-files.txt, and autofix.patch when the formatters changed something but could not land it.`,
     `Earlier causes (a cause failing ${MAX_REPAIR_ATTEMPTS} times stops the loop): ${JSON.stringify(repair.causes)}.`,
     "Attribute each current failure: reuse an earlier cause's id only when it is the same root cause recurring.",
     "",
     `1. First run: tools/promote.sh claim ${repair.batch} <your thread id>. If it refuses, another coordinator owns this batch: stop.`,
-    "2. Apply autofix.patch first when present (no model needed for it). Group the remaining failures by root cause. One repair per cause.",
+    "2. The formatters already ran and landed what they could. Group the remaining failures by root cause. One repair per cause.",
     `3. At most ${MAX_WORKERS} concurrent workers, only for independent changes, each in its own worktree; serialize changes to overlapping files.`,
     "   Route every worker through model-router at dispatch with live availability, quotas and preferences, never the project default:",
     "   mechanical lint, simple types and stale fixtures → Hydrogen; broken tests and integration regressions → Neon; Opus or Astra only for hard architectural failures. No paid fallback.",
@@ -220,7 +221,24 @@ const failCandidate = async (
     });
   }
   const failed = { ...state, infra: 0, note: why };
-  const evidence = await collectEvidence(io, failed, why, detail);
+  // Deterministic fixes first, once per batch lineage, without a model: a landed autofix gets an immediate recheck.
+  const fix =
+    state.autofixedFrom === undefined
+      ? await io.autofix(state.base ?? "", state.candidate ?? "")
+      : { landed: "", patch: "" };
+  if (fix.landed !== "") {
+    await io.log(
+      `autofix landed ${shortOf(fix.landed)} for ${shortOf(state.candidate)}: rechecking`
+    );
+    return save(io, {
+      ...failed,
+      autofixedFrom: state.candidate,
+      lastStart: undefined,
+      note: "autofix landed; combined recheck due",
+      phase: "idle",
+    });
+  }
+  const evidence = await collectEvidence(io, failed, why, detail, fix.patch);
   if (state.repair === undefined) {
     return launchCoordinator(io, failed, {
       batch: state.candidate ?? "",

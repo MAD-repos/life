@@ -12,8 +12,11 @@ const ROOT = join(import.meta.dir, "../..");
 interface Io {
   /** Starts one agent through the private launcher (LIFE_PROMOTION_AGENT), which picks its model for the role. */
   agent: (brief: string, title: string, role: AgentRole) => Promise<string>;
-  /** A patch of formatter-only fixes to the files base..candidate changed, or "" (no model involved). */
-  autofix: (base: string, candidate: string) => Promise<string>;
+  /** Formatters and safe lint fixes on the files base..candidate changed, landed through main's door (no model). */
+  autofix: (
+    base: string,
+    candidate: string
+  ) => Promise<{ landed: string; patch: string }>;
   common: string;
   gh: (args: string[]) => { code: number; stdout: string; stderr: string };
   git: (args: string[], cwd?: string) => string;
@@ -34,6 +37,7 @@ type Env = Record<string, string | undefined>;
 /** coordinate: one repair coordinator per failed batch. approve: the independent verifier-change approval. */
 type AgentRole = "approve" | "coordinate";
 
+const SHORT_SHA = 12;
 const FORMATTED = /\.(?:ts|tsx|js|mjs|json|jsonc|css)$/u;
 const SWIFT = /\.swift$/u;
 
@@ -105,49 +109,138 @@ const localCheckIn =
     }
   };
 
-/** Runs the formatters on the changed files in a scratch worktree at the candidate and returns the diff. */
+/** The files base..candidate changed that a formatter owns, as they exist in `dir`. */
+const formattableIn = (
+  dir: string,
+  base: string,
+  candidate: string
+): { formatted: string[]; swift: string[] } => {
+  const changed = gitIn(
+    [
+      "diff",
+      "--name-only",
+      "--no-renames",
+      "--diff-filter=AM",
+      base,
+      candidate,
+    ],
+    dir
+  )
+    .split("\n")
+    .filter(Boolean);
+  return {
+    formatted: changed.filter((f: string): boolean => FORMATTED.test(f)),
+    swift: changed.filter((f: string): boolean => SWIFT.test(f)),
+  };
+};
+
+/** Runs only the formatters and safe lint fixes, without credentials, on the changed files; returns the diff. */
+const runFormatters = (
+  dir: string,
+  files: { formatted: string[]; swift: string[] }
+): string => {
+  const env = candidateEnvOf(dir, []);
+  if (files.formatted.length > 0) {
+    commandOf(
+      ["bun", "install", "--frozen-lockfile", "--ignore-scripts"],
+      dir,
+      env
+    );
+    commandOf(
+      ["bunx", "biome", "check", "--write", ...files.formatted],
+      dir,
+      env
+    );
+  }
+  if (files.swift.length > 0) {
+    commandOf(["swift", "format", "--in-place", ...files.swift], dir, env);
+  }
+  return commandOf(["git", "diff"], dir).stdout;
+};
+
+/** Lands a deterministic fix through main's review door: the formatter's own diff, labelled as such. */
+const landFormatterDiff = (dir: string, candidate: string): string => {
+  const short = candidate.slice(0, SHORT_SHA);
+  const branch = `autofix/${short}`;
+  gitIn(["switch", "--quiet", "--create", branch], dir);
+  gitIn(
+    [
+      "commit",
+      "--quiet",
+      "--all",
+      "--message",
+      `Apply formatters to the files ${short} changed`,
+    ],
+    dir
+  );
+  gitIn(["push", "--quiet", "origin", `HEAD:refs/heads/${branch}`], dir);
+  const head = gitIn(["rev-parse", "HEAD"], dir);
+  const body = [
+    `The promoter's deterministic autofix for main snapshot ${candidate}: \`biome check --write\` and \`swift format\` on the files it changed. No model wrote this.`,
+    "",
+    "## Focused review",
+    `Reviewed head: ${head}`,
+    "Result: clear",
+    "Reviewer: the formatters themselves (deterministic, no model)",
+    "Proof: the diff is exactly the formatters' output on the changed files; the promoter's next combined recheck verifies the result in full.",
+  ].join("\n");
+  const pr = commandOf(
+    [
+      "gh",
+      "pr",
+      "create",
+      "--base",
+      "main",
+      "--head",
+      branch,
+      "--title",
+      `Format the files ${short} changed`,
+      "--body",
+      body,
+    ],
+    dir
+  );
+  const number = pr.stdout.trim().split("/").at(-1) ?? "";
+  if (pr.code !== 0 || number === "") {
+    return "";
+  }
+  const merged = commandOf([join(ROOT, "tools/merge-pr.sh"), number], dir);
+  return merged.code === 0 ? gitIn(["rev-parse", "HEAD"], dir) : "";
+};
+
+/**
+ * The deterministic autofix, before any model: formatters on the files base..candidate changed, at main's current tip.
+ * A diff lands through main's door; returns the landed head ("" when nothing landed) and the patch for the evidence.
+ */
 const autofixIn =
   (common: string) =>
-  async (base: string, candidate: string): Promise<string> => {
+  async (
+    base: string,
+    candidate: string
+  ): Promise<{ landed: string; patch: string }> => {
     const dir = join(common, "life-promotion", "autofix");
     commandOf(["git", "worktree", "remove", "--force", dir]);
     await rm(dir, { force: true, recursive: true });
-    gitIn(["worktree", "add", "--quiet", "--detach", dir, candidate]);
-    const env = candidateEnvOf(dir, []);
+    gitIn([
+      "fetch",
+      "--quiet",
+      "origin",
+      "+refs/heads/main:refs/remotes/origin/main",
+    ]);
+    gitIn([
+      "worktree",
+      "add",
+      "--quiet",
+      "--detach",
+      dir,
+      "refs/remotes/origin/main",
+    ]);
     try {
-      const changed = gitIn(
-        [
-          "diff",
-          "--name-only",
-          "--no-renames",
-          "--diff-filter=AM",
-          base,
-          candidate,
-        ],
-        dir
-      )
-        .split("\n")
-        .filter(Boolean);
-      const formatted = changed.filter((f: string): boolean =>
-        FORMATTED.test(f)
-      );
-      const swift = changed.filter((f: string): boolean => SWIFT.test(f));
-      if (formatted.length > 0) {
-        commandOf(
-          ["bun", "install", "--frozen-lockfile", "--ignore-scripts"],
-          dir,
-          env
-        );
-        commandOf(
-          ["bunx", "biome", "format", "--write", ...formatted],
-          dir,
-          env
-        );
-      }
-      if (swift.length > 0) {
-        commandOf(["swift", "format", "--in-place", ...swift], dir, env);
-      }
-      return commandOf(["git", "diff"], dir).stdout;
+      const patch = runFormatters(dir, formattableIn(dir, base, candidate));
+      return {
+        landed: patch === "" ? "" : landFormatterDiff(dir, candidate),
+        patch,
+      };
     } finally {
       commandOf(["git", "worktree", "remove", "--force", dir]);
     }

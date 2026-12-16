@@ -201,14 +201,18 @@ const fail = (
 ): Promise<PromotionState> => failCandidate(io, state, why, detail, kind);
 
 /** Reconciles an interrupted promotion or sync write once against the remote. */
-const reconcileWrites = async (io: Io): Promise<string | undefined> => {
-  for (const target of ["production", "main"]) {
-    const res = await io.publication(["reconcile", target]);
-    if (res.code !== 0) {
-      return `${target}: ${res.out.trim()}`;
-    }
+const reconcileWrites = async (
+  io: Io,
+  targets: string[] = ["production", "main"]
+): Promise<string | undefined> => {
+  const [target, ...rest] = targets;
+  if (target === undefined) {
+    return undefined;
   }
-  return undefined;
+  const res = await io.publication(["reconcile", target]);
+  return res.code === 0
+    ? reconcileWrites(io, rest)
+    : `${target}: ${res.out.trim()}`;
 };
 
 const finishPromotion = async (
@@ -337,7 +341,7 @@ const runLocal = async (
 };
 
 /** Resumes publishing after a restart or a lost response: the publisher reconciled its own write before this step. */
-const resumePublishing = async (
+const resumePublishing = (
   io: Io,
   state: PromotionState,
   tips: Tips
@@ -699,11 +703,12 @@ const main = async (): Promise<void> => {
   });
   const [command = "step", ...rest] = positionals;
   if (command === "approve") {
+    const [candidate = "", reviewer = "", token = "", ...note] = rest;
     await approve(readCommon(), {
-      candidate: rest[0] ?? "",
-      note: rest.slice(3).join(" "),
-      reviewer: rest[1] ?? "",
-      token: rest[2] ?? "",
+      candidate,
+      note: note.join(" "),
+      reviewer,
+      token,
     });
   } else if (command === "claim") {
     await claimRepair(readCommon(), rest[0] ?? "", rest[1] ?? "");

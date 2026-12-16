@@ -67,6 +67,8 @@ interface Approval {
 
 interface PromotionState {
   approval?: Approval;
+  /** The candidate whose failure already got a deterministic autofix: its lineage goes to a coordinator next. */
+  autofixedFrom?: string;
   base?: string;
   branch?: string;
   candidate?: string;
