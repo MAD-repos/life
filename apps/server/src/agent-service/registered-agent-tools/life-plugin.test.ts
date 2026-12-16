@@ -1,5 +1,6 @@
-import { expect, test as it } from "bun:test";
+import { expect, test as it, onTestFinished } from "bun:test";
 import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Fetch } from "../../../../claude-plugin/agent-tool-wire";
@@ -21,6 +22,8 @@ import type { McpCall } from "../../../../claude-plugin/hooks/sidebar";
 import { fileAgentSessions } from "../../../../claude-plugin/hooks/sidebar";
 import { clock, HOUR, iso } from "../../core/clock";
 import { AGENT_TOOL_PORT } from "../../host/connector/connector-http";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
+import { seedMatterEvents } from "../../test-data/test-matters";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import {
   SESSION_TOOL_CREDENTIALS_DIR,
@@ -56,11 +59,30 @@ const fetch: Fetch = async (url, init) => {
   return { status: r.status, text: await r.text() };
 };
 
+const seedBakeryMatter = (id: string): string => {
+  const at = clock().toISOString();
+  seedMatterEvents([
+    {
+      at,
+      goal: "Handle bakery order",
+      id,
+      matterKey: id,
+      primary: { at, ref: `msg:whatsapp|${id}` },
+      title: "Bakery order",
+    },
+  ]);
+  onTestFinished(async (): Promise<void> => {
+    await rm(MATTER_LOG, { force: true });
+  });
+  return id;
+};
+
 /** A made-up agent whose session `ref` the agent service started, no agent service turn running. */
-function agentWithSession(ref: string) {
+function agentWithSession(ref: string, matter?: string) {
   const id = register(agentService, {
     brief: "Test brief: a made-up bakery's order",
     folder: dir,
+    matter,
     runtime: "fake",
   });
   seeding(agentService.db).run(
@@ -110,7 +132,7 @@ it("the agent service writes a session credential file, private, for every sessi
   expect((statSync(file).mode % 0o1000).toString(8)).toBe("600");
 });
 it("his turn outside an agent service turn reads the packet and acts on the agent's one open assignment", async () => {
-  agentWithSession("sess-bakery-2");
+  agentWithSession("sess-bakery-2", seedBakeryMatter("matter_00000000b001"));
   const agentToolConnection = await lookUp("sess-bakery-2");
   if (!agentToolConnection) {
     throw new Error("no agent tool server");
@@ -153,7 +175,7 @@ it("his turn outside an agent service turn reads the packet and acts on the agen
 it("with several assignments open, his turn names one: none named lists them", async () => {
   const id = agentWithSession("sess-bakery-3");
   const second = openAssignment(agentService, id, {
-    matter: "obs_test_cake",
+    matter: seedBakeryMatter("matter_00000000b002"),
     openedBy: "owner",
   });
   const agentToolConnection = await lookUp("sess-bakery-3");
@@ -308,7 +330,7 @@ it("the plugin's module: a known session with Life down denies every call but th
 });
 
 it("the plugin's module: its registered agent tools are registered and answered by the agent tool server", async () => {
-  agentWithSession("sess-plugin-2");
+  agentWithSession("sess-plugin-2", seedBakeryMatter("matter_00000000b003"));
   const e = engineOf("sess-plugin-2");
   const r = await e.call("mcp__life__replace_matter_work_notes", {
     text: "Test notes: cake.",

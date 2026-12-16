@@ -80,13 +80,18 @@ const writeStoredMatterBody = (
   s: AssignmentRow,
   text: string,
   opts: { expectedRevision?: number; opId?: string }
-): { error: string } | { ok: true } | { skipped: true } => {
+): { error: string } | { ok: true } => {
   if (typeof s.matter_id !== "string" || s.matter_id.length === 0) {
-    return { skipped: true };
+    return {
+      error:
+        "this assignment has no Matter; direct tasks have no Matter working document.",
+    };
   }
   const existing = readMatterById(readMergedInto()(s.matter_id));
   if (!existing) {
-    return { skipped: true };
+    return {
+      error: `matter ${s.matter_id} was not found; notes were not saved.`,
+    };
   }
   const expected =
     opts.expectedRevision === undefined
@@ -544,7 +549,8 @@ export async function stopOpenRun(
 /**
  * Updates the durable working Markdown document for a Matter (`s.matter_id`) directly in `matter-log.jsonl`
  * (single source of truth shared by `read_matter` and fresh sessions, deletion-safe and revision-tracked).
- * Refuses stale `expectedRevision` writes without marking the turn heard; direct non-Matter tasks keep no notebook file.
+ * Fails specifically without marking the turn heard when the assignment has no Matter, the Matter cannot be found,
+ * or `expectedRevision` conflicts.
  */
 export function replaceMatterWorkNotes(
   agentService: AgentService,

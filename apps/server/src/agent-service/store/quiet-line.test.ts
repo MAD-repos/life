@@ -1,8 +1,11 @@
 import { afterEach, expect, test as it, setSystemTime, spyOn } from "bun:test";
+import { rm } from "node:fs/promises";
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { quietLineOf } from "../../agent-service-reads/thread-reads";
 import { clock, HOUR } from "../../core/clock";
 import { agentsNow } from "../../host/agents/agents-now";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
+import { seedMatterEvents } from "../../test-data/test-matters";
 import { register } from "../assignments/assignment-writes";
 import { askAssignment } from "../main-session/main-questions";
 import {
@@ -17,7 +20,25 @@ import {
 
 // An agent's quiet line (the owner's decisions of 28 Nov 2026, ticket 31), over a fake runtime and made-up projects.
 
-afterEach(() => setSystemTime());
+afterEach(async (): Promise<void> => {
+  setSystemTime();
+  await rm(MATTER_LOG, { force: true });
+});
+
+const seedMatter = (id: string): string => {
+  const at = clock().toISOString();
+  seedMatterEvents([
+    {
+      at,
+      goal: "Tidy synthetic recipe folder",
+      id,
+      matterKey: id,
+      primary: { at, ref: `msg:whatsapp|${id}` },
+      title: "Recipe folder",
+    },
+  ]);
+  return id;
+};
 
 const lineOf = (db: Parameters<typeof agentsNow>[0], id: string) => {
   const a = agentsNow(db, clock().getTime()).find((x) => x.id === id);
@@ -29,6 +50,7 @@ it("the quiet line: the agent tool server's set_assignment_wake_conditions and r
   const id = register(t.agentService, {
     brief: "Test: tidy the made-up recipe folder",
     folder: t.dir,
+    matter: seedMatter("matter_00000000a101"),
     runtime: "fake",
   });
   expect(lineOf(t.agentService.db, id)).toEqual({ doing: null, eta: null });
@@ -197,6 +219,7 @@ it("concurrent quiet-line updates on one assignment keep submission order", asyn
   const id = register(t.agentService, {
     brief: "Test: preserve submission order across overlapping updates",
     folder: t.dir,
+    matter: seedMatter("matter_00000000a102"),
     runtime: "fake",
   });
   const assignmentId = on(t.agentService, id).id;

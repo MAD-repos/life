@@ -1,9 +1,9 @@
-# Give Life’s agents room to decide [READY]
+# Give Life’s agents room to decide [IN PROGRESS]
 
 Created: 2026-12-16
 Updated: 2026-12-16
-Branch: t3/unhobble-life-agent
-PRs: None
+Branch: t3/life-agents-handoff-fix
+PRs: Pending (Contracts PR)
 Work-Outcome: life-agent-judgment | improvement | product | Ask Life | Matters
 
 **Let the agent choose how to do the work. Life must be able to prove what happened, what remains open and who authorized it.**
@@ -16,8 +16,8 @@ This plan narrows the [earlier design](2026-12-15-agent-harness.md) to Ask Life 
 
 - [x] Trace · Check the assembled instructions and tool behavior at `d9c4af40c`.
 - [x] Review · Incorporate Gemini’s four findings on continuity, handoffs, tool accuracy and verification.
-- [ ] Contracts · Make tool results and instructions agree. Prove the recovery cases below.
-- [ ] Judgment · Simplify Ask Life, then workers. Measure each change separately.
+- [~] Contracts · Code fixes (`replace_matter_work_notes`, worker `rules_digest` rotation), tool-help alignment, and real-tool acceptance tests complete; `event-message.v3` awaits explicit prompt-version-bump approval.
+- [ ] Judgment · Simplify Ask Life (`main-session.v11`, `answer-first.v3`), then workers (`agent-service-brief.v5`, `first-turn.v6`). Awaits explicit prompt-version-bump approval. Measure each change separately.
 
 ## 1. Make tool results trustworthy
 
@@ -64,4 +64,4 @@ Follow the [prompt version rules](../.claude/rules/models-and-prompts.md), regen
 
 Keep fixes that correct a false claim or measurably reduce needless reads, handoffs or interruptions. Record latency and tokens when available. Reject regressions in accuracy, authority or continuity. Revert the affected change without clearing work or replaying external actions.
 
-**Review record.** Gemini 4 Neon requested changes to draft `18ce2bdd7`. This revision adds the recovery cases, corrects the tool assumptions and separates prompt checks from execution tests. One small code fix is proposed for false note receipts. The 51 existing baseline tests passed. The new acceptance cases and rollout remain unrun.
+**Review record.** Gemini 4 Neon requested changes to draft `18ce2bdd7`. This revision adds the recovery cases, corrects the tool assumptions and separates prompt checks from execution tests. Contracts code fixes (`replace_matter_work_notes` specific failures without marking heard, worker warm-session `rules_digest` rotation in `wake-due.ts`), tool-help alignment (`work-tools.ts`, `main-session-tools.ts`), `approved-drift.json` updates, and 8 new real-tool acceptance tests (`unhobble-contracts-acceptance.test.ts`, `unhobble-waits-recovery-acceptance.test.ts`) are implemented and passing alongside all 51 baseline tests and contract gates (169/169 passing). Prompt version bumps (`event-message.v3`, `main-session.v11`, `answer-first.v3`, `agent-service-brief.v5`, `first-turn.v6`; 10 live synthetic recheck calls) and paired model runs await explicit owner approval.

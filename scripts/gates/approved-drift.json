@@ -852,10 +852,10 @@
     "ruling": "Owner chose a fresh T3 thread by model and automatic delivery notices, 2026-12-14"
   },
   {
-    "after": ["sha256:677902656db03e23"],
+    "after": ["sha256:0f5dbb06c1594a74"],
     "before": ["sha256:7c5bfbd0b9cf5b9b"],
     "key": "tool:read_assignment",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20), and unhobble contracts plan (2026-12-16): clarify assignment IDs come from handoff/question results, not read_matter listings, and remove forced lookup order."
   },
   {
     "after": ["sha256:e7b169a32f082856"],
@@ -924,10 +924,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:d3c7dc4809ad756b"],
+    "after": ["sha256:9fe415215533c73f"],
     "before": ["sha256:2433b13b82f6158c"],
     "key": "tool:forward_owner_ask_to_agent",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20), isolated requested work, 2026-12-14 (D02), and friction-gate removal, 2026-12-16 (drop verbatim `said` requirement in tool description)."
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20), isolated requested work, 2026-12-14 (D02), friction-gate removal, 2026-12-16, and unhobble contracts plan (2026-12-16): clarify handoff receipts prove assignment only and assignment IDs are omitted from read_matter listings."
   },
   {
     "after": ["Unsend for everyone"],
@@ -1000,10 +1000,10 @@
     "ruling": "Owner speech decision 2026-12-14. Switch cloud speech to synchronous MAI through OpenRouter and retire the previous API, webhook and balance checks."
   },
   {
-    "after": ["sha256:045b72b4608d6702"],
+    "after": ["sha256:db6d42ba81c4a7b7"],
     "before": ["sha256:6ceb8cd99c7ec341"],
     "key": "tool:set_assignment_wake_conditions",
-    "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
+    "ruling": "Owner-approved service, tool and request terminology (D02, D14), and unhobble contracts plan (2026-12-16): align wait help with 5m-365d validator, independent Matter waits/anchors/revisions/cancellation, and timed recheck for unsupported sources."
   },
   {
     "after": [
@@ -1106,14 +1106,12 @@
     "ruling": "Clean v8 canonical waits (2026-12-15): places triggers are now first-class MatterWatch triggers."
   },
   {
-    "after": [
-      "Replace the working document on this turn's matter (what you did, wait on, why; optional expectedRevision/opId). ${QUIET_LINE}"
-    ],
+    "after": ["sha256:9909e2a1e07956b5"],
     "before": [
       "Replace your notes on this turn's matter: what you did, what you wait on, why. They open your next packet and every wake on it. ${QUIET_LINE}"
     ],
     "key": "tool:replace_matter_work_notes",
-    "ruling": "Clean v8 working document (2026-12-15): replace_matter_work_notes writes revision-checked working Markdown directly to matter-log.jsonl with optional expectedRevision/opId."
+    "ruling": "Clean v8 working document (2026-12-15) and unhobble contracts plan (2026-12-16): replace_matter_work_notes fails specifically on direct tasks without a Matter, missing Matters, or stale expectedRevision."
   },
   {
     "after": ["\"agent-service.tick.\""],
@@ -1898,9 +1896,9 @@
     "ruling": "Owner request to fix Ask Life attribution (16 Dec 2026, #3256). Tool help allows quotes from a recent owner ask and excludes agent replies."
   },
   {
-    "after": ["sha256:a71569401036237e"],
+    "after": ["sha256:140102180848a496"],
     "before": ["sha256:b40f22a67722973c"],
     "key": "tool:create_matter",
-    "ruling": "Owner request to fix Matter naming (16 Dec 2026, #3256). Describe the contextual title and goal separately from the original confirmation."
+    "ruling": "Owner request to fix Matter naming (16 Dec 2026, #3256) and unhobble contracts plan (2026-12-16): clarify creating a Matter leaves direct tasks unbound and assigning a worker is separate."
   }
 ]
