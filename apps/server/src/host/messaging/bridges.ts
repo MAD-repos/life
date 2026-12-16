@@ -165,21 +165,12 @@ export function writeBridgeConfig(path: string, config: unknown): void {
 }
 
 /**
- * Synapse's version, given to the job so Synapse never asks git for one at import (`synapse/util/__init__.py`):
- * under launchd's PATH, `git` is `/usr/bin/git`, whose stub on a Mac without the command line tools opens macOS's
- * "install developer tools" prompt at every start. (Setup's own Synapse calls run from Life's helper, whose PATH
- * finds Life's bundled git first.)
- */
-export const SYNAPSE_VERSION = "life";
-
-/**
  * The one job's program: the homeserver and every added bridge (a folder holding its config, run as `./bridge`), each
  * started again 10 s after it stops; on TERM each is stopped and waited for, so the homeserver shuts down cleanly. A
  * bridge's folder names it to the resource sample (`LIFE_BRIDGE`, inherited). A bridge's stdout repeats its own capped log (logs/bridge.log, every level): only its stderr reaches the job's log, which nothing caps.
  */
 export const RUN_BRIDGES = `
 trap 'kill $(jobs -p) 2>/dev/null; wait; exit 0' TERM
-export SYNAPSE_VERSION_STRING=${SYNAPSE_VERSION}
 keep() { (
   cd "$1" || exit 1
   export LIFE_BRIDGE="$1"
@@ -192,9 +183,23 @@ for c in */config.yaml; do [ -e "$c" ] && keep "\${c%/config.yaml}" ./bridge -c 
 wait
 `;
 
+/**
+ * The one job's command: `RUN_BRIDGES` given Synapse's version, so Synapse never asks git for one at import
+ * (`synapse/util/__init__.py`): under launchd's PATH `git` is `/usr/bin/git`, whose stub on a Mac without the command
+ * line tools opens macOS's "install developer tools" prompt at every start. (Setup's own Synapse calls run from Life's
+ * helper, whose PATH finds Life's bundled git first.)
+ */
+export const BRIDGES_JOB: string[] = [
+  "/usr/bin/env",
+  "SYNAPSE_VERSION_STRING=life",
+  "/bin/sh",
+  "-c",
+  RUN_BRIDGES,
+];
+
 /** (Re)starts the one job, so it runs what is added now, and waits for the homeserver. */
 export async function restartBridges(): Promise<void> {
-  await keepRunning("bridges", BRIDGES, ["/bin/sh", "-c", RUN_BRIDGES]);
+  await keepRunning("bridges", BRIDGES, BRIDGES_JOB);
   await untilAnswers(
     () => fetch(`${HOMESERVER_URL}/_matrix/client/versions`).then(() => true),
     "the homeserver"

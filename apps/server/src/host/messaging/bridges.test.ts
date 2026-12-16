@@ -33,6 +33,7 @@ import { NETWORKS } from "../../sources/shared/networks";
 import { OWNER_CHANGES } from "../settings/owner-changes";
 import { pendingKeysOf } from "./app-keys";
 import {
+  BRIDGES_JOB,
   bridgeConfigOf,
   changeBridgeSource,
   doublePuppetTokenOf,
@@ -41,7 +42,6 @@ import {
   isHomeserverInstalled,
   parseAppKeyValues,
   RUN_BRIDGES,
-  SYNAPSE_VERSION,
   syncBundledBridge,
   withKeys,
   writeBridgeConfig,
@@ -116,10 +116,19 @@ test("the one job runs the homeserver and every added bridge, and stops each on 
   put(join(dir, "gone", "bridge"), program("gone")); // no config: not added
   // Ubuntu's /bin/sh (dash) drops `jobs -p` inside `$(...)`, whereas macOS /bin/sh and Linux bash keep it.
   const shell = process.platform === "darwin" ? "/bin/sh" : "bash";
-  const job = Bun.spawn([shell, "-c", RUN_BRIDGES], {
-    cwd: dir,
-    env: { ...process.env, OUT: out },
-  });
+  // The job as launchd runs it (`BRIDGES_JOB`), its shell the platform's.
+  const job = Bun.spawn(
+    [
+      ...BRIDGES_JOB.slice(0, BRIDGES_JOB.indexOf("/bin/sh")),
+      shell,
+      "-c",
+      RUN_BRIDGES,
+    ],
+    {
+      cwd: dir,
+      env: { ...process.env, OUT: out },
+    }
+  );
   const has = (f: string) => existsSync(join(out, f));
   await untilAnswers(
     async () => (has("synapse.started") && has("line.started")) || undefined,
@@ -127,9 +136,7 @@ test("the one job runs the homeserver and every added bridge, and stops each on 
     5000
   );
   expect(has("gone.started")).toBe(false);
-  expect(await Bun.file(join(out, "synapse.version")).text()).toBe(
-    SYNAPSE_VERSION
-  );
+  expect(await Bun.file(join(out, "synapse.version")).text()).toBe("life");
   job.kill("SIGTERM");
   await job.exited;
   expect(has("synapse.stopped") && has("line.stopped")).toBe(true);
