@@ -783,3 +783,64 @@ import XCTest
         appears(app.staticTexts["Telegram isn't on this phone"], "the quiet line naming the app")
     }
 }
+
+/// MS11, regression case `draft-send-in-place`: a three-bubble draft sent from Ben's chat page stays where it is. Life's
+/// reads replay the real sequence (the server tests' `read_messaging_chat_page_draft_*`): the page's next read drops the
+/// answered draft before anything landed, then each part lands naming its card as it is confirmed. Through it all the
+/// draft keeps its place, each bubble going pending then sent in place and leaving as its own message lands above, and
+/// no bubble's words are ever on screen twice, nor missing.
+@MainActor final class MS11DraftSendsInPlaceTests: FlowTest {
+    static let bubbles = ["Perfect, see you there", "I'll bring the wine", "Table is at 8"]
+
+    /// How many times `words` show on the chat page: as his message, or as the draft's bubble (dashed, sending or sent).
+    private func copies(of words: String) -> Int {
+        let labels: [String] = [words, "Sending: \(words)", "Sent: \(words)"]
+        return app.staticTexts.matching(NSPredicate(format: "label IN %@", labels)).count
+            + app.otherElements.matching(NSPredicate(format: "label IN %@", Array(labels.dropFirst()))).count
+    }
+
+    /// Every bubble's words on screen exactly once.
+    private func eachOnce(_ when: String) {
+        for words in Self.bubbles {
+            XCTAssertEqual(copies(of: words), 1, "\(words), \(when)")
+        }
+    }
+
+    private func sent(_ words: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Sent: \(words)")).firstMatch
+    }
+
+    func testADraftSendsInPlace() {
+        launch("MS11")
+        tap(AID.messagingTab)
+        appears(element(AID.chatRow), "the chat list")
+        app.descendants(matching: .any).matching(identifier: AID.chatRow).firstMatch.tap()
+        appears(element(AID.chatPage), "the chat page")
+        appears(app.staticTexts["Life drafted this"], "Life's draft")
+        eachOnce("drafted")
+        let send = app.buttons["Send"].firstMatch
+        appears(send, "the draft's Send")
+        send.tap()
+        // His tap is answered; Life's next read no longer has the draft, and nothing landed yet.
+        step(1)
+        appears(text("Sending 1 of 3"), "the draft, sending in place")
+        XCTAssertTrue(app.staticTexts["Life drafted this"].exists, "its header stays")
+        eachOnce("the draft gone from Life's read")
+        appears(sent(Self.bubbles[0]), "its first bubble sent, in place")
+        eachOnce("its first part confirmed")
+        // Its first part lands: that bubble leaves the foot for its message.
+        step(2)
+        poll("the first part's message stands for it") { !self.sent(Self.bubbles[0]).exists }
+        eachOnce("its first part landed")
+        appears(sent(Self.bubbles[1]), "its second bubble sent, in place")
+        step(3)
+        poll("the second part's message stands for it") { !self.sent(Self.bubbles[1]).exists }
+        eachOnce("its second part landed")
+        appears(sent(Self.bubbles[2]), "its last bubble sent")
+        step(4)
+        poll("the last part's message stands for it") { !self.sent(Self.bubbles[2]).exists }
+        eachOnce("every part landed")
+        vanishes(app.staticTexts["Life drafted this"], "the draft, handed off whole")
+        XCTAssertEqual(sends().count, 1, "one answer, sent once")
+    }
+}
