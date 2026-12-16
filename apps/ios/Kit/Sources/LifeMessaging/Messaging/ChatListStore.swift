@@ -53,11 +53,16 @@ public final class ChatListStore {
     /// His signals switches here (`ChatMarkKey.signal`), shown until the list's next read once each run settled
     /// (`settleSettings`).
     var signalled: [ChatMarkKey: Bool] = [:]
+    /// His "Archive automatically" switches here, shown until the list's next read once each run settled
+    /// (`settleSettings`).
+    var kindsArchived: [ChatKind: Bool] = [:]
     /// Whether Life is out of reach now (`MessagingStore.isOutOfReach`): every mark asks it before any call.
     @ObservationIgnored var isOutOfReach: () -> Bool = { false }
     @ObservationIgnored var isUnpairedToSend: () -> Bool = { false }
     @ObservationIgnored var isPolling: () -> Bool = { false }
     @ObservationIgnored var didRead: () -> Void = {}
+    /// His "Archive automatically" was recorded: the other list (the archived one) is read again too.
+    @ObservationIgnored var didChangeArchiveKinds: () async -> Void = {}
     @ObservationIgnored let api: any LifeAPI
     @ObservationIgnored let actions: LifeActions
     /// His calendar, in his zone: a week's mute ends at this hour 7 days on.
@@ -254,7 +259,7 @@ public final class ChatListStore {
         (read, rows, pages, cursorsAsked, chatsReadHere, typing, isReadingEarlier, marked) = (
             ReadState(), [], [], [], [], [:], false, [:]
         )
-        (notified, signalled, reading) = ([:], [:], nil)
+        (notified, signalled, kindsArchived, reading) = ([:], [:], [:], nil)
     }
 
     private var cacheKey: String {

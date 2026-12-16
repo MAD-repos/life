@@ -11,7 +11,7 @@ import {
   readTranslateInto,
 } from "../../memory/identity/languages";
 import { decode, encode } from "../../memory/store/page-cursor";
-import type { ChatMarks, ChatNotify } from "../../records/chat-mark";
+import type { ChatKind, ChatMarks, ChatNotify } from "../../records/chat-mark";
 import { isoDateTime } from "../../records/fields";
 import type { Descriptor } from "../../sources/shared/contract";
 import type { ChatMessage, NetworkMarks } from "../../wire/chat-message";
@@ -25,7 +25,7 @@ import type {
   UnreadFrom,
 } from "./chat-fold";
 import { UNREAD_READ_MAX } from "./chat-fold";
-import { foldedMarksOf } from "./chat-marks";
+import { foldedMarksOf, isArchivedInLifeOf } from "./chat-marks";
 import type { NetworkReach } from "./network-reach";
 
 // The chat list (glossary "chat row", `read_chat_list`): the fold's chats as rows, one per chat or one per person
@@ -118,6 +118,36 @@ export const personOfChat = (
   !e.summary.isGroup && e.summary.members.length === 1
     ? people.resolve(e.summary.members[0] as string, e.source)
     : null;
+
+/** A chat's kind (`ChatKind`): `business` for a 1:1 chat with an organization; none (undefined) for a group or anyone else. */
+export const chatKindOf = (
+  e: Pick<ChatEntry, "source" | "summary">,
+  people: Pick<ChatPeople, "partyOf" | "resolve">
+): ChatKind | undefined => {
+  const person = personOfChat(e, people);
+  return person !== null && people.partyOf(person).kind === "organization"
+    ? "business"
+    : undefined;
+};
+
+/**
+ * A chat's Life-only marks as they hold now: its own, with `archived` whether it is archived in Life
+ * (`isArchivedInLifeOf`: his own mark, else the kinds he archives automatically).
+ */
+export const marksInLifeOf = (
+  fold: Pick<ChatFoldNow, "archiveKinds" | "marks" | "people">,
+  e: Pick<ChatEntry, "ref" | "source" | "summary">
+): ChatMarks => {
+  const m = fold.marks[e.ref];
+  return {
+    ...m,
+    archived: isArchivedInLifeOf(
+      m,
+      fold.archiveKinds,
+      m?.archived === undefined ? chatKindOf(e, fold.people) : undefined
+    ),
+  };
+};
 
 /**
  * A chat's open link (glossary "chat open link"): its exact thread in the app on his phone, "Open in <app>", else the
@@ -297,6 +327,7 @@ function rowOfEntry(fold: ChatFoldNow, entry: ChatEntry) {
     fold.people,
     fold.cards.get(entry.ref),
     JSON.stringify(fold.marks[entry.ref]),
+    fold.archiveKinds.join(),
     fold.pictures[entry.ref],
     handlePictureOf(entry, fold.handlePictures),
   ];
@@ -317,7 +348,7 @@ function chatRowOf(fold: ChatFoldNow, { entry: e, last }: RowMember): ChatRow {
     isGroup: e.summary.isGroup,
     last: lastOf(e.source, last),
     lastIncoming: incomingOf(e),
-    marks: marksOf(fold.marks[e.ref]),
+    marks: marksOf(marksInLifeOf(fold, e)),
     members: e.summary.members.length + 1,
     merged: null,
     name: chatRowNameOf(e, fold.people),
@@ -354,7 +385,7 @@ function mergedRowOf(
     last: lastOf(newest.entry.source, newest.last),
     lastIncoming: incoming[0] ?? null,
     marks: marksOf(
-      foldedMarksOf(sorted.map((m) => fold.marks[m.entry.ref] ?? {}))
+      foldedMarksOf(sorted.map((m) => marksInLifeOf(fold, m.entry)))
     ),
     members: 2,
     merged: sorted.map((m) => ({
@@ -475,6 +506,8 @@ export type ListedReach = NetworkReach & {
 export type ChatListAnswer =
   | { unchanged: true; version: string }
   | {
+      /** The kinds of chat he has archived in Life automatically (Settings → Messaging). */
+      archiveKinds: ChatKind[];
       archivedCount: number;
       chats: ReturnType<typeof listedRowOf>[];
       earlier: string | null;
@@ -530,7 +563,8 @@ function listedReachesOf(fold: ChatFoldNow): ListedReach[] {
     const chats = [...fold.entries.values()].filter((e) => e.source === s.name);
     const unread = chats
       .filter(
-        (e) => !(fold.marks[e.ref]?.mutedUntil || fold.marks[e.ref]?.archived)
+        (e) =>
+          !(fold.marks[e.ref]?.mutedUntil || marksInLifeOf(fold, e).archived)
       )
       .reduce((n, e) => n + e.unread, 0);
     // A signal the network carries: one of its chats takes it, as the chat acts check (`send.takes`).
@@ -598,6 +632,7 @@ const listPageAnswerOf = (args: {
     ? listed.filter((r) => compareKeys(r.key, after) > 0)
     : listed;
   return {
+    archiveKinds: [...fold.archiveKinds],
     archivedCount: archived.length,
     chats: from.slice(0, limit).map((r) => listedRowOf(fold, signals, r.row)),
     earlier: earlierCursorOf(from, limit),

@@ -538,6 +538,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
     const byName = new Map(sources.map((s) => [s.name as string, s]));
     const messagingOf = readOnceEach((name) => byName.get(name)?.messaging);
     const {
+      archiveKinds = [],
       chats: marks,
       people: notifyPeople,
       sources: notifySources,
@@ -622,6 +623,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       names,
       [...fold.cursors].map(([name, c]) => [name, c.at]),
       through.seq,
+      archiveKinds,
       marks,
       notifyPeople,
       notifySources,
@@ -637,6 +639,8 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       stampParts.push(part);
     }
     return {
+      /** The kinds of chat he has archived in Life automatically (`chat-marks.json`). */
+      archiveKinds,
       cards: fold.cards,
       deletions: d,
       entries: fold.entries,

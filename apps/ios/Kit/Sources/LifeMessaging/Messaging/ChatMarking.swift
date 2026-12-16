@@ -41,6 +41,8 @@ public enum ChatMarkKey: Hashable, Sendable {
     case notify(NotifyScope)
     /// A signals switch of one network, by its source name.
     case signal(String, ChatSignal)
+    /// An "Archive automatically" switch, by the kind of chat it archives.
+    case archiveKind(ChatKind)
 }
 
 /// Notification precedence is chat, person, then network.
@@ -248,6 +250,10 @@ extension ChatListStore {
             guard case .source(let source) = scope else { continue }
             await settlePick(scope, read: list.networkReach.first { $0.source == source }?.notify)
         }
+        for (kind, isOn) in kindsArchived where markRuns[.archiveKind(kind)]?.isRunning != true {
+            kindsArchived[kind] = nil
+            if list.archiveKinds.contains(kind) != isOn { await contradicted(.archiveKind(kind)) }
+        }
         for (key, isOn) in signalled where markRuns[key]?.isRunning != true {
             guard case .signal(let source, let signal) = key else { continue }
             signalled[key] = nil
@@ -327,6 +333,36 @@ extension ChatListStore {
             signalled[key] = isOn
             return { [self] in signalled[key] = before }
         }
+    }
+
+    /// Whether chats of `kind` are archived in Life automatically as he sees it: his newest switch here, else the list's read.
+    public func isArchivedAutomatically(_ kind: ChatKind) -> Bool {
+        kindsArchived[kind] ?? read.value?.archiveKinds.contains(kind) ?? false
+    }
+
+    /// His "Archive automatically" switch for `kind`: one `change_local_chat_state` of the list's `archiveKinds`, every
+    /// kind as he sees it with this one changed, shown at once and put back if Life refuses or answers without it. Once
+    /// recorded both lists, his and the archived one, are read again: the rule moves chats between them.
+    @discardableResult
+    public func archiveAutomatically(_ kind: ChatKind, isOn: Bool) async -> Bool {
+        let key = ChatMarkKey.archiveKind(kind)
+        let kinds = ChatKind.allCases.filter { $0 != .unknown && ($0 == kind ? isOn : isArchivedAutomatically($0)) }
+        let call: @Sendable () async throws -> String = { [api] in
+            let text = try await api.changeLocalChatState(ChatMarksChange(.archiveKinds(kinds)))
+            guard
+                let kept = (try? JSONDecoder.wire.decode(ChatMarksResult.self, from: Data(text.utf8)))?.marks
+                    .first(where: { $0.scope == "list" })?.archiveKinds
+            else { throw MCPError.failed(Self.unconfirmed) }
+            guard kept.contains(kind) == isOn else { throw MCPError.failed(Self.notKept) }
+            return text
+        }
+        let isDone = await write(key, call) {
+            let before = kindsArchived[kind]
+            kindsArchived[kind] = isOn
+            return { [self] in kindsArchived[kind] = before }
+        }
+        if isDone { await didChangeArchiveKinds() }
+        return isDone
     }
 
     private func write(_ key: ChatMarkKey, _ change: ChatMarksChange, show: () -> (() -> Void)) async -> Bool {

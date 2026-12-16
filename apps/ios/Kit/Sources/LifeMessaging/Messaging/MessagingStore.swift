@@ -88,6 +88,7 @@ public final class MessagingStore {
         archived.isUnpairedToSend = { [weak self] in self?.isUnpairedToSend == true }
         list.isPolling = { [weak self] in self?.poll != nil }
         list.didRead = { [weak self] in self?.prefetchPages() }
+        list.didChangeArchiveKinds = { [weak self] in await self?.archived.refresh(isAfterChange: true) }
     }
 
     /// The top six newest pages, read one at a time off the tap path; no read marks or receipts.

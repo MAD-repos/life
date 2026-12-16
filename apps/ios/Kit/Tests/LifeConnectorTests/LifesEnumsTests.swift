@@ -215,6 +215,7 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
             == client(NetworkReach.State.self))
     #expect(try quoted("host/messaging/chat-fold.ts", /export type UnreadFrom = ([^;]*);/) == client(UnreadFrom.self))
     #expect(try quoted("records/chat-mark.ts", /ChatNotify = z\.enum\(\[([^\]]*)\]/) == client(ChatNotify.self))
+    #expect(try quoted("records/chat-mark.ts", /ChatKind = z\.enum\(\[([^\]]*)\]/) == client(ChatKind.self))
     let drafts = try ["host/messaging/chat-list.ts", "host/messaging/chat-page.ts"].map(source).joined()
     #expect(
         Set(drafts.matches(of: /by: "([a-z]+)" as const/).map { String($0.output.1) }) == client(ChatDraftBy.self))

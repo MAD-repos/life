@@ -267,6 +267,21 @@ test("the chat list's wire: merged rows (one per person, a group never merged), 
   ]);
   expect(merged.chats[0].merged).toHaveLength(2);
   expectWire("read_chat_list_merged", merged);
+  // chat-kind-archive: the kinds archived automatically are the list scope, alone; with another field it is refused.
+  const mixed = await callTool("change_local_chat_state", {
+    archiveKinds: ["business"],
+    chats: [{ chat: chatRefOf("whatsapp", GROUP) }],
+  });
+  expect(mixed.isError).toBe(true);
+  expect(mixed.content[0].text).toContain(
+    "name exactly one of chats, person, source or archiveKinds"
+  );
+  expectWire(
+    "change_local_chat_state_list",
+    await toolAnswerOf("change_local_chat_state", {
+      archiveKinds: ["business"],
+    })
+  );
   await toolAnswerOf("change_local_chat_state", {
     archived: true,
     chats: [{ chat: chatRefOf("whatsapp", GROUP) }],
@@ -274,6 +289,7 @@ test("the chat list's wire: merged rows (one per person, a group never merged), 
   });
   const archived = await toolAnswerOf("read_chat_list", { archived: true });
   expect(archived.archivedCount).toBe(1);
+  expect(archived.archiveKinds).toStrictEqual(["business"]);
   expect(archived.chats.map((r: { name: string }) => r.name)).toEqual([
     "Dinner club",
   ]);

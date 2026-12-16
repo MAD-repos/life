@@ -389,6 +389,7 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
         case .chats(let chats): "chats \(chats.map(\.chat))"
         case .person(let person): "person \(person)"
         case .source(let source): "source \(source)"
+        case .archiveKinds(let kinds): "list \(kinds)"
         }
     }
     #expect(
@@ -596,4 +597,75 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
     let enabled = json.replacingOccurrences(of: #""readReceipts": false"#, with: #""readReceipts": true"#)
     let both = try JSONDecoder.wire.decode(ChatList.self, from: Data(enabled.utf8))
     #expect(both.chats.first?.readReceiptSources == ["telegram", "whatsapp"])
+}
+
+/// The list fixture (his, or the archived one) with `kinds` archived automatically.
+private func archivingKinds(_ kinds: [String], archived: Bool = false) throws -> String {
+    var list = try #require(
+        try JSONSerialization.jsonObject(
+            with: Data(wireText(archived ? "life/read_chat_list_archived.json" : "life/read_chat_list.json").utf8))
+            as? [String: Any])
+    list["archiveKinds"] = kinds
+    return String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
+}
+
+/// Case `chat-kind-archive`: "Archive automatically"'s switch records one `change_local_chat_state {archiveKinds}`, the
+/// list's scope alone, on and off alike; it shows at once, ticks once Life's answer names the kind as kept, reads both
+/// lists again (the rule moves chats between them), goes back with "Not saved" if Life refuses or answers without it,
+/// and calls nothing out of reach.
+@Test @MainActor func archiveAutomaticallyByKind() async throws {
+    let life = FakeLife()
+    let store = messaging(life)
+    await store.list.refresh()
+    let key = ChatMarkKey.archiveKind(.business)
+    #expect(!store.list.isArchivedAutomatically(.business))
+
+    life.listed = { try archivingKinds(["business"], archived: $0.archived) }
+    let asked = life.listAsks.withLock { $0.count }
+    #expect(await store.list.archiveAutomatically(.business, isOn: true))
+    #expect(store.list.isArchivedAutomatically(.business) && store.list.isSaved(key))
+    #expect(life.listAsks.withLock { Array($0.dropFirst(asked)).map(\.archived) } == [false, true])
+    let sent = try JSONSerialization.jsonObject(
+        with: JSONEncoder().encode(try #require(life.markChanges.withLock { $0.last })))
+    #expect((sent as? [String: [String]]) == ["archiveKinds": ["business"]])
+
+    life.listed = { try archivingKinds([], archived: $0.archived) }
+    #expect(await store.list.archiveAutomatically(.business, isOn: false))
+    #expect(!store.list.isArchivedAutomatically(.business))
+    #expect(life.markChanges.withLock { $0.map(\.scope) } == [.archiveKinds([.business]), .archiveKinds([])])
+
+    // Refused: back off, "Not saved" with Life's reason.
+    life.marksChanged = { _ in throw MCPError.refused("No") }
+    #expect(await store.list.archiveAutomatically(.business, isOn: true) == false)
+    #expect(!store.list.isArchivedAutomatically(.business))
+    guard case .failed(let failure, _) = store.list.markRuns[key] else {
+        Issue.record("a refused switch shows nothing")
+        return
+    }
+    #expect(ChatListStore.notSaved(failure) == "Not saved: No")
+
+    // Answered without the kind: unconfirmed, never a tick.
+    life.marksChanged = { _ in "{}" }
+    #expect(await store.list.archiveAutomatically(.business, isOn: true) == false)
+    #expect(!store.list.isSaved(key) && !store.list.isArchivedAutomatically(.business))
+
+    store.isOutOfReach = { true }
+    #expect(await store.list.archiveAutomatically(.business, isOn: true) == false)
+    #expect(life.markChanges.withLock { $0.count } == 4)
+}
+
+/// Case `chat-kind-archive`: a switch Life answered as kept that the list's next read contradicts is "Not saved".
+@Test @MainActor func archiveAutomaticallyContradictedByTheNextRead() async {
+    let life = FakeLife()
+    let store = messaging(life)
+    await store.list.refresh()
+    // Life answers kept, but its read still says none.
+    #expect(await store.list.archiveAutomatically(.business, isOn: true))
+    let key = ChatMarkKey.archiveKind(.business)
+    #expect(!store.list.isSaved(key) && !store.list.isArchivedAutomatically(.business))
+    guard case .failed(let failure, _) = store.list.markRuns[key] else {
+        Issue.record("a contradicted switch shows nothing")
+        return
+    }
+    #expect(failure.reason == ChatListStore.notKept)
 }

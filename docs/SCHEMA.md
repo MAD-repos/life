@@ -878,10 +878,12 @@ migrated.
 ## Chat marks (not in memory/)
 
 `LIFE_STATE_DIR/chat-marks.json`, written whole by its one writer, `changeLocalChatState` (`host/messaging/chat-marks.ts`; schema
-`records/chat-mark.ts`): `{seq, changed: [{seq, scope}], chats: {<chat ref>: {pinned?, mutedUntil?, archived?,
-markedUnread?, hidden?, notify?}}, people: {<person ref>: {notify}}, sources: {<source>: {notify}}}`. `pinned` is an
-order (1 the top), `mutedUntil` an instant or `"always"` (a past instant reads as unmuted), `hidden` at most 500 read
-ids, `notify` `on`, `quiet` or `off`; an unset mark is absent. `seq` rises with each write and `changed` keeps its last
+`records/chat-mark.ts`): `{seq, changed: [{seq, scope}], archiveKinds?, chats: {<chat ref>: {pinned?, mutedUntil?,
+archived?, markedUnread?, hidden?, notify?}}, people: {<person ref>: {notify}}, sources: {<source>: {notify}}}`. `pinned`
+is an order (1 the top), `mutedUntil` an instant or `"always"` (a past instant reads as unmuted), `archived` `true`
+(he archived it) or `false` (he unarchived it, which beats `archiveKinds`), `hidden` at most 500 read ids, `notify`
+`on`, `quiet` or `off`; an unset mark is absent. `archiveKinds` lists the kinds of chat archived in Life automatically
+(`business`: a 1:1 chat with an organization), absent when none; its scope in `changed` is `list`. `seq` rises with each write and `changed` keeps its last
 200 scopes. At most 4,000 chats carry a mark. `LIFE_STATE_DIR/chat-read-through.json`, by the same writer under the
 same lock: `{seq, chats: {<chat ref>: {at, id}}}`, where Life read a chat through, kept only past the network's own.
 Keys are chat refs as written, folded through their source's `readChatKeyOf` when read. State: never rebuilt, migrated by

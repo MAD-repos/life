@@ -1,4 +1,5 @@
 {
+  "archiveKinds": [],
   "archivedCount": 0,
   "chats": [
     {
@@ -176,5 +177,5 @@
     "translateInto": "en"
   },
   "unreadChats": 1,
-  "version": "v_1380ba2bc1a5"
+  "version": "v_e4b63d6d0429"
 }

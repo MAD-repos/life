@@ -207,12 +207,17 @@ export function fakePeople(
   handles: Record<string, string>,
   people: Record<
     string,
-    { languages?: string[]; name: string; picture?: string }
+    {
+      isOrganization?: boolean;
+      languages?: string[];
+      name: string;
+      picture?: string;
+    }
   >
 ) {
   return {
     partyOf: (ref: string): Party => ({
-      kind: "person",
+      kind: people[ref]?.isOrganization ? "organization" : "person",
       name: people[ref]?.name ?? ref,
       ...(people[ref]?.picture ? { picture: { id: people[ref].picture } } : {}),
       ref,

@@ -52,8 +52,9 @@ Models return JSON that zod validates; every quote is checked against its source
   through the permissions helper; nothing leaves the Mac.
 - His Undo of a sent draft (`undoAnswer`, his token only) deletes it only where the chat itself allows a
   delete for everyone (`deleteLineOf`, never a table of Life's).
-- His chat marks (`change_local_chat_state`, his token only): Life-only state of a chat, person or network, written by
-  `changeLocalChatState` alone, never the network's own marks and never memory. Its three doors: his tap in his app (the
+- His chat marks (`change_local_chat_state`, his token only): Life-only state of a chat, person or network, and the list's
+  archive kinds (`archiveKinds`, a scope alone, applied at read), written by `changeLocalChatState` alone, never the
+  network's own marks and never memory. Its three doors: his tap in his app (the
   connector), his words at Ask Life (the main session's agent tool server, `said`) and `bun life chat-marks '<change>' --said '…'`
   (`host/commands/chat-marks-command.ts`, one of `OWNER_WRITES`: never a registered agent); each mark one action-log line naming the
   app or his words.
