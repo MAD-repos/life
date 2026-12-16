@@ -13,7 +13,7 @@ import { HANDED_END, HANDED_END_JOINS } from "./agent-service-turn-reads";
 export interface ThreadEntryRow {
   answer: string | null;
   answered_at: string | null;
-  ask_key: string | null;
+  askKey: string | null;
   asked_at: string;
   error: string | null;
   follows: number | null;
@@ -38,7 +38,7 @@ export const threadEntriesAskedIn = (
 ) => {
   const rows = db
     .query<ThreadEntryRow, [string, string, number, number]>(
-      "select id, ask_key, asked_at, words, answer, error, refs, reactions, answered_at, follows from thread_entry where asked_at >= ? and asked_at < ? and deleted_at is null and id < ? order by id desc limit ?"
+      "select id, ask_key as askKey, asked_at, words, answer, error, refs, reactions, answered_at, follows from thread_entry where asked_at >= ? and asked_at < ? and deleted_at is null and id < ? order by id desc limit ?"
     )
     .all(from, to, beforeId, Math.max(1, Math.min(THREAD_PAGE, limit)));
   return rows.reverse();

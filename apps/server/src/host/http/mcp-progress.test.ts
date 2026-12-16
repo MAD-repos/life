@@ -179,7 +179,7 @@ test("progress-step-closed: a step outside ProgressStep does not compile", () =>
   expect(steps).toHaveLength(1);
 });
 
-describe("Ask Life transport", () => {
+describe("ask_life transport", () => {
   test("ask_life keeps a quiet stream alive without reporting a fictional step", async () => {
     const server = lifeServerOf(
       "connector",
@@ -189,7 +189,7 @@ describe("Ask Life transport", () => {
       access: "read",
       input: z.object({}),
       name: "ask_life",
-      run: (_a, call): Promise<string> => {
+      run: (_a: unknown, call: ToolCall): Promise<string> => {
         call.report({ step: "thinking" });
         const quietMs = 2200;
         return Bun.sleep(quietMs).then(() => "ok");
@@ -221,15 +221,15 @@ describe("Ask Life transport", () => {
     const events = (await response.text())
       .split("\n")
       .filter((l) => l.startsWith("data:"))
-      .map(
-        (l) =>
-          JSON.parse(l.slice("data:".length)) as {
-            params: { message?: string };
-            result?: unknown;
-          }
-      );
-    expect(events[0].params.message).toContain("thinking");
-    expect(events[1].params).toStrictEqual({ progressToken: "p", progress: 2 });
-    expect(events.at(-1).result).toBeDefined();
+      .map((line): unknown => JSON.parse(line.slice("data:".length)));
+    expect(events[0]).toMatchObject({
+      params: { message: JSON.stringify({ step: "thinking" }) },
+    });
+    expect(events[1]).toStrictEqual({
+      jsonrpc: "2.0",
+      method: "notifications/progress",
+      params: { progressToken: "p", progress: 2 },
+    });
+    expect(events.at(-1)).toHaveProperty("result");
   });
 });

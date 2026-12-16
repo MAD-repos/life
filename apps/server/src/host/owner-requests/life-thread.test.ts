@@ -88,7 +88,7 @@ const entry = (words: string, refs: string[]) =>
     ]
   );
 
-describe("Recovering a disconnected ask", () => {
+describe("recovering a disconnected ask", () => {
   it("only the phone receives the ask UUID to reconcile its pending row", async () => {
     const askKey = crypto.randomUUID();
     entry("Hello", []);

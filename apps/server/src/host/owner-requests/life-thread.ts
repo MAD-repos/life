@@ -412,10 +412,8 @@ export async function readLifeConversation(
         answer: e.answer,
         answeredAt: e.answered_at,
         askKey:
-          o.isHisPhone === true &&
-          e.ask_key !== null &&
-          ASK_UUID.test(e.ask_key)
-            ? e.ask_key
+          o.isHisPhone === true && e.askKey !== null && ASK_UUID.test(e.askKey)
+            ? e.askKey
             : undefined,
         at: e.asked_at,
         error: e.error,
