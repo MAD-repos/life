@@ -280,11 +280,23 @@ it("the owner is called by their `called`, else their name's first word", () => 
   expect(readOwnerName(data)).toBe("Jean Paul");
 });
 
+const NAMED_PERSON_FAMILIES = [
+  /^memory-extract\.v\d+$/,
+  /^memory-matter-observer\.v\d+$/,
+];
+
 it("every prompt says to name a person by their name or who they are to the owner, never a family word from his notes (his pass of 21 Nov 2026)", () => {
-  for (const prompt of ["memory-extract.v11", "memory-matter-observer.v13"]) {
-    expect(promptText(prompt)).toContain(
-      'never by a family word copied from notes, to-dos, chats or a ref\'s id ("Mum", "Dad", "Grandpa", `person:dad`)'
-    );
+  const files = readdirSync(join(LIFE_CODE_DIR, "prompts"))
+    .filter((f) => f.endsWith(".md"))
+    .map((f) => f.replace(MD, ""));
+  for (const family of NAMED_PERSON_FAMILIES) {
+    const prompts = files.filter((p) => family.test(p));
+    expect(prompts.length).toBeGreaterThan(0);
+    for (const prompt of prompts) {
+      expect(promptText(prompt)).toContain(
+        'never by a family word copied from notes, to-dos, chats or a ref\'s id ("Mum", "Dad", "Grandpa", `person:dad`)'
+      );
+    }
   }
 });
 
