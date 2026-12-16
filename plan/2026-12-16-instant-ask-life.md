@@ -22,7 +22,7 @@ Instant means the owner needs the next useful result to continue. Async means wo
 
 ## Inventory and first proof for each path
 
-| Interaction | Existing path and measured finish |
+| Interaction | Existing path and measured outcome |
 | --- | --- |
 | Ask Life, follow-ups, setup questions, photos and spoken asks | LifeThread.deliver through main-session and session-runtime.talk. End at first useful rendered words and complete answer separately. Include upload or voice capture end through transcription as separate spans. Split passive spoken intake from live dictation. |
 | Card quick edit | DraftChangeSection sends a tapped ask with the card and matter context through the main session. Measure until the requested change is visible, including any subsequent worker work. |
@@ -53,7 +53,7 @@ Own the latency measurements, attribution, candidate speed improvements and befo
 
 Start here even while the helper is missing. Run a synthetic no-tool greeting, immediate follow-up, and an ask arriving during foreground preparation. Compare the parent of #3216 and the reviewed build using isolated session fixtures, then current main. Keep provider build, history and cache matched. Never run old code over live data. Count opens, closes, cancellations and credential changes without recording keys. A separate harmless tool probe must pass before measuring tool speed.
 
-Add an explicit trace contract in the test harness. timedAsk starts after keptOf and has no turn identifier. Map the logical ask, entry, turn, delivery attempts and worker events to opaque per-run IDs at their boundaries. Link many inputs to one steered turn. Never log text, tokens or raw keys. Record monotonic intervals per device, never subtract clocks across hosts. Measure tap to first useful paint and completion on the phone. Split upload, receipt, admission, lock, preparation, provider start, first model output, tool start and finish, persistence, reconnect and refresh. Record missing spans as unknown. A completed tool event cannot stand in for its start.
+Add an explicit trace contract in the test harness. timedAsk starts after keptOf and has no turn identifier. Map the logical ask, entry, turn, delivery attempts and worker events to opaque per-run IDs at their boundaries. Link many inputs to one steered turn. Never log text, tokens or raw keys. Record monotonic intervals per device, never subtract clocks across hosts. Measure tap to first useful paint and completion on the phone. Split upload, receipt, admission, lock, preparation, provider start, first model output, tool start and completion, persistence, reconnect and refresh. Record missing spans as unknown. A completed tool event cannot stand in for its start.
 
 Historical matches used one successful runtime event for the same agent within 250 ms of completion. They exclude failures and phone time. Use them only for orientation. Count all attempted asks once, including failures, timeouts and unresolved results. Report successful latency and fraction completing inside each budget. No tail win from dropping slow failures.
 
