@@ -148,6 +148,8 @@ export async function cloneAtRef(url: string, ref: string, src: string) {
 const BRIDGE_GO_BUILD = [
   "go",
   "build",
+  "-p",
+  "2",
   "-trimpath",
   "-ldflags=-s -w",
   "-tags",

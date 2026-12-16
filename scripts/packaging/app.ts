@@ -383,12 +383,13 @@ await Promise.all([
   ),
   unpackVoiceTools(),
   copyResources(),
-  // git and gog on one PATH folder, and the bridges built/cached for this chip.
+  // git and gog on one PATH folder; bridges build after the Swift/Bun/Git wave so 3-core runners don't thrash.
   bundleGit(tools, BUILD_CACHE, sign),
   bundleGog(tools, BUILD_CACHE, sign),
-  bundleBridges(join(helpers, "bridges"), BUILD_CACHE, sign),
   buildIcons(),
 ]);
+
+await bundleBridges(join(helpers, "bridges"), BUILD_CACHE, sign);
 
 await signWith(appEntitlements, app);
 await run(["codesign", "--verify", "--deep", "--strict", app]);
