@@ -99,3 +99,9 @@ calls it. Each builder proves its own piece with focused tests and mutation chec
 3. Stored data: converting `memory/instructions.jsonl` once to the words-first shape (backup kept, converter removed).
 4. Regression cases retired: the group, stranger and mute refusals this plan replaces.
 5. Model quota for the replay (one run on the frozen copy).
+
+## Wave 0 results
+
+- S3 (2026-12-17): 17 instruction records, 6 of them replacing an earlier one. Scopes: 6 all, 7 a person, 3 a project,
+  1 a matter. Effects on 15: handle 5, out 4, suppress 3, what-to-ask 2, style 1. The one-time conversion is tiny and
+  every record fits in the shown context.
