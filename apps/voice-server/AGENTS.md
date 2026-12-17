@@ -178,7 +178,7 @@ against. What the server owns and what the phone copies: `docs/voice/sync.md`.
   and in `docs/voice/voice-source.md`. The device token opens everything.
 - A conversation's words are the turns that start inside its range (`transcript.ts` `loadTurns`, the
   `conversation_jobs` view); nothing else says which job belongs to which conversation.
-  Whether a live conversation holds a given job: `isJobHeldSql` (`@voice/db/schema`). A correlated
+  Whether a live conversation holds a given job: `isJobHeldSql` (`store/held-jobs.ts`). A correlated
   `exists (… conversation_jobs where job_id = …)` builds the whole view, every turn row read from disk.
 - `fixtures/wire/` holds real answers, checked by `wire.test.ts` and decoded by Kit's `WireTests`; after a deliberate
   change to a shape run it with `WRITE_WIRE=1`; `fixtures/time-map.json` is read by

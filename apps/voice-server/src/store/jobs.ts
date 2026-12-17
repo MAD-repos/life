@@ -8,7 +8,6 @@ import type {
 import {
   hasRawPages,
   holdsPages,
-  isJobHeldSql,
   transcriptionJobs as jobs,
   sources,
   speechFragments,
@@ -41,6 +40,7 @@ import { captureRange } from "../shared/index";
 import type { AudioStore } from "./audio-store";
 import { logChange } from "./change-log";
 import { reportError } from "./error-reporting";
+import { isJobHeldSql } from "./held-jobs";
 
 // One send of a job: the row as it was read, `requestSentAt` set when it left: to the speech
 // service at its claim, to MAI at its POST. A queued job picked for MAI is one not sent yet.

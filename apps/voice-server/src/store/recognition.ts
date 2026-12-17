@@ -2,11 +2,11 @@ import type { Db } from "@voice/db";
 import {
   speakerAssignments as assignments,
   conversationJobs,
-  isJobHeldSql,
   transcripts,
 } from "@voice/db/schema";
 import { and, eq, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { assignmentSamples } from "./assignments";
+import { isJobHeldSql } from "./held-jobs";
 
 // Transcribed jobs with voice samples that a live conversation holds, each checked by its own turns.
 export function sampledLiveJobs(db: Db) {

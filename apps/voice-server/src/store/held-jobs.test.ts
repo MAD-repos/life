@@ -4,7 +4,6 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "@voice/db";
 import {
   conversations,
-  isJobHeldSql,
   people,
   speakerAssignments,
   turns,
@@ -13,6 +12,7 @@ import { sql } from "drizzle-orm";
 import { seedTranscript, testDb } from "../test-support/testing";
 import { STRANDED_NAMES_SQL } from "./archive";
 import { expireVoiceSamples, voicedIn } from "./assignments";
+import { isJobHeldSql } from "./held-jobs";
 import { readPendingJobExcerpts } from "./jobs";
 import { sampledLiveJobs } from "./recognition";
 

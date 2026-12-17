@@ -5,7 +5,6 @@ import {
   speakerAssignments as assignments,
   conversationJobs,
   conversations as conversationRows,
-  isJobHeldSql,
   people,
   speakerAssignments,
   turns as turnRows,
@@ -29,6 +28,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { logChange, turnKey } from "./change-log";
+import { isJobHeldSql } from "./held-jobs";
 
 // A split row is a recognized, unnamed turn in a candidate group, not a label or owner row.
 export const readSplitAssignments = (db: Db) =>
