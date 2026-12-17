@@ -1,9 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { SECOND } from "../core/clock";
 import { deletionsNow } from "../memory/corrections/corrections";
+import { MAIN_ASK } from "./agent-service-read";
 import { hasTable } from "./agent-service-shape";
 import type { HandedKind } from "./agent-service-turn-reads";
 import { HANDED_END, HANDED_END_JOINS } from "./agent-service-turn-reads";
+import { isAskSqlOf } from "./ask-files";
 
 // The agent service store's reads behind his thread: his thread entries and their handed work, his words told on a matter and
 // the agents' quiet lines. Raw rows only; the thread's shaping, its joins with memory and its wakes stay with their
@@ -15,10 +17,17 @@ interface OwnerAskRow {
   words: string;
 }
 
+/** The screen tab an ask Siri handed over is stored with (`openSiriEntry`): its words went through Apple's model. */
+export const SIRI_TAB = "siri";
+
+/** SQL: whether a `thread_entry` row is an ask Siri handed over. */
+export const IS_SIRI_ASK =
+  "coalesce(json_extract(screen, '$.tab'), '') = 'siri'";
+
 // Bound the page first, then resolve its turns together through thread_entry_by_turn.
 // A root may precede the page. A live link stays provisional until the runtime accepts it.
 const threadPageSql = (selection: string): string => `with page as (
-    select id, ask_key as askKey, turn_id, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts
+    select id, ask_key as askKey, turn_id, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts, ${IS_SIRI_ASK} as isSiriAsk
     from thread_entry where deleted_at is null and ${selection}
   ), roots as (
     select turn_id, min(id) as first_id from thread_entry
@@ -26,8 +35,8 @@ const threadPageSql = (selection: string): string => `with page as (
       and follows is null and deleted_at is null
     group by turn_id
   )
-  select id, askKey, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts,
-    case when answered_at is not null and follows is null and first_id < id then first_id end as replyEntry
+  select id, askKey, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts, isSiriAsk,
+    case when answered_at is not null and follows is null and first_id < id and coalesce(answer, '') = '' then first_id end as replyEntry
   from page left join roots using (turn_id) order by id`;
 
 /** A thread entry as the thread reads it. */
@@ -41,6 +50,8 @@ export interface ThreadEntryRow {
   error: string | null;
   follows: number | null;
   id: number;
+  /** Siri handed it over (1): its words are not his for an act, so it is never taken up by Continue. */
+  isSiriAsk: number;
   reactions: string;
   refs: string;
   replyEntry: number | null;
@@ -87,13 +98,6 @@ export const wasAwaitingAnswer = (
   );
 };
 
-/** The screen tab an ask Siri handed over is stored with (`openSiriEntry`): its words went through Apple's model. */
-export const SIRI_TAB = "siri";
-
-/** SQL: whether a `thread_entry` row is an ask Siri handed over. */
-export const IS_SIRI_ASK =
-  "coalesce(json_extract(screen, '$.tab'), '') = 'siri'";
-
 /** Retained asks that reached a turn, including failures, but for Siri's: its words are no evidence for an act. Keep screen data so callers can strip the automatic title. */
 export const recentOwnerAsksBefore = (
   db: Database,
@@ -105,11 +109,80 @@ export const recentOwnerAsksBefore = (
     )
     .all(entry);
 
+/** What was said on one entry of his thread: his words, their answer or why none, and their files' names; or, with no words, what an agent posted on entry `follows`. */
+export interface Exchange {
+  acts: string;
+  answer: string | null;
+  error: string | null;
+  files: string | null;
+  follows: number | null;
+  id: number;
+  refs: string;
+  words: string | null;
+}
+
+/** The `limit` newest exchanges before entry `entry` that ended, newest first, not deleted; those Siri handed over only `withSiri`. */
+export const exchangesBefore = (
+  db: Database,
+  entry: number,
+  limit: number,
+  withSiri = false
+): Exchange[] =>
+  db
+    .query<Exchange, [number, number]>(
+      `select e.id, e.words, e.answer, e.error, e.refs, e.follows, e.acts, (select group_concat(name, ', ') from thread_entry_file f where f.entry_id = e.id) as files from thread_entry e where e.id < ? and e.deleted_at is null and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) ${withSiri ? "" : `and not ${IS_SIRI_ASK}`} order by e.id desc limit ?`
+    )
+    .all(entry, limit);
+
+/** An ask and how it ended, when it ended without an answer. */
+export interface EndedAsk {
+  error: string | null;
+  id: number;
+  words: string | null;
+}
+
+/** The `limit` newest entries of his before `entry`, newest first, not deleted, none Siri handed over. */
+export const endedAsksBefore = (
+  db: Database,
+  entry: number,
+  limit: number
+): EndedAsk[] =>
+  db
+    .query<EndedAsk, [number, number]>(
+      `select id, words, error from thread_entry where id < ? and follows is null and deleted_at is null and not ${IS_SIRI_ASK} order by id desc limit ?`
+    )
+    .all(entry, limit);
+
+/** Entry `entry`'s words and how it ended, unless deleted or handed over by Siri: the main session never takes those up. */
+export const endedAskOf = (db: Database, entry: number): EndedAsk | undefined =>
+  db
+    .query<EndedAsk, [number]>(
+      `select id, words, error from thread_entry where id = ? and deleted_at is null and not ${IS_SIRI_ASK}`
+    )
+    .get(entry) ?? undefined;
+
+/** Whether entry `entry` still waits for its answer: neither ended nor deleted. */
+export const isEntryOpen = (db: Database, entry: number): boolean =>
+  db
+    .query(
+      "select 1 from thread_entry where id = ? and answered_at is null and deleted_at is null"
+    )
+    .get(entry) !== null;
+
 /** Whether any entry was asked before `at`. */
 export const hasThreadEntryBefore = (db: Database, at: string) =>
   Boolean(
     db.query("select 1 from thread_entry where asked_at < ? limit 1").get(at)
   );
+
+/** Whether unanswered entry `entry` is still worked on: its turn runs, or it waits for the one running since before it. */
+export const isEntryUnderWay = (db: Database, entry: number): boolean =>
+  db
+    .query(
+      `select 1 from thread_entry e join turn t on t.cause = '${MAIN_ASK}' and t.ended_at is null
+        where e.id = ? and (e.turn_id = t.id or (e.turn_id is null and julianday(e.asked_at) >= julianday(t.started_at)))`
+    )
+    .get(entry) !== null;
 
 /** Entry `entry`'s handed work, oldest first: its kind, since when, its assignment and that one's matter, and whether it runs. */
 export const handedWorkOfEntry = (db: Database, entry: number) =>

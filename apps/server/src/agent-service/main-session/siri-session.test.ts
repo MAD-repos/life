@@ -5,18 +5,26 @@ import {
   openTurn,
   standingAgents,
 } from "../../agent-service-reads/agent-service-read";
-import { recentOwnerAsksBefore } from "../../agent-service-reads/thread-reads";
+import {
+  recentOwnerAsksBefore,
+  threadEntriesAskedIn,
+} from "../../agent-service-reads/thread-reads";
 import { setSettings } from "../../core/settings";
 import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";
 import { localKey } from "../../host/connector/local-key";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as push from "../../sources/voice-server/voice-server-push";
 import type { MainSessionAnswer } from "../../wire/main-session-wire";
-import { MainSessionAsk } from "../../wire/main-session-wire";
+import {
+  COULD_NOT_FINISH,
+  CUT_BY_RESTART,
+  MainSessionAsk,
+} from "../../wire/main-session-wire";
 import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
 import { sessionAgentFor } from "../assignments/session-agent";
 import { continueOnMac } from "../moves/continue-on-mac";
 import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
+import type { RunEnd } from "../runtimes/contract";
 import { PrePromptCancelled } from "../runtimes/contract";
 import {
   activeTurnCredentialOf,
@@ -33,8 +41,15 @@ import {
   turnsUntil,
 } from "../test-support/test-agent-service";
 import { askAssignment } from "./main-questions";
-import { askLife, CUT_BY_RESTART } from "./main-session";
-import { askSiriSession, SIRI_BUSY, SIRI_OFF } from "./siri-session";
+import { askLife } from "./main-session";
+import { carriedOf } from "./main-session-fresh";
+import { messageOf } from "./main-session-prompt";
+import {
+  askSiriSession,
+  endOfSiriTurn,
+  SIRI_BUSY,
+  SIRI_OFF,
+} from "./siri-session";
 
 // What Siri hands over is answered by a session that can only read, beside the main session, while his setting is on.
 // Made-up words.
@@ -319,6 +334,50 @@ describe("beside the main session", () => {
         words: "Remember the blue folder",
       })
     ).toEqual(refused(OTHER_WORDS));
+  });
+});
+
+describe("a question from Siri that was cut", () => {
+  it("is never taken up by the main session: no Continue, no note of it, no part of what a fresh one is told", async () => {
+    const { db } = t.agentService;
+    await askedOf(t, "Good morning", (ref) =>
+      t.fake.hear(ref, { kind: "words", text: "Morning." })
+    );
+    const one = await handed("Send Juniper the deposit", "k1");
+    endTurnsCutByRestart({ ...t.agentService });
+    t.fake.exit(one.ref, false);
+    await one.answer;
+    const cut = threadEntriesAskedIn(db, "", "9999").find(
+      (e) => e.words === "Send Juniper the deposit"
+    );
+    expect(cut).toMatchObject({ error: CUT_BY_RESTART, isSiriAsk: 1 });
+    const id = cut?.id ?? 0;
+    expect(
+      messageOf(db, { continues: id, words: "Continue" }, id + 1).text
+    ).not.toContain("Juniper");
+    expect(carriedOf(db, id + 1)).toContain("Good morning");
+    expect(carriedOf(db, id + 1)).not.toContain("Juniper");
+    // The Siri session alone is told what was asked through it.
+    expect(carriedOf(db, id + 1, true)).toContain("Juniper");
+  });
+
+  it("past its own limit is cancelled, then its session stopped, so the next one runs", async () => {
+    const done: string[] = [];
+    const ended = Promise.withResolvers<RunEnd>();
+    const end = await endOfSiriTurn(
+      {
+        cancel: () => {
+          done.push("cancel");
+          ended.resolve({ ok: false, why: "cancelled" });
+          return Promise.resolve();
+        },
+        stop: () => Promise.resolve(void done.push("stop")),
+      },
+      { begun: Promise.resolve(), ended: ended.promise, ref: "r" },
+      5
+    );
+    expect(end.end).toMatchObject({ ok: false, why: COULD_NOT_FINISH });
+    expect(done).toEqual(["cancel"]);
   });
 });
 

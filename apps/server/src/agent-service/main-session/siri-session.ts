@@ -1,7 +1,7 @@
 import { MAIN_ASK } from "../../agent-service-reads/agent-service-read";
 import { isRequestedRuntime } from "../../agent-service-reads/requested-work";
 import { SIRI_TAB } from "../../agent-service-reads/thread-reads";
-import { clock } from "../../core/clock";
+import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { settings } from "../../core/settings";
@@ -10,9 +10,11 @@ import type {
   MainSessionAnswer,
   MainSessionAsk,
 } from "../../wire/main-session-wire";
+import { COULD_NOT_FINISH } from "../../wire/main-session-wire";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { readSiriBrief, standingPlaceOf } from "../assignments/role-agents";
 import { sessionAgentFor } from "../assignments/session-agent";
+import type { Run, Runtime } from "../runtimes/contract";
 import { PrePromptCancelled } from "../runtimes/contract";
 import {
   applyRuntimeFallbackIfNeeded,
@@ -25,11 +27,12 @@ import { hearAnswer } from "./main-session-lines";
 import type { TurnState } from "./main-session-turn-state";
 import {
   COULD_NOT_START,
-  endWithinLimit,
+  endOfMainTurn,
+  notEnded,
   settleMainSessionAnswer,
-} from "./main-turn-limit";
-import { sendThreadPush } from "./spoken-and-told-ask-intake";
+} from "./main-turn-end";
 import { endEntryWith, openEntry } from "./thread-entries";
+import { sendThreadPush } from "./thread-pushes";
 
 // The Siri session (role `siri`): answers what Siri hands over from his phone (`ask_life` with `siri`). Apple's model
 // wrote those words, so its turns only read (`isReadsOnlyRole`): no shell, no tool that writes. It runs beside the main
@@ -44,6 +47,28 @@ export const SIRI_BUSY = "Life is still on your last question from Siri.";
 
 /** Past it, his phone has likely stopped waiting (Siri gives an intent 30 s, the phone waits 20): the outcome is pushed. */
 const LATE_AFTER_MS = 18_000;
+
+/** How long one question may run: he has no Stop for it and another waits its turn, so a stuck one must end by itself. */
+const SIRI_TURN_LIMIT: number = 5 * MIN;
+
+/** How a Siri turn's run ends: by itself, or past `limit` made to, as one Life couldn't finish. */
+export async function endOfSiriTurn(
+  runtime: Pick<Runtime, "cancel" | "stop">,
+  run: Run & { ref: string },
+  limit: number = SIRI_TURN_LIMIT
+): ReturnType<typeof endOfMainTurn> {
+  const late = Promise.withResolvers<"late">();
+  const timer = setTimeout(() => {
+    runtime.cancel(run.ref).catch(notEnded("cancel"));
+    late.resolve("late");
+  }, limit);
+  const ended = await endOfMainTurn(runtime, run, late.promise).finally(() =>
+    clearTimeout(timer)
+  );
+  return ended.end.why === "cancelled"
+    ? { ...ended, end: { ...ended.end, why: COULD_NOT_FINISH } }
+    : ended;
+}
 
 const isSiriOn = (): boolean => settings().phone?.siri === true;
 
@@ -89,6 +114,7 @@ async function answerSiri(
   const state: TurnState = {
     acts: [],
     entry,
+    followUps: new Map(),
     isTap: false,
     say: noLine,
     words: [],
@@ -102,7 +128,7 @@ async function answerSiri(
       cause: MAIN_ASK,
       context: {
         awaitEnd: (run, at) =>
-          endWithinLimit(runtime, { ...run, ref: at.ref ?? "" }),
+          endOfSiriTurn(runtime, { ...run, ref: at.ref ?? "" }),
         entry,
         mode: "ask",
         onDispatched: noLine,
@@ -131,7 +157,7 @@ async function answerSiri(
             turnId: turn,
           }),
           null,
-          `${carriedOf(db, entry)}It is ${localTime(clock().toISOString())}. The question, as Siri wrote it: ${JSON.stringify(words)}`,
+          `${carriedOf(db, entry, true)}It is ${localTime(clock().toISOString())}. The question, as Siri wrote it: ${JSON.stringify(words)}`,
           heard.hear,
           signal,
           true

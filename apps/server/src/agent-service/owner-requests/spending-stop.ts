@@ -4,7 +4,6 @@ import type {
 } from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
-  COMPACTION,
   HIS_ASK_CAUSES,
   MAX_ACTIVE,
   openTurn,
@@ -239,7 +238,7 @@ export interface GatedTurn {
 
 /**
  * The spending stop before a turn starts, one table: his own words (his asks, `HIS_ASK_CAUSES`; his answer to a card)
- * and Life's compaction of a session are `exempt`; any other turn `waits` while its stop card is open, is a stop to ask
+ * are `exempt`; any other turn `waits` while its stop card is open, is a stop to ask
  * at (`SpendingStop`: the turn runs as `SPENDING_STOP`) once its work reached its stop, else null: it runs as it is.
  * Read at the claim, not the tick: a cap or month's amount changed meanwhile counts.
  */
@@ -248,9 +247,7 @@ export const spendingGateOf = (
   s: AssignmentRow,
   turn: GatedTurn
 ): SpendingStop | "exempt" | "waits" | null =>
-  turn.isHisAnswer ||
-  turn.cause === COMPACTION ||
-  HIS_ASK_CAUSES.includes(turn.cause)
+  turn.isHisAnswer || HIS_ASK_CAUSES.includes(turn.cause)
     ? "exempt"
     : spendingStopNow(db, s, monthBudgetOf()?.monthly);
 

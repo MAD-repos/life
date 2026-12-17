@@ -32,6 +32,7 @@ import { LEDGER } from "../../memory/store/memory-paths";
 import { readToldLife } from "../../memory/units/told-life";
 import type { AgentChange } from "../../records/registered-agent";
 import type { MainSessionLine } from "../../wire/main-session-wire";
+import { COULD_NOT_FINISH } from "../../wire/main-session-wire";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
 import { readMainBrief, rulesOf } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";
@@ -51,7 +52,6 @@ import {
 import { wakeDue } from "../wakes/wake-due";
 import { askLife, keepMainSession } from "./main-session";
 import { SETUP_INTERVIEW } from "./main-session-prompt";
-import { COULD_NOT_FINISH } from "./main-turn-limit";
 import {
   readForwardedOwnerAsk,
   receiveSpokenAndForwardedOwnerAsks,

@@ -1,55 +1,9 @@
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { untilAnswers } from "../../../core/proc";
-import { agent, dir, fakePiRow } from "../../test-support/pi-row-fixture";
-import {
-  TEST_LAUNCH_WITHIN_MS,
-  TEST_RUNTIME_TIMEOUT_MS,
-} from "../../test-support/test-launch";
+import { agent, fakePiRow } from "../../test-support/pi-row-fixture";
+import { TEST_LAUNCH_WITHIN_MS } from "../../test-support/test-launch";
 import { spentSinceOf } from "./pi-connection";
 import { PI_EXTENSION_COMMAND } from "./pi-extension";
 import { piRuntime } from "./pi-runtime";
-
-test("a pi compaction stopped while it runs fails at once: nothing waits on the process it ended", async () => {
-  const seenFile = join(dir, "compact-stopped.log");
-  const script = `
-    import { appendFileSync } from "node:fs";
-    import { createInterface } from "node:readline";
-    const rl = createInterface({ input: process.stdin });
-    rl.on("line", (raw) => {
-      const m = JSON.parse(raw);
-      appendFileSync(process.env.LIFE_RUNTIME_FAKE_SEEN, m.type + "\\n");
-      if (m.type === "get_commands") {
-        console.log(JSON.stringify({ id: m.id, type: "response", success: true, data: { commands: [{ name: ${JSON.stringify(PI_EXTENSION_COMMAND)} }] } }));
-      } else if (m.type === "prompt") {
-        console.log(JSON.stringify({ id: m.id, type: "response", success: true }));
-        console.log(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "stop" } }));
-        console.log(JSON.stringify({ type: "agent_settled" }));
-      }
-    });
-    rl.on("close", () => process.exit(0));
-  `;
-  const pi = piRuntime(
-    { ...fakePiRow(script, seenFile), canCompact: true },
-    TEST_LAUNCH_WITHIN_MS
-  );
-  const run = await pi.start(agent, "Hi.");
-  await run.ended;
-  const compacting = pi.compact?.(agent, run.ref);
-  compacting?.catch(() => undefined);
-  await untilAnswers(
-    async () =>
-      (existsSync(seenFile) &&
-        readFileSync(seenFile, "utf8").includes("compact")) ||
-      undefined,
-    "the compact line",
-    TEST_RUNTIME_TIMEOUT_MS,
-    20
-  );
-  await pi.stop(run.ref);
-  await expect(compacting).rejects.toThrow("pi exited");
-});
 
 test("pi-exit-drops-usage: pi exiting mid-turn ends it failed with the usage heard so far", async () => {
   const script = `
@@ -113,32 +67,4 @@ test("pi-terminal-spend-uncounted: a session file's spend after an instant is it
   });
   // No row before it: the whole file.
   expect(spentSinceOf(lines, "")).toMatchObject({ tokensIn: 600 });
-});
-
-test("pi-compact-no-usage: a compaction pi says nothing of the spend of comes back with none, never zeros", async () => {
-  const script = `
-    import { createInterface } from "node:readline";
-    const rl = createInterface({ input: process.stdin });
-    rl.on("line", (raw) => {
-      const m = JSON.parse(raw);
-      if (m.type === "get_commands") {
-        console.log(JSON.stringify({ id: m.id, type: "response", success: true, data: { commands: [{ name: ${JSON.stringify(PI_EXTENSION_COMMAND)} }] } }));
-      } else if (m.type === "prompt") {
-        console.log(JSON.stringify({ id: m.id, type: "response", success: true }));
-        console.log(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "stop" } }));
-        console.log(JSON.stringify({ type: "agent_settled" }));
-      } else if (m.type === "compact") {
-        console.log(JSON.stringify({ id: m.id, type: "response", command: "compact", success: true, data: { summary: "s" } }));
-      }
-    });
-    rl.on("close", () => process.exit(0));
-  `;
-  const pi = piRuntime(
-    { ...fakePiRow(script), canCompact: true },
-    TEST_LAUNCH_WITHIN_MS
-  );
-  const run = await pi.start(agent, "Hi.");
-  await run.ended;
-  expect(await pi.compact?.(agent, run.ref)).toBeUndefined();
-  await pi.stop(run.ref);
 });

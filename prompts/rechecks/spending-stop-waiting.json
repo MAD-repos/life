@@ -1,9 +1,9 @@
 {
-  "codeSha256": "7d347523799238958e4e657b56e0a5243ed92dc90695e88d0609a8b5373fc428",
+  "codeSha256": "5069dda41e679b8502b4adfcf46878f9c548fc5e0c15c7c6d8b6b07b48557b8f",
   "engine": "openrouter",
   "file": "spending-stop-waiting.v2.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
     {
       "id": "spending-stop-waiting-slots-compose",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/spending-stop-waiting.calls.json",
-  "outputsSha256": "aa435d2ab25567b6cdf4bc63da408c3473fd0d2874c9a0ed1b1813887ec544ea",
+  "outputsSha256": "8f797b05faee963b1cb37732a9a0be840a576017f69cc65c2ca1ad8c74936bf3",
   "promptSha256": "889028a485223482bafd508840273c78258472b098f5e7c8dc26a7f3ceb928d8",
   "realCalls": 2
 }

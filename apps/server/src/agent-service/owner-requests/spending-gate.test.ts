@@ -1,7 +1,6 @@
 import { describe, expect, it, onTestFinished } from "bun:test";
 import { rm } from "node:fs/promises";
 import {
-  COMPACTION,
   MAIN_ASK,
   openTurn,
   SPENDING_STOP,
@@ -50,11 +49,10 @@ import { spendingGateOf, spendingStopInTurn } from "./spending-stop";
 // The spending stop before a turn starts (`spendingGateOf`): one table over every kind of turn, and the stop's turn
 // repeated until its card is asked, then none until he answers it.
 
-/** Every kind of turn the gate is asked about: his words', compaction, his answer, and the turns of the work. */
+/** Every kind of turn the gate is asked about: his words', his answer, and the turns of the work. */
 const KINDS: GatedTurn[] = [
   { cause: MAIN_ASK, isHisAnswer: false },
   { cause: MAIN_QUESTION, isHisAnswer: false },
-  { cause: COMPACTION, isHisAnswer: false },
   { cause: "answer", isHisAnswer: true },
   { cause: "answer", isHisAnswer: false },
   { cause: "first", isHisAnswer: false },
@@ -108,7 +106,7 @@ const gatesOf = (agentService: AgentService, agent: string): string[] =>
   });
 
 /** The gate's answers for his words, which it never holds. */
-const HIS = ["exempt", "exempt", "exempt", "exempt"];
+const HIS = ["exempt", "exempt", "exempt"];
 
 /** The tick an hour on: its due wakes start. */
 const tickAnHourOn = async (agentService: AgentService): Promise<void> => {
@@ -153,7 +151,7 @@ const turnsAfterStops = async (): Promise<(string | undefined)[]> => {
 };
 
 describe("the spending gate before a turn", () => {
-  it("desk-spend-gate-every-turn-kind: his words and compaction are exempt; any other turn runs, stops at the stop, waits on its card", async () => {
+  it("desk-spend-gate-every-turn-kind: his words are exempt; any other turn runs, stops at the stop, waits on its card", async () => {
     const { agentService } = setup();
     const agent = register(agentService, {
       brief: "Test brief",
@@ -177,7 +175,7 @@ describe("the spending gate before a turn", () => {
       "stop",
       "stop",
     ]);
-    // Its stop's turn asks the card: every turn but his words' and compaction's waits on his answer.
+    // Its stop's turn asks the card: every turn but his words' waits on his answer.
     await tickAnHourOn(agentService);
     await askStopCard(agentService, agent);
     expect(gatesOf(agentService, agent)).toStrictEqual([

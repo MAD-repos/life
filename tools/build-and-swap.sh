@@ -19,7 +19,8 @@ if [[ -f "$PRIOR" ]]; then
   D="$PRIOR"
 fi
 n=0
-if [[ -e "$D" ]]; then
+# With no agent service running, an open turn is a killed run's leftover, closed at its next start.
+if [[ -e "$D" ]] && pgrep -f "Life.app/Contents/Helpers/life (agent-service|desk)([[:space:]]|$)" >/dev/null; then
   # Bound the wait, but never replace a binary while work is open or the store cannot be read.
   for i in {1..36}; do
     n=$(sqlite3 -readonly "$D" < "$SP/swap-wait.sql") || { echo DRAIN_UNREADABLE; exit 1; }

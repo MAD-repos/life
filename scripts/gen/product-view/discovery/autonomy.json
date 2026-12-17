@@ -5,7 +5,7 @@
     {
       "title": "How do I pause unsolicited work?",
       "trigger": "Owner switches agentService or agentService.requestedWorkSince in Settings (Agents), Ask Life, or CLI.",
-      "outcome": "agentService defaults to off until AI setup; when on, Mac and Windows run the agent-service process. Setting agentService.requestedWorkSince stamps the period start and skips automatic tick phases (intentions, hand_out, over_matters, without_owner_request, paused_imports, compact_main), arrival news, proactive chat replies, and runtime fallbacks.",
+      "outcome": "agentService defaults to off until AI setup; when on, Mac and Windows run the agent-service process. Setting agentService.requestedWorkSince stamps the period start and skips automatic tick phases (intentions, hand_out, over_matters, without_owner_request, paused_imports), arrival news, proactive chat replies, and runtime fallbacks.",
       "limits": "Disabling either setting requires confirmation (disable rule). requestedWorkSince stays fixed across pauses until toggled off. Unrequested work, overdue deadlines, and old answers remain dormant until the owner explicitly asks or restarts them.",
       "sources": [
         "apps/server/src/core/settings.ts:393",
@@ -310,7 +310,7 @@
       "title": "Does reaching the budget stop everything?",
       "trigger": "budget.monthlyUsd or a budget instruction is configured when background wakes, automatic assignment, reply leads, or in-turn tools run.",
       "outcome": "When monthBudgetOf().isPassed is true (closed days' metered cost >= monthlyUsd), assignNextMatters stops opening new work and wakeDue slows non-answer wakes (rank > 0) by 1 hour. Per assignment, spendingGateOf (pre-turn) and spendingStopInTurn (mid-turn) stop non-owner-word wakes once spend reaches spendingStopOf (smallest matching budget instruction or 2% of monthlyUsd) to ask a keep_going/stop_here card.",
-      "limits": "Owner answers, Ask Life/main-question turns, and compaction are exempt from spending stops (main-session background answer turns still stop). Monthly budget unset means no stop. monthBudgetOf reads closed days only, not same-day open spend.",
+      "limits": "Owner answers, and Ask Life/main-question turns are exempt from spending stops (main-session background answer turns still stop). Monthly budget unset means no stop. monthBudgetOf reads closed days only, not same-day open spend.",
       "sources": [
         "apps/server/src/host/outputs/spending.ts:279",
         "apps/server/src/host/outputs/spending.ts:347",

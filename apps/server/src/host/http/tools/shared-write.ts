@@ -114,6 +114,11 @@ export const ENDS_WORK: TurnRules = {
   waitsForNews: true,
   waitsForQuestion: true,
 };
+/** Gives the result of his ask, an act on his words (`report_work_result`): a correction of his is read first. */
+export const REPORTS_RESULT: TurnRules = {
+  isActOf: () => true,
+  waitsForQuestion: true,
+};
 /** Asks a card, an act on his words unless it withdraws or keeps one (`submit_request_for_owner`). */
 export const SUBMITS_OWNER_REQUEST: TurnRules = {
   isActOf: (args) => !(args.withdraw || args.keep),

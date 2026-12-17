@@ -12,6 +12,7 @@ import {
   readCursor,
 } from "../../agent-service-reads/agent-service-read";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
+import { reportingWorkOf } from "../../agent-service-reads/handed-work-reads";
 import {
   currentSubjectOf,
   hasCurrentWait,
@@ -68,6 +69,7 @@ import {
   addAssignment,
   repointAssignmentToMatter,
 } from "../store/agent-session-writes";
+import { awaitResults } from "../store/handed-results";
 import { waitOf, withStandingOf } from "../wakes/wake-rule";
 
 // An assignment's lifecycle, written by the agent service and by an agent's registered agent tools (`agent-tool-mcp.ts`, which checks it is
@@ -370,6 +372,7 @@ const commitCanonicalMatterWatch = (params: {
 }):
   | { error: string }
   | {
+      arrived?: string[];
       wait: NonNullable<
         Extract<ReturnType<typeof withStandingOf>, { wait: unknown }>["wait"]
       >;
@@ -403,17 +406,19 @@ const commitCanonicalMatterWatch = (params: {
   if ("error" in written) {
     return written;
   }
-  runAgentServiceTransaction(agentService.db, () => {
+  const arrived = runAgentServiceTransaction(agentService.db, () => {
     clearAssignmentWait(agentService.db, cur.id);
     markTurnHeard(agentService.db, cur, "waited");
     afterCommit?.(cur);
+    return awaitResults(agentService.db, cur.id, asked.wait.results ?? []);
   });
-  return merged;
+  return arrived.length > 0 ? { ...merged, arrived } : merged;
 };
 
 /**
  * `set_assignment_wake_conditions`: assignment `s`'s new wait, or why it is refused (the old wait then stands): a channel unknown, off or that
  * cannot be read, keys a filter's channels cannot answer, a person who is no one Life knows, or an account not his.
+ * `results` names the assignments whose result it waits for; those already in come back as `arrived` and wake it at once.
  * On a canonical Matter assignment, writes to `matter-log.jsonl` first and clears the SQL wait so `matter-waits.ts` is the sole scheduler.
  */
 export async function setAssignmentWakeConditions(
@@ -436,6 +441,12 @@ export async function setAssignmentWakeConditions(
     .find(Boolean);
   if (refusal) {
     return { error: refusal };
+  }
+  const stranger = asked.results?.find(
+    (from) => reportingWorkOf(agentService.db, from, s.id).length === 0
+  );
+  if (stranger !== undefined) {
+    return { error: `${stranger} has no work that reports to you` };
   }
   if (asked.events.length > 0) {
     const people = await readPeople();
@@ -470,16 +481,17 @@ export async function setAssignmentWakeConditions(
       merged,
     });
   }
-  runAgentServiceTransaction(agentService.db, () => {
+  const arrived = runAgentServiceTransaction(agentService.db, () => {
     const active = beforeCommit ? beforeCommit() : cur;
     writeWait(agentService.db, active.id, merged.wait, false);
     markTurnHeard(agentService.db, active, "waited");
     afterCommit?.(active);
+    return awaitResults(agentService.db, active.id, asked.results ?? []);
   });
   writeMatterWatch(cur, matterWatchOf(merged.wait) ?? null, at, {
     waitId: asked.waitId ?? asked.stepId,
   });
-  return merged;
+  return arrived.length > 0 ? { ...merged, arrived } : merged;
 }
 
 /**
@@ -505,14 +517,16 @@ export const clearWatchOf = (matterId: string): void => {
 /**
  * The one end of an assignment `s` with `outcome` (its agent ended when it has no other open): its row closed, its
  * events given back and its matter's lease released in one transaction (`closeOpenAssignment`), then what follows it
- * (`clearEndedAssignmentWork`). The turn it ran in ends by itself; the tick's close also stops it (`closeAssignment`).
+ * (`clearEndedAssignmentWork`). `inTx` runs first in it: what it owes on work handed to it. The turn it ran in ends by itself; the tick's close also stops it (`closeAssignment`).
  */
 export const endAssignment = async (
   agentService: AgentService,
   s: Pick<AssignmentRow, "agent_id" | "id" | "matter_id">,
-  outcome: string
+  outcome: string,
+  inTx?: (db: AgentService["db"]) => void
 ): Promise<void> => {
   runAgentServiceTransaction(agentService.db, () => {
+    inTx?.(agentService.db);
     closeOpenAssignment(agentService.db, s.id, { outcome });
     markTurnHeard(agentService.db, s, "finished");
   });
@@ -578,7 +592,12 @@ export function tellAssignment(
   agentService: AgentService,
   place: string,
   said: string,
-  { entry, kind, ref }: { entry?: number; kind?: HandedKind; ref: string }
+  {
+    entry,
+    kind,
+    ref,
+    reportsTo,
+  }: { entry?: number; kind?: HandedKind; ref: string; reportsTo?: string }
 ) {
   const subjectRef = currentSubjectOf(agentService.db, place)?.ref;
   const line = recordAsk(
@@ -588,6 +607,7 @@ export function tellAssignment(
       to: place,
       ...(subjectRef !== undefined && { subjectRef }),
       ...(entry !== undefined && { entry, kind }),
+      ...(reportsTo !== undefined && { reportsTo }),
     },
     "connector",
     "his words through Tell Life to one agent"

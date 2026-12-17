@@ -1,9 +1,9 @@
 {
-  "codeSha256": "1c56bb6c75c1e7729e74e2107d2eacf6c762de732f8901c20ba278bd88fd8a51",
+  "codeSha256": "fe77c42f774f59114b00a99e68638b27073b6b33aebb17662191ecac07ff6f5b",
   "engine": "openrouter",
   "file": "spending-stop.v2.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
     {
       "id": "spending-stop-slots-compose",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/spending-stop.calls.json",
-  "outputsSha256": "3b9bed5c765535942f426a49b9e6139c8ba9564143688dca1f094b9c18d73624",
+  "outputsSha256": "4bc7e3d65f75677396d05824aaecdaf1eb983e9fe9c7ece6a04f27c0257f03aa",
   "promptSha256": "46b57c6e1673f803ca05f9a57f2e299b1c43214f0e5b7654071aa847ad33734b",
   "realCalls": 2
 }

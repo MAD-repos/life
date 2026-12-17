@@ -1,0 +1,159 @@
+import type { Database } from "bun:sqlite";
+import { requestedWorkSince } from "../core/settings";
+import { ASK_TOLD } from "../events/events";
+import type { SelectedEvent } from "./agent-service-read";
+import { handedCountOf, readCursor } from "./agent-service-read";
+
+// What Life owes on work handed on from his thread (`handed_work`): where its result goes, the result and its delivery,
+// one stored record per handed ask (a cursor). Written by `agent-service/store/handed-results.ts` alone.
+
+/** A handed ask's result, as the assignment it reports to reads it. */
+export interface HandedResult {
+  at: string;
+  /** The work ended without one: `text` says why. */
+  isFailure: boolean;
+  readAt: string | null;
+  text: string;
+}
+
+/** One handed ask: its told ask's id, the assignment its result goes to (none: his conversation), its delivery and its result. */
+export interface HandedRecord {
+  ask: string;
+  deliveredAt?: string;
+  reportsTo?: string;
+  result?: HandedResult;
+}
+
+export interface HandedRow {
+  entry: number;
+  record: HandedRecord;
+}
+
+/** Handed ask `entry` to `assignment`'s record name: the entry first, so his deletion of the entry finds each. */
+export const handedRecordName = (entry: number, assignment: string): string =>
+  `work:${entry}:${assignment}`;
+
+/** The handed asks of `assignment` still his and of this period, oldest first; past `after` (a subject's boundary) when given. */
+const handedRowsOf = (
+  db: Database,
+  assignment: string,
+  { after, isRead }: { after: number; isRead: boolean }
+): HandedRow[] =>
+  db
+    .query<{ entry: number; record: string }, [string, number, string, string]>(
+      `select h.entry_id as entry, c.value as record from handed_work h
+        join thread_entry e on e.id = h.entry_id and e.deleted_at is null
+        join cursor c on c.name = 'work:' || h.entry_id || ':' || h.assignment_id
+        where h.assignment_id = ?1 and h.rowid > ?2 and (?3 = '' or julianday(h.handed_at) >= julianday(?3))
+        ${
+          isRead
+            ? `and exists (select 1 from event where assignment_id = ?1 and name = ?4 and event_id = json_extract(c.value, '$.ask') and (consumed_at is not null or dropped_at is not null or ${handedCountOf("event")} > 0))`
+            : "and ?4 <> ''"
+        }
+        order by h.handed_at, h.entry_id`
+    )
+    .all(assignment, after, requestedWorkSince() ?? "", ASK_TOLD)
+    .map((r) => ({ entry: r.entry, record: JSON.parse(r.record) }));
+
+/** The handed asks a turn of `assignment` was given whose result is still owed. One never given to a turn goes to another worker instead. */
+export const owedWorkOf = (
+  db: Database,
+  assignment: string,
+  after = 0
+): HandedRow[] =>
+  handedRowsOf(db, assignment, { after, isRead: true }).filter(
+    (r) => r.record.deliveredAt === undefined
+  );
+
+/** Every handed ask of this period whose result is still owed, on work still open: its entry, the assignment it went to, and where its result goes when not to his conversation. */
+export const undeliveredWork = (
+  db: Database
+): { assignment: string; entry: number; reportsTo?: string }[] =>
+  db
+    .query<{ assignment: string; entry: number; record: string }, [string]>(
+      `select h.entry_id as entry, h.assignment_id as assignment, c.value as record from handed_work h
+        join thread_entry e on e.id = h.entry_id and e.deleted_at is null
+        join assignment s on s.id = h.assignment_id and s.closed_at is null
+        join cursor c on c.name = 'work:' || h.entry_id || ':' || h.assignment_id
+        where ?1 = '' or julianday(h.handed_at) >= julianday(?1)
+        order by h.entry_id`
+    )
+    .all(requestedWorkSince() ?? "")
+    .flatMap(({ assignment, entry, record }) => {
+      const { deliveredAt, reportsTo } = JSON.parse(record) as HandedRecord;
+      return deliveredAt === undefined
+        ? [
+            {
+              assignment,
+              entry,
+              ...(reportsTo === undefined ? {} : { reportsTo }),
+            },
+          ]
+        : [];
+    });
+
+/** The handed asks of `from` whose result goes to assignment `to`, oldest first. */
+export const reportingWorkOf = (
+  db: Database,
+  from: string,
+  to: string
+): HandedRow[] =>
+  handedRowsOf(db, from, { after: 0, isRead: false }).filter(
+    (r) => r.record.reportsTo === to
+  );
+
+/** Whether a result of `from` came for assignment `to` and waits to be read. */
+export const hasUnreadResult = (
+  db: Database,
+  from: string,
+  to: string
+): boolean =>
+  reportingWorkOf(db, from, to).some((r) => r.record.result?.readAt === null);
+
+/** The results an assignment said it waits for (`set_assignment_wake_conditions`), under the subject it had then. */
+export interface AwaitedResults {
+  at: string;
+  /** The assignments whose results it waits for. */
+  results: string[];
+  subject?: string;
+}
+
+export const awaitedResultsName = (assignment: string): string =>
+  `awaited_results:${assignment}`;
+
+export const readAwaitedResults = (
+  db: Database,
+  assignment: string
+): AwaitedResults | undefined => {
+  const raw = readCursor(db, awaitedResultsName(assignment));
+  return raw === null ? undefined : (JSON.parse(raw) as AwaitedResults);
+};
+
+/** What a `work.reported` event says: whose result, of which of his asks. Facts only. */
+export interface WorkReported {
+  at: string;
+  entry: number;
+  from: string;
+}
+
+/**
+ * Whether `work.reported` event `e` may wake `assignment`: only a result it said it waits for, on the subject it still
+ * has (`subject`), unread and not deleted. Any other stays queued and wakes nothing.
+ */
+export const isAwaitedResult = (
+  db: Database,
+  assignment: string,
+  e: Pick<SelectedEvent, "payload">,
+  subject: string | undefined
+): boolean => {
+  const { from } = JSON.parse(e.payload) as WorkReported;
+  const awaited = readAwaitedResults(db, assignment);
+  const since = requestedWorkSince();
+  return (
+    awaited !== undefined &&
+    awaited.subject === subject &&
+    (since === undefined || Date.parse(awaited.at) >= Date.parse(since)) &&
+    awaited.results.includes(from) &&
+    hasUnreadResult(db, from, assignment)
+  );
+};

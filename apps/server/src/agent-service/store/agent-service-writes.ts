@@ -21,6 +21,7 @@ import {
   HANDED_KINDS,
   READS_SESSION,
 } from "../../agent-service-reads/agent-service-turn-reads";
+import { handedRecordName } from "../../agent-service-reads/handed-work-reads";
 import { clock } from "../../core/clock";
 import type { Embedder } from "../../core/embedder";
 import { log } from "../../core/log";
@@ -358,7 +359,17 @@ export function recordToldWork(db: Database, a: LedgerEntry) {
   const { entry, kind, to } = a.after;
   if (typeof entry === "number" && typeof to === "string") {
     const k = HANDED_KINDS.find((x) => x === kind) ?? "other";
-    recordHandedWork(db, entry, to, k, a.at);
+    if (recordHandedWork(db, entry, to, k, a.at).changes > 0) {
+      const { reportsTo } = a.after;
+      saveCursor(
+        db,
+        handedRecordName(entry, to),
+        JSON.stringify({
+          ask: a.id,
+          ...(typeof reportsTo === "string" && { reportsTo }),
+        })
+      );
+    }
   }
 }
 

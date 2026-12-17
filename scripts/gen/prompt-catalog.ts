@@ -175,7 +175,7 @@ export const CATALOG: Record<string, Entry> = {
   "main-session-carried": {
     frame: "brief",
     input:
-      "Fill: his last exchanges before this session (`exchanges`), each as JSON with `answered`, `asked` and `files` when it had some.",
+      "Fills: what was said before this session (`exchanges`, oldest first, as much as fits): per entry `asked`, the newest ones' `answered`, what it `changed`, how it `ended` without an answer, `files`, or what an agent posted; and what is `open`: handed work owed, cards waiting on him.",
     subgroup: "Briefs",
     when: "A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`).",
   },

@@ -1,0 +1,27 @@
+{
+  "codeSha256": "f4920e97a8bc4092794fc8c356f1058feb4f2c036d5dd30bd32a5c09e34972d6",
+  "engine": "openrouter",
+  "file": "main-session-carried.v2.md",
+  "mode": "live",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+  "outcomes": [
+    {
+      "id": "main-session-carried-slots-compose",
+      "inputSha256": "c08d6d0a5faae219d6f0973185c1afe1b23824aa150924a5c1819aa0dc034115",
+      "outputSha256": "e04a4cc9dbd108bc5f5837cfe71a33f1281337da617421a73a989d233f83537e",
+      "passed": true,
+      "systemSha256": "91ce0a150be032a925e32babe58d8102aa78bccc98fe757ef46fd4e58137311e"
+    },
+    {
+      "id": "main-session-carried-standing-contract-kept",
+      "inputSha256": "aa728c93d5455d2296d946843f6b6f57221938c4195b1cc46f45350a4c610199",
+      "outputSha256": "81ec494da6735dc70a7bdfcc99000d0eec906a679678850f506c5fab6162fa6f",
+      "passed": true,
+      "systemSha256": "91ce0a150be032a925e32babe58d8102aa78bccc98fe757ef46fd4e58137311e"
+    }
+  ],
+  "outputs": "prompts/rechecks/main-session-carried.calls.json",
+  "outputsSha256": "e86efc8c3585826496d53d95bdda80cbca9d875586509fe8bee1dff0248fdf68",
+  "promptSha256": "03ec3d1c7bd7da8ee1c659b73d1523357ce09819e56311584c931a5dd3c8e83c",
+  "realCalls": 2
+}

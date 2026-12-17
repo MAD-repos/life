@@ -1,201 +1,122 @@
-import { sessionRulesDigestOf } from "../../agent-service-reads/agent-reads";
-import { AGENT_SERVICE_RUN } from "../../agent-service-reads/agent-service-read";
-
-import { isAskSqlOf } from "../../agent-service-reads/ask-files";
-import { clock, HOUR, MIN } from "../../core/clock";
+import { sessionOpeningOf } from "../../agent-service-reads/agent-reads";
+import { undeliveredWork } from "../../agent-service-reads/handed-work-reads";
+import type { Exchange } from "../../agent-service-reads/thread-reads";
+import { exchangesBefore } from "../../agent-service-reads/thread-reads";
 import { asDataOf } from "../../core/data-tag";
 import { sha256Hex } from "../../core/hash";
+import { isGoneOf } from "../../host/owner-requests/life-thread";
+import { deletionsNow } from "../../memory/corrections/corrections";
+import { isPending } from "../../memory/owner-requests/draft-contest";
+import { readOpenSubmittedRequests } from "../../memory/owner-requests/submitted-requests";
 import { briefText } from "../../models/prompt-parts";
-import { runCompactionTurn } from "../agent-turns/run-agent-turn";
+import { receiptOfStored } from "../../wire/main-session-wire";
 import { readMainBrief } from "../assignments/agent-packet";
-import type { Runtime, Usage } from "../runtimes/contract";
-import { AGENT_CONTEXT_TOKENS } from "../runtimes/contract";
-import { KEEP_WARM_MS } from "../runtimes/session-runtime";
+import type { Runtime } from "../runtimes/contract";
 import type { AgentService } from "../store/agent-service-writes";
 
-// The main session's size rules: a big session quiet for a while is compacted in the background (his yes, 6 Dec 2026), so
-// his next ask lands in the same small session; one past half an agent's window, or big and quiet past its time with no
-// compaction since, starts fresh on the next ask, his last exchanges its first message's head (the brief is its system
-// prompt, `mainAgentOf`).
+// When the main session starts fresh (the owner's word of 17 Dec 2026: its native conversation is kept, its runtime resumes
+// and compacts it; Life resets it for no size and no idle time). Only a session that can't be trusted is replaced, and the
+// fresh one is told the conversation so far as data.
 
-/**
- * How big a main session grows (its last turn's context, in tokens) before the next ask starts a fresh one: half an
- * agent's window (his one window, 6 Dec 2026), so a turn never reaches its runtime's own compaction near the window and a
- * 200k model's session still starts fresh. A fresh one starts near 50k.
- */
-const MAIN_CONTEXT_MAX = AGENT_CONTEXT_TOKENS / 2;
-/** How big a quiet main session is before it is compacted: below it, a fresh one's brief is most of it, little talk to shrink. */
-const MAIN_COMPACT_FROM = AGENT_CONTEXT_TOKENS / 4;
-/** How long a main session is quiet before it is compacted: 47% of his asks come over 10 minutes after the last answer, only 4% between 5 and 10 (80 asks, Dec 2026). */
-const MAIN_COMPACT_QUIET = 10 * MIN;
-/** How long a big main session stays quiet before the next ask starts a fresh one, when no compaction shrank it: by then the provider's cache is gone, so its whole history would be read again at full price. */
-const MAIN_QUIET_MAX = HOUR;
-/** How many of his last exchanges a fresh main session is given, each answer cut to `CARRIED_CHARS`. */
-const CARRIED = 3;
-const CARRIED_CHARS = 600;
+/** The most a fresh session is told of the conversation before it, in characters: about 12k tokens. */
+const CARRIED_CHARS = 48_000;
+/** How many of the newest exchanges carry Life's answer too; an older one carries his words alone, where his corrections are. */
+const ANSWERED = 12;
+/** How much of one answer is carried; the rest is in his thread. */
+const ANSWER_CHARS = 3000;
+/** How many exchanges back are looked at, whatever their size. */
+const EXCHANGES_READ = 200;
 
-/**
- * Each agent service's compactions of its main session in this process: the session being compacted, the last one tried (when
- * it began, whether it compacted), and when his presence last warmed it (`keptAt`). ponytail: in memory, owned by the agent service helper's process (the one that runs Ask Life's
- * turns); a restart forgets them, and a big session quiet past `MAIN_QUIET_MAX` starts fresh as before. A store column
- * when that bites.
- */
-const compactions = new WeakMap<
-  AgentService["db"],
-  {
-    compacting?: string;
-    keptAt?: number;
-    last?: { at: number; isCompacted: boolean; session: string };
+const exchangeLineOf = (e: Exchange, isAnswered: boolean): string => {
+  const answer = e.answer ?? "";
+  const changed = receiptOfStored(e.acts)?.changes;
+  if (e.words === null) {
+    return JSON.stringify({
+      entry: e.id,
+      follows: e.follows,
+      postedByAgent: answer.slice(0, ANSWER_CHARS),
+    });
   }
->();
-const compactionsOf = (db: AgentService["db"]) => {
-  const c = compactions.get(db) ?? {};
-  compactions.set(db, c);
-  return c;
+  return JSON.stringify({
+    ...(isAnswered && answer
+      ? { answered: answer.slice(0, ANSWER_CHARS) }
+      : {}),
+    ...(isAnswered && answer.length > ANSWER_CHARS ? { answerCut: true } : {}),
+    asked: e.words,
+    ...(changed !== undefined && changed.length > 0 ? { changed } : {}),
+    ...(e.error === null ? {} : { ended: e.error }),
+    entry: e.id,
+    ...(e.files === undefined ? {} : { files: e.files }),
+  });
 };
 
-/** Main session `session`'s last turn: its size (from the last turn that reported one: a failed turn may not), when the last turn ended, and whether a turn of the agent's is open. */
-function lastTurnOf(db: AgentService["db"], agent: string, session: string) {
-  const last = db
-    .query<
-      { context_used: number | null; ended_at: string | null; open: number },
-      [string, string]
-    >(
-      `select (select context_used from turn where agent_id = ?1 and session = ?2 and context_used is not null order by id desc limit 1) as context_used, (select max(ended_at) from turn where agent_id = ?1 and session = ?2 and ${AGENT_SERVICE_RUN}) as ended_at, exists (select 1 from turn where agent_id = ?1 and ended_at is null) as open`
-    )
-    .get(agent, session);
-  return {
-    contextUsed: last?.context_used ?? 0,
-    endedAt: last?.ended_at ? Date.parse(last.ended_at) : undefined,
-    isOpen: !!last?.open,
+/** His exchanges before entry `entry` that fit `CARRIED_CHARS`, oldest first; none he deleted or whose answer cites what he did. */
+const carriedExchanges = (
+  db: AgentService["db"],
+  entry: number,
+  withSiri: boolean
+): string[] => {
+  const gone = deletionsNow().refs;
+  const lines = exchangesBefore(db, entry, EXCHANGES_READ, withSiri)
+    .filter((e) => !isGoneOf(gone, e))
+    .map((e, i) => exchangeLineOf(e, i < ANSWERED));
+  let left = CARRIED_CHARS;
+  const cut = lines.findIndex((line) => {
+    left -= line.length;
+    return left < 0;
+  });
+  return (cut === -1 ? lines : lines.slice(0, cut)).toReversed();
+};
+
+/**
+ * The conversation before thread entry `entry`, for a fresh main session's first message to open with (none: empty): his
+ * exchanges, the work handed on whose result is still owed, and the cards waiting on him. One data block each, never this
+ * turn's instruction, and no permission to act. What Siri handed over is told to the Siri session alone (`withSiri`): Apple's
+ * model chose those words, so they correct and decide nothing for the main session.
+ */
+export function carriedOf(
+  db: AgentService["db"],
+  entry: number,
+  withSiri = false
+) {
+  const exchanges = carriedExchanges(db, entry, withSiri);
+  if (exchanges.length === 0) {
+    return "";
+  }
+  const gone = deletionsNow().refs;
+  const open = {
+    cards: readOpenSubmittedRequests()
+      .filter((d) => isPending(d) && !gone.has(d.id))
+      .map((d) => ({ ref: d.id, title: d.title })),
+    handed: undeliveredWork(db),
   };
+  return `${briefText("main-session-carried.v2", [], {
+    exchanges: asDataOf("carried_exchanges", exchanges.join("\n")),
+    open: asDataOf("still_open", JSON.stringify(open)),
+  })}\n\n`;
 }
 
-/** The compaction of `session` tried since its last turn ended (`endedAt`), if any. */
-const compactionSince = (
-  db: AgentService["db"],
-  session: string,
-  endedAt: number
-) => {
-  const { last } = compactionsOf(db);
-  return last?.session === session && last.at > endedAt ? last : undefined;
-};
-
 /**
- * Whether main session `session` outgrew itself: unless compacted since its last turn, that turn left it past
- * `MAIN_CONTEXT_MAX`, or past `MAIN_COMPACT_FROM` and over `MAIN_QUIET_MAX` ago. A small session is kept past the hour:
- * read again, it costs no more than a fresh start, and keeps his talk.
+ * Whether main session `session` may go on: opened on the brief as it is now (a Codex thread resumed on a changed brief keeps
+ * the old one, probed on 0.178), not ended since (`endFullSession`), and begun after his last deletion: its history may hold
+ * the words he deleted, which nothing can take out of it.
  */
-export function isOutgrown(
+export const isSessionCurrent = (
   db: AgentService["db"],
   agent: string,
   session: string
-) {
-  const { contextUsed, endedAt } = lastTurnOf(db, agent, session);
-  if (
-    endedAt === undefined ||
-    compactionSince(db, session, endedAt)?.isCompacted
-  ) {
+): boolean => {
+  const opening = sessionOpeningOf(db, agent, session);
+  if (opening?.rulesDigest !== sha256Hex(readMainBrief())) {
     return false;
   }
-  return (
-    contextUsed > MAIN_CONTEXT_MAX ||
-    (contextUsed > MAIN_COMPACT_FROM &&
-      clock().getTime() - endedAt > MAIN_QUIET_MAX)
+  const openedAt = Date.parse(opening.startedAt);
+  return ![...(deletionsNow().deletedAt?.values() ?? [])].some(
+    (at) => Date.parse(at) >= openedAt
   );
-}
-
-/**
- * Whether main session `session` is compacted now: no turn of the agent's open, its last past `MAIN_COMPACT_FROM` and
- * quiet `MAIN_COMPACT_QUIET`, none tried since, and his presence not keeping it warm (`KEEP_WARM_MS` since `keptNow`):
- * compacting closes the warm process, and his ask then starts fresh.
- */
-export function isCompactable(
-  db: AgentService["db"],
-  agent: string,
-  session: string
-) {
-  const { contextUsed, endedAt, isOpen } = lastTurnOf(db, agent, session);
-  const { compacting, keptAt } = compactionsOf(db);
-  const now = clock().getTime();
-  return (
-    !isOpen &&
-    endedAt !== undefined &&
-    contextUsed > MAIN_COMPACT_FROM &&
-    now - endedAt >= MAIN_COMPACT_QUIET &&
-    compacting === undefined &&
-    !(keptAt !== undefined && now - keptAt < KEEP_WARM_MS) &&
-    !compactionSince(db, session, endedAt)
-  );
-}
-
-/** His presence warms the main session now (`keepMainSession`): no compaction closes it while it stays warm. */
-export const keptNow = (db: AgentService["db"]) => {
-  compactionsOf(db).keptAt = clock().getTime();
 };
 
-/**
- * Compacts agent `a`'s main session (`Runtime.compact`) as its claimed compaction turn (`runCompactionTurn`, which
- * records what it spent), noting how it went; the caller checked `isCompactable` in the same step, so an ask that comes
- * now finds it `compacting` (`freshenSession`).
- */
-export async function compactSession(
-  agentService: AgentService,
-  compact: () => Promise<Usage | undefined>,
-  a: Parameters<typeof runCompactionTurn>[1] & { session: string }
-) {
-  const { session } = a;
-  const c = compactionsOf(agentService.db);
-  c.compacting = session;
-  const at = clock().getTime();
-  try {
-    if (await runCompactionTurn(agentService, a, compact)) {
-      c.last = { at, isCompacted: true, session };
-    }
-  } catch (error) {
-    c.last = { at, isCompacted: false, session };
-    throw error;
-  } finally {
-    c.compacting = undefined;
-  }
-}
-
-/** Whether main session `session` is being compacted now: his presence leaves it be (`keepMainSession`). */
-export const isCompacting = (db: AgentService["db"], session: string) =>
-  compactionsOf(db).compacting === session;
-
-/**
- * His last exchanges before thread entry `entry`, for a fresh main session's first message to open with (none: empty):
- * recorded content of earlier turns in one data block, never this turn's instruction.
- */
-export function carriedOf(db: AgentService["db"], entry: number) {
-  const last = db
-    .query<
-      { answer: string; files: string | null; words: string },
-      [number, number]
-    >(
-      `select e.words, e.answer, (select group_concat(name, ', ') from thread_entry_file f where f.entry_id = e.id) as files from thread_entry e where e.id < ? and e.deleted_at is null and e.answer is not null and ${isAskSqlOf("e")} order by e.id desc limit ?`
-    )
-    .all(entry, CARRIED)
-    .reverse();
-  return last.length
-    ? `${briefText("main-session-carried.v1", [], { exchanges: asDataOf("carried_exchanges", last.map((e) => JSON.stringify({ answered: e.answer.slice(0, CARRIED_CHARS), asked: e.words, ...(e.files ? { files: e.files } : {}) })).join(" ")) })}\n\n`
-    : "";
-}
-
-/** Only resume a session whose original developer instructions are known to match. A resume can retain the old rules. */
-export const hasCurrentRules = (
-  db: AgentService["db"],
-  agent: string,
-  session: string
-): boolean =>
-  sessionRulesDigestOf(db, agent, session) === sha256Hex(readMainBrief());
-
-/**
- * Whether the main session's ask starts a fresh session, ending an outgrown one first (`Runtime.stop`): its session
- * gone (none yet included), stale, outgrown, or being compacted (his ask never waits on it: the compaction is stopped, and a
- * fresh session answers sooner than the whole session read again).
- */
+/** Whether the main session's ask starts a fresh session: none yet, its runtime no longer has it, or it may not go on (`isSessionCurrent`), which is stopped first. */
 export async function freshenSession(
   db: AgentService["db"],
   runtime: Pick<Runtime, "state" | "stop">,
@@ -207,15 +128,7 @@ export async function freshenSession(
   if ((await runtime.state(a.session).catch(() => null)) === "gone") {
     return true;
   }
-  if (isCompacting(db, a.session)) {
-    // His ask never waits on it: the stop lets the session go at the call (`Runtime.stop`), its process ends behind.
-    runtime.stop(a.session).catch(() => undefined);
-    return true;
-  }
-  if (
-    hasCurrentRules(db, a.id, a.session) &&
-    !isOutgrown(db, a.id, a.session)
-  ) {
+  if (isSessionCurrent(db, a.id, a.session)) {
     return false;
   }
   await runtime.stop(a.session).catch(() => undefined);

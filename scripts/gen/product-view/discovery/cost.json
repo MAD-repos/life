@@ -176,9 +176,9 @@
     },
     {
       "title": "Does shortening a session cost anything?",
-      "trigger": "When session context crosses runtime compaction thresholds, main-session idle age exceeds 10 minutes at 75k tokens, or context hits the 150k main cap.",
-      "outcome": "Runs pi compaction keeping 20k recent tokens with record preservation hooks, configures auto-compact windows for Claude and Codex, runs explicit compaction turns on worker sessions, and rotates main askLife sessions with the last 3 exchanges carried in 600-char snippets.",
-      "limits": "Main-session compaction tracking lives in an in-memory WeakMap (compactions), so restarting the helper forgets compaction state and falls back to the 1-hour quiet limit or 150k token ceiling. Codex's 272k context limit for gpt-6.1-sol is explicitly marked a guess in code.",
+      "trigger": "A session's context crosses its runtime's compaction threshold.",
+      "outcome": "Runs pi compaction keeping 20k recent tokens with record preservation hooks, and configures auto-compact windows for Claude and Codex workers. The main session on Claude and Codex keeps its runtime's own threshold.",
+      "limits": "Codex's 272k context limit for gpt-6.1-sol is explicitly marked a guess in code.",
       "sources": [
         "apps/server/src/agent-service/runtimes/contract.ts:24",
         "apps/server/src/agent-service/runtimes/pi/pi-runtime.ts:278",
@@ -193,10 +193,10 @@
       ],
       "tests": [
         "apps/server/src/agent-service/runtimes/pi/pi-runtime-compaction.test.ts:1",
-        "apps/server/src/agent-service/runtimes/codex/codex-app-auth-and-compaction.test.ts:1",
+        "apps/server/src/agent-service/runtimes/codex/codex-app-auth.test.ts:1",
         "apps/server/src/agent-service/main-session/main-session-fresh.test.ts:1"
       ],
-      "proof": "Inspected tests verify compaction trigger thresholds, fresh session rotation, and summary carry-over on fake session handles. Real multi-hour compaction quality and WeakMap loss after daemon restarts are untested.",
+      "proof": "Inspected tests verify compaction trigger thresholds and fresh session carry-over on fake session handles. Real multi-hour compaction quality is untested.",
       "behaviors": ["ask", "agents", "wait"],
       "journeys": ["J032", "J049", "J050"],
       "answer": "Summarizing history can use another model call. The benefit is a smaller working context for subsequent turns. The amount retained depends on the runtime."
@@ -228,13 +228,13 @@
     {
       "title": "Can a worker keep trying forever?",
       "trigger": "During an active ask, wake turn, or warm session process monitored by timing and failure watchdogs.",
-      "outcome": "Stops runs after 5 failed/invalid tool calls (FAILED_CALLS_STOP), aborts main askLife turns at 5 minutes (MAIN_TURN_LIMIT) with 30-second stop grace, enforces 30-second silent-model watchdogs (2 minutes for Codex), limits warm idle processes to 5 minutes, and waits 5 minutes for first wake progress.",
-      "limits": "Watchdog aborts return partial answers or schedule wake retries, while main-session askLife uses MAIN_EFFORT low and a 3-minute compaction limit to avoid user stalls. Long network tool calls count against turn wall-clock timers unless yielding output.",
+      "outcome": "Stops runs after 5 failed/invalid tool calls (FAILED_CALLS_STOP), enforces 30-second silent-model watchdogs (2 minutes for Codex), limits warm idle processes to 5 minutes, and waits 5 minutes for first wake progress.",
+      "limits": "Watchdog aborts return partial answers or schedule wake retries, while a main askLife turn runs as long as it works, until the owner stops it. Long network tool calls count against turn wall-clock timers unless yielding output.",
       "sources": [
         "apps/server/src/agent-service/runtimes/invalid-calls.ts:6",
         "apps/server/src/agent-service/runtimes/invalid-calls.ts:21",
-        "apps/server/src/agent-service/main-session/main-turn-limit.ts:7",
-        "apps/server/src/agent-service/main-session/main-turn-limit.ts:17",
+        "apps/server/src/agent-service/main-session/main-turn-end.ts:1",
+        "apps/server/src/agent-service/main-session/main-turn-end.ts:1",
         "apps/server/src/agent-service/main-session/main-session.ts:184",
         "apps/server/src/agent-service/assignments/session-agent.ts:67",
         "apps/server/src/agent-service/runtimes/contract.ts:18",
@@ -243,7 +243,7 @@
         "apps/server/src/agent-service/wakes/wake-rule.ts:193"
       ],
       "tests": [
-        "apps/server/src/agent-service/main-session/main-turn-limit.test.ts:1",
+        "apps/server/src/agent-service/main-session/main-turn-end.test.ts:1",
         "apps/server/src/agent-service/assignments/role-agents.test.ts:1"
       ],
       "proof": "Inspected tests check 5-minute main-turn cutoff and role agent timing config in unit harnesses. Codex 2-minute silence watchdog and 5-invalid-call loop stops are established by code inspection without isolated unit tests found.",
@@ -403,7 +403,6 @@
     "pi child subagents run createAgentSession without an internal stopAtSpendingStop hook, so runaway child tool loops are checked only after returning to the parent turn (apps/server/src/agent-service/runtimes/pi/pi-subagent.ts:28, apps/server/src/agent-service/runtimes/pi/pi-extension.ts:409).",
     "Pre-turn vs in-turn stop asymmetry and dead config: spendingStopNow hardcodes isImportant false making IMPORTANT_TIMES unreachable, spendingGateOf exempts worker answer wakes that spendingStopInTurn still stops, and spendingStopOf parses any number as USD regardless of currency (apps/server/src/agent-service/owner-requests/spending-stop.ts:210, apps/server/src/agent-service/owner-requests/spending-stop.ts:245, apps/server/src/agent-service/owner-requests/spending-stop.ts:265, apps/server/src/host/outputs/spending.ts:347).",
     "askOnce retries once on timed_out even if the upstream router host already billed tokens, and creditsNow can return zero when balance metadata is empty or unreadable (apps/server/src/models/llm.ts:276, apps/server/src/models/providers/api-engines.ts:121, docs/plans/2026-12-06-pilot-go-live-checklist.md:47).",
-    "main-session-fresh tracks compactions in an in-memory WeakMap, losing compaction timestamps across helper restarts (apps/server/src/agent-service/main-session/main-session-fresh.ts:40).",
     "Missing or approximate spend instrumentation: embedder, Apple Photos OCR, and AppleSpeechDictation log no spend lines; Voice model runs report cached tokens as zero; TOKEN_PRICES lacks long-context and cache-write rates; REQUEST_PRICES counts free-tier Serper/Tavily credits as paid USD; Codex gpt-6.1-sol 272k context size is unverified; closed day files freeze permanently after 7 settle days (apps/server/src/core/embedder.ts:65, apps/server/src/sources/photos/photos.ts:41, apps/server/src/memory/runs/spends.ts:320, apps/server/src/core/prices.ts:41, apps/server/src/core/prices.ts:145, apps/server/src/models/providers/codex.ts:582, apps/server/src/host/outputs/spending.ts:220).",
     "spareQuota bypasses the 75 percent quota reserve whenever workload differs from readEngine, and llm comments still claim quota checks are Codex-only while Claude implements readClaudeQuota (apps/server/src/memory/runs/schedule.ts:106, apps/server/src/models/llm.ts:195, apps/server/src/models/providers/claude.ts:235).",
     "backfillEstimateOf counts input tokens only at an unmeasured 2M tokens/hour rate and omits output tokens, cache hits, photo describer calls, and Voice transcription (apps/server/src/host/night/backfill.ts:50, apps/server/src/host/night/backfill.ts:75).",

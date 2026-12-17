@@ -35,8 +35,7 @@ export interface PiRow extends SessionRow {
     a: Agent,
     ref: string,
     isNew: boolean,
-    isAsk?: boolean,
-    isCompact?: boolean
+    isAsk?: boolean
   ) => Promise<{
     command: string[];
     /** Present for managed own-Life Ask sessions using dynamic per-turn MCP rotation. */
@@ -180,14 +179,17 @@ export const spentSinceOf = (
   for (const row of rows) {
     const e = parseLine(row) as (PiLine & { timestamp?: string }) | undefined;
     if (
-      e?.type === "message" &&
-      e.message?.role === "assistant" &&
-      e.message.usage &&
-      Date.parse(e.timestamp ?? "") > sinceMs
+      !(
+        e?.type === "message" &&
+        e.message?.role === "assistant" &&
+        e.message.usage &&
+        Date.parse(e.timestamp ?? "") > sinceMs
+      )
     ) {
-      addSpent(u, e.message.usage);
-      calls += 1;
+      continue;
     }
+    addSpent(u, e.message.usage);
+    calls += 1;
   }
   return calls > 0 ? u : undefined;
 };
@@ -421,7 +423,7 @@ export const piOpenOf =
     launchWithin: number,
     pause: ReturnType<typeof providerPause>
   ): Open =>
-  async (a, resume, opening, isAsk, isCompact) => {
+  async (a, resume, opening, isAsk) => {
     const ref = resume ?? crypto.randomUUID();
     const {
       command,
@@ -430,7 +432,7 @@ export const piOpenOf =
       inForceFile,
       isOwn = true,
       readFacts = readSendFacts,
-    } = await row.spawn(a, ref, !resume, isAsk, isCompact);
+    } = await row.spawn(a, ref, !resume, isAsk);
     const { child, close, exited, stopping } = spawnFor(
       a,
       command,
@@ -579,24 +581,9 @@ export const piOpenOf =
     const steer = async (text: string) =>
       turns.current !== undefined &&
       (await ask({ message: text, type: "steer" })).success === true;
-    /** pi's own compaction (its `compact` command), between runs: what its summary call spent. */
-    const compact = async () => {
-      const r = await ask({ type: "compact" });
-      if (r.success !== true) {
-        throw new Error(r.error ?? "it did not compact");
-      }
-      // pi said nothing of its spend: none, never a turn of zero tokens.
-      if (!r.data?.usage) {
-        return;
-      }
-      const usage = noUsage();
-      addSpent(usage, r.data.usage);
-      return usage;
-    };
     return {
       ...(mainTools ? { canStayWarm: mainTools.canStayWarm } : {}),
       close,
-      compact,
       exited,
       inForce,
       isInForceOnEveryRequest: true,

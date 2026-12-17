@@ -71,12 +71,6 @@
   },
   {
     "after": null,
-    "before": ["86400000"],
-    "key": "const:DAY_MS",
-    "ruling": "round-1-unaudited: Wave 4 audit"
-  },
-  {
-    "after": null,
     "before": ["sha256:b3e79f9b5fafadf8"],
     "key": "const:DECISION_SELF_CHECK",
     "ruling": "round-1-unaudited: Wave 4 audit"
@@ -924,10 +918,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:2baa74ac58777166"],
+    "after": ["sha256:7cd2af57c7c762c2"],
     "before": ["sha256:2433b13b82f6158c"],
     "key": "tool:forward_owner_ask_to_agent",
-    "ruling": "Native agent baseline and prompt simplification approved 17 Dec 2026. Owner-approved naming switch, 2026-12-12 (D16–D20), isolated requested work, 2026-12-14 (D02), and friction-gate removal, 2026-12-16 (drop verbatim `said` requirement in tool description)."
+    "ruling": "Native agent baseline and prompt simplification approved 17 Dec 2026. Owner-approved naming switch, 2026-12-12 (D16–D20), isolated requested work, 2026-12-14 (D02), and friction-gate removal, 2026-12-16 (drop verbatim `said` requirement in tool description). Owner 17 Dec 2026, \"go\" on P0 and P2 of plan/2026-12-17-ask-life-native-continuity.md: the result of handed work arrives in the conversation that asked for it."
   },
   {
     "after": ["Unsend for everyone"],
@@ -2048,5 +2042,41 @@
     "before": ["sha256:6ffbcb425c659bfa"],
     "key": "tool:change_directory_entry",
     "ruling": "Owner 17 Dec 2026, \"go\" on plan/2026-12-17-write-receipts.md: the directory writer removes a project nothing names and no open matter is filed under, so an unwanted project has a proper way out."
+  },
+  {
+    "after": null,
+    "before": ["3"],
+    "key": "const:CARRIED",
+    "ruling": "Owner 17 Dec 2026, \"go\" on P0 and P2 of plan/2026-12-17-ask-life-native-continuity.md: a fresh session is told his earlier exchanges up to a size, never a count of three, so an older correction still governs."
+  },
+  {
+    "after": ["48000"],
+    "before": ["600"],
+    "key": "const:CARRIED_CHARS",
+    "ruling": "Owner 17 Dec 2026, \"go\" on P0 and P2 of plan/2026-12-17-ask-life-native-continuity.md: a fresh session carries his own words whole and the newest answers, not 600 characters of each."
+  },
+  {
+    "after": ["\"Life restarted before it finished this.\""],
+    "before": ["\"Life restarted before it finished this: say it again.\""],
+    "key": "const:CUT_BY_RESTART",
+    "ruling": "Owner 17 Dec 2026, \"go\" on P0 and P2 of plan/2026-12-17-ask-life-native-continuity.md: an interrupted ask offers Continue, never the same words again, whose acts could run twice."
+  },
+  {
+    "after": null,
+    "before": ["30000"],
+    "key": "const:STOP_WAIT",
+    "ruling": "Owner 17 Dec 2026, \"go\" on P0 and P2 of plan/2026-12-17-ask-life-native-continuity.md: \"we shoujld not have arbitrary cutoff\": his Stop asks the runtime to end the turn, then forces it; the wait between the two is 10 seconds, not 30, a builder's choice under the plan's Stop rule (`main-turn-end.ts`)."
+  },
+  {
+    "after": null,
+    "before": ["sha256:4b0d10330b52df69"],
+    "key": "prompt:prompts/main-session-carried.v1.md",
+    "ruling": "Owner 17 Dec 2026, \"go\" on P0 and P2 of plan/2026-12-17-ask-life-native-continuity.md: replaced by v2, which says his corrections and decisions still hold and no yes in it allows an act now."
+  },
+  {
+    "after": null,
+    "before": ["sha256:bc88c47af21fd7a6"],
+    "key": "prompt:prompts/main-session-steer.v1.md",
+    "ruling": "Owner 17 Dec 2026, \"go\" on P0 and P2 of plan/2026-12-17-ask-life-native-continuity.md: replaced by v2, which lets a follow-up be answered while the earlier work goes on."
   }
 ]

@@ -56,6 +56,7 @@ import {
   OWNER_REQUEST_REVISION_ASKED,
   OWNER_REQUEST_WITHDRAWN,
   REPLY_REACTED,
+  WORK_REPORTED,
 } from "../../events/events";
 import { renderMatterDocument } from "../../memory/matters/matter-document";
 import {
@@ -235,6 +236,7 @@ const QUEUED_WORDS: Record<string, string> = {
   [MESSAGE_RECEIVED]: "a message",
   [PAYMENT_BOOKED]: "a payment",
   [REPLY_REACTED]: "your reaction to its reply",
+  [WORK_REPORTED]: "another agent's result",
   [STAY_ARRIVED]: "your arrival somewhere",
 };
 

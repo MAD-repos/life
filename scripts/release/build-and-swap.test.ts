@@ -17,7 +17,8 @@ async function runBuildAndSwap(
   {
     bunStub = "exit 0",
     drain = "echo 0",
-  }: { bunStub?: string; drain?: string } = {}
+    isServiceRunning = true,
+  }: { bunStub?: string; drain?: string; isServiceRunning?: boolean } = {}
 ): Promise<{
   exitCode: number;
   sleeps: string[];
@@ -47,7 +48,7 @@ async function runBuildAndSwap(
     `[ "$1" = -readonly ] && [ "$2" = '${prior}/desk.sqlite' ] || exit 2; ${drain}`
   );
   stub(bin, "sleep", `echo "$*" >> '${sleeps}'; exit 0`);
-  stub(bin, "pgrep", "exit 1");
+  stub(bin, "pgrep", `exit ${isServiceRunning ? 0 : 1}`);
 
   const proc = Bun.spawnSync(
     [
@@ -87,6 +88,14 @@ describe("build-and-swap", () => {
     expect(busy.stdout).toContain("DRAIN_BUSY");
     expect(busy.exitCode).toBe(1);
     expect((await run("exit 2")).stdout).toContain("DRAIN_UNREADABLE");
+  });
+  it("never waits on a leftover open turn when no agent service runs", async () => {
+    const result = await runBuildAndSwap("#!/bin/zsh\necho SWAP_OK\nexit 0\n", {
+      drain: "echo 1",
+      isServiceRunning: false,
+    });
+    expect(result.stdout).toContain("SWAP_OK");
+    expect(result.exitCode).toBe(0);
   });
   it("exits non-zero when swap-life.sh rolls back even if git log succeeds", async () => {
     const result = await runBuildAndSwap(

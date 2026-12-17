@@ -82,6 +82,9 @@ export interface CodexServer {
   subscribe: (id: string, ear: ThreadEar) => void;
 }
 
+/** Codex answered a request with an error of its own: what it asked did not happen. */
+export class CodexRefusal extends Error {}
+
 interface RpcLine {
   error?: { code?: number; message?: string };
   id?: number | string;
@@ -290,8 +293,10 @@ export function codexServerOf(
       pending.delete(id);
       whenIdle();
       if (msg.error) {
+        const why = msg.error.message ?? `RPC error ${msg.error.code}`;
+        // Only Codex's own reply has a code: a request cut or timed out here may have gone through.
         wait.reject(
-          new Error(msg.error.message ?? `RPC error ${msg.error.code}`)
+          msg.error.code === undefined ? new Error(why) : new CodexRefusal(why)
         );
       } else {
         wait.resolve(msg.result ?? {});

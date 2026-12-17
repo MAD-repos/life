@@ -117,6 +117,24 @@ export function recordThreadEntryOutcome(
   }
 }
 
+/** Ends each ask linked to ended turn `turn` that got no outcome with `error`, so a turn and its asks never part: their ids. */
+export const endUnansweredEntriesOfTurn = (
+  db: Database,
+  turn: number,
+  error: string,
+  at: string
+): number[] => {
+  const open = db
+    .query<{ id: number }, [number]>(
+      "select id from thread_entry where turn_id = ? and follows is null and answered_at is null and deleted_at is null order by id"
+    )
+    .all(turn);
+  for (const { id } of open) {
+    recordThreadEntryOutcome(db, id, { answeredAt: at, error });
+  }
+  return open.map(({ id }) => id);
+};
+
 /** Stores the latest grounded tool step for an active thread entry so notification reads show real progress. */
 export function recordThreadEntryProgress(
   db: Database,
@@ -172,6 +190,10 @@ export function blankThreadEntries(
       "update thread_entry_file set name = '' where entry_id = ?"
     );
     const question = db.prepare("delete from main_question where entry = ?");
+    // What is owed or came on work handed on from it goes with it: no result is told or read after his deletion.
+    const unowe = db.prepare(
+      "delete from cursor where name >= ?1 || ':' and name < ?1 || ';'"
+    );
     const unquote = db.prepare(
       "delete from quiet_line where assignment_id = ? and rev = ?"
     );
@@ -181,6 +203,7 @@ export function blankThreadEntries(
     return ids.reduce((n, id) => {
       clearProgress.run(`thread_progress:${id}`);
       question.run(id);
+      unowe.run(`work:${id}`);
       unname.run(id);
       return n + blank.run(at, id).changes;
     }, 0);

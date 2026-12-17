@@ -51,6 +51,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     }
     /// The version of Life's blocks this phone draws (`BLOCK_KINDS` in `AnswerBlocks.swift`).
     public var catalog: Int?
+    /// The interrupted ask his Continue takes up: his new words, never that ask sent again.
+    public var continues: Int?
     /// The photos and files Life holds that go with his words, in his order.
     public var files: [File]?
     /// The matter his words are in the conversation of: told by code to its worker, no main session turn.
@@ -76,10 +78,10 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public static func ask(
         _ words: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false, wroteAt: Date,
         phoneChanges: [PhoneChange] = [],
-        matter: String? = nil
+        matter: String? = nil, continues: Int? = nil
     ) -> Self {
         Self(
-            catalog: LifeBlock.catalog,
+            catalog: LifeBlock.catalog, continues: continues,
             files: files.isEmpty ? nil : files.map { File(id: $0.id, name: $0.name, type: $0.type) }, matter: matter,
             phoneChanges: phoneChanges.isEmpty ? nil : phoneChanges,
             screen: screen,
@@ -122,10 +124,11 @@ public enum MainSessionAct: Equatable, Sendable {
     }
 }
 
-/// Why an ask failed, when the phone says it in its own words (`MainSessionAnswer`'s `code`): Life's agent service is off, or
-/// did not answer.
+/// Why an ask failed (`MainSessionAnswer`'s `code`): Life's agent service is off or did not answer, or the ask was
+/// interrupted while Life worked on it (Continue takes it up, never the same words again).
 public enum MainSessionErrorCode: String, Codable, Sendable, UnknownTolerant {
-    case agentServiceOff = "agent_service_off", agentServiceUnreachable = "agent_service_unreachable", unknown
+    case agentServiceOff = "agent_service_off", agentServiceUnreachable = "agent_service_unreachable"
+    case interrupted, unknown
 }
 
 /// The call's end: Life's thread entry and Markdown, or why it failed.

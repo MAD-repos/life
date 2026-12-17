@@ -2,15 +2,12 @@ import type { AssignmentRow } from "../../agent-service-reads/agent-service-read
 import {
   assignmentOf,
   currentAssignmentOf,
-  readCursor,
 } from "../../agent-service-reads/agent-service-read";
 import { currentSubjectOf } from "../../agent-service-reads/requested-work";
-import { threadEntryOf } from "../../agent-service-reads/thread-reads";
-import { clock, DAY, HOUR, MIN } from "../../core/clock";
+import { clock, HOUR } from "../../core/clock";
 import { readLines } from "../../core/file-lines";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { pushIdOf } from "../../core/push-id";
 import { notDone } from "../../core/refused";
 import { ownerWorkSince } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
@@ -25,7 +22,6 @@ import {
 } from "../../memory/time/zone-store";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
-import { notifyPhone } from "../../sources/voice-server/voice-server-push";
 import type {
   MainSessionAnswer,
   MainSessionLine,
@@ -36,9 +32,9 @@ import {
   queue,
   readSpokenAndForwardedOwnerAsksCursor,
   recordToldWork,
-  saveCursor,
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
+import { moveHandedWork } from "../store/handed-results";
 import { recordThreadEntryProgress } from "../store/thread-writes";
 import { askLife, isAsking } from "./main-session";
 import {
@@ -48,6 +44,7 @@ import {
   openEntry,
   screenOf,
 } from "./thread-entries";
+import { sendThreadPush, startThreadPushRetries } from "./thread-pushes";
 
 // The agent service's one intake of his asks of the agent service in the ledger, of two kinds (`isSpokenOrForwardedOwnerAsk` takes both), each tick:
 // his spoken asks ("hey Life", `host/watcher/hear.ts`) and the told asks (below). Its stored cursor keeps
@@ -91,6 +88,18 @@ function toldPlaceOf(db: AgentService["db"], to: string) {
       : undefined;
   return now?.closed_at === null ? now.id : undefined;
 }
+
+/** The result of told ask `a` is owed by the assignment that takes it, `place`, when the one it was told to closed unread. */
+const moveToldWork = (
+  db: AgentService["db"],
+  a: LedgerEntry,
+  to: string,
+  place: string
+): void => {
+  if (typeof a.after.entry === "number") {
+    moveHandedWork(db, a.after.entry, to, place);
+  }
+};
 
 /** A told ask's `ask.told` facts: where his words are and the assignment they were told to, never the words. */
 const payloadOf = (a: LedgerEntry, to: string, place?: string) => ({
@@ -153,195 +162,6 @@ export const AMBIGUOUS_TIMING =
 /** What he sees when transcript retrieval fails permanently for a short button press. */
 export const TRANSCRIPT_UNAVAILABLE =
   "Life couldn't fetch the recording for your Pendant press: say it again if you still want it.";
-
-/**
- * One opaque push ID per thread exchange so APNs replaces the "heard" receipt with the answer or failure
- * on iPhone and Watch (owner decision, 17 Dec 2026: "Replace with answer").
- */
-export const threadPushIdOf = (entryId: number): string =>
-  pushIdOf(`thread:${entryId}`);
-
-const UNSENT_THREAD_PUSHES_CURSOR = "spoken-ask-unsent-pushes";
-/** An outcome push still unsent this long after settling is no longer news: the thread still holds it. */
-const UNSENT_THREAD_PUSH_FOR_MS: number = DAY;
-const THREAD_PUSH_RETRY_BASE_MS: number = MIN;
-const THREAD_PUSH_RETRY_CAP_MINUTES = 15;
-const THREAD_PUSH_RETRY_CAP_MS: number = THREAD_PUSH_RETRY_CAP_MINUTES * MIN;
-const BACKOFF_BASE = 2;
-
-interface UnsentThreadPush {
-  at: string;
-  attempts: number;
-  entryId: number;
-  kind: "thread.answered" | "thread.failed";
-  nextAt: string;
-}
-
-const isUnsentThreadPush = (value: unknown): value is UnsentThreadPush => {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  return (
-    "at" in value &&
-    typeof value.at === "string" &&
-    "attempts" in value &&
-    typeof value.attempts === "number" &&
-    "entryId" in value &&
-    typeof value.entryId === "number" &&
-    "kind" in value &&
-    (value.kind === "thread.answered" || value.kind === "thread.failed") &&
-    "nextAt" in value &&
-    typeof value.nextAt === "string"
-  );
-};
-
-const retryBackoffMs = (attempts: number): number =>
-  Math.min(
-    THREAD_PUSH_RETRY_BASE_MS * BACKOFF_BASE ** Math.max(0, attempts - 1),
-    THREAD_PUSH_RETRY_CAP_MS
-  );
-
-const readUnsentThreadPushes = (db: AgentService["db"]): UnsentThreadPush[] => {
-  const raw: unknown = readCursor(db, UNSENT_THREAD_PUSHES_CURSOR);
-  if (typeof raw !== "string" || raw.length === 0) {
-    return [];
-  }
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(isUnsentThreadPush) : [];
-  } catch {
-    return [];
-  }
-};
-
-const saveUnsentThreadPushes = (
-  db: AgentService["db"],
-  items: readonly UnsentThreadPush[]
-): void => {
-  saveCursor(
-    db,
-    UNSENT_THREAD_PUSHES_CURSOR,
-    items.length > 0 ? JSON.stringify(items) : ""
-  );
-};
-
-const noteOutcomePushResult = (
-  db: AgentService["db"],
-  kind: "thread.answered" | "thread.failed",
-  entryId: number,
-  isSent: boolean,
-  now: Date
-): void => {
-  const before: UnsentThreadPush[] = readUnsentThreadPushes(db);
-  const without: UnsentThreadPush[] = before.filter(
-    (item: UnsentThreadPush): boolean => item.entryId !== entryId
-  );
-  if (isSent) {
-    if (without.length !== before.length) {
-      saveUnsentThreadPushes(db, without);
-    }
-    return;
-  }
-  const nowMs: number = now.getTime();
-  const next: UnsentThreadPush = {
-    at: now.toISOString(),
-    attempts: 1,
-    entryId,
-    kind,
-    nextAt: new Date(nowMs + retryBackoffMs(1)).toISOString(),
-  };
-  saveUnsentThreadPushes(db, [...without, next]);
-};
-
-/** Puts `next` in place of entry `entryId`'s unsent push, or drops it: the list read again here, so a push noted meanwhile is kept. */
-const replaceUnsentThreadPush = (
-  db: AgentService["db"],
-  entryId: number,
-  next?: UnsentThreadPush
-): void =>
-  saveUnsentThreadPushes(
-    db,
-    readUnsentThreadPushes(db).flatMap((item) => {
-      if (item.entryId !== entryId) {
-        return [item];
-      }
-      return next ? [next] : [];
-    })
-  );
-
-/** Sends one due push again: off the list once delivered, else its next try further out. */
-const retryOneThreadPush = async (
-  db: AgentService["db"],
-  item: UnsentThreadPush
-): Promise<void> => {
-  const isDelivered: boolean = await notifyPhone({
-    kind: item.kind,
-    pushId: threadPushIdOf(item.entryId),
-  });
-  const attempts: number = item.attempts + 1;
-  const nextAt: string = new Date(
-    clock().getTime() + retryBackoffMs(attempts)
-  ).toISOString();
-  replaceUnsentThreadPush(
-    db,
-    item.entryId,
-    isDelivered ? undefined : { ...item, attempts, nextAt }
-  );
-};
-
-/** Retries failed spoken-ask outcome pushes (`thread.answered`, `thread.failed`), bounded by backoff and a day. */
-const retryUnsentThreadPushes = async (
-  db: AgentService["db"]
-): Promise<void> => {
-  // One at a time, in order.
-  await Array.fromAsync(
-    readUnsentThreadPushes(db),
-    async (item): Promise<void> => {
-      const nowMs: number = clock().getTime();
-      const isFresh: boolean =
-        nowMs - Date.parse(item.at) < UNSENT_THREAD_PUSH_FOR_MS;
-      if (!(isFresh && threadEntryOf(db, item.entryId))) {
-        replaceUnsentThreadPush(db, item.entryId);
-      } else if (Date.parse(item.nextAt) <= nowMs) {
-        await retryOneThreadPush(db, item);
-      }
-    }
-  );
-};
-
-/** The stores whose retries are running: a slow phone push never starts a second run over the same list. */
-const retryingThreadPushes = new WeakSet<AgentService["db"]>();
-
-/** Starts the retries beside the tick, never waited for: an unreachable relay must not hold his new asks. */
-const startThreadPushRetries = (db: AgentService["db"]): void => {
-  if (retryingThreadPushes.has(db)) {
-    return;
-  }
-  retryingThreadPushes.add(db);
-  retryUnsentThreadPushes(db)
-    .catch((error: unknown) =>
-      log("agent-service.asks", { ...errorOf(error), ok: false, what: "push" })
-    )
-    .finally(() => retryingThreadPushes.delete(db));
-};
-
-/** Sends a thread notification push for `entryId`; failed outcome pushes (`answered`/`failed`) queue for bounded retry. */
-export const sendThreadPush = async (
-  db: AgentService["db"],
-  kind: "thread.answered" | "thread.failed" | "thread.heard",
-  entryId: number | undefined
-): Promise<void> => {
-  if (entryId === undefined) {
-    return;
-  }
-  const isSent: boolean = await notifyPhone({
-    kind,
-    pushId: threadPushIdOf(entryId),
-  });
-  if (kind !== "thread.heard") {
-    noteOutcomePushResult(db, kind, entryId, isSent, clock());
-  }
-};
 
 const SPOKEN_REJECTIONS: readonly [string, string][] = [
   ["transcriptUnavailable", TRANSCRIPT_UNAVAILABLE],
@@ -496,8 +316,11 @@ export async function receiveSpokenAndForwardedOwnerAsks(
     return to ? [{ a, place: toldPlaceOf(db, to), to }] : [];
   });
   db.transaction(() => {
-    for (const { a } of told) {
+    for (const { a, place, to } of told) {
       recordToldWork(db, a);
+      if (place) {
+        moveToldWork(db, a, to, place);
+      }
     }
     queue(
       db,
@@ -552,6 +375,9 @@ export async function receiveSpokenAndForwardedOwnerAsks(
               roleAssignmentOf(agentService, "worker", undefined, blocked, {
                 separate: true,
               });
+            if ("assignment" in target) {
+              moveToldWork(db, a, to, target.assignment);
+            }
             return "assignment" in target
               ? [
                   {

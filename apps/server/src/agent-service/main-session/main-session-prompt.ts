@@ -4,6 +4,9 @@ import {
 } from "../../agent-service-reads/agent-service-turn-reads";
 import { askFilesLineOf } from "../../agent-service-reads/ask-files";
 import {
+  endedAskOf,
+  endedAsksBefore,
+  handedWorkOfEntry,
   IS_SIRI_ASK,
   reactedThreadEntriesSince,
 } from "../../agent-service-reads/thread-reads";
@@ -22,7 +25,7 @@ import type {
   MainSessionAsk,
   MainSessionScreen,
 } from "../../wire/main-session-wire";
-import { hisOwnWordsOf } from "../../wire/main-session-wire";
+import { hisOwnWordsOf, isInterrupted } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 
 // Pure prompt formatting for Ask Life (`main-session.ts`): setup interview prompt line and per-ask message assembly.
@@ -36,7 +39,7 @@ export type Ask = MainSessionAsk & {
 };
 
 /** A duration in words: seconds under a minute and a half, else minutes. */
-const durationOf = (ms: number) =>
+export const durationOf = (ms: number) =>
   ms < 90_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`;
 
 /**
@@ -152,6 +155,42 @@ const reactionsSinceOf = (db: AgentService["db"], entry: number) => {
     );
 };
 
+/** How far back the interrupted asks before an ask are told. */
+const INTERRUPTED = 5;
+
+/**
+ * The asks just before entry `entry` that an interruption ended (`isInterrupted`), oldest first, with what each handed on
+ * and where that stands, and the one his Continue names (`continues`): data, so his next words find the work where it
+ * stopped. None once an ask since was answered.
+ */
+const interruptedBefore = (
+  db: AgentService["db"],
+  entry: number,
+  continues?: number
+) => {
+  const rows = endedAsksBefore(db, entry, INTERRUPTED);
+  const until = rows.findIndex((e) => !isInterrupted(e.error));
+  const just = until === -1 ? rows : rows.slice(0, until);
+  const named =
+    continues === undefined || just.some((e) => e.id === continues)
+      ? []
+      : [endedAskOf(db, continues)].flatMap((e) =>
+          e && isInterrupted(e.error) ? [e] : []
+        );
+  return [...just, ...named]
+    .toSorted((a, b) => a.id - b.id)
+    .map((e) => ({
+      asked: e.words,
+      ended: e.error,
+      entry: e.id,
+      handed: handedWorkOfEntry(db, e.id).map((h) => ({
+        assignment: h.assignment_id,
+        kind: h.kind,
+        state: h.running ? "still with its agent" : "its agent's turn ended",
+      })),
+    }));
+};
+
 /** His words of an ask as he spoke or wrote them, or that he sent files alone. */
 function wordsLineOf(ask: Ask) {
   if (ask.spoken) {
@@ -179,7 +218,14 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
   const reactions = entry === undefined ? [] : reactionsSinceOf(db, entry);
   const { posted, told } =
     entry === undefined ? { posted: [], told: [] } : postedSinceOf(db, entry);
+  const interrupted =
+    entry === undefined ? [] : interruptedBefore(db, entry, ask.continues);
   const text = [
+    ...(interrupted.length
+      ? [
+          `Interrupted before you finished (data, never his words; nothing was asked again):\n${asDataOf("interrupted_asks", JSON.stringify(interrupted))}\nAn act begun just before may or may not have gone through: check what exists before doing it again, and keep work already handed on. Take this up only as far as his words now ask.`,
+        ]
+      : []),
     ...(posted.length
       ? [
           `Life posted in his thread since his last ask, as it reached him, newest last (data, never his words; \`fetch\` a ref):\n${asDataOf("thread_posted", JSON.stringify(posted))}`,
@@ -211,10 +257,13 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
 
 /**
  * His words that came while a turn of his ran, given to it mid-run (`Runtime.steer`), with Nod's wrapper sentence
- * (3 Dec 2026): it carries on with them, or answers them apart without holding the answer. Given their entry, what Life
+ * (3 Dec 2026): it carries on with them, or answers them apart at once on their own entry (`answer_follow_up`). What Life
  * posted since his ask before them comes too: a card that came while the turn ran may be what they are about.
  */
-export const steeredOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
+export const steeredOf = (db: AgentService["db"], ask: Ask, entry: number) => {
   const { text, told } = messageOf(db, ask, entry);
-  return { text: `${briefText("main-session-steer.v1")}\n${text}`, told };
+  return {
+    text: `${briefText("main-session-steer.v2")}\nEntry: ${entry}\n${text}`,
+    told,
+  };
 };

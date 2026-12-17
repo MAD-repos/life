@@ -6,9 +6,7 @@ import type {
 import {
   agentOf,
   assignmentOf,
-  COMPACTION,
-  currentAssignmentOf,
-  openClaimOf,
+  openTurn,
   turnModelOf,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
@@ -19,7 +17,7 @@ import { errorOf } from "../../core/log-line";
 import type { TurnOutcome } from "../../records/registered-agent";
 import { isReadsOnlyRole } from "../../records/registered-agent";
 import { readAssignmentPower } from "../assignments/assignment-power";
-import type { AgentPower, Run, RunEnd, Usage } from "../runtimes/contract";
+import type { AgentPower, Run, RunEnd } from "../runtimes/contract";
 import { PrePromptCancelled, SessionLive } from "../runtimes/contract";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import {
@@ -29,13 +27,9 @@ import {
   writeSessionToolCredentialFile,
 } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
-import {
-  recordSession,
-  runAgentServiceTransaction,
-} from "../store/agent-service-writes";
+import { recordSession } from "../store/agent-service-writes";
 import {
   claimTurn,
-  endSpendOnlyTurn,
   recordTurnInputEvents,
   rollbackUnbegunTurn,
 } from "../store/turn-writes";
@@ -46,7 +40,7 @@ import {
   watchTurnRun,
 } from "./settle-agent-turn";
 
-// The one claim core of every agent service turn, by mode (`TurnContext`: a clock wake, his ask, a compaction): claims in one
+// The one claim core of every agent service turn, by mode (`TurnContext`: a clock wake, his ask): claims in one
 // transaction (the turn row, the event rows it is handed, an ask's thread entry link), rolls back only on a proven
 // pre-prompt refusal (`SessionLive` or `PrePromptCancelled`), and routes every completion through `settleAgentTurn`.
 
@@ -96,13 +90,7 @@ export function claimAgentTurn(
 ): number | null {
   const turn = db.transaction(() => {
     const startedAt = now();
-    const open = openClaimOf(db, input.agent.id);
-    // His ask never waits on a compaction: it ends it here, and the ask's fresh session stops its run (`freshenSession`).
-    const isPreempted =
-      open?.cause === COMPACTION &&
-      input.threadEntryId !== undefined &&
-      endSpendOnlyTurn(db, open.id, startedAt, undefined) > 0;
-    if (open && !isPreempted) {
+    if (openTurn(db, input.agent.id)) {
       return null;
     }
     if (
@@ -433,37 +421,3 @@ export async function runAgentTurn(
     options.signal?.removeEventListener("abort", onExternalAbort);
   }
 }
-
-/**
- * Runs `compact` (Life's compaction of agent `a`'s session) as a claimed turn on its current assignment: refused while
- * another turn of its is open, ended with what it spent, never begun, reminded or retried; an ask preempts it
- * (`claimAgentTurn`) and a restart cuts it (`endTurnsCutByRestart`). Every agent service run's reader skips it (`openTurn`,
- * `AGENT_SERVICE_RUN`). False when it could not claim.
- */
-export const runCompactionTurn = async (
-  agentService: AgentService,
-  a: ClaimTurnInput["agent"],
-  compact: () => Promise<Usage | undefined>
-): Promise<boolean> => {
-  const s = currentAssignmentOf(agentService.db, a.id);
-  const turn =
-    s &&
-    claimAgentTurn(agentService.db, {
-      agent: a,
-      assignmentId: s.id,
-      cause: COMPACTION,
-    });
-  if (!turn) {
-    return false;
-  }
-  let usage: Usage | undefined;
-  try {
-    usage = await compact();
-  } finally {
-    runAgentServiceTransaction(agentService.db, () =>
-      endSpendOnlyTurn(agentService.db, turn, now(), usage)
-    );
-    unwatchTurn(agentService.db, turn);
-  }
-  return true;
-};

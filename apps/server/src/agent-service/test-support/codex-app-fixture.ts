@@ -155,23 +155,6 @@ process.stdin.on("data", (chunk) => {
       send({ method: "item/agentMessage/delta", params: { delta: "codex:" + text, itemId: "i1", threadId: msg.params.threadId, turnId } });
       send({ method: "thread/tokenUsage/updated", params: { threadId: msg.params.threadId, tokenUsage: { last: { cachedInputTokens: 10, cacheWriteInputTokens: 0, inputTokens: 60, outputTokens: 8, reasoningOutputTokens: 3, totalTokens: 68 }, modelContextWindow: 200000, total: { cachedInputTokens: cumCached, cacheWriteInputTokens: 0, inputTokens: cumInput, outputTokens: cumOutput, reasoningOutputTokens: cumReasoning, totalTokens: cumInput + cumOutput } }, turnId } });
       send({ method: "turn/completed", params: { threadId: msg.params.threadId, turn: { error: null, id: turnId, status: "completed" } } });
-    } else if (msg.method === "thread/compact/start") {
-      send({ id: msg.id, result: {} });
-      const t = { threadId: msg.params.threadId, turnId: "compact_" + msg.params.threadId };
-      if (existsSync(join(dir, "compact-hangs"))) continue;
-      if (existsSync(join(dir, "compact-fails"))) {
-        send({ method: "turn/completed", params: { threadId: t.threadId, turn: { error: { message: "Test: compaction failed" }, id: t.turnId, status: "failed" } } });
-        continue;
-      }
-      send({ method: "turn/started", params: { threadId: t.threadId, turn: { id: t.turnId, status: "inProgress" } } });
-      send({ method: "item/completed", params: { item: { id: "c1", type: "contextCompaction" }, ...t } });
-      // Its summary's tokens, on the thread's running total as any turn's.
-      if (!existsSync(join(dir, "compact-spends-none"))) {
-        cumInput += 500;
-        cumOutput += 40;
-      }
-      send({ method: "thread/tokenUsage/updated", params: { threadId: t.threadId, tokenUsage: { total: { cachedInputTokens: cumCached, cacheWriteInputTokens: 0, inputTokens: cumInput, outputTokens: cumOutput, reasoningOutputTokens: cumReasoning, totalTokens: cumInput + cumOutput } }, turnId: t.turnId } });
-      send({ method: "turn/completed", params: { threadId: t.threadId, turn: { error: null, id: t.turnId, status: "completed" } } });
     } else if (msg.method === "turn/steer") {
       send({ id: msg.id, result: {} });
     } else if (msg.method === "thread/unsubscribe") {

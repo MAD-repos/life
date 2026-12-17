@@ -649,6 +649,7 @@ export function tool<S extends z.ZodObject>(
         server,
         ...(typeof key === "string" ? { answerKey: key } : {}),
         ...(traceId ? { traceId } : {}),
+        left: ctx.http?.req?.signal,
         reader: readerOf(ctx.http?.authInfo),
         report: (step) => {
           recordStep(steps, step, started);

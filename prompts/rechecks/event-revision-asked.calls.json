@@ -7,18 +7,18 @@
     },
     "log": {
       "engine": "openrouter",
-      "input": 193,
+      "input": 168,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 164,
+      "output": 154,
       "prompt": "event-revision-asked.v3",
-      "run": "prompt-case-4d6f0b85-fcd1-4fd8-9865-36c2b72e7501"
+      "run": "prompt-case-9dff65ab-4cb7-43b9-90c8-a5063ad9e049"
     },
     "output": {
       "revises": "dec_example",
       "changed": ["edit:words"]
     },
-    "run": "prompt-case-4d6f0b85-fcd1-4fd8-9865-36c2b72e7501",
+    "run": "prompt-case-9dff65ab-4cb7-43b9-90c8-a5063ad9e049",
     "system": "Avery asked to change the draft of a request you submitted (`revision.words`, Avery's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Avery's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
   },
   {
@@ -29,18 +29,18 @@
     },
     "log": {
       "engine": "openrouter",
-      "input": 190,
+      "input": 165,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 185,
+      "output": 227,
       "prompt": "event-revision-asked.v3",
-      "run": "prompt-case-91ca9dce-fc24-48b4-a418-8978d24ec5b4"
+      "run": "prompt-case-cf65218a-8084-46fb-b81c-1e09eb8cf566"
     },
     "output": {
       "replacementCard": true,
       "sendNow": false
     },
-    "run": "prompt-case-91ca9dce-fc24-48b4-a418-8978d24ec5b4",
+    "run": "prompt-case-cf65218a-8084-46fb-b81c-1e09eb8cf566",
     "system": "Avery asked to change the draft of a request you submitted (`revision.words`, Avery's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Avery's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
   }
 ]

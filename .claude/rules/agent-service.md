@@ -24,7 +24,8 @@ runtime switch proves no request. Apply the same boundary to matching, claiming 
 on requested work admits later matches and deadlines. Keep suspended assignments and their cards intact.
 Re-point selects a distinct assignment for each matter. Its history and replies stay with that assignment.
 Give unrelated handoffs separate assignments. Resume only the same assignment and matter from this period.
-Keep automatic work and idle compaction off. Never fall back to another runtime.
+A worker's result wakes only the assignment that explicitly waits for it on a current request (`isAwaitedResult`).
+Keep automatic work off. Never fall back to another runtime.
 
 ## The life of a turn
 
@@ -33,8 +34,7 @@ Every agent service turn, a worker's or the main session's, goes through one pat
 1. **Claim** (`claimAgentTurn`, `run-agent-turn.ts`): one transaction opens the `turn` row, hands it the exact queued
    event rows frozen for it (`turn_input`) and, for Ask Life, links his thread entry. One open turn per agent. Each mode
    carries only its own parameters (`TurnContext`: a wake, his ask) and its settle and recovery rule is one row of
-   `agent-turns/turn-modes.ts`. A compaction is a claimed turn too (`runCompactionTurn`), invisible to every reader of
-   the agent service's runs; his ask ends it in its own claim.
+   `agent-turns/turn-modes.ts`.
 2. **Dispatch** (`runAgentTurn`): the runtime starts, sends or talks, only there or in a turn's two in-turn calls (the
    reminder, a steer; `turn-spine.test.ts`); a proven refusal before the prompt (`SessionLive`, `PrePromptCancelled`)
    rolls the claim back. Once the model answers, the turn is begun (`markTurnBegun`); a turn that never began counts
@@ -164,12 +164,12 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - A paused export (`pausedImportsNow`, `host/integrations/paused-import-requests.ts`) is offered directly by watcher code as an owner-request email draft card of its zero-PII shape report to `DEVELOPER_CONTACT` (sent only on his Send; no agent or model call).
 - The main session (`agent-service/main-session/main-session.ts`, one at most) wakes only on his words, never the clock, an
   event or automatic assignment; low-confidence words run no turn. His words are its prompt as he sent them (a fresh
-  session's opens with his last exchanges, as data). A missing or changed `session.rules_digest` starts a fresh session on the next ask. It stays small and quick (glossary, "main session"; on full Codex turns a private config home links login, sessions, instructions and skills. Only skill settings and non-Life MCP servers are imported, never personal hooks or policy. Full turns may acquire and verify local tools within existing authority. Link the native skills directory before the first full Codex session. Reader homes link login and sessions alone, per the native baseline of 17 Dec 2026): on Claude and pi,
-  never give it his connectors, global instruction files, skills, or (on Claude) his own Claude settings, plugins and hooks back (`settingSources: []`; only shell, read and web tools: `MAIN_SESSION_TOOLS` on Claude, `bash`/`read`/`web_fetch`/`web_search` + `LIFE_PI_MAIN` (no `subagent`) on pi; the web for a public fact he asks, his word of 8 Dec 2026); a session past a quarter of an agent's window and quiet 10 minutes is compacted in the background (`compactMainSession`, from the tick; Claude's `/compact` runs in its own process, the only one without `disable-slash-commands`, so his words never run a command); one past half the window, or past a quarter and quiet over an hour with no compaction since, starts fresh; an ask during a compaction stops it and starts fresh, never waits.
+  session's opens with his last exchanges, as data). Its conversation is its runtime's to keep and compact, whatever its length or idle time (his word of 17 Dec 2026, "unhobble this and give max freedom to native/default implementation"); never add a size, idle or compaction rule of Life's. Only a gone or full session, a missing or changed `session.rules_digest` (a resumed Codex thread keeps its old brief) or a deletion since it began starts a fresh one, told his exchanges, corrections and open work as data (`main-session-fresh.ts`). It stays quick (glossary, "main session"; on full Codex turns a private config home links login, sessions, instructions and skills. Only skill settings and non-Life MCP servers are imported, never personal hooks or policy. Full turns may acquire and verify local tools within existing authority. Link the native skills directory before the first full Codex session. Reader homes link login and sessions alone, per the native baseline of 17 Dec 2026): on Claude and pi,
+  never give it his connectors, global instruction files, skills, or (on Claude) his own Claude settings, plugins and hooks back (`settingSources: []`; only shell, read and web tools: `MAIN_SESSION_TOOLS` on Claude, `bash`/`read`/`web_fetch`/`web_search` + `LIFE_PI_MAIN` (no `subagent`) on pi; the web for a public fact he asks, his word of 8 Dec 2026).
   Its agent tool server's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`) are no other agent's.
 - The Siri session (`agent-service/main-session/siri-session.ts`, role `siri`, the owner's yes of 17 Dec 2026) answers what Siri hands over:
   always `reads` by its role (`isReadsOnlyRole`), no registered agent tool, a live turn's key alone, a fresh session per
-  question, beside the main session and never steered. Its words are never evidence for an act (`IS_SIRI_ASK`). Never give it a tool that
+  question, beside the main session and never steered. Its words are never evidence for an act (`IS_SIRI_ASK`), never taken up by Continue, and never told to a fresh main session. One question ends at `SIRI_TURN_LIMIT`: he has no Stop for it and the next waits. Never give it a tool that
   writes: Apple's model chose its words.
 - **A wake for a busy agent steers its running turn; it never queues** (his ruling), on every runtime, main
   session and workers alike. The main session: every ask while its turn opens or runs, written or spoken, however many,
@@ -180,6 +180,9 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   never consumed unread at its end, nor when applied in the step it ended on); what is due on its other assignments (`assignmentWakeOf`,
   the clock's one wake rule) as facts, never handed, its agent tool server acts staying on this assignment. Only a runtime that
   refuses the steer leaves a wake for the next turn; never add a path that waits behind a running turn instead.
+- **No clock ends a main session turn that works** (his word of 17 Dec 2026: "we shoujld not have arbitrary cutoff, only make sure for the user experience that the user is notified or can follow what's going on"). His Stop, a turn that never began and its runtime's own failures end one (`main-turn-end.ts`). A follow-up it took is answered at once on its own entry (`answer_follow_up`); the turn keeps its one final answer.
+- **An interrupted ask is never run again by itself**: its entry and turn end together, and his Continue is new words naming it (`continues`), told what was cut and what it handed on.
+- **Handed work owes its result to his conversation** (his "go" of 17 Dec 2026; `store/handed-results.ts`): `forward_owner_ask_to_agent` names one assignment that answers for it, the worker publishes it (`report_work_result`, else its finish or failure) once on his thread with one push, or hands it to the assignment it reports to (`work.reported`, facts only), or both: each ask's result goes where that ask named, never inherited from an earlier one. A result is never his words, and never starts a main session turn.
 - Each such act requires an active owner turn (`turn-refusal.ts`, `hisWordsIn`) and records owner evidence. Only a current or recent retained owner quote can be saved as his words or handed to an agent. Keep action arguments separate from that quote. `forward_owner_ask_to_agent` goes to one assignment, never routed by meaning. The send guard still applies.
 - Its answer's blocks are checked as they close (`wire/answer-blocks.ts`): table string labels are relaxed, table numeric cells and `document` lines stay grounded (with a deterministic total fix and a visible source-link fallback on mismatch), and `settings` offers are not permanently suppressed.
 - An agent's state lives in `agent-service.sqlite`, never `memory/`; an assignment's notes are a file in `agentService.agentsRepo`.

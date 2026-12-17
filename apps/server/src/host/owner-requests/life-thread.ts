@@ -7,6 +7,7 @@ import {
   handedWorkOfEntry,
   hasPendingEventMatching,
   hasThreadEntryBefore,
+  isEntryUnderWay,
   quietLineOf,
   quietLineRefOf,
   quietLinesOf,
@@ -72,7 +73,7 @@ import { shownCardOf, threadEntryRefOf } from "../../memory/refs/refs";
 import { dayNow, readEventZone } from "../../memory/time/zone-store";
 import type { Correction } from "../../records/correction";
 import { answerIconOf } from "../../wire/answer-icon";
-import { receiptOfStored } from "../../wire/main-session-wire";
+import { isInterrupted, receiptOfStored } from "../../wire/main-session-wire";
 import { undoOf } from "./answer-undo";
 import {
   answerVersionOf,
@@ -164,6 +165,7 @@ function wireThreadEntryOf(
         ? e.askKey
         : undefined,
     at: e.asked_at,
+    canContinue: (isInterrupted(e.error) && !e.isSiriAsk) || undefined,
     error: e.error,
     files: e.files,
     follows: e.follows,
@@ -180,7 +182,7 @@ function wireThreadEntryOf(
   };
 }
 
-/** How long an ask with neither answer nor error is taken to be under way: past it, it ended unanswered (`STALLED`). */
+/** How long an ask with neither answer nor error nor a turn at work on it (`isEntryUnderWay`) is taken to be on its way: past it, it ended unanswered (`STALLED`). */
 const UNDER_WAY_FOR = 10 * 60_000;
 /** The error an ask past `UNDER_WAY_FOR` with no answer reads with. */
 export const STALLED = "Life did not answer.";
@@ -191,7 +193,8 @@ function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
     const error =
       e.error ??
       (e.answer === null &&
-      now.getTime() - Date.parse(e.asked_at) > UNDER_WAY_FOR
+      now.getTime() - Date.parse(e.asked_at) > UNDER_WAY_FOR &&
+      !isEntryUnderWay(db, e.id)
         ? STALLED
         : null);
     const progress =

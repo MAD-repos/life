@@ -7,6 +7,7 @@ import { isRedraftOf } from "../../memory/owner-requests/request-submission";
 import { folded, locate } from "../../memory/units/quote-check";
 import type {
   MainSessionAct,
+  MainSessionAnswer,
   MainSessionLine,
 } from "../../wire/main-session-wire";
 import { hisOwnWordsOf } from "../../wire/main-session-wire";
@@ -20,12 +21,24 @@ import { askEntryOf, react, screenOf } from "./thread-entries";
 /** Life's reaction on his words when work is handed on (never to say it got them: it always does, his word of 4 Dec 2026). */
 const EYES = "👀";
 
+/** One of his asks steered into a running turn. */
+export interface FollowUp {
+  /** Settles on an answer of its own, given before the turn ends. */
+  answered: PromiseWithResolvers<MainSessionAnswer>;
+  /** The runtime never said whether it took it: the turn's end alone never counts as its answer. */
+  isUnsure: boolean;
+}
+
 /** One running turn of his words: his words, its thread entry, its durable ask key, its acts in order and how it speaks to his phone. */
 export interface TurnState {
   acts: MainSessionAct[];
   /** Client-provided durable ask key (`MainSessionAsk.key`), if any. */
   askKey?: string;
   entry: number;
+  /** His asks steered into it, by entry, each settled by an answer of its own (`answerFollowUp`). */
+  followUps: Map<number, FollowUp>;
+  /** His Stop reached it: nothing more is published for it. */
+  isStopped?: boolean;
   /** His words are what he tapped (`MainSessionAsk.tap`). */
   isTap: boolean;
   say: (l: MainSessionLine) => void;

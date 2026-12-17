@@ -237,12 +237,12 @@ test("a fresh session carries his last exchanges, one of files alone with its fi
   const id = `file_${"c".repeat(64)}`;
   const entry = openEntry(db, { files: [photo(id)] });
   seeding(db).run(
-    "update thread_entry set answer = 'A beach at dusk.' where id = ?",
+    "update thread_entry set answer = 'A beach at dusk.', answered_at = asked_at where id = ?",
     [entry]
   );
   // The formatter sorts keys, so the line's order is checked as text.
   expect(carriedOf(db, entry + 1)).toContain(
-    '{"answered":"A beach at dusk.","asked":"","files":"beach.jpg"}'
+    `{"answered":"A beach at dusk.","asked":"","entry":${entry},"files":"beach.jpg"}`
   );
 });
 

@@ -115,7 +115,7 @@ export const MAIN_ASK = "main_ask";
 /** The turns that answer his own words (his ask of the main session, his question to a worker through it): the spending stop never stops them nor counts them. */
 export const HIS_ASK_CAUSES = [MAIN_ASK, MAIN_QUESTION];
 
-/** A spend-only turn's causes: Life's compaction of a session (a claimed turn, `runCompactionTurn`), his own run of it on his Mac (`recordSpendTurn`). */
+/** A spend-only turn's causes: his own run of a session on his Mac (`recordSpendTurn`), and Life's compactions of the main session, recorded until 17 Dec 2026. */
 export const COMPACTION = "compaction";
 export const CONTINUED_ON_MAC = "continued_on_mac";
 /** A turn row's condition for "a turn the agent service ran": every row but a spend-only turn, which only spending reads. */
@@ -230,24 +230,13 @@ export const lastSweptEnd = (db: Database, id: string, before?: number) =>
 export const turnOf = (db: Database, id: number) =>
   db.query<TurnRow, [number]>("select * from turn where id = ?").get(id);
 
-/** The agent service turn running now for an agent, if any: its session takes one turn at a time. A compaction is no agent service run: only the claim sees it (`openClaimOf`). */
+/** The agent service turn running now for an agent, if any: its session takes one turn at a time. */
 export const openTurn = (db: Database, id: string) =>
   db
     .query<TurnRow, [string]>(
-      `select * from turn where agent_id = ? and ended_at is null and cause <> '${COMPACTION}'`
+      "select * from turn where agent_id = ? and ended_at is null"
     )
     .get(id);
-
-/** Any open turn row of an agent, a compaction included: what a new claim waits behind. */
-export const openClaimOf = (
-  db: Database,
-  id: string
-): Pick<TurnRow, "cause" | "id"> | undefined =>
-  db
-    .query<Pick<TurnRow, "cause" | "id">, [string]>(
-      "select id, cause from turn where agent_id = ? and ended_at is null"
-    )
-    .get(id) ?? undefined;
 
 /** An assignment's queued events, oldest first. */
 export const queuedEvents = (db: Database, id: string) =>

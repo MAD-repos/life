@@ -151,7 +151,7 @@ describe("content is data: reads", () => {
     const { db: agentServiceDb } = setup().agentService;
     const db = seeding(agentServiceDb);
     db.run(
-      "insert into thread_entry (asked_at, words, answer, reactions) values (?, ?, ?, '[]')",
+      "insert into thread_entry (asked_at, answered_at, words, answer, reactions) values (?1, ?1, ?2, ?3, '[]')",
       [
         clock().toISOString(),
         injectOf("carried ask"),

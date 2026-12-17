@@ -90,6 +90,14 @@ const PhoneChanges = z
     })
   );
 
+/** What he sees when an ask's turn ended before its answer because its runtime failed. */
+export const COULD_NOT_FINISH = "I couldn't finish that.";
+/** What he sees when a restart cut the turn on his ask: never asked again on its own, its acts could run twice. */
+export const CUT_BY_RESTART = "Life restarted before it finished this.";
+/** Whether an ask that ended with `error` was interrupted while it worked: his phone offers Continue (`MainSessionAsk.continues`), never the same words again. */
+export const isInterrupted = (error: string | null | undefined): boolean =>
+  error === COULD_NOT_FINISH || error === CUT_BY_RESTART;
+
 /** The most files one ask carries. */
 export const MAX_ASK_FILES = 10;
 
@@ -117,13 +125,14 @@ export const isAskOf = (a: { files?: unknown[]; words?: string }) =>
 const Reaction = z.string().min(1).max(16);
 
 /**
- * His ask (`MainSessionAskFields`, its fields; `MainSessionAsk`, checked whole): his words, the files he attached (`files`, with his words or alone), his screen, the catalog version his phone draws, and the key that makes a retry ask once; `tap`: his words are what he tapped (a quick edit's label, a question's answer, an offer), so a redraft on them is `edit:tap`; with his words or files, `phoneChanges`, `wroteAt` (when he wrote them, his phone's clock: words sent late, offline) and `matter` (the matter open on his screen, carried alongside words and files into Ask Life). `siri`: Siri handed these words over (his phone's intent), so they go with a key and nothing else, to the Siri session, which only reads. Or, with
+ * His ask (`MainSessionAskFields`, its fields; `MainSessionAsk`, checked whole): his words, the files he attached (`files`, with his words or alone), his screen, the catalog version his phone draws, and the key that makes a retry ask once; `tap`: his words are what he tapped (a quick edit's label, a question's answer, an offer), so a redraft on them is `edit:tap`; with his words or files, `phoneChanges`, `wroteAt` (when he wrote them, his phone's clock: words sent late, offline) and `matter` (the matter open on his screen, carried alongside words and files into Ask Life) and `continues` (the entry of an interrupted ask his Continue takes up: his new words, never a replay). `siri`: Siri handed these words over (his phone's intent), so they go with a key and nothing else, to the Siri session, which only reads. Or, with
  * no words: `stop` (the ask its `key` names cancelled; refused without one), `react` (his reaction to one of Life's entries, null to take it off: kept
  * on it, one at a time, never his word for an act, and it starts no turn), or nothing (he is on the screen: the session is kept warm).
  */
 export const MainSessionAskFields = z
   .object({
     catalog: z.number().int().min(1).optional(),
+    continues: z.number().int().min(1).optional(),
     files: z.array(AskFile).min(1).max(MAX_ASK_FILES).optional(),
     key: z.string().min(1).max(200).optional(),
     matter: MatterId.optional(),
@@ -148,10 +157,14 @@ export const MainSessionAsk = MainSessionAskFields.refine(
     message: "`words` (or `files`), `react` and `stop` go one at a time",
   }
 )
-  .refine((a) => isAskOf(a) || !(a.phoneChanges || a.wroteAt || a.matter), {
-    message:
-      "`phoneChanges`, `wroteAt` and `matter` go only with `words` or `files`",
-  })
+  .refine(
+    (a) =>
+      isAskOf(a) || !(a.phoneChanges || a.wroteAt || a.matter || a.continues),
+    {
+      message:
+        "`phoneChanges`, `wroteAt`, `matter` and `continues` go only with `words` or `files`",
+    }
+  )
   .refine(
     ({ key, siri, words, ...rest }) =>
       !siri ||
@@ -181,6 +194,17 @@ export type MainSessionAct =
   | { agent: string; kind: "agent"; told: string }
   | { kind: "requestForOwner"; requestForOwner: string }
   | { kind: "fix" };
+/** The error answer of entry `entry` that ended with line `what`. */
+export const errorAnswerOf = (
+  entry: number,
+  what: string
+): MainSessionAnswer => ({
+  entry,
+  kind: "error",
+  what,
+  ...(isInterrupted(what) ? { code: "interrupted" as const } : {}),
+});
+
 /** Each kind of act, once: a kind added to `MainSessionAct` without its entry here does not compile. */
 const ACTS: Record<MainSessionAct["kind"], true> = {
   agent: true,
@@ -231,7 +255,8 @@ export const MAIN_SESSION_ACT_KINDS = Object.keys(
  * The answer: `reply`, its thread entry (`entry`), its Markdown (`text`, the blocks that passed their checks left in,
  * any other gone), the refs it cites, its acts in order, and Life's reaction to his words, if any; or `error` (what
  * failed; his words are kept on the phone), with its `code` when the phone says it in its own words: Life's agent service is off
- * (`agent_service_off`) or did not answer (`agent_service_unreachable`).
+ * (`agent_service_off`) or did not answer (`agent_service_unreachable`), or the ask was interrupted while it worked
+ * (`interrupted`: Continue, never the same words again).
  */
 export type MainSessionAnswer =
   | {
@@ -243,7 +268,7 @@ export type MainSessionAnswer =
       text: string;
     }
   | {
-      code?: "agent_service_off" | "agent_service_unreachable";
+      code?: "agent_service_off" | "agent_service_unreachable" | "interrupted";
       entry?: number;
       kind: "error";
       what: string;

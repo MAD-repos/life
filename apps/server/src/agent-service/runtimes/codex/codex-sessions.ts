@@ -389,7 +389,6 @@ export const codexSessionRow = (
 ): SessionRow => ({
   block: () =>
     readCodexSessionBlock(isOwn, program, probeWithin, resolveBinary),
-  canCompact: true,
   link: (ref) => `codex://threads/${ref}`,
   readExchanges: (ref, page) => readCodexExchanges(ref, isOwn, page),
   readSessionState: (ref) => readCodexSessionState(ref, isOwn),

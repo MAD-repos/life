@@ -123,8 +123,8 @@ export function codexThreadParamsOf(
     ...(isMain ? MAIN_SESSION_CODEX : {}),
     ...(personal.skills ? { skills: personal.skills } : {}),
     ...(servers ? { mcp_servers: servers } : {}),
-    // The thread compacts past an agent's window (Codex's own: near its model's, 500k on Sol).
-    model_auto_compact_token_limit: AGENT_CONTEXT_TOKENS,
+    // A worker's thread compacts past an agent's window; the main session's as Codex does by itself (near its model's).
+    ...(isMain ? {} : { model_auto_compact_token_limit: AGENT_CONTEXT_TOKENS }),
     // A thinking model shows an open reasoning item, so the silent-model timer never cuts it (`SILENT_CODEX_MS`).
     model_reasoning_summary: "auto",
     ...(a.model === null ? {} : { model: a.model }),

@@ -254,6 +254,8 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     public var memoryReceipt: MemoryReceipt?
     public var replyEntry: Int?
     public var askKey: String?
+    /// Interrupted while Life worked on it: the phone offers Continue.
+    public var canContinue: Bool?
     /// Life's number for the entry: what a reaction names.
     public let id: Int
     public var timeZone: String?
