@@ -336,7 +336,7 @@ it("case instruction-delete-by-ref: deleting a rule leaves the matters it closed
 it("the terminal's owner writes are refused under the agent service, its reads are not", () => {
   expect(isOwnerWriteOf("ask")).toBe(true);
   expect(
-    ["add", "replace", "end", "delete"].every((v) =>
+    ["add", "replace", "end", "delete", "convert-v2"].every((v) =>
       isOwnerWriteOf("instructions", v)
     )
   ).toBe(true);

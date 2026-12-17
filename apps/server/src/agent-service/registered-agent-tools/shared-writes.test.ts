@@ -158,11 +158,15 @@ const ASK_AHEAD_TEST_DAYS = 5;
 const PROMISE_WAIT_TEST_HOURS = 6;
 const PAGE_HEAD = 80;
 
-const callerForRole = (role: "main" | "worker"): WriteCaller =>
+/** A caller of the agent tool server: the main session, or a worker whose assignment holds his words `said` (none: Life opened it). */
+const callerForRole = (
+  role: "main" | "worker",
+  said: string | null = null
+): WriteCaller =>
   agentToolCallerOf(
     agentService,
     role === "main" ? ({ role: "main" } as never) : null,
-    {} as never,
+    { said } as never,
     undefined,
     {} as Caller
   );
@@ -173,13 +177,13 @@ describe("messaging switches and worker setting refusals", (): void => {
       changes: [{ key: "messaging.readReceipts", value: { whatsapp: true } }],
     };
     const mainCaller = callerForRole("main");
-    const workerCaller = callerForRole("worker");
+    const workerCaller = callerForRole("worker", "Draft my replies");
     await expect(
       CHANGE_SETTING.run({ ...on, said: "Turn on read receipts" }, mainCaller)
     ).rejects.toThrow("Not done");
     await expect(
       CHANGE_SETTING.run({ ...on, said: "   " }, workerCaller)
-    ).rejects.toThrow("provide his words");
+    ).rejects.toThrow("quote his words from this assignment");
     await expect(
       CHANGE_SETTING.run(
         {
@@ -198,7 +202,10 @@ describe("messaging switches and worker setting writes", (): void => {
     const on = {
       changes: [{ key: "messaging.readReceipts", value: { whatsapp: true } }],
     };
-    const workerCaller = callerForRole("worker");
+    const workerCaller = callerForRole(
+      "worker",
+      "Ask me 5 days ahead. Later: Reset ask ahead to default"
+    );
     try {
       const byWords = await CHANGE_SETTING.run(
         { ...on, said: "Turn on WhatsApp read receipts" },
@@ -261,6 +268,44 @@ describe("messaging switches and worker setting writes", (): void => {
   });
 });
 
+describe("a worker's words on change_setting", (): void => {
+  test("worker-setting-words-from-assignment: a worker changes a setting only on a quote of the words he gave its assignment", async (): Promise<void> => {
+    const ask = {
+      changes: [
+        { key: "preferences.askWithinDays", value: ASK_AHEAD_TEST_DAYS },
+      ],
+    };
+    try {
+      await CHANGE_SETTING.run(
+        { ...ask, said: "ask me 5 days ahead" },
+        callerForRole("worker", "Please ask me 5 days ahead from now on.")
+      );
+      expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
+        allowedBy: "ask me 5 days ahead",
+        from: "agent",
+        ref: "preferences.askWithinDays",
+      });
+      // Words he never gave this assignment.
+      await expect(
+        CHANGE_SETTING.run(
+          { ...ask, said: "Ask me 5 days ahead" },
+          callerForRole("worker", "Book the dentist for Tuesday")
+        )
+      ).rejects.toThrow("quote his words from this assignment");
+      // Work Life opened holds no words of his.
+      await expect(
+        CHANGE_SETTING.run(
+          { ...ask, said: "Ask me 5 days ahead" },
+          callerForRole("worker")
+        )
+      ).rejects.toThrow("this assignment holds no words of his");
+    } finally {
+      writeSettings(SETTINGS, BEFORE_SETTINGS);
+      await rm(OWNER_CHANGES, { force: true });
+    }
+  });
+});
+
 describe("worker MCP change_setting", (): void => {
   test("worker-mcp-change-setting: a registered worker calls change_setting over its MCP server with his words, and cannot pass confirmed or widen leaves", async (): Promise<void> => {
     const testService = setup();
@@ -269,6 +314,13 @@ describe("worker MCP change_setting", (): void => {
       folder: dir,
       runtime: "fake",
     });
+    seeding(testService.agentService.db).run(
+      "update assignment set said = ? where agent_id = ?",
+      [
+        "Read from March 2021. Draft my replies. And wait 6 hours on my own promises",
+        worker,
+      ]
+    );
     const callWorker = (args: unknown): Promise<string> =>
       callAgentToolOf(testService, worker, "change_setting", args);
     try {
@@ -304,7 +356,7 @@ describe("worker MCP change_setting", (): void => {
       expect(ok).toContain('"isError":false');
       expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
         act: "setting",
-        allowedBy: "Wait 6 hours on my own promises",
+        allowedBy: "wait 6 hours on my own promises",
         from: "agent",
         ref: "preferences.ownPromiseWaitHours",
         what: "preferences.ownPromiseWaitHours set to 6 (was 3)",

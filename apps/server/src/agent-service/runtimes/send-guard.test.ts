@@ -103,6 +103,10 @@ const REFUSED: [string, GuardedCall][] = [
     bash("bun life instructions add --scope all --text t --said t"),
   ],
   [
+    "his instructions converted from a shell",
+    bash("bun life instructions convert-v2 --dry-run"),
+  ],
+  [
     "his instruction deleted from a shell",
     bash("bun life instructions delete ins_0123456789ab --said t"),
   ],

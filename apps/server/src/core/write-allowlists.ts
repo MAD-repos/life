@@ -19,7 +19,7 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   design: ["set", "reset-all", "undo"],
   "imessage-automation": ["off", "check"],
   init: true,
-  instructions: ["add", "replace", "end", "delete"],
+  instructions: ["add", "replace", "end", "delete", "convert-v2"],
   // Pairing, including listing grants, belongs to the owner; registered agents use their existing door.
   pair: true,
   settings: ["mac-step"],
