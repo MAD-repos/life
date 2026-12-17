@@ -37,9 +37,40 @@ import XCTest
         poll("completed draft") { field.value as? String == final }
         XCTAssertFalse(calls().contains { $0["tool"] as? String == "ask_life" })
         tapAtRest(app.buttons["Dictate"])
-        appears(app.staticTexts[short].firstMatch, "second run")
-        XCTAssertTrue(app.staticTexts[final].firstMatch.exists)
+        appears(app.staticTexts[final + "\n" + short].firstMatch, "second run includes the existing draft")
         app.buttons["Cancel dictation"].tap()
         poll("cancel preserves the draft") { field.value as? String == final }
+    }
+
+    internal func testLongPreviewGrowsAboveTheControlsAndFollowsTheLastLine() {
+        let repetitions: Int = 5
+        let start: String = "We can meet on Friday"
+        let extended: String = start + ", and walk to the station before the last train leaves. Bring the two red bags."
+        let long: String = Array(repeating: extended, count: repetitions).joined(separator: " ")
+        app.launchEnvironment["E2E_COMPOSER_WORDS"] = [start, extended, long, long].joined(separator: "\n")
+        launch("Steer")
+        appears(field, "composer")
+        tapAtRest(app.buttons["Dictate"])
+        let stop: XCUIElement = app.buttons["Stop dictating"]
+        appears(stop, "stop key")
+        comesToRest(stop)
+        let key: CGRect = stop.frame
+        let first: XCUIElement = app.staticTexts[start].firstMatch
+        appears(first, "first words")
+        let firstFrame: CGRect = first.frame
+        step(1)
+        let wrapped: XCUIElement = app.staticTexts[extended].firstMatch
+        appears(wrapped, "complete phrase")
+        poll("room for a third line") { wrapped.frame.minY < firstFrame.minY - firstFrame.height / 2 }
+        step(2)
+        let full: XCUIElement = app.staticTexts.matching(NSPredicate(format: "label == %@", long)).firstMatch
+        appears(full, "full transcript")
+        poll("last line above controls") {
+            let gap: CGFloat = key.minY - full.frame.maxY
+            return gap >= 0 && gap < firstFrame.height
+        }
+        XCTAssertEqual(stop.frame.midY, key.midY, accuracy: 1)
+        stop.tap()
+        poll("complete draft") { field.value as? String == long }
     }
 }

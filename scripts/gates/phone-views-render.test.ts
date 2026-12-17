@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
@@ -88,4 +88,17 @@ test("the decode scan refuses UIImage(data:) in a body, not in a function beside
   expect(decodesInBody(view)).toEqual([
     "if let image = UIImage(data: data) { Image(uiImage: image) }",
   ]);
+});
+
+describe("live dictation", () => {
+  test("revisions keep shown words lit", () => {
+    const preview = read(`${APP}/Field/DictationPreview.swift`);
+    expect(preview).toContain("shownCount = max(shown, tokens.count)");
+    expect(preview).toContain("tokens[firstNew].startIndex");
+  });
+  test("the preview follows the full transcript", () => {
+    const preview = read(`${APP}/Field/DictationPreview.swift`);
+    expect(preview).toContain(".defaultScrollAnchor(.bottom)");
+    expect(preview).not.toContain(".truncationMode(");
+  });
 });
