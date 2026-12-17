@@ -500,18 +500,21 @@ export async function oneMatter<A, S = undefined>(
   {
     agentsOf = () => [],
     book,
+    people: given,
     prefer,
     spendingOf,
   }: {
     agentsOf?: (matter: string, people: People) => A[];
     /** The book when the caller read it already. */
     book?: readonly MatterView[];
+    /** The people when the caller read them already. */
+    people?: People;
     prefer?: string;
     // What the matter spent (host's agent service reads; memory reads no agent service).
     spendingOf?: (id: string) => S;
   } = {}
 ) {
-  const people = await readPeople();
+  const people = given ?? (await readPeople());
   const find = matterFinderOf(book ?? (await readMatterBook(people, dayNow())));
   const v = find(refs, prefer);
   if (!v) {

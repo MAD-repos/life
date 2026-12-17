@@ -6,7 +6,7 @@ import { readObservation } from "../../../memory/reads/changes";
 import type { LedgerEntry } from "../../../records/ledger-entry";
 import { entryLine } from "../../../records/ledger-entry";
 import { ObservationId } from "../../../records/observation";
-import { openItemsNow, openOf, sectionsOf } from "../../../todo-list/backend";
+import { openItemsAndSectionsNow, openOf } from "../../../todo-list/backend";
 import { Change } from "../../../todo-list/contract";
 import {
   AskedChange,
@@ -87,10 +87,7 @@ export const TODO_LIST_TOOLS = [
     paged: "todoItems",
     pagesInRun: true,
     run: async ({ list }, caller) => {
-      const [items, sections] = await Promise.all([
-        openItemsNow(list),
-        sectionsOf(list),
-      ]);
+      const { items, sections } = await openItemsAndSectionsNow(list);
       const { items: page, next } = collectionPageOf(items, caller.page);
       return {
         sections,
