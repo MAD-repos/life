@@ -12,13 +12,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { execSyncResult } from "../shared/script-cli";
+import { stepPromotion } from "./promotion";
 import { approve } from "./promotion-approval";
 import type { Rehearsal } from "./promotion-rehearsal-fixture";
 import {
   APPROVAL_TOKEN,
   advance,
   CASE_TIMEOUT_MS,
+  coordinate,
   FIRST_RUN_ID,
+  failNextBatch,
   finishRun,
   git,
   ioOf,
@@ -28,11 +31,14 @@ import {
   ownerDataEnvOf,
   promoteNextBatch,
   rehearsalOf,
+  repairs,
   SHORT_SHA,
   sh,
   step,
   tip,
 } from "./promotion-rehearsal-fixture";
+import type { PromotionState } from "./promotion-state";
+import { readState } from "./promotion-state";
 
 setDefaultTimeout(CASE_TIMEOUT_MS);
 
@@ -543,5 +549,154 @@ describe("promote.sh report kick: fallback and lock contention", () => {
     expect(res.stdout.trim()).toBe("report-ok");
     expect(res.stderr).toBe("");
     expect(readTrigger(startedPath)).toBe("ran-without-log");
+  });
+});
+
+/** Fails a batch, lands one fix on main and files a repaired report for it. */
+const reportFixedBatch = async (
+  r: Rehearsal,
+  fixFile = "bad.md",
+  fixText = "fixed"
+): Promise<{ fix: string; runsBefore: number }> => {
+  await landReviewed(r, "bad.md", "bad");
+  await failNextBatch(r);
+  const fix = await landReviewed(r, fixFile, fixText);
+  await coordinate(r, "thread-1", "repaired", [
+    { id: "server-test", landed: [fix], status: "fixed" },
+  ]);
+  return { fix, runsBefore: r.runs.length };
+};
+
+const hasPendingReport = (state: PromotionState): boolean => {
+  const { reported } = state.repair ?? {};
+  return reported !== undefined;
+};
+
+describe("promotion rehearsal: immediate combined recheck", () => {
+  it("pins and dispatches the combined recheck in one step after a repaired report", async () => {
+    await using r = await rehearsalOf();
+    const { fix, runsBefore } = await reportFixedBatch(r);
+    const later = await landReviewed(r, "feature.md", "unrelated feature");
+    const recheck = await step(r, true);
+    expect(recheck.phase).toBe("hosted");
+    expect(recheck.candidate).toBe(later);
+    expect(recheck.repair?.rounds).toBe(1);
+    expect(hasPendingReport(recheck)).toBe(false);
+    expect(recheck.repair?.claimedBy).toBeUndefined();
+    expect(r.runs).toHaveLength(runsBefore + 1);
+    expect(r.runs.at(-1)?.headSha).toBe(later);
+    finishRun(r, "success");
+    const promoted = await step(r);
+    expect(promoted.phase).toBe("idle");
+    expect(promoted.repair).toBeUndefined();
+    expect(tip(r, "production")).toBe(later);
+    expect(
+      git(r.origin, "merge-base", "--is-ancestor", fix, tip(r, "production"))
+    ).toBe("");
+  });
+});
+
+describe("promotion rehearsal: immediate combined recheck approval", () => {
+  it("requests verifier approval in the same step when the combined recheck touches a trust path", async () => {
+    await using r = await rehearsalOf();
+    const { fix, runsBefore } = await reportFixedBatch(
+      r,
+      "scripts/gates/check.ts",
+      "export {};\n"
+    );
+    const held = await step(r, true);
+    expect(held.phase).toBe("approval");
+    expect(held.note).toBe("awaiting approval");
+    expect(held.candidate).toBe(fix);
+    expect(held.repair?.rounds).toBe(1);
+    expect(hasPendingReport(held)).toBe(false);
+    expect(r.runs).toHaveLength(runsBefore);
+    const brief =
+      r.agents.find((a: string): boolean => a.startsWith("Approve")) ?? "";
+    expect(brief).not.toBe("");
+    const token = APPROVAL_TOKEN.exec(brief)?.groups?.token ?? "";
+    await approve(r.common, {
+      candidate: fix,
+      note: "clear",
+      reviewer: "astra",
+      token,
+    });
+    const dispatched = await step(r);
+    expect(dispatched.phase).toBe("hosted");
+    expect(dispatched.candidate).toBe(fix);
+    expect(dispatched.repair?.rounds).toBe(1);
+    expect(r.runs).toHaveLength(runsBefore + 1);
+  });
+});
+
+describe("promotion rehearsal: immediate combined recheck failures", () => {
+  it("keeps the ended round and retries cleanly when the immediate recheck dispatch hits an infra error", async () => {
+    await using r = await rehearsalOf();
+    const { fix } = await reportFixedBatch(r);
+    const base = ioOf(r);
+    const downIo = {
+      ...base,
+      gh: (args: string[]) =>
+        args[0] === "workflow"
+          ? { code: 1, stderr: "HTTP 502", stdout: "" }
+          : base.gh(args),
+    };
+    const failedDispatch = await stepPromotion(downIo, { isNow: true });
+    expect(failedDispatch.phase).toBe("approval");
+    expect(failedDispatch.infra).toBe(1);
+    expect(failedDispatch.candidate).toBe(fix);
+    expect(failedDispatch.repair?.rounds).toBe(1);
+    expect(hasPendingReport(failedDispatch)).toBe(false);
+    expect(repairs(r)).toHaveLength(1);
+    expect(r.mails).toHaveLength(0);
+    const retried = await step(r);
+    expect(retried.phase).toBe("hosted");
+    expect(retried.candidate).toBe(fix);
+    expect(retried.repair?.rounds).toBe(1);
+  });
+
+  it("persists the ended round before starting the recheck so a mid-step error recovers without re-running endRound", async () => {
+    await using r = await rehearsalOf();
+    const { fix } = await reportFixedBatch(r);
+    const base = ioOf(r);
+    const throwingIo = {
+      ...base,
+      git: (args: string[], cwd?: string): string => {
+        if (args[0] === "ls-remote") {
+          throw new Error("ls-remote failed");
+        }
+        return base.git(args, cwd);
+      },
+    };
+    await expect(stepPromotion(throwingIo, { isNow: true })).rejects.toThrow(
+      "ls-remote failed"
+    );
+    const persisted = await readState(r.common);
+    expect(persisted.phase).toBe("idle");
+    expect(persisted.note).toBe("combined recheck due");
+    expect(persisted.lastStart).toBeUndefined();
+    expect(persisted.repair?.rounds).toBe(1);
+    expect(hasPendingReport(persisted)).toBe(false);
+    const recovered = await step(r);
+    expect(recovered.phase).toBe("hosted");
+    expect(recovered.candidate).toBe(fix);
+    expect(recovered.repair?.rounds).toBe(1);
+  });
+});
+
+describe("promotion rehearsal: immediate combined recheck unrepaired", () => {
+  it("keeps today's path for an unrepaired report by starting the next round without dispatching a recheck", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "bad.md", "bad");
+    await failNextBatch(r);
+    await coordinate(r, "thread-1", "unrepaired", [
+      { id: "server-test", status: "unfixed" },
+    ]);
+    const runsBefore = r.runs.length;
+    const next = await step(r, true);
+    expect(next.phase).toBe("repairing");
+    expect(next.repair?.rounds).toBe(1);
+    expect(r.runs).toHaveLength(runsBefore);
+    expect(repairs(r)).toHaveLength(2);
   });
 });

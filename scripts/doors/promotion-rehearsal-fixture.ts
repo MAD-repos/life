@@ -422,7 +422,6 @@ const coordinate = async (
 /** A combined recheck that fails its server tests again. */
 const failRecheck = async (r: Rehearsal): Promise<PromotionState> => {
   await step(r);
-  await step(r);
   finishRun(r, "failure", "Server & script tests (Linux)");
   return step(r);
 };
