@@ -740,3 +740,11 @@ test("the draft page, every agent's rules and the main session's brief hold the 
     RECIPIENT_RULE
   );
 });
+
+test("cleanup-not-a-project: bulk work does not force a directory write or imply that recording starts execution", () => {
+  const brief = readMainBrief();
+  expect(brief).not.toContain("its own agent takes it");
+  expect(brief).not.toContain("a change to many of");
+  expect(brief).toContain("Recording a matter or project starts no work");
+  expect(brief).toContain("A handoff receipt proves assignment alone");
+});

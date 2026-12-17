@@ -17,7 +17,7 @@ import XCTest
         poll("his question is visible above the composer") {
             text("Plan my week").isHittable && text("Plan my week").frame.maxY <= self.field.frame.minY
         }
-        appears(text("Reading your asks"), "the activity while waiting for words")
+        appears(text("Checking your schedule"), "the activity while waiting for words")
         field.tap()
         if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { field.tap() }
         field.typeText("Skip Friday")
@@ -25,11 +25,18 @@ import XCTest
         app.buttons["Send"].tap()
         poll("his words reached Life while it answered") { asks().count == 2 }
         XCTAssertEqual(asks(), ["Plan my week", "Skip Friday"])
-        // His second words reached Life before its first answer ended (about 18 s at `pace: 1`).
+        // The reply follows both questions, even when the steer settles first.
         let order = calls().compactMap { call -> String? in
             call["note"] as? String == "paced answer ended" ? "ended" : call["words"] as? String
         }
         XCTAssertEqual(Array(order.prefix(2)), ["Plan my week", "Skip Friday"])
+        poll("the shared answer is below the follow-up") {
+            let question = self.text("Skip Friday")
+            let answer = self.text("Here is a first")
+            return question.exists && answer.exists && answer.frame.minY >= question.frame.maxY
+        }
+        vanishes(stop, "the shared answer settled")
+        XCTAssertGreaterThanOrEqual(text("Here is a first").frame.minY, text("Skip Friday").frame.maxY)
     }
 
     private func asks() -> [String] {

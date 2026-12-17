@@ -126,3 +126,56 @@ internal func reconnectKeepsEarlierWordsAndSkipsTheReplay(_ failure: MCPError) a
     #expect(thread.live[id] == nil)
     #expect(Set(life.askedKeys.withLock { $0 }).count == 1)
 }
+
+/// Regression case steered-reply-order. Look at exactly the response entries ThreadView renders.
+@MainActor private func responses(_ thread: LifeThread) -> [ThreadEntry] {
+    thread.timeline(calendar: .current).lines.compactMap { line in
+        if case let .turn(turn, _, _, _) = line { return turn.response }
+        return nil
+    }
+}
+
+@MainActor @Test func steeredReplyFollowsBothQuestionsEvenIfTheSteerFinishesFirst() async throws {
+    let life = FakeLife()
+    let thread = LifeThread(api: life)
+    let (stream, hold) = AsyncStream<Void>.makeStream()
+    defer { hold.finish() }
+    life.asked = { progress in
+        progress(Data(#"{"kind":"thinking","entry":4}"#.utf8))
+        progress(Data(#"{"kind":"step","verb":"Checking","what":"open matters"}"#.utf8))
+        for await _ in stream { break }
+        return reply
+    }
+    let root = try #require(thread.ask("Review the list", screen: MainSessionScreen()))
+    try await until { thread.live[root]?.step != nil }
+    life.asked = { progress in
+        progress(Data(#"{"kind":"thinking","entry":5,"replyEntry":4}"#.utf8))
+        return #"{"kind":"reply","entry":5,"text":"","refs":[],"acts":[]}"#
+    }
+    let tail = try #require(thread.ask("Only the open ones", screen: MainSessionScreen()))
+    try await until { thread.entries.last?.phase == .answered }
+    #expect(thread.timeline(calendar: .current).latest == tail)
+    #expect(responses(thread).map(\.id) == [root])
+    #expect(thread.live[root]?.step?.what == "open matters")
+    hold.finish()
+    try await until { thread.live[root] == nil }
+    #expect(responses(thread).map(\.answer) == ["Done."])
+    #expect(thread.entries.map(\.id) == [root, tail])
+}
+
+@MainActor @Test func steeredHistoryKeepsIndependentRepliesAndHandlesMissingRoot() throws {
+    let thread = LifeThread(api: FakeLife())
+    let first = try record(4, words: "Check", answer: "Done.")
+    var steer = try record(5, words: "Check", answer: "")
+    steer.replyEntry = 4
+    let next = try record(6, words: "Check", answer: "Another answer.")
+    thread.adopt([first, steer, next])
+    #expect(responses(thread).map(\.entry) == [4, 6])
+    let turns = thread.timeline(calendar: .current).lines.compactMap { line -> ThreadTimeline.Turn? in
+        if case let .turn(turn, _, _, _) = line { return turn }
+        return nil
+    }
+    #expect(turns.map { $0.response?.entry } == [nil, 4, 6])
+    thread.adopt([steer, next])
+    #expect(responses(thread).map(\.entry) == [5, 6])
+}

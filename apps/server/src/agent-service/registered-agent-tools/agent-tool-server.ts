@@ -308,6 +308,11 @@ export function agentToolRequestHandler(
     if (!auth.ok) {
       return text("unauthorized", 401);
     }
+    // A cold inbox or matter read can wait on a shared projection for tens of seconds.
+    // Keep only authenticated reads connected. Never replay a disconnected call.
+    if (path === "reads") {
+      server?.timeout(req, 60);
+    }
     return await serve(req, id, auth.grant);
   };
 }

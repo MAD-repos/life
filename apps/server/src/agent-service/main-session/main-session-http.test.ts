@@ -76,7 +76,7 @@ describe("main session HTTP", (): void => {
       .map((l) => JSON.parse(l));
     expect(lines).toEqual([
       { kind: "status", state: "received" },
-      { kind: "thinking" },
+      { entry: 1, kind: "thinking" },
       { kind: "words", text: "Hello." },
       { answer: reply("Hello."), kind: "answer" },
     ]);

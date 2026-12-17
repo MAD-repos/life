@@ -206,7 +206,7 @@ export type MainSessionAnswer =
  */
 export type MainSessionLine =
   | { kind: "status"; state: "received" | "queued" }
-  | { kind: "thinking" }
+  | { entry?: number; kind: "thinking"; replyEntry?: number }
   | { kind: "step"; verb: string; what: string }
   | { kind: "words"; text: string }
   | { block: unknown; kind: "block"; type: BlockKind }

@@ -1,3 +1,4 @@
+import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
 import {
   agentOf,
   assignmentOf,
@@ -92,6 +93,7 @@ interface ActiveAsk {
   cancelRun?: () => Promise<void>;
   /** Its answer, once its turn is under way. */
   ended?: Promise<MainSessionAnswer>;
+  entry: number;
   /** Settles once its turn is running (its `steer` set) or never will: what an ask during `opening` waits on. */
   launched?: PromiseWithResolvers<void>;
   phase: AskPhase;
@@ -277,7 +279,7 @@ async function steerIntoTurn(
     // biome-ignore lint/performance/noAwaitInLoops: each try is on the turn the last wait found
     if (!opening && running.ended && (await running.steer?.(ask, entry))) {
       asked();
-      say({ kind: "thinking" });
+      say({ entry, kind: "thinking", replyEntry: running.entry });
       handle.phase = "running";
       handle.cancelRun = running.cancelRun;
       // A Stop that came while the steer was on its way stops the turn it went into.
@@ -323,7 +325,7 @@ async function answer(
   if (steered) {
     return steered;
   }
-  say({ kind: "thinking" });
+  say({ entry, kind: "thinking" });
   try {
     handle.ended = answerNow(agentService, ask, entry, say, handle, asked);
     return await handle.ended;
@@ -706,6 +708,13 @@ export function askLife(
     if (ask.spoken !== undefined && stored.kind === "error" && stored.entry) {
       endEntryWith(agentService.db, stored.entry, stored.what, true);
     }
+    if (key && stored.kind === "reply") {
+      const turn = askEntryOf(agentService.db, key)?.turn_id;
+      const root = turn && firstThreadEntryOfTurn(agentService.db, turn)?.id;
+      if (root && root !== stored.entry) {
+        hear({ entry: stored.entry, kind: "thinking", replyEntry: root });
+      }
+    }
     return Promise.resolve(stored);
   }
   let isAsked = false;
@@ -713,6 +722,7 @@ export function askLife(
   // His phone says where his ask stands, never "thinking" before anything thinks (his word of 4 Dec 2026).
   say({ kind: "status", state: "received" });
   const handle: ActiveAsk = {
+    entry,
     abort: new AbortController(),
     phase: "queued",
   };

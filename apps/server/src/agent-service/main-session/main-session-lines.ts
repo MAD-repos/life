@@ -206,15 +206,13 @@ async function readBlockCheck(
 /** Only categories cross this boundary. Even a name, path or query may contain private text. */
 const ACTIVITIES = new Map<string, [string, string]>([
   ["remove_or_restore_life_appointment", ["Updating", "your calendar"]],
-  ["change_directory_entry", ["Updating", "your people and projects"]],
   ["change_registered_agent", ["Arranging", "the work"]],
   ["change_todo_item", ["Updating", "your list"]],
   ["correct_memory", ["Updating", "your memory"]],
   ["read_assignment", ["Checking", "the latest update"]],
   ["read_day", ["Checking", "your schedule"]],
-  ["read_pending_owner_requests", ["Checking", "what needs your attention"]],
-  ["read_matter", ["Reading", "the latest updates"]],
-  ["read_matters", ["Checking", "what’s in progress"]],
+  ["read_pending_owner_requests", ["Checking", "your pending requests"]],
+  ["read_matter", ["Reading", "the matter’s history"]],
   ["read_people_and_organizations", ["Checking", "your contacts"]],
   ["submit_request_for_owner", ["Preparing", "a question for you"]],
   ["search", ["Searching", "your life"]],
@@ -280,6 +278,23 @@ const activityOf = (
       const source = ref && "kind" in ref ? SOURCES.get(ref.kind) : undefined;
       return ["Opening", source ?? "the original source"];
     }
+    case "read_matters":
+      if (args.state === "closed") {
+        return ["Reviewing", "closed matters"];
+      }
+      return [
+        "Reviewing",
+        args.state === "open" ? "open matters" : "active matters",
+      ];
+    case "change_directory_entry":
+      if (args.kind === "project") {
+        return args.action === "add"
+          ? ["Creating", "a project"]
+          : ["Updating", "a project"];
+      }
+      return ["Updating", "your directory"];
+    case "create_matter":
+      return ["Creating", "a new matter"];
     case "read_chat_history":
       return [
         "Reading",
@@ -370,12 +385,24 @@ export function hearAnswer(
       show(remaining);
       return;
     }
+    if (
+      state === "failed" &&
+      ["Checking", "Reviewing", "Reading"].includes(finished.verb)
+    ) {
+      show({ kind: "step", verb: "Couldn’t load", what: finished.what });
+      return;
+    }
     // Reading includes reviewing the result. A failure or a finished action cannot be shown as ongoing.
     if (
       state !== "completed" ||
-      !["Reading", "Checking", "Searching", "Opening", "Looking for"].includes(
-        finished.verb
-      )
+      ![
+        "Reading",
+        "Reviewing",
+        "Checking",
+        "Searching",
+        "Opening",
+        "Looking for",
+      ].includes(finished.verb)
     ) {
       lastStep = undefined;
       say({ kind: "thinking" });
