@@ -18,7 +18,7 @@ Add a case that would have caught the bug. Run single-file tests locally for fas
 ## What you can run
 
 - **Hosted CI on GitHub's runners**, for any branch you push: `gh workflow run portable.yml --ref <branch> -f group=<group>`, where `<group>` is `static`, `voice` or `application` (Linux, about 1 to 5 minutes each), `apple` (GitHub macOS with Xcode 27, about 15 minutes) or `all`. Add `-f filter=<test file>` for one file; a filtered run never counts as full proof. Read results with `gh run view <id> --log-failed`. Unchanged groups reuse their cached proof. One run per branch at a time: a new dispatch cancels the branch's running one, so pick `all` or wait for the first to finish.
-- **The shared Mac** runs the owner's live services. Locally, run single test files; send repo-wide gates, Swift builds and suites to hosted CI.
+- **The shared Mac** runs the owner's live services and is often loaded. Single test files are quick here; hosted CI is the easy option for repo-wide gates, Swift builds and suites.
 - **Never on runners:** secrets, owner data, private and live checks. Those run locally and on promotion only.
 - Billing and minute limits are unknown here: check `gh` if a choice depends on them.
 
