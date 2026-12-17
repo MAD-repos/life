@@ -47,8 +47,9 @@ Models return JSON that zod validates; every quote is checked against its source
   (his token only: `runApifyByHisWord`, `host/owner-requests/owner-request-apify-run.ts`), never retried, pay-per-event actors only, under the
   card's dollar cap. Agents get reads only (`find_apify_actors`, `read_apify_run`); `APIFY_TOKEN` never reaches them
   (`GATED_KEYS`).
-- An agent's sign-in card: a card's one `signin` need with its one `signsIn` option, never answered through
-  `answer_request_for_owner` and taking no words (no password in a `note`, Later's included); not asked until Life can sign in on this Mac
+- An agent's sign-in card: a card's one `signin` need with its one `signsIn` option, answered only by his card's own
+  sign-in form once the site shows him signed in (`signInByHisWord`, `host/owner-requests/sign-in-by-his-word.ts`, Life's
+  sign-in browser `signInOnSite`), never through `answer_request_for_owner`, and taking no words (no password in a `note`, Later's included); not asked until Life can sign in on this Mac
   (`canSignInNow`), and only on a task (an open matter, or an assignment's own). His decline (any other answer) refuses later sign-in cards to that site for that task, whoever
   asks (a worker, a paired agent, the main session), until his Undo (`signInRefusalFor`, `memory/owner-requests/sign-in-refusals.ts`).
 - An access card's "I'm at my Mac": his pick of its `looks` option (his token only: `lookAtMac`,
@@ -179,12 +180,14 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - Connector settings, design and Mac-step writes require his words unless a verified phone token proves a tap; only that token may confirm. Connector paired-app revocation requires the verified phone confirmation.
 - **Keys, passwords and browser sign-ins are Mac steps only**: never taken from Ask Life's words, a connector argument or a phone field;
   they are entered on the Mac, where setup's helper verbs keep them (only `reconnect_messaging_network`, above, restarts a non-secret bridge sign-in from his phone's app).
+  One exception (his ruling D1 of 17 Dec 2026): a sign-in card's own form on his phone's app sends his password and code
+  to `POST /sign-in` (`signInByHisWord`), which hands them to Life's sign-in browser for that card's site alone and keeps nothing.
 
 Its message poll first hears voice notes with no line (`hearVoiceNotes`): reading, not an act.
 
 ## Life serves no page
 
-Only `/mcp`, its OAuth, Ask Life's files (`/files`, his app's token only, never an agent's: an upload up to 25 MiB (also a typed card's files, stamped into `draft-files/` by `host/owner-requests/draft-files.ts`), a download of a file his thread still shows, and of a card's draft file as stamped when asked, while his deletion hides neither; `http/ask-files-routes.ts`), a chat message's files (`/chat-files/<token>`, his app's token only, a sealed chat file token the only key; `http/chat-files-routes.ts`), the phone's web address proof (`POST /web-address/proof`, his app's token only: the relay's challenge out, the App Attest proof in; `http/web-address.ts`), the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;
+Only `/mcp`, its OAuth, Ask Life's files (`/files`, his app's token only, never an agent's: an upload up to 25 MiB (also a typed card's files, stamped into `draft-files/` by `host/owner-requests/draft-files.ts`), a download of a file his thread still shows, and of a card's draft file as stamped when asked, while his deletion hides neither; `http/ask-files-routes.ts`), a chat message's files (`/chat-files/<token>`, his app's token only, a sealed chat file token the only key; `http/chat-files-routes.ts`), the phone's web address proof (`POST /web-address/proof`, his app's token only: the relay's challenge out, the App Attest proof in; `http/web-address.ts`), his card's sign-in form (`POST /sign-in`, `POST /sign-in/code`, his phone's app only: the `phone` claim; `http/sign-in-routes.ts`), the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;
 `voice-forward.ts`), the status reads, local messaging sign-in (`POST /network/sign-in`) and setup's web address asks (`/web-address`) behind the local key (loopback `Host`, no `Origin`), and the agent tool server on loopback (one key per agent;
 `/guard`, `/spending` by its agent's key; `/main-session` behind the local key). Never take the
 local key on the public port (`docs/architecture.md`, "Pages").

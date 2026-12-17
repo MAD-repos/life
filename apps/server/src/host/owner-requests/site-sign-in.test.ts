@@ -19,7 +19,6 @@ const IGNORE_CERTS = ["--ignore-certificate-errors"];
 
 const hasTools: boolean =
   CHROME !== undefined &&
-  CHROME !== "" &&
   (await Bun.file(CHROME).exists()) &&
   (await Bun.file(OPENSSL).exists());
 

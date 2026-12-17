@@ -70,18 +70,19 @@ function actProblemOf(
   );
 }
 
-/** What a pick refuses before anything else: an option not on the card, then a sign-in card's own rules (its `signsIn` option is answered by his sign-in form alone, and it takes no words). */
+/** What a pick refuses before anything else: an option not on the card, then a sign-in card's own rules (its `signsIn` option is picked by his sign-in form alone, once the site shows him signed in (`isSignedIn`), and it takes no words). */
 const pickProblemOf = (
   d: Omit<SubmittedRequestForOwner, "state">,
   options: string[],
   picked: SubmittedRequestForOwner["options"],
-  note: string | undefined
+  note: string | undefined,
+  isSignedIn: boolean
 ): string | false => {
   const unknown = options.filter((o) => !d.options.some((x) => x.id === o));
   if (unknown.length > 0) {
     return `${unknown.join(", ")} not among ${d.id}'s options.`;
   }
-  if (picked.some((o) => o.signsIn)) {
+  if (picked.some((o) => o.signsIn) !== isSignedIn) {
     return "its sign-in goes through his card's own sign-in form only.";
   }
   return (
@@ -101,6 +102,7 @@ function answerProblemOf(
     canEnd,
     canLook,
     canRun,
+    isSignedIn = false,
     now,
     via,
   }: {
@@ -108,6 +110,8 @@ function answerProblemOf(
     canEnd: boolean;
     canLook: boolean;
     canRun: boolean;
+    /** His card's own sign-in form signed in on the site (`signInByHisWord`): its `signsIn` option is his answer. */
+    isSignedIn?: boolean;
     now: Date;
     via: Answered["via"];
   }
@@ -115,7 +119,7 @@ function answerProblemOf(
   const picked = d.options.filter((o) => options.includes(o.id));
   const acts = picked.map((o) => actOfOption(d, o));
   const wordless = note ? undefined : picked.find((o) => o.takes);
-  const early = pickProblemOf(d, options, picked, note);
+  const early = pickProblemOf(d, options, picked, note, isSignedIn);
   return (
     (early !== false && early) ||
     (options.length === 0 &&
@@ -270,6 +274,7 @@ export async function answerSubmittedRequest(
     now = clock(),
     onStep,
     run,
+    isSignedIn,
     version,
     via = "session",
   }: {
@@ -282,6 +287,8 @@ export async function answerSubmittedRequest(
     now?: Date;
     onStep?: OnStep;
     run?: RunApifyByHisWord;
+    /** Only from his card's own sign-in form, once the site showed him signed in (`signInByHisWord`). */
+    isSignedIn?: true;
     /** The card's version his answer names (`named`) and the version of the card as Life shows it now (`shown`): a moved card is refused before anything is written. */
     version?: { named?: string; shown: string };
     via?: Answered["via"];
@@ -298,6 +305,7 @@ export async function answerSubmittedRequest(
     canEnd: Boolean(end),
     canLook: Boolean(look),
     canRun: Boolean(run),
+    isSignedIn: isSignedIn === true,
     now,
     via,
   });

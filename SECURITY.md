@@ -159,7 +159,7 @@ key`, on stdin, never an argument).
 
 The one list; nothing else leaves. A setting that widens it (`leaves`, `wire/settings/setting-definitions.ts`) changes only on
 typed words or a tap, and only after his "Are you sure?"; his keys and sign-ins are never settings: they are set on his
-Mac only, never through Ask Life or a phone field. The voice server (`apps/voice-server`), its own process, keeps its own in
+Mac only, never through Ask Life or a phone field (one exception: a card's site sign-in from his phone's own sign-in form, below). The voice server (`apps/voice-server`), its own process, keeps its own in
 [docs/voice/SECURITY.md](docs/voice/SECURITY.md).
 
 - Optional Codex downloads go to npm (`registry.npmjs.org`, `models/providers/codex-package.ts`). npm sees the IP address,
@@ -186,6 +186,12 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
     60 days. Every certificate is public in Certificate Transparency logs: the address is public, nothing else.
   - to Cert Spotter (`api.certspotter.com`): the address, once a day, to find certificates for it whose key isn't this
     Mac's.
+- To the website a sign-in card names (`host/owner-requests/site-sign-in.ts`), only on his own sign-in from his phone's
+  form for that card (`POST /sign-in`, his phone's app only; his rulings D1 and D2 of 17 Dec 2026): his account and password,
+  and a one-use code he types, sent by Life's sign-in browser (Chrome in a fresh profile, driven over a pipe, never a port)
+  to that card's exact HTTPS origin alone, its origin checked before every keystroke; then the requests that browser makes
+  for the card's task. Never stored, logged or shown to a model; his card is answered only once the site shows him signed
+  in. Off: no sign-in card is asked while `canSignInNow` is false, and he can always pick another option.
 - To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps
   prompts (`docs/operations.md`, "Model engines"): his Claude or Codex (OpenAI, `chatgpt.com`) subscription through its own CLI, or with his
   key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). Phone & FaceTime call lines reach the model exactly as WhatsApp

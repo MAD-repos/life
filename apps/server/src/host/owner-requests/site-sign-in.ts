@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable, Writable } from "node:stream";
 import { z } from "zod";
+import { clock } from "../../core/clock";
 import { CHROME } from "../../core/platform";
 
 // A card's site sign-in (the Vault plan, "Sign-in"; his rulings D1 and D2 of 17 Dec 2026): Chrome in a fresh profile of
@@ -13,6 +14,10 @@ import { CHROME } from "../../core/platform";
 // before every keystroke, submits, and reads what the page shows next: signed in, refused, a code asked, or unknown.
 // The password crosses only the pipe: never a script's text, a log, an error or a record. The profile is deleted on
 // every path.
+//
+// Privacy: his account, password and one-use code go to the sign-in card's exact HTTPS origin alone, then the requests
+// the browser makes there for the card's task (SECURITY.md, "What leaves the Mac"). Off: no sign-in card is asked while
+// `canSignInNow` is false, and he can answer any card with another option.
 
 /** What a sign-in came to: what the page showed after it, never Life's guess of success. */
 type SiteSignInOutcome = "codeNeeded" | "failed" | "signedIn" | "unknown";
@@ -203,7 +208,7 @@ const readSettledPage = async (
     state?.ready === true &&
     key === previous &&
     (!isAfterSubmit || isAnswered(state));
-  if (isDone || Date.now() >= until) {
+  if (isDone || clock().getTime() >= until) {
     return state;
   }
   return readSettledPage(b, until, isAfterSubmit, key);
@@ -258,7 +263,7 @@ const settleOutcome = async (
   b: Browser,
   origin: string
 ): Promise<SiteSignInResult> => {
-  const state = await readSettledPage(b, Date.now() + SETTLE_MS, true);
+  const state = await readSettledPage(b, clock().getTime() + SETTLE_MS, true);
   if (state?.ready !== true) {
     return { outcome: "unknown", why: "the site did not finish loading" };
   }
@@ -301,7 +306,7 @@ const attach = async (send: Send): Promise<string> => {
 
 /** Starts Chrome in a fresh profile on the pipe, and attaches to its one page. */
 const launch = async (chromeArgs: readonly string[]): Promise<Browser> => {
-  if (CHROME === undefined || CHROME === "") {
+  if (CHROME === undefined) {
     throw new Error("Chrome is not on this Mac");
   }
   const profile = await mkdtemp(join(tmpdir(), "life-sign-in-"));
@@ -339,7 +344,7 @@ const open = async (b: Browser, url: string): Promise<void> => {
   if (errorText !== undefined) {
     throw new Error(`the site did not open: ${errorText}`);
   }
-  await readSettledPage(b, Date.now() + SETTLE_MS, false);
+  await readSettledPage(b, clock().getTime() + SETTLE_MS, false);
 };
 
 /** Fills the account (its own step first when the site asks for it alone) and the password, then submits. */
@@ -353,7 +358,8 @@ const fillAndSubmit = async (
   if (!state.password && state.user && account !== undefined) {
     await typeInto(b, origin, "user", account);
     await pressEnter(b);
-    state = (await readSettledPage(b, Date.now() + SETTLE_MS, true)) ?? state;
+    state =
+      (await readSettledPage(b, clock().getTime() + SETTLE_MS, true)) ?? state;
   }
   if (!state.password) {
     return { outcome: "unknown", why: "the site shows no password field" };
@@ -424,5 +430,5 @@ const signInOnSite = async ({
   }
 };
 
-export type { SiteSession, SiteSignIn, SiteSignInOutcome, SiteSignInResult };
+export type { SiteSession, SiteSignInResult };
 export { signInOnSite };
