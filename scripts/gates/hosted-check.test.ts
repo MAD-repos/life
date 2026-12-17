@@ -150,6 +150,9 @@ describe("base comparison", () => {
         jobs.baseline.steps.find((step) => step.name === name)?.if
       ).toContain("github.job == 'check'");
     }
+    expect(source).toContain(
+      'gh api --allow-escape-sequences "$api/jobs/$job/logs" > "$job.log"'
+    );
     expect(jobs.compare.permissions).toStrictEqual({
       contents: "read",
       actions: "read",

@@ -402,7 +402,7 @@ jobs:
           gh api "$api/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > jobs.json
           jq -r '.jobs[] | select(.conclusion == "failure" or (.name | startswith("Base / "))) | .id' jobs.json |
             while read -r job; do
-              gh api "$api/jobs/$job/logs" > "$job.log" || rm -f "$job.log"
+              gh api --allow-escape-sequences "$api/jobs/$job/logs" > "$job.log" || rm -f "$job.log"
             done
       - env:
           BASE: ${{ needs.plan.outputs.base }}
