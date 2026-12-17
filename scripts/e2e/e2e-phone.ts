@@ -8,6 +8,7 @@ import { DERIVED, RESULT } from "./e2e-dirs";
 import {
   bootAsync,
   bootStatus,
+  checkSimulatorCapacity,
   cleanTestingClones,
   grantAllPrivacy,
   PHONE_TEST_NAME,
@@ -22,6 +23,7 @@ import {
 // simulator, run the flows on it one after another, print failures only. In the sim lane, like every simulator job.
 // Usage: `bun run e2e:phone [TestClass …]`.
 await inHeavyLane("sim");
+await checkSimulatorCapacity();
 
 const IOS = join(import.meta.dir, "../..", "apps/ios");
 const STAMP = join(DERIVED, "built");

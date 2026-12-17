@@ -68,20 +68,22 @@ export async function createSimulator(
 
 export const PHONE_TEST_NAME = "e2e-1";
 
-async function availableSimulators(
-  run: typeof execOk
-): Promise<SimulatorDevice[]> {
+async function readSimulators(run: typeof execOk): Promise<SimulatorDevice[]> {
   const { devices } = JSON.parse(
     await run(["xcrun", "simctl", "list", "devices", "-j"])
   ) as { devices: Record<string, SimulatorDevice[]> };
-  return Object.values(devices)
-    .flat()
-    .filter((d) => d.isAvailable);
+  const all = Object.values(devices).flat();
+  if (all.length === 0 || all.some((device) => !device.state || !device.udid)) {
+    throw new Error(
+      "Cannot determine simulator capacity. Check the device inventory."
+    );
+  }
+  return all;
 }
 
 /** Called inside the sim lane. Read only the stock phone's type. Cloning it would shut down an interactive session. */
 export async function phoneTestSimulator(run = execOk): Promise<string> {
-  const available = await availableSimulators(run);
+  const available = (await readSimulators(run)).filter((d) => d.isAvailable);
   const existing = available.find((d) => d.name === PHONE_TEST_NAME);
   if (existing) {
     if (existing.state !== "Shutdown") {
@@ -165,13 +167,60 @@ export async function buildApp(udid: string, derivedData: string) {
   return app;
 }
 
-/** Boots `udid`; `-b` does nothing when it runs already, and waits out one still shutting down. */
-export const boot = (udid: string) =>
-  execOk(["xcrun", "simctl", "bootstatus", udid, "-b"], { timeout: 300_000 });
+const MAX_ACTIVE_SIMULATORS = 3;
 
-/** Starts booting `udid` without blocking until boot finishes. */
-export const bootAsync = (udid: string) =>
-  execOk(["xcrun", "simctl", "boot", udid]);
+/** Check again after building. Never adopt a device booted by another session. */
+export async function checkSimulatorCapacity(
+  udid?: string,
+  run = execOk
+): Promise<void> {
+  const devices = await readSimulators(run);
+  if (udid !== undefined) {
+    const target = devices.find((d) => d.udid === udid);
+    if (!target?.isAvailable || target.state !== "Shutdown") {
+      throw new Error(
+        `Simulator unavailable or busy (${target?.state ?? "missing"}). Leave the current session alone.`
+      );
+    }
+  }
+  const active = devices.filter((d) => d.state !== "Shutdown").length;
+  if (active >= MAX_ACTIVE_SIMULATORS) {
+    throw new Error(
+      `Simulator boot deferred. ${active} active, limit ${MAX_ACTIVE_SIMULATORS}. Reuse your own device or wait for a free slot.`
+    );
+  }
+  await run(["bash", join(REPO, "tools/memory-guard.sh"), "--simulator"]);
+}
+
+if (import.meta.main) {
+  await checkSimulatorCapacity();
+  process.stdout.write("Capacity available for one new simulator.\n");
+}
+
+/** A successful explicit boot establishes ownership before the caller can shut it down. */
+export async function bootAsync(udid: string, run = execOk) {
+  await checkSimulatorCapacity(udid, run);
+  return await run(["xcrun", "simctl", "boot", udid]);
+}
+
+/** Demo cleanup must never shut down a device it failed to boot. */
+export async function removeDemoSimulator(
+  udid: string,
+  ownsBoot: boolean,
+  run = execOk
+) {
+  if (ownsBoot) {
+    await run(["xcrun", "simctl", "shutdown", udid]).catch(() => undefined);
+  } else {
+    const device = (await readSimulators(run).catch(() => [])).find(
+      (d) => d.udid === udid
+    );
+    if (device?.state !== "Shutdown") {
+      return;
+    }
+  }
+  await run(["xcrun", "simctl", "delete", udid]).catch(() => undefined);
+}
 
 /** Waits for an already-booting `udid` to finish booting. */
 export const bootStatus = (udid: string) =>
@@ -250,6 +299,3 @@ export const screenshot = (udid: string, display: string, path: string) =>
 
 export const shutdown = (udid: string) =>
   exec(["xcrun", "simctl", "shutdown", udid]);
-
-export const remove = (udid: string) =>
-  exec(["xcrun", "simctl", "delete", udid]);

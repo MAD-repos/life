@@ -718,6 +718,26 @@ const main = (): void => {
     })
   );
   if (reportDoorResult("merge", data.url || pr, errors, checkOnly)) {
+    if (
+      baseRefName === "main" &&
+      !ignoreBase &&
+      process.env.LIFE_STANDALONE_CHECK === "1"
+    ) {
+      const advice = execSyncResult(
+        [
+          "python3",
+          `${import.meta.dir}/publication.py`,
+          "advise",
+          String(data.number),
+          headRefOid,
+          baseOid,
+        ],
+        { stdin: body, timeout: 8000 }
+      );
+      if (advice.code === 0 && advice.stdout) {
+        process.stdout.write(advice.stdout);
+      }
+    }
     return;
   }
   const refApi = `repos/${repository}/git/ref/heads/${baseRefName}`;
