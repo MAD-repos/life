@@ -373,7 +373,7 @@ const recordSpokenStepProgress = (
   askKey: string,
   line: MainSessionLine
 ): void => {
-  if (line.kind !== "step") {
+  if (line.kind !== "step" || line.summary) {
     return;
   }
   const currentId = askEntryOf(db, askKey)?.id;

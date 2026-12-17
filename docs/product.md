@@ -78,7 +78,9 @@ that safe.
 10. Every ask gets a reply (his "Yes, always reply" of 27 Nov 2026). A spoken "hey Life" shows in the thread as heard at
     once, then ends in the answer, a card, or a plain line saying what Life couldn't do and why; never silence.
     A quiet line says “Sending…”, “Life has it” or “Waiting for your last ask”. As work starts the whole
-    line shimmers gently (still with Reduce Motion). Show the activity when known. A longer search can
+    line shimmers gently (still with Reduce Motion). Show one working line even as another ask connects.
+    Show the current tool activity or a short public Codex summary heading when available. Headings appear
+    only on his phone during the turn. Private reasoning stays out of the thread. A longer search can
     share one grounded finding and the question still open. Keep the words above the line through later
     steps and reconnects. Offline or reconnecting, show that instead of animated work. Once complete,
     the checked reply stands on its own (16 Dec 2026).

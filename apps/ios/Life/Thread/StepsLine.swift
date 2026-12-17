@@ -15,7 +15,7 @@ struct StepsLine: View {
         case .offline: PhoneCopy.offline
         case .received: UICopy.received
         case .queued: UICopy.queuedAsk
-        case .thinking: verb.map { "\($0) \(what)" } ?? UICopy.thinking
+        case .thinking: verb.map { what.isEmpty ? $0 : "\($0) \(what)" } ?? UICopy.thinking
         }
     }
 
@@ -27,6 +27,7 @@ struct StepsLine: View {
                 Text(line).foregroundStyle(Palette.muted)
             }
         }
+        .lineLimit(stage == .thinking && what.isEmpty ? 1 : nil)
         .font(.line)
         .fixedSize(horizontal: false, vertical: true)
         .contentTransition(.opacity)

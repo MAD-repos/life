@@ -82,7 +82,7 @@ export interface Usage {
 
 /** What a run's model says and does as it goes (`Runtime.talk`): a chunk of its words, that it thinks, a tool call and its state. */
 export type Update =
-  | { kind: "thinking" }
+  | { heading?: string; kind: "thinking" }
   | { kind: "words"; text: string }
   | {
       /** The tool's arguments, as the model gave them (on its start). */

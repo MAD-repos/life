@@ -2,7 +2,7 @@
 
 Created: 2026-12-17
 Updated: 2026-12-17
-Branch: t3/steer-session-speed
+Branch: t3/ask-life-live-activity
 
 A follow-up accepted by a running turn belongs above its one activity and answer. Keep independent sends, late replies and failed attempts addressable. Preserve the existing shimmer, question bubbles, reply identity and controls.
 
@@ -14,6 +14,9 @@ A follow-up accepted by a running turn belongs above its one activity and answer
 - [x] Implement and test live, reloaded and reconnected turns
 - [x] Measure the approved prompt and document the evaluation approach
 - [x] Review implementation and record proof for delivery
+- [x] Keep one working line during follow-up delivery
+- [x] Use public Codex activity headings when available
+- [x] Verify combined behavior and privacy
 
 ## Approach and proof
 
@@ -27,3 +30,15 @@ Review found two races. Only settled entries get a grouping link from history be
 The configured evaluator passed all four added scenarios before and after the change. This does not demonstrate a model quality gain. A separate composition regression checks that the instruction forcing directory writes and promising automatic dispatch is gone. The new brief passed eight cases, plus two answer and nine worker composition checks. No live owner request was repeated.
 
 The server tests exercise refusal, live steering, restored history and cold replay. The Kit tests check which response is drawn. The simulator scenario sends a follow-up during a paced reply and checks its position through settlement. The iPhone flow passed through settlement. All 11 focused Kit tests passed. Independent review cleared the code and synthetic prompt receipts. A later compile check caught a union narrowing error in the persisted-reply guard. The retry case now has an explicit discriminant. Delivery is tracked in the coordinating thread.
+
+## Follow-up verification
+
+The first pass covered grouping after runtime acceptance. A second delivery can show its own status before that point. Also, the runtime grouped public Codex summary events with raw private signals, losing available progress.
+
+1. Make one working indicator a presentation decision independent of turn identity. While an earlier live response exists, suppress redundant pending status on later sends. Preserve both bubbles, independent answers, failure and connection notices. Show the next status once the prior work finishes. Never infer acceptance or change routing. Exercise startup, a slow steer, refusal and settlement in Kit.
+2. Keep the existing Codex summary setting (auto). Use only a complete, bounded heading from the provider's public summary stream. Never forward raw reasoning, argument values, code, the summary body or arbitrary partial text. Use plain display text in the existing step channel. Keep it transient, out of replies, storage and actions, and restricted to the owner's phone. Prefer ongoing concrete tools, never replace streaming answer text. Preserve tool steps and early public words for providers without summaries. No added calls, prompt or storage changes.
+3. Exercise split and missing headings, private events, active tools, words, replay and the phone boundary. Run scoped TypeScript, server and Kit checks and check static complexity. No changes to user data or device installs.
+
+Review identified two more consumers. Keep explicit summary provenance through replay, exclude it from spoken progress writes, and strip it at the agent-service stream reader unless the authenticated connector caller is his phone. This also covers the CLI. Cover both phone rendering paths, including restored tool progress.
+
+The working line now belongs to the first in-flight response with live or restored progress. Connection failures and independent replies remain visible. Codex public summary headings are bounded to 80 characters, displayed on one line and excluded from spoken storage and other clients. Provider support varies. The reported turn had no usable summary, so tool activity and public updates remain essential. Local checks passed 67 server tests and four Kit tests, scoped Biome, Fallow complexity and TypeScript. Simulator and independent review results belong to the PR.

@@ -38,6 +38,7 @@ import {
 import { readCodexThreadParams } from "./codex-thread-params";
 import type { ActiveTurn, TokenBreakdown } from "./codex-turn-watch";
 import {
+  codexThinkingOf,
   codexTurnUsageOf,
   isSpent,
   itemUpdateOf,
@@ -49,7 +50,6 @@ import {
 } from "./codex-turn-watch";
 
 const CODEX_ENGINE_KEYS = ["CODEX_API_KEY", "OPENAI_API_KEY"];
-
 /** Formats Life's hooks (the send guard, the outside-result notice) + `hooks.state` for `codex app-server -c hooks=...` so `CODEX_GUARD_KEY` matches. */
 export function codexHooksArgOf(
   trust: Record<string, { trusted_hash?: string }>
@@ -259,7 +259,7 @@ function handleNotification(
     method === "item/reasoning/textDelta"
   ) {
     turn.onBegun();
-    turn.onUpdate?.({ kind: "thinking" });
+    turn.onUpdate?.(codexThinkingOf(turn, method, params));
     return;
   }
   if (method === "item/started" || method === "item/completed") {
