@@ -45,7 +45,9 @@ class FlowTest: XCTestCase {
         if let paired { arguments += ["-e2ePaired", paired] }
         if reset { arguments += ["-e2eReset", "YES"] }
         if let open { arguments += ["-e2eOpenURL", open] }
-        if Self.isWatched || Self.animatedFlows.contains("\(type(of: self))") { arguments += ["-e2eKeepAnimations", "YES"] }
+        if Self.isWatched || Self.animatedFlows.contains("\(type(of: self))") {
+            arguments += ["-e2eKeepAnimations", "YES"]
+        }
         app.launchArguments = arguments
         app.launchEnvironment["TZ"] = "UTC"  // the made-up times read the same on every Mac
         app.launch()

@@ -43,7 +43,9 @@ struct CompactTabBar: View {
     private static var glassPill: some View { Capsule().fill(.clear).glassEffect(.bar, in: .capsule) }
 
     /// What marks the chosen tab in the glass: a fill, never a second glass on the first.
-    private static var choice: some View { RoundedRectangle(cornerRadius: Metrics.Radius.pill).fill(Palette.tint).padding(Metrics.Spacing.tight) }
+    private static var choice: some View {
+        RoundedRectangle(cornerRadius: Metrics.Radius.pill).fill(Palette.tint).padding(Metrics.Spacing.tight)
+    }
 
     private func item(_ tab: AppTab, title: String, image: String) -> some View {
         let isOn = selection == tab
