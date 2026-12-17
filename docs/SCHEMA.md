@@ -874,7 +874,7 @@ paired apps:
 `{act: "setting"|"design"|"directory"|"chat-marks"|"paired-app", what, ref, allowedBy, from?, at, schemaVersion: 1}`,
 `ref` the setting's key, the file of `truth/` written, the chat marks' scopes or the revoked app's OAuth client id, `allowedBy` his words (`said`), his app's tap ("his tap in <the
 app's OAuth client name>"), or his answer to a card; `from` (a setting's, since 9 Dec 2026; older lines have none) the
-door it came through: `tap`, `typed`, `spoken`, `terminal`, `setup` or `card`. Written only inside `changeSetting` (`host/settings/settings-gate.ts`),
+door it came through: `agent`, `tap`, `typed`, `spoken`, `terminal`, `setup` or `card`. Written only inside `changeSetting` (`host/settings/settings-gate.ts`),
 `designCatalogAt().change` (`host/design/design-catalog-store.ts`), `changeDirectoryEntry` (`host/acts/change-directory-entry.ts`), `changeLocalChatState` (`host/messaging/chat-marks.ts`), `revokePairedApp`
 (`host/http/oauth.ts`) and, for his phone's
 settings (applied by his phone), the main session's `change_setting` agent tool server, through

@@ -815,7 +815,7 @@
       "isChanged": false,
       "key": "messaging.agentReplies",
       "label": "Draft my replies",
-      "rules": ["phone", "leaves"],
+      "rules": ["leaves"],
       "section": "messaging",
       "value": false
     },
@@ -864,7 +864,6 @@
       "isChanged": false,
       "key": "messaging.readReceipts",
       "label": "Read receipts",
-      "rules": ["phone"],
       "section": "messaging",
       "value": {}
     },
@@ -912,7 +911,6 @@
       "isChanged": false,
       "key": "messaging.typing",
       "label": "Typing indicators",
-      "rules": ["phone"],
       "section": "messaging",
       "value": {}
     },

@@ -3,10 +3,11 @@ import { z } from "zod";
 // One line of the owner changes (`host/settings/owner-changes.ts`): what changed, and the words or tap that allowed it.
 
 /**
- * Which door a setting's change came through: his tap on the screen, his words typed or spoken to Life, the terminal,
- * setup, or his answer to a card. Lines before 9 Dec 2026 have none.
+ * Which door a setting's change came through: his tap on the screen, his words typed or spoken to Life, an agent acting
+ * on his words, the terminal, setup, or his answer to a card. Lines before 9 Dec 2026 have none.
  */
 export const OwnerChangeFrom = z.enum([
+  "agent",
   "card",
   "setup",
   "spoken",

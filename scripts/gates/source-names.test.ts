@@ -15,8 +15,8 @@ import {
 const NAMES = SourceName.options.join("|");
 const NAMED = "(?:[\\w.]*(?:name|source|Name|Source)\\b|args\\[\\d+\\])";
 // \s spans a line break: the formatter may wrap a branch after its `===`.
-// A call that asks for one source by name, and a membership test on a receiver that holds source names (a rule table
-// such as `rules.has("phone")` holds none).
+// A call that asks for one source by name, and a membership test on a receiver that holds source names (a non-source
+// table such as `kinds.has("phone")` holds none).
 const BRANCH = new RegExp(
   `${NAMED}\\s*[!=]==\\s*"(?:${NAMES})"|"(?:${NAMES})"\\s*[!=]==\\s*${NAMED}|\\b(?:isSourceOn|sourceOf|readSource)\\(\\s*"(?:${SOURCE_NAMES.join("|")})"|(?:^|[^\\w.])(?:[\\w.]*\\.)?(?:sources|on|enabled|ready)\\.(?:includes|has)\\(\\s*"(?:${SOURCE_NAMES.join("|")})"`
 );
@@ -50,7 +50,7 @@ test("the guard sees a source asked for by name, and only on a receiver of sourc
     expect(BRANCH.test(code)).toBe(true);
   }
   for (const code of [
-    'rules.has("phone")',
+    'kinds.has("phone")',
     'shipped[x].includes("phone")',
     'where.includes("phone")',
     "isSourceOn(name)",

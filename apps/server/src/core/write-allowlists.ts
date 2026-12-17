@@ -22,7 +22,7 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   instructions: ["add", "replace", "end", "delete"],
   // Pairing, including listing grants, belongs to the owner; registered agents use their existing door.
   pair: true,
-  settings: ["set", "reset", "mac-step"],
+  settings: ["mac-step"],
   "setup-languages": true,
   "sign-in": true,
   voice: ["key", "sign-in-chatgpt"],

@@ -29,15 +29,13 @@ export type SettingChange = z.infer<typeof SettingChange>;
  * How a change is let through (`changeSetting`): `typed`, never on words spoken to Life; `confirm`, only with his "Are
  * you sure?" (the screen's tap, a card's answer, `--yes`); `disable`, `confirm` when turning the service off
  * (`false`/`null`/`"off"`); `leaves`, `typed`, and `confirm` when it widens what leaves the Mac or changes a path Life
- * runs (`isWideningOf`); `developer`, shown under For the developer; `phone`, only from his phone's own app, never
- * another door.
+ * runs (`isWideningOf`); `developer`, shown under For the developer.
  */
 export type SettingRule =
   | "confirm"
   | "developer"
   | "disable"
   | "leaves"
-  | "phone"
   | "typed";
 
 /** What the row's "i" says, and Ask Life and `bun life settings get` with it. */
@@ -214,9 +212,7 @@ const Row = z
       .optional(),
     needs: z.enum(["pendant", "pendantLight"]).optional(),
     rules: z
-      .array(
-        z.enum(["confirm", "developer", "disable", "leaves", "phone", "typed"])
-      )
+      .array(z.enum(["confirm", "developer", "disable", "leaves", "typed"]))
       .default([]),
     section: z.enum(SETTING_SECTIONS.map((s) => s.id) as [SettingSection]),
     store: z.enum(["ledger", "settings", "voice"]).default("settings"),
