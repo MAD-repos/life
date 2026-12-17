@@ -558,3 +558,100 @@ describe("hearPress after a registered wake", (): void => {
     }
   }
 });
+
+describe("retry after writing a press ask", (): void => {
+  for (const isOwner of [true, false]) {
+    test(`a mid-turn press survives an interrupted handled mark, owner: ${isOwner}`, async (): Promise<void> => {
+      const wake = "Hey Life, check my train.";
+      const text = "Find a seat near the window.";
+      const at = "2026-10-19T10:00:02.000Z";
+      const server = voiceServer({
+        "/transcription-jobs/job-1/transcript": () => ({
+          turns: [
+            { text: wake },
+            { captureTiming: { at, text, words: uniformWords(text) }, text },
+          ],
+        }),
+      });
+      const store = seedStore(
+        "c1",
+        "job-1",
+        "pendant-1",
+        "2026-10-19T10:00:05.000Z",
+        [
+          {
+            ...fed(0, "2026-10-19T10:00:00.000Z", NONE, NONE, "c1", isOwner),
+            endAt: "2026-10-19T10:00:01.000Z",
+          },
+          {
+            ...fed(1, at, NONE, NONE, "c1", isOwner),
+            endAt: "2026-10-19T10:00:04.100Z",
+          },
+        ]
+      );
+      const press = {
+        id: "interrupted",
+        pressedAt: "2026-10-19T10:00:03.000Z",
+        readyAt: "2026-10-19T10:00:05.000Z",
+        sourceId: "pendant-1",
+      };
+      const pending = new Map<string, { press: StoredPress; tries: number }>();
+      try {
+        store.db.run(`create temp trigger interrupt_mark before insert on button_presses
+          begin select raise(abort, 'interrupted mark'); end`);
+        await drainPendingPresses(store, pending, [press], NONE);
+        expect(pending.get(press.id)?.tries).toBe(1);
+        expect(readTasks()).toHaveLength(1);
+        store.db.run("drop trigger interrupt_mark");
+        await drainPendingPresses(store, pending, [], NONE);
+        expect(pending.size).toBe(0);
+        expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
+          `${wake} Find a seat`,
+        ]);
+      } finally {
+        server.close();
+        await rm(LEDGER, { force: true });
+      }
+    });
+  }
+});
+
+describe("press without a wake", (): void => {
+  test("an unidentified press keeps the instruction and correction together at low confidence", async (): Promise<void> => {
+    const request = "Remind me to call the bank.";
+    const edit = "Actually make it tomorrow.";
+    const server = voiceServer({
+      "/transcription-jobs/job-1/transcript": () => ({
+        turns: [{ text: request }, { text: edit }],
+      }),
+    });
+    const store = seedStore(
+      "c1",
+      "job-1",
+      "pendant-1",
+      "2026-10-19T10:00:05.000Z",
+      [
+        fed(0, "2026-10-19T10:00:00.000Z", NONE, NONE),
+        fed(1, "2026-10-19T10:00:03.000Z", NONE, NONE),
+      ]
+    );
+    try {
+      await hearPress(
+        store,
+        {
+          id: "edit",
+          pressedAt: "2026-10-19T10:00:04.000Z",
+          sourceId: "pendant-1",
+        },
+        NOW
+      );
+      const asks = readTasks();
+      expect(asks).toHaveLength(1);
+      expect(asks[0]?.ask.instruction.quote).toBe(`${request} ${edit}`);
+      expect(asks[0]?.ask.after.confidence).toBe("low");
+    } finally {
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
+  });
+});

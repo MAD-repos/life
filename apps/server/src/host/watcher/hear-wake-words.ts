@@ -516,12 +516,11 @@ const pressSpanOf = (
  * even when transcription registered the wake in the middle of those words. */
 const freshPressSpan = (
   conversation: string,
-  span: BoundedTurn[],
-  tail: BoundedTurn
+  span: BoundedTurn[]
 ): BoundedTurn[] => {
   const [first] = span;
   if (!first || first.trimmedStart || !wakeOf(first)) {
-    return tail.who === "unknown" ? [tail] : span;
+    return span;
   }
   const registered = readAskForRef(first.ref);
   if (
@@ -530,10 +529,15 @@ const freshPressSpan = (
   ) {
     return span;
   }
-  // The wake records feed turn ends. Word timings can differ at the edges.
+  // A press may have ended mid-turn. On retry the rest of that turn
+  // has a later feed end, but its start still belongs to the saved ask.
   const ended = Date.parse(registered.timing.ended);
   const uncovered = span.findIndex(
-    (t) => t !== first && Date.parse(t.end) > ended
+    (t) =>
+      t !== first &&
+      (registered.after.trigger === "press"
+        ? Date.parse(t.at) >= ended && t.boundedEndMs > ended
+        : Date.parse(t.end) > ended)
   );
   return uncovered === -1 ? span : span.slice(uncovered);
 };
@@ -568,7 +572,7 @@ const submitNonOwnerPress = (
       {
         at: first.at,
         quote: span.map((t) => t.text).join(" "),
-        ref: first.ref,
+        ref: first.trimmedStart ? `press:${press.id}` : first.ref,
       },
       {
         agent: AGENT_SERVICE_ID,
@@ -741,8 +745,7 @@ export const hearPress = async (
   }
   const span = freshPressSpan(
     conversation,
-    pressSpanOf(bounded, endIdx, prevPressMs),
-    tail
+    pressSpanOf(bounded, endIdx, prevPressMs)
   );
   return tail.who === "me"
     ? submitOwnerPress(store, press, conversation, span, tail, now)
