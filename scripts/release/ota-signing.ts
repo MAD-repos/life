@@ -33,6 +33,8 @@ const AD_HOC_DEVICE_CLASSES = new Set(["IPHONE", "IPAD", "APPLE_WATCH"]);
 
 export interface OtaTargetSpec {
   bundleId: string;
+  /** Its entitlements file under apps/ios. */
+  entitlements: string;
   name: string;
   profileName: string;
 }
