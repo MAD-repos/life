@@ -32,6 +32,8 @@ const SELF_CERTIFYING_PATHS = new Set([
   "apps/server/src/core/git.ts",
   "scripts/gates/check.ts",
   "scripts/gates/hosted-check.ts",
+  "scripts/gates/hosted-failures.ts",
+  "scripts/gates/findings-baseline.ts",
   "scripts/gates/hosted-digest.ts",
   "scripts/gates/hosted-plan.ts",
   "scripts/gates/hosted-proof.ts",

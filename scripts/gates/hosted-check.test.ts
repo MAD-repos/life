@@ -124,7 +124,7 @@ describe("branch dispatch reporting", () => {
       expect(step?.env.CONTEXT).toContain("(filtered)");
     }
     expect(pending.env.STATE).toBe("pending");
-    expect(result.needs).toStrictEqual(["pending", "plan", "check"]);
+    expect(result.needs).toStrictEqual(["pending", "plan", "check", "compare"]);
     expect(result.if).toContain("always()");
     expect(result.env.STATE).toContain(
       "contains(needs.*.result, 'cancelled') && 'error'"

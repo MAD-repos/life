@@ -49,6 +49,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
+      base: ${{ steps.base.outputs.sha }}
       has_jobs: ${{ steps.plan.outputs.has_jobs }}
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
@@ -57,6 +58,11 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           fetch-depth: 0
+      - id: base
+        if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != 'main' && github.ref_name != 'production' && !startsWith(github.ref_name, 'promote/') && !inputs.filter
+        run: |
+          base=$(git merge-base origin/main "$GITHUB_SHA") || exit 0
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
@@ -121,16 +127,16 @@ jobs:
     name: ${{ matrix.label }}
     needs: plan
     if: needs.plan.outputs.has_jobs == 'true'
-    strategy:
+    strategy: &groups
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
-    steps:
+    steps: &checks
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.job == 'baseline' && needs.plan.outputs.base || github.sha }}
           persist-credentials: false
           fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -144,13 +150,13 @@ jobs:
           restore-keys: |
             bun-cache-${{ runner.os }}-
       - run: |
-          EXPECTED_SHA="${{ github.event.pull_request.head.sha || github.sha }}"
+          EXPECTED_SHA="${{ github.job == 'baseline' && needs.plan.outputs.base || github.sha }}"
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           git config --global user.name "Life CI"
           git config --global user.email "ci@example.com"
           bun install --frozen-lockfile --ignore-scripts
       - name: Cache TypeScript build info
-        if: matrix.group == 'static'
+        if: github.job == 'check' && matrix.group == 'static'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -279,6 +285,7 @@ jobs:
         run: bun scripts/gates/swift-cache-mtimes.ts restore
       - name: Run synthetic checks
         env:
+          COMPARE_BASE: ${{ needs.plan.outputs.base }}
           GROUP: ${{ matrix.group }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           TEST_FILTER: ${{ inputs.filter }}
@@ -291,6 +298,9 @@ jobs:
             EXTRA_ARGS=(--filter "$TEST_FILTER")
           elif [[ "${{ github.event_name }}" == "pull_request" && -n "$PR_BASE_SHA" ]]; then
             EXTRA_ARGS=(--base "$PR_BASE_SHA")
+          fi
+          if [[ -n "$COMPARE_BASE" ]]; then
+            echo "checked $GROUP $(git rev-parse HEAD)"
           fi
           if ! bun scripts/gates/hosted-check.ts "$GROUP" "${EXTRA_ARGS[@]}"; then
             if [[ "$GROUP" = apple ]]; then
@@ -319,16 +329,59 @@ jobs:
             apps/ios/Life.xcodeproj/xcshareddata/xcschemes
           key: swift-build-v2-xcode-27.2-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'apps/mac/Package.swift', 'apps/voice-quiet/Package.swift') }}-${{ github.sha }}
       - name: Write group proof marker
-        if: success() && inputs.filter == '' && matrix.group != 'static' && matrix.proofKey != ''
+        if: success() && inputs.filter == '' && github.job == 'check' && matrix.group != 'static' && matrix.proofKey != ''
         run: |
           mkdir -p ".build/hosted-proof/${{ matrix.group }}"
           echo "${{ github.event.pull_request.head.sha || github.sha }}" > ".build/hosted-proof/${{ matrix.group }}/passed"
       - name: Save group proof cache
-        if: success() && inputs.filter == '' && matrix.group != 'static' && matrix.proofKey != ''
+        if: success() && inputs.filter == '' && github.job == 'check' && matrix.group != 'static' && matrix.proofKey != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/hosted-proof/${{ matrix.group }}
           key: ${{ matrix.proofKey }}
+
+  # Separate runners, same group and tools. A red base is evidence, never a verdict on the head.
+  baseline:
+    name: Base / ${{ matrix.label }}
+    needs: plan
+    if: needs.plan.outputs.base != ''
+    continue-on-error: true
+    strategy: *groups
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps: *checks
+
+  compare:
+    name: Compare failed checks
+    needs: [plan, check, baseline]
+    if: always() && needs.check.result == 'failure' && needs.plan.outputs.base != ''
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          api="repos/$GITHUB_REPOSITORY/actions"
+          gh api "$api/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > jobs.json
+          jq -r '.jobs[] | select(.conclusion == "failure" or (.name | startswith("Base / "))) | .id' jobs.json |
+            while read -r job; do
+              gh api "$api/jobs/$job/logs" > "$job.log" || rm -f "$job.log"
+            done
+      - env:
+          BASE: ${{ needs.plan.outputs.base }}
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+        run: bun scripts/gates/hosted-failures.ts
 
   # No checkout or branch code in either writer. A lost start notice must not prevent the final report.
   pending:
@@ -369,7 +422,7 @@ jobs:
 
   result:
     name: Report dispatch result
-    needs: [pending, plan, check]
+    needs: [pending, plan, check, compare]
     if: always() && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
     permissions:
       statuses: write
