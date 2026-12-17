@@ -15,6 +15,8 @@ class FlowTest: XCTestCase {
 
     /// `bun run e2e:phone --watch <flow>`: animations on, a pause after each step, for a person watching.
     private static let isWatched: Bool = ProcessInfo.processInfo.environment["E2E_WATCH"] != nil
+    /// Flows that keep animations on: with them off the system never ends a swipe back.
+    private static let animatedFlows: Set<String> = ["NP1SwipeBackTests"]
     private func watchPause() { if Self.isWatched { Thread.sleep(forTimeInterval: 1.5) } }
 
     override func setUp() async throws {
@@ -43,7 +45,7 @@ class FlowTest: XCTestCase {
         if let paired { arguments += ["-e2ePaired", paired] }
         if reset { arguments += ["-e2eReset", "YES"] }
         if let open { arguments += ["-e2eOpenURL", open] }
-        if Self.isWatched { arguments += ["-e2eKeepAnimations", "YES"] }
+        if Self.isWatched || Self.animatedFlows.contains("\(type(of: self))") { arguments += ["-e2eKeepAnimations", "YES"] }
         app.launchArguments = arguments
         app.launchEnvironment["TZ"] = "UTC"  // the made-up times read the same on every Mac
         app.launch()

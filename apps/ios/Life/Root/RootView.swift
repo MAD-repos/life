@@ -348,7 +348,9 @@ struct RootView: View {
 
     private var isResolvingOverlay: Bool { !ComposerOwner.current(door: door, life: life).canSend }
 
-    /// The native soft scroll edge stays visible through the field and the space around it.
+    /// The Life tab's bottom bar, on the thread or under `page`: the field, the compact tabs under it. Nothing is drawn
+    /// behind them: content softens in the scroll's own edge and shows through their glass, as on a chat page (owner,
+    /// 17 Dec 2026).
     private func bottomBar(under page: OutsideThread? = nil) -> some View {
         VStack(spacing: Metrics.Spacing.zero) {
             // A file fills its page: nothing to ask there.
