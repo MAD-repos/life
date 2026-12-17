@@ -57,7 +57,7 @@ export const isPeopleEvent = (e: SourceEvent) => !(e.bulk || isLifeOutput(e));
 
 /** Each run of consecutive months as one read: `[start, end)` instants, a day of slack either side for the zones. */
 export function monthRangesOf(months: Iterable<string>) {
-  const sorted = [...new Set(months)].sort();
+  const sorted = [...new Set(months)].sort((a, b) => a.localeCompare(b));
   const runs: [string, string][] = [];
   for (const m of sorted) {
     const last = runs.at(-1);
@@ -71,6 +71,28 @@ export function monthRangesOf(months: Iterable<string>) {
     before: new Date(monthStart(nextMonthOf(b)).getTime() + DAY),
     since: new Date(monthStart(a).getTime() - DAY),
   }));
+}
+
+/** Non-overlapping monthly `[since, before)` slices whose exact union equals `monthRangesOf(months)`. */
+export function monthSlicesOf(months: Iterable<string>) {
+  const sorted = [...new Set(months)].sort((a, b) => a.localeCompare(b));
+  const runs: string[][] = [];
+  for (const m of sorted) {
+    const last = runs.at(-1);
+    if (last && nextMonthOf(last.at(-1) ?? "") === m) {
+      last.push(m);
+    } else {
+      runs.push([m]);
+    }
+  }
+  return runs.flatMap((run) =>
+    run.map((m, i) => ({
+      before: new Date(
+        monthStart(nextMonthOf(m)).getTime() + (i === run.length - 1 ? DAY : 0)
+      ),
+      since: new Date(monthStart(m).getTime() - (i === 0 ? DAY : 0)),
+    }))
+  );
 }
 
 export interface ChatRow {
@@ -289,6 +311,70 @@ export function readPeriodEvents(
     }
   });
   return { events: events.filter(isPeopleEvent), failed };
+}
+
+/**
+ * Reads only the sources and monthly slices needed for `monthsByChat` (`source|chat` -> months),
+ * discarding unrelated chats after each one-month slice so multi-year reads stay bounded in memory.
+ */
+export function readPeriodEventsForChats(
+  monthsByChat: ReadonlyMap<string, Iterable<string>>,
+  deps: PeriodDeps = livePeriodDeps()
+) {
+  const bySource = new Map<
+    string,
+    { chats: Set<string>; months: Set<string> }
+  >();
+  for (const [chatKey, months] of monthsByChat) {
+    const sep = chatKey.indexOf("|");
+    if (sep <= 0) {
+      continue;
+    }
+    const source = chatKey.slice(0, sep);
+    let entry = bySource.get(source);
+    if (!entry) {
+      entry = { chats: new Set(), months: new Set() };
+      bySource.set(source, entry);
+    }
+    entry.chats.add(chatKey);
+    for (const m of months) {
+      entry.months.add(m);
+    }
+  }
+  const failed: string[] = [];
+  const events: SourceEvent[] = [];
+  for (const s of deps.sources()) {
+    const entry = bySource.get(s.name);
+    if (!entry || entry.months.size === 0) {
+      continue;
+    }
+    const slices = monthSlicesOf(entry.months);
+    const seenInvalid = new Set<string>();
+    const kept: SourceEvent[] = [];
+    try {
+      for (const slice of slices) {
+        for (const e of deps.read(s.name, slice.since, slice.before)) {
+          if (!(isPeopleEvent(e) && entry.chats.has(`${e.source}|${e.chat}`))) {
+            continue;
+          }
+          if (Number.isNaN(Date.parse(e.at))) {
+            const invalidKey = `${e.chat}\0${e.id}\0${e.at}`;
+            if (seenInvalid.has(invalidKey)) {
+              continue;
+            }
+            seenInvalid.add(invalidKey);
+          }
+          kept.push(e);
+        }
+      }
+      for (const e of kept) {
+        events.push(e);
+      }
+    } catch {
+      failed.push(s.name);
+    }
+  }
+  return { events, failed };
 }
 
 /**
