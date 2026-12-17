@@ -357,6 +357,11 @@ describe("strict work needs an independent reviewer", () => {
     for (const who of [
       "Codex gpt-6.3-astra, independent",
       "Claude Opus 5.5, separate session",
+      "Claude Opus 5.5, independent of the builder",
+      "Codex, did not author this",
+      "Opus, same model as the build but a fresh session",
+      // The promoter's deterministic formatter autofix (promotion-io.ts) may touch strict files.
+      "the formatters themselves (deterministic, no model)",
     ]) {
       expect(
         reviewEvidenceOf(withReviewer(who), HEAD, Strict).problems
@@ -371,6 +376,12 @@ describe("strict work needs an independent reviewer", () => {
       withReviewer("self-review of a bounded fix"),
       withReviewer("the builder"),
       withReviewer("repair coordinator (independent; wrote none of this diff)"),
+      withReviewer("none — mechanical fix"),
+      withReviewer("n/a"),
+      withReviewer("TBD"),
+      withReviewer("me"),
+      withReviewer("the worker"),
+      withReviewer("pending"),
       reviewOf(`Reviewer: Codex\nReviewer: Claude\n${Proof}`),
     ]) {
       expect(

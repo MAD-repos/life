@@ -205,7 +205,12 @@ const REVIEWER =
   /^\s*(?:[-*+]\s+)?(?:\*\*)?Reviewer(?:\*\*)?:\s*(?<who>.*?)\s*$/iu;
 // Every commit comes from an agent, so neither the agent that built a change nor the coordinator that directed it reviews strict work.
 const SELF_REVIEWER =
-  /\b(?:self|myself|builder|author|coordinator|same (?:session|thread|agent|model))\b/iu;
+  /\b(?:self|myself|me|builder|author|coordinator|worker|same (?:session|thread|agent)|none|nobody|n\/?a|tbd|pending|unreviewed)\b/iu;
+// "independent of the builder" or "did not author this" denies the role it names.
+const DENIED_ROLE =
+  /\b(?:independent of|separate from|not|never|did not|didn't|wrote none of)\s+(?:the\s+|this\s+|its\s+)?\S+/giu;
+const selfWordOf = (reviewer: string): string | undefined =>
+  SELF_REVIEWER.exec(reviewer.replace(DENIED_ROLE, ""))?.[0];
 const EXCLUSION = /^!/u;
 const SHOWN_STRICT_PATHS = 3;
 const strictGlobs = policy.strict.map((pattern: string) => ({
@@ -233,17 +238,18 @@ const reviewerProblemsOf = (
     return named === undefined ? [] : [named];
   });
   const [reviewer = ""] = reviewers;
-  if (
-    reviewers.length === 1 &&
-    reviewer !== "" &&
-    !SELF_REVIEWER.test(reviewer)
-  ) {
+  const selfWord = selfWordOf(reviewer);
+  if (reviewers.length === 1 && reviewer !== "" && selfWord === undefined) {
     return [];
   }
   const shown = strict.slice(0, SHOWN_STRICT_PATHS).join(", ");
   const more = strict.length > SHOWN_STRICT_PATHS ? ", …" : "";
+  const found =
+    reviewers.length === 1
+      ? `found "${reviewer}"${selfWord === undefined ? "" : `, which names "${selfWord}"`}`
+      : `found ${reviewers.length}`;
   return [
-    `Strict paths (${shown}${more}) need one Reviewer: line naming an independent reviewer, never the builder itself`,
+    `Strict paths (${shown}${more}) need one Reviewer: line naming an independent reviewer, never the builder itself (${found})`,
   ];
 };
 
