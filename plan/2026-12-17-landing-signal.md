@@ -72,6 +72,13 @@ relevant signal without bringing back a hosted CI wait.
    names the post-land measurement; a known red hosted run on the reviewed head blocks `Result: clear`; agent-config
    `work-on-code` stops saying pre-push runs checks and says to run what the repo's publication path requires.
 
+5. **Faster repair loop and clearer door errors** (strict: `tools/promote.sh`, `scripts/doors/`; owner yes 17 Dec).
+   - A coordinator's `promote.sh report` starts the next promoter step at once (detached `promote.sh now`) instead of
+     waiting up to 5 min for the LaunchAgent tick; the step still takes the same lock and runs the same checks.
+   - The door's focused-review refusals show the exact accepted shape (today #3354 took three refusals over
+     `Proof:` vs `### Proof`).
+   - The repair coordinator brief (`promotion-repair.ts`) says: land fixes on focused proof; list hosted runs as pending.
+
 Dropped after plan review:
 - Per-landing hosted runs on main: main push runs trigger on Swift paths only and run only the apple group
   (`portable.yml:7-15`, `hosted-plan.ts:143-151`), so they would never see the static causes; GitHub also cancels
@@ -105,6 +112,7 @@ break (#3356, needs Xcode).
 - [x] Apple timeout 30 min · C2 (#3379, f21c1bd343)
 - [x] Repair causes logged · C3 (#3379, f21c1bd343)
 - [ ] Wording and review rule · C4
+- [ ] Repair loop and door errors · C5
 - [ ] Refusing-mode decision from the measure log · C1R
 
 ## Verification
