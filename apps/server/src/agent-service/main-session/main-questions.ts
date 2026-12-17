@@ -81,10 +81,11 @@ export function applyThreadDeletions(db: AgentService["db"]) {
     "select 1 from main_question where id = ?"
   );
   for (const [id, w] of waitersOf(db)) {
-    if (!isAsked.get(id)) {
-      waitersOf(db).delete(id);
-      w.reply.resolve(null);
+    if (isAsked.get(id)) {
+      continue;
     }
+    waitersOf(db).delete(id);
+    w.reply.resolve(null);
   }
 }
 function dropExpired(db: AgentService["db"]) {
@@ -109,7 +110,7 @@ export function askAssignment(
   const a = s && agentOf(agentService.db, s.agent_id);
   if (
     !(s && s.closed_at === null && a?.status === "active") ||
-    a.role === "main"
+    a.role !== null
   ) {
     return {
       error: `Not done: ${assignment} is not an open assignment of an active agent.`,

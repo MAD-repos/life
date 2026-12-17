@@ -47,8 +47,22 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readIntegrations() async throws -> VersionedReadResponse<IntegrationList> {
         try await VersionedReadResponse.decoded("[]", parse: IntegrationList.parsed)
     }
+    /// What `read_settings` answers (the design's by default): a test turns a switch, or fails it.
+    var settingsRead: @Sendable () throws -> String = { try designText("read_settings") }
     func readSettings(ifNot _: String?) async throws -> VersionedReadResponse<SettingsView> {
-        try await VersionedReadResponse.decoded(try designText("read_settings"), parse: SettingsView.parsed)
+        try await VersionedReadResponse.decoded(try settingsRead(), parse: SettingsView.parsed)
+    }
+    /// Each thing told, and what Life answers.
+    let told = Mutex<[String]>([])
+    let added = Mutex<[TodoItemAdded]>([])
+    var toldAnswer: @Sendable () throws -> String = { "" }
+    func saveOwnerWordsToMemory(_ said: String) throws -> String {
+        told.withLock { $0.append(said) }
+        return try toldAnswer()
+    }
+    func addTodoItem(_ item: TodoItemAdded) throws -> String {
+        added.withLock { $0.append(item) }
+        return try toldAnswer()
     }
     func changeSetting(_: SettingChangeRequest) -> String { "[]" }
     func readInstructions(history _: Bool, ifNot _: String?) async throws -> VersionedReadResponse<InstructionsView> {

@@ -341,6 +341,13 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `agent-service/main-session/main-session-prompt.ts`).",
   },
+  "siri-session": {
+    frame: "brief",
+    input:
+      "After it, his last exchanges with Life (`main-session-carried`), the time, and the question as Siri wrote it.",
+    subgroup: "Briefs",
+    when: "Every question Siri hands over (`readSiriBrief`, `agent-service/main-session/siri-session.ts`).",
+  },
   "spending-stop": {
     frame: "brief",
     input:

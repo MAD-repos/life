@@ -501,6 +501,19 @@
     "needs": "pendantLight"
   },
   {
+    "key": "phone.siri",
+    "label": "Siri",
+    "section": "general",
+    "default": false,
+    "info": {
+      "title": "Siri",
+      "what": "Ask Life a question, tell it something or see a person by talking to Siri.",
+      "effect": "Siri hears your question and speaks Life's answer, so both pass through Apple's software and may reach its private cloud. A question can only read. Anything you tell Life is shown to you first and needs your yes.",
+      "default": "Off. Siri gets nothing from Life."
+    },
+    "rules": ["leaves"]
+  },
+  {
     "key": "phone.noPendant",
     "label": "No pendant",
     "section": "pendant",

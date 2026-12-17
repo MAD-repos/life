@@ -1,13 +1,10 @@
 import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
-import {
-  agentOf,
-  assignmentOf,
-  MAIN_ASK,
-} from "../../agent-service-reads/agent-service-read";
+import { MAIN_ASK } from "../../agent-service-reads/agent-service-read";
 import { askFilesOf } from "../../agent-service-reads/ask-files";
 import { MOVE_REASONS, moveOn } from "../../agent-service-reads/move-read";
 import { isRequestedRuntime } from "../../agent-service-reads/requested-work";
-import { clock, MIN } from "../../core/clock";
+import { SIRI_TAB } from "../../agent-service-reads/thread-reads";
+import { MIN } from "../../core/clock";
 import { sha256Hex } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -19,11 +16,7 @@ import type {
 import { hisOwnWordsOf } from "../../wire/main-session-wire";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { readMainBrief } from "../assignments/agent-packet";
-import {
-  roleAssignmentOf,
-  roleStartBlockOf,
-  standingAgentOf,
-} from "../assignments/role-agents";
+import { standingAgentOf, standingPlaceOf } from "../assignments/role-agents";
 import { sessionAgentFor } from "../assignments/session-agent";
 import { movedLinesOf } from "../moves/moved-lines";
 import type { Runtime } from "../runtimes/contract";
@@ -71,6 +64,7 @@ import {
   openEntry,
   react,
   recordTold,
+  screenOf,
 } from "./thread-entries";
 
 // Ask Life wakes only on the owner's words. Each ask gets a thread entry. New asks steer an opening or running turn.
@@ -118,18 +112,7 @@ async function mainOf(agentService: AgentService) {
   if (standingAgentOf(db, "main")?.status === "stopped") {
     return { why: MAIN_STOPPED };
   }
-  const blocked = await roleStartBlockOf(agentService, "main", () =>
-    clock().toISOString()
-  );
-  const place = db.transaction(() =>
-    roleAssignmentOf(agentService, "main", readMainBrief(), blocked)
-  )();
-  if ("why" in place) {
-    return place;
-  }
-  const s = assignmentOf(db, place.assignment);
-  const a = s && agentOf(db, s.agent_id);
-  return a && s ? { a, s } : { why: "the main session is not registered" };
+  return await standingPlaceOf(agentService, "main", readMainBrief());
 }
 
 /**
@@ -583,18 +566,19 @@ async function answerNow(
 
 /**
  * An ask stored under key `key` before this process knew it (a retry after a restart): its answer as stored, or why
- * not (other words or files); a stored ask that never ended runs again on its entry. Never rewrites what was answered.
+ * not (other words or files, or a key of the other kind of ask: Siri's or the main session's); a stored ask that never ended runs again on its entry. Never rewrites what was answered.
  */
 export function storedAnswerOf(
   db: AgentService["db"],
   key: string,
-  ask: Pick<Ask, "files" | "words">
+  ask: Pick<Ask, "files" | "siri" | "words">
 ): MainSessionAnswer | { entry: number; kind?: never } | undefined {
   const e = askEntryOf(db, key);
   if (!e) {
     return;
   }
   if (
+    (screenOf(e.screen).screen?.tab === SIRI_TAB) !== (ask.siri === true) ||
     e.words !== (ask.words ?? "") ||
     filesKeyOf(askFilesOf(db, e.id)) !== filesKeyOf(ask.files)
   ) {

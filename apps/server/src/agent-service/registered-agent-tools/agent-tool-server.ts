@@ -26,6 +26,7 @@ import {
 } from "../../host/connector/connector-http";
 import { localAdmission } from "../../host/connector/local-key";
 import type { LifeServer } from "../../host/http/mcp-tool";
+import { isReadsOnlyRole } from "../../records/registered-agent";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import { isAskOf, MainSessionAsk } from "../../wire/main-session-wire";
 import {
@@ -35,6 +36,7 @@ import {
   STOP_NEEDS_KEY,
   stopMainSession,
 } from "../main-session/main-session";
+import { askSiriSession } from "../main-session/siri-session";
 import { spendingStopInTurn } from "../owner-requests/spending-stop";
 import { isReadingThisLife } from "../runtimes/connector-reads";
 import { readSendFacts } from "../runtimes/host-sessions";
@@ -127,16 +129,18 @@ async function mainSessionFetch(
           // The connector went: the turn runs on, and a retry under its key hears it.
         }
       };
-      const { matter } = ask.data;
+      const { matter, siri } = ask.data;
       say({
-        // All asks (including on a matter screen, with or without files or an active worker) go through Ask Life.
-        answer: await askLife(
-          agentService,
-          matter
-            ? { ...ask.data, screen: ask.data.screen ?? { open: matter } }
-            : ask.data,
-          say
-        ),
+        // Siri's go to the session that only reads. All other asks (including on a matter screen, with or without files or an active worker) go through Ask Life.
+        answer: siri
+          ? await askSiriSession(agentService, ask.data)
+          : await askLife(
+              agentService,
+              matter
+                ? { ...ask.data, screen: ask.data.screen ?? { open: matter } }
+                : ask.data,
+              say
+            ),
         kind: "answer",
       });
       try {
@@ -189,7 +193,8 @@ function authenticateAgentRequest(
   id: string,
   given: string
 ): { grant?: TurnCredentialGrant; ok: true } | { ok: false } {
-  if (!agentOf(agentService.db, id)) {
+  const a = agentOf(agentService.db, id);
+  if (!a) {
     return { ok: false };
   }
   if (given.startsWith(TURN_CREDENTIAL_PREFIX)) {
@@ -212,6 +217,10 @@ function authenticateAgentRequest(
       return { ok: false };
     }
     return { grant, ok: true };
+  }
+  // A reads-only role has no session of his own making: its manual key opens nothing.
+  if (isReadsOnlyRole(a.role)) {
+    return { ok: false };
   }
   return same(given, keyOf(id)) ? { ok: true } : { ok: false };
 }

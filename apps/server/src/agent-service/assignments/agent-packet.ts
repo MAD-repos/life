@@ -10,6 +10,7 @@ import {
   queuedEvents,
 } from "../../agent-service-reads/agent-service-read";
 import { apifyToken } from "../../apify/backend";
+import type { AgentRole } from "../../core/agent-role";
 import { asDataOf } from "../../core/data-tag";
 import { DEVELOPER_CONTACT } from "../../core/life-names";
 import {
@@ -93,14 +94,21 @@ export const readMainBrief = () =>
     recipientRule: RECIPIENT_RULE,
   });
 
-/** What every session of `a` must always hold, its brief (main session's `readMainBrief`, else `a.brief`) then the agent tool contract (workers): every agent service runtime pins it natively as standing instructions; `read_agent_turn_context` still includes it for sessions opened outside the agent service (`apps/claude-plugin/hooks/life.ts`). */
+/** The Siri session's brief (`prompts/siri-session.v1.md`): it reads, and answers in words Siri speaks. */
+export const readSiriBrief = () => briefText("siri-session.v1");
+
+/** The standing roles' briefs, read at each call so his name stays current. */
+const ROLE_BRIEFS: Record<AgentRole, () => string> = {
+  main: readMainBrief,
+  siri: readSiriBrief,
+};
+
+/** What every session of `a` must always hold, its brief (a standing role's, `ROLE_BRIEFS`, else `a.brief`) then the agent tool contract (workers): every agent service runtime pins it natively as standing instructions; `read_agent_turn_context` still includes it for sessions opened outside the agent service (`apps/claude-plugin/hooks/life.ts`). */
 export const rulesOf = (
   a: Pick<AgentRow, "brief" | "id" | "role">,
   isOwn: boolean
 ) =>
-  a.role === "main"
-    ? readMainBrief()
-    : `${a.brief}\n\n${contractOf(a.id, isOwn)}`;
+  a.role ? ROLE_BRIEFS[a.role]() : `${a.brief}\n\n${contractOf(a.id, isOwn)}`;
 
 /**
  * A project in a packet, read as data: its line and his notes from his directory (`projectHeaderOf`, clipped to

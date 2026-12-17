@@ -12,7 +12,8 @@ import { isOwnLife } from "../../core/platform";
 import { requestedWorkSince } from "../../core/settings";
 import { MAIN_QUESTION } from "../../events/events";
 import { readInForce } from "../../memory/ledger/instructions";
-import type { Agent as SessionAgent } from "../runtimes/contract";
+import { isReadsOnlyRole } from "../../records/registered-agent";
+import type { AgentPower, Agent as SessionAgent } from "../runtimes/contract";
 import { PrePromptCancelled } from "../runtimes/contract";
 import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
 import {
@@ -23,9 +24,9 @@ import type { AgentService } from "../store/agent-service-writes";
 import { rulesOf } from "./agent-packet";
 import { readWorkerBrief } from "./role-agents";
 
-/** Whose standing-instructions reading a session gets: the main session's, else an agent's. Pure. */
-const standingStepOf = (role: string | null | undefined): "agent" | "main" =>
-  role === "main" ? "main" : "agent";
+/** Whose standing-instructions reading a session gets: the main session's (the Siri session answers him too), else an agent's. Pure. */
+const standingStepOf = (role: AgentRole | null): "agent" | "main" =>
+  role === null ? "agent" : "main";
 
 // Single session-agent builder for every agent service runtime call (`wakeDue`, `tryRemind`, `continueOnMac`, `main-session`):
 // resolves sticky routing speed and standing rules (`rulesOf`, including `main`) in one place.
@@ -35,9 +36,10 @@ const now = () => clock().toISOString();
 /** The names of the standing roles whose brief is Life's, not his: what their sessions are called until he names them. */
 const ROLE_NAMES: Record<AgentRole, string> = {
   main: "Ask Life",
+  siri: "Ask Life from Siri",
 };
 
-/** The main session's effort when neither he nor the agent service's settings set one: every runtime takes `low`. */
+/** The main and Siri sessions' effort when neither he nor the agent service's settings set one: every runtime takes `low`. */
 const MAIN_EFFORT = "low";
 
 /** Whether a session started by this turn is interactive (Ask Life, user-initiated agent/matter, card answer, main question, or work handed from Ask Life). */
@@ -47,7 +49,7 @@ function isInteractiveStart(
   start: { assignmentId: string; at: string; cause: string }
 ) {
   if (
-    a.role === "main" ||
+    a.role !== null ||
     start.cause === MAIN_QUESTION ||
     start.cause === "answer"
   ) {
@@ -101,7 +103,7 @@ export function sessionSpeedOf(
     session: string | null;
   }
 ): "cheap" | "fast" {
-  if (a.role === "main") {
+  if (a.role !== null) {
     return "fast";
   }
   if (start.session) {
@@ -133,6 +135,23 @@ export function sessionSpeedOf(
       : "cheap";
   }
   return "cheap";
+}
+
+/**
+ * What a session of `a` may do: the main session's is his in full, a reads-only role's always `reads` and only on a
+ * turn's own credential, any other's its turn's, or full when he runs it himself.
+ */
+function powerOfSession(
+  { role }: Pick<AgentRow, "role">,
+  grant: TurnCredentialGrant | undefined
+): AgentPower {
+  if (isReadsOnlyRole(role)) {
+    if (grant?.power !== "reads") {
+      throw new PrePromptCancelled("a Siri session runs only on its own turn");
+    }
+    return "reads";
+  }
+  return role === "main" ? "full" : (grant?.power ?? "full");
 }
 
 /**
@@ -175,6 +194,7 @@ export function sessionAgentFor(
           routeSpeed: "fast" as const,
         }
       : {}),
+    ...(a.role === "siri" ? { effort: model.effort ?? MAIN_EFFORT } : {}),
     agentToolConnection: agentToolConnectionOf(
       a.id,
       grant?.key,
@@ -185,7 +205,7 @@ export function sessionAgentFor(
     inForce: readInForce(standingStepOf(a.role)),
     // The turn's power, read as it was claimed (`readAssignmentPower`); a session he runs himself (no agent service turn: his Mac,
     // a main session's warm-up or compaction) is his own.
-    power: a.role === "main" ? "full" : (grant?.power ?? "full"),
+    power: powerOfSession(a, grant),
     rules: rulesOf(profile, isOwnLife()),
     ...(subjectKey ? { subjectKey } : {}),
     title: `${AGENT_TITLE}${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (profile.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,

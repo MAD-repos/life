@@ -167,6 +167,10 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   session's opens with his last exchanges, as data). A missing or changed `session.rules_digest` starts a fresh session on the next ask. It stays small and quick (glossary, "main session"; on full Codex turns a private config home links login, sessions, instructions and skills. Only skill settings and non-Life MCP servers are imported, never personal hooks or policy. Full turns may acquire and verify local tools within existing authority. Link the native skills directory before the first full Codex session. Reader homes link login and sessions alone, per the native baseline of 17 Dec 2026): on Claude and pi,
   never give it his connectors, global instruction files, skills, or (on Claude) his own Claude settings, plugins and hooks back (`settingSources: []`; only shell, read and web tools: `MAIN_SESSION_TOOLS` on Claude, `bash`/`read`/`web_fetch`/`web_search` + `LIFE_PI_MAIN` (no `subagent`) on pi; the web for a public fact he asks, his word of 8 Dec 2026); a session past a quarter of an agent's window and quiet 10 minutes is compacted in the background (`compactMainSession`, from the tick; Claude's `/compact` runs in its own process, the only one without `disable-slash-commands`, so his words never run a command); one past half the window, or past a quarter and quiet over an hour with no compaction since, starts fresh; an ask during a compaction stops it and starts fresh, never waits.
   Its agent tool server's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`) are no other agent's.
+- The Siri session (`agent-service/main-session/siri-session.ts`, role `siri`, the owner's yes of 17 Dec 2026) answers what Siri hands over:
+  always `reads` by its role (`isReadsOnlyRole`), no registered agent tool, a live turn's key alone, a fresh session per
+  question, beside the main session and never steered. Its words are never evidence for an act (`IS_SIRI_ASK`). Never give it a tool that
+  writes: Apple's model chose its words.
 - **A wake for a busy agent steers its running turn; it never queues** (his ruling), on every runtime, main
   session and workers alike. The main session: every ask while its turn opens or runs, written or spoken, however many,
   goes into it (`steeredOf`), its words then the turn's `said`; spoken words never set his phone (`isSpokenWords`). A
@@ -186,7 +190,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 ## Matters' workers and wakes (#2443, the owner's yes of 6 Dec 2026)
 
 - Registered agents are runtime profiles (runtime, model, permissions, brief): no project, no role but the
-  standing `main`, no fold. A matter step's need picks its worker (`selectWorkerOf`: his pick; a coding
+  standing `main` and `siri`, no fold. A matter step's need picks its worker (`selectWorkerOf`: his pick; a coding
   step, a coding-capable agent in a worktree of the repo; the matter's last active worker in that pool; else the
   default agent); the agent service keeps one `matter_work` row per
   matter (worker, session, lease, last result).
