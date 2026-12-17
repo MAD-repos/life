@@ -101,7 +101,7 @@ struct ChatPageSends: View {
                     delivery: isPending ? nil : .sent, isPending: isPending
                 ) { EmptyView() }
                 .modifier(Landing(one: isLast ? one : nil, words: words[i]))
-                .accessibilityLabel(isPending ? "Sending: \(words[i])" : "Sent: \(words[i])")
+                .sendingBubble(words[i], isPending: isPending)
                 .transition(.identity)
             }
         }
@@ -175,5 +175,13 @@ struct ChatPageSends: View {
             if step.detail["part"] == step.detail["of"] { return total }
             return step.detail["part"].flatMap(Int.init) ?? 1
         }
+    }
+}
+
+extension View {
+    /// A bubble standing in for a part he sent, as one element: "Sending: …" until its part is confirmed, then
+    /// "Sent: …". A label alone would stamp each of its parts (words, time, tick), read three times.
+    func sendingBubble(_ words: String, isPending: Bool) -> some View {
+        accessibilityElement(children: .ignore).accessibilityLabel(isPending ? "Sending: \(words)" : "Sent: \(words)")
     }
 }

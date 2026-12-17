@@ -141,7 +141,7 @@ internal struct ChatAgentDraft: View {
                         text: words[i], look: look, isMine: true, isLastOfRun: isLast, time: time,
                         delivery: isPending ? nil : .sent, isPending: isPending, mentions: i == 0 ? mentions : []
                     ) { EmptyView() }
-                    .accessibilityLabel(isPending ? "Sending: \(words[i])" : "Sent: \(words[i])")
+                    .sendingBubble(words[i], isPending: isPending)
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))
                 } else {
                     draftBubble(i, look: look, isLast: isLast, mentions: mentions, isRedrafting: isRedrafting)
