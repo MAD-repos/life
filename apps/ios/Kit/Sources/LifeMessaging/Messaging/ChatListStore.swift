@@ -168,6 +168,7 @@ public final class ChatListStore {
             return
         case .success(.value(let list, let text)):
             let persistKey = cacheKey
+            let persistGate = cache?.writeGate()
             read.apply(.succeeded(list, asked))
             let page = (rows: list.chats, earlier: list.earlier)
             if isWhole || pages.isEmpty {
@@ -183,7 +184,7 @@ public final class ChatListStore {
             }
             await settleSettings(list)
             settle()
-            await cache?.storeOffMain(text, key: persistKey, asked: asked)
+            await persistGate?.store(text, key: persistKey, asked: asked)
             didRead()
         }
     }
