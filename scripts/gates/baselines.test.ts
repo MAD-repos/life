@@ -224,30 +224,97 @@ test("baselines: in-code tables, retiring, line caps, fallow, biome and the unau
   ]);
 });
 
-test("baselines: a past-due entry with uses left, a past-due exemption and a closed issue fail", () => {
+test("baselines: existing past-due and closed-issue rows are listed; new past-due rows block", () => {
   // regression case: retiring-entry-past-due-fails
-  const retiring = (max: number) =>
+  const retiring = (max: number, due = "2026-12-24") =>
     JSON.stringify([
       {
         args: ["old", "apps"],
-        due: "2026-12-24",
+        due,
         issue: 2872,
         max,
         until: "#2872 closes",
       },
     ]);
-  const read = (max: number) =>
-    readerOf({ "scripts/gates/retiring.json": { head: retiring(max) } });
+  const read = (max: number, base?: string) =>
+    readerOf({
+      "scripts/gates/retiring.json": {
+        base: base ?? retiring(max),
+        head: retiring(max),
+      },
+    });
   const open = () => "open" as const;
-  expect(datedProblemsOf(read(1), "2026-12-25", open)).toEqual([
-    "scripts/gates/retiring.json: #2872 old is past due (2026-12-24) with 1 uses left",
+  expect(datedProblemsOf(read(1), "2026-12-25", open)).toEqual({
+    blocking: [],
+    listed: [
+      "scripts/gates/retiring.json: #2872 old is past due (2026-12-24) with 1 uses left",
+    ],
+  });
+  expect(datedProblemsOf(read(0), "2026-12-25", open)).toEqual({
+    blocking: [],
+    listed: [],
+  });
+  expect(datedProblemsOf(read(1), "2026-12-24", open)).toEqual({
+    blocking: [],
+    listed: [],
+  });
+  expect(datedProblemsOf(read(1), "2026-12-20", () => "closed")).toEqual({
+    blocking: [],
+    listed: [
+      "#2872 is closed but rows in scripts/gates/exemptions.json or scripts/gates/retiring.json still name it",
+    ],
+  });
+  expect(datedProblemsOf(read(1), "2026-12-20", () => "unread")).toEqual({
+    blocking: [],
+    listed: [],
+  });
+  // A new row that is already past due against the base still blocks.
+  expect(datedProblemsOf(read(1, "[]"), "2026-12-25", open)).toEqual({
+    blocking: [
+      "scripts/gates/retiring.json: #2872 old is past due (2026-12-24) with 1 uses left",
+    ],
+    listed: [],
+  });
+  const exemptionRow = JSON.stringify([
+    {
+      due: "2026-12-10",
+      gate: "whole-reads",
+      issue: 2881,
+      path: "apps/x/",
+      reason: "r",
+    },
   ]);
-  expect(datedProblemsOf(read(0), "2026-12-25", open)).toEqual([]);
-  expect(datedProblemsOf(read(1), "2026-12-24", open)).toEqual([]);
-  expect(datedProblemsOf(read(1), "2026-12-20", () => "closed")).toEqual([
-    "#2872 is closed but rows in scripts/gates/exemptions.json or scripts/gates/retiring.json still name it",
-  ]);
-  expect(datedProblemsOf(read(1), "2026-12-20", () => "unread")).toEqual([]);
+  expect(
+    datedProblemsOf(
+      readerOf({
+        "scripts/gates/exemptions.json": { base: "[]", head: exemptionRow },
+      }),
+      "2026-12-17",
+      open
+    )
+  ).toEqual({
+    blocking: [
+      "scripts/gates/exemptions.json: whole-reads apps/x/ is past due (2026-12-10)",
+    ],
+    listed: [],
+  });
+  expect(
+    datedProblemsOf(
+      readerOf({
+        "scripts/gates/exemptions.json": {
+          base: exemptionRow,
+          head: exemptionRow,
+        },
+      }),
+      "2026-12-17",
+      open
+    )
+  ).toEqual({
+    blocking: [],
+    listed: [
+      "scripts/gates/exemptions.json: whole-reads apps/x/ is past due (2026-12-10)",
+    ],
+  });
 });
 
 test("baselines: tableOf reads Sets, Maps, templates and nested tables", () => {

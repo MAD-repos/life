@@ -6,7 +6,7 @@ paths:
 
 # Server conventions
 
-Before adding a helper, use the one that exists: search `docs/helpers.md` (the helper for each job) for the need. The layers and the 800-line cap are checked by `.fallowrc.json` and `scripts/gates/imports.test.ts`.
+Before adding a helper, use the one that exists: search `docs/helpers.md` (the helper for each job) for the need. Layer boundaries block (`.fallowrc.json`, `scripts/gates/imports.test.ts`); the 800-line cap is listed (`LIFE_LISTED=1`, `scripts/gates/finding-classes.ts`).
 
 - **Setup UIs only call helper verbs; defaults live in the verb.** Never duplicate post-connect `settings.json` defaults in Mac SwiftUI or Windows setup JS.
 

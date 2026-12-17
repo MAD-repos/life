@@ -13,11 +13,12 @@ import {
 import { join, relative, resolve } from "node:path";
 import { git, gitOut } from "@life/server/src/core/git";
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
-import type { GateFinding } from "./findings-baseline";
+import type { GateFinding, KeyedProblem } from "./findings-baseline";
 import {
   checkFindingBaseline,
   findingCountsOf,
   runFindingGate,
+  splitKeyedProblemsOf,
 } from "./findings-baseline";
 
 type Diagnostic = {
@@ -152,20 +153,31 @@ const readBiomeFindings = (
   return findings;
 };
 /** A scoped lint cannot spend a whole-repo allowance: each rule stays at or below its base-file count. */
-const scopedBiomeProblemsOf = (
+const keyedScopedBiomeProblemsOf = (
   before: GateFinding[],
   after: GateFinding[]
-): string[] => {
+): KeyedProblem[] => {
   const previous = findingCountsOf(before);
   return Object.entries(findingCountsOf(after)).flatMap(
-    ([key, count]: [string, number]): string[] =>
+    ([key, count]: [string, number]): KeyedProblem[] =>
       count > (previous[key] ?? 0)
         ? [
-            `${key}: ${count} findings, base files ${previous[key] ?? 0}; remove new findings`,
+            {
+              key,
+              message: `${key}: ${count} findings, base files ${previous[key] ?? 0}; remove new findings`,
+            },
           ]
         : []
   );
 };
+
+const scopedBiomeProblemsOf = (
+  before: GateFinding[],
+  after: GateFinding[]
+): string[] =>
+  keyedScopedBiomeProblemsOf(before, after).map(
+    (problem: KeyedProblem): string => problem.message
+  );
 
 const isPresent = async (path: string): Promise<boolean> => {
   try {
@@ -256,15 +268,20 @@ const readBiomeBaseSnapshot = async (base: string): Promise<string> => {
   return snapshot;
 };
 
-const reportScopedBiome = (problems: string[], count: number): void => {
-  for (const problem of problems) {
+const reportScopedBiome = (problems: KeyedProblem[], count: number): void => {
+  const { blocking, listed } = splitKeyedProblemsOf("biome", problems);
+  for (const item of listed) {
+    process.stdout.write(`listed: ${item}\n`);
+  }
+  for (const problem of blocking) {
     process.stderr.write(`${problem}\n`);
   }
-  if (problems.length > 0) {
+  if (blocking.length > 0) {
     process.exitCode = 1;
   } else {
+    const listedSuffix = listed.length > 0 ? `, ${listed.length} listed` : "";
     process.stdout.write(
-      `Scoped Biome: ${count} files, no rising findings (full inventory checked on landing)\n`
+      `Scoped Biome: ${count} files, no rising blocking findings${listedSuffix} (full inventory checked on landing)\n`
     );
   }
 };
@@ -297,7 +314,7 @@ const checkScopedBiome = async (paths: string[]): Promise<void> => {
   }
   const before =
     previous.length > 0 ? readBiomeFindings(previous, snapshot) : [];
-  reportScopedBiome(scopedBiomeProblemsOf(before, findings), paths.length);
+  reportScopedBiome(keyedScopedBiomeProblemsOf(before, findings), paths.length);
 };
 
 const changedLintablePathsOf = (base: string): string[] => [
@@ -321,7 +338,7 @@ const changedLintablePathsOf = (base: string): string[] => [
 /** On full Biome runs, changed files still cannot rise above origin/main even when global ceilings have headroom. */
 const changedBiomeProblems = async (
   findings: GateFinding[]
-): Promise<string[]> => {
+): Promise<KeyedProblem[]> => {
   const mergeBase = git(".", ["merge-base", "origin/main", "HEAD"]);
   const base =
     mergeBase.exitCode === 0 ? mergeBase.stdout.toString().trim() : "";
@@ -334,7 +351,7 @@ const changedBiomeProblems = async (
   const before =
     previous.length > 0 ? readBiomeFindings(previous, snapshot) : [];
   const changedSet = new Set(changed);
-  return scopedBiomeProblemsOf(
+  return keyedScopedBiomeProblemsOf(
     before,
     findings.filter((finding: GateFinding): boolean =>
       changedSet.has(finding.path)
@@ -432,9 +449,18 @@ const checkFallowBaselines = (findings: GateFinding[]): void => {
     f.key.includes(":policy_violations:");
   checkFindingBaseline(
     TS_BASELINES.fallow,
-    findings.filter((f) => !isPolicy(f))
+    findings.filter((f) => !isPolicy(f)),
+    [],
+    { tool: "fallow" }
   );
-  checkFindingBaseline(TS_BASELINES.fallowPolicy, findings.filter(isPolicy));
+  checkFindingBaseline(
+    TS_BASELINES.fallowPolicy,
+    findings.filter(isPolicy),
+    [],
+    {
+      tool: "fallow",
+    }
+  );
 };
 const readDupeFindings = (): GateFinding[] => {
   const report = reportOf([
@@ -482,12 +508,13 @@ if (import.meta.main) {
     } else if (positionals[0] === "biome") {
       const isShrinking = Bun.env.SHRINK_BASELINES === "1";
       const findings = readBiomeFindings([], undefined, isShrinking);
-      const extraProblems = isShrinking
+      const extraKeyedProblems = isShrinking
         ? []
         : await changedBiomeProblems(findings);
       runFindingGate((): void => {
         checkFindingBaseline(TS_BASELINES.biome, findings, [], {
-          extraProblems,
+          extraKeyedProblems,
+          tool: "biome",
         });
       });
     } else {
@@ -496,7 +523,9 @@ if (import.meta.main) {
         if (kind === "fallow") {
           checkFallowBaselines(readFallowFindings());
         } else if (kind === "dupes") {
-          checkFindingBaseline(TS_BASELINES.dupes, readDupeFindings());
+          checkFindingBaseline(TS_BASELINES.dupes, readDupeFindings(), [], {
+            tool: "dupes",
+          });
         } else {
           throw new Error("Expected biome, fallow or dupes");
         }

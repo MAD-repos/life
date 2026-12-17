@@ -212,6 +212,11 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
       const failed: string[] = [];
       for (const { name, res } of results) {
         if (res.code === 0) {
+          for (const line of res.stdout.split("\n")) {
+            if (line.startsWith("listed:")) {
+              process.stdout.write(`${line}\n`);
+            }
+          }
           process.stderr.write(name === "biome" ? res.stderr : "");
           checked.push(name);
         } else {

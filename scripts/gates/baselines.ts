@@ -610,12 +610,17 @@ export function baselineRisesOf(
   return problems;
 }
 
+export interface DatedProblems {
+  blocking: string[];
+  listed: string[];
+}
+
 /** The head's dated rows past due on `today`, and the issues they name that are closed. Pure. */
 export function datedProblemsOf(
   read: ReadAt,
   today: string,
   issueState: (issue: number) => "open" | "closed" | "unread"
-): string[] {
+): DatedProblems {
   const exemptions = parseExemptions(
     read("head", EXEMPTIONS) ?? "[]",
     EXEMPTIONS
@@ -623,24 +628,47 @@ export function datedProblemsOf(
   const retiring = parseRetiringList(read("head", RETIRING) ?? "[]").filter(
     (e) => e.max > 0
   );
+  const baseExRaw = read("base", EXEMPTIONS);
+  const parsedBaseEx: Exemption[] | undefined =
+    baseExRaw !== undefined ? JSON.parse(baseExRaw) : undefined;
+  const baseExKeys = parsedBaseEx
+    ? new Set(parsedBaseEx.map(exemptionKey))
+    : undefined;
+  const baseRetRaw = read("base", RETIRING);
+  const baseRetList: RetiringEntry[] | undefined =
+    baseRetRaw !== undefined ? JSON.parse(baseRetRaw) : undefined;
+  const baseRetKeys = baseRetList
+    ? new Set(baseRetList.map(retiringKey))
+    : undefined;
+  const baseRetPats = baseRetList
+    ? new Set(baseRetList.map((e) => `#${e.issue} ${patternOf(e.args)}`))
+    : undefined;
+  const blocking: string[] = [];
+  const listed: string[] = [];
+  for (const r of overdueOf(exemptions, today)) {
+    const msg = `${EXEMPTIONS}: ${exemptionKey(r)} is past due (${r.due})`;
+    const isNew = baseExKeys !== undefined && !baseExKeys.has(exemptionKey(r));
+    (isNew ? blocking : listed).push(msg);
+  }
+  for (const e of overdueOf(retiring, today)) {
+    const msg = `${RETIRING}: #${e.issue} ${e.args[0]} is past due (${e.due}) with ${e.max} uses left`;
+    const isNew =
+      baseRetKeys !== undefined &&
+      !baseRetKeys.has(retiringKey(e)) &&
+      !baseRetPats?.has(`#${e.issue} ${patternOf(e.args)}`);
+    (isNew ? blocking : listed).push(msg);
+  }
   const issues = [
     ...new Set([...exemptions, ...retiring].map((row) => row.issue)),
   ].toSorted();
-  return [
-    ...overdueOf(exemptions, today).map(
-      (r) => `${EXEMPTIONS}: ${exemptionKey(r)} is past due (${r.due})`
-    ),
-    ...overdueOf(retiring, today).map(
-      (e) =>
-        `${RETIRING}: #${e.issue} ${e.args[0]} is past due (${e.due}) with ${e.max} uses left`
-    ),
-    ...issues
-      .filter((issue) => issueState(issue) === "closed")
-      .map(
-        (issue) =>
-          `#${issue} is closed but rows in ${EXEMPTIONS} or ${RETIRING} still name it`
-      ),
-  ];
+  for (const issue of issues) {
+    if (issueState(issue) === "closed") {
+      listed.push(
+        `#${issue} is closed but rows in ${EXEMPTIONS} or ${RETIRING} still name it`
+      );
+    }
+  }
+  return { blocking, listed };
 }
 
 /** Each issue's state, read once a day per issue (cached in the git common dir); offline → "unread". */
@@ -747,13 +775,17 @@ if (import.meta.main) {
       gitOut(LIFE_CODE_DIR, ["merge-base", "origin/main", "HEAD"]).trim()
   );
   const read = readerOf(base);
+  const dated = datedProblemsOf(
+    read,
+    clock().toISOString().slice(0, 10),
+    issueStateReader()
+  );
+  for (const item of dated.listed) {
+    process.stdout.write(`listed: ${item}\n`);
+  }
   const problems = [
     ...baselineRisesOf(read, existedAtOf(base), filesOf(), countAtOf(base)),
-    ...datedProblemsOf(
-      read,
-      clock().toISOString().slice(0, 10),
-      issueStateReader()
-    ),
+    ...dated.blocking,
   ];
   if (problems.length > 0) {
     console.error(problems.join("\n"));

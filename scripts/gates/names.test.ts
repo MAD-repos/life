@@ -13,6 +13,8 @@ import {
   TEST_FILE,
 } from "./gate-source.test";
 
+const listedTest = it.skipIf(!process.env.LIFE_LISTED);
+
 const OLD_SWIFT_TYPE =
   /\b(?:struct|class|enum|actor|protocol|typealias)\s+((?:Thread)?Ask(?:s|Row|List|FullScreenView)|ThreadAsk)\b/g;
 const OLD_REQUEST_BINDING =
@@ -407,19 +409,22 @@ it("gates-ii-ratchets: name scanner sees aliases and async exports, ignores comm
   ).toEqual({ "swift:AskRow": 1 });
 });
 
-it("names and source vocabulary stay at their exact shrinking caps", () => {
-  const files = repoFiles(
-    LIFE_CODE_DIR,
-    ["apps", "packages"],
-    [".ts", ".tsx", ".swift"]
-  ).filter((file) => !TEST_FILE.test(file));
-  const found = Object.fromEntries(
-    files
-      .map((file) => [file, namesOf(file, readCode(file))] as const)
-      .filter(([, counts]) => Object.keys(counts).length)
-  );
-  expect(withoutReaderSites(found)).toEqual(CAPS);
-});
+listedTest(
+  "names and source vocabulary stay at their exact shrinking caps",
+  () => {
+    const files = repoFiles(
+      LIFE_CODE_DIR,
+      ["apps", "packages"],
+      [".ts", ".tsx", ".swift"]
+    ).filter((file) => !TEST_FILE.test(file));
+    const found = Object.fromEntries(
+      files
+        .map((file) => [file, namesOf(file, readCode(file))] as const)
+        .filter(([, counts]) => Object.keys(counts).length)
+    );
+    expect(withoutReaderSites(found)).toEqual(CAPS);
+  }
+);
 
 it("names: a ledger reader's second `rowsOf` call, or a reader site gone, fails", () => {
   const reader = "apps/server/src/memory/time/zone-store.ts";

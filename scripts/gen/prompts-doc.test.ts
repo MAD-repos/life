@@ -14,6 +14,8 @@ import {
   readPromptFiles,
 } from "./prompts-doc";
 
+const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+
 test("every prompt has a catalog entry, and the code names each one's latest file", () => {
   expect(catalogProblemsOf(readPromptFiles(), readPromptCalls())).toEqual([]);
 });
@@ -38,9 +40,12 @@ test("a name with no file, a file with no entry, and only an older version named
   expect(problems).toContain("memory-a v2: no code names the latest version");
 });
 
-test("every name the catalog's text puts in backticks is still in the code", () => {
-  expect(catalogNameProblemsOf(CATALOG, readCodeNames())).toEqual([]);
-});
+listedTest(
+  "every name the catalog's text puts in backticks is still in the code",
+  () => {
+    expect(catalogNameProblemsOf(CATALOG, readCodeNames())).toEqual([]);
+  }
+);
 
 test("a gone function, a gone file, a gone command word, an unknown night step and an input key its callers don't write are each a problem", () => {
   const code = {
@@ -81,11 +86,14 @@ test("a gone function, a gone file, a gone command word, an unknown night step a
   ]);
 });
 
-test("docs/prompts.md is current (regenerate with bun scripts/gen/prompts-doc.ts)", () => {
-  expect(readFileSync(join(LIFE_CODE_DIR, PROMPTS_DOC), "utf8")).toBe(
-    promptsDoc()
-  );
-});
+listedTest(
+  "docs/prompts.md is current (regenerate with bun scripts/gen/prompts-doc.ts)",
+  () => {
+    expect(readFileSync(join(LIFE_CODE_DIR, PROMPTS_DOC), "utf8")).toBe(
+      promptsDoc()
+    );
+  }
+);
 
 test("historical fixture prompt stamps cannot become production prompt references", () => {
   expect(

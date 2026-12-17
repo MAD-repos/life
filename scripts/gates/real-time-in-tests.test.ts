@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
+const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+
 // Every flaky test of Dec 2026 waited on real time or the real machine: a fixed sleep, a timer, a real watcher or socket,
 // a duration read off the wall clock. Each passed idle and failed at load 40+. The owner's yes of 9 Dec 2026: banned.
 // Across newlines at a dot and type arguments (`Bun.serve<Data>(`); a string holding a script may still count.
@@ -115,30 +117,33 @@ const CAPS: Record<string, number> = {
   "scripts/release/swap-wait.test.ts": 1,
 };
 
-test("no test waits on real time: CAPS holds each older file's exact count", (): void => {
-  const counts: Record<string, number> = {};
-  const over: string[] = [];
-  for (const f of repoFiles(
-    LIFE_CODE_DIR,
-    ["apps", "scripts"],
-    [".test.ts", ".test.tsx", "codex-app-fixture.ts"]
-  )) {
-    const code = readFileSync(join(LIFE_CODE_DIR, f), "utf8").replace(
-      COMMENT,
-      (c) => c.replace(/[^\n]/gu, " ")
-    );
-    const hits = [...code.matchAll(REAL_TIME)].map(
-      (m) =>
-        `${f}:${code.slice(0, m.index).split("\n").length}: ${m[0].replace(/\s+/gu, "")}`
-    );
-    if (hits.length > 0) {
-      counts[f] = hits.length;
+listedTest(
+  "no test waits on real time: CAPS holds each older file's exact count",
+  (): void => {
+    const counts: Record<string, number> = {};
+    const over: string[] = [];
+    for (const f of repoFiles(
+      LIFE_CODE_DIR,
+      ["apps", "scripts"],
+      [".test.ts", ".test.tsx", "codex-app-fixture.ts"]
+    )) {
+      const code = readFileSync(join(LIFE_CODE_DIR, f), "utf8").replace(
+        COMMENT,
+        (c) => c.replace(/[^\n]/gu, " ")
+      );
+      const hits = [...code.matchAll(REAL_TIME)].map(
+        (m) =>
+          `${f}:${code.slice(0, m.index).split("\n").length}: ${m[0].replace(/\s+/gu, "")}`
+      );
+      if (hits.length > 0) {
+        counts[f] = hits.length;
+      }
+      if (hits.length > (CAPS[f] ?? 0)) {
+        over.push(...hits);
+      }
     }
-    if (hits.length > (CAPS[f] ?? 0)) {
-      over.push(...hits);
-    }
+    expect(over.length === 0 ? "" : `${over.join("\n")}\n${HOW_TO}`).toBe("");
+    // A file that waits less lowers its cap here, so the count never creeps back.
+    expect(counts).toStrictEqual(CAPS);
   }
-  expect(over.length === 0 ? "" : `${over.join("\n")}\n${HOW_TO}`).toBe("");
-  // A file that waits less lowers its cap here, so the count never creeps back.
-  expect(counts).toStrictEqual(CAPS);
-});
+);

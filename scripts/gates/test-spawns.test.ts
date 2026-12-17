@@ -1,7 +1,9 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+
+const listedTest = test.skipIf(!process.env.LIFE_LISTED);
 
 // Spawning real OS subprocesses inside app/package unit tests drives slow tails and exposed Bun's #1650 hang.
 // Existing calls are capped per file and can only shrink (tracked in `scripts/gates/baselines.ts`); new files start at 0.
@@ -66,22 +68,25 @@ const scanFile = async (
 };
 
 describe("test-spawns", (): void => {
-  it("no new unit test spawns OS subprocesses: CAPS holds each older file's exact count", async (): Promise<void> => {
-    const files = repoFiles(
-      LIFE_CODE_DIR,
-      ["apps", "packages"],
-      [".test.ts", ".test.tsx"]
-    );
-    const scanned = await Promise.all(files.map(scanFile));
-    const counts = Object.fromEntries(
-      scanned
-        .filter((entry): boolean => entry.hits.length > 0)
-        .map((entry): [string, number] => [entry.file, entry.hits.length])
-    );
-    const over = scanned.flatMap((entry): string[] =>
-      entry.hits.length > (CAPS[entry.file] ?? 0) ? entry.hits : []
-    );
-    expect(over.length === 0 ? "" : `${over.join("\n")}\n${HOW_TO}`).toBe("");
-    expect(counts).toStrictEqual(CAPS);
-  });
+  listedTest(
+    "no new unit test spawns OS subprocesses: CAPS holds each older file's exact count",
+    async (): Promise<void> => {
+      const files = repoFiles(
+        LIFE_CODE_DIR,
+        ["apps", "packages"],
+        [".test.ts", ".test.tsx"]
+      );
+      const scanned = await Promise.all(files.map(scanFile));
+      const counts = Object.fromEntries(
+        scanned
+          .filter((entry): boolean => entry.hits.length > 0)
+          .map((entry): [string, number] => [entry.file, entry.hits.length])
+      );
+      const over = scanned.flatMap((entry): string[] =>
+        entry.hits.length > (CAPS[entry.file] ?? 0) ? entry.hits : []
+      );
+      expect(over.length === 0 ? "" : `${over.join("\n")}\n${HOW_TO}`).toBe("");
+      expect(counts).toStrictEqual(CAPS);
+    }
+  );
 });

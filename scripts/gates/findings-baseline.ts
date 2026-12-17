@@ -6,6 +6,8 @@ import {
   risesOf,
   withoutNewSwiftRules,
 } from "./baselines";
+import type { FindingTool } from "./finding-classes";
+import { classOf, toolOfBaseline } from "./finding-classes";
 
 const SOURCE_PATTERN = /\s*\n\s*/gu;
 const MAX_CANDIDATES = 5;
@@ -84,18 +86,26 @@ const reportFindingOutcome = (
   file: string,
   findings: GateFinding[],
   problems: string[],
+  listed: string[],
   stale: number
 ): void => {
+  for (const item of listed) {
+    process.stdout.write(`listed: ${file}:1: ${item}\n`);
+  }
   for (const problem of problems) {
     console.error(`${file}:1: ${problem}`);
   }
   if (problems.length > 0) {
     process.exitCode = 1;
   } else {
-    const suffix = stale > 0 ? `, ${stale} below ceiling` : "";
-    console.log(
-      `${file}: within ceiling (${findings.length} findings${suffix})`
-    );
+    const parts: string[] = [`${findings.length} findings`];
+    if (listed.length > 0) {
+      parts.push(`${listed.length} listed`);
+    }
+    if (stale > 0) {
+      parts.push(`${stale} below ceiling`);
+    }
+    console.log(`${file}: within ceiling (${parts.join(", ")})`);
   }
 };
 
@@ -104,6 +114,12 @@ export interface GateFinding {
   line: number;
   message: string;
   path: string;
+}
+
+export interface KeyedProblem {
+  isInvalid?: boolean;
+  key: string;
+  message: string;
 }
 
 export const shrinkBaselineOf = (
@@ -146,11 +162,11 @@ export const staleBaselineCountOf = (
   }).length;
 };
 
-export const baselineProblemsOf = (
+export const keyedBaselineProblemsOf = (
   baseline: Record<string, number>,
   actual: Record<string, number>
-): string[] => {
-  const problems: string[] = [];
+): KeyedProblem[] => {
+  const problems: KeyedProblem[] = [];
   for (const key of new Set([
     ...Object.keys(baseline),
     ...Object.keys(actual),
@@ -158,14 +174,48 @@ export const baselineProblemsOf = (
     const allowed = baseline[key] ?? 0;
     const count = actual[key] ?? 0;
     if (!Number.isSafeInteger(allowed) || allowed < 0) {
-      problems.push(`${key}: invalid baseline count`);
+      problems.push({
+        isInvalid: true,
+        key,
+        message: `${key}: invalid baseline count`,
+      });
     } else if (count > allowed) {
-      problems.push(
-        `${key}: ${count} findings, ceiling ${allowed}; remove new findings`
-      );
+      problems.push({
+        key,
+        message: `${key}: ${count} findings, ceiling ${allowed}; remove new findings`,
+      });
     }
   }
   return problems;
+};
+
+export const baselineProblemsOf = (
+  baseline: Record<string, number>,
+  actual: Record<string, number>
+): string[] =>
+  keyedBaselineProblemsOf(baseline, actual).map(
+    (problem: KeyedProblem): string => problem.message
+  );
+
+/** Classifies structured findings by key before they become output lines. */
+export const splitKeyedProblemsOf = (
+  tool: FindingTool | undefined,
+  problems: readonly KeyedProblem[]
+): { blocking: string[]; listed: string[] } => {
+  const blocking: string[] = [];
+  const listed: string[] = [];
+  for (const problem of problems) {
+    if (
+      !problem.isInvalid &&
+      tool !== undefined &&
+      classOf(tool, problem.key) === "listed"
+    ) {
+      listed.push(problem.message);
+    } else {
+      blocking.push(problem.message);
+    }
+  }
+  return { blocking, listed };
 };
 
 /** Only changed files in a rising bucket, bounded per rule; a count alone cannot identify which old finding is new. */
@@ -194,12 +244,25 @@ export const checkFindingBaseline = (
   file: string,
   findings: GateFinding[],
   zeros: string[] = [],
-  options?: string[] | { extraProblems?: string[]; prefixes?: string[] }
+  options?:
+    | string[]
+    | {
+        extraKeyedProblems?: KeyedProblem[];
+        extraProblems?: string[];
+        prefixes?: string[];
+        tool?: FindingTool;
+      }
 ): void => {
   const prefixes = Array.isArray(options) ? options : options?.prefixes;
   const extraProblems = Array.isArray(options)
     ? []
     : (options?.extraProblems ?? []);
+  const extraKeyedProblems = Array.isArray(options)
+    ? []
+    : (options?.extraKeyedProblems ?? []);
+  const tool = Array.isArray(options)
+    ? toolOfBaseline(file)
+    : (options?.tool ?? toolOfBaseline(file));
   const actual = findingCountsOf(findings, zeros);
   const inventory = maybeShrinkInventory({
     actual,
@@ -217,7 +280,11 @@ export const checkFindingBaseline = (
     : inventory;
   const base = gitOut(".", ["merge-base", "origin/main", "HEAD"]);
   const old = git(".", ["show", `${base}:${file}`]);
-  const problems = [...baselineProblemsOf(baseline, actual), ...extraProblems];
+  const { blocking, listed } = splitKeyedProblemsOf(tool, [
+    ...keyedBaselineProblemsOf(baseline, actual),
+    ...extraKeyedProblems,
+  ]);
+  const problems = [...blocking, ...extraProblems];
   // The repo's one never-rise rule (baselines.ts): a moved file keeps its allowance.
   if (old.exitCode === 0) {
     const existedAtBase = existedAtOf(base, ".");
@@ -240,14 +307,18 @@ export const checkFindingBaseline = (
     ...gitOut(".", ["ls-files", "--others", "--exclude-standard"]).split("\n"),
   ]);
   for (const finding of risingFindingsOf(findings, baseline, changed)) {
-    console.error(
-      `${finding.path}:${finding.line}: ${finding.message.replace(SOURCE_PATTERN, " ")}`
-    );
+    const line = `${finding.path}:${finding.line}: ${finding.message.replace(SOURCE_PATTERN, " ")}`;
+    if (tool !== undefined && classOf(tool, finding.key) === "listed") {
+      process.stdout.write(`listed: ${line}\n`);
+    } else {
+      console.error(line);
+    }
   }
   reportFindingOutcome(
     file,
     findings,
     problems,
+    listed,
     staleBaselineCountOf(baseline, actual, zeros)
   );
 };

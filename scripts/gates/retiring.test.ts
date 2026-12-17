@@ -7,6 +7,7 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import type { RetiringEntry } from "./retiring";
 import {
   checkRetiring,
+  checkRetiringMerge,
   parseRetiringList,
   patternOf,
   readRetiringList,
@@ -147,6 +148,68 @@ test("compat scan: an unlisted legacy identifier fails; a listed or reasoned one
     "readLegacyFoo apps/y/a.ts",
   ]);
   expect(compatHitsOf(["apps/x/a.test.ts"], read, [])).toEqual([]);
+});
+
+test("checkRetiringMerge lists past-due and closed-issue rows while keeping parse, removal and rising uses blocking", () => {
+  const mk = (max: number, due = "2026-12-24") =>
+    JSON.stringify([
+      {
+        args: ["oldHelper", "apps/server/src"],
+        due,
+        issue: 2881,
+        max,
+        until: "#2881 closes",
+      },
+    ]);
+  const oneHit = () => ({ matches: ["a:1"] });
+  // Existing past-due entry and closed issue become listed, not blocking errors.
+  const pastDue = checkRetiringMerge(
+    () => mk(1),
+    oneHit,
+    () => false,
+    "2026-12-25"
+  );
+  expect(pastDue.errors).toEqual([]);
+  expect(pastDue.listed).toEqual([
+    "scripts/gates/retiring.json: #2881 oldHelper is past due (2026-12-24) with 1 uses left",
+    "#2881 is closed but rows in scripts/gates/retiring.json still name it",
+  ]);
+  // New past-due entry against base stays blocking.
+  const newPastDue = checkRetiringMerge(
+    (side) => (side === "base" ? "[]" : mk(1)),
+    oneHit,
+    () => true,
+    "2026-12-25"
+  );
+  expect(newPastDue.errors).toEqual([
+    "scripts/gates/retiring.json: #2881 oldHelper is past due (2026-12-24) with 1 uses left",
+  ]);
+  expect(newPastDue.listed).toEqual([]);
+  // Parse error, removed entry and rising use all stay blocking.
+  expect(
+    checkRetiringMerge(
+      (side) => (side === "base" ? mk(1) : "{bad"),
+      oneHit,
+      () => true,
+      "2026-12-20"
+    ).errors.length
+  ).toBeGreaterThan(0);
+  expect(
+    checkRetiringMerge(
+      (side) => (side === "base" ? mk(1) : "[]"),
+      () => ({ matches: [] }),
+      () => true,
+      "2026-12-20"
+    ).errors[0]
+  ).toContain("removed entry");
+  expect(
+    checkRetiringMerge(
+      () => mk(1),
+      () => ({ matches: ["a:1", "b:2"] }),
+      () => true,
+      "2026-12-20"
+    ).errors[0]
+  ).toContain("rose to 2");
 });
 
 test("compat scan: every legacy path in production code has its dated entry", () => {

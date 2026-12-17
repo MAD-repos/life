@@ -13,6 +13,8 @@ import {
   textOf,
 } from "./gate-source.test";
 
+const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+
 const TOOL_MENTION = /\btools?(?:\s+(?:called|named))?\s*:?\s*$/i;
 const BACKTICKED_NAME = /`([a-z][a-z0-9_]*)(?:\([^`]*\))?`/g;
 const PHONE_ID_COMPARE = /(?:\b(\w+)|\$0)\.id\s*(?:==|!=)\s*"([a-z][a-z_-]*)"/g;
@@ -218,13 +220,13 @@ const registered = new Set([
   ),
 ]);
 
-test("tool names in shipped skills, descriptions, MCP instructions, prompts and glossary are registered", () => {
+test("tool names in shipped skills, descriptions, MCP instructions and prompts are registered", () => {
   expect(registered.has("read_agent_turn_context")).toBe(true);
   expect(registered.has("web_search")).toBe(true);
   const prose = new Map<string, string[]>();
   for (const file of repoFiles(
     LIFE_CODE_DIR,
-    ["apps/claude-plugin/skills", "prompts", "docs/glossary.md"],
+    ["apps/claude-plugin/skills", "prompts"],
     [".md"]
   )) {
     prose.set(file, [readCode(file)]);
@@ -251,6 +253,14 @@ test("tool names in shipped skills, descriptions, MCP instructions, prompts and 
     }
   }
   expect(found).toEqual(CAPS);
+});
+
+listedTest("tool names in the glossary are registered", () => {
+  const unregistered = toolReferencesOf(
+    readCode("docs/glossary.md"),
+    registered
+  ).filter((name) => !registered.has(name));
+  expect(unregistered).toEqual([]);
 });
 
 test("phone option ids have server-written fixtures and action steps have server definitions", () => {

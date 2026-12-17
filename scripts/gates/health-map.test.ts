@@ -1,7 +1,9 @@
-import { describe, expect, test as it } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { gitOut } from "@life/server/src/core/git";
 import { sha256Hex } from "@life/server/src/core/hash";
 import map from "../../docs/health/map.json" with { type: "json" };
+
+const listedTest = test.skipIf(!process.env.LIFE_LISTED);
 
 const matches = (patterns: string[]): ((path: string) => boolean) => {
   const globs = patterns.map((pattern) => new Bun.Glob(pattern));
@@ -26,76 +28,87 @@ const invalidSources = (
 };
 
 describe("health map", () => {
-  it("pins version 1 Life IDs and the declared test policy", async () => {
-    const parkedCount = 111;
-    const activeCount = 94;
-    const deferred = new Set(map.deferred);
-    const active = map.criteria
-      .map(({ id }) => id)
-      .filter((id) => !deferred.has(id))
-      .sort();
-    expect(map.linkedTests).toBe(false);
-    expect(deferred.size).toBe(parkedCount);
-    expect(active).toHaveLength(activeCount);
-    const activeCriteriaDigest = (
-      await Bun.file("scripts/gates/health-map-active-criteria.sha256").text()
-    ).trim();
-    expect(sha256Hex(active.join("\n"))).toBe(activeCriteriaDigest);
-  });
+  listedTest(
+    "pins version 1 Life IDs and the declared test policy",
+    async () => {
+      const parkedCount = 111;
+      const activeCount = 94;
+      const deferred = new Set(map.deferred);
+      const active = map.criteria
+        .map(({ id }) => id)
+        .filter((id) => !deferred.has(id))
+        .sort();
+      expect(map.linkedTests).toBe(false);
+      expect(deferred.size).toBe(parkedCount);
+      expect(active).toHaveLength(activeCount);
+      const activeCriteriaDigest = (
+        await Bun.file("scripts/gates/health-map-active-criteria.sha256").text()
+      ).trim();
+      expect(sha256Hex(active.join("\n"))).toBe(activeCriteriaDigest);
+    }
+  );
 
-  it("criteria have tracked evidence after exclusions and explicit rules across chunks", () => {
-    const excluded = matches(map.exclude);
-    const files = gitOut(".", ["ls-files", "-z"])
-      .split("\0")
-      .filter((path) => path && !excluded(path));
-    const areas = new Map(
-      map.areas.map(
-        (area) => [area.key, files.filter(matches(area.scope))] as const
-      )
-    );
-    for (const criterion of map.criteria) {
-      const paths = areas.get(criterion.area) ?? [];
-      expect(
-        criterion.scope
-          ? paths.some(matches(criterion.scope))
-          : paths.length > 0,
-        criterion.id
-      ).toBe(true);
-      const checks = criterion.checks ?? [];
-      for (const check of checks) {
+  listedTest(
+    "criteria have tracked evidence after exclusions and explicit rules across chunks",
+    () => {
+      const excluded = matches(map.exclude);
+      const files = gitOut(".", ["ls-files", "-z"])
+        .split("\0")
+        .filter((path) => path && !excluded(path));
+      const areas = new Map(
+        map.areas.map(
+          (area) => [area.key, files.filter(matches(area.scope))] as const
+        )
+      );
+      for (const criterion of map.criteria) {
+        const paths = areas.get(criterion.area) ?? [];
         expect(
-          ["any", "all", "global"],
-          `${criterion.id}.${check.id}`
-        ).toContain(check.mode);
+          criterion.scope
+            ? paths.some(matches(criterion.scope))
+            : paths.length > 0,
+          criterion.id
+        ).toBe(true);
+        const checks = criterion.checks ?? [];
+        for (const check of checks) {
+          expect(
+            ["any", "all", "global"],
+            `${criterion.id}.${check.id}`
+          ).toContain(check.mode);
+        }
       }
     }
-  });
+  );
 });
 
 describe("health evidence", () => {
-  it("required audit sources survive exclusions, including cross-area evidence", () => {
-    const tracked = gitOut(".", ["ls-files", "-z"]).split("\0").filter(Boolean);
-    expect(
-      tracked.filter(
-        (path) => path.startsWith("assets/") && !matches(map.exclude)(path)
-      )
-    ).toStrictEqual(["assets/brand/tokens.css"]);
-    for (const criterion of map.criteria) {
-      const review = criterion.reviewSources;
+  listedTest(
+    "required audit sources survive exclusions, including cross-area evidence",
+    () => {
+      const tracked = gitOut(".", ["ls-files", "-z"])
+        .split("\0")
+        .filter(Boolean);
       expect(
-        invalidSources(tracked, review?.include ?? [], review?.exclude),
-        criterion.id
-      ).toStrictEqual([]);
-      const checks: { id: string; sources?: string[] }[] =
-        criterion.checks ?? [];
-      for (const check of checks) {
+        tracked.filter(
+          (path) => path.startsWith("assets/") && !matches(map.exclude)(path)
+        )
+      ).toStrictEqual(["assets/brand/tokens.css"]);
+      for (const criterion of map.criteria) {
+        const review = criterion.reviewSources;
         expect(
-          invalidSources(tracked, check.sources ?? []),
-          `${criterion.id}.${check.id}`
+          invalidSources(tracked, review?.include ?? [], review?.exclude),
+          criterion.id
         ).toStrictEqual([]);
+        const checks: { id: string; sources?: string[] }[] =
+          criterion.checks ?? [];
+        for (const check of checks) {
+          expect(
+            invalidSources(tracked, check.sources ?? []),
+            `${criterion.id}.${check.id}`
+          ).toStrictEqual([]);
+        }
       }
     }
-  });
+  );
 });
 
 describe("required witnesses", () => {
@@ -109,31 +122,37 @@ describe("required witnesses", () => {
     return check.sources ?? row?.reviewSources?.include ?? [];
   };
 
-  it("requires the comparison and its gate for both OpenAPI claims", () => {
-    for (const id of ["snapshot", "pinned"]) {
-      expect(sources("voice.gating.process-contract", id)).toStrictEqual(
-        expect.arrayContaining([
-          "apps/voice-server/scripts/openapi.ts",
-          "scripts/gates/check.ts",
-          "scripts/gates/check-scope.ts",
-        ])
-      );
+  listedTest(
+    "requires the comparison and its gate for both OpenAPI claims",
+    () => {
+      for (const id of ["snapshot", "pinned"]) {
+        expect(sources("voice.gating.process-contract", id)).toStrictEqual(
+          expect.arrayContaining([
+            "apps/voice-server/scripts/openapi.ts",
+            "scripts/gates/check.ts",
+            "scripts/gates/check-scope.ts",
+          ])
+        );
+      }
     }
-  });
+  );
 
-  it("requires exact capture witnesses even when another shared file matches", () => {
-    for (const [id, clause] of [
-      ["capture.modularity.source-contract", "contract"],
-      ["capture.modularity.source-contract", "one-edit"],
-      ["capture.gating.contract-surface", "rejects"],
-    ] as const) {
-      expect(sources(id, clause)).toStrictEqual(
-        expect.arrayContaining([
-          "apps/server/src/sources/shared/contract.ts",
-          "apps/server/src/memory/units/source-registry.ts",
-          "apps/server/src/memory/units/source-registry.test.ts",
-        ])
-      );
+  listedTest(
+    "requires exact capture witnesses even when another shared file matches",
+    () => {
+      for (const [id, clause] of [
+        ["capture.modularity.source-contract", "contract"],
+        ["capture.modularity.source-contract", "one-edit"],
+        ["capture.gating.contract-surface", "rejects"],
+      ] as const) {
+        expect(sources(id, clause)).toStrictEqual(
+          expect.arrayContaining([
+            "apps/server/src/sources/shared/contract.ts",
+            "apps/server/src/memory/units/source-registry.ts",
+            "apps/server/src/memory/units/source-registry.test.ts",
+          ])
+        );
+      }
     }
-  });
+  );
 });

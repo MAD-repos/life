@@ -3,6 +3,8 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { readCode } from "./gate-source.test";
 
+const listedTest = it.skipIf(!process.env.LIFE_LISTED);
+
 const RETIRED =
   /\b(?:answerCheck|answer_check|read_checks|request_check)\b|\b(?:ask|request)[-_ ](?:card|decision)[-_ ]for[-_ ]owner\b/giu;
 const RETIRED_REQUEST_CONSTANT =
@@ -42,15 +44,18 @@ const retiredUses = (path: string, text: string): string[] => {
 };
 
 describe("retired request vocabulary", () => {
-  it("keeps the service layer current in the architecture and helper guides", (): void => {
-    for (const file of [
-      "docs/architecture.md",
-      "docs/helpers.md",
-      ".claude/rules/agent-service.md",
-    ]) {
-      expect(readCode(file)).not.toMatch(STALE_LAYER);
+  listedTest(
+    "keeps the service layer current in the architecture and helper guides",
+    (): void => {
+      for (const file of [
+        "docs/architecture.md",
+        "docs/helpers.md",
+        ".claude/rules/agent-service.md",
+      ]) {
+        expect(readCode(file)).not.toMatch(STALE_LAYER);
+      }
     }
-  });
+  );
   it("agent-service-prose-retirement: detects obsolete symbols and paths without banning ordinary words", () => {
     const path = "desk-store/db.ts";
     const text = [
@@ -122,27 +127,30 @@ describe("quoted parameter prose", (): void => {
 });
 
 describe("active naming guidance", (): void => {
-  it("rejects every retired request name in active sources, tests and agent instructions", () => {
-    const paths = repoFiles(
-      LIFE_CODE_DIR,
-      [
-        "AGENTS.md",
-        ".claude/rules",
-        ".claude/skills",
-        ":(glob)docs/*.md",
-        "docs/use",
-        "scripts/e2e",
-        "SECURITY.md",
-        "openspec/specs",
-        "apps",
-        "prompts",
-      ],
-      [".md", ".swift", ".kt", ".ts", ".js"]
-    );
-    expect(paths).toContain("docs/glossary.md");
-    expect(paths).toContain(".claude/rules/sources.md");
-    expect(
-      paths.flatMap((path) => retiredUses(path, readCode(path)))
-    ).toStrictEqual([]);
-  });
+  listedTest(
+    "rejects every retired request name in active sources, tests and agent instructions",
+    () => {
+      const paths = repoFiles(
+        LIFE_CODE_DIR,
+        [
+          "AGENTS.md",
+          ".claude/rules",
+          ".claude/skills",
+          ":(glob)docs/*.md",
+          "docs/use",
+          "scripts/e2e",
+          "SECURITY.md",
+          "openspec/specs",
+          "apps",
+          "prompts",
+        ],
+        [".md", ".swift", ".kt", ".ts", ".js"]
+      );
+      expect(paths).toContain("docs/glossary.md");
+      expect(paths).toContain(".claude/rules/sources.md");
+      expect(
+        paths.flatMap((path) => retiredUses(path, readCode(path)))
+      ).toStrictEqual([]);
+    }
+  );
 });

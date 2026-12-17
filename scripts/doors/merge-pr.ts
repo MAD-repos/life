@@ -687,6 +687,9 @@ const main = (): void => {
         }),
       (id: string): boolean => readIssue(id).isOpen
     );
+    for (const item of retiring.listed) {
+      process.stdout.write(`listed: ${item}\n`);
+    }
     errors.push(...retiring.errors);
     retiringIssues = retiring.issues;
     if (
