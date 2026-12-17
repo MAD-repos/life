@@ -14,7 +14,8 @@ const timestamp = /^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z /u;
 const duration = /\[[\d.]+(?:ms|s)\]/gu;
 const location =
   /(?<file>[\w./-]+)(?:\((?<ts>\d+),\d+\)|:(?<line>\d+)(?::\d+)?)(?=[: )]|$)/gu;
-const outcome = /^\[[\d.]+s\] (?<gate>.+) failed \(\d+\)$/u;
+const outcome = /^\[[\d.]+s\] (?<gate>.+) failed \((?<exit>\d+)\)$/u;
+const frame = /^\s*\d+ \| /u;
 const source = new Map<string, string[]>();
 const readLine = (
   sha: string,
@@ -32,7 +33,9 @@ const readLine = (
 type ReadLine = typeof readLine;
 const normalized = (row: string, sha: string, lookup: ReadLine): string =>
   row
+    .replaceAll(`${Bun.env.GITHUB_WORKSPACE ?? process.cwd()}/`, "")
     .replace(duration, "")
+    .replace(frame, "| ")
     .replace(
       location,
       (_match, file: string, ts: string | undefined, line: string) =>
@@ -43,12 +46,17 @@ const normalized = (row: string, sha: string, lookup: ReadLine): string =>
     )
     .trim();
 
+interface Failure {
+  exit: string;
+  lines: string[];
+}
+
 // Require a complete gate block and the matching final failure list, including every unexpected line.
 const gatesOf = (
   log: string,
   group: string,
   sha: string
-): Map<string, string[]> => {
+): Map<string, Failure> => {
   const lines = Bun.stripANSI(log)
     .split(newline)
     .map((row) => row.replace(timestamp, ""));
@@ -56,29 +64,32 @@ const gatesOf = (
   const summary = lines.findLastIndex((row) =>
     row.startsWith("error: Failed hosted checks: ")
   );
-  const gates = new Map<string, string[]>();
+  const gates = new Map<string, Failure>();
   if (start === -1 || summary <= start) {
     return gates;
   }
-  for (const [offset, row] of lines.slice(start, summary).entries()) {
-    const gate = outcome.exec(row)?.groups?.gate;
-    if (gate) {
-      const before = lines.slice(start, start + offset);
-      const begin = before.findLastIndex(
-        (text) =>
-          text === `##[group]${gate}` || text.startsWith(`##[group]${gate} (`)
-      );
-      if (begin === -1 || gates.has(gate)) {
-        return new Map();
-      }
-      gates.set(
-        gate,
-        before.slice(begin + 1).filter((text) => text.trim() !== "")
-      );
+  const isInvalid = lines.slice(start, summary).some((row, offset) => {
+    const { gate, exit } = outcome.exec(row)?.groups ?? {};
+    if (!(gate && exit)) {
+      return false;
     }
-  }
-  return lines[summary] ===
-    `error: Failed hosted checks: ${[...gates.keys()].join(", ")}`
+    const before = lines.slice(start, start + offset);
+    const begin = before.findLastIndex(
+      (text) =>
+        text === `##[group]${gate}` || text.startsWith(`##[group]${gate} (`)
+    );
+    if (begin === -1 || gates.has(gate)) {
+      return true;
+    }
+    gates.set(gate, {
+      exit,
+      lines: before.slice(begin + 1).filter((text) => text.trim() !== ""),
+    });
+    return false;
+  });
+  return !isInvalid &&
+    lines[summary] ===
+      `error: Failed hosted checks: ${[...gates.keys()].join(", ")}`
     ? gates
     : new Map();
 };
@@ -96,9 +107,17 @@ const labelsOf = (
   if (gates.size === 0) {
     return [`new: ${group}: missing or incomplete head diagnostics`];
   }
-  return [...gates].flatMap(([gate, lines]) => {
+  return [...gates].flatMap(([gate, { exit, lines }]) => {
+    const prior = previous.get(gate);
+    if (prior && prior.exit !== exit) {
+      return [`new: ${group} / ${gate}: exit ${exit} (base ${prior.exit})`];
+    }
+    if (prior && lines.length < prior.lines.length) {
+      return [`new: ${group} / ${gate}: shorter output than base`];
+    }
     const counts = new Map<string, number>();
-    for (const text of previous.get(gate) ?? []) {
+    const baseLines = prior?.lines ?? [];
+    for (const text of baseLines) {
       const key = normalized(text, base, lookup);
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
@@ -141,23 +160,25 @@ if (import.meta.main) {
   ).json();
   const matrix: { group: string; label: string }[] = JSON.parse(MATRIX);
   process.stdout.write(`Comparing head ${head} with main base ${base}\n`);
-  for (const { group, label } of matrix) {
-    const job = jobs.find((j) => j.name === label);
-    if (job?.conclusion === "success") {
-      continue;
-    }
-    const other = jobs.find((j) => j.name === `Base / ${label}`);
-    const labels = labelsOf(
-      group,
-      head,
-      base,
-      await readLog(dir, job),
-      await readLog(dir, other)
-    );
-    for (const line of labels) {
-      process.stdout.write(`${line}\n`);
-    }
-  }
+  await Promise.all(
+    matrix.map(async ({ group, label }) => {
+      const job = jobs.find((j) => j.name === label);
+      if (job?.conclusion === "success") {
+        return;
+      }
+      const other = jobs.find((j) => j.name === `Base / ${label}`);
+      const labels = labelsOf(
+        group,
+        head,
+        base,
+        await readLog(dir, job),
+        await readLog(dir, other)
+      );
+      for (const line of labels) {
+        process.stdout.write(`${line}\n`);
+      }
+    })
+  );
 }
 
 export { labelsOf };

@@ -7,17 +7,22 @@ const types =
 const assertion = `bun test v1.4.2 (744846f84)
 
 sample.test.ts:
+1 | import { test, expect } from "bun:test";
+2 | test("keeps the count", () => {
+3 |   expect(2).toBe(1);
+                ^
 error: expect(received).toBe(expected)
 
 Expected: 1
 Received: 2
 
-(fail) keeps the count [0.13ms]
+      at <anonymous> (${Bun.env.GITHUB_WORKSPACE ?? process.cwd()}/sample.test.ts:3:13)
+(fail) keeps the count [0.18ms]
 
  0 pass
  1 fail
  1 expect() calls
-Ran 1 test across 1 file. [510.00ms]`;
+Ran 1 test across 1 file. [655.00ms]`;
 const swift = `finding scripts/gates/swiftlint-baseline.json: production/force_try: fc22bfa5e0f3fe4de6b878402b5b35e2a18465eaef3c61efde8533d6d8021873
 scripts/gates/swiftlint-baseline.json:1: production/force_try: 1 findings, ceiling 0; remove new findings`;
 
@@ -38,7 +43,7 @@ const compare = (head: string, base: string, gate = "types"): string[] =>
     "base",
     logOf("head", head, gate),
     logOf("base", base, gate),
-    () => "same source"
+    (_, file) => (file.startsWith("/") ? undefined : "same source")
   );
 
 describe("whole failed gates on the exact base", () => {
@@ -71,7 +76,14 @@ describe("whole failed gates on the exact base", () => {
   });
   test("compares the entire Bun expectation including received values", () => {
     expect(
-      compare(assertion.replace("0.13ms", "9.24ms"), assertion, "test")
+      compare(
+        assertion
+          .replace("0.18ms", "9.24ms")
+          .replace("3 |", "4 |")
+          .replace(":3:13", ":4:13"),
+        assertion,
+        "test"
+      )
     ).toStrictEqual(["inherited: static / test"]);
     expect(
       compare(
@@ -84,6 +96,18 @@ describe("whole failed gates on the exact base", () => {
 });
 
 describe("comparison evidence", () => {
+  test("a killed gate cannot inherit a shared prefix or a different exit code", () => {
+    const complete = logOf("base", assertion, "test");
+    const head = logOf("head", assertion, "test");
+    for (const log of [
+      logOf("head", assertion.split(" 0 pass")[0] ?? "", "test"),
+      head.replace("failed (1)", "failed (137)"),
+    ]) {
+      expect(
+        labelsOf("static", "head", "base", log, complete, () => "same")[0]
+      ).toStartWith("new:");
+    }
+  });
   test("rejects SwiftLint ceilings with higher counts or replaced members", () => {
     expect(compare(swift, swift, "swiftlint")).toStrictEqual([
       "inherited: static / swiftlint",

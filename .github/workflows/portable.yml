@@ -402,7 +402,9 @@ jobs:
           gh api "$api/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > jobs.json
           jq -r '.jobs[] | select(.conclusion == "failure" or (.name | startswith("Base / "))) | .id' jobs.json |
             while read -r job; do
-              gh api --allow-escape-sequences "$api/jobs/$job/logs" > "$job.log" || rm -f "$job.log"
+              gh api --allow-escape-sequences "$api/jobs/$job/logs" > "$job.log" || { echo "::error::Failed to download job $job"; exit 1; }
+              test -s "$job.log" || { echo "::error::Empty log for job $job"; exit 1; }
+              echo "Job $job: $(wc -c < "$job.log") bytes, $(grep -c 'Z checked ' "$job.log") starts, $(grep -c 'Z error: Failed hosted checks:' "$job.log") summaries"
             done
       - env:
           BASE: ${{ needs.plan.outputs.base }}
@@ -455,5 +457,5 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     env:
-      STATE: ${{ contains(needs.*.result, 'cancelled') && 'error' || needs.plan.result == 'success' && needs.check.result == 'success' && 'success' || 'failure' }}
+      STATE: ${{ needs.check.result == 'failure' && 'failure' || contains(needs.*.result, 'cancelled') && 'error' || needs.plan.result == 'success' && needs.check.result == 'success' && 'success' || 'failure' }}
     steps: *report

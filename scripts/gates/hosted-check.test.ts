@@ -153,6 +153,7 @@ describe("base comparison", () => {
     expect(source).toContain(
       'gh api --allow-escape-sequences "$api/jobs/$job/logs" > "$job.log"'
     );
+    expect(source).toContain('test -s "$job.log" ||');
     expect(jobs.compare.permissions).toStrictEqual({
       contents: "read",
       actions: "read",
@@ -179,7 +180,7 @@ describe("branch dispatch reporting", () => {
     expect(result.needs).toStrictEqual(["pending", "plan", "check", "compare"]);
     expect(result.if).toContain("always()");
     expect(result.env.STATE).toContain(
-      "contains(needs.*.result, 'cancelled') && 'error'"
+      "needs.check.result == 'failure' && 'failure' || contains(needs.*.result, 'cancelled') && 'error'"
     );
     expect(result.env.STATE).toContain(
       "needs.plan.result == 'success' && needs.check.result == 'success' && 'success' || 'failure'"
