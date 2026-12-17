@@ -33,7 +33,7 @@ public final class ReadStore<Value: Sendable> {
         key: String = "", now: @escaping @Sendable () -> Date,
         parse: @escaping @Sendable (String) throws -> Value,
         fetch: @escaping @Sendable (String?) async throws -> String,
-        keep: (@MainActor (String, Date) -> Void)? = nil,
+        keep: (@MainActor (String, Date) async -> Void)? = nil,
         note: @escaping @MainActor (ReadState<Value>.Event, Date) -> Void = { _, _ in }
     ) async -> ReadOutcome {
         await read(
@@ -47,7 +47,7 @@ public final class ReadStore<Value: Sendable> {
     public func read(
         key: String = "", now: @escaping @Sendable () -> Date,
         fetch: @escaping @Sendable (String?) async throws -> VersionedReadResponse<Value>,
-        keep: (@MainActor (String, Date) -> Void)? = nil,
+        keep: (@MainActor (String, Date) async -> Void)? = nil,
         note: @escaping @MainActor (ReadState<Value>.Event, Date) -> Void = { _, _ in }
     ) async -> ReadOutcome {
         await flights.runChecked(key) { [self] in
@@ -66,8 +66,8 @@ public final class ReadStore<Value: Sendable> {
                     if self[key].phase != .loaded { self.apply(.succeeded(held, asked), key: key) }
                     note(.succeeded(held, asked), asked)
                 case .value(let value, let raw):
-                    keep?(raw, asked)
                     apply(.succeeded(value, asked))
+                    await keep?(raw, asked)
                 }
                 return .succeeded
             } catch {

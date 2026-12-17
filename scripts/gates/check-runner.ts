@@ -1,7 +1,9 @@
 // Step execution, process-group abort, and post-step judging for `scripts/gates/check.ts`.
+
 import { mkdir, rm } from "node:fs/promises";
 import process from "node:process";
 import { MIN, SECOND } from "@life/server/src/core/clock";
+import { INTERRUPTED_CHECK, isInterruptedStep } from "./check-interruption";
 import { finishCheckAttempt, recordStepOutcome } from "./check-outcome";
 import { readCleanTree } from "./check-trees";
 import { LISTED_STEPS } from "./finding-classes";
@@ -16,6 +18,7 @@ type KillFn = (signal?: NodeJS.Signals) => unknown;
 
 interface StepOutput {
   code: number;
+  killed?: NodeJS.Signals | number;
   output: string;
 }
 
@@ -221,6 +224,7 @@ const reportStepSuccess = (
 interface JudgeContext {
   abort: AbortHandle;
   checkTiming: boolean;
+  isPromotion?: boolean;
   started: number;
   testReports: Map<string, string>;
   tree: string | null;
@@ -310,6 +314,7 @@ const readTestReport = async (
 const finishJudgedStep = async (
   input: {
     finalCode: number;
+    isInterrupted: boolean;
     name: string;
     output: string;
     slowFailure: StepOutput | undefined;
@@ -357,7 +362,7 @@ const finishJudgedStep = async (
       "Reproduce with bun test --isolate <failed-file> using the path in the log."
     );
   }
-  process.exit(1);
+  process.exit(input.isInterrupted ? INTERRUPTED_CHECK : 1);
 };
 
 /** Coordinates wave execution, JUnit slow-test gating, and fail-fast cancellation. */
@@ -370,11 +375,32 @@ const createWaveJudge = (
   };
   return (wave: RunningStep[]) =>
     async ({ name, result, startedAt }: RunningStep): Promise<void> => {
-      const { code, output } = await result;
+      const { code, output, killed } = await result;
       if (state.hasDecisiveFailure) {
         return;
       }
       const siblings = wave.filter((p): boolean => p.name !== name);
+      const isInterrupted =
+        ctx.isPromotion === true &&
+        code !== 0 &&
+        !LISTED_STEPS.has(name) &&
+        isInterruptedStep(name, killed, output);
+      // Let a real sibling failure win before cancelling anything for an interruption.
+      if (isInterrupted) {
+        const failures = await Promise.all(
+          siblings.map(async (sibling) => {
+            const other = await sibling.result;
+            return (
+              other.code !== 0 &&
+              !LISTED_STEPS.has(sibling.name) &&
+              !isInterruptedStep(sibling.name, other.killed, other.output)
+            );
+          })
+        );
+        if (failures.includes(true)) {
+          return;
+        }
+      }
       const { slowFailure } = await readTestReport(
         { code, name, siblings },
         ctx,
@@ -385,6 +411,7 @@ const createWaveJudge = (
       }
       await finishJudgedStep(
         {
+          isInterrupted,
           finalCode: slowFailure ? slowFailure.code : code,
           name,
           output,

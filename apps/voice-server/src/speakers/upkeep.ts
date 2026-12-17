@@ -8,6 +8,7 @@ import type { Fields } from "../store/index";
 import {
   expireVoiceSamples,
   inTransaction,
+  latestSeq,
   ownerClock,
   record,
   recordedOn,
@@ -21,20 +22,38 @@ import type { UnnamedVoice } from "./recognize";
 import { nearbyVoices, recognizeJob, unnamedVoices } from "./recognize";
 import { averageLinkage } from "./voice-linkage";
 
+// Yield back to the event loop between recognition transactions so HTTP and WS traffic stays responsive.
+const SWEEP_SLICE_MS = 16;
+
+const nextTurn = () =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
+
 // Matches every live transcript again against today's profiles, then rebuilds the unnamed
 // groups. Owner rows are never touched; only rows whose result changes are rewritten.
-export async function sweep(db: Db) {
-  const profiles = readProfiles(db);
+export async function sweep(db: Db, sliceMs = SWEEP_SLICE_MS) {
+  const state = { nearby: nearbyVoices(), profiles: readProfiles(db) };
   // Only transcripts with voice samples: before that there is nothing to match, and rows written
   // then ("unknown", no score) let summaries start before recognition (Oct 14: 34 jobs). The
   // excerpts' own recognition writes their first rows (excerpts.ts).
   const jobs = sampledLiveJobs(db);
-  const nearby = nearbyVoices();
   let changed = 0;
+  let yieldedAt = performance.now();
   for (const { jobId } of jobs) {
+    if (performance.now() - yieldedAt >= sliceMs) {
+      const seqBeforeYield = latestSeq(db);
+      // biome-ignore lint/performance/noAwaitInLoops: keep HTTP and WebSocket requests moving during a full sweep
+      await nextTurn();
+      if (latestSeq(db) !== seqBeforeYield) {
+        state.profiles = readProfiles(db);
+        state.nearby = nearbyVoices();
+      }
+      yieldedAt = performance.now();
+    }
     // One transcript per transaction keeps each write short.
     const done = inTransaction(db, (tx) =>
-      recognizeJob(tx, jobId, profiles, nearby)
+      recognizeJob(tx, jobId, state.profiles, state.nearby)
     );
     changed += done ? 1 : 0;
   }

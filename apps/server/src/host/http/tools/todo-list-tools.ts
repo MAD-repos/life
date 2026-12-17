@@ -67,7 +67,10 @@ export const CHANGE_TODO_ITEM = sharedWrite({
     if (done.result === "failed") {
       throw new Refused("not_done", line);
     }
-    caller.acted({ kind: "done" });
+    // A duplicate wrote nothing to his list: no receipt.
+    if (done.result === "ok") {
+      caller.acted({ kind: "done", what: todoReceiptOf(done) });
+    }
     return line;
   },
   says: [
@@ -102,3 +105,18 @@ export const TODO_LIST_TOOLS = [
     surfaces: ["connector", "reads"],
   }),
 ];
+
+/** A landed to-do change's receipt line, the item's title only, never his quote. */
+export function todoReceiptOf(done: LedgerEntry) {
+  const title = done.after.title ?? done.before?.title;
+  const named = title === undefined ? "a to-do" : `to-do "${String(title)}"`;
+  const verbs: Partial<Record<LedgerEntry["kind"], string>> = {
+    add: "Added",
+    done: "Ticked off",
+    edit: "Changed",
+    remove: "Removed",
+    restore: "Restored",
+    undone: "Reopened",
+  };
+  return `${verbs[done.kind] ?? "Changed"} ${named}`;
+}

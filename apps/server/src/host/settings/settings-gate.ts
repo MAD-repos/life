@@ -248,7 +248,12 @@ async function syncVoiceAfterSettings(
  * first (`writeVoice`), then settings.json's changes at once, in one whole write; then one owner change per key.
  * Returns each setting as it now stands, with its default.
  */
-export async function changeSetting(
+export async function changeSetting(...a: Parameters<typeof changeSettingOf>) {
+  return (await changeSettingOf(...a)).map(({ changed: _, ...now }) => now);
+}
+
+/** The one writer of a setting (see `changeSetting`), also saying of each whether its value moved. */
+export async function changeSettingOf(
   changes: readonly SettingChange[],
   allowedBy: string,
   from: OwnerChangeFrom,
@@ -344,6 +349,8 @@ export async function changeSetting(
     });
   });
   return checked.map(({ def }, i) => ({
+    // Whether its value moved: a write receipt names only these.
+    changed: shownOf(before[i]) !== shownOf(after[i]),
     default: def.default,
     key: def.key,
     value: after[i],

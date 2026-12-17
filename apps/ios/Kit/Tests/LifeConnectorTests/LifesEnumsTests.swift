@@ -194,6 +194,12 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     #expect(String(interview.output.1) == Onboarding.setupInterviewTab)
     let catalog = try #require(try source("wire/answer-blocks.ts").firstMatch(of: /const CATALOG = (\d+)/))
     #expect(String(catalog.output.1) == String(LifeBlock.catalog))
+    #expect(
+        try quoted("wire/answer-blocks.ts", /state: z\s*\.enum\(\[([^\]]*)\]/)
+            == Set(LifeBlock.Timeline.State.allCases.map(\.rawValue)))
+    #expect(
+        try quoted("wire/answer-blocks.ts", /stretch: z\s*\.enum\(\[([^\]]*)\]/)
+            == Set(LifeBlock.Timeline.Stretch.allCases.map(\.rawValue)))
     // The Messaging tab's wire (spec §4).
     #expect(
         try quoted("wire/chat-message.ts", /(?s)ChatMessageKind = z\.enum\(\[(.*?)\]/)

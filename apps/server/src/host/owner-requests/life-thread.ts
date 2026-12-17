@@ -73,7 +73,7 @@ import { shownCardOf, threadEntryRefOf } from "../../memory/refs/refs";
 import { dayNow, readEventZone } from "../../memory/time/zone-store";
 import type { Correction } from "../../records/correction";
 import { answerIconOf } from "../../wire/answer-icon";
-import { isInterrupted } from "../../wire/main-session-wire";
+import { isInterrupted, receiptOfStored } from "../../wire/main-session-wire";
 import { undoOf } from "./answer-undo";
 import {
   answerVersionOf,
@@ -171,6 +171,7 @@ function wireThreadEntryOf(
     handed: enrichHanded(e.handed, looks),
     id: e.id,
     kind: "entry" as const,
+    memoryReceipt: receiptOfStored(e.acts),
     progress: e.progress ?? undefined,
     replyEntry: isHisPhone === true ? (e.replyEntry ?? undefined) : undefined,
     reactions: JSON.parse(e.reactions) as unknown[],
@@ -741,6 +742,32 @@ export function conversationAroundOf(db: Database, entry: number) {
     }));
 }
 
+/** Every string an entry's stored acts hold, whatever their kind (a receipt's line, saved words, words told an agent). */
+const actTextsOf = (acts: string): string[] => {
+  const texts: string[] = [];
+  const walk = (v: unknown): void => {
+    if (typeof v === "string") {
+      texts.push(v);
+    } else if (Array.isArray(v)) {
+      v.forEach(walk);
+    } else if (typeof v === "object" && v !== null) {
+      Object.values(v).forEach(walk);
+    }
+  };
+  walk(JSON.parse(acts));
+  return texts;
+};
+
+/** Whether a deletion's `holds` finds its words in entry `e`: its words, answer, refs, and every text its acts hold, which can quote an earlier entry (saved words, words told an agent). */
+export const isEntryHolding = (
+  holds: Parameters<DeletionThreadReads["holding"]>[0],
+  e: Pick<ThreadEntryRow, "acts" | "answer" | "refs" | "words">
+): boolean =>
+  holds(
+    [e.words, e.answer, ...actTextsOf(e.acts)],
+    JSON.parse(e.refs) as string[]
+  );
+
 /**
  * The thread entries not yet blanked whose words, answer or refs hold what a deletion removes (`holds`), and the quiet
  * lines whose words hold it (an agent's `doing` may quote it): its preview's.
@@ -760,7 +787,7 @@ export const threadEntriesHolding: DeletionThreadReads["holding"] = (holds) => {
     read.state === "ok" ? read.value : { entries: [], quiet: [] };
   return [
     ...entries.flatMap((e): DeletionCopy[] =>
-      holds([e.words, e.answer], JSON.parse(e.refs) as string[])
+      isEntryHolding(holds, e)
         ? [{ id: threadEntryRefOf(e.id), kind: "thread entry" }]
         : []
     ),

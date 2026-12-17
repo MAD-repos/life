@@ -1,8 +1,11 @@
 import { z } from "zod";
 import { notDone } from "../../../core/refused";
-import { SettingChange } from "../../../wire/settings/setting-definitions";
 import {
-  changeSetting,
+  SettingChange,
+  settingDefinitionOf,
+} from "../../../wire/settings/setting-definitions";
+import {
+  changeSettingOf,
   readSettingsView,
   SettingsQuery,
 } from "../../settings/settings-gate";
@@ -83,17 +86,24 @@ export const CHANGE_SETTING = sharedWrite({
     if (changes.length === 0) {
       throw notDone("name a setting in `changes`.");
     }
-    const now = await changeSetting(
+    const kept = await changeSettingOf(
       changes,
       authorization.words,
       authorization.from,
       authorization.confirmed
     );
-    caller.acted({ kind: "done" });
-    if (changes.some((c) => c.key.startsWith("phone."))) {
+    // A setting set to the value it had changed nothing: no receipt for it.
+    const moved = kept.filter((s) => s.changed);
+    if (moved.length > 0) {
+      caller.acted({
+        kind: "done",
+        what: `Changed ${moved.map((s) => settingDefinitionOf(s.key)?.label ?? s.key).join(", ")}`,
+      });
+    }
+    if (moved.some((s) => s.key.startsWith("phone."))) {
       caller.acted({ kind: "setting" });
     }
-    return now;
+    return kept.map(({ changed: _, ...now }) => now);
   },
   says: [
     "On his word or tap: change his settings, each `{key, value}` (`null`: its default); keys and rules in `read_settings`.",
@@ -135,7 +145,7 @@ export const OPEN_MAC_SETUP_STEP = sharedWrite({
   run: async ({ said, step }, caller) => {
     writeAuthorizationOf(caller, said);
     const opened = await openMacSetupStep(step);
-    caller.acted({ kind: "done" });
+    caller.acted({ kind: "done", what: "Opened a setup step on your Mac" });
     return opened;
   },
   says: [

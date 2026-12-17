@@ -9,6 +9,7 @@ import { deletionsNow } from "../../memory/corrections/corrections";
 import { isPending } from "../../memory/owner-requests/draft-contest";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { briefText } from "../../models/prompt-parts";
+import { receiptOfStored } from "../../wire/main-session-wire";
 import { readMainBrief } from "../assignments/agent-packet";
 import type { Runtime } from "../runtimes/contract";
 import type { AgentService } from "../store/agent-service-writes";
@@ -28,6 +29,7 @@ const EXCHANGES_READ = 200;
 
 const exchangeLineOf = (e: Exchange, isAnswered: boolean): string => {
   const answer = e.answer ?? "";
+  const changed = receiptOfStored(e.acts)?.changes;
   if (e.words === null) {
     return JSON.stringify({
       entry: e.id,
@@ -41,6 +43,7 @@ const exchangeLineOf = (e: Exchange, isAnswered: boolean): string => {
       : {}),
     ...(isAnswered && answer.length > ANSWER_CHARS ? { answerCut: true } : {}),
     asked: e.words,
+    ...(changed?.length ? { changed } : {}),
     ...(e.error ? { ended: e.error } : {}),
     entry: e.id,
     ...(e.files ? { files: e.files } : {}),

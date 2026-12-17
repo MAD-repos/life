@@ -4,6 +4,7 @@ import { appendFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 import { clock } from "@life/server/src/core/clock";
+import { INTERRUPTED_CHECK } from "../gates/check-interruption";
 import { execSyncResult } from "../shared/script-cli";
 import { readPushed } from "./merge-trace";
 
@@ -25,10 +26,7 @@ interface Io {
   ) => { code: number; stdout: string; stderr: string };
   git: (args: string[], cwd?: string, timeoutMs?: number) => string;
   gitOk: (args: string[]) => boolean;
-  localCheck: (
-    candidate: string,
-    groups: string[]
-  ) => Promise<{ isInfra?: boolean; isPassed: boolean; log: string }>;
+  localCheck: (candidate: string, groups: string[]) => Promise<LocalCheck>;
   log: (line: string) => Promise<void>;
   /** True only when the mail command accepted the message; a failure is retried by the caller. */
   mail: (subject: string, text: string) => Promise<boolean>;
@@ -51,7 +49,7 @@ const commandOf = (
   cwd: string = ROOT,
   env?: Env,
   timeoutMs?: number
-): { code: number; stderr: string; stdout: string } =>
+): ReturnType<typeof execSyncResult> =>
   execSyncResult(cmd, { cwd, env, timeout: timeoutMs });
 
 const gitIn = (
@@ -82,13 +80,30 @@ const candidateEnvOf = (dir: string, groups: string[]): Env => ({
   ]),
 });
 
+interface LocalCheck {
+  isInfra?: boolean;
+  isInterrupted?: boolean;
+  isPassed: boolean;
+  log: string;
+}
+
+const localResultOf = (
+  check: ReturnType<typeof commandOf>,
+  isInstallFailure = false
+): LocalCheck => ({
+  isInfra: isInstallFailure,
+  isInterrupted:
+    !isInstallFailure &&
+    (check.code === INTERRUPTED_CHECK ||
+      (Boolean(check.killed) && !check.stdout.trim() && !check.stderr.trim())),
+  isPassed: check.code === 0,
+  log: `${check.stdout}\n${check.stderr}`,
+});
+
 /** Runs the candidate's own full check, less the verified hosted groups, in a fresh detached worktree. */
 const localCheckIn =
   (common: string) =>
-  async (
-    candidate: string,
-    groups: string[]
-  ): Promise<{ isInfra?: boolean; isPassed: boolean; log: string }> => {
+  async (candidate: string, groups: string[]): Promise<LocalCheck> => {
     const dir = join(common, "life-promotion", "candidate");
     commandOf(["git", "worktree", "remove", "--force", dir]);
     await rm(dir, { force: true, recursive: true });
@@ -108,12 +123,7 @@ const localCheckIn =
               env
             )
           : install;
-      return {
-        // A failed install is the checkout, not the candidate's checks: infrastructure.
-        isInfra: install.code !== 0,
-        isPassed: check.code === 0,
-        log: `${check.stdout}\n${check.stderr}`,
-      };
+      return localResultOf(check, install.code !== 0);
     } finally {
       commandOf(["git", "worktree", "remove", "--force", dir]);
     }
@@ -417,4 +427,11 @@ const realIo = (): Io => {
 };
 
 export type { AgentRole, Io };
-export { commandOf, loggerOf, promotionLogPathOf, realIo, squashOf };
+export {
+  commandOf,
+  localResultOf,
+  loggerOf,
+  promotionLogPathOf,
+  realIo,
+  squashOf,
+};

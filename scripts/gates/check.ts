@@ -1,4 +1,5 @@
 // `bun run check`: the single quality gate. Runs every step concurrently and fails fast.
+
 import {
   existsSync,
   mkdirSync,
@@ -14,6 +15,7 @@ import { MIN } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
 import { parseScriptArgs } from "../shared/script-cli";
 import { checkCommands, TEST_ROOTS } from "./check-commands";
+import { INTERRUPTED_CHECK, isInterruptedStep } from "./check-interruption";
 import {
   beginCheckAttempt,
   execAndRecord,
@@ -210,6 +212,7 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
       );
       const checked: string[] = [];
       const failed: string[] = [];
+      let isInterrupted = isPromotion;
       for (const { name, res } of results) {
         if (res.code === 0) {
           for (const line of res.stdout.split("\n")) {
@@ -228,6 +231,11 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
           }
           console.error(`✗ preflight ${name} failed: fix it before queueing.`);
           failed.push(name);
+          isInterrupted &&= isInterruptedStep(
+            name,
+            res.killed,
+            `${res.stdout}\n${res.stderr}`
+          );
         }
       }
       if (failed.length > 0) {
@@ -244,7 +252,7 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
           result: "preflight_failed",
           revision: preflightTree,
         });
-        exitCheck(1);
+        exitCheck(isInterrupted ? INTERRUPTED_CHECK : 1);
       }
       if (preflightTree !== null && preflightTree === readCleanTree(".")) {
         checkEnvironment.LIFE_CHECK_PREFLIGHT_TREE = preflightTree + baseRef;
@@ -532,6 +540,7 @@ const procs = Object.entries(steps)
   .map(start);
 
 const judgeInWave = createWaveJudge({
+  isPromotion,
   abort,
   checkTiming: fullFlag,
   started,

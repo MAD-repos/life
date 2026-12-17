@@ -170,7 +170,9 @@ create table if not exists thread_entry (
   deleted_at text,
   follows integer,
   -- The cards its prompt was told were posted (a JSON list of ids), written with the prompt: told once (\`postedSinceOf\`).
-  told text not null default '[]'
+  told text not null default '[]',
+  -- What its turn's writes confirmed, in order (a JSON list of \`MainSessionAct\`), kept as each write lands (\`keepAct\`).
+  acts text not null default '[]'
 );
 create index if not exists thread_entry_by_asked on thread_entry (asked_at);
 create index if not exists thread_entry_by_deleted on thread_entry (deleted_at) where deleted_at is not null;

@@ -20,7 +20,7 @@ interface OwnerAskRow {
 // Bound the page first, then resolve its turns together through thread_entry_by_turn.
 // A root may precede the page. A live link stays provisional until the runtime accepts it.
 const threadPageSql = (selection: string): string => `with page as (
-    select id, ask_key as askKey, turn_id, asked_at, words, answer, error, refs, reactions, answered_at, follows
+    select id, ask_key as askKey, turn_id, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts
     from thread_entry where deleted_at is null and ${selection}
   ), roots as (
     select turn_id, min(id) as first_id from thread_entry
@@ -28,12 +28,14 @@ const threadPageSql = (selection: string): string => `with page as (
       and follows is null and deleted_at is null
     group by turn_id
   )
-  select id, askKey, asked_at, words, answer, error, refs, reactions, answered_at, follows,
+  select id, askKey, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts,
     case when answered_at is not null and follows is null and first_id < id and coalesce(answer, '') = '' then first_id end as replyEntry
   from page left join roots using (turn_id) order by id`;
 
 /** A thread entry as the thread reads it. */
 export interface ThreadEntryRow {
+  /** What its turn's writes confirmed (`MainSessionAct[]` as JSON). */
+  acts: string;
   answer: string | null;
   answered_at: string | null;
   asked_at: string;
@@ -100,6 +102,7 @@ export const recentOwnerAsksBefore = (
 
 /** What was said on one entry of his thread: his words, their answer or why none, and their files' names; or, with no words, what an agent posted on entry `follows`. */
 export interface Exchange {
+  acts: string;
   answer: string | null;
   error: string | null;
   files: string | null;
@@ -117,7 +120,7 @@ export const exchangesBefore = (
 ): Exchange[] =>
   db
     .query<Exchange, [number, number]>(
-      `select e.id, e.words, e.answer, e.error, e.refs, e.follows, (select group_concat(name, ', ') from thread_entry_file f where f.entry_id = e.id) as files from thread_entry e where e.id < ? and e.deleted_at is null and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) order by e.id desc limit ?`
+      `select e.id, e.words, e.answer, e.error, e.refs, e.follows, e.acts, (select group_concat(name, ', ') from thread_entry_file f where f.entry_id = e.id) as files from thread_entry e where e.id < ? and e.deleted_at is null and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) order by e.id desc limit ?`
     )
     .all(entry, limit);
 
@@ -276,11 +279,14 @@ export const threadEntriesUpTo = (
     )
     .all(from, at, entry, before + 1);
 
-/** Every entry not yet blanked: its words, answer and refs. */
+/** Every entry not yet blanked: its words, answer, refs and acts. */
 export const undeletedThreadEntriesOf = (db: Database) =>
   db
-    .query<Pick<ThreadEntryRow, "answer" | "id" | "refs" | "words">, []>(
-      "select id, words, answer, refs from thread_entry where deleted_at is null order by id"
+    .query<
+      Pick<ThreadEntryRow, "acts" | "answer" | "id" | "refs" | "words">,
+      []
+    >(
+      "select id, words, answer, refs, acts from thread_entry where deleted_at is null order by id"
     )
     .all();
 

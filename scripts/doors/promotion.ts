@@ -3,17 +3,18 @@
 // persisted step; a restart resumes from the record. Never restarts a running batch; later main arrivals wait.
 //
 // Steps: fold production's own commits (an emergency fix) into main; check that the range P..C holds only traced
-// landings; require an independent approval bound to C when the range changes the verifier; run all four hosted groups
+// landings; require independent approval of any remaining verifier changes at C; run all four hosted groups
 // on a temporary promote/* branch at C; run the remaining private checks locally on C; fast-forward production from P
 // to C through scripts/doors/publication.py. A failure leaves production alone; promotion-repair.ts repairs the batch.
 // A healthy batch makes no model call except a required independent approval.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
-import policy from "../../.work-on-code.json" with { type: "json" };
 import { parseScriptArgs } from "../shared/script-cli";
+import type { ApprovalScope } from "./promotion-approval";
 import {
   approvalBriefOf,
+  approvalScopeOf,
   approve,
   isApproved,
   tokenHashOf,
@@ -64,39 +65,10 @@ const APPROVAL_WAIT_HOURS = 4;
 const APPROVAL_WAIT_MS: number = APPROVAL_WAIT_HOURS * 60 * MINUTE;
 const MAX_APPROVAL_LAUNCHES = 2;
 
-// The verifier's own code: workflows, gates, proof selectors, hooks, publishers, packaging, signing and release.
-// A range touching any of these needs an approval bound to the candidate before it runs with privileges.
-const TRUST_BOUNDARY: Bun.Glob[] = [
-  ".github/**",
-  ".githooks/**",
-  "scripts/gates/**",
-  "scripts/doors/**",
-  "scripts/release/**",
-  "scripts/packaging/**",
-  "tools/**",
-  "package.json",
-  "bunfig.toml",
-  ".work-on-code.json",
-  ...policy.strict.filter(
-    (glob: string): boolean =>
-      !(
-        glob.startsWith("!") ||
-        glob.startsWith("apps/") ||
-        glob === "prompts/**"
-      )
-  ),
-].map((glob: string): Bun.Glob => new Bun.Glob(glob));
-
 interface Tips {
   main: string;
   production: string;
 }
-
-const isTrustPath = (file: string): boolean =>
-  TRUST_BOUNDARY.some((glob: Bun.Glob): boolean => glob.match(file));
-
-/** The verifier files a range changes. Pure over the file list. */
-const trustChangesOf = (files: string[]): string[] => files.filter(isTrustPath);
 
 const evidenceDir = (io: Io): string => evidenceDirOf(io.common);
 const pausedPath = (common: string): string =>
@@ -259,6 +231,18 @@ const runLocal = async (
   const logPath = join(evidenceDir(io), `${candidate}-local.log`);
   await mkdir(evidenceDir(io), { recursive: true });
   await writeFile(logPath, local.log);
+  if (local.isInterrupted === true) {
+    const why = "local private checks interrupted without findings";
+    await io.log(`FAILED ${shortOf(candidate)} (infra): ${why}`);
+    if (current.localRetried === true) {
+      return escalate(io, current, `${why} twice: ${logPath}`);
+    }
+    return save(io, {
+      ...current,
+      localRetried: true,
+      note: `${why}; retrying once`,
+    });
+  }
   if (!local.isPassed) {
     return fail(
       io,
@@ -310,12 +294,15 @@ const resumePublishing = (
 const requestApproval = async (
   io: Io,
   state: PromotionState,
-  trust: string[]
+  scope: ApprovalScope
 ): Promise<PromotionState> => {
+  const { trust, prior } = scope;
   const base = state.base ?? "";
   const candidate = state.candidate ?? "";
   const current =
-    state.approval?.candidate === candidate ? state.approval : undefined;
+    state.approval?.candidate === candidate && state.approval.prior === prior
+      ? state.approval
+      : undefined;
   // A launch that failed outright (no thread) retries on the next step; a live approver gets its wait.
   if (
     current !== undefined &&
@@ -336,6 +323,7 @@ const requestApproval = async (
   const pending = await save(io, {
     ...state,
     approval: {
+      prior,
       candidate,
       launchedAt: io.now(),
       launches,
@@ -345,7 +333,7 @@ const requestApproval = async (
   });
   const thread = await io
     .agent(
-      approvalBriefOf(io, { base, candidate, token, trust }),
+      approvalBriefOf(io, { base, candidate, token, ...scope }),
       `Approve Life promotion ${candidate.slice(0, TITLE_SHA)}`,
       "approve"
     )
@@ -401,25 +389,30 @@ const dispatchHostedRun = async (
   });
 };
 
-/** Holds a range that changes the verifier for an approval bound to the candidate, else dispatches the hosted run. */
+/** Require a candidate-bound receipt for uncovered verifier changes before dispatch. */
 const approveOrDispatch = async (
   io: Io,
   state: PromotionState
 ): Promise<PromotionState> => {
   const candidate = state.candidate ?? "";
-  const trust = trustChangesOf(
-    io
-      .git(["diff", "--name-only", "--no-renames", state.base ?? "", candidate])
-      .split("\n")
-      .filter(Boolean)
-  );
-  if (
-    trust.length > 0 &&
-    !(await isApproved(io.common, state.candidate, state.approval))
-  ) {
-    return requestApproval(io, state, trust);
+  const scope = await approvalScopeOf(io, state);
+  if (scope.trust.length === 0) {
+    return dispatchHostedRun(io, state);
   }
-  return dispatchHostedRun(io, state);
+  const { approval, base } = state;
+  if (
+    !approval ||
+    approval.prior !== scope.prior ||
+    !(await isApproved(io.common, candidate, approval))
+  ) {
+    return requestApproval(io, state, scope);
+  }
+  const approved = {
+    base: base ?? "",
+    candidate,
+    tokenHash: approval.tokenHash,
+  };
+  return dispatchHostedRun(io, await save(io, { ...state, approved }));
 };
 
 const isBatchDue = (
@@ -768,12 +761,13 @@ const main = async (): Promise<void> => {
   const [command = "step", ...rest] = positionals;
   if (command === "approve") {
     const [candidate = "", reviewer = "", token = "", ...note] = rest;
-    await approve(readCommon(), {
+    const confirmation = await approve(readCommon(), {
       candidate,
       note: note.join(" "),
       reviewer,
       token,
     });
+    process.stdout.write(confirmation);
   } else if (command === "claim") {
     await claimRepair(readCommon(), rest[0] ?? "", rest[1] ?? "");
   } else if (command === "report") {
@@ -796,4 +790,4 @@ if (import.meta.main) {
   await main();
 }
 
-export { pausedPath, stepPromotion, trustChangesOf };
+export { pausedPath, stepPromotion };

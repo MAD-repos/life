@@ -35,7 +35,13 @@ export const REMOVE_OR_RESTORE_LIFE_APPOINTMENT = sharedWrite({
       ? removeAppointment(appointment)
       : restoreAppointment(appointment));
     if (done.result !== "failed") {
-      caller.acted({ kind: "done" });
+      caller.acted({
+        kind: "done",
+        what:
+          action === "remove"
+            ? "Removed an appointment Life added"
+            : "Restored an appointment Life added",
+      });
     }
     return done;
   },

@@ -44,6 +44,8 @@ if [ "$MODE" = portable-pass ]; then
   exit $?
 fi
 case "$MODE:$*" in
+  interrupted*:scripts/gates/baselines.ts) kill -TERM $$ ;;
+  interrupted-mixed:test*) echo "test finding"; exit 1 ;;
   sibling-fail:scripts/gates/baselines.ts) exit 6 ;;
   sibling-fail:scripts/gates/slow-tests.ts*)
     echo ran-slow-tests >> "$MARKER_DIR/slow-called"

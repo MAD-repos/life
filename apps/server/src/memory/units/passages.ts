@@ -1,7 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
+import { BoundedCache } from "../../core/cached";
 import { MIN } from "../../core/clock";
 import { CANDIDATES } from "../../core/embedder";
+import type { FileStamp } from "../../core/file-stamp";
+import { readFileStamp } from "../../core/file-stamp";
 import { openReadOnly } from "../../core/sqlite";
 import type { SourceEvent } from "../../records/source";
 import { chatGroups } from "../../records/source";
@@ -9,7 +12,7 @@ import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { deletedEventsOf, isGone } from "../corrections/deletions";
 import { normalize } from "../identity/unit-names";
-import { parseRef } from "../refs/refs";
+import { parseRef, parseThreadEntryRef } from "../refs/refs";
 import { PASSAGES } from "../store/memory-paths";
 import { dayRanges } from "../time/zone-store";
 import type { DayRange } from "../time/zone-time";
@@ -113,32 +116,201 @@ function visiblePassageOf(
   return { changed, events, text };
 }
 
-/** Whether `d` holds any message-level deletion or cut that could touch one of `sources`. */
-function hasMessageDeletionFor(sources: readonly string[], d: Deletions) {
+interface DeletionNeedle {
+  needle: string;
+  source: string | null;
+}
+
+interface StalePassages {
+  changedNormalized: ReadonlyMap<string, string>;
+  staleIds: ReadonlySet<string>;
+}
+
+const stalePassageCache = new BoundedCache<string, StalePassages>(32);
+
+const stampKeyOf = (stamp: FileStamp | undefined) =>
+  stamp
+    ? `${stamp.ino}:${stamp.birthtimeMs}:${stamp.size}:${stamp.mtimeMs}`
+    : "";
+
+const jsonInnerOf = (value: string) => JSON.stringify(value).slice(1, -1);
+
+/**
+ * Extracts JSON substring needles for every message-level deletion or cut that could touch `sources`.
+ * Returns `null` if a ref yields an empty needle and requires a streaming fallback scan.
+ */
+function deletionNeedlesFor(
+  sources: readonly string[],
+  d: Deletions
+): { key: string; needles: DeletionNeedle[] | null } {
   const sourceSet = new Set(sources);
-  const touches = (ref: string) => {
-    const parsed = parseRef(ref);
-    if ("error" in parsed || parsed.kind === "conversation") {
-      return true;
+  const byKey = new Map<string, DeletionNeedle>();
+  const relevantRefs: string[] = [];
+  let hasEmptyNeedle = false;
+  const consider = (ref: string) => {
+    if (parseThreadEntryRef(ref) !== undefined) {
+      return;
     }
-    return parsed.kind === "message" && sourceSet.has(parsed.source);
+    const parsed = parseRef(ref);
+    let source: string | null;
+    let rawId: string;
+    if ("error" in parsed || parsed.kind === "conversation") {
+      source = null;
+      rawId = ref;
+    } else if (parsed.kind === "message" && sourceSet.has(parsed.source)) {
+      source = parsed.source;
+      rawId = parsed.message;
+    } else {
+      return;
+    }
+    relevantRefs.push(ref);
+    const needle = jsonInnerOf(rawId);
+    if (needle.length === 0) {
+      hasEmptyNeedle = true;
+      return;
+    }
+    byKey.set(`${source ?? ""}\0${needle}`, { needle, source });
   };
   for (const ref of d.refs) {
-    if (touches(ref)) {
-      return true;
-    }
+    consider(ref);
   }
   for (const ref of d.cuts.keys()) {
-    if (touches(ref)) {
-      return true;
+    consider(ref);
+  }
+  if (relevantRefs.length === 0) {
+    return { key: "", needles: [] };
+  }
+  const uniqueRefs = [...new Set(relevantRefs)].sort((a, b) =>
+    a.localeCompare(b)
+  );
+  const key = JSON.stringify(
+    uniqueRefs.map((ref) => [
+      ref,
+      d.refs.has(ref),
+      (d.cuts.get(ref) ?? []).map((c) => [c.from, c.to, c.digest]),
+    ])
+  );
+  if (hasEmptyNeedle) {
+    return { key, needles: null };
+  }
+  const needles = [...byKey.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, v]) => v);
+  return { key, needles };
+}
+
+interface PassageEventRow {
+  events: string;
+  id: string;
+  source: string;
+  text: string;
+  unit: string;
+}
+
+function recordStaleRow(
+  row: PassageEventRow,
+  d: Deletions,
+  staleIds: Set<string>,
+  changedNormalized: Map<string, string>
+) {
+  const visible = visiblePassageOf(
+    { ...row, events: JSON.parse(row.events) as SourceEvent[] },
+    d
+  );
+  if (!visible) {
+    staleIds.add(row.id);
+  } else if (visible.changed) {
+    staleIds.add(row.id);
+    changedNormalized.set(row.id, normalize(visible.text));
+  }
+}
+
+/**
+ * Resolves the small set of passages modified or removed by message-level deletions/cuts, using SQL `instr`
+ * to skip parsing `events` JSON for unaffected rows and caching the result by file + deletion stamp.
+ */
+function readStalePassages(
+  db: Database,
+  path: string,
+  sources: readonly string[],
+  d: Deletions,
+  needles: DeletionNeedle[] | null,
+  deletionsKey: string
+): StalePassages {
+  const cacheKey = `${path}\0${stampKeyOf(readFileStamp(path))}\0${stampKeyOf(readFileStamp(`${path}-wal`))}\0${sources.toSorted().join(",")}\0${deletionsKey}`;
+  const cached = stalePassageCache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+  const staleIds = new Set<string>();
+  const changedNormalized = new Map<string, string>();
+  const seen = new Set<string>();
+  const visit = (row: PassageEventRow) => {
+    if (seen.has(row.id)) {
+      return;
+    }
+    seen.add(row.id);
+    recordStaleRow(row, d, staleIds, changedNormalized);
+  };
+  if (needles === null) {
+    const rows = db
+      .query<PassageEventRow, [string]>(
+        "select id, unit, source, text, events from passages where source in (select value from json_each(?))"
+      )
+      .iterate(JSON.stringify(sources));
+    for (const row of rows) {
+      visit(row);
+    }
+  } else {
+    const unscoped: string[] = [];
+    const bySource = new Map<string, string[]>();
+    for (const item of needles) {
+      if (item.source === null) {
+        unscoped.push(item.needle);
+      } else {
+        const list = bySource.get(item.source) ?? [];
+        list.push(item.needle);
+        bySource.set(item.source, list);
+      }
+    }
+    const scanNeedles = (
+      sourceSql: string,
+      sourceArg: string,
+      list: readonly string[]
+    ) => {
+      const rows = db
+        .query<PassageEventRow, [string, string]>(
+          `select id, unit, source, text, events from passages where ${sourceSql} and exists (select 1 from json_each(?) n where instr(events, n.value) > 0)`
+        )
+        .iterate(sourceArg, JSON.stringify(list));
+      for (const row of rows) {
+        visit(row);
+      }
+    };
+    for (const [source, list] of bySource) {
+      scanNeedles("source = ?", source, list);
+    }
+    if (unscoped.length > 0) {
+      scanNeedles(
+        "source in (select value from json_each(?))",
+        JSON.stringify(sources),
+        unscoped
+      );
     }
   }
-  return false;
+  const result: StalePassages = { changedNormalized, staleIds };
+  let weight = 64 + staleIds.size * 64;
+  for (const [id, text] of changedNormalized) {
+    weight += id.length + text.length;
+  }
+  stalePassageCache.set(cacheKey, result, weight);
+  return result;
 }
 
 /** Filters cached passage candidates against live deletions/cuts so deleted text never matches before rebuild. */
 function filteredPassageCandidates(
   db: Database,
+  path: string,
   f: ReturnType<typeof readPassageFilter>,
   where: string,
   args: string[],
@@ -147,39 +319,30 @@ function filteredPassageCandidates(
   hasVector: boolean,
   d: Deletions
 ) {
-  const needsEvents = hasMessageDeletionFor(f.sources, d);
-  const matching = needsEvents
-    ? db
-        .query<
-          {
-            events: string;
-            id: string;
-            source: string;
-            text: string;
-            unit: string;
-          },
-          string[]
-        >(
-          `select id, unit, source, text, events from passages where ${where} order by end desc`
-        )
-        .all(...args)
-        .filter((row) => {
-          const visible = visiblePassageOf(
-            { ...row, events: JSON.parse(row.events) as SourceEvent[] },
-            d
-          );
-          if (!visible) {
-            return false;
-          }
-          const norm = normalize(visible.text);
-          return terms.length > 0 && terms.every((t) => norm.includes(t));
-        })
-    : db
-        .query<{ id: string; unit: string }, string[]>(
-          `select id, unit from passages where ${where} order by end desc`
-        )
-        .all(...args)
-        .filter((row) => !isGone(row.unit, d));
+  const { key: deletionsKey, needles } = deletionNeedlesFor(f.sources, d);
+  const stale =
+    needles !== null && needles.length === 0
+      ? null
+      : readStalePassages(db, path, f.sources, d, needles, deletionsKey);
+  const matching = db
+    .query<{ id: string; unit: string }, string[]>(
+      `select id, unit from passages where ${where} order by end desc`
+    )
+    .all(...args)
+    .filter((row) => {
+      if (isGone(row.unit, d)) {
+        return false;
+      }
+      if (stale === null || !stale.staleIds.has(row.id)) {
+        return true;
+      }
+      const norm = stale.changedNormalized.get(row.id);
+      return (
+        norm !== undefined &&
+        terms.length > 0 &&
+        terms.every((t) => norm.includes(t))
+      );
+    });
   const heldUnits = new Set<string>();
   const held: string[] = [];
   for (const row of matching) {
@@ -195,39 +358,15 @@ function filteredPassageCandidates(
   }
   let hashes: { hash: string; id: string }[] = [];
   if (hasVector) {
-    hashes = needsEvents
-      ? db
-          .query<
-            {
-              events: string;
-              hash: string;
-              id: string;
-              source: string;
-              text: string;
-              unit: string;
-            },
-            string[]
-          >(
-            `select id, unit, source, hash, text, events from passages where ${f.sql}`
-          )
-          .all(...f.args)
-          .flatMap((row) => {
-            const visible = visiblePassageOf(
-              { ...row, events: JSON.parse(row.events) as SourceEvent[] },
-              d
-            );
-            // Exclude stale pre-deletion embeddings so deleted words cannot match semantically before rebuild.
-            return visible && !visible.changed
-              ? [{ hash: row.hash, id: row.id }]
-              : [];
-          })
-      : db
-          .query<{ hash: string; id: string; unit: string }, string[]>(
-            `select id, unit, hash from passages where ${f.sql}`
-          )
-          .all(...f.args)
-          .filter((row) => !isGone(row.unit, d))
-          .map(({ hash, id }) => ({ hash, id }));
+    hashes = db
+      .query<{ hash: string; id: string; unit: string }, string[]>(
+        `select id, unit, hash from passages where ${f.sql}`
+      )
+      .all(...f.args)
+      .filter(
+        (row) => !(isGone(row.unit, d) || stale?.staleIds.has(row.id) === true)
+      )
+      .map(({ hash, id }) => ({ hash, id }));
   }
   return { count: mail ? heldUnits.size : matching.length, hashes, held };
 }
@@ -257,6 +396,7 @@ export function readPassageCandidates(
     if (d.refs.size > 0 || d.cuts.size > 0) {
       return filteredPassageCandidates(
         db,
+        path,
         f,
         where,
         args,

@@ -167,12 +167,19 @@ export type MainSessionAsk = z.infer<typeof MainSessionAsk>;
 
 /**
  * What the main session did on a turn, as recorded by the agent tool server from what each act wrote (never declared
- * by the session): `done` (a correction, on matter `matter` when it named one), `agent` (his word about an agent, or his
- * words to it: its name and his words), `card` (a card asked as his: its id), `fix` (a Life change handed to
+ * by the session): `done` (a confirmed change: `what`, the writer's own plain line of it, and `ref`, what it changed when
+ * one opens; on matter `matter` when it named one; `savedWords`, words kept to memory), `agent` (his word about an agent,
+ * or his words to it: its name and his words), `card` (a card asked as his: its id), `fix` (a Life change handed to
  * T3), `setting` (one of his phone's own settings changed: his phone reads `read_settings` again).
  */
 export type MainSessionAct =
-  | { kind: "done"; matter?: string; savedWords?: string }
+  | {
+      kind: "done";
+      matter?: string;
+      ref?: string;
+      savedWords?: string;
+      what?: string;
+    }
   | { kind: "setting" }
   | { agent: string; kind: "agent"; told: string }
   | { kind: "requestForOwner"; requestForOwner: string }
@@ -196,6 +203,40 @@ const ACTS: Record<MainSessionAct["kind"], true> = {
   requestForOwner: true,
   setting: true,
 };
+/**
+ * An answer's receipt (`MemoryReceipt` on the phone): the words it kept to memory and the writers' lines of every other
+ * change it confirmed, in order; none when it confirmed nothing, so a reply claiming work shows no receipt.
+ */
+export function receiptOf(acts: readonly MainSessionAct[]) {
+  const words: string[] = [];
+  const changes: string[] = [];
+  for (const a of acts) {
+    if (a.kind !== "done") {
+      continue;
+    }
+    if (a.savedWords) {
+      words.push(a.savedWords);
+    } else if (a.what) {
+      changes.push(a.what);
+    }
+  }
+  return words.length > 0 || changes.length > 0
+    ? { changes, words }
+    : undefined;
+}
+
+const isAct = (a: unknown): a is MainSessionAct =>
+  typeof a === "object" &&
+  a !== null &&
+  "kind" in a &&
+  typeof a.kind === "string";
+
+/** `receiptOf` a thread entry's stored `acts` (JSON). */
+export function receiptOfStored(acts: string) {
+  const stored: unknown = JSON.parse(acts);
+  return Array.isArray(stored) ? receiptOf(stored.filter(isAct)) : undefined;
+}
+
 export const MAIN_SESSION_ACT_KINDS = Object.keys(
   ACTS
 ) as MainSessionAct["kind"][];

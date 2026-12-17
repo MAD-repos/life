@@ -375,7 +375,7 @@ const threadEntryOf = (
 ): number =>
   Number(
     seeding(db).run(
-      "insert into thread_entry (asked_at, words, answer, reactions) values (?, ?, ?, '[]')",
+      "insert into thread_entry (asked_at, answered_at, words, answer, reactions) values (?1, ?1, ?2, ?3, '[]')",
       [clock().toISOString(), words, answer]
     ).lastInsertRowid
   );

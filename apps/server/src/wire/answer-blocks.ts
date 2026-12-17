@@ -8,7 +8,7 @@ import { SETTING_DEFINITIONS } from "./settings/setting-definitions";
 // grammar (`parseRef`). No style, and nothing in a block acts but Life's own items.
 
 /** The catalog's version: the phone says which it draws (`MainSessionAsk.catalog`); a kind newer than that is dropped. */
-const CATALOG = 3;
+const CATALOG = 4;
 
 const LIFE = "life:";
 /** A ref written `life:<ref>`; one written bare, as `read_pending_owner_requests` gives an ask's `ref`, is taken as the same ref. */
@@ -188,9 +188,11 @@ export const BLOCKS = {
     since: 1,
   },
   /**
-   * A chronology: what happened or is planned, each at its `when`, his own zone's wall time (a date, or a date and a
-   * minute), drawn by day in time order (the phone sorts, keeping equal `when`s as written). A `ref` opens on his tap;
-   * one that does not open is dropped from its row, which stays. Not his day's plan: that has its own format.
+   * A chronology: what happened or is planned, each event at its `when`, his own zone's wall time (a date, or a date and
+   * a minute), in time order (the phone sorts, keeping equal `when`s as written). `state` is what an event came to,
+   * none when there is no outcome to tell; `stretch` is what lies between the event before it in time and this one,
+   * none when one simply led to the next, and nothing on the earliest. A `ref` opens on his tap; one that does not open
+   * is dropped from its row, which stays. Not his day's plan: that has its own format.
    */
   timeline: {
     body: z
@@ -206,7 +208,10 @@ export const BLOCKS = {
                   .max(TIMELINE_DETAIL)
                   .optional(),
                 ref: LifeRef.optional(),
-                state: z.enum(["done", "waiting", "cancelled"]).optional(),
+                state: z
+                  .enum(["success", "failure", "waiting", "cancelled"])
+                  .optional(),
+                stretch: z.enum(["expected", "unclear"]).optional(),
                 title: z.string().trim().min(1).max(TIMELINE_TITLE),
                 when: z.string().regex(WALL_TIME),
               })
@@ -219,19 +224,25 @@ export const BLOCKS = {
     example: {
       items: [
         {
-          state: "done",
           title: "Asked the landlord for the deposit back",
           when: "2026-11-02",
         },
         {
-          ref: "life:msg:whatsapp|1",
-          title: "The landlord agreed to return it in full",
-          when: "2026-11-05T14:30",
+          detail: "The bank refused the account number",
+          state: "failure",
+          title: "First transfer bounced",
+          when: "2026-11-05",
         },
         {
-          detail: "He said within a week",
+          ref: "life:msg:whatsapp|1",
+          state: "success",
+          title: "The landlord confirmed the right account",
+          when: "2026-11-06T14:30",
+        },
+        {
           state: "waiting",
-          title: "The deposit transfer",
+          stretch: "expected",
+          title: "The deposit arrives",
           when: "2026-11-12",
         },
       ],
@@ -239,9 +250,12 @@ export const BLOCKS = {
     guide:
       "a chronology, when the order in time is what he needs to see: how something unfolded, a matter's history, a sequence of past or planned steps (not his day's plan, which keeps its own format)." +
       " `items`, 2 to 20, oldest first, each `when` in his own zone's wall time, `YYYY-MM-DD`, or `YYYY-MM-DDTHH:MM` when the time matters (never UTC)," +
-      " a `title` that reads on its own, optional `detail`, `state` (`done`, `waiting` or `cancelled`) where it tells him something, and `ref`, what it comes from (a unit, a message, a matter)," +
-      " opened on his tap; the phone groups the items by day: never list the dates again in words",
-    since: 3,
+      " a `title` that reads on its own, optional `detail` and `ref`, what it comes from (a unit, a message, a matter), opened on his tap." +
+      " Two more, each left out unless the evidence shows it:" +
+      " `state`, what the event came to: `success` (it worked: agreed, paid, delivered), `failure` (it went wrong: refused, missed, broken), `waiting` (not settled yet), `cancelled` (planned, then called off);" +
+      " `stretch`, what lies between the event before it in time and this one: `expected` (this one has not happened yet), `unclear` (what happened in between is not known), left out when one led to the next." +
+      " The dates are shown: never list them again in words",
+    since: 4,
   },
   /**
    * People he may mean, drawn as faces he taps; a tap sends `<name> (<line>)` as his words, and the same person is

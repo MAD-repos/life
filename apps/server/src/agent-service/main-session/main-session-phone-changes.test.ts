@@ -208,7 +208,7 @@ test("his words set one of his phone's own settings: a `phone.*` change, carried
     expect(results[1]).not.toContain("Not done");
     expect(switched.answer).toEqual(
       reply("Switched to dark.", {
-        acts: [{ kind: "done" }, { kind: "setting" }],
+        acts: [{ kind: "done", what: "Changed Theme" }, { kind: "setting" }],
       })
     );
     expect(readSettings().phone?.appearance).toBe("dark");
@@ -247,7 +247,11 @@ test("one `change_setting` reports each change as `done`, and one of his phone's
     });
     expect(both.answer).toEqual(
       reply("Done.", {
-        acts: [{ kind: "done" }, { kind: "done" }, { kind: "setting" }],
+        acts: [
+          { kind: "done", what: "Changed Pay with" },
+          { kind: "done", what: "Changed Monthly limit, Theme" },
+          { kind: "setting" },
+        ],
       })
     );
     expect(readSettings().budget?.monthlyUsd).toBe(40);
@@ -281,4 +285,29 @@ test('Ask Life changes a setting only within the gate\'s rules: no `confirmed` a
   expect(results[0]).toContain("needs his");
   expect(results[1]).toContain('"isError":true');
   expect(JSON.stringify(readSettings())).toBe(before);
+});
+
+test("a setting set to the value it already has, or a design reset at its defaults, changes nothing and leaves no receipt", async () => {
+  const before = readSettings();
+  try {
+    const words = "Spend 40 a month, and reset the design";
+    const { answer } = await askedOf(t, words, async (r) => {
+      const set = {
+        changes: [{ key: "budget.monthlyUsd", value: 40 }],
+        said: words,
+      };
+      await callAgentToolOf(t, main()?.id ?? "", "change_setting", set);
+      await callAgentToolOf(t, main()?.id ?? "", "change_setting", set);
+      await callAgentToolOf(t, main()?.id ?? "", "change_design", {
+        change: { kind: "resetAll" },
+        said: words,
+      });
+      t.fake.hear(r, { kind: "words", text: "Done." });
+    });
+    expect(answer.kind === "reply" && answer.acts).toEqual([
+      { kind: "done", what: "Changed Monthly limit" },
+    ]);
+  } finally {
+    setSettings({ budget: before.budget ?? null });
+  }
 });

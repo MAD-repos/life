@@ -40,9 +40,14 @@ persisted step at a time, at most one batch every 30 minutes while main has unve
 1. Folds any commit production has that main lacks (an emergency PR to production) into main as a two-parent merge.
 2. Pins production P and main C. Lists commits no door admitted; they are verified like any other.
 3. If P..C changes the verifier (workflows, gates, hooks, doors, release, packaging, tools, `package.json`), waits for an
-   independent reviewer's approval bound to C. It launches one approver (role `approve`) whose brief alone holds a
+   independent reviewer's approval. If the promoter already verified a receipt for a first-parent ancestor A against
+   the same production base, even if CI failed, only verifier changes in A..C need fresh review. With no such changes,
+   it dispatches the full checks immediately. Otherwise the brief identifies the files already approved at A and
+   the changes still needing review, including reversions. Missing proof or divergent history requires full review.
+   PR metadata alone never grants approval. The approver's brief alone holds a
    one-time token (`tools/promote.sh approve <C> <reviewer> <token> <note>`), so a builder cannot approve its own change.
    The journal keeps only a receipt (the token's hash), the state only the receipt's hash, and a token approves once.
+   After recording approval the command prints C and the receipt hash, releases the lock and starts a detached step.
    An approver that never answers is relaunched once, then escalates; a launch that failed outright retries next step.
 4. Dispatches all four groups of `.github/workflows/portable.yml` on a temporary `promote/v<version>` branch, its run
    titled `Promote v<version> · <n> changes`, and verifies the
@@ -64,6 +69,10 @@ minor version during the run, the promoter tags the next patch of that minor whe
 tagging log give the actual version. A minor version `vX.Y.0` is a public release, cut only on the owner's word (`tools/promote.sh release`);
 `release.yml` fires on minor tags only. README's badge is `.github/workflows/production.yml`: green only when
 production's exact commit has a green promotion run.
+
+A private check interrupted by a signal without a finding retries locally once on the same candidate, keeping the
+hosted proof. A second interruption escalates without autofix or a repair coordinator. A finding in the interrupted
+step or a failing sibling still starts ordinary repair. The preflight timeout stays at two minutes.
 
 A healthy batch makes no model call except that approval. An infrastructure failure (a dispatch that fails, a run that
 never appears, a runner fault after its rerun) retries the same snapshot, twice at most, without a model, then mails.

@@ -92,7 +92,7 @@ export const REVOKE_PAIRED_APP = sharedWrite({
       words ?? "his tap in his app",
       words === undefined ? "tap" : "typed"
     );
-    caller.acted({ kind: "done" });
+    caller.acted({ kind: "done", what: `Revoked ${revoked.name}` });
     return Promise.resolve(revoked);
   },
   says: [

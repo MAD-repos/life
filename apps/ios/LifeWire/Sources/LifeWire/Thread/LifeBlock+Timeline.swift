@@ -27,7 +27,8 @@ extension LifeBlock {
                 else { return nil }
                 return Item(
                     day: day, title: title, time: time, detail: text("detail"),
-                    state: State.allCases.first { "\($0)" == text("state") },
+                    state: text("state").flatMap(State.init(rawValue:)),
+                    stretch: text("stretch").flatMap(Stretch.init(rawValue:)),
                     ref: text("ref").map { $0.hasPrefix("life:") ? String($0.dropFirst("life:".count)) : $0 })
             }
             guard rows.count > 1, read.count == rows.count else { return nil }

@@ -62,6 +62,7 @@ interface Repair extends LaunchTrack {
 /** The independent approval requested for a candidate that changes the verifier; only the token's hash is kept. */
 interface Approval extends LaunchTrack {
   candidate: string;
+  prior?: string;
   thread?: string;
   /** sha256 of the receipt (itself sha256 of the one-time token): neither the token nor its receipt is derivable. */
   tokenHash: string;
@@ -71,6 +72,7 @@ interface Approval extends LaunchTrack {
 interface HostedRun {
   /** Infrastructure failures of the current candidate (never a repair attempt, never a model call). */
   infra?: number;
+  localRetried?: boolean;
   /** The newest hosted run already on the branch before this dispatch: the dispatch's own run is newer. */
   priorRun?: number;
   /** Failed promotion pushes while production stayed at the base (infrastructure, bounded). */
@@ -83,6 +85,8 @@ interface HostedRun {
 
 interface PromotionState extends HostedRun {
   approval?: Approval;
+  /** Last consumed verifier receipt, independent of hosted success. */
+  approved?: { base: string; candidate: string; tokenHash: string };
   /** The candidate whose failure already got a deterministic autofix: its lineage goes to a coordinator next. */
   autofixedFrom?: string;
   base?: string;
