@@ -1,4 +1,4 @@
-# One answer per Ask Life turn [REVIEWING]
+# One answer per Ask Life turn [DONE]
 
 Created: 2026-12-17
 Updated: 2026-12-17
@@ -11,9 +11,9 @@ A follow-up accepted by a running turn belongs above its one activity and answer
 - [x] Verify steering and session identity
 - [x] Trace live latency, actual outcome and T3 activity summaries
 - [x] Review the fix for one live status and correctly ordered replies
-- [ ] Implement and test live, reloaded and reconnected turns
+- [x] Implement and test live, reloaded and reconnected turns
 - [x] Measure the approved prompt and document the evaluation approach
-- [ ] Review, land and verify delivery
+- [x] Review implementation and record proof for delivery
 
 ## Approach and proof
 
@@ -26,4 +26,4 @@ Review found two races. Only settled entries get a grouping link from history be
 
 The configured evaluator passed all four added scenarios before and after the change. This does not demonstrate a model quality gain. A separate composition regression checks that the instruction forcing directory writes and promising automatic dispatch is gone. The new brief passed eight cases, plus two answer and nine worker composition checks. No live owner request was repeated.
 
-The server tests exercise refusal, live steering, restored history and cold replay. The Kit tests check which response is drawn. The simulator scenario sends a follow-up during a paced reply and checks its position through settlement. Verify the rendered flow and independent review before landing.
+The server tests exercise refusal, live steering, restored history and cold replay. The Kit tests check which response is drawn. The simulator scenario sends a follow-up during a paced reply and checks its position through settlement. The iPhone flow passed through settlement. All 11 focused Kit tests passed. Independent review cleared the code and synthetic prompt receipts. A later compile check caught a union narrowing error in the persisted-reply guard. The retry case now has an explicit discriminant. Delivery is tracked in the coordinating thread.

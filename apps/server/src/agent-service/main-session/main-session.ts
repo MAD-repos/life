@@ -589,7 +589,7 @@ export function storedAnswerOf(
   db: AgentService["db"],
   key: string,
   ask: Pick<Ask, "files" | "words">
-): MainSessionAnswer | { entry: number } | undefined {
+): MainSessionAnswer | { entry: number; kind?: never } | undefined {
   const e = askEntryOf(db, key);
   if (!e) {
     return;
@@ -703,7 +703,7 @@ export function askLife(
   };
   const { key } = ask;
   const stored = key ? storedAnswerOf(agentService.db, key, ask) : undefined;
-  if (stored && "kind" in stored) {
+  if (stored?.kind) {
     // A spoken ask ends here, its line his answer: nothing else will end it (`spokenOf` gives `{}` with no conversation).
     if (ask.spoken !== undefined && stored.kind === "error" && stored.entry) {
       endEntryWith(agentService.db, stored.entry, stored.what, true);
