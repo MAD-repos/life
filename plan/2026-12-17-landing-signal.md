@@ -1,4 +1,4 @@
-# Fast signal before and after landing on main [DRAFTING]
+# Fast signal before and after landing on main [READY]
 
 Created: 2026-12-17
 Updated: 2026-12-17
@@ -35,40 +35,75 @@ relevant signal without bringing back a hosted CI wait.
 
 ## Changes
 
-1. **Door check, measure mode** (strict: `scripts/doors/`). For a main PR, `prepare()` runs the static and gate-test
-   families that `check-scope.ts` already selects for the diff, on the tree merged onto current main, through the
-   existing `check_candidate` worktree path in the land lane. Measure mode records result, time and retries and never
-   refuses. Refusing mode prints the rule, file and line and the fix command. Off switch kept.
-2. **Per-landing hosted signal** (strict: `.github/workflows/portable.yml`). Cancel in progress only for non-main refs,
-   so each main landing gets its own result. Merges never wait on it.
-3. **Apple job timeout** (strict): 60 to 30 min (average run 642 s), so a lone hang costs half as much.
-4. **Repair cause log** (strict: `scripts/doors/promotion-*.ts`). On report, append each cause (id, status, landed
-   shas, introducing PR when known, landed before or after the cut) to the promotion log, kept after promotion.
-5. **Review rule** (docs): a known red hosted run on the reviewed head blocks `Result: clear`. CONTRIBUTING and
-   `docs/releasing.md` describe the door check once it refuses; agent-config `work-on-code` stops saying pre-push runs
-   checks and says to run what the repo's publication path requires.
-6. **Simulator queue** (`tools/heavy.sh` callers): agent-device and e2e simulator runners take the existing sim lane;
-   find why 56 of 80 sim-lane jobs failed in 24 h and fix the cause or file it.
+1. **Door check, measure mode first** (strict: `scripts/doors/`). A fixed set, not `check-scope.ts`'s scoped steps
+   (those carry no naming step and run dupes only on a fallow config change, `check-scope.ts:328`, `:616-641`, so they
+   would have missed #3355, #3362 and #3371):
+   - `python3 tools/life-naming.py --check-all`
+   - `bun run check:dupes`
+   - Biome on the changed files, YAML included, plus its ceilings
+   - the repo gate tests that read the changed paths (`PRODUCTION_STATIC_TESTS` or the diff's edge tests)
+
+   It runs directly, outside `heavy.sh` and never through `check_candidate`/`LAND_CHECK` (that path adds a worktree,
+   `bun install` and the land lane D7 removed, `publication.py:18`, `:128-162`). Measure mode runs **after** the land,
+   on the landed sha, from one persistent door worktree (deps reinstalled only when `bun.lock` changes), so it never
+   widens the door's moved-main window (`publication.py:184-189`) and never refuses. It appends one line per landing to
+   `<git common dir>/life-door/measure.jsonl`: PR, landed sha, each check's result and wall time, install time, load.
+   **Refusing mode is a later, separately reviewed decision** made from that log: check inside the lock (exact tree,
+   caps landings near 30/h at 2 min) or check outside and recheck only when main's new commits touch what the checks
+   read. The log's wall times and landing rate decide.
+2. **Apple job timeout 60 to 30 min** (strict: `.github/workflows/portable.yml:128`). The job-level timeout covers the
+   shared check job: across 42 recent apple jobs the longest non-hung run took 907 s; only the two hangs (3621 s,
+   3626 s) exceeded it. Application tops out at 297 s.
+3. **Repair causes kept** (strict: `scripts/doors/promotion-*.ts`). First check what the `${candidate}-repair`
+   evidence folder already keeps (`promotion-repair.ts:102`). On report, append each cause (id, status, landed shas,
+   introducing PR when known, landed before or after the cut: the candidate sha's commit time) to the promotion log,
+   kept after promotion.
+4. **Wording and review rule** (docs, with C1's measure PR): CONTRIBUTING's "no landing check" (`CONTRIBUTING.md:35`)
+   names the post-land measurement; a known red hosted run on the reviewed head blocks `Result: clear`; agent-config
+   `work-on-code` stops saying pre-push runs checks and says to run what the repo's publication path requires.
+
+Dropped after plan review:
+- Per-landing hosted runs on main: main push runs trigger on Swift paths only and run only the apple group
+  (`portable.yml:7-15`, `hosted-plan.ts:143-151`), so they would never see the static causes; GitHub also cancels
+  older pending runs in a group regardless. C1 covers static.
+- Wrapping agent-device in the sim lane: it is one short CLI call per tap, and `heavy.sh:10` forbids holding `sim`
+  across turns. The sim-lane failure rate (56 of 80 jobs in 24 h, from `heavy.sh`'s `history.jsonl`) is a separate
+  investigation, tracked outside this plan.
+
+## Evidence table (causes 16-17 Dec)
+
+Sources: `.git/life-promotion/*/failure.md` and `failed-jobs.log`, hosted run logs, introducing PRs found with
+`git log -S` and blame. 13 of 16 were caught locally in under a minute on Linux; the exceptions are the Kit deadlock
+(#3354, hosted 3-core only), swiftlint ceilings across PRs (Mac, ~10 s, needs the combined tree) and one `xcodebuild`
+break (#3356, needs Xcode).
+
+| cause | introduced by | check | local time |
+|---|---|---|---|
+| naming digest / investigate | #3291, #3326, #3351, #3328/#3332 | `life-naming.py --check-all` | ~16-22 s |
+| unregistered connector tools | #3336, #3337 | same | ~16 s |
+| Biome line cap, YAML empty map | #3338, #3342, #3326 | Biome | seconds scoped, ~45 s full |
+| duplicate code | #3326, #3327 | `check:dupes` | ~12-18 s |
+| gate tests (clock, suppressions, ceilings, prompts doc, CONNECTOR_WRITES) | #3330, #3336, #3337, #3351, #3323, #3327 | single `scripts/gates/*.test.ts` | <5 s each |
+| swiftlint ceilings | #3334, #3336, #3337, #3339 together | `swift-lint.ts` | ~10 s, Mac |
+| Kit deadlock | latent since 2-11 Dec | hosted apple | n/a |
+| xcodebuild | #3356 | Xcode build | ~2 min hosted |
 
 ## Milestones
 
 - [ ] Plan review · P0
 - [ ] Door check in measure mode · C1
-- [ ] Main runs not cancelled, apple timeout 30 min · C2
-- [ ] Repair causes logged · C4
-- [ ] Simulator queue and sim failures · C6
-- [ ] Wording and review rule · C5
-- [ ] Door refusing after ~20 measured PRs · C1R
+- [ ] Apple timeout 30 min · C2
+- [ ] Repair causes logged · C3
+- [ ] Wording and review rule · C4
+- [ ] Refusing-mode decision from the measure log · C1R
 
 ## Verification
 
-- C1: replay the door in measure mode on the merge commits of #3291, #3326, #3336, #3337, #3338, #3342 and #3351;
-  each is flagged, #3354 passes. Median added time under 2 min; retry rate recorded. Refusing only after ~20 live PRs.
-- C2: two landings in a row each finish a run on main. C3: the job's `timeout-minutes` reads 30.
-- C4: a synthetic report writes cause lines that survive a promotion in a test fixture.
-- C6: an agent-device run holds the sim lane; the sim-lane failure rate over the next 24 h against 70% today.
-- After 3 days: count promotion causes that landed after the cut and were static. Target 0.
+- C1: run the fixed set on the landed shas of #3291, #3326, #3336, #3338, #3351 and #3327; each flags its cause and
+  #3354 passes. The log gets one line per landing with wall times; no landing is refused or delayed.
+- C2: the job's `timeout-minutes` reads 30. C3: a synthetic report's cause lines survive a promotion in a fixture.
+- After 3 days: static causes at promotion that the measure log flagged at landing, against those it missed.
 
 ## Next
 
-Independent plan review, then builders per change in separate worktrees; strict PRs get a separate Reviewer.
+Scoped plan recheck of C1, then builders per change in separate worktrees; strict PRs get a separate Reviewer.
