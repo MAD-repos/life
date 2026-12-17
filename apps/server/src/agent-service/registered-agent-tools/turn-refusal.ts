@@ -20,6 +20,7 @@ import { drivenTurnOf, refusedStepAt } from "../agent-turns/active-turns";
 import { hasUnreadQuestion } from "../main-session/main-questions";
 import type { AgentService } from "../store/agent-service-writes";
 import { markTurnEventInputsApplied } from "../store/turn-writes";
+import { isHoldingNews } from "../wakes/held-news";
 import { isHoldingHisWords } from "../wakes/wake-rule";
 import { agentToolCapabilitiesOf } from "./registered-agent-tool";
 
@@ -44,7 +45,8 @@ type TurnRefusal = Refused & { isSteered?: true };
  * one), in this order: the main session acts only on a turn of his words; a turn waits or finishes only once it read
  * his question to it (`hasUnreadQuestion`); and it finishes or asks a card (not a withdrawal or a keep) only once it read his words: none
  * unread since the turn began (`isHoldingHisWords`), no hand edit of one of its cards since, and none steered in that no
- * refusal applied, or applied in its run's current model step (its parallel calls). His own session on the Mac (no agent service
+ * refusal applied, or applied in its run's current model step (its parallel calls); and it finishes only once its matter's
+ * news was handed to a turn (`isHoldingNews`). His own session on the Mac (no agent service
  * turn) is never refused on his words. Null: it may go. Writes nothing.
  */
 export function refusalOf(
@@ -68,9 +70,20 @@ export function refusalOf(
       "he asked you a question through Ask Life: read it (`read_assignment_question`) and answer it (`answer_assignment_question`) first."
     );
   }
-  return rules.isActOf?.(args) && turn?.assignment_id === s.id
+  if (turn?.assignment_id !== s.id) {
+    return null;
+  }
+  const words = rules.isActOf?.(args)
     ? hisWordsRefusalOf(agentService, turn, s)
     : null;
+  return (
+    words ??
+    (rules.waitsForNews && isHoldingNews(db, s)
+      ? notDone(
+          "more came on this matter, for your next turn. End this turn with `set_assignment_wake_conditions`: it wakes you at once."
+        )
+      : null)
+  );
 }
 
 /** The main session acts only on a turn of his words (Ask Life): its tools, as any agent's, are those its agent tool server lists. */

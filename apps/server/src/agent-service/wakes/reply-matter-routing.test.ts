@@ -19,6 +19,7 @@ import {
   setSettings,
   writeSettings,
 } from "../../core/settings";
+import { OWNER_REQUEST_REVISION_ASKED } from "../../events/events";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
 import {
   CHAT_MARKS,
@@ -36,6 +37,7 @@ import { tick } from "../agent-service-cycle";
 import {
   advance,
   ahead,
+  finishAssignmentViaTool,
   flush,
   setup,
 } from "../test-support/test-agent-service";
@@ -505,6 +507,53 @@ describe("reply matter trust", () => {
       });
     }
   }
+
+  for (const isFinishing of [true, false]) {
+    it(`reply-matter-held-news-kept: a stranger's message held back from a full-power turn gets its own read-only turn after that one ${isFinishing ? "tries to finish" : "ends without a wait"}`, async () => {
+      const { s } = await pollReplyNews({
+        agentReplies: true,
+        requestsOnly: false,
+      });
+      expect(await nextPowerOf(s)).toBe("full");
+      await flush();
+      const agent =
+        activeAssignmentOfMatter(s.agentService.db, ID)?.agent_id ?? "";
+      writers.set(refOfMessage(LATER), STRANGER);
+      wakeOnMessage(s, LATER);
+      await steerRunningTurns(s.agentService);
+      expect(s.fake.steered).toHaveLength(0);
+      if (isFinishing) {
+        await expect(
+          finishAssignmentViaTool(s.agentService, agent)
+        ).rejects.toThrow("more came on this matter");
+      }
+      // Its run ends, then its reminder's: released without a wait, were no news held.
+      await s.end(agent);
+      await flush();
+      await s.end(agent);
+      await flush();
+      expect(await nextPowerOf(s)).toBe("reads");
+      expect(s.eventRow(agent, `${ID}:news:line:!chatKai/8`)?.handed).toBe(1);
+      await finishAssignmentViaTool(s.agentService, agent);
+      expect(activeAssignmentOfMatter(s.agentService.db, ID)).toBeFalsy();
+    });
+  }
+
+  it("reply-matter-his-answer-steers: his change to a draft reaches the running turn though a stranger joined the chat", async () => {
+    const { s } = await pollReplyNews({
+      agentReplies: true,
+      requestsOnly: false,
+    });
+    expect(await nextPowerOf(s)).toBe("full");
+    await flush();
+    const agent =
+      activeAssignmentOfMatter(s.agentService.db, ID)?.agent_id ?? "";
+    writers.set(refOfMessage(LATER), STRANGER);
+    citeMessage(LATER);
+    s.queue(agent, "revision_1", OWNER_REQUEST_REVISION_ASKED);
+    await steerRunningTurns(s.agentService);
+    expect(s.fake.steered).toHaveLength(1);
+  });
 
   it("reply-matter-no-backlog: under requests-only, a reply from before the switch gets no worker", async () => {
     const { asg } = await pollReplyNews({

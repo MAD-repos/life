@@ -41,6 +41,7 @@ import {
   recordTurnUsage,
   setTurnReminded,
 } from "../store/turn-writes";
+import { isHoldingNews } from "../wakes/held-news";
 import {
   defaultWaitOf,
   failuresOf,
@@ -527,7 +528,7 @@ export async function settleAgentTurn(
     ended = ["default_wait", reminded.usageRecorded ? undefined : usage];
     closed = db.transaction(() => {
       const ok = closeTurnInTx(db, t, ended[0], { options, usage: ended[1] });
-      if (ok && isWaiting(a, s)) {
+      if (ok && isWaiting(a, s) && !isHoldingNews(db, s)) {
         if (s.matter_id === null) {
           writeWait(db, s.id, defaultWaitOf(s, clock().getTime()), true);
         } else {

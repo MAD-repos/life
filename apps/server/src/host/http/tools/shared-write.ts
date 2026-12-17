@@ -91,12 +91,14 @@ export type AgentToolRole = "main" | "reader" | "worker";
 /**
  * What a registered agent tool is to its agent's turn (`refusalOf` reads it, never a tool's name): `isActOf`, its call is an act
  * that waits on his words (`finish_assignment`; a card asked, not a withdrawal or a keep); `waitsForQuestion`, it ends or parks the
- * turn, so it waits until his question to it is read (`set_assignment_wake_conditions`, `finish_assignment`); `whileInactive`, it answers an agent that
+ * turn, so it waits until his question to it is read (`set_assignment_wake_conditions`, `finish_assignment`); `waitsForNews`, it closes the assignment, so it
+ * waits until a turn was handed its matter's news (`isHoldingNews`); `whileInactive`, it answers an agent that
  * is not active; `notesOffTurn`, outside an agent service turn its answer opens with that fact (`read_agent_turn_context`'s both).
  */
 export interface TurnRules {
   isActOf?: (args: { keep?: unknown; withdraw?: unknown }) => boolean;
   notesOffTurn?: true;
+  waitsForNews?: true;
   waitsForQuestion?: true;
   whileInactive?: true;
 }
@@ -108,6 +110,7 @@ export const PARKS_TURN: TurnRules = { waitsForQuestion: true };
 /** Ends the work, an act on his words (`finish_assignment`). */
 export const ENDS_WORK: TurnRules = {
   isActOf: () => true,
+  waitsForNews: true,
   waitsForQuestion: true,
 };
 /** Asks a card, an act on his words unless it withdraws or keeps one (`submit_request_for_owner`). */

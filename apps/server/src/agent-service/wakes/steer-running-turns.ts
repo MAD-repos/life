@@ -31,6 +31,7 @@ import {
   assignmentWakeOf,
   eventsDataOf,
   isClosedSubject,
+  isHisOwn,
   readIsHeld,
   wakingEventsOf,
 } from "./wake-rule";
@@ -212,14 +213,15 @@ async function steerTurn(
   if (!own || isClosedSubject(own) || isUnaskedReplyAssignmentOf(own)) {
     return;
   }
-  const toldOwn = await withoutStrangersOf(
+  const fresh = ownEventsOf(db, own, isHeld).filter((e) => !isHandedBefore(e));
+  const news = await withoutStrangersOf(
     db,
     t.id,
-    ownEventsOf(db, own, isHeld)
-      .filter((e) => !isHandedBefore(e))
-      .map((e) => ({ events: [e], s: own }))
+    fresh.filter((e) => !isHisOwn(e)).map((e) => ({ events: [e], s: own }))
   );
-  const events = toldOwn.flatMap((x) => x.events);
+  // His own words and answers always go, whoever else wrote on the matter.
+  const told = new Set(news.flatMap((x) => x.events));
+  const events = fresh.filter((e) => isHisOwn(e) || told.has(e));
   active.steeredFacts ??= new Set<string>();
   const siblings = await withoutStrangersOf(
     db,
