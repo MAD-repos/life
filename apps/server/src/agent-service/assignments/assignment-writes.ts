@@ -443,7 +443,7 @@ export async function setAssignmentWakeConditions(
     return { error: refusal };
   }
   const stranger = asked.results?.find(
-    (from) => !reportingWorkOf(agentService.db, from, s.id)
+    (from) => reportingWorkOf(agentService.db, from, s.id).length === 0
   );
   if (stranger !== undefined) {
     return { error: `${stranger} has no work that reports to you` };

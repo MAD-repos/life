@@ -924,7 +924,7 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:6e69a82153b08080"],
+    "after": ["sha256:555da9d9fbc1900f"],
     "before": ["sha256:2433b13b82f6158c"],
     "key": "tool:forward_owner_ask_to_agent",
     "ruling": "Native agent baseline and prompt simplification approved 17 Dec 2026. Owner-approved naming switch, 2026-12-12 (D16–D20), isolated requested work, 2026-12-14 (D02), and friction-gate removal, 2026-12-16 (drop verbatim `said` requirement in tool description). Owner 17 Dec 2026, \"go\" on P0 and P2 of plan/2026-12-17-ask-life-native-continuity.md: the result of handed work arrives in the conversation that asked for it."
@@ -2071,7 +2071,7 @@
     "after": null,
     "before": ["30000"],
     "key": "const:STOP_WAIT",
-    "ruling": "Owner 17 Dec 2026, \"go\" on P0 and P2 of plan/2026-12-17-ask-life-native-continuity.md: \"we shoujld not have arbitrary cutoff\": the main turn's limit is gone; only his Stop and a turn that never began are waited on (`main-turn-end.ts`)."
+    "ruling": "Owner 17 Dec 2026, \"go\" on P0 and P2 of plan/2026-12-17-ask-life-native-continuity.md: \"we shoujld not have arbitrary cutoff\": his Stop asks the runtime to end the turn, then forces it; the wait between the two is 10 seconds, not 30, a builder's choice under the plan's Stop rule (`main-turn-end.ts`)."
   },
   {
     "after": null,

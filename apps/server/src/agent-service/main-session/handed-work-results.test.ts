@@ -437,6 +437,145 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
     expect(repliesOf(t)).toEqual([]);
   });
 
+  /** His words `words` handed to `agent`'s open work, which reads them in its running turn. */
+  const toldMore = async (
+    c: Case,
+    agent: string,
+    words: string,
+    reportsTo?: string
+  ): Promise<string> => {
+    let receipt = "";
+    advance(MIN);
+    await asked(c, words, async (main) => {
+      receipt = await said(c.t, main, "forward_owner_ask_to_agent", {
+        agent,
+        said: words,
+        to: workOf(c.t, agent),
+        ...(reportsTo !== undefined && { reports_to: reportsTo }),
+      });
+    });
+    await waitFor(c.t, agent, []);
+    await endTurn(c.t, agent);
+    await tick(c.t);
+    return receipt;
+  };
+
+  test("a correction to the part that names the whole gives one result, read there once and told to him by no one", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, birch, t } = c;
+    await compared(c);
+    await tick(t);
+    const [alderAsg, birchAsg] = [workOf(t, alder), workOf(t, birch)];
+    await waitFor(t, alder, [birchAsg]);
+    await endTurn(t, alder);
+    expect(await toldMore(c, birch, CORRECTED, alderAsg)).toContain(
+      `goes to ${alderAsg}`
+    );
+    const runs = t.turns(alder).length;
+    await said(t, birch, "report_work_result", { text: "Birch: 90, Friday." });
+    expect(owedWorkOf(t.agentService.db, birchAsg)).toEqual([]);
+    expect(repliesOf(t)).toEqual([]);
+    await tick(t);
+    expect(t.turns(alder)).toHaveLength(runs + 1);
+    const read = await said(t, alder, "read_work_result", { from: birchAsg });
+    expect(read.split("Birch: 90, Friday.")).toHaveLength(2);
+    expect(await waitFor(t, alder, [birchAsg])).not.toContain("arrived");
+    await endTurn(t, alder);
+    await tick(t);
+    expect(t.turns(alder)).toHaveLength(runs + 1);
+  });
+
+  test("his deletion of the correction leaves the part's result to the ask before it", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, birch, t } = c;
+    await compared(c);
+    await tick(t);
+    const birchAsg = workOf(t, birch);
+    await waitFor(t, alder, [birchAsg]);
+    await endTurn(t, alder);
+    await toldMore(c, birch, CORRECTED, workOf(t, alder));
+    const correction = stored(t).find((e) => e.words === CORRECTED);
+    await said(t, birch, "report_work_result", { text: "Birch: 90." });
+    blankThreadEntries(t.agentService.db, [correction?.id ?? 0], [], ahead(0));
+    const runs = t.turns(alder).length;
+    await tick(t);
+    expect(t.turns(alder)).toHaveLength(runs + 1);
+    expect(
+      await said(t, alder, "read_work_result", { from: birchAsg })
+    ).toContain("Birch: 90.");
+  });
+
+  test("his own question to a part is answered in his conversation, and the whole still gets its result", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, birch, t } = c;
+    await compared(c);
+    await tick(t);
+    const [alderAsg, birchAsg] = [workOf(t, alder), workOf(t, birch)];
+    await waitFor(t, alder, [birchAsg]);
+    await endTurn(t, alder);
+    expect(await toldMore(c, birch, "Does Birch ship on Sundays?")).toContain(
+      "arrives in this conversation by itself"
+    );
+    const runs = t.turns(alder).length;
+    const receipt = await said(t, birch, "report_work_result", {
+      text: "Birch: 90, and it ships on Sundays.",
+    });
+    expect(receipt).toContain(`to ${alderAsg}`);
+    expect(receipt).toContain("in the conversation");
+    expect(repliesOf(t)).toEqual(["Birch: 90, and it ships on Sundays."]);
+    const question = stored(t).find((e) => e.words?.includes("Sundays"));
+    expect(stored(t).find((e) => e.follows !== null)?.follows).toBe(
+      question?.id ?? 0
+    );
+    await tick(t);
+    expect(t.turns(alder)).toHaveLength(runs + 1);
+    expect(
+      await said(t, alder, "read_work_result", { from: birchAsg })
+    ).toContain("Birch: 90");
+    expect(
+      await said(t, birch, "report_work_result", { text: "Again." })
+    ).toContain("Not done");
+  });
+
+  test("work he asked for directly, then made a part of a whole, is told to both", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, birch, t } = c;
+    const ALONE = "What does Birch charge?";
+    await asked(c, ALONE, async (main) => {
+      await said(t, main, "forward_owner_ask_to_agent", {
+        agent: birch,
+        said: ALONE,
+      });
+      await said(t, main, "forward_owner_ask_to_agent", {
+        agent: alder,
+        said: ALONE,
+      });
+    });
+    await tick(t);
+    const birchAsg = workOf(t, birch);
+    await toldMore(c, birch, COMPARE, workOf(t, alder));
+    await said(t, birch, "finish_assignment", { outcome: "Birch: 90." });
+    expect(repliesOf(t)).toEqual(["Birch: 90."]);
+    expect(
+      await said(t, alder, "read_work_result", { from: birchAsg })
+    ).toContain("Birch: 90.");
+  });
+
+  test("two results unread are both read, then none wakes it again", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, birch, t } = c;
+    await compared(c);
+    await tick(t);
+    const [alderAsg, birchAsg] = [workOf(t, alder), workOf(t, birch)];
+    await said(t, birch, "report_work_result", { text: "Birch: 90." });
+    await toldMore(c, birch, CORRECTED, alderAsg);
+    await said(t, birch, "report_work_result", { text: "Friday: 95." });
+    const read = await said(t, alder, "read_work_result", { from: birchAsg });
+    expect(read).toContain("Birch: 90.");
+    expect(read).toContain("Friday: 95.");
+    expect(await waitFor(t, alder, [birchAsg])).not.toContain("arrived");
+  });
+
   test("the responsible assignment gone, the part's result reaches his conversation instead of no one", async () => {
     const c = opened(isRequestsOnly);
     const { alder, birch, t } = c;

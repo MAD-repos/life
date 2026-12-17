@@ -25,7 +25,6 @@ import {
 } from "../assignments/assignment-writes";
 import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
-import { reportsToNow } from "../store/handed-results";
 import { askAssignment, QUESTION_WAIT } from "./main-questions";
 import { durationOf } from "./main-session-prompt";
 import {
@@ -124,7 +123,6 @@ export async function forwardOwnerAskToAgent(
     place,
     to,
   });
-  const whole = reportsTo ?? reportsToNow(db, destination);
   if (
     reportsTo !== undefined &&
     (reportsTo === destination ||
@@ -141,7 +139,7 @@ export async function forwardOwnerAskToAgent(
         ? undefined
         : (hisWordsEntryOf(agentService, turn, said) ?? undefined),
     ref,
-    reportsTo: whole,
+    reportsTo,
   });
   eyesOn(agentService, turn);
   const running = openTurn(db, agent);
@@ -151,8 +149,8 @@ export async function forwardOwnerAskToAgent(
     assignment: destination,
     kind,
     next: nextOf(running?.assignment_id, destination),
-    result: whole
-      ? `goes to ${whole}, which answers for the whole`
+    result: reportsTo
+      ? `goes to ${reportsTo}, which answers for the whole`
       : "arrives in this conversation by itself, even after your reply",
     state: "handed",
     usually_takes: durationOf(estimateOf(db, kind)),

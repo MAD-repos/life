@@ -92,20 +92,29 @@ export const undeliveredWork = (
         : [];
     });
 
-/** The newest handed ask of `from` whose result goes to assignment `to`, if any. */
+/** The handed asks of `from` whose result goes to assignment `to`, oldest first. */
 export const reportingWorkOf = (
   db: Database,
   from: string,
   to: string
-): HandedRow | undefined =>
-  handedRowsOf(db, from, { after: 0, isRead: false })
-    .filter((r) => r.record.reportsTo === to)
-    .at(-1);
+): HandedRow[] =>
+  handedRowsOf(db, from, { after: 0, isRead: false }).filter(
+    (r) => r.record.reportsTo === to
+  );
+
+/** Whether a result of `from` came for assignment `to` and waits to be read. */
+export const hasUnreadResult = (
+  db: Database,
+  from: string,
+  to: string
+): boolean =>
+  reportingWorkOf(db, from, to).some((r) => r.record.result?.readAt === null);
 
 /** The results an assignment said it waits for (`set_assignment_wake_conditions`), under the subject it had then. */
 export interface AwaitedResults {
   at: string;
-  results: { entry: number; from: string }[];
+  /** The assignments whose results it waits for. */
+  results: string[];
   subject?: string;
 }
 
@@ -128,8 +137,8 @@ export interface WorkReported {
 }
 
 /**
- * Whether `work.reported` event `e` may wake `assignment`: only a result it said it waits for, of that ask or a later one,
- * on the subject it still has (`subject`), still unread and not deleted. Any other stays queued and wakes nothing.
+ * Whether `work.reported` event `e` may wake `assignment`: only a result it said it waits for, on the subject it still
+ * has (`subject`), unread and not deleted. Any other stays queued and wakes nothing.
  */
 export const isAwaitedResult = (
   db: Database,
@@ -137,19 +146,14 @@ export const isAwaitedResult = (
   e: Pick<SelectedEvent, "payload">,
   subject: string | undefined
 ): boolean => {
-  const { entry, from } = JSON.parse(e.payload) as WorkReported;
+  const { from } = JSON.parse(e.payload) as WorkReported;
   const awaited = readAwaitedResults(db, assignment);
   const since = requestedWorkSince();
-  if (
-    awaited === undefined ||
-    awaited.subject !== subject ||
-    (since !== undefined && Date.parse(awaited.at) < Date.parse(since)) ||
-    !awaited.results.some((r) => r.from === from && entry >= r.entry)
-  ) {
-    return false;
-  }
-  const raw = readCursor(db, handedRecordName(entry, from));
-  const result =
-    raw === null ? undefined : (JSON.parse(raw) as HandedRecord).result;
-  return result?.readAt === null;
+  return (
+    awaited !== undefined &&
+    awaited.subject === subject &&
+    (since === undefined || Date.parse(awaited.at) >= Date.parse(since)) &&
+    awaited.results.includes(from) &&
+    hasUnreadResult(db, from, assignment)
+  );
 };

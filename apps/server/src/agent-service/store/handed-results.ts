@@ -11,6 +11,7 @@ import type {
 import {
   awaitedResultsName,
   handedRecordName,
+  hasUnreadResult,
   owedWorkOf,
   readAwaitedResults,
   reportingWorkOf,
@@ -46,14 +47,6 @@ const isTaking = (db: Database, id: string): boolean => {
 const owedNow = (db: Database, assignment: string): HandedRow[] =>
   owedWorkOf(db, assignment, currentSubjectOf(db, assignment)?.handed);
 
-/** Where a result still owed by `assignment` already goes: a correction handed to it keeps that destination. */
-export const reportsToNow = (
-  db: Database,
-  assignment: string
-): string | undefined =>
-  owedNow(db, assignment).find((r) => r.record.reportsTo !== undefined)?.record
-    .reportsTo;
-
 /** Opens the record of his ask `ask` of entry `entry` handed to `assignment`, once. */
 export const openHandedRecord = (
   db: Database,
@@ -66,50 +59,48 @@ export const openHandedRecord = (
   }
 };
 
-export type DeliveredTo =
-  | { assignment: string; entry: number }
-  | { entry: number; reply: number };
+/** Where a result went: the assignments that answer for the whole, the reply in his conversation, or both. */
+export interface DeliveredTo {
+  assignments: string[];
+  reply?: number;
+}
 
 /**
- * Delivers `result` for every handed ask `assignment` still owes, once: to the assignment it reports to while that one
- * can take it, else as one reply following the first of those asks, with a notification owed. `isCardStanding`, a card
- * of its own already tells him, so nothing is added to his thread. Undefined when nothing was owed or written.
+ * Delivers `result` for every handed ask `assignment` still owes, once to each place it is owed: to every assignment
+ * one reports to while that one can take it, and for the rest as one reply following the first of them, with a
+ * notification owed. `isCardStanding`, a card of its own already tells him, so nothing is added to his thread.
+ * Undefined when nothing was owed or written.
  */
 export function deliverHandedWork(
   db: Database,
   assignment: string,
-  result: { isFailure: boolean; refs: readonly string[]; text: string },
+  {
+    isFailure,
+    refs,
+    text,
+  }: { isFailure: boolean; refs: readonly string[]; text: string },
   isCardStanding = false
 ): DeliveredTo | undefined {
-  const owed = owedNow(db, assignment);
   const at = clock().toISOString();
-  const reporting = owed.find(
-    ({ record }) => record.reportsTo && isTaking(db, record.reportsTo)
-  );
-  const [first] = owed;
-  if (!first) {
-    return;
+  const toHim: HandedRow[] = [];
+  const toAssignments = new Map<string, HandedRow[]>();
+  for (const row of owedNow(db, assignment)) {
+    const to = row.record.reportsTo;
+    if (to !== undefined && isTaking(db, to)) {
+      toAssignments.set(to, [...(toAssignments.get(to) ?? []), row]);
+    } else {
+      toHim.push(row);
+    }
   }
-  const close = (): void => {
-    for (const { entry, record } of owed) {
+  for (const [to, rows] of toAssignments) {
+    for (const { entry, record } of rows) {
       saveRecord(db, entry, assignment, {
         ...record,
         deliveredAt: at,
-        ...(entry === reporting?.entry && {
-          result: {
-            at,
-            isFailure: result.isFailure,
-            readAt: null,
-            text: result.text,
-          },
-        }),
+        result: { at, isFailure, readAt: null, text },
       });
     }
-  };
-  if (reporting?.record.reportsTo) {
-    const { entry } = reporting;
-    const to = reporting.record.reportsTo;
-    close();
+    const entry = rows.at(-1)?.entry;
     queue(db, WORK_REPORTED, [
       {
         assignment: to,
@@ -117,53 +108,66 @@ export function deliverHandedWork(
         payload: { at, entry, from: assignment },
       },
     ]);
-    return { assignment: to, entry };
   }
-  if (isCardStanding) {
-    return undefined;
+  const [first] = toHim;
+  const reply =
+    first === undefined || isCardStanding
+      ? null
+      : insertLateReplyEntry(db, {
+          answer: text,
+          assignmentId: assignment,
+          at,
+          follows: first.entry,
+          refs,
+        });
+  if (reply !== null) {
+    for (const { entry, record } of toHim) {
+      saveRecord(db, entry, assignment, { ...record, deliveredAt: at });
+    }
+    oweThreadPush(
+      db,
+      isFailure ? "thread.failed" : "thread.answered",
+      reply,
+      clock()
+    );
   }
-  const reply = insertLateReplyEntry(db, {
-    answer: result.text,
-    assignmentId: assignment,
-    at,
-    follows: first.entry,
-    refs: result.refs,
-  });
-  if (reply === null) {
-    return undefined;
-  }
-  close();
-  oweThreadPush(
-    db,
-    result.isFailure ? "thread.failed" : "thread.answered",
-    reply,
-    clock()
-  );
-  return { entry: first.entry, reply };
+  const assignments = [...toAssignments.keys()];
+  return assignments.length === 0 && reply === null
+    ? undefined
+    : { assignments, ...(reply !== null && { reply }) };
 }
 
-/** The result of `from` as assignment `to` reads it, marked read; undefined when none came. */
-export function takeHandedResult(
+/** A result as the assignment it reports to reads it. */
+export interface TakenResult {
+  entry: number;
+  isFailure: boolean;
+  text: string;
+}
+
+/**
+ * The results of `from` assignment `to` has not read, oldest first, marked read; with none unread, the last one it read.
+ * One result given for several asks comes once. Empty when none came.
+ */
+export function takeHandedResults(
   db: Database,
   to: string,
   from: string
-): { entry: number; isFailure: boolean; text: string } | undefined {
-  const row = reportingWorkOf(db, from, to);
-  const result = row?.record.result;
-  if (!(row && result)) {
-    return undefined;
+): TakenResult[] {
+  const came = reportingWorkOf(db, from, to).flatMap(({ entry, record }) =>
+    record.result ? [{ entry, record, result: record.result }] : []
+  );
+  const unread = came.filter((r) => r.result.readAt === null);
+  const readAt = clock().toISOString();
+  for (const { entry, record, result } of unread) {
+    saveRecord(db, entry, from, { ...record, result: { ...result, readAt } });
   }
-  if (result.readAt === null) {
-    saveRecord(db, row.entry, from, {
-      ...row.record,
-      result: { ...result, readAt: clock().toISOString() },
-    });
+  const taken = new Map<string, TakenResult>();
+  const given = unread.length > 0 ? unread : came.slice(-1);
+  for (const { entry, result } of given) {
+    const { at, isFailure, text } = result;
+    taken.set(at, { entry, isFailure, text });
   }
-  return {
-    entry: row.entry,
-    isFailure: result.isFailure,
-    text: result.text,
-  };
+  return [...taken.values()];
 }
 
 /** Replaces the results assignment `id` waits for with those of `from`, each already known to report to it; those of them that came and are unread. */
@@ -172,24 +176,18 @@ export function awaitResults(
   id: string,
   from: readonly string[]
 ): string[] {
-  const rows = from.flatMap((f) => {
-    const row = reportingWorkOf(db, f, id);
-    return row ? [{ ...row, from: f }] : [];
-  });
   saveCursor(
     db,
     awaitedResultsName(id),
-    rows.length === 0
+    from.length === 0
       ? null
       : JSON.stringify({
           at: clock().toISOString(),
-          results: rows.map(({ entry, from: f }) => ({ entry, from: f })),
+          results: from,
           subject: currentSubjectOf(db, id)?.ref,
         })
   );
-  return rows.flatMap((r) =>
-    r.record.result?.readAt === null ? [r.from] : []
-  );
+  return from.filter((f) => hasUnreadResult(db, f, id));
 }
 
 /** Moves his ask of entry `entry` from `from`, which closed without reading it, to `to`: the result is owed there now. */
@@ -220,9 +218,7 @@ export function moveHandedWork(
       awaitedResultsName(waiter),
       JSON.stringify({
         ...awaited,
-        results: awaited.results.map((r) =>
-          r.from === from ? { entry: r.entry, from: to } : r
-        ),
+        results: awaited.results.map((r) => (r === from ? to : r)),
       })
     );
   }

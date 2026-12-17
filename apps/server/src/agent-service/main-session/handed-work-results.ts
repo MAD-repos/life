@@ -2,7 +2,8 @@ import type { AssignmentRow } from "../../agent-service-reads/agent-service-read
 import { notDone } from "../../core/refused";
 import type { AgentService } from "../store/agent-service-writes";
 import { runAgentServiceTransaction } from "../store/agent-service-writes";
-import { deliverHandedWork, takeHandedResult } from "../store/handed-results";
+import type { TakenResult } from "../store/handed-results";
+import { deliverHandedWork, takeHandedResults } from "../store/handed-results";
 import { checkedTextOf } from "./main-session-lines";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 
@@ -34,23 +35,25 @@ export async function reportWorkResult(
     );
   }
   return {
-    delivered:
-      "assignment" in to
-        ? `to ${to.assignment}, which answers for the whole`
-        : "in the conversation it was asked in",
+    delivered: [
+      ...to.assignments.map((a) => `to ${a}, which answers for the whole`),
+      ...(to.reply === undefined
+        ? []
+        : ["in the conversation it was asked in"]),
+    ].join(", and "),
   };
 }
 
-/** `read_work_result`: the result of assignment `from` for work that reports to `s`, as data; read, it wakes nothing more. */
-export function readWorkResult(
+/** `read_work_result`: the results of assignment `from` for work that reports to `s`, as data; read, they wake nothing more. */
+export function readWorkResults(
   { db }: AgentService,
   s: Pick<AssignmentRow, "id">,
   from: string
-): { entry: number; isFailure: boolean; text: string } | { result: null } {
+): { results: TakenResult[] } {
   blankDeletedThreadEntries(db);
-  return (
-    runAgentServiceTransaction(db, () => takeHandedResult(db, s.id, from)) ?? {
-      result: null,
-    }
-  );
+  return {
+    results: runAgentServiceTransaction(db, () =>
+      takeHandedResults(db, s.id, from)
+    ),
+  };
 }
