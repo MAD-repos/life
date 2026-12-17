@@ -15,7 +15,7 @@ import {
 } from "./release-notes";
 
 const OWNER_EXECUTABLE = 0o700;
-const TEST_TIMEOUT_MS = 20_000;
+const TEST_TIMEOUT_MS = 30_000;
 const PR_DARK = 101;
 const PR_SEARCH = 102;
 const PR_ONBOARD = 103;

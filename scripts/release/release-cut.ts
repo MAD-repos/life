@@ -11,24 +11,33 @@ import {
   parseScriptArgs,
   withScratchDir,
 } from "../shared/script-cli";
-import type { ReadPrTitles, ReleaseRangeInfo } from "./release-notes";
+import type {
+  ReadPrTitles,
+  ReleaseRangeInfo,
+  ReleaseWorkflowRun,
+  RemoteTagDetails,
+  RemoteTagLookup,
+} from "./release-notes";
 import {
   formatChangesDocument,
   formatTagMessage,
   gatherChanges,
   readPrTitlesFromGitHub,
   readPublished,
+  readReleaseRunFromGitHub,
+  readRemoteTagDetailsIn,
+  readRemoteTagIn,
   releaseRange,
   verifiedNotes,
 } from "./release-notes";
 
 const JSON_INDENT = 2;
 const INLINE_CHANGES_LIMIT = 40_000;
-const TAG_BODY_GAP = 2;
 const RELEASE_DIR_NAME = "life-release";
 const PENDING_FILE = "pending.json";
 const PROMOTION_PAUSED_FILE = "life-promotion-paused";
 const RELEASE_PAUSE_MARKER = "paused-promotion";
+const PROMOTION_STATE_FILE = "life-promotion.json";
 
 const PendingReleaseSchema = z.strictObject({
   changesFile: z.string().min(1),
@@ -42,23 +51,11 @@ const PendingReleaseSchema = z.strictObject({
   tokenHash: z.string().min(1).optional(),
   version: z.string().min(1),
 });
-
-const ReleasePauseMarkerSchema = z.object({
-  version: z.string(),
-});
+const ReleasePauseMarkerSchema = z.object({ version: z.string().min(1) });
+const PromotionPhaseSchema = z.object({ phase: z.string() });
 
 type PendingRelease = z.infer<typeof PendingReleaseSchema>;
-
-type RemoteTagLookup =
-  | { status: "absent" }
-  | { oid: string; status: "present" }
-  | { error: string; status: "unreadable" };
-
-interface RemoteTagDetails {
-  isAnnotated: boolean;
-  message: string;
-  peeledCommit: string;
-}
+type PauseStatus = "already-paused" | "paused";
 
 interface ReleaseIo {
   common: string;
@@ -67,6 +64,7 @@ interface ReleaseIo {
   deleteLocalTag: (version: string) => void;
   hasLauncher: () => boolean;
   launchAgent: (brief: string, title: string, role: "changelog") => string;
+  mail: (subject: string, text: string) => boolean;
   now: () => string;
   pushTag: (version: string) => {
     code: number;
@@ -75,6 +73,7 @@ interface ReleaseIo {
   };
   readPrTitles: ReadPrTitles;
   readPublished: () => string[];
+  readReleaseRun: (version: string) => ReleaseWorkflowRun | undefined;
   readRemoteTag: (version: string) => RemoteTagLookup;
   readRemoteTagDetails: (version: string) => RemoteTagDetails | undefined;
   root: string;
@@ -103,6 +102,11 @@ interface CompleteResult {
   version: string;
 }
 
+interface ResumeResult {
+  outcome: "published" | "unpublished";
+  version: string;
+}
+
 const releaseDirOf = (common: string): string => join(common, RELEASE_DIR_NAME);
 const pendingPathOf = (common: string): string =>
   join(releaseDirOf(common), PENDING_FILE);
@@ -110,9 +114,6 @@ const promotionPausedPathOf = (common: string): string =>
   join(common, PROMOTION_PAUSED_FILE);
 const releasePauseMarkerPathOf = (common: string): string =>
   join(releaseDirOf(common), RELEASE_PAUSE_MARKER);
-
-const PROMOTION_STATE_FILE = "life-promotion.json";
-const PromotionPhaseSchema = z.object({ phase: z.string() });
 
 const assertCleanTree = (cwd: string): void => {
   if (gitOut(cwd, ["status", "--porcelain"]) !== "") {
@@ -146,8 +147,7 @@ const readPending = async (
   if (!(await file.exists())) {
     return undefined;
   }
-  const raw: unknown = await file.json();
-  const parsed = PendingReleaseSchema.safeParse(raw);
+  const parsed = PendingReleaseSchema.safeParse(await file.json());
   if (!parsed.success) {
     throw new Error("Pending release state is corrupted");
   }
@@ -165,14 +165,37 @@ const writePending = async (
   );
 };
 
-/** Pauses promotion while a pushed tag awaits release-tags approval, without claiming an owner-set pause. */
+const readReleasePauseMarker = async (
+  common: string
+): Promise<string | undefined> => {
+  const file = Bun.file(releasePauseMarkerPathOf(common));
+  if (!(await file.exists())) {
+    return undefined;
+  }
+  try {
+    const parsed = ReleasePauseMarkerSchema.safeParse(
+      JSON.parse(await file.text())
+    );
+    return parsed.success ? parsed.data.version : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const clearReleasePause = async (common: string): Promise<void> => {
+  await rm(promotionPausedPathOf(common), { force: true });
+  await rm(releasePauseMarkerPathOf(common), { force: true });
+};
+
+/** Pauses promotion before pushing a tag, without claiming an owner-set pause. */
 const pausePromotionForRelease = async (
   common: string,
   version: string
-): Promise<"already-paused" | "paused"> => {
+): Promise<PauseStatus> => {
   const pausedPath = promotionPausedPathOf(common);
+  const existingMarker = await readReleasePauseMarker(common);
   if (await Bun.file(pausedPath).exists()) {
-    return "already-paused";
+    return existingMarker === version ? "paused" : "already-paused";
   }
   await mkdir(releaseDirOf(common), { recursive: true });
   await writeFile(pausedPath, "");
@@ -183,42 +206,86 @@ const pausePromotionForRelease = async (
   return "paused";
 };
 
-/** Removes a release-owned promotion pause once GitHub reports that version published; never lifts an owner pause. */
+const assertNoOutstandingRelease = async (
+  common: string,
+  published: string[]
+): Promise<void> => {
+  const pending = await readPending(common);
+  if (pending !== undefined && pending.completedAt === undefined) {
+    throw new Error(
+      `${pending.version} is still waiting for your approval in GitHub`
+    );
+  }
+  const marked = await readReleasePauseMarker(common);
+  if (marked !== undefined && !published.includes(marked)) {
+    throw new Error(`${marked} is still waiting for your approval in GitHub`);
+  }
+};
+
+const readPublishedSafe = (readFn: () => string[]): string[] | undefined => {
+  try {
+    return readFn();
+  } catch {
+    return undefined;
+  }
+};
+
+const readReleaseRunSafe = (
+  readFn: (version: string) => ReleaseWorkflowRun | undefined,
+  version: string
+): { isOk: false } | { isOk: true; run: ReleaseWorkflowRun | undefined } => {
+  try {
+    return { isOk: true, run: readFn(version) };
+  } catch {
+    return { isOk: false };
+  }
+};
+
+/**
+ * Lifts a release-owned promotion pause when the version publishes or its release.yml push run finishes without
+ * publishing (mails the owner once on unpublished completion). Never lifts an owner-set pause.
+ */
 const resumePromotionIfPublished = async (
-  io: Pick<ReleaseIo, "common" | "readPublished">
-): Promise<string | undefined> => {
-  const markerPath = releasePauseMarkerPathOf(io.common);
-  const pausedPath = promotionPausedPathOf(io.common);
-  const markerFile = Bun.file(markerPath);
-  if (!(await markerFile.exists())) {
+  io: Pick<ReleaseIo, "common" | "mail" | "readPublished" | "readReleaseRun">
+): Promise<ResumeResult | undefined> => {
+  const version = await readReleasePauseMarker(io.common);
+  if (version === undefined) {
     return undefined;
   }
-  if (!(await Bun.file(pausedPath).exists())) {
-    await rm(markerPath, { force: true });
+  if (!(await Bun.file(promotionPausedPathOf(io.common)).exists())) {
+    await rm(releasePauseMarkerPathOf(io.common), { force: true });
     return undefined;
   }
-  let raw: unknown;
-  try {
-    raw = JSON.parse(await markerFile.text());
-  } catch {
+  const published = readPublishedSafe(io.readPublished);
+  if (published === undefined) {
     return undefined;
   }
-  const parsed = ReleasePauseMarkerSchema.safeParse(raw);
-  if (!parsed.success) {
+  if (published.includes(version)) {
+    await clearReleasePause(io.common);
+    return { outcome: "published", version };
+  }
+  const runCheck = readReleaseRunSafe(io.readReleaseRun, version);
+  if (!runCheck.isOk || runCheck.run?.status !== "completed") {
     return undefined;
   }
-  let published: string[];
-  try {
-    published = io.readPublished();
-  } catch {
-    return undefined;
+  if (runCheck.run.conclusion === "success") {
+    const rechecked = readPublishedSafe(io.readPublished);
+    if (rechecked === undefined) {
+      return undefined;
+    }
+    if (rechecked.includes(version)) {
+      await clearReleasePause(io.common);
+      return { outcome: "published", version };
+    }
   }
-  if (!published.includes(parsed.data.version)) {
-    return undefined;
-  }
-  await rm(pausedPath, { force: true });
-  await rm(markerPath, { force: true });
-  return parsed.data.version;
+  await clearReleasePause(io.common);
+  const status = runCheck.run.conclusion || "completed";
+  const link = runCheck.run.url === "" ? "" : ` (${runCheck.run.url})`;
+  io.mail(
+    `Life ${version} did not publish; promotion resumed`,
+    `Release ${version} workflow finished (${status}) without publishing${link}. Promotion has resumed.`
+  );
+  return { outcome: "unpublished", version };
 };
 
 const scrubReleaseText = async (
@@ -288,6 +355,26 @@ const changelogBriefOf = (args: {
   return lines.join("\n");
 };
 
+const launchForPending = async (
+  io: ReleaseIo,
+  pending: PendingRelease,
+  brief: string
+): Promise<string> => {
+  await writePending(io.common, pending);
+  try {
+    const thread = io.launchAgent(
+      brief,
+      `Release notes for Life ${pending.version}`,
+      "changelog"
+    );
+    await writePending(io.common, { ...pending, thread });
+    return thread;
+  } catch (error: unknown) {
+    await rm(pendingPathOf(io.common), { force: true });
+    throw error;
+  }
+};
+
 const startRelease = async (
   io: ReleaseIo,
   tag?: string
@@ -299,9 +386,13 @@ const startRelease = async (
       "No agent launcher configured (set LIFE_PROMOTION_AGENT first)"
     );
   }
-  const info = releaseRange(io.cwd, tag, false, io.readPublished());
-  const changes = gatherChanges(io.cwd, info.range, io.readPrTitles);
-  const changesDoc = formatChangesDocument(info, changes);
+  const published = io.readPublished();
+  await assertNoOutstandingRelease(io.common, published);
+  const info = releaseRange(io.cwd, tag, false, published);
+  const changesDoc = formatChangesDocument(
+    info,
+    gatherChanges(io.cwd, info.range, io.readPrTitles)
+  );
   const dir = releaseDirOf(io.common);
   await mkdir(dir, { recursive: true });
   const changesFile = join(dir, `${info.version}-changes.md`);
@@ -309,18 +400,15 @@ const startRelease = async (
   await writeFile(changesFile, `${changesDoc}\n`);
 
   const token = crypto.randomUUID();
-  const launchedAt = io.now();
   const pending: PendingRelease = {
     changesFile,
     commit: info.commit,
     header: info.header,
-    launchedAt,
+    launchedAt: io.now(),
     previous: info.previous,
     tokenHash: sha256Hex(token),
     version: info.version,
   };
-  await writePending(io.common, pending);
-
   const brief = changelogBriefOf({
     changesDoc,
     changesFile,
@@ -329,18 +417,7 @@ const startRelease = async (
     root: io.root,
     token,
   });
-  let thread: string;
-  try {
-    thread = io.launchAgent(
-      brief,
-      `Release notes for Life ${info.version}`,
-      "changelog"
-    );
-  } catch (error: unknown) {
-    await rm(pendingPathOf(io.common), { force: true });
-    throw error;
-  }
-  await writePending(io.common, { ...pending, thread });
+  const thread = await launchForPending(io, pending, brief);
   return {
     changesFile,
     commit: info.commit,
@@ -382,9 +459,11 @@ const verifyPendingAuthorization = (
   return pending;
 };
 
+/** Pushes the tag while promotion is already paused; lifts the release-owned pause only on a definite failure. */
 const pushAndReconcile = async (
   io: ReleaseIo,
-  pending: PendingRelease
+  pending: PendingRelease,
+  pauseStatus: PauseStatus
 ): Promise<void> => {
   const { version } = pending;
   const pushed = io.pushTag(version);
@@ -395,7 +474,7 @@ const pushAndReconcile = async (
   if (remote.status === "unreadable") {
     await writePending(io.common, { ...pending, pushUncertain: true });
     throw new Error(
-      `Push outcome for ${version} is unknown (remote unreadable: ${remote.error}); kept local tag — retry release-notes to reconcile`
+      `Push outcome for ${version} is unknown (remote unreadable: ${remote.error}); kept local tag and promotion pause — retry release-notes to reconcile`
     );
   }
   if (remote.status === "present") {
@@ -404,11 +483,17 @@ const pushAndReconcile = async (
       return;
     }
     io.deleteLocalTag(version);
+    if (pauseStatus === "paused") {
+      await clearReleasePause(io.common);
+    }
     throw new Error(
       `Tag ${version} already exists on origin with a different object (${remote.oid})`
     );
   }
   io.deleteLocalTag(version);
+  if (pauseStatus === "paused") {
+    await clearReleasePause(io.common);
+  }
   const detail = pushed.stderr.trim() || pushed.stdout.trim();
   throw new Error(`Failed to push tag ${version}: ${detail}`);
 };
@@ -428,6 +513,9 @@ const reconcileUncertainPush = async (
   }
   if (remote.status === "absent") {
     io.deleteLocalTag(version);
+    if ((await readReleasePauseMarker(io.common)) === version) {
+      await clearReleasePause(io.common);
+    }
     await writePending(io.common, { ...pending, pushUncertain: undefined });
     return "retry";
   }
@@ -455,16 +543,45 @@ const reconcileUncertainPush = async (
   return "completed";
 };
 
+const createAndVerifyLocalTag = async (
+  io: ReleaseIo,
+  pending: PendingRelease,
+  message: string,
+  published: string[]
+): Promise<void> => {
+  const current = releaseRange(io.cwd, pending.version, false, published);
+  if (current.commit !== pending.commit) {
+    throw new Error(
+      `Production moved since release started (${pending.commit} -> ${current.commit}); run tools/promote.sh release again`
+    );
+  }
+  if (current.header !== pending.header) {
+    throw new Error(
+      "Release baseline or voice contract status changed since release started; run tools/promote.sh release again"
+    );
+  }
+  await withScratchDir(
+    "life-release-tag-",
+    async (dir: string): Promise<void> => {
+      const msgPath = join(dir, "tag-message.txt");
+      await writeFile(msgPath, message);
+      io.createTag(pending.version, pending.commit, msgPath);
+    }
+  );
+  try {
+    verifiedNotes(io.cwd, pending.version, pending.commit, published);
+  } catch (error: unknown) {
+    io.deleteLocalTag(pending.version);
+    throw error;
+  }
+};
+
 const finishRelease = async (
   io: ReleaseIo,
   pending: PendingRelease,
-  message: string
+  message: string,
+  pauseStatus: PauseStatus
 ): Promise<CompleteResult> => {
-  const pauseStatus = await pausePromotionForRelease(
-    io.common,
-    pending.version
-  );
-  const isPromotionPaused = pauseStatus === "paused";
   await writePending(io.common, {
     changesFile: pending.changesFile,
     commit: pending.commit,
@@ -477,7 +594,7 @@ const finishRelease = async (
   });
   return {
     commit: pending.commit,
-    isPromotionPaused,
+    isPromotionPaused: pauseStatus === "paused",
     message,
     version: pending.version,
   };
@@ -504,39 +621,20 @@ const completeRelease = async (
     pending.pushUncertain === true &&
     (await reconcileUncertainPush(io, pending, message)) === "completed"
   ) {
-    return finishRelease(io, pending, message);
+    const pauseStatus = await pausePromotionForRelease(
+      io.common,
+      pending.version
+    );
+    return finishRelease(io, pending, message, pauseStatus);
   }
 
-  const published = io.readPublished();
-  const current = releaseRange(io.cwd, input.version, false, published);
-  if (current.commit !== pending.commit) {
-    throw new Error(
-      `Production moved since release started (${pending.commit} -> ${current.commit}); run tools/promote.sh release again`
-    );
-  }
-  if (current.header !== pending.header) {
-    throw new Error(
-      "Release baseline or voice contract status changed since release started; run tools/promote.sh release again"
-    );
-  }
-
-  await withScratchDir(
-    "life-release-tag-",
-    async (dir: string): Promise<void> => {
-      const msgPath = join(dir, "tag-message.txt");
-      await writeFile(msgPath, message);
-      io.createTag(input.version, pending.commit, msgPath);
-    }
+  await createAndVerifyLocalTag(io, pending, message, io.readPublished());
+  const pauseStatus = await pausePromotionForRelease(
+    io.common,
+    pending.version
   );
-  try {
-    verifiedNotes(io.cwd, input.version, pending.commit, published);
-  } catch (error: unknown) {
-    io.deleteLocalTag(input.version);
-    throw error;
-  }
-
-  await pushAndReconcile(io, pending);
-  return finishRelease(io, pending, message);
+  await pushAndReconcile(io, pending, pauseStatus);
+  return finishRelease(io, pending, message, pauseStatus);
 };
 
 const launcherCommandOf = (): string =>
@@ -566,64 +664,6 @@ const invokeLauncher = (args: {
   }
   const thread = outcome.stdout.trim();
   return thread === "" ? "started" : thread;
-};
-
-const readRemoteTagIn = (cwd: string, version: string): RemoteTagLookup => {
-  const ref = `refs/tags/${version}`;
-  const res = execSyncResult(["git", "ls-remote", "--tags", "origin", ref], {
-    cwd,
-  });
-  if (res.code !== 0) {
-    return {
-      error: res.stderr.trim() || `git ls-remote exited ${res.code}`,
-      status: "unreadable",
-    };
-  }
-  for (const line of res.stdout.split("\n")) {
-    const [oid = "", name = ""] = line.split("\t");
-    if (name === ref && oid !== "") {
-      return { oid, status: "present" };
-    }
-  }
-  return { status: "absent" };
-};
-
-const readRemoteTagDetailsIn = (
-  cwd: string,
-  version: string
-): RemoteTagDetails | undefined => {
-  const fetched = execSyncResult(
-    ["git", "fetch", "--quiet", "origin", `refs/tags/${version}`],
-    { cwd }
-  );
-  if (fetched.code !== 0) {
-    return undefined;
-  }
-  const type = execSyncResult(["git", "cat-file", "-t", "FETCH_HEAD"], { cwd });
-  const peeled = execSyncResult(
-    ["git", "rev-parse", "--verify", "FETCH_HEAD^{commit}"],
-    { cwd }
-  );
-  if (type.code !== 0 || peeled.code !== 0) {
-    return undefined;
-  }
-  const isAnnotated = type.stdout.trim() === "tag";
-  let message = "";
-  if (isAnnotated) {
-    const raw = execSyncResult(["git", "cat-file", "tag", "FETCH_HEAD"], {
-      cwd,
-    });
-    if (raw.code !== 0) {
-      return undefined;
-    }
-    const split = raw.stdout.indexOf("\n\n");
-    message = split === -1 ? "" : raw.stdout.slice(split + TAG_BODY_GAP);
-  }
-  return {
-    isAnnotated,
-    message,
-    peeledCommit: peeled.stdout.trim(),
-  };
 };
 
 const realReleaseIo = (cwd = "."): ReleaseIo => {
@@ -658,6 +698,11 @@ const realReleaseIo = (cwd = "."): ReleaseIo => {
       }
       return invokeLauncher({ brief, command, cwd, role, title });
     },
+    mail: (subject: string, text: string): boolean =>
+      execSyncResult(
+        ["zsh", join(root, "tools/promote.sh"), "mail", subject, text],
+        { cwd }
+      ).code === 0,
     now: (): string => new Date().toISOString(),
     pushTag: (
       version: string
@@ -667,6 +712,8 @@ const realReleaseIo = (cwd = "."): ReleaseIo => {
       }),
     readPrTitles: readPrTitlesFromGitHub,
     readPublished: (): string[] => readPublished(cwd),
+    readReleaseRun: (version: string): ReleaseWorkflowRun | undefined =>
+      readReleaseRunFromGitHub(cwd, version),
     readRemoteTag: (version: string): RemoteTagLookup =>
       readRemoteTagIn(cwd, version),
     readRemoteTagDetails: (version: string): RemoteTagDetails | undefined =>
@@ -683,10 +730,7 @@ const printLine = (text: string): void => {
 if (import.meta.main) {
   const { positionals, values } = parseScriptArgs({
     allowPositionals: true,
-    options: {
-      audit: { type: "string" },
-      token: { type: "string" },
-    },
+    options: { audit: { type: "string" }, token: { type: "string" } },
   });
   const [action, first, second] = positionals;
   const io = realReleaseIo(".");
@@ -723,7 +767,11 @@ if (import.meta.main) {
   } else if (action === "resume-if-published") {
     const resumed = await resumePromotionIfPublished(io);
     if (resumed !== undefined) {
-      printLine(`Resumed promotion: Life ${resumed} is published.`);
+      printLine(
+        resumed.outcome === "published"
+          ? `Resumed promotion: Life ${resumed.version} is published.`
+          : `Resumed promotion: Life ${resumed.version} did not publish.`
+      );
     }
   } else {
     throw new Error(

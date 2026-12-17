@@ -10,6 +10,7 @@ const patchTag = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.[1-9]\d*$/u;
 const BASELINE_TAG = "v0.9.0";
 const contract = "apps/voice-server/openapi.json";
 const SHORT_SHA = 7;
+const TAG_BODY_GAP = 2;
 const PR_BATCH_SIZE = 50;
 const PR_PARENS = /\(#(?<num>[1-9]\d*)\)/gu;
 const PR_MERGE = /\bMerge pull request #(?<num>[1-9]\d*)\b/gu;
@@ -68,7 +69,10 @@ const nextMinorOf = (latest: string | undefined): string => {
   return `${major}.${Number(minor) + 1}.0`;
 };
 
-const readPublished = (cwd = "."): string[] => {
+const readPublished = (
+  cwd = ".",
+  env?: Record<string, string | undefined>
+): string[] => {
   const result = execSyncResult(
     [
       "gh",
@@ -78,7 +82,7 @@ const readPublished = (cwd = "."): string[] => {
       "--jq",
       ".[] | select(.draft == false and .prerelease == false and .published_at != null) | .tag_name",
     ],
-    { cwd }
+    { cwd, env }
   );
   if (result.code !== 0) {
     throw new Error("Cannot determine published release history");
@@ -268,6 +272,124 @@ const parsePrBatch = (
   }
 };
 
+interface ReleaseWorkflowRun {
+  conclusion: string;
+  status: string;
+  url: string;
+}
+
+const ReleaseRunsSchema = z.object({
+  // biome-ignore lint/style/useNamingConvention: GitHub Actions API response fields.
+  workflow_runs: z.array(
+    z.object({
+      conclusion: z.string().nullable().optional(),
+      event: z.string(),
+      // biome-ignore lint/style/useNamingConvention: GitHub Actions API response field.
+      head_branch: z.string().nullable().optional(),
+      // biome-ignore lint/style/useNamingConvention: GitHub Actions API response field.
+      html_url: z.string().optional(),
+      status: z.string(),
+    })
+  ),
+});
+
+const readReleaseRunFromGitHub = (
+  cwd: string,
+  version: string,
+  env?: Record<string, string | undefined>
+): ReleaseWorkflowRun | undefined => {
+  const res = execSyncResult(
+    [
+      "gh",
+      "api",
+      `repos/{owner}/{repo}/actions/workflows/release.yml/runs?event=push&branch=${version}&per_page=10`,
+    ],
+    { cwd, env }
+  );
+  if (res.code !== 0) {
+    throw new Error("Cannot read release workflow runs from GitHub");
+  }
+  const parsed = ReleaseRunsSchema.safeParse(JSON.parse(res.stdout));
+  if (!parsed.success) {
+    throw new Error("Cannot parse release workflow runs from GitHub");
+  }
+  const match = parsed.data.workflow_runs.find(
+    (run): boolean => run.event === "push" && run.head_branch === version
+  );
+  return match === undefined
+    ? undefined
+    : {
+        conclusion: match.conclusion ?? "",
+        status: match.status,
+        url: match.html_url ?? "",
+      };
+};
+
+type RemoteTagLookup =
+  | { status: "absent" }
+  | { oid: string; status: "present" }
+  | { error: string; status: "unreadable" };
+
+interface RemoteTagDetails {
+  isAnnotated: boolean;
+  message: string;
+  peeledCommit: string;
+}
+
+const readRemoteTagIn = (cwd: string, version: string): RemoteTagLookup => {
+  const ref = `refs/tags/${version}`;
+  const res = execSyncResult(["git", "ls-remote", "--tags", "origin", ref], {
+    cwd,
+  });
+  if (res.code !== 0) {
+    return {
+      error: res.stderr.trim() || `git ls-remote exited ${res.code}`,
+      status: "unreadable",
+    };
+  }
+  for (const line of res.stdout.split("\n")) {
+    const [oid = "", name = ""] = line.split("\t");
+    if (name === ref && oid !== "") {
+      return { oid, status: "present" };
+    }
+  }
+  return { status: "absent" };
+};
+
+const readRemoteTagDetailsIn = (
+  cwd: string,
+  version: string
+): RemoteTagDetails | undefined => {
+  const fetched = execSyncResult(
+    ["git", "fetch", "--quiet", "origin", `refs/tags/${version}`],
+    { cwd }
+  );
+  if (fetched.code !== 0) {
+    return undefined;
+  }
+  const type = execSyncResult(["git", "cat-file", "-t", "FETCH_HEAD"], { cwd });
+  const peeled = execSyncResult(
+    ["git", "rev-parse", "--verify", "FETCH_HEAD^{commit}"],
+    { cwd }
+  );
+  if (type.code !== 0 || peeled.code !== 0) {
+    return undefined;
+  }
+  const isAnnotated = type.stdout.trim() === "tag";
+  let message = "";
+  if (isAnnotated) {
+    const raw = execSyncResult(["git", "cat-file", "tag", "FETCH_HEAD"], {
+      cwd,
+    });
+    if (raw.code !== 0) {
+      return undefined;
+    }
+    const split = raw.stdout.indexOf("\n\n");
+    message = split === -1 ? "" : raw.stdout.slice(split + TAG_BODY_GAP);
+  }
+  return { isAnnotated, message, peeledCommit: peeled.stdout.trim() };
+};
+
 const readPrTitlesFromGitHub = (
   cwd: string,
   numbers: number[],
@@ -454,7 +576,13 @@ if (import.meta.main) {
   }
 }
 
-export type { ReadPrTitles, ReleaseRangeInfo };
+export type {
+  ReadPrTitles,
+  ReleaseRangeInfo,
+  ReleaseWorkflowRun,
+  RemoteTagDetails,
+  RemoteTagLookup,
+};
 export {
   formatChangesDocument,
   formatTagMessage,
@@ -462,6 +590,9 @@ export {
   nextMinorOf,
   readPrTitlesFromGitHub,
   readPublished,
+  readReleaseRunFromGitHub,
+  readRemoteTagDetailsIn,
+  readRemoteTagIn,
   releaseRange,
   verifiedNotes,
 };

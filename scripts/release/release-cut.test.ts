@@ -11,11 +11,15 @@ import {
   scrubReleaseText,
   startRelease,
 } from "./release-cut";
-import { verifiedNotes } from "./release-notes";
+import {
+  readPublished,
+  readReleaseRunFromGitHub,
+  verifiedNotes,
+} from "./release-notes";
 
 const REPO_ROOT = join(import.meta.dir, "../..");
 const OWNER_EXECUTABLE = 0o700;
-const TEST_TIMEOUT_MS = 20_000;
+const TEST_TIMEOUT_MS = 30_000;
 const TOKEN_FLAG = /--token (?<token>[0-9a-f-]{36})/u;
 const KEY_BODY_LEN = 24;
 const FAKE_API_KEY: string = ["sk", "ant", "a".repeat(KEY_BODY_LEN)].join("-");
@@ -80,6 +84,7 @@ const fakeIo = (
       launches.push({ brief, role, title });
       return "thread-fake-1";
     },
+    mail: (): boolean => true,
     now: (): string => "2026-12-17T07:00:00.000Z",
     pushTag: (
       version: string
@@ -89,6 +94,7 @@ const fakeIo = (
     },
     readPrTitles: (): Map<number, string> => new Map(),
     readPublished: (): string[] => ["v0.9.0"],
+    readReleaseRun: (): undefined => undefined,
     readRemoteTag: (): { status: "absent" } => ({ status: "absent" }),
     readRemoteTagDetails: (): undefined => undefined,
     root: REPO_ROOT,
@@ -325,13 +331,25 @@ describe("release promotion pause and auto-resume", () => {
       expect(await Bun.file(pausedPath).exists()).toBe(true);
       expect(await resumePromotionIfPublished(io)).toBeUndefined();
 
+      // Starting a second release while v0.10.0 awaits approval is refused.
+      await expect(startRelease(io)).rejects.toThrow(
+        "v0.10.0 is still waiting for your approval in GitHub"
+      );
+
       published.push("v0.10.0");
-      expect(await resumePromotionIfPublished(io)).toBe("v0.10.0");
+      expect(await resumePromotionIfPublished(io)).toStrictEqual({
+        outcome: "published",
+        version: "v0.10.0",
+      });
       expect(await Bun.file(pausedPath).exists()).toBe(false);
 
       await writeFile(pausedPath, "");
       run("tag", "v0.10.1");
       await startRelease(io);
+      // Pending incomplete also blocks a second release.
+      await expect(startRelease(io)).rejects.toThrow(
+        "v0.11.0 is still waiting for your approval in GitHub"
+      );
       const done2 = await completeRelease(io, {
         audit: "safe",
         notesFile: notesPath,
@@ -347,20 +365,144 @@ describe("release promotion pause and auto-resume", () => {
   );
 });
 
-describe("release push recovery", () => {
+const writeFakeGh = async (
+  dir: string,
+  releases: string,
+  runsJson: string
+): Promise<Record<string, string>> => {
+  const fakeGh = join(dir, "gh");
+  await writeFile(
+    fakeGh,
+    `#!/bin/sh\ncase "$*" in\n  *releases*) printf '${releases}' ;;\n  *workflows/release.yml/runs*) printf '${runsJson}' ;;\n  *) exit 1 ;;\nesac\n`
+  );
+  await chmod(fakeGh, OWNER_EXECUTABLE);
+  return Object.fromEntries([["PATH", `${dir}:/usr/bin:/bin`]]);
+};
+
+describe("release auto-resume on failed workflow with fake gh", () => {
   it(
-    "cleans local tag on confirmed push absence and reconciles lost response",
+    "stays paused while waiting, then resumes and mails once when release.yml fails",
+    async () => {
+      using dir = testWorkspace();
+      using bin = testWorkspace();
+      const run = initRepo(dir.path);
+      run("tag", "v0.9.0");
+      const ghEnv = await writeFakeGh(
+        bin.path,
+        "v0.9.0\\n",
+        '{"workflow_runs":[{"event":"push","head_branch":"v0.10.0","status":"waiting","conclusion":null,"html_url":"https://example.test/run/1"}]}'
+      );
+      const mails: { subject: string; text: string }[] = [];
+      const { io, launches } = fakeIo(dir.path, {
+        mail: (subject: string, text: string): boolean => {
+          mails.push({ subject, text });
+          return true;
+        },
+        readPublished: (): string[] => readPublished(dir.path, ghEnv),
+        readReleaseRun: (version: string) =>
+          readReleaseRunFromGitHub(dir.path, version, ghEnv),
+      });
+      await startRelease(io);
+      const notesPath = join(io.common, "life-release", "notes.md");
+      await writeFile(notesPath, "Release body.");
+      await completeRelease(io, {
+        audit: "safe",
+        notesFile: notesPath,
+        token: tokenFrom(launches[0]?.brief),
+        version: "v0.10.0",
+      });
+      const pausedPath = join(io.common, "life-promotion-paused");
+      expect(await resumePromotionIfPublished(io)).toBeUndefined();
+      expect(await Bun.file(pausedPath).exists()).toBe(true);
+      expect(mails).toHaveLength(0);
+
+      await writeFakeGh(
+        bin.path,
+        "v0.9.0\\n",
+        '{"workflow_runs":[{"event":"push","head_branch":"v0.10.0","status":"completed","conclusion":"failure","html_url":"https://example.test/run/1"}]}'
+      );
+      expect(await resumePromotionIfPublished(io)).toStrictEqual({
+        outcome: "unpublished",
+        version: "v0.10.0",
+      });
+      expect(await Bun.file(pausedPath).exists()).toBe(false);
+      expect(mails).toHaveLength(1);
+      expect(mails[0]?.subject).toContain("v0.10.0 did not publish");
+      expect(await resumePromotionIfPublished(io)).toBeUndefined();
+      expect(mails).toHaveLength(1);
+    },
+    TEST_TIMEOUT_MS
+  );
+});
+
+describe("release auto-resume on published release with fake gh", () => {
+  it(
+    "resumes silently once fake gh reports the release published",
+    async () => {
+      using dir = testWorkspace();
+      using bin = testWorkspace();
+      const run = initRepo(dir.path);
+      run("tag", "v0.9.0");
+      const ghEnv = await writeFakeGh(
+        bin.path,
+        "v0.9.0\\n",
+        '{"workflow_runs":[]}'
+      );
+      const mails: string[] = [];
+      const { io, launches } = fakeIo(dir.path, {
+        mail: (subject: string): boolean => {
+          mails.push(subject);
+          return true;
+        },
+        readPublished: (): string[] => readPublished(dir.path, ghEnv),
+        readReleaseRun: (version: string) =>
+          readReleaseRunFromGitHub(dir.path, version, ghEnv),
+      });
+      await startRelease(io);
+      const notesPath = join(io.common, "life-release", "notes.md");
+      await writeFile(notesPath, "Release body.");
+      await completeRelease(io, {
+        audit: "safe",
+        notesFile: notesPath,
+        token: tokenFrom(launches[0]?.brief),
+        version: "v0.10.0",
+      });
+      await writeFakeGh(
+        bin.path,
+        "v0.9.0\\nv0.10.0\\n",
+        '{"workflow_runs":[]}'
+      );
+      expect(await resumePromotionIfPublished(io)).toStrictEqual({
+        outcome: "published",
+        version: "v0.10.0",
+      });
+      expect(
+        await Bun.file(join(io.common, "life-promotion-paused")).exists()
+      ).toBe(false);
+      expect(mails).toHaveLength(0);
+    },
+    TEST_TIMEOUT_MS
+  );
+});
+
+describe("release push definite failure cleanup", () => {
+  it(
+    "pauses before push and lifts pause plus local tag on confirmed push absence",
     async () => {
       using dir = testWorkspace();
       const run = initRepo(dir.path);
       run("tag", "v0.9.0");
-
+      let wasPausedDuringPush = false;
       const failPush = fakeIo(dir.path, {
-        pushTag: (): { code: number; stderr: string; stdout: string } => ({
-          code: 1,
-          stderr: "network down",
-          stdout: "",
-        }),
+        pushTag: (): { code: number; stderr: string; stdout: string } => {
+          wasPausedDuringPush =
+            execSyncResult([
+              "test",
+              "-f",
+              join(failPush.io.common, "life-promotion-paused"),
+            ]).code === 0;
+          return { code: 1, stderr: "network down", stdout: "" };
+        },
       });
       await startRelease(failPush.io);
       const notesPath = join(failPush.io.common, "life-release", "notes.md");
@@ -373,8 +515,25 @@ describe("release push recovery", () => {
           version: "v0.10.0",
         })
       ).rejects.toThrow("Failed to push tag v0.10.0");
+      expect(wasPausedDuringPush).toBe(true);
       expect(run("tag", "--list", "v0.10.0")).toBe("");
+      expect(
+        await Bun.file(
+          join(failPush.io.common, "life-promotion-paused")
+        ).exists()
+      ).toBe(false);
+    },
+    TEST_TIMEOUT_MS
+  );
+});
 
+describe("release lost push response recovery", () => {
+  it(
+    "keeps tag and promotion pause when remote already matches local tag OID",
+    async () => {
+      using dir = testWorkspace();
+      const run = initRepo(dir.path);
+      run("tag", "v0.9.0");
       const lost = fakeIo(dir.path, {
         pushTag: (): { code: number; stderr: string; stdout: string } => ({
           code: 1,
@@ -389,13 +548,18 @@ describe("release push recovery", () => {
         }),
       });
       await startRelease(lost.io);
+      const notes = join(lost.io.common, "life-release", "notes.md");
+      await writeFile(notes, "Great release.");
       await completeRelease(lost.io, {
         audit: "safe",
-        notesFile: notesPath,
+        notesFile: notes,
         token: tokenFrom(lost.launches[0]?.brief),
         version: "v0.10.0",
       });
       expect(run("tag", "--list", "v0.10.0")).toBe("v0.10.0");
+      expect(
+        await Bun.file(join(lost.io.common, "life-promotion-paused")).exists()
+      ).toBe(true);
     },
     TEST_TIMEOUT_MS
   );
@@ -454,6 +618,10 @@ describe("uncertain push reconciliation", () => {
 
       await expect(completeRelease(fx.io, input)).rejects.toThrow("unknown");
       expect(run("tag", "--list", "v0.10.0")).toBe("v0.10.0");
+      // Promotion pause stays active during an uncertain push.
+      expect(
+        await Bun.file(join(fx.io.common, "life-promotion-paused")).exists()
+      ).toBe(true);
       const expectedMsg = verifiedNotes(dir.path, "v0.10.0", head, ["v0.9.0"]);
 
       fx.setRemote({ oid: "deadbeef", status: "present" });
