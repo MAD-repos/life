@@ -23,6 +23,7 @@ import { readConversationSummaryWork } from "./conversation-summaries";
 import type { NamingInput } from "./naming-evidence";
 import { READS, readReplies } from "./read-replies";
 import { storeReply } from "./store-reply";
+import { readVoiceCardParts } from "./voice-card-parts";
 import { readVoiceNamingWork, voiceNaming } from "./voice-naming";
 
 // Made-up conversation c1: 20 turns of 1,000 characters a minute apart, him then one other voice, in job-1.
@@ -70,6 +71,8 @@ const sceneOf = (o: {
   /** How many turns c1 holds: 20 (20,000 characters, long), fewer for a short conversation. */
   count?: number;
   id?: string;
+  /** How the voice server's summary of c1 heard its voices. */
+  kinds?: (job: string) => Row[];
   name?: string;
   others?: number;
   /** Voice's naming queue: its groups. */
@@ -107,7 +110,11 @@ const sceneOf = (o: {
   server?.close();
   server = voiceServer({
     "/conversations/c0": () => ({ latestRun: null }),
-    "/conversations/c1": () => ({ latestRun: null }),
+    "/conversations/c1": () => ({
+      latestRun: o.kinds
+        ? { result: { speakerIdentities: o.kinds(job) } }
+        : null,
+    }),
     [`/transcription-jobs/${before}/transcript`]: transcript(6),
     [`/transcription-jobs/${job}/transcript`]: transcript(count),
     "/naming-queue": () => o.queue?.(job) ?? [],
@@ -793,3 +800,58 @@ test("skips queueing parts whose unnamed voices all belong to recurring queue gr
 });
 
 beforeAll(() => setSettings({ sources: [...settings().sources, "voice"] }));
+
+test("a card's voice heard as not talking with him is still read, from its own recording and with no such prefix, however old, and once", async () => {
+  // His own voice nobody named: the voice server hears it as talking with someone else than him.
+  const t = sceneOf({
+    count: 10,
+    kinds: (job) => [
+      {
+        jobId: job,
+        kind: "live",
+        speakerLabel: "speaker_1",
+        withOwner: false,
+      },
+    ],
+    queue: (job) => [
+      {
+        clips: [],
+        conversations: 1,
+        evidence: [],
+        id: "g1",
+        isLikely: false,
+        kind: "new_person",
+        likely: [],
+        name: null,
+        personId: null,
+        voices: [
+          { conversationId: "c1", jobId: job, speakerLabel: "speaker_1" },
+        ],
+        words: 400,
+      },
+    ],
+    voices: (job) => [row(job)],
+  });
+  // The conversation's own read leaves the voice out: nothing to name there.
+  expect((await workOf(t)).counts.calls).toBe(0);
+  const later = new Date("2027-02-01T10:00:00.000Z");
+  const cards = async () =>
+    namingWorkOf(
+      { parts: await readVoiceCardParts(later, people, t.where, t.open) },
+      t
+    );
+  asked = [];
+  await voiceNaming(
+    await cards(),
+    40,
+    t.where,
+    stepOf(() => ({
+      voices: [{ confidence: "likely", lines: [1], person: "me", voice: "V1" }],
+    }))
+  );
+  expect(asked).toHaveLength(1);
+  expect(asked[0]?.lines[1]).toMatch(V1_LINE);
+  expect(JSON.stringify(asked[0]?.lines)).not.toContain("not talking with him");
+  // Life now has someone to suggest, him: the card is not read again.
+  expect(await readVoiceCardParts(later, people, t.where, t.open)).toEqual([]);
+});

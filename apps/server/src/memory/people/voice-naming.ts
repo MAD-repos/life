@@ -71,6 +71,8 @@ import { voicePersonOf } from "./who";
 
 /** The most calls a night makes: a first build takes several nights, the newest first. */
 export const VOICE_NAMING_CALLS = 40;
+/** Of those, the most kept for the voice cards Life has no name for (`readVoiceCardParts`), asked last so theirs is the newest guess. */
+export const VOICE_CARD_CALLS = 20;
 
 /** A queue item's evidence as his card shows it (the requests’ `shownClipsOf`), given by the step's caller. */
 export type ShownClipsOf = (item: NamingQueueItem) => {

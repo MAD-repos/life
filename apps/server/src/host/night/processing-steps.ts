@@ -47,8 +47,10 @@ import {
 import { writeMentions } from "../../memory/people/mentions-writer";
 import { readPeopleWithStamp } from "../../memory/people/people-stamp";
 import type { People } from "../../memory/people/read-people";
+import { readVoiceCardParts } from "../../memory/people/voice-card-parts";
 import {
   readVoiceNamingWork,
+  VOICE_CARD_CALLS,
   VOICE_NAMING_CALLS,
   voiceNaming,
 } from "../../memory/people/voice-naming";
@@ -566,20 +568,45 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
       Boolean(listening() && ctx.summaryWork && settings().voiceNaming),
     trackNight: false,
     perNight:
-      "The summaries' work and the unnamed voices in it, each conversation once.",
+      "The summaries' work and the unnamed voices in it, each conversation once; the voice cards with no one to suggest, each recording once.",
     run: async (ctx, opts = {}) => {
       const found = await summaryWorkIn(ctx, opts);
-      const work = await readVoiceNamingWork(found, await peopleIn(ctx), {
+      const people = await peopleIn(ctx);
+      const work = await readVoiceNamingWork(found, people, {
         ...(opts.again !== undefined && { again: opts.again }),
         shownClipsOf,
       });
+      const cards = opts.from
+        ? { asked: [], counts: { calls: 0, parts: 0 } }
+        : await readVoiceNamingWork(
+            { parts: await readVoiceCardParts(ctx.now, people) },
+            people,
+            { shownClipsOf }
+          );
       if (opts.force === false) {
-        return { ...work.counts, failed: 0 };
+        return {
+          calls: work.counts.calls + cards.counts.calls,
+          failed: 0,
+          parts: work.counts.parts + cards.counts.parts,
+        };
       }
       const limit =
         opts.limit ??
         (opts.from ? Number.POSITIVE_INFINITY : VOICE_NAMING_CALLS);
-      return voiceNaming(work, limit);
+      const kept = Math.min(cards.asked.length, VOICE_CARD_CALLS, limit);
+      const named = await voiceNaming(work, limit - kept);
+      if (kept === 0) {
+        return named;
+      }
+      // Last, so a card's newest guess is the one made from its own recording.
+      const focused = await voiceNaming(cards, kept);
+      return {
+        ...focused,
+        calls: named.calls + focused.calls,
+        failed: named.failed + focused.failed,
+        ms: named.ms + focused.ms,
+        stored: named.stored + focused.stored,
+      };
     },
   }),
   defineStep({

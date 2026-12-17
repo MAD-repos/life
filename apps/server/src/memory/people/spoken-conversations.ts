@@ -114,11 +114,13 @@ function cutsOf(sizes: number[], gaps: number[]) {
  * The parts a spoken conversation is read in, whatever its length (the summaries keep the long ones, `isSummarised`), or
  * none when no line is anyone's but his. Its words are fetched from the voice server (`turnLines`): a voice the voice server heard from a screen, nearby or as an
  * announcement is left out, one it never classified or heard over a phone is kept. A voice no one named is `V1`, `V2`… by its
- * first line (distinct per recording and label); a failed fetch throws.
+ * first line (distinct per recording and label); a failed fetch throws. `asked` are the voices (`voiceKey`) a voice card asks
+ * about, kept however they were heard.
  */
 export async function readSpokenParts(
   conversation: SpokenTurn[],
-  people: Pick<People, "nameOf" | "resolve">
+  people: Pick<People, "nameOf" | "resolve">,
+  asked: ReadonlySet<string> = new Set()
 ): Promise<SpokenPart[]> {
   const byRef = new Map(
     conversation.map((t) => [turnRef(t.jobId, t.turnIndex, t.at), t])
@@ -127,7 +129,7 @@ export async function readSpokenParts(
     new Map([["c", conversation]]),
     [...new Set(conversation.map((t) => t.conversation))],
     people.resolve,
-    isTalkingWithOwner,
+    (kind, voice) => asked.has(voice) || isTalkingWithOwner(kind),
     new Map(
       conversation[0]
         ? [
@@ -140,7 +142,8 @@ export async function readSpokenParts(
             ],
           ]
         : []
-    )
+    ),
+    asked
   );
   const heard = (spoken.get("c") ?? []).flatMap((l) => {
     const t = byRef.get(l.ref);
