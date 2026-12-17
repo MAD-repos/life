@@ -2,7 +2,7 @@
 // Nothing is stored here: every read is cached in process under the snapshot's keys.
 
 import { runtimeOf } from "../../agent-service-reads/agent-service-read";
-import { cached, cachedNonBlockingState } from "../../core/cached";
+import { cached, cachedNonBlockingState, cachedStale } from "../../core/cached";
 import { clock, daysBefore, MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import {
@@ -116,7 +116,7 @@ export async function readIntegrationReads(now: Date) {
   const revision = readGoogleConsentRevision();
   const [network, life, turn, google] = await Promise.all([
     readNetworkIntegrationReads(now),
-    cached("voice-server", 30_000, () => safe(readVoiceServerStatus)),
+    cachedStale("voice-server", 30_000, () => safe(readVoiceServerStatus)),
     cached("turn", 3000, () => safe(newestTurn)),
     // Who is signed in with Google: gog's own list, read once per 5 minutes and no accounts when it fails.
     readGoogleAccounts(),
@@ -344,7 +344,7 @@ export async function readPayments(
   if (!backend) {
     return;
   }
-  const sync = await cached("payments sync", MIN, () =>
+  const sync = await cachedStale("payments sync", MIN, () =>
     safe(() => backend.readSync({ timeoutMs: 10_000 }))
   );
   const facts: IntegrationFacts = {
@@ -631,21 +631,23 @@ const readEngineCheckFor = (
   deps: IntegrationsDeps
 ): ReturnType<typeof readEngineCheck> =>
   deps.readEngineCheck === undefined
-    ? cached(`engine check:${target}`, MIN, () => readEngineCheck(target))
+    ? cachedStale(`engine check:${target}`, MIN, () => readEngineCheck(target))
     : deps.readEngineCheck(target);
 
 const readVoiceStatusFor = (
   deps: IntegrationsDeps
 ): ReturnType<typeof voiceStatus> =>
   deps.voiceStatus === undefined
-    ? cached("voice", 15_000, () => voiceStatus())
+    ? cachedStale("voice", 15_000, () => voiceStatus())
     : deps.voiceStatus();
 
 const readCodexAgentBlockOf = async (
   deps: IntegrationsDeps
 ): Promise<string | undefined> => {
   const readiness = await (deps.readCodexAgentReadiness?.() ??
-    readCodexReadiness({ isOwn: isOwnLife() }));
+    cachedStale("codex readiness", MIN, () =>
+      readCodexReadiness({ isOwn: isOwnLife() })
+    ));
   const isReady =
     readiness.installed &&
     readiness.signedIn &&

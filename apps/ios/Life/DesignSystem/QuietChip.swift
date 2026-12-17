@@ -18,6 +18,7 @@ struct QuietChip: View {
     var isPrimary = false
     var iconTint: Color?
     let action: () -> Void
+    @State private var isShowingBusy = false
 
     init(
         _ title: String, symbol: String? = nil, mark: String? = nil, isMuted: Bool = false, isBusy: Bool = false,
@@ -42,7 +43,7 @@ struct QuietChip: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: Metrics.Spacing.s) {
-                if isBusy {
+                if isShowingBusy {
                     Spinner(size: .small)
                 } else if let symbol {
                     Image(systemName: symbol).font(.lineStrong).foregroundStyle(iconTint ?? color).accessibilityHidden(
@@ -60,6 +61,12 @@ struct QuietChip: View {
         }
         .disabled(isDisabled)
         .buttonStyle(.plain).disabled(isBusy)
+        .task(id: isBusy) {
+            guard isBusy else { isShowingBusy = false; return }
+            try? await Task.sleep(for: Motion.loadingGrace)
+            guard !Task.isCancelled else { return }
+            isShowingBusy = true
+        }
     }
 
     /// The chip's colour, its glyph's unless `iconTint` gives it another.

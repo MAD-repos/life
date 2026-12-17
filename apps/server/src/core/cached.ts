@@ -155,10 +155,13 @@ const safeRead = async <T>(
   }
 };
 
+const settledValueOf = <T>(settled: { value: unknown }): T =>
+  settled.value as T;
+
 const settledTyped = <T>(
   settled: { value: unknown } | undefined,
   fallback: T
-): T => (settled ? (settled.value as T) : fallback);
+): T => (settled ? settledValueOf<T>(settled) : fallback);
 
 const deferRefresh = (fn: () => Promise<void>): void => {
   const timer = setTimeout(fn, 0);
@@ -202,3 +205,51 @@ export function forgetCached(key: string): void {
   pendingBackground.delete(key);
   memo.delete(key);
 }
+
+/**
+ * Stale-while-revalidate `cached`: awaits on a cold miss (or `revision` change), returns fresh hits as-is, and on
+ * TTL expiry returns the last settled value immediately while scheduling one background refresh (keeping the settled
+ * value untouched if the refresh fails).
+ */
+export const cachedStale = <T>(
+  key: string,
+  ms: number,
+  read: () => Promise<T> | T,
+  revision?: string,
+  retryNullAfter = ms
+): Promise<T> => {
+  const now = performance.now();
+  const hit = memo.get(key);
+  if (hit !== undefined && hit.revision === revision) {
+    if (now - hit.at < ms) {
+      return cached(key, ms, read, revision, retryNullAfter);
+    }
+    if (hit.settled !== undefined) {
+      if (pendingBackground.get(key) !== true) {
+        pendingBackground.set(key, true);
+        deferRefresh(async (): Promise<void> => {
+          pendingBackground.delete(key);
+          try {
+            const startedAt = performance.now();
+            const resolved = await read();
+            const at =
+              (resolved === null || resolved === undefined) &&
+              retryNullAfter !== ms
+                ? startedAt - ms + retryNullAfter
+                : startedAt;
+            memo.set(key, {
+              at,
+              revision,
+              settled: { value: resolved },
+              value: Promise.resolve(resolved),
+            });
+          } catch {
+            // Keep the last settled value on transient refresh failures.
+          }
+        });
+      }
+      return Promise.resolve(settledValueOf<T>(hit.settled));
+    }
+  }
+  return cached(key, ms, read, revision, retryNullAfter);
+};

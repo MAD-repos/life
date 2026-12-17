@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test";
-import { BoundedCache, cached, forgetCached } from "./cached";
+import { describe, expect, test } from "bun:test";
+import { BoundedCache, cached, cachedStale, forgetCached } from "./cached";
 
 test("resident nested values, overwrite/delete and async completions stay within byte and entry bounds", async () => {
   const disposed: unknown[] = [];
@@ -101,4 +101,49 @@ test("TTL memos, promise and closure caches retain their values across GC until 
     "retained"
   );
   forgetCached("ttl-survives-gc");
+});
+
+describe("cachedStale", () => {
+  test("awaits cold miss, serves stale immediately on expiry while refreshing in background, and keeps settled value on refresh failure", async () => {
+    const key = "stale-while-revalidate-test";
+    forgetCached(key);
+    const ttlMs = 5;
+    const longTtlMs = 60_000;
+    const waitMs = 15;
+    let resolveRefresh: (() => void) | undefined;
+    const refreshed = new Promise<void>((resolve) => {
+      resolveRefresh = resolve;
+    });
+    const v1: string = "v1";
+    const steps: (() => Promise<string>)[] = [
+      (): Promise<string> => Promise.resolve(v1),
+      (): Promise<string> =>
+        new Promise<string>((resolve) => {
+          setTimeout(() => {
+            resolve("v2");
+            resolveRefresh?.();
+          }, ttlMs);
+        }),
+      (): Promise<string> => Promise.reject(new Error("transient")),
+    ];
+    let reads = 0;
+    const read = (): Promise<string> => {
+      const step = steps[reads];
+      reads += 1;
+      return step ? step() : Promise.resolve("v2");
+    };
+    expect(await cachedStale(key, ttlMs, read)).toBe("v1");
+    expect(reads).toBe(1);
+    await Bun.sleep(waitMs);
+    expect(await cachedStale(key, ttlMs, read)).toBe("v1");
+    await refreshed;
+    await Bun.sleep(ttlMs);
+    expect(await cachedStale(key, longTtlMs, read)).toBe("v2");
+    expect(reads).toBe(2);
+    await Bun.sleep(waitMs);
+    expect(await cachedStale(key, ttlMs, read)).toBe("v2");
+    await Bun.sleep(waitMs);
+    expect(await cachedStale(key, longTtlMs, read)).toBe("v2");
+    forgetCached(key);
+  });
 });

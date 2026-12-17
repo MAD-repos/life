@@ -12,8 +12,10 @@ struct ActionPill: View {
     var state: ActionPillState?
     var allowTapWhenApproved = false
     let action: () -> Void
+    @State private var isShowingLoading = false
 
-    private var phase: ActionPillState { state ?? (isBusy ? .loading : .idle) }
+    private var requestedPhase: ActionPillState { state ?? (isBusy ? .loading : .idle) }
+    private var phase: ActionPillState { requestedPhase == .loading && !isShowingLoading ? .idle : requestedPhase }
 
     var body: some View {
         Button(action: action) {
@@ -31,13 +33,19 @@ struct ActionPill: View {
                 phase == .approved ? .done : isFilled ? .filled : .quiet,
                 size: isCompact ? .compact : .large, isCompactWidth: isCompact)
         )
-        .allowsHitTesting(phase == .idle || (allowTapWhenApproved && phase == .approved))
+        .allowsHitTesting(requestedPhase == .idle || (allowTapWhenApproved && requestedPhase == .approved))
         .motion(
             phase == .approved ? Motion.pillApproved : phase == .loading ? Motion.pillLoading : Motion.pillIdle,
             value: phase
         )
         .sensoryFeedback(.impact(weight: .light), trigger: phase) { _, new in new == .loading }
         .sensoryFeedback(.success, trigger: phase) { _, new in new == .approved }
+        .task(id: requestedPhase) {
+            guard requestedPhase == .loading else { isShowingLoading = false; return }
+            try? await Task.sleep(for: Motion.loadingGrace)
+            guard !Task.isCancelled else { return }
+            isShowingLoading = true
+        }
     }
 }
 

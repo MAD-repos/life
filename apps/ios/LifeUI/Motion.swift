@@ -70,6 +70,8 @@ public enum Motion {
     public static let pillLoading = Animation.spring(duration: 0.34, bounce: 0.14)
     public static let pillApproved = Animation.spring(duration: 0.44, bounce: 0.28)
     public static let pillIdle = Animation.spring(duration: 0.36, bounce: 0.12)
+    /// Grace before a running action shows its loading spinner: fast completions go straight from idle to success.
+    public static let loadingGrace = Duration.milliseconds(180)
     public static let setupList = Animation.spring(duration: 0.42, bounce: 0.08)
     public static let setupAllSet = Animation.spring(duration: 0.46, bounce: 0.14)
 }
