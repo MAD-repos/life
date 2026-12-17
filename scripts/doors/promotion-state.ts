@@ -67,7 +67,21 @@ interface Approval extends LaunchTrack {
   tokenHash: string;
 }
 
-interface PromotionState {
+/** Hosted workflow run tracking for the active candidate. */
+interface HostedRun {
+  /** Infrastructure failures of the current candidate (never a repair attempt, never a model call). */
+  infra?: number;
+  /** The newest hosted run already on the branch before this dispatch: the dispatch's own run is newer. */
+  priorRun?: number;
+  /** Failed promotion pushes while production stayed at the base (infrastructure, bounded). */
+  publishRetries?: number;
+  rerun?: boolean;
+  run?: number;
+  /** When GitHub first failed to answer for the dispatched run or its jobs (bounded, then infrastructure). */
+  unreadableSince?: number;
+}
+
+interface PromotionState extends HostedRun {
   approval?: Approval;
   /** The candidate whose failure already got a deterministic autofix: its lineage goes to a coordinator next. */
   autofixedFrom?: string;
@@ -76,25 +90,15 @@ interface PromotionState {
   candidate?: string;
   /** The promoter's evidence file for the candidate, once its hosted run and local checks passed. */
   evidence?: string;
-  /** Infrastructure failures of the current candidate (never a repair attempt, never a model call). */
-  infra?: number;
   lastGreen?: string;
   lastPromoted?: { at: string; base: string; head: string; run: number };
   lastStart?: number;
   note?: string;
   phase: Phase;
-  /** The newest hosted run already on the branch before this dispatch: the dispatch's own run is newer. */
-  priorRun?: number;
-  /** Failed promotion pushes while production stayed at the base (infrastructure, bounded). */
-  publishRetries?: number;
   repair?: Repair;
-  rerun?: boolean;
-  run?: number;
   title?: string;
   /** When a publication write first stayed uncertain, and whether the owner was mailed about it. */
   uncertain?: { isMailed: boolean; key: string; since: number };
-  /** When GitHub first failed to answer for the dispatched run or its jobs (bounded, then infrastructure). */
-  unreadableSince?: number;
   /** An escalation mail the mail command has not accepted yet: retried on every step until it is. */
   unsentMail?: { subject: string; text: string };
   updatedAt?: string;
