@@ -30,7 +30,6 @@ const PS = `
   403     1   9.0  10240 /usr/bin/grep Life.app/Contents/Helpers/life watch LIFE_BRIDGE=whatsapp
   404     1   9.0  10240 /usr/bin/grep build/Life.app/Contents/Helpers/life example
   405   100   1.0  10240 /Applications/Life.app/Contents/Helpers/life example
-  406   100   3.0  30720 /Applications/Life.app/Contents/Helpers/life chat-sync
   500     1   2.0  20480 /Applications/Life.app/Contents/Helpers/voice-server
   501     1   1.0  10240 /Applications/Life.app/Contents/Helpers/voice-quiet
   502     1  10.0 102400 /Applications/Life.app/Contents/Helpers/llama/llama-server --embedding --port 47615
@@ -53,7 +52,6 @@ test("a process counts under its nearest named program, an agent's tools under t
     homeserver: [0.5, 40],
     "life.app": [2, 50],
     "life.agent-service": [1, 10],
-    "life.chat-sync": [3, 30],
     "life.other": [1, 10],
     "life.watch": [15, 120],
     "voice.identity": [6, 80],
