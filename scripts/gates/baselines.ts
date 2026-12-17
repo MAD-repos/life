@@ -15,13 +15,16 @@ import { laterDuesOf, overdueOf, parseExemptions } from "./exemptions";
 import type { RetiringEntry } from "./retiring";
 import { parseRetiringList, patternOf, runGitGrep } from "./retiring";
 
-/** In-code ratchet tables by file: each holds `const NAME … = <literal>` for each name. */
+/**
+ * In-code ratchet tables by file: each holds `const NAME … = <literal>` for each name. Not `APPLE_PRIMITIVES`: it lists
+ * the design system's parts, not exceptions; a new part is the builder's call, shown in the diff, and needs its gallery
+ * sample (`gallery-exceptions.json` stays here).
+ */
 const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
   "scripts/gates/biome-suppressions.test.ts": ["CAPS"],
   "scripts/gates/design-system.test.ts": [
     "CAPS",
     "SYSTEM_CAPS",
-    "APPLE_PRIMITIVES",
     "EXEMPT_FILES",
     "EXEMPT_DIRS",
   ],
