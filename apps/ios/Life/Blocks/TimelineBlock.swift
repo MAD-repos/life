@@ -1,6 +1,7 @@
 import LifeUI
 import LifeWire
 import SwiftUI
+import Wire
 
 /// A chronology (a `timeline` block): its rows by day, oldest first, each day under its name (the system's relative
 /// date: Today, Yesterday, else the date), then each row's time, its mark on a quiet rail, its title and detail. A row
@@ -32,17 +33,23 @@ internal struct TimelineBlock: View {
 
     private var hasTimes: Bool { timeline.items.contains { $0.time != nil } }
 
+    /// Each day with rows, oldest first: the rows are in time order.
+    private var days: [String] {
+        timeline.items.map(\.day).reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } }
+    }
+
     internal var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            ForEach(timeline.days) { day in
+            ForEach(days, id: \.self) { day in
+                let items: [LifeBlock.Timeline.Item] = timeline.items.filter { $0.day == day }
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                    Text(dayName(day.day))
+                    Text(dayName(day))
                         .font(.heading)
                         .foregroundStyle(Palette.muted)
                         .accessibilityAddTraits(.isHeader)
                     VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                        ForEach(Array(day.items.enumerated()), id: \.offset) { index, item in
-                            row(item, isLast: index == day.items.count - 1)
+                        ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                            row(item, isLast: index == items.count - 1)
                         }
                     }
                 }
@@ -55,11 +62,14 @@ internal struct TimelineBlock: View {
     @ViewBuilder private func row(_ item: LifeBlock.Timeline.Item, isLast: Bool) -> some View {
         let line: some View = HStack(alignment: .top, spacing: Metrics.Spacing.m) {
             if hasTimes {
-                Text(item.date(in: calendar.timeZone).flatMap { item.time == nil ? nil : $0 }.map(clock) ?? "")
-                    .font(.monoTime)
-                    .foregroundStyle(Palette.muted)
-                    .frame(width: timeWidth, alignment: .leading)
-                    .padding(.top, Metrics.Spacing.optical)
+                Text(
+                    item.time == nil
+                        ? "" : Date(wallDay: item.day, in: calendar.timeZone, time: item.time).map(clock) ?? ""
+                )
+                .font(.monoTime)
+                .foregroundStyle(Palette.muted)
+                .frame(width: timeWidth, alignment: .leading)
+                .padding(.top, Metrics.Spacing.optical)
             }
             VStack(spacing: Metrics.Spacing.xs) {
                 mark(item.state)
@@ -106,7 +116,7 @@ internal struct TimelineBlock: View {
     }
 
     /// The row's mark on the rail: a sage check when done, a clock while waiting, a muted dash when cancelled, else a dot.
-    @ViewBuilder private func mark(_ state: LifeBlock.Timeline.Item.State?) -> some View {
+    @ViewBuilder private func mark(_ state: LifeBlock.Timeline.State?) -> some View {
         switch state {
         case .done: StateGlyph.ok
         case .waiting: quiet(.clock)
@@ -123,7 +133,8 @@ internal struct TimelineBlock: View {
 
     /// What VoiceOver says: the time, the title, its state, its detail.
     private func spoken(_ item: LifeBlock.Timeline.Item) -> String {
-        let time: String? = item.time == nil ? nil : item.date(in: calendar.timeZone).map(clock)
+        let time: String? =
+            item.time == nil ? nil : Date(wallDay: item.day, in: calendar.timeZone, time: item.time).map(clock)
         let state: String? =
             switch item.state {
             case .done: "done"
@@ -141,7 +152,7 @@ internal struct TimelineBlock: View {
 
     /// The day by the system's relative name (Today, Yesterday, Tomorrow), else its date.
     private func dayName(_ day: String) -> String {
-        guard let date = LifeBlock.Timeline.Item(day: day, title: day).date(in: calendar.timeZone) else { return day }
+        guard let date = Date(wallDay: day, in: calendar.timeZone) else { return day }
         let formatter: DateFormatter = Self.dayFormatter
         formatter.calendar = calendar
         formatter.locale = locale

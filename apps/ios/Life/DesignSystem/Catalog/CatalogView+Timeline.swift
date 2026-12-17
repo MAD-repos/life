@@ -23,15 +23,13 @@ import LifeWire
         }
 
         /// The timeline block: a made-up chronology, then one with no times and a cancelled row.
-        internal var timelineSample: Sample {
-            Sample("TimelineBlock", model: .timeline) {
-                TimelineBlock(timeline: Self.timeline)
-                TimelineBlock(
-                    timeline: .init(items: [
-                        .init(day: "2026-10-01", title: "Lease signed"),
-                        .init(day: "2026-10-20", title: "Viewing moved", state: .cancelled),
-                    ]))
-            }
+        @ViewBuilder internal var timelineSamples: some View {
+            TimelineBlock(timeline: Self.timeline)
+            TimelineBlock(
+                timeline: .init(items: [
+                    .init(day: "2026-10-01", title: "Lease signed"),
+                    .init(day: "2026-10-20", title: "Viewing moved", state: .cancelled),
+                ]))
         }
     }
 #endif

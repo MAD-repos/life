@@ -1,6 +1,7 @@
 @testable import LifeWire
 import Foundation
 import Testing
+import Wire
 
 @Test internal func aTimelineBlockDrawsItsRowsByDayInTimeOrderOrIsDropped() throws {
     let text: String = """
@@ -26,28 +27,31 @@ import Testing
                 day: "2026-11-05", title: "Agreed", time: "14:30", detail: "In full", ref: "msg:whatsapp|1"))
     #expect(timeline.items[1].state == .done)
     #expect(timeline.items[4].state == nil)
-    #expect(timeline.days.map(\.day) == ["2026-11-05", "2026-11-12"])
-    #expect(timeline.days.map(\.items.count) == [3, 2])
+    #expect(timeline.items.map(\.day) == ["2026-11-05", "2026-11-05", "2026-11-05", "2026-11-12", "2026-11-12"])
     // His wall time, as written: the same year, hour and minute in any zone, whatever his phone's calendar.
     let bangkok: TimeZone = try #require(TimeZone(identifier: "Asia/Bangkok"))
     var gregorian: Calendar = .init(identifier: .gregorian)
     gregorian.timeZone = bangkok
-    let agreed: DateComponents? = timeline.items[2].date(in: bangkok).map { date in
+    let agreed: DateComponents? = Date(wallDay: timeline.items[2].day, in: bangkok, time: timeline.items[2].time).map {
+        date in
         gregorian.dateComponents([.year, .hour, .minute], from: date)
     }
     #expect(agreed?.year == 2026 && agreed?.hour == 14 && agreed?.minute == 30)
     var buddhist: Calendar = .init(identifier: .buddhist)
     buddhist.timeZone = bangkok
-    #expect(timeline.items[2].date(in: buddhist.timeZone).map { buddhist.component(.year, from: $0) } == 2569)
+    #expect(
+        Date(wallDay: "2026-11-05", in: buddhist.timeZone, time: "14:30").map { buddhist.component(.year, from: $0) }
+            == 2569)
     // A day or time that does not exist is no date, never rolled over to the next month.
-    #expect(LifeBlock.Timeline.Item(day: "2026-13-01", title: "A").date(in: bangkok) == nil)
-    #expect(LifeBlock.Timeline.Item(day: "2026-02-30", title: "A").date(in: bangkok) == nil)
-    #expect(LifeBlock.Timeline.Item(day: "2026-11-05", title: "A", time: "24:10").date(in: bangkok) == nil)
+    #expect(Date(wallDay: "2026-13-01", in: bangkok) == nil)
+    #expect(Date(wallDay: "2026-02-30", in: bangkok) == nil)
+    #expect(Date(wallDay: "2026-11-05", in: bangkok, time: "24:10") == nil)
     // One row alone, a row with no title, an instant for `when`: dropped whole, never drawn.
     for body in [
         #"{"items":[{"title":"Alone","when":"2026-11-12"}]}"#,
         #"{"items":[{"title":"A","when":"2026-11-12"},{"when":"2026-11-13"}]}"#,
         #"{"items":[{"title":"A","when":"2026-11-12"},{"title":"B","when":"2026-11-12T09:30:00Z"}]}"#,
+        #"{"items":[{"title":"A","when":"2026-11-12"},{"title":"B","when":"2026-11-12T"}]}"#,
     ] {
         #expect(AnswerPart.parts(of: "```life:timeline\n\(body)\n```").isEmpty)
     }

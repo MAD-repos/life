@@ -86,7 +86,7 @@ export const drawnAs: Record<string, RegExp> = {
   "answer block: question": /\bQuestionBlock\(/,
   "answer block: settings": /\bSettingsAnswerBlock\(/,
   "answer block: table": /\bTableBlock\(/,
-  "answer block: timeline": /\bTimelineBlock\(/,
+  "answer block: timeline": /\bTimelineBlock\(/u,
   "answer block: which_person": /\bWhichPersonBlock\(/,
   "card change: edit:hand": /\.editHand\b/,
   "card change: edit:tap": /\btap: true\b/,
