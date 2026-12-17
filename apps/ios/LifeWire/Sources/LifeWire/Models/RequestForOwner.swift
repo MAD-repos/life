@@ -547,8 +547,7 @@ extension RequestForOwner {
     public func answer(naming choice: Naming) -> AnswerRequest? {
         guard let option = namingOption else { return nil }
         switch choice {
-        case .person(let id):
-            return AnswerRequest(ref: ref, options: [option.id], person: id, cardVersion: cardVersion)
+        case .person(let id): return AnswerRequest(ref: ref, options: [option.id], person: id, cardVersion: cardVersion)
         case .name(let name) where option.takes == .personOrName:
             return AnswerRequest(ref: ref, options: [option.id], name: name, cardVersion: cardVersion)
         case .name(let name):

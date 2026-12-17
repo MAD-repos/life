@@ -182,8 +182,7 @@ extension RequestForOwner {
             // The code itself is the card's hero (`RequestForOwner.payCode`); without its text, its line.
             // An Apify run (Life's line: what, by which actor, its estimate, cap and input); a code's line without its text;
             // an access card's steps (Life's line: numbered, each with its status) until its own view (life#1558).
-            case .access, .apify, .qr, .unknown:
-                rows = []
+            case .access, .apify, .qr, .unknown: rows = []
             }
             return rows.isEmpty ? [NeedRow(glyph: .note, text: line)] : rows
         }

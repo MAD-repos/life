@@ -199,8 +199,7 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
     /// What Life does with it, the first line under Why?.
     public var why: String {
         switch self {
-        case .notifications:
-            "I buzz only for what needs you: a reply, a payment, a time to leave. The rest waits here."
+        case .notifications: "I buzz only for what needs you: a reply, a payment, a time to leave. The rest waits here."
         case .pendant: "A pendant hears your day, so you never take notes. Your phone reaches it over Bluetooth."
         case .location: "Each conversation gets the place it happened, and “where was I on Tuesday?” has an answer."
         case .microphone:

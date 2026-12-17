@@ -26,8 +26,7 @@ public enum NeedPart: Sendable, Equatable {
 extension RequestForOwner {
     public var cardWords: [CardWord] {
         switch group {
-        case .newMatter:
-            return goal?.wordsOrNil.map { [.goal($0)] } ?? []
+        case .newMatter: return goal?.wordsOrNil.map { [.goal($0)] } ?? []
         case .ending:
             guard let since else { return [] }
             return [
@@ -35,10 +34,8 @@ extension RequestForOwner {
                     "\(since.by.map { "\($0) wrote " } ?? "")“\(since.text)”"
                         + (said.map { ". Is **\($0.text)** done?" } ?? ""))
             ]
-        case .guessedPerson:
-            return said.map { [.said($0)] } ?? []
-        default:
-            return []
+        case .guessedPerson: return said.map { [.said($0)] } ?? []
+        default: return []
         }
     }
 
