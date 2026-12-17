@@ -51,8 +51,19 @@ struct ToastView: View {
     private var words: some View {
         VStack(spacing: Metrics.Spacing.optical) {
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: Metrics.Spacing.s) { line }.fixedSize()
-                VStack(spacing: Metrics.Spacing.optical) { line }
+                HStack(spacing: Metrics.Spacing.s) {
+                    mark
+                    title
+                    detail
+                }
+                .fixedSize()
+                HStack(spacing: Metrics.Spacing.s) {
+                    mark
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                        title
+                        detail
+                    }
+                }
             }
             // New words come in focus as the old go out of it, in the same capsule.
             .id(toast.title)
@@ -64,11 +75,13 @@ struct ToastView: View {
         }
     }
 
-    @ViewBuilder private var line: some View {
-        HStack(spacing: Metrics.Spacing.s) {
-            Glyph(toast.mark, size: markSize).foregroundStyle(toast.isDone ? Palette.ok : Palette.muted)
-            Text(toast.title).font(.lineStrong).foregroundStyle(Palette.fg)
-        }
+    private var mark: some View {
+        Glyph(toast.mark, size: markSize).foregroundStyle(toast.isDone ? Palette.ok : Palette.muted)
+    }
+
+    private var title: some View { Text(toast.title).font(.lineStrong).foregroundStyle(Palette.fg) }
+
+    @ViewBuilder private var detail: some View {
         if let detail = toast.detail { Text(detail).font(.line).foregroundStyle(Palette.muted) }
     }
 
