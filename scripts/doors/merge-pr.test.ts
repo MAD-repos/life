@@ -362,6 +362,9 @@ describe("strict work needs an independent reviewer", () => {
       "Opus, same model as the build but a fresh session",
       // The promoter's deterministic formatter autofix (promotion-io.ts) may touch strict files.
       "the formatters themselves (deterministic, no model)",
+      "Codex, independent of the builder and the coordinator",
+      "Codex, neither builder nor coordinator",
+      "Claude Opus 5.5 (spawned by the coordinator, reviewed the diff cold)",
     ]) {
       expect(
         reviewEvidenceOf(withReviewer(who), HEAD, Strict).problems
@@ -382,6 +385,13 @@ describe("strict work needs an independent reviewer", () => {
       withReviewer("me"),
       withReviewer("the worker"),
       withReviewer("pending"),
+      withReviewer("no one (mechanical)"),
+      withReviewer("—"),
+      withReviewer("?"),
+      withReviewer("the implementer"),
+      withReviewer("this session"),
+      withReviewer("the same model"),
+      withReviewer("skipped"),
       reviewOf(`Reviewer: Codex\nReviewer: Claude\n${Proof}`),
     ]) {
       expect(

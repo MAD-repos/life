@@ -205,12 +205,16 @@ const REVIEWER =
   /^\s*(?:[-*+]\s+)?(?:\*\*)?Reviewer(?:\*\*)?:\s*(?<who>.*?)\s*$/iu;
 // Every commit comes from an agent, so neither the agent that built a change nor the coordinator that directed it reviews strict work.
 const SELF_REVIEWER =
-  /\b(?:self|myself|me|builder|author|coordinator|worker|same (?:session|thread|agent)|none|nobody|n\/?a|tbd|pending|unreviewed)\b/iu;
-// "independent of the builder" or "did not author this" denies the role it names.
-const DENIED_ROLE =
-  /\b(?:independent of|separate from|not|never|did not|didn't|wrote none of)\s+(?:the\s+|this\s+|its\s+)?\S+/giu;
-const selfWordOf = (reviewer: string): string | undefined =>
-  SELF_REVIEWER.exec(reviewer.replace(DENIED_ROLE, ""))?.[0];
+  /\b(?:self|myself|me|i|builder|author|implementer|coordinator|orchestrator|worker|this session|same (?:session|thread|agent|model)|none|no one|nobody|n\/?a|not applicable|not reviewed|not yet|tbd|pending|skipped|unreviewed)\b/iu;
+const IDENTITY_END = /[,(]/u;
+const LETTER = /\p{L}/u;
+/** Only the reviewer's identity, before any comma or bracket, is judged; the words after it are free. */
+const selfWordOf = (reviewer: string): string | undefined => {
+  const [identity = ""] = reviewer.split(IDENTITY_END);
+  return LETTER.test(identity)
+    ? SELF_REVIEWER.exec(identity)?.[0]
+    : identity.trim() || reviewer;
+};
 const EXCLUSION = /^!/u;
 const SHOWN_STRICT_PATHS = 3;
 const strictGlobs = policy.strict.map((pattern: string) => ({
