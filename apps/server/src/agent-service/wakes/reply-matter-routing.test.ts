@@ -200,13 +200,13 @@ it("reply-matter-only: Draft my replies lets no other inferred matter through re
   expect(asg).toBeUndefined();
 });
 
-it("reply-matter-muted: a reply matter in a chat he muted in Life gets no worker", async () => {
+it("reply-matter-muted-routes: a reply matter in a muted chat still routes because mute is observer context, not a routing gate", async () => {
   const { asg } = await pollReplyNews({
     agentReplies: true,
     muted: true,
     requestsOnly: false,
   });
-  expect(asg).toBeUndefined();
+  expect(asg).toBeDefined();
 });
 
 it("reply-matter-switched-off: turning Draft my replies off stops wakes to a reply matter's worker", async () => {
@@ -305,13 +305,13 @@ for (const isOn of [true, false]) {
   });
 }
 
-it("reply-matter-group-chat: a reply matter whose chat its source lists as a group gets no worker, even with one speaker that day", async () => {
+it("reply-matter-group-chat-routes: a reply matter in a group chat gets a worker when the observer opened it", async () => {
   const { asg } = await pollReplyNews({
     agentReplies: true,
     group: true,
     requestsOnly: false,
   });
-  expect(asg).toBeUndefined();
+  expect(asg).toBeDefined();
 });
 
 it("reply-matter-owner-opened-stays: his own assignment on a reply matter is never refused when Draft my replies is off; Life's is", async () => {
@@ -334,14 +334,18 @@ it("reply-matter-owner-opened-stays: his own assignment on a reply matter is nev
 });
 
 describe("reply matter trust", () => {
-  it("reply-matter-stranger-with-step: a stranger's reply matter gets no worker, even with a step the model wrote", async () => {
-    const { asg } = await pollReplyNews({
+  it("reply-matter-stranger-routes-and-dispatches: a stranger's reply matter gets a worker and dispatches (B2 constrains power)", async () => {
+    const { asg, s } = await pollReplyNews({
       agentReplies: true,
-      people: ["person:inf_stranger"],
+      people: [],
       requestsOnly: false,
-      stepKind: "todo_item",
+      stepKind: "to_do",
     });
-    expect(asg).toBeUndefined();
+    expect(asg).toBeDefined();
+    const runs = s.fake.said.length;
+    advance(MIN);
+    await tick(s.agentService, false);
+    expect(s.fake.said.length).toBeGreaterThan(runs);
   });
 
   it("reply-matter-no-backlog: under requests-only, a reply from before the switch gets no worker", async () => {

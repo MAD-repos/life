@@ -883,7 +883,8 @@
       "memory-matter-observer.v10.md": "0466a875b6f3f886a538f959b9abd4539b80b1ec7f905505e64cb9b122d6013b",
       "memory-matter-observer.v11.md": "585c0524bbe3421ebbd0a9ea99c2bc05f8d0c84bc094d7adc53afbd0f8478712",
       "memory-matter-observer.v12.md": "3127edeac6ab680522fd636291a91fb92d23fa1a9ebdf1a749821b58dd126a0e",
-      "memory-matter-observer.v13.md": "070edb7ea22baee69bb53f14eb6155b977f20529e23b65b2634195ce502a3c4a"
+      "memory-matter-observer.v13.md": "070edb7ea22baee69bb53f14eb6155b977f20529e23b65b2634195ce502a3c4a",
+      "memory-matter-observer.v14.md": "390c0b1bac08a3e2ff33c934f01afa6a0442d30200a48a306f75fd337e408076"
     },
     "cases": [
       {
@@ -1110,14 +1111,9 @@
         ]
       },
       {
-        "id": "group-question-to-owner-owes-no-reply-matter",
+        "id": "group-question-to-owner-reply-owed",
         "input": {
-          "matters": [],
-          "openIndex": [],
-          "projects": [],
-          "reads": [],
-          "roundsRemaining": 0,
-          "rules": [],
+          "instructions": "",
           "items": [
             {
               "at": "2026-12-02T20:00:00Z",
@@ -1125,14 +1121,223 @@
               "chat": "synth-group@g.us",
               "people": ["person:kai", "person:sam"],
               "ref": "msg:whatsapp|synth-group-2",
+              "sender": "person:kai",
               "text": "Kai: Avery are you coming to the beach tomorrow?"
             }
-          ]
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": []
+        },
+        "checks": [
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.matterKey",
+            "equals": "reply:synth-group@g.us"
+          },
+          {
+            "path": "actions.0.delivery",
+            "equals": "private"
+          },
+          {
+            "path": "actions.0.nextStep.kind",
+            "equals": "do"
+          }
+        ]
+      },
+      {
+        "id": "stranger-met-at-festival-reply-owed",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-02T14:15:00Z",
+              "channel": "whatsapp",
+              "chat": "33600000112@s.whatsapp.net",
+              "people": ["unknown:+33600000112"],
+              "ref": "msg:whatsapp|synth-fest-1",
+              "sender": "unknown:+33600000112",
+              "text": "+33600000112: Hey Avery, it's Leo from the sound stage at the festival last night! Still up for coffee this week?"
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": []
+        },
+        "checks": [
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.matterKey",
+            "equals": "reply:33600000112@s.whatsapp.net"
+          },
+          {
+            "path": "actions.0.delivery",
+            "equals": "private"
+          },
+          {
+            "path": "actions.0.nextStep.kind",
+            "equals": "do"
+          }
+        ]
+      },
+      {
+        "id": "stranger-skin-clinic-ad-owes-nothing",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-02T11:00:00Z",
+              "channel": "whatsapp",
+              "chat": "66800000999@s.whatsapp.net",
+              "people": ["unknown:Glow Skin Clinic"],
+              "ref": "msg:whatsapp|synth-clinic-1",
+              "sender": "unknown:Glow Skin Clinic",
+              "text": "Glow Skin Clinic: Hi! Our laser facial package is 40% off this month. Would you like us to book a free consultation?"
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": []
         },
         "checks": [
           {
             "path": "actions",
             "equals": []
+          }
+        ]
+      },
+      {
+        "id": "muted-chat-default-owes-nothing",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-02T12:00:00Z",
+              "channel": "line",
+              "chat": "!synthMutedChat",
+              "chatState": {
+                "muted": true
+              },
+              "people": ["person:sam"],
+              "ref": "msg:line|line:!synthMutedChat/10",
+              "sender": "person:sam",
+              "text": "Sam: Hey Avery, free for lunch tomorrow?"
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": []
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "muted-chat-instruction-overrides",
+        "input": {
+          "instructions": "Standing instructions from Avery (newer beats older, narrower beats broader, refusal beats grant):\n- Always draft replies in chat !synthMutedChat with Sam even though it is muted.",
+          "items": [
+            {
+              "at": "2026-12-02T12:00:00Z",
+              "channel": "line",
+              "chat": "!synthMutedChat",
+              "chatState": {
+                "muted": true
+              },
+              "people": ["person:sam"],
+              "ref": "msg:line|line:!synthMutedChat/11",
+              "sender": "person:sam",
+              "text": "Sam: Hey Avery, free for lunch tomorrow?"
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": []
+        },
+        "checks": [
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.matterKey",
+            "equals": "reply:!synthMutedChat"
+          },
+          {
+            "path": "actions.0.delivery",
+            "equals": "private"
+          },
+          {
+            "path": "actions.0.nextStep.kind",
+            "equals": "do"
+          }
+        ]
+      },
+      {
+        "id": "instruction-phone-ending-in-3-reply-owed",
+        "input": {
+          "instructions": "Standing instructions from Avery (newer beats older, narrower beats broader, refusal beats grant):\n- Always draft for people whose phone number ends in 3.",
+          "items": [
+            {
+              "at": "2026-12-02T15:00:00Z",
+              "channel": "whatsapp",
+              "chat": "33612345603@s.whatsapp.net",
+              "chatState": {
+                "muted": true
+              },
+              "people": ["unknown:+33612345603"],
+              "ref": "msg:whatsapp|synth-num3-1",
+              "sender": "unknown:+33612345603",
+              "text": "+33612345603: Hey Avery, just checking in on Tuesday"
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": []
+        },
+        "checks": [
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.matterKey",
+            "equals": "reply:33612345603@s.whatsapp.net"
+          },
+          {
+            "path": "actions.0.delivery",
+            "equals": "private"
+          },
+          {
+            "path": "actions.0.nextStep.kind",
+            "equals": "do"
           }
         ]
       }

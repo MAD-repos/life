@@ -10,15 +10,25 @@ import { sourceRefOf } from "../corrections/deletions";
 import { embedderNow } from "../search/vectors";
 import { isEligibleForMatterReview } from "./matter-events";
 
+/** Local chat state exposed to the observer as context (not a code gate). */
+export interface ChatState {
+  archived?: true;
+  muted?: true;
+  silenced?: true;
+}
+
 /** One new or changed record entering Stage 1 / Stage 2. */
 export interface MatterBatchItem {
   at: string;
   channel: string;
   chat?: string;
+  chatState?: ChatState;
   matterKey?: string;
   people: string[];
   /** Canonical ref (`msg:<source>|<id>`, voice turn `job:turn@at`, payment id, or to-do key). */
   ref: string;
+  /** Resolved ref of who wrote this message (omitted when written by the owner). */
+  sender?: string;
   text: string;
   unitId?: string;
 }

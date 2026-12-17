@@ -41,7 +41,7 @@ import { projectMatterDrafts } from "./matter-writer";
 
 // The v12 observer has no native tools: at most 3 rounds / 12 reads, writing MatterNow events.
 
-export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v14";
+export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v15";
 export const MAX_OBSERVER_ROUNDS = 3;
 export const MAX_READS = 12;
 export const MAX_LOOKED_UP_MATTERS = 8;
@@ -282,6 +282,8 @@ export async function observeMatter(
   opts: {
     ask?: ObserverAsk;
     engine?: Engine;
+    /** Replaces his standing instructions as shown (made-up cases); defaults to `standingInstructionsFor({ step: "observer" })`. */
+    instructions?: string;
     now?: Date;
     readers?: ObserverReaders;
     roundNotes?: ReadonlyMap<string, { benefit?: string; delayCost?: string }>;
@@ -293,13 +295,23 @@ export async function observeMatter(
   const lookup = input.lookup ?? input.matters;
   const standing = standingInstructionsFor({ step: "observer" }, now);
   const policyHash = policyHashOf(standing.lines);
+  const instructions = opts.instructions ?? standing.block;
   const readers = opts.readers ?? defaultObserverReaders(now);
+  const items = readers.chatState
+    ? input.items.map((item) => {
+        if (item.chatState !== undefined) {
+          return item;
+        }
+        const chatState = readers.chatState?.(item);
+        return chatState ? { ...item, chatState } : item;
+      })
+    : input.items;
   const readInRun = new Map<string, FreshRead>();
-  seedFreshReads(input.items, readInRun);
+  seedFreshReads(items, readInRun);
   const roundNotes: RoundNotes = new Map(opts.roundNotes ?? []);
   const { byId, openIndex } = inReachOf(
     input.matters,
-    await candidatesForLook(input.items, input.matters, lookup)
+    await candidatesForLook(items, input.matters, lookup)
   );
   const step = opts.ask
     ? undefined
@@ -331,7 +343,8 @@ export async function observeMatter(
       askRound,
       at,
       byId,
-      items: input.items,
+      instructions,
+      items,
       lookup,
       matterViews: await matterViewsOf(input.matters, readers, roundNotes),
       openIndex,
@@ -341,7 +354,6 @@ export async function observeMatter(
       readers,
       readInRun,
       roundNotes,
-      instructions: standing.block,
     });
   } finally {
     step?.end({ ok: outcome.parseFailed ? 0 : 1, rounds: outcome.rounds });

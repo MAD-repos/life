@@ -134,6 +134,7 @@ export function chatItemOf(
   ref = sourceRefOf(b.unit.source, l.ref) ||
     eventKey({ id: l.ref, source: b.unit.source })
 ): MatterBatchItem {
+  const speaker = people.refOf(l.speaker);
   return {
     at: l.at,
     channel: b.unit.source,
@@ -146,6 +147,7 @@ export function chatItemOf(
       ),
     ],
     ref,
+    ...(speaker === OWNER ? {} : { sender: speaker }),
     text: messageLine(time(l.at), people.nameOf(l.speaker), l.text),
     unitId: b.unit.id,
   };

@@ -12,7 +12,62 @@ interface ReplyItem {
   chat?: string;
   people: readonly string[];
   ref: string;
+  sender?: string;
 }
+
+const channelOfRef = (ref: string): string => ref.slice(0, ref.indexOf("|"));
+
+const writerOf = (item: ReplyItem): string | undefined =>
+  item.sender ?? (item.people.length === 1 ? item.people[0] : undefined);
+
+/**
+ * Who wrote a reply matter's cited sources, whatever the model names: each cited item's own sender (`sender`, or its
+ * sole person in a one-to-one chat) in the reply's own chat. Returns `[]` whenever any cited item is from an unknown
+ * or ambiguous sender so a known group participant never vouches for a stranger; returns `undefined` when no cited
+ * source came from `items`. Pure.
+ */
+const replyWritersOf = (
+  a: { matterKey?: string },
+  sources: readonly { ref: string }[],
+  items: readonly ReplyItem[]
+): string[] | undefined => {
+  if (!isReplyMatterKeyOf(a.matterKey)) {
+    return undefined;
+  }
+  const chat = a.matterKey?.slice("reply:".length);
+  const refs = new Set(sources.map((x) => x.ref));
+  const mine = items.filter((i) => refs.has(i.ref));
+  if (mine.length === 0) {
+    return undefined;
+  }
+  if (mine.some((i) => i.chat !== chat)) {
+    return [];
+  }
+  const writers = mine.map(writerOf);
+  // Only when every cited message's own writer is a resolved `person:` ref: an unknown sender keeps the matter
+  // stranger-originated (read-only power).
+  return writers.every((w): w is string => w?.startsWith("person:") === true)
+    ? [...new Set(writers)]
+    : [];
+};
+
+const hasReplyChatViolation = (
+  watch: MatterWatch | null | undefined,
+  sources: readonly RawRef[],
+  items: readonly ReplyItem[],
+  existing: MatterNow | undefined
+): boolean => {
+  if (!watch) {
+    return false;
+  }
+  const cited = new Set(
+    items.filter((i) => sources.some((s) => s.ref === i.ref)).map((i) => i.chat)
+  );
+  const prior = existing?.watch?.triggers.map((e) => e.chat) ?? [];
+  return watch.triggers.some(
+    (e) => e.from_me && e.chat && !cited.has(e.chat) && !prior.includes(e.chat)
+  );
+};
 
 /**
  * A reply matter's key (`reply:<chat key>`). The arrival observer opens one per chat at a time; it ends when he answers
@@ -21,11 +76,10 @@ interface ReplyItem {
 export const isReplyMatterKeyOf = (key: string | undefined): boolean =>
   key !== undefined && key.length > "reply:".length && key.startsWith("reply:");
 
-const channelOfRef = (ref: string) => ref.slice(0, ref.indexOf("|"));
-
 /**
- * A reply matter's people, whatever the model names (the trust boundary reads them): who wrote its messages
- * (`replyWritersOf`), else whoever it already involves. Not a reply key: undefined. Pure.
+ * A reply matter's people, whatever the model names (the trust boundary reads them): who wrote its cited messages
+ * (`replyWritersOf`), else whoever it already involves when no cited message was in this batch. Not a reply key:
+ * undefined. Pure.
  */
 export const replyPeopleOf = (
   key: string | undefined,
@@ -37,34 +91,7 @@ export const replyPeopleOf = (
     return undefined;
   }
   const writers = replyWritersOf({ matterKey: key }, sources, items);
-  return writers.length > 0 ? writers : [...(existing?.people ?? [])];
-};
-
-/**
- * Who wrote a reply matter's sources, whatever the model names: the one person each source message's arrival item
- * names, in the reply's own chat. Nothing for any other matter, nor for a group's items (their `people` are the whole
- * day's unit, so a known participant could vouch for a stranger). Pure.
- */
-const replyWritersOf = (
-  a: { matterKey?: string },
-  sources: readonly { ref: string }[],
-  items: readonly ReplyItem[]
-): string[] => {
-  const chat = a.matterKey?.slice("reply:".length);
-  const refs = new Set(sources.map((x) => x.ref));
-  const mine = items.filter((i) => refs.has(i.ref));
-  const isOneToOne =
-    isReplyMatterKeyOf(a.matterKey) &&
-    mine.length > 0 &&
-    mine.every((i) => i.chat === chat && i.people.length === 1);
-  // Only resolved people: an `unknown:` sender is no one he knows, and no person ref.
-  return isOneToOne
-    ? [
-        ...new Set(
-          mine.flatMap((i) => i.people).filter((p) => p.startsWith("person:"))
-        ),
-      ]
-    : [];
+  return writers ?? [...(existing?.people ?? [])];
 };
 
 /**
@@ -86,12 +113,9 @@ export const isSameOpeningOf = (
       m.primary.ref === primaryRef;
 
 /**
- * Whether an observer's write on reply key `key` cites a message outside a one-to-one chat named by the key: another
- * chat (the key picks the chat checked for mute and archive, so it must be the cited one), or a group (one reply
- * matter per chat would let a stranger's question there ride on a known participant's trust; a group reply is his
- * "Draft a reply" tap), or a message outside this batch (only the batch's items carry their chat), or none at all
- * (nothing to bind the key to). A group with one speaker that day passes here: routing checks the chat's membership
- * (`isAskedReplyOf`). Not a reply key: never. Pure.
+ * Whether an observer's write on reply key `key` cites a message outside the chat named by the key: another chat, a
+ * message outside this batch (only the batch's items carry their chat), or none at all (nothing to bind the key to).
+ * Groups are allowed when the observer judges a message expects his answer. Not a reply key: never. Pure.
  */
 export const isReplyOutsideItsChatOf = (
   key: string | undefined,
@@ -107,7 +131,7 @@ export const isReplyOutsideItsChatOf = (
   return (
     cited.length === 0 ||
     cited.length < refs.size ||
-    cited.some((i) => i.chat !== chat || i.people.length !== 1)
+    cited.some((i) => i.chat !== chat)
   );
 };
 
@@ -117,7 +141,7 @@ export const replyRejectionOf = (
   existing: MatterNow | undefined,
   sources: readonly RawRef[],
   items: readonly ReplyItem[]
-) => {
+): string | undefined => {
   if (hasReplyChatViolation(a.watch, sources, items, existing)) {
     return "reply_chat_not_in_source";
   }
@@ -135,24 +159,6 @@ export const replyRejectionOf = (
     sources,
     items
   )
-    ? "reply_outside_its_one_to_one_chat"
+    ? "reply_outside_its_chat"
     : undefined;
 };
-
-function hasReplyChatViolation(
-  watch: MatterWatch | null | undefined,
-  sources: readonly RawRef[],
-  items: readonly ReplyItem[],
-  existing: MatterNow | undefined
-) {
-  if (!watch) {
-    return false;
-  }
-  const cited = new Set(
-    items.filter((i) => sources.some((s) => s.ref === i.ref)).map((i) => i.chat)
-  );
-  const prior = existing?.watch?.triggers.map((e) => e.chat) ?? [];
-  return watch.triggers.some(
-    (e) => e.from_me && e.chat && !cited.has(e.chat) && !prior.includes(e.chat)
-  );
-}

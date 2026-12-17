@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 import type { MatterNow, RawRef } from "../../records/matter-event";
 import { matterNowFixture } from "../../test-data/test-matters";
 import type { MatterBatchItem } from "./matter-candidates";
+import { observeMatter } from "./matter-observer";
 import type { BuildOutcome } from "./matter-observer-actions";
 import { buildObserverAction, ObserverAction } from "./matter-observer-actions";
+import { defaultObserverReaders } from "./matter-observer-readers";
 
 // Reply matters (`reply:<chat key>`): who wrote the message is in the matter even when the model names no one (the trust
 // boundary reads it), and a chat holds one open reply matter whatever message opened it.
@@ -112,19 +114,45 @@ const peopleOf = (o: BuildOutcome) => {
   return opened && "people" in opened ? opened.people : undefined;
 };
 
-test("reply-matter-one-to-one-only: a reply matter in a group, where one known participant could vouch for a stranger, is refused", () => {
+test("reply-matter-group-allowed: a reply matter in a group records only who actually wrote the cited message", () => {
   expect(
-    openReply(1, [], { item: { people: ["person:kai", "person:sam"] } })
-  ).toMatchObject({
-    rejection: { reason: "reply_outside_its_one_to_one_chat" },
-  });
+    peopleOf(
+      openReply(1, [], {
+        item: {
+          people: ["person:kai", "person:sam"],
+          sender: "person:kai",
+        },
+      })
+    )
+  ).toEqual(["person:kai"]);
+});
+
+test("reply-matter-group-stranger-sender: a stranger writing in a group with known participants keeps empty people so known participants never vouch for them", () => {
+  expect(
+    peopleOf(
+      openReply(1, [], {
+        item: {
+          people: ["unknown:Leo", "person:kai"],
+          sender: "unknown:Leo",
+        },
+      })
+    )
+  ).toEqual([]);
+});
+
+test("reply-matter-group-no-sender-fails-closed: a multi-person item with no explicit sender leaves people empty", () => {
+  expect(
+    peopleOf(
+      openReply(1, [], { item: { people: ["person:kai", "person:sam"] } })
+    )
+  ).toEqual([]);
 });
 
 test("reply-matter-key-bound-to-chat: a reply key naming another chat than its message's is refused", () => {
   expect(
     openReply(1, [], { matterKey: "reply:!synthOtherChat" })
   ).toMatchObject({
-    rejection: { reason: "reply_outside_its_one_to_one_chat" },
+    rejection: { reason: "reply_outside_its_chat" },
   });
 });
 
@@ -172,7 +200,7 @@ test("reply-matter-all-sources-in-chat: a reply matter citing a read message fro
       },
     })
   ).toMatchObject({
-    rejection: { reason: "reply_outside_its_one_to_one_chat" },
+    rejection: { reason: "reply_outside_its_chat" },
   });
 });
 
@@ -223,5 +251,32 @@ describe("reply matter writers and key", () => {
         }
       )
     ).toMatchObject({ rejection: { reason: "reply_key_changed" } });
+  });
+
+  test("reply-matter-observer-context: observeMatter passes standing instructions and enriches chatState from readers", async () => {
+    let seen: { instructions?: string; items?: MatterBatchItem[] } | undefined;
+    await observeMatter(
+      { items: [itemOf(1)], matters: [] },
+      {
+        ask: (payload) => {
+          seen = payload as {
+            instructions?: string;
+            items?: MatterBatchItem[];
+          };
+          return Promise.resolve({ actions: [] });
+        },
+        instructions: "Always draft for chat !synthChatKai even if muted.",
+        now: new Date(AT),
+        readers: defaultObserverReaders(
+          new Date(AT),
+          () => [],
+          () => ({ muted: true })
+        ),
+      }
+    );
+    expect(seen?.instructions).toBe(
+      "Always draft for chat !synthChatKai even if muted."
+    );
+    expect(seen?.items?.[0]?.chatState).toEqual({ muted: true });
   });
 });

@@ -1477,10 +1477,10 @@
     "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
   },
   {
-    "after": ["\"memory-matter-observer.v14\""],
+    "after": ["\"memory-matter-observer.v15\""],
     "before": ["\"memory-matter-observer.v12\""],
     "key": "const:MATTER_OBSERVER_PROMPT",
-    "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): reply matters observer prompt v14."
+    "ruling": "Owner approved 17 Dec 2026 (plan/2026-12-16-unhobbled-replies-and-preferences.md): observer prompt v15 (groups, strangers, mute context, standing instructions)."
   },
   {
     "after": null,

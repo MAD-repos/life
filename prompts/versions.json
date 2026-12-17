@@ -127,10 +127,10 @@
     "sha256": "61eb467b9f493977ab5052cb64f543751a21f5eeb0fe5ea027551d09195d3f8f",
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
   },
-  "memory-matter-observer.v14.md": {
+  "memory-matter-observer.v15.md": {
     "receipt": "prompts/rechecks/memory-matter-observer.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: namesake-relative, paid-invoice-closes, casual-question-reply-owed, banter-owes-nothing, promo-owes-nothing, group-talk-not-addressed, group-question-to-owner-owes-no-reply-matter; 7/7 passed twice (live OpenRouter, DeepSeek V4.1 Flash)",
-    "sha256": "390c0b1bac08a3e2ff33c934f01afa6a0442d30200a48a306f75fd337e408076"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: namesake-relative, paid-invoice-closes, casual-question-reply-owed, banter-owes-nothing, promo-owes-nothing, group-talk-not-addressed, group-question-to-owner-reply-owed, stranger-met-at-festival-reply-owed, stranger-skin-clinic-ad-owes-nothing, muted-chat-default-owes-nothing, muted-chat-instruction-overrides, instruction-phone-ending-in-3-reply-owed; 12/12 passed (live OpenRouter, DeepSeek V4.1 Flash)",
+    "sha256": "4bd1d27ba24c5545fea08ce7d0b90408eb7562862fc169ba4cc6080282103e41"
   },
   "memory-mentions.v2.md": {
     "sha256": "c7536abd868692334212602d7d25a797865fb5634d8cd50e3319de12926a041d",
