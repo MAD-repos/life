@@ -1764,10 +1764,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:191701a0f45f8a85"],
+    "after": ["sha256:8b590f54f374e9c9"],
     "before": ["sha256:eedde19733cc509b"],
-    "key": "prompt:prompts/main-session.v11.md",
-    "ruling": "Owner ruling 15 Dec 2026 (retire caretaker) + owner-approved friction-gate removal 16 Dec 2026 (drop verbatim current-turn `said` rule and document unlocked low-risk settings). Owner approved grounded progress during longer asks on 16 Dec 2026."
+    "key": "prompt:prompts/main-session.v12.md",
+    "ruling": "Owner ruling 15 Dec 2026 (retire caretaker) + owner-approved friction-gate removal 16 Dec 2026 (drop verbatim current-turn `said` rule and document unlocked low-risk settings). Owner approved grounded progress on 16 Dec and method choice, public updates and verified outcomes on 17 Dec 2026."
   },
   {
     "after": null,
@@ -1800,10 +1800,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:a27f399a3bc2d106"],
+    "after": ["sha256:b5e65e66f5a34cc2"],
     "before": ["sha256:16526c6fa4de4faf"],
     "key": "tool:ask_life",
-    "ruling": "16 Dec 2026, owner requested safe warm reuse for Ask Life. Describe presence as warming the runtime without starting a turn. Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+    "ruling": "17 Dec 2026, owner requested one activity and answer for a steered turn. Describe steering and reply identity. 16 Dec 2026, owner requested safe warm reuse for Ask Life. Describe presence as warming the runtime without starting a turn. Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
     "after": ["sha256:87fcec78cd19f5f0"],

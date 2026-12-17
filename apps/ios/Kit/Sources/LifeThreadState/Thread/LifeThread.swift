@@ -22,6 +22,8 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var key: String
     public var phase: Phase
     public var entry: Int?
+    /// A confirmed steer shares the response on this earlier entry.
+    public var replyEntry: Int?
     /// Life's answer: Markdown, with its blocks fenced (`AnswerPart.parts`), every one checked by Life before it is sent.
     public var answer: String?
     /// Saved lines confirmed by this phone’s reply.
@@ -286,7 +288,7 @@ public final class LifeThread {
             rowIDs[record.id] = ask.id
             live[ask.id] = nil
             pending.removeAll { $0.id == ask.id }
-            if record.answer != nil {
+            if record.answer != nil, record.replyEntry == nil {
                 latestLandedAnswer = ask.id
                 completedReply()
             }
@@ -313,7 +315,7 @@ public final class LifeThread {
             id: rowIDs[w.id] ?? UUID(uuidString: "00000000-0000-0000-0000-\(tail)") ?? UUID(), at: w.at,
             timeZone: w.timeZone, words: w.words ?? "", files: w.files, key: "",
             phase: w.error != nil ? .failed : w.answer == nil ? .sending : .answered,
-            entry: w.id, answer: w.answer, memoryReceipt: w.memoryReceipt, refs: w.refs,
+            entry: w.id, replyEntry: w.replyEntry, answer: w.answer, memoryReceipt: w.memoryReceipt, refs: w.refs,
             lifeReaction: w.reactions.last { $0.by == "life" }?.with,
             ownerReaction: reacted[w.id] ?? Self.ownerReaction(w), why: w.error,
             follows: w.follows, handed: w.handed, reactions: w.reactions, progress: w.progress)
@@ -432,6 +434,7 @@ public final class LifeThread {
             return
         }
         let pairing = currentPairing
+        (pending[at].entry, pending[at].replyEntry) = (nil, nil)
         (pending[at].phase, pending[at].key, pending[at].why) = (.sending, UUID().uuidString, nil)
         scroll.go(.follow(id))
         save()
@@ -501,6 +504,10 @@ public final class LifeThread {
             for await data in lines {
                 guard pairing == currentPairing else { break }
                 guard let line = MainSessionLine(data) else { continue }
+                // Cold replay can send just the identity and the saved answer, without the original prefix.
+                if case let .thinking(entry?, replyEntry) = line {
+                    update(id) { ($0.entry, $0.replyEntry) = (entry, replyEntry) }
+                }
                 position += 1
                 if answer.connection != nil, position >= answer.lineCount { answer.connection = nil }
                 guard position > answer.lineCount else { continue }
@@ -529,8 +536,10 @@ public final class LifeThread {
         let wasStopped = stopped.remove(id) != nil
         switch outcome {
         case let .success(.reply(number, text, refs, reaction, acts)):
-            latestLandedAnswer = id
-            completedReply()
+            if pending.first(where: { $0.id == id })?.replyEntry == nil {
+                latestLandedAnswer = id
+                completedReply()
+            }
             // Life has the changes this ask carried; one noted while it ran goes with the next.
             changes.removeAll(where: sent.contains)
             update(id) { item in

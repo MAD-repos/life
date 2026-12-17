@@ -9,6 +9,14 @@ public struct ThreadTimeline {
     public struct Turn: Equatable, Identifiable, Sendable {
         public let entry: ThreadEntry
         public let origin: ThreadEntry?
+        /// Keep the original entry for actions even when its answer follows another bubble.
+        public fileprivate(set) var response: ThreadEntry?
+
+        init(entry: ThreadEntry, origin: ThreadEntry?) {
+            self.entry = entry
+            self.origin = origin
+            response = entry
+        }
         public var id: UUID { entry.id }
         /// His ask heads it; a late reply or a tapped quick edit has no question bubble.
         public var hasQuestion: Bool { origin == nil && entry.tap != true }
@@ -59,8 +67,22 @@ public struct ThreadTimeline {
         let late = entries.flatMap { origin in
             (origin.entry.map(lateReplies) ?? []).map { Turn(entry: $0, origin: origin) }
         }
-        let turns = (entries.map { Turn(entry: $0, origin: nil) } + late).enumerated()
+        var turns = (entries.map { Turn(entry: $0, origin: nil) } + late).enumerated()
             .sorted { ($0.element.entry.at, $0.offset) < ($1.element.entry.at, $1.offset) }.map(\.element)
+        var answerIndex: [Int: Int] = [:]
+        for index in turns.indices where turns[index].origin == nil {
+            let item = turns[index].entry
+            if let number = item.entry { answerIndex[number] = index }
+            guard let number = item.replyEntry, let previous = answerIndex[number], previous < index,
+                var response = turns[previous].response
+            else { continue }
+            if let handed = item.handed, !handed.isEmpty {
+                response.handed = (response.handed ?? []) + handed
+            }
+            turns[previous].response = nil
+            turns[index].response = response
+            answerIndex[number] = index
+        }
         let at = opening.at ?? .distantPast
         let history = turns.filter { opening.isShown($0.entry.at) && $0.entry.at < at }
         let sitting = turns.filter { !($0.entry.at < at) }

@@ -168,3 +168,47 @@ describe("concurrent work", () => {
     ]);
   });
 });
+
+describe("matter read progress", () => {
+  test("matter-read-progress: show the scope and a failed lookup without exposing its arguments or claiming success", async () => {
+    const lines: MainSessionLine[] = [];
+    const h = hearAnswer(
+      service,
+      1,
+      undefined,
+      (l) => {
+        lines.push(l);
+      },
+      () => undefined
+    );
+    const item = {
+      type: "mcpToolCall",
+      server: "life_connector",
+      tool: "read_matters",
+      id: "read",
+      arguments: { state: "open", person: "hidden" },
+    };
+    for (const state of ["in_progress", "failed"]) {
+      const update = itemUpdateOf(item, state);
+      if (update) {
+        h.hear(update);
+      }
+    }
+    h.hear({ kind: "thinking" });
+    expect(lines).toStrictEqual([
+      { kind: "step", verb: "Reviewing", what: "open matters" },
+      { kind: "step", verb: "Couldn’t load", what: "open matters" },
+    ]);
+    expect(stepOf("read_matters", { state: "closed" }).what).toBe(
+      "closed matters"
+    );
+    expect(
+      stepOf("change_directory_entry", {
+        kind: "project",
+        action: "add",
+        name: "hidden",
+      })
+    ).toStrictEqual({ kind: "step", verb: "Creating", what: "a project" });
+    expect(await h.text()).toBe("");
+  });
+});

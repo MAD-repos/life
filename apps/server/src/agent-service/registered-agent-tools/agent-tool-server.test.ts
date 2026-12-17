@@ -589,6 +589,12 @@ test("a matter's cap is its latest budget: at it the line offers one more step f
 
 test("the agent tool server serves the connector's reads beside an agent's tools, by its key, on a frozen copy (or his own Life) only, none of the connector's writes", async () => {
   const id = agent();
+  const windows: number[] = [];
+  const server = {
+    timeout(_req: Request, seconds: number): void {
+      windows.push(seconds);
+    },
+  };
   const list = (
     key = agentToolConnectionOf(id).key,
     rpc: object = { method: "tools/list" }
@@ -602,14 +608,17 @@ test("the agent tool server serves the connector's reads beside an agent's tools
           "content-type": "application/json",
         },
         method: "POST",
-      })
+      }),
+      server
     );
   expect((await list("not-its-key")).status).toBe(401);
+  expect(windows).toStrictEqual([]);
   // A demo's made-up Life: its reads would reach the Mac's own stores.
   expect((await list()).status).toBe(404);
   process.env.LIFE_NOW = "2026-11-10T09:00:00Z";
   try {
     const r = await list();
+    expect(windows.at(-1)).toBe(60);
     expect(r.status).toBe(200);
     const body = await r.text();
     expect(body).toContain('"read_life_status"');

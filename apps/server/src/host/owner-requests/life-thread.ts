@@ -169,6 +169,7 @@ function wireThreadEntryOf(
     id: e.id,
     kind: "entry" as const,
     progress: e.progress ?? undefined,
+    replyEntry: isHisPhone === true ? (e.replyEntry ?? undefined) : undefined,
     reactions: JSON.parse(e.reactions) as unknown[],
     refs: JSON.parse(e.refs) as string[],
     timeZone: readEventZone(e.asked_at),

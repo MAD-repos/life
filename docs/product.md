@@ -102,7 +102,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   and its default; "put it back" restores it. Safety never changes this way.
 - One field sits at the bottom everywhere but the Pendant and Settings. It is one line (+, words, keys); once he is in
   it or it holds words, the words take their own full-width row above +, microphone and Send. While Life answers, an
-  empty field shows Stop; with words, Send steers the answer under way.
+  empty field shows Stop; with words, Send steers the answer under way. Each accepted follow-up keeps its own
+  bubble. The turn’s one activity line and response follow the last bubble, including on reload. Longer work can
+  include brief public updates about its scope and findings. An unsuccessful read can say what failed to load.
 - Photos and files go with an ask from the field's + (Camera, Current screen, Photos, Files); Current screen attaches
   a picture of the screen he is on, for feedback without a screenshot (his ask of 6 Dec 2026). Send waits until all are up, and his sent
   ask shows them. A matter's conversation takes words only.

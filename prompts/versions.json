@@ -74,10 +74,10 @@
     "sha256": "bc88c47af21fd7a6b5bd2fbbd246feb9d597b02e4f588010cec4442e5b842aed",
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
   },
-  "main-session.v11.md": {
+  "main-session.v12.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "4 live fabricated cases passed (openrouter/openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high)",
-    "sha256": "191701a0f45f8a858835b3726638129efbc7142ab65cc4f40929489c699032cd"
+    "rechecked": "8 live fabricated cases passed (openrouter/openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high)",
+    "sha256": "8b590f54f374e9c9016a03aa84957ef93902c1e0a6e4192923cbb0f58a6e822e"
   },
   "memory-appointments.v2.md": {
     "sha256": "6951bc1a514bf3d636304a03404b2064da082188ccf8e8be06c2bd1846716684",

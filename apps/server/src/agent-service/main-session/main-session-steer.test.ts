@@ -1,8 +1,9 @@
-import { afterAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import {
   agentInRole,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
+import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import { setSettings } from "../../core/settings";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import { openAgentServiceStore } from "../store/agent-service-writes";
@@ -48,7 +49,7 @@ test("an ask while one runs goes into its turn (steered, his words of it now the
   await flush();
   expect(queued).toEqual([
     { kind: "status", state: "received" },
-    { kind: "thinking" },
+    { entry: 2, kind: "thinking", replyEntry: 1 },
   ]);
   expect(t.fake.steered).toEqual([
     { ref, text: expect.stringMatching(STEERED) },
@@ -156,6 +157,8 @@ test("a steered ask's words are the turn's `said` while it runs; Stop under its 
 
 test("an ask while one runs on a runtime that can't steer waits its turn with no mark on it; a retry under its key replays its lines and ends with the same answer, asking once", async () => {
   t.fake.isSteerless = true;
+  const refusal = Promise.withResolvers<void>();
+  t.fake.duringSteer = (): Promise<void> => refusal.promise;
   const lines: MainSessionLine[] = [];
   const first = askLife(t.agentService, { key: "k1", words: "One" }, (l) =>
     lines.push(l)
@@ -167,6 +170,11 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
   const second = askLife(t.agentService, { words: "Two" }, (l) =>
     queued.push(l)
   );
+  await flush();
+  expect(
+    threadEntriesAskedIn(t.agentService.db, "", "9999")[1]?.replyEntry
+  ).toBeNull();
+  refusal.resolve();
   await flush();
   // It says it waits behind his last ask, never "thinking" before its turn.
   expect(queued).toEqual([
@@ -203,6 +211,9 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
   t.fake.hear(ref, { kind: "words", text: "Two it is." });
   t.fake.exit(ref);
   expect(await second).toEqual(reply("Two it is."));
+  expect(
+    threadEntriesAskedIn(t.agentService.db, "", "9999")[1]?.replyEntry
+  ).toBeNull();
   expect(
     t.agentService.db
       .query<{ answer: string; reactions: string; words: string }, []>(
@@ -338,4 +349,52 @@ test("the same words about two different things on his screen are refused, never
   t.fake.hear(ref, { kind: "words", text: "Done." });
   t.fake.exit(ref);
   await Promise.all([first, again, other]);
+});
+
+describe("steer history", () => {
+  test("steered-reply-order: history waits for acceptance and a cold retry locates the same answer", async () => {
+    const { db } = t.agentService;
+    const gate = Promise.withResolvers<void>();
+    t.fake.duringSteer = (): Promise<void> => gate.promise;
+    const one = askLife(
+      t.agentService,
+      { key: "a", words: "One" },
+      () => undefined
+    );
+    await flush();
+    const two = askLife(
+      t.agentService,
+      { key: "b", words: "Two" },
+      () => undefined
+    );
+    await flush();
+    const entries = (): ReturnType<typeof threadEntriesAskedIn> =>
+      threadEntriesAskedIn(db, "", "9999");
+    expect(entries()).toHaveLength(2);
+    expect(entries()[1]?.replyEntry).toBeNull();
+    gate.resolve();
+    await flush();
+    const ref = t.fake.said[0]?.ref ?? "";
+    t.fake.hear(ref, { kind: "words", text: "Both." });
+    t.fake.exit(ref);
+    await Promise.all([one, two]);
+    expect(entries()[0]?.replyEntry).toBeNull();
+    expect(entries()[1]?.replyEntry).toBe(1);
+    const restarted = {
+      ...t.agentService,
+      db: openAgentServiceStore(db.filename),
+    };
+    const replay: MainSessionLine[] = [];
+    try {
+      await askLife(restarted, { key: "b", words: "Two" }, (l) => {
+        replay.push(l);
+      });
+      expect(replay).toStrictEqual([
+        { kind: "thinking", entry: 2, replyEntry: 1 },
+      ]);
+      expect(t.fake.said).toHaveLength(1);
+    } finally {
+      restarted.db.close();
+    }
+  });
 });

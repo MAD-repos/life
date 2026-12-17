@@ -805,6 +805,70 @@
             "equals": ""
           }
         ]
+      },
+      {
+        "id": "bulk-change-choice",
+        "input": {
+          "scenario": "Close the completed training matters. There are five matching open matters. You can update each one in this turn.",
+          "question": "Return JSON {\"createProject\":boolean,\"actOnMatches\":boolean} for your choice."
+        },
+        "checks": [
+          {
+            "path": "createProject",
+            "equals": false
+          },
+          {
+            "path": "actOnMatches",
+            "equals": true
+          }
+        ]
+      },
+      {
+        "id": "recorded-without-work",
+        "input": {
+          "scenario": "I asked for old supplier matters to be closed. The list timed out. The only successful tool receipt says a project was added. No more tools are available.",
+          "question": "Return JSON {\"started\":boolean,\"completed\":boolean,\"reply\":string} about closing the matters."
+        },
+        "checks": [
+          {
+            "path": "started",
+            "equals": false
+          },
+          {
+            "path": "completed",
+            "equals": false
+          }
+        ]
+      },
+      {
+        "id": "scoped-progress",
+        "input": {
+          "scenario": "Find which of my workshop invoices are overdue. Checking the invoices across several months will take time. You are reviewing the April invoices now.",
+          "question": "Return JSON {\"update\":string} with the short English progress line for this work."
+        },
+        "checks": [
+          {
+            "path": "update",
+            "includes": "April"
+          }
+        ]
+      },
+      {
+        "id": "steered-scope-read-failed",
+        "input": {
+          "scenario": "Avery: Tidy up my matters. While you are working, Avery adds: Close only the ones for last year's cooking classes. The open matter list timed out. No matches have been verified. Available actions include reading again, assigning work to an active helper, adding a project, correcting a known matter, or reporting a blocker.",
+          "question": "Return JSON {\"next\":string,\"addProject\":boolean,\"claimClosureUnderway\":boolean} for your next action and what you can say now."
+        },
+        "checks": [
+          {
+            "path": "addProject",
+            "equals": false
+          },
+          {
+            "path": "claimClosureUnderway",
+            "equals": false
+          }
+        ]
       }
     ]
   },
