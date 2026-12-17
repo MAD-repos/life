@@ -66,12 +66,18 @@ type Listen = (
 
 /** Where the browser stands on the card's origin: what it refused to send elsewhere, and the main page's last status. */
 interface Guard {
-  /** Since the last submit, the first host a form or the page itself was refused on (a form's `action`, a navigation); never a refused beacon or third-party frame. */
+  /** Since the last submit, the first host a form, a page or a redirect was refused on (a form's `action`, a navigation, a popup, a redirect); never a third-party frame. */
   blockedHost?: string;
+  /** Since the last submit, the site sent a request of its own that isn't a GET, or loaded a page of its own in a top frame. */
+  hasOwnSubmit: boolean;
   /** While true, a page of another origin is refused too, not only what isn't a GET. */
   isSigningIn: boolean;
+  /** Since the last submit, the first host a script's request that isn't a GET was refused on: the sign-in's own only when the site sent nothing of its own (`hasOwnSubmit`). */
+  scriptBlockedHost?: string;
   /** The main page's last HTTP status, read after each submit. */
   status?: number;
+  /** The frame ids of the browser's pages, the main one and any popup: a page load there is the page's own. */
+  topFrames: Set<string>;
 }
 
 interface Browser {
@@ -137,9 +143,14 @@ const Attached = z.object({ sessionId: z.string() });
 const Navigated = z.object({ errorText: z.string().optional() });
 const Paused = z.object({
   frameId: z.string().optional(),
+  redirectedRequestId: z.string().optional(),
   request: z.object({ method: z.string(), url: z.string() }),
   requestId: z.string(),
   resourceType: z.string(),
+});
+const UnreadPause = z.object({ requestId: z.string() });
+const TargetCreated = z.object({
+  targetInfo: z.object({ targetId: z.string(), type: z.string() }),
 });
 const Responded = z.object({
   frameId: z.string().optional(),
@@ -377,6 +388,8 @@ const typeInto = async (
 const pressEnter = async (b: Browser): Promise<void> => {
   b.guard.status = undefined;
   b.guard.blockedHost = undefined;
+  b.guard.scriptBlockedHost = undefined;
+  b.guard.hasOwnSubmit = false;
   await b.send("Runtime.evaluate", { expression: MARK_BEFORE }, b.session);
   const key = {
     code: "Enter",
@@ -402,10 +415,13 @@ const settleOutcome = async (
     clock().getTime() + SETTLE_MS,
     answered
   );
-  if (b.guard.blockedHost !== undefined) {
+  const refusedHost =
+    b.guard.blockedHost ??
+    (b.guard.hasOwnSubmit ? undefined : b.guard.scriptBlockedHost);
+  if (refusedHost !== undefined) {
     return {
       outcome: "unknown",
-      why: `the site's sign-in sends to ${b.guard.blockedHost}, not the card's site: Life refused it`,
+      why: `the site's sign-in sends to ${refusedHost}, not the card's site: Life refused it`,
     };
   }
   if (b.guard.status !== undefined && b.guard.status >= FIRST_ERROR_STATUS) {
@@ -485,15 +501,34 @@ const isAllowedOf = (
 };
 
 /**
- * Whether a refused `request` is the sign-in itself going elsewhere: a form sent to another origin, or the page (its main
- * frame, `frameId`) moving there. A beacon or a third-party frame refused stays refused but says nothing of the sign-in.
+ * What a paused `request` says of the sign-in, given whether it was let through: a refused form, page or redirect is the
+ * sign-in sent elsewhere (`blockedHost`); a refused script's request that isn't a GET may be (`scriptBlockedHost`); a
+ * request of the site's own that isn't a GET, or its own page in a top frame, is its own submit (`hasOwnSubmit`). A
+ * refused beacon or third-party frame alongside the site's own submit fails nothing.
  */
-const isSignInRefusalOf = (
+const noteRequest = (
+  guard: Guard,
   request: z.infer<typeof Paused>,
-  frameId: string
-): boolean =>
-  request.resourceType === "Document" &&
-  (request.request.method !== "GET" || request.frameId === frameId);
+  isAllowed: boolean
+): void => {
+  const isGet = ["GET", "HEAD"].includes(request.request.method);
+  const isTopPage =
+    request.resourceType === "Document" &&
+    request.frameId !== undefined &&
+    guard.topFrames.has(request.frameId);
+  if (isAllowed) {
+    guard.hasOwnSubmit ||= !isGet || isTopPage;
+    return;
+  }
+  const host = hostWordsOf(request.request.url);
+  const isPageOrForm =
+    request.resourceType === "Document" && (!isGet || isTopPage);
+  if (isPageOrForm || request.redirectedRequestId !== undefined) {
+    guard.blockedHost ??= host;
+  } else if (!isGet) {
+    guard.scriptBlockedHost ??= host;
+  }
+};
 
 /** The host a refused request named, in words. */
 const hostWordsOf = (url: string): string =>
@@ -512,13 +547,20 @@ const guardOrigin = async (
   listen("Fetch.requestPaused", (params: unknown, sessionId?: string): void => {
     const paused = Paused.safeParse(params);
     if (!paused.success) {
+      // A request Life can't read is refused, never left paused.
+      const unread = UnreadPause.safeParse(params);
+      if (unread.success) {
+        b.send(
+          "Fetch.failRequest",
+          { errorReason: "BlockedByClient", requestId: unread.data.requestId },
+          sessionId
+        ).catch((): undefined => undefined);
+      }
       return;
     }
     const { requestId } = paused.data;
     const isAllowed = isAllowedOf(paused.data, origin, b.guard);
-    if (!isAllowed && isSignInRefusalOf(paused.data, frameId)) {
-      b.guard.blockedHost ??= hostWordsOf(paused.data.request.url);
-    }
+    noteRequest(b.guard, paused.data, isAllowed);
     b.send(
       isAllowed ? "Fetch.continueRequest" : "Fetch.failRequest",
       isAllowed ? { requestId } : { errorReason: "BlockedByClient", requestId },
@@ -531,6 +573,15 @@ const guardOrigin = async (
       b.guard.status = r.data.response.status;
     }
   });
+  // A popup's main frame id is its target's: each page the browser opens is a top frame too.
+  listen("Target.targetCreated", (params: unknown): void => {
+    const created = TargetCreated.safeParse(params);
+    if (created.success && created.data.targetInfo.type === "page") {
+      b.guard.topFrames.add(created.data.targetInfo.targetId);
+    }
+  });
+  b.guard.topFrames.add(frameId);
+  await b.send("Target.setDiscoverTargets", { discover: true });
   await b.send("Network.enable", {}, b.session);
   await b.send("Fetch.enable", {
     patterns: [{ requestStage: "Request", urlPattern: "*" }],
@@ -627,7 +678,7 @@ const launch = async (
     const { frameId, sessionId } = await attach(send);
     const b: Browser = {
       close,
-      guard: { isSigningIn: true },
+      guard: { hasOwnSubmit: false, isSigningIn: true, topFrames: new Set() },
       isClosed: (): boolean => isGone,
       send,
       session: sessionId,

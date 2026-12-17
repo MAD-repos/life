@@ -147,6 +147,36 @@ const postsOf = (
   return answers;
 };
 
+const spaOf = (send: string, after: string): string =>
+  `${LOGIN}<script>document.forms[0].addEventListener("submit", async (e) => { e.preventDefault(); const email = document.querySelector("[name=email]").value; const pw = document.querySelector("[name=pw]").value; try { ${send} } catch {} document.body.innerHTML = ${JSON.stringify(after)}; });</script>`;
+
+/** The made-up site's pages that sign in by script, by path. */
+const scriptPagesOf = (elsewhere: string): Record<string, () => Response> => ({
+  // A script's sign-in: posting elsewhere, or to its own site which redirects elsewhere, the form then gone.
+  "/spa-away": (): Response =>
+    page(
+      spaOf(
+        `await fetch("${elsewhere}/login", { body: pw, method: "POST", mode: "no-cors" });`,
+        "<p>Working</p>"
+      )
+    ),
+  "/spa-bounce": (): Response =>
+    page(
+      spaOf(
+        `await fetch("/bounce", { body: pw, method: "POST" });`,
+        "<p>Working</p>"
+      )
+    ),
+  // A script's sign-in on its own site, with a third-party analytics post beside it.
+  "/spa-own": (): Response =>
+    page(
+      spaOf(
+        `await fetch("${elsewhere}/collect", { body: "submit", method: "POST", mode: "no-cors" }).catch(() => undefined); await fetch("/login", { body: new URLSearchParams({ email, pw }), method: "POST" });`,
+        INVOICES
+      )
+    ),
+});
+
 /** The made-up site's pages, by path. */
 const getsOf = (
   elsewhere: string,
@@ -169,6 +199,14 @@ const getsOf = (
         )
       ),
     "/bounce-form": (): Response => page(loginFormOf("/bounce")),
+    ...scriptPagesOf(elsewhere),
+    "/popup-get": (): Response =>
+      page(
+        loginFormOf(`${elsewhere}/login`).replace(
+          '<form method="post" ',
+          '<form method="get" target="_blank" '
+        )
+      ),
     // A third-party beacon and frame on a login page that signs in on its own site: refused, never a failed sign-in.
     "/busy": (): Response =>
       page(
@@ -320,6 +358,10 @@ const proveDestination = async (tls: Tls): Promise<void> => {
   await proveRefused(tls, "/action-http");
   await proveRefused(tls, "/bounce-form");
   await proveRefused(tls, "/blank-form");
+  await proveRefused(tls, "/popup-get");
+  await proveRefused(tls, "/spa-away");
+  await proveRefused(tls, "/spa-bounce");
+  await proveOwnSiteOnly(tls, "/spa-own");
   await proveOwnSiteOnly(tls, "/busy");
   await proveOwnSiteOnly(tls, "/worker");
 };
@@ -349,5 +391,5 @@ try {
   await rm(RUN_TLS.dir, { force: true, recursive: true });
 }
 process.stdout.write(
-  "site sign-in: signedIn, failed, codeNeeded then signedIn; slow, two-step and error sites read right; a redirect, a form (a popup's too), a 307 or a worker sending to another site or to http filled nothing there; a third-party beacon or frame fails no sign-in\n"
+  "site sign-in: signedIn, failed, codeNeeded then signedIn; slow, two-step and error sites read right; a redirect, a form (a popup's too, GET or POST), a script's post, a 307 or a worker sending to another site or to http filled nothing there; a third-party beacon or frame fails no sign-in\n"
 );
