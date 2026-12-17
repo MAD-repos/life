@@ -276,7 +276,7 @@ function handleNotification(
     } else if (item.status === "failed") {
       state = "failed";
     }
-    const u = itemUpdateOf(item, state);
+    const u = itemUpdateOf(item, state, turn);
     if (u) {
       turn.onUpdate?.(u);
     }

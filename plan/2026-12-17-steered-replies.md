@@ -2,7 +2,7 @@
 
 Created: 2026-12-17
 Updated: 2026-12-17
-Branch: t3/ask-life-live-activity
+Branch: t3/ask-life-public-summary
 
 A follow-up accepted by a running turn belongs above its one activity and answer. Keep independent sends, late replies and failed attempts addressable. Preserve the existing shimmer, question bubbles, reply identity and controls.
 
@@ -17,6 +17,7 @@ A follow-up accepted by a running turn belongs above its one activity and answer
 - [x] Keep one working line during follow-up delivery
 - [x] Use public Codex activity headings when available
 - [x] Verify combined behavior and privacy
+- [x] Show short plain public summaries and verify the phone boundary
 
 ## Approach and proof
 
@@ -42,3 +43,11 @@ The first pass covered grouping after runtime acceptance. A second delivery can 
 Review identified two more consumers. Keep explicit summary provenance through replay, exclude it from spoken progress writes, and strip it at the agent-service stream reader unless the authenticated connector caller is his phone. This also covers the CLI. Cover both phone rendering paths, including restored tool progress.
 
 The working line now belongs to the first in-flight response with live or restored progress. Connection failures and independent replies remain visible. Codex public summary headings are bounded to 80 characters, displayed on one line and excluded from spoken storage and other clients. Provider support varies. The reported turn had no usable summary, so tool activity and public updates remain essential. Local checks passed 67 server tests and four Kit tests, scoped Biome, Fallow complexity and TypeScript. Simulator and independent review results belong to the PR.
+
+## Public summary formats
+
+A bold-only parser drops plain Codex status lines. Accept one short complete opening line or sentence of a provider public summary, including Markdown headings. Bound the prefix and length, reject links, paths, code and malformed text. Read only summary deltas or the public summary field on item completion when needed. Never inspect private content, display subsequent prose, or add model calls. Keep the existing phone-only transient delivery, tool and answer precedence, and fallback when no safe summary arrives.
+
+Exercise fragmented text, plain and formatted lines, completion without punctuation, body exclusion, unsafe text, no duplicate display, and existing consumer privacy and ordering tests. No new storage or prompt changes.
+
+Both plain-line regressions failed before the amendment. The focused run passed 116 tests with two optional size checks skipped. The new cases exercise every split of a plain sentence and formatted heading, single character deltas, completion, unsafe text and repeated events. Delivery and replay still use the same phone-only filter.
