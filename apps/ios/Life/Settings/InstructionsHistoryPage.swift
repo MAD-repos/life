@@ -18,7 +18,7 @@ struct InstructionsHistoryPage: View {
                     Text(line.at.formatted()).font(.line).foregroundStyle(Palette.muted)
                     InstructionLine(line: line)
                     if line.said != line.text {
-                        SaidMessage(text: line.said, line: "You said")
+                        SaidMessage(text: line.said, line: PhoneCopy.youSaid)
                     }
                     if let request = line.restoration(at: life.now()) {
                         QuietChip("Restore") { confirm(request) }
