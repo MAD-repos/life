@@ -216,9 +216,12 @@ export function updateJobAudioTier(
       })
       .where(eq(jobs.id, jobId))
       .run();
-    const oldStillReferenced =
+    const expectedKeyStillReferenced =
       expectedKey === newKey || hasKeyReference(tx, expectedKey);
-    return { applied: true, canDeleteOldKey: !oldStillReferenced } as const;
+    return {
+      applied: true,
+      canDeleteOldKey: !expectedKeyStillReferenced,
+    } as const;
   });
 }
 
