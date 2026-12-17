@@ -44,5 +44,35 @@ import XCTest
         }
     }
 
+    /// Pages that push plainly, with no row to zoom back into: the system's own edge swipe alone closes them.
+    internal func testASettingsPageClosesByASwipe() {
+        launch("SE1", open: "life://open?screen=settings")
+        for start in Self.starts {
+            tap(AID.settingsSection("todosAndCalendar"))
+            appears(back, "the settings page")
+            swipeRight(from: start)
+            vanishes(back, "the settings page, swiped away from \(start)")
+        }
+    }
+
+    internal func testAChatOpenedFromSearchClosesByASwipe() {
+        launch("MS3")
+        tap(AID.messagingTab)
+        let field: XCUIElement = app.searchFields.firstMatch
+        appears(field, "the search field")
+        field.tap()
+        app.typeText("Ben")
+        let hit: XCUIElement =
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ben, Ben, WhatsApp")).firstMatch
+        let page: XCUIElement = element(AID.chatPage)
+        for start in Self.starts {
+            appears(hit, "Ben's chat in the answers")
+            hit.tap()
+            appears(page, "Ben's chat")
+            swipeRight(from: start)
+            vanishes(page, "Ben's chat, swiped away from \(start)")
+        }
+    }
+
     deinit { _ = () }
 }

@@ -15,8 +15,10 @@ const FROSTED_GLASS = /glassEffect\(\.regular/u;
 /** The system's own search field and glass button, frosted (`clear-nav-glass`). */
 const SYSTEM_SEARCH = /\.searchable\(/u;
 const SYSTEM_GLASS = /buttonStyle\(\.glass/u;
-/** A page-colored fade behind the field (`main-screen-soft-edge`). */
-const DRAWN_FADE = /LinearGradient/u;
+/** The rail's flag set around the door, whose sheets read it (`phone` drops whole-line comments, not their line ends). */
+const DOOR_THEN_RAIL = `.outsideThreadDoor(door)
+
+        .environment(\\.hasTrailingSideBar`;
 const OLD_BAR_RECIPE = /\.regular|floatingGlass/u;
 const OVER_CONTENT_GLASS = /glassEffect\(\.(?:regular|overContent)/u;
 const SUPERSEDED = /^superseded by `([\w-]+)`$/;
@@ -158,6 +160,10 @@ const checks: Record<string, () => void> = {
       ["Life/DesignSystem/BarSearchField", ".barGlass(in:", FROSTED_GLASS],
       ["Life/Messaging/MessagingTab", "BarSearchField(", SYSTEM_SEARCH],
       ["Life/DesignSystem/Sheets", "BarButton(glyph: .close", SYSTEM_GLASS],
+      // The Duo's rail: the system's own Close, read inside the door's sheets too.
+      ["Life/DesignSystem/Sheets", "Button(role: .close, action: close)"],
+      ["Life/Root/RootView", DOOR_THEN_RAIL],
+      ["Life/Onboarding/PairOtherOptionsSheet", "SheetHeader(title:"],
       ["Life/Root/OutsideThread", "ClearBack()"],
       ["Life/Settings/SettingsScreen", "ClearBack()"],
       ["Life/Messaging/ForwardSheet", "ClearBack()"],
@@ -184,9 +190,14 @@ const checks: Record<string, () => void> = {
       ".toolbarVisibility(systemTabBar, for: .tabBar)"
     );
     const bar = app("Root/CompactTabBar");
-    expect(bar).toContain(
-      ".matchedGeometryEffect(id: selection, in: pill, isSource: false)"
-    );
+    // One clear glass behind both tabs, and a fill, no second glass, under the chosen one.
+    for (const part of [
+      "Self.choice.matchedGeometryEffect(id: selection, in: pill, isSource: false)",
+      ".background { Self.glassPill }",
+      ".fill(Palette.tint)",
+    ]) {
+      expect(bar).toContain(part);
+    }
     expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
   },
   "floating-connection-toast": () => {
@@ -404,17 +415,17 @@ const checks: Record<string, () => void> = {
     expect(read(`${ios}project.yml`)).not.toContain("a2ui");
   },
   "main-screen-soft-edge": () => {
-    // Regression case: main-screen-soft-edge. Nothing drawn behind Life's field and tabs.
-    const problems = barGlassProblemsOf([
-      ["Life/Root/RootView", "func bottomBar(", DRAWN_FADE],
-      [
-        "Life/Thread/ThreadView",
-        ".scrollEdgeEffectStyle(.soft, for: .vertical)",
-      ],
-    ]);
-    if (problems.length > 0) {
-      throw new Error(problems.join("\n"));
-    }
+    // Regression case: main-screen-soft-edge. Nothing at all is drawn behind Life's field and tabs.
+    const rootView = app("Root/RootView");
+    const bar = rootView.slice(
+      rootView.indexOf("private func bottomBar"),
+      rootView.indexOf("private var askField")
+    );
+    expect(bar).toContain("askField");
+    expect(bar).not.toContain(".background");
+    expect(app("Thread/ThreadView")).toContain(
+      ".scrollEdgeEffectStyle(.soft, for: .vertical)"
+    );
   },
   "native-push-pages": () => {
     const rootView = app("Root/RootView");

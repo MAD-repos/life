@@ -20,5 +20,12 @@ internal struct BarButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+        .accessibilityShowsLargeContentViewer {
+            Label {
+                Text(label)
+            } icon: {
+                Glyph(glyph)
+            }
+        }
     }
 }
