@@ -67,7 +67,9 @@ export const whatsappReadSqlOf = (
   scope?: { hasBefore: boolean; hasChats: boolean }
 ): string => {
   if (scope?.hasChats !== true) {
-    return windowSqlOf(db, "at >= ?1", "m.at >= ?1");
+    const bound =
+      scope?.hasBefore === true ? "at >= ?1 and at < ?2" : "at >= ?1";
+    return windowSqlOf(db, bound, "m.at >= ?1");
   }
   const bound = scope.hasBefore
     ? "chat in (select value from json_each(?2)) and at >= ?1 and at < ?3"
