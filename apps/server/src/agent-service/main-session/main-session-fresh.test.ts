@@ -82,7 +82,7 @@ describe.each([
 ] as const)("one native conversation (%s)", (_mode, isRequestsOnly) => {
   beforeEach(() => open(isRequestsOnly));
 
-  it("ask-life-reset-by-size: past both old thresholds and days away, his next ask goes on in the same session, told nothing twice", async () => {
+  it("ask-life-reset-by-size, main-session-fresh-loses-his-talk: past both old thresholds and days away, his next ask goes on in the same session, told nothing twice", async () => {
     const first = await asked(
       "The supplier deadline is Friday",
       "Noted.",
