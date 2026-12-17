@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DAY, iso, MIN } from "../../core/clock";
+import { isObject } from "../../core/settings";
 import { isoDate, isoDateTime, PersonRef, slug } from "../../records/fields";
 import { NextStep } from "../../records/matter";
 import type { MatterNow } from "../../records/matter-event";
@@ -50,10 +51,10 @@ const goalStr = str(400).transform((s) => s.slice(0, 200));
 
 /** Strips `waitsOn: null` on a `do` nextStep (`observer-null-waits-on`) and clamps long text. */
 const ObserverNextStep = z.preprocess((val) => {
-  if (!val || typeof val !== "object" || Array.isArray(val)) {
+  if (!isObject(val)) {
     return val;
   }
-  const obj = val as Record<string, unknown>;
+  const obj = val;
   const cleaned =
     obj.waitsOn === null && obj.kind === "do"
       ? (({ waitsOn: _, ...rest }) => rest)(obj)
@@ -65,14 +66,12 @@ const ObserverNextStep = z.preprocess((val) => {
 
 const MOST_QUOTE = 300;
 const MOST_LINE = 200;
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 const cut = (v: unknown, most: number): unknown =>
   typeof v === "string" ? v.trim().slice(0, most) : v;
 const cutField = (list: unknown, key: string, most: number): unknown =>
   Array.isArray(list)
     ? list.map((x: unknown) =>
-        isRecord(x) && key in x ? { ...x, [key]: cut(x[key], most) } : x
+        isObject(x) && key in x ? { ...x, [key]: cut(x[key], most) } : x
       )
     : list;
 
@@ -82,7 +81,7 @@ const cutField = (list: unknown, key: string, most: number): unknown =>
  * watch's `since` (code sets it) are dropped. Case `observer-long-quote-kept`.
  */
 const withFormFixed = (raw: unknown): unknown => {
-  if (!isRecord(raw)) {
+  if (!isObject(raw)) {
     return raw;
   }
   const { primary, ...rest } = raw;
@@ -99,7 +98,7 @@ const withFormFixed = (raw: unknown): unknown => {
     ...(steps === undefined
       ? {}
       : { steps: cutField(steps, "text", MOST_LINE) }),
-    ...(isRecord(watch) ? { watch: withWatchFixed(watch) } : {}),
+    ...(isObject(watch) ? { watch: withWatchFixed(watch) } : {}),
   };
 };
 
