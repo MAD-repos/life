@@ -350,11 +350,12 @@ const checkLandedFixes = (
   });
 
 /** Ends a reported round: checks its fixes against main, then rechecks main once or starts the next round. */
-const endRound = (
+const endRound = async (
   io: Io,
   state: PromotionState,
   repair: Repair & { reported: RepairReport },
-  mainTip: string
+  mainTip: string,
+  startRecheck: (recheck: PromotionState) => Promise<PromotionState>
 ): Promise<PromotionState> => {
   const causes = checkLandedFixes(io, repair.causes, mainTip);
   const ended: Repair = {
@@ -372,17 +373,19 @@ const endRound = (
     mainTip !== state.candidate
   ) {
     // Pin main now for one combined recheck, including later work; the repair stays until production moves.
-    return causes.some(
-      (c: RepairCause): boolean => c.failed >= MAX_REPAIR_ATTEMPTS
-    )
-      ? nextRound(io, state, ended, "a cause failed twice")
-      : save(io, {
-          ...state,
-          lastStart: undefined,
-          note: "combined recheck due",
-          phase: "idle",
-          repair: ended,
-        });
+    if (
+      causes.some((c: RepairCause): boolean => c.failed >= MAX_REPAIR_ATTEMPTS)
+    ) {
+      return nextRound(io, state, ended, "a cause failed twice");
+    }
+    const recheck = await save(io, {
+      ...state,
+      lastStart: undefined,
+      note: "combined recheck due",
+      phase: "idle",
+      repair: ended,
+    });
+    return startRecheck(recheck);
   }
   return nextRound(
     io,
@@ -398,7 +401,8 @@ const endRound = (
 const stepRepair = (
   io: Io,
   state: PromotionState,
-  mainTip: string
+  mainTip: string,
+  startRecheck: (recheck: PromotionState) => Promise<PromotionState>
 ): Promise<PromotionState> => {
   const { repair } = state;
   if (repair === undefined) {
@@ -409,7 +413,8 @@ const stepRepair = (
       io,
       state,
       { ...repair, reported: repair.reported },
-      mainTip
+      mainTip,
+      startRecheck
     );
   }
   const isUnclaimed =

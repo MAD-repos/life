@@ -648,13 +648,15 @@ const stepOf = (
   tips: Tips,
   isNow: boolean
 ): Promise<PromotionState> => {
+  const startRecheck = (recheck: PromotionState): Promise<PromotionState> =>
+    startBatch(io, recheck, tips, isNow);
   switch (state.phase) {
     case "publishing":
       return resumePublishing(io, state, tips);
     case "idle":
       return startBatch(io, state, tips, isNow);
     case "repairing":
-      return stepRepair(io, state, tips.main);
+      return stepRepair(io, state, tips.main, startRecheck);
     case "approval":
       return approveOrDispatch(io, state);
     case "hosted":

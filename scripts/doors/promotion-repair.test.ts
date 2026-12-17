@@ -115,8 +115,7 @@ describe("promotion rehearsal: repair pinned batch", () => {
     expect(
       (await readState(r.common)).repair?.causes[0]?.workers
     ).toStrictEqual(["w-1"]);
-    // One combined recheck at once (no interval wait), including the later feature.
-    await step(r);
+    // One combined recheck in the same step (no interval wait), including the later feature.
     const recheck = await step(r);
     expect(recheck.phase).toBe("hosted");
     expect(recheck.candidate).toBe(tip(r, "main"));
@@ -241,7 +240,6 @@ describe("promotion rehearsal: repair attribution", () => {
     await coordinate(r, "thread-3", "repaired", [
       { id: "b", landed: [fixB], status: "fixed" },
     ]);
-    await step(r);
     await step(r);
     finishRun(r, "success");
     await step(r);
@@ -594,7 +592,6 @@ const createSideCommit = (r: Rehearsal, parent: string): string => {
 
 const promoteWithRealLog = async (r: Rehearsal): Promise<void> => {
   const realLogIo = { ...ioOf(r), log: loggerOf(r.common) };
-  await stepPromotion(realLogIo);
   await stepPromotion(realLogIo);
   finishRun(r, "success");
   await stepPromotion(realLogIo);
