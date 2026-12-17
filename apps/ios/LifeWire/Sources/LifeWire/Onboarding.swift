@@ -143,9 +143,7 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
     }
 
     /// Whether this access still needs setup: not asked, half done, limited, or off.
-    public static func isPending(_ status: Status) -> Bool {
-        isWaiting(status) || needsSettings(status)
-    }
+    public static func isPending(_ status: Status) -> Bool { isWaiting(status) || needsSettings(status) }
 
     /// Whether this access still shows on the post-flow setup card: pending, except Location's provisional Always (`half`).
     public func isShownInCard(_ status: Status) -> Bool {

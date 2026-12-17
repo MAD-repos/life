@@ -92,9 +92,7 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
         public let ref: String
         public let cardVersion: String
 
-        public init(ref: String, cardVersion: String) {
-            (self.ref, self.cardVersion) = (ref, cardVersion)
-        }
+        public init(ref: String, cardVersion: String) { (self.ref, self.cardVersion) = (ref, cardVersion) }
     }
 
     public let ref: String

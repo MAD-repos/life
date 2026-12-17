@@ -123,9 +123,7 @@ public struct SituationPart: Decodable, Sendable, Equatable {
     public let cites: [String]
 
     /// The parts as one Markdown text, for Ask Life's renderer (`AnswerPart.parts`).
-    public static func markdown(of parts: [Self]) -> String {
-        parts.map(\.markdown).joined(separator: "\n\n")
-    }
+    public static func markdown(of parts: [Self]) -> String { parts.map(\.markdown).joined(separator: "\n\n") }
 }
 
 /// `read_matter`: a matter in full.
@@ -164,9 +162,7 @@ public struct Matter: Decodable, Sendable, Equatable {
         public let words: String
         public let kind: String
 
-        public init(at: Date, words: String, kind: String) {
-            (self.at, self.words, self.kind) = (at, words, kind)
-        }
+        public init(at: Date, words: String, kind: String) { (self.at, self.words, self.kind) = (at, words, kind) }
     }
 
     /// `MatterLifecycle` (`records/matter-event.ts`).
@@ -219,7 +215,6 @@ public struct Matter: Decodable, Sendable, Equatable {
         public let ending: Ending
         public let proof: Proof
         public let refs: [Ref]
-
     }
 
     /// A matter's one watch: the fact it expects, who can supply it, until when silence is fine.

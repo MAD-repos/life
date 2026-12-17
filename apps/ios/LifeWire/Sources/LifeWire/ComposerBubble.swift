@@ -44,9 +44,7 @@ public struct ComposerBubble: Equatable, Sendable {
     public struct Outgoing: Equatable, Sendable {
         public let text: String
         public let translation: String?
-        public init(text: String, translation: String?) {
-            (self.text, self.translation) = (text, translation)
-        }
+        public init(text: String, translation: String?) { (self.text, self.translation) = (text, translation) }
     }
 
     /// Exactly what is shown is what goes (§6.3): untranslated, his words; translated, the translation with his

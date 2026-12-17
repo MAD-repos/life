@@ -68,9 +68,7 @@ public enum DraftReadyNotification {
         public let digest: String
         public let isSendable: Bool
 
-        public init(digest: String, isSendable: Bool) {
-            (self.digest, self.isSendable) = (digest, isSendable)
-        }
+        public init(digest: String, isSendable: Bool) { (self.digest, self.isSendable) = (digest, isSendable) }
     }
 
     /// SHA-256, lowercase hex, over the bubbles in order, each written `<its UTF-8 byte count>:<its text>` so no two

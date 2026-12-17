@@ -7,18 +7,14 @@ public enum LifeLinkRead: Sendable, Equatable {
         public let heading: String?
         public let body: String
 
-        public init(heading: String?, body: String) {
-            (self.heading, self.body) = (heading, body)
-        }
+        public init(heading: String?, body: String) { (self.heading, self.body) = (heading, body) }
     }
 
     public struct Continuation: Sendable, Equatable {
         public let label: String
         public let ref: String?
 
-        public init(label: String, ref: String?) {
-            (self.label, self.ref) = (label, ref)
-        }
+        public init(label: String, ref: String?) { (self.label, self.ref) = (label, ref) }
     }
 
     case person(name: String, line: String?)
