@@ -67,9 +67,16 @@ public final class DictationRecoveryStore: @unchecked Sendable {
         return entries.sorted { $0.createdAt > $1.createdAt }
     }
 
-    /// Most recent unlanded recording with audio for `target`, if any.
-    public func latestPending(forTarget target: String) -> PendingRecording? {
-        pending(forTarget: target).first
+    /// Most recent unlanded recording with audio for `target` whose stored `mode` and `pairingScope` match the
+    /// caller's current destination. Never returns a recording from another chat, mode, or paired computer.
+    public func latestPending(
+        forTarget target: String, matchingMode mode: PhoneDictationMode? = nil, pairingScope: String? = nil
+    ) -> PendingRecording? {
+        pending(forTarget: target).first { entry in
+            if let mode, entry.mode != mode.rawValue { return false }
+            if let mode, mode != .appleOnDevice, entry.pairingScope != pairingScope { return false }
+            return true
+        }
     }
 
     /// Loads raw 16 kHz mono Int16 PCM bytes for a pending recording.

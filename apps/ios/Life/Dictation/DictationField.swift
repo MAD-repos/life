@@ -127,6 +127,9 @@ struct DictationField: View {
             selection = TextSelection(insertionPoint: completed.endIndex)
             dictation.confirmLanded(landed.recoveryID)
             AccessibilityNotification.Announcement(trimmed).post()
+        } else {
+            // Empty land (allowed for ordinary `.field`): clean up any recovery file so nothing orphans on disk.
+            dictation.confirmLanded(landed.recoveryID)
         }
         if landed.shouldSend(to: target) { send?(completed) }
     }
@@ -138,8 +141,8 @@ struct DictationField: View {
     }
 
     /// Suspends active capture on navigation/routing changes without deleting unlanded recovery audio on disk.
-    func suspend() {
-        dictation.suspend()
+    func suspend(clearProblem: Bool = false) {
+        dictation.suspend(clearProblem: clearProblem)
     }
 
     func fix(_ problem: Dictation.Problem, text: String, focused: FocusState<Bool>.Binding?) {

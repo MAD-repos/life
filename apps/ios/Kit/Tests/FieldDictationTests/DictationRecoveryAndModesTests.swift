@@ -101,6 +101,63 @@ import Testing
     #expect(store.latestPending(forTarget: "composer") == nil)
 }
 
+@Test func recoveryStoreIsolatesByChatModeAndPairingScope() throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: "dictation-isolation-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = DictationRecoveryStore(directory: dir)
+    let pcm = Data([1, 2, 3, 4])
+
+    // Chat A recording recorded on Apple never appears in Chat B or under Host/Remote.
+    let (chatA, urlA) = try store.begin(mode: .appleOnDevice, target: "composer:chatA", pairingScope: "pair1")
+    try pcm.write(to: urlA)
+    #expect(
+        store.latestPending(forTarget: "composer:chatB", matchingMode: .appleOnDevice, pairingScope: "pair1") == nil)
+    #expect(store.latestPending(forTarget: "composer:chatA", matchingMode: .pairedHost, pairingScope: "pair1") == nil)
+    #expect(store.latestPending(forTarget: "composer:chatA", matchingMode: .remote, pairingScope: "pair1") == nil)
+    #expect(
+        store.latestPending(forTarget: "composer:chatA", matchingMode: .appleOnDevice, pairingScope: "pair1")?.id
+            == chatA.id)
+
+    // Host recording bound to pair1 never appears under pair2.
+    let (hostA, urlH) = try store.begin(mode: .pairedHost, target: "composer:ask", pairingScope: "pair1")
+    try pcm.write(to: urlH)
+    #expect(store.latestPending(forTarget: "composer:ask", matchingMode: .pairedHost, pairingScope: "pair2") == nil)
+    #expect(
+        store.latestPending(forTarget: "composer:ask", matchingMode: .pairedHost, pairingScope: "pair1")?.id == hostA.id
+    )
+}
+
+@MainActor @Test func suspendClearsProblemWithoutDeletingSavedAudioAndEmptyFieldLandLeavesDirectoryEmpty()
+    async throws
+{
+    let dir = FileManager.default.temporaryDirectory.appending(path: "dictation-empty-field-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = DictationRecoveryStore(directory: dir)
+    let pcm = Data([10, 20, 30, 40])
+    let noopBegin: Dictation.Begin = { _ in DictationRun(level: { 0 }, finish: { Data() }) }
+
+    // 1. Composer failure followed by navigation/chat switch clears the visible problem but keeps saved audio on disk.
+    let (entry, url) = try store.begin(mode: .appleOnDevice, target: "composer:chat:whatsapp|alice", pairingScope: nil)
+    try pcm.write(to: url)
+    let composer = Dictation(begin: noopBegin, words: { _ in "" }, refused: { false })
+    composer.recoveryStore = store
+    composer.restorePendingRecovery(id: entry.id, pcm: pcm)
+    #expect(composer.problem?.hasSavedAudio == true)
+    composer.suspend(clearProblem: true)
+    #expect(composer.problem == nil)
+    #expect(
+        store.latestPending(
+            forTarget: "composer:chat:whatsapp|alice", matchingMode: .appleOnDevice, pairingScope: nil)?.id == entry.id)
+
+    // 2. Confirming an empty field land cleans up any recovery entry so nothing orphans on disk.
+    let (fieldEntry, fieldURL) = try store.begin(mode: .appleOnDevice, target: "field", pairingScope: nil)
+    try pcm.write(to: fieldURL)
+    let field = Dictation(begin: noopBegin, words: { _ in "" }, refused: { false })
+    field.recoveryStore = store
+    field.confirmLanded(fieldEntry.id)
+    #expect(store.pending(forTarget: "field").isEmpty)
+}
+
 @Test func liveWordMergeKeepsExistingTimestampsAndSweepsNewWordsLeftToRight() {
     let t0 = Date(timeIntervalSince1970: 1000)
     let first = LiveWord.merged([], with: "hello world", at: t0)

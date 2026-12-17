@@ -13,6 +13,8 @@ struct Dictating: ViewModifier {
     let listens: Bool
     let focused: FocusState<Bool>.Binding?
     let resetKey: String
+    /// Stable destination key for crash-safe recovery; `nil` for ordinary `.field` inputs that have no recovery UI.
+    var recoveryTarget: String? = nil
     internal let target: ServerClient.DictationTarget
     let send: ((String) -> Void)?
 
@@ -41,8 +43,11 @@ struct Dictating: ViewModifier {
         return target
     }
 
-    private var recoveryTargetKey: String {
-        target == .field ? "field" : "composer"
+    /// Scopes composer recovery to the exact destination (Ask Life, overlay, draft edit, or a specific chat).
+    /// Ordinary `.field` inputs are not journaled because they have no recovery UI.
+    private var recoveryTargetKey: String? {
+        guard target != .field else { return nil }
+        return recoveryTarget
     }
 
     func body(content: Content) -> some View {
@@ -65,10 +70,20 @@ struct Dictating: ViewModifier {
                 if listens { run.start(text: text, focused: focused) }
             }
             .onDisappear { run.suspend() }
-            .onChange(of: resetKey) { run.suspend() }
-            .onChange(of: routingKey) {
-                run.suspend()
+            .onChange(of: resetKey) {
+                run.suspend(clearProblem: true)
                 configure()
+                restorePendingIfComposer()
+            }
+            .onChange(of: recoveryTarget) {
+                run.suspend(clearProblem: true)
+                configure()
+                restorePendingIfComposer()
+            }
+            .onChange(of: routingKey) {
+                run.suspend(clearProblem: true)
+                configure()
+                restorePendingIfComposer()
             }
             .onChange(of: dictation.landed) { _, landed in
                 if let landed {
@@ -78,8 +93,9 @@ struct Dictating: ViewModifier {
     }
 
     private func restorePendingIfComposer() {
-        guard target != .field else { return }
-        if let pending = DictationRecoveryStore.shared.latestPending(forTarget: recoveryTargetKey),
+        guard let targetKey = recoveryTargetKey else { return }
+        if let pending = DictationRecoveryStore.shared.latestPending(
+            forTarget: targetKey, matchingMode: mode, pairingScope: pairing?.scope),
             let pcm = try? DictationRecoveryStore.shared.loadPCM(id: pending.id), !pcm.isEmpty
         {
             run.dictation.restorePendingRecovery(id: pending.id, pcm: pcm)
@@ -97,24 +113,33 @@ struct Dictating: ViewModifier {
         let targetKey = recoveryTargetKey
         let scope = pairing?.scope
         let currentMode = mode
-        run.dictation.recoveryStore = store
+        run.dictation.recoveryStore = targetKey != nil ? store : nil
         run.dictation.prepareRecoveredAudio = { pcm in
             currentMode == .appleOnDevice ? pcm : try DictationRecording.encodeOggOpus(pcm16kMono: pcm)
         }
+        let appleRecovery = targetKey.map {
+            (store: store, mode: PhoneDictationMode.appleOnDevice, target: $0, pairingScope: scope)
+        }
+        let hostRecovery = targetKey.map {
+            (store: store, mode: PhoneDictationMode.pairedHost, target: $0, pairingScope: scope)
+        }
+        let remoteRecovery = targetKey.map {
+            (store: store, mode: PhoneDictationMode.remote, target: $0, pairingScope: scope)
+        }
         let appleBegin: Dictation.Begin = DictationCapture.run(
             library: library, sync: sync, encoding: .pcm16kMono,
-            recovery: (store: store, mode: .appleOnDevice, target: targetKey, pairingScope: scope)
+            recovery: appleRecovery
         ) {
             try await AppleSpeechDictation.live.checkAvailability()
         }
         let appleWords: Dictation.Words = { try await AppleSpeechDictation.live.transcribe(pcm16kMono: $0) }
         let hostBegin: Dictation.Begin = DictationCapture.run(
             library: library, sync: sync, encoding: .oggOpus,
-            recovery: (store: store, mode: .pairedHost, target: targetKey, pairingScope: scope),
+            recovery: hostRecovery,
             preflight: nil)
         let remoteBegin: Dictation.Begin = DictationCapture.run(
             library: library, sync: sync, encoding: .oggOpus,
-            recovery: (store: store, mode: .remote, target: targetKey, pairingScope: scope),
+            recovery: remoteRecovery,
             preflight: nil)
         // Pin both the previews and the final to the same pairing, including retries.
         let client: ServerClient = (mode == .pairedHost || mode == .remote) ? (sync.client ?? .unpaired) : .unpaired

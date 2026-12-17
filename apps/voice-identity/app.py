@@ -116,6 +116,7 @@ waiting_count = threading.Semaphore(0)
 interactive_cond = threading.Condition()
 interactive_active = 0
 parakeet_lock = threading.Lock()
+voxlingua_lock = threading.Lock()
 
 
 class _InteractiveGate:
@@ -333,7 +334,7 @@ def language(models: Models, samples) -> tuple[str, dict[str, float]]:
     """VoxLingua107's top code, and its probabilities of the SCORED languages."""
     import torch
 
-    with torch.inference_mode():
+    with voxlingua_lock, torch.inference_mode():
         log_probs = models.voxlingua.classify_batch(torch.from_numpy(samples)[None])[0][0]
     labels = models.voxlingua.hparams.label_encoder.ind2lab
     codes = [labels[i].split(":")[0] for i in range(len(labels))]
