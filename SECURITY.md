@@ -187,11 +187,14 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   - to Cert Spotter (`api.certspotter.com`): the address, once a day, to find certificates for it whose key isn't this
     Mac's.
 - To the website a sign-in card names (`host/owner-requests/site-sign-in.ts`), only on his own sign-in from his phone's
-  form for that card (`POST /sign-in`, his phone's app only; his rulings D1 and D2 of 17 Dec 2026): his account and password,
-  and a one-use code he types, sent by Life's sign-in browser (Chrome in a fresh profile, driven over a pipe, never a port)
-  to that card's exact HTTPS origin alone, its origin checked before every keystroke; then the requests that browser makes
-  for the card's task. Never stored, logged or shown to a model; his card is answered only once the site shows him signed
-  in. Off: no sign-in card is asked while `canSignInNow` is false, and he can always pick another option.
+  form for that card (`POST /sign-in` and `POST /sign-in/code`, his phone's app only; his rulings D1 and D2 of 17 Dec
+  2026): his account and password, and a one-use code he types, sent by Life's sign-in browser (Chrome in a fresh profile
+  with none of Life's environment, driven over a pipe, never a port) to that card's exact HTTPS origin alone. Right before
+  it types, the top frame must be on that origin and the focused element the field Life marked; the browser refuses, at
+  the network, anything but a GET to another origin and, while signing in, any page load of another origin (a form's
+  `action`, a redirect, plain http, a frame), so a form that sends elsewhere fails and the card stays open. Then the
+  requests that browser makes on that site for the card's task. Never stored, logged or shown to a model; his card is
+  answered only once the site shows him signed in; his Undo closes that browser. Off: no sign-in card is asked while `canSignInNow` is false, and he can always pick another option.
 - To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps
   prompts (`docs/operations.md`, "Model engines"): his Claude or Codex (OpenAI, `chatgpt.com`) subscription through its own CLI, or with his
   key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). Phone & FaceTime call lines reach the model exactly as WhatsApp

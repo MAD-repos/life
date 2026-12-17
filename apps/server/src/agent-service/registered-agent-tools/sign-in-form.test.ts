@@ -7,6 +7,8 @@ import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { DAY } from "../../core/clock";
 import type { Admitted } from "../../host/http/auth";
 import { signInRoutes } from "../../host/http/sign-in-routes";
+import { undoAnswer } from "../../host/owner-requests/answer-undo";
+import { readOpenRequestForOwner } from "../../host/owner-requests/inbox";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { openAssignment, register } from "../assignments/assignment-writes";
@@ -18,10 +20,11 @@ import {
   withMatters,
 } from "../test-support/test-agent-service";
 
-// His card's sign-in form end to end, the site's browser made up (real Chrome is `site-sign-in.test.ts`'s): his phone's
+// His card's sign-in form end to end, the site's browser made up (real Chrome is `bun run e2e:sign-in`'s): his phone's
 // password reaches the sign-in for the card's own site and nowhere else; his card is answered with its `signsIn` option
 // only once the site showed him signed in, after a code step too; a refused password leaves it open; another app is
-// refused; the password is never in his cards' file.
+// refused, and a form showing an older card; his Undo closes the signed-in browser; the password is never in his cards'
+// file.
 
 const PASSWORD = "synthetic-form-marker-91d2";
 const CODE = "135790";
@@ -30,6 +33,7 @@ const CONFLICT = 409;
 const OK = 200;
 
 const tried: { account?: string; url: string }[] = [];
+const closed: string[] = [];
 
 mock.module("../../memory/asks/sign-in-ready", () => ({
   canSignInNow: (): boolean => true,
@@ -49,7 +53,10 @@ mock.module("../../host/owner-requests/site-sign-in", () => ({
       return Promise.resolve({ outcome: "failed", why: "form again" });
     }
     const session = {
-      close: (): Promise<void> => Promise.resolve(),
+      close: (): Promise<void> => {
+        closed.push(url);
+        return Promise.resolve();
+      },
       enterCode: (code: string): Promise<unknown> =>
         Promise.resolve(
           code === CODE
@@ -134,6 +141,13 @@ const post = (
     )
   );
 
+/** Card `id`'s version as his form shows it now. */
+const versionOf = (id: string): Promise<string> =>
+  withMatters(VIEWS, async (): Promise<string> => {
+    const { cardVersion } = await readOpenRequestForOwner(id);
+    return cardVersion;
+  });
+
 /** Card `id`'s answer as stored, its options. */
 const answerOf = (id: string): string[] | undefined =>
   readAll().get(id)?.answer?.options;
@@ -144,28 +158,42 @@ describe("his sign-in form", () => {
       "form_kit",
       "https://accounts.example.com/login"
     );
+    const cardVersion = await versionOf(id);
     const other = await post(appAs(false), "/sign-in", {
+      cardVersion,
       password: PASSWORD,
       ref: id,
     });
     const phone = appAs(true);
-    const wrong = await post(phone, "/sign-in", { password: "nope", ref: id });
+    const stale = await post(phone, "/sign-in", {
+      cardVersion: "older",
+      password: PASSWORD,
+      ref: id,
+    });
+    const wrong = await post(phone, "/sign-in", {
+      cardVersion,
+      password: "nope",
+      ref: id,
+    });
     const wrongBody: unknown = await wrong.json();
     const isOpenAfterWrong = answerOf(id) === undefined;
     const right = await post(phone, "/sign-in", {
+      cardVersion,
       password: PASSWORD,
       ref: id,
     });
     const again = await post(phone, "/sign-in", {
+      cardVersion,
       password: PASSWORD,
       ref: id,
     });
     expect([
       other.status,
+      stale.status,
       wrong.status,
       right.status,
       again.status,
-    ]).toStrictEqual([FORBIDDEN, OK, OK, CONFLICT]);
+    ]).toStrictEqual([FORBIDDEN, CONFLICT, OK, OK, CONFLICT]);
     expect(wrongBody).toStrictEqual({ outcome: "failed", why: "form again" });
     expect(isOpenAfterWrong).toBe(true);
     expect(answerOf(id)).toStrictEqual(["sign-in"]);
@@ -174,6 +202,10 @@ describe("his sign-in form", () => {
       url: "https://accounts.example.com/login",
     });
     expect(await Bun.file(OWNER_REQUESTS).text()).not.toContain(PASSWORD);
+    const before = closed.length;
+    await withMatters(VIEWS, () => undoAnswer(id));
+    expect(answerOf(id)).toBeUndefined();
+    expect(closed).toHaveLength(before + 1);
   });
 });
 
@@ -185,11 +217,16 @@ describe("his sign-in form's code step", () => {
     );
     const phone = appAs(true);
     const first = await post(phone, "/sign-in", {
+      cardVersion: await versionOf(id),
       password: PASSWORD,
       ref: id,
     });
     const firstBody: unknown = await first.json();
     const isOpenWhileCoded = answerOf(id) === undefined;
+    const otherCode = await post(appAs(false), "/sign-in/code", {
+      code: CODE,
+      ref: id,
+    });
     const badCode = await post(phone, "/sign-in/code", {
       code: "000000",
       ref: id,
@@ -200,7 +237,11 @@ describe("his sign-in form's code step", () => {
     });
     expect(firstBody).toStrictEqual({ outcome: "codeNeeded", why: "made up" });
     expect(isOpenWhileCoded).toBe(true);
-    expect([badCode.status, goodCode.status]).toStrictEqual([OK, OK]);
+    expect([otherCode.status, badCode.status, goodCode.status]).toStrictEqual([
+      FORBIDDEN,
+      OK,
+      OK,
+    ]);
     expect(answerOf(id)).toStrictEqual(["sign-in"]);
     expect(await Bun.file(OWNER_REQUESTS).text()).not.toContain(CODE);
   });

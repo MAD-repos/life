@@ -1,7 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { access, mkdtemp, rm } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable, Writable } from "node:stream";
 import { z } from "zod";
@@ -10,10 +10,13 @@ import { CHROME } from "../../core/platform";
 
 // A card's site sign-in (the Vault plan, "Sign-in"; his rulings D1 and D2 of 17 Dec 2026): Chrome in a fresh profile of
 // its own, driven over a pipe (`--remote-debugging-pipe`), never a port, so no other process on the Mac can attach. It
-// opens the card's exact HTTPS origin, fills his account and password there alone, checking the top frame's origin
-// before every keystroke, submits, and reads what the page shows next: signed in, refused, a code asked, or unknown.
-// The password crosses only the pipe: never a script's text, a log, an error or a record. The profile is deleted on
-// every path.
+// opens the card's exact HTTPS origin and fills his account and password there alone: right before it types, the top
+// frame must be on that origin and the focused element the field Life marked. The browser itself refuses, at the network,
+// anything but a GET to another origin, and any page load of another origin while signing in (a form's `action`, a
+// redirect, a downgrade to http, a frame), so what he typed reaches no other site. Then it submits and reads what the
+// page shows next: signed in, refused, a code asked, or unknown. The password crosses only the pipe: never a script's
+// text, a log, an error or a record. Chrome gets none of Life's environment; it is stopped before its profile is deleted,
+// on every path.
 //
 // Privacy: his account, password and one-use code go to the sign-in card's exact HTTPS origin alone, then the requests
 // the browser makes there for the card's task (SECURITY.md, "What leaves the Mac"). Off: no sign-in card is asked while
@@ -40,6 +43,8 @@ interface SiteSignIn {
   account?: string | undefined;
   /** Extra Chrome switches, for tests (a self-signed test site). */
   chromeArgs?: readonly string[];
+  /** Called once when the browser closes, on any path: its deadline, a failure or `close`. */
+  onClosed?: () => void;
   password: string;
   /** How long the browser lives before it closes itself. */
   sessionMs?: number;
@@ -52,13 +57,32 @@ type Send = (
   sessionId?: string
 ) => Promise<unknown>;
 
+type Listen = (
+  method: string,
+  listener: (params: unknown, sessionId?: string) => void
+) => void;
+
+/** Where the browser stands on the card's origin: what it refused to send elsewhere, and the main page's last status. */
+interface Guard {
+  /** A host the browser refused to send to, or load while signing in: the first one. */
+  blockedHost?: string;
+  /** While true, a page of another origin is refused too, not only what isn't a GET. */
+  isSigningIn: boolean;
+  /** The main page's last HTTP status, read after each submit. */
+  status?: number;
+}
+
 interface Browser {
   close: () => Promise<void>;
+  guard: Guard;
+  isClosed: () => boolean;
   send: Send;
   session: string;
 }
 
 const CALL_MS = 15_000;
+const KILL_MS = 3000;
+const FIRST_ERROR_STATUS = 400;
 const SETTLE_MS = 8000;
 const POLL_MS = 400;
 const SESSION_MS = 600_000;
@@ -109,44 +133,63 @@ const Targets = z.object({
 });
 const Attached = z.object({ sessionId: z.string() });
 const Navigated = z.object({ errorText: z.string().optional() });
+const Paused = z.object({
+  request: z.object({ method: z.string(), url: z.string() }),
+  requestId: z.string(),
+  resourceType: z.string(),
+});
+const Responded = z.object({
+  frameId: z.string().optional(),
+  response: z.object({ status: z.number() }),
+  type: z.string(),
+});
+const Focused = z.object({ result: z.object({ value: z.boolean() }) });
+const Event = z.object({
+  method: z.string(),
+  params: z.unknown(),
+  sessionId: z.string().optional(),
+});
 
 type FieldName = "code" | "password" | "user";
 
-/** One CDP connection over Chrome's pipe: calls (each bounded), refused once Chrome is gone. */
-const pipeOf = (proc: ChildProcess): Send => {
-  const out = proc.stdio[DEBUG_OUT_FD];
-  const inp = proc.stdio[DEBUG_IN_FD];
-  if (!(out instanceof Writable && inp instanceof Readable)) {
-    throw new Error("Chrome's pipe did not open");
+/** Chrome's frames in `buffer`, cut at each NUL, and what is left after the last. */
+const framesOf = (
+  buffer: Buffer,
+  frames: string[] = []
+): { frames: string[]; rest: Buffer } => {
+  const at = buffer.indexOf(0);
+  if (at === -1) {
+    return { frames, rest: buffer };
   }
+  return framesOf(buffer.subarray(at + 1), [
+    ...frames,
+    buffer.subarray(0, at).toString("utf8"),
+  ]);
+};
+
+/** A frame read as JSON, or undefined when it is not: a bad frame is dropped, never thrown in the pipe's handler. */
+const parsedOf = (frame: string): unknown => {
+  try {
+    return JSON.parse(frame);
+  } catch {
+    return undefined;
+  }
+};
+
+/** Calls over the pipe `out`, each answered through `waiting` or refused after `CALL_MS`, refused at once when Chrome is gone. */
+const senderOf = (
+  out: Writable,
+  waiting: Map<number, (m: Message) => void>,
+  isGone: () => boolean
+): Send => {
   let next = 0;
-  let rest = "";
-  const waiting = new Map<number, (m: Message) => void>();
-  inp.on("data", (chunk: Buffer): void => {
-    const parts = `${rest}${chunk.toString("utf8")}`.split("\0");
-    rest = parts.pop() ?? "";
-    const messages = parts.map(
-      (part: string): Message => Message.parse(JSON.parse(part))
-    );
-    for (const m of messages) {
-      const settle = m.id === undefined ? undefined : waiting.get(m.id);
-      settle?.(m);
-      waiting.delete(m.id ?? 0);
-    }
-  });
-  proc.on("exit", (): void => {
-    for (const settle of waiting.values()) {
-      settle({ error: { message: "Chrome closed" } });
-    }
-    waiting.clear();
-  });
   return (
     method: string,
     params: Record<string, unknown>,
     sessionId?: string
   ): Promise<unknown> =>
     new Promise<unknown>((resolve, reject) => {
-      if (proc.exitCode !== null) {
+      if (isGone()) {
         reject(new Error("Chrome closed"));
         return;
       }
@@ -169,6 +212,66 @@ const pipeOf = (proc: ChildProcess): Send => {
     });
 };
 
+/** One CDP connection over Chrome's pipe: calls (each bounded) and events, refused once Chrome is gone. */
+const pipeOf = (
+  proc: ChildProcess,
+  isGone: () => boolean
+): { listen: Listen; send: Send } => {
+  const out = proc.stdio[DEBUG_OUT_FD];
+  const inp = proc.stdio[DEBUG_IN_FD];
+  if (!(out instanceof Writable && inp instanceof Readable)) {
+    throw new Error("Chrome's pipe did not open");
+  }
+  let rest: Buffer = Buffer.alloc(0);
+  const waiting = new Map<number, (m: Message) => void>();
+  const listeners = new Map<
+    string,
+    (params: unknown, sessionId?: string) => void
+  >();
+  const closeAll = (): void => {
+    for (const settle of waiting.values()) {
+      settle({ error: { message: "Chrome closed" } });
+    }
+    waiting.clear();
+  };
+  const take = (frame: string): void => {
+    const raw = parsedOf(frame);
+    const event = Event.safeParse(raw);
+    if (event.success) {
+      listeners.get(event.data.method)?.(
+        event.data.params,
+        event.data.sessionId
+      );
+      return;
+    }
+    const m = Message.safeParse(raw);
+    const id = m.success ? m.data.id : undefined;
+    if (m.success && id !== undefined) {
+      waiting.get(id)?.(m.data);
+      waiting.delete(id);
+    }
+  };
+  inp.on("data", (chunk: Buffer): void => {
+    const { frames, rest: left } = framesOf(Buffer.concat([rest, chunk]));
+    rest = left;
+    for (const frame of frames) {
+      take(frame);
+    }
+  });
+  inp.on("error", closeAll);
+  out.on("error", closeAll);
+  proc.on("exit", closeAll);
+  proc.on("error", closeAll);
+  const send = senderOf(out, waiting, isGone);
+  const listen: Listen = (
+    method: string,
+    listener: (params: unknown, sessionId?: string) => void
+  ): void => {
+    listeners.set(method, listener);
+  };
+  return { listen, send };
+};
+
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve: () => void): void => {
     setTimeout(resolve, ms);
@@ -187,32 +290,43 @@ const readPage = async (b: Browser): Promise<PageState> =>
     )
   ).result.value;
 
-/** Whether a read after a submit shows the page's answer: a new document, or the marked one with its form changed. */
-const isAnswered = (state: PageState): boolean =>
-  !state.same || state.code || !state.password;
+/** Whether a read after a submit shows the page's answer to that step: a new document, or the marked one changed as that step changes it. */
+type Answered = (state: PageState) => boolean;
+/** After his account alone: a password or code field shows. */
+const afterAccount: Answered = (s: PageState): boolean =>
+  !s.same || s.password || s.code;
+/** After his password: a code field shows, or the password field is gone. */
+const afterPassword: Answered = (s: PageState): boolean =>
+  !s.same || s.code || !s.password;
+/** After a code: the code field is gone. */
+const afterCode: Answered = (s: PageState): boolean => !(s.same && s.code);
 
 /**
- * The page's state once it loaded and reads the same twice (after a submit, once `isAnswered` too), or the last read at
- * `until`; a read torn by a navigation is tried again.
+ * The page's state once it loaded and reads the same twice (after a submit, once it shows that step's answer, `answered`),
+ * or the last read at `until`; a read torn by a navigation is tried again.
  */
 const readSettledPage = async (
   b: Browser,
   until: number,
-  isAfterSubmit: boolean,
+  answered?: Answered,
   previous = ""
 ): Promise<PageState | undefined> => {
   await sleep(POLL_MS);
   const state = await readPage(b).catch((): undefined => undefined);
   const key = JSON.stringify(state ?? {});
-  const isDone =
+  const isDone: boolean =
     state?.ready === true &&
     key === previous &&
-    (!isAfterSubmit || isAnswered(state));
-  if (isDone || clock().getTime() >= until) {
+    (answered === undefined || answered(state));
+  if (isDone || clock().getTime() >= until || b.isClosed()) {
     return state;
   }
-  return readSettledPage(b, until, isAfterSubmit, key);
+  return readSettledPage(b, until, answered, key);
 };
+
+/** A script that empties and selects the focused element when it is field `which` on `origin`'s top frame, and says whether it was. */
+const focusCheckOf = (which: FieldName, origin: string): string =>
+  `(() => { const e = document.activeElement; const ok = location.origin === ${JSON.stringify(origin)} && e instanceof HTMLInputElement && e.getAttribute("data-life-fill") === ${JSON.stringify(which)}; if (ok) e.value = ""; return ok; })()`;
 
 /** Types `text` into the field marked `which`, after checking the page is still on `origin`. */
 const typeInto = async (
@@ -239,11 +353,22 @@ const typeInto = async (
     throw new Error(`no ${which} field on the page`);
   }
   await b.send("DOM.focus", { nodeId }, b.session);
+  const { result } = Focused.parse(
+    await b.send(
+      "Runtime.evaluate",
+      { expression: focusCheckOf(which, origin), returnByValue: true },
+      b.session
+    )
+  );
+  if (!result.value) {
+    throw new Error(`the ${which} field lost focus before filling`);
+  }
   await b.send("Input.insertText", { text }, b.session);
 };
 
 /** Marks the document, then presses Enter in the focused field: the page submits its own form. */
 const pressEnter = async (b: Browser): Promise<void> => {
+  b.guard.status = undefined;
   await b.send("Runtime.evaluate", { expression: MARK_BEFORE }, b.session);
   const key = {
     code: "Enter",
@@ -261,9 +386,26 @@ const pressEnter = async (b: Browser): Promise<void> => {
 /** What the page shows once it settles after a submit. */
 const settleOutcome = async (
   b: Browser,
-  origin: string
+  origin: string,
+  answered: Answered
 ): Promise<SiteSignInResult> => {
-  const state = await readSettledPage(b, clock().getTime() + SETTLE_MS, true);
+  const state = await readSettledPage(
+    b,
+    clock().getTime() + SETTLE_MS,
+    answered
+  );
+  if (b.guard.blockedHost !== undefined) {
+    return {
+      outcome: "unknown",
+      why: `the site's sign-in sends to ${b.guard.blockedHost}, not the card's site: Life refused it`,
+    };
+  }
+  if (b.guard.status !== undefined && b.guard.status >= FIRST_ERROR_STATUS) {
+    return {
+      outcome: "unknown",
+      why: `the site answered with an error (${b.guard.status})`,
+    };
+  }
   if (state?.ready !== true) {
     return { outcome: "unknown", why: "the site did not finish loading" };
   }
@@ -285,8 +427,10 @@ const settleOutcome = async (
   return { outcome: "signedIn", why: "the site's sign-in form is gone" };
 };
 
-/** Attaches to Chrome's one page over its pipe. */
-const attach = async (send: Send): Promise<string> => {
+/** Attaches to Chrome's one page over its pipe: its session and its main frame's id. */
+const attach = async (
+  send: Send
+): Promise<{ frameId: string; sessionId: string }> => {
   const { targetInfos } = Targets.parse(await send("Target.getTargets", {}));
   const page = targetInfos.find(
     (t: { type: string }): boolean => t.type === "page"
@@ -301,35 +445,165 @@ const attach = async (send: Send): Promise<string> => {
     })
   );
   await send("Page.enable", {}, sessionId);
-  return sessionId;
+  return { frameId: page.targetId, sessionId };
 };
 
-/** Starts Chrome in a fresh profile on the pipe, and attaches to its one page. */
-const launch = async (chromeArgs: readonly string[]): Promise<Browser> => {
-  if (CHROME === undefined) {
-    throw new Error("Chrome is not on this Mac");
+/** Whether the browser may send `request` from the card's `origin`: anything there; elsewhere a GET, and no page while signing in. */
+const isAllowedOf = (
+  request: z.infer<typeof Paused>,
+  origin: string,
+  guard: Guard
+): boolean => {
+  if (
+    request.request.url.startsWith("data:") ||
+    request.request.url.startsWith("blob:")
+  ) {
+    return true;
   }
-  const profile = await mkdtemp(join(tmpdir(), "life-sign-in-"));
-  const proc = spawn(
-    CHROME,
+  if (originOf(request.request.url) === origin) {
+    return true;
+  }
+  const isGet = ["GET", "HEAD"].includes(request.request.method);
+  return isGet && !(guard.isSigningIn && request.resourceType === "Document");
+};
+
+/** Turns on the origin guard and the main page's status for `b`'s page: every request is paused, checked, then let go or refused. */
+const guardOrigin = async (
+  b: Browser,
+  listen: Listen,
+  origin: string,
+  frameId: string
+): Promise<void> => {
+  listen("Fetch.requestPaused", (params: unknown, sessionId?: string): void => {
+    const paused = Paused.safeParse(params);
+    if (!paused.success) {
+      return;
+    }
+    const { requestId } = paused.data;
+    const isAllowed = isAllowedOf(paused.data, origin, b.guard);
+    if (!isAllowed) {
+      b.guard.blockedHost ??= new URL(paused.data.request.url).host;
+    }
+    b.send(
+      isAllowed ? "Fetch.continueRequest" : "Fetch.failRequest",
+      isAllowed ? { requestId } : { errorReason: "BlockedByClient", requestId },
+      sessionId
+    ).catch((): undefined => undefined);
+  });
+  listen("Network.responseReceived", (params: unknown): void => {
+    const r = Responded.safeParse(params);
+    if (r.success && r.data.type === "Document" && r.data.frameId === frameId) {
+      b.guard.status = r.data.response.status;
+    }
+  });
+  await b.send("Network.enable", {}, b.session);
+  await b.send(
+    "Fetch.enable",
+    { patterns: [{ requestStage: "Request", urlPattern: "*" }] },
+    b.session
+  );
+};
+
+/** Whether `path` is there to run. */
+const isThere = async (path: string): Promise<boolean> => {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Resolves once `proc` exited, or false after `ms`. */
+const hasExitedWithin = (exited: Promise<void>, ms: number): Promise<boolean> =>
+  Promise.race([
+    exited.then((): boolean => true),
+    sleep(ms).then((): boolean => false),
+  ]);
+
+/** Chrome, headless on its pipe in `profile`, with none of Life's environment: only what Chrome needs to start. */
+const spawnChrome = (
+  chrome: string,
+  profile: string,
+  chromeArgs: readonly string[]
+): ChildProcess =>
+  spawn(
+    chrome,
     [
       "--headless=new",
       "--remote-debugging-pipe",
       `--user-data-dir=${profile}`,
       "--no-first-run",
       "--no-default-browser-check",
+      // Every frame in the page's own process, so the origin guard sees its requests too.
+      "--disable-site-isolation-trials",
+      "--disable-features=IsolateOrigins,site-per-process",
       ...chromeArgs,
       "about:blank",
     ],
-    { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] }
+    {
+      env: Object.fromEntries([
+        ["HOME", homedir()],
+        ["TMPDIR", tmpdir()],
+      ]),
+      stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
+    }
   );
-  const close = async (): Promise<void> => {
-    proc.kill();
-    await rm(profile, { force: true, recursive: true });
+
+/**
+ * Starts Chrome in a fresh profile on the pipe, with none of Life's environment, attaches to its one page and guards its
+ * origin. `close` stops Chrome (killed outright when it lingers), then deletes the profile, once.
+ */
+const launch = async (
+  chromeArgs: readonly string[],
+  origin: string,
+  onClosed: () => void
+): Promise<Browser> => {
+  if (CHROME === undefined || !(await isThere(CHROME))) {
+    throw new Error("Chrome is not on this Mac");
+  }
+  const profile = await mkdtemp(join(tmpdir(), "life-sign-in-"));
+  let isGone = false;
+  let closing: Promise<void> | undefined;
+  let proc: ChildProcess | undefined;
+  let exited: Promise<void> = Promise.resolve();
+  const close = (): Promise<void> => {
+    closing ??= (async (): Promise<void> => {
+      isGone = true;
+      proc?.kill();
+      if (!(await hasExitedWithin(exited, KILL_MS))) {
+        proc?.kill("SIGKILL");
+        await hasExitedWithin(exited, KILL_MS);
+      }
+      await rm(profile, { force: true, recursive: true });
+      onClosed();
+    })();
+    return closing;
   };
   try {
-    const send = pipeOf(proc);
-    return { close, send, session: await attach(send) };
+    proc = spawnChrome(CHROME, profile, chromeArgs);
+    const started = proc;
+    exited = new Promise<void>((resolve: () => void): void => {
+      started.once("exit", (): void => {
+        isGone = true;
+        resolve();
+      });
+      started.once("error", (): void => {
+        isGone = true;
+        resolve();
+      });
+    });
+    const { listen, send } = pipeOf(started, (): boolean => isGone);
+    const { frameId, sessionId } = await attach(send);
+    const b: Browser = {
+      close,
+      guard: { isSigningIn: true },
+      isClosed: (): boolean => isGone,
+      send,
+      session: sessionId,
+    };
+    await guardOrigin(b, listen, origin, frameId);
+    return b;
   } catch (error: unknown) {
     await close();
     throw error;
@@ -344,7 +618,7 @@ const open = async (b: Browser, url: string): Promise<void> => {
   if (errorText !== undefined) {
     throw new Error(`the site did not open: ${errorText}`);
   }
-  await readSettledPage(b, clock().getTime() + SETTLE_MS, false);
+  await readSettledPage(b, clock().getTime() + SETTLE_MS);
 };
 
 /** Fills the account (its own step first when the site asks for it alone) and the password, then submits. */
@@ -359,7 +633,8 @@ const fillAndSubmit = async (
     await typeInto(b, origin, "user", account);
     await pressEnter(b);
     state =
-      (await readSettledPage(b, clock().getTime() + SETTLE_MS, true)) ?? state;
+      (await readSettledPage(b, clock().getTime() + SETTLE_MS, afterAccount)) ??
+      state;
   }
   if (!state.password) {
     return { outcome: "unknown", why: "the site shows no password field" };
@@ -372,12 +647,16 @@ const fillAndSubmit = async (
   return undefined;
 };
 
-/** Words of an error, with the password never among them. */
-const wordsOf = (error: unknown, password: string): string =>
-  (error instanceof Error ? error.message : "failed").replaceAll(
-    password,
-    "[hidden]"
-  );
+/** Once the site shows him signed in, the guard lets pages of other origins load; what isn't a GET stays refused there. */
+const noteOutcome = (guard: Guard, outcome: SiteSignInOutcome): void => {
+  guard.isSigningIn = outcome !== "signedIn";
+};
+
+/** Words of an error, with the secret (his password or a code) never among them. */
+const wordsOf = (error: unknown, secret: string): string => {
+  const words = error instanceof Error ? error.message : "failed";
+  return secret === "" ? words : words.replaceAll(secret, "[hidden]");
+};
 
 /**
  * Signs in to the card's site (`url`, exact HTTPS origin) with his account and password, and keeps the browser for a code
@@ -386,6 +665,7 @@ const wordsOf = (error: unknown, password: string): string =>
 const signInOnSite = async ({
   account,
   chromeArgs = [],
+  onClosed = (): void => undefined,
   password,
   sessionMs = SESSION_MS,
   url,
@@ -394,18 +674,18 @@ const signInOnSite = async ({
     throw new Error("a sign-in goes only to an https site");
   }
   const origin = originOf(url);
-  const b = await launch(chromeArgs);
-  const deadline = setTimeout((): void => {
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  const b = await launch(chromeArgs, origin, (): void => {
+    clearTimeout(deadline);
+    onClosed();
+  });
+  deadline = setTimeout((): void => {
     b.close().catch((): undefined => undefined);
   }, sessionMs);
-  const close = async (): Promise<void> => {
-    clearTimeout(deadline);
-    await b.close();
-  };
   try {
     await open(b, url);
     if (originOf((await readPage(b)).url) !== origin) {
-      await close();
+      await b.close();
       return {
         outcome: "unknown",
         why: "the site sent the browser elsewhere before signing in",
@@ -413,19 +693,30 @@ const signInOnSite = async ({
     }
     const result =
       (await fillAndSubmit(b, origin, account, password)) ??
-      (await settleOutcome(b, origin));
+      (await settleOutcome(b, origin, afterPassword));
     if (result.outcome === "failed" || result.outcome === "unknown") {
-      await close();
+      await b.close();
       return result;
     }
+    noteOutcome(b.guard, result.outcome);
     const enterCode = async (code: string): Promise<SiteSignInResult> => {
-      await typeInto(b, origin, "code", code);
-      await pressEnter(b);
-      return settleOutcome(b, origin);
+      if (b.isClosed()) {
+        return { outcome: "unknown", why: "the sign-in browser closed" };
+      }
+      try {
+        await typeInto(b, origin, "code", code);
+        await pressEnter(b);
+        const after = await settleOutcome(b, origin, afterCode);
+        noteOutcome(b.guard, after.outcome);
+        return after;
+      } catch (error: unknown) {
+        await b.close();
+        return { outcome: "unknown", why: wordsOf(error, code) };
+      }
     };
-    return { ...result, session: { close, enterCode, origin } };
+    return { ...result, session: { close: b.close, enterCode, origin } };
   } catch (error: unknown) {
-    await close();
+    await b.close();
     return { outcome: "unknown", why: wordsOf(error, password) };
   }
 };

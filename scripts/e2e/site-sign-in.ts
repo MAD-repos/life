@@ -1,4 +1,4 @@
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CHROME } from "@life/server/src/core/platform";
@@ -30,7 +30,7 @@ interface Tls {
 }
 
 /** A self-signed certificate for 127.0.0.1, made for this run. */
-const makeTls = async (): Promise<Tls> => {
+const makeTls = async (): Promise<Tls & { dir: string }> => {
   const dir = await mkdtemp(join(tmpdir(), "site-sign-in-"));
   const key = join(dir, "key.pem");
   const cert = join(dir, "cert.pem");
@@ -54,7 +54,11 @@ const makeTls = async (): Promise<Tls> => {
     { stderr: "ignore", stdout: "ignore" }
   );
   await made.exited;
-  return { cert: await Bun.file(cert).text(), key: await Bun.file(key).text() };
+  return {
+    cert: await Bun.file(cert).text(),
+    dir,
+    key: await Bun.file(key).text(),
+  };
 };
 
 const page = (body: string): Response =>
@@ -63,9 +67,18 @@ const page = (body: string): Response =>
     status: OK,
   });
 
-const LOGIN = `<form method="post" action="/login"><input name="email" type="email" autocomplete="username"><input name="pw" type="password"><button>Go</button></form>`;
-const CODE_FORM = `<form method="post" action="/code"><input name="otp" autocomplete="one-time-code"><button>Go</button></form>`;
+const loginFormOf = (action: string): string =>
+  `<form method="post" action="${action}"><input name="email" type="email" autocomplete="username"><input name="pw" type="password"><button>Go</button></form>`;
+const LOGIN = loginFormOf("/login");
+const codeFormOf = (action: string): string =>
+  `<form method="post" action="${action}"><input name="otp" autocomplete="one-time-code"><button>Go</button></form>`;
+const CODE_FORM = codeFormOf("/code");
+const EMAIL_STEP = `<form method="post" action="/email"><input name="email" type="email" autocomplete="username"><button>Next</button></form>`;
+const PASSWORD_STEP = `<form method="post" action="/pw"><input name="pw" type="password"><button>Go</button></form>`;
 const INVOICES = "<p>Invoices</p>";
+const SLOW_MS = 1500;
+const SERVER_ERROR = 500;
+const TEMPORARY_REDIRECT = 307;
 
 interface Site {
   posts: string[];
@@ -73,44 +86,120 @@ interface Site {
   url: string;
 }
 
-/** A made-up site: `/login` signs in with the synthetic account, `/coded` asks a code after, `/away` sends the browser to `elsewhere`. */
+const delayed = async (
+  ms: number,
+  answer: () => Response
+): Promise<Response> => {
+  await Bun.sleep(ms);
+  return answer();
+};
+
+/** The made-up site's answers to a POST, by path. */
+const postsOf = (
+  elsewhere: string,
+  isAskingCode: () => boolean
+): Record<string, (form: URLSearchParams) => Promise<Response> | Response> => {
+  const isRight = (form: URLSearchParams): boolean =>
+    form.get("email") === ACCOUNT && form.get("pw") === PASSWORD;
+  const answers: Record<
+    string,
+    (form: URLSearchParams) => Promise<Response> | Response
+  > = {
+    "/bounce": (): Response =>
+      new Response(undefined, {
+        headers: { location: `${elsewhere}/login` },
+        status: TEMPORARY_REDIRECT,
+      }),
+    "/broken": (): Response =>
+      new Response("<p>Server error</p>", {
+        headers: { "content-type": "text/html" },
+        status: SERVER_ERROR,
+      }),
+    "/code": (form: URLSearchParams): Response =>
+      page(form.get("otp") === CODE ? INVOICES : CODE_FORM),
+    "/email": (): Promise<Response> =>
+      delayed(SLOW_MS, (): Response => page(PASSWORD_STEP)),
+    "/login": (form: URLSearchParams): Response => {
+      if (!isRight(form)) {
+        return page(`<p>Wrong password</p>${LOGIN}`);
+      }
+      return page(isAskingCode() ? CODE_FORM : INVOICES);
+    },
+    "/pw": (form: URLSearchParams): Response =>
+      page(form.get("pw") === PASSWORD ? INVOICES : PASSWORD_STEP),
+    "/slow-code": (form: URLSearchParams): Promise<Response> =>
+      delayed(
+        SLOW_MS,
+        (): Response =>
+          page(form.get("otp") === CODE ? INVOICES : codeFormOf("/slow-code"))
+      ),
+    "/slow-login": (form: URLSearchParams): Promise<Response> =>
+      delayed(
+        SLOW_MS,
+        (): Response =>
+          page(
+            isRight(form)
+              ? codeFormOf("/slow-code")
+              : loginFormOf("/slow-login")
+          )
+      ),
+  };
+  return answers;
+};
+
+/** The made-up site's pages, by path. */
+const getsOf = (
+  elsewhere: string,
+  port: () => number
+): Record<string, () => Response> => {
+  const pages: Record<string, () => Response> = {
+    "/action-away": (): Response => page(loginFormOf(`${elsewhere}/login`)),
+    "/action-http": (): Response =>
+      page(loginFormOf(`http://127.0.0.1:${port()}/login`)),
+    "/away": (): Response =>
+      new Response(undefined, {
+        headers: { location: `${elsewhere}/login` },
+        status: FOUND,
+      }),
+    "/bounce-form": (): Response => page(loginFormOf("/bounce")),
+    "/broken-form": (): Response => page(loginFormOf("/broken")),
+    "/slow": (): Response => page(loginFormOf("/slow-login")),
+    "/two-step": (): Response => page(EMAIL_STEP),
+  };
+  return pages;
+};
+
+/**
+ * A made-up site: `/login` signs in with the synthetic account, `/coded` asks a code after, `/slow` does both slowly,
+ * `/two-step` asks the account alone first, `/broken` fails with a server error; `/away`, `/action-away`, `/action-http`
+ * and `/bounce-form` try to send the browser, or the form, to `elsewhere` or plain http.
+ */
 const serveSite = (tls: Tls, elsewhere = ""): Site => {
   const posts: string[] = [];
   let isAskingCode = false;
-  const answerPost = (pathname: string, body: string): Response => {
-    posts.push(body);
-    const form = new URLSearchParams(body);
-    if (pathname === "/code") {
-      return page(form.get("otp") === CODE ? INVOICES : CODE_FORM);
-    }
-    const isRight =
-      form.get("email") === ACCOUNT && form.get("pw") === PASSWORD;
-    if (!isRight) {
-      return page(`<p>Wrong password</p>${LOGIN}`);
-    }
-    return page(isAskingCode ? CODE_FORM : INVOICES);
-  };
+  let port = 0;
+  const answers = postsOf(elsewhere, (): boolean => isAskingCode);
+  const pages = getsOf(elsewhere, (): number => port);
   const server = Bun.serve({
     fetch: async (req: Request): Promise<Response> => {
       const { pathname } = new URL(req.url);
       if (req.method === "POST") {
-        return answerPost(pathname, await req.text());
-      }
-      if (pathname === "/away") {
-        return new Response(undefined, {
-          headers: { location: `${elsewhere}/login` },
-          status: FOUND,
-        });
+        const body = await req.text();
+        posts.push(body);
+        return (
+          (await answers[pathname]?.(new URLSearchParams(body))) ?? page(LOGIN)
+        );
       }
       if (pathname === "/login" || pathname === "/coded") {
         isAskingCode = pathname === "/coded";
       }
-      return page(LOGIN);
+      return pages[pathname]?.() ?? page(LOGIN);
     },
     hostname: "127.0.0.1",
     port: 0,
     tls,
   });
+  port = server.port ?? 0;
   return {
     posts,
     stop: (): void => {
@@ -162,28 +251,62 @@ const proveOutcomes = async (tls: Tls): Promise<void> => {
   );
 };
 
-const proveDestination = async (tls: Tls): Promise<void> => {
+/** A sign-in at `path` of a site whose form goes to `elsewhere`: nothing of his reaches `elsewhere`. */
+const proveRefused = async (tls: Tls, path: string): Promise<string> => {
   const elsewhere = serveSite(tls);
   const site = serveSite(tls, elsewhere.url);
-  const moved = await signIn(`${site.url}/away`);
+  const moved = await signIn(`${site.url}${path}`);
   site.stop();
   elsewhere.stop();
   expectSame(
-    "a moved sign-in",
+    `${path}: the outcome`,
     [moved.outcome, moved.session === undefined],
     ["unknown", true]
   );
   expectSame(
-    "the password elsewhere",
+    `${path}: the password elsewhere`,
     elsewhere.posts.join("").includes("synthetic-Pa55"),
     false
   );
-  expectSame("posts to the card's site", site.posts, []);
+  return moved.why;
 };
 
-const RUN_TLS: Tls = await makeTls();
-await proveOutcomes(RUN_TLS);
-await proveDestination(RUN_TLS);
+const proveDestination = async (tls: Tls): Promise<void> => {
+  await proveRefused(tls, "/away");
+  const why = await proveRefused(tls, "/action-away");
+  expectSame(
+    "a form sending elsewhere, refused",
+    why.includes("Life refused"),
+    true
+  );
+  await proveRefused(tls, "/action-http");
+  await proveRefused(tls, "/bounce-form");
+};
+
+const proveSlowSites = async (tls: Tls): Promise<void> => {
+  const site = serveSite(tls);
+  const slow = await signIn(`${site.url}/slow`);
+  const afterCode = await slow.session?.enterCode(CODE);
+  await slow.session?.close();
+  const twoStep = await signIn(`${site.url}/two-step`);
+  await twoStep.session?.close();
+  const broken = await signIn(`${site.url}/broken-form`);
+  site.stop();
+  expectSame(
+    "slow, two-step and broken sites",
+    [slow.outcome, afterCode?.outcome, twoStep.outcome, broken.outcome],
+    ["codeNeeded", "signedIn", "signedIn", "unknown"]
+  );
+};
+
+const RUN_TLS: Tls & { dir: string } = await makeTls();
+try {
+  await proveOutcomes(RUN_TLS);
+  await proveDestination(RUN_TLS);
+  await proveSlowSites(RUN_TLS);
+} finally {
+  await rm(RUN_TLS.dir, { force: true, recursive: true });
+}
 process.stdout.write(
-  "site sign-in: signedIn, failed, codeNeeded then signedIn; a moved sign-in filled nothing\n"
+  "site sign-in: signedIn, failed, codeNeeded then signedIn; slow, two-step and error sites read right; a redirect, a form or a 307 to another site or to http filled nothing there\n"
 );

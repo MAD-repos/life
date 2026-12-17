@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
-import { text } from "../connector/connector-http";
+import { HEADERS, text } from "../connector/connector-http";
 import {
   enterCodeByHisWord,
   signInByHisWord,
@@ -23,7 +23,7 @@ const MAX_FIELD = 512;
 const SignInBody = z
   .object({
     account: z.string().min(1).max(MAX_FIELD).optional(),
-    cardVersion: z.string().max(MAX_FIELD).optional(),
+    cardVersion: z.string().min(1).max(MAX_FIELD),
     password: z.string().min(1).max(MAX_FIELD),
     ref: z.string().min(1).max(MAX_FIELD),
   })
@@ -51,9 +51,15 @@ const jsonOf = async (c: Context<Admitted>): Promise<unknown> => {
   }
 };
 
-/** A refusal's words, never the body's. */
-const refusalOf = (error: unknown): Response =>
-  text(error instanceof Error ? error.message : "not done", CONFLICT);
+/** A refusal's words, Life's own: never the body's secret, scrubbed again should one ever reach them. */
+const refusalOf = (error: unknown, secret: string): Response =>
+  text(
+    (error instanceof Error ? error.message : "not done").replaceAll(
+      secret,
+      "[hidden]"
+    ),
+    CONFLICT
+  );
 
 /** `POST /sign-in` and `POST /sign-in/code`, his phone's app only. */
 const signInRoutes = (): Hono<Admitted> => {
@@ -71,9 +77,11 @@ const signInRoutes = (): Hono<Admitted> => {
         return text("not a sign-in", BAD_REQUEST);
       }
       try {
-        return c.json(await signInByHisWord(body.data));
+        return Response.json(await signInByHisWord(body.data), {
+          headers: HEADERS,
+        });
       } catch (error: unknown) {
-        return refusalOf(error);
+        return refusalOf(error, body.data.password);
       }
     })
     .post("/sign-in/code", limit, async (c: Context<Admitted>) => {
@@ -85,9 +93,11 @@ const signInRoutes = (): Hono<Admitted> => {
         return text("not a code", BAD_REQUEST);
       }
       try {
-        return c.json(await enterCodeByHisWord(body.data));
+        return Response.json(await enterCodeByHisWord(body.data), {
+          headers: HEADERS,
+        });
       } catch (error: unknown) {
-        return refusalOf(error);
+        return refusalOf(error, body.data.code);
       }
     });
 };

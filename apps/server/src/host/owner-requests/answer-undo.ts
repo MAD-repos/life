@@ -29,6 +29,7 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 import { undoMoveEnd } from "../matters/correct-matter";
 import { forgetTaps, oneAnswerAtATime } from "./answer-result";
 import { removeEventByHisWord } from "./owner-request-event-calendar";
+import { closeSignInSession } from "./sign-in-by-his-word";
 
 // After his answer to a card (`answer_request_for_owner`'s `undo` and `rate`): his Undo, which takes the answer back while it did
 // nothing outside Life, and his mark on how Life did. One answer or Undo on a card at a time (`oneAnswerAtATime`).
@@ -120,6 +121,16 @@ export function afterAnswer(
 export const undoAnswer = (ref: string, remove = removeEventByHisWord) =>
   oneAnswerAtATime(ref, "undo", () => undo(ref, remove));
 
+/** His answer withdrawn; on a sign-in card, its signed-in browser closes too as the card opens again. */
+const withdrawAndClose = async (
+  ref: string,
+  done: Parameters<typeof withdrawAnswer>[1]
+): Promise<ReturnType<typeof withdrawAnswer>> => {
+  const line = withdrawAnswer(ref, done);
+  await closeSignInSession(ref);
+  return line;
+};
+
 async function undo(ref: string, remove: typeof removeEventByHisWord) {
   const d = agentQuestionsNow(clock(), {
     includeOwnerComposedMessages: true,
@@ -170,7 +181,7 @@ async function undo(ref: string, remove: typeof removeEventByHisWord) {
   }
   // Its calendar event removed first: the card opens only once it is gone.
   const removed = added ? await remove(added) : undefined;
-  const line = withdrawAnswer(ref, { removed, unsent });
+  const line = await withdrawAndClose(ref, { removed, unsent });
   return {
     changed: {
       deleted: Boolean(unsent),
