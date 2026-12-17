@@ -1,5 +1,6 @@
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
+import process from "node:process";
 import { buildNumber } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
 import { parseScriptArgs, timedStep } from "../shared/script-cli";
@@ -9,6 +10,7 @@ import { parseScriptArgs, timedStep } from "../shared/script-cli";
 // it archives unsigned and the Mac signs the result (phone-ci-archive.ts).
 
 const IOS = join(import.meta.dir, "../../apps/ios");
+const ARCHIVE_LIMIT = 1_800_000;
 const PHONE_SCHEME = "Life";
 
 interface PhoneArchive {
@@ -54,7 +56,7 @@ const archivePhone = async (archive: PhoneArchive): Promise<void> => {
   await mkdir(archive.derived, { recursive: true });
   await rm(archive.archivePath, { force: true, recursive: true });
   await timedStep(`archive (${PHONE_SCHEME}, ${archive.configuration})`, () =>
-    execOk(phoneArchiveCommand(archive), { cwd: IOS, timeout: 30 * 60_000 })
+    execOk(phoneArchiveCommand(archive), { cwd: IOS, timeout: ARCHIVE_LIMIT })
   );
 };
 
@@ -75,7 +77,7 @@ if (import.meta.main) {
     isSigned: false,
     packages: join(values.out, "packages"),
   });
-  console.log(`Archived ${PHONE_SCHEME} ${build}, unsigned`);
+  process.stdout.write(`Archived ${PHONE_SCHEME} ${build}, unsigned\n`);
 }
 
 export type { PhoneArchive };

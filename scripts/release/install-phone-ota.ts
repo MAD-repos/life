@@ -26,9 +26,17 @@ import {
   SIGNING_CERT,
   VOICE_SUPPORT_DIR,
 } from "./ota-signing";
+import { archivePhone } from "./phone-archive";
+import {
+  archivePhoneOnGitHub,
+  declaredEntitlements,
+  verifyExportedEntitlements,
+} from "./phone-ci-archive";
 
 //   bun run install:phone --delivery ota [--notes "what changed"] [--port 8445] [--debug] [--refresh-profile] [--no-serve]
+//     [--compile-on github]
 // Builds the full Life app (Bluetooth, Watch, Widgets, notification extensions) in Release by default.
+// `--compile-on github` compiles there and signs here, or compiles here when GitHub fails or takes over 15 minutes.
 // Signs with ota-signing.ts and serves the page, manifest.plist and .ipa from a standing folder outside any worktree.
 
 const ROOT = join(import.meta.dir, "../..");
@@ -53,29 +61,39 @@ const APP = {
 
 export function otaTargetsOf(baseBundleId: string): OtaTargetSpec[] {
   return [
-    { bundleId: baseBundleId, name: "Life", profileName: "Life AdHoc" },
+    {
+      bundleId: baseBundleId,
+      entitlements: "Life/Life.entitlements",
+      name: "Life",
+      profileName: "Life AdHoc",
+    },
     {
       bundleId: `${baseBundleId}.widgets`,
+      entitlements: "Widgets/Widgets.entitlements",
       name: "Life Widgets",
       profileName: "Life Widgets AdHoc",
     },
     {
       bundleId: `${baseBundleId}.notification-service`,
+      entitlements: "NotificationService/NotificationService.entitlements",
       name: "Life Notification Service",
       profileName: "Life Notification Service AdHoc",
     },
     {
       bundleId: `${baseBundleId}.notification-content`,
+      entitlements: "NotificationContent/NotificationContent.entitlements",
       name: "Life Notification Content",
       profileName: "Life Notification Content AdHoc",
     },
     {
       bundleId: `${baseBundleId}.watchkitapp`,
+      entitlements: "Watch/App/Watch.entitlements",
       name: "Life Watch",
       profileName: "Life Watch AdHoc",
     },
     {
       bundleId: `${baseBundleId}.watchkitapp.widgets`,
+      entitlements: "Watch/Widgets/Widgets.entitlements",
       name: "Life Watch Widgets",
       profileName: "Life Watch Widgets AdHoc",
     },
@@ -382,6 +400,7 @@ export function parseCliArgs(argv: string[]) {
   const { values } = parseScriptArgs(
     {
       options: {
+        "compile-on": { type: "string" },
         debug: { type: "boolean" },
         "no-serve": { type: "boolean" },
         notes: { type: "string" },
@@ -397,7 +416,12 @@ export function parseCliArgs(argv: string[]) {
     throw new Error(`invalid --port: ${portRaw}`);
   }
   const configuration = values.debug ? "Debug" : "Release";
+  const compileOn = values["compile-on"] ?? "mac";
+  if (compileOn !== "mac" && compileOn !== "github") {
+    throw new Error("--compile-on must be mac or github");
+  }
   return {
+    compileOnGitHub: compileOn === "github",
     configuration,
     notes: values.notes,
     port,
@@ -467,7 +491,6 @@ async function main() {
   const opts = parseCliArgs(process.argv.slice(2));
   const teamId: string = project.settings.base.DEVELOPMENT_TEAM;
   const marketingVersion: string = project.settings.base.MARKETING_VERSION;
-  const build = buildNumber();
   const otaDir = join(VOICE_SUPPORT_DIR, APP.otaDirName);
   const publicDir = join(otaDir, "public");
 
@@ -496,44 +519,43 @@ async function main() {
   const sha = gitOut(ROOT, ["rev-parse", "--short", "HEAD"]);
   const commit = `${sha}${dirty ? "+" : ""}`;
 
-  await timedStep("xcodegen", () =>
-    execOk(["xcodegen", "generate", "--use-cache", "--quiet"], { cwd: IOS })
-  );
-
-  await mkdir(derived, { recursive: true });
-  await rm(archivePath, { force: true, recursive: true });
   await rm(exportDir, { force: true, recursive: true });
 
-  const archiveFlags = [
-    "-project",
-    "Life.xcodeproj",
-    "-scheme",
-    APP.scheme,
-    "-configuration",
-    opts.configuration,
-    "-destination",
-    "generic/platform=iOS",
-    "-derivedDataPath",
-    derived,
-    "-clonedSourcePackagesDirPath",
-    spmCache,
-    "-archivePath",
-    archivePath,
-    "-skipPackagePluginValidation",
-    `CURRENT_PROJECT_VERSION=${build}`,
-    "COMPILER_INDEX_STORE_ENABLE=NO",
-    ...(opts.configuration === "Debug"
-      ? ["DEBUG_INFORMATION_FORMAT=dwarf"]
-      : []),
-    "-quiet",
-    "archive",
-  ];
-  await timedStep(`archive (${APP.scheme}, ${opts.configuration})`, () =>
-    execOk(["xcodebuild", ...archiveFlags], {
-      cwd: IOS,
-      timeout: 30 * 60_000,
-    })
-  );
+  const declared = await declaredEntitlements(otaTargetsOf(baseBundleId), {
+    baseBundleId,
+    teamId,
+  });
+  const archiveLocally = async (): Promise<string> => {
+    const localBuild = buildNumber();
+    await archivePhone({
+      archivePath,
+      build: localBuild,
+      configuration: opts.configuration,
+      derived,
+      isSigned: true,
+      packages: spmCache,
+    });
+    return localBuild;
+  };
+  const archiveOnGitHub = async (): Promise<string> => {
+    if (dirty || opts.configuration !== "Release") {
+      throw new Error("GitHub compiles only a committed Release build");
+    }
+    return await archivePhoneOnGitHub({
+      archivePath,
+      commit: gitOut(ROOT, ["rev-parse", "HEAD"]),
+      declared,
+      repo: ROOT,
+    });
+  };
+  const build = opts.compileOnGitHub
+    ? await archiveOnGitHub().catch(async (error: Error): Promise<string> => {
+        process.stdout.write(
+          `Compiling on this Mac instead: ${error.message}\n`
+        );
+        return await archiveLocally();
+      })
+    : await archiveLocally();
   if (opts.configuration === "Release") {
     await timedStep("dsyms", () =>
       archiveDsyms(join(archivePath, "dSYMs"), "*.dSYM", commit)
@@ -562,6 +584,9 @@ async function main() {
   if (!existsSync(exportedIpa)) {
     throw new Error(`expected ${exportedIpa} after exportArchive`);
   }
+  await timedStep("entitlements", () =>
+    verifyExportedEntitlements(exportedIpa, declared)
+  );
 
   const target = opts.serve
     ? parseOtaTarget(await execOk(["tailscale", "status", "--json"]), opts.port)

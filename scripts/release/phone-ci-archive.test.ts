@@ -1,0 +1,99 @@
+import { describe, expect, it } from "bun:test";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import workflow from "../../.github/workflows/phone-build.yml";
+import project from "../../apps/ios/project.yml";
+import { withScratchDir } from "../shared/script-cli";
+import { otaTargetsOf, parseCliArgs } from "./install-phone-ota";
+import { phoneArchiveCommand } from "./phone-archive";
+import {
+  declaredEntitlements,
+  runIdOf,
+  signedBundlesOf,
+} from "./phone-ci-archive";
+
+const archive = {
+  archivePath: "/out/Life.xcarchive",
+  build: "20261217.1005",
+  configuration: "Release",
+  derived: "/out/derived",
+  packages: "/out/packages",
+};
+
+describe("phone archive", () => {
+  it("github and the Mac archive with the same command, but for the signature", () => {
+    const signed = phoneArchiveCommand({ ...archive, isSigned: true });
+    const unsigned = phoneArchiveCommand({ ...archive, isSigned: false });
+    expect(signed).not.toContain("CODE_SIGNING_ALLOWED=NO");
+    expect(
+      unsigned.filter((arg) => arg !== "CODE_SIGNING_ALLOWED=NO")
+    ).toStrictEqual(signed);
+    expect(unsigned).toContain("CODE_SIGNING_ALLOWED=NO");
+  });
+
+  it("every bundle has the entitlements its target declares, with no Xcode variable left", async () => {
+    const targets = otaTargetsOf("com.example.life");
+    const declaredPaths = Object.values<{ entitlements?: { path?: string } }>(
+      project.targets
+    ).flatMap((target) => target.entitlements?.path ?? []);
+    expect(new Set(targets.map((t) => t.entitlements))).toStrictEqual(
+      new Set(declaredPaths)
+    );
+    const declared = await declaredEntitlements(targets, {
+      baseBundleId: "com.example.life",
+      teamId: "TEAM",
+    });
+    expect([...declared.values()].join("")).not.toContain("$(");
+    expect(declared.get("com.example.life")).toContain("aps-environment");
+    expect(declared.get("com.example.life.notification-service")).toContain(
+      "TEAM.com.example.life"
+    );
+  });
+
+  it("inner bundles are signed before the ones that contain them", async () => {
+    await withScratchDir(
+      "life-bundles-",
+      async (dir: string): Promise<void> => {
+        const app = join(dir, "Life.app");
+        await mkdir(join(app, "PlugIns/A.appex"), { recursive: true });
+        await mkdir(join(app, "Watch/W.app/PlugIns/B.appex"), {
+          recursive: true,
+        });
+        expect(
+          (await signedBundlesOf(app)).map((path) => path.slice(dir.length))
+        ).toStrictEqual([
+          "/Life.app/Watch/W.app/PlugIns/B.appex",
+          expect.any(String),
+          expect.any(String),
+          "/Life.app",
+        ]);
+      }
+    );
+  });
+});
+
+describe("phone build on GitHub", () => {
+  it("the run is the one GitHub says it started", () => {
+    expect(runIdOf("https://x.test/actions/runs/12\n")).toBe("12");
+    expect(() => runIdOf("Created workflow_dispatch event")).toThrow("no run");
+  });
+
+  it("the Mac compiles unless GitHub is asked for", () => {
+    expect(parseCliArgs([]).compileOnGitHub).toBe(false);
+    expect(parseCliArgs(["--compile-on", "github"]).compileOnGitHub).toBe(true);
+    expect(() => parseCliArgs(["--compile-on", "elsewhere"])).toThrow(
+      "mac or github"
+    );
+  });
+
+  // Regression case: phone-build-no-secrets
+  it("the public phone build reads the repo only and holds no secret", async () => {
+    const source = await Bun.file(
+      join(import.meta.dir, "../../.github/workflows/phone-build.yml")
+    ).text();
+    expect(workflow.permissions).toStrictEqual({ contents: "read" });
+    expect(Object.keys(workflow.on)).toStrictEqual(["workflow_dispatch"]);
+    expect(source).not.toContain("secrets.");
+    expect(source).not.toContain("environment:");
+  });
+});
