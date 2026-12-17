@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -34,6 +35,9 @@ class Fixture(unittest.TestCase):
         turn.git("remote", "add", "origin", str(Path.cwd() / ".git/remote"))
         self.path = Path(".git/life-publication.json")
         self.cmd = [sys.executable, turn.__file__, "direct"]
+        env_patch = patch.dict(os.environ, {"LIFE_DOOR_MEASURE": "0"})
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
 
     @classmethod
     def seed_repo(cls):
@@ -311,6 +315,101 @@ class Admission(Fixture):
             with self.assertRaisesRegex(SystemExit, "open same-repository PR"):
                 turn.prepare("7", changed_head)
         self.assertEqual(turn.git("rev-parse", "origin/topic"), head)
+
+    def test_door_measure_trigger_runs_detached_after_lock_release(self):
+        # Parses verified squash SHAs from both normal JSON output and reconciled text output.
+        squash_a = "a" * 40
+        squash_b = "b" * 40
+        self.assertEqual(turn.parse_landed_sha(json.dumps({"sha": squash_a, "merged": True}) + "\n"), squash_a)
+        self.assertEqual(
+            turn.parse_landed_sha(f"Verified remote squash {squash_b} on origin/main for #7\n"),
+            squash_b,
+        )
+        self.assertIsNone(turn.parse_landed_sha("unrelated output"))
+
+        head = self.ready
+        marker = Path.cwd() / ".git/measure-probe.json"
+        lock_path, _ = turn.files_of("main")
+        probe = Path.cwd() / ".git/measure-probe.py"
+        probe.write_text(
+            "import fcntl, json, os, pathlib, sys\n"
+            "lock_file = pathlib.Path(sys.argv[1])\n"
+            "marker = pathlib.Path(sys.argv[2])\n"
+            "with lock_file.open('a') as f:\n"
+            "    try:\n"
+            "        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)\n"
+            "        lock_free = True\n"
+            "        fcntl.flock(f, fcntl.LOCK_UN)\n"
+            "    except BlockingIOError:\n"
+            "        lock_free = False\n"
+            "marker.write_text(json.dumps({\n"
+            "    'args': sys.argv[3:],\n"
+            "    'lock_free': lock_free,\n"
+            "    'has_pub_record': 'LIFE_PUBLICATION_RECORD' in os.environ,\n"
+            "    'has_heavy_lane': 'HEAVY_LANE' in os.environ,\n"
+            "}))\n"
+            "sys.exit(42)\n"
+        )
+        measure_cmd = (sys.executable, str(probe), str(lock_path), str(marker))
+
+        def wait_marker():
+            for _ in range(100):
+                if marker.exists() and marker.read_text().strip():
+                    return json.loads(marker.read_text())
+                time.sleep(0.05)
+            self.fail("detached measure probe did not write marker")
+
+        # 1. PR squash landing: captures exact squash SHA, runs detached after lock release, ignores exit code 42.
+        data = dict(state="OPEN", isCrossRepository=False, baseRefName="main", headRefName="topic", headRefOid=head)
+        original_read = turn.read
+        def fake_read(*args):
+            return json.dumps(data) if args[0] == "gh" else original_read(*args)
+        door_script = Path.cwd() / ".git/fake-door.py"
+        door_script.write_text(
+            "import json, sys\n"
+            "if '--check-only' in sys.argv:\n"
+            "    sys.exit(0)\n"
+            f"print(json.dumps({{'sha': {squash_a!r}, 'merged': True}}))\n"
+        )
+        env_clean = {k: v for k, v in os.environ.items() if k != "LIFE_DOOR_MEASURE"}
+        with (
+            patch.dict(os.environ, env_clean, clear=True),
+            patch.object(turn, "read", fake_read),
+            patch.object(turn, "DOOR", (sys.executable, str(door_script))),
+            patch.object(turn, "DOOR_MEASURE", measure_cmd),
+        ):
+            turn.main("merge", "7")
+        got = wait_marker()
+        self.assertTrue(got["lock_free"])
+        self.assertFalse(got["has_pub_record"])
+        self.assertFalse(got["has_heavy_lane"])
+        self.assertEqual(got["args"][:4], ["--target", "7", "--sha", squash_a])
+        marker.unlink()
+
+        # 2. Off switch file suppresses trigger.
+        off_file = turn.common_dir() / "life-door" / "off"
+        off_file.parent.mkdir(parents=True, exist_ok=True)
+        off_file.touch()
+        with (
+            patch.dict(os.environ, env_clean, clear=True),
+            patch.object(turn, "read", fake_read),
+            patch.object(turn, "DOOR", (sys.executable, str(door_script))),
+            patch.object(turn, "DOOR_MEASURE", measure_cmd),
+        ):
+            turn.main("merge", "7")
+        time.sleep(0.1)
+        self.assertFalse(marker.exists())
+        off_file.unlink()
+
+        # 3. Direct push landing triggers with --target direct and exact pushed HEAD after lock release.
+        with (
+            patch.dict(os.environ, env_clean, clear=True),
+            patch.object(turn, "DOOR_MEASURE", measure_cmd),
+        ):
+            turn.main("direct")
+        got_direct = wait_marker()
+        self.assertTrue(got_direct["lock_free"])
+        self.assertEqual(got_direct["args"][:4], ["--target", "direct", "--sha", head])
 
 
 if __name__ == "__main__":

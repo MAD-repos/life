@@ -338,7 +338,7 @@
       "n1-doors": "merge-scripts",
       "n4-cost-fields": "observation-modality"
     },
-    "sha256": "8916d1ecc4ed0ddca930ec58b344c8f1fdfeffcd4ff1564d1c3609e1442c04f1"
+    "sha256": "df9eff3701f3ad9237a727f52b503e516a2727e854e16566109c9be178dffd2a"
   },
   "docs/prompts.md": {
     "contracts": {
