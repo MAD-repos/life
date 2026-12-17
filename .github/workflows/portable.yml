@@ -302,6 +302,8 @@ jobs:
           if [[ -n "$COMPARE_BASE" ]]; then
             echo "checked $GROUP $(git rev-parse HEAD)"
           fi
+          # Throwaway rehearsal only. Force the same isolated TS failure on both commits.
+          sed -i '/^  types: \[/,/^  \],/c\  types: ["bun","x","tsc","--ignoreConfig","--noResolve","--skipLibCheck","--noEmit","scripts/gates/hosted-plan.ts"],' scripts/gates/check-commands.ts
           if ! bun scripts/gates/hosted-check.ts "$GROUP" "${EXTRA_ARGS[@]}"; then
             if [[ "$GROUP" = apple ]]; then
               swift build --build-tests --package-path apps/ios/Kit --scratch-path .build/kit --cache-path "$HOME/Library/Caches/life-spm" || true
