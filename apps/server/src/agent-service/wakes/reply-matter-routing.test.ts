@@ -440,7 +440,9 @@ describe("reply matter trust", () => {
     });
     expect(await nextPowerOf(s)).toBe("reads");
   });
+});
 
+describe("reply matter trust as others write in", () => {
   for (const isGroup of [false, true]) {
     for (const [writer, power] of [
       [STRANGER, "reads"],
