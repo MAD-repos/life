@@ -25,7 +25,6 @@ import {
 } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { classifyConversationsSql } from "./conversation-reads";
-import { readJobWordsIn } from "./jobs";
 
 export function conversationsBefore(tx: Db, sourceId: string, from: number) {
   return tx
@@ -191,12 +190,29 @@ export function closeAndClassify(
   written.conversations.push(...rows.map((r) => r.id));
 }
 
+// The words of the source's turns that overlap `bounds`. A turn lies inside its job's capture range (a job without
+// one is always looked at), so jobs that end before the cut are left out by index: joined, SQLite read every job
+// of the source and looked up each one's turns, on every regroup.
 export const readGroupingWords = (
   tx: Db,
   sourceId: string,
   bounds: { cut: number; stop: number }
-) =>
-  readJobWordsIn(tx, sourceId, overlapping(turns.startAt, turns.endAt, bounds));
+) => {
+  const ofSource = sql`select id from transcription_jobs where source_id = ${sourceId}`;
+  const held = Number.isFinite(bounds.cut)
+    ? sql`${ofSource} and capture_end > ${bounds.cut} union all ${ofSource} and capture_end is null`
+    : ofSource;
+  return tx
+    .select({ words: turns.words })
+    .from(turns)
+    .where(
+      and(
+        sql`${turns.jobId} in (${held})`,
+        overlapping(turns.startAt, turns.endAt, bounds)
+      )
+    )
+    .all();
+};
 
 export const overlapping = (
   start: SQLiteColumn,
