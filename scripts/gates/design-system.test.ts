@@ -290,9 +290,12 @@ test("gates-ii-ratchets: Swift rules count literal sleeps and block radii withou
 // Closed primitive inventory: feature organisms belong to their feature folder; every addition needs an explicit decision.
 const APPLE_PRIMITIVES = [
   "ActionPill",
+  "BarButton",
+  "BarSearchField",
   "Caps",
   "CheckLine",
   "CheckLines",
+  "ClearBack",
   "Components",
   "CountBadge",
   "Field",

@@ -25,7 +25,7 @@ import XCTest
         appears(element(AID.pairRetry), "Not paired")
         tap(AID.pairCancel)
         // The link opened Pair inside Settings: back, then Close, to the thread.
-        app.navigationBars.buttons["Settings"].tap()
+        back.tap()
         app.buttons["Close"].firstMatch.tap()
         vanishes(app.navigationBars.firstMatch, "Settings, closed")
         openTheAsk()

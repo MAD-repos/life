@@ -72,6 +72,7 @@ struct SettingsScreen: View {
             #endif
             }
         }
+        .modifier(ClearBack())
         .toolbar { CloseItem { dismiss() } }
     }
 

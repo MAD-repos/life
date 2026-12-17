@@ -232,6 +232,7 @@ struct OverlayPage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.bg.ignoresSafeArea())
+        .modifier(ClearBack())
         .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
         .environment(\.pageID, page.id)
     }

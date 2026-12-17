@@ -16,16 +16,7 @@ struct SheetHeader: View {
         HStack {
             if let title { Text(title).font(font).foregroundStyle(color) }
             Spacer(minLength: 0)
-            // The system's close (`CloseItem`'s), drawn in glass here since no bar draws it (owner, 9 Dec 2026).
-            // Out of a bar the role alone draws the word "Close": Life's own close mark is given, as the bar's xmark.
-            Button(role: .close, action: close) {
-                Label {
-                    Text(GlanceCopy.close)
-                } icon: {
-                    Glyph(.close)
-                }.labelStyle(.iconOnly)
-            }
-            .buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+            BarButton(glyph: .close, label: GlanceCopy.close, action: close)
         }
         .toolbar(.hidden, for: .navigationBar)
     }
@@ -78,13 +69,21 @@ extension View {
     }
 }
 
-/// Native iOS Liquid Glass close button (`Button(role: .close)`), on iPhone Duo's right-side vertical rail and
-/// top-trailing on regular iPhones.
+/// A bar's Close: a `BarButton` top-trailing on regular iPhones; on iPhone Duo's right-side vertical rail the system's
+/// own (`Button(role: .close)`), which the rail sizes itself.
 struct CloseItem: ToolbarContent {
     let close: () -> Void
+    @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
 
     var body: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) { Button(role: .close, action: close) }.prefersVerticalRail()
+        if hasTrailingSideBar {
+            ToolbarItem(placement: .topBarTrailing) { Button(role: .close, action: close) }.prefersVerticalRail()
+        } else {
+            ToolbarItem(placement: .topBarTrailing) {
+                BarButton(glyph: .close, label: GlanceCopy.close, action: close)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
     }
 }
 
