@@ -181,6 +181,7 @@ against. What the server owns and what the phone copies: `docs/voice/sync.md`.
   Whether a live conversation holds a given job: `isJobHeldSql` (`store/held-jobs.ts`). A correlated
   `exists (… conversation_jobs where job_id = …)` builds the whole view, every turn row read from disk.
   A read of turns by time bounds `start_at` on both sides: one side alone walks the archive (`turn-reads.test.ts`).
+  A read of one source's turns names its jobs by capture range and never joins on `source_id` alone: that walks every job of the source (`grouping-reads.test.ts`).
 - `fixtures/wire/` holds real answers, checked by `wire.test.ts` and decoded by Kit's `WireTests`; after a deliberate
   change to a shape run it with `WRITE_WIRE=1`; `fixtures/time-map.json` is read by
   both sides too, and so is `fixtures/fragments/` (the join's `joined.ogg`, rewritten by `WRITE_WIRE=1`). Cases only the server reads are in `apps/voice-server/fixtures/` (grouping, speaker tokens), and so is the voice eval's baseline (`eval:voices` rewrites it).

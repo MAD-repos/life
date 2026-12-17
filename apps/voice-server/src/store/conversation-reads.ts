@@ -62,6 +62,7 @@ export function conversationFactsSql(
       where c.retired_at is null ${among(ids)}`;
 }
 
+// `cross join` reads a conversation's own turns first, by time: SQLite began with every job of the source.
 export const classifyConversationsSql = (
   sourceId: string,
   window: SQL,
@@ -82,7 +83,7 @@ export const classifyConversationsSql = (
               and ${touchesJob("l")})
             and not exists (select 1 from transcription_jobs j where j.source_id = ${sourceId}
               and ${touchesJob("l")} and j.state <> 'completed')
-            and not exists (select 1 from turns t join transcription_jobs j on j.id = t.job_id
+            and not exists (select 1 from turns t cross join transcription_jobs j on j.id = t.job_id
               where j.source_id = ${sourceId} and ${holdsTurn("l")})
             then 'silent'
           else 'conversation'

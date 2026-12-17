@@ -13,7 +13,6 @@ import {
   speechFragments,
   transcriptionJobs,
   transcripts,
-  turns,
   unfinishedJobStates,
   waitsForCredits,
 } from "@voice/db/schema";
@@ -720,18 +719,6 @@ export const storeOldJobAudio = (db: Db, id: string, key: string) =>
     .set({ objectKey: key })
     .where(and(eq(jobs.id, id), isNull(jobs.objectKey)))
     .run();
-
-export const readJobWordsIn = (
-  db: Db,
-  sourceId: string,
-  overlap: SQL | undefined
-) =>
-  db
-    .select({ words: turns.words })
-    .from(turns)
-    .innerJoin(jobs, eq(jobs.id, turns.jobId))
-    .where(and(eq(jobs.sourceId, sourceId), overlap))
-    .all();
 
 export const readJobExcerptAudio = (db: Db, jobId: string) =>
   db
