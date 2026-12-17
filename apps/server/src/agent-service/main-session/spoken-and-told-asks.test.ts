@@ -675,62 +675,91 @@ describe("spoken-ask failed replacement and retry", (): void => {
   });
 });
 
-describe("spoken-ask retry beside new asks", (): void => {
-  test("a retry held by a slow relay delays no new ask, runs once, and keeps an outcome that fails meanwhile", async (): Promise<void> => {
-    const d = agentServiceOf();
-    const held = Promise.withResolvers<boolean>();
-    let isRetrying = false;
-    let isAccepted = false;
-    const pushes = spyOn(push, "notifyPhone").mockImplementation(
-      (p): Promise<boolean> => {
-        if (isRetrying) {
-          isRetrying = false;
-          return held.promise;
-        }
-        return Promise.resolve(p.kind === "thread.heard" || isAccepted);
+/** A relay that takes receipts, refuses outcomes until `accept`, and holds the outcome sent after `holdNext` until `release`. */
+const slowRelay = (): {
+  accept: () => void;
+  holdNext: () => void;
+  outcomes: () => string[];
+  release: () => void;
+  restore: () => void;
+} => {
+  const held = Promise.withResolvers<boolean>();
+  let isHolding = false;
+  let isAccepting = false;
+  const pushes = spyOn(push, "notifyPhone").mockImplementation(
+    (p): Promise<boolean> => {
+      if (isHolding && p.kind === "thread.answered") {
+        isHolding = false;
+        return held.promise;
       }
-    );
-    const outcomes = () =>
-      pushes.mock.calls.flatMap(([p]) =>
-        p.kind === "thread.answered" ? [p.pushId] : []
-      );
-    const answer = async (n: number, text: string): Promise<void> => {
-      const ref: string = await d.toldMain(n);
-      d.s.fake.hear(ref, { kind: "words", text });
-      d.s.fake.exit(ref, true);
-      await settle();
-    };
+      return Promise.resolve(p.kind === "thread.heard" || isAccepting);
+    }
+  );
+  return {
+    accept: (): void => {
+      isAccepting = true;
+    },
+    holdNext: (): void => {
+      isHolding = true;
+    },
+    outcomes: (): string[] =>
+      pushes.mock.calls.flatMap(([p]): string[] =>
+        p.kind === "thread.answered" ? [p.pushId ?? ""] : []
+      ),
+    release: (): void => held.resolve(true),
+    restore: (): void => pushes.mockRestore(),
+  };
+};
+
+/** He says `request`; the main session answers them as its `askNumber`th ask. */
+const askAndAnswer = async (
+  d: ReturnType<typeof agentServiceOf>,
+  askNumber: number,
+  request: string
+): Promise<void> => {
+  spoken(request);
+  await d.receive();
+  const ref: string = await d.toldMain(askNumber);
+  d.s.fake.hear(ref, { kind: "words", text: `Answer ${askNumber}.` });
+  d.s.fake.exit(ref, true);
+  await settle();
+};
+
+const passRetryDelay = (): void => {
+  setSystemTime(new Date(clock().getTime() + MIN + ONE_SECOND_MS));
+};
+
+describe("spoken-ask retry beside new asks", (): void => {
+  test("a spoken answer's retry held by a slow relay delays no new ask, runs once, and keeps an outcome that fails meanwhile", async (): Promise<void> => {
+    const d = agentServiceOf();
+    const relay = slowRelay();
     try {
-      spoken("check my train");
-      await d.receive();
-      await answer(1, "Leaves at 18:42.");
-      const [first] = outcomes();
+      await askAndAnswer(d, 1, "check my train");
+      const first = relay.outcomes()[0] ?? "";
 
       // The first answer's retry hangs; a new ask is still taken, and its own answer's push fails meanwhile.
-      setSystemTime(new Date(clock().getTime() + MIN + ONE_SECOND_MS));
-      isRetrying = true;
-      spoken("check my bus");
-      await d.receive();
-      await answer(2, "Leaves at 19:10.");
-      const second = outcomes().at(-1);
+      passRetryDelay();
+      relay.holdNext();
+      await askAndAnswer(d, 2, "check my bus");
+      const second = relay.outcomes().at(-1) ?? "";
       expect(second).not.toBe(first);
-      expect(outcomes()).toStrictEqual([first, first, second]);
+      expect(relay.outcomes()).toStrictEqual([first, first, second]);
 
       // Still held: another tick starts no second run.
-      setSystemTime(new Date(clock().getTime() + MIN + ONE_SECOND_MS));
+      passRetryDelay();
       await d.receive();
-      expect(outcomes()).toHaveLength(EXPECTED_THREE_PUSHES);
+      expect(relay.outcomes()).toHaveLength(EXPECTED_THREE_PUSHES);
 
       // The first lands; the second is still on the list and goes next.
-      isAccepted = true;
-      held.resolve(true);
+      relay.accept();
+      relay.release();
       await settle();
       await d.receive();
       await settle();
-      expect(outcomes()).toStrictEqual([first, first, second, second]);
+      expect(relay.outcomes()).toStrictEqual([first, first, second, second]);
     } finally {
-      held.resolve(true);
-      pushes.mockRestore();
+      relay.release();
+      relay.restore();
       setSystemTime();
     }
   });

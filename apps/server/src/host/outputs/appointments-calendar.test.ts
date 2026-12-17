@@ -723,31 +723,23 @@ describe("appointment push bounded retry", (): void => {
     await syncAppointments(new Date(NOW.getTime() + FULL_DAY_MS));
     expect(pushed).toHaveBeenCalledTimes(EXPECTED_THREE_CALLS);
   });
+});
 
+describe("appointment push after a refused create", (): void => {
   test("a create Google refuses keeps the push of the appointment created before it", async (): Promise<void> => {
-    const kept = appointment({
-      end: "2031-03-12 10:00",
-      id: "apt_0000000000aa",
-      start: "2031-03-12 09:00",
-    });
-    const refused = appointment({
-      end: "2031-03-15 11:00",
-      id: "apt_0000000000bb",
-      start: "2031-03-15 10:00",
-    });
-    await writeNightAppointments([kept, refused]);
+    const day = { end: "2031-03-12 10:00", start: "2031-03-12 09:00" };
+    await writeNightAppointments([
+      appointment({ ...day, id: "apt_0000000000aa" }),
+      appointment({ ...day, id: "apt_0000000000bb" }),
+    ]);
     const { create } = fake;
-    let created = 0;
-    fake.create = (f, props) => {
-      created += 1;
-      return created === 1
-        ? create(f, props)
-        : Promise.reject(new Error("gog calendar create: offline"));
-    };
+    const creating = spyOn(fake, "create")
+      .mockRejectedValue(new Error("gog calendar create: offline"))
+      .mockImplementationOnce(create);
     try {
       await expect(syncAppointments(NOW)).rejects.toThrow("offline");
     } finally {
-      fake.create = create;
+      creating.mockRestore();
     }
     const [taken] = [...events.values()];
     expect(pushed.mock.calls.map(([p]) => p)).toStrictEqual([

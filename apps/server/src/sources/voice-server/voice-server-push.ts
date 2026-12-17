@@ -66,13 +66,14 @@ export const notifyRemovals = async (
   ids: readonly string[],
   push: typeof notifyPhone
 ): Promise<string[]> => {
-  const failed: string[] = [];
-  for (let i = 0; i < ids.length; i += REMOVED_MAX) {
-    const batch = ids.slice(i, i + REMOVED_MAX);
-    // biome-ignore lint/performance/noAwaitInLoops: send every removal batch in order
-    if (!(await push({ kind: "requestsForOwner.removed", removed: batch }))) {
-      failed.push(...batch);
+  const failed: string[][] = await Array.fromAsync(
+    { length: Math.ceil(ids.length / REMOVED_MAX) },
+    async (_, i): Promise<string[]> => {
+      const removed = ids.slice(i * REMOVED_MAX, (i + 1) * REMOVED_MAX);
+      return (await push({ kind: "requestsForOwner.removed", removed }))
+        ? []
+        : removed;
     }
-  }
-  return failed;
+  );
+  return failed.flat();
 };

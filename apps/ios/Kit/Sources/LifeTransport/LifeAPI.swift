@@ -120,14 +120,6 @@ extension LifeAPI {
         case .unchanged: return try ThreadRead.parsed(#"{"items":[]}"#)
         }
     }
-
-    /// Default for test doubles: reports appointment read unavailable.
-    public func readAppointment(_: AppointmentKey, for _: PairingTarget, timeout _: TimeInterval?) async throws
-        -> String
-    {
-        await Task.yield()
-        throw MCPError.failed("Appointment read is unavailable.")
-    }
 }
 
 public struct MCPLifeAPI: LifeAPI {
