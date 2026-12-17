@@ -159,7 +159,7 @@ Heads 93a39148d5, ca1becc6e7, df86bea2e1, 1cad8e8a65. All accepted:
 1. #3327: a model-written `todo_item` step gives a stranger's reply matter full power (probed).
 2. #3327: a stranger in a group inherits full power from a known person's open reply matter (probed).
 3. #3328: an agent's shell changes settings with invented `--said` words (probed).
-4. #3332: Codex read-only turns can't finish, wait or save notes: approvals declined (probed).
+4. #3332: Codex read-only turns can't call `finish_assignment`, wait or save notes: approvals declined (probed).
 5. #3332: a read-only turn can't read what the owner told it (`read_forwarded_owner_ask` is worker-only).
 6. #3333: v1 instructions read as none until converted. Decision: the converter runs once at Life's start, before the
    observer and the agent service; deleted with its command in a follow-up PR once verified.
