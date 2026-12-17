@@ -1,8 +1,8 @@
 {
-  "agent-service-brief.v4.md": {
+  "agent-service-brief.v5.md": {
     "receipt": "prompts/rechecks/agent-service-brief.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: agent-service-brief-slots-compose, agent-service-brief-standing-contract-kept; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
-    "sha256": "f4fed500a385b692dd1f1fb4659c3df3aa0e17d34d906f2a13649cf8f16b2e95"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 8/8 passed (live OpenRouter, DeepSeek V4.1 Flash), including optional recovery, refusal and read-only turns",
+    "sha256": "06ec6afbeb566f58fe8f02d72ec1ad446d69153412d78e957089ff8664e09994"
   },
   "answer-first.v2.md": {
     "sha256": "9ac76d8eaa32db2e5a937e7148cb65885e7f5191c3ae81e9905dd7b4b676fdaa",

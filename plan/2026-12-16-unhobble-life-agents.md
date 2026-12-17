@@ -41,7 +41,7 @@ This plan narrows the [earlier design](2026-12-15-agent-harness.md) to Ask Life 
 
 **Ask Life.** Remove mandatory rereads, lookup order, minimum search counts and delegation by reply length across the [main brief](../prompts/main-session.v10.md), [answer guidance](../prompts/answer-first.v2.md) and tool help. Reuse relevant context for rewrites. Check current evidence for mutable claims, conflicts, attribution and consequential actions. Delegate for continuity, access or responsiveness. Honor explicit worker choices.
 
-**Workers.** Shorten the [standing brief](../prompts/agent-service-brief.v4.md) and [first turn](../prompts/first-turn.v5.md). Let workers choose sources, filter breadth, timing and how to handle a lead. Keep the goal, evidence, remaining work and next trigger recoverable. Preserve owner modes and closure rules.
+**Workers.** Shorten the [standing brief](../prompts/agent-service-brief.v5.md) and [first turn](../prompts/first-turn.v5.md). Let workers choose sources, filter breadth, timing and how to handle a lead. Keep the goal, evidence, remaining work and next trigger recoverable. Preserve owner modes and closure rules.
 
 **Keep in code.** Retain role and turn permissions, owner evidence, trust checks, exact approval, send guard, spending limits, unread message protections, output validation and restart recovery. Recorded content and agent replies are data. Never assume account access or move a deleted recipe into a classifier.
 

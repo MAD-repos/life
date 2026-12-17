@@ -149,9 +149,9 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a request. No plan
   card: an agent asks only what is his, and may `set_assignment_wake_conditions` with none, or `finish_assignment` with none when nothing remains open
   (when it completes the work on a matter that still has open steps, it asks a short closing card with `ends`;
-  `agent-service/assignments/first-turns.ts`). On his own Life, when a sign-in needs a password it does not hold and it has
-  access to that account's mailbox, it may use the forgot-password or email-code flow and save the new password in
-  1Password (his ruling of 9 Dec 2026). Full local autonomy is the default on his own Life: pick out each concrete ask
+  `agent-service/assignments/first-turns.ts`). Only on a full turn of his own Life, when a needed sign-in lacks a password and the worker has
+  access to that account's mailbox, recovery or an email code is optional. Save a replacement in 1Password (9 Dec 2026).
+  A declined sign-in ends all routes to that sign-in for the task. Independent evidence stays usable (17 Dec 2026). Full local autonomy is the default on his own Life: pick out each concrete ask
   from incoming events, do all local prep (finding assets, filling, writing, signing on this Mac), and hand him the
   finished draft on a card rather than the chore (his ruling of 9 Dec 2026). An agent service brief edit that grants agents a new power lands with its
   `agent-service.md`/`SECURITY.md` line and the owner's dated ruling in the same PR.
