@@ -130,7 +130,15 @@ struct SentFileTile: View {
                 if file.isImage {
                     ZStack {
                         Palette.tint
-                        if let thumbnail { Image(uiImage: thumbnail).resizable().scaledToFill() }
+                        if let thumbnail {
+                            Image(uiImage: thumbnail).resizable().scaledToFill()
+                        } else {
+                            VStack(spacing: Metrics.Spacing.xs) {
+                                Glyph(.photo, size: Metrics.Attachment.fileGlyph)
+                                Text(file.name).font(.meta).lineLimit(2).truncationMode(.middle)
+                            }
+                            .foregroundStyle(Palette.muted).padding(Metrics.Spacing.s)
+                        }
                     }
                     .frame(
                         width: Metrics.attachTile * Metrics.Attachment.sentImageMultiplier,

@@ -79,6 +79,8 @@ import Wire
     #expect(entry.failure == "Life’s agents are off, so nothing can answer yet.")
     (entry.why, entry.code) = ("The Mac is asleep.", nil)
     #expect(entry.failure == "The Mac is asleep.")
+    entry.why = "Invalid arguments: too small at words"
+    #expect(entry.failure.contains("Check the text and attachments"))
 }
 
 /// Holds the next fake reply until the test opens it; later calls answer even while that one is held.
@@ -133,7 +135,12 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     try await until { life.askedRequests.withLock { $0.count } == 2 }
     #expect(
         life.askedRequests.withLock { $0.last?.files } == [.init(id: "file_a", name: "Receipt.jpg", type: "image/jpeg")]
-            && life.askedRequests.withLock { $0.last?.words } == "")
+            && life.askedRequests.withLock { $0.last?.words } == nil)
+    let request = try #require(life.askedRequests.withLock { $0.last })
+    let encoded = try JSONEncoder().encode(request)
+    let body = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+    #expect(body["words"] == nil && body["files"] != nil)
+    #expect(thread.ask("  ", screen: MainSessionScreen()) == nil)
     // Told on a matter's card with a photo: Ask Life handles it directly with both matter context and attached files.
     #expect(thread.tell(about: "dec_a", titled: "Dentist", matter: "matter/m", "This one", files: [photo]) != nil)
     try await until { life.askedRequests.withLock { $0.count } == 3 }
@@ -152,6 +159,7 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     thread.askAgain(failed.id, screen: MainSessionScreen())
     try await until { life.askedRequests.withLock { !$0.isEmpty } }
     #expect(life.askedRequests.withLock { $0.first?.files?.map(\.id) } == ["file_a"])
+    #expect(life.askedRequests.withLock { $0.first?.words } == nil)
 }
 
 @MainActor @Test func tellingLifeAboutAnItemIsHisTurnPrefixedWithItsTitleAndOpeningIt() async throws {

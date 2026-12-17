@@ -57,7 +57,8 @@ struct DictationField: View {
         }
         .modifier(
             Dictating(
-                run: run, text: $text, listens: listens, focused: focused, resetKey: "", target: .field, send: send))
+                run: run, text: $text, listens: listens, focused: focused, resetKey: "", target: .field,
+                send: { _ in send?() }))
     }
 
     @ViewBuilder private var field: some View {
@@ -101,16 +102,20 @@ struct DictationField: View {
     /// The words at the caret he left, then, for a run stopped by Send, the Send, which reads the text with them.
     /// Dropped if `cancel()` already cleared `caret` (e.g. re-pair or draft closure mid-transcription).
     func land(
-        _ landed: Dictation.Landed, in text: Binding<String>, target: ServerClient.DictationTarget, send: (() -> Void)?
+        _ landed: Dictation.Landed, in text: Binding<String>, target: ServerClient.DictationTarget,
+        send: ((String) -> Void)?
     ) {
         guard let kept = keptCaret else { return }
         caret = nil
+        // Pass the exact completed text through. A same-turn SwiftUI binding read can still show the old draft.
+        var completed = text.wrappedValue
         if let landing = DictatedText.inserting(landed.words, into: text.wrappedValue, at: kept) {
-            text.wrappedValue = landing.text
+            completed = landing.text
+            text.wrappedValue = completed
             selection = TextSelection(insertionPoint: landing.caret)
             AccessibilityNotification.Announcement(landed.words).post()
         }
-        if landed.shouldSend(to: target) { send?() }
+        if landed.shouldSend(to: target) { send?(completed) }
     }
 
     /// Stops the run and drops its words and captured caret.
@@ -155,8 +160,4 @@ extension FieldDictationRun {
     }
 
     var stream: some View { DictationStream(dictation: dictation) }
-
-    func keys(hasWords: Bool, send: @escaping () -> Void, start: @escaping () -> Void) -> some View {
-        DictationKeys(dictation: dictation, hasWords: hasWords, send: send, start: start, isCard: true)
-    }
 }

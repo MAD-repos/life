@@ -14,6 +14,10 @@ public final class DictationRecording {
 
     private let capMillis: Int64
     private let ogg: (encoder: OpusPacketEncoder, writer: OggOpusWriter)?
+    // Already encoded audio only. A preview never flushes the live encoder or advances the final file.
+    private static let previewSeconds = 6
+    private static let previewPackets = previewSeconds * PendantAudio.sampleRate / PendantAudio.samplesPerPacket
+    private var recent: [Data] = []
     private var pcmData: Data
     private var samples: Int = 0
     /// What was heard since the stream last took a level, and that level.
@@ -47,7 +51,10 @@ public final class DictationRecording {
         let taken: [Float] = Array(new.prefix(max(0, room)))
         guard !taken.isEmpty else { return }
         if let ogg {
-            try ogg.writer.append(ogg.encoder.encode(taken))
+            let packets = try ogg.encoder.encode(taken)
+            try ogg.writer.append(packets)
+            recent.append(contentsOf: packets)
+            if recent.count > Self.previewPackets { recent.removeFirst(recent.count - Self.previewPackets) }
         } else {
             let extraBytes: Int = taken.count * MemoryLayout<Int16>.size
             let start: Int = pcmData.count
@@ -75,6 +82,21 @@ public final class DictationRecording {
     public func takeLevel() -> Float {
         if heard.count > 0 { (level, heard) = ((heard.squares / Float(heard.count)).squareRoot(), (0, 0)) }
         return level
+    }
+
+    /// A bounded rolling window in this run's format. Only complete Opus packets enter a preview.
+    public func previewAudio() throws -> Data? {
+        guard let ogg else {
+            let bytes = Self.previewSeconds * PendantAudio.sampleRate * MemoryLayout<Int16>.size
+            return pcmData.isEmpty ? nil : Data(pcmData.suffix(bytes))
+        }
+        let skip = ogg.encoder.leadingSamples
+        let count = recent.count * PendantAudio.samplesPerPacket - skip
+        guard count > 0 else { return nil }
+        let copy = try OggOpusWriter(url: nil, preSkip: skip)
+        try copy.append(recent)
+        _ = try copy.finish(totalSamples: count)
+        return copy.data
     }
 
     /// The whole stream, trimmed to the samples taken.

@@ -106,12 +106,6 @@ final class SyncStore {
     /// piece of work: a client kept past a new pairing refuses.
     nonisolated var client: ServerClient? { fence.client(DeviceToken.app.pinned, session: Self.session) }
 
-    /// The Mac's words for a dictation's audio (`Dictation.words`).
-    nonisolated func dictationWords(_ audio: Data, target: ServerClient.DictationTarget) async throws -> String {
-        guard let client else { throw ServerClient.ClientError.notPaired }
-        return try await client.dictationWords(audio, target: target)
-    }
-
     /// Since when the owner has been dictating to the Mac, as the feed last said.
     var macDictatingSince: Date? { feed.mac?.dictatingSince }
 

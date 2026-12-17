@@ -17,7 +17,6 @@ struct ChatComposer: View {
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.sendFlight) private var flight
     @FocusState private var isFocused: Bool
     /// His typing in the chat, made once the page shows.
     @State private var typing: ComposerTyping?
@@ -347,7 +346,10 @@ struct ChatComposer: View {
                         life.composers[target].rows = rows
                     }
                 }),
-            send: send, stop: {},
+            send: { completed in
+                guard text.wrappedValue == completed else { return }
+                send()
+            }, stop: {},
             cancelDraftEdit: {
                 isFocused = false
                 life.cards.cancelDraftEdit(in: target)
@@ -355,7 +357,6 @@ struct ChatComposer: View {
             messageTarget: messageTarget, cancelMessageTarget: cancelMessageTarget,
             isSendReady: draftEdit != nil ? isDraftEditSendReady : (canSend && card != nil)
         )
-        .sendFlightSource(flight ?? SendFlight())
         .accessibilityIdentifier(AID.chatComposer)
     }
 
@@ -431,11 +432,8 @@ struct ChatComposer: View {
             return
         }
         guard let card else { return }
-        let id = UUID()
-        // An edit lands on its own bubble (`ChatSends.edits`), never a new one: no flight.
-        if card.draft.replacesMessage == nil { flight?.launch(entryID: id) }
         life.composers[target].clear()
-        Task { await sends.send(card, id: id) }
+        Task { await sends.send(card) }
     }
 
     /// An agent's draft he opened here: as drafted, its card answered; changed, one edit then Send on the copy it

@@ -182,9 +182,14 @@ word timing was available retain their original text and charge. An interrupted 
 
 ### A field's dictation
 
-The phone shows a waveform while recording and streams no live audio or partial text. By default (`phone.dictation`: `apple` in Settings → General → Dictation), all iOS field dictation records 16 kHz mono PCM in memory and transcribes after stop using Apple's on-device `SpeechAnalyzer` (`SpeechTranscriber`, with on-device `DictationTranscriber` fallback for older devices or additional on-device locales). No audio leaves the iPhone for the paired computer or Apple's servers, and unsupported devices, unsupported languages, or missing models fail explicitly with no silent network or host fallback.
+The Life and Messaging composers preview the last six seconds while recording. They take a fresh window
+1.5 seconds after each response, keeping one preview in flight. Previews never enter the editable draft.
+Stop cancels previews and transcribes the complete recording. A late preview cannot replace the final words,
+and an empty final leaves the draft intact and offers another recording. Other fields only transcribe at stop.
 
-When the owner chooses the paired host pipeline (`phone.dictation`: `host`), after stop the Life composer uses
+By default (`phone.dictation`: `apple` in Settings → General → Dictation), all iOS field dictation records 16 kHz mono PCM in memory and transcribes after stop using Apple's on-device `SpeechAnalyzer` (`SpeechTranscriber`, with on-device `DictationTranscriber` fallback for older devices or additional on-device locales). No audio leaves the iPhone for the paired computer or Apple's servers, and unsupported devices, unsupported languages, or missing models fail explicitly with no silent network or host fallback.
+
+When the owner chooses the paired host pipeline (`phone.dictation`: `host`), the composer uses the same route for previews and the final recording,
 `POST /dictation/composer` with the device token. Only the local speech helper can answer it. Parakeet Ultra
 supplies the words. If any turn is unsupported or unidentified, the result is empty and the draft stays put,
 even on Send. Turns under a second have no language label. A missing or busy helper leaves the recording

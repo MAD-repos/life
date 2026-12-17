@@ -35,8 +35,10 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var code: MainSessionErrorCode?
     /// Screen at submission, preserved for retries and the setup tab.
     public var screen: MainSessionScreen?
-    /// User-facing explanation of a failed ask.
     public var failure: String {
+        if let why, why.hasPrefix("Invalid arguments:") {
+            return "Life couldn’t accept this message. Check the text and attachments, then try again."
+        }
         switch code {
         case .agentServiceOff: return "Life’s agents are off, so nothing can answer yet."
         case .agentServiceUnreachable: return "Life’s agents did not answer. Try again in a moment."

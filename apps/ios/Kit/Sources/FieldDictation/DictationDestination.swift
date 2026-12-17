@@ -1,4 +1,5 @@
 import Foundation
+import ServerAPI
 
 /// One transcription destination for a dictation field (`begin` captures audio, `words` turns it into final text).
 public struct DictationDestination {
@@ -20,8 +21,12 @@ extension Dictation {
 
     /// Routes this field exclusively to `mode`'s destination, cancelling any active run or retained retry audio so
     /// audio recorded for one destination is never retried on the other.
-    public func route(to mode: PhoneDictationMode, apple: DictationDestination, host: DictationDestination) {
+    public func route(
+        to mode: PhoneDictationMode, target: ServerClient.DictationTarget = .field,
+        apple: DictationDestination, host: DictationDestination
+    ) {
         cancel()
+        self.target = target
         switch mode {
         case .appleOnDevice: (isLocal, begin, words) = (true, apple.begin, apple.words)
         case .pairedHost: (isLocal, begin, words) = (false, host.begin, host.words)

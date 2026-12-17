@@ -81,7 +81,7 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
             files: files.isEmpty ? nil : files.map { File(id: $0.id, name: $0.name, type: $0.type) }, matter: matter,
             phoneChanges: phoneChanges.isEmpty ? nil : phoneChanges,
             screen: screen,
-            tap: tap ? true : nil, words: words, wroteAt: wroteAt.formatted(.iso8601))
+            tap: tap ? true : nil, words: words.isEmpty ? nil : words, wroteAt: wroteAt.formatted(.iso8601))
     }
     public static let stop = Self(stop: true)
     public static func react(entry: Int, with: String) -> Self { Self(react: Reaction(entry: entry, with: with)) }

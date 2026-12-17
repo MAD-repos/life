@@ -88,11 +88,10 @@ test("the views holding the thread layer only its fixed frame", () => {
       .map((line) => `${file}: ${line.trim()}`)
   );
   // The compact tabs (drawn once, in each tab's kept room), the connection toast (the owner's exception, 17 Dec 2026),
-  // the thread's Liquid Glass top bar, the ask field (on each pushed page, then on the thread), and his sent words' flight.
+  // the thread's Liquid Glass top bar and the ask field (on each pushed page, then on the thread).
   expect(layered).toEqual([
     "Root/RootView.swift: .overlay(alignment: .bottom) { CompactTabs() }",
     "Root/RootView.swift: .overlay(alignment: .top) { ConnectionToast() }",
-    "Root/RootView.swift: .overlay(alignment: .topLeading) { SendFlightCopy(flight: sendFlight) }",
     "Root/RootView.swift: .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { topControls }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page.what) }",

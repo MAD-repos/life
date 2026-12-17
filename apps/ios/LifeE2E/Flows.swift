@@ -335,6 +335,10 @@ import XCTest
         app.buttons["Send"].tap()
         let stop = app.buttons["Stop"]
         appears(stop, "Stop, while Life answers")
+        appears(app.buttons["Dictate"], "dictation stays available for a follow-up")
+        poll("his question is visible above the composer") {
+            text("Plan my week").isHittable && text("Plan my week").frame.maxY <= self.field.frame.minY
+        }
         appears(text("Reading your asks"), "the activity while waiting for words")
         field.tap()
         if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { field.tap() }

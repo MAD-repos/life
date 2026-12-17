@@ -514,3 +514,30 @@ extension Array {
     #expect(capped.millis == capMillis)
     #expect(try capped.finish().count == Int(capMillis) * PendantAudio.samplesPerMilli * 2)
 }
+
+@Test func rollingPreviewsAreBoundedAndLeaveTheCompleteRecordingIntact() throws {
+    for encoding in [DictationRecording.Encoding.oggOpus, .pcm16kMono] {
+        let captured = try DictationRecording(encoding: encoding)
+        let reference = try DictationRecording(encoding: encoding)
+        #expect(try captured.previewAudio() == nil)
+        let second = signal(seconds: 1)
+        for _ in 0..<9 {
+            try captured.append(second)
+            try reference.append(second)
+            _ = try captured.previewAudio()
+        }
+        let preview = try #require(try captured.previewAudio())
+        if encoding == .pcm16kMono {
+            #expect(preview.count == 6 * 16000 * 2)
+        } else {
+            let url = FileManager.default.temporaryDirectory.appending(path: "preview-\(UUID().uuidString).ogg")
+            defer { try? FileManager.default.removeItem(at: url) }
+            try preview.write(to: url)
+            let file = try AVAudioFile(forReading: url)
+            let seconds = Double(file.length) / file.fileFormat.sampleRate
+            #expect(seconds > 5.9 && seconds <= 6)
+        }
+        let final = try captured.finish()
+        #expect(final == (try reference.finish()))
+    }
+}

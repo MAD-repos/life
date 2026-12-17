@@ -13,7 +13,7 @@ struct Dictating: ViewModifier {
     let focused: FocusState<Bool>.Binding?
     let resetKey: String
     internal let target: ServerClient.DictationTarget
-    let send: (() -> Void)?
+    let send: ((String) -> Void)?
 
     @AppStorage(PhoneDictationMode.key) private var storedMode: String = ""
     @Environment(\.library) private var library
@@ -53,7 +53,7 @@ struct Dictating: ViewModifier {
                 configure()
                 if listens { run.start(text: text, focused: focused) }
             }
-            .onDisappear { dictation.cancel() }
+            .onDisappear { run.cancel() }
             .onChange(of: resetKey) { run.cancel() }
             .onChange(of: routingKey) {
                 run.cancel()
@@ -67,15 +67,19 @@ struct Dictating: ViewModifier {
     }
 
     private func configure() {
-        let appleBegin: Dictation.Begin = DictationCapture.run(library: library, sync: sync, encoding: .pcm16kMono) {
+        let appleBegin: Dictation.Begin = DictationCapture.run(
+            library: library, sync: sync, encoding: .pcm16kMono
+        ) {
             try await AppleSpeechDictation.live.checkAvailability()
         }
         let appleWords: Dictation.Words = { try await AppleSpeechDictation.live.transcribe(pcm16kMono: $0) }
         let hostBegin: Dictation.Begin = DictationCapture.run(
             library: library, sync: sync, encoding: .oggOpus, preflight: nil)
-        let hostWords: Dictation.Words = { [sync, target] in try await sync.dictationWords($0, target: target) }
+        // Pin both the previews and the final to the same pairing, including retries.
+        let client: ServerClient = mode == .pairedHost ? (sync.client ?? .unpaired) : .unpaired
+        let hostWords: Dictation.Words = { [target] in try await client.dictationWords($0, target: target) }
         run.dictation.route(
-            to: mode,
+            to: mode, target: target,
             apple: DictationDestination(begin: appleBegin, words: appleWords),
             host: DictationDestination(begin: hostBegin, words: hostWords))
     }

@@ -13,7 +13,7 @@ struct AskComposer<Plus: View>: View {
     @Binding var text: String
     var focused: FocusState<Bool>.Binding
     let keys: Composer.Keys
-    let send: () -> Void
+    let send: (String) -> Void
     let stop: () -> Void
     /// The + before the words, when this send takes files: beside them on one line, under them once he writes.
     let plus: Plus?
@@ -26,9 +26,7 @@ struct AskComposer<Plus: View>: View {
     /// His focus as the composer shows it: set in one animation on the keyboard's curve, so the glass, the words, the +
     /// and the thread's inset all reshape together, never the inner row alone inside a box that jumped.
     @State private var isFocusShown = false
-    /// Whether he dictates, as the composer shows it: set in one animation too, so on the microphone and on its end the
-    /// glass and every piece in it move together.
-    @State private var isDictationShown = false
+    private var isDictationShown: Bool { run.dictation.phase != .rest }
 
     var body: some View {
         let dictation = run.dictation
@@ -53,16 +51,30 @@ struct AskComposer<Plus: View>: View {
                     }
                 }
                 .padding(.vertical, Metrics.Spacing.xs)
-                TextField(
-                    "", text: $text, selection: $run.selection,
-                    prompt: Text(prompt).foregroundStyle(Palette.fg.opacity(Metrics.Opacity.pending)),
-                    axis: .vertical
-                )
-                .id(textFieldID)
-                .tint(Palette.fg)
-                .accessibilityLabel(prompt)
-                .focused(focused)
-                .lineLimit(isStacked ? 8 : 1)
+                ZStack(alignment: .leading) {
+                    if isDictationShown {
+                        Text(
+                            dictation.preview.isEmpty
+                                ? (dictation.phase == .writing ? "Writing…" : "Listening…") : dictation.preview
+                        )
+                        .foregroundStyle(dictation.preview.isEmpty ? Palette.muted : Palette.fg)
+                        .lineLimit(4).truncationMode(.head)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .contentTransition(.opacity)
+                        .motion(Motion.standard, value: dictation.preview)
+                    } else {
+                        TextField(
+                            "", text: $text, selection: $run.selection,
+                            prompt: Text(prompt).foregroundStyle(Palette.fg.opacity(Metrics.Opacity.pending)),
+                            axis: .vertical
+                        )
+                        .id(textFieldID)
+                        .tint(Palette.fg)
+                        .accessibilityLabel(prompt)
+                        .focused(focused)
+                        .lineLimit(isStacked ? 8 : 1)
+                    }
+                }
                 .padding(.vertical, Metrics.Spacing.xs)
                 .frame(minHeight: Metrics.ratingMark, alignment: .center)
                 .allowsHitTesting(!isDictationShown)
@@ -72,17 +84,11 @@ struct AskComposer<Plus: View>: View {
                 .padding(.leading, isStacked ? wordsLeadingInset : Metrics.Spacing.zero)
                 .padding(.trailing, isStacked ? Metrics.Spacing.m : Metrics.Spacing.zero)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                // Stop and the keys trade places as a scale and fade in the same spot, as the Back button does.
-                ZStack {
-                    switch keys {
-                    case .stop:
-                        StopKey(stop: stop).transition(.scale.combined(with: .opacity))
-                    case .send(let isLit):
-                        run.keys(hasWords: isLit, send: send) { run.start(text: text, focused: focused) }
-                            .transition(.scale.combined(with: .opacity))
-                    }
-                }
-                .motion(Motion.standard, value: keys == .stop)
+                DictationKeys(
+                    dictation: dictation, hasWords: keys == .send(isLit: true), send: { send(text) },
+                    start: { run.start(text: text, focused: focused) }, isCard: true,
+                    stop: keys == .stop ? stop : nil
+                )
                 .padding(.vertical, Metrics.Spacing.xs)
                 // The sound meter, in the foot row between the cross and the keys: always there, seen while he talks.
                 run.stream
@@ -109,9 +115,6 @@ struct AskComposer<Plus: View>: View {
                 run.selection = TextSelection(insertionPoint: new.endIndex)
             }
         }
-        .onChange(of: dictation.phase != .rest) { _, isDictating in
-            Motion.animate(Motion.keyboard) { isDictationShown = isDictating }
-        }
     }
 
     /// Words on their own row line up with the + below; with no +, the field's own leading inset holds them.
@@ -119,23 +122,6 @@ struct AskComposer<Plus: View>: View {
 
     private var isStacked: Bool {
         Composer.isStacked(isDictating: isDictationShown, isFocused: isFocusShown, text: text)
-    }
-}
-
-/// Stop, while Life works: one solid `fg` disc with a square in it, in the place of the keys.
-private struct StopKey: View {
-    let stop: () -> Void
-
-    var body: some View {
-        Button(action: stop) {
-            Glyph(.stop, size: 14).foregroundStyle(Palette.on).frame(
-                width: Metrics.ratingMark, height: Metrics.ratingMark
-            )
-            .background(Palette.fg, in: .circle)
-            .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain).accessibilityLabel(GlanceCopy.stop)
     }
 }
 

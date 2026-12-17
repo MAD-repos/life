@@ -235,9 +235,9 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   Turns under one second and unidentified speech stay local. Detection can make mistakes. Only cloud-only mode sends
   whole recordings. A missing local service never enables this. Choose local speech or turn transcription off to stop sends.
   A previous voice note transcript is reused even when it lacks word times. See [Voice security](docs/voice/SECURITY.md).
-- Phone field dictation defaults to Apple on-device Speech (`phone.dictation`: `apple`, `SpeechAnalyzer` after recording stops). No live audio is streamed, no partial transcript is rendered, no audio leaves the iPhone for the Mac or Apple's servers, and there is no network speech fallback. Apple's system `AssetInventory` may download the locale's on-device speech model asset from Apple once when not yet installed; no user audio is sent.
+- Phone field dictation defaults to Apple on-device Speech (`phone.dictation`: `apple`, `SpeechAnalyzer` for live composer previews and the finished recording). No audio leaves the iPhone for the Mac or Apple's servers, and there is no network speech fallback. Apple's system `AssetInventory` may download the locale's on-device speech model asset from Apple once when not yet installed; no user audio is sent.
 - When `phone.dictation` is set to `host` in Settings → General → Dictation:
-  - Life composer dictation goes to the paired Mac after stop (`POST /dictation/composer`). Only its loopback Parakeet service receives audio. No provider fallback. Unsupported or unidentified speech returns no words.
+  - Life and Messaging composers stream short rolling audio windows to the paired Mac during recording for previews, then send the complete recording after stop (`POST /dictation/composer`). Only its loopback Parakeet service receives audio. No provider fallback. Unsupported or unidentified speech returns no words.
   - Other phone field dictation goes to the voice server once recording stops (`POST /dictation/transcript`). No live audio is streamed.
     It follows the same audio scope and vocabulary rules as pendant recordings. Turning transcription off stops processing.
     See [Voice security](docs/voice/SECURITY.md).

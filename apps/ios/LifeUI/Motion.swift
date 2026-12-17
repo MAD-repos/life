@@ -54,8 +54,6 @@ public enum Motion {
     public static let armed = Animation.easeOut(duration: 0.15)
     public static let flightOff = Animation.spring(duration: 0.22, bounce: 0)
     public static let level = Animation.easeOut(duration: 0.12)
-    /// Sent words lifting out of the input pill into their bubble in the thread.
-    public static let sendFlight = Animation.spring(duration: 0.44, bounce: 0.14)
     /// A drafted part's shadow going once it is sent.
     static let undrafted = Animation.easeOut(duration: 0.2)
     /// Brand L launch splash: smooth critical-damped scale-down + fade-out onto the canvas.
