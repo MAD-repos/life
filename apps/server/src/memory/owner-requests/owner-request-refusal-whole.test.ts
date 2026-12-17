@@ -49,7 +49,36 @@ describe("a refused card", () => {
       expect(why).toContain(part);
     }
   });
+});
 
+// The review of 17 Dec 2026: options a shape error didn't reach were checked only on the next call.
+describe("a card refused for its shape", () => {
+  test("refused for its shape still names its options' problems", async () => {
+    const why = await refusalOf({
+      options: [
+        { id: "ok", label: "Got it" },
+        { id: "ok", label: "Not right now, thanks" },
+      ],
+      question: "Did this notification reach you?",
+      title: "Test notification",
+    });
+    expect(why).toContain("deadline");
+    expect(why).toContain("option ids repeat");
+    expect(why).toContain("at most 14 characters");
+  });
+
+  test("with too many options is refused for it beside a shape error", async () => {
+    const why = await refusalOf({
+      options: ["a", "b", "c", "d"].map((id) => ({ id, label: id })),
+      question: "Which one?",
+      title: "Pick",
+    });
+    expect(why).toContain("at most 3 options");
+    expect(why).toContain("deadline");
+  });
+});
+
+describe("an agent's or a whole card", () => {
   test("of an agent names its missing `ask` and `recommended` beside the rest", async () => {
     const why = await refusalOf(
       {

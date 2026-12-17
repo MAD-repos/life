@@ -370,7 +370,9 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
 - To Life's push relay (`life-push.fly.dev`, `apps/push-relay`), from any install without the app's
   own APNs key: the same pushes, ids only, plus the phone's push token, which is where they go. It sees one push's
   kind, its ids and its level and the token, signs them with that key and sends them to Apple's push service, keeping
-  none of them; a log line has the kind and the token's first 8 characters. Fly, and the relay's hourly limit per
+  none of them but, in memory only, which Apple host last accepted each token (at most 10,000 tokens, the oldest
+  forgotten first, gone on restart) so the next push goes there first; a log line has the kind, the token's first 8
+  characters, the host that answered and its number of requests. Fly, and the relay's hourly limit per
   caller (in memory), see the Mac's IP address. It stops when no phone app is paired, or when the app is removed from
   the phone: Apple then refuses its token, which is dropped.
 - The backup, only when he picked a cloud folder at setup (off otherwise): one restic repository, encrypted on the Mac

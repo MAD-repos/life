@@ -33,6 +33,7 @@ import {
 } from "./owner-request-preview";
 import {
   endsProblemOf,
+  optionProblemsOf,
   outgoingProblemOf,
   pageHintOf,
   requestSubmissionProblemsOf,
@@ -269,7 +270,10 @@ function parseAsk(
   const problems = [
     ...(parsed.success
       ? requestSubmissionProblemsOf(parsed.data, now)
-      : timeAndQuestionProblemsOf(request, now)),
+      : [
+          ...timeAndQuestionProblemsOf(request, now),
+          ...optionProblemsOf(request),
+        ]),
     typeof request.context === "string" && request.context.trim() !== ""
       ? undefined
       : BLANK_CONTEXT,

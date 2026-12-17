@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { z } from "zod";
 import { apifyToken } from "../../apify/backend";
 import { clock, DAY, HOUR } from "../../core/clock";
 import { isOn } from "../../core/outputs";
@@ -16,8 +16,8 @@ import type { MatterStepNow } from "../matters/matter-steps";
 import { openStepsOf } from "../matters/matter-steps";
 import { matterSubjectOf } from "../matters/matter-subject";
 import { lifeRefsOf } from "../refs/refs";
-import type { Ask, Option } from "./request-submission";
-import { DROP_ICONS, isRedraftOf } from "./request-submission";
+import type { Ask } from "./request-submission";
+import { DROP_ICONS, isRedraftOf, Option } from "./request-submission";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import { isDroppedOf, isPlainNoOf } from "./submitted-request-state";
 
@@ -92,6 +92,47 @@ export const timeAndQuestionProblemsOf = (
   ].filter((p): p is string => typeof p === "string");
 };
 
+/** How many options a card may have, and a multi-select card. */
+const MOST_OPTIONS = 3;
+const MOST_MULTI_SELECT_OPTIONS = 4;
+
+/** Why a card has more options than `most`, its limit: 2 or 3, 4 on a multi-select card. */
+const tooManyOptionsWordsOf = (most: number): string =>
+  `at most ${most} options: his own words, "Tell the agent…", are always the card's last answer (fetch("ask/options"))`;
+
+/** What the option rules read of a card: its options, whether he may tick several, and the recommended one. */
+type OptionsPart = Pick<
+  z.infer<typeof Ask>,
+  "multiSelect" | "options" | "recommended"
+>;
+
+/** The option rules that read nothing else of a card, for a card refused for its shape (`parseAsk`): ids or labels twice, too many, a label too long; none when they pass or its options are not readable. */
+export const optionProblemsOf = (
+  request: Record<string, unknown>
+): string[] => {
+  const parsed = z.array(Option).safeParse(request.options);
+  if (!parsed.success) {
+    return [];
+  }
+  const options = parsed.data;
+  const ids = options.map((o) => o.id);
+  const labels = options.map((o) => o.label.trim().toLowerCase());
+  const most =
+    request.multiSelect === true ? MOST_MULTI_SELECT_OPTIONS : MOST_OPTIONS;
+  const part: OptionsPart = {
+    multiSelect: request.multiSelect === true ? true : undefined,
+    options,
+    recommended:
+      typeof request.recommended === "string" ? request.recommended : undefined,
+  };
+  return [
+    new Set(ids).size !== ids.length && "option ids repeat",
+    options.length > most && tooManyOptionsWordsOf(most),
+    new Set(labels).size !== labels.length && "option labels repeat",
+    labelLengthProblemOf(part),
+  ].filter((p): p is string => typeof p === "string" && p !== "");
+};
+
 /** Every break of the card's rules beyond its shape, in words the agent can fix, all at once (one refusal, one retry); none when nothing breaks. */
 export function requestSubmissionProblemsOf(
   ask: z.infer<typeof Ask>,
@@ -161,11 +202,10 @@ const SHARED_ROW_CHARS = 14;
 /** What breaks the one rule of a card's answers (`fetch("ask/options")`): 2 or 3 options (4 on a multi-select card), short labels, no label twice, none repeating his own words or controlling the agent, and no icon of Life's acts; false when nothing does. */
 function answersProblemOf(ask: z.infer<typeof Ask>) {
   const labels = ask.options.map((o) => o.label.trim().toLowerCase());
-  const most = ask.multiSelect ? 4 : 3;
+  const most = ask.multiSelect ? MOST_MULTI_SELECT_OPTIONS : MOST_OPTIONS;
   return (
     multiSelectProblemOf(ask) ||
-    (ask.options.length > most &&
-      `at most ${most} options: his own words, "Tell the agent…", are always the card's last answer (fetch("ask/options"))`) ||
+    (ask.options.length > most && tooManyOptionsWordsOf(most)) ||
     (new Set(labels).size !== labels.length && "option labels repeat") ||
     (ask.options.some((o) => TELL.test(o.label.trim())) &&
       'no option is "Tell the agent…": his own words are always the card\'s last answer (fetch("ask/options"))') ||
@@ -184,7 +224,7 @@ function answersProblemOf(ask: z.infer<typeof Ask>) {
 }
 
 /** Labels that fit their pill: the recommended one (each, on a multi-select card's rows) at most five words, the others short enough to share a row. */
-function labelLengthProblemOf(ask: z.infer<typeof Ask>) {
+function labelLengthProblemOf(ask: OptionsPart) {
   const isWordy = (o: { label: string }) =>
     o.label.trim().split(WHITESPACE).length > 5;
   if (ask.multiSelect) {
