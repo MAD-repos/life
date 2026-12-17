@@ -138,3 +138,6 @@ calls it. Each builder proves its own piece with focused tests and mutation chec
 - B1 (#3327) removes the stranger refusals before dispatch and leaves `TODO(B2)` at `dispatchWake`. It must never land
   before B2, and its rebase onto B2 must call `powerOf` there, with a test that a stranger's reply matter dispatches
   with `power: "reads"`. Same for `TODO(B3)` on the observer's `instructions`.
+- B4 (#3328) for the review round: a worker's `said` on `change_setting` is passed through trimmed, unchecked. It
+  should be the owner's words from its assignment (`assignment.said`), as the main session's are checked against his
+  turn. iOS Kit not compiled yet: build it once in wave 2.
