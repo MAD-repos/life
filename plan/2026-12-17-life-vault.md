@@ -2,7 +2,7 @@
 
 Created: 2026-12-17
 Updated: 2026-12-17
-Branch: t3/life-vault-delivery
+Branch: t3/life-vault-delivery (PR A), t3/life-vault-sign-in (PR B)
 
 The owner asked for the five phases below to ship. Success means a worker can get a real task done with the least access needed. The owner can sign in once, save a login in Life, choose 1Password, or use both. No subscription or vault setup is required for one-time entry. The worker receives a verified outcome. A password, code or reusable credential never belongs in its input or output.
 
@@ -30,6 +30,7 @@ Follow [Life’s invariants](../AGENTS.md), [security inventory](../SECURITY.md)
 - **Process isolation.** Life.app's helpers are signed with the hardened runtime and no `get-task-allow`. On a synthetic binary, the hardened build refused a same-user `lldb` attach, while an unhardened copy was attached and stopped with no prompt (Developer mode on). The helpers also carry `disable-library-validation`, and `/Applications/Life.app` is writable by the owner's user. A worker with that user's access cannot read a running helper's memory. It can replace or inject into the consumer before the next launch. Chrome's DevTools port and profile directory can be read by any same-user process. Promise only that values stay out of model inputs, outputs and Life's records. The sign-in browser drives Chrome over a pipe (`--remote-debugging-pipe`), never a port, and deletes its profile.
 - **1Password direct.** This is a partner-only preview. Access goes through a 1Password contact on Slack, with no public form. OAuth clients are registered from a **Business** account, need an `https` callback (no `localhost` or custom scheme), and the client secret and refresh tokens are held on a backend. The request text travels as readable base64url JSON. At launch it covers US Individual and Families accounts only, approval runs only in the desktop Nightly app, and the fill uses the Nightly extension in Chromium. This needs a hosted service and new outbound data, so it waits on the owner's decision (D3). Native AutoFill with 1Password is unaffected.
 - **Owner decisions asked 17 Dec 2026** (consolidated in the delivery thread): D1, a password from his phone's sign-in form over the Mac link to a dedicated route, changing the "Mac steps only" rule; D2, Life's sign-in browser sending his login to the card's exact site (a new outbound line); D3, park or pursue the 1Password partner path. Recommended: yes, yes, park.
+- **His rulings, 17 Dec 2026** ("D1 yes D2 YES D3 park"): D1 yes, his sign-in form on his phone (or the signed Mac app) sends the password over the Mac link to one dedicated route, the only exception to "Mac steps only", for a card's `signin` need alone. D2 yes, Life's sign-in browser sends his login only to the card's exact HTTPS origin (a SECURITY.md "What leaves the Mac" line, added with the browser). D3 parked: the 1Password partner path waits; native AutoFill (with 1Password's iOS extension) covers fills; re-check eligibility later.
 
 ## Delivery log
 
