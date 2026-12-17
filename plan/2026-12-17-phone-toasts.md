@@ -1,8 +1,9 @@
-# Phone toasts [IMPLEMENTING]
+# Phone toasts [DONE]
 
 Created: 2026-12-17
 Updated: 2026-12-17
 Branch: t3/rework-phone-toasts
+PRs: #3458
 
 The owner wants toasts that float over the interface, enter and leave beautifully, are Liquid Glass, stack, and are
 built as one module. Main already floats the one connection toast (#3339). It cannot stack, cannot be swiped away,
@@ -39,9 +40,18 @@ RootView places it. No second client now: the gallery shows the stack.
 - [x] Prototype motion and glass in the simulator
 - [x] Build the model, host and connection client with tests
 - [x] Move the invariant, gates and docs to the host
-- [ ] Prove light, dark, stack, swipe and Reduce Motion, then pass review
+- [x] Prove light, dark, stack, swipe and Reduce Motion, then pass review
 
 ## Checks
 
 Kit tests: replace in place, order, the waiting fourth, swiped-away standing updates, brief after a swipe.
 E2E: O3, O4, O7 and L6 flows unchanged, plus a swipe. Recordings of enter, stack and exit, read frame by frame.
+
+## Outcome
+
+The system is built as designed. The code review found that "Back online" depended on the order of SwiftUI's callbacks:
+the pairing that went out of reach is now kept until "Back" was said, so one toast turns into the other in place. It
+also closed a gap in the overlay gate (`ConnectionToast` wraps the tabs) and made a resting finger hold a toast.
+
+Read in the simulator on iPhone 18 Pro (dark, light, stack, swipe, Reduce Motion, accessibility text, over a chat) and
+iPhone Duo folded. Not checked: the Duo unfolded, the haptic, and the glass on a real iPhone.
