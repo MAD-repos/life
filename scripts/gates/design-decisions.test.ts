@@ -12,6 +12,13 @@ const TABS_ONCE_SET_UP =
   /if showsDedicatedOnboarding \{[\s\S]+\} else \{\s*(?:\/\/.*\s*)*TabView/;
 /** Frosted glass on a bar (`clear-bar-glass`). */
 const FROSTED_GLASS = /glassEffect\(\.regular/u;
+/** The system's own search field and glass button, frosted (`clear-nav-glass`). */
+const SYSTEM_SEARCH = /\.searchable\(/u;
+const SYSTEM_GLASS = /buttonStyle\(\.glass/u;
+/** The rail's flag set around the door, whose sheets read it (`phone` drops whole-line comments, not their line ends). */
+const DOOR_THEN_RAIL = `.outsideThreadDoor(door)
+
+        .environment(\\.hasTrailingSideBar`;
 const OLD_BAR_RECIPE = /\.regular|floatingGlass/u;
 const OVER_CONTENT_GLASS = /glassEffect\(\.(?:regular|overContent)/u;
 const SUPERSEDED = /^superseded by `([\w-]+)`$/;
@@ -142,7 +149,27 @@ const checks: Record<string, () => void> = {
       throw new Error(problems.join("\n"));
     }
   },
-  "compact-tabs": () => {
+  "clear-nav-glass": () => {
+    // Search and Close: Life's own in the bars' glass, the system's kept for the Duo's rail. Back stays the system's.
+    const problems = barGlassProblemsOf([
+      [
+        "Life/DesignSystem/Sheets",
+        ".glassEffect(.bar.interactive(), in: .circle)",
+        FROSTED_GLASS,
+      ],
+      ["Life/Messaging/BarSearchField", ".barGlass(in:", FROSTED_GLASS],
+      ["Life/Messaging/MessagingTab", "BarSearchField(", SYSTEM_SEARCH],
+      ["Life/DesignSystem/Sheets", "clearClose(close)", SYSTEM_GLASS],
+      // The Duo's rail: the system's own Close, read inside the door's sheets too.
+      ["Life/DesignSystem/Sheets", "Button(role: .close, action: close)"],
+      ["Life/Root/RootView", DOOR_THEN_RAIL],
+      ["Life/Onboarding/PairOtherOptionsSheet", "SheetHeader(title:"],
+    ]);
+    if (problems.length > 0) {
+      throw new Error(problems.join("\n"));
+    }
+  },
+  "one-tab-pill": () => {
     // Compact width: Life's glass tabs drawn once over the tab view, in the room each tab keeps under its field, the
     // system's bar hidden; hidden on the keyboard's own notice (or the field focused with none); the pill slides.
     const rootView = app("Root/RootView");
@@ -160,9 +187,14 @@ const checks: Record<string, () => void> = {
       ".toolbarVisibility(systemTabBar, for: .tabBar)"
     );
     const bar = app("Root/CompactTabBar");
-    expect(bar).toContain(
-      ".matchedGeometryEffect(id: selection, in: pill, isSource: false)"
-    );
+    // One clear glass behind both tabs, and a fill, no second glass, under the chosen one.
+    for (const part of [
+      "Self.choice.matchedGeometryEffect(id: selection, in: pill, isSource: false)",
+      ".background { Self.glassPill }",
+      ".fill(Palette.tint)",
+    ]) {
+      expect(bar).toContain(part);
+    }
     expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
   },
   "floating-connection-toast": () => {
@@ -277,26 +309,6 @@ const checks: Record<string, () => void> = {
     expect(matter).toContain("MatterStepRow(");
     expect(matter).toContain("MatterEvidenceRow(");
   },
-  "glass-close-everywhere": () => {
-    const sheets = app("DesignSystem/Sheets");
-    const header = sheets.split("struct SheetHeader")[1]?.split("\n}")[0];
-    for (const part of [
-      "Button(role: .close, action: close)",
-      "Glyph(.close)",
-      ".buttonStyle(.glass)",
-    ]) {
-      expect(header).toContain(part);
-    }
-    expect(sheets).toContain(
-      "ToolbarItem(placement: .topBarTrailing) { Button(role: .close, action: close) }"
-    );
-    expect(sheets).not.toContain("Palette.tile");
-    expect(
-      ["OnboardingPairStage", "PairMenuBarInstruction", "PairOtherOptionsSheet"]
-        .map((name) => app(`Onboarding/${name}`))
-        .join("\n")
-    ).toContain("SheetHeader(title: PhoneCopy.pairOtherWaysTitle");
-  },
   "home-done-or-still-on": () => {
     expect(
       read("apps/server/src/host/owner-requests/life-thread.ts")
@@ -398,6 +410,19 @@ const checks: Record<string, () => void> = {
       expect(app(`Blocks/${block}`)).not.toContain("CatalogComponent");
     }
     expect(read(`${ios}project.yml`)).not.toContain("a2ui");
+  },
+  "main-screen-soft-edge": () => {
+    // Regression case: main-screen-soft-edge. Nothing at all is drawn behind Life's field and tabs.
+    const rootView = app("Root/RootView");
+    const bar = rootView.slice(
+      rootView.indexOf("private func bottomBar"),
+      rootView.indexOf("private var askField")
+    );
+    expect(bar).toContain("askField");
+    expect(bar).not.toContain(".background");
+    expect(app("Thread/ThreadView")).toContain(
+      ".scrollEdgeEffectStyle(.soft, for: .vertical)"
+    );
   },
   "native-push-pages": () => {
     const rootView = app("Root/RootView");
@@ -771,18 +796,5 @@ describe("composer", () => {
       "if landed.shouldSend(to: target) { send?(completed) }"
     );
     expect(app("Root/RootView")).toContain("thread.ask(words, files: files");
-  });
-
-  test("the composer leaves the native soft scroll edge uncovered", () => {
-    const rootView = app("Root/RootView");
-    const bar = rootView.slice(
-      rootView.indexOf("private func bottomBar"),
-      rootView.indexOf("private var askField")
-    );
-    expect(bar).toContain("askField");
-    expect(bar).not.toContain(".background");
-    expect(app("Thread/ThreadView")).toContain(
-      ".scrollEdgeEffectStyle(.soft, for: .vertical)"
-    );
   });
 });

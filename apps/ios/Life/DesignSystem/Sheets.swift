@@ -16,16 +16,7 @@ struct SheetHeader: View {
         HStack {
             if let title { Text(title).font(font).foregroundStyle(color) }
             Spacer(minLength: 0)
-            // The system's close (`CloseItem`'s), drawn in glass here since no bar draws it (owner, 9 Dec 2026).
-            // Out of a bar the role alone draws the word "Close": Life's own close mark is given, as the bar's xmark.
-            Button(role: .close, action: close) {
-                Label {
-                    Text(GlanceCopy.close)
-                } icon: {
-                    Glyph(.close)
-                }.labelStyle(.iconOnly)
-            }
-            .buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+            clearClose(close)
         }
         .toolbar(.hidden, for: .navigationBar)
     }
@@ -78,13 +69,21 @@ extension View {
     }
 }
 
-/// Native iOS Liquid Glass close button (`Button(role: .close)`), on iPhone Duo's right-side vertical rail and
-/// top-trailing on regular iPhones.
+/// A bar's Close: a clear `clearClose` top-trailing on regular iPhones; on iPhone Duo's right-side vertical rail the system's
+/// own (`Button(role: .close)`), which the rail sizes itself.
 struct CloseItem: ToolbarContent {
     let close: () -> Void
+    @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
 
     var body: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) { Button(role: .close, action: close) }.prefersVerticalRail()
+        if hasTrailingSideBar {
+            ToolbarItem(placement: .topBarTrailing) { Button(role: .close, action: close) }.prefersVerticalRail()
+        } else {
+            ToolbarItem(placement: .topBarTrailing) {
+                clearClose(close)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
     }
 }
 
@@ -108,5 +107,29 @@ private struct FittedSheet: ViewModifier {
             .presentationDetents(height > 0 ? [.height(height)] : [.medium])
             .presentationDragIndicator(.visible)
             .presentationBackground(Palette.sheet)
+    }
+}
+
+/// A sheet's round Close in the bars' clear glass (`Glass.bar`): the system draws its own frosted, with no way to change it
+/// (owner, 17 Dec 2026).
+/// The ✕'s size in its circle.
+private let clearCloseMark: CGFloat = 24
+
+private func clearClose(_ close: @escaping () -> Void) -> some View {
+    Button(action: close) {
+        Glyph(.close, size: clearCloseMark)
+            .foregroundStyle(Palette.fg)
+            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+            .glassEffect(.bar.interactive(), in: .circle)
+            .contentShape(.circle)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(GlanceCopy.close)
+    .accessibilityShowsLargeContentViewer {
+        Label {
+            Text(GlanceCopy.close)
+        } icon: {
+            Glyph(.close)
+        }
     }
 }

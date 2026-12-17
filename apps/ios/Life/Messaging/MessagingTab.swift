@@ -13,17 +13,17 @@ struct MessagingTab: View {
 
     var body: some View {
         PageRouter(path: Bindable(door).messagingPath) {
-            Group {
+            // One container, not a `Group`: the search field keeps the keyboard as its answers replace the list.
+            ZStack {
                 if life.messaging.search.query.isEmpty {
                     ChatListScreen(list: life.messaging.list)
                 } else {
                     ChatSearchResults(search: life.messaging.search)
                 }
             }
+            .scrollDismissesKeyboard(.immediately)
             // Always in place: the large title and the pills rest at the same height on every visit.
-            .searchable(
-                text: $words, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search chats and messages"
-            )
+            .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { searchBar }
             .onChange(of: words) { _, words in life.messaging.search.type(words) }
             .navigationTitle(GlanceCopy.messaging)
             // Large in every state: the title never jumps as the list fills or empties.
@@ -34,6 +34,11 @@ struct MessagingTab: View {
                 OverlayPage(door: door, page: page).safeAreaBar(edge: .bottom, spacing: 0) { CompactTabsSlot() }
             }
         }
+    }
+
+    private var searchBar: some View {
+        BarSearchField(prompt: "Search chats and messages", words: $words)
+            .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.xs)
     }
 }
 

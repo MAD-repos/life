@@ -98,7 +98,7 @@ test("the views holding the thread layer only its fixed frame", () => {
   ]);
 });
 
-test("the system tab bar is RootView's alone, and the Messaging tab layers only the compact tabs under its pages", () => {
+test("the system tab bar is RootView's alone, and the Messaging tab layers only its search field and the compact tabs", () => {
   const holders = files.filter((file) =>
     code(file).some((line) => TAB_VIEW.test(line))
   );
@@ -118,6 +118,8 @@ test("the system tab bar is RootView's alone, and the Messaging tab layers only 
       .filter((line) => LAYERS.test(line))
       .map((line) => line.trim())
   ).toEqual([
+    // Its search field, over the list's top (`clear-nav-glass`, the owner, 17 Dec 2026).
+    ".safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { searchBar }",
     ".safeAreaBar(edge: .bottom, spacing: 0) { CompactTabsSlot() }",
     "OverlayPage(door: door, page: page).safeAreaBar(edge: .bottom, spacing: 0) { CompactTabsSlot() }",
   ]);

@@ -3,7 +3,8 @@ import LifeUI
 import SwiftUI
 
 /// Life's compact tabs (owner, 9 Dec 2026): on a compact-width iPhone the two tabs are small icon-only buttons under the
-/// field, the chosen one on a Liquid Glass pill that slides to the other on a tap (a cross-fade under Reduce Motion). No
+/// field, both in one clear glass pill so each reads over what scrolls under it (owner, 17 Dec 2026), the chosen one on
+/// a quiet fill that slides to the other on a tap (a cross-fade under Reduce Motion). No
 /// labels (each keeps its accessibility label and the large content viewer); Messaging's unread count on its icon.
 /// Tapping the chosen one again goes back to its tab's root, as the system's bar does. One bar for both tabs, drawn once
 /// over the tab view (`CompactTabs`); each tab keeps its room under its field (`CompactTabsSlot`).
@@ -19,26 +20,32 @@ struct CompactTabBar: View {
     static let height = Metrics.tapTarget + Metrics.Spacing.xs
 
     var body: some View {
-        HStack(spacing: Metrics.Spacing.xl) {
+        HStack(spacing: Metrics.Spacing.zero) {
             item(.life, title: GlanceCopy.life, image: "tab.life")
             let messaging = selection == .messaging ? "tab.messaging" : "tab.messaging.outline"
             item(.messaging, title: GlanceCopy.messaging, image: messaging)
                 .accessibilityValue(unreadChats > 0 ? "\(unreadChats) unread" : "")
                 .accessibilityIdentifier(AID.messagingTab)
         }
-        // One glass pill, never inserted or removed, behind the icons (glass in a container would draw over them):
-        // it follows the chosen tab's frame, so a tap slides it across. Under Reduce Motion each tab has its own.
+        // One fill, never inserted or removed, behind the icons: it follows the chosen tab's frame, so a tap slides it
+        // across. Under Reduce Motion each tab has its own.
         .background {
             if !reduceMotion {
-                Self.glassPill.matchedGeometryEffect(id: selection, in: pill, isSource: false)
+                Self.choice.matchedGeometryEffect(id: selection, in: pill, isSource: false)
             }
         }
+        .background { Self.glassPill }
         .padding(.bottom, Metrics.Spacing.xs)
         .sensoryFeedback(.selection, trigger: selection)
     }
 
     /// The field's own glass (`Glass.bar`, not interactive: the button under it takes the touch), so the two read alike.
     private static var glassPill: some View { Capsule().fill(.clear).glassEffect(.bar, in: .capsule) }
+
+    /// What marks the chosen tab in the glass: a fill, never a second glass on the first.
+    private static var choice: some View {
+        RoundedRectangle(cornerRadius: Metrics.Radius.pill).fill(Palette.tint).padding(Metrics.Spacing.tight)
+    }
 
     private func item(_ tab: AppTab, title: String, image: String) -> some View {
         let isOn = selection == tab
@@ -51,7 +58,7 @@ struct CompactTabBar: View {
                 .foregroundStyle(isOn ? Palette.fg : Palette.muted)
                 .overlay(alignment: .topTrailing) { if tab == .messaging { badge } }
                 .frame(width: Self.pill, height: Metrics.tapTarget)
-                .background { if reduceMotion, isOn { Self.glassPill.appears(Motion.fade) } }
+                .background { if reduceMotion, isOn { Self.choice.appears(Motion.fade) } }
                 .contentShape(.capsule)
                 .matchedGeometryEffect(id: tab, in: pill)
         }
@@ -69,7 +76,7 @@ struct CompactTabBar: View {
         }
     }
 
-    /// The chosen tab's pill, ChatGPT's proportions: wider than tall.
+    /// One tab's width in the pill, ChatGPT's proportions: wider than tall.
     private static let pill: CGFloat = Metrics.CompactTab.pill
     private static let icon: CGFloat = Metrics.CompactTab.icon
 }
