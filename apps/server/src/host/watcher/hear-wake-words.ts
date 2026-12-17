@@ -504,14 +504,39 @@ const pressSpanOf = (
     }
     startIdx -= 1;
   }
-  for (let i = endIdx; i >= startIdx; i -= 1) {
-    const t = bounded[i];
-    if (t && hasPossibleWake(t)) {
-      startIdx = i;
-      break;
-    }
+  const span = bounded.slice(startIdx, endIdx + 1);
+  // Match spansIn first. A mishearing is only a fallback while awaiting a name.
+  const wake = span.findLastIndex((t) => wakeOf(t) !== undefined);
+  const start = wake === -1 ? span.findLastIndex(hasPossibleWake) : wake;
+  return start === -1 ? span : span.slice(start);
+};
+
+const isFollowUpPress = (press: PressEvent, registeredAt: string): boolean =>
+  Date.parse(press.pressedAt) - Date.parse(registeredAt) <= GAP_MS;
+
+/** Continuous talk can bridge an old wake and a new request. Keep the new
+ * request and its corrections without resubmitting the registered words. */
+const freshPressSpan = (
+  press: PressEvent,
+  conversation: string,
+  span: BoundedTurn[],
+  tail: BoundedTurn
+): BoundedTurn[] => {
+  const [first] = span;
+  if (!first || first === tail || first.trimmedStart || !wakeOf(first)) {
+    return span;
   }
-  return bounded.slice(startIdx, endIdx + 1);
+  const registered = readAskForRef(first.ref);
+  if (
+    registered?.after.conversation !== conversation ||
+    isFollowUpPress(press, registered.at)
+  ) {
+    return span;
+  }
+  const newer = span.filter(
+    (t) => Date.parse(t.at) >= Date.parse(registered.at)
+  );
+  return newer.length > 0 ? newer : [tail];
 };
 
 const latestSeenOf = (
@@ -639,7 +664,7 @@ const settleLatePress = (
     const registered = readAskForRef(first.ref);
     if (registered?.after.conversation === conversation) {
       // A press well after registration needs its own result, even in a quiet room.
-      if (Date.parse(press.pressedAt) - Date.parse(registered.at) <= GAP_MS) {
+      if (isFollowUpPress(press, registered.at)) {
         markPressHandled(store, press.id, new Date(now).toISOString(), press);
         return { heard: true, marked: false };
       }
@@ -719,7 +744,12 @@ export const hearPress = async (
     const [first] = last < 0 ? [] : pressSpanOf(context, last, start);
     return settleLatePress(store, press, conversation, first, pending, now);
   }
-  const span = pressSpanOf(bounded, endIdx, prevPressMs);
+  const span = freshPressSpan(
+    press,
+    conversation,
+    pressSpanOf(bounded, endIdx, prevPressMs),
+    tail
+  );
   return tail.who === "me"
     ? submitOwnerPress(store, press, conversation, span, tail, now)
     : submitNonOwnerPress(store, press, conversation, span, tail, now);

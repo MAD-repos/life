@@ -13,7 +13,7 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
-import { boundedTurnText, hearPress } from "./hear-wake-words";
+import { boundedTurnText, hear, hearPress } from "./hear-wake-words";
 import { drainPendingPresses } from "./watch";
 
 const NOW = Date.parse("2026-10-19T10:05:00.000Z");
@@ -455,4 +455,60 @@ describe("watch drainPendingPresses: terminal failure visibility", (): void => {
       await rm(LEDGER, { force: true });
     }
   });
+});
+
+describe("hearPress after a registered wake", (): void => {
+  for (const owner of [true, false]) {
+    test(`new words after registration get their own press, owner: ${owner}`, async (): Promise<void> => {
+      const wake = "Hey Life, check my train.";
+      const next = "Remind me to call the bank.";
+      const server = voiceServer({
+        "/transcription-jobs/job-1/transcript": () => ({
+          turns: [{ text: wake }, { text: "Other talk." }, { text: next }],
+        }),
+      });
+      const speech = (
+        index: number,
+        start: string,
+        end: string
+      ): ReturnType<typeof fed> => ({
+        ...fed(index, `2026-10-19T10:${start}.000Z`, NONE, NONE, "c1", owner),
+        endAt: `2026-10-19T10:${end}.000Z`,
+      });
+      const store = seedStore(
+        "c1",
+        "job-1",
+        "pendant-1",
+        "2026-10-19T10:00:05.000Z",
+        [speech(0, "00:00", "00:04")]
+      );
+      try {
+        await hear(store, "c1", "", Date.parse("2026-10-19T10:01:10Z"));
+        apply(
+          store,
+          pageFixture({
+            jobs: [jobRow("job-1", "pendant-1", "2026-10-19T10:01:35.000Z")],
+            turns: [speech(1, "00:12", "01:25"), speech(2, "01:28", "01:32")],
+          }),
+          "2026-10-19T10:01:35.000Z"
+        );
+        const press = {
+          id: "new",
+          sourceId: "pendant-1",
+          pressedAt: "2026-10-19T10:01:34Z",
+        };
+        await hearPress(store, press, Date.parse("2026-10-19T10:02:20Z"));
+        await hear(store, "c1", "", Date.parse("2026-10-19T10:02:21Z"));
+        const asks = readTasks().map((t) => t.ask);
+        expect(asks.map((a) => a.instruction.quote)).toStrictEqual([
+          wake,
+          next,
+        ]);
+        expect(asks[1]?.after.confidence).toBe(owner ? "high" : "low");
+      } finally {
+        server.close();
+        await rm(LEDGER, { force: true });
+      }
+    });
+  }
 });

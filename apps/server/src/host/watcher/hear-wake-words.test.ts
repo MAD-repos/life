@@ -613,17 +613,22 @@ describe("late press on a spoken wake", (): void => {
 });
 
 describe("press attribution while the speaker is unknown", (): void => {
-  for (const [pressedAt, wakeFirst, named] of [
+  for (const [pressedAt, wakeFirst, named, mixed = false] of [
+    ["2026-10-19T10:00:08Z", false, false, true],
+    ["2026-10-19T10:00:22.600Z", false, false, true],
     ["2026-10-19T10:00:08Z", true, false],
     ["2026-10-19T10:00:08Z", false, false],
     ["2026-10-19T10:00:22.600Z", false, false],
     ["2026-10-19T10:00:22.600Z", false, true],
   ] as const) {
-    test(`one low confidence split wake at ${pressedAt}, wake first ${wakeFirst}, named later ${named}`, async (): Promise<void> => {
+    test(`one low confidence split wake at ${pressedAt}, wake first ${wakeFirst}, named later ${named}, mixed ${mixed}`, async (): Promise<void> => {
+      const question = mixed
+        ? "Hey Live. What time is it?"
+        : "What time is it?";
       const greeting = named ? "Hey Live." : "Hey Life.";
       const server = voiceServer({
         "/transcription-jobs/job-1/transcript": () => ({
-          turns: [{ text: greeting }, { text: "What time is it?" }],
+          turns: [{ text: greeting }, { text: question }],
         }),
       });
       const turns = [
@@ -661,7 +666,7 @@ describe("press attribution while the speaker is unknown", (): void => {
           "low",
         ]);
         expect(readTasks()[0]?.ask.instruction.quote).toBe(
-          `${greeting} What time is it?`
+          `${greeting} ${question}`
         );
       } finally {
         server.close();
