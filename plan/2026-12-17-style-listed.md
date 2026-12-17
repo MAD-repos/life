@@ -1,112 +1,119 @@
 # Style findings are listed, real risks block [PLANNED]
 
 Created: 2026-12-17
-Updated: 2026-12-17
+Updated: 2026-12-17 (reshaped after plan review of 5e09989a98)
 Branch: plan/style-listed
 
 ## Why
 
-The owner ruled on 17 Dec, in his own words in the overseer thread ("yes" to the proposal):
-- style findings never block a merge or a release; they go on a list that a daily cleanup works through;
-- build failures, test failures, privacy and security, behaviour changes without his OK, and risk-type lint (unsafe
-  concurrency, suppressions that hide it) still block;
-- a merge-time check looks only for real blockers it can catch in seconds.
+On 17 Dec the owner said "yes", in their own words in the overseer thread, to this rule:
+- Style findings never block a merge or a release. They go on a list that a daily cleanup works through.
+- Build and test failures, privacy and security, behaviour changes made without the owner's OK, and risk-type lint still block. Risk-type lint includes unsafe concurrency and suppressions that hide it.
 
-Evidence:
-- v0.10.0 was held by findings no user can feel. Example: swiftlint `explicit_type_interface` counted 8,742 against a
-  ceiling of 8,683.
-- Of the last 200 hosted runs, 75 failed and 86 were cancelled.
+v0.10.0 was held up by findings that no user can feel. For example, swiftlint `explicit_type_interface` reported 8,742 findings against a ceiling of 8,683.
 
 ## Decisions
 
-- **D1. One classification table, consumed by the runners that already exist.**
-  - Nothing new decides pass or fail.
-  - An unknown rule or key defaults to **blocks**. Unclear rules block and are flagged for the owner (table below).
-- **D2. The existing ceilings and baselines are the list's input.**
-  - A listed key over its ceiling is printed and appended to a cleanup list.
-  - No ceiling is raised.
-  - A listed table that rises no longer fails.
-  - Risk tables still fail on any rise, including a cap bumped in the same PR (`baselines.ts`).
-- **D3. Drop #3411's merge-time door.**
-  - Everything it could refuse (naming, Biome style, Swift AST and swiftlint ceilings) is now listed.
-  - The only blockers catchable in seconds are already caught before any PR lands: scrub (pre-push, on outgoing objects) and what-leaves (a gate test). Types takes too long on the loaded Mac.
-  - #3411 is closed, not landed.
-  - The post-landing door measurement (#3382) stays report-only, and plan landing-signal's C1R (refusing mode) is dropped.
-- **D4. Dated rows are listed, and an expired waiver keeps waiving.**
-  - Past-due rows in `retiring.json` and `exemptions.json`, and rows that name a closed issue, become cleanup items, not failures.
-  - Today: 23 `retiring.json` rows are due 2026-12-24 (#2872, #2984), 48 more on 2026-12-31 (#2881, #3004, #3005), and 46 `exemptions.json` rows on 2026-12-31. Any row with uses left fails promotion from 25 Dec on the calendar alone, so this must land before 24 Dec.
-  - **Rows that touch security or data**, shown separately for the overseer:
-    - 5 `retiring.json` rows are the owner-pinned compatibility of 11 Dec: `storeOldJobAudio`, pre-word-time voice notes, samples without a turn, `lifelog` manifests, `speakerKinds` reader. Their date forcing a deletion is the risk, because stored audio and paid transcripts would lose their reader. Listing them protects data. They are flagged for the owner as "remove only with the archive migration".
-    - 46 `exemptions.json` rows waive a blocking check: 45 are layer-zone boundaries (`fallow`, `fallow-memory-zones`, voice split #3005), and 1 is `whole-reads` on `apps/server/src/memory/matters/` (#2881). Once past due, the waiver stays in force and the row is listed. No new waiver is allowed without a row, as today.
-    - None of the dated rows guards privacy, sends or secrets.
-- **D5. Listed test files and sections still run, in a report-only step.**
-  - They run under `listedTest` (`test.skipIf(!process.env.LIFE_LISTED)`) in the normal suites. A separate `listed tests` step runs them with `LIFE_LISTED=1` and never fails the run.
-  - Files stay where they are, so script-folders' "test beside its script" rule still holds.
-- **D6. Risk-table exact-equality ratchets become ≤.** A cleanup PR that lowers a count is no longer refused for not
-  lowering the table in the same PR. Lowering the table stays the cleanup's job.
-- **D7. Out of scope.**
-  - Not touched: `promotion.ts`, `promotion-repair.ts`, `publication.py` (the Astra thread owns them), portable.yml, release.yml, production.yml.
-  - The daily cleanup thread is set up separately: scheduled, reading the list.
+- **D1. One classification, applied inside the runners that already exist.**
+  - `scripts/gates/finding-classes.ts` holds the data for each rule, taken from `plan/2026-12-17-style-listed-rules.json`. Every rule currently in a baseline has a class: Biome (188 rules and plugins), swiftlint (production and test prefixes split) and Swift AST.
+  - **Defaults for rules not in the data:**
+    - a Biome `style`, `complexity`, `performance`, `format` or `assist` rule is listed;
+    - any other unknown rule blocks, including an unknown nursery rule.
+  - **"Flag" means it keeps blocking** and goes on the owner's list below.
+  - **How keys are classified:**
+    - Biome plugin keys `path:message` are classified by their message.
+    - Swift AST keys `rule:file:line` by their rule id.
+    - swiftlint keys by `production/` and `tests/` plus the rule name.
+    - fallow keys by their category.
+- **D2. Ceilings are the list. Raising a ceiling still blocks.**
+  - A listed finding over its ceiling is printed as `listed:` and does not fail.
+  - Every rise in a baseline or ceiling file still fails, as `baselines.ts` checks today. Once over-ceiling findings are listed, nobody needs to raise a ceiling, so the list's input can't be erased.
+  - There is no separate list file. The daily cleanup runs the gates and reads the `listed:` lines.
+- **D3. No merge-time check for now, and #3411 is closed.**
+  - #3411 edits `publication.py`, which the release thread owns.
+  - Promotion's hosted static group already blocks privacy (what-leaves, scrub) and every risk rule before production.
+  - The owner's proposal mentioned a fast merge-time check for real blockers. Having none for now is **flagged as their decision**, not settled here.
+- **D4. Dated rows are listed. New rows and expired waivers are handled strictly.**
+  - **What is due:**
+    - `retiring.json` has 22 rows due 2026-12-24 and 46 due 2026-12-31. Only rows with uses left fail: 2 on 24 Dec, 6 on 31 Dec.
+    - `exemptions.json` has 46 rows due 2026-12-31: 45 layer-zone waivers and 1 `whole-reads`.
+  - **When dates pass:**
+    - A past-due row, or a row naming a closed issue, is listed.
+    - An expired waiver stays in force.
+    - A row that is new against the base and already past due still blocks, so no fresh waiver can get in.
+  - **Shown separately for the owner, because they touch data:**
+    - The 2 rows due 24 Dec with uses left (#2872 `OldJob` and `oldJobs` in `apps/ios/Kit/Sources/Upload`) read the phone's "completed parts whose audio isn't sent". They are the first to expire.
+    - The 5 owner-pinned compatibility rows of 11 Dec protect old audio and paid transcripts.
+    - In both cases a date that forces deletion is the risk, so listing them protects data.
+    - The 45 layer-zone waivers back the "dependencies point one way" invariant. They stay in force past their date.
+- **D5. Listed test files and sections are skipped in the normal suites.**
+  - They use `listedTest = test.skipIf(!process.env.LIFE_LISTED)`. Blocking sections stay as they are.
+  - `biome-suppressions.test.ts` is split into its risk-rule part (which blocks) and its style-rule part (which is listed).
+  - There is no extra step. The daily cleanup runs `LIFE_LISTED=1 bun test <files>`.
+- **D6. Out of scope.**
+  - Untouched: `promotion.ts`, `promotion-repair.ts`, `publication.py`, every workflow file, and every ceiling or baseline value.
+  - The daily cleanup thread is set up separately.
 
-## Blocks or listed
+## Blocks or listed (summary; full data in the JSON)
 
-| Check | Class | Why |
+| Area | Blocks | Listed |
 |---|---|---|
-| tsc types, xcodebuild, swift test (all), openapi, py compile, identity and voice tests, periphery's builds | blocks | Build and tests |
-| Every other unit and integration test (apps, scripts/evals, release, door and gate tooling) | blocks | Tests |
-| Biome correctness, security (incl. noSecrets), suspicious (except noConsole and noMisplacedAssertion), risk nursery (noFloatingPromises, noMisusedPromises, useAwaitThenable, noUnsafeReturn, noUnsafeTypeAssertion, useStrictBooleanExpressions, noImpliedEval, noUnmodifiedLoopCondition, noPromiseExecutorReturn, useAtomicUpdates), plugin invariants (send door, rejected work, model tools, recorded content as data, archive tx, layer sqlite, epoch date, server console) | blocks | Risk lint and invariants |
-| Biome format, assist, style, complexity, performance, style nursery, noConsole, noMisplacedAssertion, no-async-xOf plugin | listed | Style |
-| Biome nursery rule on neither list | blocks | Unknown → blocks |
-| biome-suppressions and swift-suppressions on risk rules | blocks | They hide risk |
-| biome-suppressions on noBarrelFile, noNamespaceImport, style rules | listed | Style |
-| fallow boundaries, policy violations, unresolved imports, missing deps, fallow-ignore markers | blocks | Layer invariants and packaged-app build |
-| fallow complexity, 800 lines, shallow directories, unused files/exports/types; dupes; line-caps; imports.test 800 lines, 600 chars, unique names | listed | Size and style |
-| what-leaves, scrub, outgoing (pre-push) | blocks | Privacy |
-| behaviour-baseline, prompt-versions, regression cases, voice and attention evals | blocks | Behaviour changes need his OK |
-| Memory writers, reads, folds, derived stores, archive surface rules, shared phone/sha/JSONL helpers, layer-homes wire-schema rule, store zones, import cycles | blocks | Data correctness |
-| Door policy, write list, plugin boundary and release, provider imports, model runtime boundaries, answer taps, relay wire, voice token hash, script-helpers' release/signing/tag rules, stale script paths in workflows | blocks | Security and invariants |
-| bounded-caches, query plans, whole reads, memory index work | blocks | Scale |
-| Wire fixtures, Swift enums and ref kinds, ask coverage, push categories, setup pages, shipped tool names, e2e owner requests | blocks | Wire and behaviour |
-| swiftlint production force_try/force_unwrapping, IUOs, unhandled throwing task, discarded observer; Swift AST no-try-optional, unchecked-sendable, detached-task, dispatch-main, async-in-body, decoder-in-wire, urlsession-in-views, preview-inside-debug; swift-toolchain Swift 6 strict and warnings-as-errors | blocks | Crash and concurrency |
-| swiftlint style rules (incl. explicit types, ACL, length); swift-ceilings; Swift AST ambient-now, default-file-manager, literal-sleep, spacing, nav-stack, legacy observation, grab-bag; periphery unused findings; swift format | listed | Style |
-| naming: connector tool registration set | blocks | Connector behaviour |
-| naming: retired names, evidence digests, names.test | listed | Naming |
-| Dated exemptions and retiring rows; real-time-in-tests, test-spawns, test-only-exports, prompts doc, instructions paths, health map, glossary and doc-sync sections; brand, marks, design system, gallery; ui-copy repeats and apostrophes | listed | Hygiene, docs and visuals |
-| Merge door review evidence and approvals | blocks | Owner approval chain |
+| Builds and tests (tsc, xcodebuild, swift test, every unit/integration test, evals, behaviour-baseline, prompt versions, regression cases) | all | - |
+| Privacy and security (what-leaves, scrub, outgoing, noSecrets, door policy, write list, plugin boundary, provider imports, release signing and tag rules) | all | - |
+| Data and invariants (memory writers, reads and folds, archive rules, shared helpers, wire fixtures, store zones, import cycles, fallow boundaries and policy, unresolved imports, deps, ignore markers) | all | - |
+| Biome nursery (101) | 17, e.g. noFloatingPromises, noMisusedPromises, useAwaitThenable, useAtomicUpdates, noUnsafePlusOperands, noMapSpread, noThisOutsideOfClass, useControlLabel, + 15 flagged | 69 (explicit types, test assertion style, naming, redundant code, Tailwind/CSS) |
+| Biome other and plugins (87) | 26: correctness, security, risky suspicious (noFocusedTests, noConditionalExpect, useArraySortCompare, noLoopFunc), the invariant plugins (send door, rejected work, model tools, recorded content as data, archive tx, layer sqlite, MCP registrar and zod) + 10 flagged | 51: format, assist, style, complexity, performance, noShadow, noExportsInTest, noMisplacedAssertion, no-async-xOf and 3 placement plugins |
+| Swift (114) | 13: production force_try/force_unwrapping, IUOs, unhandled throwing task, discarded observer, optional data string, accessibility label/trait, Swift AST try-optional, unchecked-sendable, detached-task, fixed-height + 8 flagged | 93: style rules incl. explicit types, ACL, length, test force_*, ceilings, ambient-now, literal-sleep, spacing |
+| fallow complexity, file length, shallow dirs, unused; dupes; line caps; periphery unused; swift format | - | all |
+| naming: connector tool registration set | blocks | - |
+| naming: retired names, evidence digests, names.test | - | listed |
+| Hygiene and docs (real-time-in-tests, test-spawns, prompts doc, instruction paths, health map, glossary sync, brand, design system, gallery, ui-copy repeats) | - | all |
+| Dated rows (D4) | new past-due rows | past-due and closed-issue rows |
+| Ceiling and baseline rises | all | - |
 
-**Unclear, so they block, flagged for the owner:**
-- design types (a build, but never shipped);
-- swiftlint incompatible_concurrency, no_empty_block, optional_data_string_conversion, private SwiftUI state, Codable raw values;
-- `swift-no-standard-defaults` (can split app/extension state);
-- `scripts/gen` freshness tests (some feed shipped Swift);
-- ui-copy "never name the Mac" and chat marks (his wording);
-- brand drift (visual, but he approved it).
+**Flagged, so they keep blocking.** The owner decides on each:
+- **Biome:**
+  - noExplicitAny, noUnsafeReturn, noUnsafeTypeAssertion, useStrictBooleanExpressions, noMixedReturns, noUselessRecursion, noBreakInNestedLoop, noConfusingArraySplice, noProcessExit, usePromiseRejectErrors, useNullishCoalescing, noUnnecessaryConditions;
+  - noConsole and the server-console plugin (logs can reach mail), epoch date, platform seam;
+  - noUndeclaredClasses, useReactCompiler, Tailwind static classes, useBaseline, useJsonImportAttributes, noArraySortForMinMax.
+- **Swift:** no_empty_block, private SwiftUI state, Codable raw values, incompatible_concurrency_annotation, nav stack only in router, async orchestration in body, dispatch-main, optional-pairing target.
+- **Other:**
+  - design types, a build that never ships;
+  - `scripts/gen` freshness tests, since some feed shipped Swift;
+  - ui-copy "never name the Mac" and chat marks, which is the owner's wording;
+  - brand drift.
 
 ## Changes
 
 | # | Where | What |
 |---|---|---|
-| C1 | new `scripts/gates/finding-classes.ts` | The table as data. `isListed(tool, key)`. `appendListed()` writes to `<git common dir>/life-cleanup/listed.jsonl` locally, and to the step summary on hosted runners. |
-| C2 | `scripts/gates/findings-baseline.ts` | Split problems in `checkFindingBaseline` and `changedBiomeProblems`. Listed problems are printed and appended; only block problems set the exit code. This one point covers Biome, fallow, dupes, swiftlint, Swift AST and periphery in `bun run check`, hosted runs and promotion. |
-| C3 | `scripts/gates/baselines.ts` | `risesOf` lists rises in listed tables and keys. `datedProblemsOf` becomes listed (D4). This also covers the merge door's `checkBaselinesMerge`. |
-| C4 | `scripts/gates/check-runner.ts`, `scripts/gates/hosted-check.ts` | A whole listed step (dupes, swift format, listed tests) records instead of failing. |
-| C5 | Listed tests | `listedTest` helper, swapped in one line at a time on the listed tests and sections. |
-| C6 | `scripts/doors/merge-pr.ts` | `checkRetiringMerge` errors become listed warnings. |
-| C7 | Risk-table tests | Exact equality becomes ≤ (D6). |
-| C8 | Docs | CONTRIBUTING "What blocks", glossary "listed finding", one AGENTS.md line, `.claude/rules/` where a gate is described. |
+| C1 | new `scripts/gates/finding-classes.ts` | The data and `classOf(tool, key)`, with the key parsing from D1. |
+| C2 | `scripts/gates/findings-baseline.ts`, `scripts/gates/ts-static.ts` | Classify by key before problems become strings. `checkFindingBaseline`, `changedBiomeProblems` and the scoped `reportScopedBiome` path print listed findings and fail only on blocking ones. Rises stay blocking. This covers the full check, the scoped check, the preflight, hosted groups and promotion for Biome, fallow, dupes, swiftlint, Swift AST and periphery. |
+| C3 | `scripts/gates/baselines.ts` | `datedProblemsOf` lists past-due and closed-issue rows, except rows new against the base. Nothing else changes. |
+| C4 | `scripts/gates/check-runner.ts`, `scripts/gates/hosted-check.ts`, `tools/life-naming.py` | A step whose findings are all listed, dupes and swift format, records instead of failing. A crash in those tools is also only listed. naming: `--check-all` exits non-zero only on registration-set findings; retired-name and evidence findings print as listed. |
+| C5 | Listed tests | The `listedTest` swaps, and the `biome-suppressions` split. |
+| C6 | `scripts/gates/retiring.ts` (`checkRetiringMerge`) | Date and closed-issue errors become listed. Parse errors, removed entries and rising uses stay blocking. |
+| C7 | Docs | CONTRIBUTING "What blocks", the glossary entry "listed finding", one AGENTS.md line, and the gate descriptions in `.claude/rules/`. |
 
-Estimate: about 400 lines, mostly data and one-line swaps. No config, workflow or ceiling files change.
+The estimate is about 450 lines, most of it data.
 
 ## Proof
 
-- Unit tests for `isListed`, including defaults for unknown keys. The split in C2 and C3 is tested both ways: a listed key over its ceiling passes and is appended; a risk key over its ceiling fails.
-- Replay main at the commit that held v0.10.0 (after #3393): the style failures become listed, and a seeded `noFloatingPromises` rise and a seeded `force_unwrapping` in production still fail.
-- With the clock set to 2026-12-25, dated rows are listed and not failed.
-- Static checks on the touched files. Hosted static and application groups dispatched on the branch, listed as pending.
+- Unit tests for `classOf`:
+  - each key format (plugin message, Swift AST rule:file:line, swiftlint prefixes, fallow categories);
+  - the defaults;
+  - a raised ceiling still fails.
+- Seeded runs, local only:
+  - scoped `bun run check` with one new `useExplicitType` finding: passes and prints `listed:`;
+  - the same run with a new `noFloatingPromises` finding: fails;
+  - `bun scripts/gates/hosted-check.ts static` with style seeds (a swiftlint `explicit_type_interface` rise, a Swift AST `ambient-now`) passes;
+  - the same run with risk seeds (production `force_unwrapping`, `useAwaitThenable`, the send-door plugin, a new past-due exemption row) fails.
+- Clock set to 2026-12-25: the past-due rows are listed, not failures.
+- Hosted static and application groups are dispatched on the branch and listed as pending.
 
 ## Milestones
 
-- [ ] Plan review (one reviewer, full code access)
+- [x] Plan review (one reviewer, full code access): reshape. Blockers 1-9 are folded in above.
 - [ ] Table sent to the overseer
-- [ ] C1–C8 in one PR, reviewed. It lands after v0.10.0 is promoted and before 24 Dec.
+- [ ] C1–C7 in one PR, reviewed. It lands after v0.10.0 is promoted, before 24 Dec.
 - [ ] #3411 closed with a pointer here

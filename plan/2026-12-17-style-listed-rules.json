@@ -1,0 +1,1518 @@
+{
+  "biome-nursery": [
+    {
+      "id": "default:lint/nursery/*",
+      "class": "flag",
+      "reason": "Unseen nursery rule: unclear risk, so blocks plus flag"
+    },
+    {
+      "id": "lint/nursery/noArrayForEach",
+      "class": "listed",
+      "reason": "Loop style preference"
+    },
+    {
+      "id": "lint/nursery/noArrayReduce",
+      "class": "listed",
+      "reason": "Readability style preference"
+    },
+    {
+      "id": "lint/nursery/noArraySortForMinMax",
+      "class": "flag",
+      "reason": "sort() mutates source; default sort misorders numbers: wrong min/max"
+    },
+    {
+      "id": "lint/nursery/noBaseToString",
+      "class": "blocks",
+      "reason": "Prints [object Object]: data correctness"
+    },
+    {
+      "id": "lint/nursery/noBreakInNestedLoop",
+      "class": "flag",
+      "reason": "May break wrong loop; intent unclear"
+    },
+    {
+      "id": "lint/nursery/noChainedComparison",
+      "class": "blocks",
+      "reason": "a<b<c evaluates wrongly: logic bug"
+    },
+    {
+      "id": "lint/nursery/noConfusingArraySplice",
+      "class": "flag",
+      "reason": "Splice misuse can corrupt arrays; unclear severity"
+    },
+    {
+      "id": "lint/nursery/noDanglingUnderscore",
+      "class": "listed",
+      "reason": "Naming style"
+    },
+    {
+      "id": "lint/nursery/noDynamicDelete",
+      "class": "listed",
+      "reason": "Performance/style preference"
+    },
+    {
+      "id": "lint/nursery/noEagerArrayMethodsInLoops",
+      "class": "listed",
+      "reason": "Performance only"
+    },
+    {
+      "id": "lint/nursery/noExcessiveNestedBlocks",
+      "class": "listed",
+      "reason": "Complexity/readability"
+    },
+    {
+      "id": "lint/nursery/noFloatingPromises",
+      "class": "blocks",
+      "reason": "Unhandled promises: promise misuse"
+    },
+    {
+      "id": "lint/nursery/noImmediateMutation",
+      "class": "listed",
+      "reason": "Construction style preference"
+    },
+    {
+      "id": "lint/nursery/noImpliedEval",
+      "class": "blocks",
+      "reason": "String eval: security risk"
+    },
+    {
+      "id": "lint/nursery/noJsonUnsafeValues",
+      "class": "blocks",
+      "reason": "JSON drops/throws on undefined, BigInt: data correctness"
+    },
+    {
+      "id": "lint/nursery/noMapSpread",
+      "class": "blocks",
+      "reason": "Spreading Map loses entries: data correctness"
+    },
+    {
+      "id": "lint/nursery/noMisleadingReturnType",
+      "class": "listed",
+      "reason": "Type annotation precision"
+    },
+    {
+      "id": "lint/nursery/noMisusedPromises",
+      "class": "blocks",
+      "reason": "Promise misuse in conditions/callbacks"
+    },
+    {
+      "id": "lint/nursery/noMisusedSpread",
+      "class": "blocks",
+      "reason": "Spreading wrong types yields wrong data"
+    },
+    {
+      "id": "lint/nursery/noMixedReturns",
+      "class": "flag",
+      "reason": "Implicit undefined returns may hide bugs"
+    },
+    {
+      "id": "lint/nursery/noMutableExports",
+      "class": "listed",
+      "reason": "Module style preference"
+    },
+    {
+      "id": "lint/nursery/noNegatedArrayPredicate",
+      "class": "listed",
+      "reason": "Readability style"
+    },
+    {
+      "id": "lint/nursery/noNestedTemplateLiterals",
+      "class": "listed",
+      "reason": "Readability style"
+    },
+    {
+      "id": "lint/nursery/noNewArray",
+      "class": "listed",
+      "reason": "Constructor style preference"
+    },
+    {
+      "id": "lint/nursery/noNull",
+      "class": "listed",
+      "reason": "Style preference for undefined"
+    },
+    {
+      "id": "lint/nursery/noProcessExit",
+      "class": "flag",
+      "reason": "Abrupt exit may skip cleanup/flushes; context-dependent"
+    },
+    {
+      "id": "lint/nursery/noPromiseExecutorReturn",
+      "class": "blocks",
+      "reason": "Executor return ignored: promise misuse"
+    },
+    {
+      "id": "lint/nursery/noReactObjectTypeAsDefaultProp",
+      "class": "listed",
+      "reason": "Rerender performance"
+    },
+    {
+      "id": "lint/nursery/noRedundantTypeConstituents",
+      "class": "listed",
+      "reason": "Type cleanliness"
+    },
+    {
+      "id": "lint/nursery/noReturnArrayPush",
+      "class": "blocks",
+      "reason": "Returns length not array: logic bug"
+    },
+    {
+      "id": "lint/nursery/noReturnInTest",
+      "class": "listed",
+      "reason": "Test style only"
+    },
+    {
+      "id": "lint/nursery/noSyncMethods",
+      "class": "listed",
+      "reason": "Performance preference"
+    },
+    {
+      "id": "lint/nursery/noTailwindArbitraryValue",
+      "class": "listed",
+      "reason": "Styling convention"
+    },
+    {
+      "id": "lint/nursery/noTailwindLegacyUtilities",
+      "class": "listed",
+      "reason": "Styling convention"
+    },
+    {
+      "id": "lint/nursery/noTestHooks",
+      "class": "listed",
+      "reason": "Test style only"
+    },
+    {
+      "id": "lint/nursery/noThisOutsideOfClass",
+      "class": "blocks",
+      "reason": "Undefined this: crash risk"
+    },
+    {
+      "id": "lint/nursery/noUndeclaredClasses",
+      "class": "flag",
+      "reason": "Missing CSS may break visible UI; noisy"
+    },
+    {
+      "id": "lint/nursery/noUnmodifiedLoopCondition",
+      "class": "blocks",
+      "reason": "Infinite loop risk"
+    },
+    {
+      "id": "lint/nursery/noUnnecessaryStringTrim",
+      "class": "listed",
+      "reason": "Redundant code cleanup"
+    },
+    {
+      "id": "lint/nursery/noUnreadableForOfExpression",
+      "class": "listed",
+      "reason": "Readability style"
+    },
+    {
+      "id": "lint/nursery/noUnresolvedDefaultImport",
+      "class": "blocks",
+      "reason": "Missing default export: runtime crash"
+    },
+    {
+      "id": "lint/nursery/noUnsafePlusOperands",
+      "class": "blocks",
+      "reason": "String/number concatenation: data correctness"
+    },
+    {
+      "id": "lint/nursery/noUnsafeReturn",
+      "class": "flag",
+      "reason": "Returning any hides type errors; unclear risk"
+    },
+    {
+      "id": "lint/nursery/noUnsafeTypeAssertion",
+      "class": "flag",
+      "reason": "Unsafe casts may hide runtime errors"
+    },
+    {
+      "id": "lint/nursery/noUnusedClasses",
+      "class": "listed",
+      "reason": "Dead CSS cleanup"
+    },
+    {
+      "id": "lint/nursery/noUselessAssignment",
+      "class": "listed",
+      "reason": "Dead store cleanup"
+    },
+    {
+      "id": "lint/nursery/noUselessCall",
+      "class": "listed",
+      "reason": "Redundant code cleanup"
+    },
+    {
+      "id": "lint/nursery/noUselessDateGetTime",
+      "class": "listed",
+      "reason": "Redundant code cleanup"
+    },
+    {
+      "id": "lint/nursery/noUselessDefaultAssignment",
+      "class": "listed",
+      "reason": "Redundant code cleanup"
+    },
+    {
+      "id": "lint/nursery/noUselessFallbackInSpread",
+      "class": "listed",
+      "reason": "Redundant code cleanup"
+    },
+    {
+      "id": "lint/nursery/noUselessRecursion",
+      "class": "flag",
+      "reason": "Recursion may loop forever; semantics unclear"
+    },
+    {
+      "id": "lint/nursery/noUselessSpread",
+      "class": "listed",
+      "reason": "Redundant code cleanup"
+    },
+    {
+      "id": "lint/nursery/noUselessTypeConversion",
+      "class": "listed",
+      "reason": "Redundant code cleanup"
+    },
+    {
+      "id": "lint/nursery/noZeroFractions",
+      "class": "listed",
+      "reason": "Number formatting style"
+    },
+    {
+      "id": "lint/nursery/useAccessorPairs",
+      "class": "listed",
+      "reason": "Class style convention"
+    },
+    {
+      "id": "lint/nursery/useAtomicUpdates",
+      "class": "blocks",
+      "reason": "Race on awaited updates: unsafe concurrency"
+    },
+    {
+      "id": "lint/nursery/useAwaitThenable",
+      "class": "blocks",
+      "reason": "Awaiting non-promise: promise misuse"
+    },
+    {
+      "id": "lint/nursery/useBetterDomTraversing",
+      "class": "listed",
+      "reason": "DOM API style"
+    },
+    {
+      "id": "lint/nursery/useBlockStatementOverIife",
+      "class": "listed",
+      "reason": "Code style"
+    },
+    {
+      "id": "lint/nursery/useCalledWith",
+      "class": "listed",
+      "reason": "Test assertion style"
+    },
+    {
+      "id": "lint/nursery/useCapitalizedConstructors",
+      "class": "listed",
+      "reason": "Naming style"
+    },
+    {
+      "id": "lint/nursery/useCatchErrorName",
+      "class": "listed",
+      "reason": "Naming style"
+    },
+    {
+      "id": "lint/nursery/useConsistentBooleanName",
+      "class": "listed",
+      "reason": "Naming style"
+    },
+    {
+      "id": "lint/nursery/useConsistentBooleanProps",
+      "class": "listed",
+      "reason": "Props style"
+    },
+    {
+      "id": "lint/nursery/useConsistentExistenceIndexCheck",
+      "class": "listed",
+      "reason": "Consistency style"
+    },
+    {
+      "id": "lint/nursery/useConsistentFunctionStyle",
+      "class": "listed",
+      "reason": "Function declaration style"
+    },
+    {
+      "id": "lint/nursery/useConsistentIndexedObjectStyle",
+      "class": "listed",
+      "reason": "Type style"
+    },
+    {
+      "id": "lint/nursery/useControlLabel",
+      "class": "blocks",
+      "reason": "Unlabelled controls: user-facing accessibility"
+    },
+    {
+      "id": "lint/nursery/useCustomErrorDefinition",
+      "class": "listed",
+      "reason": "Error class style"
+    },
+    {
+      "id": "lint/nursery/useEarlyContinue",
+      "class": "listed",
+      "reason": "Control-flow style"
+    },
+    {
+      "id": "lint/nursery/useElseIf",
+      "class": "listed",
+      "reason": "Control-flow style"
+    },
+    {
+      "id": "lint/nursery/useExpectToContain",
+      "class": "listed",
+      "reason": "Test assertion style"
+    },
+    {
+      "id": "lint/nursery/useExpectToHaveBeenCalled",
+      "class": "listed",
+      "reason": "Test assertion style"
+    },
+    {
+      "id": "lint/nursery/useExpectToHaveLength",
+      "class": "listed",
+      "reason": "Test assertion style"
+    },
+    {
+      "id": "lint/nursery/useExpectToStrictEqual",
+      "class": "listed",
+      "reason": "Test assertion style; not falsely green"
+    },
+    {
+      "id": "lint/nursery/useExplicitReturnType",
+      "class": "listed",
+      "reason": "Explicit types"
+    },
+    {
+      "id": "lint/nursery/useExplicitType",
+      "class": "listed",
+      "reason": "Explicit types"
+    },
+    {
+      "id": "lint/nursery/useFencedCodeLanguage",
+      "class": "listed",
+      "reason": "Markdown docs style"
+    },
+    {
+      "id": "lint/nursery/useLayeredStyles",
+      "class": "listed",
+      "reason": "CSS organization style"
+    },
+    {
+      "id": "lint/nursery/useLogicalProperties",
+      "class": "listed",
+      "reason": "CSS property style"
+    },
+    {
+      "id": "lint/nursery/useLowercaseTestTitle",
+      "class": "listed",
+      "reason": "Test naming style"
+    },
+    {
+      "id": "lint/nursery/useNamedFunction",
+      "class": "listed",
+      "reason": "Function naming style"
+    },
+    {
+      "id": "lint/nursery/useNegativeIndex",
+      "class": "listed",
+      "reason": "Indexing style"
+    },
+    {
+      "id": "lint/nursery/useNullishCoalescing",
+      "class": "flag",
+      "reason": "|| on 0/empty may corrupt values; often intended"
+    },
+    {
+      "id": "lint/nursery/usePackageJsonCpu",
+      "class": "listed",
+      "reason": "Package metadata"
+    },
+    {
+      "id": "lint/nursery/usePackageJsonEngines",
+      "class": "listed",
+      "reason": "Package metadata"
+    },
+    {
+      "id": "lint/nursery/usePromiseRejectErrors",
+      "class": "flag",
+      "reason": "Non-Error rejections lose stacks; promise misuse?"
+    },
+    {
+      "id": "lint/nursery/useReactCompiler",
+      "class": "flag",
+      "reason": "Compiler violations may change render behaviour"
+    },
+    {
+      "id": "lint/nursery/useReactFunctionComponentDefinition",
+      "class": "listed",
+      "reason": "Component declaration style"
+    },
+    {
+      "id": "lint/nursery/useReactNamingConvention",
+      "class": "listed",
+      "reason": "Naming style"
+    },
+    {
+      "id": "lint/nursery/useRegexpExec",
+      "class": "listed",
+      "reason": "API preference style"
+    },
+    {
+      "id": "lint/nursery/useSetMethods",
+      "class": "listed",
+      "reason": "API preference style"
+    },
+    {
+      "id": "lint/nursery/useSingleTopLevelHeading",
+      "class": "listed",
+      "reason": "Markdown docs style"
+    },
+    {
+      "id": "lint/nursery/useStrictBooleanExpressions",
+      "class": "flag",
+      "reason": "Truthiness bugs possible; mostly strictness noise"
+    },
+    {
+      "id": "lint/nursery/useStringStartsEndsWith",
+      "class": "listed",
+      "reason": "API preference style"
+    },
+    {
+      "id": "lint/nursery/useTailwindSortedClasses",
+      "class": "listed",
+      "reason": "Class ordering formatting"
+    },
+    {
+      "id": "lint/nursery/useTailwindStaticClassStrings",
+      "class": "flag",
+      "reason": "Dynamic classes may be purged: visible styling loss"
+    },
+    {
+      "id": "lint/nursery/useTopLevelDescribe",
+      "class": "listed",
+      "reason": "Test structure style"
+    },
+    {
+      "id": "lint/nursery/useTopLevelHeading",
+      "class": "listed",
+      "reason": "Markdown docs style"
+    },
+    {
+      "id": "lint/nursery/useValidTestTitle",
+      "class": "listed",
+      "reason": "Test naming style"
+    }
+  ],
+  "biome-other": [
+    {
+      "id": "An xOf function is pure and synchronous",
+      "class": "listed",
+      "reason": "Naming convention for xOf functions"
+    },
+    {
+      "id": "Export sends only with an AnsweredSend parameter",
+      "class": "blocks",
+      "reason": "Send invariant: sends only on owner's answer"
+    },
+    {
+      "id": "Invalidate projections on source changes",
+      "class": "blocks",
+      "reason": "TTL expiry serves stale data: data correctness"
+    },
+    {
+      "id": "Observe or propagate rejected work",
+      "class": "blocks",
+      "reason": "Silent catch swallows failures: promise misuse"
+    },
+    {
+      "id": "Read the platform through its seam",
+      "class": "flag",
+      "reason": "Architecture seam; may hide cross-platform runtime bugs"
+    },
+    {
+      "id": "assist/source/organizeImports",
+      "class": "listed",
+      "reason": "Import ordering is formatting"
+    },
+    {
+      "id": "assist/source/useSortedProperties",
+      "class": "listed",
+      "reason": "Key ordering is formatting; key order never carries meaning here"
+    },
+    {
+      "id": "format",
+      "class": "listed",
+      "reason": "Formatting only"
+    },
+    {
+      "id": "lint/complexity/noExcessiveLinesPerFunction",
+      "class": "listed",
+      "reason": "Length/size rule"
+    },
+    {
+      "id": "lint/complexity/noImplicitCoercions",
+      "class": "listed",
+      "reason": "Explicitness style; coercion results identical"
+    },
+    {
+      "id": "lint/complexity/noImportantStyles",
+      "class": "listed",
+      "reason": "CSS style preference"
+    },
+    {
+      "id": "lint/complexity/useMathMinMax",
+      "class": "listed",
+      "reason": "Readability rewrite, same behaviour"
+    },
+    {
+      "id": "lint/complexity/useRegexpTest",
+      "class": "listed",
+      "reason": "Idiom preference, same result"
+    },
+    {
+      "id": "lint/complexity/useWhile",
+      "class": "listed",
+      "reason": "Loop syntax style"
+    },
+    {
+      "id": "lint/correctness/noComponentHookFactories",
+      "class": "blocks",
+      "reason": "Hook factories break React state at runtime"
+    },
+    {
+      "id": "lint/correctness/noUndeclaredDependencies",
+      "class": "blocks",
+      "reason": "Undeclared deps fail builds/installs"
+    },
+    {
+      "id": "lint/correctness/noUnresolvedImports",
+      "class": "blocks",
+      "reason": "Unresolved import is a build/runtime failure"
+    },
+    {
+      "id": "lint/correctness/useHookAtTopLevel",
+      "class": "blocks",
+      "reason": "Conditional hooks crash or corrupt React state"
+    },
+    {
+      "id": "lint/correctness/useJsonImportAttributes",
+      "class": "flag",
+      "reason": "Missing attribute may fail at runtime outside Bun; unclear"
+    },
+    {
+      "id": "lint/performance/noAwaitInLoops",
+      "class": "listed",
+      "reason": "Performance style; sequential awaits often intentional"
+    },
+    {
+      "id": "lint/performance/noImgElement",
+      "class": "listed",
+      "reason": "Framework image preference"
+    },
+    {
+      "id": "lint/performance/noJsxPropsBind",
+      "class": "listed",
+      "reason": "Render perf micro-optimisation"
+    },
+    {
+      "id": "lint/performance/noReExportAll",
+      "class": "listed",
+      "reason": "Module structure style"
+    },
+    {
+      "id": "lint/security/noSecrets",
+      "class": "blocks",
+      "reason": "Committed secrets are a privacy/security leak"
+    },
+    {
+      "id": "lint/security/useIframeSandbox",
+      "class": "blocks",
+      "reason": "Unsandboxed iframe is a security risk"
+    },
+    {
+      "id": "lint/style/noContinue",
+      "class": "listed",
+      "reason": "Control-flow style"
+    },
+    {
+      "id": "lint/style/noDefaultExport",
+      "class": "listed",
+      "reason": "Export style"
+    },
+    {
+      "id": "lint/style/noDescendingSpecificity",
+      "class": "listed",
+      "reason": "CSS ordering style"
+    },
+    {
+      "id": "lint/style/noExcessiveClassesPerFile",
+      "class": "listed",
+      "reason": "Size/count rule"
+    },
+    {
+      "id": "lint/style/noHexColors",
+      "class": "listed",
+      "reason": "Color notation style"
+    },
+    {
+      "id": "lint/style/noImplicitBoolean",
+      "class": "listed",
+      "reason": "JSX attribute style"
+    },
+    {
+      "id": "lint/style/noInlineStyles",
+      "class": "listed",
+      "reason": "Styling approach preference"
+    },
+    {
+      "id": "lint/style/noJsxLiterals",
+      "class": "listed",
+      "reason": "Text-in-JSX style"
+    },
+    {
+      "id": "lint/style/noMagicNumbers",
+      "class": "listed",
+      "reason": "Naming/constant style"
+    },
+    {
+      "id": "lint/style/noNegationElse",
+      "class": "listed",
+      "reason": "Conditional style"
+    },
+    {
+      "id": "lint/style/noNestedTernary",
+      "class": "listed",
+      "reason": "Readability style"
+    },
+    {
+      "id": "lint/style/noProcessEnv",
+      "class": "listed",
+      "reason": "Config access style; no runtime risk itself"
+    },
+    {
+      "id": "lint/style/noTopLevelLiterals",
+      "class": "listed",
+      "reason": "Code placement style"
+    },
+    {
+      "id": "lint/style/useBlockStatements",
+      "class": "listed",
+      "reason": "Brace style"
+    },
+    {
+      "id": "lint/style/useComponentExportOnlyModules",
+      "class": "listed",
+      "reason": "HMR-only module style"
+    },
+    {
+      "id": "lint/style/useConsistentTypeDefinitions",
+      "class": "listed",
+      "reason": "type vs interface style"
+    },
+    {
+      "id": "lint/style/useDestructuring",
+      "class": "listed",
+      "reason": "Syntax style"
+    },
+    {
+      "id": "lint/style/useDomQuerySelector",
+      "class": "listed",
+      "reason": "DOM API preference"
+    },
+    {
+      "id": "lint/style/useExplicitLengthCheck",
+      "class": "listed",
+      "reason": "Explicitness style"
+    },
+    {
+      "id": "lint/style/useExportsLast",
+      "class": "listed",
+      "reason": "Ordering style"
+    },
+    {
+      "id": "lint/style/useGlobalThis",
+      "class": "listed",
+      "reason": "Global reference style"
+    },
+    {
+      "id": "lint/style/useImportsFirst",
+      "class": "listed",
+      "reason": "Ordering style"
+    },
+    {
+      "id": "lint/style/useNamedCaptureGroup",
+      "class": "listed",
+      "reason": "Regex naming style"
+    },
+    {
+      "id": "lint/style/useNamingConvention",
+      "class": "listed",
+      "reason": "Naming style"
+    },
+    {
+      "id": "lint/style/useSingleVarDeclarator",
+      "class": "listed",
+      "reason": "Declaration style"
+    },
+    {
+      "id": "lint/style/useTestHooksInOrder",
+      "class": "listed",
+      "reason": "Test style; ordering does not falsify results"
+    },
+    {
+      "id": "lint/style/useTestHooksOnTop",
+      "class": "listed",
+      "reason": "Test style placement"
+    },
+    {
+      "id": "lint/style/useUnicodeRegex",
+      "class": "listed",
+      "reason": "Regex flag style"
+    },
+    {
+      "id": "lint/suspicious/noConditionalExpect",
+      "class": "blocks",
+      "reason": "Test-only but skipped expects make tests falsely green"
+    },
+    {
+      "id": "lint/suspicious/noConsole",
+      "class": "flag",
+      "reason": "Mostly logging style; console may leak personal data"
+    },
+    {
+      "id": "lint/suspicious/noDeprecatedImports",
+      "class": "listed",
+      "reason": "Maintenance hygiene, no immediate behaviour risk"
+    },
+    {
+      "id": "lint/suspicious/noExplicitAny",
+      "class": "flag",
+      "reason": "Explicit types rule per owner (coordinator: unclear, kept blocking)"
+    },
+    {
+      "id": "lint/suspicious/noExportsInTest",
+      "class": "listed",
+      "reason": "Test style"
+    },
+    {
+      "id": "lint/suspicious/noFocusedTests",
+      "class": "blocks",
+      "reason": "Test-only; .only skips others, falsely green"
+    },
+    {
+      "id": "lint/suspicious/noLoopFunc",
+      "class": "blocks",
+      "reason": "Closures capturing loop vars cause wrong values"
+    },
+    {
+      "id": "lint/suspicious/noMisplacedAssertion",
+      "class": "listed",
+      "reason": "Test-only placement; helper-function expects still run, not falsely green"
+    },
+    {
+      "id": "lint/suspicious/noReactSpecificProps",
+      "class": "listed",
+      "reason": "Framework prop naming style"
+    },
+    {
+      "id": "lint/suspicious/noShadow",
+      "class": "listed",
+      "reason": "Naming hygiene; shadowing usually harmless"
+    },
+    {
+      "id": "lint/suspicious/noUnnecessaryConditions",
+      "class": "flag",
+      "reason": "Dead condition may hide logic bug; unclear"
+    },
+    {
+      "id": "lint/suspicious/useArraySortCompare",
+      "class": "blocks",
+      "reason": "Default sort misorders numbers: data correctness"
+    },
+    {
+      "id": "lint/suspicious/useBaseline",
+      "class": "flag",
+      "reason": "Unsupported web API could crash in user's webview; unclear"
+    },
+    {
+      "id": "lint/suspicious/useExpect",
+      "class": "blocks",
+      "reason": "Test-only; tests without expect are falsely green"
+    },
+    {
+      "id": "ts-archive-write-uses-tx-helper",
+      "class": "blocks",
+      "reason": "Archive writes outside transaction risk data loss"
+    },
+    {
+      "id": "ts-mcp-tool-via-registrar",
+      "class": "blocks",
+      "reason": "Connector tools bypassing registrar skip write/permission guards"
+    },
+    {
+      "id": "ts-mcp-tool-zod-boundary",
+      "class": "blocks",
+      "reason": "Unvalidated connector input is a security risk"
+    },
+    {
+      "id": "ts-no-async-interval",
+      "class": "blocks",
+      "reason": "Overlapping async interval turns: unsafe concurrency"
+    },
+    {
+      "id": "ts-no-async-xOf",
+      "class": "listed",
+      "reason": "Naming convention: xOf must be pure"
+    },
+    {
+      "id": "ts-no-commander-in-helpers",
+      "class": "listed",
+      "reason": "Code placement/structure style"
+    },
+    {
+      "id": "ts-no-direct-run-processing-step",
+      "class": "flag",
+      "reason": "Bypassing inventory may skip steps; unclear behaviour impact"
+    },
+    {
+      "id": "ts-no-duplicate-card-state-union",
+      "class": "listed",
+      "reason": "Type duplication style"
+    },
+    {
+      "id": "ts-no-ellipsis-slice",
+      "class": "blocks",
+      "reason": "Naive slice splits surrogates; user sees broken text"
+    },
+    {
+      "id": "ts-no-epoch-date",
+      "class": "flag",
+      "reason": "Epoch reads rescan everything; likely correctness/cost, unclear"
+    },
+    {
+      "id": "ts-no-layer-sqlite",
+      "class": "blocks",
+      "reason": "Layer boundary invariant; raw sqlite bypasses lock/store"
+    },
+    {
+      "id": "ts-no-raw-parseArgs-in-scripts",
+      "class": "listed",
+      "reason": "Script helper preference style"
+    },
+    {
+      "id": "ts-no-raw-pragma-user-version",
+      "class": "blocks",
+      "reason": "Schema version writes outside runner risk stored data"
+    },
+    {
+      "id": "ts-no-server-console",
+      "class": "flag",
+      "reason": "Logging route; console may leak personal data"
+    },
+    {
+      "id": "ts-no-silent-catch",
+      "class": "blocks",
+      "reason": "Swallowed rejections hide failures: promise misuse"
+    },
+    {
+      "id": "ts-no-tools-in-model-calls",
+      "class": "blocks",
+      "reason": "Security invariant: model calls see no tools"
+    },
+    {
+      "id": "ts-no-ttl-projection-expiry",
+      "class": "blocks",
+      "reason": "Stale projections: data correctness"
+    },
+    {
+      "id": "ts-platform-check-confined",
+      "class": "flag",
+      "reason": "Architecture seam; may hide platform runtime bugs"
+    },
+    {
+      "id": "ts-recorded-content-wrapped-as-data",
+      "class": "blocks",
+      "reason": "Prompt-injection security invariant"
+    },
+    {
+      "id": "ts-send-door-signature",
+      "class": "blocks",
+      "reason": "Send invariant: sends require AnsweredSend"
+    }
+  ],
+  "swift": [
+    {
+      "id": "accessibility_label_for_image",
+      "class": "blocks",
+      "reason": "Unlabelled images are unusable for VoiceOver users of the app"
+    },
+    {
+      "id": "accessibility_trait_for_button",
+      "class": "blocks",
+      "reason": "Tappable views without button trait break VoiceOver interaction"
+    },
+    {
+      "id": "anonymous_argument_in_multiline_closure",
+      "class": "listed",
+      "reason": "Closure argument naming style"
+    },
+    {
+      "id": "array_init",
+      "class": "listed",
+      "reason": "Idiom preference, no behaviour change"
+    },
+    {
+      "id": "async_without_await",
+      "class": "listed",
+      "reason": "Redundant async keyword; signature style"
+    },
+    {
+      "id": "ceiling/closure_body_length",
+      "class": "listed",
+      "reason": "Size ceiling; length rule"
+    },
+    {
+      "id": "ceiling/cyclomatic_complexity",
+      "class": "listed",
+      "reason": "Complexity ceiling; size metric"
+    },
+    {
+      "id": "ceiling/file_length",
+      "class": "listed",
+      "reason": "Length ceiling"
+    },
+    {
+      "id": "ceiling/function_body_length",
+      "class": "listed",
+      "reason": "Length ceiling"
+    },
+    {
+      "id": "ceiling/type_body_length",
+      "class": "listed",
+      "reason": "Length ceiling"
+    },
+    {
+      "id": "closure_body_length",
+      "class": "listed",
+      "reason": "Length/size rule"
+    },
+    {
+      "id": "contains_over_filter_is_empty",
+      "class": "listed",
+      "reason": "Idiom/perf preference, same result"
+    },
+    {
+      "id": "contains_over_range_nil_comparison",
+      "class": "listed",
+      "reason": "Idiom preference, same result"
+    },
+    {
+      "id": "convenience_type",
+      "class": "listed",
+      "reason": "Type-shape style"
+    },
+    {
+      "id": "cyclomatic_complexity",
+      "class": "listed",
+      "reason": "Complexity/size metric"
+    },
+    {
+      "id": "discarded_notification_center_observer",
+      "class": "blocks",
+      "reason": "Discarded observer token leaks or keeps firing; real runtime bug"
+    },
+    {
+      "id": "discouraged_default_parameter",
+      "class": "listed",
+      "reason": "API style"
+    },
+    {
+      "id": "discouraged_none_name",
+      "class": "blocks",
+      "reason": "case none collides with Optional.none; wrong comparisons"
+    },
+    {
+      "id": "discouraged_optional_boolean",
+      "class": "listed",
+      "reason": "Type style"
+    },
+    {
+      "id": "discouraged_optional_collection",
+      "class": "listed",
+      "reason": "Type style"
+    },
+    {
+      "id": "empty_collection_literal",
+      "class": "listed",
+      "reason": "Idiom style"
+    },
+    {
+      "id": "empty_count",
+      "class": "listed",
+      "reason": "Idiom style"
+    },
+    {
+      "id": "empty_string",
+      "class": "listed",
+      "reason": "Idiom style"
+    },
+    {
+      "id": "enum_case_associated_values_count",
+      "class": "listed",
+      "reason": "Size style"
+    },
+    {
+      "id": "explicit_acl",
+      "class": "listed",
+      "reason": "Explicit access-control declaration style"
+    },
+    {
+      "id": "explicit_enum_raw_value",
+      "class": "listed",
+      "reason": "Explicitness style"
+    },
+    {
+      "id": "explicit_top_level_acl",
+      "class": "listed",
+      "reason": "Explicit access-control style"
+    },
+    {
+      "id": "explicit_type_interface",
+      "class": "listed",
+      "reason": "Explicit types style"
+    },
+    {
+      "id": "fatal_error_message",
+      "class": "listed",
+      "reason": "Message presence; documentation style"
+    },
+    {
+      "id": "file_length",
+      "class": "listed",
+      "reason": "Length rule"
+    },
+    {
+      "id": "file_name",
+      "class": "listed",
+      "reason": "Naming style"
+    },
+    {
+      "id": "file_types_order",
+      "class": "listed",
+      "reason": "Ordering style"
+    },
+    {
+      "id": "final_test_case",
+      "class": "listed",
+      "reason": "Test style"
+    },
+    {
+      "id": "function_body_length",
+      "class": "listed",
+      "reason": "Length rule"
+    },
+    {
+      "id": "function_default_parameter_at_end",
+      "class": "listed",
+      "reason": "Parameter order style"
+    },
+    {
+      "id": "function_parameter_count",
+      "class": "listed",
+      "reason": "Size style"
+    },
+    {
+      "id": "identifier_name",
+      "class": "listed",
+      "reason": "Naming style"
+    },
+    {
+      "id": "implicit_optional_initialization",
+      "class": "listed",
+      "reason": "Redundant nil initialisation style"
+    },
+    {
+      "id": "implicitly_unwrapped_optional",
+      "class": "blocks",
+      "reason": "IUO crashes at runtime when nil"
+    },
+    {
+      "id": "incompatible_concurrency_annotation",
+      "class": "flag",
+      "reason": "Asks @preconcurrency for Swift 5 client compatibility; app, not library (coordinator: unclear, kept blocking)"
+    },
+    {
+      "id": "large_tuple",
+      "class": "listed",
+      "reason": "Size style"
+    },
+    {
+      "id": "legacy_multiple",
+      "class": "listed",
+      "reason": "Idiom modernisation"
+    },
+    {
+      "id": "legacy_objc_type",
+      "class": "listed",
+      "reason": "Idiom modernisation"
+    },
+    {
+      "id": "local_doc_comment",
+      "class": "listed",
+      "reason": "Comment style"
+    },
+    {
+      "id": "missing_docs",
+      "class": "listed",
+      "reason": "Missing docs"
+    },
+    {
+      "id": "multiple_closures_with_trailing_closure",
+      "class": "listed",
+      "reason": "Call syntax style"
+    },
+    {
+      "id": "nesting",
+      "class": "listed",
+      "reason": "Nesting depth style"
+    },
+    {
+      "id": "no_empty_block",
+      "class": "flag",
+      "reason": "Empty catch blocks swallow errors like try?; also hits harmless empty bodies"
+    },
+    {
+      "id": "no_extension_access_modifier",
+      "class": "listed",
+      "reason": "Access modifier style"
+    },
+    {
+      "id": "no_grouping_extension",
+      "class": "listed",
+      "reason": "Code organisation style"
+    },
+    {
+      "id": "no_magic_numbers",
+      "class": "listed",
+      "reason": "Literal style"
+    },
+    {
+      "id": "non_overridable_class_declaration",
+      "class": "listed",
+      "reason": "Declaration style"
+    },
+    {
+      "id": "object_literal",
+      "class": "listed",
+      "reason": "Literal style"
+    },
+    {
+      "id": "one_declaration_per_file",
+      "class": "listed",
+      "reason": "File organisation style"
+    },
+    {
+      "id": "optional_data_string_conversion",
+      "class": "blocks",
+      "reason": "String(decoding:) silently replaces invalid bytes; data correctness"
+    },
+    {
+      "id": "optional_enum_case_matching",
+      "class": "listed",
+      "reason": "Pattern syntax style"
+    },
+    {
+      "id": "orphaned_doc_comment",
+      "class": "listed",
+      "reason": "Comment style"
+    },
+    {
+      "id": "pattern_matching_keywords",
+      "class": "listed",
+      "reason": "Pattern syntax style"
+    },
+    {
+      "id": "prefer_asset_symbols",
+      "class": "listed",
+      "reason": "Asset reference style"
+    },
+    {
+      "id": "prefer_condition_list",
+      "class": "listed",
+      "reason": "Condition syntax style"
+    },
+    {
+      "id": "prefer_key_path",
+      "class": "listed",
+      "reason": "Closure syntax style"
+    },
+    {
+      "id": "prefer_self_in_static_references",
+      "class": "listed",
+      "reason": "Reference style"
+    },
+    {
+      "id": "prefer_zero_over_explicit_init",
+      "class": "listed",
+      "reason": "Literal style"
+    },
+    {
+      "id": "prefixed_toplevel_constant",
+      "class": "listed",
+      "reason": "Naming style"
+    },
+    {
+      "id": "private_swiftui_state",
+      "class": "flag",
+      "reason": "Externally initialised @State is ignored after first render; possible bug"
+    },
+    {
+      "id": "production/force_try",
+      "class": "blocks",
+      "reason": "try! crashes the shipped app on error"
+    },
+    {
+      "id": "production/force_unwrapping",
+      "class": "blocks",
+      "reason": "Force unwrap crashes shipped app on nil"
+    },
+    {
+      "id": "raw_value_for_camel_cased_codable_enum",
+      "class": "flag",
+      "reason": "Codable wire values follow case names; renames may break decoding"
+    },
+    {
+      "id": "redundant_nil_coalescing",
+      "class": "listed",
+      "reason": "Redundancy style"
+    },
+    {
+      "id": "redundant_self",
+      "class": "listed",
+      "reason": "Redundancy style"
+    },
+    {
+      "id": "redundant_type_annotation",
+      "class": "listed",
+      "reason": "Explicit types style"
+    },
+    {
+      "id": "required_deinit",
+      "class": "listed",
+      "reason": "Declaration style"
+    },
+    {
+      "id": "shorthand_argument",
+      "class": "listed",
+      "reason": "Closure argument style"
+    },
+    {
+      "id": "sorted_enum_cases",
+      "class": "listed",
+      "reason": "Ordering style"
+    },
+    {
+      "id": "static_over_final_class",
+      "class": "listed",
+      "reason": "Declaration style"
+    },
+    {
+      "id": "strict_fileprivate",
+      "class": "listed",
+      "reason": "Access modifier style"
+    },
+    {
+      "id": "swift-conditional-directive",
+      "class": "listed",
+      "reason": "Helper match feeding preview check; filtered, never reported"
+    },
+    {
+      "id": "swift-json-decoder-only-in-wire",
+      "class": "listed",
+      "reason": "Layering/architecture placement rule"
+    },
+    {
+      "id": "swift-navigation-stack-only-in-router",
+      "class": "flag",
+      "reason": "Stray NavigationStacks can nest and break navigation users hit"
+    },
+    {
+      "id": "swift-no-ambient-now",
+      "class": "listed",
+      "reason": "Testability injection rule"
+    },
+    {
+      "id": "swift-no-async-orchestration-in-body",
+      "class": "flag",
+      "reason": "Matches any Task in body, incl. normal button actions; rarely rerenders"
+    },
+    {
+      "id": "swift-no-default-file-manager",
+      "class": "listed",
+      "reason": "Testability injection rule"
+    },
+    {
+      "id": "swift-no-detached-task",
+      "class": "blocks",
+      "reason": "Detached tasks drop isolation and cancellation; unsafe concurrency"
+    },
+    {
+      "id": "swift-no-detector-or-formatter-in-body",
+      "class": "listed",
+      "reason": "Performance placement style"
+    },
+    {
+      "id": "swift-no-dispatch-main",
+      "class": "flag",
+      "reason": "Main-queue hops still run on main; mostly modernisation, isolation unchecked"
+    },
+    {
+      "id": "swift-no-fixed-height-or-single-line",
+      "class": "blocks",
+      "reason": "Fixed heights/single lines truncate text under Dynamic Type"
+    },
+    {
+      "id": "swift-no-grab-bag-filenames",
+      "class": "listed",
+      "reason": "File naming style"
+    },
+    {
+      "id": "swift-no-legacy-observation",
+      "class": "listed",
+      "reason": "Framework modernisation preference"
+    },
+    {
+      "id": "swift-no-literal-sleep",
+      "class": "listed",
+      "reason": "Literal/naming style for waits"
+    },
+    {
+      "id": "swift-no-optional-pairing-target",
+      "class": "flag",
+      "reason": "Domain invariant on pairing target; correctness impact unclear"
+    },
+    {
+      "id": "swift-no-raw-spacing-color-font",
+      "class": "listed",
+      "reason": "Matches only raw Color/padding/cornerRadius literals; design tokens, no fonts"
+    },
+    {
+      "id": "swift-no-retired-glossary-symbols",
+      "class": "listed",
+      "reason": "Naming rule"
+    },
+    {
+      "id": "swift-no-standard-defaults",
+      "class": "listed",
+      "reason": "Testability injection rule"
+    },
+    {
+      "id": "swift-no-step-logic-in-setup-views",
+      "class": "listed",
+      "reason": "Layering/architecture placement rule"
+    },
+    {
+      "id": "swift-no-test-stopwatch",
+      "class": "listed",
+      "reason": "Test-only timing style; flaky, not falsely green"
+    },
+    {
+      "id": "swift-no-try-optional",
+      "class": "blocks",
+      "reason": "try? silently swallows errors; data correctness"
+    },
+    {
+      "id": "swift-no-urlsession-in-views",
+      "class": "listed",
+      "reason": "Layering/architecture placement rule"
+    },
+    {
+      "id": "swift-preview-inside-debug",
+      "class": "listed",
+      "reason": "Previews shipped in release; build hygiene, no user behaviour"
+    },
+    {
+      "id": "swift-unchecked-sendable",
+      "class": "blocks",
+      "reason": "@unchecked Sendable bypasses data-race checking; unsafe concurrency"
+    },
+    {
+      "id": "test_case_accessibility",
+      "class": "listed",
+      "reason": "Test style"
+    },
+    {
+      "id": "tests/force_try",
+      "class": "listed",
+      "reason": "Test-only; crash fails test, not falsely green"
+    },
+    {
+      "id": "tests/force_unwrapping",
+      "class": "listed",
+      "reason": "Test-only; crash fails test, not falsely green"
+    },
+    {
+      "id": "trailing_closure",
+      "class": "listed",
+      "reason": "Call syntax style"
+    },
+    {
+      "id": "type_body_length",
+      "class": "listed",
+      "reason": "Length rule"
+    },
+    {
+      "id": "type_contents_order",
+      "class": "listed",
+      "reason": "Ordering style"
+    },
+    {
+      "id": "type_name",
+      "class": "listed",
+      "reason": "Naming style"
+    },
+    {
+      "id": "unhandled_throwing_task",
+      "class": "blocks",
+      "reason": "Errors thrown in Task are silently dropped"
+    },
+    {
+      "id": "unneeded_escaping",
+      "class": "listed",
+      "reason": "Redundant annotation style"
+    },
+    {
+      "id": "unneeded_throws_rethrows",
+      "class": "listed",
+      "reason": "Redundant signature style"
+    },
+    {
+      "id": "unused_closure_parameter",
+      "class": "listed",
+      "reason": "Unused-name style"
+    },
+    {
+      "id": "unused_enumerated",
+      "class": "listed",
+      "reason": "Idiom style"
+    },
+    {
+      "id": "unused_parameter",
+      "class": "listed",
+      "reason": "Unused-name style"
+    },
+    {
+      "id": "variable_shadowing",
+      "class": "listed",
+      "reason": "Naming/shadowing style"
+    },
+    {
+      "id": "void_function_in_ternary",
+      "class": "listed",
+      "reason": "Expression style"
+    }
+  ]
+}
