@@ -241,7 +241,20 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   - Other phone field dictation goes to the voice server once recording stops (`POST /dictation/transcript`). No live audio is streamed.
     It follows the same audio scope and vocabulary rules as pendant recordings. Turning transcription off stops processing.
     See [Voice security](docs/voice/SECURITY.md).
-- To a registered agent's runtime (his Claude subscription, his Codex subscription: OpenAI, or pi on OpenRouter with Life's key, to zero-retention hosts only — DeepInfra and Morph for background sessions, and Morph, Together and Baseten priority endpoints falling back to DeepInfra and Morph for interactive sessions and their follow-throughs: the owner's yes of 22 Nov 2026, `docs/plans/pi-runtime.md`, and #1931): its brief and packet
+- From the iPhone app, whenever Life may use location: each location fix (one every five minutes at most while the app
+  runs, `apps/ios/Life/Pendant/LocationRecorder.swift`) goes to Apple's address lookup (MapKit's reverse geocoding) for
+  the spot's short name. Apple sees the coordinates and the phone's IP address, nothing of Life's. Off: set Life's
+  location to Never in the iPhone's Settings (Privacy & Security → Location Services), which records no place at all, or
+  pause recording.
+- From the Android app, a pairing QR is read by Google Play services' code scanner
+  (`apps/android/app/src/main/kotlin/com/ericedouard/life/MainActivity.kt`), which reads the code on the phone; Play
+  services may send Google its own usage data about the scanner. Off: open or paste the pairing link instead of
+  scanning.
+- Claude Code and Codex, when Life runs them on his subscription (its model calls and his own agents), send Anthropic and
+  OpenAI their own usage telemetry besides the calls themselves; only a second Life's agents run with
+  `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` (`agent-service/runtimes/claude/claude-query-options.ts`). Off: turn
+  telemetry off in that CLI's own settings.
+- To a registered agent's runtime (his Claude subscription, his Codex subscription: OpenAI, or pi on OpenRouter with Life's key, to zero-retention hosts only — DeepInfra and Morph for background sessions, and Modal and Fireworks fast endpoints falling back to DeepInfra and Morph for interactive sessions and their follow-throughs: the owner's yes of 22 Nov 2026, `docs/plans/pi-runtime.md`, and #1931): its brief and packet
   (his words, its notes, the facts of its queued events (for a payment: its amount, in EUR too, its currency, whether it is spending, the money app's category, and when; for an arrival at a place: when he arrived, and where: its coordinates), its open decision) (his yes to the agent service, 18 Nov 2026; his
   yes to Codex as a runtime, 18 Nov 2026).
 - With Draft my replies (`messaging.agentReplies`) on, a reply matter opened when someone writes and a reply is owed
