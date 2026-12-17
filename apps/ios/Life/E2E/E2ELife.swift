@@ -34,22 +34,32 @@ import LifeTransport
 
         /// `-e2eAwayLimit <seconds>`: a return from the background after that long opens on Life (5 minutes outside a
         /// run), so a capture can show the return rule live.
-        static let awayLimit = defaults.string(forKey: "e2eAwayLimit").flatMap(TimeInterval.init)
+        internal static let awayLimit: TimeInterval? = defaults.string(forKey: "e2eAwayLimit").flatMap(
+            TimeInterval.init)
 
         /// The stores' clock: from the instant `-e2eClock` gives, ticking (a stopped clock dates every read alike, so the
         /// store never sees a newer one).
-        static let now: @Sendable () -> Date = {
+        internal static let now: @Sendable () -> Date = {
             let start = defaults.string(forKey: "e2eClock").flatMap { try? Date($0, strategy: .iso8601) }
             let launched = Date()
             return { start.map { $0 + Date().timeIntervalSince(launched) } ?? Date() }
         }()
 
+        private static var pendingOpenURL: URL?
+
+        /// Consumes `-e2eOpenURL` once `RootView` is active, routing it through the same link handler as `.onOpenURL`.
+        internal static func takeOpenURL() -> URL? {
+            defer { pendingOpenURL = nil }
+            return pendingOpenURL
+        }
+
         /// Before any store opens: the protocol, a clean start, the seeded pairing. Animations off.
         /// Fails closed whenever any E2E argument is set: network isolation is installed first, and missing or
         /// malformed scenario configuration clears saved credentials rather than falling back to live pairing.
-        static func install() {
+        internal static func install() {
             guard isOn else { return }
             FakeLife.state.withLock { $0 = nil }
+            pendingOpenURL = nil
             E2EReplay.reset()
             MacLinkURLProtocol.protocolsOfTests = [FakeLife.self]
             URLProtocol.registerClass(FakeLife.self)
@@ -73,6 +83,7 @@ import LifeTransport
             // The lab's voice clips play a quiet tone (the fixtures' job), so read-along runs with no server.
             ClipAudio.writeTone(job: "11111111-2222-3333-4444-555555555555", seconds: 5)
             seedPairing(tokens)
+            pendingOpenURL = defaults.string(forKey: "e2eOpenURL").flatMap(URL.init(string:))
             if scenario.voice != nil { seedVoiceServer() }
         }
 
@@ -114,16 +125,10 @@ import LifeTransport
             ClipAudio.writeTone(job: "00000000-0000-4000-8000-000000000003", seconds: voiceToneSeconds)
         }
 
-        /// Once the stores stand: a link to open, and the test's steps: a new one reads Life again (the app's own
-        /// reaction to a change of network path), so a screen shows what the step changed.
-        static func start(life: LifeStore) {
+        /// Once the stores stand: the test's steps: a new one reads Life again (the app's own reaction to a change of
+        /// network path), so a screen shows what the step changed.
+        internal static func start(life: LifeStore) {
             guard isOn, let dir, FakeLife.state.withLock({ $0 != nil }) else { return }
-            if let link = defaults.string(forKey: "e2eOpenURL").flatMap(URL.init(string:)) {
-                Task {
-                    try? await Task.sleep(for: .seconds(1))
-                    await UIApplication.shared.open(link)
-                }
-            }
             Task {
                 var seen = FakeLife.step(in: dir)
                 while !Task.isCancelled {

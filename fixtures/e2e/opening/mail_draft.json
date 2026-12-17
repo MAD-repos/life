@@ -1,0 +1,104 @@
+{
+  "earlier": null,
+  "items": [
+    {
+      "at": "2026-11-18T10:00:00.000Z",
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000001",
+      "requestForOwner": {
+        "about": [],
+        "agent": null,
+        "ask": null,
+        "asker": "planner",
+        "at": "2026-11-18T10:00:00.000Z",
+        "cardVersion": "0000000000000001",
+        "changed": null,
+        "clips": [],
+        "confirm": [],
+        "context": "Jade asked about Saturday.",
+        "deadline": "2026-11-18T10:00:00.000Z",
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "draft": {
+          "channel": "mail",
+          "from": "sam@example.test",
+          "recent": [
+            {
+              "at": "2026-11-18T09:40:00.000Z",
+              "sender": {
+                "kind": "person",
+                "name": "Jade",
+                "ref": "person:jade"
+              },
+              "text": "Should I book? 8 or 8:30?"
+            }
+          ],
+          "subject": "Saturday dinner",
+          "text": "Yes, Saturday works. Book for 8, I’ll be there.",
+          "to": "Jade <jade@example.test>"
+        },
+        "edits": null,
+        "gathered": null,
+        "group": "agent question",
+        "head": {
+          "name": "Jade",
+          "network": "Mail"
+        },
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [
+          {
+            "kind": "person",
+            "line": "A friend",
+            "name": "Jade",
+            "picture": null,
+            "ref": "person:jade"
+          }
+        ],
+        "links": [],
+        "needs": [],
+        "notSent": null,
+        "onMatters": [],
+        "onSilence": "wait",
+        "openingPart": "now",
+        "options": [
+          {
+            "id": "send",
+            "label": "Send email",
+            "outgoing": true,
+            "takes": null
+          },
+          {
+            "id": "wait",
+            "label": "Later",
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "pushId": "push-dec_000000000001",
+        "question": "Send Jade the email?",
+        "recommended": "send",
+        "ref": "dec_000000000001",
+        "replaces": null,
+        "revised": null,
+        "revision": null,
+        "title": "Reply to Jade"
+      },
+      "state": "needs_you"
+    }
+  ],
+  "opening": {
+    "asks": [],
+    "greeting": "Hi",
+    "parts": [
+      {
+        "part": "now",
+        "refs": ["dec_000000000001"],
+        "says": "Here's what's waiting on you right now:"
+      }
+    ]
+  },
+  "version": "opening-mail-1"
+}

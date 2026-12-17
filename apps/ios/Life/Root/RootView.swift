@@ -253,39 +253,28 @@ struct RootView: View {
         .onChange(of: life.isOutOfReach, initial: true) { life.noteReach() }
         // `life://pair?...` opens Pair inside Settings when already paired, else first-run onboarding;
         // `life://open?ref=...` or `life://open?screen=...` replaces any open modal/overlay directly with zero flash.
-        .onOpenURL { url in
-            let offer = PairOffer(link: url)
-            switch LinkAction(url: url, isPairLink: offer != nil, isPairing: life.pairOffer?.phase == .pairing) {
-            case .pair:
-                guard let offer else { return }
-                offer.isFirst = !life.isPaired
-                dismissKeyboard()
-                toThread()
-                life.pairOffer = offer
-                if life.isPaired { door.open(.settings(.phone(.pair))) }
-            case .open(let ref, let origin, let client, let kind):
-                guard life.isPaired else { return }
-                if !PairingStamp(life: origin, client: client).isMismatched(life.pairedLife) {
-                    open(ref, origin: origin, client: client, kind: kind, replaceAll: true)
-                }
-            case .screen(let screen):
-                guard life.isPaired else { return }
-                openScreen(screen)
-            case .ignore: break
+        .onOpenURL(perform: openAppURL)
+        #if DEBUG
+            .onChange(of: scenePhase == .active, initial: true) { _, isActive in
+                if isActive, let link = E2E.takeOpenURL() { openAppURL(link) }
             }
-        }
-        // A `life:` link in Life's words (`life-open:`, made by `[Inline].styled`) opens its full-screen view.
+        #endif
+        // A `life:` link in Life's words (`life-open:`, made by `[Inline].styled`) or an in-app `life://` URL opens here.
         .environment(
             \.openURL,
             OpenURLAction { url in
+                if url.scheme == "life" {
+                    openAppURL(url)
+                    return .handled
+                }
                 guard let ref = URL.lifeRef(url) else { return .systemAction }
                 let activeAskRef: String? =
-                    if case .ask(let presentation) = door.topField {
-                        life.cards.openedAsk(for: presentation.id)
-                    } else {
+                    if case .ask(let presentation) = door.topField { life.cards.openedAsk(for: presentation.id) } else {
                         nil
                     }
-                let kind = activeAskRef.flatMap { life.cards.askOnAMatter($0)?.requestForOwner?.linkKind(for: ref) }
+                let kind: String? = activeAskRef.flatMap {
+                    life.cards.askOnAMatter($0)?.requestForOwner?.linkKind(for: ref)
+                }
                 open(ref, name: URL.lifeName(url), kind: kind)
                 return .handled
             }
@@ -713,6 +702,29 @@ struct RootView: View {
             async let design: Void = life.refreshDesignCatalog()
             async let asks: Void = life.refreshItems()
             _ = await (design, asks)
+        }
+    }
+
+    /// Handles a `life://` URL from `.onOpenURL`, pasted links or E2E launch arguments.
+    private func openAppURL(_ url: URL) {
+        let offer: PairOffer? = PairOffer(link: url)
+        switch LinkAction(url: url, isPairLink: offer != nil, isPairing: life.pairOffer?.phase == .pairing) {
+        case .pair:
+            guard let offer else { return }
+            offer.isFirst = !life.isPaired
+            dismissKeyboard()
+            toThread()
+            life.pairOffer = offer
+            if life.isPaired { door.open(.settings(.phone(.pair))) }
+        case let .open(ref, origin, client, kind):
+            guard life.isPaired else { return }
+            if !PairingStamp(life: origin, client: client).isMismatched(life.pairedLife) {
+                open(ref, origin: origin, client: client, kind: kind, replaceAll: true)
+            }
+        case let .screen(screen):
+            guard life.isPaired else { return }
+            openScreen(screen)
+        case .ignore: break
         }
     }
 

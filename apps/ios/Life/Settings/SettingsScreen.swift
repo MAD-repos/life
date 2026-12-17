@@ -115,9 +115,10 @@ struct SettingsScreen: View {
                                     }
                                     RowValue()
                                 }
-                                .accessibilityIdentifier(AID.settingsSection(section.id))
                             } open: {
                                 .section($0.id)
+                            } identify: {
+                                AID.settingsSection($0.id)
                             }
                         }
                     } else {
@@ -175,12 +176,14 @@ struct SettingsScreen: View {
 
     /// Rows in one quiet group, each pushing its page.
     private func group<Item: Hashable, Label: View>(
-        _ items: [Item], @ViewBuilder row: @escaping (Item) -> Label, open: @escaping (Item) -> SettingsPath
+        _ items: [Item], @ViewBuilder row: @escaping (Item) -> Label, open: @escaping (Item) -> SettingsPath,
+        identify: @escaping (Item) -> String? = { _ in nil }
     ) -> some View {
         VStack(spacing: Metrics.Spacing.zero) {
             ForEach(Array(items.enumerated()), id: \.element) { index, item in
                 NavigationLink(value: open(item)) { row(item) }
                     .buttonStyle(.groupedRow())
+                    .identified(identify(item))
             }
         }
     }
