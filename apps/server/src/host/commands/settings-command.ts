@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { notDone } from "../../core/refused";
 import { settings } from "../../core/settings";
 import {
   changeSetting,
@@ -50,8 +51,8 @@ const applyWordedChanges = async (
   }
   const isAgent = isAgentShell();
   if (isConfirmed && isAgent) {
-    throw new Error(
-      'Not done: registered agents may not confirm with --yes; ask for his "Are you sure?" first.'
+    throw notDone(
+      'registered agents may not confirm with --yes; ask for his "Are you sure?" first.'
     );
   }
   const result = await changeSetting(
@@ -76,10 +77,10 @@ const runSetCommand = (
     }
     if (opts.setup) {
       if (isAgentShell()) {
-        throw new Error("Not done: registered agents may not use --setup.");
+        throw notDone("registered agents may not use --setup.");
       }
       if (changes.some((change) => !SETUP_SETTINGS.has(change.key))) {
-        throw new Error("Not done: --setup may change only setup settings.");
+        throw notDone("--setup may change only setup settings.");
       }
       return printJson(
         await changeSetting(changes, "setup", "setup", { by: "tap" })

@@ -174,30 +174,31 @@ test("settings-non-phone-cannot-confirm: only verified phone tokens may omit wor
 describe("paired agent setting refusals", (): void => {
   test("agent-setting-changes: refuses missing/blank words, confirmations, and unconfirmed leaves or confirm keys", async (): Promise<void> => {
     const agent = await token();
-    for (const args of [
-      { changes: [{ key: "budget.monthlyUsd", value: AGENT_CAP_USD }] },
-      {
-        changes: [{ key: "budget.monthlyUsd", value: AGENT_CAP_USD }],
-        said: "   ",
-      },
-      {
-        changes: [{ key: "backfillFrom", value: "2021-03-04" }],
-        confirmed: true,
-        said: "read from March 2021",
-      },
-      {
-        changes: [{ key: "messaging.agentReplies", value: true }],
-        said: "draft my replies",
-      },
-      {
-        changes: [{ key: "backfillFrom", value: "2021-03-04" }],
-        said: "read from March 2021",
-      },
-    ]) {
-      // biome-ignore lint/performance/noAwaitInLoops: each refused write must leave settings unchanged
-      const refused = await call(agent, "change_setting", args);
-      expect(refused.isError, JSON.stringify(args)).toBe(true);
-    }
+    await Promise.all(
+      [
+        { changes: [{ key: "budget.monthlyUsd", value: AGENT_CAP_USD }] },
+        {
+          changes: [{ key: "budget.monthlyUsd", value: AGENT_CAP_USD }],
+          said: "   ",
+        },
+        {
+          changes: [{ key: "backfillFrom", value: "2021-03-04" }],
+          confirmed: true,
+          said: "read from March 2021",
+        },
+        {
+          changes: [{ key: "messaging.agentReplies", value: true }],
+          said: "draft my replies",
+        },
+        {
+          changes: [{ key: "backfillFrom", value: "2021-03-04" }],
+          said: "read from March 2021",
+        },
+      ].map(async (args) => {
+        const refused = await call(agent, "change_setting", args);
+        expect(refused.isError, JSON.stringify(args)).toBe(true);
+      })
+    );
     expect(readSettings()).toStrictEqual(BEFORE);
   });
 });

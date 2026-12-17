@@ -109,8 +109,8 @@ describe("pacing preferences through settings gate", (): void => {
         ["preferences.urgentWithinHours", URGENT_HOURS, "agent"],
         ["preferences.wakeSettleSeconds", WAKE_SETTLE_SECONDS, "agent"],
       ];
-      for (const [key, value, from] of allSeven) {
-        // biome-ignore lint/performance/noAwaitInLoops: each preference change records an ordered owner change
+      // In order: each records its own owner change.
+      await Array.fromAsync(allSeven, async ([key, value, from]) => {
         await changeSetting([{ key, value }], `change ${key}`, from);
         expect(lastChange()).toMatchObject({
           act: "setting",
@@ -118,7 +118,7 @@ describe("pacing preferences through settings gate", (): void => {
           from,
           ref: key,
         });
-      }
+      });
       expect(readPreferences()).toStrictEqual({
         askWithinDays: ASK_DAYS,
         autoAddDaily: AUTO_ADD_DAILY,
