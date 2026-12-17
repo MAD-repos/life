@@ -105,3 +105,12 @@ calls it. Each builder proves its own piece with focused tests and mutation chec
 - S3 (2026-12-17): 17 instruction records, 6 of them replacing an earlier one. Scopes: 6 all, 7 a person, 3 a project,
   1 a matter. Effects on 15: handle 5, out 4, suppress 3, what-to-ask 2, style 1. The one-time conversion is tiny and
   every record fits in the shown context.
+- S1 (2026-12-17): all three runtimes can run read-only; the frozen-copy (`!isOwn`) branch already has the shape but
+  is keyed to which Life runs, not to the assignment. B2 contract: `power: "full" | "reads"` on `Agent`
+  (`runtimes/contract.ts`), set in `sessionAgentFor` from `powerOf(assignment)` (owner-opened or
+  `isMatterAuthorizedForUnattendedWork` → full, else reads). Each runtime reads `power` instead of `!isOwn` for its tool
+  shape; a new `reader` role on the tool server (connector reads, `submit_request_for_owner`, its own assignment's
+  lifecycle tools) so Life's tools stay limited even if a runtime flag fails. A reads assignment always starts a fresh
+  session and is never resumed at full power, computed per turn, no stored column. Codex needs its own config home for
+  reader threads (his `~/.codex` servers merge in otherwise). SECURITY.md "Agents" lines 78, 79, 92, 423 change; two
+  code comments cite a stale line number.
