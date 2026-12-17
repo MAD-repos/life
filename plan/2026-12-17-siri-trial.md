@@ -5,7 +5,7 @@ Updated: 2026-12-17
 Branch: t3/siri-trial
 
 The owner said go on 17 Dec 2026, with two permissions: Siri questions and Life's answers may pass through Apple's
-software, off until turned on and listed in `SECURITY.md`; and "Tell Life" may change things once the owner confirms the
+software, off until turned on (since changed: on by default) and listed in `SECURITY.md`; and "Tell Life" may change things once the owner confirms the
 words, never to send or delete. Background: [the plan](../docs/plans/2026-12-17-siri-apple-intelligence.md) and
 [the inventory](../docs/plans/2026-12-17-siri-inventory.md).
 
@@ -16,10 +16,11 @@ and what the pendant heard. A poor result ends the trial: the Siri door is then 
 ## Milestones
 
 - [x] Plan review · P1 (reshape; every blocker is taken up below)
-- [ ] Mac: the Siri session and its limits · M1
-- [ ] Phone: Ask, Tell, person card · I1
-- [ ] Review and landing · R1
-- [ ] Install on the owner's phone, off, with what to try · T1
+- [x] Mac: the Siri session and its limits · M1
+- [x] Phone: Ask, Tell, person card · I1
+- [x] Review and landing · R1 (#3457)
+- [ ] On by default · D1
+- [ ] Install on the owner's phone, with what to try · T1
 
 ## Decisions
 
@@ -43,7 +44,7 @@ reminder: title and day). It can't edit, tick off or remove a to-do, change an i
 memory or hand work on. This is narrower than first proposed to the owner: the review showed the wider list reached
 removal and full-power agents. The value sent is the one confirmed, and a declined confirmation sends nothing.
 
-**Off by default.** New setting `phone.siri` (false). The Mac refuses a Siri ask while it is off, and checks it again
+**On by default** (the owner, 17 Dec 2026, after landing: "On by default plz"; first built off). Setting `phone.siri`. The Mac refuses a Siri ask while it is off, and checks it again
 before it answers. The phone reads the setting from the Mac before it lists or shows a person or writes, and treats an
 unreachable Mac as off. Every intent and the person entity require an unlocked phone.
 

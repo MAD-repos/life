@@ -455,7 +455,7 @@ extension SettingsView {
             hasNoPendant: value(Key.noPendant)?.isOn)
     }
 
-    /// Whether Siri may ask Life and tell it things (`phone.siri`, off by default), as Life holds it now.
+    /// Whether Siri may ask Life and tell it things (`phone.siri`, on by default), as Life holds it now; a Life without it counts as off.
     public var isSiriOn: Bool { setting(PhoneSettingValues.Key.siri)?.value.isOn == true }
 
     /// Whether Life holds any of the phone's own settings (an older Life holds none).

@@ -178,12 +178,18 @@ describe("an answer his phone stopped waiting for", () => {
 
 describe("his Siri setting", () => {
   it("off, refuses before anything is stored or registered", async () => {
-    setSettings({ phone: null });
+    setSettings({ phone: { siri: false } });
     expect(
       await askSiriSession(t.agentService, { key: "k1", words: "Hello?" })
     ).toEqual(refused(SIRI_OFF));
     expect(entries()).toEqual([]);
     expect(agentInRole(t.agentService.db, "siri")).toBeNull();
+  });
+
+  it("never set, is on", async () => {
+    setSettings({ phone: null });
+    const one = await handed("Hello?", "k1");
+    expect(await one.says("Hi.")).toMatchObject({ text: "Hi." });
   });
 
   it("turned off meanwhile, keeps the answer from Siri, then and on a retry", async () => {

@@ -38,7 +38,7 @@ import { sendThreadPush } from "./thread-pushes";
 // wrote those words, so its turns only read (`isReadsOnlyRole`): no shell, no tool that writes. It runs beside the main
 // session, one fresh session per ask, and neither steers the other.
 // Privacy: Siri speaks the answer, so Apple's software, its private cloud included, handles it and the question. Only
-// while `phone.siri` is on (his switch, off by default; SECURITY.md, "What leaves the Mac").
+// while `phone.siri` is on (his switch, on by default, his word of 17 Dec 2026; SECURITY.md, "What leaves the Mac").
 
 /** What Siri says while his setting is off. */
 export const SIRI_OFF = "Siri is off in Life's settings.";
@@ -70,7 +70,7 @@ export async function endOfSiriTurn(
     : ended;
 }
 
-const isSiriOn = (): boolean => settings().phone?.siri === true;
+const isSiriOn = (): boolean => settings().phone?.siri !== false;
 
 /** The asks this process is answering, by key: a retry waits for the same answer. */
 const running = new WeakMap<
