@@ -3,6 +3,7 @@
 // body never awaits (apps/server/AGENTS.md).
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
+import { backUpDb } from "@life/server/src/core/sqlite";
 import type { SQL } from "drizzle-orm";
 import { count } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
@@ -24,6 +25,7 @@ import {
   voiceProfiles,
   voiceSamples,
 } from "./schema";
+import { compressJsonText } from "./schema/columns";
 
 export const schema = {
   conversations,
@@ -82,5 +84,72 @@ export function holdArchive(file: string) {
 // own name beside every module (apps/server/scripts/build-server.ts).
 export const MIGRATIONS = join(import.meta.dir, "migrations");
 
-export const migrateDb = (db: ReturnType<typeof connect>) =>
+const CONVERT_BATCH = 50;
+const PRE_ZSTD_BACKUP_PREFIX = "archive.before-zstd-transcripts.";
+
+// Converts legacy plain-text JSON `transcripts.raw` / `transcripts.parsed` rows to zstd BLOBs
+// in place, taking one atomic `backUpDb` snapshot first for file-backed archives, then reclaims
+// freed pages with `VACUUM` and rebuilds FTS5 (`search_text` follows `search_passages` by rowid).
+// Checks column storage types directly (no `user_version` skip) so rows from any old export or
+// rollback are always converted. Retire this converter once the live archive is converted.
+function compressUncompressedTranscripts(db: ReturnType<typeof connect>) {
+  const client = db.$client;
+  const select = client.query<
+    {
+      job_id: string;
+      parsed: string | Uint8Array;
+      raw: string | Uint8Array;
+    },
+    [number]
+  >(
+    `select job_id, raw, parsed from transcripts
+     where typeof(raw) = 'text' or typeof(parsed) = 'text'
+     limit ?`
+  );
+  const update = client.query<void, [Uint8Array, Uint8Array, string]>(
+    "update transcripts set raw = ?, parsed = ? where job_id = ?"
+  );
+  let converted = 0;
+  let backedUp = false;
+  for (;;) {
+    const rows = select.all(CONVERT_BATCH);
+    if (rows.length === 0) {
+      break;
+    }
+    if (!backedUp) {
+      const file =
+        client.query<{ file: string }, []>("pragma database_list").get()
+          ?.file ?? "";
+      if (file.length > 0) {
+        backUpDb(file, PRE_ZSTD_BACKUP_PREFIX);
+      }
+      backedUp = true;
+    }
+    client.run("begin immediate");
+    try {
+      for (const row of rows) {
+        const raw =
+          typeof row.raw === "string" ? compressJsonText(row.raw) : row.raw;
+        const parsed =
+          typeof row.parsed === "string"
+            ? compressJsonText(row.parsed)
+            : row.parsed;
+        update.run(raw, parsed, row.job_id);
+      }
+      client.run("commit");
+    } catch (error) {
+      client.run("rollback");
+      throw error;
+    }
+    converted += rows.length;
+  }
+  if (converted > 0) {
+    client.run("vacuum");
+    client.run("insert into search_text(search_text) values ('rebuild')");
+  }
+}
+
+export const migrateDb = (db: ReturnType<typeof connect>) => {
   migrate(db, { migrationsFolder: MIGRATIONS });
+  compressUncompressedTranscripts(db);
+};
