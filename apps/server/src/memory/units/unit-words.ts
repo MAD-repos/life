@@ -97,9 +97,11 @@ export async function turnLines(
   turnsById: Map<string, VoiceTurn[]>,
   conversations: string[],
   resolve: Resolve,
-  keep?: (v: VoiceKind | undefined) => boolean,
+  keep?: (v: VoiceKind | undefined, voice: string) => boolean,
   /** The conversation of each `turnsById` key (`conversationKeyOf`), for his word said of one. */
-  conversationOf = new Map<string, string>()
+  conversationOf = new Map<string, string>(),
+  /** The voices (`voiceKey`) a voice card asks about (`voiceLines`). */
+  asked?: ReadonlySet<string>
 ) {
   const jobs = await transcripts([...turnsById.values()].flat());
   const heard = await readEach(conversations, readVoiceKinds);
@@ -107,7 +109,15 @@ export async function turnLines(
   return new Map(
     [...turnsById].map(([id, said]) => [
       id,
-      voiceLines(said, jobs, resolve, kinds, keep, conversationOf.get(id)),
+      voiceLines(
+        said,
+        jobs,
+        resolve,
+        kinds,
+        keep,
+        conversationOf.get(id),
+        asked
+      ),
     ])
   );
 }
@@ -256,14 +266,16 @@ const heardAs = (v: VoiceKind | undefined) =>
 /**
  * The lines of recorded turns, each cited `jobId:turnIndex@capturedAt`; a turn with no words is left out, an unnamed
  * one the voice server says is his is the owner's, another says how it was heard (`kinds`, `heardAs`): over a phone, nearby.
+ * A voice `asked` about is not said to be nearby: "not talking with him" is also how his own unnamed voice is heard.
  */
 export function voiceLines(
   turns: VoiceTurn[],
   jobs: Map<string, { speakerId: string | null; text: string }[]>,
   resolve: Resolve,
   kinds = new Map<string, VoiceKind>(),
-  keep = (_v?: VoiceKind) => true,
-  inConversation?: string
+  keep = (_v: VoiceKind | undefined, _voice: string) => true,
+  inConversation?: string,
+  asked: ReadonlySet<string> = new Set()
 ): SourceLine[] {
   return turns.flatMap((t) => {
     const turn = jobs.get(t.jobId)?.[t.turnIndex];
@@ -273,10 +285,12 @@ export function voiceLines(
     const unnamed = t.owner
       ? OWNER
       : `${UNKNOWN}${turn.speakerId ?? "speaker"}`;
-    const kind = kinds.get(voiceKey(t.jobId, turn.speakerId));
-    if (!(t.name || t.owner || keep(kind))) {
+    const voice = voiceKey(t.jobId, turn.speakerId);
+    const kind = kinds.get(voice);
+    if (!(t.name || t.owner || keep(kind, voice))) {
       return [];
     }
+    const isAsked = asked.has(voice) && kind?.kind === "live";
     return [
       {
         at: t.at,
@@ -286,7 +300,7 @@ export function voiceLines(
           ? (resolve(t.name, undefined, inConversation) ??
             `${UNKNOWN}${t.name}`)
           : unnamed,
-        text: `${t.name || t.owner ? "" : heardAs(kind)}${redact(turn.text)}`,
+        text: `${t.name || t.owner || isAsked ? "" : heardAs(kind)}${redact(turn.text)}`,
         voice: turn.speakerId ?? "speaker",
       },
     ];
