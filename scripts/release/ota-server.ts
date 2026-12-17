@@ -18,7 +18,7 @@ import type {
 } from "./ota-view";
 import { changesSinceOf } from "./ota-view";
 
-// The install page's server (`install-phone-ota.ts` copies this file, `ota-page.ts`, `ota-view.ts` and `ota-push.ts` beside its
+// The install page's server (`install-phone-ota.ts` copies this file and every `./` file it imports beside its
 // `config.json` and runs it under launchd, behind `tailscale serve`): the page and its Home Screen parts, the manifest,
 // the build's .ipa, and `status.json`, what the page shows. It sees what an iPhone does with an install: the manifest
 // read once he taps Install (`asked`), the .ipa sent (`downloading`), then all of it (`downloaded`); the build his phone

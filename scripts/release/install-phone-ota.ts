@@ -20,6 +20,11 @@ import { inHeavyLane } from "../gates/heavy-lane";
 import { parseScriptArgs, timedStep } from "../shared/script-cli";
 import { archive as archiveDsyms } from "./dsyms";
 import type { OtaBuild } from "./ota-server";
+import {
+  checkOtaServerFolder,
+  readOtaServerCode,
+  servedNameOf,
+} from "./ota-server-folder";
 import type { OtaTargetSpec } from "./ota-signing";
 import {
   ensureAdHocSigning,
@@ -283,8 +288,14 @@ async function waitHealthy(
   return waitHealthy(check, attempts - 1);
 }
 
-/** The page's own files, copied beside its server: code under these names, and the icon and font it shows. */
-const OTA_CODE = ["ota-page.ts", "ota-push.ts", "ota-view.ts"];
+/**
+ * Read once as this script loads: a build takes up to an hour, and the checkout may move under it meanwhile; a server
+ * read at publish time from newer files would import what this older copy never copies.
+ */
+const OTA_SERVER_CODE: Map<string, string> = await readOtaServerCode(
+  import.meta.dir
+);
+/** The icon and font the page shows, copied beside its server. */
 const OTA_ASSETS: Record<string, string> = {
   "DMSans.ttf": join(ROOT, "assets/fonts/DMSans.ttf"),
   "icon-180.png": join(ROOT, "assets/brand/app-icon-180.png"),
@@ -302,9 +313,6 @@ async function ensureLocalOtaServer(opts: {
 }): Promise<void> {
   const scriptPath = join(opts.otaDir, "serve.ts");
   const configPath = join(opts.otaDir, "config.json");
-  const expectedScript = await Bun.file(
-    join(import.meta.dir, "ota-server.ts")
-  ).text();
   const assetsDir = join(opts.otaDir, "assets");
   const expectedConfig = `${JSON.stringify({
     assetsDir,
@@ -317,14 +325,11 @@ async function ensureLocalOtaServer(opts: {
     title: opts.title,
     voice: { secretsPath: SECRETS.voiceSecrets, url: VOICE_URL },
   })}\n`;
-  const expectedCode = await Promise.all(
-    OTA_CODE.map(
-      async (name: string): Promise<{ path: string; text: string }> => ({
-        path: join(opts.otaDir, name),
-        text: await Bun.file(join(import.meta.dir, name)).text(),
-      })
-    )
-  );
+  const expectedCode = [...OTA_SERVER_CODE].map(([name, text]) => ({
+    name: servedNameOf(name),
+    path: join(opts.otaDir, servedNameOf(name)),
+    text,
+  }));
   const isCodeStale = async (): Promise<boolean> =>
     (
       await Promise.all(
@@ -360,8 +365,6 @@ async function ensureLocalOtaServer(opts: {
 
   const scriptChanged =
     (await isCodeStale()) ||
-    !existsSync(scriptPath) ||
-    (await Bun.file(scriptPath).text()) !== expectedScript ||
     !existsSync(configPath) ||
     (await Bun.file(configPath).text()) !== expectedConfig;
   const plistChanged =
@@ -372,31 +375,57 @@ async function ensureLocalOtaServer(opts: {
     return;
   }
 
-  await mkdir(dirname(launchPlist), { recursive: true });
-  await mkdir(opts.otaDir, { recursive: true });
-  await Bun.write(scriptPath, expectedScript);
+  // The new server builds in a folder of its own before it replaces the running one.
+  const staged = join(opts.otaDir, "server.staged");
+  await rm(staged, { force: true, recursive: true });
+  await mkdir(staged, { recursive: true });
   await Promise.all(
-    expectedCode.map(({ path, text }) => Bun.write(path, text))
+    expectedCode.map(({ name, text }) => Bun.write(join(staged, name), text))
   );
+  await checkOtaServerFolder(staged);
+  await rm(staged, { force: true, recursive: true });
+
+  const replaced = [
+    ...expectedCode,
+    { path: configPath, text: expectedConfig },
+    { path: launchPlist, text: expectedPlist },
+  ];
+  const previous = await Promise.all(
+    replaced.map(async ({ path }) => ({
+      path,
+      text: existsSync(path) ? await Bun.file(path).text() : undefined,
+    }))
+  );
+  const isRestartedHealthy = async (): Promise<boolean> => {
+    // bootout returns before the old server is gone; bootstrapping at once fails ("Bootstrap failed: 5").
+    await stopJob(opts.launchLabel);
+    await execOk(["launchctl", "bootstrap", launchdDomain(), launchPlist]);
+    return waitHealthy(isHealthy, 20);
+  };
+
+  await mkdir(dirname(launchPlist), { recursive: true });
   await mkdir(assetsDir, { recursive: true });
   await Promise.all(
     Object.entries(OTA_ASSETS).map(([name, from]) =>
       cp(from, join(assetsDir, name))
     )
   );
-  await Bun.write(configPath, expectedConfig);
-  await Bun.write(launchPlist, expectedPlist);
-
-  const domain = launchdDomain();
-  // bootout returns before the old server is gone; bootstrapping at once fails ("Bootstrap failed: 5").
-  await stopJob(opts.launchLabel);
-  await execOk(["launchctl", "bootstrap", domain, launchPlist]);
-
-  if (!(await waitHealthy(isHealthy, 20))) {
-    throw new Error(
-      `local OTA server did not start on 127.0.0.1:${opts.localPort}`
-    );
+  await Promise.all(replaced.map(({ path, text }) => Bun.write(path, text)));
+  if (await isRestartedHealthy()) {
+    return;
   }
+  // The server that answered before answers again, then this build fails.
+  await Promise.all(
+    previous.map(({ path, text }) =>
+      text === undefined ? rm(path, { force: true }) : Bun.write(path, text)
+    )
+  );
+  const isPreviousBack =
+    previous.every(({ text }) => text !== undefined) &&
+    (await isRestartedHealthy());
+  throw new Error(
+    `local OTA server did not start on 127.0.0.1:${opts.localPort}; ${isPreviousBack ? "the previous server is back" : "the previous server did not come back"}`
+  );
 }
 
 export function parseCliArgs(argv: string[]) {
@@ -632,6 +661,29 @@ async function main() {
   const installUrl = otaInstallLink(manifestUrl);
 
   await onStep("publish");
+  // The server goes first, outside the feed's swap: one that cannot start fails this build and leaves the last one serving.
+  if (target) {
+    await timedStep("ota server", () =>
+      ensureLocalOtaServer({
+        ipaPrefix: APP.ipaPrefix,
+        origin: baseUrl,
+        launchLabel: `${baseBundleId}.ota`,
+        localPort: APP.localPort,
+        otaDir,
+        publicDir,
+        title: APP.title,
+      })
+    );
+    await timedStep("tailscale serve", () =>
+      execOk([
+        "tailscale",
+        "serve",
+        "--bg",
+        `--https=${opts.port}`,
+        `http://127.0.0.1:${APP.localPort}`,
+      ])
+    );
+  }
   const earlier = earlierNotesOf(
     await readServedBuild(join(publicDir, "build.json"))
   );
@@ -677,26 +729,6 @@ async function main() {
     },
     async (isRestored) => {
       if (target) {
-        await timedStep("ota server", () =>
-          ensureLocalOtaServer({
-            ipaPrefix: APP.ipaPrefix,
-            origin: baseUrl,
-            launchLabel: `${baseBundleId}.ota`,
-            localPort: APP.localPort,
-            otaDir,
-            publicDir,
-            title: APP.title,
-          })
-        );
-        await timedStep("tailscale serve", () =>
-          execOk([
-            "tailscale",
-            "serve",
-            "--bg",
-            `--https=${opts.port}`,
-            `http://127.0.0.1:${APP.localPort}`,
-          ])
-        );
         const expected: OtaBuild = await Bun.file(
           join(publicDir, "build.json")
         ).json();

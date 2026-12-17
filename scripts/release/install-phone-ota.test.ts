@@ -1,5 +1,6 @@
 import { describe, expect, test as it } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import project from "../../apps/ios/project.yml";
@@ -16,6 +17,11 @@ import {
   verifyOtaFeed,
 } from "./install-phone-ota";
 import { otaHandlerOf } from "./ota-server";
+import {
+  checkOtaServerFolder,
+  readOtaServerCode,
+  servedNameOf,
+} from "./ota-server-folder";
 
 it("otaTargetsOf defines the full Life app targets", () => {
   expect(otaTargetsOf("com.example.life").map((t) => t.bundleId)).toEqual([
@@ -378,5 +384,41 @@ describe("earlierNotesOf", () => {
       served.earlier
     );
     expect(earlierNotesOf(undefined)).toStrictEqual([]);
+  });
+});
+
+describe("the install page's server folder", () => {
+  it("holds every local file the server imports, and builds on its own (#3384's missing ota-view.ts)", async () => {
+    const code = await readOtaServerCode(import.meta.dir);
+    expect([...code.keys()]).toContain("ota-view.ts");
+    const dir = await mkdtemp(join(tmpdir(), "ota-folder-"));
+    await Promise.all(
+      [...code].map(([name, text]) =>
+        Bun.write(join(dir, servedNameOf(name)), text)
+      )
+    );
+    await checkOtaServerFolder(dir);
+  });
+
+  it("refuses a folder whose server imports a file it lacks", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "ota-folder-"));
+    await Bun.write(
+      join(dir, "serve.ts"),
+      'import { x } from "./missing";\nconsole.log(x);\n'
+    );
+    await expect(checkOtaServerFolder(dir)).rejects.toThrow("does not build");
+  });
+
+  it("refuses a server import its folder cannot resolve", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "ota-code-"));
+    await Bun.write(
+      join(dir, "ota-server.ts"),
+      'import { a } from "./ota-page";\nconsole.log(a);\n'
+    );
+    await Bun.write(
+      join(dir, "ota-page.ts"),
+      'import { b } from "@life/server/src/core/clock";\nexport const a = b;\n'
+    );
+    await expect(readOtaServerCode(dir)).rejects.toThrow("cannot resolve");
   });
 });
