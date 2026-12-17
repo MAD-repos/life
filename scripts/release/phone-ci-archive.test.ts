@@ -187,7 +187,20 @@ describe("phone release scheduling", () => {
     "restores local exclusion after %s",
     async (result) => {
       using state = testWorkspace();
-      memoryShims(state.path);
+      // Swap stays high after success. For fallback it clears on the second probe.
+      memoryShims(state.path, 75, 20_001);
+      const probes = Bun.file(join(state.path, "probes"));
+      if (result === "failure") {
+        await Bun.write(
+          join(state.path, "bin/sysctl"),
+          `#!/bin/sh
+swap=20001
+[ -f "$LIFE_TOOLS_STATE/probes" ] && swap=0
+echo "$swap" >> "$LIFE_TOOLS_STATE/probes"
+echo "total = 0M used = \${swap}M free = 0M"
+`
+        );
+      }
       const driver = join(state.path, "driver.ts");
       await Bun.write(
         driver,
@@ -214,6 +227,7 @@ describe("phone release scheduling", () => {
           env: {
             ...laneEnv(state.path, "release"),
             PATH: `${state.path}/bin:${process.env.PATH ?? ""}`,
+            LIFE_HEAVY_POLL: "0.1",
             RESULT: result,
           },
           stderr: "pipe",
@@ -229,6 +243,8 @@ describe("phone release scheduling", () => {
       expect(output.includes("fallback")).toBe(result === "failure");
       expect(output.includes("download false")).toBe(result === "success");
       expect(output).not.toContain("fallback true");
+      const readings = (await probes.exists()) ? await probes.text() : "";
+      expect(readings).toBe(result === "failure" ? "20001\n0\n" : "");
       expect(
         await Bun.file(
           join(state.path, "check.lock.release", `remote.${child.pid}`)

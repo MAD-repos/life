@@ -17,7 +17,7 @@
 # build-and-swap wrapped in heavy.sh waited 35 minutes on the release lock it held, and every push queued behind it).
 if [ -n "${HEAVY_HELD:-}" ]; then
   case "${1:-}" in
-    --release-remote|--release-local) ;;
+    --release-remote|--release-local|--release-fallback) ;;
     *) exec "$@" ;;
   esac
 fi
@@ -154,7 +154,7 @@ POLL=${LIFE_HEAVY_POLL:-2}
 # Only the OTA child of the owning release may lend the default slot. Keep mutual
 # exclusion between releases. Closing admission before draining pairs with the
 # default worker's second check after it takes its slot.
-if [ "${1:-}" = --release-remote ] || [ "${1:-}" = --release-local ]; then
+if [[ ${1:-} = --release-remote || ${1:-} = --release-local || ${1:-} = --release-fallback ]]; then
   release="$D/check.lock.release"
   owns_release() {
     [ "${HEAVY_LANE:-}" = release ] && [ -n "${HEAVY_RELEASE_OWNER:-}" ] &&
@@ -166,13 +166,17 @@ if [ "${1:-}" = --release-remote ] || [ "${1:-}" = --release-local ]; then
     exit 0
   fi
   rm -f "$release/remote.$HEAVY_RELEASE_OWNER" || exit 1
+  # Download and signing only need exclusion. A new local compile also needs headroom.
   while owns_release; do
-    read_memory_guard
-    if ! is_memory_blocked && ! slot_active "$D/check.lock" &&
-       ! slot_active "${legacy_slots[0]}" && ! slot_active "${legacy_slots[1]}" && owns_release; then
-      exit 0
+    if slot_active "$D/check.lock" || slot_active "${legacy_slots[0]}" || slot_active "${legacy_slots[1]}"; then
+      reason="default jobs finish"
+    elif [ "$1" = --release-fallback ] && read_memory_guard && is_memory_blocked; then
+      reason="memory pressure clears for fallback"
+    else
+      owns_release && exit 0
+      break
     fi
-    [ "$waited" -eq 1 ] || echo "[heavy] resuming release after default jobs and memory pressure clear" >&2
+    [ "$waited" -eq 1 ] || echo "[heavy] resuming release after $reason" >&2
     waited=1
     sleep "$POLL"
   done

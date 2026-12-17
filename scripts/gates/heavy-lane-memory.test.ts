@@ -145,17 +145,20 @@ it(
     const release = queuedJob(state.path, "release");
     try {
       await readUntil(release.stdout, "READY");
-      const resume = Bun.spawn(["bash", "tools/heavy.sh", "--release-local"], {
-        env: {
-          ...laneEnv(state.path, "release"),
-          HEAVY_HELD: "1",
-          HEAVY_RELEASE_OWNER: String(release.pid),
-          LIFE_HEAVY_POLL: "0.1",
-          PATH: `${state.path}/bin:${process.env.PATH ?? ""}`,
-        },
-        stderr: "pipe",
-        timeout: MEMORY_TEST_TIMEOUT_MS,
-      });
+      const resume = Bun.spawn(
+        ["bash", "tools/heavy.sh", "--release-fallback"],
+        {
+          env: {
+            ...laneEnv(state.path, "release"),
+            HEAVY_HELD: "1",
+            HEAVY_RELEASE_OWNER: String(release.pid),
+            LIFE_HEAVY_POLL: "0.1",
+            PATH: `${state.path}/bin:${process.env.PATH ?? ""}`,
+          },
+          stderr: "pipe",
+          timeout: MEMORY_TEST_TIMEOUT_MS,
+        }
+      );
       await readUntil(resume.stderr, "resuming release");
       memoryShims(state.path);
       expect(await resume.exited).toBe(0);

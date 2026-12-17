@@ -188,7 +188,9 @@ const finishRun = async (gh: Gh, run: string): Promise<void> => {
 class ReleaseLaneError extends Error {}
 
 const RESUME_LIMIT = 15 * MIN;
-const releasePhase = async (phase: "remote" | "local"): Promise<void> => {
+const releasePhase = async (
+  phase: "remote" | "local" | "fallback"
+): Promise<void> => {
   try {
     await execOk(
       [
@@ -206,11 +208,12 @@ const releasePhase = async (phase: "remote" | "local"): Promise<void> => {
 };
 
 /** Only the scheduler's direct release child can lend capacity to the default queue. */
+const isReleaseChild =
+  process.env.HEAVY_RELEASE_OWNER === String(process.ppid) &&
+  process.env.HEAVY_LANE === "release";
+
 const compileRemotely = async (run: () => Promise<string>): Promise<string> => {
-  if (
-    process.env.HEAVY_RELEASE_OWNER !== String(process.ppid) ||
-    process.env.HEAVY_LANE !== "release"
-  ) {
+  if (!isReleaseChild) {
     return await run();
   }
   await releasePhase("remote");
@@ -231,6 +234,9 @@ const archiveWithFallback = async (
   } catch (error) {
     if (error instanceof ReleaseLaneError) {
       throw error;
+    }
+    if (isReleaseChild) {
+      await releasePhase("fallback");
     }
     process.stdout.write(`Compiling on this Mac instead: ${String(error)}\n`);
     return await onMac();
