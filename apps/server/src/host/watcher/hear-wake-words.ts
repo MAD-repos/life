@@ -643,15 +643,19 @@ const submitOwnerPress = (
       ended: new Date(tail.boundedEndMs).toISOString(),
     }
   );
-  markPressHandled(store, press.id, new Date(now).toISOString(), press);
-  const marked = writeMarks(
-    store,
-    conversation,
-    first.at,
-    [span.map((s) => s.ref)],
-    [askRef]
-  );
-  return { heard: true, marked };
+  // The ask is idempotent by ref. Its two local writes must commit together
+  // so a restart never sees a handled press whose memory mark is missing.
+  return store.db.transaction(() => {
+    const marked = writeMarks(
+      store,
+      conversation,
+      first.at,
+      [span.map((s) => s.ref)],
+      [askRef]
+    );
+    markPressHandled(store, press.id, new Date(now).toISOString(), press);
+    return { heard: true, marked };
+  })();
 };
 
 /** Look across press boundaries only to find an existing request. A single
@@ -693,12 +697,13 @@ const matchPress = (
       ? "pending"
       : "unmatched";
   }
-  // An earlier press may have cut a wake which already includes this fresh
-  // continuation. Never submit covered words again under the continuation key.
-  if (
-    speech === "fresh" ||
-    Date.parse(press.pressedAt) - Date.parse(registered.at) <= GAP_MS
-  ) {
+  // Fresh speech is already clipped at the previous handled press. Only
+  // a wake can cover it independently. A press ask here is our own retry:
+  // let the normal idempotent submission finish its local writes.
+  if (speech === "fresh") {
+    return registered.after.trigger === "press" ? "unmatched" : "matched";
+  }
+  if (Date.parse(press.pressedAt) - Date.parse(registered.at) <= GAP_MS) {
     return "matched";
   }
   const waiting = readAgentServiceStore(

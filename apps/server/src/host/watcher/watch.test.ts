@@ -1,5 +1,6 @@
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import { HOUR, MIN, SECOND } from "../../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -26,8 +27,12 @@ import * as sources from "../../memory/units/sources";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as unitWriter from "../../memory/units/unit-writer";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
-import { apply } from "../../sources/voice-server/voice-server-feed";
 import {
+  apply,
+  markPressHandled,
+} from "../../sources/voice-server/voice-server-feed";
+import {
+  conversation as conversationFixture,
   turnFixture as fed,
   pageFixture,
   voiceServer,
@@ -42,6 +47,7 @@ import type { Pending } from "./hearing-queue";
 import { hearings, holdFor, resumed } from "./hearing-queue";
 import {
   afterPoll,
+  drainPendingPresses,
   fileDescriptions,
   watch,
   watchMessagesArrived,
@@ -485,5 +491,102 @@ test("messages-arrived-stamp: a message archived starts draft withdrawal and tod
     trigger.mockRestore();
     withdrawn.mockRestore();
     gathered.mockRestore();
+  }
+});
+
+const finalStart = "2026-10-19T10:00:02.100Z";
+const finalEnd = "2026-10-19T10:00:03.100Z";
+const sourceId = "pendant-1";
+
+const pressRetryStore = (): ReturnType<typeof voiceStore> => {
+  const store = voiceStore();
+  const start = "2026-10-19T10:00:00.000Z";
+  const end = "2026-10-19T10:00:02.000Z";
+  const incoming = {
+    conversations: [conversationFixture("c1")],
+    jobs: [
+      {
+        captureStart: start,
+        captureEnd: finalEnd,
+        endedOnSilence: true,
+        firstPage: 1,
+        lastPage: 2,
+        id: "job-1",
+        sourceId,
+        state: "transcribed",
+      },
+    ],
+    turns: [
+      { ...fed(0, start, "p-me", "Me", "c1", true), endAt: end },
+      { ...fed(1, finalStart, "p-me", "Me", "c1", true), endAt: finalEnd },
+    ],
+  };
+  apply(store, pageFixture(incoming), finalEnd);
+  markPressHandled(store, "previous", start, {
+    pressedAt: "2026-10-19T09:59:30.000Z",
+    sourceId,
+  });
+  return store;
+};
+
+describe("a spoken request is marked before its button press retires", (): void => {
+  for (const table of ["marks", "button_presses"]) {
+    test(`retry after a failed ${table} write restores the memory mark exactly once`, async (): Promise<void> => {
+      const store = pressRetryStore();
+      const press = {
+        id: "retry",
+        pressedAt: finalStart,
+        readyAt: finalEnd,
+        sourceId,
+      };
+      const server = voiceServer({
+        "/transcription-jobs/job-1/transcript": () => ({
+          turns: [
+            { text: "Check my train." },
+            {
+              text: "Please.",
+              captureTiming: {
+                at: finalStart,
+                text: "Please.",
+                words: [[0, SECOND, "Please.".length]],
+              },
+            },
+          ],
+        }),
+      });
+      const pending: Parameters<typeof drainPendingPresses>[1] = new Map();
+      const marks = (): number =>
+        store.db.query("select refs from marks").all().length;
+      const later = new Date("2026-10-19T10:01:00Z");
+      try {
+        store.db.run(`create temp trigger interrupted before insert on ${table}
+          begin select raise(abort, 'simulated interruption'); end`);
+        await drainPendingPresses(store, pending, [press], later);
+        expect(pending.has(press.id)).toBe(true);
+        expect(readTasks()).toHaveLength(1);
+        expect(marks()).toBe(0);
+        store.db.run("drop trigger interrupted");
+        const owed = await drainPendingPresses(store, pending, [], later);
+        expect(marks()).toBe(1);
+        expect(owed?.toISOString()).toBe(finalStart);
+        expect(pending.size).toBe(0);
+        expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
+          "Check my train.",
+        ]);
+        // The last word began at the press but finished outside its grace.
+        // A repeat has no new words, even with that word in its own turn.
+        const repeat = {
+          ...press,
+          id: "repeat",
+          pressedAt: "2026-10-19T10:00:10Z",
+        };
+        await drainPendingPresses(store, pending, [repeat], later);
+        expect(pending.size).toBe(0);
+        expect(readTasks()).toHaveLength(1);
+      } finally {
+        server.close();
+        await rm(LEDGER, { force: true });
+      }
+    });
   }
 });

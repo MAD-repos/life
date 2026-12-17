@@ -35,7 +35,7 @@ export const readAskForRef = (ref: string): LedgerEntry | undefined =>
 export const readLatestSpokenAsk = (
   refs: readonly string[],
   conversation: string,
-  tail: { at: string; boundedEndMs: number; end: string },
+  tail: { boundedEndMs: number; end: string },
   hasNewWords: boolean
 ): LedgerEntry | undefined => {
   const candidates = readLedgerAsksByIds(refs.map(askIdOf));
@@ -45,12 +45,14 @@ export const readLatestSpokenAsk = (
         return [];
       }
       const end = Date.parse(entry.timing.ended);
-      // With no new words since a press, a word straddling its cutoff can
-      // extend the feed end. It cannot itself start another request.
-      const pressEnd = hasNewWords ? tail.boundedEndMs : Date.parse(tail.at);
-      const required =
-        entry.after.trigger === "press" ? pressEnd : Date.parse(tail.end);
-      return end >= required ? [{ end, entry }] : [];
+      // A word can straddle the previous press, even in a turn of its own.
+      // With no new words, the last press request in this uninterrupted
+      // span still applies. Never include the cut word in a new ask.
+      const isCovered =
+        entry.after.trigger === "press"
+          ? !hasNewWords || end >= tail.boundedEndMs
+          : end >= Date.parse(tail.end);
+      return isCovered ? [{ end, entry }] : [];
     })
     .toSorted((a, b) => b.end - a.end)[0]?.entry;
 };
