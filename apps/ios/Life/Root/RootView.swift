@@ -153,7 +153,7 @@ struct RootView: View {
         }
         .environment(\.designCatalog, life.designCatalog)
         .outsideThreadDoor(door)
-        // Around the door, so its sheets and covers read it too: their Back and Close are the system's on that rail.
+        // Around the door, so its sheets and covers read it too: their Close is the system's on that rail.
         .environment(\.hasTrailingSideBar, sideBar == .trailing)
         .onChange(of: capture.needsLightCheck) {
             guard capture.needsLightCheck else { return }
