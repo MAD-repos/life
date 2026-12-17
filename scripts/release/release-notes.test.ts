@@ -290,6 +290,23 @@ const cliFixture = async (
 };
 
 describe("release verification CLI", () => {
+  it("verifies the approved tag on rerun after production advances, without allowing stale cuts", async () => {
+    using dir = testWorkspace();
+    const { notes, run, verify } = await cliFixture(dir.path);
+    run("tag", "-a", "v0.10.0", "-m", notes);
+    run("commit", "--allow-empty", "-m", "Later production");
+    run("tag", "v0.10.1");
+    run("update-ref", "refs/remotes/origin/production", "HEAD");
+    run("checkout", "--detach", "v0.10.0");
+    expect(verify().stdout.trim()).toBe(notes);
+    expect(() => releaseRange(dir.path)).toThrow("production tip");
+    run("tag", "v0.11.0", "v0.10.1");
+    expect(verify().stderr).toContain("newer minor release tag");
+    run("tag", "-d", "v0.11.0");
+    run("update-ref", "refs/remotes/origin/production", "HEAD^");
+    expect(verify().code).not.toBe(0);
+  });
+
   it(
     "reads published history and rejects unshipped baselines, patch tags or unavailable API",
     async () => {

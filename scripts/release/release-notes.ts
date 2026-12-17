@@ -98,10 +98,31 @@ const versions = (
   isVerifying: boolean,
   published: string[]
 ): { previous: string | undefined; version: string } => {
+  // Only later production patches can postdate this cut. A newer minor still reserves its version.
+  const laterPatches = new Set(
+    isVerifying
+      ? gitOut(cwd, [
+          "tag",
+          "--contains",
+          "HEAD",
+          "--merged",
+          "refs/remotes/origin/production",
+          "--no-merged",
+          "HEAD",
+          "--list",
+          "v*",
+        ])
+          .split("\n")
+          .filter(isPatchTag)
+      : []
+  );
   const reserved = gitOut(cwd, ["tag", "--list", "v*"])
     .split("\n")
     .filter(
-      (t: string): boolean => numericTag.test(t) && !(isVerifying && t === tag)
+      (t: string): boolean =>
+        numericTag.test(t) &&
+        !laterPatches.has(t) &&
+        !(isVerifying && t === tag)
     )
     .sort(compare);
   const latest = reserved.at(-1);
@@ -118,16 +139,23 @@ const versions = (
   return { previous, version };
 };
 
-const productionTip = (cwd: string): string => {
+const productionCommit = (cwd: string, isVerifying: boolean): string => {
   const commit = gitOut(cwd, ["rev-parse", "HEAD"]);
   if (
     gitOut(cwd, ["rev-parse", "--is-shallow-repository"]) !== "false" ||
-    commit !== gitOut(cwd, ["rev-parse", "refs/remotes/origin/production"])
+    (!isVerifying &&
+      commit !== gitOut(cwd, ["rev-parse", "refs/remotes/origin/production"]))
   ) {
     throw new Error(
       "Release requires the current production tip with full history"
     );
   }
+  gitOut(cwd, [
+    "merge-base",
+    "--is-ancestor",
+    commit,
+    "refs/remotes/origin/production",
+  ]);
   if (!isPromotedCommit(cwd, commit)) {
     throw new Error(
       `Release requires a promoted commit (a patch tag or ${BASELINE_TAG})`
@@ -142,7 +170,7 @@ const releaseRange = (
   isVerifying = false,
   published: string[] = []
 ): ReleaseRangeInfo => {
-  const commit = productionTip(cwd);
+  const commit = productionCommit(cwd, isVerifying);
   const { previous, version } = versions(cwd, tag, isVerifying, published);
   const base = previous === undefined ? "" : `refs/tags/${previous}`;
   if (base) {

@@ -62,7 +62,7 @@ jobs:
         if: github.event_name == 'push'
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse refs/remotes/origin/production)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/production
           bun scripts/release/release-notes.ts verify > "$RUNNER_TEMP/approved-notes.md"
       - run: bun install --frozen-lockfile
 

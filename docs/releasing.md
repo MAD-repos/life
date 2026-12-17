@@ -189,8 +189,10 @@ If the release is abandoned, run `tools/promote.sh resume promotion` manually. O
 can create a version tag; it cannot move or be deleted, and a failed attempt must be resolved before creating another
 tag. The `release-tags` GitHub environment still requires the owner's approval before anything is signed, attested or
 published: that environment approval is his look at and approval of the exact tag message, audit and workflow revision.
-The job checks the tag, `production` tip and annotation before signing, and after attestation publishes those notes and
-files to the existing tag.
+Before signing, the job verifies the exact annotated tag and release record against the checked-out promoted commit.
+A rerun can build that commit after `production` advances if it remains in production history. Later production patch
+tags do not supersede the cut. A newer minor release still blocks it. After attestation the job publishes the approved
+notes and files to the existing tag.
 
 For a local build only, run
 `LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=x.y.z bun scripts/release/release.ts build`.
