@@ -1,0 +1,27 @@
+{
+  "groups": [
+    {
+      "kind": "all",
+      "title": "Everything",
+      "lines": [
+        {
+          "at": "2026-11-18T10:00:00.000Z",
+          "id": "ins_000000000022",
+          "label": "Life follows this",
+          "said": "Only a few words",
+          "scope": "everything",
+          "text": "Keep answers brief."
+        },
+        {
+          "at": "2026-11-18T10:00:00.000Z",
+          "id": "ins_000000000023",
+          "label": "Life follows this",
+          "said": "Show fares in euros",
+          "scope": "Travel",
+          "text": "Show fares in euros."
+        }
+      ]
+    }
+  ],
+  "history": []
+}

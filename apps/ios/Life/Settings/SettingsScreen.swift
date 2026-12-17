@@ -7,7 +7,7 @@ import SwiftUI
 /// Where Settings opens (`life://open?screen=settings/<place>`): one of the phone's own pages, or a setting by its key
 /// or a section by its id (the section's page). Nil: the root.
 /// Settings, over the thread (`OutsideThread.settings`): the root lists `read_settings`'s sections in its order, each
-/// page draws its settings by control kind (`SettingRow`); then the Instructions and the pages this phone holds
+/// page draws its settings by control kind (`SettingRow`); then Preferences and the pages this phone holds
 /// itself. Nothing here names a setting: a new one reaches this screen from Life alone.
 struct SettingsScreen: View {
     @Environment(CaptureStore.self) private var capture
@@ -62,8 +62,10 @@ struct SettingsScreen: View {
             case .phone(let page): page.view { path.append(.phone($0)) }
             case .instructions:
                 InstructionsPage(path: Binding(get: { door.settingsPath }, set: { door.settingsPath = $0 }))
-            case .instruction(let id, let scope):
-                InstructionPage(id: id, fixed: scope, saved: scope == nil ? nil : { dismiss() })
+            case .instruction(let scope):
+                SettingsScroll {
+                    PreferenceEditor(line: nil, fixed: scope, done: { dismiss() })
+                }.navigationTitle(GlanceCopy.instructions)
             case .history: InstructionsHistoryPage()
             case .textAndSpacing: TextAndSpacingPage()
             case .profile, .agent, .reconnectNetwork: settingsDetailPage(page)
@@ -72,7 +74,7 @@ struct SettingsScreen: View {
             #endif
             }
         }
-        .toolbar { CloseItem { dismiss() } }
+        .toolbar { if page != .instructions { CloseItem { dismiss() } } }
     }
 
     /// Opens where the link said, once: at once from a kept read, else when the first read lands.
@@ -80,7 +82,7 @@ struct SettingsScreen: View {
         guard !hasOpenedInitial, path.isEmpty, let initial else { return }
         switch initial {
         case .phone(let page): path = [.phone(page)]
-        case .newInstruction(let scope): path = [.instruction(nil, scope)]
+        case .newInstruction(let scope): path = [.instruction(scope)]
         case .setting(let key):
             guard let view = life.settings.value else { return }
             guard let section = view.setting(key)?.section ?? view.sections.first(where: { $0.id == key })?.id
@@ -124,6 +126,11 @@ struct SettingsScreen: View {
                     } else {
                         ReadWait(state: life.settings)
                     }
+                }
+                let showsPreferences =
+                    search.isEmpty || GlanceCopy.instructions.localizedCaseInsensitiveContains(search)
+                    || "Instructions".localizedCaseInsensitiveContains(search)
+                if showsPreferences {
                     group([SettingsPath.instructions]) { _ in
                         Row(
                             title: GlanceCopy.instructions, icon: "text.quote",
@@ -131,7 +138,11 @@ struct SettingsScreen: View {
                         ) { RowValue() }
                     } open: {
                         $0
+                    } identify: { _ in
+                        AID.preferences
                     }
+                }
+                if search.isEmpty {
                     group(PhonePage.listed) { page in
                         Row(title: page.title, icon: page.symbol, isInList: true) { RowValue() }
                     } open: {
@@ -147,7 +158,7 @@ struct SettingsScreen: View {
                         } ?? []
                     if view == nil {
                         ReadWait(state: life.settings).padding(.horizontal, Metrics.gutter)
-                    } else if found.isEmpty {
+                    } else if found.isEmpty && !showsPreferences {
                         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                             Text("No matching settings").font(.rowTitle).foregroundStyle(Palette.fg)
                             Text("Try another word or check a section below.").font(.line).foregroundStyle(

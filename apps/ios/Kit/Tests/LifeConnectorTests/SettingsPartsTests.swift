@@ -57,6 +57,12 @@ import Wire
     let ended = InstructionRequest(
         scope: "all", about: nil, text: "t", said: "t", effect: nil, until: .now, replaces: "i1")
     #expect(ended.until == "now")
+    #expect(Instruction.isGlobalScope(" Everything "))
+    #expect(Instruction.isGlobalScope("ALL"))
+    #expect(!Instruction.isGlobalScope("All deliveries"))
+    let cleared = InstructionRequest(
+        scope: "all", about: "all", text: "t", said: "t", effect: "none", until: nil, replaces: "i1")
+    #expect(cleared.effect == "none" && cleared.about == nil)
     let day = Date(timeIntervalSince1970: 0)
     #expect(
         InstructionRequest(scope: "all", about: nil, text: "t", said: "t", effect: nil, until: .at(day), replaces: nil)
@@ -145,4 +151,15 @@ private func line(id: String, scope: String, effect: String) throws -> Instructi
     encoder.outputFormatting = .sortedKeys
     let text = String(decoding: try encoder.encode(DesignChange.resetAll), as: UTF8.self)
     #expect(text == #"{"kind":"resetAll"}"#)
+}
+
+@Test func restoringAPreferenceReplacesTheLatestRevisionAndKeepsItsControl() throws {
+    let view = try InstructionsView.parsed(wireText("life/read_instructions.json"))
+    let prior = try #require(view.history?.first)
+    let request = try #require(prior.restoration(at: Date(timeIntervalSince1970: 0)))
+    #expect(request.restore == prior.id)
+    #expect(request.replaces == view.groups.last?.lines.first?.id)
+    #expect(request.scope == prior.scope && request.effect == prior.effect && request.about == prior.about)
+    #expect(request.text == prior.text && request.via == "tap")
+    #expect(view.groups.first?.lines.first?.restoration(at: Date(timeIntervalSince1970: 0)) == nil)
 }

@@ -60,7 +60,8 @@ What each writer is for, and a line is never rewritten:
 
 - `ledger.jsonl`: `changeTodoItem`, `setAutoAdd`, `ask`, the sync pass (`inbound`). The `read_memory_changes` cursor
   counts its lines: a line never moves.
-- `instructions.jsonl`: `appendOwnerInstruction` (`memory/ledger/apply-instruction.ts`; a correction `replaces` a line), called only by
+- Check preference revisions and append under `withInstructionLock`. Recheck under that lock after matching and honor Undo across every predecessor before dismissing open work.
+- `instructions.jsonl`: `appendOwnerInstruction` (`memory/ledger/apply-instruction.ts`; amendments use `replaces` and consolidations add `alsoReplaces`), called only by
   `applyInstruction` (`memory/ledger/apply-instruction.ts`, every door's one way in), read by the code effects'
   readers (`instructionsFor`, `instructionsNow`), as words by every deciding model (`standingInstructionsFor`), and
   whole by the action log (`readActionLog`, each line with his words). Its v1 → v2 conversion

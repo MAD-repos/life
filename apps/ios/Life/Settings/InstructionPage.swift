@@ -3,72 +3,84 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
-struct InstructionPage: View {
-    let id: String?
+/// One editable paragraph. The request keeps the version that was opened, even if Life refreshes.
+struct PreferenceEditor: View {
+    let line: Instruction?
     var fixed: InstructionScope?
-    var saved: (() -> Void)?
+    let done: () -> Void
     @Environment(LifeStore.self) private var life
-    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    @Environment(\.dismiss) private var dismiss
-    @State private var effect = Instruction.noEffect
+    @Environment(OutsideThreadDoor.self) private var door
+    @State private var effect: String?
     @State private var text = ""
-    /// nil keeps the opened line's own end (none for a new line).
+    @State private var scope = ""
     @State private var until: Until?
-    @State private var showsAllEffects = false
     @State private var failure: String?
     @State private var isSaving = false
+    @State private var more = false
 
-    /// When a line ends, from today.
+    init(line: Instruction?, fixed: InstructionScope? = nil, done: @escaping () -> Void) {
+        self.line = line
+        self.fixed = fixed
+        self.done = done
+        _effect = State(initialValue: line?.effect == nil ? Instruction.noEffect : line?.label)
+        _text = State(initialValue: line?.text ?? "")
+        _scope = State(initialValue: line?.scope ?? "")
+    }
+
+    @FocusState private var focused: Bool
+
     enum Until: String, CaseIterable, Hashable {
         case none = "No end", tomorrow = "Tomorrow", week = "In a week"
 
-        func date(from now: Date) -> Date? {
+        func end(from now: Date) -> InstructionRequest.End? {
             switch self {
-            case .none: nil
-            case .tomorrow: Calendar.current.date(byAdding: .day, value: 1, to: now)
-            case .week: Calendar.current.date(byAdding: .day, value: 7, to: now)
+            case .none: .never
+            case .tomorrow, .week:
+                Calendar.current.date(byAdding: .day, value: self == .week ? 7 : 1, to: now).map(
+                    InstructionRequest.End.at)
             }
         }
     }
 
-    private var view: InstructionsView? { life.instructions.value }
-    private var line: Instruction? { id.flatMap { view?.line($0) } }
-    private var effects: [InstructionsView.Effect] { view?.effects ?? [] }
-    /// The effects offered, "Life follows this" first; all of them once More is tapped or the line's own is past the
-    /// first ones (#2830).
-    private var effectChoices: (labels: [String], shown: Int) {
-        view?.effectChoices(selected: effect, shown: showsAllEffects ? .max : Self.firstEffects)
-            ?? ([Instruction.noEffect], 1)
-    }
-    /// The ends on offer; an opened line's own end first, by its date.
     private var untilChoices: [(choice: Until?, name: String)] {
         (line?.until.map { [(nil, $0.formatted(.dateTime.day().month()))] } ?? [])
             + Until.allCases.map { ($0, $0.rawValue) }
     }
-    /// The effects offered first; More shows them all.
-    private static let firstEffects = 10
+
+    private var effects: [InstructionsView.Effect] { life.instructions.value?.effects ?? [] }
+    private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        SettingsScroll {
-            SettingPart("Applies to") {
-                Text(line?.name ?? fixed?.name ?? view?.groups.first { $0.kind == "all" }?.title ?? "Everything")
-                    .font(.rowTitle)
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            if let context = fixed?.name ?? line?.context {
+                SettingsNote(text: context)
             }
-            SettingPart("Effect") {
-                let choices = effectChoices
-                ChoicePills(choices: Array(choices.labels.prefix(choices.shown)), selection: $effect)
-                if effects.first(where: { $0.label == effect })?.effect == "direct" {
-                    SettingsNote(text: "You still approve each message before Life sends it.")
-                }
-                if choices.shown < choices.labels.count {
-                    QuietChip("More effects", symbol: "ellipsis") { showsAllEffects = true }
-                }
-            }
-            SettingPart(line == nil ? GlanceCopy.yourWords : GlanceCopy.text) {
-                Field(prompt: "What should Life do?", text: $text)
-            }
+            DictationField(prompt: "What should Life do?", text: $text, axis: .vertical, focused: $focused)
+                .font(.body15).foregroundStyle(Palette.fg)
+            if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
             HStack {
-                Text("Until").font(.rowTitle)
+                QuietChip(GlanceCopy.save, isBusy: isSaving, isPrimary: true) { save() }
+                    .disabled(words.isEmpty || life.isOutOfReach)
+                QuietChip("Cancel") { done() }
+                Spacer()
+                QuietChip(title: more ? "Less" : "More") {
+                    focused = false
+                    more.toggle()
+                }
+            }
+            if let end = until?.rawValue ?? line?.until?.formatted() {
+                SettingsNote(text: end)
+            }
+            if more { options }
+        }
+        .disabled(isSaving)
+        .onAppear { focused = true }
+    }
+
+    private var options: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            HStack {
+                Text("Until")
                 Spacer()
                 RowMenu(
                     title: "Until", choices: untilChoices, selection: until ?? (line?.until == nil ? Until.none : nil)
@@ -76,76 +88,74 @@ struct InstructionPage: View {
                     until = $0
                 }
             }
+            if fixed == nil && line?.effect == nil && effect == Instruction.noEffect {
+                DictationField(prompt: "Applies to everyone unless specified", text: $scope, axis: .vertical)
+            }
+            if let view = life.instructions.value,
+                fixed != nil || line?.effect != nil || Instruction.isGlobalScope(scope)
+            {
+                let choices = view.effectChoices(selected: effect, shown: .max).labels
+                RowMenu(
+                    title: "Control",
+                    choices: choices.filter { label in
+                        line?.effect == "alert" || !effects.contains { $0.label == label && $0.effect == "alert" }
+                    }.map { ($0, $0) }, selection: effect ?? Instruction.noEffect
+                ) { effect = $0 }
+            }
+            if effects.contains(where: { $0.label == effect && $0.effect == "direct" }) {
+                SettingsNote(text: "You still approve each message before Life sends it.")
+            }
+            if let line, line.said != line.text { SaidMessage(text: line.said, line: "You said") }
             if let line {
-                SettingPart("You said") {
-                    SaidMessage(text: line.said, line: line.at.formatted(.dateTime.day().month().year()))
-                }
-                HStack(spacing: Metrics.Spacing.s) {
-                    Button("End now") {
-                        door?.open(
-                            .confirm(
-                                .init(
-                                    title: "End this instruction?",
-                                    message:
-                                        "Life stops following this instruction right away. You can restore it from History.",
-                                    action: "End", isDestructive: true
-                                ) { save(endingNow: true) }))
-                    }.buttonStyle(.pill(.quiet, size: .row))
-                    Button {
-                        door?.open(
-                            .confirm(
-                                .init(
-                                    title: "Delete this instruction?", message: line.said, action: "Delete",
-                                    isDestructive: true
-                                ) {
-                                    delete(line)
-                                }))
-                    } label: {
-                        Text("Delete").foregroundStyle(Palette.flag)
-                    }
-                    .buttonStyle(.pill(.quiet, size: .row))
+                HStack {
+                    QuietChip("End now") { confirm(line, deleting: false) }
+                    QuietChip("Delete") { confirm(line, deleting: true) }
                 }
             }
-            if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
-        }
-        .disabled(life.isOutOfReach)
-        .navigationTitle(line == nil ? GlanceCopy.add : GlanceCopy.instructions)
-        .navigationBarTitleDisplayMode(.inline)
-        .safeAreaBar(edge: .bottom) {
-            Button(GlanceCopy.save) { save(endingNow: false) }
-                .buttonStyle(.pill(.filled, isBusy: isSaving))
-                .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || life.isOutOfReach)
-                .padding(.horizontal, Metrics.gutter).padding(.bottom, Metrics.Spacing.s)
-        }
-        .onAppear {
-            guard let line else { return }
-            effect = line.effect == nil ? Instruction.noEffect : line.label
-            text = line.text
-        }
+        }.font(.line).foregroundStyle(Palette.muted)
     }
 
-    private func save(endingNow: Bool) {
-        let words = text.trimmingCharacters(in: .whitespaces)
-        guard !words.isEmpty else { return }
-        let now = life.now()
-        // Ended now on Life's clock (#2829); else a day he picked, or the line's own end.
-        let end: InstructionRequest.End? =
-            endingNow ? .now : (until.map { $0.date(from: now) } ?? line?.until).map(InstructionRequest.End.at)
+    private func confirm(_ line: Instruction, deleting: Bool) {
+        door.open(
+            .confirm(
+                .init(
+                    title: deleting ? "Delete this preference?" : "End this preference?",
+                    message: deleting ? line.text : "Life will stop following it. You can restore it from History.",
+                    action: deleting ? "Delete" : "End", isDestructive: true
+                ) {
+                    if deleting {
+                        perform { await life.deleteInstruction(line.id, said: line.text) }
+                    } else {
+                        let request = InstructionRequest(
+                            scope: line.scope, about: line.about, text: line.text,
+                            said: line.text, effect: line.effect, until: .now, replaces: line.id)
+                        perform { await life.applyOwnerInstruction(request) }
+                    }
+                }))
+    }
+
+    private func save() {
+        let subject = scope.trimmingCharacters(in: .whitespacesAndNewlines)
+        let selected = effects.first { $0.label == effect }?.effect
+        guard selected != nil || effect == Instruction.noEffect else {
+            failure = "Couldn’t load the control. Reopen Preferences to try again."
+            return
+        }
         let request = InstructionRequest(
-            scope: line?.scope ?? fixed?.scope ?? "all", about: line?.about ?? fixed?.scope ?? "all", text: words,
-            said: words, effect: effects.first { $0.label == effect }?.effect, until: end, replaces: line?.id)
+            scope: fixed?.scope ?? (subject.isEmpty ? "everything" : subject),
+            about: line?.about ?? fixed?.scope ?? "all", text: words, said: words,
+            effect: selected ?? (line?.effect == nil ? nil : "none"), until: until?.end(from: life.now()),
+            replaces: line?.id)
+        perform { await life.applyOwnerInstruction(request) }
+    }
+
+    private func perform(_ action: @escaping @MainActor () async -> String?) {
+        guard !isSaving, !life.isOutOfReach else { return }
         isSaving = true
         Task {
-            failure = await life.applyOwnerInstruction(request)
+            failure = await action()
             isSaving = false
-            if failure == nil { if let saved { saved() } else { dismiss() } }
+            if failure == nil { done() }
         }
     }
-    private func delete(_ line: Instruction) {
-        Task {
-            failure = await life.deleteInstruction(line.id, said: line.text)
-            if failure == nil { dismiss() }
-        }
-    }
-
 }

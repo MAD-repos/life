@@ -4,27 +4,50 @@ import SwiftUI
 
 struct InstructionsHistoryPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door
     @State private var failure: String?
+    @State private var isSaving = false
 
     var body: some View {
         SettingsScroll {
             if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
-            ForEach(life.instructions.value?.history ?? []) { line in
+            let history = life.instructions.value?.history ?? []
+            if history.isEmpty { SettingsNote(text: "No earlier preferences") }
+            ForEach(history) { line in
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    Text(line.at.formatted()).font(.line).foregroundStyle(Palette.muted)
                     InstructionLine(line: line)
-                    QuietChip("Turn on again") {
-                        let request = InstructionRequest(
-                            scope: line.scope, about: line.about, text: line.text, said: line.text,
-                            effect: line.effect, until: nil, replaces: nil)
-                        restore(request)
+                    if line.said != line.text {
+                        SaidMessage(text: line.said, line: "You said")
                     }
-                    .disabled(life.isOutOfReach)
+                    if let request = line.restoration(at: life.now()) {
+                        QuietChip("Restore") { confirm(request) }
+                            .disabled(life.isOutOfReach || isSaving)
+                    }
                 }
             }
         }
         .navigationTitle(GlanceCopy.history)
         .navigationBarTitleDisplayMode(.inline)
     }
-    private func restore(_ request: InstructionRequest) { Task { failure = await life.applyOwnerInstruction(request) } }
 
+    private func confirm(_ request: InstructionRequest) {
+        let current = life.instructions.value?.groups.flatMap(\.lines).first { $0.id == request.replaces }
+        let change =
+            current.map { "This replaces the entire current preference:\n\n\($0.text)" }
+            ?? "Life will follow this preference again."
+        let end = request.until == nil ? " It will have no end date." : ""
+        door.open(
+            .confirm(
+                .init(
+                    title: "Restore preference?", message: change + end, action: "Restore",
+                    isDestructive: current != nil
+                ) {
+                    isSaving = true
+                    Task {
+                        failure = await life.applyOwnerInstruction(request)
+                        isSaving = false
+                    }
+                }))
+    }
 }

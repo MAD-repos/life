@@ -1,4 +1,4 @@
-import { afterEach, expect, test as it, spyOn } from "bun:test";
+import { afterEach, describe, expect, test as it, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
 import {
   deletionsNow,
@@ -9,6 +9,7 @@ import { applyInstruction } from "../../../memory/ledger/apply-instruction";
 import {
   INSTRUCTIONS,
   instructionsNow,
+  standingInstructionsFor,
 } from "../../../memory/ledger/instructions";
 import { matterOpsOf } from "../../../memory/matters/matter-controls";
 import { readUnmergedMatters } from "../../../memory/matters/matter-index-reads";
@@ -107,6 +108,21 @@ it("his tap records a line through the connector, an agent's token is refused, a
   expect(groups[0].lines[0].overriddenFor).toBeUndefined();
 });
 
+const writePreference: (text: string, extra?: object) => Promise<string> =
+  async (text: string, extra: object = {}): Promise<string> => {
+    const reply = await call(await his(), "apply_owner_instruction", {
+      said: text,
+      scope: "everything",
+      text,
+      via: "tap",
+      ...extra,
+    });
+    if (reply.isError) {
+      throw new Error(reply.text);
+    }
+    return JSON.parse(reply.text).line.id;
+  };
+
 it("the read lists his default on Everything; a pick replaces the line, the default's ends it with no model asked", async () => {
   interface Row {
     choices: { effect: string | null; label: string }[];
@@ -122,21 +138,28 @@ it("the read lists his default on Everything; a pick replaces the line, the defa
       r.choices.filter((c) => c.effect === null).map((c) => c.label),
     ])
   ).toEqual([["loudness", null, ["Normal"]]]);
-  await call(await his(), "apply_owner_instruction", {
-    effect: "quiet",
-    said: "Keep quiet",
+  await writePreference("Keep quiet", {
     scope: "all",
-    text: "Keep quiet",
-    via: "tap",
+    effect: "quiet",
+    until: "2099-12-01T22:00:00Z",
   });
   const [quiet] = await rows();
   expect(quiet?.effect).toBe("quiet");
+  await writePreference("Interrupt me", {
+    scope: "all",
+    effect: "interrupt",
+    replaces: quiet?.line,
+    until: "never",
+  });
+  const [interrupt] = await rows();
+  expect(interrupt?.effect).toBe("interrupt");
+  expect(instructionsNow(new Date("2100-01-01"))[0]?.id).toBe(interrupt?.line);
   // Normal: the line ends now; ending one runs no model (`applyInstruction`'s matcher is never asked).
   let asked = 0;
   await applyInstruction(
     {
-      effect: "quiet",
-      replaces: quiet?.line,
+      effect: "interrupt",
+      replaces: interrupt?.line,
       said: "Normal",
       scope: "all",
       text: "Normal",
@@ -410,4 +433,103 @@ it("instruction-tap-requires-phone: an external owner token cannot claim a scree
   expect(
     (await call(await his(), "apply_owner_instruction", request)).isError
   ).toBe(false);
+});
+
+describe("preference controls", () => {
+  it("rewording preserves a scoped control until explicitly cleared", async () => {
+    const id = await writePreference("No drafts for the shop", {
+      effect: "no-drafts",
+      about: "person:shop",
+      scope: "the shop",
+    });
+    const replaces = await writePreference("Never draft replies for the shop", {
+      replaces: id,
+      scope: "the shop",
+    });
+    expect(instructionsNow()[0]?.effect).toStrictEqual({
+      about: "person:shop",
+      kind: "no-drafts",
+    });
+    expect(standingInstructionsFor({ step: "main" }).block).toContain(
+      "[no-drafts]"
+    );
+    await writePreference("Use a formal tone", {
+      effect: "none",
+      replaces,
+      scope: "the shop",
+    });
+    expect(instructionsNow()[0]?.effect).toBeUndefined();
+  });
+});
+describe("editable preferences", () => {
+  it("amend and consolidate through the phone without stacking versions", async () => {
+    const brief = await writePreference("Keep it short.");
+    const travel = await writePreference("Quote fares in euros.");
+    const detail = await writePreference("Explain strategy thoroughly.", {
+      scope: "strategy",
+    });
+    const revised = await writePreference("Be concise.", {
+      replaces: brief,
+      said: "Use fewer words.",
+    });
+    const combined = "Be concise except when explaining strategy.";
+    const merged = await writePreference(combined, {
+      replaces: revised,
+      alsoReplaces: [detail],
+      said: "Keep both exceptions together.",
+    });
+    const view = await read({ history: true });
+    expect(view.groups[0].lines.map((l: { id: string }) => l.id)).toStrictEqual(
+      [travel, merged]
+    );
+    expect(
+      view.history.map((l: { restoreTarget: string }) => l.restoreTarget)
+    ).toStrictEqual([merged, merged, merged]);
+    expect(
+      view.history.find((l: { id: string }) => l.id === revised).said
+    ).toBe("Use fewer words.");
+    for (const step of ["main", "observer", "agent"] as const) {
+      const { block } = standingInstructionsFor({ step });
+      expect(block).toContain(combined);
+      expect(block).toContain("Quote fares in euros.");
+      expect(block).not.toContain("Keep both exceptions together.");
+      expect(block).not.toContain("Explain strategy thoroughly.");
+    }
+    expect(standingInstructionsFor({ step: "main" }).block).toContain(
+      "alsoReplaces"
+    );
+  });
+});
+
+describe("preference history", () => {
+  it("restores against the last seen revision even after an end", async () => {
+    const phone = await his();
+    const brief = await writePreference("Keep it short.");
+    const travel = await writePreference("Quote fares in euros.");
+    const merged = await writePreference("Be concise.", { replaces: brief });
+    const restore = { replaces: merged, restore: brief };
+    const restored = await writePreference("Keep it short.", restore);
+    const stale = await call(phone, "apply_owner_instruction", {
+      ...restore,
+      said: "Keep it short.",
+      scope: "everything",
+      text: "Keep it short.",
+      via: "tap",
+    });
+    expect(stale.isError).toBe(true);
+    expect(instructionsNow().map((i) => i.id)).toStrictEqual([
+      travel,
+      restored,
+    ]);
+    const ended = await writePreference("Keep it short.", {
+      replaces: restored,
+      until: "now",
+    });
+    expect(instructionsNow().map((i) => i.id)).toStrictEqual([travel]);
+    const revived = await writePreference("Keep it short.", {
+      replaces: ended,
+      restore: brief,
+    });
+    expect(instructionsNow().map((i) => i.id)).toStrictEqual([travel, revived]);
+  });
 });

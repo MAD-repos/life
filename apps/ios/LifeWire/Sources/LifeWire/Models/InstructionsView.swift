@@ -86,7 +86,7 @@ public struct DefaultRow: Decodable, Hashable, Sendable, Identifiable {
         guard let label = choices.first(where: { $0.effect == picked })?.label else { return nil }
         if let picked {
             return .init(
-                scope: "all", about: "all", text: label, said: label, effect: picked, until: nil, replaces: line)
+                scope: "all", about: "all", text: label, said: label, effect: picked, until: .never, replaces: line)
         }
         guard let line, let effect else { return nil }
         return .init(scope: "all", about: "all", text: label, said: label, effect: effect, until: .now, replaces: line)
@@ -121,6 +121,24 @@ public struct Instruction: Decodable, Hashable, Sendable, Identifiable {
     public let deciding: Bool?
     public let overriddenFor: [Scope]?
     public let replacedBy: String?
+    /// The latest revision as seen when History opened. An ended revision can also be the tip.
+    public let restoreTarget: String?
+
+    public func restoration(at now: Date) -> InstructionRequest? {
+        guard let restoreTarget else { return nil }
+        return InstructionRequest(
+            scope: scope, about: about, text: text, said: text, effect: effect,
+            until: until.flatMap { $0 > now ? .at($0) : nil }, replaces: restoreTarget, restore: id)
+    }
+
+    public static func isGlobalScope(_ scope: String) -> Bool {
+        ["", "all", "everything"].contains(scope.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
+
+    public var context: String? {
+        if effect != nil { return isAll ? label : "\(from) · \(label)" }
+        return Self.isGlobalScope(scope) ? nil : scope
+    }
 
     /// The subject a line is held to: its code effect's, else everything (his words reach where a model judges).
     public var subject: String { about ?? "all" }
@@ -138,7 +156,7 @@ public struct Instruction: Decodable, Hashable, Sendable, Identifiable {
     public static let noEffect = "Life follows this"
 
     public func matches(_ search: String) -> Bool {
-        [name ?? "", text, said].contains { $0.localizedCaseInsensitiveContains(search) }
+        [name ?? "", scope, text, said].contains { $0.localizedCaseInsensitiveContains(search) }
     }
 }
 
@@ -153,26 +171,29 @@ public struct InstructionRequest: Encodable, Sendable {
     /// ISO 8601, as Life reads instants; "now": ended on Life's clock, never the phone's.
     public let until: String?
     public let replaces: String?
+    public let restore: String?
     public let via = "tap"
 
     /// When a line ends: at a day he picked, or now by Life's clock.
     public enum End: Sendable, Equatable {
         case at(Date)
-        case now
+        case now, never
     }
 
     public init(
         scope: String, about: String?, text: String, said: String, effect: String?, until: End?,
-        replaces: String?
+        replaces: String?, restore: String? = nil
     ) {
         let end: String? =
             switch until {
             case .at(let date): date.ISO8601Format()
             case .now: "now"
+            case .never: "never"
             case nil: nil
             }
         (self.scope, self.text, self.said, self.effect, self.until, self.replaces) =
             (scope, text, said, effect, end, replaces)
-        self.about = effect == nil ? nil : about
+        self.restore = restore
+        self.about = effect == nil || effect == "none" ? nil : about
     }
 }

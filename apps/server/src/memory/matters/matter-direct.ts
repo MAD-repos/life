@@ -6,6 +6,7 @@ import {
   instructionsOn,
   isDirectOn,
   isLiveOf,
+  predecessorsOf,
   readInstructions,
 } from "../ledger/instructions";
 import { readMergedInto, readOpenMatters } from "./matter-index-reads";
@@ -15,7 +16,7 @@ import { matterSubjectOf } from "./matter-subject";
 /** Whether his `direct` holds on a matter/event, read once per tick. */
 export function readIsDirect(now = clock()) {
   const all = readInstructions();
-  const replaced = new Set(all.flatMap((i) => i.replaces ?? []));
+  const replaced = new Set(all.flatMap(predecessorsOf));
   if (
     !all.some((i) => i.effect?.kind === "direct" && isLiveOf(i, replaced, now))
   ) {

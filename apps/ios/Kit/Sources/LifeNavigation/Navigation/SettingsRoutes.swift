@@ -29,8 +29,7 @@ public enum SettingsPath: Hashable, Sendable {
     case value(String)
     case phone(PhonePage)
     case instructions
-    /// An instruction opened by its id; nil: a new one, on Everything unless its scope is given.
-    case instruction(String?, InstructionScope? = nil)
+    case instruction(InstructionScope)
     case history
     case textAndSpacing
     case profile(ProfilePart)

@@ -7,28 +7,45 @@ struct InstructionsPage: View {
     @Binding var path: [SettingsPath]
     @Environment(LifeStore.self) private var life
     @State private var search = ""
+    // Keep the opened paragraph and its revision stable through background refreshes.
+    @State private var edit: Edit?
+
+    private struct Edit {
+        let lines: [Instruction]
+        let id: String?
+    }
 
     var body: some View {
         SettingsScroll {
             if let view = life.instructions.value {
-                ForEach(view.groups) { group in
-                    let lines = group.lines.filter { search.isEmpty || $0.matches(search) }
-                    if !lines.isEmpty {
-                        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                            Caps(group.title).accessibilityAddTraits(.isHeader)
-                            ForEach(lines) { line in
-                                InstructionLine(line: line) { path.append(.instruction(line.id)) }
-                            }
-                        }
+                let lines = edit?.lines ?? view.groups.flatMap(\.lines).filter { search.isEmpty || $0.matches(search) }
+                if let edit, edit.id == nil {
+                    PreferenceEditor(line: nil) { self.edit = nil }
+                } else if lines.isEmpty {
+                    SettingsNote(
+                        text: search.isEmpty ? "Tell Life how you like things done." : "No matching preferences")
+                }
+                if edit == nil && !lines.isEmpty {
+                    SettingsNote(text: "Tap a preference to change it.")
+                }
+                ForEach(lines) { line in
+                    if edit?.id == line.id {
+                        PreferenceEditor(line: line) { edit = nil }
+                    } else {
+                        InstructionLine(line: line) { edit = Edit(lines: lines, id: line.id) }
+                            .disabled(edit != nil || life.isOutOfReach)
+                            .opacity(edit == nil ? 1 : Metrics.Opacity.dim)
                     }
                 }
             } else {
                 ReadWait(state: life.instructions)
             }
         }
+        .interactiveDismissDisabled(edit != nil)
+        .navigationBarBackButtonHidden(edit != nil)
         .navigationTitle(GlanceCopy.instructions)
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $search, prompt: "Search instructions")
+        .searchable(text: $search, prompt: "Search preferences")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -38,22 +55,19 @@ struct InstructionsPage: View {
                 }
                 .accessibilityLabel(GlanceCopy.history)
                 .accessibilityIdentifier(AID.instructionsHistory)
+                .disabled(edit != nil)
             }
-        }
-        .safeAreaBar(edge: .bottom) {
-            Button {
-                path.append(.instruction(nil))
-            } label: {
-                Label {
-                    Text(GlanceCopy.add)
-                } icon: {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    search = ""
+                    edit = Edit(lines: life.instructions.value?.groups.flatMap(\.lines) ?? [], id: nil)
+                } label: {
                     Glyph(.plus)
                 }
+                .accessibilityLabel("Add preference")
+                .accessibilityIdentifier(AID.instructionsAdd)
+                .disabled(edit != nil || life.isOutOfReach || life.instructions.value == nil)
             }
-            .buttonStyle(.pill(.filled))
-            .disabled(life.isOutOfReach)
-            .accessibilityIdentifier(AID.instructionsAdd)
-            .padding(.horizontal, Metrics.gutter).padding(.bottom, Metrics.Spacing.s)
         }
         .task { await life.refreshInstructions() }
     }

@@ -104,7 +104,8 @@ import Testing
     #expect(setting.words(.null) == loudness.choices.first { $0.effect == nil }?.label)
     let other = try #require(loudness.choices.first { $0.effect != nil && $0.effect != loudness.effect })
     let pick = try #require(loudness.pick(.string(other.effect ?? "")))
-    #expect(pick.effect == other.effect && pick.replaces == loudness.line && pick.until == nil && pick.scope == "all")
+    #expect(
+        pick.effect == other.effect && pick.replaces == loudness.line && pick.until == "never" && pick.scope == "all")
     if loudness.line != nil {
         let normal = try #require(loudness.pick(.null))
         #expect(normal.effect == loudness.effect && normal.replaces == loudness.line && normal.until == "now")

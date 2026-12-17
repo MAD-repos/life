@@ -36,9 +36,9 @@ export const READ_INSTRUCTIONS = connectorTool({
     "How he told Life to behave, in force now, grouped by scope (JSON); `history` adds the lines replaced or ended.",
     "How he told Life to behave, in force now (JSON `groups` by what a code effect is about: Everything (words alone too), People and organizations, Projects, Matters, Chats, an empty one left out). " +
       "Each line: `id`, `scope` (his words), `about` and its `name` (a code effect's subject), `effect`, `label` (its effect as he reads it; none: Life follows his words), `text`, `said` (his words), `at`, `until`, `via` (`tap`: set on his screen), " +
-      "`deciding` (it holds on its scope), `overriddenFor` (narrower scopes where a later line holds instead). `history`: the lines replaced (`replacedBy`) or ended. " +
+      "`deciding` (it holds on its scope), `overriddenFor` (narrower scopes where a later line holds instead). `history`: the lines replaced (`replacedBy`) or ended. `restoreTarget` is the latest version to replace on restore, absent if unsafe. " +
       "`effects`: every effect he can pick, each `{effect, label}`. `defaults`: his default on Everything as Settings draws it, each `{family, section (Settings' section that leads with it), label, caption, info, choices: [{effect, label}] (one `effect: null`, its default: no line), effect (his pick now; null: the default), line (its id)}`; " +
-      "a pick writes `apply_owner_instruction` on `all` replacing `line`, the null one ends `line` (`until` now). Change one with `apply_owner_instruction`; delete one with `delete_from_memory` on its id.",
+      "a pick writes `apply_owner_instruction` on `all` replacing `line` with `until` never, the null one ends `line` (`until` now). Change one with `apply_owner_instruction`; delete one with `delete_from_memory` on its id.",
   ],
   surfaces: ["connector", "reads"],
   versioned: true,
@@ -65,12 +65,13 @@ export const APPLY_OWNER_INSTRUCTION = sharedWrite({
     return done;
   },
   says: [
-    "On his word: how Life behaves from now on, `scope` in words; `replaces` corrects one, `until` now ends it.",
+    "On his word, amend existing preferences with `replaces`, consolidate with `alsoReplaces`, end with `until` now. Add only a distinct preference.",
     [
-      'How he wants Life to behave from now on, held until he ends or replaces it. `text`: the instruction as Life holds it, one or two lines; `scope`: where it holds, in his words ("everything", "people whose number ends in 3", "spam mail", a person or a project by name); every model deciding for him reads it with the line and judges where it reaches.',
+      "How he wants Life to behave from now on, held until he ends or replaces it. `text`: the complete current wording. Amend the relevant preference by ID, preserving unaffected details and exceptions. Consolidate overlapping prose with the same expiry in one write using `replaces` and an `alsoReplaces` list of additional IDs. Keep independent preferences separate even in the same scope. Omitting `effect` on an edit keeps the control, subject and filter. Only to remove the control, set `effect` to `none` without `about`. Use `read_instructions` if unsure or stale.",
+      '`scope`: where it holds, in his words ("everything", "people whose number ends in 3", "spam mail", a person or a project by name); every model deciding for him reads it with the line and judges where it reaches.',
       "`effect`, only when it maps cleanly to one that code must enforce without a model, held to `about` (`all`, `person:<id>`, `project:<id>`, `matter:<id>` or `channel:<source or chat key>`; defaults to `scope` when that is one): `quiet` or `interrupt` (pushes), `batch` (held to set moments), `later` (what Later means), `budget`, `sensitive` (a subject never brought up), `alert` (with `alert`, an exact local alert),",
       '`offer` or `private` (whether a matter reaches his inbox and automatic assignment or stays quiet), `high-impact` or `low-impact` (its importance; low keeps it quiet), `direct` (his "answer their messages directly": each message wakes its agent at once; sends still only as a card he answers) or `no-direct`, `drafts` or `no-drafts` (whether a card may carry a draft). Everything else (how far Life goes, what to track or drop, what to draft, how to talk) stays words, no `effect`.',
-      "`until`, when it ends (ISO, or `\"now\"` to end it on Life's clock); `replaces`, the id of one it corrects. Words telling Life to drop a topic close at once the open matters they cover. The connector's verified phone only: `via` `tap`, made on his screen. Returns the line kept and the matters it closed: tell him both; his Undo reopens a matter (never closed by this line again) or replaces the line.",
+      "`until`, when it ends (ISO, omitted to keep the current expiry, `never` to remove it, `now` to end it on Life's clock); `replaces`, the id of one it corrects. For history, `restore` the old ID with its saved wording, scope and effect, replacing its `restoreTarget`. Words telling Life to drop a topic close at once the open matters they cover. The connector's verified phone only: `via` `tap`, made on his screen. Returns the line kept and the matters it closed: tell him both; his Undo reopens a matter (never closed by this line again) or replaces the line.",
     ].join(" "),
   ],
 });

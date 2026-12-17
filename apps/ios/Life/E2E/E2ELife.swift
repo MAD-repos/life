@@ -684,7 +684,14 @@ import LifeTransport
                 }
                 let read = path.map { fixture($0, in: held) } ?? "{}"
                 let text = tool == "read_chat_list" ? Self.kept(in: read) : read
-                log(["tool": tool, "bytes": text.utf8.count])
+                if tool == "apply_owner_instruction" {
+                    log([
+                        "tool": tool, "replaces": arguments["replaces"] as? String ?? "",
+                        "text": arguments["text"] as? String ?? "",
+                    ])
+                } else {
+                    log(["tool": tool, "bytes": text.utf8.count])
+                }
                 return ended(text)
             }
         }

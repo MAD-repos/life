@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { agentInRole } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import { readSettings, setSettings } from "../../core/settings";
+import { instructionsNow, readInForce } from "../../memory/ledger/instructions";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   askedOf,
@@ -83,6 +84,47 @@ describe("earlier owner words", () => {
       expect(() => quote(words)).toThrow("quote the owner");
       t.fake.hear(r, { kind: "words", text: "Saved." });
     });
+  });
+});
+
+describe("preferences in Ask Life", () => {
+  test("a later ask can amend a preference without repeating the original words", async () => {
+    const first = "Keep your answers short.";
+    const exception = "Actually, explain strategy in detail.";
+    const combined = "Be concise except when discussing strategy.";
+    type Save = (
+      said: string,
+      text: string,
+      replaces?: string
+    ) => ReturnType<typeof askedOf>;
+    const save: Save = (
+      said: string,
+      text: string,
+      replaces?: string
+    ): ReturnType<typeof askedOf> =>
+      askedOf(t, said, async (r) => {
+        const result = await callAgentToolOf(
+          t,
+          main()?.id ?? "",
+          "apply_owner_instruction",
+          {
+            said,
+            scope: "everything",
+            text,
+            replaces,
+          }
+        );
+        expect(result).toContain(text);
+        t.fake.hear(r, { kind: "words", text: "Saved." });
+      });
+    await save(first, first);
+    const original = instructionsNow().find((i) => i.text === first);
+    expect(original).toBeDefined();
+    expect(readInForce("main")).toContain(original?.id ?? "missing");
+    await save(exception, combined, original?.id);
+    expect(readInForce("main")).toContain(combined);
+    expect(readInForce("main")).not.toContain(first);
+    expect(readInForce("main")).not.toContain(exception);
   });
 });
 
