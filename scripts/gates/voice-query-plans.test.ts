@@ -39,6 +39,9 @@ const MEMBERSHIP_SEEK = /SEARCH search_passage_people USING/;
 
 const BASELINE: Record<string, number> = {
   "excerpts.pending: CORRELATED SCALAR SUBQUERY 1": 1,
+  // isJobHeldSql's exact fallback, run only for a turn the latest-started conversation doesn't hold; it
+  // replaced a read of the whole conversation_jobs view (≈55k pages to ≈1.5k on a 2.8 GB archive).
+  "excerpts.pending: CORRELATED SCALAR SUBQUERY 3": 1,
   "holdingConversations: SCAN conversation_jobs": 1,
   "runs.dueConversations: CORRELATED SCALAR SUBQUERY 1": 1,
   "runs.dueConversations: CORRELATED SCALAR SUBQUERY 2": 2,
