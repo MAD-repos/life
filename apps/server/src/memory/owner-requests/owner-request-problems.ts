@@ -9,6 +9,7 @@ import { isLifeActIcon } from "../../wire/answer-icon";
 import type { StoredDraft } from "../asks/draft";
 import { accessOf, eventOf, NEED_KINDS, payeeNamesOf } from "../asks/needs";
 import { isBankTextNeed } from "../asks/payment-text";
+import { canSignInNow } from "../asks/sign-in-ready";
 import { effectOf, instructionsFor } from "../ledger/instructions";
 import { sourceVersionsOfMatter } from "../matters/matter-delivery";
 import { readMatterById, readMergedInto } from "../matters/matter-index-reads";
@@ -168,6 +169,7 @@ export function requestSubmissionProblemsOf(
     eventProblemOf(ask),
     optionNeedProblemOf(ask, silence, "runs", "apify", "runs"),
     apifyProblemOf(ask),
+    optionNeedProblemOf(ask, silence, "signsIn", "signin", "signs in"),
     planProblemOf(ask),
     ...timeAndQuestionProblemsOf(ask, now),
     multiSelectProblemOf(ask),
@@ -243,7 +245,14 @@ function multiSelectProblemOf(ask: z.infer<typeof Ask>) {
       ask.draft !== undefined ||
       ask.plan !== undefined ||
       ask.options.some(
-        (o) => o.outgoing || o.ends || o.looks || o.adds || o.runs || o.takes
+        (o) =>
+          o.outgoing ||
+          o.ends ||
+          o.looks ||
+          o.adds ||
+          o.runs ||
+          o.signsIn ||
+          o.takes
       )) &&
     'a `multiSelect` card has no `draft`, no `plan` and no option mark, and its `recommended` is never its plain no: ask those on a card of their own (fetch("ask/options"))'
   );
@@ -279,16 +288,18 @@ function eventProblemOf(ask: z.infer<typeof Ask>) {
   );
 }
 
-/** How many action marks an option carries (`adds`, `ends`, `looks`, `outgoing`, `runs`, `takes`). */
+/** How many action marks an option carries (`adds`, `ends`, `looks`, `outgoing`, `runs`, `signsIn`, `takes`). */
 const markCountOf = (o: z.infer<typeof Option>) =>
-  [o.adds, o.ends, o.looks, o.outgoing, o.runs, o.takes].filter(Boolean).length;
+  [o.adds, o.ends, o.looks, o.outgoing, o.runs, o.signsIn, o.takes].filter(
+    Boolean
+  ).length;
 
-/** Shared rule for a 1:1 option mark (`adds`/`runs`) paired with one need (`event`/`apify`). */
+/** Shared rule for a 1:1 option mark (`adds`/`runs`/`signsIn`) paired with one need (`event`/`apify`/`signin`). */
 function optionNeedProblemOf(
   ask: z.infer<typeof Ask>,
   silence: z.infer<typeof Option> | undefined,
-  mark: "adds" | "runs",
-  need: "apify" | "event",
+  mark: "adds" | "runs" | "signsIn",
+  need: "apify" | "event" | "signin",
   onSilenceNothing: string
 ) {
   const a = mark === "adds" ? "an" : "a";
@@ -308,7 +319,7 @@ function optionNeedProblemOf(
   );
 }
 
-/** What breaks the rules of an `apify` need's cap and token; false when nothing does. */
+/** What breaks the rules of an `apify` need's cap and token, or asks a sign-in Life can't do on this Mac yet; false when nothing does. */
 function apifyProblemOf(ask: z.infer<typeof Ask>) {
   const apify = ask.needs?.filter((n) => n.kind === "apify") ?? [];
   return (
@@ -316,7 +327,10 @@ function apifyProblemOf(ask: z.infer<typeof Ask>) {
       "an `apify` need's `estimateUsd` is at most its `maxUsd`") ||
     (apify.length > 0 &&
       !apifyToken() &&
-      "Apify is not connected: he has no token in Life")
+      "Apify is not connected: he has no token in Life") ||
+    (ask.needs?.some((n) => n.kind === "signin") === true &&
+      !canSignInNow() &&
+      "Life can't sign in to websites on this Mac yet: ask him to do the step himself (an `app` or `link` need), or work from what you have")
   );
 }
 
@@ -332,6 +346,9 @@ function lookProblemOf(
     (ask.options.some((o) => (o.looks || o.takes) && markCountOf(o) > 1) &&
       'an option that `looks` or `takes` his words has no other mark (fetch("ask/options"))') ||
     (looks.length > 1 && "at most one option `looks`") ||
+    (ask.options.some((o) => o.takes) &&
+      ask.needs?.some((n) => n.kind === "signin") === true &&
+      'a `signin` card takes no `note`: he never types a password in words (fetch("ask/signin"))') ||
     (looks.length > 0 &&
       ask.doneSeenBy !== "payment" &&
       ask.doneSeenBy !== "access" &&

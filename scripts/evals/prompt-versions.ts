@@ -474,7 +474,7 @@ export async function readStageSystem(
         "\n\n"
       );
     }
-    return readAskPage(`ask/${stage.slice(4, -5)}`) ?? "";
+    return readAskPage(`ask/${stage.slice(4, -5).replaceAll("-", "")}`) ?? "";
   }
   if (stage === "owner-request-self-check") {
     const { requestShownOf } = await import(
@@ -693,6 +693,7 @@ export const bootstrapFabricatedPromptDir = async (
     throw new Error("refusing to bootstrap fabricated cases in owner data dir");
   }
   await mkdir(join(dir, "truth"), { recursive: true });
+  await mkdir(join(dir, "memory"), { recursive: true });
   await Promise.all([
     writeFile(
       join(dir, "fabricated-prompt-cases.json"),
@@ -701,6 +702,14 @@ export const bootstrapFabricatedPromptDir = async (
     writeFile(
       join(dir, "truth/me.md"),
       "# Avery\n\nFabricated owner profile for isolated prompt case verification.\n"
+    ),
+    writeFile(
+      join(dir, "truth/people.yaml"),
+      "schemaVersion: 1\npeople:\n  - id: me\n    name: Avery\n"
+    ),
+    writeFile(
+      join(dir, "memory/zones.jsonl"),
+      `${JSON.stringify({ from: "2026-01-01T00:00:00.000Z", schemaVersion: 1, tz: "Europe/Berlin" })}\n`
     ),
   ]);
   return dir;

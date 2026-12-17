@@ -67,6 +67,12 @@
     "line": "Chatuchak vehicle office"
   },
   {
+    "account": "work",
+    "kind": "signin",
+    "url": "https://accounts.example.com/login",
+    "line": "Sign in to accounts.example.com as work"
+  },
+  {
     "kind": "qr",
     "payload": "00020101021229370016A00000067701011101130066812345678530376454074800.505802TH",
     "source": "Kit's WhatsApp of 20 Nov",

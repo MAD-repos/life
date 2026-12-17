@@ -47,6 +47,10 @@ Models return JSON that zod validates; every quote is checked against its source
   (his token only: `runApifyByHisWord`, `host/owner-requests/owner-request-apify-run.ts`), never retried, pay-per-event actors only, under the
   card's dollar cap. Agents get reads only (`find_apify_actors`, `read_apify_run`); `APIFY_TOKEN` never reaches them
   (`GATED_KEYS`).
+- An agent's sign-in card: a card's one `signin` need with its one `signsIn` option, never answered through
+  `answer_request_for_owner` and taking no words (no password in a `note`, Later's included); not asked until Life can sign in on this Mac
+  (`canSignInNow`), and only on a task (an open matter, or an assignment's own). His decline (any other answer) refuses later sign-in cards to that site for that task, whoever
+  asks (a worker, a paired agent, the main session), until his Undo (`signInRefusalFor`, `memory/owner-requests/sign-in-refusals.ts`).
 - An access card's "I'm at my Mac": his pick of its `looks` option (his token only: `lookAtMac`,
   `host/owner-requests/done-seen.ts`) shows the next step not done on his own Mac, its permission prompt or its System Settings pane,
   through the permissions helper; nothing leaves the Mac.

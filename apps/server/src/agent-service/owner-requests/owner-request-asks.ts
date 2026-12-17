@@ -315,6 +315,7 @@ export async function submitAgentRequest(
     {
       acknowledgeRecentMail: isRecentMailAcknowledged,
       alsoRefuses: askFieldsProblemOf,
+      assignment: home.id,
       claim,
       checkAgent,
       prefer: matter,

@@ -8,7 +8,7 @@ import { log } from "../../core/log";
 import { notDone } from "../../core/refused";
 import type { Cursor, StoredDraft } from "../asks/draft";
 import { isNewMessageDraft } from "../asks/draft";
-import { apifyRunOf } from "../asks/needs";
+import { apifyRunOf, signInNeedOf } from "../asks/needs";
 import {
   isAwaitingHisWord,
   matterOfSteps,
@@ -45,6 +45,12 @@ import {
   Keep,
   Withdrawal,
 } from "./request-submission";
+import type { SignInTask } from "./sign-in-refusals";
+import {
+  signInRefusalFor,
+  signInRefusalsOf,
+  signInRefusalWordsOf,
+} from "./sign-in-refusals";
 import type {
   Delivered,
   SubmittedRequestDetails,
@@ -187,6 +193,8 @@ interface Held {
   acknowledgeRecentMail?: boolean;
   /** What else refuses this asker's card, read from its raw arguments, reported with the rest in the one refusal (`parseAsk`): an agent's missing `ask` or `recommended`. */
   alsoRefuses: (request: Record<string, unknown>) => string | false | undefined;
+  /** The asking assignment, the task an off-matter card belongs to for his sign-in declines (`signInRefusalFor`). */
+  assignment: string;
   /** Bind agent permissions and evidence to the actual destination before submission. */
   checkAgent: (draft?: StoredDraft) => Promise<AgentChecks>;
   claim: Claim;
@@ -317,6 +325,32 @@ const warnIfRecentOwnerMail = (
   }
 };
 
+/** Refuses a `signin` card his decline on this task already answered (`signInRefusalFor`), with any account or page of that site, whoever asks: a worker, a paired agent or the main session. */
+const refuseDeclinedSignIn = (
+  needs: z.infer<typeof Ask>["needs"],
+  cards: Parameters<typeof signInRefusalsOf>[0],
+  task: SignInTask
+): void => {
+  const need = signInNeedOf(needs);
+  // A decline binds a task: a card on no matter from no assignment would bind none, so his decline could never hold.
+  if (
+    need !== undefined &&
+    task.matter === undefined &&
+    task.assignment === undefined
+  ) {
+    throw notDone(
+      "a `signin` card belongs to a task: ask it on an open matter (`subject`: a matter or one of its steps)."
+    );
+  }
+  const refusal =
+    need === undefined
+      ? undefined
+      : signInRefusalFor(signInRefusalsOf(cards), task, need.url);
+  if (refusal !== undefined) {
+    throw notDone(signInRefusalWordsOf(refusal));
+  }
+};
+
 /** A new card (`submitOwnerRequest`): checked, its draft's chat resolved and its contest found, then written. */
 async function submitRequestForOwner(
   asker: string,
@@ -326,6 +360,7 @@ async function submitRequestForOwner(
   {
     acknowledgeRecentMail,
     alsoRefuses,
+    assignment,
     claim = (_subject, _matter, _id, _replacing, write) => write({}),
     checkAgent = async (): Promise<AgentChecks> => ({}),
     prefer,
@@ -371,10 +406,15 @@ async function submitRequestForOwner(
       since = cursor;
     }
   });
-  const { instructions = [], sourceVersions } = await checkAgent(draft);
+  // Read once for his sign-in decline and the contest; the decline before the agent's own checks, so its words reach the asker.
   const cards = typed
     ? []
     : agentQuestionsNow(now, { includeOwnerComposedMessages: true });
+  refuseDeclinedSignIn(ask.needs, cards, {
+    assignment,
+    matter: matter?.id,
+  });
+  const { instructions = [], sourceVersions } = await checkAgent(draft);
   warnIfRecentOwnerMail(asker, ask, now, typed, acknowledgeRecentMail);
   const shown = { shown: requestShownOf(ask, draft) };
   const { at, claims, contests, merged, replacing, revised } = askContestOf(

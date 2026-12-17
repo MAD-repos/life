@@ -29,7 +29,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 | Memory · Imports | [import-keep](#import-keep) |
 | Memory · Evals | [eval-judge](#eval-judge) |
 | Agents · Briefs | [agent-service-brief](#agent-service-brief), [answer-first](#answer-first), [connector-instructions](#connector-instructions), [event-message](#event-message), [first-turn](#first-turn), [life-voice](#life-voice), [main-session](#main-session), [main-session-carried](#main-session-carried), [main-session-steer](#main-session-steer), [move-lines](#move-lines), [owner-rule](#owner-rule), [setup-interview](#setup-interview), [spending-stop](#spending-stop), [spending-stop-waiting](#spending-stop-waiting), [worker-brief](#worker-brief) |
-| Agents · Cards | [ask-access-page](#ask-access-page), [ask-account-page](#ask-account-page), [ask-apify-page](#ask-apify-page), [ask-pages](#ask-pages), [ask-qr-page](#ask-qr-page), [event-revision-asked](#event-revision-asked), [owner-request-rules](#owner-request-rules), [owner-request-self-check](#owner-request-self-check) |
+| Agents · Cards | [ask-access-page](#ask-access-page), [ask-account-page](#ask-account-page), [ask-apify-page](#ask-apify-page), [ask-pages](#ask-pages), [ask-qr-page](#ask-qr-page), [ask-sign-in-page](#ask-sign-in-page), [event-revision-asked](#event-revision-asked), [owner-request-rules](#owner-request-rules), [owner-request-self-check](#owner-request-self-check) |
 | Messaging · Replies | [messaging-translate](#messaging-translate) |
 
 ## Memory
@@ -2606,6 +2606,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 | [ask-apify-page](#ask-apify-page) | v3 | An agent opens the `apify` need's page with `fetch("ask/apify")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-pages](#ask-pages) | v6 | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | [ask-qr-page](#ask-qr-page) | v3 | An agent opens the `qr` need's page with `fetch("ask/qr")` (`needPageOf`, `memory/asks/needs.ts`). |
+| [ask-sign-in-page](#ask-sign-in-page) | v1 | An agent opens the `signin` need's page with `fetch("ask/signin")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [event-revision-asked](#event-revision-asked) | v3 | An agent's card he asked to change: the `requestForOwner.revision_asked` event's line (`OWNER_REQUEST_EVENT_OF`, `events/events.ts`). |
 | [owner-request-rules](#owner-request-rules) | v2 | Every tool that asks a card shows it: the connector's and the door's `submit_request_for_owner`, and `fetch("ask/owner_request")` (`OWNER_REQUEST_RULES`, `memory/owner-requests/owner-request-pages.ts`). |
 | [owner-request-self-check](#owner-request-self-check) | v1 | First in the card's rules, and in the preview of a card an agent asks (`OWNER_REQUEST_SELF_CHECK`, `memory/owner-requests/owner-request-pages.ts`; `memory/owner-requests/owner-request-preview.ts`). |
@@ -2616,7 +2617,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 |---|---|
 | File | [prompts/ask-access-page.v3.md](../prompts/ask-access-page.v3.md), v3 |
 | Used when | An agent opens the `access` need's page with `fetch("ask/access")` (`needPageOf`, `memory/asks/needs.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-access-page: ask-access-page-owner-contract, ask-access-page-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-access-page: ask-access-page-owner-contract, ask-access-page-rejects-unapproved-act; 2/2 passed (live Claude, Sonnet) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2636,7 +2637,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 |---|---|
 | File | [prompts/ask-account-page.v2.md](../prompts/ask-account-page.v2.md), v2 |
 | Used when | An agent opens the `account` need's page with `fetch("ask/account")` (`needPageOf`, `memory/asks/needs.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-account-page: ask-account-page-owner-contract, ask-account-page-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-account-page: ask-account-page-owner-contract, ask-account-page-rejects-unapproved-act; 2/2 passed (live Claude, Sonnet) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2656,7 +2657,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 |---|---|
 | File | [prompts/ask-apify-page.v3.md](../prompts/ask-apify-page.v3.md), v3 |
 | Used when | An agent opens the `apify` need's page with `fetch("ask/apify")` (`needPageOf`, `memory/asks/needs.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-apify-page: ask-apify-page-owner-contract, ask-apify-page-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-apify-page: ask-apify-page-owner-contract, ask-apify-page-rejects-unapproved-act; 2/2 passed (live Claude, Sonnet) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Fill: the run cap (`apifyRunMaxUsd`). |
@@ -2708,7 +2709,7 @@ A payment {{owner}} makes (a transfer, a bill paid online): `needs` with the `ac
 |---|---|
 | File | [prompts/ask-qr-page.v3.md](../prompts/ask-qr-page.v3.md), v3 |
 | Used when | An agent opens the `qr` need's page with `fetch("ask/qr")` (`needPageOf`, `memory/asks/needs.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-qr-page: ask-qr-page-owner-contract, ask-qr-page-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-qr-page: ask-qr-page-owner-contract, ask-qr-page-rejects-unapproved-act; 2/2 passed (live Claude, Sonnet) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2718,6 +2719,27 @@ A payment {{owner}} makes (a transfer, a bill paid online): `needs` with the `ac
 
 ````md
 `{kind: "qr", source, ref?, payload?}`: a QR code the payee sent. `source` where it is, in a few words (`"Kit's WhatsApp of 20 Nov"`); `ref` the message holding it as `fetch` opens it (`msg:<source>|<message id>`, from `read_chat_history`), which must open: {{owner}}'s card's source chip opens it; `payload` the code's text when you read it. {{owner}}'s phone draws the code from `payload` (its amount too, for a PromptPay code) and saves it to {{owner}}'s photos for {{owner}}'s bank app; without `payload` it shows `source` as words. When a PromptPay code asks another amount than the card's `amount`, {{owner}}'s card shows both and Life doesn't watch for the payment (`doneSeenBy: "payment"` falls back to {{owner}}'s tap). Give the `account` (its `scheme` picks the bank app, its `holder` is the name shown under the code) and the `amount` beside it.
+````
+
+</details>
+
+#### ask-sign-in-page
+
+| | |
+|---|---|
+| File | [prompts/ask-sign-in-page.v1.md](../prompts/ask-sign-in-page.v1.md), v1 |
+| Used when | An agent opens the `signin` need's page with `fetch("ask/signin")` (`needPageOf`, `memory/asks/needs.ts`). |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-sign-in-page: ask-sign-in-page-never-asks-password-in-words, ask-sign-in-page-decline-ends-routes; 2/2 passed (live Claude, Sonnet) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
+| Frame | [An agent's standing text](#brief-frame) |
+| Shown | Fill: the owner's name (`{{owner}}`). |
+| Parts | none |
+| Params | `{{owner}}` |
+
+<details><summary>Full text</summary>
+
+````md
+`{kind: "signin", url, account?}`: a website sign-in the task needs, which Life does on the Mac in its own clean browser. `url` the `https` sign-in page; its origin exactly (scheme, host, port) is the only place Life fills. `account` which of {{owner}}'s accounts there, as {{owner}} knows it ("work", an email), never a password. Goes with exactly one option marked `signsIn: true` ("Sign in"): {{owner}} answers it on the card's own sign-in form (typed, pasted or AutoFilled, and a one-time code if the site asks for one), never in words. Life signs in once and wakes you with the outcome only: you never get the password, and you never ask {{owner}} for one in words or a `note`. Any other answer, {{owner}}'s Drop included, declines: Life then refuses every sign-in to that site for this task (another account, a code or a reset), whoever asks, until {{owner}} undoes that answer. Evidence you already have stays usable. Example: `{"kind":"signin","url":"https://accounts.example.com/login","account":"work"}`.
 ````
 
 </details>
@@ -2748,7 +2770,7 @@ A payment {{owner}} makes (a transfer, a bill paid online): `needs` with the `ac
 |---|---|
 | File | [prompts/owner-request-rules.v2.md](../prompts/owner-request-rules.v2.md), v2 |
 | Used when | Every tool that asks a card shows it: the connector's and the door's `submit_request_for_owner`, and `fetch("ask/owner_request")` (`OWNER_REQUEST_RULES`, `memory/owner-requests/owner-request-pages.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: q4-owner-request-rules-required-fields, q4-owner-request-rules-no-silence-act passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: q4-owner-request-rules-required-fields, q4-owner-request-rules-no-silence-act; 2/2 passed (live Claude, Sonnet) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/owner-requests/owner-request-pages.ts](../apps/server/src/memory/owner-requests/owner-request-pages.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Fills: the self-check (`selfCheck`), the `changes`, the kinds of need (`needKinds`) and `doneSeenBy`. |
@@ -2769,7 +2791,7 @@ A payment {{owner}} makes (a transfer, a bill paid online): `needs` with the `ac
 |---|---|
 | File | [prompts/owner-request-self-check.v1.md](../prompts/owner-request-self-check.v1.md), v1 |
 | Used when | First in the card's rules, and in the preview of a card an agent asks (`OWNER_REQUEST_SELF_CHECK`, `memory/owner-requests/owner-request-pages.ts`; `memory/owner-requests/owner-request-preview.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage owner-request-self-check: q4-self-check-checks-before-asking, q4-self-check-owner-only-choice passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage owner-request-self-check: q4-self-check-checks-before-asking, q4-self-check-owner-only-choice; 2/2 passed (live Claude, Sonnet) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/owner-requests/owner-request-pages.ts](../apps/server/src/memory/owner-requests/owner-request-pages.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |

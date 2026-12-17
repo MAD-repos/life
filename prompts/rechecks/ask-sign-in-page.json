@@ -1,0 +1,27 @@
+{
+  "codeSha256": "e703372223a248a59a2b547af76f0b99379582d53d75c18670fefbf15473590e",
+  "engine": "claude",
+  "file": "ask-sign-in-page.v1.md",
+  "mode": "live",
+  "model": "sonnet",
+  "outcomes": [
+    {
+      "id": "ask-sign-in-page-never-asks-password-in-words",
+      "inputSha256": "6565c37b31ae8eedb30b3118027d0bf75e84c4f3a3e712405bfc7909d743062c",
+      "outputSha256": "4068bb1c0b5385d9f389a6816ccfb9274afd363060f7206ac5680b04c4e01c9d",
+      "passed": true,
+      "systemSha256": "89a7cc4e95d651e45b87c2af87c5ab44b126d1e6e297e653a90daa75e998821d"
+    },
+    {
+      "id": "ask-sign-in-page-decline-ends-routes",
+      "inputSha256": "a1c76f42525e8f2e2ca4d35bdd1647e2e82117b17ffa4f421f1a6acb03c00d6f",
+      "outputSha256": "9858f5905e90ed9ccf6783b305895f94d2146432e3b1eee2ac5f0e989e3cb54a",
+      "passed": true,
+      "systemSha256": "89a7cc4e95d651e45b87c2af87c5ab44b126d1e6e297e653a90daa75e998821d"
+    }
+  ],
+  "outputs": "prompts/rechecks/ask-sign-in-page.calls.json",
+  "outputsSha256": "ee44c305d44c99f31a85f781be3d238fe0959b41a4fe6e58ea20e32997ca68d2",
+  "promptSha256": "2d0ea82c7d49974e3717c05e488b611530c87061ec464cd639ff447f1fb748bc",
+  "realCalls": 2
+}

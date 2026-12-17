@@ -111,6 +111,12 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Cards",
     when: 'An agent opens the `qr` need\'s page with `fetch("ask/qr")` (`needPageOf`, `memory/asks/needs.ts`).',
   },
+  "ask-sign-in-page": {
+    frame: "brief",
+    input: "Fill: the owner's name (`{{owner}}`).",
+    subgroup: "Cards",
+    when: 'An agent opens the `signin` need\'s page with `fetch("ask/signin")` (`needPageOf`, `memory/asks/needs.ts`).',
+  },
   "connector-instructions": {
     frame: "brief",
     subgroup: "Briefs",
