@@ -297,7 +297,8 @@ async function pushNew(
   );
   const notify = fresh.length > 0 ? await notifyOf(now) : () => "on" as const;
   await pushInOrder(
-    cardPushesOf(fresh, notify, projects, now, urgentWithinHours)
+    cardPushesOf(fresh, notify, projects, now, urgentWithinHours),
+    new Map(fresh.map((c) => [c.pushId, c.ref]))
   );
 }
 
@@ -333,15 +334,23 @@ export async function cardNotifyNow(now: Date) {
 
 /**
  * One at a time, in his inbox's order: the phone shows them as they come. Each one the voice server took is a
- * `requestForOwner.push_accepted` line (the voice server may still skip Apple), by its push id; Apple's answer is its `apns.sent` event there.
+ * `requestForOwner.push_accepted` line (the voice server may still skip Apple), by its push id, with its card's id (`ref`,
+ * as its `requestForOwner.asked` line names it) and how long the voice server took (`ms`): a slow push reads from
+ * `asked` to `push_accepted` to Apple's answer, its `apns.sent` event there (its host, attempts and `ms`).
  */
-async function pushInOrder(pushes: CardPush[]) {
+async function pushInOrder(
+  pushes: CardPush[],
+  refOf: ReadonlyMap<string, string>
+) {
   for (const p of pushes) {
+    const started = performance.now();
     // biome-ignore lint/performance/noAwaitInLoops: in his inbox's order
     if (await notifyPhone(p)) {
       log("requestForOwner.push_accepted", {
         loudness: p.level,
+        ms: Math.round(performance.now() - started),
         pushId: p.pushId,
+        ref: refOf.get(p.pushId) ?? null,
       });
     }
   }
