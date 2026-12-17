@@ -80,10 +80,9 @@ public struct ThreadTimeline {
         var lines: [Line] = opening.earlierDay(of: dates, calendar: calendar) == nil ? [] : [.showEarlier]
         for (i, t) in history.enumerated() {
             let previous = i == 0 ? nil : history[i - 1].entry
-            // Only a greeting separating visible exchanges on the same day has context.
-            // Several empty visits between turns leave just the last opening.
+            // A reply after the app closed does not belong to an empty visit.
             if let previous, dayOf(previous) == dayOf(t.entry),
-                let greeting = opening.earlierGreetings.last(where: { $0 > previous.at && $0 < t.entry.at })
+                let greeting = opening.greetingTime(after: previous.at, for: t.entry.at)
             {
                 lines.append(.mark(.clock(greeting)))
             }

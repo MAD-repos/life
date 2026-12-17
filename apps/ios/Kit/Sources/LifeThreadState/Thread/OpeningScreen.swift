@@ -6,7 +6,7 @@ import Foundation
 /// the thread opens clean: Life's greeting, then each part of Life's `opening` (what waits on him now, Life's
 /// questions, done or still on) with its line, at most `cap` of its asks and a pill for the rest; his badge counts the
 /// first part (`ThreadRead.nowAsks`). What came before is one Show earlier away, a day at a time, and an earlier
-/// opening's greeting stays only as its time. Back sooner (even after a force close), the sitting continues.
+/// opening's time appears only with a turn from that sitting. Back sooner (even after a force close), the sitting continues.
 public struct OpeningScreen: Codable, Equatable, Sendable {
     public static let cleanAfter: TimeInterval = 5 * 60
     public static let cap = 3
@@ -21,8 +21,6 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
 
     /// When the screen last opened clean: the greeting's time. Nil until the first opening.
     public private(set) var at: Date?
-    /// This launch's earlier openings, oldest first: their greetings, kept only as their time.
-    public private(set) var earlierGreetings: [Date] = []
     /// From when the thread shows; Show earlier moves it back a day at a time.
     public private(set) var shownFrom: Date?
     /// Life's greeting of this opening; nil before its first read.
@@ -39,10 +37,21 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
         public let ref: String
         public let at: Date
     }
+    private struct SittingHistory: Codable, Equatable, Sendable {
+        var visits: [DateInterval] = []
+    }
+    private var history: SittingHistory?
     private var hasRows = false
     public private(set) var leftAt: Date?
 
+    public var earlierGreetings: [Date] { history?.visits.map(\.start) ?? [] }
+
     public init() {}
+
+    /// Only a turn during a recorded sitting can carry its greeting into history.
+    internal func greetingTime(after previous: Date, for turn: Date) -> Date? {
+        history?.visits.last { $0.start > previous && $0.start < turn && turn <= $0.end }?.start
+    }
 
     /// Whether a recorded leave is still within `cleanAfter` of `now`.
     private func isWithinCleanWindow(at now: Date) -> Bool {
@@ -53,7 +62,11 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
     /// timeline whether iOS kept the process alive or relaunched it.
     private func cleaned() -> Self {
         var next = Self()
-        next.earlierGreetings = Array((earlierGreetings + (at.map { [$0] } ?? [])).suffix(Self.keptGreetings))
+        var visits: [DateInterval] = history?.visits ?? []
+        if let start = at {
+            visits.append(DateInterval(start: start, end: max(start, leftAt ?? start)))
+        }
+        next.history = SittingHistory(visits: Array(visits.suffix(Self.keptGreetings)))
         return next
     }
 
