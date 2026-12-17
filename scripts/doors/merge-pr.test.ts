@@ -340,12 +340,14 @@ describe("reviewed landing proof: refusals and squash", () => {
   });
 });
 
-describe("strict work needs an independent reviewer", () => {
-  const Strict = ["scripts/doors/merge-pr.ts", "README.md"];
-  const Proof = "Proof: the refusal printed on a synthetic PR (local)";
-  const withReviewer = (who?: string): string =>
-    reviewOf([who === undefined ? "" : `Reviewer: ${who}`, Proof].join("\n"));
+const STRICT_FILES = ["scripts/doors/merge-pr.ts", "README.md"];
+const REVIEWER_PROOF = "Proof: the refusal printed on a synthetic PR (local)";
+const withReviewer = (who?: string): string =>
+  reviewOf(
+    [who === undefined ? "" : `Reviewer: ${who}`, REVIEWER_PROOF].join("\n")
+  );
 
+describe("strict work admits an independent reviewer", () => {
   it("reads strict paths from .work-on-code.json, honouring its exclusions", () => {
     expect(isStrictPath("scripts/doors/merge-pr.ts")).toBe(true);
     expect(isStrictPath(".github/workflows/portable.yml")).toBe(true);
@@ -367,11 +369,13 @@ describe("strict work needs an independent reviewer", () => {
       "Claude Opus 5.5 (spawned by the coordinator, reviewed the diff cold)",
     ]) {
       expect(
-        reviewEvidenceOf(withReviewer(who), HEAD, Strict).problems
+        reviewEvidenceOf(withReviewer(who), HEAD, STRICT_FILES).problems
       ).toStrictEqual([]);
     }
   });
+});
 
+describe("strict work refuses a missing or self reviewer", () => {
   it("refuses strict work with no reviewer, a self-review or two reviewers", () => {
     for (const body of [
       withReviewer(),
@@ -392,10 +396,10 @@ describe("strict work needs an independent reviewer", () => {
       withReviewer("this session"),
       withReviewer("the same model"),
       withReviewer("skipped"),
-      reviewOf(`Reviewer: Codex\nReviewer: Claude\n${Proof}`),
+      reviewOf(`Reviewer: Codex\nReviewer: Claude\n${REVIEWER_PROOF}`),
     ]) {
       expect(
-        reviewEvidenceOf(body, HEAD, Strict).problems.join("\n")
+        reviewEvidenceOf(body, HEAD, STRICT_FILES).problems.join("\n")
       ).toContain("need one Reviewer: line naming an independent reviewer");
     }
   });
