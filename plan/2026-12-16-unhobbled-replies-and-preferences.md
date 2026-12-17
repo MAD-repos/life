@@ -132,3 +132,9 @@ calls it. Each builder proves its own piece with focused tests and mutation chec
 - B2 exports `powerOf(assignment, matter): "full" | "reads"` from `agent-service/assignments/` and `Agent.power`.
 - B4 owns `host/settings/`, `wire/settings/`, `core/write-allowlists.ts`, `setting-tools.ts`; B3 does not touch them.
   B1 owns `matter-observer.ts` prompt and routing gates; B3 only adds the payload field via `standingInstructionsFor`.
+
+## Landing guard
+
+- B1 (#3327) removes the stranger refusals before dispatch and leaves `TODO(B2)` at `dispatchWake`. It must never land
+  before B2, and its rebase onto B2 must call `powerOf` there, with a test that a stranger's reply matter dispatches
+  with `power: "reads"`. Same for `TODO(B3)` on the observer's `instructions`.
