@@ -180,8 +180,10 @@ headings) on that commit, verifies it with `bun scripts/release/release-notes.ts
 (`$COMMON/life-promotion-paused`, marked as release-owned so an owner-set pause is never lifted) before pushing
 `refs/tags/vX.Y.0`, and lifts that pause only on a definite push failure. While a release is pending or awaiting
 approval, `tools/promote.sh release` refuses starting a second one. The next promotion `step` removes the release-owned
-pause automatically once GitHub reports the release published or its `release.yml` push run finishes without publishing
-(mailing the owner once when unpublished), or run `tools/promote.sh resume promotion` manually. Only an administrator
+pause automatically once GitHub reports the release published or the latest `release.yml` attempt finished with a failed job
+and no cancelled or pending jobs. A cancelled runner can mark the whole run failed. Keep the pause through cancellation
+and renewed approval. After 30 minutes without a rerun or publication, notify the owner once per interrupted attempt.
+If the release is abandoned, run `tools/promote.sh resume promotion` manually. Only an administrator
 can create a version tag; it cannot move or be deleted, and a failed attempt must be resolved before creating another
 tag. The `release-tags` GitHub environment still requires the owner's approval before anything is signed, attested or
 published: that environment approval is his look at and approval of the exact tag message, audit and workflow revision.
