@@ -2,9 +2,11 @@ import { describe, expect, it } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { otaLandingHtml } from "./ota-page";
+import process from "node:process";
+import { otaLandingHtml, versionInPage } from "./ota-page";
 import type { OtaBuild, OtaEvent } from "./ota-server";
 import { otaHandlerOf, statusOf } from "./ota-server";
+import type { PageStatus } from "./ota-view";
 
 const MINUTE_MS = 60_000;
 const SECOND_MS = 1000;
@@ -29,10 +31,12 @@ const sampleBuild = (build: string, at: string): OtaBuild => ({
 });
 
 const setupHandlerFixture = async (): Promise<{
+  dir: string;
   eventsPath: string;
   req: (path: string, init?: RequestInit) => Promise<Response>;
 }> => {
-  const dir = await mkdtemp(join(tmpdir(), "ota-server-"));
+  const root = await mkdtemp(join(tmpdir(), "ota-server-"));
+  const dir = join(root, "public");
   await Promise.all([
     Bun.write(
       join(dir, "manifest.plist"),
@@ -53,6 +57,7 @@ const setupHandlerFixture = async (): Promise<{
     title: "Life",
   });
   return {
+    dir: root,
     eventsPath,
     req: (path: string, init?: RequestInit): Promise<Response> =>
       Promise.resolve(handle(new Request(`http://127.0.0.1${path}`, init))),
@@ -170,5 +175,38 @@ describe("ota-server routes", (): void => {
       await (await req("/status.json")).json();
     expect(status.lastDownload.build).toBe("1.2");
     expect(status.progress).toBeNull();
+  });
+});
+
+describe("ota-server and the build being made", (): void => {
+  it("status.json names the served page and the build being made, while its job lives", async (): Promise<void> => {
+    const { dir, req } = await setupHandlerFixture();
+    const read = async (): Promise<PageStatus> =>
+      (await req("/status.json")).json();
+    expect(await read()).not.toHaveProperty("making");
+    const step = {
+      startedAt: new Date().toISOString(),
+      step: "sign",
+      stepAt: "b",
+    };
+    const making = join(dir, "making.json");
+    await Bun.write(making, JSON.stringify({ ...step, pid: process.pid }));
+    expect((await read()).making).toMatchObject({ ...step, isRunning: true });
+    const old = new Date(Date.now() - 2 * HOUR_MINUTES * MINUTE_MS);
+    await Bun.write(
+      making,
+      JSON.stringify({
+        ...step,
+        pid: process.pid,
+        startedAt: old.toISOString(),
+      })
+    );
+    expect((await read()).making?.isRunning).toBe(false);
+    const ended = Bun.spawn(["true"]);
+    await ended.exited;
+    await Bun.write(making, JSON.stringify({ ...step, pid: ended.pid }));
+    expect((await read()).making?.isRunning).toBe(false);
+    const html = await (await req("/")).text();
+    expect((await read()).page).toBe(versionInPage(html));
   });
 });

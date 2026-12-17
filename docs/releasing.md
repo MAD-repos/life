@@ -22,7 +22,9 @@ next one; the first failure starts one repair builder per target per 6 hours (th
 The install page (`scripts/release/ota-server.ts`, served on his tailnet, `ota-page.ts` its screen) shows where his
 iPhone stands against the newest build, from the phone's own heartbeat: update ready (with the changes since his
 build), downloading with its share, installing, installed once the phone reports the new build, and a cut download
-or an unreachable Mac. Added to the Home Screen, it can notify him of each new build (`ota-push.ts`, web push, see
+or an unreachable Mac. It also shows the next build as its own job reports each step (`making.json`: compiling, downloading,
+signing, publishing, or stopped once that job has died), and in plain words what every build since his iPhone's brought.
+An open copy loads itself again when the Mac serves a newer page. Added to the Home Screen, it can notify him of each new build (`ota-push.ts`, web push, see
 `SECURITY.md`).
 
 Three lines, three cadences: main reaches his own devices continuously; production moves only to main snapshots the

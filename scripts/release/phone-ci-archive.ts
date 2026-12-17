@@ -208,8 +208,10 @@ const archivePhoneOnGitHub = async (opts: {
   commit: string;
   declared: Map<string, string>;
   gh: Gh;
+  /** Told as each step begins, for the install page. */
+  onStep: (step: "download" | "sign") => Promise<unknown>;
 }): Promise<string> => {
-  const { archivePath, commit, declared, gh } = opts;
+  const { archivePath, commit, declared, gh, onStep } = opts;
   const run = runIdOf(
     await gh([
       "workflow",
@@ -224,6 +226,7 @@ const archivePhoneOnGitHub = async (opts: {
   process.stdout.write(`GitHub run ${run}\n`);
   await timedStep("compile on GitHub", () => finishRun(gh, run));
   return await withScratchDir("life-phone-archive-", async (dir) => {
+    await onStep("download");
     await timedStep("download", () =>
       gh(
         ["run", "download", run, "--name", ARTIFACT, "--dir", dir],
@@ -245,6 +248,7 @@ const archivePhoneOnGitHub = async (opts: {
     if (!isStampOf(stamp, commit)) {
       throw new Error(`GitHub compiled ${stamp}, not ${commit}`);
     }
+    await onStep("sign");
     await timedStep("ad hoc signature", () => signAdHoc(app, declared));
     return await infoOf(app, "CFBundleVersion");
   });
