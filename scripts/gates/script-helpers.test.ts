@@ -324,6 +324,9 @@ describe("release-ref-boundary", () => {
     );
     expect(check).toBeGreaterThan(0);
     expect(check).toBeLessThan(sign);
+    expect(release.steps[check]?.run).toContain(
+      'git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/production'
+    );
     expect(release.steps[check]?.if).toBe("github.event_name == 'push'");
     const publish = release.steps.find((s) =>
       s.run?.includes("gh release create")
