@@ -61,6 +61,8 @@ internal struct ConversationPlayer: View {
                 .foregroundStyle(failed ? Palette.flag : Palette.fg)
                 .frame(width: Metrics.Spacing.xl, height: Metrics.ratingMark)
                 .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
+                // The whole target takes the tap, not only the mark's outline (a plain button's default).
+                .contentShape(.rect)
         }
         .buttonStyle(.plain).disabled(isFetching)
         .accessibilityLabel(
@@ -83,13 +85,14 @@ internal struct ConversationPlayer: View {
     private func play(from index: Int) {
         guard spans.indices.contains(index), !isFetching else { return }
         let span = spans[index]
+        let holder: String? = playback.playingID
         isFetching = true
         failed = false
         fetch = Task {
             let file = await ClipAudio.file(span.job, client: sync.client)
             isFetching = false
-            // Something else he started while the file loaded (a clip's Play) keeps playing.
-            guard !Task.isCancelled, playback.playingID == nil || isCurrent else { return }
+            // It takes over what held the player at his tap, playing or paused; what he starts while the file loads stays.
+            guard !Task.isCancelled, playback.playingID == nil || playback.playingID == holder else { return }
             guard let file else {
                 failed = true
                 return

@@ -748,7 +748,7 @@ import XCTest
         tap(AID.voicesAnswer("media"))
         // The next voice has no guess: its first answer is "Say who it is".
         appears(element(AID.voicesAnswer("else")), "the next voice")
-        tap(AID.voicesAnswer("not-relevant"))
+        tapAtRest(element(AID.voicesAnswer("not-relevant")))
         appears(element(AID.askFailure("dec_000000000042")), "the reason it did not go")
     }
 }

@@ -90,6 +90,8 @@ import LifeTransport
             tokens.clear()
             DeviceToken.app.clear()
             guard removeCaches else { return }
+            // A clean start plays clips at 1×, as a fresh install does.
+            UserDefaults.standard.removeObject(forKey: SpeedPill.key)
             let support = URL.applicationSupportDirectory.appending(path: "lifelog")
             for name in ["life-reads", "life-thread"] {
                 try? FileManager.default.removeItem(at: support.appending(path: name))
@@ -161,8 +163,8 @@ import LifeTransport
             /// Life's state moves on once it has this answer: the next step begins.
             var advance: Bool?
         }
-        /// `"voice": {}`: the fake voice server is paired.
-        internal struct VoiceServer: Decodable, Sendable {}
+        /// `"voice": {}`: the fake voice server is paired. `clip`: the fixture a cited turn's clip is, when not the wire's.
+        internal struct VoiceServer: Decodable, Sendable { internal var clip: String? }
         var name: String
         var origins: [String: String]
         var steps: [Step]
@@ -411,7 +413,7 @@ import LifeTransport
             log(["voice": url.path()])
             let file: String? =
                 switch url.path() {
-                case "/turns/clip": "wire/turn-clip.json"
+                case "/turns/clip": held.scenario.voice?.clip ?? "wire/turn-clip.json"
                 case let path where path.hasPrefix("/conversations/"): "wire/conversation.json"
                 default: nil
                 }
