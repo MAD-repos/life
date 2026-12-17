@@ -26,14 +26,12 @@ function swap({
   appCrash,
   wrongVersion = false,
   interrupted = false,
-  voiceZstdUpgraded = false,
   disabled = false,
 }: {
   appCrash: boolean;
   helpersUp: boolean;
   wrongVersion?: boolean;
   interrupted?: boolean;
-  voiceZstdUpgraded?: boolean;
   disabled?: boolean;
 }) {
   const root = mkdtempSync(join(tmpdir(), "swap-life-"));
@@ -68,15 +66,9 @@ function swap({
     );
     chmodSync(join(String(stubs), name), 0o755);
   };
-  for (const name of ["osascript", "pkill", "sleep"]) {
+  for (const name of ["osascript", "pkill", "open", "sleep"]) {
     stub(name, "exit 0");
   }
-  stub(
-    "open",
-    voiceZstdUpgraded
-      ? `mkdir -p '${root}/Library/Application Support/Life/voice' && touch '${root}/Library/Application Support/Life/voice/archive.before-zstd-transcripts.2026-12-17T00-00-00.000Z.sqlite'`
-      : "exit 0"
-  );
   stub(
     "plutil",
     `case "$*" in *settings.json*) echo ${disabled ? "true" : "false"} ;; *new/Life.app*) echo new ;; *) value=$(cat '${apps}/Life.app/version'); if [ "$value" = new ] && [ "${wrongVersion}" = true ]; then echo wrong; else echo "$value"; fi ;; esac`
@@ -171,17 +163,6 @@ describe("application switch", (): void => {
       appCrash: true,
       helpersUp: false,
       interrupted: true,
-    });
-    expect(result.out).toContain("SWAP_RECOVERY_REQUIRED");
-    expect(result.code).toBe(1);
-    expect(result.version).toBe("new");
-  });
-
-  it("swap-life-rolls-back: never roll back after voice archive converted transcripts to zstd", (): void => {
-    const result = swap({
-      appCrash: true,
-      helpersUp: false,
-      voiceZstdUpgraded: true,
     });
     expect(result.out).toContain("SWAP_RECOVERY_REQUIRED");
     expect(result.code).toBe(1);

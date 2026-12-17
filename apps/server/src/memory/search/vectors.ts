@@ -11,7 +11,6 @@ import {
   float16VectorOf,
   nearestGroups,
   textHashOf,
-  vectorOf,
 } from "../../core/embedder";
 import { openReadOnly, openWritable } from "../../core/sqlite";
 import { VECTORS } from "../store/memory-paths";
@@ -50,10 +49,6 @@ const VECTOR_FORMAT = 2;
 const SCHEMA =
   "create table if not exists vectors (hash text primary key, vector blob not null, partition integer not null)";
 
-const userVersionOf = (db: Database): number =>
-  db.query<{ user_version: number }, []>("pragma user_version").get()
-    ?.user_version ?? 0;
-
 const normalizedOf = (vector: readonly number[]) => {
   const length = Math.hypot(...vector);
   if (
@@ -65,73 +60,10 @@ const normalizedOf = (vector: readonly number[]) => {
   return vector.map((v) => v / length);
 };
 
-/** Existing hashes survive the derived cache's reshape; each conversion holds at most one partition. */
 function prepareVectors(db: Database) {
-  const existed =
-    db
-      .query<{ name: string }, []>(
-        "select name from sqlite_master where type = 'table' and name = 'vectors'"
-      )
-      .get() !== null;
   db.run(SCHEMA);
-  if (!existed) {
-    db.run(
-      "create index if not exists vectors_partition on vectors(partition)"
-    );
-    db.run(`pragma user_version = ${VECTOR_FORMAT}`);
-    return;
-  }
-  if (userVersionOf(db) >= VECTOR_FORMAT) {
-    db.run(
-      "create index if not exists vectors_partition on vectors(partition)"
-    );
-    return;
-  }
-  const hasPartition = db
-    .query<{ name: string }, []>("pragma table_info(vectors)")
-    .all()
-    .some((c) => c.name === "partition");
-  let converted = false;
-  db.transaction(() => {
-    if (!hasPartition) {
-      db.run("alter table vectors add column partition integer");
-    }
-    let after = 0;
-    const write = db.prepare(
-      "update vectors set vector = ?, partition = ? where rowid = ?"
-    );
-    const last =
-      db
-        .query<{ last: number }, []>(
-          "select coalesce(max(rowid), 0) as last from vectors"
-        )
-        .get()?.last ?? 0;
-    while (after < last) {
-      const rows = db
-        .query<{ rowid: number; vector: Uint8Array }, [number]>(
-          `select rowid, vector from vectors where rowid > ? order by rowid limit ${PARTITION_ROWS}`
-        )
-        .all(after);
-      if (rows.length === 0) {
-        break;
-      }
-      converted = true;
-      for (const row of rows) {
-        write.run(
-          float16BytesOf(normalizedOf([...vectorOf(row.vector)])),
-          Math.floor((row.rowid - 1) / PARTITION_ROWS),
-          row.rowid
-        );
-        after = row.rowid;
-      }
-    }
-    db.run(`pragma user_version = ${VECTOR_FORMAT}`);
-  })();
   db.run("create index if not exists vectors_partition on vectors(partition)");
-  if (converted) {
-    // Reclaim the ~50% freed pages on disk after float32 -> float16 conversion.
-    db.run("vacuum");
-  }
+  db.run(`pragma user_version = ${VECTOR_FORMAT}`);
 }
 
 /** How many texts it embeds before writing them. */
@@ -235,13 +167,12 @@ const POINT_LOOKUP_MAX = 30_000;
 
 function* matchedRows(
   rows: Iterable<{ hash: string; vector: Uint8Array }>,
-  idsOf: ReadonlyMap<string, [number, string][]>,
-  decode: (bytes: Uint8Array) => ArrayLike<number>
+  idsOf: ReadonlyMap<string, [number, string][]>
 ) {
   for (const row of rows) {
     const ids = idsOf.get(row.hash);
     if (ids) {
-      yield [ids, decode(row.vector)] as const;
+      yield [ids, float16VectorOf(row.vector)] as const;
     }
   }
 }
@@ -250,39 +181,26 @@ function* scanVectorRows(
   db: Database,
   idsOf: ReadonlyMap<string, [number, string][]>
 ) {
-  const decode =
-    userVersionOf(db) >= VECTOR_FORMAT ? float16VectorOf : vectorOf;
   if (idsOf.size <= POINT_LOOKUP_MAX) {
     const found = db
       .query<{ hash: string; vector: Uint8Array }, [string]>(
         "select hash, vector from vectors where hash in (select value from json_each(?)) order by rowid"
       )
       .iterate(JSON.stringify([...idsOf.keys()]));
-    yield* matchedRows(found, idsOf, decode);
+    yield* matchedRows(found, idsOf);
     return;
   }
-  const hasPartitions = db
-    .query<{ name: string }, []>("pragma table_info(vectors)")
-    .all()
-    .some((c) => c.name === "partition");
-  // The old cache is readable before its next write reshapes it without re-embedding.
-  const partition = hasPartitions
-    ? "partition"
-    : `(rowid - 1) / ${PARTITION_ROWS}`;
   const last =
     db
       .query<{ last: number }, []>(
-        `select coalesce(max(${partition}), -1) as last from vectors`
+        "select coalesce(max(partition), -1) as last from vectors"
       )
       .get()?.last ?? -1;
-  const query = db.query<{ hash: string; vector: Uint8Array }, number[]>(
-    `select hash, vector from vectors where ${hasPartitions ? "partition = ?" : "rowid > ? and rowid <= ?"} order by rowid`
+  const query = db.query<{ hash: string; vector: Uint8Array }, [number]>(
+    "select hash, vector from vectors where partition = ? order by rowid"
   );
   for (let index = 0; index <= last; index += 1) {
-    const args = hasPartitions
-      ? [index]
-      : [index * PARTITION_ROWS, (index + 1) * PARTITION_ROWS];
-    yield* matchedRows(query.all(...args), idsOf, decode);
+    yield* matchedRows(query.all(index), idsOf);
   }
 }
 
