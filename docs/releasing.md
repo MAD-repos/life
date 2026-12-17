@@ -48,8 +48,8 @@ persisted step at a time, at most one batch every 30 minutes while main has unve
    full step except those the hosted groups proved on C. Private and live steps always run.
 6. Fast-forwards production from P to C through `scripts/doors/publication.py promote`, under production's lock. The
    publisher and the pre-push hook both re-read the hosted run from GitHub (`scripts/doors/promotion-run.ts verify`),
-   and accept only an evidence file in the promoter's own directory. That catches mistakes, not a forger: every local
-   agent pushes with the owner's credentials, which GitHub's ruleset lets bypass any hook. A refused or lost
+   and accept only an evidence file in the promoter's own directory. That catches mistakes, not a bypass: the owner never pushes code, and every
+   agent pushes with his credentials, which GitHub's ruleset lets bypass any hook. A refused or lost
    push is reconciled against the remote. If production still sits at P, the push is retried (bounded). If an
    emergency fix moved production, the candidate is dropped so the next batch folds and verifies afresh.
 
@@ -75,7 +75,7 @@ as a repair.
    map: each cause's worker owns its files, and a shared file has one owner. It starts every cause at once, at most
    eight isolated workers routed through the model router by tier (mechanical, real debugging, genuinely hard).
    Mechanical fixes land on their own proof, unreviewed: the recheck proves them. The coordinator checks any fix
-   touching tests or behaviour for a bent expectation; strict paths also get a strict review. If the run was still running, it repairs its
+   touching tests or behaviour for a bent expectation; strict paths also get a strict review by a separate reviewer, never the coordinator or the worker. If the run was still running, it repairs its
    later failures in the same batch. It lands focused, proved fixes through main's review door, then reports once with
    `tools/promote.sh report <batch> <thread> repaired|unrepaired '<causes>'`. Each cause lists its landed commits and
    workers. An identical repeated report is a no-op. A fix counts only when its landed commits are on main.

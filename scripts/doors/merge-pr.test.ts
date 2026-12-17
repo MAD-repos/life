@@ -5,6 +5,7 @@ import type { PrMergeInput } from "./merge-pr";
 import {
   checkPrForMerge,
   isOpenIssueJson,
+  isStrictPath,
   mergeArgs,
   reviewEvidenceOf,
 } from "./merge-pr";
@@ -336,5 +337,78 @@ describe("reviewed landing proof: refusals and squash", () => {
   it("still requires the exact reviewed head", () => {
     const body = reviewOf("Proof: shown").replace(HEAD, BASE);
     expect(reviewEvidenceOf(body, HEAD).problems).toHaveLength(1);
+  });
+});
+
+const STRICT_FILES = ["scripts/doors/merge-pr.ts", "README.md"];
+const REVIEWER_PROOF = "Proof: the refusal printed on a synthetic PR (local)";
+const withReviewer = (who?: string): string =>
+  reviewOf(
+    [who === undefined ? "" : `Reviewer: ${who}`, REVIEWER_PROOF].join("\n")
+  );
+
+describe("strict work admits an independent reviewer", () => {
+  it("reads strict paths from .work-on-code.json, honouring its exclusions", () => {
+    expect(isStrictPath("scripts/doors/merge-pr.ts")).toBe(true);
+    expect(isStrictPath(".github/workflows/portable.yml")).toBe(true);
+    expect(isStrictPath("scripts/release/ota-server.ts")).toBe(false);
+    expect(isStrictPath("apps/server/src/core/clip-words.ts")).toBe(false);
+  });
+
+  it("admits strict work reviewed by a named independent reviewer", () => {
+    for (const who of [
+      "Codex gpt-6.3-astra, independent",
+      "Claude Opus 5.5, separate session",
+      "Claude Opus 5.5, independent of the builder",
+      "Codex, did not author this",
+      "Opus, same model as the build but a fresh session",
+      // The promoter's deterministic formatter autofix (promotion-io.ts) may touch strict files.
+      "the formatters themselves (deterministic, no model)",
+      "Codex, independent of the builder and the coordinator",
+      "Codex, neither builder nor coordinator",
+      "Claude Opus 5.5 (spawned by the coordinator, reviewed the diff cold)",
+    ]) {
+      expect(
+        reviewEvidenceOf(withReviewer(who), HEAD, STRICT_FILES).problems
+      ).toStrictEqual([]);
+    }
+  });
+});
+
+describe("strict work refuses a missing or self reviewer", () => {
+  it("refuses strict work with no reviewer, a self-review or two reviewers", () => {
+    for (const body of [
+      withReviewer(),
+      withReviewer(""),
+      withReviewer("self-review of a bounded fix"),
+      withReviewer("the builder"),
+      withReviewer("repair coordinator (independent; wrote none of this diff)"),
+      withReviewer("none — mechanical fix"),
+      withReviewer("n/a"),
+      withReviewer("TBD"),
+      withReviewer("me"),
+      withReviewer("the worker"),
+      withReviewer("pending"),
+      withReviewer("no one (mechanical)"),
+      withReviewer("—"),
+      withReviewer("?"),
+      withReviewer("the implementer"),
+      withReviewer("this session"),
+      withReviewer("the same model"),
+      withReviewer("skipped"),
+      reviewOf(`Reviewer: Codex\nReviewer: Claude\n${REVIEWER_PROOF}`),
+    ]) {
+      expect(
+        reviewEvidenceOf(body, HEAD, STRICT_FILES).problems.join("\n")
+      ).toContain("need one Reviewer: line naming an independent reviewer");
+    }
+  });
+
+  it("leaves non-strict work on its focused review alone", () => {
+    expect(
+      reviewEvidenceOf(withReviewer(), HEAD, [
+        "apps/server/src/core/clip-words.ts",
+      ]).problems
+    ).toStrictEqual([]);
   });
 });

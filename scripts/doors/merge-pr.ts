@@ -1,5 +1,6 @@
 import process from "node:process";
 import { git as runGitProc } from "@life/server/src/core/git";
+import policy from "../../.work-on-code.json" with { type: "json" };
 import { checkBaselinesMerge } from "../gates/baselines";
 import { readChangedPaths } from "../gates/check-scope";
 import { hasPublicationProof } from "../gates/check-trees";
@@ -200,6 +201,63 @@ const proofOf = (
   return [rest, ...raw].join("\n").trim();
 };
 
+const REVIEWER =
+  /^\s*(?:[-*+]\s+)?(?:\*\*)?Reviewer(?:\*\*)?:\s*(?<who>.*?)\s*$/iu;
+// Every commit comes from an agent, so neither the agent that built a change nor the coordinator that directed it reviews strict work.
+const SELF_REVIEWER =
+  /\b(?:self|myself|me|i|builder|author|implementer|coordinator|orchestrator|worker|this session|same (?:session|thread|agent|model)|none|no one|nobody|n\/?a|not applicable|not reviewed|not yet|tbd|pending|skipped|unreviewed)\b/iu;
+const IDENTITY_END = /[,(]/u;
+const LETTER = /\p{L}/u;
+/** Only the reviewer's identity, before any comma or bracket, is judged; the words after it are free. */
+const selfWordOf = (reviewer: string): string | undefined => {
+  const [identity = ""] = reviewer.split(IDENTITY_END);
+  return LETTER.test(identity)
+    ? SELF_REVIEWER.exec(identity)?.[0]
+    : identity.trim() || reviewer;
+};
+const EXCLUSION = /^!/u;
+const SHOWN_STRICT_PATHS = 3;
+const strictGlobs = policy.strict.map((pattern: string) => ({
+  glob: new Bun.Glob(pattern.replace(EXCLUSION, "")),
+  isExclusion: EXCLUSION.test(pattern),
+}));
+
+/** A path `.work-on-code.json` marks strict; the last matching pattern wins, so a later `!pattern` excludes it. */
+export const isStrictPath = (file: string): boolean => {
+  const last = strictGlobs.findLast(({ glob }) => glob.match(file));
+  return last !== undefined && !last.isExclusion;
+};
+
+/** Strict work needs one named reviewer other than the agent that built it. */
+const reviewerProblemsOf = (
+  section: { text: string }[],
+  files: string[]
+): string[] => {
+  const strict = files.filter(isStrictPath);
+  if (strict.length === 0) {
+    return [];
+  }
+  const reviewers = section.flatMap((line): string[] => {
+    const named = REVIEWER.exec(line.text)?.groups?.who;
+    return named === undefined ? [] : [named];
+  });
+  const [reviewer = ""] = reviewers;
+  const selfWord = selfWordOf(reviewer);
+  if (reviewers.length === 1 && reviewer !== "" && selfWord === undefined) {
+    return [];
+  }
+  const shown = strict.slice(0, SHOWN_STRICT_PATHS).join(", ");
+  const more = strict.length > SHOWN_STRICT_PATHS ? ", …" : "";
+  const named = selfWord === undefined ? "" : `, which names "${selfWord}"`;
+  const found =
+    reviewers.length === 1
+      ? `found "${reviewer}"${named}`
+      : `found ${reviewers.length}`;
+  return [
+    `Strict paths (${shown}${more}) need one Reviewer: line naming an independent reviewer, never the builder itself (${found})`,
+  ];
+};
+
 /**
  * Main admits a PR on its review, never on a check: a clear `## Focused review` of this exact head and its proof of the
  * shown outcome, as rich as useful (Markdown, screenshots, video, diagrams, HTML links), never empty. Returns the
@@ -207,7 +265,8 @@ const proofOf = (
  */
 export const reviewEvidenceOf = (
   body: string,
-  head: string
+  head: string,
+  files: string[] = []
 ): { problems: string[]; proof: string } => {
   const { lines } = parseMarkdown(body);
   const section = focusedReviewSectionOf(lines).review;
@@ -234,6 +293,7 @@ export const reviewEvidenceOf = (
         : [
             "Focused review needs its proof: a Proof: line or ### Proof section showing the outcome",
           ]),
+      ...reviewerProblemsOf(section, files),
     ],
     proof,
   };
@@ -487,7 +547,7 @@ const admissionOf = (o: {
   tree: string;
 }): { problems: string[]; proof: string } => {
   if (o.baseRefName === "main") {
-    return reviewEvidenceOf(o.body, o.headRefOid);
+    return reviewEvidenceOf(o.body, o.headRefOid, o.files);
   }
   if (o.isBaseIgnored) {
     return { problems: [], proof: "" };
