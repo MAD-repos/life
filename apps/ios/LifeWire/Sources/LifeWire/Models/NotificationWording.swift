@@ -26,7 +26,9 @@ public struct NotificationWording: Codable, Sendable {
         defaults.set(try? JSONEncoder().encode(cache), forKey: cacheKey)
     }
 
-    public static func read(kind: String?, origin: URL, client: String, defaults: UserDefaults) -> Self? {
+    public static func read(
+        kind: String?, origin: URL, client: String, defaults: UserDefaults, isDraftReady: Bool = false
+    ) -> Self? {
         guard let data = defaults.data(forKey: cacheKey),
             let cache = try? JSONDecoder().decode(Cache.self, from: data),
             cache.origin == origin, cache.client == client
@@ -37,7 +39,7 @@ public struct NotificationWording: Codable, Sendable {
         case "thread.heard": return cache.fields["heard"]
         case "calendar.added": return cache.fields["calendar"]
         case "exactAlert.matched": return cache.fields["exactAlert"]
-        case "requestForOwner.new": return cache.fields["requestPreviewUnavailable"]
+        case "requestForOwner.new": return cache.fields[isDraftReady ? "draftReady" : "requestPreviewUnavailable"]
         case "voice.waiting": return cache.fields["voiceWaiting"]
         default: return nil
         }

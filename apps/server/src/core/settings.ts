@@ -296,6 +296,7 @@ export const Settings = z
           .strictObject({
             answer: notificationFields,
             calendar: notificationFields,
+            draftReady: z.strictObject({ title: notificationWords }).optional(),
             exactAlert: notificationFields,
             failure: notificationFields,
             heard: notificationFields,
