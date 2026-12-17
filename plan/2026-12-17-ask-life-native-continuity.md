@@ -13,9 +13,9 @@ Keep Life's own memory and separate working folders. Keep Astra at medium effort
 ## Milestones
 
 - [x] Plan · Record the decisions, current failure modes and acceptance checks.
-- [ ] P0 · Keep long work and conversation going together. Include recovery, handoff receipts and delivery before removing the cutoff.
+- [x] P0 · Keep long work and conversation going together. Include recovery, handoff receipts and delivery before removing the cutoff.
 - [ ] P1 · Extend coordination and queue visibility across concurrent Matters.
-- [ ] P2 · Let the native runtime manage conversation length and compaction. Independent of P0 and P1.
+- [x] P2 · Let the native runtime manage conversation length and compaction. Independent of P0 and P1.
 - [ ] P3 · Supply the context that affects decisions and compare outcomes at equal effort.
 - [ ] P4 · Extend the proven behavior to initiative across Matters.
 
@@ -98,8 +98,9 @@ Once requested work passes, use existing Attention, Matter and wake mechanisms t
 - **Ask separately was not needed.** The active turn answers a follow-up on its own entry (`answer_follow_up`). On the real Codex CLI, an accepted steer is read as soon as the running tool call returns, with the investigation still open. One blocking call still delays it. Evaluate that wait in use before adding a lookup agent.
 - **No new table or conversion.** A handed result and the results an assignment waits for are cursor rows in the agent service's store.
 - **A resumed Codex thread keeps its old brief** (probed on 0.178), so a changed brief starts a fresh session told the conversation so far. So does a deletion, because a native history cannot forget.
+- **A result goes where its own ask named**, to the assignment that answers for the whole, to the conversation or to both. Review found that inheriting an earlier ask's destination could lose it.
 - **A Mac release waits for an ask however long it works.** It used to stop counting a turn after an hour.
 
 ## Next action
 
-Review, land P0 and P2, then stop. The owner evaluates the experience before P1, P3 or P4.
+P0 and P2 land with #3468, then work stops. The owner evaluates the experience on his Mac and phone before P1, P3 or P4.
