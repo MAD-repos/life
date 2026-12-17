@@ -52,6 +52,7 @@ import {
 } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { readsServerOf, registeredAgentToolServer } from "./agent-tool-mcp";
+import { isReadsOnlyAgent } from "./registered-agent-tool";
 
 // The agent tool server (the agent service spec, 5.2): the agent service's HTTP server for its registered agents, on loopback only, at `/mcp/<agt_…>`
 // (its MCP tools in `agent-tool-mcp.ts`). An agent is known by its key alone, `HMAC(agentServiceKey, its id)` (`session-tool-credentials.ts`):

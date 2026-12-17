@@ -1295,6 +1295,24 @@
       },
       "default": false,
       "info": {
+        "default": "Off. Siri gets nothing from Life.",
+        "effect": "Siri hears your question and speaks Life's answer, so both pass through Apple's software and may reach its private cloud. A question can only read. To find a person, Siri gets the names of up to 100 people you're close to. Anything you tell Life is shown to you first and needs your yes.",
+        "title": "Siri",
+        "what": "Ask Life a question, tell it something or see a person by talking to Siri."
+      },
+      "isChanged": false,
+      "key": "phone.siri",
+      "label": "Siri",
+      "rules": ["leaves"],
+      "section": "general",
+      "value": false
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
         "default": "Off, assuming you may pair a pendant. You can switch this back anytime.",
         "effect": "Hides pendant controls and alerts while keeping Ask Life, dictation, and all your other sources working normally.",
         "title": "No pendant",
@@ -1912,7 +1930,7 @@
             "choices": ["claude", "codex", "pi"],
             "kind": "choice"
           },
-          "keys": ["main"],
+          "keys": ["main", "siri"],
           "kind": "map"
         },
         "kind": "page"
