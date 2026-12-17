@@ -1,6 +1,6 @@
 import type { Db } from "@voice/db";
 import { backupFiles } from "@voice/db/schema";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 
 export function archiveKeptOn(db: Db, date: string) {
   return db
@@ -12,7 +12,11 @@ export function archiveKeptOn(db: Db, date: string) {
 
 export function backupHeld(db: Db, key: string) {
   return db
-    .select({ key: backupFiles.key })
+    .select({
+      coldSnapshotId: backupFiles.coldSnapshotId,
+      key: backupFiles.key,
+      prunedAt: backupFiles.prunedAt,
+    })
     .from(backupFiles)
     .where(eq(backupFiles.key, key))
     .get();
@@ -84,6 +88,53 @@ export function sameSourceBackups(
 
 export function deleteBackupRows(tx: Db, keys: string[]) {
   return tx.delete(backupFiles).where(inArray(backupFiles.key, keys)).run();
+}
+
+export function dueColdPacks(db: Db, olderThan: Date, limit: number) {
+  return db
+    .select({
+      bytes: backupFiles.bytes,
+      createdAt: backupFiles.createdAt,
+      key: backupFiles.key,
+      sha256: backupFiles.sha256,
+    })
+    .from(backupFiles)
+    .where(
+      and(
+        eq(backupFiles.kind, "pack"),
+        isNull(backupFiles.prunedAt),
+        lt(backupFiles.createdAt, olderThan)
+      )
+    )
+    .orderBy(asc(backupFiles.createdAt))
+    .limit(limit)
+    .all();
+}
+
+export function markPacksColdPruned(
+  db: Db,
+  keys: string[],
+  snapshotId: string,
+  prunedAt: Date
+): string[] {
+  if (keys.length === 0) {
+    return [];
+  }
+  return db.transaction((tx) =>
+    tx
+      .update(backupFiles)
+      .set({ coldSnapshotId: snapshotId, prunedAt })
+      .where(
+        and(
+          inArray(backupFiles.key, keys),
+          eq(backupFiles.kind, "pack"),
+          isNull(backupFiles.prunedAt)
+        )
+      )
+      .returning({ key: backupFiles.key })
+      .all()
+      .map((row) => row.key)
+  );
 }
 
 export function recordResticSnapshot(

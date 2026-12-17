@@ -150,14 +150,23 @@ export const backupFiles = sqliteTable(
   "backup_files",
   {
     bytes: integer("bytes").notNull(),
+    // Permanent restic snapshot ID (`--tag cold-packs`) holding this raw pack before local pruning.
+    coldSnapshotId: text("cold_snapshot_id"),
     createdAt,
     key: text("key").primaryKey(),
     kind: text("kind", {
       enum: ["pack", "source_db", "archive", "restic"],
     }).notNull(),
     name: text("name").notNull(),
+    // When the local raw pack file was removed after permanent cold-pack snapshot verification.
+    prunedAt: instant("pruned_at"),
     sha256: text("sha256").notNull(),
     sourceId: text("source_id").notNull(),
   },
-  (t) => [index("backup_files_source").on(t.sourceId, t.kind)]
+  (t) => [
+    index("backup_files_source").on(t.sourceId, t.kind),
+    index("backup_files_pack_prune_due")
+      .on(t.createdAt)
+      .where(sql`${t.kind} = 'pack' and ${t.prunedAt} is null`),
+  ]
 );

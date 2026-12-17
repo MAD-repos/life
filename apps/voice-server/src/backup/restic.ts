@@ -6,20 +6,25 @@
 // memory. The password goes to restic in its environment, never to a log; `GET /status` (readers
 // see it) shows neither it nor the repository.
 
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import {
   interpretResticBackup,
   isNoResticRepository,
   parseResticSummary,
+  parseResticTaggedSnapshotId,
   RESTIC_CHECK_ARGS,
   resticBackupArgs,
+  resticColdPackBackupArgs,
   resticCompleteTagArgs,
   resticForgetArgs,
+  resticSnapshotArgs,
 } from "@life/server/src/core/restic";
 import type { Db } from "@voice/db";
 import {
+  keyPath,
   latestResticSnapshot,
   recordResticSnapshot,
   reportError,
@@ -75,6 +80,20 @@ export function resticFor(
   let lastError: string | null = null;
   let tries = { date: "", n: 0 };
   let busy = false;
+  const withLock = async <T>(
+    work: () => Promise<T>,
+    whenBusy: T
+  ): Promise<T> => {
+    if (busy) {
+      return whenBusy;
+    }
+    busy = true;
+    try {
+      return await work();
+    } finally {
+      busy = false;
+    }
+  };
 
   const exec = async (args: string[]) => {
     const proc = Bun.spawn([RESTIC_BINARY, ...args, "--json"], {
@@ -103,14 +122,18 @@ export function resticFor(
     return r;
   };
 
-  async function snapshot(now: Date) {
-    // No repository there yet: the first snapshot makes it (the same read as Life's own backup).
+  const ensureRepository = async () => {
     const there = await exec(["cat", "config"]);
     if (isNoResticRepository(there.code, there.stderr)) {
       await run(["init"]);
     } else if (there.code !== 0) {
       throw new Error(there.error);
     }
+  };
+
+  async function snapshot(now: Date) {
+    // No repository there yet: the first snapshot makes it (the same read as Life's own backup).
+    await ensureRepository();
     const date = localDate(now);
     const previous = await readFile(`${staging}.date`, "utf8").catch(
       (error: NodeJS.ErrnoException) => {
@@ -159,30 +182,98 @@ export function resticFor(
   }
 
   return {
+    // Takes a permanent `--tag cold-packs` restic snapshot of the named raw packs (never touched
+    // by Sunday's `--tag daily,voice,complete` forget pass) and verifies it exists in the repo.
+    archiveColdPacks(keys: string[]): Promise<string | null> {
+      if (keys.length === 0 || AUDIO_DIR === undefined || AUDIO_DIR === "") {
+        return Promise.resolve(null);
+      }
+      return withLock(async () => {
+        const coldStaging = join(
+          dirname(DATABASE_PATH),
+          "restic-cold-packs-staging"
+        );
+        try {
+          await ensureRepository();
+          await rm(coldStaging, { force: true, recursive: true });
+          for (const key of keys) {
+            const from = keyPath(AUDIO_DIR, key);
+            const to = keyPath(coldStaging, key);
+            // biome-ignore lint/performance/noAwaitInLoops: bounded batch clone into staging
+            await mkdir(dirname(to), { recursive: true });
+            await copyFile(from, to, constants.COPYFILE_FICLONE);
+          }
+          const backup = await exec(
+            resticColdPackBackupArgs(coldStaging, { json: false })
+          );
+          const outcome = interpretResticBackup(backup.code, backup.stderr);
+          if (!outcome.complete) {
+            throw new Error(outcome.error ?? backup.error);
+          }
+          const summary = parseResticSummary(backup.stdout);
+          if (!summary) {
+            throw new Error(
+              "restic cold-packs backup: missing snapshot summary"
+            );
+          }
+          const tagged = await run(resticCompleteTagArgs(summary.snapshot_id));
+          const snapshotId = parseResticTaggedSnapshotId(
+            tagged.stdout,
+            summary.snapshot_id
+          );
+          const verified = await run(resticSnapshotArgs(snapshotId));
+          const listed: unknown = JSON.parse(verified.stdout);
+          const found = Array.isArray(listed)
+            ? listed.some((entry: unknown) => {
+                if (
+                  typeof entry !== "object" ||
+                  entry === null ||
+                  !("id" in entry) ||
+                  typeof entry.id !== "string"
+                ) {
+                  return false;
+                }
+                return (
+                  entry.id === snapshotId ||
+                  entry.id.startsWith(snapshotId) ||
+                  snapshotId.startsWith(entry.id)
+                );
+              })
+            : false;
+          if (!found) {
+            throw new Error(
+              `restic cold-packs verify: snapshot ${snapshotId} not listed`
+            );
+          }
+          return snapshotId;
+        } finally {
+          await rm(coldStaging, { force: true, recursive: true });
+        }
+      }, null);
+    },
     // Today's snapshot, unless it is taken, three tries failed today, or one runs. True once taken.
-    async daily(now = clock()) {
+    daily(now = clock()) {
       const date = localDate(now);
       const taken = resticKeptOn(db, date);
       if (tries.date !== date) {
         tries = { date, n: 0 };
       }
-      if (taken || busy || tries.n >= TRIES) {
-        return false;
+      if (taken || tries.n >= TRIES) {
+        return Promise.resolve(false);
       }
-      busy = true;
-      tries.n += 1;
-      try {
-        lastError = await snapshot(now);
-        await rm(staging, { force: true, recursive: true });
-        await rm(`${staging}.date`, { force: true });
-        return true;
-      } catch (error) {
-        lastError = (error as Error).message;
-        console.error(`restic: ${lastError}`);
-        return false;
-      } finally {
-        busy = false;
-      }
+      return withLock(async () => {
+        tries.n += 1;
+        try {
+          lastError = await snapshot(now);
+          await rm(staging, { force: true, recursive: true });
+          await rm(`${staging}.date`, { force: true });
+          return true;
+        } catch (error) {
+          lastError = (error as Error).message;
+          console.error(`restic: ${lastError}`);
+          return false;
+        }
+      }, false);
     },
     // `GET /status` `backup.restic`.
     status() {

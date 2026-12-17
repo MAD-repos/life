@@ -9,6 +9,9 @@ export type ResticComponent = "life" | "voice";
 /** Added only after `restic backup` exits 0 so partial exit-3 snapshots never displace complete retention slots. */
 export const RESTIC_COMPLETE_TAG = "complete";
 
+/** Tag for permanent voice raw-pack cold snapshots (never selected by Sunday's `daily` forget rule). */
+export const RESTIC_COLD_PACKS_TAG = "cold-packs";
+
 /** Exit code restic returns when a snapshot was written without one or more unreadable source files. */
 export const RESTIC_PARTIAL_EXIT = 3;
 
@@ -49,6 +52,34 @@ export const resticCompleteTagArgs = (snapshotId: string) => [
   "tag",
   "--add",
   RESTIC_COMPLETE_TAG,
+  snapshotId,
+];
+
+/**
+ * Arguments for a permanent cold-pack snapshot of voice raw packs (`--tag cold-packs`, never `daily`),
+ * excluded from Sunday's `resticForgetArgs("voice")` retention rule so packs stay in restic forever.
+ */
+export const resticColdPackBackupArgs = (
+  staging: string,
+  { json = true } = {}
+) => [
+  "backup",
+  ...(json ? ["--json"] : []),
+  "--quiet",
+  "--tag",
+  RESTIC_COLD_PACKS_TAG,
+  "--tag",
+  "voice",
+  "--host",
+  "voice",
+  "--ignore-inode",
+  "--ignore-ctime",
+  staging,
+];
+
+/** Arguments to verify that a snapshot exists and is readable in the repository. */
+export const resticSnapshotArgs = (snapshotId: string) => [
+  "snapshots",
   snapshotId,
 ];
 
@@ -113,4 +144,35 @@ export function parseResticSummary(stdout: string): ResticSummary | undefined {
     }
   }
   return undefined;
+}
+
+/**
+ * Parses `restic tag --json` stdout for the replacement `new_snapshot_id` (`restic tag` rewrites
+ * a snapshot under a new ID and removes the old ID). Falls back to `originalId` if unchanged.
+ */
+export function parseResticTaggedSnapshotId(
+  stdout: string,
+  originalId: string
+): string {
+  for (const rawLine of stdout.trim().split("\n")) {
+    const line = rawLine.trim();
+    if (line.length === 0) {
+      continue;
+    }
+    try {
+      const parsed: unknown = JSON.parse(line);
+      if (
+        typeof parsed === "object" &&
+        parsed !== null &&
+        "new_snapshot_id" in parsed &&
+        typeof parsed.new_snapshot_id === "string" &&
+        parsed.new_snapshot_id.length > 0
+      ) {
+        return parsed.new_snapshot_id;
+      }
+    } catch {
+      // Ignore non-JSON lines.
+    }
+  }
+  return originalId;
 }

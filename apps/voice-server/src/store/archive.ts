@@ -40,7 +40,8 @@ export const archivedAudioDigests = function* archivedAudioDigests(
   try {
     yield* db
       .query<{ key: string; sha: string }, []>(
-        `select key, sha256 as sha from backup_files where kind in ('pack','source_db')
+        `select key, sha256 as sha from backup_files
+         where kind in ('pack','source_db') and pruned_at is null
        union all select object_key as key, audio_sha256 as sha from transcription_jobs
        where object_key is not null and state = 'completed'`
       )
@@ -58,7 +59,7 @@ export const readReferencedAudioKeys = (file: string): Set<string> => {
     return new Set(
       db
         .query<{ key: string }, []>(
-          `select key from backup_files where kind in ('pack','source_db')
+          `select key from backup_files where kind in ('pack','source_db') and pruned_at is null
            union select object_key from transcription_jobs where object_key is not null
            union select object_key from speech_fragments where object_key is not null
            union select object_key from raw_pages`
