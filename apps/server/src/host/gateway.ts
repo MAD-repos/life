@@ -4,6 +4,7 @@ import { isOn } from "../core/outputs";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { checks } from "../todo-list/backend";
 import { serve } from "./http/server";
+import { forgetSignInFiles } from "./owner-requests/sign-in-by-his-word";
 import { readRunning, untilNewCode } from "./processes/running-code";
 import { supervisedJob } from "./watcher/job-status";
 
@@ -32,6 +33,8 @@ export async function gateway(
   // The code it runs, read before it may wait for another install: new code meanwhile restarts it on taking over.
   const running = readRunning(LIFE_CODE_DIR);
   await hold("gateway");
+  // A worker's files saved from a signed-in site live no longer than its browser, which died with the last gateway.
+  await forgetSignInFiles();
   await startGateway.perform(onEvent);
   await untilNewCode(running, LIFE_CODE_DIR);
   onEvent({ at: clock().toISOString(), kind: "restarting" });

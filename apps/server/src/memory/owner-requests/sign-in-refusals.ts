@@ -152,6 +152,7 @@ const signInRefusalWordsOf = (r: SignInRefusal): string =>
 
 export type { SignInRefusal, SignInTask };
 export {
+  isSignedInBy,
   signInRefusalFor,
   signInRefusalsOf,
   signInRefusalWordsOf,

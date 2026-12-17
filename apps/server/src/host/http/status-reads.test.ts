@@ -167,3 +167,85 @@ test("POST /network/sign-in requires local key, rejects Origin/rebound Host, san
   );
   expect(pubRes.status).toBe(404);
 });
+
+test("POST /sign-in/use takes only the local key on loopback, a card id and one of open or save, and is absent on the public port", async () => {
+  const key = localKey();
+  const seen: unknown[] = [];
+  const reading = createStatusReads(
+    keyRefusal(),
+    LOCAL_PORT,
+    undefined,
+    readFastIntegrations,
+    (use) => {
+      seen.push(use);
+      return Promise.resolve({
+        links: [],
+        text: "Bills",
+        title: "Bills",
+        truncated: false,
+        url: "https://portal.example.com/bills",
+      });
+    }
+  );
+  const post = (
+    body: unknown,
+    headers: Record<string, string> = { authorization: `Bearer ${key}` },
+    host = `127.0.0.1:${LOCAL_PORT}`
+  ) =>
+    reading.request(
+      new Request(`http://${host}/sign-in/use`, {
+        body: JSON.stringify(body),
+        headers: { "content-type": "application/json", host, ...headers },
+        method: "POST",
+      })
+    );
+  const ref = "dec_0123456789ab";
+  const ok = await post({ open: "https://portal.example.com/bills", ref });
+  expect([ok.status, await ok.json()]).toStrictEqual([
+    200,
+    expect.objectContaining({
+      page: expect.objectContaining({ text: "Bills" }),
+    }),
+  ]);
+  const statuses = [
+    (await post({ ref }, {})).status,
+    (
+      await post(
+        { ref },
+        {
+          authorization: `Bearer ${key}`,
+          origin: `http://127.0.0.1:${LOCAL_PORT}`,
+        }
+      )
+    ).status,
+    (
+      await post(
+        { ref },
+        { authorization: `Bearer ${key}` },
+        `rebind.example:${LOCAL_PORT}`
+      )
+    ).status,
+    (
+      await post({
+        open: "https://portal.example.com/a",
+        ref,
+        save: "https://portal.example.com/b",
+      })
+    ).status,
+    (await post({ ref: "../../etc" })).status,
+    (await post({ extra: true, ref })).status,
+  ];
+  expect(statuses).toStrictEqual([401, 403, 403, 400, 400, 400]);
+  expect(seen).toHaveLength(1);
+  const pub = await publicPortRoutes(undefined).request(
+    new Request("http://127.0.0.1:46200/sign-in/use", {
+      body: JSON.stringify({ ref }),
+      headers: {
+        authorization: `Bearer ${key}`,
+        "content-type": "application/json",
+      },
+      method: "POST",
+    })
+  );
+  expect(pub.status).not.toBe(200);
+});

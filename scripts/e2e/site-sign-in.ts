@@ -2,6 +2,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CHROME } from "@life/server/src/core/platform";
+import {
+  fetchOnSite,
+  openOnSite,
+  readShown,
+} from "@life/server/src/host/owner-requests/signed-in-page";
 import { signInOnSite } from "@life/server/src/host/owner-requests/site-sign-in";
 
 // Life's sign-in browser end to end: real Chrome over its pipe against a made-up HTTPS site (a self-signed certificate
@@ -77,6 +82,7 @@ const EMAIL_STEP = `<form method="post" action="/email"><input name="email" type
 const PASSWORD_STEP = `<form method="post" action="/pw"><input name="pw" type="password"><button>Go</button></form>`;
 const INVOICES = "<p>Invoices</p>";
 const SLOW_MS = 1500;
+const HUGE_BYTES = 11 * 1024 * 1024;
 const SERVER_ERROR = 500;
 const TEMPORARY_REDIRECT = 307;
 
@@ -224,6 +230,48 @@ const getsOf = (
       ),
     "/broken-form": (): Response => page(loginFormOf("/broken")),
     "/slow": (): Response => page(loginFormOf("/slow-login")),
+    // The signed-in task's pages: a bill with what he typed in its fields, its own file, a file and pages that go elsewhere.
+    "/bills": (): Response =>
+      page(
+        `<h1>Bills</h1><p>Bill total 42</p><input value="typed-secret"><textarea>typed-note</textarea><script>const hidden = "script-words";</script><a href="/bills/1.pdf">PDF<script>const inLink = "link-script";</script><textarea>link-typed</textarea><span style="display:none">link-hidden</span></a><a href="/hidden" style="display:none">hidden-link</a><a href="${elsewhere}/x">Away</a><script>const b = document.createElement("a"); b.href = URL.createObjectURL(new Blob(["x"])); b.textContent = "Blob"; document.body.append(b);</script>`
+      ),
+    "/bills/1.pdf": (): Response =>
+      new Response("%PDF-1.4 made up", {
+        headers: { "content-type": "application/pdf" },
+        status: OK,
+      }),
+    "/bills/away.pdf": (): Response =>
+      new Response(undefined, {
+        headers: { location: `${elsewhere}/bills/1.pdf` },
+        status: FOUND,
+      }),
+    "/bills/cors-away.pdf": (): Response =>
+      new Response(undefined, {
+        headers: { location: `${elsewhere}/open.pdf` },
+        status: FOUND,
+      }),
+    "/open.pdf": (): Response =>
+      new Response("%PDF-1.4 elsewhere", {
+        headers: {
+          "access-control-allow-origin": "*",
+          "content-type": "application/pdf",
+        },
+        status: OK,
+      }),
+    "/bills/huge": (): Response =>
+      new Response(new Uint8Array(HUGE_BYTES), {
+        headers: { "content-type": "application/octet-stream" },
+        status: OK,
+      }),
+    "/go-http": (): Response =>
+      new Response(undefined, {
+        headers: { location: `http://127.0.0.1:${port()}/bills` },
+        status: FOUND,
+      }),
+    "/wanders": (): Response =>
+      page(
+        `<p>Wanders</p><script>setTimeout(() => { location.href = "${elsewhere}/x"; }, 50)</script>`
+      ),
     "/two-step": (): Response => page(EMAIL_STEP),
   };
   return pages;
@@ -382,14 +430,90 @@ const proveSlowSites = async (tls: Tls): Promise<void> => {
   );
 };
 
+/** The words `p`'s call failed with, or "done". */
+const failureOf = (p: Promise<unknown>): Promise<string> =>
+  p.then(
+    (): string => "done",
+    (e: unknown): string => (e instanceof Error ? e.message : String(e))
+  );
+
+/** After a real sign-in through a code step, the task's reads: its own site's pages and file, nothing elsewhere. */
+const proveTaskReads = async (tls: Tls): Promise<void> => {
+  const elsewhere = serveSite(tls);
+  const site = serveSite(tls, elsewhere.url);
+  const coded = await signIn(`${site.url}/coded`);
+  const afterCode = await coded.session?.enterCode(CODE);
+  const p = coded.session?.page;
+  if (p === undefined || afterCode?.outcome !== "signedIn") {
+    throw new Error("no signed-in page");
+  }
+  const home = await readShown(p);
+  const bills = await openOnSite(p, `${site.url}/bills`);
+  const pdf = await fetchOnSite(p, `${site.url}/bills/1.pdf`);
+  const away = await failureOf(fetchOnSite(p, `${site.url}/bills/away.pdf`));
+  const corsAway = await failureOf(
+    fetchOnSite(p, `${site.url}/bills/cors-away.pdf`)
+  );
+  const huge = await failureOf(fetchOnSite(p, `${site.url}/bills/huge`));
+  const redirect = await failureOf(openOnSite(p, `${site.url}/away`));
+  const http = await failureOf(openOnSite(p, `${site.url}/go-http`));
+  const wanders = await failureOf(openOnSite(p, `${site.url}/wanders`));
+  await Bun.sleep(SLOW_MS);
+  const after = await failureOf(readShown(p));
+  const again = await openOnSite(p, `${site.url}/bills`);
+  await coded.session?.close();
+  site.stop();
+  elsewhere.stop();
+  expectSame("home on the site", home.url.startsWith(site.url), true);
+  expectSame(
+    "the bill's words, not its fields or scripts",
+    [
+      bills.text.includes("Bill total 42"),
+      /typed-secret|typed-note|script-words|link-script|link-typed|link-hidden|hidden-link/.test(
+        JSON.stringify(bills)
+      ),
+    ],
+    [true, false]
+  );
+  expectSame("the bill's links, its own site's only", bills.links, [
+    { href: `${site.url}/bills/1.pdf`, text: "PDF" },
+  ]);
+  expectSame(
+    "its own file",
+    [new TextDecoder().decode(pdf.bytes), pdf.type],
+    ["%PDF-1.4 made up", "application/pdf"]
+  );
+  expectSame(
+    "a file elsewhere, an oversized one, a page elsewhere, a page over http: refused",
+    [away, huge, redirect, http].map((w: string): boolean => w !== "done"),
+    [true, true, true, true]
+  );
+  expectSame("over 10 MiB", huge.includes("10 MiB"), true);
+  expectSame(
+    "a file redirected elsewhere: not fetched; with CORS allowing it, refused as another site's",
+    [
+      away.includes("could not be fetched"),
+      corsAway === "the file is on another site",
+    ],
+    [true, true]
+  );
+  expectSame(
+    "a page whose script wanders elsewhere: refused there, the browser kept for the site",
+    [wanders.includes("refused"), after.includes("refused"), again.url],
+    [true, true, `${site.url}/bills`]
+  );
+  expectSame("nothing posted elsewhere", elsewhere.posts, []);
+};
+
 const RUN_TLS: Tls & { dir: string } = await makeTls();
 try {
   await proveOutcomes(RUN_TLS);
+  await proveTaskReads(RUN_TLS);
   await proveDestination(RUN_TLS);
   await proveSlowSites(RUN_TLS);
 } finally {
   await rm(RUN_TLS.dir, { force: true, recursive: true });
 }
 process.stdout.write(
-  "site sign-in: signedIn, failed, codeNeeded then signedIn; slow, two-step and error sites read right; a redirect, a form (a popup's too, GET or POST), a script's post, a 307 or a worker sending to another site or to http filled nothing there; a third-party beacon or frame fails no sign-in\n"
+  "site sign-in: signedIn, failed, codeNeeded then signedIn; slow, two-step and error sites read right; a redirect, a form (a popup's too, GET or POST), a script's post, a 307 or a worker sending to another site or to http filled nothing there; a third-party beacon or frame fails no sign-in; signed in, the task reads its own site's pages and file and nothing elsewhere\n"
 );

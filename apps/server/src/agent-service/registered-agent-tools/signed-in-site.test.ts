@@ -1,0 +1,385 @@
+import { describe, expect, mock, test } from "bun:test";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { z } from "zod";
+import type {
+  AssignmentRow,
+  TurnRow,
+} from "../../agent-service-reads/agent-service-read";
+import { assignmentOf } from "../../agent-service-reads/agent-service-read";
+import { DAY } from "../../core/clock";
+import { SIGN_IN_FILES } from "../../core/paths";
+import { undoAnswer } from "../../host/owner-requests/answer-undo";
+import { readOpenRequestForOwner } from "../../host/owner-requests/inbox";
+import type { SiteRead } from "../../host/owner-requests/sign-in-by-his-word";
+import {
+  readSignedInSite,
+  signInByHisWord,
+} from "../../host/owner-requests/sign-in-by-his-word";
+import { recordCorrection } from "../../memory/corrections/record-corrections";
+import { openAssignment, register } from "../assignments/assignment-writes";
+import { submitAgentRequest } from "../owner-requests/owner-request-asks";
+import type { AgentService } from "../store/agent-service-writes";
+import {
+  ahead,
+  matterView,
+  setup,
+  withMatters,
+} from "../test-support/test-agent-service";
+import { outsideWorkToolsOf } from "./outside-work-tools";
+import { readSignedInSiteInTurn } from "./signed-in-site-read";
+
+// A worker's use of the site he signed into (the Vault plan, PR C), the browser made up (real Chrome is `bun run
+// e2e:sign-in`'s): only inside a turn on the card's own assignment, open and at full power, on a card of that assignment
+// answered with its sign-in; the gateway checks the card again, keeps to the card's exact https origin, takes one use at
+// a time, and closes the browser on his Undo or a page found elsewhere.
+
+const PASSWORD = "synthetic-site-marker-5c1e";
+const SITE = "https://portal.example.com";
+const closed: string[] = [];
+const opened: string[] = [];
+let isOffSite = false;
+let gate: Promise<void> | undefined;
+
+mock.module("../../memory/asks/sign-in-ready", () => ({
+  canSignInNow: (): boolean => true,
+}));
+mock.module("../../host/owner-requests/site-sign-in", () => ({
+  signInOnSite: ({
+    onClosed,
+    url,
+  }: {
+    onClosed: () => void;
+    url: string;
+  }): Promise<unknown> => {
+    let isClosed = false;
+    return Promise.resolve({
+      outcome: "signedIn",
+      session: {
+        close: (): Promise<void> => {
+          isClosed = true;
+          closed.push(url);
+          onClosed();
+          return Promise.resolve();
+        },
+        enterCode: (): Promise<unknown> =>
+          Promise.resolve({ outcome: "unknown", why: "none" }),
+        origin: new URL(url).origin,
+        page: {
+          isClosed: (): boolean => isClosed,
+          origin: new URL(url).origin,
+          send: (): Promise<unknown> => Promise.resolve({}),
+          session: "made-up",
+        },
+      },
+      why: "made up",
+    });
+  },
+}));
+
+class MadeUpOffSite extends Error {}
+mock.module("../../host/owner-requests/signed-in-page", () => ({
+  fetchOnSite: (): Promise<unknown> =>
+    Promise.resolve({
+      bytes: new TextEncoder().encode("%PDF made up"),
+      type: "application/pdf; charset=binary",
+    }),
+  isOnOrigin: (url: string, origin: string): boolean =>
+    URL.canParse(url) &&
+    new URL(url).protocol === "https:" &&
+    new URL(url).origin === origin,
+  OffSite: MadeUpOffSite,
+  openOnSite: async (_p: unknown, url: string): Promise<unknown> => {
+    opened.push(url);
+    await gate;
+    if (url.endsWith("/broken")) {
+      throw new Error("the page did not open (made up)");
+    }
+    return {
+      links: [],
+      text: "Invoice",
+      title: "Bills",
+      truncated: false,
+      url,
+    };
+  },
+  readShown: (): Promise<unknown> =>
+    isOffSite
+      ? Promise.reject(new MadeUpOffSite("left"))
+      : Promise.resolve({
+          links: [],
+          text: "Signed in",
+          title: "Home",
+          truncated: false,
+          url: `${SITE}/home`,
+        }),
+}));
+
+const VIEWS = [
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+].map((k: string): unknown => matterView(`mat_site_${k}`, [`obs_site_${k}`]));
+
+interface Asked {
+  agentService: AgentService;
+  id: string;
+  worker: AssignmentRow;
+}
+
+/** A worker's sign-in card on matter `mat_site_<kit>`, opened by `openedBy`. */
+const askedSignIn = async (
+  kit: string,
+  openedBy: "agent_service" | "owner" = "owner"
+): Promise<Asked> => {
+  const { agentService } = setup();
+  const agent = register(agentService, {
+    brief: "Test brief",
+    runtime: "fake",
+  });
+  const worker = assignmentOf(
+    agentService.db,
+    openAssignment(agentService, agent, { matter: `mat_site_${kit}`, openedBy })
+  );
+  if (!worker) {
+    throw new Error("no assignment");
+  }
+  const { id } = await withMatters(VIEWS, () =>
+    submitAgentRequest(agentService, worker, {
+      ask: "Sign in for the bill",
+      context: "The bill is behind a made-up sign-in.",
+      deadline: ahead(DAY),
+      needs: [
+        { account: "rowan@example.com", kind: "signin", url: `${SITE}/login` },
+      ],
+      options: [
+        { id: "sign-in", label: "Sign in", signsIn: true },
+        { id: "skip", label: "Use the mail" },
+      ],
+      question: "Sign in to get the bill?",
+      recommended: "sign-in",
+      subject: `obs_site_${kit}`,
+      title: "The bill",
+    })
+  );
+  return { agentService, id, worker };
+};
+
+/** His sign-in on card `id`, through his form's own path. */
+const signIn = (id: string): Promise<unknown> =>
+  withMatters(VIEWS, async (): Promise<unknown> => {
+    const { cardVersion } = await readOpenRequestForOwner(id);
+    return await signInByHisWord({ cardVersion, password: PASSWORD, ref: id });
+  });
+
+type Turn = Pick<TurnRow, "agent_id" | "assignment_id">;
+/** A live turn of `s`'s agent on `s`. */
+const turnOn = (s: AssignmentRow): Turn => ({
+  agent_id: s.agent_id,
+  assignment_id: s.id,
+});
+const Saved = z.object({
+  path: z.string(),
+  size: z.number(),
+  type: z.string(),
+});
+
+/** The worker's call, through the gateway's own checks (no socket). */
+const use = (
+  { agentService, id, worker }: Asked,
+  turn: Turn | undefined,
+  more: { open?: string; save?: string } = {},
+  s: AssignmentRow = worker
+): Promise<unknown> =>
+  withMatters(VIEWS, () =>
+    readSignedInSiteInTurn(
+      agentService,
+      s,
+      turn,
+      { requestId: id, ...more },
+      async (u: SiteRead): Promise<Record<string, unknown>> => ({
+        ...(await readSignedInSite(u)),
+      })
+    )
+  );
+
+/** The words a refused call gave. */
+const refusalOf = (p: Promise<unknown>): Promise<string> =>
+  p.then(
+    (): string => "done",
+    (e: unknown): string => (e instanceof Error ? e.message : String(e))
+  );
+
+describe("the worker's use of his signed-in site", () => {
+  test("reads, opens and saves on the card's own site, inside its own turn only", async () => {
+    const asked = await askedSignIn("one");
+    const before = await refusalOf(use(asked, turnOn(asked.worker)));
+    await signIn(asked.id);
+    const noTurn = await refusalOf(use(asked, undefined));
+    const otherTurn = await refusalOf(
+      use(asked, {
+        ...turnOn(asked.worker),
+        assignment_id: "asg_other",
+      })
+    );
+    const elsewhere = await refusalOf(
+      use(asked, turnOn(asked.worker), { open: "https://evil.example.net/x" })
+    );
+    const plain = await refusalOf(
+      use(asked, turnOn(asked.worker), { open: "http://portal.example.com/x" })
+    );
+    const read = await use(asked, turnOn(asked.worker));
+    const page = await use(asked, turnOn(asked.worker), {
+      open: `${SITE}/bills`,
+    });
+    const saved = Saved.parse(
+      await use(asked, turnOn(asked.worker), { save: `${SITE}/bills/1.pdf` })
+    );
+    expect(before).toContain("not answered with its sign-in");
+    expect(noTurn).toContain("only inside a Life turn");
+    expect(otherTurn).toContain("only inside a Life turn");
+    expect(elsewhere).toContain(`only pages of ${SITE}`);
+    expect(plain).toContain(`only pages of ${SITE}`);
+    expect(read).toMatchObject({ text: "Signed in", url: `${SITE}/home` });
+    expect(page).toMatchObject({ url: `${SITE}/bills` });
+    expect(saved.type).toBe("application/pdf");
+    expect(saved.path.startsWith(`${SIGN_IN_FILES}/${asked.id}/`)).toBe(true);
+    expect(saved.path.endsWith(".pdf")).toBe(true);
+    expect(readFileSync(saved.path, "utf8")).toBe("%PDF made up");
+    expect(statSync(saved.path).mode % 0o1000).toBe(0o600);
+    expect(JSON.stringify([read, page, saved])).not.toContain(PASSWORD);
+  });
+
+  test("another assignment of the same worker, a closed one, or read-only work is refused", async () => {
+    const asked = await askedSignIn("two");
+    await signIn(asked.id);
+    const sibling = assignmentOf(
+      asked.agentService.db,
+      openAssignment(asked.agentService, asked.worker.agent_id, {
+        matter: "mat_site_three",
+        openedBy: "owner",
+      })
+    );
+    if (!sibling) {
+      throw new Error("no sibling");
+    }
+    const fromSibling = await refusalOf(
+      use(asked, turnOn(sibling), {}, sibling)
+    );
+    const fromClosed = await refusalOf(
+      use(
+        asked,
+        turnOn(asked.worker),
+        {},
+        {
+          ...asked.worker,
+          closed_at: "2026-11-18T09:00:00.000Z",
+        }
+      )
+    );
+    const stranger = await askedSignIn("four", "agent_service");
+    await signIn(stranger.id);
+    const readOnly = await refusalOf(use(stranger, turnOn(stranger.worker)));
+    expect(fromSibling).toContain("not one of this assignment's requests");
+    expect(fromClosed).toContain("assignment is closed");
+    expect(readOnly).toContain("read-only");
+  });
+
+  test("one use at a time; a page off the site closes the browser", async () => {
+    const asked = await askedSignIn("five");
+    await signIn(asked.id);
+    let release = (): void => undefined;
+    gate = new Promise<void>((resolve: () => void): void => {
+      release = resolve;
+    });
+    const first = use(asked, turnOn(asked.worker), { open: `${SITE}/slow` });
+    const second = await refusalOf(use(asked, turnOn(asked.worker)));
+    release();
+    gate = undefined;
+    await first;
+    isOffSite = true;
+    const before = closed.length;
+    const off = await refusalOf(use(asked, turnOn(asked.worker)));
+    isOffSite = false;
+    const after = await refusalOf(use(asked, turnOn(asked.worker)));
+    expect(second).toContain("busy");
+    expect(off).toContain("left the card's site");
+    expect(closed).toHaveLength(before + 1);
+    expect(after).toContain("no signed-in browser");
+  });
+
+  test("his Undo closes it and deletes what it saved (after the worker took his answer too: `answer-undo.test.ts`)", async () => {
+    const asked = await askedSignIn("six");
+    await signIn(asked.id);
+    const saved = Saved.parse(
+      await use(asked, turnOn(asked.worker), { save: `${SITE}/bills/2.pdf` })
+    );
+    const before = closed.length;
+    await withMatters(VIEWS, () => undoAnswer(asked.id));
+    const after = await refusalOf(use(asked, turnOn(asked.worker)));
+    expect(closed).toHaveLength(before + 1);
+    expect(existsSync(saved.path)).toBe(false);
+    expect(after).toContain("not answered with its sign-in");
+  });
+
+  test("a card he deleted closes the browser and its files at the next read", async () => {
+    const asked = await askedSignIn("seven");
+    await signIn(asked.id);
+    const saved = Saved.parse(
+      await use(asked, turnOn(asked.worker), { save: `${SITE}/bills/3.pdf` })
+    );
+    await recordCorrection({
+      cuts: [],
+      kind: "deleted",
+      oldHashes: [],
+      refs: [asked.id],
+      said: "drop that card",
+      shown: [],
+      withSources: false,
+    });
+    const before = closed.length;
+    const words = await refusalOf(readSignedInSite({ ref: asked.id }));
+    expect(words).toContain("this card is gone");
+    expect(closed).toHaveLength(before + 1);
+    expect(existsSync(saved.path)).toBe(false);
+  });
+
+  test("another agent's card is refused; a failed read frees the browser for the next", async () => {
+    const asked = await askedSignIn("eight");
+    const other = await askedSignIn("nine");
+    await signIn(asked.id);
+    await signIn(other.id);
+    const foreign = await refusalOf(
+      use({ ...asked, id: other.id }, turnOn(asked.worker))
+    );
+    const broken = await refusalOf(
+      use(asked, turnOn(asked.worker), { open: `${SITE}/broken` })
+    );
+    const next = await use(asked, turnOn(asked.worker));
+    const both = await refusalOf(
+      readSignedInSite({
+        open: `${SITE}/a`,
+        ref: asked.id,
+        save: "https://evil.example.net/b",
+      })
+    );
+    expect(foreign).toContain("not one of this assignment's requests");
+    expect(broken).toContain("did not open");
+    expect(next).toMatchObject({ text: "Signed in" });
+    expect(both).toContain("not both");
+  });
+
+  test("its read waits for his unread words, like his other acts", () => {
+    const { agentService } = setup();
+    const tool = outsideWorkToolsOf(agentService, "agt_test").find(
+      (t: { name: string }): boolean => t.name === "read_signed_in_site"
+    );
+    expect(tool?.allowedAgentRoles).toStrictEqual(["worker"]);
+    expect(tool?.turnRules?.isActOf?.({})).toBe(true);
+  });
+});

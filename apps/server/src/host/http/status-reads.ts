@@ -4,6 +4,8 @@ import { HEADERS, LOCAL_PORT, text } from "../connector/connector-http";
 import { localAdmission } from "../connector/local-key";
 import { integrationsNow } from "../integrations/integrations";
 import { NetworkSignIn, signInToNetwork } from "../messaging/network-sign-in";
+import { readSignedInSite } from "../owner-requests/sign-in-by-his-word";
+import { SiteUse } from "../owner-requests/signed-in-site-call";
 import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
 
 // The Mac app's local port (`LOCAL_PORT`, loopback only, never exposed to any tunnel or MacLink):
@@ -11,6 +13,8 @@ import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
 // - `POST /network/sign-in`: one local bridge sign-in step (`host/messaging/network-sign-in.ts`), never on `/mcp`.
 // - `GET /web-address`, `POST /web-address`: the web address's status and setup's asks (`web-address.ts`): only the
 //   gateway holds the Mac link the relay is asked through.
+// - `POST /sign-in/use`: the agent tool server's use of a card's signed-in browser (`readSignedInSite`), which lives here;
+//   the card is checked again before each use.
 // Every route is admitted by `localAdmission` first: the loopback `Host`, no browser `Origin`, and the local key. Sign-in answers are never echoed in errors or logged.
 
 /** The Mac app's local routes behind `refusal` (`keyRefusal`: the local key the app holds). */
@@ -18,7 +22,8 @@ export function createStatusReads(
   refusal: (req: Request) => Promise<Response | null>,
   port = LOCAL_PORT,
   signIn = signInToNetwork,
-  readIntegrations = integrationsNow
+  readIntegrations = integrationsNow,
+  readSite = readSignedInSite
 ) {
   const admit = localAdmission(port, refusal);
   return new Hono()
@@ -35,6 +40,32 @@ export function createStatusReads(
         return text("not a web address ask", 400);
       }
       return setupLines(ask.data);
+    })
+    .post("/sign-in/use", async (c) => {
+      const use = SiteUse.safeParse(await c.req.json().catch(() => null));
+      if (!use.success) {
+        return Response.json(
+          { error: notDone("invalid use of a signed-in site.").message },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+      try {
+        return Response.json(
+          { page: await readSite(use.data) },
+          { headers: HEADERS }
+        );
+      } catch (e) {
+        const message =
+          e instanceof Refused
+            ? e.message
+            : notDone(
+                `the signed-in site: ${e instanceof Error ? e.message : "failed"}`
+              ).message;
+        return Response.json(
+          { error: message },
+          { headers: HEADERS, status: 400 }
+        );
+      }
     })
     .post("/network/sign-in", async (c) => {
       let body: unknown;
