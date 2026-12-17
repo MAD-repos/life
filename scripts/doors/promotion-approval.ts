@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
+import policy from "../../.work-on-code.json" with { type: "json" };
 import { focusedReviewSectionOf, parseMarkdown } from "./door-helpers";
 import type { Io } from "./promotion-io";
 import type { PromotionState } from "./promotion-state";
@@ -36,6 +37,35 @@ const approvalsPath = (common: string): string =>
 
 const tokenHashOf = (token: string): string => sha256Hex(token);
 
+// The verifier's own code: workflows, gates, proof selectors, hooks, publishers, packaging, signing and release.
+// Every change to these files requires independent coverage before privileged execution.
+const TRUST_BOUNDARY: Bun.Glob[] = [
+  ".github/**",
+  ".githooks/**",
+  "scripts/gates/**",
+  "scripts/doors/**",
+  "scripts/release/**",
+  "scripts/packaging/**",
+  "tools/**",
+  "package.json",
+  "bunfig.toml",
+  ".work-on-code.json",
+  ...policy.strict.filter(
+    (glob: string): boolean =>
+      !(
+        glob.startsWith("!") ||
+        glob.startsWith("apps/") ||
+        glob === "prompts/**"
+      )
+  ),
+].map((glob: string): Bun.Glob => new Bun.Glob(glob));
+
+const isTrustPath = (file: string): boolean =>
+  TRUST_BOUNDARY.some((glob: Bun.Glob): boolean => glob.match(file));
+
+/** The verifier files a range changes. Pure over the file list. */
+const trustChangesOf = (files: string[]): string[] => files.filter(isTrustPath);
+
 interface ApprovalEntry {
   candidate?: string;
   receipt?: string;
@@ -50,7 +80,7 @@ interface ApprovalEntry {
 const isApproved = async (
   common: string,
   candidate: string | undefined,
-  expected: PromotionState["approval"]
+  expected: PromotionState["approval"] | PromotionState["approved"]
 ): Promise<boolean> => {
   const file = Bun.file(approvalsPath(common));
   if (
@@ -74,14 +104,15 @@ const isApproved = async (
 };
 
 /**
- * Records the launched independent reviewer's approval of the verifier changes in P..C, bound to C by the one-time
+ * Records the launched independent reviewer's approval of the requested verifier changes, bound to C by the one-time
  * token in its brief. A builder without that brief cannot approve its own candidate.
  */
 const approve = async (
   common: string,
   args: { candidate: string; note: string; reviewer: string; token: string }
-): Promise<void> => {
-  const { approval } = await readState(common);
+): Promise<string> => {
+  const state = await readState(common);
+  const { approval } = state;
   if (!(SHA.test(args.candidate) && args.reviewer !== "")) {
     throw new Error(
       "Usage: approve <full candidate sha> <reviewer> <token> [note]"
@@ -98,11 +129,18 @@ const approve = async (
   if (await isApproved(common, args.candidate, approval)) {
     throw new Error("This approval's token was already used");
   }
+  if (
+    approval.prior !== undefined &&
+    !(await isApproved(common, approval.prior, state.approved))
+  ) {
+    throw new Error("Missing prior approval receipt");
+  }
   const { token, ...fields } = args;
   await appendFile(
     approvalsPath(common),
     `${JSON.stringify({ at: clock().toISOString(), ...fields, receipt: tokenHashOf(token), thread: approval.thread })}\n`
   );
+  return `Approved ${args.candidate}, receipt hash ${approval.tokenHash}\n`;
 };
 
 type ParsedCommitRecord =
@@ -350,11 +388,51 @@ const noPrLinesOf = (context: VerifierPrLookup): string[] =>
     ? []
     : [`Verifier changes with no PR: ${context.noPrCommits.join(", ")}.`];
 
-interface ApprovalBriefParams {
+interface ApprovalScope {
+  covered?: string[];
+  prior?: string;
+  trust: string[];
+}
+
+const verifierDiff = (io: Io, from: string, to: string): string[] =>
+  trustChangesOf(
+    io
+      .git(["diff", "--name-only", "--no-renames", "-z", from, to])
+      .split("\0")
+      .filter(Boolean)
+  );
+
+/** Only a consumed receipt for the same production base can narrow a later review. */
+const approvalScopeOf = async (
+  io: Io,
+  state: PromotionState
+): Promise<ApprovalScope> => {
+  const { approved, base = "", candidate = "" } = state;
+  const full = verifierDiff(io, base, candidate);
+  if (
+    !approved ||
+    approved.base !== base ||
+    !(await isApproved(io.common, approved.candidate, approved)) ||
+    !io
+      .git(["rev-list", "--first-parent", `${base}..${candidate}`])
+      .split("\n")
+      .includes(approved.candidate)
+  ) {
+    return { trust: full };
+  }
+  const prior = approved.candidate;
+  const trust = verifierDiff(io, prior, candidate);
+  return {
+    prior,
+    trust,
+    covered: full.filter((file) => !trust.includes(file)),
+  };
+};
+
+interface ApprovalBriefParams extends ApprovalScope {
   base: string;
   candidate: string;
   token: string;
-  trust: string[];
 }
 
 /** Builds the independent verifier-approval brief, including per-PR review context when available. */
@@ -362,8 +440,8 @@ const approvalBriefOf = (
   io: ApprovalContextIo,
   params: ApprovalBriefParams
 ): string => {
-  const { base, candidate, token, trust } = params;
-  const context = readVerifierPrReviews(io, base, candidate, trust);
+  const { base, candidate, token, trust, prior, covered = [] } = params;
+  const context = readVerifierPrReviews(io, prior ?? base, candidate, trust);
   const prLines =
     context.reviews.length > 0
       ? [
@@ -375,7 +453,15 @@ const approvalBriefOf = (
         ]
       : [];
   return [
-    `Independently review the verifier changes in Life ${base}..${candidate} (production..main): ${trust.join(", ")}.`,
+    ...(prior === undefined
+      ? [
+          `Independently review the verifier changes in Life ${base}..${candidate} (production..main): ${trust.join(", ")}.`,
+        ]
+      : [
+          `Production..candidate ${base}..${candidate}:`,
+          ...covered.map((file) => `- ${file} (already approved at ${prior})`),
+          `Independently review the verifier changes in Life ${prior}..${candidate} (including any reversions): ${trust.join(", ")}.`,
+        ]),
     "Check that no change weakens its own acceptance (checks, proof selection, hooks, publishers, signing, release).",
     "An independent review whose Reviewed head equals that PR's landed head is evidence you may reuse: spend your time on verifier changes nobody reviewed, though you still own the verdict and may recheck anything.",
     ...prLines,
@@ -385,5 +471,5 @@ const approvalBriefOf = (
   ].join("\n");
 };
 
-export type { ApprovalBriefParams, ApprovalContextIo };
-export { approvalBriefOf, approve, isApproved, tokenHashOf };
+export type { ApprovalBriefParams, ApprovalContextIo, ApprovalScope };
+export { approvalBriefOf, approvalScopeOf, approve, isApproved, tokenHashOf };
