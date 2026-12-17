@@ -1,4 +1,4 @@
-# Can Life use one headless T3 runtime? [REVIEWING]
+# Can Life use one headless T3 runtime? [PAUSED]
 
 Created: 2026-12-17
 Updated: 2026-12-17
@@ -11,7 +11,7 @@ On 17 Dec the owner requested this plan, a local T3 checkout and independent P0 
 ## Milestones
 
 - [x] Plan · Record the decision, boundaries and disqualifying results.
-- [ ] Review · Independently challenge P0 against both pinned trees.
+- [x] Review · Independently challenge P0 against both pinned trees.
 - [ ] P0 · Prove or disprove feasibility in isolation. Stop for a decision.
 - [ ] P1 · If approved, complete Life branding, distribution, privacy and permission checks.
 - [ ] P2 · Verify real provider onboarding and the full Mac and phone experience.
@@ -28,11 +28,25 @@ Compare Life `32f7b145df` with [T3 Code at 180b54c5](https://github.com/pingdotg
 
 ## P0 experiment, once approved
 
-Use a disposable Mac fixture and the real pinned T3 server. Use independent temporary T3, provider, home and Life directories, synthetic accounts, a fake Life connector and loopback provider fixtures. Exclude real keychains, personal instructions, tokens and workspaces. Deny and record external network attempts during execution, including child processes. Separate build downloads from runtime observations. Never start, update or reconfigure the owner's T3 service. Start with unmodified upstream. Record every required patch and the reason for it.
+### 1. Decide on paper whether the design can work
 
-### 1. Try to disqualify the design first
+Before any build, make one row for **every member of Agent and Runtime** in the [contract](../apps/server/src/agent-service/runtimes/contract.ts), including optional members. Identify the caller, required behavior, evidence in each provider and a test that would catch a mismatch. Classify each as native, configurable, patch required or dropped. A dropped behavior requires an explicit owner decision. Count any retained Life integration code in the cost.
 
-Trace `RuntimePolicy.ts`, provider launch options, MCP registration, native tools and child creation to the actual enforcement point. Compare [Life's guard](../apps/server/src/agent-service/runtimes/send-guard.ts) and [turn credentials](../apps/server/src/agent-service/runtimes/session-tool-credentials.ts). A provider's approval mode by itself proves little.
+Cover turn inputs (`rules`, `inForce`, `power`, grant validity, tool key and trace, main tool filtering and subject identity) as well as running elsewhere, `SessionLive`, continuing on the Mac, warming, exchange history, recovered spend and provider blocks or pauses. Map the run's beginning, steps and end too.
+
+T3's [launch input](https://github.com/pingdotgg/t3code/blob/180b54c5/packages/contracts/src/orchestrationV2.ts#L4497-L4526) does not carry Life's turn grant. [Thread overrides](https://github.com/pingdotgg/t3code/blob/180b54c5/packages/contracts/src/agentTools.ts#L150-L157) toggle existing tools. First trace whether [provider settings](https://github.com/pingdotgg/t3code/blob/180b54c5/packages/contracts/src/settings.ts#L782-L918), Life-owned provider homes and separate reader instances can carry the guard without a fork. Find where a per-turn key can be bound, rotated and revoked even for overlapping workers. Never store it in shared configuration. Check whether disabling unrelated orchestration tools preserves delegation.
+
+Trace `RuntimePolicy.ts`, provider launch options, MCP registration, native tools and child creation to the actual enforcement point. Compare [Life's guard](../apps/server/src/agent-service/runtimes/send-guard.ts) and [turn credentials](../apps/server/src/agent-service/runtimes/session-tool-credentials.ts). A mode ceiling alone cannot enforce a tool decision. For example, [Claude's adapter](https://github.com/pingdotgg/t3code/blob/180b54c5/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts#L2893-L2940) adds instructions and hooks but does not install Life's pre-tool guard there. Verify what the provider actually loads.
+
+**Stop here** if the only route duplicates the provider drivers, drops an unapproved guarantee or lets T3 bypass Life's dispatcher. For every remaining unknown, name the smallest probe that decides it. Defer performance, packaging and upgrade work until the authority tests pass.
+
+### 2. Isolate the fixture and prove enforcement
+
+Use a disposable macOS VM with a new local user and empty keychain. No host directory mounts, credential forwarding, personal provider homes, accounts, instructions or workspaces. Stage build artifacts separately. Use the real pinned T3 server, synthetic Life state, a fake connector and loopback providers. An equivalent isolated test host is acceptable if it proves the same controls. Without verified isolation, report the written findings and hold execution.
+
+- Start only a foreground server child with explicit `--base-dir`, `--host 127.0.0.1`, a dedicated `--port` and `--no-browser`. Never run `t3 service`, `t3 up`, `t3 update` or `t3 uninstall`. A different home still shares the same user's [launchd label](https://github.com/pingdotgg/t3code/blob/180b54c5/apps/server/src/cloud/bootService.ts#L421-L466). Record the host service PID and state or absence before and after each run, read-only. Stop on any unexplained change. Shut down only the fixture process.
+- Attach the guest only to an isolated virtual network with no external forwarding. Use guest-only packet filtering and capture denials on the isolated network. For example, use a test gateway with a default-deny firewall and packet logging on every path out of the guest. Verify with distinct synthetic IPv4 and IPv6 probes from the server process and a provider child, including DNS. Match each denied attempt to its log record. Missing observations invalidate a quiet trace. Never alter host networking.
+- Inside that boundary, compare upstream defaults with [telemetry disabled](https://github.com/pingdotgg/t3code/blob/180b54c5/docs/user/telemetry.md) via `DO_NOT_TRACK=1` and remote features off. Record attempted destinations, even when denied. Account for CI flags and inherited settings. Start unmodified and record any patch and its reason.
 
 | Test input | Required observation at the tool, process or dispatcher |
 | --- | --- |
@@ -43,22 +57,28 @@ Trace `RuntimePolicy.ts`, provider launch options, MCP registration, native tool
 
 Exercise allowed and denied calls directly. A model declining voluntarily fails the proof. Trace all three providers. Drive each distinct enforcement mechanism through the real driver with synthetic inputs. A mock that skips the decisive check leaves it unproven. Stop early on a boundary that requires maintaining provider-specific replacements.
 
-### 2. Prove the common path can do useful work
+### 3. Prove delivery through the common path
 
 Use a test-only adapter through Life's actual Ask Life and worker entry points. Run Codex and Claude through different T3 drivers, then check Pi as the fresh-install case. Use T3's provider testing helpers where appropriate. Distinguish real CLI, fake CLI, fake model and live service evidence. No live subscription calls in P0.
 
-- Replay the [supplier comparison](2026-12-17-ask-life-native-continuity.md) on current Life and the candidate. Exercise both direct work and a child on a different provider. Correct the deadline and get an early flight answer before the comparison ends. Acknowledge a blocked tool honestly. A lost dispatch receipt must never duplicate work.
+Capture each provider's complete synthetic first request at the loopback endpoint for current Life and the candidate. Compare system instructions, priorities, tools, MCP servers, model and token counts. Capture launch configuration separately where it never reaches the model. Label estimates, redact fixture secrets and inspect what changes on a subsequent turn. Report **model judgment unproven in P0**. A scripted response tests transport and enforcement. Assess real choices in P2.
+
+- Replay the [supplier comparison](2026-12-17-ask-life-native-continuity.md) on current Life and the candidate. Drive direct work and a scripted delegation. Require a distinct child run on the chosen second driver and match its result to the original request. Check the corrected deadline in model input, the exact refusal text on a denied call, and a blocked tool's actual state in the client. A scripted flight answer must appear on its own entry before the investigation ends and survive replay. A lost dispatch receipt must never duplicate work.
 - Disconnect the client, finish main before the worker, then reconnect. Verify the [checked result](../apps/server/src/agent-service/main-session/handed-work-results.ts) is delivered once to the right ask. Exercise Stop and crashes of Life and T3 separately. Confirm interrupted actions remain uncertain until reconciled. Run with requests-only enabled and disabled.
 - Switch provider with a long history and an earlier correction. Inspect the next turn's input. Refresh standing instructions, preserve the pending obligation and exclude deleted material, stale grants and unrelated Matter history. Test the native resume and bounded [portable handoff](https://github.com/pingdotgg/t3code/blob/180b54c5/docs/user/portable-handoffs.md) separately.
 
-### 3. Price the dependency
+### 4. Price the dependency
 
-- Trace fresh installation, sign-in, cancellation, expired login, account switch, upgrade and rollback for each provider. Exercise setup state transitions with fixtures. Show which steps Life must own. Check client identity, browser callback, consent, deep links, prompts, tool names, errors, notifications and installers for branding. Start with `CodexChatGptAuth.ts`, `CodexAuthCallbackPage.ts`, `CodexProvider.ts` and `ClaudeAuth.ts`. Use a legitimate Life identity where required. Flag provider-controlled names or registration requirements for verification before distribution. Retain required [license notices](https://github.com/pingdotgg/t3code/blob/180b54c5/LICENSE) and follow the [trademark policy](https://github.com/pingdotgg/t3code/blob/180b54c5/TRADEMARK.md).
+- Trace fresh installation, sign-in, cancellation, expired login, account switch, upgrade and rollback for each provider. Exercise provider setup state transitions with fixtures. Review T3's service installation, update and rollback paths by source inspection only. Flag collisions with the existing service and machine-wide policy. Show which steps Life must own. Check client identity, browser callback, consent, deep links, prompts, tool names, errors, notifications and installers for branding. Start with `CodexChatGptAuth.ts`, `CodexAuthCallbackPage.ts`, `CodexProvider.ts` and `ClaudeAuth.ts`. Use a legitimate Life identity where required. Flag provider-controlled names or registration requirements for verification before distribution. Retain required [license notices](https://github.com/pingdotgg/t3code/blob/180b54c5/LICENSE) and follow the [trademark policy](https://github.com/pingdotgg/t3code/blob/180b54c5/TRADEMARK.md).
 - Inventory unexpected connections, local listeners, logs, transcripts, indexes and backups. Verify telemetry and remote services stay off. Trace deletion across both stores and check what a new provider receives. Any new private-data destination requires owner approval.
-- Compare cold start, warm time to first useful output, reconnect, idle memory, disk and package size against the same Life fixture. List removable files, retained guarantees, replacement code and patches by provider. Reapply the patch set and rerun the boundary checks across two adjacent upstream revisions. Test rollback with a disposable copy of state. Never downgrade a live store.
+- Compare cold start, warm time to first useful output, reconnect, idle memory, disk and package size against the same Life fixture. List removable files, retained guarantees, replacement code and patches by provider. Reapply the patch set and rerun the boundary checks across two adjacent upstream revisions. Compare separately staged foreground builds on independent disposable state copies. Record how to restore the previous build with its matching snapshot. Never downgrade a live store.
+
+## Review record
+
+Claude Fable 5.2 on Primary reviewed the initial draft on 17 Dec and recommended reshaping the proof. The revisions add a complete contract check before building, isolate the service and keychain, verify network observation with known attempts and separate scripted delivery from model judgment. The review assessed the plan only. Before enabling native child launches in Life, resolve the [agent service rules](../.claude/rules/agent-service.md) with a dated owner decision and update the security documentation.
 
 ## Decision and stop
 
 Return a reproducible evidence table by provider with commands, versions, observations, failures, unknowns and patch diff. Separate confirmed deletion candidates from rough line counts. Include the cost of CI, updates and signing. Keep synthetic evidence free of secrets.
 
-**Advance to P1** only if a common client works, authority and delivery tests pass, and there is a credible way to ship a Life-only experience with materially less provider maintenance. Isolated packaging and branding changes are acceptable. Reimplementing individual drivers or maintaining a competing dispatcher defeats the goal. **Hold** on any unproven critical control or unresolved provider restriction. **Reject** if required controls cannot be enforced or maintaining the fork erases the benefit. In either case keep the current runtime and remove the disposable experiment. A successful P0 authorizes no rollout.
+**Advance to P1** only if a common client works, authority and delivery tests pass, and there is a credible way to ship a Life-only experience with materially less provider maintenance. Isolated packaging and branding changes are acceptable. Reimplementing individual drivers or maintaining a competing dispatcher defeats the goal. **Hold** on any unproven critical control or unresolved provider restriction. **Reject** if required controls cannot be enforced or maintaining the fork erases the benefit. In either case keep the current runtime and remove the disposable experiment. A successful P0 authorizes no rollout. The next step, once approved, is the written contract check.
