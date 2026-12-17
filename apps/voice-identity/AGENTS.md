@@ -13,7 +13,7 @@ it with the next Life.app build. The server calls it when `IDENTITY_URL` and `ID
 - **One contract, two Parakeet runtimes**, picked by the host with `SPEECH_RUNTIME` (mlx on macOS, onnx elsewhere),
   each a class with `tokens(samples)` in `PARAKEETS`. Nothing else branches on the runtime but which pinned Parakeet it downloads (`MODELS`). ONNX is fp32: every int8
   export drops up to 87% of the words (`docs/voice/research/transcription-bench.md`).
-- **Every model is pinned** to a revision in `MODELS` and loaded once per process; one worker thread runs them.
+- **Every model is pinned** to a revision in `MODELS`, loaded at startup for self-check, unloaded after `IDLE_UNLOAD_SECONDS` idle (default 300 s, `0` disables) and reloaded on demand; one worker thread runs background requests.
 - **Dictation goes next, nothing is cut.** `X-Priority: interactive` has one waiting place of its own and is taken
   before the ordinary queue; each priority keeps arrival order. Work whose caller stopped waiting or hung up never runs, and the
   idle worker holds nothing of a request (`run_next`).

@@ -374,6 +374,121 @@ class DictatePriorityAndSlicing(unittest.TestCase):
         self.assertEqual(app.interactive_active, 0)
 
 
+class IdleUnload(unittest.TestCase):
+    def _fake_models(self, *, runtime="mlx"):
+        loads = {"speaker": 0, "voxlingua": 0, "nemotron": 0, "parakeet": 0}
+        refs: dict[str, list[weakref.ref]] = {k: [] for k in loads}
+
+        class FakeModel:
+            def __init__(self, name):
+                self.name = name
+
+            def tokens(self, samples):
+                return [(" ok", 0.0, 0.3)]
+
+        def make(name):
+            def load():
+                loads[name] += 1
+                if name == "nemotron":
+                    pair = (FakeModel("processor"), FakeModel("nemotron"))
+                    refs[name].append(weakref.ref(pair[1]))
+                    return pair
+                obj = FakeModel(name)
+                refs[name].append(weakref.ref(obj))
+                return obj
+
+            return load
+
+        locks = {name: threading.RLock() for name in loads}
+        models = app.Models(
+            loaders={name: make(name) for name in loads},
+            runtime=runtime,
+            eager=True,
+            locks=locks,
+        )
+        return models, loads, refs, locks
+
+    def test_unloads_idle_models_releases_refs_and_reloads_on_demand(self):
+        models, loads, refs, _locks = self._fake_models(runtime="mlx")
+        self.assertEqual(loads, {"speaker": 1, "voxlingua": 1, "nemotron": 1, "parakeet": 1})
+        self.assertEqual(models.loaded_names(), {"speaker", "voxlingua", "nemotron", "parakeet"})
+
+        mlx_clears = []
+        orig_clear = app._clear_mlx_cache
+        app._clear_mlx_cache = lambda: mlx_clears.append(1)
+        self.addCleanup(setattr, app, "_clear_mlx_cache", orig_clear)
+
+        # Not idle yet: nothing unloaded.
+        now = time.monotonic()
+        self.assertEqual(models.unload_idle(now=now + 10.0, idle_seconds=300.0), [])
+        self.assertEqual(len(models.loaded_names()), 4)
+        self.assertEqual(mlx_clears, [])
+
+        # Past idle threshold: all 4 unload, strong references drop, MLX cache cleared once.
+        unloaded = models.unload_idle(now=now + 305.0, idle_seconds=300.0)
+        self.assertEqual(set(unloaded), {"speaker", "voxlingua", "nemotron", "parakeet"})
+        self.assertEqual(models.loaded_names(), set())
+        self.assertEqual(mlx_clears, [1])
+        for name in refs:
+            self.assertIsNone(refs[name][0]())
+
+        # Accessing parakeet reloads only parakeet transparently.
+        out = app.dictate(models, [0.0] * int(0.5 * app.SAMPLE_RATE), preview=True)
+        self.assertEqual(out["words"], [{"end": 0.3, "start": 0.0, "text": "ok"}])
+        self.assertEqual(loads["parakeet"], 2)
+        self.assertEqual(loads["nemotron"], 1)
+        self.assertEqual(models.loaded_names(), {"parakeet"})
+
+        # Accessing processor/nemotron loads both together in one slot.
+        _ = models.processor
+        _ = models.nemotron
+        self.assertEqual(loads["nemotron"], 2)
+
+    def test_active_slot_held_by_another_thread_is_not_unloaded(self):
+        models, _loads, _refs, locks = self._fake_models(runtime="onnx")
+        held = threading.Event()
+        release = threading.Event()
+
+        def hold_parakeet():
+            with locks["parakeet"]:
+                held.set()
+                release.wait(2.0)
+
+        t = threading.Thread(target=hold_parakeet)
+        t.start()
+        self.assertTrue(held.wait(2.0))
+        try:
+            unloaded = models.unload_idle(now=time.monotonic() + 600.0, idle_seconds=300.0)
+            self.assertNotIn("parakeet", unloaded)
+            self.assertEqual(set(unloaded), {"speaker", "voxlingua", "nemotron"})
+            self.assertEqual(models.loaded_names(), {"parakeet"})
+        finally:
+            release.set()
+            t.join(2.0)
+
+    def test_zero_idle_seconds_disables_unloading(self):
+        models, _loads, _refs, _locks = self._fake_models(runtime="onnx")
+        self.assertEqual(models.unload_idle(now=time.monotonic() + 9999.0, idle_seconds=0.0), [])
+        self.assertEqual(len(models.loaded_names()), 4)
+
+    def test_idle_reaper_thread_unloads_and_stops_cleanly(self):
+        models, _loads, _refs, _locks = self._fake_models(runtime="onnx")
+        orig_idle = app.IDLE_UNLOAD_SECONDS
+        app.IDLE_UNLOAD_SECONDS = 0.02
+        self.addCleanup(setattr, app, "IDLE_UNLOAD_SECONDS", orig_idle)
+
+        stop_event = threading.Event()
+        reaper = threading.Thread(target=app.idle_reaper, args=(models, stop_event, 0.01), daemon=True)
+        reaper.start()
+        deadline = time.monotonic() + 2.0
+        while models.loaded_names() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        stop_event.set()
+        reaper.join(2.0)
+        self.assertFalse(reaper.is_alive())
+        self.assertEqual(models.loaded_names(), set())
+
+
 def stop(models):
     """Ends a test's worker thread: not an Exception, so not handed to the future."""
     raise SystemExit
