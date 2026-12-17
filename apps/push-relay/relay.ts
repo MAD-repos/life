@@ -151,7 +151,9 @@ export function pushRelayOf(env: Env, pusher: Pusher = pusherIn(env)) {
     const about = `${push.kind} ${token.slice(0, 8)}`;
     try {
       const answer = await pusher(token, push);
-      console.log(`${about} ${answer.status}`);
+      console.log(
+        `${about} ${answer.status} ${answer.host ?? "?"} x${answer.attempts ?? 1}`
+      );
       return new Response(answer.body, {
         headers: answer.apnsId ? { "apns-id": answer.apnsId } : {},
         status: answer.status,

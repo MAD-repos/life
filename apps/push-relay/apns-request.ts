@@ -20,7 +20,11 @@ export interface PushRequest {
 export interface PushResponse {
   // APNs' id for the notification, to quote to Apple.
   apnsId?: string | undefined;
+  /** How many requests it took (transport retries and the other host included), when this process sent it itself. */
+  attempts?: number | undefined;
   body: string;
+  /** The APNs host that gave this answer, when this process sent it itself. */
+  host?: keyof typeof ORIGINS | undefined;
   status: number;
 }
 export type Transport = (
@@ -42,6 +46,9 @@ const FIRST_RETRY_DELAY_MS = 250;
 const SECOND_RETRY_DELAY_MS = 750;
 const MS_PER_SECOND = 1000;
 const HTTP_BAD_REQUEST = 400;
+const HTTP_OK = 200;
+/** The most tokens whose host a pusher remembers; the oldest is forgotten first. */
+const HOSTS_REMEMBERED = 10_000;
 
 const providerToken = (
   key: KeyObject,
@@ -151,7 +158,8 @@ export type Pusher = (token: string, push: Push) => Promise<PushResponse>;
  * The app's own key signing and sending: each push at `/3/device/<token>` on the device's APNs host, composed by
  * `apnsRequestOf` for `topic`, with a provider token renewed every `TOKEN_RENEW_S`; transient transport failures
  * (timeouts, resets) retry up to twice with short backoff, and a token the host calls bad is tried once on the other
- * host. `transport` is the test's way to see the request.
+ * host. The host that last accepted a token is tried first for it next time (in memory only, never logged), so a phone
+ * on the other host costs one request, not two. `transport` is the test's way to see the request.
  */
 export const apnsPusher = (
   {
@@ -171,16 +179,29 @@ export const apnsPusher = (
     Bun.sleep(ms)
 ): Pusher => {
   const key = createPrivateKey(privateKey);
-  const origin = ORIGINS[environment];
-  const other =
-    ORIGINS[environment === "production" ? "sandbox" : "production"];
+  const otherOf = (host: keyof typeof ORIGINS) =>
+    host === "production" ? "sandbox" : "production";
+  // Each token's host that last accepted it, oldest first (a Map keeps insertion order).
+  const accepted = new Map<string, keyof typeof ORIGINS>();
+  const remember = (pushToken: string, host: keyof typeof ORIGINS) => {
+    accepted.delete(pushToken);
+    accepted.set(pushToken, host);
+    if (accepted.size > HOSTS_REMEMBERED) {
+      const oldest = accepted.keys().next().value;
+      if (oldest !== undefined) {
+        accepted.delete(oldest);
+      }
+    }
+  };
   let issuedAt = 0;
   let token = "";
   const sendWithRetry = async (
     to: string,
     req: PushRequest,
+    tried: { n: number },
     attempt = 0
   ): Promise<PushResponse> => {
+    tried.n += 1;
     try {
       return await transport(to, req);
     } catch (error) {
@@ -188,7 +209,7 @@ export const apnsPusher = (
         throw error;
       }
       await pause(RETRY_DELAYS_MS[attempt] ?? FIRST_RETRY_DELAY_MS);
-      return sendWithRetry(to, req, attempt + 1);
+      return sendWithRetry(to, req, tried, attempt + 1);
     }
   };
   return async (pushToken: string, push: Push): Promise<PushResponse> => {
@@ -198,13 +219,24 @@ export const apnsPusher = (
       token = providerToken(key, keyId, teamId, now);
     }
     const request = apnsRequestOf(push, topic);
-    const send = (to: string): Promise<PushResponse> =>
-      sendWithRetry(to, {
-        ...request,
-        headers: { ...request.headers, authorization: `bearer ${token}` },
-        path: `/3/device/${pushToken}`,
-      });
-    const first = await send(origin);
+    const tried = { n: 0 };
+    const send = async (host: keyof typeof ORIGINS): Promise<PushResponse> => {
+      const answer = await sendWithRetry(
+        ORIGINS[host],
+        {
+          ...request,
+          headers: { ...request.headers, authorization: `bearer ${token}` },
+          path: `/3/device/${pushToken}`,
+        },
+        tried
+      );
+      if (answer.status === HTTP_OK) {
+        remember(pushToken, host);
+      }
+      return { ...answer, attempts: tried.n, host };
+    };
+    const host = accepted.get(pushToken) ?? environment;
+    const first = await send(host);
     if (
       !(
         first.status === HTTP_BAD_REQUEST &&
@@ -214,9 +246,9 @@ export const apnsPusher = (
       return first;
     }
     // A token of the other host (an Ad Hoc OTA build's is production, an Xcode build's sandbox; 5 Dec 2026): try it there.
-    // ponytail: two requests per push for such a phone, nothing remembered; cache the host per token if pushes grow.
-    // Its answer stands: still bad there drops the token; a passing outage keeps it.
-    return send(other);
+    // Its answer stands: still bad there drops the token (forgotten here too); a passing outage keeps it.
+    accepted.delete(pushToken);
+    return send(otherOf(host));
   };
 };
 
