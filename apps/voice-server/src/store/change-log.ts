@@ -79,7 +79,7 @@ export function logPlacedIn(
     running as (
       select r.starts, r.ends, j.id from r cross join s
         cross join transcription_jobs j on j.source_id is s.source_id and j.capture_end >= r.starts
-          and j.capture_start < r.starts
+          and (j.capture_start < r.starts or j.capture_start is null)
       union all
       select r.starts, r.ends, j.id from r cross join s
         cross join transcription_jobs j on j.source_id is s.source_id and j.capture_end is null)

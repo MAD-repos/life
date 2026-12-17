@@ -10,15 +10,17 @@ type Span = readonly [number, number];
 
 const AT = Date.parse("2026-10-01T02:00:00Z");
 const PLACEHOLDER = /\?/gu;
-// Each job: its source, whether its capture range is known, and its turns. They overlap across sources, run
+// Each job: its source, whether its capture range's end and start are known, and its turns. They overlap across sources, run
 // over the ranges' edges, touch them, and lie far before and after.
 const JOBS: readonly {
-  hasRange: boolean;
+  hasEnd: boolean;
+  hasStart: boolean;
   sourceId: string | null;
   turns: Span[];
 }[] = [
   {
-    hasRange: true,
+    hasEnd: true,
+    hasStart: true,
     sourceId: "a",
     turns: [
       [0, 10],
@@ -27,7 +29,8 @@ const JOBS: readonly {
     ],
   },
   {
-    hasRange: true,
+    hasEnd: true,
+    hasStart: true,
     sourceId: "b",
     turns: [
       [40, 60],
@@ -35,10 +38,12 @@ const JOBS: readonly {
       [61, 200],
     ],
   },
-  { hasRange: true, sourceId: null, turns: [[45, 55]] },
-  { hasRange: false, sourceId: "a", turns: [[30, 51]] },
-  { hasRange: false, sourceId: null, turns: [[20, 50]] },
-  { hasRange: true, sourceId: "a", turns: [[900, 950]] },
+  { hasEnd: true, hasStart: true, sourceId: null, turns: [[45, 55]] },
+  { hasEnd: false, hasStart: false, sourceId: "a", turns: [[30, 51]] },
+  { hasEnd: false, hasStart: false, sourceId: null, turns: [[20, 50]] },
+  { hasEnd: true, hasStart: true, sourceId: "a", turns: [[900, 950]] },
+  { hasEnd: true, hasStart: false, sourceId: "a", turns: [[35, 52]] },
+  { hasEnd: false, hasStart: true, sourceId: "b", turns: [[36, 53]] },
 ];
 const RANGES: readonly Span[][] = [
   [[50, 61]],
@@ -67,10 +72,12 @@ function seedJobs() {
       .update(transcriptionJobs)
       .set({
         sourceId: job.sourceId,
-        ...(job.hasRange && {
-          captureEnd: at(Math.max(...job.turns.map(([, end]) => end))),
-          captureStart: at(Math.min(...job.turns.map(([start]) => start))),
-        }),
+        captureEnd: job.hasEnd
+          ? at(Math.max(...job.turns.map(([, end]) => end)))
+          : null,
+        captureStart: job.hasStart
+          ? at(Math.min(...job.turns.map(([start]) => start)))
+          : null,
       })
       .where(eq(transcriptionJobs.id, jobId))
       .run();
