@@ -679,7 +679,8 @@ describe("press without a wake", (): void => {
 });
 
 const splitRequestFixture = (
-  isMidTurn: boolean
+  isMidTurn: boolean,
+  hasWake = false
 ): {
   first: string;
   next: string;
@@ -687,7 +688,7 @@ const splitRequestFixture = (
   store: ReturnType<typeof seedStore>;
 } => {
   const at = "2026-10-19T10:00:00.000Z";
-  const first = "What time is it?";
+  const first = hasWake ? "Hey Life, check this." : "What time is it?";
   const next = "Check my train.";
   const text = `${first} ${next}`;
   const server = voiceServer({
@@ -714,24 +715,27 @@ const splitRequestFixture = (
   return { first, next, server, store };
 };
 
+const splitPress = (seconds: string): StoredPress => ({
+  id: seconds,
+  sourceId: "pendant-1",
+  pressedAt: `2026-10-19T10:00:${seconds}Z`,
+  readyAt: "2026-10-19T10:01:00Z",
+});
+
 describe("repeat presses on a continuous stretch with two requests", (): void => {
   for (const isMidTurn of [true, false]) {
     test(`only the latest request determines whether the press is a repeat, mid-turn split: ${isMidTurn}`, async (): Promise<void> => {
       const { first, next, server, store } = splitRequestFixture(isMidTurn);
-      const press = async (id: string, seconds: string): Promise<void> => {
-        const pressedAt = `2026-10-19T10:00:${seconds}Z`;
-        await hearPress(
-          store,
-          { id, pressedAt, sourceId: "pendant-1" },
-          Date.parse(pressedAt)
-        );
+      const press = async (seconds: string): Promise<void> => {
+        const event = splitPress(seconds);
+        await hearPress(store, event, Date.parse(event.pressedAt));
       };
       await mkdir(dirname(AGENT_SERVICE_STORE), { recursive: true });
       const db = new Database(AGENT_SERVICE_STORE, { create: true });
       try {
         db.run(SCHEMA);
-        await press("first", "01.350");
-        await press("second", "03.000");
+        await press("01.350");
+        await press("03.000");
         const asks = readTasks().map((t) => t.ask);
         expect(asks.map((a) => a.instruction.quote)).toStrictEqual([
           first,
@@ -747,14 +751,14 @@ describe("repeat presses on a continuous stretch with two requests", (): void =>
           "2026-10-19T10:00:07Z",
           asks[0]?.id ?? "",
         ]);
-        await press("waiting", "30.000");
-        await press("still-waiting", "38.000");
+        await press("30.000");
+        await press("38.000");
         expect(readTasks()).toHaveLength(2);
         db.run("update thread_entry set answered_at = ? where ask_key = ?", [
           "2026-10-19T10:00:42Z",
           asks[1]?.id ?? "",
         ]);
-        await press("independent", "48.000");
+        await press("48.000");
         expect(readTasks().map((t) => t.ask.after.noFreshSpeech)).toStrictEqual(
           [undefined, undefined, true]
         );
@@ -762,6 +766,32 @@ describe("repeat presses on a continuous stretch with two requests", (): void =>
         db.close();
         server.close();
         await rm(AGENT_SERVICE_STORE, { force: true });
+        await rm(LEDGER, { force: true });
+      }
+    });
+  }
+});
+
+describe("a delayed press inside an already registered wake", (): void => {
+  for (const isMidTurn of [true, false]) {
+    test(`repeats keep the whole wake, mid-turn split: ${isMidTurn}`, async (): Promise<void> => {
+      const { first, next, server, store } = splitRequestFixture(
+        isMidTurn,
+        true
+      );
+      try {
+        await hear(store, "c1", "", Date.parse("2026-10-19T10:00:08Z"));
+        const check = async (seconds: string): Promise<void> => {
+          await hearPress(store, splitPress(seconds), NOW);
+          expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual(
+            [`${first} ${next}`]
+          );
+        };
+        await check("01.350");
+        await check("28.000");
+        await check("09.000");
+      } finally {
+        server.close();
         await rm(LEDGER, { force: true });
       }
     });

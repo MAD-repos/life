@@ -35,7 +35,8 @@ export const readAskForRef = (ref: string): LedgerEntry | undefined =>
 export const readLatestSpokenAsk = (
   refs: readonly string[],
   conversation: string,
-  tail: { boundedEndMs: number; end: string }
+  tail: { at: string; boundedEndMs: number; end: string },
+  hasNewWords: boolean
 ): LedgerEntry | undefined => {
   const candidates = readLedgerAsksByIds(refs.map(askIdOf));
   return candidates
@@ -44,10 +45,11 @@ export const readLatestSpokenAsk = (
         return [];
       }
       const end = Date.parse(entry.timing.ended);
+      // With no new words since a press, a word straddling its cutoff can
+      // extend the feed end. It cannot itself start another request.
+      const pressEnd = hasNewWords ? tail.boundedEndMs : Date.parse(tail.at);
       const required =
-        entry.after.trigger === "press"
-          ? tail.boundedEndMs
-          : Date.parse(tail.end);
+        entry.after.trigger === "press" ? pressEnd : Date.parse(tail.end);
       return end >= required ? [{ end, entry }] : [];
     })
     .toSorted((a, b) => b.end - a.end)[0]?.entry;

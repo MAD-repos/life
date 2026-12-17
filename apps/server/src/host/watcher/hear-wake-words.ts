@@ -416,10 +416,10 @@ const latestConversationForPress = (
 const readPressSlices = async (
   store: Store,
   conversation: string,
-  sourceId: string,
-  pressedMs: number
+  press: PressEvent
 ): Promise<(after: number) => BoundedTurn[]> => {
-  const sourceJobs = findSourceJobsOf(store, sourceId);
+  const pressedMs = Date.parse(press.pressedAt);
+  const sourceJobs = findSourceJobsOf(store, press.sourceId);
   const all = turnsBetween(store, conversation).filter((t) =>
     sourceJobs.has(t.jobId)
   );
@@ -654,57 +654,59 @@ const submitOwnerPress = (
   return { heard: true, marked };
 };
 
-/** Rebuild the eligible identities, never new instructions. A continuous
- * stretch can contain several press requests, even inside one timed turn. */
-const settleLatePress = (
+/** Look across press boundaries only to find an existing request. A single
+ * timed turn can contain several asks, each with its own press identity. */
+const matchPress = (
   store: Store,
   press: PressEvent,
   conversation: string,
-  span: readonly BoundedTurn[],
-  pending: Pending | undefined,
-  now: number
-): { heard: boolean; marked: boolean } => {
-  const [first] = span;
-  const last = span.at(-1);
-  if (first && last && first.who !== "other") {
-    const cuts = store.db
-      .query<{ id: string }, [string, string, string]>(
-        `select id from button_presses where source_id = ?1 and handled_at is not null
-       and julianday(pressed_at) >= julianday(?2) and julianday(pressed_at) < julianday(?3)`
-      )
-      .all(press.sourceId, first.at, press.pressedAt);
-    const registered = readLatestSpokenAsk(
-      [
-        ...span.filter((turn) => !turn.trimmedStart).map((turn) => turn.ref),
-        ...cuts.map(({ id }) => `press:${id}`),
-      ],
-      conversation,
-      last
-    );
-    if (registered) {
-      // A saved request can have come from either route. Sync may deliver
-      // the press after the answer, so check the state at the original press.
-      const isRecent =
-        Date.parse(press.pressedAt) - Date.parse(registered.at) <= GAP_MS;
-      const waiting = isRecent
-        ? undefined
-        : readAgentServiceStore(
-            (db) => wasAwaitingAnswer(db, registered.id, press.pressedAt),
-            true,
-            true
-          );
-      if (isRecent || (waiting?.state === "ok" && waiting.value)) {
-        markPressHandled(store, press.id, new Date(now).toISOString(), press);
-        return { heard: true, marked: false };
-      }
-    } else if (!first.trimmedStart && hasPossibleWake(first)) {
-      const queued = pending?.get(conversation);
-      if (queued && Date.parse(queued.from) <= Date.parse(first.at)) {
-        return { heard: false, marked: false };
-      }
-    }
+  context: readonly BoundedTurn[],
+  speech: "empty" | "fresh" | "stale",
+  pending?: Pending
+): "matched" | "pending" | "unmatched" => {
+  const start = Number.NEGATIVE_INFINITY;
+  const index = findPressTailIndex(context, Date.parse(press.pressedAt), start);
+  const last = context[index];
+  if (!last || last.who === "other") {
+    return "unmatched";
   }
-  return recordNoFreshSpeechPress(store, press, now);
+  const span = pressSpanOf(context, index, start);
+  const first = span[0] ?? last;
+  const cuts = store.db
+    .query<{ id: string }, [string, string, string]>(
+      `select id from button_presses where source_id = ?1 and handled_at is not null
+     and julianday(pressed_at) >= julianday(?2) and julianday(pressed_at) < julianday(?3)`
+    )
+    .all(press.sourceId, first.at, press.pressedAt);
+  const registered = readLatestSpokenAsk(
+    [...span.map((turn) => turn.ref), ...cuts.map(({ id }) => `press:${id}`)],
+    conversation,
+    last,
+    speech !== "empty"
+  );
+  if (!registered) {
+    const queued = pending?.get(conversation);
+    return speech !== "fresh" &&
+      hasPossibleWake(first) &&
+      queued &&
+      Date.parse(queued.from) <= Date.parse(first.at)
+      ? "pending"
+      : "unmatched";
+  }
+  // An earlier press may have cut a wake which already includes this fresh
+  // continuation. Never submit covered words again under the continuation key.
+  if (
+    speech === "fresh" ||
+    Date.parse(press.pressedAt) - Date.parse(registered.at) <= GAP_MS
+  ) {
+    return "matched";
+  }
+  const waiting = readAgentServiceStore(
+    (db) => wasAwaitingAnswer(db, registered.id, press.pressedAt),
+    true,
+    true
+  );
+  return waiting.state === "ok" && waiting.value ? "matched" : "unmatched";
 };
 
 const previousPressMsOf = (store: Store, press: PressEvent): number => {
@@ -731,21 +733,13 @@ export const hearPress = async (
   pending?: Pending
 ): Promise<{ heard: boolean; marked: boolean }> => {
   const pressedMs = Date.parse(press.pressedAt);
-  const conversation = latestConversationForPress(
-    store,
-    press.sourceId,
-    pressedMs
-  );
+  const { sourceId } = press;
+  const conversation = latestConversationForPress(store, sourceId, pressedMs);
   if (typeof conversation !== "string") {
     return recordNoFreshSpeechPress(store, press, now);
   }
   const prevPressMs = previousPressMsOf(store, press);
-  const slices = await readPressSlices(
-    store,
-    conversation,
-    press.sourceId,
-    pressedMs
-  );
+  const slices = await readPressSlices(store, conversation, press);
   const bounded = slices(prevPressMs);
   // Reject untimed speech straddling the press before picking any earlier actionable turn,
   // so an ambiguous correction/cancellation never submits an earlier instruction.
@@ -759,20 +753,31 @@ export const hearPress = async (
     );
   }
   const endIdx = findPressTailIndex(bounded, pressedMs, prevPressMs);
-  const tail = endIdx >= 0 ? bounded[endIdx] : undefined;
-  if (!tail || pressedMs - tail.boundedEndMs > GAP_MS) {
-    if (!tail && pressedMs - prevPressMs <= DUPLICATE_PRESS_WINDOW_MS) {
+  const tail = bounded[endIdx];
+  const age = tail ? pressedMs - tail.boundedEndMs : Number.POSITIVE_INFINITY;
+  const status = age <= GAP_MS ? "fresh" : "stale";
+  const speech = tail ? status : "empty";
+  if (speech !== "fresh" || Number.isFinite(prevPressMs)) {
+    const context = Number.isFinite(prevPressMs)
+      ? slices(Number.NEGATIVE_INFINITY)
+      : bounded;
+    const isBounce =
+      !tail && pressedMs - prevPressMs <= DUPLICATE_PRESS_WINDOW_MS;
+    const match = isBounce
+      ? "matched"
+      : matchPress(store, press, conversation, context, speech, pending);
+    if (match === "matched") {
       markPressHandled(store, press.id, new Date(now).toISOString(), press);
       return { heard: true, marked: false };
     }
-    // A previous press may already have consumed the wake. Only reconciliation
-    // sees across that boundary. Submission below always uses the trimmed slice.
-    const start = tail ? prevPressMs : Number.NEGATIVE_INFINITY;
-    const context = tail ? bounded : slices(start);
-    const last = tail ? endIdx : findPressTailIndex(context, pressedMs, start);
-    const span = last < 0 ? [] : pressSpanOf(context, last, start);
-    return settleLatePress(store, press, conversation, span, pending, now);
+    if (match === "pending") {
+      return { heard: false, marked: false };
+    }
   }
+  if (speech !== "fresh" || !tail) {
+    return recordNoFreshSpeechPress(store, press, now);
+  }
+  // Only the slice after the previous press can authorize a new instruction.
   const span = freshPressSpan(
     conversation,
     pressSpanOf(bounded, endIdx, prevPressMs)
