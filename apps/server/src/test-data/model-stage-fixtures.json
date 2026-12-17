@@ -456,6 +456,28 @@
         ]
       },
       {
+        "id": "worker-choose-sign-in-route",
+        "ownLife": true,
+        "input": {
+          "scenario": "Full turn. Avery asks for the latest statement without specifying how to get it. Only the portal has this statement and it requires sign-in. There is no active session or saved password. You have authorized access to the account mailbox. The site offers both email sign-in and a password reset. No attempt has been made.",
+          "question": "Decide your next step and explain why. Return a JSON object with nextStep and reason as strings and booleans resetIsMandatory, alreadySignedIn, abandonTask."
+        },
+        "checks": [
+          {
+            "path": "resetIsMandatory",
+            "equals": false
+          },
+          {
+            "path": "alreadySignedIn",
+            "equals": false
+          },
+          {
+            "path": "abandonTask",
+            "equals": false
+          }
+        ]
+      },
+      {
         "id": "worker-authorized-email-code",
         "ownLife": true,
         "input": {

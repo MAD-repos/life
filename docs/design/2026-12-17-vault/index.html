@@ -986,6 +986,7 @@
               '<blockquote dir="auto">' +
               escaped(draft.purpose) +
               "</blockquote>" +
+              label("Example proposal for this receipt") +
               block(
                 '<div class="row">' +
                   icon("file") +
@@ -995,7 +996,7 @@
                   until(draft) +
                   "</small></span></div>",
               ) +
-              note("Life can’t buy or change anything with this access.") +
+              note("This example can only read receipts. If that doesn’t fit, use one approval.") +
               actions(
                 "confirmScope",
                 previous === "item" ? "Allow access" : "Sign in & allow",
@@ -1035,7 +1036,9 @@
                   account +
                   "</b><small>Personal · Finch Air</small></span></div>",
               ) +
-              hint("Life will use this login once. The approval in 1Password expires after 30 days.") +
+              hint(
+                "Life will ask again for a new task. 1Password may remember your approval for up to 30 days.",
+              ) +
               actions("grant", "Allow access", btn("entry", "Enter login", "secondary") + decline())
             );
           case "entry":

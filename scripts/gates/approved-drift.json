@@ -1624,7 +1624,7 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:06ec6afbeb566f58"],
+    "after": ["sha256:e6b9d46e071fe7f8"],
     "before": ["sha256:a9d2940c4aec06c0"],
     "key": "prompt:prompts/agent-service-brief.v5.md",
     "ruling": "Owner approved optional sign-in recovery within existing permissions and honoring refusals (17 Dec 2026), retaining the 15 Dec removal of hardcoded project plumbing"
