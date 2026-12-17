@@ -88,22 +88,35 @@ public final class SQLite {
         try query("PRAGMA user_version") { Int($0.int(0)) }.first ?? 0
     }
 
-    /// Makes every commit durable, then runs the forward-only `migrations` the file hasn't had, each in one transaction
-    /// with its version, so an interrupted one runs again whole. A file a newer app wrote throws `tooNew(version)`.
+    /// Makes every commit durable (unless `flushes` is `false` for non-durability tests), then runs the forward-only
+    /// `migrations` the file hasn't had, each in one transaction with its version, so an interrupted one runs again
+    /// whole. A file a newer app wrote throws `tooNew(version)`.
     /// `steps`: Swift a migration runs after its SQL, in its transaction, by its index in `migrations`.
     public func migrate(
-        _ migrations: [String], tooNew: (Int) -> any Error, steps: [Int: () throws -> Void] = [:]
+        _ migrations: [String], tooNew: (Int) -> any Error, steps: [Int: () throws -> Void] = [:],
+        flushes: Bool = true
     ) throws {
         let version = try userVersion()
         guard version <= migrations.count else { throw tooNew(version) }
-        try execute(
-            """
-            PRAGMA journal_mode = WAL;
-            PRAGMA synchronous = FULL;
-            PRAGMA fullfsync = ON;
-            PRAGMA checkpoint_fullfsync = ON;
-            """
-        )
+        if flushes {
+            try execute(
+                """
+                PRAGMA journal_mode = WAL;
+                PRAGMA synchronous = FULL;
+                PRAGMA fullfsync = ON;
+                PRAGMA checkpoint_fullfsync = ON;
+                """
+            )
+        } else {
+            try execute(
+                """
+                PRAGMA journal_mode = WAL;
+                PRAGMA synchronous = OFF;
+                PRAGMA fullfsync = OFF;
+                PRAGMA checkpoint_fullfsync = OFF;
+                """
+            )
+        }
         for (index, sql) in migrations.enumerated().dropFirst(version) {
             try transaction {
                 try execute(sql)

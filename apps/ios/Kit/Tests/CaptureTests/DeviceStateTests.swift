@@ -147,7 +147,7 @@ import Testing
                 return
             }
             let sent = await harness.fake.commands.count
-            try? await Task.sleep(for: .milliseconds(20))
+            await harness.advanceClock(by: .milliseconds(20))
             await harness.coordinator.refreshStatus()
             #expect(
                 await eventually {
@@ -161,24 +161,32 @@ import Testing
 
 @Suite(.timeLimit(.minutes(1))) struct RecordingDelay {
     @Test func aSlowPendantShowsThePauseAsPendingThenConfirmsIt() async {
-        let harness = Harness(.observe, recordingChangeDelay: .milliseconds(400))
+        let harness = Harness(.observe)
+        await harness.fake.holdRecordingChanges()
         await harness.run {
             #expect(await eventually { await harness.status().recording.isRecording })
             await harness.coordinator.requestPause()
+            #expect(await eventually { harness.clock.hasTimer(dueIn: .milliseconds(50)...(.milliseconds(150))) })
             if case .pauseRequested = await harness.status().recording {
             } else {
                 Issue.record("pending until the Pendant reports the change: \(await harness.status().recording)")
             }
+            await harness.fake.releaseRecordingChanges()
+            await harness.advanceClock(by: .milliseconds(100))
             #expect(await eventually { await harness.status().recording.isPaused })
             #expect(await harness.status().incidents.isEmpty)
         }
     }
 
     @Test func anOldDeadlineNeverFailsANewerRequest() async {
-        let harness = Harness(.observe, replyTimeout: .seconds(60), recordingChangeDelay: .milliseconds(100))
+        let harness = Harness(.observe, replyTimeout: .seconds(60))
+        await harness.fake.holdRecordingChanges()
         await harness.run {
             #expect(await eventually { await harness.status().recording.isRecording })
             await harness.coordinator.requestPause()
+            #expect(await eventually { harness.clock.hasTimer(dueIn: .milliseconds(50)...(.milliseconds(150))) })
+            await harness.fake.releaseRecordingChanges()
+            await harness.advanceClock(by: .milliseconds(100))
             #expect(await eventually { await harness.status().recording.isPaused })
             await harness.advanceClock(by: .seconds(40))
             await harness.fake.setIgnoresRecordingCommands(true)
@@ -198,7 +206,7 @@ import Testing
     @Test func aCorruptPageIsAVisibleIncidentWithItsEvidenceAndSyncMovesOn() async throws {
         let directory = URL.temporaryDirectory.appending(path: "corrupt-\(UUID())", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let store = try SourceStore(directory: directory)
+        let store = try SourceStore(directory: directory, flushes: false)
         let fake = FakePendantTransport()
         await fake.record(pages: 40)
         await fake.corrupt(index: 110, as: .corrupt)
@@ -215,6 +223,7 @@ import Testing
         // Nothing is ACKed in observe mode, so the next download re-sends the page; it stays one incident.
         guard case .caughtUp(let first) = await coordinator.status.sync else { return }
         await fake.record(pages: 1)
+        await clock.advance(by: .milliseconds(1))
         await coordinator.syncNow()
         #expect(
             await eventually {

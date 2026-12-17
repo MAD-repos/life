@@ -18,6 +18,13 @@ public struct PreparedFile: Sendable, Equatable {
     /// Exactly `TimeMap.preparedMillis`.
     public var durationMillis: Int64
     public var byteCount: Int
+
+    package init(url: URL, sha256: String, durationMillis: Int64, byteCount: Int) {
+        self.url = url
+        self.sha256 = sha256
+        self.durationMillis = durationMillis
+        self.byteCount = byteCount
+    }
 }
 
 /// Renders an upload part: its kept capture intervals back to back with 0.4 s of digital silence between them, as

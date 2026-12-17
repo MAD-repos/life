@@ -24,6 +24,9 @@ extension CodexTrust {
     }
 
     private static func sha256Hex(at path: String) -> String? {
+        if let mapped: Data = try? Data(contentsOf: URL(filePath: path), options: .mappedIfSafe) {
+            return SHA256.hash(data: mapped).map { byte in String(format: "%02x", byte) }.joined()
+        }
         guard let handle: FileHandle = .init(forReadingAtPath: path) else { return nil }
         defer {
             do { try handle.close() } catch { /* Best-effort close on read handle. */  }

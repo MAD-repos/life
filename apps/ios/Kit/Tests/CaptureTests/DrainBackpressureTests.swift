@@ -17,7 +17,10 @@ struct DrainBackpressureTests {
             #expect(await harness.acks.isEmpty)
             #expect(!(await harness.fake.commands).contains(.stopRecording))
             // Three idle checks while storage is held must not finish this paused download.
-            for _ in 0..<3 { await harness.advanceClock(by: .seconds(1)) }
+            for _ in 0..<3 {
+                await harness.passTime(.seconds(1), whenATimerIsDueIn: .milliseconds(500)...(.seconds(1)))
+            }
+            #expect(await eventually { harness.clock.hasTimer(dueIn: .milliseconds(500)...(.seconds(1))) })
             #expect(await harness.coordinator.session?.drain?.downloadPaused == true)
             #expect(await harness.coordinator.session?.drain?.downloadFinished == false)
             await harness.sink.releasePersists()
@@ -28,8 +31,8 @@ struct DrainBackpressureTests {
         #expect(await harness.fake.flash.isEmpty)
     }
 
-    @Test("omi-resume-queued-advance", arguments: [false, true], 0..<3)
-    func omiKeepsDeliveredEventsAndResumesFromFreshInfo(custody: Bool, repetition _: Int) async throws {
+    @Test("omi-resume-queued-advance", arguments: [false, true])
+    func omiKeepsDeliveredEventsAndResumesFromFreshInfo(custody: Bool) async throws {
         // Held persistence supplies backpressure without real notification delays.
         let fake = FakeOmiTransport(freesOnDelivery: !custody, custody: custody)
         let clock = TestClock()
@@ -40,7 +43,7 @@ struct DrainBackpressureTests {
                 ackPolicy: .acknowledge, replyTimeout: .seconds(60), pageIdleTimeout: .seconds(1)),
             now: { clock.date }, clock: clock)
         await fake.holdRead(afterRecords: 65)
-        await fake.delayAdvances(byYields: 100)
+        if custody { await fake.holdAdvances() }
         await fake.record(600)
         await sink.holdPersists()
         let run = Task { await coordinator.run() }
@@ -48,11 +51,23 @@ struct DrainBackpressureTests {
         await coordinator.reconnect()
         #expect(await eventually { await sink.waitingPersists > 0 })
         #expect(await eventually { await fake.commands.contains(.stop) })
-        for _ in 0..<3 { await clock.advance(by: .seconds(1)) }
+        for _ in 0..<3 {
+            #expect(await eventually { clock.hasTimer(dueIn: .milliseconds(500)...(.seconds(1))) })
+            await clock.advance(by: .seconds(1))
+        }
+        #expect(await eventually { clock.hasTimer(dueIn: .milliseconds(500)...(.seconds(1))) })
         #expect(await coordinator.session?.drain?.downloadPaused == true)
         #expect(await coordinator.session?.drain?.downloadFinished == false)
         await sink.holdSavedIndexReads()
         await sink.releasePersists()
+        if custody {
+            // Earlier custody ACK blocks resuming INFO until it completes.
+            #expect(await eventually { await fake.waitingAdvances > 0 })
+            let whileAcking: [OmiCommand] = await fake.commands
+            let stopIndex: Int = try #require(whileAcking.firstIndex(of: .stop))
+            #expect(!whileAcking[(stopIndex + 1)...].contains(.info))
+            await fake.releaseAdvances()
+        }
         #expect(await eventually { await sink.waitingSavedIndexReads > 0 })
         let resumingCommands: [OmiCommand] = await fake.commands
         let pausedAt: Int = try #require(resumingCommands.firstIndex(of: .stop))

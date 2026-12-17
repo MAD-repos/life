@@ -1,5 +1,6 @@
 import BackgroundWork
 import AudioPipeline
+import CryptoKit
 import Foundation
 import ServerAPI
 import SourceStore
@@ -45,6 +46,8 @@ public actor Uploader {
     let inBackground: @Sendable () -> Bool
     let canRunHeavyWork: @Sendable () -> Bool
     let rest: @Sendable (Duration) async throws -> Void
+    /// Test seam matching `DerivedAudioWorker.encodesAudio`: `false` skips Opus re-encoding in scheduler tests.
+    let rendersAudio: Bool
     /// Hears `upload.sent` for each fragment that goes up.
     let event: AppEvent
     /// The old pipeline's completed jobs, read once (`oldJobs`).
@@ -71,6 +74,21 @@ public actor Uploader {
         rest: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         event: @escaping AppEvent = { _, _ in }
     ) throws {
+        try self.init(
+            source: source, scanner: scanner, client: client, directory: directory, flushes: true, rendersAudio: true,
+            configuration: configuration, inBackground: inBackground, canRunHeavyWork: canRunHeavyWork, rest: rest,
+            event: event)
+    }
+
+    package init(
+        source: SourceStore, scanner: TimelineScanner, client: ServerClient, directory: URL,
+        flushes: Bool, rendersAudio: Bool = true,
+        configuration: Configuration = .init(),
+        inBackground: @escaping @Sendable () -> Bool = { false },
+        canRunHeavyWork: @escaping @Sendable () -> Bool = DerivedAudioWorker.deviceAllowsHeavyWork,
+        rest: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        event: @escaping AppEvent = { _, _ in }
+    ) throws {
         self.source = source
         self.scanner = scanner
         self.client = client
@@ -78,6 +96,7 @@ public actor Uploader {
         self.inBackground = inBackground
         self.canRunHeavyWork = canRunHeavyWork
         self.rest = rest
+        self.rendersAudio = rendersAudio
         self.event = event
         // Renders are rebuilt when needed: what a crash left goes.
         prepared = directory.appending(path: "fragments", directoryHint: .isDirectory)
@@ -88,7 +107,7 @@ public actor Uploader {
         values.isExcludedFromBackup = true
         try folder.setResourceValues(values)
         db = try SQLite(path: directory.appending(path: "upload.sqlite").path)
-        try db.migrate(Self.migrations, tooNew: UploadError.unknownSchemaVersion)
+        try db.migrate(Self.migrations, tooNew: UploadError.unknownSchemaVersion, flushes: flushes)
     }
 
     var deviceID: String { scanner.deviceID }
@@ -354,7 +373,16 @@ public actor Uploader {
             let range = map.segments[0].lowerBound..<map.segments[map.segments.count - 1].upperBound
             let audio = SourceAudio(
                 store: source, deviceID: deviceID, spans: try await timeline.spans(overlapping: range))
-            let file = try await PreparedAudio.render(map, from: audio, to: url)
+            let file: PreparedFile
+            if rendersAudio {
+                file = try await PreparedAudio.render(map, from: audio, to: url)
+            } else {
+                let body: Data = Data(
+                    map.segments.map { "\($0.lowerBound.millis)-\($0.upperBound.millis)" }.joined(separator: ",").utf8)
+                try body.write(to: url)
+                let sha: String = SHA256.hash(data: body).map { String(format: "%02x", $0) }.joined()
+                file = PreparedFile(url: url, sha256: sha, durationMillis: map.preparedMillis, byteCount: body.count)
+            }
             try await client.putSpeech(
                 source: deviceID, firstPage: firstPage, audio: url,
                 metadata: .init(

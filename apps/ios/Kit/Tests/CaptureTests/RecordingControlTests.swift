@@ -273,7 +273,8 @@ import Timeline
                     if case .failed(.unconfirmed(.pause), _) = await harness.status().recording { true } else { false }
                 })
             // A re-check answered after the deadline, still recording: it confirms the failure.
-            let failedAt = Date()
+            let failedAt = harness.clock.date
+            await harness.advanceClock(by: .seconds(1))
             #expect(
                 await eventually {
                     await harness.coordinator.refreshStatus()
@@ -321,7 +322,7 @@ import Timeline
             let startsBefore: Int = await harness.fake.commands.filter { $0 == .startRecording }.count
             await harness.fake.pressButton()
             // Short press while paused must NEVER resume recording or send startRecording.
-            try? await Task.sleep(for: .milliseconds(250))
+            await harness.quiesce()
             #expect(await harness.status().recording.isPaused)
             #expect(await harness.fake.isRecording == false)
             #expect(await harness.fake.commands.filter { $0 == .startRecording }.count == startsBefore)

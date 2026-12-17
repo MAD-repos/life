@@ -18,6 +18,7 @@ import { swiftGateStepsOf } from "./swift-check-steps";
 type HostedGroup = "apple" | "application" | "static" | "voice";
 
 interface HostedMatrixEntry {
+  concurrencyGroup?: string;
   group: HostedGroup;
   label: string;
   proofKey?: string;
@@ -31,6 +32,7 @@ interface HostedPlanInput {
   filter?: string;
   proofKeys?: Partial<Record<HostedGroup, string>>;
   ref?: string;
+  runId?: string;
   skipGroups?: readonly string[];
   title?: string;
 }
@@ -38,6 +40,54 @@ interface HostedPlanInput {
 const BRANCH_REF_PREFIX = "refs/heads/";
 const PROMOTE_REF_PREFIX = "refs/heads/promote/";
 const PROMOTE_BRANCH_PREFIX = "promote/";
+const PROTECTED_BRANCH_REFS = new Set([
+  "refs/heads/main",
+  "refs/heads/production",
+]);
+const MAC_BRANCH_SLOT_GROUPS = [
+  "mac-slot-branch-0",
+  "mac-slot-branch-1",
+] as const;
+const MAC_MAIN_SLOT_GROUP = "mac-slot-main";
+const MAC_RELEASE_SLOT_GROUP = "mac-slot-release";
+const MAC_PROMOTE_SLOT_GROUP = "mac-slot-promote";
+
+const isMacRunner = (runner: string): boolean =>
+  runner.startsWith("xcode-") || runner.startsWith("macos-");
+
+const branchSlotBucketOf = (runId?: string): 0 | 1 => {
+  const trimmed = runId?.trim() ?? "";
+  if (!/^\d+$/u.test(trimmed)) {
+    return 0;
+  }
+  return BigInt(trimmed) % 2n === 0n ? 0 : 1;
+};
+
+/** Bounded repository-wide macOS runner concurrency group (empty for non-macOS runners). */
+const macConcurrencyGroupOf = ({
+  ref,
+  runId,
+  runner,
+}: {
+  ref?: string;
+  runId?: string;
+  runner: string;
+}): string => {
+  if (!isMacRunner(runner)) {
+    return "";
+  }
+  const normalizedRef = ref?.trim() ?? "";
+  if (
+    normalizedRef.startsWith(PROMOTE_REF_PREFIX) ||
+    normalizedRef.startsWith(PROMOTE_BRANCH_PREFIX)
+  ) {
+    return MAC_PROMOTE_SLOT_GROUP;
+  }
+  if (PROTECTED_BRANCH_REFS.has(normalizedRef)) {
+    return MAC_MAIN_SLOT_GROUP;
+  }
+  return MAC_BRANCH_SLOT_GROUPS[branchSlotBucketOf(runId)];
+};
 
 /** Promotion dispatches (titled or on promote/* refs) always verify in full. */
 const isPromotionDispatch = (ref?: string, title?: string): boolean => {
@@ -64,6 +114,49 @@ const canReuseDispatchProof = ({
   }
   const normalizedRef = ref?.trim() ?? "";
   return normalizedRef.startsWith(BRANCH_REF_PREFIX);
+};
+
+/** Diff scoping on workflow_dispatch applies only to unfiltered, non-promotion, non-main/production branch dispatches. */
+const isScopedBranchDispatch = ({
+  filter,
+  ref,
+  title,
+}: {
+  filter?: string;
+  ref?: string;
+  title?: string;
+}): boolean =>
+  canReuseDispatchProof({ filter, ref, title }) &&
+  !PROTECTED_BRANCH_REFS.has(ref?.trim() ?? "");
+
+/** Effective diff base for scoping; empty string means run full checks. */
+const scopeBaseOf = ({
+  base,
+  eventName,
+  filter,
+  ref,
+  title,
+}: {
+  base?: string;
+  eventName: string;
+  filter?: string;
+  ref?: string;
+  title?: string;
+}): string => {
+  const trimmedBase = base?.trim() ?? "";
+  if (!trimmedBase) {
+    return "";
+  }
+  if (eventName === "pull_request") {
+    return trimmedBase;
+  }
+  if (
+    eventName === "workflow_dispatch" &&
+    isScopedBranchDispatch({ filter, ref, title })
+  ) {
+    return trimmedBase;
+  }
+  return "";
 };
 
 const ALL_HOSTED_MATRIX: readonly HostedMatrixEntry[] = [
@@ -100,13 +193,30 @@ const hasNonProdApplicationTests = (files: string[]): boolean =>
       Boolean(NON_IMPORT_EDGES[file])
   );
 
-const withProofKeys = (
+const withMatrixFields = (
   entries: readonly HostedMatrixEntry[],
-  proofKeys?: Partial<Record<HostedGroup, string>>
+  {
+    proofKeys,
+    ref,
+    runId,
+  }: {
+    proofKeys?: Partial<Record<HostedGroup, string>>;
+    ref?: string;
+    runId?: string;
+  }
 ): HostedMatrixEntry[] =>
   entries.map((entry: HostedMatrixEntry): HostedMatrixEntry => {
     const proofKey = proofKeys?.[entry.group];
-    return proofKey ? { ...entry, proofKey } : { ...entry };
+    const concurrencyGroup = macConcurrencyGroupOf({
+      ref,
+      runId,
+      runner: entry.runner,
+    });
+    return {
+      ...entry,
+      ...(concurrencyGroup ? { concurrencyGroup } : {}),
+      ...(proofKey ? { proofKey } : {}),
+    };
   });
 
 const planPullRequestMatrix = (
@@ -160,9 +270,11 @@ const planHostedMatrix = ({
   eventName,
   filter,
   ref,
+  runId,
   skipGroups = [],
   title,
 }: HostedPlanInput): HostedMatrixEntry[] => {
+  const fieldOptions = { proofKeys, ref, runId };
   if (eventName === "workflow_dispatch") {
     const requested = dispatchGroup?.trim() || "all";
     const selected =
@@ -181,33 +293,33 @@ const planHostedMatrix = ({
       (entry: HostedMatrixEntry): boolean =>
         entry.group === "static" || !skipSet.has(entry.group)
     );
-    return withProofKeys(planned, proofKeys);
+    return withMatrixFields(planned, fieldOptions);
   }
 
   // A push to main only refreshes main's Swift build cache. Nobody waits on it; promotion verifies in full.
   if (eventName === "push") {
-    return withProofKeys(
+    return withMatrixFields(
       ALL_HOSTED_MATRIX.filter(
         (entry: HostedMatrixEntry): boolean => entry.group === "apple"
       ),
-      proofKeys
+      fieldOptions
     );
   }
 
   if (eventName !== "pull_request" || changedFiles === undefined) {
-    return withProofKeys(ALL_HOSTED_MATRIX, proofKeys);
+    return withMatrixFields(ALL_HOSTED_MATRIX, fieldOptions);
   }
 
   const files = changedFiles.filter(Boolean);
   if (files.length === 0) {
-    return withProofKeys(ALL_HOSTED_MATRIX, proofKeys);
+    return withMatrixFields(ALL_HOSTED_MATRIX, fieldOptions);
   }
 
   const skipSet =
     (filter ?? "") === ""
       ? new Set(skipGroups.filter(Boolean))
       : new Set<string>();
-  return withProofKeys(planPullRequestMatrix(files, skipSet), proofKeys);
+  return withMatrixFields(planPullRequestMatrix(files, skipSet), fieldOptions);
 };
 
 const BASE_PREFIX_LENGTH = 8;
@@ -216,36 +328,97 @@ const BASE_PREFIX_LENGTH = 8;
 const APPLE_BASELINE =
   /^scripts\/gates\/(?:swiftlint|swift-ast|periphery)-baseline\.json$/u;
 
-// Other groups can use --changed=<base>.
-const proofKeysOf = async (
+interface ProofKeyPlan {
+  full: Partial<Record<HostedGroup, string>>;
+  save: Partial<Record<HostedGroup, string>>;
+}
+
+interface ProofKeyOptions {
+  filter?: string;
+  ref?: string;
+  title?: string;
+}
+
+const fullProofKeysForDigests = async (
+  digests: Record<HostedGroup, string>
+): Promise<Partial<Record<HostedGroup, string>>> => {
+  const fullSteps = await scopedHostedSteps("apple", "", [], "darwin");
+  const fullAppleScope = sha256Hex(
+    JSON.stringify(fullSteps.map((step) => step.name))
+  );
+  return {
+    apple: `hosted-proof-v2-apple-${digests.apple}-${fullAppleScope}`,
+    application: `hosted-proof-v1-application-${digests.application}-full`,
+    voice: `hosted-proof-v1-voice-${digests.voice}-full`,
+  };
+};
+
+// Scoped runs namespace every saved proof key under `-scoped-` (or `pr-`) so a scoped run can never
+// write a key that a later full run could reuse as full proof; `full` carries read-only fallback lookup keys.
+const proofKeyPlanOf = async (
   digests: Record<HostedGroup, string> | undefined,
   eventName: string,
   base: string,
-  changedFiles?: string[]
-): Promise<Partial<Record<HostedGroup, string>>> => {
+  changedFiles?: string[],
+  options?: ProofKeyOptions
+): Promise<ProofKeyPlan> => {
   const isPr = eventName === "pull_request";
   if (
     !digests ||
     (isPr && (!(base && changedFiles) || changedFiles.length === 0))
   ) {
-    return {};
+    return { full: {}, save: {} };
   }
-  const scope = isPr ? `pr-${base.slice(0, BASE_PREFIX_LENGTH)}` : "full";
+  const effectiveBase = scopeBaseOf({
+    base,
+    eventName,
+    filter: options?.filter,
+    ref: options?.ref,
+    title: options?.title,
+  });
+  const files = changedFiles?.filter(Boolean) ?? [];
+  const isScoped = effectiveBase !== "" && files.length > 0;
+  const fullKeys = await fullProofKeysForDigests(digests);
+  if (!isScoped) {
+    return { full: {}, save: fullKeys };
+  }
+  const hasAppleBaseline = files.some((path) => APPLE_BASELINE.test(path));
   const steps = await scopedHostedSteps(
     "apple",
-    isPr ? base : "",
-    changedFiles ?? [],
+    effectiveBase,
+    files,
     "darwin"
   );
   const appleScope = sha256Hex(JSON.stringify(steps.map((step) => step.name)));
+  const scopePrefix = isPr ? "pr" : "scoped";
+  const scopeTag = `${scopePrefix}-${effectiveBase.slice(0, BASE_PREFIX_LENGTH)}`;
   return {
-    ...(isPr && changedFiles?.some((path) => APPLE_BASELINE.test(path)) === true
-      ? {}
-      : { apple: `hosted-proof-v2-apple-${digests.apple}-${appleScope}` }),
-    application: `hosted-proof-v1-application-${digests.application}-${scope}`,
-    voice: `hosted-proof-v1-voice-${digests.voice}-${scope}`,
+    full: {
+      ...(hasAppleBaseline ? {} : { apple: fullKeys.apple }),
+      application: fullKeys.application,
+      voice: fullKeys.voice,
+    },
+    save: {
+      ...(hasAppleBaseline
+        ? {}
+        : {
+            apple: `hosted-proof-v2-apple-${digests.apple}-scoped-${appleScope}`,
+          }),
+      application: `hosted-proof-v1-application-${digests.application}-${scopeTag}`,
+      voice: `hosted-proof-v1-voice-${digests.voice}-${scopeTag}`,
+    },
   };
 };
+
+// Other groups can use --changed=<base>.
+const proofKeysOf = async (
+  digests: Record<HostedGroup, string> | undefined,
+  eventName: string,
+  base: string,
+  changedFiles?: string[],
+  options?: ProofKeyOptions
+): Promise<Partial<Record<HostedGroup, string>>> =>
+  (await proofKeyPlanOf(digests, eventName, base, changedFiles, options)).save;
 
 const CLI_OPTIONS = {
   options: {
@@ -257,11 +430,12 @@ const CLI_OPTIONS = {
     head: { type: "string" },
     mode: { type: "string" },
     ref: { type: "string" },
+    "run-id": { type: "string" },
     "skip-groups": { type: "string" },
     title: { type: "string" },
   },
   usage:
-    "Usage: bun scripts/gates/hosted-plan.ts --event <name> [--mode digests|matrix] [--group <group>] [--ref <ref>] [--title <title>] [--filter <path>] [--base <sha>] [--head <sha>] [--skip-groups <csv>] [--github-output <path>]",
+    "Usage: bun scripts/gates/hosted-plan.ts --event <name> [--mode digests|matrix] [--group <group>] [--ref <ref>] [--title <title>] [--filter <path>] [--base <sha>] [--head <sha>] [--run-id <id>] [--skip-groups <csv>] [--github-output <path>]",
 } as const;
 
 const reusedGroupsOf = (
@@ -294,22 +468,42 @@ const runCli = async (): Promise<void> => {
   const base = values.base?.trim() ?? "";
   const head = values.head?.trim() || "HEAD";
   const outputPath = values["github-output"]?.trim() ?? "";
-  const changedFiles =
-    eventName === "pull_request" && base
-      ? readChangedPaths(".", `${base}...${head}`)
-      : undefined;
-  const keys = await proofKeysOf(
+  const effectiveScopeBase = scopeBaseOf({
+    base,
+    eventName,
+    filter: values.filter,
+    ref: values.ref,
+    title: values.title,
+  });
+  const changedFiles = effectiveScopeBase
+    ? readChangedPaths(".", `${effectiveScopeBase}...${head}`)
+    : undefined;
+  const keyPlan = await proofKeyPlanOf(
     readHostedGroupDigests(".", head),
     eventName,
-    base,
-    changedFiles
+    effectiveScopeBase,
+    changedFiles,
+    {
+      filter: values.filter,
+      ref: values.ref,
+      title: values.title,
+    }
   );
+  const keys = keyPlan.save;
 
   if (values.mode?.trim() === "digests") {
     if (outputPath) {
       await appendFile(
         outputPath,
-        `voice_key=${keys.voice ?? ""}\napplication_key=${keys.application ?? ""}\napple_key=${keys.apple ?? ""}\n`
+        [
+          `scope_base=${effectiveScopeBase}`,
+          `voice_key=${keys.voice ?? ""}`,
+          `voice_full_key=${keyPlan.full.voice ?? ""}`,
+          `application_key=${keys.application ?? ""}`,
+          `application_full_key=${keyPlan.full.application ?? ""}`,
+          `apple_key=${keys.apple ?? ""}`,
+          `apple_full_key=${keyPlan.full.apple ?? ""}`,
+        ].join("\n") + "\n"
       );
     }
     return;
@@ -326,6 +520,7 @@ const runCli = async (): Promise<void> => {
     filter: values.filter,
     proofKeys: keys,
     ref: values.ref,
+    runId: values["run-id"],
     skipGroups,
     title: values.title,
   };
@@ -348,11 +543,26 @@ if (import.meta.main) {
   await runCli();
 }
 
-export type { HostedGroup, HostedMatrixEntry, HostedPlanInput };
+export type {
+  HostedGroup,
+  HostedMatrixEntry,
+  HostedPlanInput,
+  ProofKeyOptions,
+  ProofKeyPlan,
+};
 export {
   ALL_HOSTED_MATRIX,
   canReuseDispatchProof,
+  isMacRunner,
   isPromotionDispatch,
+  isScopedBranchDispatch,
+  MAC_BRANCH_SLOT_GROUPS,
+  MAC_MAIN_SLOT_GROUP,
+  MAC_PROMOTE_SLOT_GROUP,
+  MAC_RELEASE_SLOT_GROUP,
+  macConcurrencyGroupOf,
   planHostedMatrix,
+  proofKeyPlanOf,
   proofKeysOf,
+  scopeBaseOf,
 };

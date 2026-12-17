@@ -113,6 +113,22 @@ describe("hosted proof consumption", () => {
         isFull: false,
       })
     ).toBeUndefined();
+
+    const scopedBranch = makeRun(RUN_IDS.scoped, "Life CI [scoped-branch]", {
+      event: "workflow_dispatch",
+    });
+    expect(
+      selectTrustedHostedRun([scopedBranch], HEAD_SHA, {
+        baseRef: "58bee7e8deadbeef",
+        isFull: false,
+      })
+    ).toBeUndefined();
+    expect(
+      selectTrustedHostedRun([scopedBranch], HEAD_SHA, {
+        isFull: true,
+      })
+    ).toBeUndefined();
+    expect(selectTrustedHostedRun([scopedBranch], HEAD_SHA)).toBeUndefined();
   });
 
   it("credits mixed fixture and server static tests only to the scoped application job", async () => {

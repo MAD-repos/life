@@ -8,6 +8,7 @@ import { hostedGroups } from "./hosted-check";
 
 const TRUSTED_WORKFLOW_PATH = ".github/workflows/portable.yml";
 const FILTERED_TITLE_TAG = "[filtered";
+const SCOPED_TAG_RE = /\[scoped\b/u;
 const SCOPED_TITLE_RE = /\[scoped:(?<base>[0-9a-f]{7,40})\]/u;
 const GH_TIMEOUT_MS = 5000;
 const ALLOWED_EVENTS = new Set(["pull_request", "push", "workflow_dispatch"]);
@@ -86,11 +87,11 @@ const isCompatibleScope = (
   title: string,
   options?: HostedProofOptions
 ): boolean => {
-  const scoped = SCOPED_TITLE_RE.exec(title)?.groups?.base;
-  if (!scoped) {
+  if (!SCOPED_TAG_RE.test(title)) {
     return true;
   }
-  if (options?.isFull === true) {
+  const scoped = SCOPED_TITLE_RE.exec(title)?.groups?.base;
+  if (!scoped || options?.isFull === true) {
     return false;
   }
   return Boolean(options?.baseRef?.startsWith(scoped));

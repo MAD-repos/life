@@ -59,7 +59,8 @@ private func millis(_ ranges: [Range<CaptureInstant>]) -> [[Int64]] {
     let bytes = try Data(contentsOf: pages.appending(path: "omi.bin"))
     let omi = DeviceKind.omi.deviceID
     let store = try SourceStore(
-        directory: FileManager.default.temporaryDirectory.appending(path: "page-parity-\(UUID().uuidString)"))
+        directory: FileManager.default.temporaryDirectory.appending(path: "page-parity-\(UUID().uuidString)"),
+        flushes: false)
     let count = bytes.count / OmiRecord.size
     for index in 0..<count {
         let record = bytes.subdata(in: index * OmiRecord.size..<(index + 1) * OmiRecord.size)

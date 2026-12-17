@@ -186,8 +186,14 @@ private struct OmiHarness {
         // nothing. It waits for the ACK.
         let harness = OmiHarness(custody: true)
         await harness.fake.record(30)
-        await harness.fake.delayAdvances(byYields: 200)
+        await harness.fake.holdAdvances()
         await harness.run {
+            #expect(await eventually { await harness.fake.waitingAdvances > 0 })
+            if case .resting = await harness.coordinator.status.connection {
+                Issue.record("let go before ADVANCE_ID answered")
+            }
+            #expect(!(await harness.fake.ring.isEmpty))
+            await harness.fake.releaseAdvances()
             #expect(await harness.rested())
         }
         #expect(await harness.fake.ring.isEmpty)

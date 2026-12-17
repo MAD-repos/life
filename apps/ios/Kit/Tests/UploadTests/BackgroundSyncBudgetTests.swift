@@ -15,7 +15,7 @@ struct BackgroundSyncBudgetTests {
         let host = "budget-\(UUID().uuidString).test"
         let directory = FileManager.default.temporaryDirectory.appending(path: "feed-budget-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
-        let library = try LibraryStore(directory: directory)
+        let library = try LibraryStore(directory: directory, flushes: false)
         RebuildServer.hosts.withLock { $0[host, default: .init()].feed = #"{"cursor":"opaque:partial","more":true}"# }
         let driver = Driver(library: library, client: RebuildServer.client(host), capture: nil)
         #expect(try await driver.pull())

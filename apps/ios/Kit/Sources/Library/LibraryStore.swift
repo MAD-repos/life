@@ -27,11 +27,15 @@ public actor LibraryStore {
     private let decoder = JSONDecoder.json()
 
     public init(directory: URL, report: @escaping @Sendable (any Error) -> Void = { _ in }) throws {
+        try self.init(directory: directory, flushes: true, report: report)
+    }
+
+    package init(directory: URL, flushes: Bool, report: @escaping @Sendable (any Error) -> Void = { _ in }) throws {
         self.report = report
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         db = try SQLite(path: directory.appending(path: "library.sqlite").path)
         importedAudio = directory.appending(path: "imported", directoryHint: .isDirectory)
-        try db.migrate(Self.migrations, tooNew: LibraryStoreError.unknownSchemaVersion)
+        try db.migrate(Self.migrations, tooNew: LibraryStoreError.unknownSchemaVersion, flushes: flushes)
         // Statistics for the planner, refreshed where they are stale; cheap, and SQLite's advice for a long-lived
         // connection. Only a speed-up: a full disk must not close the library.
         try? db.execute("PRAGMA optimize = 0x10002")

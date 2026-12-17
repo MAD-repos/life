@@ -43,7 +43,7 @@ private final class Reports: Sendable {
     let reports = Reports()
     let library = try LibraryStore(
         directory: FileManager.default.temporaryDirectory.appending(path: "wire-\(UUID().uuidString)"),
-        report: reports.add)
+        flushes: false, report: reports.add)
     let withdrawn = Mutex<[String]>([])
     let applied = try await library.apply(feed: try wireFile("changes")) { rows in
         withdrawn.withLock { $0 = rows.map { "\($0.sourceId) \($0.firstPage)" } }

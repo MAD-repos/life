@@ -173,4 +173,77 @@ describe("comparison evidence", () => {
       ).toStartWith("new:");
     }
   });
+
+  test("enforces matching scope lines between head and base and fails closed on pre-PR or mismatched baselines", () => {
+    const withScope = (
+      sha: string,
+      scope: string | undefined,
+      body: string,
+      gate = "test"
+    ): string =>
+      [
+        `checked application ${sha}`,
+        ...(scope === undefined ? [] : [`scope application ${scope}`]),
+        `##[group]${gate} (1.3s)`,
+        ...body.split("\n"),
+        `[1.3s] ${gate} failed (1)`,
+        `error: Failed hosted checks: ${gate}`,
+      ]
+        .map((line) => `2026-12-17T13:26:11.6004191Z ${line}`)
+        .join("\n");
+    const scopedSig =
+      '[["test",["bun","test","--changed=<diff>","./apps/server/src/"]]]';
+    const fullSig =
+      '[["test",["bun","test","./apps/server/src/","./scripts/"]]]';
+    const lookup = (_: string, file: string): string | undefined =>
+      file.startsWith("/") ? undefined : "same source";
+
+    // Matching scoped signatures inherit identical failures.
+    expect(
+      labelsOf(
+        "application",
+        "head",
+        "base",
+        withScope("head", scopedSig, assertion),
+        withScope("base", scopedSig, assertion),
+        lookup
+      )
+    ).toStrictEqual(["inherited: application / test"]);
+
+    // Scoped head vs full base fails closed.
+    expect(
+      labelsOf(
+        "application",
+        "head",
+        "base",
+        withScope("head", scopedSig, assertion),
+        withScope("base", fullSig, assertion),
+        lookup
+      )
+    ).toStrictEqual(["new: application: scope mismatch between head and base"]);
+
+    // Scoped head vs pre-PR base lacking a scope line fails closed.
+    expect(
+      labelsOf(
+        "application",
+        "head",
+        "base",
+        withScope("head", scopedSig, assertion),
+        withScope("base", undefined, assertion),
+        lookup
+      )
+    ).toStrictEqual(["new: application: scope mismatch between head and base"]);
+
+    // When base passed (empty base log), actual head failure diagnostics are still reported.
+    expect(
+      labelsOf(
+        "application",
+        "head",
+        "base",
+        withScope("head", scopedSig, assertion),
+        "",
+        lookup
+      )[0]
+    ).toStartWith("new: application / test:");
+  });
 });

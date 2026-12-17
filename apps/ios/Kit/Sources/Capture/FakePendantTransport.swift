@@ -73,6 +73,8 @@ import CaptureTypes
         private var dropLinkAfterPages: Int?
         private var holdStreamAfterPages: Int?
         private var heldStream: [CheckedContinuation<Void, Never>] = []
+        private var holdsRecordingChanges = false
+        private var heldRecordingChanges: [Bool] = []
         private let maxFragmentSize: Int
         /// How long the firmware takes to apply a start or stop command before its status reflects it.
         private let recordingChangeDelay: Duration
@@ -252,6 +254,16 @@ import CaptureTypes
             heldStream = []
         }
 
+        /// Holds start/stop recording changes until `releaseRecordingChanges()` is called.
+        public func holdRecordingChanges() { holdsRecordingChanges = true }
+
+        public func releaseRecordingChanges() {
+            holdsRecordingChanges = false
+            let pending: [Bool] = heldRecordingChanges
+            heldRecordingChanges = []
+            for recording in pending { setRecording(recording) }
+        }
+
         /// Like the firmware: a stop switches to idle mode (microphones off), a start wakes it, and the log line lands
         /// on flash. It runs an app's command the same way, as a long press.
         private func setRecording(_ on: Bool) {
@@ -362,6 +374,10 @@ import CaptureTypes
                 emit(requestID: requestID) { _ in }
                 guard !ignoresRecordingCommands else { return }
                 let recording = command == .startRecording
+                if holdsRecordingChanges {
+                    heldRecordingChanges.append(recording)
+                    return
+                }
                 if recordingChangeDelay == .zero {
                     setRecording(recording)
                     return

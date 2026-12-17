@@ -15,7 +15,7 @@ import Timeline
 
 @Test func theCacheKeepsEachFeedRowUnderItsKeyAndAReEmittedRowReplacesIt() async throws {
     let library = try LibraryStore(
-        directory: FileManager.default.temporaryDirectory.appending(path: "cache-\(UUID().uuidString)"))
+        directory: FileManager.default.temporaryDirectory.appending(path: "cache-\(UUID().uuidString)"), flushes: false)
     let conversation = "00000000-0000-8000-8000-01a139765b01"
     func page(_ cursor: Int, text: String, more: Bool = false) -> Data {
         Data(
@@ -30,11 +30,11 @@ import Timeline
              "mac":{"watch":null}}
             """.utf8)
     }
-    let applied = try await library.apply(feed: page(10, text: "hello", more: true)) { _ in }
+    let applied = try await library.apply(feed: page(10, text: "hello", more: true)) { _ in /* unused */ }
     #expect(applied.cursor == "10" && applied.more)
     #expect(try await library.feed().pulledAt == nil, "a pull counts once its last page is in")
-    try await library.apply(feed: page(11, text: "hello there")) { _ in }
-    try await library.apply(feed: page(11, text: "hello there")) { _ in }
+    try await library.apply(feed: page(11, text: "hello there")) { _ in /* unused */ }
+    try await library.apply(feed: page(11, text: "hello there")) { _ in /* unused */ }
 
     #expect(try await library.conversations(before: nil, limit: 10).count == 1, "a row sent again replaces itself")
     #expect(try await library.feedCursor() == "11")
@@ -47,7 +47,7 @@ import Timeline
 @Test func theOutboxReplaysInOrderKeepsARefusalAndSurvivesARestart() async throws {
     let host = "outbox-\(UUID().uuidString).test"
     let directory = FileManager.default.temporaryDirectory.appending(path: "outbox-\(UUID().uuidString)")
-    var library = try LibraryStore(directory: directory)
+    var library = try LibraryStore(directory: directory, flushes: false)
     let ids = [UUID(), UUID(), UUID()]
     try await library.enqueue(.playbackQuiet(from: at(1).date, to: at(2).date), id: ids[0])
     try await library.enqueue(.dictationQuiet(from: at(3).date, to: at(4).date), id: ids[1])
@@ -57,7 +57,7 @@ import Timeline
     let client = RebuildServer.client(host)
     await #expect(throws: ServerClient.ClientError.self) { try await Outbox.replay(library, client: client) }
 
-    library = try LibraryStore(directory: directory)
+    library = try LibraryStore(directory: directory, flushes: false)
     let left = try await library.outbox()
     #expect(left.map(\.id) == [ids[1], ids[2]])
     #expect(left[0].refused == "no such conversation")
@@ -90,7 +90,8 @@ func status(at seconds: Double) -> CaptureStatus {
     let log: AppEvent = { name, fields in events.withLock { $0.append((name, fields)) } }
     let uploader = try Uploader(
         source: fixture.source, scanner: try fixture.scanner(), client: RebuildServer.client(host),
-        directory: fixture.directory.appending(path: "upload"), canRunHeavyWork: { true }, event: log)
+        directory: fixture.directory.appending(path: "upload"), flushes: false, rendersAudio: false,
+        canRunHeavyWork: { true }, event: log)
     try await fixture.library.enqueue(.playbackQuiet(from: at(1).date, to: at(2).date))
     try await fixture.library.record(PlaceObservation(at: at(100), latitude: 21.0, longitude: 105.8, accuracyMeters: 9))
     let driver = Driver(
@@ -222,18 +223,15 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
 
     // The pack's upload takes as long as a 64 MB one on a slow link. A run meanwhile sends its speech and pulls.
     let pack = "/backup/packs/pendant-1/1"
-    RebuildServer.hosts.withLock { $0[host, default: .init()].holds = [pack] }
+    RebuildServer.hold(host, pack)
     let round = Task { try await uploader.backUp(library: fixture.library) }
-    while RebuildServer.requests(host, "PUT", pack).isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+    await RebuildServer.waitForRequest(host, "PUT", pack)
     try await driver.run(status(at: 400))
     #expect(!RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
     #expect(try await fixture.library.feedCursor() == "1")
 
     // The connection drops under it: the round stops, the pack still owed, and the next round sends it.
-    RebuildServer.hosts.withLock {
-        $0[host]?.failures[pack] = [0]
-        $0[host]?.holds = []
-    }
+    RebuildServer.release(host, pack, failure: 0)
     await #expect(throws: URLError.self) { try await round.value }
     #expect(try await uploader.backupStatus().todo == [1, 0])
     try await uploader.backUp(library: fixture.library)
@@ -341,7 +339,8 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
 @Test func anEditAnOlderBuildQueuedThatThisOneCantReadIsReportedOnceAndGoes() async throws {
     let reports = Mutex(0)
     let directory = FileManager.default.temporaryDirectory.appending(path: "outbox-\(UUID().uuidString)")
-    let library = try LibraryStore(directory: directory, report: { _ in reports.withLock { $0 += 1 } })
+    let library = try LibraryStore(
+        directory: directory, flushes: false, report: { _ in reports.withLock { $0 += 1 } })
     // A kind of edit this build no longer makes, as an older build stored it.
     try SQLite(path: directory.appending(path: "library.sqlite").path).run(
         "INSERT INTO outbox (id, intent, created_ms) VALUES (?1, ?2, 0)",
@@ -356,7 +355,8 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
 
 @Test func everyIntentKeepsInTheOutboxAndBecomesItsRequestWhenSent() async throws {
     let library = try LibraryStore(
-        directory: FileManager.default.temporaryDirectory.appending(path: "intents-\(UUID().uuidString)"))
+        directory: FileManager.default.temporaryDirectory.appending(path: "intents-\(UUID().uuidString)"),
+        flushes: false)
     let intents: [OwnerIntent] = [
         .playbackQuiet(from: at(1).date, to: at(2).date),
         .dictationQuiet(from: at(3).date, to: at(4).date),

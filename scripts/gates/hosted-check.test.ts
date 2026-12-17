@@ -1,6 +1,7 @@
 import { describe, expect, test as it } from "bun:test";
-import { chmod } from "node:fs/promises";
+import { chmod, mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { git } from "@life/server/src/core/git";
 import { YAML } from "bun";
 import { z } from "zod";
 import { testWorkspace } from "../shared/test-workspace";
@@ -12,8 +13,14 @@ import {
   partitionAppleSteps,
   runApplePhases,
   scopedHostedSteps,
+  scopeSignatureOf,
+  selectSteps,
 } from "./hosted-check";
-import { ALL_HOSTED_MATRIX } from "./hosted-plan";
+import {
+  ALL_HOSTED_MATRIX,
+  MAC_PROMOTE_SLOT_GROUP,
+  macConcurrencyGroupOf,
+} from "./hosted-plan";
 import { phoneBuildCommand, swiftGateStepsOf } from "./swift-check-steps";
 
 const EXECUTABLE_MODE = 0o755;
@@ -137,6 +144,9 @@ describe("hosted check commands", () => {
     const cmd = phoneBuildCommand().join(" ");
     expect(cmd).toContain("--use-cache");
     expect(cmd).toContain(".build/SourcePackages");
+    expect(cmd).toContain("-skipPackageUpdates");
+    expect(cmd).toMatch(/-onlyUsePackageVersionsFromResolvedFile\b/u);
+    expect(cmd).toContain("TOOLCHAINS=com.apple.dt.toolchain.XcodeDefault");
   });
 });
 
@@ -604,5 +614,277 @@ describe("hosted PR scoping", () => {
     expect(serverApp.find((step) => step.name === "test")?.command).toContain(
       "--changed=58bee7e8"
     );
+  });
+
+  it("scopes voice-quiet, mixed Swift, and non-Swift Apple dispatches accurately", async () => {
+    const vq = await scopedHostedSteps(
+      "apple",
+      "58bee7e8",
+      ["apps/voice-quiet/Sources/QuietCore/Helper.swift"],
+      "darwin"
+    );
+    expect(vq.map((s) => s.name)).toContain("swift test mac");
+    expect(vq.map((s) => s.name)).not.toContain("swift test");
+    expect(vq.map((s) => s.name)).not.toContain("swift test life");
+    expect(vq.map((s) => s.name)).not.toContain("xcodebuild");
+
+    const mixed = await scopedHostedSteps(
+      "apple",
+      "58bee7e8",
+      [
+        "apps/mac/Sources/LifeApp/App.swift",
+        "apps/ios/Life/Views/Button.swift",
+      ],
+      "darwin"
+    );
+    expect(mixed.map((s) => s.name)).toContain("swift test");
+    expect(mixed.map((s) => s.name)).toContain("swift test life");
+    expect(mixed.map((s) => s.name)).toContain("xcodebuild");
+    expect(mixed.map((s) => s.name)).not.toContain("swift test mac");
+
+    const nonSwift = await scopedHostedSteps(
+      "apple",
+      "58bee7e8",
+      ["apps/server/src/memory/matters/store.ts"],
+      "darwin"
+    );
+    expect(nonSwift.map((s) => s.name)).not.toContain("swift test");
+    expect(nonSwift.map((s) => s.name)).not.toContain("swift test mac");
+    expect(nonSwift.map((s) => s.name)).not.toContain("swift test life");
+    expect(nonSwift.map((s) => s.name)).not.toContain("xcodebuild");
+    expect(nonSwift.map((s) => s.name)).toContain("periphery");
+  });
+
+  it("selects identical steps and normalized scope signatures at head and base, and supports --help capability probe", async () => {
+    using dir = testWorkspace();
+    const runGit = (args: string[]): string => {
+      const res = git(dir.path, args);
+      if (res.exitCode !== 0) {
+        throw new Error(`git ${args.join(" ")} failed: ${res.stderr}`);
+      }
+      return res.stdout.toString().trim();
+    };
+    runGit(["init", "-q"]);
+    runGit(["config", "user.name", "Test"]);
+    runGit(["config", "user.email", "test@example.com"]);
+    await mkdir(join(dir.path, "apps/mac/Sources/LifeApp"), {
+      recursive: true,
+    });
+    await mkdir(join(dir.path, "apps/server/src/memory"), { recursive: true });
+    await writeFile(
+      join(dir.path, "apps/mac/Sources/LifeApp/App.swift"),
+      "struct App {}\n"
+    );
+    await writeFile(
+      join(dir.path, "apps/server/src/memory/store.ts"),
+      "export const v = 1;\n"
+    );
+    runGit(["add", "."]);
+    runGit(["commit", "-qm", "base"]);
+    const baseSha = runGit(["rev-parse", "HEAD"]);
+
+    await writeFile(
+      join(dir.path, "apps/mac/Sources/LifeApp/App.swift"),
+      "struct App { let x = 1 }\n"
+    );
+    await writeFile(
+      join(dir.path, "apps/server/src/memory/store.ts"),
+      "export const v = 2;\n"
+    );
+    runGit(["commit", "-qam", "head"]);
+    const headSha = runGit(["rev-parse", "HEAD"]);
+
+    const headApp = await selectSteps(
+      "application",
+      "",
+      baseSha,
+      headSha,
+      dir.path
+    );
+    expect(headApp.isScoped).toBe(true);
+    expect(headApp.compareRef).toBe(baseSha);
+
+    runGit(["checkout", "-q", baseSha]);
+    const baseApp = await selectSteps(
+      "application",
+      "",
+      baseSha,
+      headSha,
+      dir.path
+    );
+    expect(baseApp.isScoped).toBe(true);
+    expect(baseApp.compareRef).toBe(headSha);
+
+    // Normalized signatures match across head (--changed=base) and base (--changed=head),
+    // while differing from full unscoped application tests.
+    const headSig = scopeSignatureOf(headApp.steps, headApp.compareRef);
+    const baseSig = scopeSignatureOf(baseApp.steps, baseApp.compareRef);
+    const fullSig = scopeSignatureOf(hostedSteps("application"));
+    expect(headSig).toBe(baseSig);
+    expect(headSig).not.toBe(fullSig);
+
+    // Behavioral --help capability probe detects --head on current script, and fails on legacy script without usage.
+    const helpProc = Bun.spawnSync(
+      ["bun", "scripts/gates/hosted-check.ts", "--help"],
+      { stderr: "pipe", stdout: "pipe" }
+    );
+    expect(helpProc.exitCode).toBe(0);
+    expect(helpProc.stdout.toString()).toContain("--head");
+
+    const legacyScript = join(dir.path, "legacy-hosted-check.ts");
+    await writeFile(
+      legacyScript,
+      `import { parseScriptArgs } from "${join(process.cwd(), "scripts/shared/script-cli.ts")}";
+parseScriptArgs({ allowPositionals: true, options: { base: { type: "string" } } });
+`
+    );
+    const legacyHelp = Bun.spawnSync(["bun", legacyScript, "--help"], {
+      stderr: "pipe",
+      stdout: "pipe",
+    });
+    expect(legacyHelp.exitCode).toBe(0);
+    expect(legacyHelp.stdout.toString()).not.toContain("--head");
+  });
+
+  it("wires branch scoping, full-proof fallback lookup, run-name tagging, and baseline probe in portable.yml", async () => {
+    const source = await Bun.file(".github/workflows/portable.yml").text();
+    const workflow = workflowSchema.parse(YAML.parse(source));
+    expect(source).toContain("Life CI [scoped-branch]");
+    expect(workflow.jobs.plan.outputs.scope_base).toBe(
+      expr("steps.digests.outputs.scope_base")
+    );
+    for (const id of [
+      "proof-voice-full",
+      "proof-application-full",
+      "proof-apple-full",
+    ]) {
+      const step = workflow.jobs.plan.steps.find((s) => s.id === id);
+      expect(step).toBeDefined();
+      expect(step?.with?.["lookup-only"]).toBe(true);
+    }
+    const runChecks = workflow.jobs.check.steps.find(
+      (s) => s.id === "run-checks"
+    );
+    expect(runChecks?.env?.SCOPE_BASE).toBe(
+      expr("needs.plan.outputs.scope_base")
+    );
+    expect(runChecks?.run).toContain(
+      "bun scripts/gates/hosted-check.ts --help 2>&1 | grep -q -- '--head'"
+    );
+    expect(runChecks?.run).toContain(
+      '--base "$SCOPE_BASE" --head "$SCOPE_HEAD"'
+    );
+  });
+
+  it("bounds non-promotion macOS jobs across every workflow to at most 4 of 5 slots", async () => {
+    const workflowDir = ".github/workflows";
+    const files = (await readdir(workflowDir))
+      .filter((name) => name.endsWith(".yml") || name.endsWith(".yaml"))
+      .sort(compare);
+    const concurrencySchema = z.object({
+      "cancel-in-progress": z.union([z.boolean(), z.string()]).optional(),
+      group: z.string().min(1),
+      queue: z.literal("max"),
+    });
+    const genericWorkflowSchema = z.object({
+      concurrency: z
+        .object({
+          "cancel-in-progress": z.union([z.boolean(), z.string()]).optional(),
+          group: z.string(),
+        })
+        .optional(),
+      jobs: z.record(
+        z.string(),
+        z.object({
+          concurrency: concurrencySchema.optional(),
+          "runs-on": z.string(),
+        })
+      ),
+    });
+
+    const parsedWorkflows = new Map<
+      string,
+      z.infer<typeof genericWorkflowSchema>
+    >();
+    const nonPromoteMacGroups = new Set<string>();
+    const boundedMacJobs: string[] = [];
+    const matrixFallbacks: { group: string; jobId: string }[] = [];
+    const staticLiteralGroups: string[] = [];
+
+    for (const file of files) {
+      const source = await Bun.file(join(workflowDir, file)).text();
+      const parsed = genericWorkflowSchema.parse(YAML.parse(source));
+      parsedWorkflows.set(file, parsed);
+
+      for (const [jobId, job] of Object.entries(parsed.jobs)) {
+        const runsOn = job["runs-on"];
+        const isMatrixMac =
+          file === "portable.yml" &&
+          runsOn === expr("matrix.runner") &&
+          ALL_HOSTED_MATRIX.some((entry) => entry.runner.startsWith("xcode-"));
+        const isStaticMac =
+          runsOn.includes("xcode-") || runsOn.includes("macos-");
+        if (!(isMatrixMac || isStaticMac)) {
+          continue;
+        }
+        boundedMacJobs.push(`${file}:${jobId}`);
+        expect(job.concurrency?.queue).toBe("max");
+        expect(job.concurrency?.["cancel-in-progress"]).not.toBe(true);
+
+        const group = job.concurrency?.group ?? "";
+        if (isMatrixMac) {
+          matrixFallbacks.push({ group, jobId });
+          for (const ref of [
+            "refs/heads/main",
+            "refs/heads/production",
+            "refs/heads/t3/feature",
+            "refs/tags/v0.10.0",
+            "",
+            undefined,
+          ]) {
+            for (const runId of ["100", "101", ""]) {
+              nonPromoteMacGroups.add(
+                macConcurrencyGroupOf({ ref, runId, runner: "xcode-27" })
+              );
+            }
+          }
+        } else {
+          staticLiteralGroups.push(group);
+          nonPromoteMacGroups.add(group);
+        }
+      }
+    }
+
+    const portable = parsedWorkflows.get("portable.yml");
+    expect(portable?.concurrency?.group).toBe(
+      `synthetic-${expr("github.ref")}`
+    );
+    expect(portable?.concurrency?.["cancel-in-progress"]).toBe(
+      expr("github.ref != 'refs/heads/main'")
+    );
+    expect(parsedWorkflows.get("phone-build.yml")?.concurrency?.group).toBe(
+      `phone-build-${expr("inputs.commit")}`
+    );
+
+    // Literal job identifiers: github.job is null during concurrency evaluation.
+    expect(matrixFallbacks).toHaveLength(2);
+    for (const { group, jobId } of matrixFallbacks) {
+      expect(group).toContain(`unbounded-{0}-${jobId}-{1}`);
+      expect(group).not.toContain("github.job");
+    }
+    expect(staticLiteralGroups).toHaveLength(2);
+    for (const group of staticLiteralGroups) {
+      expect(group).not.toContain("${{");
+    }
+
+    expect(boundedMacJobs.sort(compare)).toStrictEqual([
+      "phone-build.yml:archive",
+      "portable.yml:baseline",
+      "portable.yml:check",
+      "release.yml:release",
+    ]);
+    // Account cap is 5 hosted macOS slots; repository non-promotion cap is <= 4 so slot 5 stays open for promote/*.
+    expect(nonPromoteMacGroups.size).toBeLessThanOrEqual(4);
+    expect(nonPromoteMacGroups.has(MAC_PROMOTE_SLOT_GROUP)).toBe(false);
   });
 });

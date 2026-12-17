@@ -37,14 +37,15 @@ final class TimelineStore {
     private let decoder = JSONDecoder.json()
 
     /// `derived` and `deviceID`: the sidecars the migration that stopped listing them indexes once.
-    init(file: URL, derived: DerivedAudioDirectory, deviceID: String) throws {
+    init(file: URL, derived: DerivedAudioDirectory, deviceID: String, flushes: Bool = true) throws {
         try FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         db = try SQLite(path: file.path)
         try db.execute("PRAGMA busy_timeout = 5000;")
         try db.migrate(
             Self.migrations, tooNew: TimelineStoreError.unknownSchemaVersion,
-            steps: [Self.listingDropped: { try self.indexUnlisted(derived, deviceID: deviceID) }])
+            steps: [Self.listingDropped: { try self.indexUnlisted(derived, deviceID: deviceID) }],
+            flushes: flushes)
     }
 
     /// Oct 15: the scanner stopped listing the derived directory; the worker hands it each sidecar instead. A sidecar an

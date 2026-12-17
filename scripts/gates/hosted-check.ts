@@ -1,5 +1,6 @@
 // Read-only, synthetic diagnostics. Deliberately no check-trees writer or local gate bypass.
 import { appendFile, mkdir } from "node:fs/promises";
+import { git } from "@life/server/src/core/git";
 import { parseScriptArgs, startScriptProcess } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
 import { checkCommands, TEST_ROOTS } from "./check-commands";
@@ -331,26 +332,88 @@ const runApplePhases = async (
   return { isBuildsOk };
 };
 
+interface SelectedHostedSteps {
+  compareRef: string;
+  isScoped: boolean;
+  steps: HostedStep[];
+}
+
+/** Deterministic signature of selected steps and effective commands (normalizing `--changed=<ref>` across head/base). */
+const scopeSignatureOf = (
+  steps: readonly HostedStep[],
+  compareRef = ""
+): string => {
+  const changedFlag = compareRef ? `--changed=${compareRef}` : "";
+  const normalized = steps.map((step: HostedStep): [string, string[]] => [
+    step.name,
+    changedFlag
+      ? step.command.map((arg: string): string =>
+          arg === changedFlag ? "--changed=<diff>" : arg
+        )
+      : step.command,
+  ]);
+  return JSON.stringify(normalized);
+};
+
+const revParseSha = (cwd: string, rev: string): string => {
+  const res = git(cwd, ["rev-parse", rev]);
+  return res.exitCode === 0 ? res.stdout.toString().trim() : "";
+};
+
 const selectSteps = async (
   group: string,
   filter: string,
-  base: string
-): Promise<HostedStep[]> => {
+  base: string,
+  head = "HEAD",
+  cwd = "."
+): Promise<SelectedHostedSteps> => {
   if (filter) {
-    return group === "application" || group === "voice"
-      ? [
-          {
-            command: ["bun", "test", "--isolate", "--timeout", "30000", filter],
-            name: `filtered (${filter})`,
-          },
-        ]
-      : [];
+    return {
+      compareRef: "",
+      isScoped: false,
+      steps:
+        group === "application" || group === "voice"
+          ? [
+              {
+                command: [
+                  "bun",
+                  "test",
+                  "--isolate",
+                  "--timeout",
+                  "30000",
+                  filter,
+                ],
+                name: `filtered (${filter})`,
+              },
+            ]
+          : [],
+    };
   }
-  const changed = base ? readChangedPaths(".", `${base}...HEAD`) : undefined;
+  const targetHead = head.trim() || "HEAD";
+  const changed = base
+    ? readChangedPaths(cwd, `${base}...${targetHead}`)
+    : undefined;
   if (changed && changed.length > 0) {
-    return await scopedHostedSteps(group, base, changed);
+    const currentHeadSha = revParseSha(cwd, "HEAD");
+    const baseSha = revParseSha(cwd, base);
+    const compareRef =
+      currentHeadSha !== "" &&
+      currentHeadSha === baseSha &&
+      targetHead !== base &&
+      targetHead !== "HEAD"
+        ? targetHead
+        : base;
+    return {
+      compareRef,
+      isScoped: true,
+      steps: await scopedHostedSteps(group, compareRef, changed),
+    };
   }
-  return hostedSteps(group);
+  return {
+    compareRef: "",
+    isScoped: false,
+    steps: hostedSteps(group),
+  };
 };
 
 if (import.meta.main) {
@@ -363,24 +426,33 @@ if (import.meta.main) {
       base: { type: "string" },
       filter: { type: "string" },
       "github-output": { type: "string" },
+      head: { type: "string" },
     },
+    usage:
+      "Usage: bun scripts/gates/hosted-check.ts <group> [--base <sha>] [--head <sha>] [--filter <path>] [--github-output <path>]",
   });
   const filter = values.filter?.trim() ?? "";
   if (filter.startsWith("-")) {
     throw new Error("Hosted test filter must be a test path, not a flag");
   }
   const base = values.base?.trim() ?? "";
+  const head = values.head?.trim() || "HEAD";
   const githubOutput = values["github-output"]?.trim() ?? "";
-  const selected = await selectSteps(group ?? "", filter, base);
+  const selected = await selectSteps(group ?? "", filter, base, head);
+  if (!filter && (Bun.env.COMPARE_BASE || base)) {
+    process.stdout.write(
+      `scope ${group ?? ""} ${scopeSignatureOf(selected.steps, selected.compareRef)}\n`
+    );
+  }
   await mkdir(".build", { recursive: true });
   await prepareTestTimings();
   const failed: string[] = [];
   if (group === "apple" && !filter) {
-    await runApplePhases(selected, failed, { githubOutput });
+    await runApplePhases(selected.steps, failed, { githubOutput });
   } else {
     const concurrency = group === "static" && !filter ? STATIC_CONCURRENCY : 1;
     const isParallel = concurrency > 1;
-    await mapPool(selected, concurrency, async (step): Promise<void> => {
+    await mapPool(selected.steps, concurrency, async (step): Promise<void> => {
       const code = await runHostedStep(step, isParallel);
       if (code !== 0 && !LISTED_STEPS.has(step.name)) {
         failed.push(step.name);
@@ -392,11 +464,13 @@ if (import.meta.main) {
   }
 }
 
-export type { ApplePhaseOptions, HostedStep };
+export type { ApplePhaseOptions, HostedStep, SelectedHostedSteps };
 export {
   hostedGroups,
   hostedSteps,
   partitionAppleSteps,
   runApplePhases,
   scopedHostedSteps,
+  scopeSignatureOf,
+  selectSteps,
 };
