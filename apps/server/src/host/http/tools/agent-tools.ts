@@ -52,7 +52,8 @@ export async function askLifeMainSession(
   ask: MainSessionAsk,
   report: (line: MainSessionLine) => void,
   url = MAIN_SESSION_URL,
-  isHisPhone = false
+  isHisPhone = false,
+  left?: AbortSignal
 ) {
   const why = off("agentService");
   if (why) {
@@ -67,6 +68,8 @@ export async function askLifeMainSession(
       body: JSON.stringify(ask),
       headers: { authorization: `Bearer ${localKey()}` },
       method: "POST",
+      // His phone going ends the relay, never the turn: the agent service then notifies him of the answer.
+      signal: left,
       // A turn may read for minutes: the stream is its own clock.
       timeout: false,
     });
@@ -188,7 +191,8 @@ export const AGENT_TOOLS = [
         { ...ask, key: call.answerKey },
         (line) => call.report({ ...line, step: line.kind }),
         MAIN_SESSION_URL,
-        call.isHisPhone
+        call.isHisPhone,
+        call.left
       );
       if (
         call.isHisPhone &&

@@ -90,6 +90,8 @@ export const ASK_TOLD = "ask.told";
 export const MAIN_QUESTION = "main_question";
 /** His reaction on an agent's late reply (`thread-entries.ts`, `react`), to the assignment whose turn wrote it: the agent service's event alone, facts only (the entry, the ask it follows, his reaction). */
 export const REPLY_REACTED = "reply.reacted";
+/** The result of work handed on, to the assignment it reports to: the agent service's event alone, facts only (whose, of which ask; `agent-service/store/handed-results.ts`). It wakes only an assignment that said it waits for it. */
+export const WORK_REPORTED = "work.reported";
 /**
  * The cards of request event `name` in [`from`, `to`), each with its instant: his change asked (a revision), a lapse
  * (`lapsedBetween`: past its deadline it is still his, its lapse its asker's alone, heard even once he answered, so told

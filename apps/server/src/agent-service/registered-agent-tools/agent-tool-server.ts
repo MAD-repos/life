@@ -118,7 +118,9 @@ async function mainSessionFetch(
   }
   server?.timeout(req, 0);
   const encoder = new TextEncoder();
+  const left = new AbortController();
   const stream = new ReadableStream<Uint8Array>({
+    cancel: () => left.abort(),
     async start(c) {
       const say = (l: MainSessionLine) => {
         try {
@@ -135,7 +137,8 @@ async function mainSessionFetch(
           matter
             ? { ...ask.data, screen: ask.data.screen ?? { open: matter } }
             : ask.data,
-          say
+          say,
+          left.signal
         ),
         kind: "answer",
       });

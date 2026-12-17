@@ -3,9 +3,11 @@ import {
   agentOf,
   assignmentOf,
   openAssignmentsOf,
+  openTurn,
   ownAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
+import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
 import { shortNameOf } from "../../agent-service-reads/move-read";
 import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { requestedWorkSince } from "../../core/settings";
@@ -23,7 +25,9 @@ import {
 } from "../assignments/assignment-writes";
 import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
+import { reportsToNow } from "../store/handed-results";
 import { askAssignment, QUESTION_WAIT } from "./main-questions";
+import { durationOf } from "./main-session-prompt";
 import {
   askLifeRefOf,
   entryOfTurn,
@@ -107,8 +111,10 @@ export async function forwardOwnerAskToAgent(
   said: string,
   turn: number | undefined,
   to?: string,
-  kind: HandedKind = "other"
+  kind: HandedKind = "other",
+  reportsTo?: string
 ) {
+  const { db } = agentService;
   const place = placeOf(agentService, agent, to);
   if (typeof place !== "string") {
     return place;
@@ -118,16 +124,50 @@ export async function forwardOwnerAskToAgent(
     place,
     to,
   });
+  const whole = reportsTo ?? reportsToNow(db, destination);
+  if (
+    reportsTo !== undefined &&
+    (reportsTo === destination ||
+      !assignmentOf(db, reportsTo) ||
+      assignmentOf(db, reportsTo)?.closed_at)
+  ) {
+    return {
+      error: `Not done: ${reportsTo} is not another open assignment that can take the result.`,
+    };
+  }
   const told = await handOn(agentService, destination, said, kind, {
     entry:
       entryOfTurn(agentService, turn) === undefined
         ? undefined
         : (hisWordsEntryOf(agentService, turn, said) ?? undefined),
     ref,
+    reportsTo: whole,
   });
   eyesOn(agentService, turn);
-  return { agent, ask: told, assignment: destination, kind, state: "handed" };
+  const running = openTurn(db, agent);
+  return {
+    agent,
+    ask: told,
+    assignment: destination,
+    kind,
+    next: nextOf(running?.assignment_id, destination),
+    result: whole
+      ? `goes to ${whole}, which answers for the whole`
+      : "arrives in this conversation by itself, even after your reply",
+    state: "handed",
+    usually_takes: durationOf(estimateOf(db, kind)),
+  };
 }
+
+/** What happens next to work handed to assignment `place`, whose agent runs a turn on `running` (none: idle). */
+const nextOf = (running: string | undefined, place: string): string => {
+  if (running === undefined) {
+    return "its agent is free and starts on it now";
+  }
+  return running === place
+    ? "its agent is on this work now and gets these words while it runs"
+    : "waits: its agent is busy with other work and takes this when that turn ends";
+};
 
 /**
  * His words `said` handed to assignment `place`: one ask of the agent service in the ledger under `ref` (so the same words to the
@@ -139,9 +179,18 @@ function handOn(
   place: string,
   said: string,
   kind: HandedKind,
-  { entry, ref }: { entry: number | undefined; ref: string }
+  {
+    entry,
+    ref,
+    reportsTo,
+  }: { entry: number | undefined; ref: string; reportsTo?: string }
 ) {
-  return tellAssignment(agentService, place, said, { entry, kind, ref });
+  return tellAssignment(agentService, place, said, {
+    entry,
+    kind,
+    ref,
+    reportsTo,
+  });
 }
 
 /**

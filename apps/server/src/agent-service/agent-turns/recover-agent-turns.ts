@@ -28,6 +28,7 @@ import {
   deleteStaleRequestAnswers,
   runAgentServiceTransaction,
 } from "../store/agent-service-writes";
+import { deliverHandedWork } from "../store/handed-results";
 import {
   BEGIN_WITHIN_MS,
   failuresOf,
@@ -153,7 +154,13 @@ export async function closeAssignment(
     return;
   }
   const open = openTurn(agentService.db, s.agent_id);
-  await endAssignment(agentService, s, outcome);
+  await endAssignment(agentService, s, outcome, (db) =>
+    deliverHandedWork(db, s.id, {
+      isFailure: true,
+      refs: [],
+      text: "This stopped because its matter closed.",
+    })
+  );
   if (open?.assignment_id === id) {
     await stopAndSettleOpenTurn(agentService, s.agent_id, { ok: true }, open);
   }
@@ -181,13 +188,13 @@ function canReconcileTurn(db: AgentService["db"], t: TurnRow) {
     return null;
   }
   const watched = isWatchedTurn(db, t.id);
-  // Watched unbegun turns belong to `endUnbegunTurns`; watched turns its caller limits to that caller (`turnRuleOf`).
+  // Watched unbegun turns belong to `endUnbegunTurns`; watched turns its caller ends to that caller (`turnRuleOf`).
   if (
     watched &&
     !(
       typeof t.begun_at === "string" &&
       typeof t.session === "string" &&
-      !turnRuleOf(t.cause).isLimitedByCaller
+      !turnRuleOf(t.cause).isEndedByCaller
     )
   ) {
     return null;
@@ -250,7 +257,7 @@ async function reconcileOpenTurn(
 
 /**
  * Ends agent service turns whose runtime runs nothing now: unwatched turns (after a restart or `SessionLive` reminder park),
- * and watched, already-begun turns no caller limits that lost their transport while their completion remained unresolved
+ * and watched, already-begun turns no caller ends that lost their transport while their completion remained unresolved
  * (leaving healthy quiet background turns whose runtime reports `"running"` or `null` untouched). Settles by outcome
  * when it set a wait or finished, else failed and retried (never `ok: true` for a turn whose mode names its end, `turnRuleOf`).
  */
@@ -269,9 +276,8 @@ export async function endLostTurns(agentService: AgentService) {
 
 /**
  * At the agent service helper's start, before its first tick, when it watches and runs nothing: closes every open turn with no
- * outcome (and any open turn whose mode names its end, `CUT_ALWAYS_CAUSES`, including legacy stores where `outcome` was pre-filled) as `cut`. Leaves
- * `thread_entry.turn_id` intact and `answered_at` unset so `spoken-and-told-ask-intake.ts` sends `thread.failed` and Ask Life
- * retries refuse auto-replay. A cut turn keeps what its session's file says it spent since it started
+ * outcome (and any open turn whose mode names its end, `CUT_ALWAYS_CAUSES`) as `cut`, its unanswered asks ended in the same
+ * write (`CUT_BY_RESTART`, `closeTurnInTx`): never asked again on their own. A cut turn keeps what its session's file says it spent since it started
  * (`readSpentSince`), so a later read of his own run starts after it and nothing counts twice; a reminded turn reads
  * from its reminder, its first run already counted by `tryRemind`.
  */
@@ -310,10 +316,10 @@ export const reconcileAgentService = async (
 export async function endUnbegunTurns(agentService: AgentService) {
   const at = clock().getTime();
   await eachOpenTurn(agentService, async (a, t, runtime) => {
-    // Watched turns its caller limits end by that limit (his ask's `MAIN_TURN_LIMIT`, so `thread_entry` settles atomically).
+    // A watched turn its caller ends is bounded there (his ask's `endOfMainTurn`), so `thread_entry` settles with it.
     if (
       !(runtime && isBeginLate(t, at)) ||
-      (turnRuleOf(t.cause).isLimitedByCaller &&
+      (turnRuleOf(t.cause).isEndedByCaller &&
         isWatchedTurn(agentService.db, t.id))
     ) {
       return;
@@ -355,10 +361,11 @@ export async function stopWithdrawn(agentService: AgentService, at = clock()) {
         ? cancelOpenTurn(agentService, t.agent_id, t)
         : undefined);
     }
-    if (rows.length > 0) {
-      reached.push(d.id);
-      log("requestForOwner.withdrawn", { by: "undo", id: d.id });
+    if (!(rows.length > 0)) {
+      continue;
     }
+    reached.push(d.id);
+    log("requestForOwner.withdrawn", { by: "undo", id: d.id });
   }
   return reached;
 }

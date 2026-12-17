@@ -206,6 +206,7 @@ async function readBlockCheck(
 /** Only categories cross this boundary. Even a name, path or query may contain private text. */
 const ACTIVITIES = new Map<string, [string, string]>([
   ["remove_or_restore_life_appointment", ["Updating", "your calendar"]],
+  ["answer_follow_up", ["Answering", "your other question"]],
   ["change_registered_agent", ["Arranging", "the work"]],
   ["change_todo_item", ["Updating", "your list"]],
   ["correct_memory", ["Updating", "your memory"]],

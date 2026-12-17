@@ -15,6 +15,7 @@ import {
   OWNER_REQUEST_REVISION_ASKED,
   OWNER_REQUEST_WITHDRAWN,
   REPLY_REACTED,
+  WORK_REPORTED,
 } from "../events/events";
 import { readMatterById } from "../memory/matters/matter-index-reads";
 import { isReplyMatterKeyOf } from "../memory/replies/reply-matter";
@@ -31,6 +32,7 @@ import {
   readCursor,
   selectQueuedEvents,
 } from "./agent-service-read";
+import { isAwaitedResult } from "./handed-work-reads";
 
 interface SubjectBoundary {
   event: number;
@@ -265,7 +267,10 @@ export const requestedWakeOf = (
   s: AssignmentRow
 ): { events: SelectedEvent[]; allowClock: boolean } => {
   const since = requestedWorkSince();
-  const events = selectQueuedEvents(db, s.id);
+  const isWanted = (e: SelectedEvent): boolean =>
+    e.name !== WORK_REPORTED ||
+    isAwaitedResult(db, s.id, e, currentSubjectOf(db, s.id)?.ref);
+  const events = selectQueuedEvents(db, s.id).filter(isWanted);
   if (since === undefined) {
     return { events: initiativeEvents(db, s, events), allowClock: true };
   }
@@ -294,6 +299,10 @@ export const requestedWakeOf = (
         e.name !== OWNER_REQUEST_REVISION_ASKED
       ) {
         return false;
+      }
+      if (e.name === WORK_REPORTED) {
+        // Named by the wait itself (`isAwaitedResult`), whichever of the two came first.
+        return Date.parse(e.receivedAt) >= cutoff;
       }
       const at = ownerActionAt(e, s.matter_id, boundary?.ref);
       if (at !== undefined) {

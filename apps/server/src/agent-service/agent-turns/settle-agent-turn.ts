@@ -23,6 +23,7 @@ import { errorOf } from "../../core/log-line";
 import { pathInside } from "../../core/path-inside";
 import { settings } from "../../core/settings";
 import type { TurnOutcome } from "../../records/registered-agent";
+import { COULD_NOT_FINISH, CUT_BY_RESTART } from "../../wire/main-session-wire";
 import { readAssignmentPower } from "../assignments/assignment-power";
 import { stopOpenRun } from "../assignments/assignment-writes";
 import { isHoldingNews } from "../assignments/held-news";
@@ -33,6 +34,9 @@ import { runtimeFor } from "../runtimes/runtime-fallback";
 import { issueTurnCredential } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { closeOpenAssignment, writeWait } from "../store/agent-service-writes";
+import { deliverHandedWork } from "../store/handed-results";
+import { oweThreadPush } from "../store/thread-push-queue";
+import { endUnansweredEntriesOfTurn } from "../store/thread-writes";
 import {
   beginTurn,
   clearTurnReminded,
@@ -263,7 +267,7 @@ export const logTurnEnded = (
 /**
  * Ends turn `t` once inside the caller's transaction (its caller logs it after the commit, `logTurnEnded`): records usage, settles only the events handed to this turn
  * (`turn_input`) that it took in, its assignment's settled events then gone from the ledger, keeps as shown the matter steps it was shown when it ended unfailed (else forgets
- * them), and runs `settleInTx`. His steered words a refusal applied in the model step it ended on stay queued: it never
+ * them), runs `settleInTx`, and ends what asks of his the turn left unanswered. His steered words a refusal applied in the model step it ended on stay queued: it never
  * read them. Returns true only for the single winning terminal transition.
  */
 export function closeTurnInTx(
@@ -297,6 +301,15 @@ export function closeTurnInTx(
     return false;
   }
   options?.settleInTx?.(db, t, outcome);
+  // His asks on a turn that ended without answering them (a restart, a fence) end with it, and he is told.
+  for (const entry of endUnansweredEntriesOfTurn(
+    db,
+    t.id,
+    outcome === "cut" ? CUT_BY_RESTART : COULD_NOT_FINISH,
+    at
+  )) {
+    oweThreadPush(db, "thread.failed", entry, clock());
+  }
   return true;
 }
 
@@ -316,9 +329,22 @@ function endNotStarted({ db }: AgentService, t: TurnRow, why: string) {
   return true;
 }
 
+/** What he (or the assignment it reports to) is told when work he asked for ends without a result. */
+const KEPT_FAILING =
+  "The agent on this kept running into errors and stopped without a result.";
+const NO_RESULT = "The agent on this stopped without giving a result.";
+
+const reportNoResult = (
+  db: AgentService["db"],
+  assignment: string,
+  text: string
+): void =>
+  void deliverHandedWork(db, assignment, { isFailure: true, refs: [], text });
+
 /** After a failed turn of `s`: direct non-Matter tasks fall back to `defaultWaitOf`; Matters never silently invent a renewal timer. */
 function afterFailure({ db }: AgentService, a: AgentRow, s: AssignmentRow) {
   if (isWaiting(a, s) && failuresOf(lastTurns(db, s.id)) >= MAX_HANDED) {
+    reportNoResult(db, s.id, KEPT_FAILING);
     if (s.matter_id !== null) {
       closeOpenAssignment(db, s.id, {
         outcome: "failed: released compute without default timer",
@@ -532,6 +558,7 @@ export async function settleAgentTurn(
         if (s.matter_id === null) {
           writeWait(db, s.id, defaultWaitOf(s, clock().getTime()), true);
         } else {
+          reportNoResult(db, s.id, NO_RESULT);
           closeOpenAssignment(db, s.id, {
             outcome: "released compute without default timer",
           });

@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { SECOND } from "../core/clock";
 import { deletionsNow } from "../memory/corrections/corrections";
+import { MAIN_ASK } from "./agent-service-read";
 import { hasTable } from "./agent-service-shape";
 import type { HandedKind } from "./agent-service-turn-reads";
 import { HANDED_END, HANDED_END_JOINS } from "./agent-service-turn-reads";
@@ -27,7 +28,7 @@ const threadPageSql = (selection: string): string => `with page as (
     group by turn_id
   )
   select id, askKey, asked_at, words, answer, error, refs, reactions, answered_at, follows,
-    case when answered_at is not null and follows is null and first_id < id then first_id end as replyEntry
+    case when answered_at is not null and follows is null and first_id < id and coalesce(answer, '') = '' then first_id end as replyEntry
   from page left join roots using (turn_id) order by id`;
 
 /** A thread entry as the thread reads it. */
@@ -101,6 +102,15 @@ export const hasThreadEntryBefore = (db: Database, at: string) =>
   Boolean(
     db.query("select 1 from thread_entry where asked_at < ? limit 1").get(at)
   );
+
+/** Whether unanswered entry `entry` is still worked on: its turn runs, or it waits for the one running since before it. */
+export const isEntryUnderWay = (db: Database, entry: number): boolean =>
+  db
+    .query(
+      `select 1 from thread_entry e join turn t on t.cause = '${MAIN_ASK}' and t.ended_at is null
+        where e.id = ? and (e.turn_id = t.id or (e.turn_id is null and julianday(e.asked_at) >= julianday(t.started_at)))`
+    )
+    .get(entry) !== null;
 
 /** Entry `entry`'s handed work, oldest first: its kind, since when, its assignment and that one's matter, and whether it runs. */
 export const handedWorkOfEntry = (db: Database, entry: number) =>

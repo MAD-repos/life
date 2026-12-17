@@ -25,7 +25,12 @@ import {
   withMainTools,
 } from "./codex-main-tools";
 import type { CodexServer, ServerKind } from "./codex-server";
-import { codexServerOf, isOwnServerOf, serverKindOf } from "./codex-server";
+import {
+  CodexRefusal,
+  codexServerOf,
+  isOwnServerOf,
+  serverKindOf,
+} from "./codex-server";
 import {
   codexHooksBody,
   codexSessionRow,
@@ -656,7 +661,12 @@ const openOf =
         })
         .then(
           () => true,
-          () => false
+          (error: unknown) => {
+            if (error instanceof CodexRefusal) {
+              return false;
+            }
+            throw error;
+          }
         );
     };
 

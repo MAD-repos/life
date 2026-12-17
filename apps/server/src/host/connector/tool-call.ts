@@ -8,6 +8,8 @@ import type { MainSessionLine } from "../../wire/main-session-wire";
 /** What a call carries beside its arguments: `report` sends one step of an action as it passes (a `notifications/progress` message; nothing without a progress token), `answerKey` is the app's key for one tap (`_meta` `life/answerKey`) and `reader` who its answer is handed to (`readerOf`). */
 export interface ToolCall {
   answerKey?: string;
+  /** Aborts when the app that called went (its connection closed): what it started runs on. */
+  left?: AbortSignal;
   reader: Reader;
   report: (progress: Progress & Record<string, unknown>) => void;
   traceId?: string;

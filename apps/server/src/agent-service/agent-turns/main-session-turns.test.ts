@@ -11,6 +11,7 @@ import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";
 import { localKey } from "../../host/connector/local-key";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+import { CUT_BY_RESTART } from "../../wire/main-session-wire";
 import { register } from "../assignments/assignment-writes";
 import {
   askLife,
@@ -19,7 +20,7 @@ import {
   stopMainSession,
 } from "../main-session/main-session";
 import { messageOf } from "../main-session/main-session-prompt";
-import { STOPPED } from "../main-session/main-turn-limit";
+import { STOPPED } from "../main-session/main-turn-end";
 import {
   askEntryOf,
   openEntry,
@@ -106,7 +107,9 @@ test("post-dispatch restart: cut main_ask turn leaves turn_id intact so retry re
   endTurnsCutByRestart(restarted);
   const entry = askEntryOf(restarted.db, "k-cut");
   expect(entry?.turn_id).not.toBeNull();
-  expect(entry?.answered_at).toBeNull();
+  // Ended with its turn, so his thread never shows a cut ask as under way.
+  expect(entry).toMatchObject({ answer: null, error: CUT_BY_RESTART });
+  expect(entry?.answered_at).not.toBeNull();
   expect(turnOf(restarted.db, entry?.turn_id ?? 0)?.outcome).toBe("cut");
 
   const retried = await askLife(

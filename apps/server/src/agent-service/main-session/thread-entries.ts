@@ -75,6 +75,14 @@ export const askEntryOf = (db: AgentService["db"], key: string) =>
     )
     .get(key);
 
+/** Whether entry `entry` still waits for its answer: neither ended nor deleted. */
+export const isEntryOpen = (db: AgentService["db"], entry: number): boolean =>
+  db
+    .query(
+      "select 1 from thread_entry where id = ? and answered_at is null and deleted_at is null"
+    )
+    .get(entry) !== null;
+
 /** Writes the main session's answer onto entry `entry` (never a deleted one). */
 export const answerEntry = (
   db: AgentService["db"],

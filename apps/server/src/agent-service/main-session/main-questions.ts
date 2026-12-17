@@ -13,6 +13,7 @@ import {
   queue,
   runAgentServiceTransaction,
 } from "../store/agent-service-writes";
+import { oweThreadPush } from "../store/thread-push-queue";
 import {
   deleteMainQuestion,
   insertMainQuestion,
@@ -81,10 +82,11 @@ export function applyThreadDeletions(db: AgentService["db"]) {
     "select 1 from main_question where id = ?"
   );
   for (const [id, w] of waitersOf(db)) {
-    if (!isAsked.get(id)) {
-      waitersOf(db).delete(id);
-      w.reply.resolve(null);
+    if (isAsked.get(id)) {
+      continue;
     }
+    waitersOf(db).delete(id);
+    w.reply.resolve(null);
   }
 }
 function dropExpired(db: AgentService["db"]) {
@@ -209,8 +211,16 @@ export async function answerAssignmentQuestion(
     if (!(done() > 0 && checked?.text)) {
       return false;
     }
+    if (q.entry === null) {
+      return false;
+    }
     // Its `turn_id`, the agent's agent service turn that wrote it (none from its own session on the Mac): his reaction on it reaches that assignment (`react`).
-    return q.entry !== null && followEntry(db, q.entry, checked, s.id) !== null;
+    const reply = followEntry(db, q.entry, checked, s.id);
+    // He was told it would follow, so it tells him itself.
+    if (reply !== null) {
+      oweThreadPush(db, "thread.answered", reply, clock());
+    }
+    return reply !== null;
   })();
   if (isWritten) {
     log("agent-service.turn", { entry: q.entry, what: "question.late_reply" });

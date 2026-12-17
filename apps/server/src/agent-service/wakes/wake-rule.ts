@@ -38,6 +38,7 @@ import {
   OWNER_REQUEST_EVENTS,
   OWNER_REQUEST_REVISION_ASKED,
   REPLY_REACTED,
+  WORK_REPORTED,
 } from "../../events/events";
 import type { readIsDirect } from "../../memory/matters/matter-direct";
 import { isEligibleForMatterReview } from "../../memory/matters/matter-events";
@@ -70,6 +71,13 @@ export const AgentWaitAsk = AgentWait.extend({
     ),
   expectedRevision: z.int().min(1).optional(),
   fallbackReason: optWaitText(200),
+  results: z
+    .array(z.string().min(1).max(200))
+    .max(10)
+    .optional()
+    .describe(
+      "Assignments whose result you wait for, of work that reports to you"
+    ),
   stepId: optWaitText(120),
   waitId: optWaitText(120),
 }).strict();
@@ -136,6 +144,7 @@ export function withStandingOf(
     end_standing: isEnding,
     expectedRevision: _er,
     fallbackReason: _fr,
+    results: _r,
     stepId: _si,
     waitId: _wi,
     ...rest
@@ -234,6 +243,7 @@ const AT_ONCE = [
   MAIN_QUESTION,
   MATTER_HANDED_BACK,
   REPLY_REACTED,
+  WORK_REPORTED,
 ];
 
 /** His words to an agent: told (`forward_owner_ask_to_agent`), asked (the main session's question) or reacted to (its late reply). */
@@ -289,6 +299,10 @@ const causeOf = (
 ): WakeCause => {
   if (e.name === MAIN_QUESTION) {
     return MAIN_QUESTION;
+  }
+  // At once, but no word of his.
+  if (e.name === WORK_REPORTED) {
+    return "event";
   }
   return AT_ONCE.includes(e.name) || !isDirect(e) ? "answer" : "event";
 };

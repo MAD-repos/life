@@ -1,0 +1,378 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
+import {
+  assignmentOf,
+  selectQueuedEvents,
+} from "../../agent-service-reads/agent-service-read";
+import { owedWorkOf } from "../../agent-service-reads/handed-work-reads";
+import { requestedWakeOf } from "../../agent-service-reads/requested-work";
+import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
+import { MIN } from "../../core/clock";
+import { requestedWorkSince, setSettings } from "../../core/settings";
+import { WORK_REPORTED } from "../../events/events";
+import { LEDGER } from "../../memory/store/memory-paths";
+import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
+import { register } from "../assignments/assignment-writes";
+import {
+  closeOpenAssignment,
+  openAgentServiceStore,
+  saveSpokenAndForwardedOwnerAsksCursor,
+} from "../store/agent-service-writes";
+import { readUnsentThreadPushes } from "../store/thread-push-queue";
+import { blankThreadEntries } from "../store/thread-writes";
+import type { TestAgentService } from "../test-support/test-agent-service";
+import {
+  advance,
+  ahead,
+  asgOf,
+  callAgentToolOf,
+  flush,
+  setup,
+} from "../test-support/test-agent-service";
+import { wakeDue } from "../wakes/wake-due";
+import { askLife } from "./main-session";
+import { receiveSpokenAndForwardedOwnerAsks } from "./spoken-and-told-ask-intake";
+
+// Two made-up supplier offers: Alder's agent answers for the whole comparison, Birch's reports to it. Every case runs
+// with requests-only mode on, then off.
+
+afterEach(() => setSettings({ agentService: null }));
+
+const COMPARE = "Compare the Alder and Birch offers by Monday";
+const CORRECTED = "Make that Friday, not Monday";
+
+interface Case {
+  alder: string;
+  birch: string;
+  main: string;
+  t: TestAgentService;
+}
+
+const opened = (isRequestsOnly: boolean): Case => {
+  setSettings({ agentService: { defaultRuntime: "claude", runtimes: {} } });
+  const t = setup();
+  t.agentService.runtimes.claude = t.fake.runtime;
+  // The made-up ledger is the file's: this store starts after what the cases before it asked.
+  saveSpokenAndForwardedOwnerAsksCursor(t.agentService.db, {
+    line: existsSync(LEDGER)
+      ? readFileSync(LEDGER, "utf8").split("\n").length - 1
+      : 0,
+    waiting: [],
+  });
+  const worker = (brief: string): string =>
+    register(t.agentService, { brief, runtime: "claude" });
+  // Registered before the boundary: their own standing work stays dormant under requests-only.
+  const [alder, birch] = [worker("Alder"), worker("Birch")];
+  advance(MIN);
+  setSettings({
+    agentService: {
+      defaultRuntime: "claude",
+      runtimes: {},
+      ...(isRequestsOnly ? { requestedWorkSince: ahead(0) } : {}),
+    },
+  });
+  advance(MIN);
+  expect(requestedWorkSince() !== undefined).toBe(isRequestsOnly);
+  return { alder, birch, main: "", t };
+};
+
+/** What a tool call answered, as text. */
+const said = async (
+  t: TestAgentService,
+  agent: string,
+  name: string,
+  args: unknown
+): Promise<string> => await callAgentToolOf(t, agent, name, args);
+
+const stored = (t: TestAgentService): ReturnType<typeof threadEntriesAskedIn> =>
+  threadEntriesAskedIn(t.agentService.db, "", "9999");
+
+const repliesOf = (t: TestAgentService): (string | null)[] =>
+  stored(t)
+    .filter((e) => e.follows !== null)
+    .map((e) => e.answer);
+
+/** Starts what is due and lets it run. */
+const tick = async (t: TestAgentService): Promise<void> => {
+  await receiveSpokenAndForwardedOwnerAsks(t.agentService);
+  await wakeDue(t.agentService);
+  await flush();
+};
+
+const endTurn = async (t: TestAgentService, agent: string): Promise<void> => {
+  const session = t.agentService.db
+    .query<{ session: string }, [string]>(
+      "select session from agent where id = ?"
+    )
+    .get(agent)?.session;
+  t.fake.exit(session ?? "");
+  await flush();
+};
+
+/** His ask, the main session's handoffs `hand` on its turn, and its reply: it is gone before any result. */
+const asked = async (
+  c: Case,
+  words: string,
+  hand: (main: string) => Promise<void>
+): Promise<void> => {
+  const { t } = c;
+  const end = askLife(t.agentService, { key: words, words }, () => undefined);
+  await flush();
+  const main =
+    t.agentService.db
+      .query<{ id: string }, []>("select id from agent where role = 'main'")
+      .get()?.id ?? "";
+  c.main = main;
+  await hand(main);
+  const ref = t.fake.said.at(-1)?.ref ?? "";
+  t.fake.hear(ref, { kind: "words", text: "Both are being checked." });
+  t.fake.exit(ref);
+  await end;
+};
+
+const compared = async (c: Case): Promise<void> => {
+  const { alder, birch, t } = c;
+  await asked(c, COMPARE, async (main) => {
+    const first = await said(t, main, "forward_owner_ask_to_agent", {
+      agent: alder,
+      kind: "research",
+      said: COMPARE,
+    });
+    expect(first).toContain("arrives in this conversation by itself");
+    expect(first).toContain("starts on it now");
+    const alderAsg = workOf(t, alder);
+    const second = await said(t, main, "forward_owner_ask_to_agent", {
+      agent: birch,
+      kind: "research",
+      reports_to: alderAsg,
+      said: COMPARE,
+    });
+    expect(second).toContain(`goes to ${alderAsg}`);
+  });
+};
+
+/** The assignment agent `agent` holds his ask on: the one work was handed to, else its own. */
+const workOf = (t: TestAgentService, agent: string): string =>
+  t.agentService.db
+    .query<{ id: string }, [string]>(
+      "select h.assignment_id as id from handed_work h join assignment s on s.id = h.assignment_id where s.agent_id = ? order by h.rowid desc limit 1"
+    )
+    .get(agent)?.id ?? asgOf(t.agentService, agent);
+
+const rowOf = (t: TestAgentService, agent: string): AssignmentRow => {
+  const s = assignmentOf(t.agentService.db, workOf(t, agent));
+  if (!s) {
+    throw new Error(`${agent} holds no handed work`);
+  }
+  return s;
+};
+
+const waitFor = (
+  t: TestAgentService,
+  agent: string,
+  results: string[]
+): Promise<string> =>
+  said(t, agent, "set_assignment_wake_conditions", {
+    events: [],
+    reason: "the other offer",
+    results,
+    until: ahead(600 * MIN),
+  });
+
+describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
+  test("with the main session gone, the dependency's result wakes the responsible assignment once and one comparison lands in his conversation, with the corrected deadline", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, birch, t } = c;
+    await compared(c);
+    await tick(t);
+    const birchAsg = workOf(t, birch);
+    expect(await waitFor(t, alder, [birchAsg])).not.toContain("error");
+    await endTurn(t, alder);
+    const before = t.turns(alder).length;
+    await tick(t);
+    expect(t.turns(alder)).toHaveLength(before);
+
+    expect(
+      await said(t, birch, "report_work_result", { text: "Birch: 90, Friday." })
+    ).toContain("which answers for the whole");
+    await said(t, birch, "finish_assignment", { outcome: "Birch checked." });
+    await endTurn(t, birch);
+    // Nothing of the part reaches his thread, and no turn of the main session starts on it.
+    expect(repliesOf(t)).toEqual([]);
+    const runsOfMain = t.turns(c.main).length;
+    await tick(t);
+    expect(t.turns(c.main)).toHaveLength(runsOfMain);
+    expect(t.turns(alder)).toHaveLength(before + 1);
+    expect(
+      await said(t, alder, "read_work_result", { from: birchAsg })
+    ).toContain("Birch: 90, Friday.");
+
+    advance(MIN);
+    // His correction comes while it works: no result goes out before it is read.
+    await asked(c, CORRECTED, async (main) => {
+      expect(
+        await said(t, main, "forward_owner_ask_to_agent", {
+          agent: alder,
+          said: CORRECTED,
+          to: workOf(t, alder),
+        })
+      ).toContain("gets these words while it runs");
+    });
+    expect(
+      await said(t, alder, "report_work_result", { text: "By Monday: Birch." })
+    ).toContain("Not done");
+    expect(repliesOf(t)).toEqual([]);
+    await waitFor(t, alder, []);
+    await endTurn(t, alder);
+    await tick(t);
+    expect(
+      await said(t, alder, "report_work_result", {
+        text: "By Friday, Birch is cheaper.",
+      })
+    ).toContain("in the conversation");
+    // Once: a second report, and the finish after it, add nothing.
+    expect(
+      await said(t, alder, "report_work_result", { text: "Again." })
+    ).toContain("Not done");
+    await said(t, alder, "finish_assignment", { outcome: "Compared." });
+    expect(repliesOf(t)).toEqual(["By Friday, Birch is cheaper."]);
+    const [first] = stored(t);
+    const reply = stored(t).find((e) => e.follows !== null);
+    expect(reply?.follows).toBe(first?.id ?? 0);
+    expect(
+      readUnsentThreadPushes(t.agentService.db).map((p) => p.entryId)
+    ).toContain(reply?.id ?? 0);
+  });
+
+  test("a result in before the wait wakes nothing until the wait names it, then at once", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, birch, t } = c;
+    await compared(c);
+    await tick(t);
+    const birchAsg = workOf(t, birch);
+    await said(t, birch, "report_work_result", { text: "Birch: 90." });
+    const s = rowOf(t, alder);
+    const isWoken = (): boolean =>
+      requestedWakeOf(t.agentService.db, s).events.some(
+        (e) => e.name === WORK_REPORTED
+      );
+    expect(
+      selectQueuedEvents(t.agentService.db, s.id).map((e) => e.name)
+    ).toContain(WORK_REPORTED);
+    expect(isWoken()).toBe(false);
+    expect(await waitFor(t, alder, [birchAsg])).toContain("arrived");
+    expect(isWoken()).toBe(true);
+    await said(t, alder, "read_work_result", { from: birchAsg });
+    expect(isWoken()).toBe(false);
+  });
+
+  test("a wait without results, or one naming work that reports to no one here, is woken by none", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, birch, t } = c;
+    await compared(c);
+    await tick(t);
+    expect(await waitFor(t, alder, ["asg_unknown"])).toContain(
+      "has no work that reports to you"
+    );
+    await waitFor(t, alder, []);
+    await endTurn(t, alder);
+    const before = t.turns(alder).length;
+    await said(t, birch, "report_work_result", { text: "Birch: 90." });
+    await tick(t);
+    expect(t.turns(alder)).toHaveLength(before);
+  });
+
+  test("finishing without a report gives the outcome as the result; a second turn's wait never loses the debt", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, t } = c;
+    await asked(c, COMPARE, async (main) => {
+      await said(t, main, "forward_owner_ask_to_agent", {
+        agent: alder,
+        said: COMPARE,
+      });
+    });
+    await tick(t);
+    await waitFor(t, alder, []);
+    await endTurn(t, alder);
+    advance(601 * MIN);
+    await tick(t);
+    expect(owedWorkOf(t.agentService.db, workOf(t, alder))).toHaveLength(1);
+    await said(t, alder, "finish_assignment", { outcome: "Alder is cheaper." });
+    expect(repliesOf(t)).toEqual(["Alder is cheaper."]);
+  });
+
+  test("a restart between the report and the wake keeps the result and the push still owed", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, birch, t } = c;
+    await compared(c);
+    await tick(t);
+    await waitFor(t, alder, [workOf(t, birch)]);
+    await endTurn(t, alder);
+    await said(t, birch, "report_work_result", { text: "Birch: 90." });
+    const db = openAgentServiceStore(t.path);
+    endTurnsCutByRestart({ ...t.agentService, db });
+    const s = rowOf(t, alder);
+    expect(requestedWakeOf(db, s).events.map((e) => e.name)).toEqual([
+      WORK_REPORTED,
+    ]);
+    db.close();
+  });
+
+  test("his deletion of the ask takes what is owed on it: no result is told or read", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, birch, t } = c;
+    await compared(c);
+    await tick(t);
+    const birchAsg = workOf(t, birch);
+    await waitFor(t, alder, [birchAsg]);
+    await said(t, birch, "report_work_result", { text: "Birch: 90." });
+    const [first] = stored(t);
+    blankThreadEntries(t.agentService.db, [first?.id ?? 0], [], ahead(0));
+    const s = rowOf(t, alder);
+    expect(
+      requestedWakeOf(t.agentService.db, s).events.map((e) => e.name)
+    ).not.toContain(WORK_REPORTED);
+    expect(
+      await said(t, alder, "read_work_result", { from: birchAsg })
+    ).not.toContain("Birch: 90.");
+    expect(
+      await said(t, alder, "report_work_result", { text: "Birch." })
+    ).toContain("Not done");
+    expect(repliesOf(t)).toEqual([]);
+  });
+
+  test("the responsible assignment gone, the part's result reaches his conversation instead of no one", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, birch, t } = c;
+    await compared(c);
+    await tick(t);
+    closeOpenAssignment(t.agentService.db, workOf(t, alder), {
+      outcome: "over",
+    });
+    expect(
+      await said(t, birch, "report_work_result", { text: "Birch: 90." })
+    ).toContain("in the conversation");
+    expect(repliesOf(t)).toEqual(["Birch: 90."]);
+  });
+
+  test("work whose agent never read it is owed by the worker that takes it over", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, t } = c;
+    await asked(c, COMPARE, async (main) => {
+      await said(t, main, "forward_owner_ask_to_agent", {
+        agent: alder,
+        said: COMPARE,
+      });
+    });
+    const old = workOf(t, alder);
+    closeOpenAssignment(t.agentService.db, old, { outcome: "over" });
+    await receiveSpokenAndForwardedOwnerAsks(t.agentService);
+    const rows = t.agentService.db
+      .query<{ id: string }, []>("select assignment_id as id from handed_work")
+      .all();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.id).not.toBe(old);
+    expect(repliesOf(t)).toEqual([]);
+  });
+});

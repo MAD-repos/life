@@ -23,6 +23,7 @@ import { LEDGER } from "../../memory/store/memory-paths";
 import { time } from "../../memory/time/zone-store";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as push from "../../sources/voice-server/voice-server-push";
+import { CUT_BY_RESTART } from "../../wire/main-session-wire";
 import { defaultWorkerOf, readWorkerBrief } from "../assignments/role-agents";
 import {
   closeOpenAssignment,
@@ -36,8 +37,8 @@ import {
   seeding,
   setup,
 } from "../test-support/test-agent-service";
-import { askLife, CUT_BY_RESTART } from "./main-session";
-import { COULD_NOT_START } from "./main-turn-limit";
+import { askLife } from "./main-session";
+import { COULD_NOT_START } from "./main-turn-end";
 import {
   AMBIGUOUS_TIMING,
   NOT_SURE,

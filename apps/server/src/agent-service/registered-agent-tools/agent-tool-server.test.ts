@@ -736,6 +736,7 @@ const ROLE_TOOL_SERVERS = {
   main: {
     longest: 1013,
     tools: [
+      "answer_follow_up",
       "apply_owner_instruction",
       "change_design",
       "change_directory_entry",
@@ -771,11 +772,13 @@ const ROLE_TOOL_SERVERS = {
       "read_assignment_question",
       "read_contested_request",
       "read_forwarded_owner_ask",
+      "read_work_result",
       "replace_matter_work_notes",
+      "report_work_result",
       "set_assignment_wake_conditions",
       "submit_request_for_owner",
     ],
-    total: 12_150 + OWNER_PLACEHOLDER_GROWTH,
+    total: 12_470 + OWNER_PLACEHOLDER_GROWTH,
   },
 };
 

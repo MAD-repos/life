@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { HANDED_KINDS } from "../../agent-service-reads/agent-service-turn-reads";
 import { RegisteredAgentChange } from "../../host/agents/change-registered-agent";
+import { answerFollowUp } from "../main-session/follow-up-answers";
 import {
   askAgent,
   assignmentRecordOf,
@@ -22,14 +23,32 @@ export function mainSessionToolsOf(
       access: "write",
       allowedAgentRoles: ["main"],
       input: z.object({
+        entry: z.int().min(1),
+        text: z.string().trim().min(1).max(20_000),
+      }),
+      name: "answer_follow_up",
+      run: ({ entry, text }, _, turn) =>
+        answerFollowUp(agentService, turn?.id, entry, text),
+      says: "Main only. Answer a message that came while you worked (`entry`, given with it) without ending the work in progress. `text` is the complete answer, written like a final reply, and reaches the phone at once under that question. Once per message. Text between tool calls is only a passing update and is not kept as its answer.",
+    }),
+    registeredAgentTool({
+      access: "write",
+      allowedAgentRoles: ["main"],
+      input: z.object({
         agent: RegisteredAgentChange.shape.agent.unwrap(),
         kind: z.enum([...HANDED_KINDS, "question"]).optional(),
+        reports_to: z.string().min(1).max(200).optional(),
         said: z.string().min(1).max(8000),
         to: z.string().min(1).max(200).optional(),
       }),
       isData: true,
       name: "forward_owner_ask_to_agent",
-      run: async ({ agent, kind, said, to }, _, turn, caller) => {
+      run: async (
+        { agent, kind, reports_to: reportsTo, said, to },
+        _,
+        turn,
+        caller
+      ) => {
         const words = caller.hisWords(said, "quote");
         if (kind === "question") {
           return await askAgent(agentService, agent, words, turn?.id, to);
@@ -40,7 +59,8 @@ export function mainSessionToolsOf(
           words,
           turn?.id,
           to,
-          kind
+          kind,
+          reportsTo
         );
         if (!("error" in told)) {
           caller.acted({
@@ -54,7 +74,8 @@ export function mainSessionToolsOf(
       says: [
         "Main only. Forward `said` to one active registered `agent` as `ask.told` (read via `read_forwarded_owner_ask`). Choose `kind` from redraft, reply, research, booking, lookup or other. For a question about its work use `question`. The reply returns as data within a minute or follows in the thread. Meanwhile `read_matter` or `read_assignment` can show progress.",
         "Pass `to` only with a verified open assignment ID from a handoff or question result. `read_matter` and `read_registered_agents` omit assignment IDs. In requests-only mode omit `to` for distinct new work. Otherwise defaults to its own assignment, else the active one.",
-        'Deduplicated per ask and destination. `state: "handed"` proves assignment only. Running and completion need separate evidence. Report unassigned work.',
+        "Deduplicated per ask and destination. `handed` means assigned, not done. Report unassigned work.",
+        "The receipt says what is `next` and where the `result` goes: never check back. When several handoffs make one answer, one assignment owns it: pass its ID as `reports_to` on others.",
         "An agent can wait for an event such as arrival (`stay.arrived`). `change_todo_item` reminds by date only.",
       ].join(" "),
     }),

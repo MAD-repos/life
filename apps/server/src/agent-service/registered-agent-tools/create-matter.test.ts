@@ -70,6 +70,7 @@ test("c1-open-matter-no-truth: main session create_matter opens a matter from ve
     acts: [],
     askKey: "ask-key-1",
     entry,
+    followUps: new Map(),
     isTap: false,
     say: () => undefined,
     words: [{ ask: "ask-key-1", isSpoken: false, screen: "null", text: words }],

@@ -16,7 +16,11 @@ import type {
   MainSessionAnswer,
   MainSessionLine,
 } from "../../wire/main-session-wire";
-import { hisOwnWordsOf } from "../../wire/main-session-wire";
+import {
+  CUT_BY_RESTART,
+  errorAnswerOf,
+  hisOwnWordsOf,
+} from "../../wire/main-session-wire";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { readMainBrief } from "../assignments/agent-packet";
 import {
@@ -34,6 +38,8 @@ import {
 } from "../runtimes/runtime-fallback";
 import type { AgentService } from "../store/agent-service-writes";
 import { updateAgentProfile } from "../store/agent-session-writes";
+import type { UnsentThreadPush } from "../store/thread-push-queue";
+import { oweThreadPush } from "../store/thread-push-queue";
 import {
   linkThreadEntryTurn,
   unlinkThreadEntryTurn,
@@ -51,7 +57,7 @@ import {
 import { hearAnswer, recordMainTurnSpan } from "./main-session-lines";
 import type { Ask } from "./main-session-prompt";
 import { messageOf, steeredOf } from "./main-session-prompt";
-import type { TurnState } from "./main-session-turn-state";
+import type { FollowUp, TurnState } from "./main-session-turn-state";
 import {
   askScopeOfAsk,
   lifeReacts,
@@ -60,14 +66,15 @@ import {
 } from "./main-session-turn-state";
 import {
   COULD_NOT_START,
-  endWithinLimit,
+  endOfMainTurn,
   STOPPED,
   settleMainSessionAnswer,
-} from "./main-turn-limit";
+} from "./main-turn-end";
 import {
   answerEntry,
   askEntryOf,
   endEntryWith,
+  isEntryOpen,
   openEntry,
   react,
   recordTold,
@@ -82,9 +89,6 @@ const ASKS_KEPT = 20;
 
 /** What his phone says while the main session is stopped. */
 const MAIN_STOPPED = "Life's main session is stopped.";
-/** What he sees when a restart cut the main session's turn on his ask: never asked again, its acts would run twice. */
-export const CUT_BY_RESTART =
-  "Life restarted before it finished this: say it again.";
 
 type AskPhase = "queued" | "opening" | "running" | "settled";
 
@@ -96,9 +100,11 @@ interface ActiveAsk {
   entry: number;
   /** Settles once its turn is running (its `steer` set) or never will: what an ask during `opening` waits on. */
   launched?: PromiseWithResolvers<void>;
+  /** Settles at its running turn's next step ended: when words its runtime refused are offered again. */
+  moved?: PromiseWithResolvers<void>;
   phase: AskPhase;
-  /** Gives its running turn his next ask's words (`Runtime.steer`): whether the runtime took them. */
-  steer?: (next: Ask, entry: number) => Promise<boolean>;
+  /** Gives its running turn his next ask's words (`Runtime.steer`): the answer of its own they may get, when the runtime took them. */
+  steer?: (next: Ask, entry: number) => Promise<FollowUp | undefined>;
 }
 
 interface Heard extends ActiveAsk {
@@ -257,8 +263,8 @@ const markHandleOpening = (handle: ActiveAsk): void => {
 
 /**
  * A wake for a busy agent steers its running turn; it never queues (his ruling of 4 Dec 2026): ask `ask` goes into the
- * main session's turn opening or running, and ends with it. Only a turn whose runtime refuses his words is waited out,
- * and then its successor, if one began meanwhile, is steered. Undefined when no turn is left to steer: the ask has
+ * main session's turn opening or running, and ends with it. Words its runtime refuses are offered again at the turn's next
+ * step, in order, or to its successor once it ended; his Stop ends the wait. Undefined when no turn is left to steer: the ask has
  * claimed the next (`opening`) and opens it.
  */
 async function steerIntoTurn(
@@ -277,7 +283,9 @@ async function steerIntoTurn(
   ) {
     const opening = running.phase === "opening" && running.launched;
     // biome-ignore lint/performance/noAwaitInLoops: each try is on the turn the last wait found
-    if (!opening && running.ended && (await running.steer?.(ask, entry))) {
+    const taken =
+      !opening && running.ended ? await running.steer?.(ask, entry) : undefined;
+    if (taken && running.ended) {
       asked();
       say({ entry, kind: "thinking", replyEntry: running.entry });
       handle.phase = "running";
@@ -286,14 +294,23 @@ async function steerIntoTurn(
       if (handle.abort.signal.aborted) {
         await handle.cancelRun?.();
       }
-      return steeredEnd(db, entry, await running.ended);
+      // An answer of its own ends it at once; else it ends with the turn it went into.
+      return await Promise.race([
+        taken.answered.promise,
+        running.ended.then((ran) => steeredEnd(entry, ran, taken)),
+      ]);
     }
     if (!(opening || isWaiting)) {
       isWaiting = true;
       say({ kind: "status", state: "queued" });
     }
     const waited = await waitForTurn(
-      opening ? opening.promise : (running.ended ?? running.launched.promise),
+      opening
+        ? opening.promise
+        : Promise.race([
+            running.ended ?? running.launched.promise,
+            ...(running.moved ? [running.moved.promise] : []),
+          ]),
       handle.abort.signal
     );
     if (waited === "aborted") {
@@ -338,22 +355,56 @@ async function answer(
   }
 }
 
-/**
- * How an ask steered into a running turn ends, with that turn: its words answered there (nothing here), or the
- * same failure.
- */
-function steeredEnd(
+/** What he sees on words that may never have reached the model: only he sends them again. */
+const UNSURE = "Life may not have got this. Send it again if it still matters.";
+
+/** How an ask steered into a running turn ends with that turn (`ran`): its words answered there (nothing here), or the same failure. */
+const steeredEnd = (
+  entry: number,
+  ran: MainSessionAnswer,
+  { isUnsure }: FollowUp
+): MainSessionAnswer => {
+  if (ran.kind === "reply" && isUnsure) {
+    return errorAnswerOf(entry, UNSURE);
+  }
+  return ran.kind === "reply"
+    ? { acts: [], entry, kind: "reply", refs: [], text: "" }
+    : errorAnswerOf(entry, ran.what);
+};
+
+/** Stores that end on entry `entry`, in the turn's own settlement; one answered on its own before (`answerFollowUp`) keeps that answer. */
+const endFollowUp = (
   db: AgentService["db"],
   entry: number,
-  ran: MainSessionAnswer
-): MainSessionAnswer {
-  if (ran.kind !== "reply") {
-    endEntryWith(db, entry, ran.what, true);
-    return { entry, kind: "error", what: ran.what };
+  ran: MainSessionAnswer,
+  followUp: FollowUp
+): void => {
+  if (!isEntryOpen(db, entry)) {
+    return;
   }
-  answerEntry(db, entry, { refs: [], text: "" });
-  return { acts: [], entry, kind: "reply", refs: [], text: "" };
-}
+  const end = steeredEnd(entry, ran, followUp);
+  if (end.kind === "reply") {
+    // Answered in the root's reply, which tells him itself.
+    answerEntry(db, entry, end);
+    return;
+  }
+  endEntryWith(db, entry, end.what, true);
+  owePushIfAway(db, entry, "thread.failed");
+};
+
+/** Owes his phone a notification of entry `entry`'s outcome when no phone hears that ask now: he left, so he is told. A spoken ask has its own (`askSpoken`). */
+export const owePushIfAway = (
+  db: AgentService["db"],
+  entry: number,
+  kind: UnsentThreadPush["kind"]
+): void => {
+  const asks = asksOf.get(db)?.values() ?? [];
+  for (const ask of asks) {
+    if (ask.entry === entry && ask.hearers.size === 0) {
+      oweThreadPush(db, kind, entry, clock());
+    }
+  }
+};
 
 /** His words of ask `ask` on entry `entry`, as its turn counts them (`hisWordsIn`). */
 const wordsOf = (ask: Ask, entry: number): TurnState["words"][number] => ({
@@ -366,7 +417,7 @@ const wordsOf = (ask: Ask, entry: number): TurnState["words"][number] => ({
 /**
  * How turn `turn`'s run `ref` takes his next ask: its words count as this turn's (`hisWordsIn`) from before the turn can
  * act on them, and its entry is this turn's, so a restart refuses to replay it (`storedAnswerOf`), as it does this ask.
- * Words the runtime refuses are taken back. Whether it took them.
+ * Words the runtime refuses are taken back. Taken, the answer of its own this ask may get before the turn ends.
  */
 const steerOf =
   (
@@ -380,15 +431,26 @@ const steerOf =
     linkThreadEntryTurn(db, nextEntry, turn);
     const words = wordsOf(next, nextEntry);
     state.words.push(words);
+    const followUp: FollowUp = {
+      answered: Promise.withResolvers<MainSessionAnswer>(),
+      isUnsure: false,
+    };
+    state.followUps.set(nextEntry, followUp);
     const steered = steeredOf(db, next, nextEntry);
     recordTold(db, nextEntry, steered.told);
-    const isTaken = await runtime.steer(ref, steered.text).catch(() => false);
+    // A steer that threw may have reached the model: kept as taken, never given twice. It ends with the turn.
+    const isTaken = await runtime.steer(ref, steered.text).catch(() => {
+      followUp.isUnsure = true;
+      return true;
+    });
     if (!isTaken) {
       // Untold too: an ask the turn never took told no card (`postedSinceOf`).
       unlinkThreadEntryTurn(db, nextEntry);
       state.words.splice(state.words.indexOf(words), 1);
+      state.followUps.delete(nextEntry);
+      return;
     }
-    return isTaken;
+    return followUp;
   };
 
 /** One ask's turn, run now through the unified agent-turn lifecycle. */
@@ -440,11 +502,14 @@ async function answerNow(
     acts: [],
     askKey: ask.key,
     entry,
+    followUps: new Map(),
     isTap: ask.tap === true,
     say,
     words: [wordsOf(ask, entry)],
   };
   let claimedTurn: number | undefined;
+  /** His Stop, or a fence, reached the running turn. */
+  const stopped = Promise.withResolvers<void>();
   let turnTraceId: string | undefined;
   const started = performance.now();
   const heard = hearAnswer(
@@ -463,7 +528,7 @@ async function answerNow(
       cause: MAIN_ASK,
       context: {
         awaitEnd: (run, { ref }) =>
-          endWithinLimit(runtime, { ...run, ref: ref ?? "" }),
+          endOfMainTurn(runtime, { ...run, ref: ref ?? "" }, stopped.promise),
         entry,
         mode: "ask",
         onDispatched: () => {
@@ -490,7 +555,17 @@ async function answerNow(
             settled.answer.kind === "reply"
           );
           answerResult = settled.answer;
-          return settled.write;
+          const kind =
+            settled.answer.kind === "reply"
+              ? "thread.answered"
+              : "thread.failed";
+          return (txDb) => {
+            settled.write(txDb);
+            owePushIfAway(txDb, entry, kind);
+            for (const [id, followUp] of state.followUps) {
+              endFollowUp(txDb, id, settled.answer, followUp);
+            }
+          };
         },
       },
       dispatch: async ({ signal, turn }) => {
@@ -529,12 +604,32 @@ async function answerNow(
           agent,
           session,
           `${moved}${isFresh ? carriedOf(db, entry) : ""}${message.text}`,
-          heard.hear,
+          (u) => {
+            heard.hear(u);
+            // A step ended: what the runtime refused before may go in now (`steerIntoTurn`).
+            if (
+              u.kind === "working" &&
+              u.state !== "in_progress" &&
+              u.state !== "pending"
+            ) {
+              handle.moved?.resolve();
+              handle.moved = Promise.withResolvers<void>();
+            }
+          },
           signal,
           isFresh
         );
-        const cancelRun = () => runtime.cancel(run.ref).catch(() => undefined);
+        const cancelRun = async () => {
+          state.isStopped = true;
+          stopped.resolve();
+          // Never waited on past its end: a runtime that ignores it has its session stopped (`endOfMainTurn`).
+          await Promise.race([
+            runtime.cancel(run.ref).catch(() => undefined),
+            run.ended,
+          ]);
+        };
         handle.phase = "running";
+        handle.moved ??= Promise.withResolvers<void>();
         handle.cancelRun = cancelRun;
         handle.steer = steerOf(db, runtime, run.ref, state, turn);
         handle.launched?.resolve();
@@ -603,16 +698,12 @@ export function storedAnswerOf(
   if (!e.answered_at) {
     // A non-null `turn_id` means a turn was claimed and never proven unstarted: never auto-replay a possibly dispatched ask.
     if (e.turn_id !== null) {
-      return {
-        entry: e.id,
-        kind: "error",
-        what: e.error ?? CUT_BY_RESTART,
-      };
+      return errorAnswerOf(e.id, e.error ?? CUT_BY_RESTART);
     }
     return { entry: e.id };
   }
   return e.answer === null
-    ? { entry: e.id, kind: "error", what: e.error ?? "Life gave no answer." }
+    ? errorAnswerOf(e.id, e.error ?? "Life gave no answer.")
     : {
         acts: [],
         entry: e.id,
@@ -669,7 +760,8 @@ const hearStoredSteer = (
   stored: MainSessionAnswer,
   hear: (line: MainSessionLine) => void
 ): void => {
-  if (key === undefined || stored.kind !== "reply") {
+  // One answered on its own needs no other entry's reply.
+  if (key === undefined || stored.kind !== "reply" || stored.text) {
     return;
   }
   const turn = askEntryOf(db, key)?.turn_id;
@@ -684,12 +776,13 @@ const hearStoredSteer = (
  * thread entry. A retry under the same key (one of the last `ASKS_KEPT` that reached the session) replays the lines so
  * far and ends with the same answer: never asked twice; the key with other words is refused. An ask that never reached
  * the session (busy, no place, a session that would not take it) is not kept, but a spoken one ends there, its error
- * his line.
+ * his line. `left` says its hearer went (his phone disconnected): the ask runs on, and he is notified of its outcome.
  */
 export function askLife(
   agentService: AgentService,
   ask: Ask,
-  hear: (l: MainSessionLine) => void
+  hear: (l: MainSessionLine) => void,
+  left?: AbortSignal
 ): Promise<MainSessionAnswer> {
   const byKey = asksOf.get(agentService.db) ?? new Map<string, Heard>();
   asksOf.set(agentService.db, byKey);
@@ -708,10 +801,12 @@ export function askLife(
       hear(l);
     }
     known.hearers.add(hear);
+    left?.addEventListener("abort", () => known.hearers.delete(hear));
     return known.end;
   }
   const lines: MainSessionLine[] = [];
   const hearers = new Set([hear]);
+  left?.addEventListener("abort", () => hearers.delete(hear));
   const say = (l: MainSessionLine) => {
     lines.push(l);
     for (const h of hearers) {

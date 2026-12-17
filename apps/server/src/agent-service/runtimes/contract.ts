@@ -205,7 +205,7 @@ export interface Runtime {
   /**
    * Gives the agent service's run on session `ref` (`start`, `send` or `talk`: workers and the main session alike) `text` mid-run,
    * as Nod steers (3 Dec 2026): Claude at its next step (`priority: "next"`), Codex by `turn/steer`, pi by its `steer`.
-   * True once the runtime took it; false when none runs.
+   * True once the runtime took it; false when none runs or it refused. Throws when it can't tell: never given twice.
    */
   steer: (ref: string, text: string) => Promise<boolean>;
   /**
