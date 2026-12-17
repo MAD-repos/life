@@ -3,10 +3,33 @@ import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
+import { z } from "zod";
+import { focusedReviewSectionOf, parseMarkdown } from "./door-helpers";
+import type { Io } from "./promotion-io";
 import type { PromotionState } from "./promotion-state";
-import { readState } from "./promotion-state";
+import { promoterCommandOf, readState, SHORT_SHA } from "./promotion-state";
 
 const SHA = /^[0-9a-f]{40}$/u;
+const GIT_LOG_TIMEOUT_MS = 5000;
+const PR_LOOKUP_TIMEOUT_MS = 8000;
+const TOTAL_LOOKUP_BUDGET_MS = 20_000;
+const MERGE_COMMIT_SHA = "merge_commit_sha";
+const LOG_FORMAT = `--format=${["%x1e%H", "%s"].join("%x1f")}`;
+const PR_SUFFIX = /\(#(?<number>\d+)\)\s*$/u;
+const LINE_BREAK = /\r?\n/u;
+const WHITESPACE = /\s+/gu;
+const REVIEWED_HEAD =
+  /^\s*(?:[-*+]\s+)?(?:\*\*)?Reviewed head(?:\*\*)?:\s*`?(?<sha>[0-9a-f]{7,40})`?\s*$/iu;
+const REVIEWER =
+  /^\s*(?:[-*+]\s+)?(?:\*\*)?Reviewer(?:\*\*)?:\s*(?<who>.*?)\s*$/iu;
+
+const pullRequestSchema = z.object({
+  body: z.string().nullish(),
+  head: z.object({ sha: z.string().min(1) }),
+  [MERGE_COMMIT_SHA]: z.string().min(1),
+});
+
+type ApprovalContextIo = Pick<Io, "gh" | "git" | "now" | "repository">;
 
 const approvalsPath = (common: string): string =>
   join(common, "life-promotion-approvals.jsonl");
@@ -82,4 +105,285 @@ const approve = async (
   );
 };
 
-export { approve, isApproved, tokenHashOf };
+type ParsedCommitRecord =
+  | { files: string[]; kind: "pr"; number: number; sha: string }
+  | { kind: "no-pr"; sha: string };
+
+const parseCommitRecord = (
+  record: string,
+  trustSet: ReadonlySet<string>
+): ParsedCommitRecord | undefined => {
+  const [header = "", ...rest] = record.split(LINE_BREAK);
+  const [sha = "", ...subjectParts] = header.split("\x1f");
+  const subject = subjectParts.join("\x1f").trim();
+  const files = rest
+    .map((line: string): string => line.trim())
+    .filter((file: string): boolean => trustSet.has(file));
+  if (files.length === 0) {
+    return undefined;
+  }
+  const normalizedSha = sha.toLowerCase();
+  const number = Number(PR_SUFFIX.exec(subject)?.groups?.number ?? "");
+  if (Number.isInteger(number) && number > 0) {
+    return { files, kind: "pr", number, sha: normalizedSha };
+  }
+  return normalizedSha === ""
+    ? undefined
+    : { kind: "no-pr", sha: normalizedSha };
+};
+
+interface VerifierPrCommits {
+  commits: Set<string>;
+  files: string[];
+  number: number;
+}
+
+/** Maps first-parent commits touching listed verifier paths to PR numbers and non-PR short SHAs, preserving `trust` file order. */
+const parseVerifierCommits = (
+  logOutput: string,
+  trust: readonly string[]
+): { noPrCommits: string[]; prs: VerifierPrCommits[] } => {
+  const trustSet = new Set(trust);
+  const byPr = new Map<number, { commits: Set<string>; files: Set<string> }>();
+  const noPrCommits = new Set<string>();
+  const parsedRecords = logOutput
+    .split("\x1e")
+    .map((raw: string): string => raw.trim())
+    .filter(Boolean)
+    .flatMap((record: string): ParsedCommitRecord[] => {
+      const parsed = parseCommitRecord(record, trustSet);
+      return parsed === undefined ? [] : [parsed];
+    });
+  for (const parsed of parsedRecords) {
+    if (parsed.kind === "no-pr") {
+      noPrCommits.add(parsed.sha.slice(0, SHORT_SHA));
+    } else {
+      const entry = byPr.get(parsed.number) ?? {
+        commits: new Set<string>(),
+        files: new Set<string>(),
+      };
+      if (parsed.sha !== "") {
+        entry.commits.add(parsed.sha);
+      }
+      for (const file of parsed.files) {
+        entry.files.add(file);
+      }
+      byPr.set(parsed.number, entry);
+    }
+  }
+  return {
+    noPrCommits: [...noPrCommits],
+    prs: [...byPr.entries()].map(
+      ([number, entry]): VerifierPrCommits => ({
+        commits: entry.commits,
+        files: trust.filter((file: string): boolean => entry.files.has(file)),
+        number,
+      })
+    ),
+  };
+};
+
+const formatFieldValues = (values: string[], separator: string): string => {
+  if (values.length === 0) {
+    return "none";
+  }
+  if (values.length === 1) {
+    return values[0] ?? "none";
+  }
+  return `multiple (${values.join(separator)})`;
+};
+
+/** Reads unfenced `Reviewer:` and `Reviewed head:` values inside `## Focused review`. */
+const parseReviewFields = (
+  body: string
+): { reviewedHead: string; reviewer: string } => {
+  const { lines } = parseMarkdown(body);
+  const section = focusedReviewSectionOf(lines).review;
+  const reviewers = section.flatMap((line): string[] => {
+    const who = REVIEWER.exec(line.text)
+      ?.groups?.who?.replaceAll(WHITESPACE, " ")
+      .trim();
+    return who !== undefined && who !== "" ? [who] : [];
+  });
+  const reviewedHeads = section.flatMap((line): string[] => {
+    const sha = REVIEWED_HEAD.exec(line.text)?.groups?.sha?.toLowerCase();
+    return sha === undefined ? [] : [sha];
+  });
+  return {
+    reviewedHead: formatFieldValues(reviewedHeads, ", "),
+    reviewer: formatFieldValues(reviewers, " | "),
+  };
+};
+
+interface VerifierPrReview {
+  files: string[];
+  landedHead: string;
+  number: number;
+  reviewedHead: string;
+  reviewer: string;
+}
+
+/** Queries one PR within the remaining budget; returns undefined on timeout, error, bad payload or merge-commit mismatch. */
+const readPullRequestReview = (
+  io: ApprovalContextIo,
+  pr: VerifierPrCommits,
+  timeoutMs: number
+): VerifierPrReview | undefined => {
+  let res: { code: number; stderr: string; stdout: string };
+  try {
+    res = io.gh(
+      ["api", `repos/${io.repository}/pulls/${pr.number}`],
+      timeoutMs
+    );
+  } catch {
+    return undefined;
+  }
+  if (res.code !== 0) {
+    return undefined;
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(res.stdout);
+  } catch {
+    return undefined;
+  }
+  const parsed = pullRequestSchema.safeParse(raw);
+  if (!parsed.success) {
+    return undefined;
+  }
+  const mergeSha = parsed.data[MERGE_COMMIT_SHA].toLowerCase();
+  if (pr.commits.size > 0 && !pr.commits.has(mergeSha)) {
+    return undefined;
+  }
+  const fields = parseReviewFields(parsed.data.body ?? "");
+  return {
+    files: pr.files,
+    landedHead: parsed.data.head.sha.toLowerCase(),
+    number: pr.number,
+    reviewedHead: fields.reviewedHead,
+    reviewer: fields.reviewer,
+  };
+};
+
+interface VerifierPrLookup {
+  isLogFailed: boolean;
+  missing: number[];
+  noPrCommits: string[];
+  reviews: VerifierPrReview[];
+}
+
+/** Best-effort bounded lookup of PR review metadata for verifier paths in `base..candidate`; never throws. */
+const readVerifierPrReviews = (
+  io: ApprovalContextIo,
+  base: string,
+  candidate: string,
+  trust: readonly string[]
+): VerifierPrLookup => {
+  if (base === "" || candidate === "" || trust.length === 0) {
+    return { isLogFailed: false, missing: [], noPrCommits: [], reviews: [] };
+  }
+  const deadline = io.now() + TOTAL_LOOKUP_BUDGET_MS;
+  let logOutput: string;
+  try {
+    logOutput = io.git(
+      [
+        "-c",
+        "core.quotePath=false",
+        "log",
+        "--first-parent",
+        "-m",
+        "--no-renames",
+        "--name-only",
+        LOG_FORMAT,
+        `${base}..${candidate}`,
+      ],
+      undefined,
+      GIT_LOG_TIMEOUT_MS
+    );
+  } catch {
+    return { isLogFailed: true, missing: [], noPrCommits: [], reviews: [] };
+  }
+  const { noPrCommits, prs } = parseVerifierCommits(logOutput, trust);
+  if (io.repository === "") {
+    return {
+      isLogFailed: false,
+      missing: prs.map((pr: VerifierPrCommits): number => pr.number),
+      noPrCommits,
+      reviews: [],
+    };
+  }
+  const missing: number[] = [];
+  const reviews: VerifierPrReview[] = [];
+  for (const pr of prs) {
+    const remaining = deadline - io.now();
+    if (remaining <= 0) {
+      missing.push(pr.number);
+    } else {
+      const review = readPullRequestReview(
+        io,
+        pr,
+        Math.min(PR_LOOKUP_TIMEOUT_MS, remaining)
+      );
+      if (review === undefined) {
+        missing.push(pr.number);
+      } else {
+        reviews.push(review);
+      }
+    }
+  }
+  return { isLogFailed: false, missing, noPrCommits, reviews };
+};
+
+const missingLinesOf = (context: VerifierPrLookup): string[] => {
+  if (context.isLogFailed) {
+    return ["PR review metadata missing (commit log lookup failed)."];
+  }
+  if (context.missing.length === 0) {
+    return [];
+  }
+  const ids = context.missing.map((n: number): string => `#${n}`).join(", ");
+  return [`PR review metadata missing (lookup failed): ${ids}.`];
+};
+
+const noPrLinesOf = (context: VerifierPrLookup): string[] =>
+  context.noPrCommits.length === 0
+    ? []
+    : [`Verifier changes with no PR: ${context.noPrCommits.join(", ")}.`];
+
+interface ApprovalBriefParams {
+  base: string;
+  candidate: string;
+  token: string;
+  trust: string[];
+}
+
+/** Builds the independent verifier-approval brief, including per-PR review context when available. */
+const approvalBriefOf = (
+  io: ApprovalContextIo,
+  params: ApprovalBriefParams
+): string => {
+  const { base, candidate, token, trust } = params;
+  const context = readVerifierPrReviews(io, base, candidate, trust);
+  const prLines =
+    context.reviews.length > 0
+      ? [
+          "PRs touching verifier paths:",
+          ...context.reviews.map(
+            (pr: VerifierPrReview): string =>
+              `- #${pr.number} (landed head ${pr.landedHead}; files: ${pr.files.join(", ")}): PR body says: Reviewer: ${pr.reviewer}; Reviewed head: ${pr.reviewedHead}`
+          ),
+        ]
+      : [];
+  return [
+    `Independently review the verifier changes in Life ${base}..${candidate} (production..main): ${trust.join(", ")}.`,
+    "Check that no change weakens its own acceptance (checks, proof selection, hooks, publishers, signing, release).",
+    "An independent review whose Reviewed head equals that PR's landed head is evidence you may reuse: spend your time on verifier changes nobody reviewed, though you still own the verdict and may recheck anything.",
+    ...prLines,
+    ...noPrLinesOf(context),
+    ...missingLinesOf(context),
+    `If clear, record it: ${promoterCommandOf("approve")} ${candidate} <your model and thread> ${token} "<one line>". Otherwise fix it through a reviewed PR to main or report the finding. You did not write these changes. Never share the token.`,
+  ].join("\n");
+};
+
+export type { ApprovalBriefParams, ApprovalContextIo };
+export { approvalBriefOf, approve, isApproved, tokenHashOf };

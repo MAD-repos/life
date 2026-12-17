@@ -19,8 +19,11 @@ interface Io {
     candidate: string
   ) => Promise<{ landed: string; patch: string }>;
   common: string;
-  gh: (args: string[]) => { code: number; stdout: string; stderr: string };
-  git: (args: string[], cwd?: string) => string;
+  gh: (
+    args: string[],
+    timeoutMs?: number
+  ) => { code: number; stdout: string; stderr: string };
+  git: (args: string[], cwd?: string, timeoutMs?: number) => string;
   gitOk: (args: string[]) => boolean;
   localCheck: (
     candidate: string,
@@ -46,12 +49,17 @@ const SWIFT = /\.swift$/u;
 const commandOf = (
   cmd: string[],
   cwd: string = ROOT,
-  env?: Env
+  env?: Env,
+  timeoutMs?: number
 ): { code: number; stderr: string; stdout: string } =>
-  execSyncResult(cmd, { cwd, env });
+  execSyncResult(cmd, { cwd, env, timeout: timeoutMs });
 
-const gitIn = (args: string[], cwd: string = ROOT): string => {
-  const res = commandOf(["git", ...args], cwd);
+const gitIn = (
+  args: string[],
+  cwd: string = ROOT,
+  timeoutMs?: number
+): string => {
+  const res = commandOf(["git", ...args], cwd, undefined, timeoutMs);
   if (res.code !== 0) {
     throw new Error(`git ${args.join(" ")}: ${res.stderr.trim()}`);
   }
@@ -378,7 +386,8 @@ const realIo = (): Io => {
     agent: agentOf(log),
     autofix: autofixIn(common),
     common,
-    gh: (args: string[]) => commandOf(["gh", ...args]),
+    gh: (args: string[], timeoutMs?: number) =>
+      commandOf(["gh", ...args], ROOT, undefined, timeoutMs),
     git: gitIn,
     gitOk: (args: string[]): boolean => commandOf(["git", ...args]).code === 0,
     localCheck: localCheckIn(common),
