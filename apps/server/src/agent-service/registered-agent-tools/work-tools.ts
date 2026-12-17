@@ -132,7 +132,7 @@ export function workToolsOf(
         });
         return "Done.";
       },
-      says: "End this assignment when no worker follow-up remains, with its `outcome` in one line, shown as the result of handed work you reported none for. Delivered Matter cards remain open (answers or revisions can reclaim a worker); held cards and direct-task cards are withdrawn. Keep open with an explicit wait for any pending reply, deadline or unsettled card.",
+      says: "End this assignment when no worker follow-up remains, with its `outcome` in one line, shown as the result of handed work with none reported. Delivered Matter cards remain open (answers or revisions can reclaim a worker); held cards and direct-task cards are withdrawn. Keep open with an explicit wait for any pending reply, deadline or unsettled card.",
       turnRules: ENDS_WORK,
     }),
     registeredAgentTool({
@@ -173,7 +173,7 @@ export function workToolsOf(
         reportWorkResult(agentService, s, text, () =>
           admitAssignmentCall(agentService, id, REPORTS_RESULT, s.id)
         ),
-      says: "Deliver the checked result of work handed to you (`ask.told`), once, written like a final reply. It goes to the conversation it was asked in, or to the assignment it reports to. If blocked for good, say what blocks it. A decision only the owner can make goes on a card first.",
+      says: "Deliver the checked result of handed work (`ask.told`), once, written like a final reply. It goes where the ask named. If blocked for good, say what blocks it. A decision only the owner can make goes on a card first.",
       turnRules: REPORTS_RESULT,
     }),
     registeredAgentTool({

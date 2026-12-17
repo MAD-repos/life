@@ -29,7 +29,7 @@ export function mainSessionToolsOf(
       name: "answer_follow_up",
       run: ({ entry, text }, _, turn) =>
         answerFollowUp(agentService, turn?.id, entry, text),
-      says: "Main only. Answer a message that came while you worked (`entry`, given with it) without ending the work in progress. `text` is the complete answer, written like a final reply, and reaches the phone at once under that question. Once per message. Text between tool calls is only a passing update and is not kept as its answer.",
+      says: "Main only. Answer a message that came during the work (`entry`, given with it) and go on working. `text`, the complete answer, reaches the phone at once under that question. Once per message. Text between tool calls is never its answer.",
     }),
     registeredAgentTool({
       access: "write",
