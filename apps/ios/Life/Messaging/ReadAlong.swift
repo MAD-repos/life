@@ -46,9 +46,10 @@ struct ReadAlong: View {
                 if isFetching {
                     Spinner(size: .small)
                 } else if failed {
-                    Image(systemName: "exclamationmark").font(.lineStrong)
+                    Image(systemName: "exclamationmark").font(.lineStrong).accessibilityHidden(true)
                 } else {
-                    Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.lineStrong)
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.lineStrong).accessibilityHidden(
+                        true)
                 }
             }
             .foregroundStyle(failed ? Palette.flag : Palette.fg)
