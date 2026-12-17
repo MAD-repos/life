@@ -1,4 +1,4 @@
-# Phone toasts [REVIEWING]
+# Phone toasts [IMPLEMENTING]
 
 Created: 2026-12-17
 Updated: 2026-12-17
@@ -22,9 +22,12 @@ tap, 4 s "Back online" and accessibility ids unchanged. Nothing but that system 
   `Root/ConnectionToast.swift` keeps only what the connection says and when.
 - Look: the bars' clear glass, `Glass.bar`, in one `GlassEffectContainer`. A vertical stack of separate capsules, newest
   on top, every one readable. No deck of overlapping cards: glass cannot sample glass, so a deck reads as mud.
-- Motion: a toast drops from the top edge, where the Dynamic Island sits, growing into place, and goes back the same
-  way. Others make room on the same spring. Content changes inside the same capsule. A drag follows the finger, resists downward,
+- Motion: a toast's glass materializes as it settles the last 16 pt into place, and dissolves as it lifts off. Tried and
+  dropped in the simulator: a drop from the Dynamic Island (glass dragged across the top bar, words wider than their
+  shrunken capsule) and the system's matched-geometry morph (a liquid neck, but narrow capsules drift sideways).
+  Others make room on the same spring. Content changes inside the same capsule. A drag follows the finger, resists downward,
   and a flick up or sideways sends it off at the finger's speed. Reduce Motion gets cross-fades.
+- The owner added a haptic as a toast lands (17 Dec): a light tap, the success tap for good news.
 - Time stops while he holds a toast or has opened its line. VoiceOver announces a new toast and has a dismiss action.
 - Touches outside a capsule reach the page. A sheet still covers toasts and keeps its inline mark.
 
@@ -33,9 +36,9 @@ RootView places it. No second client now: the gallery shows the stack.
 
 ## Milestones
 
-- [ ] Prototype motion and glass in the simulator
-- [ ] Build the model, host and connection client with tests
-- [ ] Move the invariant, gates and docs to the host
+- [x] Prototype motion and glass in the simulator
+- [x] Build the model, host and connection client with tests
+- [x] Move the invariant, gates and docs to the host
 - [ ] Prove light, dark, stack, swipe and Reduce Motion, then pass review
 
 ## Checks

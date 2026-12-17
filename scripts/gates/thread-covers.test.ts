@@ -18,7 +18,8 @@ const LAYERS = /\.(overlay|safeAreaInset|safeAreaBar)\s*[({]/;
 const COMPACT_TABS = /CompactTabsSlot\(\)/;
 const TAB_VIEW = /\bTabView\b/;
 const NOTICES = /\bNotices\(\)/;
-const TOAST = /\bConnectionToast\(\)/;
+const TOAST_HOST = /\bToastHost\(\)/;
+const TOAST_VIEW = /\bToastView\(/;
 /** A line that only closes, continues or binds: no child of the block. */
 const NOT_A_CHILD = /^[}.]|^let /;
 const OPENS = /{/g;
@@ -87,11 +88,11 @@ test("the views holding the thread layer only its fixed frame", () => {
       .filter((line) => LAYERS.test(line))
       .map((line) => `${file}: ${line.trim()}`)
   );
-  // The compact tabs (drawn once, in each tab's kept room), the connection toast (the owner's exception, 17 Dec 2026),
+  // The compact tabs (drawn once, in each tab's kept room), the toasts (the owner's exception, 17 Dec 2026),
   // the thread's Liquid Glass top bar and the ask field (on each pushed page, then on the thread).
   expect(layered).toEqual([
     "Root/RootView.swift: .overlay(alignment: .bottom) { CompactTabs() }",
-    "Root/RootView.swift: .overlay(alignment: .top) { ConnectionToast() }",
+    "Root/RootView.swift: .overlay(alignment: .top) { ToastHost() }",
     "Root/RootView.swift: .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { topControls }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page.what) }",
@@ -144,11 +145,18 @@ test("the thread's notices are drawn only in the thread", () => {
   expect(users).toEqual(["Thread/ThreadView.swift"]);
 });
 
-test("Life out of reach and back online are one toast, drawn only by RootView (flow L6 sees both)", () => {
-  const users = files.filter((file) =>
-    code(file).some((line) => TOAST.test(line))
-  );
-  expect(users).toEqual(["Root/RootView.swift"]);
+test("every toast is drawn by the one host, which RootView places once (flow L6 sees Life out of reach and back)", () => {
+  // The Debug gallery's sample of the host places nothing in the app.
+  const placed = (pattern: RegExp) =>
+    files
+      .filter((file) => !file.startsWith("DesignSystem/Catalog/"))
+      .flatMap((file) =>
+        code(file)
+          .filter((line) => pattern.test(line))
+          .map(() => file)
+      );
+  expect(placed(TOAST_HOST)).toEqual(["Root/RootView.swift"]);
+  expect(placed(TOAST_VIEW)).toEqual(["Toasts/ToastHost.swift"]);
 });
 
 /** The direct children of the block opened by the first line equal to `start` after the line equal to `after`. */

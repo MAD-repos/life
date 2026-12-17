@@ -30,6 +30,7 @@ struct RootView: View {
     @Environment(\.verticalSizeClass) private var heightClass
     /// What is open over the thread: only `OutsideThread`'s cases.
     @State private var door = OutsideThreadDoor()
+    @State private var toasts = Toasts()
     /// Shared namespace for the top bar's Liquid Glass buttons.
     @Namespace private var navGlass
     @Namespace private var pageZoom
@@ -105,9 +106,10 @@ struct RootView: View {
                 .task(id: isAsking) { await observeHardwareKeyboard() }
                 // On the tab view, so both tabs' pages take them: a page zooms out of its row in either tab.
                 .environment(\.pageZoom, pageZoom)
-                // Life out of reach, said once for both tabs and every page pushed on them: a glass capsule floating
-                // at the top, over whatever is there (the owner's ruling, 17 Dec 2026).
-                .overlay(alignment: .top) { ConnectionToast() }
+                // Every toast, over both tabs and every page pushed on them, floating at the top over whatever is there
+                // (the owner's rulings, 17 Dec 2026). Life out of reach is the first to post one.
+                .overlay(alignment: .top) { ToastHost() }
+                .connectionToast()
                 .transition(.opacity)
             }
 
@@ -152,6 +154,7 @@ struct RootView: View {
             life.cards.cancelDraftEdit()
         }
         .environment(\.designCatalog, life.designCatalog)
+        .environment(toasts)
         .outsideThreadDoor(door)
         // Around the door, so its sheets and covers read it too: their Close is the system's on that rail.
         .environment(\.hasTrailingSideBar, sideBar == .trailing)

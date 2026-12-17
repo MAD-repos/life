@@ -135,8 +135,8 @@ doc named.
 - **He is the center, not one more person:** his page and situation are projections like anyone's; his goals live only
   in `truth/me.md`; no separate record about him.
 - **Nothing draws over the thread except `OutsideThread`'s cases, the tabs (`TabView`, the Life and Messaging tabs;
-  Life's `CompactTabBar` in compact width) and the connection toast (`ConnectionToast`, the owner's ruling of 17 Dec
-  2026); the check enforces it.** Each tab has its own path on the one door. `.claude/rules/surfaces.md`.
+  Life's `CompactTabBar` in compact width) and the toasts (`ToastHost` alone draws them, the owner's rulings of
+  17 Dec 2026); the check enforces it.** Each tab has its own path on the one door. `.claude/rules/surfaces.md`.
 - **Prompts name the owner (`{{owner}}`), never a pronoun.** Model calls go only through the provider he chose.
   `models-and-prompts.md`.
 - **Dependencies point one way** between the server's layers (`docs/architecture.md`, "The code"); fallow and

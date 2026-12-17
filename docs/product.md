@@ -193,7 +193,12 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   page, or Messaging's list when the read names no chat. Out of reach, the skeleton shows the out-of-reach notice and
   reads again once Life answers; a read that fails, or 15 s with no answer, ends on Messaging's list with "Couldn't open
   that draft: <reason>". Messages themselves never notify: the real apps do.
-- Out of reach, one connection toast says so for the whole app: a small glass capsule floating just under the top bars,
+- Toasts are small capsules of the bars' clear glass floating at the top, just under the top bars, over both tabs and
+  every page pushed on them; the screen never moves for one. Its glass forms as it settles into place, with a light tap of the haptics (the success tap
+  for good news), and dissolves as it lifts off. Several stack, newest on top, three at most (older ones wait for room). A new one
+  about the same thing changes the words in place. A swipe up or sideways puts one away; one about something still true
+  then stays quiet until that ends. News goes by itself, its time stopped while a finger holds it or its second line is open.
+- Out of reach, one toast says so for the whole app,
   over both tabs and every page pushed on them, the thread included ("You're offline" when the phone
   has no network, "Your computer isn't answering" when it has one but Life doesn't answer, with "since 5:00 PM"). A tap
   shows what that means where he is: on the Life tab what waits ("2 waiting to go", "Nothing is lost"), on Messaging

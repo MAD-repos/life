@@ -635,11 +635,35 @@ import XCTest
         appears(element(AID.noticeOutOfReach), "the toast over the thread")
         XCTAssertFalse(inThread(AID.noticeOutOfReach).exists, "never a turn in the thread")
         XCTAssertFalse(app.buttons["Life is out of reach"].exists, "no '!' in the top bar")
+        // Its second line follows the tab he is on.
+        let toast = element(AID.noticeOutOfReach)
         tap(AID.messagingTab)
-        appears(element(AID.noticeOutOfReach), "the same toast on Messaging")
+        poll("Messaging's line") { (toast.value as? String)?.hasPrefix("Chat changes") == true }
+        tap(AID.lifeTab)
+        poll("the Life tab's line") { (toast.value as? String)?.hasPrefix("Chat changes") == false }
+        // Opened, then back in reach: the second line goes, so the news still goes by itself.
+        toast.tap()
         step(2)
         appears(element(AID.noticeBack), "Back online")
         vanishes(element(AID.noticeBack), "the toast gone once settled")
+    }
+
+    /// Put away, the outage stays quiet; being back is still said.
+    func testPutAwayUntilBack() {
+        launch("O3")
+        step(1)
+        let toast = element(AID.noticeOutOfReach)
+        appears(toast, "Your computer isn't answering")
+        // Pulled down it springs back; a swipe up takes it off.
+        toast.swipeDown()
+        XCTAssertTrue(toast.exists, "still there after a pull down")
+        toast.swipeUp()
+        vanishes(toast, "the toast, put away")
+        tap(AID.messagingTab)
+        tap(AID.lifeTab)
+        XCTAssertFalse(toast.exists, "quiet while the same outage lasts")
+        step(2)
+        appears(element(AID.noticeBack), "Back online")
     }
 
     private func inThread(_ id: String) -> XCUIElement {
