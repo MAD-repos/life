@@ -538,7 +538,7 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 
 ### 17 Dec 2026
 
-- **The connection toast floats:** the one connection toast is drawn over the screen, a glass capsule at the top over both tabs and every page pushed on them, the thread included; the screen no longer shifts down to make it room (owner, 17 Dec 2026, asked to keep it pushing the screen down or float it over content: "Float over content"). His exception to "nothing draws over the thread", named in that invariant. Words, tap, "Back online" and a sheet's inline mark stay as `connection-toast` had them. Supersedes `connection-toast`. <!-- picks: floating-connection-toast -->
+- **The connection toast floats:** the one connection toast is drawn over the screen, a glass capsule just under the top bars (never over Back or their buttons) over both tabs and every page pushed on them, the thread included; the screen no longer shifts down to make it room (owner, 17 Dec 2026, asked to keep it pushing the screen down or float it over content: "Float over content"). His exception to "nothing draws over the thread", named in that invariant. Words, tap, "Back online" and a sheet's inline mark stay as `connection-toast` had them. Supersedes `connection-toast`. <!-- picks: floating-connection-toast -->
 
 ### 16 Dec 2026
 
