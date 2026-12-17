@@ -38,7 +38,7 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
     override func didReceive(
         _ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
     ) {
-        let kind = request.content.userInfo["kind"] as? String
+        let kind: String? = request.content.userInfo["kind"] as? String
         // Read from the Life paired now and no other, and kept with that Life's origin and clientID: if unpaired when
         // the push arrives, stamp it as unpaired and deliver immediately so a subsequent pairing cannot enrich or
         // authorize actions on an old push.
@@ -46,14 +46,14 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             contentHandler(request.content.stamped(life: nil, client: OwnerRequestNotification.unpairedStamp))
             return
         }
-        let paired = endpoint.origin
-        let clientID = endpoint.clientID
-        let fallback = request.content.worded(kind: kind, life: paired, client: clientID)
+        let paired: URL = endpoint.origin
+        let clientID: String = endpoint.clientID
+        let fallback: UNNotificationContent = request.content.worded(kind: kind, life: paired, client: clientID)
         guard let pushId = request.content.userInfo["pushId"] as? String, kind != "exactAlert.matched" else {
             contentHandler(fallback)
             return
         }
-        let target = PairingTarget(endpoint)
+        let target: PairingTarget = .init(endpoint)
         lock.withLock {
             pending = Pending(deliver: contentHandler, original: fallback, life: paired, client: clientID)
         }

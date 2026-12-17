@@ -2,27 +2,27 @@ import Foundation
 
 /// Only the paired phone expands templates, after choosing the current preview or the generic fallback.
 public struct NotificationWording: Codable, Sendable {
-    private let title: String?
-    private let body: String?
-
     private struct Cache: Codable {
         let origin: URL
         let client: String
         let fields: [String: NotificationWording]
     }
 
-    private static let cacheKey = "notificationWording"
+    private static let cacheKey: String = "notificationWording"
+
+    private let title: String?
+    private let body: String?
 
     public static func save(_ value: SettingValue?, origin: URL, client: String, defaults: UserDefaults) {
         guard case .record(let rows) = value, !rows.isEmpty else {
             defaults.removeObject(forKey: cacheKey)
             return
         }
-        let fields = rows.compactMapValues { row -> NotificationWording? in
+        let fields: [String: Self] = rows.compactMapValues { row -> Self? in
             guard case .record(let parts) = row else { return nil }
-            return NotificationWording(title: parts["title"]?.text, body: parts["body"]?.text)
+            return Self(title: parts["title"]?.text, body: parts["body"]?.text)
         }
-        let cache = Cache(origin: origin, client: client, fields: fields)
+        let cache: Cache = .init(origin: origin, client: client, fields: fields)
         defaults.set(try? JSONEncoder().encode(cache), forKey: cacheKey)
     }
 
@@ -43,15 +43,16 @@ public struct NotificationWording: Codable, Sendable {
         }
     }
 
-    public func title(of original: String) -> String { Self.expand(title, original) }
-    public func body(of original: String) -> String { Self.expand(body, original) }
-
     private static func expand(_ template: String?, _ original: String) -> String {
         guard let template, !template.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return original }
         return template.replacingOccurrences(of: "{original}", with: original)
     }
+
+    public func title(of original: String) -> String { Self.expand(title, original) }
+    public func body(of original: String) -> String { Self.expand(body, original) }
 }
 
 extension SettingsView {
+    /// Optional per-alert templates from the latest settings read.
     public var notificationWording: SettingValue? { setting("phone.notificationWording")?.value }
 }
