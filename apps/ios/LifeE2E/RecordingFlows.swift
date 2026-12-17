@@ -40,5 +40,29 @@ import XCTest
         XCTAssertTrue(answers().isEmpty)
     }
 
+    /// A clip he left paused in an earlier answer still holds the player: the conversation's Play takes it over.
+    internal func testAConversationTakesOverAClipLeftPaused() {
+        launch("VR1")
+        askLife()
+        let turn = app.links["this morning"]
+        appears(turn, "the cited turn's link")
+        Self.tapMiddle(of: turn)
+        appears(app.buttons["Play"].firstMatch, "the clip's Play")
+        app.buttons["Play"].firstMatch.tap()
+        appears(app.buttons["Pause"].firstMatch, "the clip playing")
+        app.buttons["Pause"].firstMatch.tap()
+        appears(app.buttons["Play"].firstMatch, "the clip paused")
+
+        askLife()
+        let talks = app.links.matching(identifier: "the plumber talk")
+        poll("the second answer") { talks.count > 1 }
+        Self.tapMiddle(of: talks.element(boundBy: talks.count - 1))
+        appears(app.staticTexts["The recording"], "the conversation's player")
+        let plays = app.buttons.matching(identifier: "Play")
+        poll("both players") { plays.count > 1 }
+        plays.element(boundBy: plays.count - 1).tap()
+        appears(app.buttons["Pause"].firstMatch, "the conversation playing")
+    }
+
     deinit {}
 }
