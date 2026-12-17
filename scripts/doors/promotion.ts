@@ -231,6 +231,18 @@ const runLocal = async (
   const logPath = join(evidenceDir(io), `${candidate}-local.log`);
   await mkdir(evidenceDir(io), { recursive: true });
   await writeFile(logPath, local.log);
+  if (local.isInterrupted === true) {
+    const why = "local private checks interrupted without findings";
+    await io.log(`FAILED ${shortOf(candidate)} (infra): ${why}`);
+    if (current.localRetried === true) {
+      return escalate(io, current, `${why} twice: ${logPath}`);
+    }
+    return save(io, {
+      ...current,
+      localRetried: true,
+      note: `${why}; retrying once`,
+    });
+  }
   if (!local.isPassed) {
     return fail(
       io,

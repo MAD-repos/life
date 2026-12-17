@@ -54,6 +54,7 @@ export const pinCandidate = async (
     version,
     lastStart: io.now(),
     phase: "approval",
+    localRetried: undefined,
     rerun: false,
     run: undefined,
   });
