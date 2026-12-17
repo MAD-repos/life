@@ -130,6 +130,8 @@ test("month slices cover ranges without gaps or overlap", () => {
 test("chat period reads skip unused sources and filter each slice", () => {
   const rows: SourceEvent[] = [
     ev("m1", "2024-03-10T10:00:00.000Z", "+10"),
+    ev("dup", "2024-03-31T23:59:00.000Z", "+10"),
+    ev("dup", "2024-04-01T00:01:00.000Z", "+10"),
     ev("m2", "2024-04-01T00:00:00.000Z", "+10"),
     ev("noise", "2024-04-05T10:00:00.000Z", "+99"),
     ev("bad-time", "not-a-date", "+10"),
@@ -158,5 +160,5 @@ test("chat period reads skip unused sources and filter each slice", () => {
   );
   expect(res.failed).toEqual([]);
   expect(calls).toHaveLength(2);
-  expect(res.events.map((e) => e.id)).toEqual(["m1", "bad-time", "m2"]);
+  expect(res.events.map((e) => e.id)).toEqual(["m1", "dup", "bad-time", "m2"]);
 });

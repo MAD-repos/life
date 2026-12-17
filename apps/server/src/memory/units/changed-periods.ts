@@ -349,7 +349,7 @@ export function readPeriodEventsForChats(
       continue;
     }
     const slices = monthSlicesOf(entry.months);
-    const seenInvalid = new Set<string>();
+    const seenIds = new Set<string>();
     const kept: SourceEvent[] = [];
     try {
       for (const slice of slices) {
@@ -357,13 +357,11 @@ export function readPeriodEventsForChats(
           if (!(isPeopleEvent(e) && entry.chats.has(`${e.source}|${e.chat}`))) {
             continue;
           }
-          if (Number.isNaN(Date.parse(e.at))) {
-            const invalidKey = `${e.chat}\0${e.id}\0${e.at}`;
-            if (seenInvalid.has(invalidKey)) {
-              continue;
-            }
-            seenInvalid.add(invalidKey);
+          const dedupKey = `${e.chat}\0${e.id}`;
+          if (seenIds.has(dedupKey)) {
+            continue;
           }
+          seenIds.add(dedupKey);
           kept.push(e);
         }
       }

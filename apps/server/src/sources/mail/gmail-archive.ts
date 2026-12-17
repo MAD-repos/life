@@ -69,8 +69,11 @@ const sqlTextOf = (values: string[]) =>
  * One row per message (Gmail's never change), with its files, its account and what marks it: `fromMe` from whether the
  * sender is one of `mine`, and of a message two accounts hold, its first row alone.
  */
-const rowsSql = (mine: string[]) => `with touched as materialized (
-    select distinct +id as id from messages where at >= ?1
+const rowsSql = (
+  mine: string[],
+  hasBefore = false
+) => `with touched as materialized (
+    select distinct +id as id from messages where at >= ?1${hasBefore ? " and at < ?2" : ""}
   ),
   ranked as (
     select m.*, row_number() over (partition by m.id order by m.rowid) as n
@@ -214,26 +217,32 @@ export function readGmail(
     return [];
   }
   const mine = new Set([...readOwnMailAddresses(), ...accounts]);
-  return readArchived<GmailRow>("gmail", rowsSql([...mine]), since, {
-    archive,
-    before,
-    more: (r) => ({
-      account: r.account.toLowerCase(),
-      files: JSON.parse(r.files ?? "[]") as SourceFile[],
-      text: gmailTextOf(r.text, r.chatName),
-      ...(r.bulk ? { bulk: true } : {}),
-      ...(isToSelf(r.sender ?? "", r.recipients, mine)
-        ? { marked: true as const }
-        : {}),
-      ...recipientsFieldOf(r.recipients),
-      ...(r.eventId
-        ? {
-            sendId: `gmail:${r.eventId.startsWith("export:") ? r.eventId.slice("export:".length) : r.eventId}`,
-          }
-        : {}),
-    }),
-    sender: (raw) => raw,
-  });
+  return readArchived<GmailRow>(
+    "gmail",
+    rowsSql([...mine], before !== undefined),
+    since,
+    {
+      archive,
+      before,
+      bindings: before === undefined ? [] : [before.toISOString()],
+      more: (r) => ({
+        account: r.account.toLowerCase(),
+        files: JSON.parse(r.files ?? "[]") as SourceFile[],
+        text: gmailTextOf(r.text, r.chatName),
+        ...(r.bulk ? { bulk: true } : {}),
+        ...(isToSelf(r.sender ?? "", r.recipients, mine)
+          ? { marked: true as const }
+          : {}),
+        ...recipientsFieldOf(r.recipients),
+        ...(r.eventId
+          ? {
+              sendId: `gmail:${r.eventId.startsWith("export:") ? r.eventId.slice("export:".length) : r.eventId}`,
+            }
+          : {}),
+      }),
+      sender: (raw) => raw,
+    }
+  );
 }
 
 /** Require Gmail's SENT evidence. Older copies stored zero even for an owner's From address. */
