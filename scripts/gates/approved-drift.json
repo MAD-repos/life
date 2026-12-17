@@ -1624,10 +1624,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:c33967538b4e791b"],
+    "after": ["sha256:f91f11b1a597770a"],
     "before": ["sha256:a9d2940c4aec06c0"],
-    "key": "prompt:prompts/agent-service-brief.v6.md",
-    "ruling": "Native agent baseline and prompt simplification approved 17 Dec 2026. Owner approved optional sign-in recovery within existing permissions and honoring refusals (17 Dec 2026), retaining the 15 Dec removal of hardcoded project plumbing"
+    "key": "prompt:prompts/agent-service-brief.v7.md",
+    "ruling": "Owner approved capability acquisition within existing authority and both playbook versions on 17 Dec 2026. Native agent baseline and prompt simplification approved 17 Dec 2026. Owner approved optional sign-in recovery within existing permissions and honoring refusals (17 Dec 2026), retaining the 15 Dec removal of hardcoded project plumbing"
   },
   {
     "after": null,
@@ -1764,10 +1764,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:c30471cf1442de19"],
+    "after": ["sha256:8890cbbf4aeb6827"],
     "before": ["sha256:eedde19733cc509b"],
-    "key": "prompt:prompts/main-session.v13.md",
-    "ruling": "Native agent baseline and prompt simplification approved 17 Dec 2026. Owner ruling 15 Dec 2026 (retire caretaker) + owner-approved friction-gate removal 16 Dec 2026 (drop verbatim current-turn `said` rule and document unlocked low-risk settings). Owner approved grounded progress on 16 Dec and method choice, public updates and verified outcomes on 17 Dec 2026."
+    "key": "prompt:prompts/main-session.v14.md",
+    "ruling": "Owner approved capability acquisition within existing authority and both playbook versions on 17 Dec 2026. Native agent baseline and prompt simplification approved 17 Dec 2026. Owner ruling 15 Dec 2026 (retire caretaker) + owner-approved friction-gate removal 16 Dec 2026 (drop verbatim current-turn `said` rule and document unlocked low-risk settings). Owner approved grounded progress on 16 Dec and method choice, public updates and verified outcomes on 17 Dec 2026."
   },
   {
     "after": null,

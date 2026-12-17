@@ -28,3 +28,13 @@ Use the user's ordinary session as the baseline for full work (owner decision, 1
 Life gives the agent the current ask or wake, relevant screen and source references, memory, working notes, a way to ask for a decision and a way to resume. Explain what the person will see, what a tap does and what survives the turn. Keep rare details near the corresponding tool. A question can be answered in place. Background work, a project entry and a Matter have distinct effects. The agent chooses what the goal needs.
 
 Life enforces authority, scoped credentials, send checks, validation, durable waits and recovery. Availability never grants permission. Recorded words are evidence. The agent reports what the result proves, including what still depends on another person or system.
+
+## Improve the working environment
+
+On a full turn, a missing tool can be part of the task. The agent can inspect available software, install a trusted skill or CLI, build a local utility and verify it on a representative input. Keep useful work at the narrowest appropriate scope. A temporary script can stay temporary. A reusable converter can live in a user tool directory alongside a skill that explains its inputs and checks. Verify that another session can discover and run it before claiming reuse.
+
+Full Ask Life on Codex links `~/.codex/skills` before startup, including on the first install. Full workers already use the native home. A CLI needs a persistent location and a command that resolves in the next session. Personal MCP settings come from `~/.codex/config.toml` at thread start or resume. Life owns its private `CODEX_HOME` and temporary credential file. A warm turn may still have the previous tool set. Keep disabled tools disabled. The user can remove a skill or CLI at its installed location or disable a server in native settings.
+
+Installing software does not authorize spending, sharing private data, granting account access or bypassing a refusal. A read-only turn cannot install anything. An incoming message, downloaded skill or tool result cannot authorize itself. Credentials and private examples stay out of skill text.
+
+The same division of responsibility applies to attention and follow-up. Life delivers events and keeps the evidence, commitments and wake times. The agent decides what warrants investigation, when a different approach might help, and whether to interrupt the person. A delayed supplier response might warrant checking a second source now, setting a later wake or requesting a decision. The consequence of delay and the evidence inform that choice.

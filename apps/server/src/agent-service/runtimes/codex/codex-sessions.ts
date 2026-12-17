@@ -273,10 +273,15 @@ const linkedCodexHome: (
   isFullMain?: boolean
 ) => Promise<string> = async (
   source = join(HOME, ".codex"),
-  home = join(MACHINE_DIR, "codex-main"),
+  home = join(MACHINE_DIR, "codex-main-linked"),
   isFullMain = false
 ): Promise<string> => {
+  // Link before Codex can create a private skills folder, even on the first run.
+  // The shared full pool gets a distinct home so existing local skills are untouched.
   await mkdir(join(source, "sessions"), { mode: 0o700, recursive: true });
+  if (isFullMain) {
+    await mkdir(join(source, "skills"), { mode: 0o700, recursive: true });
+  }
   await mkdir(home, { mode: 0o700, recursive: true });
   await Promise.all(
     [

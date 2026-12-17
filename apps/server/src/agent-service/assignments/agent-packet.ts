@@ -49,7 +49,7 @@ import {
 // hold (`rulesOf`): its brief, then the agent tool contract.
 
 /**
- * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v6.md`): the
+ * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v7.md`): the
  * agent tool contract, his one gate (what waits on his yes), Life's voice for its cards, where it may write and how it
  * waits; on his own Life, the send guard (`send-guard.ts`); while he connected Apify
  * (his word of 22 Nov 2026), how to use it.
@@ -60,7 +60,7 @@ function contractOf(id: string, isOwn: boolean) {
     ...(!isOwn && isSecondLifeReading() ? ["secondLifeReading"] : []),
     ...(apifyToken() === undefined ? [] : ["apify"]),
   ];
-  return briefText("agent-service-brief.v6", on, {
+  return briefText("agent-service-brief.v7", on, {
     id,
     lifeVoice: lifeVoice(),
     recipientRule: RECIPIENT_RULE,
@@ -71,13 +71,13 @@ function contractOf(id: string, isOwn: boolean) {
 const BLOCK_GUIDE = Object.keys(BLOCKS).join(", ");
 
 /**
- * The main session's brief (`prompts/main-session.v13.md`): what it is, how it answers and acts, read at each call so his
+ * The main session's brief (`prompts/main-session.v14.md`): what it is, how it answers and acts, read at each call so his
  * name stays current. His words come in each message after it. Its `answerFirst` (`prompts/answer-first.v3.md`) is how
  * an answer opens; regression (4 Dec 2026): asked who his usual taxi was, the answer drafted the card first, then
  * retold the draft at length instead of naming her.
  */
 export const readMainBrief = () =>
-  briefText("main-session.v13", [], {
+  briefText("main-session.v14", [], {
     answerFirst: briefText("answer-first.v3"),
     blockGuide: BLOCK_GUIDE,
     designHelper: JSON.stringify({
