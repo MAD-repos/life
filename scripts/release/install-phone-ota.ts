@@ -24,6 +24,7 @@ import {
   checkOtaServerFolder,
   readOtaServerCode,
   servedNameOf,
+  swapServerFiles,
 } from "./ota-server-folder";
 import type { OtaTargetSpec } from "./ota-signing";
 import {
@@ -292,7 +293,7 @@ async function waitHealthy(
  * Read once as this script loads: a build takes up to an hour, and the checkout may move under it meanwhile; a server
  * read at publish time from newer files would import what this older copy never copies.
  */
-const OTA_SERVER_CODE: Map<string, string> = await readOtaServerCode(
+const PAGE_SERVER_CODE: Map<string, string> = await readOtaServerCode(
   import.meta.dir
 );
 /** The icon and font the page shows, copied beside its server. */
@@ -325,7 +326,7 @@ async function ensureLocalOtaServer(opts: {
     title: opts.title,
     voice: { secretsPath: SECRETS.voiceSecrets, url: VOICE_URL },
   })}\n`;
-  const expectedCode = [...OTA_SERVER_CODE].map(([name, text]) => ({
+  const expectedCode = [...PAGE_SERVER_CODE].map(([name, text]) => ({
     name: servedNameOf(name),
     path: join(opts.otaDir, servedNameOf(name)),
     text,
@@ -354,10 +355,15 @@ async function ensureLocalOtaServer(opts: {
     [bunBin, "run", scriptPath]
   );
 
-  const isHealthy = async () => {
+  // Its feed answers too, not only its liveness route.
+  const isHealthy = async (): Promise<boolean> => {
     try {
-      const res = await fetch(`http://127.0.0.1:${opts.localPort}/health`);
-      return res.ok;
+      const answers = await Promise.all(
+        ["/health", "/status.json"].map((route) =>
+          fetch(`http://127.0.0.1:${opts.localPort}${route}`)
+        )
+      );
+      return answers.every((res) => res.ok);
     } catch {
       return false;
     }
@@ -385,24 +391,6 @@ async function ensureLocalOtaServer(opts: {
   await checkOtaServerFolder(staged);
   await rm(staged, { force: true, recursive: true });
 
-  const replaced = [
-    ...expectedCode,
-    { path: configPath, text: expectedConfig },
-    { path: launchPlist, text: expectedPlist },
-  ];
-  const previous = await Promise.all(
-    replaced.map(async ({ path }) => ({
-      path,
-      text: existsSync(path) ? await Bun.file(path).text() : undefined,
-    }))
-  );
-  const isRestartedHealthy = async (): Promise<boolean> => {
-    // bootout returns before the old server is gone; bootstrapping at once fails ("Bootstrap failed: 5").
-    await stopJob(opts.launchLabel);
-    await execOk(["launchctl", "bootstrap", launchdDomain(), launchPlist]);
-    return waitHealthy(isHealthy, 20);
-  };
-
   await mkdir(dirname(launchPlist), { recursive: true });
   await mkdir(assetsDir, { recursive: true });
   await Promise.all(
@@ -410,21 +398,22 @@ async function ensureLocalOtaServer(opts: {
       cp(from, join(assetsDir, name))
     )
   );
-  await Promise.all(replaced.map(({ path, text }) => Bun.write(path, text)));
-  if (await isRestartedHealthy()) {
-    return;
-  }
-  // The server that answered before answers again, then this build fails.
-  await Promise.all(
-    previous.map(({ path, text }) =>
-      text === undefined ? rm(path, { force: true }) : Bun.write(path, text)
-    )
-  );
-  const isPreviousBack =
-    previous.every(({ text }) => text !== undefined) &&
-    (await isRestartedHealthy());
-  throw new Error(
-    `local OTA server did not start on 127.0.0.1:${opts.localPort}; ${isPreviousBack ? "the previous server is back" : "the previous server did not come back"}`
+  await swapServerFiles(
+    [
+      ...expectedCode,
+      { path: configPath, text: expectedConfig },
+      { path: launchPlist, text: expectedPlist },
+    ],
+    [scriptPath, configPath, launchPlist],
+    {
+      restart: async (): Promise<boolean> => {
+        // bootout returns before the old server is gone; bootstrapping at once fails ("Bootstrap failed: 5").
+        await stopJob(opts.launchLabel);
+        await execOk(["launchctl", "bootstrap", launchdDomain(), launchPlist]);
+        return waitHealthy(isHealthy, 20);
+      },
+      stop: () => stopJob(opts.launchLabel),
+    }
   );
 }
 
