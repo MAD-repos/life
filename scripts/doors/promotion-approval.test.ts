@@ -1,8 +1,29 @@
 // Unit tests for the promotion approval brief: per-PR review context, non-PR commits, bounded lookups and failure tolerance.
 import { describe, expect, it } from "bun:test";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
 import type { ApprovalContextIo } from "./promotion-approval";
-import { approvalBriefOf } from "./promotion-approval";
+import {
+  approvalBriefOf,
+  approvalScopeOf,
+  approve,
+} from "./promotion-approval";
 import { commandOf } from "./promotion-io";
+import type { Rehearsal } from "./promotion-rehearsal-fixture";
+import {
+  APPROVAL_TOKEN,
+  advance,
+  CASE_TIMEOUT_MS,
+  coordinate,
+  finishRun,
+  git,
+  ioOf,
+  landReviewed,
+  rehearsalOf,
+  step,
+  tip,
+} from "./promotion-rehearsal-fixture";
+import { readState } from "./promotion-state";
 
 const SHA_LENGTH = 40;
 const SHORT_SHA_LENGTH = 12;
@@ -450,4 +471,139 @@ describe("approvalBriefOf: markdown section parsing", () => {
     );
     expect(brief).not.toContain("spoofed");
   });
+});
+
+const first = "scripts/gates/first.ts";
+const second = "tools/second.sh";
+const answer = (
+  r: Rehearsal,
+  candidate: string
+): Parameters<typeof approve>[1] => ({
+  candidate,
+  reviewer: "independent",
+  note: "clear",
+  token: APPROVAL_TOKEN.exec(r.agents.at(-1) ?? "")?.groups?.token ?? "",
+});
+
+const approvedFailure = async (r: Rehearsal): Promise<string> => {
+  await landReviewed(r, first, "first");
+  const candidate = await landReviewed(r, second, "second");
+  advance(r);
+  await step(r);
+  await approve(r.common, answer(r, candidate));
+  await step(r);
+  finishRun(r, "failure", "Server & script tests (Linux)");
+  await step(r);
+  return candidate;
+};
+
+const repairWith = async (r: Rehearsal, file: string): Promise<string> => {
+  const fix = await landReviewed(r, file, "changed");
+  await coordinate(r, "repair", "repaired", [
+    { id: "server", status: "fixed", landed: [fix] },
+  ]);
+  return fix;
+};
+
+describe("incremental verifier approval", () => {
+  it(
+    "reuses a failed candidate after restart for a non-verifier repair",
+    async () => {
+      await using r = await rehearsalOf();
+      const prior = await approvedFailure(r);
+      const fix = await repairWith(r, "README.md");
+      expect((await readState(r.common)).approved?.candidate).toBe(prior);
+      expect(await step(r)).toMatchObject({ phase: "hosted", candidate: fix });
+      expect(r.agents.filter((a) => a.startsWith("Approve"))).toHaveLength(1);
+    },
+    CASE_TIMEOUT_MS
+  );
+  it(
+    "keeps unchanged files visible and requires a fresh approval for an edited verifier",
+    async () => {
+      await using r = await rehearsalOf();
+      const prior = await approvedFailure(r);
+      const fix = await repairWith(r, second);
+      expect((await step(r)).phase).toBe("approval");
+      const brief = r.agents.at(-1);
+      expect(brief).toContain(`${first} (already approved at ${prior})`);
+      expect(brief).toContain(
+        `${prior}..${fix} (including any reversions): ${second}.`
+      );
+      await approve(r.common, answer(r, fix));
+      expect((await step(r)).phase).toBe("hosted");
+    },
+    CASE_TIMEOUT_MS
+  );
+  it(
+    "withdraws a narrow request if its earlier receipt disappears",
+    async () => {
+      await using r = await rehearsalOf();
+      await approvedFailure(r);
+      const fix = await repairWith(r, second);
+      const narrow = await step(r);
+      await rm(join(r.common, "life-promotion-approvals.jsonl"));
+      await expect(approve(r.common, answer(r, fix))).rejects.toThrow(
+        "Missing prior"
+      );
+      const full = await step(r);
+      expect(full.phase).toBe("approval");
+      expect(full.approval?.tokenHash).not.toBe(narrow.approval?.tokenHash);
+      expect(r.agents.at(-1)).toContain(
+        `(production..main): ${first}, ${second}.`
+      );
+    },
+    CASE_TIMEOUT_MS
+  );
+});
+
+describe("verifier range boundaries", () => {
+  it(
+    "requires full review for a sibling, second parent or moved production",
+    async () => {
+      await using r = await rehearsalOf();
+      const prior = await approvedFailure(r);
+      const state = await readState(r.common);
+      const base = tip(r, "production");
+      const tree = git(r.trusted, "rev-parse", `${prior}^{tree}`);
+      const commit = (...parents: string[]): string =>
+        git(
+          r.trusted,
+          "commit-tree",
+          tree,
+          "-m",
+          "fixture",
+          ...parents.flatMap((parent) => ["-p", parent])
+        );
+      const other = commit(base);
+      const merge = commit(other, prior);
+      const scopeFor = (
+        candidate: string
+      ): ReturnType<typeof approvalScopeOf> =>
+        approvalScopeOf(ioOf(r), { ...state, candidate });
+      expect(await scopeFor(other)).toStrictEqual({ trust: [first, second] });
+      expect(await scopeFor(merge)).toStrictEqual({ trust: [first, second] });
+      const moved = git(r.trusted, "rev-parse", `${prior}^`);
+      expect(
+        await approvalScopeOf(ioOf(r), {
+          ...state,
+          base: moved,
+          candidate: commit(prior),
+        })
+      ).toStrictEqual({ trust: [second] });
+      const revert = git(
+        r.trusted,
+        "commit-tree",
+        `${moved}^{tree}`,
+        "-p",
+        prior,
+        "-m",
+        "remove second"
+      );
+      expect(
+        await approvalScopeOf(ioOf(r), { ...state, candidate: revert })
+      ).toStrictEqual({ prior, covered: [first], trust: [second] });
+    },
+    CASE_TIMEOUT_MS
+  );
 });

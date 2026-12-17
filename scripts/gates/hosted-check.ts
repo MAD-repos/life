@@ -1,5 +1,5 @@
 // Read-only, synthetic diagnostics. Deliberately no check-trees writer or local gate bypass.
-import { mkdir } from "node:fs/promises";
+import { appendFile, mkdir } from "node:fs/promises";
 import { parseScriptArgs, startScriptProcess } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
 import { checkCommands, TEST_ROOTS } from "./check-commands";
@@ -282,15 +282,22 @@ const partitionAppleSteps = (steps: readonly HostedStep[]): AppleStepPhases => {
   return { builds, indexScans, linters };
 };
 
+interface ApplePhaseOptions {
+  githubOutput?: string;
+  runStep?: (step: HostedStep, isParallel: boolean) => Promise<number>;
+}
+
 const runApplePhases = async (
   steps: readonly HostedStep[],
-  failed: string[]
-): Promise<void> => {
+  failed: string[],
+  options: ApplePhaseOptions = {}
+): Promise<{ isBuildsOk: boolean }> => {
+  const runStep = options.runStep ?? runHostedStep;
   const { linters, builds, indexScans } = partitionAppleSteps(steps);
   // Short-lived read-only linters run safely in parallel with buffered output.
   await Promise.all(
     linters.map(async (step: HostedStep): Promise<void> => {
-      const code = await runHostedStep(step, true);
+      const code = await runStep(step, true);
       if (code !== 0 && !LISTED_STEPS.has(step.name)) {
         failed.push(step.name);
       }
@@ -300,20 +307,28 @@ const runApplePhases = async (
   // and block EOF forever. Keep builds and index scans on inherited stdio for streaming and reliability.
   const buildFailed: string[] = [];
   await mapPool(builds, 1, async (step): Promise<void> => {
-    const code = await runHostedStep(step, false);
+    const code = await runStep(step, false);
     if (code !== 0) {
       buildFailed.push(step.name);
       failed.push(step.name);
     }
   });
+  const isBuildsOk = builds.length > 0 && buildFailed.length === 0;
+  if (options.githubOutput !== undefined && options.githubOutput !== "") {
+    await appendFile(
+      options.githubOutput,
+      `builds_ok=${isBuildsOk ? "true" : "false"}\n`
+    );
+  }
   if (buildFailed.length === 0) {
     await mapPool(indexScans, 1, async (step): Promise<void> => {
-      const code = await runHostedStep(step, false);
+      const code = await runStep(step, false);
       if (code !== 0) {
         failed.push(step.name);
       }
     });
   }
+  return { isBuildsOk };
 };
 
 const selectSteps = async (
@@ -347,6 +362,7 @@ if (import.meta.main) {
     options: {
       base: { type: "string" },
       filter: { type: "string" },
+      "github-output": { type: "string" },
     },
   });
   const filter = values.filter?.trim() ?? "";
@@ -354,12 +370,13 @@ if (import.meta.main) {
     throw new Error("Hosted test filter must be a test path, not a flag");
   }
   const base = values.base?.trim() ?? "";
+  const githubOutput = values["github-output"]?.trim() ?? "";
   const selected = await selectSteps(group ?? "", filter, base);
   await mkdir(".build", { recursive: true });
   await prepareTestTimings();
   const failed: string[] = [];
   if (group === "apple" && !filter) {
-    await runApplePhases(selected, failed);
+    await runApplePhases(selected, failed, { githubOutput });
   } else {
     const concurrency = group === "static" && !filter ? STATIC_CONCURRENCY : 1;
     const isParallel = concurrency > 1;
@@ -375,4 +392,11 @@ if (import.meta.main) {
   }
 }
 
-export { hostedGroups, hostedSteps, partitionAppleSteps, scopedHostedSteps };
+export type { ApplePhaseOptions, HostedStep };
+export {
+  hostedGroups,
+  hostedSteps,
+  partitionAppleSteps,
+  runApplePhases,
+  scopedHostedSteps,
+};

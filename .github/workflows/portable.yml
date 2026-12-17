@@ -85,7 +85,7 @@ jobs:
             --github-output "$GITHUB_OUTPUT"
       - id: proof-voice
         name: Check voice proof cache
-        if: github.event_name == 'pull_request' && steps.digests.outputs.voice_key != ''
+        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.title == '' && inputs.filter == '' && !startsWith(github.ref, 'refs/heads/promote/'))) && steps.digests.outputs.voice_key != '' && (github.event_name != 'workflow_dispatch' || inputs.group == '' || inputs.group == 'all' || inputs.group == 'voice')
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/hosted-proof/voice
@@ -93,7 +93,7 @@ jobs:
           lookup-only: true
       - id: proof-application
         name: Check application proof cache
-        if: github.event_name == 'pull_request' && steps.digests.outputs.application_key != ''
+        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.title == '' && inputs.filter == '' && !startsWith(github.ref, 'refs/heads/promote/'))) && steps.digests.outputs.application_key != '' && (github.event_name != 'workflow_dispatch' || inputs.group == '' || inputs.group == 'all' || inputs.group == 'application')
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/hosted-proof/application
@@ -101,7 +101,7 @@ jobs:
           lookup-only: true
       - id: proof-apple
         name: Check apple proof cache
-        if: github.event_name == 'pull_request' && steps.digests.outputs.apple_key != ''
+        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.title == '' && inputs.filter == '' && !startsWith(github.ref, 'refs/heads/promote/'))) && steps.digests.outputs.apple_key != '' && (github.event_name != 'workflow_dispatch' || inputs.group == '' || inputs.group == 'all' || inputs.group == 'apple')
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/hosted-proof/apple
@@ -109,6 +109,10 @@ jobs:
           lookup-only: true
       - id: plan
         name: Plan hosted check groups
+        env:
+          DISPATCH_FILTER: ${{ inputs.filter }}
+          DISPATCH_GROUP: ${{ inputs.group }}
+          DISPATCH_TITLE: ${{ inputs.title }}
         run: |
           SKIP=()
           if [[ "${{ steps.proof-voice.outputs.cache-hit }}" == "true" ]]; then SKIP+=(voice); fi
@@ -116,11 +120,14 @@ jobs:
           if [[ "${{ steps.proof-apple.outputs.cache-hit }}" == "true" ]]; then SKIP+=(apple); fi
           SKIP_CSV="$(IFS=,; echo "${SKIP[*]}")"
           bun scripts/gates/hosted-plan.ts \
-            --event "${{ github.event_name }}" \
-            --group "${{ inputs.group }}" \
+            --event "$GITHUB_EVENT_NAME" \
+            --ref="$GITHUB_REF" \
+            --group="$DISPATCH_GROUP" \
+            --title="$DISPATCH_TITLE" \
+            --filter="$DISPATCH_FILTER" \
             --base "${{ github.event.pull_request.base.sha }}" \
             --head "${{ github.event.pull_request.head.sha || github.sha }}" \
-            --skip-groups "$SKIP_CSV" \
+            --skip-groups="$SKIP_CSV" \
             --github-output "$GITHUB_OUTPUT"
 
   check:
@@ -133,6 +140,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    outputs:
+      saved_swift_build_key: ${{ steps.save-swift-cache.outcome == 'success' && steps.prepare-swift-cache.outputs.cache_key || '' }}
     steps: &checks
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -283,7 +292,8 @@ jobs:
       - name: Restore cached Swift source mtimes
         if: matrix.group == 'apple'
         run: bun scripts/gates/swift-cache-mtimes.ts restore
-      - name: Run synthetic checks
+      - id: run-checks
+        name: Run synthetic checks
         env:
           COMPARE_BASE: ${{ needs.plan.outputs.base }}
           GROUP: ${{ matrix.group }}
@@ -293,11 +303,11 @@ jobs:
           if [[ "$RUNNER_OS" = macOS ]]; then xcodebuild -version && swift format --version; fi
           git rev-parse HEAD "HEAD^{tree}"
           bun --version
-          EXTRA_ARGS=()
+          EXTRA_ARGS=(--github-output "$GITHUB_OUTPUT")
           if [[ -n "$TEST_FILTER" ]]; then
-            EXTRA_ARGS=(--filter "$TEST_FILTER")
+            EXTRA_ARGS+=(--filter "$TEST_FILTER")
           elif [[ "${{ github.event_name }}" == "pull_request" && -n "$PR_BASE_SHA" ]]; then
-            EXTRA_ARGS=(--base "$PR_BASE_SHA")
+            EXTRA_ARGS+=(--base "$PR_BASE_SHA")
           fi
           if [[ -n "$COMPARE_BASE" ]]; then
             echo "checked $GROUP $(git rev-parse HEAD)"
@@ -308,13 +318,18 @@ jobs:
             fi
             exit 1
           fi
-      - name: Prepare Swift build cache
-        if: success() && matrix.group == 'apple' && inputs.filter == '' && github.ref == 'refs/heads/main' && steps.swift-build-cache.outputs.cache-hit != 'true'
+      - id: prepare-swift-cache
+        name: Prepare Swift build cache
+        if: "!cancelled() && github.job == 'check' && matrix.group == 'apple' && inputs.filter == '' && github.ref == 'refs/heads/main' && steps.swift-build-cache.outputs.cache-hit != 'true' && steps.run-checks.outputs.builds_ok == 'true'"
+        env:
+          SWIFT_BUILD_CACHE_KEY: swift-build-v2-xcode-27.2-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'apps/mac/Package.swift', 'apps/voice-quiet/Package.swift') }}-${{ github.sha }}
         run: |
           rm -rf .build/DerivedData/Logs .build/DerivedData/SourcePackages
           bun scripts/gates/swift-cache-mtimes.ts save
-      - name: Save Swift build cache
-        if: success() && matrix.group == 'apple' && inputs.filter == '' && github.ref == 'refs/heads/main' && steps.swift-build-cache.outputs.cache-hit != 'true'
+          echo "cache_key=$SWIFT_BUILD_CACHE_KEY" >> "$GITHUB_OUTPUT"
+      - id: save-swift-cache
+        name: Save Swift build cache
+        if: "!cancelled() && github.job == 'check' && matrix.group == 'apple' && inputs.filter == '' && github.ref == 'refs/heads/main' && steps.swift-build-cache.outputs.cache-hit != 'true' && steps.run-checks.outputs.builds_ok == 'true' && steps.prepare-swift-cache.outcome == 'success'"
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -327,7 +342,7 @@ jobs:
             .build/swift-cache-mtimes.json
             apps/ios/Life.xcodeproj/project.pbxproj
             apps/ios/Life.xcodeproj/xcshareddata/xcschemes
-          key: swift-build-v2-xcode-27.2-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'apps/mac/Package.swift', 'apps/voice-quiet/Package.swift') }}-${{ github.sha }}
+          key: ${{ steps.prepare-swift-cache.outputs.cache_key }}
       - name: Write group proof marker
         if: success() && inputs.filter == '' && github.job == 'check' && matrix.group != 'static' && matrix.proofKey != ''
         run: |
@@ -411,6 +426,47 @@ jobs:
           MATRIX: ${{ needs.plan.outputs.matrix }}
         run: bun scripts/gates/hosted-failures.ts
 
+  # No checkout or branch code. Prunes older main Swift build caches only after verifying the saved key is stored.
+  prune:
+    name: Prune Swift build caches
+    needs: check
+    if: "!cancelled() && github.ref == 'refs/heads/main' && needs.check.outputs.saved_swift_build_key != ''"
+    permissions:
+      actions: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Delete old main Swift build caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SAVED_KEY: ${{ needs.check.outputs.saved_swift_build_key }}
+        run: |
+          set -o pipefail
+          caches=$(gh cache list --repo "$GITHUB_REPOSITORY" --ref refs/heads/main --key swift-build-v2- \
+            --sort created_at --order desc --limit 100 --json id,key,ref,createdAt)
+          if ! jq -e --arg saved_key "$SAVED_KEY" \
+            '[.[] | select(.ref == "refs/heads/main" and ((.key // "") | startswith("swift-build-v2-")))] | any(.[]; .key == $saved_key)' \
+            <<< "$caches" >/dev/null; then
+            echo "::notice::Saved Swift build cache $SAVED_KEY not present on refs/heads/main; skipping prune"
+            exit 0
+          fi
+          ids=$(jq -r --arg saved_key "$SAVED_KEY" \
+            '[.[] | select(.ref == "refs/heads/main" and ((.key // "") | startswith("swift-build-v2-")))] | sort_by([.key == $saved_key, .createdAt, .id]) | reverse | .[2:] | .[].id' \
+            <<< "$caches")
+          failed=0
+          while IFS= read -r id; do
+            [[ -n "$id" ]] || continue
+            if err=$(gh cache delete "$id" --repo "$GITHUB_REPOSITORY" 2>&1); then
+              echo "Deleted old Swift build cache $id"
+            elif [[ "$err" == *"404"* || "$err" == *"Could not find"* || "$err" == *"Not Found"* ]]; then
+              echo "::warning::Swift build cache $id already gone: $err"
+            else
+              echo "::error::Failed to delete Swift build cache $id: $err"
+              failed=1
+            fi
+          done <<< "$ids"
+          exit "$failed"
+
   # No checkout or branch code in either writer. A lost start notice must not prevent the final report.
   pending:
     name: Report dispatch start
@@ -457,5 +513,5 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     env:
-      STATE: ${{ needs.check.result == 'failure' && 'failure' || contains(needs.*.result, 'cancelled') && 'error' || needs.plan.result == 'success' && needs.check.result == 'success' && 'success' || 'failure' }}
+      STATE: ${{ needs.check.result == 'failure' && 'failure' || contains(needs.*.result, 'cancelled') && 'error' || needs.plan.result == 'success' && (needs.check.result == 'success' || (needs.check.result == 'skipped' && needs.plan.outputs.has_jobs == 'false')) && 'success' || 'failure' }}
     steps: *report

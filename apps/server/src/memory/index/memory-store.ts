@@ -518,9 +518,10 @@ function insertUnitRow(
     insPerson: ReturnType<Database["prepare"]>;
     insQuote: ReturnType<Database["prepare"]>;
     insUnit: ReturnType<Database["prepare"]>;
-  }
+  },
+  rawJson = JSON.stringify(u)
 ) {
-  stmts.insUnit.run(u.id, u.date, u.source, u.drop ? 1 : 0, JSON.stringify(u));
+  stmts.insUnit.run(u.id, u.date, u.source, u.drop ? 1 : 0, rawJson);
   for (const p of u.people) {
     stmts.insPerson.run(u.id, p);
   }
@@ -529,19 +530,24 @@ function insertUnitRow(
   }
 }
 
-/** Syncs `memory/units/*.jsonl` into `unit_lines`, `unit_people_raw`, `unit_quotes`; the units touched go to `index_dirty`. */
+/** Syncs `memory/units/*.jsonl` into `unit_lines`, `unit_people_raw`, `unit_quotes`; only added, changed, or removed units go to `index_dirty`. */
 export function syncUnitsInDb(db: Database, dir = UNITS): boolean {
   const unitIds = new Set<string>();
+  const dropUnitRefs = (ids: readonly string[]) => {
+    if (ids.length === 0) {
+      return;
+    }
+    const json = JSON.stringify(ids);
+    db.run(`delete from unit_people_raw where unit ${IN}`, [json]);
+    db.run(`delete from unit_quotes where unit ${IN}`, [json]);
+  };
   const dropDate = (date: string) => {
     const oldIds = idsOf(db, "select id from unit_lines where date = ?", date);
     for (const id of oldIds) {
       unitIds.add(id);
     }
-    db.run(`delete from unit_people_raw where unit ${IN}`, [
-      JSON.stringify(oldIds),
-    ]);
+    dropUnitRefs(oldIds);
     db.run("delete from unit_lines where date = ?", [date]);
-    db.run("delete from unit_quotes where date = ?", [date]);
   };
   const stmts = () => ({
     insPerson: db.query("insert or ignore into unit_people_raw values (?, ?)"),
@@ -554,13 +560,53 @@ export function syncUnitsInDb(db: Database, dir = UNITS): boolean {
     done: () => markDirty(db, "unit", unitIds),
     removed: (name) => dropDate(dayOf(name)),
     rows: (name, rows, reset) => {
-      if (reset) {
-        dropDate(dayOf(name));
-      }
       const ins = stmts();
+      if (!reset) {
+        for (const u of rows) {
+          unitIds.add(u.id);
+          insertUnitRow(u, ins);
+        }
+        return;
+      }
+      // Atomic day-file rewrites (`writeUnits`) replace the inode (`reset: true`) even when one unit changed;
+      // diff against `unit_lines` so unchanged units and their observations stay clean.
+      const date = dayOf(name);
+      const existing = new Map(
+        db
+          .query<{ id: string; raw_json: string }, [string]>(
+            "select id, raw_json from unit_lines where date = ?"
+          )
+          .all(date)
+          .map((r) => [r.id, r.raw_json] as const)
+      );
+      const incoming = new Map<string, { json: string; unit: Unit }>();
       for (const u of rows) {
-        unitIds.add(u.id);
-        insertUnitRow(u, ins);
+        incoming.set(u.id, { json: JSON.stringify(u), unit: u });
+      }
+      const removedIds: string[] = [];
+      for (const id of existing.keys()) {
+        if (!incoming.has(id)) {
+          removedIds.push(id);
+          unitIds.add(id);
+        }
+      }
+      const changed: { json: string; unit: Unit }[] = [];
+      for (const [id, entry] of incoming) {
+        if (existing.get(id) !== entry.json) {
+          changed.push(entry);
+          unitIds.add(id);
+        }
+      }
+      if (removedIds.length > 0) {
+        const json = JSON.stringify(removedIds);
+        dropUnitRefs(removedIds);
+        db.run(`delete from unit_lines where id ${IN}`, [json]);
+      }
+      if (changed.length > 0) {
+        dropUnitRefs(changed.map((c) => c.unit.id));
+        for (const { json, unit: u } of changed) {
+          insertUnitRow(u, ins, json);
+        }
       }
     },
   });

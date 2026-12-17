@@ -155,7 +155,9 @@ describe("promotion rehearsal: verifier approval", () => {
       r.agents.find((a: string): boolean => a.startsWith("Approve")) ?? "";
     const token = APPROVAL_TOKEN.exec(brief)?.groups?.token ?? "";
     const approval = { candidate, note: "clear", reviewer: "astra", token };
-    await approve(r.common, approval);
+    expect(await approve(r.common, approval)).toBe(
+      `Approved ${candidate}, receipt hash ${stateHash}\n`
+    );
     // The journal keeps a receipt, never the token, and the token approves once.
     expect(await readFile(approvals, "utf8")).not.toContain(token);
     await expect(approve(r.common, approval)).rejects.toThrow("already used");
@@ -421,8 +423,8 @@ const kickTagged = (
 
 const REPORT_ARGS = ["report", "batch-1", "thread-1", "repaired", "[]"];
 
-describe("promote.sh report kick", () => {
-  it("returns at once after report releases its lock and starts production's promote.sh now detached", async () => {
+describe.each(["approve", "report"])("promote.sh %s kick", (command) => {
+  it("releases its lock and starts the trusted step detached", async () => {
     const bunScript = [
       "#!/bin/sh",
       '[ -d "$LIFE_PROMOTION_STATE/lock" ] || exit 42',
@@ -441,11 +443,10 @@ describe("promote.sh report kick", () => {
     await using f = await makePromoteShellFixture(bunScript, stepScript);
     const startedPath = makeTrigger(join(f.stateDir, "step-started"));
     const releasePath = makeTrigger(join(f.stateDir, "release-step"));
-    const res = runPromote(f.env, ...REPORT_ARGS);
+    const res = runPromote(f.env, command);
     expect(res.code).toBe(0);
     expect(res.stdout.trim()).toBe("report-ok");
     expect(res.stderr).toBe("");
-    // Report returned before the gated detached step finished.
     expect(await Bun.file(join(f.stateDir, "step-done")).exists()).toBe(false);
     expect(await Bun.file(join(f.stateDir, "lock", "pid")).exists()).toBe(
       false
@@ -461,30 +462,30 @@ describe("promote.sh report kick", () => {
   });
 });
 
-describe("promote.sh report kick: no kick on failure or claim", () => {
-  it("does not kick on a failing report and releases the lock", async () => {
-    await using failing = await makePromoteShellFixture(
-      `#!/bin/sh\n[ "$KICK_TAG" = later ] && { echo "report-ok"; exit 0; }\necho "report rejected" >&2\nexit ${REPORT_FAIL_EXIT}\n`,
-      KICK_LOG_STEP
-    );
-    const startedPath = makeTrigger(join(failing.stateDir, "step-started"));
-    const failed = runPromote(
-      kickTagged(failing.env, "under-test"),
-      ...REPORT_ARGS
-    );
-    expect(failed.code).toBe(REPORT_FAIL_EXIT);
-    expect(failed.stderr.trim()).toBe("report rejected");
-    expect(await Bun.file(join(failing.stateDir, "lock", "pid")).exists()).toBe(
-      false
-    );
-    expect(
-      runPromote(kickTagged(failing.env, "later"), ...REPORT_ARGS).code
-    ).toBe(0);
-    expect(readTrigger(startedPath)).toBe("started");
-    expect(
-      (await readFile(join(failing.stateDir, "kicks"), "utf8")).trim()
-    ).toBe("later");
-  });
+describe("promote.sh kick exclusions", () => {
+  it.each(["approve", "report"])(
+    "releases without a kick on failed %s",
+    async (command) => {
+      await using failing = await makePromoteShellFixture(
+        `#!/bin/sh\n[ "$KICK_TAG" = later ] && { echo "report-ok"; exit 0; }\necho "report rejected" >&2\nexit ${REPORT_FAIL_EXIT}\n`,
+        KICK_LOG_STEP
+      );
+      const startedPath = makeTrigger(join(failing.stateDir, "step-started"));
+      const failed = runPromote(kickTagged(failing.env, "under-test"), command);
+      expect(failed.code).toBe(REPORT_FAIL_EXIT);
+      expect(failed.stderr.trim()).toBe("report rejected");
+      expect(
+        await Bun.file(join(failing.stateDir, "lock", "pid")).exists()
+      ).toBe(false);
+      expect(
+        runPromote(kickTagged(failing.env, "later"), ...REPORT_ARGS).code
+      ).toBe(0);
+      expect(readTrigger(startedPath)).toBe("started");
+      expect(
+        (await readFile(join(failing.stateDir, "kicks"), "utf8")).trim()
+      ).toBe("later");
+    }
+  );
 
   it("does not kick on claim and releases the lock", async () => {
     await using claim = await makePromoteShellFixture(
