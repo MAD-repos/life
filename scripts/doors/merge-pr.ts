@@ -244,9 +244,10 @@ const reviewerProblemsOf = (
   }
   const shown = strict.slice(0, SHOWN_STRICT_PATHS).join(", ");
   const more = strict.length > SHOWN_STRICT_PATHS ? ", …" : "";
+  const named = selfWord === undefined ? "" : `, which names "${selfWord}"`;
   const found =
     reviewers.length === 1
-      ? `found "${reviewer}"${selfWord === undefined ? "" : `, which names "${selfWord}"`}`
+      ? `found "${reviewer}"${named}`
       : `found ${reviewers.length}`;
   return [
     `Strict paths (${shown}${more}) need one Reviewer: line naming an independent reviewer, never the builder itself (${found})`,
