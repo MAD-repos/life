@@ -79,6 +79,7 @@ struct MessagingSettings: View {
             HStack(spacing: Metrics.Spacing.m) {
                 Text(title).font(.rowTitle).foregroundStyle(Palette.fg).multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, Metrics.Spacing.s)
                 RowValue(text: value).fixedSize()
             }
             .padding(.vertical, Metrics.Spacing.xs)

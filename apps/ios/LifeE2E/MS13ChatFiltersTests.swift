@@ -21,10 +21,10 @@ import XCTest
         appears(text("Off. It keeps nothing out of your list."), "the filter off")
         tapAtRest(toggle)
         appears(text("An unknown number advertising a discount"), "what it catches, back on")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["BackButton"].firstMatch.tap()
 
         tap(AID.chatFilter(nil))
-        let words = text("What to keep out of your list")
+        let words = text("What to keep out of my list")
         appears(words, "the new filter's field")
         words.tap()
         app.typeText("Football groups")

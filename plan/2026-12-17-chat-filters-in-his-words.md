@@ -1,4 +1,4 @@
-# Chat filters in the owner's words [IMPLEMENTING]
+# Chat filters in the owner's words [DONE]
 
 Created: 2026-12-17
 Updated: 2026-12-17
@@ -116,5 +116,5 @@ Prompt cases run live on fabricated chats, on the fast model the job uses, and t
 - [x] Marks, filters and the read rule · D02
 - [x] Prompt, judge and live cases · D03
 - [x] Connector, docs, privacy text · D04
-- [ ] Phone: card, filter page, simulator proof · D05
-- [ ] Independent review and landing · D06
+- [x] Phone: card, filter page, simulator proof · D05
+- [x] Independent review and landing · D06

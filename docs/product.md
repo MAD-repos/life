@@ -156,7 +156,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   the network carries them, "Send read receipts" and "Show when you're typing" (both off until he turns them on). Above
   the networks, "Keep out of my list" holds his chat filters: what he doesn't want to see, in his own words, with how many
   chats each keeps out. A fresh install has one, "Ads, promotions and marketing", on. "Add a filter" takes any words
-  ("football groups"). A filter's page has its words, On, Remove, and each chat it keeps out with the reason and "Keep in my
+  ("football groups"). A filter's page has its words, "Use this filter", Remove, and each chat it keeps out with the reason and "Keep in my
   list", which lists that chat for good, whatever a filter says. His provider's fast model reads each chat against the
   words, about a minute after a message; a chat kept out moves to "Archived (N)" in Life only, out of the badge, and is
   listed again when it gets a message that is something else, or when Life can't read it within 15 minutes. With every

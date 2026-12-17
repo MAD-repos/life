@@ -56,7 +56,7 @@ struct ChatFilterPage: View {
             SettingsBlock {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     DictationField(
-                        prompt: "What to keep out of your list", text: $words, axis: .vertical, focused: $focused
+                        prompt: "What to keep out of my list", text: $words, axis: .vertical, focused: $focused
                     )
                     .font(.body15).foregroundStyle(Palette.fg)
                     .accessibilityIdentifier(AID.chatFilterWords)
@@ -70,8 +70,9 @@ struct ChatFilterPage: View {
                 .padding(.vertical, Metrics.Spacing.m)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let filter {
-                    SettingSwitchRow(title: GlanceCopy.on, isOn: list.isOn(filter), isTicked: list.isSaved(key)) {
-                        isOn in
+                    SettingSwitchRow(
+                        title: "Use this filter", isOn: list.isOn(filter), isTicked: list.isSaved(key)
+                    ) { isOn in
                         Task { await list.changeFilter(.turn(id: filter.id, on: isOn)) }
                     }
                     .accessibilityElement(children: .contain)
@@ -79,10 +80,11 @@ struct ChatFilterPage: View {
                 }
             }
             .disabled(life.isOutOfReach)
-            if filter == nil {
-                SettingsNote(text: "Say it your way, like “Football groups” or “Delivery updates”.")
-                    .padding(.horizontal, Metrics.Spacing.l)
-            }
+            SettingsNote(
+                text: filter == nil
+                    ? "Say it your way, like “Football groups” or “Delivery updates”." : "Tap the words to change them."
+            )
+            .padding(.horizontal, Metrics.Spacing.l)
         }
     }
 
@@ -121,7 +123,7 @@ private struct ChatFilterCaught: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             if isOn {
-                Caps("Out of your list").padding(.horizontal, Metrics.Spacing.l).accessibilityAddTraits(.isHeader)
+                Caps("Caught by this filter").padding(.horizontal, Metrics.Spacing.l).accessibilityAddTraits(.isHeader)
                 if !caught.rows.isEmpty {
                     SettingsBlock {
                         ForEach(caught.rows, id: \.target) { row in
