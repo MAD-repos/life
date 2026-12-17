@@ -24,6 +24,7 @@ import {
   voiceProfiles,
   voiceSamples,
 } from "./schema";
+import { compressJsonText } from "./schema/columns";
 
 export const schema = {
   conversations,
@@ -82,5 +83,67 @@ export function holdArchive(file: string) {
 // own name beside every module (apps/server/scripts/build-server.ts).
 export const MIGRATIONS = join(import.meta.dir, "migrations");
 
-export const migrateDb = (db: ReturnType<typeof connect>) =>
+const TRANSCRIPT_ZSTD_VERSION = 1;
+const CONVERT_BATCH = 50;
+
+// Converts legacy plain-text JSON `transcripts.raw` / `transcripts.parsed` rows to zstd BLOBs
+// once in place, reclaims freed pages, and rebuilds FTS5 (`search_text` follows `search_passages`
+// by rowid, which `VACUUM` can reassign). Fresh archives see zero text rows and stamp `user_version`.
+function compressUncompressedTranscripts(db: ReturnType<typeof connect>) {
+  const client = db.$client;
+  const version =
+    client.query<{ user_version: number }, []>("pragma user_version").get()
+      ?.user_version ?? 0;
+  if (version >= TRANSCRIPT_ZSTD_VERSION) {
+    return;
+  }
+  const select = client.query<
+    {
+      job_id: string;
+      parsed: string | Uint8Array;
+      raw: string | Uint8Array;
+    },
+    [number]
+  >(
+    `select job_id, raw, parsed from transcripts
+     where typeof(raw) = 'text' or typeof(parsed) = 'text'
+     limit ?`
+  );
+  const update = client.query<void, [Uint8Array, Uint8Array, string]>(
+    "update transcripts set raw = ?, parsed = ? where job_id = ?"
+  );
+  let converted = 0;
+  for (;;) {
+    const rows = select.all(CONVERT_BATCH);
+    if (rows.length === 0) {
+      break;
+    }
+    client.run("begin immediate");
+    try {
+      for (const row of rows) {
+        const raw =
+          typeof row.raw === "string" ? compressJsonText(row.raw) : row.raw;
+        const parsed =
+          typeof row.parsed === "string"
+            ? compressJsonText(row.parsed)
+            : row.parsed;
+        update.run(raw, parsed, row.job_id);
+      }
+      client.run("commit");
+    } catch (error) {
+      client.run("rollback");
+      throw error;
+    }
+    converted += rows.length;
+  }
+  if (converted > 0) {
+    client.run("vacuum");
+    client.run("insert into search_text(search_text) values ('rebuild')");
+  }
+  client.run(`pragma user_version = ${TRANSCRIPT_ZSTD_VERSION}`);
+}
+
+export const migrateDb = (db: ReturnType<typeof connect>) => {
   migrate(db, { migrationsFolder: MIGRATIONS });
+  compressUncompressedTranscripts(db);
+};
