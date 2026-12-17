@@ -5,6 +5,8 @@ import { FIXTURE_NOW, release } from "./release-main-fixture";
 const QUIET_S = 600;
 const STARVE_S = 2700;
 const MAC_HOLD_S = 900;
+/** Just past the least time between two phone builds. */
+const PAST_PHONE_SPACING_S = 901;
 /** The fixture's build-and-swap stub ran (not merely named in the tick's pgrep). */
 const SWAP_RAN = /^build-and-swap /mu;
 
@@ -94,14 +96,52 @@ describe("release-cadence", () => {
 });
 
 describe("release-phone-spacing", () => {
-  it.concurrent("release-phone-spacing-held-early: a phone build within 3 h is held before any check or build", async () => {
+  it.concurrent("release-phone-spacing-held-early: a phone build within 15 min is held before any check or build", async () => {
     const now = FIXTURE_NOW;
     const result = await release({ diverged: false, phoneAt: now });
     expect(result.calls).not.toContain("install:phone");
     expect(result.read("phone.failed")).toBe("");
     expect(result.read("phone.released")).not.toBe(result.head);
-    expect(result.read("waiting")).toContain("phone waits 3 h");
+    expect(result.read("waiting")).toContain("phone waits 15 min");
     expect(result.read("relay.released")).toBe(result.head);
+  });
+
+  it.concurrent("release-phone-spacing-released: a phone build from over 15 min ago no longer holds the next one", async () => {
+    const result = await release({
+      diverged: false,
+      phoneAt: FIXTURE_NOW - PAST_PHONE_SPACING_S,
+    });
+    expect(result.read("phone.failed")).toBe("");
+    expect(result.read("phone.released")).toBe(result.head);
+  });
+
+  it.concurrent("release-phone-skips-quiet: while main keeps moving the phone is built alone, and the rest keeps its 45 min clock", async () => {
+    const dueSince = FIXTURE_NOW - QUIET_S;
+    const result = await release({
+      diverged: false,
+      dueSince,
+      phoneAt: FIXTURE_NOW - PAST_PHONE_SPACING_S,
+      seenAt: FIXTURE_NOW,
+    });
+    expect(result.read("phone.released")).toBe(result.head);
+    expect(result.deployed).toBe(false);
+    expect(result.read("relay.released")).not.toBe(result.head);
+    expect(result.read("waiting")).toContain("main moved under 10 min ago");
+    expect(Number(result.read("due.since"))).toBe(dueSince);
+  });
+});
+
+describe("release-phone-build", () => {
+  it.concurrent("release-phone-failed-spacing: a failed phone build holds the next one for 15 min too", async () => {
+    // regression case: release-phone-failed-spacing
+    const result = await release({
+      diverged: false,
+      phoneAt: 1,
+      phoneFails: true,
+    });
+    expect(result.read("phone.failed")).toBe(result.head);
+    expect(result.read("phone.released")).not.toBe(result.head);
+    expect(Number(result.read("phone.at"))).toBe(FIXTURE_NOW);
   });
 
   it.concurrent("release-phone-notes-dash-list: a what's-new list starting with a dash still builds the phone", async () => {

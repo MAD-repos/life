@@ -1,9 +1,9 @@
 #!/bin/zsh
 # release-main.sh [tick|status|hold <reason>|resume|install <mail-to>]: the owner's own Mac, iPhone and relays follow main, with no one at
 # the keys. Its checkout ($REPO) stays on the main branch. Production (tools/promote.sh) is only for public releases.
-# tick (its LaunchAgent, every 2 min): once origin/main has rested 10 min, or work has waited 45 min under a steady stream
-# of landings, release what its new commits touch, one target
-# at a time: the Mac app (build-and-swap.sh, a BUILD_BAD retried once), the phone (OTA, at most one per 3 h), the push
+# tick (its LaunchAgent, every 2 min): the phone at once, at most every 15 min; the others once origin/main has rested
+# 10 min, or work has waited 45 min under a steady stream of landings. It releases what main's new commits touch, one target
+# at a time: the Mac app (build-and-swap.sh, a BUILD_BAD retried once), the phone (OTA), the push
 # relay and the web relay (fly; the web relay since the owner's yes of 10 Dec 2026). Each target keeps the last sha it released and the last that failed: a
 # failed sha is never retried and mails him once. Skipped on battery under 20 %, low memory or high swap, or beside a release.
 # hold is the kill switch: nothing releases until resume; the job holds itself when even a rollback failed. A failure
@@ -113,8 +113,8 @@ SEEN=$(cut -d' ' -f2 $ST/main.seen)
 prs() { git log --first-parent --format='%s' $1..$HEAD | pr_numbers |
   while read n; do gh pr view $n --json title,state -q "select(.state==\"MERGED\") | \"#$n \" + .title" 2>/dev/null; done | grep -v '^#[0-9]* Land train' }
 # The targets whose files changed since their last release (release-targets.zsh); one with nothing to do moves to HEAD
-# silently. Held before any check or build: the Mac for 15 min after open agent turns held its swap, the phone for 3 h
-# after its last build.
+# silently. Held before any check or build: the Mac for 15 min after open agent turns held its swap, the phone for 15 min
+# after its last build began, even a failed one.
 DUE=(); HELD=(); NOW=$(date +%s)
 for t in $RELEASE_TARGETS; do
   # A target added after install (the web relay, 10 Dec 2026) starts from HEAD: its next change releases it.
@@ -128,8 +128,8 @@ for t in $RELEASE_TARGETS; do
   if [[ $t == mac && -s $ST/mac.busy-at ]] && (( NOW - $(<$ST/mac.busy-at) < 900 )); then
     HELD+=("mac waits for open agent turns"); continue
   fi
-  if [[ $t == phone && -s $ST/phone.at ]] && (( NOW - $(<$ST/phone.at) < 10800 )); then
-    HELD+=("phone waits 3 h since the last phone build"); continue
+  if [[ $t == phone && -s $ST/phone.at ]] && (( NOW - $(<$ST/phone.at) < 900 )); then
+    HELD+=("phone waits 15 min since the last phone build"); continue
   fi
   DUE+=($t)
 done
@@ -138,7 +138,14 @@ done
 [[ -s $ST/due.since ]] || date +%s >$ST/due.since
 
 moved=$(git log -1 --format=%ct $HEAD); (( SEEN > moved )) && moved=$SEEN
-(( $(date +%s) - moved < 600 && $(date +%s) - $(<$ST/due.since) < 2700 )) && wait_for "main moved under 10 min ago (${DUE[*]})"
+# The phone's spacing is its batching: it goes at once, alone, while the others wait for main to rest.
+REST=()
+if (( $(date +%s) - moved < 600 && $(date +%s) - $(<$ST/due.since) < 2700 )); then
+  REST=(${DUE:#phone})
+  (( ${DUE[(Ie)phone]} )) || wait_for "main moved under 10 min ago (${REST[*]})"
+  (( ${#REST} )) && HELD+=("main moved under 10 min ago (${REST[*]})")
+  DUE=(phone)
+fi
 batt=$(pmset -g batt); [[ $batt != *"AC Power"* ]] && (( ${${batt%%\%*}##*[^0-9]} < 20 )) && wait_for "on battery under 20 % (${DUE[*]})"
 read_memory_guard
 is_memory_blocked && wait_for "low memory or high swap (${DUE[*]})"
@@ -225,6 +232,8 @@ release_mac() {
     fi
 }
 release_phone() {
+    # The 15 minutes count from a build's start, whether it succeeds: a broken main never rebuilds at each landing.
+    date +%s >$ST/phone.at
     titles=$(prs $from)
     news=$(
       typeset +x -m '*' >/dev/null; export HOME PATH
@@ -236,7 +245,7 @@ $titles" </dev/null 2>/dev/null | grep '^- ')
     phone_rc=$?
     link=$(print -r -- $out | sed -n 's/^Install page: //p')
     if (( phone_rc == 0 )) && [[ -n $link ]]; then
-      print $HEAD >$ST/phone.released; rm -f $ST/phone.rollbacks $ST/phone.rollback-alert; date +%s >$ST/phone.at
+      print $HEAD >$ST/phone.released; rm -f $ST/phone.rollbacks $ST/phone.rollback-alert
       version=$(print -r -- $out | grep -E '^Life ' | tail -1)
       say "phone released ${HEAD:0:9}: $version $link"
       mail "New Life for your iPhone" "A new phone build is ready ($version).
@@ -288,5 +297,6 @@ for t in $DUE; do
   from=$(<$ST/$t.released)
   "release_$t"
 done
-# A finished pass restarts the 45-minute clock for whatever is still due (the phone's 3-hour spacing).
-rm -f $ST/due.since
+# A finished pass restarts the 45-minute clock for whatever is still due (the phone's 15-minute spacing), but a build of
+# the phone alone never restarts it for the targets it left waiting.
+(( ${#REST} )) || rm -f $ST/due.since
