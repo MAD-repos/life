@@ -38,7 +38,7 @@ struct Dictating: ViewModifier {
     func body(content: Content) -> some View {
         let dictation = run.dictation
         content
-            .motion(Motion.standard, value: dictation.phase)
+            .motion(target == .composer ? nil : Motion.standard, value: dictation.phase)
             .motion(Motion.standard, value: dictation.problem)
             .sensoryFeedback(trigger: dictation.phase) { old, new in
                 switch (old, new) {
@@ -67,6 +67,12 @@ struct Dictating: ViewModifier {
     }
 
     private func configure() {
+        #if DEBUG && targetEnvironment(simulator)
+            if target == .composer, let replay = E2EComposer.replay {
+                run.dictation.route(to: mode, apple: replay, host: replay, target: target)
+                return
+            }
+        #endif
         let appleBegin: Dictation.Begin = DictationCapture.run(
             library: library, sync: sync, encoding: .pcm16kMono
         ) {
