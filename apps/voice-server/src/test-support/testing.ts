@@ -281,9 +281,69 @@ export function fakeMai() {
 // /embed-ranges, `cut` says what each range holds (null: unusable), and `ranges` records every call.
 // /transcribe answers `heard` (500 while `failing`, a 200 cut off mid-body while `cutOff`), after
 // `meanwhile`; `blocks` counts its calls.
+const LOCAL_CODES = new Set(["en", "fr", "de", "es", "it", "pt"]);
+
+const inferDictateLanguage = (
+  override: string | undefined,
+  heard: Heard
+): string | undefined => {
+  if (override !== undefined) {
+    return override;
+  }
+  if (heard.turns.length === 0) {
+    return "und";
+  }
+  const unsupported = heard.turns.find(
+    (t) => typeof t.language === "string" && !LOCAL_CODES.has(t.language)
+  );
+  if (typeof unsupported?.language === "string") {
+    return unsupported.language;
+  }
+  const firstJudged = heard.turns.find((t) => typeof t.language === "string");
+  return typeof firstJudged?.language === "string"
+    ? firstJudged.language
+    : undefined;
+};
+
+const handleDictate = (
+  fake: {
+    blocks: number;
+    dictates: number;
+    dictateLanguage: string | undefined;
+    failing: boolean;
+    heard: Heard;
+    meanwhile: () => void;
+    previews: boolean[];
+    priorities: string[];
+  },
+  req: Request
+): Response => {
+  fake.blocks += 1;
+  fake.dictates += 1;
+  const isPreview = req.headers.get("X-Preview") === "1";
+  fake.previews.push(isPreview);
+  fake.priorities.push(req.headers.get("X-Priority") ?? "ordinary");
+  fake.meanwhile();
+  if (fake.failing) {
+    return new Response("RuntimeError", { status: 500 });
+  }
+  const inferredLang = isPreview
+    ? undefined
+    : inferDictateLanguage(fake.dictateLanguage, fake.heard);
+  return Response.json({
+    durationSeconds: fake.heard.durationSeconds,
+    language: inferredLang,
+    models: fake.heard.models,
+    words: fake.heard.words,
+  });
+};
+
 export function fakeSpeechService() {
   const fake: {
     blocks: number;
+    dictates: number;
+    dictateLanguage: string | undefined;
+    previews: boolean[];
     busy: boolean;
     cutOff: boolean;
     failing: boolean;
@@ -298,6 +358,9 @@ export function fakeSpeechService() {
     ranges: [number, number][][];
   } = {
     blocks: 0,
+    dictates: 0,
+    dictateLanguage: undefined,
+    previews: [],
     busy: false,
     cut: ([from, to]) => ({
       durationSeconds: to - from,
@@ -317,6 +380,9 @@ export function fakeSpeechService() {
           headers: { "Retry-After": "7" },
           status: 503,
         });
+      }
+      if (new URL(req.url).pathname === "/dictate") {
+        return handleDictate(fake, req);
       }
       if (new URL(req.url).pathname === "/transcribe") {
         fake.blocks += 1;

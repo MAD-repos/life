@@ -19,6 +19,8 @@ struct AskComposer<Plus: View>: View {
     let plus: Plus?
     /// Changes (e.g. a re-pair or draft edit closing) cancel any in-flight dictation and drop its captured caret.
     var resetKey = ""
+    /// Stable destination key for crash-safe recovery (Ask Life, overlay, draft edit, or a specific chat).
+    var recoveryTarget: String = "composer:thread"
     /// Isolates the underlying text field when entering or leaving draft-edit mode so draft text never bleeds back.
     internal var textFieldID: String = "composer"
 
@@ -89,8 +91,8 @@ struct AskComposer<Plus: View>: View {
         }
         .modifier(
             Dictating(
-                run: run, text: $text, listens: false, focused: focused, resetKey: resetKey, target: .composer,
-                send: send)
+                run: run, text: $text, listens: false, focused: focused, resetKey: resetKey,
+                recoveryTarget: recoveryTarget, target: .composer, send: send)
         )
         .onChange(of: dictation.phase != .rest) { _, isActive in
             // Resize the enclosing glass and the thread inset in the same transaction as the field.

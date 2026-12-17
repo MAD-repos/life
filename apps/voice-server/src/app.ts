@@ -64,6 +64,7 @@ export const DEVICE = [
   "POST /apple-health",
   "POST /diagnostics",
   "POST /dictation/composer",
+  "POST /dictation/composer/remote",
   "POST /dictation/transcript",
   "POST /events",
   "POST /health/heartbeat",
@@ -143,6 +144,7 @@ const UNSEARCHED = new Set([
   "/diagnostics",
   // Nothing of it is kept.
   "/dictation/composer",
+  "/dictation/composer/remote",
   "/dictation/transcript",
   // It sweeps itself when AI comes back on.
   "/switches",

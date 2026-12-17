@@ -375,11 +375,24 @@ export function settingsWithOf(
   return put(settings, def.key.split("."), "");
 }
 
+const PHONE_DICTATION_RANK: Record<string, number> = {
+  apple: 0,
+  host: 1,
+  remote: 2,
+};
+
 /**
  * Whether a change of a `leaves` setting widens what leaves the Mac or changes a path Life runs, so it needs his
- * confirm: anything but turning it off or narrowing a list. Pure.
+ * confirm: anything but turning it off or narrowing a list (or moving `phone.dictation` to a narrower tier). Pure.
  */
-export function isWideningOf(before: unknown, after: unknown) {
+export function isWideningOf(before: unknown, after: unknown, key?: string) {
+  if (key === "phone.dictation") {
+    const beforeRank =
+      PHONE_DICTATION_RANK[typeof before === "string" ? before : "apple"] ?? 0;
+    const afterRank =
+      PHONE_DICTATION_RANK[typeof after === "string" ? after : "apple"] ?? 0;
+    return afterRank > beforeRank;
+  }
   if (after === null || after === undefined || after === false) {
     return false;
   }
@@ -415,7 +428,7 @@ export function changeRulesOf(
     rules.add("typed");
     const isLiveReset =
       value === null && def.hasLiveDefault === true && before !== null;
-    if (isLiveReset || isWideningOf(before, value ?? def.default)) {
+    if (isLiveReset || isWideningOf(before, value ?? def.default, def.key)) {
       rules.add("confirm");
     }
   }

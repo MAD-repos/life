@@ -14,7 +14,7 @@ extension Dictation {
     /// Why the last press brought no words, said on the field's top line, with what fixes it.
     public enum Problem: Equatable {
         case busy
-        /// On-device Apple Speech could not finish (model asset download failed or timed out); the same RAM recording
+        /// On-device Apple Speech could not finish (model asset download failed or timed out); the same recording
         /// may be retried locally without touching the host.
         case localUnavailable(Data)
         /// Nothing reached the paid step, or its answer was lost on the way: the same recording may go again
@@ -22,6 +22,8 @@ extension Dictation {
         case notReached(Data)
         case notStarted
         case notWritten
+        /// Transcription returned empty or incomplete words, while the recording is preserved on disk for Try again.
+        case notWrittenRetry(Data)
         case refused
         case unsupportedDevice
         case unsupportedLanguage
@@ -31,6 +33,7 @@ extension Dictation {
             case .notReached: "Your computer did not answer."
             case .localUnavailable: "On-device dictation isn’t ready. Check your connection and try again."
             case .notWritten: "Not written. Please say it again."
+            case .notWrittenRetry: "Not written. Your audio is saved."
             case .refused: "Life cannot use the microphone."
             case .busy: "The microphone is busy. Try again after your call."
             case .notStarted: "Dictation could not start. Try again."
@@ -39,15 +42,22 @@ extension Dictation {
             }
         }
 
-        /// The quiet link after the line, when one fixes it: "Try again" retries the same recording locally or on the
-        /// host (never billed twice, `DictationFailure`); "Speak again" opens the microphone, since those words aren't
-        /// whole.
+        /// The quiet link after the line, when one fixes it: "Try again" retries the same saved recording;
+        /// "Speak again" opens the microphone when no audio exists.
         public var fix: (title: String, symbol: String)? {
             switch self {
-            case .notReached, .localUnavailable: ("Try again", "mic")
+            case .notReached, .localUnavailable, .notWrittenRetry: ("Try again", "mic")
             case .notWritten: ("Speak again", "mic")
             case .refused: ("Open Settings", "arrow.up.right")
             case .busy, .notStarted, .unsupportedDevice, .unsupportedLanguage: nil
+            }
+        }
+
+        /// True when a saved recording is held for retry (caller can also offer Discard).
+        public var hasSavedAudio: Bool {
+            switch self {
+            case .notReached, .localUnavailable, .notWrittenRetry: true
+            default: false
             }
         }
 
@@ -67,16 +77,19 @@ extension Dictation {
                 case .unsupportedDevice: return .unsupportedDevice
                 case .unsupportedLanguage: return .unsupportedLanguage
                 case .modelUnavailable: return .localUnavailable(audio)
-                case .transcriptionFailed: return .notWritten
+                case .transcriptionFailed: return audio.isEmpty ? .notWritten : .notWrittenRetry(audio)
                 }
             }
             if isLocal {
                 if let urlError: URLError = error as? URLError, urlError.code == .timedOut {
                     return .localUnavailable(audio)
                 }
-                return .notWritten
+                return audio.isEmpty ? .notWritten : .notWrittenRetry(audio)
             }
-            return DictationFailure(error) == .notReached ? .notReached(audio) : .notWritten
+            if DictationFailure(error) == .notReached {
+                return .notReached(audio)
+            }
+            return audio.isEmpty ? .notWritten : .notWrittenRetry(audio)
         }
     }
 }

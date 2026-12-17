@@ -1,17 +1,24 @@
 import Foundation
 import ServerAPI
 
-/// One transcription destination for a dictation field (`begin` captures audio, `words` turns it into final text).
+/// One transcription destination for a dictation field (`begin` captures audio, `words` turns it into final text,
+/// optional `previewWords` transcribes streaming preview windows/chunks).
 public struct DictationDestination {
     /// Opens the microphone and prepares audio in the format this destination expects.
     public let begin: Dictation.Begin
     /// Transcribes a finished recording into final text.
     public let words: Dictation.Words
+    /// Transcribes a streaming preview snapshot/chunk; defaults to `words`.
+    public let previewWords: Dictation.Words?
 
-    /// Creates a dictation destination pairing a capture starter with its final-text transcriber.
-    public init(begin: @escaping Dictation.Begin, words: @escaping Dictation.Words) {
+    /// Creates a dictation destination pairing a capture starter with its transcriber(s).
+    public init(
+        begin: @escaping Dictation.Begin, words: @escaping Dictation.Words,
+        previewWords: Dictation.Words? = nil
+    ) {
         self.begin = begin
         self.words = words
+        self.previewWords = previewWords
     }
 }
 
@@ -19,17 +26,32 @@ extension Dictation {
     /// Transcribes a finished recording into final text.
     public typealias Words = @Sendable (Data) async throws -> String
 
-    /// Routes this field exclusively to `mode`'s destination, cancelling any active run or retained retry audio so
-    /// audio recorded for one destination is never retried on the other.
+    /// Routes this field exclusively to `mode`'s destination, suspending any active run without deleting unlanded
+    /// recovery audio on disk.
     public func route(
         to mode: PhoneDictationMode, apple: DictationDestination, host: DictationDestination,
-        target: ServerClient.DictationTarget = .field
+        remote: DictationDestination? = nil, target: ServerClient.DictationTarget = .field
     ) {
-        cancel()
+        suspend(clearProblem: true)
         self.target = target
         switch mode {
-        case .appleOnDevice: (isLocal, begin, words) = (true, apple.begin, apple.words)
-        case .pairedHost: (isLocal, begin, words) = (false, host.begin, host.words)
+        case .appleOnDevice:
+            (isLocal, previewStrategy, begin, words, previewWords) = (
+                true, PreviewStrategy.none, apple.begin, apple.words, nil
+            )
+        case .pairedHost:
+            let isComposer = target == .composer || target == .composerRemote
+            (isLocal, previewStrategy, previewEvery, begin, words, previewWords) = (
+                false, isComposer ? PreviewStrategy.accumulated : PreviewStrategy.none, .milliseconds(600),
+                host.begin, host.words, host.previewWords ?? host.words
+            )
+        case .remote:
+            let dest = remote ?? host
+            let isComposer = target == .composer || target == .composerRemote
+            (isLocal, previewStrategy, previewEvery, begin, words, previewWords) = (
+                false, isComposer ? PreviewStrategy.incremental : PreviewStrategy.none, .milliseconds(2500),
+                dest.begin, dest.words, dest.previewWords ?? dest.words
+            )
         }
     }
 }

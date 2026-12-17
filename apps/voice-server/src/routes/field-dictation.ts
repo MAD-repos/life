@@ -1,7 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Services } from "../services";
 import type { Said } from "../transcribe/index";
-import { composerDictation, fieldDictation } from "../transcribe/index";
+import {
+  composerDictation,
+  composerRemoteDictation,
+  fieldDictation,
+} from "../transcribe/index";
 import {
   ApiError,
   invalidShortOgg,
@@ -32,6 +36,17 @@ const FIELD_DESCRIPTION =
   "now or no slot frees: nothing was billed. 502 when MAI failed or left any routed turn without " +
   "words: the owner says it again. The device token only.";
 
+const COMPOSER_LOCAL_DESCRIPTION =
+  "Life composer (Mac Parakeet Ultra). Uses local Parakeet Ultra with full voice-pipeline priority " +
+  "(X-Preview: 1 skips language check for fast streaming; finals check clip-level language). " +
+  "No cloud fallback. Device token only.";
+
+const COMPOSER_REMOTE_DESCRIPTION =
+  "Life composer (Remote Microsoft MAI via OpenRouter on Azure, zero data retention, data collection " +
+  "denied, no redirects). Authorized only when LIFE_REMOTE_DICTATION_GRANTED=1 and OPENROUTER_API_KEY " +
+  "are set, independent of Pendant cloud transcription. Shares MAI slots at interactive priority. " +
+  "X-Preview: 1 skips retry caching for streaming chunks. Device token only.";
+
 export function dictationRoutes({
   config,
   db,
@@ -39,19 +54,29 @@ export function dictationRoutes({
 }: Pick<Services, "config" | "db" | "worker">) {
   const field = fieldDictation({ config, db, worker });
   const composer = composerDictation({ config, db });
+  const composerRemote = composerRemoteDictation({ config, db, worker });
   const routes = router();
-  for (const path of [
-    "/dictation/composer",
-    "/dictation/transcript",
-  ] as const) {
-    const isComposer = path === "/dictation/composer";
-    const hearOnce = isComposer ? composer : field;
-
+  const endpoints = [
+    {
+      description: COMPOSER_LOCAL_DESCRIPTION,
+      hearOnce: composer,
+      path: "/dictation/composer" as const,
+    },
+    {
+      description: COMPOSER_REMOTE_DESCRIPTION,
+      hearOnce: composerRemote,
+      path: "/dictation/composer/remote" as const,
+    },
+    {
+      description: FIELD_DESCRIPTION,
+      hearOnce: field,
+      path: "/dictation/transcript" as const,
+    },
+  ];
+  for (const { description, hearOnce, path } of endpoints) {
     routes.openapi(
       createRoute({
-        description: isComposer
-          ? "Life composer. Local Parakeet only. Unsupported or unidentified speech returns empty text. No cloud fallback. Device token only."
-          : FIELD_DESCRIPTION,
+        description,
         method: "post",
         middleware: [shortOggLimit] as const,
         path,
@@ -72,10 +97,14 @@ export function dictationRoutes({
         const since = performance.now();
         const bytes = new Uint8Array(await c.req.arrayBuffer());
         const seconds = shortOggSecondsOf(bytes);
+        const isPreview = c.req.header("x-preview") === "1";
         const said: Said =
           seconds === null
             ? invalidShortOgg
-            : await hearOnce(bytes, seconds, since);
+            : await hearOnce(bytes, seconds, since, {
+                isPreview,
+                signal: c.req.raw.signal,
+              });
         if ("text" in said) {
           return c.json({ text: said.text }, 200, NOT_KEPT);
         }

@@ -14,6 +14,11 @@ POST /transcribe    body: one block's audio, as above. Header X-Identity-Secret.
                   "0", "1"…; language VoxLingua107's top code ("en", "th"…) and scores its
                   probabilities of en, fr and th, for a turn of a second or more, else null.
                   words: Parakeet Ultra's over the whole block. Routing them is the caller's.
+POST /dictate       body: one composer dictation's audio, as above. Header X-Identity-Secret, optional X-Preview: 1.
+              -> {durationSeconds, language, words: [{start, end, text}], models: {name: "id@revision"}}
+                  Runs directly on the HTTP handler thread with full priority over background /transcribe and
+                  /embed-ranges work: previews run Parakeet Ultra alone; finals add single-pass clip-level
+                  VoxLingua107 (no Nemotron diarization).
 GET  /health  -> {ok: true}
 
 One worker thread runs the models behind bounded queues; a full queue answers 503 with Retry-After, and
@@ -85,6 +90,11 @@ LANGUAGE_MIN_SECONDS = 1.0
 TOKEN_MAX_SECONDS = 0.5
 # MLX decodes a longer block in overlapping pieces of this many seconds: whole, 29 minutes ran out of GPU memory.
 PARAKEET_CHUNK_SECONDS = 600
+# Background /transcribe slices audio into bounded windows so interactive /dictate gets Parakeet within ~0.5 s.
+PARAKEET_SLICE_SECONDS = 30.0
+PARAKEET_OVERLAP_SECONDS = 2.0
+# Single-pass clip-level language check on /dictate finals caps at 30 s so long dictations stay fast.
+LANGUAGE_MAX_SECONDS = 30.0
 QUEUE_SIZE = int(os.environ.get("QUEUE_SIZE", "8"))
 RETRY_AFTER = "5"
 WAIT_SECONDS = 120
@@ -100,6 +110,38 @@ MAX_RANGES = 400
 # counts what the queues hold, so the worker sleeps on it, never on one queue.
 waiting = {"interactive": queue.Queue(maxsize=1), "ordinary": queue.Queue(maxsize=QUEUE_SIZE)}
 waiting_count = threading.Semaphore(0)
+
+# Interactive /dictate gate: while interactive_active > 0, background /transcribe and /embed-ranges yield between
+# stages and 30 s Parakeet slices. parakeet_lock serializes access to models.parakeet across threads.
+interactive_cond = threading.Condition()
+interactive_active = 0
+parakeet_lock = threading.Lock()
+voxlingua_lock = threading.Lock()
+
+
+class _InteractiveGate:
+    def __enter__(self):
+        global interactive_active
+        with interactive_cond:
+            interactive_active += 1
+        return self
+
+    def __exit__(self, *_exc):
+        global interactive_active
+        with interactive_cond:
+            interactive_active = max(0, interactive_active - 1)
+            if interactive_active == 0:
+                interactive_cond.notify_all()
+
+
+def interactive_gate():
+    return _InteractiveGate()
+
+
+def wait_for_interactive_clear():
+    with interactive_cond:
+        while interactive_active > 0:
+            interactive_cond.wait()
 
 
 def model_path(name: str) -> str:
@@ -292,7 +334,7 @@ def language(models: Models, samples) -> tuple[str, dict[str, float]]:
     """VoxLingua107's top code, and its probabilities of the SCORED languages."""
     import torch
 
-    with torch.inference_mode():
+    with voxlingua_lock, torch.inference_mode():
         log_probs = models.voxlingua.classify_batch(torch.from_numpy(samples)[None])[0][0]
     labels = models.voxlingua.hparams.label_encoder.ind2lab
     codes = [labels[i].split(":")[0] for i in range(len(labels))]
@@ -300,15 +342,91 @@ def language(models: Models, samples) -> tuple[str, dict[str, float]]:
     return codes[int(log_probs.argmax())], {c: probs[codes.index(c)] for c in SCORED}
 
 
+def stitch_tokens(
+    previous: list[tuple[str, float, float]],
+    incoming: list[tuple[str, float, float]],
+    midpoint: float,
+) -> list[tuple[str, float, float]]:
+    """Merges two overlapping token sequences at `midpoint` so boundary words are neither duplicated nor dropped."""
+    return [t for t in previous if t[1] < midpoint] + [t for t in incoming if t[1] >= midpoint]
+
+
+def parakeet_tokens_sliced(
+    models: Models, samples, *, yield_to_interactive: bool = False
+) -> list[tuple[str, float, float]]:
+    """Decodes `samples` with Parakeet in bounded slices, yielding to interactive dictation between slices."""
+    total_samples = len(samples)
+    slice_samples = int(PARAKEET_SLICE_SECONDS * SAMPLE_RATE)
+    overlap_samples = int(PARAKEET_OVERLAP_SECONDS * SAMPLE_RATE)
+    if total_samples <= slice_samples or slice_samples <= overlap_samples:
+        if yield_to_interactive:
+            wait_for_interactive_clear()
+        with parakeet_lock:
+            return models.parakeet.tokens(samples)
+    stride = slice_samples - overlap_samples
+    stitched: list[tuple[str, float, float]] = []
+    start = 0
+    while start < total_samples:
+        end = min(start + slice_samples, total_samples)
+        if yield_to_interactive:
+            wait_for_interactive_clear()
+        with parakeet_lock:
+            raw = models.parakeet.tokens(samples[start:end])
+        offset = start / SAMPLE_RATE
+        shifted = [(text, t_start + offset, t_end + offset) for text, t_start, t_end in raw]
+        if start == 0:
+            stitched = shifted
+        else:
+            stitched = stitch_tokens(stitched, shifted, offset + PARAKEET_OVERLAP_SECONDS / 2.0)
+        if end >= total_samples:
+            break
+        start += stride
+    return stitched
+
+
+def dictate(models: Models, samples, *, preview: bool = False, gone=lambda: False) -> dict | None:
+    """Fast composer dictation: Parakeet Ultra directly under full priority, plus clip-level language on finals."""
+    with interactive_gate():
+        if gone():
+            return None
+        with parakeet_lock:
+            if gone():
+                return None
+            tokens = models.parakeet.tokens(samples)
+        duration = len(samples) / SAMPLE_RATE
+        words = words_of(tokens)
+        if preview:
+            return {
+                "durationSeconds": duration,
+                "language": None,
+                "models": {"parakeet": provenance("parakeet")},
+                "words": words,
+            }
+        lang_code = None
+        if duration >= LANGUAGE_MIN_SECONDS:
+            if gone():
+                return None
+            cap = int(LANGUAGE_MAX_SECONDS * SAMPLE_RATE)
+            lang_code, _ = language(models, samples[:cap])
+        return {
+            "durationSeconds": duration,
+            "language": lang_code,
+            "models": {name: provenance(name) for name in ("parakeet", "voxlingua")},
+            "words": words,
+        }
+
+
 def transcribe(models: Models, samples) -> dict:
     import torch
 
+    wait_for_interactive_clear()
     inputs = models.processor(samples, sampling_rate=SAMPLE_RATE)
     with torch.inference_mode():
         logits = models.nemotron(**inputs).logits
     found = models.processor.extract_speaker_dict(logits, inputs.attention_mask)[0]
     turns = exclusive([{"end": s["End"], "speaker": str(s["Speaker"]), "start": s["Start"]} for s in found])
     for turn in turns:
+        wait_for_interactive_clear()
         piece = samples[int(turn["start"] * SAMPLE_RATE) : int(turn["end"] * SAMPLE_RATE)]
         judged = piece.size >= LANGUAGE_MIN_SECONDS * SAMPLE_RATE
         turn["language"], turn["scores"] = language(models, piece) if judged else (None, None)
@@ -316,7 +434,7 @@ def transcribe(models: Models, samples) -> dict:
         "durationSeconds": samples.size / SAMPLE_RATE,
         "models": {name: provenance(name) for name in ("nemotron", "voxlingua", "parakeet")},
         "turns": turns,
-        "words": words_of(models.parakeet.tokens(samples)),
+        "words": words_of(parakeet_tokens_sliced(models, samples, yield_to_interactive=True)),
     }
 
 
@@ -420,6 +538,7 @@ def worker(models: Models):
 
 class Handler(BaseHTTPRequestHandler):
     secret = b""
+    models: Models | None = None
 
     def do_GET(self):
         if self.path == "/health":
@@ -428,7 +547,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404, {"error": "not found"})
 
     def do_POST(self):
-        if self.path not in ("/embed-ranges", "/transcribe"):
+        if self.path not in ("/embed-ranges", "/transcribe", "/dictate"):
             return self.reply(404, {"error": "not found"})
         given = self.headers.get("X-Identity-Secret", "").encode()
         if not hmac.compare_digest(given, self.secret):
@@ -441,6 +560,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, {"error": "X-Priority must be interactive or ordinary"})
         body = self.rfile.read(length)
         try:
+            if self.path == "/dictate":
+                samples = read_audio(body)
+                if self.models is None:
+                    return self.reply(503, {"error": "busy"}, {"Retry-After": RETRY_AFTER})
+                preview = self.headers.get("X-Preview") == "1"
+                try:
+                    heard = dictate(self.models, samples, preview=preview, gone=self.caller_gone)
+                except Exception as error:
+                    return self.reply(500, {"error": type(error).__name__})
+                if heard is None:
+                    return None
+                return self.reply(200, heard)
             if self.path == "/transcribe":
                 samples = read_audio(body)
                 return self.run(lambda models: transcribe(models, samples), lambda heard: heard, priority)
@@ -461,7 +592,14 @@ class Handler(BaseHTTPRequestHandler):
                 "modelRevision": revision,
             }
 
-        self.run(lambda models: [embed(models, c) for c in kept], answer, priority)
+        def embed_all(models):
+            out = []
+            for c in kept:
+                wait_for_interactive_clear()
+                out.append(embed(models, c))
+            return out
+
+        self.run(embed_all, answer, priority)
 
     def run(self, work, answer, priority="ordinary"):
         """`work` on the worker; its result through `answer` to the caller."""
@@ -519,6 +657,7 @@ def main():
     models = Models()
     self_check(models)
     print(f"self-check passed ({RUNTIME})", flush=True)
+    Handler.models = models
     threading.Thread(target=worker, args=(models,), daemon=True).start()
     host = os.environ.get("HOST", "::")
     # "::" is dual stack: IPv4 and IPv6 hosts both reach it. Life.app's voice job sets 127.0.0.1.

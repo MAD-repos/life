@@ -329,6 +329,7 @@ test("voice-life-token-scope: Life's token opens only Life's reads and explicit 
     ["POST", "/events"],
     ["POST", "/health/heartbeat"],
     ["POST", "/dictation/composer"],
+    ["POST", "/dictation/composer/remote"],
     ["POST", "/dictation/transcript"],
     ["POST", "/transcription-jobs"],
   ] as const) {
@@ -358,14 +359,14 @@ test("a conversation carries its place, and no run suggests a split any more", (
     fixes: [
       {
         accuracyM: 40,
-        latitude: 21.0,
+        latitude: 21,
         longitude: 105.8,
         observedAt: new Date(start - 60_000).toISOString(),
         placeName: "Oakridge 31",
       },
       {
         accuracyM: 8,
-        latitude: 21.0,
+        latitude: 21,
         longitude: 105.8,
         observedAt: new Date(start + 30_000).toISOString(),
         placeName: "Bakery, Oakridge 31",

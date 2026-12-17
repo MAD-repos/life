@@ -454,6 +454,10 @@
         {
           "label": "Mac",
           "value": "host"
+        },
+        {
+          "label": "Remote (MAI)",
+          "value": "remote"
         }
       ],
       "control": {
@@ -462,15 +466,15 @@
       "default": "apple",
       "info": {
         "default": "Apple on-device, keeping dictation fast and private on your iPhone.",
-        "effect": "Apple on-device transcribes locally on your iPhone without sending audio to your Mac. Mac sends recorded dictation to your Mac's transcription pipeline instead.",
-        "note": "With Mac selected, the composer sends audio to your Mac as you speak for previews, then sends the whole recording when you stop. Other fields send audio only when you stop.",
+        "effect": "Apple on-device transcribes locally on your iPhone after you stop without streaming or sending audio to your Mac. Mac streams live composer dictation to Parakeet Ultra on your Mac with full voice-pipeline priority. Remote (MAI) streams composer dictation through your Mac to Microsoft MAI on Azure via OpenRouter with zero data retention.",
+        "note": "With Mac or Remote (MAI) selected, the composer streams words as you speak and sends the full recording when you stop. Other fields send audio only when you stop. Remote (MAI) requires an OpenRouter key on your Mac.",
         "title": "Dictation",
         "what": "Choose where Life transcribes your speech."
       },
       "isChanged": false,
       "key": "phone.dictation",
       "label": "Dictation",
-      "rules": ["typed"],
+      "rules": ["typed", "leaves"],
       "section": "general",
       "value": "apple"
     },

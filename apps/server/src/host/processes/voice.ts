@@ -24,7 +24,7 @@ import {
 } from "../../core/platform";
 import { exec, execOk } from "../../core/proc";
 import { readOpenRouterKey, SECRETS, writeSecret } from "../../core/secret";
-import type { VoiceTranscriber } from "../../core/settings";
+import type { PhoneDictation, VoiceTranscriber } from "../../core/settings";
 import { settings } from "../../core/settings";
 import { CODEX_COMPONENT_ROOT } from "../../models/runtime-auth";
 import {
@@ -106,6 +106,8 @@ export interface VoiceInputs {
   extra: Record<string, string | undefined>;
   /** Configured OpenRouter key (`readOpenRouterKey`), passed to voice ONLY with explicit cloud authorization. */
   openRouterKey?: string;
+  /** Explicit stored `phone.dictation` choice (`apple`, `host`, or `remote`). */
+  phoneDictation?: PhoneDictation;
   /** The address the phone reaches the server at: Life's origin and `/voice`, else this Mac alone. */
   publicUrl: string;
   secrets: Record<string, unknown>;
@@ -144,6 +146,14 @@ export const recordingsEnvOf = (support: string) => ({
  * recognition's, retired ElevenLabs, `OPENROUTER_API_KEY`, and `LIFE_CLOUD_SPEECH_SCOPE` are stripped from
  * `server.env` so no env file override can smuggle credentials, widen scope, or re-enable retired providers.
  */
+const isStrippedServerEnv = (k: string): boolean =>
+  k.startsWith("RESTIC_") ||
+  k.startsWith("IDENTITY_") ||
+  k.startsWith("ELEVENLABS_") ||
+  k === "OPENROUTER_API_KEY" ||
+  k === "LIFE_CLOUD_SPEECH_SCOPE" ||
+  k === "LIFE_REMOTE_DICTATION_GRANTED";
+
 export function serverEnvOf(v: VoiceInputs): Record<string, string> {
   const s = (key: string) => secretOf(v.secrets, key);
   const hash = (key: string) => {
@@ -152,6 +162,10 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
   };
   const effective = effectiveVoiceTranscriberOf(v.transcriber, v.capable);
   const cloudScope = effective === "local" ? undefined : effective;
+  const hasOpenRouterKey =
+    v.openRouterKey !== undefined && v.openRouterKey !== "";
+  const isRemoteDictation = v.phoneDictation === "remote" && hasOpenRouterKey;
+  const remoteDictationEnv = "LIFE_REMOTE_DICTATION_GRANTED";
   const own = defined({
     BUILD_SHA: v.build,
     DEVICE_TOKEN_HASH: hash("deviceToken"),
@@ -159,11 +173,15 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
     IDENTITY_SECRET: v.capable ? s("identitySecret") : undefined,
     IDENTITY_URL: v.capable ? `http://127.0.0.1:${IDENTITY_PORT}` : undefined,
     LIFE_CLOUD_SPEECH_SCOPE:
-      cloudScope && v.openRouterKey ? cloudScope : undefined,
+      cloudScope !== undefined && hasOpenRouterKey ? cloudScope : undefined,
+    [remoteDictationEnv]: isRemoteDictation ? "1" : undefined,
     LIFE_TOKEN_HASH: hash("lifeToken"),
     LISTEN_HOST: "127.0.0.1",
     MAC_TOKEN_HASH: hash("macToken"),
-    OPENROUTER_API_KEY: cloudScope ? v.openRouterKey : undefined,
+    OPENROUTER_API_KEY:
+      cloudScope !== undefined || isRemoteDictation
+        ? v.openRouterKey
+        : undefined,
     PORT: new URL(VOICE_URL).port,
     PUBLIC_BASE_URL: v.publicUrl,
     RESTIC_BINARY: v.backup
@@ -176,16 +194,7 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
     RESTIC_REPOSITORY: v.backup?.repository,
   });
   const extra = Object.fromEntries(
-    Object.entries(v.extra).filter(
-      ([k]) =>
-        !(
-          k.startsWith("RESTIC_") ||
-          k.startsWith("IDENTITY_") ||
-          k.startsWith("ELEVENLABS_") ||
-          k === "OPENROUTER_API_KEY" ||
-          k === "LIFE_CLOUD_SPEECH_SCOPE"
-        )
-    )
+    Object.entries(v.extra).filter(([k]) => !isStrippedServerEnv(k))
   );
   extra.LIFE_STATE_DIR = isMeasuredCopy() || TEST ? "" : LIFE_STATE_DIR;
   return { ...defined(extra), ...recordingsEnvOf(v.at.support), ...own };
@@ -240,11 +249,18 @@ const identityProjectOf = (at: VoicePaths) => join(at.resources, "identity");
 /** An existing archive needs its reader even when this computer cannot transcribe.
  * Only serverEnvOf grants cloud access, independently of the launch decision. */
 export const canRunVoiceServerOf = (
-  v: Pick<VoiceInputs, "at" | "capable" | "openRouterKey" | "transcriber">
+  v: Pick<
+    VoiceInputs,
+    "at" | "capable" | "openRouterKey" | "phoneDictation" | "transcriber"
+  >
 ): boolean =>
   v.capable ||
   (isCloudVoiceAuthorized(v.transcriber, v.capable) &&
-    Boolean(v.openRouterKey)) ||
+    v.openRouterKey !== undefined &&
+    v.openRouterKey !== "") ||
+  (v.phoneDictation === "remote" &&
+    v.openRouterKey !== undefined &&
+    v.openRouterKey !== "") ||
   isThere(recordingsEnvOf(v.at.support).DATABASE_PATH);
 
 /**
@@ -319,6 +335,7 @@ export async function readVoiceInputs(
     capable,
     extra,
     openRouterKey: readOpenRouterKey(),
+    phoneDictation: current.phone?.dictation,
     publicUrl: origin ? `${origin}/voice` : VOICE_URL,
     secrets,
     speakers: capable && current.voice?.speakers !== false,

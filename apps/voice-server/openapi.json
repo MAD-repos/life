@@ -4434,7 +4434,76 @@
     },
     "/dictation/composer": {
       "post": {
-        "description": "Life composer. Local Parakeet only. Unsupported or unidentified speech returns empty text. No cloud fallback. Device token only.",
+        "description": "Life composer (Mac Parakeet Ultra). Uses local Parakeet Ultra with full voice-pipeline priority (X-Preview: 1 skips language check for fast streaming; finals check clip-level language). No cloud fallback. Device token only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "audio/ogg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Its words; empty when nothing was heard",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictationWords"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not Ogg Opus, or longer than 10 minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Over 16 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Some of its words are missing: say it again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not now, nothing billed: say it again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "device"
+      }
+    },
+    "/dictation/composer/remote": {
+      "post": {
+        "description": "Life composer (Remote Microsoft MAI via OpenRouter on Azure, zero data retention, data collection denied, no redirects). Authorized only when LIFE_REMOTE_DICTATION_GRANTED=1 and OPENROUTER_API_KEY are set, independent of Pendant cloud transcription. Shares MAI slots at interactive priority. X-Preview: 1 skips retry caching for streaming chunks. Device token only.",
         "requestBody": {
           "required": true,
           "content": {

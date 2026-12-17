@@ -53,6 +53,38 @@ export const Heard = z.object({
 });
 export type Heard = z.infer<typeof Heard>;
 
+// Fast composer dictation answer from POST /dictate: Parakeet Ultra words, plus clip-level language on finals.
+export const Dictated = z.object({
+  durationSeconds: z.number().nonnegative(),
+  language: z.string().nullish(),
+  models: z.record(z.string(), z.string()),
+  words: z.array(
+    z.object({ end: z.number(), start: z.number(), text: z.string() })
+  ),
+});
+export type Dictated = z.infer<typeof Dictated>;
+
+// Interactive composer dictation priority lease: holds off background /transcribe and /embed-ranges
+// dispatches while live composer dictation is in flight plus a short tail across consecutive streaming ticks.
+const DICTATION_PRIORITY_TAIL_MS = 3000;
+let dictationInFlight = 0;
+let dictationHoldUntil = 0;
+
+export const isDictationPriorityActive = (): boolean =>
+  dictationInFlight > 0 || performance.now() < dictationHoldUntil;
+
+export const withDictationPriority = async <T>(
+  work: () => Promise<T>
+): Promise<T> => {
+  dictationInFlight += 1;
+  try {
+    return await work();
+  } finally {
+    dictationInFlight -= 1;
+    dictationHoldUntil = performance.now() + DICTATION_PRIORITY_TAIL_MS;
+  }
+};
+
 // The speech service is set up: its address and the secret it shares, both or neither.
 export const speechServiceSet = (
   config: IdentityConfig
@@ -101,6 +133,26 @@ export function maiDisallowed(
   }
   return null;
 }
+
+/** Why remote composer dictation via MAI cannot be called now, or null when explicitly granted by the host. */
+/** Why remote composer dictation via MAI cannot be called now, or undefined when explicitly granted by the host. */
+export const remoteDictationDisallowed = (
+  config: TranscriptionConfig
+):
+  | "remote dictation is not granted"
+  | "OpenRouter API key is not set"
+  | undefined => {
+  if (config.LIFE_REMOTE_DICTATION_GRANTED !== "1") {
+    return "remote dictation is not granted";
+  }
+  if (
+    config.OPENROUTER_API_KEY === undefined ||
+    config.OPENROUTER_API_KEY === ""
+  ) {
+    return "OpenRouter API key is not set";
+  }
+  return undefined;
+};
 
 // One POST of an Ogg Opus file to the service, and what its answer means. Busy while transcription
 // is switched off (the caller tries again later).
@@ -198,6 +250,9 @@ export async function embedRanges(
     if (isHeld()) {
       return null;
     }
+    if (isDictationPriorityActive()) {
+      return { error: "identity_busy", retryAfter: "2" };
+    }
     // biome-ignore lint/performance/noAwaitInLoops: the service has one worker
     const said = await post(config, "/embed-ranges", ogg, Ranges, {
       headers: {
@@ -221,6 +276,9 @@ export async function transcribeBlock(
   signal?: AbortSignal,
   priority: Priority = "ordinary"
 ): Promise<{ heard: Heard } | Unanswered> {
+  if (priority === "ordinary" && isDictationPriorityActive()) {
+    return { error: "identity_busy", retryAfter: "2" };
+  }
   const said = await post(config, "/transcribe", ogg, Heard, {
     // The owner waiting at a field: the service's own waiting place, ahead of every other request.
     headers: priority === "interactive" ? { "X-Priority": "interactive" } : {},
@@ -230,10 +288,15 @@ export async function transcribeBlock(
 }
 
 // Composer recordings may only reach the speech helper on this computer, even on a redirect.
+// Uses POST /dictate with full pipeline priority (Parakeet-only on previews; clip-level language on finals).
 export const transcribeComposer = async (
   config: IdentityConfig,
-  ogg: Uint8Array
-): Promise<{ answer: Heard } | Unanswered> => {
+  ogg: Uint8Array,
+  {
+    isPreview = false,
+    signal,
+  }: { isPreview?: boolean; signal?: AbortSignal } = {}
+): Promise<{ answer: Dictated } | Unanswered> => {
   if (
     !(
       speechServiceSet(config) &&
@@ -247,8 +310,15 @@ export const transcribeComposer = async (
       message: "No local speech service",
     };
   }
-  return await post(config, "/transcribe", ogg, Heard, {
-    headers: { "X-Priority": "interactive" },
-    redirect: "error",
-  });
+  const previewHeader = "X-Preview";
+  return await withDictationPriority(() =>
+    post(config, "/dictate", ogg, Dictated, {
+      headers: {
+        "X-Priority": "interactive",
+        ...(isPreview ? { [previewHeader]: "1" } : {}),
+      },
+      redirect: "error",
+      signal,
+    })
+  );
 };

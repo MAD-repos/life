@@ -267,6 +267,113 @@ class Admission(unittest.TestCase):
         thread.join(5)
 
 
+class DictatePriorityAndSlicing(unittest.TestCase):
+    def test_stitch_tokens_keeps_boundary_continuity_and_monotonic_timestamps(self):
+        first = [(" hello", 0.0, 1.0), (" world", 28.5, 29.2), (" edge", 29.4, 29.9)]
+        second = [(" world", 28.5, 29.2), (" edge", 29.4, 29.9), (" next", 30.2, 31.0)]
+        merged = app.stitch_tokens(first, second, midpoint=29.0)
+        self.assertEqual(
+            [w["text"] for w in app.words_of(merged)],
+            ["hello", "world", "edge", "next"],
+        )
+        starts = [t[1] for t in merged]
+        self.assertEqual(starts, sorted(starts))
+
+    def test_dictate_preempts_multi_slice_background_without_deadlock(self):
+        orig_slice = app.PARAKEET_SLICE_SECONDS
+        orig_overlap = app.PARAKEET_OVERLAP_SECONDS
+        app.PARAKEET_SLICE_SECONDS = 2.0
+        app.PARAKEET_OVERLAP_SECONDS = 0.5
+        self.addCleanup(setattr, app, "PARAKEET_SLICE_SECONDS", orig_slice)
+        self.addCleanup(setattr, app, "PARAKEET_OVERLAP_SECONDS", orig_overlap)
+
+        order = []
+        slice0_started = threading.Event()
+        release_slice0 = threading.Event()
+
+        class FakeParakeet:
+            def tokens(self, samples):
+                if len(samples) == int(0.5 * app.SAMPLE_RATE):
+                    order.append("interactive")
+                    return [(" hi", 0.0, 0.4)]
+                idx = len([x for x in order if x.startswith("bg:")])
+                order.append(f"bg:{idx}")
+                if idx == 0:
+                    slice0_started.set()
+                    release_slice0.wait(2.0)
+                return [(" word", 0.2, 0.8)]
+
+        class FakeModels:
+            parakeet = FakeParakeet()
+
+        bg_samples = [0.0] * int(4.0 * app.SAMPLE_RATE)
+        interactive_samples = [0.0] * int(0.5 * app.SAMPLE_RATE)
+        bg_thread = threading.Thread(
+            target=lambda: app.parakeet_tokens_sliced(FakeModels(), bg_samples, yield_to_interactive=True)
+        )
+        bg_thread.start()
+        self.assertTrue(slice0_started.wait(2.0))
+
+        # Launch interactive dictate while slice 0 holds parakeet_lock; release slice 0 so interactive jumps ahead of slice 1.
+        interactive_result = {}
+        i_thread = threading.Thread(
+            target=lambda: interactive_result.update(
+                {"out": app.dictate(FakeModels(), interactive_samples, preview=True)}
+            )
+        )
+        i_thread.start()
+        time.sleep(0.05)
+        release_slice0.set()
+        i_thread.join(2.0)
+        bg_thread.join(2.0)
+
+        self.assertFalse(i_thread.is_alive())
+        self.assertFalse(bg_thread.is_alive())
+        self.assertEqual(order[0], "bg:0")
+        self.assertEqual(order[1], "interactive")
+        self.assertIn("bg:1", order[2:])
+        self.assertEqual(interactive_result["out"]["words"], [{"end": 0.4, "start": 0.0, "text": "hi"}])
+        self.assertIsNone(interactive_result["out"]["language"])
+        self.assertEqual(app.interactive_active, 0)
+
+    def test_dictate_preview_skips_language_and_final_runs_clip_language(self):
+        lang_calls = []
+        orig_lang = app.language
+        app.language = lambda models, samples: (lang_calls.append(len(samples)) or "en", {"en": 0.99, "fr": 0.01, "th": 0.0})
+        self.addCleanup(setattr, app, "language", orig_lang)
+
+        class FakeParakeet:
+            def tokens(self, samples):
+                return [(" test", 0.0, 0.5)]
+
+        class FakeModels:
+            parakeet = FakeParakeet()
+
+        samples = [0.0] * int(2.0 * app.SAMPLE_RATE)
+        preview = app.dictate(FakeModels(), samples, preview=True)
+        self.assertEqual(lang_calls, [])
+        self.assertIsNone(preview["language"])
+        self.assertEqual(preview["words"], [{"end": 0.5, "start": 0.0, "text": "test"}])
+
+        final = app.dictate(FakeModels(), samples, preview=False)
+        self.assertEqual(len(lang_calls), 1)
+        self.assertEqual(final["language"], "en")
+
+    def test_dictate_gate_releases_on_exception_and_caller_gone(self):
+        class FailingParakeet:
+            def tokens(self, samples):
+                raise RuntimeError("boom")
+
+        class FakeModels:
+            parakeet = FailingParakeet()
+
+        with self.assertRaises(RuntimeError):
+            app.dictate(FakeModels(), [0.0] * 100, preview=True)
+        self.assertEqual(app.interactive_active, 0)
+        self.assertIsNone(app.dictate(FakeModels(), [0.0] * 100, preview=True, gone=lambda: True))
+        self.assertEqual(app.interactive_active, 0)
+
+
 def stop(models):
     """Ends a test's worker thread: not an Exception, so not handed to the future."""
     raise SystemExit

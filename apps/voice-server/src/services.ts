@@ -196,6 +196,9 @@ const Env = z.object({
   // Explicit cloud speech grant passed by the host beside OPENROUTER_API_KEY; acts as a hard ceiling
   // that must match the DB transcriber switch (`hybrid` or `mai`). Absent or mismatched: no cloud sends.
   LIFE_CLOUD_SPEECH_SCOPE: z.enum(["hybrid", "mai"]).optional(),
+  // Explicit grant for remote composer dictation (`phone.dictation = "remote"`), independent of Pendant cloud scope.
+  // biome-ignore lint/style/useNamingConvention: host environment variable
+  LIFE_REMOTE_DICTATION_GRANTED: z.literal("1").optional(),
   // Life's own token (minted by `host/voice.ts`, or `bun run mint-token life`): opens only the
   // reads and writes Life needs (`LIFE` in app.ts), never phone upload/backup/heartbeat routes.
   LIFE_TOKEN_HASH: Hex64.optional(),

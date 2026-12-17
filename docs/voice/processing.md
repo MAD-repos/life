@@ -182,25 +182,15 @@ word timing was available retain their original text and charge. An interrupted 
 
 ### A field's dictation
 
-The Life and Messaging composers preview the last six seconds while recording. They take a fresh window
-1.5 seconds after each response, keeping one preview in flight. Previews never enter the editable draft.
-Stop cancels previews and transcribes the complete recording. A late preview cannot replace the final words,
-and an empty final leaves the draft intact and offers another recording. Other fields only transcribe at stop.
+While recording on the iPhone, raw 16 kHz mono PCM is written progressively to a local recovery journal (`lifelog/dictation-recovery/`, excluded from backup) and is deleted only after transcribed words land in the draft or the user explicitly discards it. Any transcription failure keeps the audio on disk for **Try again**.
 
-By default (`phone.dictation`: `apple` in Settings → General → Dictation), all iOS field dictation records 16 kHz mono PCM in memory and transcribes after stop using Apple's on-device `SpeechAnalyzer` (`SpeechTranscriber`, with on-device `DictationTranscriber` fallback for older devices or additional on-device locales). No audio leaves the iPhone for the paired computer or Apple's servers, and unsupported devices, unsupported languages, or missing models fail explicitly with no silent network or host fallback.
+By default (`phone.dictation`: `apple` in Settings → General → Dictation), iOS dictation records with **no live streaming** and transcribes once after stop using Apple's on-device `SpeechAnalyzer` (`SpeechTranscriber`, with on-device `DictationTranscriber` fallback). No audio leaves the iPhone for the paired computer or Apple's servers, and unsupported devices, unsupported languages, or missing models fail explicitly with no silent network or host fallback.
 
-When the owner chooses the paired host pipeline (`phone.dictation`: `host`), the composer uses the same route for previews and the final recording,
-`POST /dictation/composer` with the device token. Only the local speech helper can answer it. Parakeet Ultra
-supplies the words. If any turn is unsupported or unidentified, the result is empty and the draft stays put,
-even on Send. Turns under a second have no language label. A missing or busy helper leaves the recording
-available for retry. The server caches the answer separately from other fields for ten minutes.
+When the owner chooses **Mac** (`phone.dictation`: `host`), the Life and Messaging composers stream accumulated Ogg Opus previews (`X-Preview: 1`, ~600 ms cadence) and the complete recording after stop to `POST /dictation/composer` (device token only). Only the loopback speech helper (`POST /dictate`) can answer it, running Parakeet Ultra directly with **full voice-pipeline priority** (background `/transcribe` and `/embed-ranges` yield between stages and 30 s Parakeet slices, and `voice-server` defers new background dispatches while composer dictation is active). Previews run Parakeet alone; finals add single-pass clip-level VoxLingua107 so unsupported languages are rejected without short `< 1 s` turns vetoing a valid recording.
 
-Other fields send one file after stop
-(Ogg Opus, at most 10 minutes and 16 MB) to
-`POST /dictation/transcript`, device token only. It is heard like a voice note (`hearFirst`, then `hearRouted`),
-with priority at the speech service and the cloud slot allocator. The server stores no audio. The same cloud
-permission and language boundary apply. A missing required turn fails dictation. The phone can replay a cached
-answer after a dropped connection without a second charge.
+When the owner chooses **Remote (MAI)** (`phone.dictation`: `remote`), the Life and Messaging composers stream bounded non-overlapping ~2.5 s Ogg Opus chunks (`X-Preview: 1`) and the complete recording after stop to `POST /dictation/composer/remote` (device token only), calling Microsoft MAI (`microsoft/mai-transcribe-2.5`) on Azure via OpenRouter (`zdr: true`, `data_collection: "deny"`, no redirects, `diarize: false`) over the shared MAI slot allocator at interactive priority. Authorized solely by `LIFE_REMOTE_DICTATION_GRANTED=1` + `OPENROUTER_API_KEY` without widening Pendant cloud transcription scope.
+
+Final composer answers are cached in memory for ten minutes only when non-empty; previews, failures, and empty answers are never cached so Try again always re-runs. Other fields send one file after stop (Ogg Opus, at most 10 minutes and 16 MB) to `POST /dictation/transcript` using the configured host/Pendant language routing.
 
 ### No limits
 

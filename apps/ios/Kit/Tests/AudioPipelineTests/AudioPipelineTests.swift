@@ -515,29 +515,43 @@ extension Array {
     #expect(try capped.finish().count == Int(capMillis) * PendantAudio.samplesPerMilli * 2)
 }
 
-@Test func rollingPreviewsAreBoundedAndLeaveTheCompleteRecordingIntact() throws {
+@Test func accumulatedAndIncrementalPreviewsAndJournalLeaveCompleteRecordingIntact() throws {
     for encoding in [DictationRecording.Encoding.oggOpus, .pcm16kMono] {
-        let captured = try DictationRecording(encoding: encoding)
+        let journal = FileManager.default.temporaryDirectory.appending(path: "journal-\(UUID().uuidString).pcm")
+        defer { try? FileManager.default.removeItem(at: journal) }
+        let captured = try DictationRecording(encoding: encoding, journalURL: journal)
         let reference = try DictationRecording(encoding: encoding)
         #expect(try captured.previewAudio() == nil)
         let second = signal(seconds: 1)
-        for _ in 0..<9 {
+        var incrementalCount = 0
+        for i in 0..<9 {
             try captured.append(second)
             try reference.append(second)
             _ = try captured.previewAudio()
+            if encoding == .oggOpus, (i + 1) % 3 == 0 {
+                let chunk = try #require(try captured.takeIncrementalPreviewAudio())
+                #expect(!chunk.isEmpty)
+                incrementalCount += 1
+            }
         }
         let preview = try #require(try captured.previewAudio())
         if encoding == .pcm16kMono {
-            #expect(preview.count == 6 * 16000 * 2)
+            #expect(preview.count == 9 * 16000 * 2)
         } else {
+            #expect(incrementalCount == 3)
+            #expect(try captured.takeIncrementalPreviewAudio() == nil)
             let url = FileManager.default.temporaryDirectory.appending(path: "preview-\(UUID().uuidString).ogg")
             defer { try? FileManager.default.removeItem(at: url) }
             try preview.write(to: url)
             let file = try AVAudioFile(forReading: url)
             let seconds = Double(file.length) / file.fileFormat.sampleRate
-            #expect(seconds > 5.9 && seconds <= 6)
+            #expect(seconds > 8.9 && seconds <= 9.1)
         }
         let final = try captured.finish()
         #expect(final == (try reference.finish()))
+        let pcm = try Data(contentsOf: journal)
+        #expect(pcm.count == 9 * 16000 * 2)
+        let reencoded = try DictationRecording.encodeOggOpus(pcm16kMono: pcm)
+        #expect(!reencoded.isEmpty)
     }
 }

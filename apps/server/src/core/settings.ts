@@ -70,6 +70,10 @@ export type MessagingSignals = z.infer<typeof MessagingSignals>;
 export const VoiceTranscriber = z.enum(["local", "hybrid", "mai"]);
 export type VoiceTranscriber = z.infer<typeof VoiceTranscriber>;
 
+/** Explicit iPhone dictation mode stored in settings (`phone.dictation`). */
+export const PhoneDictation = z.enum(["apple", "host", "remote"]);
+export type PhoneDictation = z.infer<typeof PhoneDictation>;
+
 /** Allowed OpenRouter model slugs: DeepSeek V4+ Flash/Pro checkpoints and the two official auto-latest aliases. */
 export const OPENROUTER_MODEL_PATTERN =
   /^(?:~deepseek\/deepseek-(?:flash|pro)-latest|deepseek\/deepseek-v4(?:\.\d+)?-(?:flash|pro)(?:-\d{4})?)$/u;
@@ -288,8 +292,8 @@ export const Settings = z
         /** Android only: the Omi sync runs, and starts again after a restart. */
         androidSyncOn: z.boolean().optional(),
         appearance: z.enum(["auto", "dark", "light"]).optional(),
-        /** How the iPhone turns field dictation into words after stop: Apple on-device Speech (`apple`, default) or the paired host pipeline (`host`). */
-        dictation: z.enum(["apple", "host"]).optional(),
+        /** How the iPhone transcribes dictation: Apple on-device Speech (`apple`, default, no streaming), Mac Parakeet Ultra (`host`, streaming), or Remote Microsoft MAI via OpenRouter (`remote`, chunked streaming). */
+        dictation: PhoneDictation.optional(),
         /** How Messaging lists his chats: one row per chat, or one per person, their 1:1 chats merged. */
         messagingRows: z.enum(["chat", "person"]).optional(),
         notificationWording: z

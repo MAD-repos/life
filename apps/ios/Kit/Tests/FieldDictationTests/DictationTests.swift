@@ -221,9 +221,11 @@ private final class Recording: Sendable {
     #expect(rig.asks[1].ogg == rig.asks[0].ogg, "the same bytes")
     rig.asks[1].answer.resume(
         returning: .failure(ServerClient.ClientError.server(status: 502, code: "transcription_failed", message: "")))
-    try await until { rig.dictation.problem == .notWritten }
+    try await until { rig.dictation.problem == .notWrittenRetry(rig.asks[0].ogg) }
+    #expect(rig.dictation.problem?.fix?.title == "Try again")
     rig.dictation.fix {}
-    #expect(rig.dictation.phase == .starting, "Speak again opens the microphone; those bytes never go again")
+    try await until { rig.asks.count == 3 }
+    #expect(rig.asks[2].ogg == rig.asks[0].ogg, "audio is never lost on 502; user can explicitly retry")
     #expect(rig.finished == 1)
 }
 
@@ -342,6 +344,7 @@ private final class Recording: Sendable {
     let run = rig.dictation
     run.isLocal = true
     run.target = .composer
+    run.previewStrategy = .accumulated
     run.previewEvery = .milliseconds(5)
     run.start()
     try await until { rig.begins.count == 1 }
