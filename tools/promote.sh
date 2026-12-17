@@ -72,7 +72,7 @@ status)
   tail -5 $COMMON/life-promotion.log 2>/dev/null ;;
 pause|resume)
   [[ $2 == (promotion|admissions) ]] || { print "usage: promote.sh $1 promotion|admissions"; exit 1 }
-  [[ $1/$2 != resume/promotion ]] || take_lock 30 || { print "the promoter is busy; retry" >&2; exit 1 }
+  [[ $2 != promotion ]] || take_lock 30 || { print "the promoter is busy; retry" >&2; exit 1 }
   if [[ $1 == pause ]]; then touch $COMMON/life-$2-paused; else rm -f $COMMON/life-$2-paused; fi
   [[ $2 == promotion ]] && rm -f $COMMON/life-release/paused-promotion
   # Resuming promotion also clears an escalation once someone has fixed main.

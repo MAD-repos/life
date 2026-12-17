@@ -5,11 +5,18 @@ import { gitOut } from "@life/server/src/core/git";
 import { execSyncResult } from "../shared/script-cli";
 import { testWorkspace } from "../shared/test-workspace";
 import {
+  failedJob,
+  jobsOf,
+  releaseRun,
+  writeFakeGh,
+} from "./release-gh-fixture";
+import {
   formatChangesDocument,
   formatTagMessage,
   gatherChanges,
   nextMinorOf,
   readPrTitlesFromGitHub,
+  readReleaseRunFromGitHub,
   releaseRange,
   verifiedNotes,
 } from "./release-notes";
@@ -307,4 +314,27 @@ describe("release verification CLI", () => {
     },
     TEST_TIMEOUT_MS
   );
+});
+
+describe("release workflow failure evidence", () => {
+  it.each([
+    jobsOf([failedJob], 2),
+    jobsOf(['{"run_attempt":2,"status":"completed","conclusion":"failure"}']),
+    jobsOf([failedJob, '{"run_attempt":1,"status":"in_progress"}']),
+    jobsOf([
+      failedJob,
+      '{"run_attempt":1,"status":"completed","conclusion":"timed_out"}',
+    ]),
+  ])("rejects incomplete or mismatched latest jobs: %s", async (jobs) => {
+    using bin = testWorkspace();
+    const env = await writeFakeGh(
+      bin.path,
+      "",
+      releaseRun("completed", "failure"),
+      jobs
+    );
+    expect(readReleaseRunFromGitHub(bin.path, "v0.10.0", env)?.isFailed).toBe(
+      false
+    );
+  });
 });

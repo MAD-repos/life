@@ -273,21 +273,52 @@ const parsePrBatch = (
 };
 
 interface ReleaseWorkflowRun {
-  conclusion: string;
-  status: string;
+  attempt: number;
+  isFailed: boolean;
+  updatedAt: string;
   url: string;
 }
 
 // GitHub's answer, narrowed by `jq` to the fields read here.
 const ReleaseRunsSchema = z.array(
   z.object({
+    attempt: z.number().int().positive(),
     branch: z.string().nullish(),
+    id: z.number().int().positive(),
+    updatedAt: z.iso.datetime(),
     conclusion: z.string().nullish(),
     event: z.string(),
     status: z.string(),
     url: z.string().nullish(),
   })
 );
+
+// A cancelled runner can leave the workflow marked "failure". Check the latest jobs
+// so a rerun that started since the workflow read cannot confirm an old failure.
+const hasFailedReleaseJob = (
+  cwd: string,
+  id: number,
+  attempt: number,
+  env?: Record<string, string | undefined>
+): boolean => {
+  const result = execSyncResult(
+    [
+      "gh",
+      "api",
+      `repos/{owner}/{repo}/actions/runs/${id}/jobs?filter=latest&per_page=100`,
+      "--jq",
+      `(.total_count == (.jobs | length)) and
+      all(.jobs[]; .run_attempt == ${attempt} and .status == "completed" and
+        (.conclusion == "failure" or .conclusion == "success" or .conclusion == "skipped")) and
+      any(.jobs[]; .conclusion == "failure")`,
+    ],
+    { cwd, env }
+  );
+  if (result.code !== 0 || !["true", "false"].includes(result.stdout.trim())) {
+    throw new Error("Cannot read release workflow jobs from GitHub");
+  }
+  return result.stdout.trim() === "true";
+};
 
 const readReleaseRunFromGitHub = (
   cwd: string,
@@ -300,7 +331,7 @@ const readReleaseRunFromGitHub = (
       "api",
       `repos/{owner}/{repo}/actions/workflows/release.yml/runs?event=push&branch=${version}&per_page=10`,
       "--jq",
-      "[.workflow_runs[] | {branch: .head_branch, conclusion, event, status, url: .html_url}]",
+      "[.workflow_runs[] | {attempt: .run_attempt, branch: .head_branch, conclusion, event, id, status, updatedAt: .updated_at, url: .html_url}]",
     ],
     { cwd, env }
   );
@@ -314,13 +345,17 @@ const readReleaseRunFromGitHub = (
   const match = parsed.data.find(
     (run): boolean => run.event === "push" && run.branch === version
   );
-  return match === undefined
-    ? undefined
-    : {
-        conclusion: match.conclusion ?? "",
-        status: match.status,
-        url: match.url ?? "",
-      };
+  if (match?.status !== "completed") {
+    return undefined;
+  }
+  return {
+    attempt: match.attempt,
+    isFailed:
+      match.conclusion === "failure" &&
+      hasFailedReleaseJob(cwd, match.id, match.attempt, env),
+    updatedAt: match.updatedAt,
+    url: match.url ?? "",
+  };
 };
 
 type RemoteTagLookup =

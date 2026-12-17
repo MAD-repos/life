@@ -11,6 +11,7 @@ import {
   scrubReleaseText,
   startRelease,
 } from "./release-cut";
+import { cancelRelease, releaseRun, writeFakeGh } from "./release-gh-fixture";
 import {
   readPublished,
   readReleaseRunFromGitHub,
@@ -412,19 +413,33 @@ describe("outstanding remote tag guard", () => {
   );
 });
 
-/** A `gh` answering as GitHub does, its `--jq` filter run for real. */
-const writeFakeGh = async (
-  dir: string,
-  releases: string,
-  runsJson: string
-): Promise<Record<string, string>> => {
-  const fakeGh = join(dir, "gh");
-  await writeFile(
-    fakeGh,
-    `#!/bin/sh\ncase "$*" in\n  *releases*) printf '${releases}' ;;\n  *workflows/release.yml/runs*) printf '${runsJson}' | jq "$4" ;;\n  *) exit 1 ;;\nesac\n`
-  );
-  await chmod(fakeGh, OWNER_EXECUTABLE);
-  return Object.fromEntries([["PATH", `${dir}:/usr/bin:/bin`]]);
+const pausedRelease = async (
+  path: string,
+  bin: string
+): Promise<{ io: ReleaseIo; mails: string[]; pausedPath: string }> => {
+  initRepo(path)("tag", "v0.9.0");
+  const ghEnv = await writeFakeGh(bin, "v0.9.0\\n", releaseRun("waiting"));
+  const mails: string[] = [];
+  const { io, launches } = fakeIo(path, {
+    mail: (subject: string): boolean => {
+      mails.push(subject);
+      return true;
+    },
+    readPublished: (): string[] => readPublished(path, ghEnv),
+    readReleaseRun: (version: string) =>
+      readReleaseRunFromGitHub(path, version, ghEnv),
+  });
+  await startRelease(io);
+  const notesPath = join(io.common, "life-release", "notes.md");
+  await writeFile(notesPath, "Release body.");
+  await completeRelease(io, {
+    audit: "safe",
+    notesFile: notesPath,
+    token: tokenFrom(launches[0]?.brief),
+    version: "v0.10.0",
+  });
+
+  return { io, mails, pausedPath: join(io.common, "life-promotion-paused") };
 };
 
 describe("release auto-resume on failed workflow with fake gh", () => {
@@ -433,41 +448,25 @@ describe("release auto-resume on failed workflow with fake gh", () => {
     async () => {
       using dir = testWorkspace();
       using bin = testWorkspace();
-      const run = initRepo(dir.path);
-      run("tag", "v0.9.0");
-      const ghEnv = await writeFakeGh(
-        bin.path,
-        "v0.9.0\\n",
-        '{"workflow_runs":[{"event":"push","head_branch":"v0.10.0","status":"waiting","conclusion":null,"html_url":"https://example.test/run/1"}]}'
-      );
-      const mails: { subject: string; text: string }[] = [];
-      const { io, launches } = fakeIo(dir.path, {
-        mail: (subject: string, text: string): boolean => {
-          mails.push({ subject, text });
-          return true;
-        },
-        readPublished: (): string[] => readPublished(dir.path, ghEnv),
-        readReleaseRun: (version: string) =>
-          readReleaseRunFromGitHub(dir.path, version, ghEnv),
-      });
-      await startRelease(io);
-      const notesPath = join(io.common, "life-release", "notes.md");
-      await writeFile(notesPath, "Release body.");
-      await completeRelease(io, {
-        audit: "safe",
-        notesFile: notesPath,
-        token: tokenFrom(launches[0]?.brief),
-        version: "v0.10.0",
-      });
-      const pausedPath = join(io.common, "life-promotion-paused");
+      const { io, mails, pausedPath } = await pausedRelease(dir.path, bin.path);
       expect(await resumePromotionIfPublished(io)).toBeUndefined();
       expect(await Bun.file(pausedPath).exists()).toBe(true);
       expect(mails).toHaveLength(0);
 
+      io.now = (): string => "2026-12-17T07:26:00Z";
       await writeFakeGh(
         bin.path,
         "v0.9.0\\n",
-        '{"workflow_runs":[{"event":"push","head_branch":"v0.10.0","status":"completed","conclusion":"failure","html_url":"https://example.test/run/1"}]}'
+        releaseRun("completed", "failure"),
+        ""
+      );
+      expect(await resumePromotionIfPublished(io)).toBeUndefined();
+      expect(await Bun.file(pausedPath).exists()).toBe(true);
+      expect(mails).toHaveLength(0);
+      await writeFakeGh(
+        bin.path,
+        "v0.9.0\\n",
+        releaseRun("completed", "failure")
       );
       expect(await resumePromotionIfPublished(io)).toStrictEqual({
         outcome: "unpublished",
@@ -475,7 +474,7 @@ describe("release auto-resume on failed workflow with fake gh", () => {
       });
       expect(await Bun.file(pausedPath).exists()).toBe(false);
       expect(mails).toHaveLength(1);
-      expect(mails[0]?.subject).toContain("v0.10.0 did not publish");
+      expect(mails[0]).toContain("v0.10.0 did not publish");
       expect(await resumePromotionIfPublished(io)).toBeUndefined();
       expect(mails).toHaveLength(1);
     },
@@ -483,38 +482,20 @@ describe("release auto-resume on failed workflow with fake gh", () => {
   );
 });
 
-describe("release auto-resume on published release with fake gh", () => {
+describe("interrupted release with fake gh", () => {
   it(
-    "resumes silently once fake gh reports the release published",
+    "holds a failed run with a cancelled job through renewed approval until publication",
     async () => {
       using dir = testWorkspace();
       using bin = testWorkspace();
-      const run = initRepo(dir.path);
-      run("tag", "v0.9.0");
-      const ghEnv = await writeFakeGh(
-        bin.path,
-        "v0.9.0\\n",
-        '{"workflow_runs":[]}'
-      );
-      const mails: string[] = [];
-      const { io, launches } = fakeIo(dir.path, {
-        mail: (subject: string): boolean => {
-          mails.push(subject);
-          return true;
-        },
-        readPublished: (): string[] => readPublished(dir.path, ghEnv),
-        readReleaseRun: (version: string) =>
-          readReleaseRunFromGitHub(dir.path, version, ghEnv),
-      });
-      await startRelease(io);
-      const notesPath = join(io.common, "life-release", "notes.md");
-      await writeFile(notesPath, "Release body.");
-      await completeRelease(io, {
-        audit: "safe",
-        notesFile: notesPath,
-        token: tokenFrom(launches[0]?.brief),
-        version: "v0.10.0",
-      });
+      const { io, mails, pausedPath } = await pausedRelease(dir.path, bin.path);
+      await cancelRelease(bin.path, "failure");
+      expect(await resumePromotionIfPublished(io)).toBeUndefined();
+      expect(await Bun.file(pausedPath).exists()).toBe(true);
+      io.now = (): string => "2026-12-17T07:26:00Z";
+      await writeFakeGh(bin.path, "v0.9.0\\n", releaseRun("waiting", "", 2));
+      expect(await resumePromotionIfPublished(io)).toBeUndefined();
+      expect(await Bun.file(pausedPath).exists()).toBe(true);
       await writeFakeGh(
         bin.path,
         "v0.9.0\\nv0.10.0\\n",
@@ -524,10 +505,60 @@ describe("release auto-resume on published release with fake gh", () => {
         outcome: "published",
         version: "v0.10.0",
       });
-      expect(
-        await Bun.file(join(io.common, "life-promotion-paused")).exists()
-      ).toBe(false);
+      expect(await Bun.file(pausedPath).exists()).toBe(false);
       expect(mails).toHaveLength(0);
+    },
+    TEST_TIMEOUT_MS
+  );
+  it.each(["cancelled", "failure"])(
+    "alerts once if a cancelled job is never rerun (%s)",
+    async (conclusion) => {
+      using dir = testWorkspace();
+      using bin = testWorkspace();
+      const { io, mails, pausedPath } = await pausedRelease(dir.path, bin.path);
+      await cancelRelease(bin.path, conclusion);
+      expect(await resumePromotionIfPublished(io)).toBeUndefined();
+      expect(mails).toHaveLength(0);
+      io.now = (): string => "2026-12-17T07:26:00Z";
+      await resumePromotionIfPublished(io);
+      await resumePromotionIfPublished(io);
+      expect(mails).toStrictEqual(["Life v0.10.0 is still paused"]);
+      expect(await Bun.file(pausedPath).exists()).toBe(true);
+    },
+    TEST_TIMEOUT_MS
+  );
+});
+
+describe("interrupted release alerts", () => {
+  it(
+    "retries undelivered alerts and notifies once per interrupted attempt",
+    async () => {
+      using dir = testWorkspace();
+      using bin = testWorkspace();
+      const { io, mails } = await pausedRelease(dir.path, bin.path);
+      io.now = (): string => "2026-12-17T07:26:00Z";
+      io.mail = (_subject: string, body: string): boolean => {
+        mails.push(body);
+        return mails.length > 1;
+      };
+      await cancelRelease(bin.path, "cancelled");
+      await resumePromotionIfPublished(io);
+      await resumePromotionIfPublished(io);
+      await resumePromotionIfPublished(io);
+      expect(mails).toHaveLength(2);
+      expect(mails[1]).toContain("Attempt 1");
+      await writeFakeGh(
+        bin.path,
+        "v0.9.0\\n",
+        releaseRun("completed", "success", 2)
+      );
+      await resumePromotionIfPublished(io);
+      await resumePromotionIfPublished(io);
+      expect(mails).toStrictEqual([
+        expect.stringContaining("Attempt 1"),
+        expect.stringContaining("Attempt 1"),
+        expect.stringContaining("Attempt 2"),
+      ]);
     },
     TEST_TIMEOUT_MS
   );

@@ -1,6 +1,6 @@
 // Public release orchestration: gathers public changes since the last published release, hands them to the private
 // agent launcher (role "changelog"), and on callback scrubs, verifies, tags and pushes vX.Y.0 for release-tags approval.
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
@@ -52,7 +52,11 @@ const PendingReleaseSchema = z.strictObject({
   tokenHash: z.string().min(1).optional(),
   version: z.string().min(1),
 });
-const ReleasePauseMarkerSchema = z.object({ version: z.string().min(1) });
+const RERUN_GRACE_MS = 1_800_000;
+const ReleasePauseMarkerSchema = z.object({
+  notifiedAttempt: z.number().optional(),
+  version: z.string().min(1),
+});
 const PromotionPhaseSchema = z.object({
   phase: z.enum([
     "idle",
@@ -172,7 +176,7 @@ const writePending = async (
 
 const readReleasePauseMarker = async (
   common: string
-): Promise<string | undefined> => {
+): Promise<z.infer<typeof ReleasePauseMarkerSchema> | undefined> => {
   const file = Bun.file(releasePauseMarkerPathOf(common));
   if (!(await file.exists())) {
     return undefined;
@@ -181,10 +185,19 @@ const readReleasePauseMarker = async (
     const parsed = ReleasePauseMarkerSchema.safeParse(
       JSON.parse(await file.text())
     );
-    return parsed.success ? parsed.data.version : undefined;
+    return parsed.success ? parsed.data : undefined;
   } catch {
     return undefined;
   }
+};
+
+const writeReleasePauseMarker = async (
+  common: string,
+  marker: z.infer<typeof ReleasePauseMarkerSchema>
+): Promise<void> => {
+  const path = releasePauseMarkerPathOf(common);
+  await writeFile(`${path}.tmp`, JSON.stringify(marker));
+  await rename(`${path}.tmp`, path);
 };
 
 const clearReleasePause = async (common: string): Promise<void> => {
@@ -200,14 +213,11 @@ const pausePromotionForRelease = async (
   const pausedPath = promotionPausedPathOf(common);
   const existingMarker = await readReleasePauseMarker(common);
   if (await Bun.file(pausedPath).exists()) {
-    return existingMarker === version ? "paused" : "already-paused";
+    return existingMarker?.version === version ? "paused" : "already-paused";
   }
   await mkdir(releaseDirOf(common), { recursive: true });
   await writeFile(pausedPath, "");
-  await writeFile(
-    releasePauseMarkerPathOf(common),
-    `${JSON.stringify({ version }, undefined, JSON_INDENT)}\n`
-  );
+  await writeReleasePauseMarker(common, { version });
   return "paused";
 };
 
@@ -215,7 +225,7 @@ const assertNoOutstandingRelease = async (
   io: Pick<ReleaseIo, "common" | "readRemoteTag">,
   published: string[]
 ): Promise<void> => {
-  const marked = await readReleasePauseMarker(io.common);
+  const marked = (await readReleasePauseMarker(io.common))?.version;
   if (marked !== undefined && !published.includes(marked)) {
     throw new Error(`${marked} is still waiting for your approval in GitHub`);
   }
@@ -234,68 +244,57 @@ const assertNoOutstandingRelease = async (
   }
 };
 
-const readPublishedSafe = (readFn: () => string[]): string[] | undefined => {
-  try {
-    return readFn();
-  } catch {
-    return undefined;
-  }
-};
-
-const readReleaseRunSafe = (
-  readFn: (version: string) => ReleaseWorkflowRun | undefined,
-  version: string
-): { isOk: false } | { isOk: true; run: ReleaseWorkflowRun | undefined } => {
-  try {
-    return { isOk: true, run: readFn(version) };
-  } catch {
-    return { isOk: false };
-  }
-};
-
-/**
- * Lifts a release-owned promotion pause when the version publishes or its release.yml push run finishes without
- * publishing (mails the owner once on unpublished completion). Never lifts an owner-set pause.
- */
+/** Only a published release or a confirmed failed job ends a release-owned pause automatically. */
 const resumePromotionIfPublished = async (
-  io: Pick<ReleaseIo, "common" | "mail" | "readPublished" | "readReleaseRun">
+  io: Pick<
+    ReleaseIo,
+    "common" | "mail" | "now" | "readPublished" | "readReleaseRun"
+  >
 ): Promise<ResumeResult | undefined> => {
-  const version = await readReleasePauseMarker(io.common);
-  if (version === undefined) {
+  const marker = await readReleasePauseMarker(io.common);
+  if (marker === undefined) {
     return undefined;
   }
   if (!(await Bun.file(promotionPausedPathOf(io.common)).exists())) {
     await rm(releasePauseMarkerPathOf(io.common), { force: true });
     return undefined;
   }
-  const published = readPublishedSafe(io.readPublished);
-  if (published === undefined) {
+  const { version } = marker;
+  let run: ReleaseWorkflowRun | undefined;
+  let isPublished: boolean;
+  try {
+    isPublished = io.readPublished().includes(version);
+    run = isPublished ? undefined : io.readReleaseRun(version);
+  } catch {
     return undefined;
   }
-  if (published.includes(version)) {
+  if (isPublished) {
     await clearReleasePause(io.common);
     return { outcome: "published", version };
   }
-  const runCheck = readReleaseRunSafe(io.readReleaseRun, version);
-  if (!runCheck.isOk || runCheck.run?.status !== "completed") {
+  if (!run) {
     return undefined;
   }
-  if (runCheck.run.conclusion === "success") {
-    const rechecked = readPublishedSafe(io.readPublished);
-    if (rechecked === undefined) {
-      return undefined;
+  if (!run.isFailed) {
+    if (
+      marker.notifiedAttempt !== run.attempt &&
+      Date.parse(io.now()) - Date.parse(run.updatedAt) >= RERUN_GRACE_MS &&
+      io.mail(
+        `Life ${version} is still paused`,
+        `Attempt ${run.attempt} ended without publication. Check ${run.url} and rerun the release, or explicitly resume promotion if abandoning it.`
+      )
+    ) {
+      await writeReleasePauseMarker(io.common, {
+        version,
+        notifiedAttempt: run.attempt,
+      });
     }
-    if (rechecked.includes(version)) {
-      await clearReleasePause(io.common);
-      return { outcome: "published", version };
-    }
+    return undefined;
   }
   await clearReleasePause(io.common);
-  const status = runCheck.run.conclusion || "completed";
-  const link = runCheck.run.url === "" ? "" : ` (${runCheck.run.url})`;
   io.mail(
     `Life ${version} did not publish; promotion resumed`,
-    `Release ${version} workflow finished (${status}) without publishing${link}. Promotion has resumed.`
+    `Release ${version} workflow failed without publishing (${run.url}). Promotion has resumed.`
   );
   return { outcome: "unpublished", version };
 };
@@ -524,7 +523,7 @@ const reconcileUncertainPush = async (
   }
   if (remote.status === "absent") {
     io.deleteLocalTag(version);
-    if ((await readReleasePauseMarker(io.common)) === version) {
+    if ((await readReleasePauseMarker(io.common))?.version === version) {
       await clearReleasePause(io.common);
     }
     await writePending(io.common, { ...pending, pushUncertain: undefined });

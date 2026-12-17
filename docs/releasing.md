@@ -180,8 +180,12 @@ headings) on that commit, verifies it with `bun scripts/release/release-notes.ts
 (`$COMMON/life-promotion-paused`, marked as release-owned so an owner-set pause is never lifted) before pushing
 `refs/tags/vX.Y.0`, and lifts that pause only on a definite push failure. While a release is pending or awaiting
 approval, `tools/promote.sh release` refuses starting a second one. The next promotion `step` removes the release-owned
-pause automatically once GitHub reports the release published or its `release.yml` push run finishes without publishing
-(mailing the owner once when unpublished), or run `tools/promote.sh resume promotion` manually. Only an administrator
+pause automatically once GitHub reports the release published. An unpublished release resumes promotion only if the
+latest `release.yml` run failed, at least one job failed and every job in that attempt failed, succeeded or was skipped.
+A cancelled or timed-out job keeps the pause, even if GitHub marks the run failed. A successful run without a published
+release also keeps the pause. After 30 minutes without a rerun or publication, Life alerts the owner once per interrupted
+attempt. A rerun awaiting approval keeps the pause. If GitHub cannot return the jobs, Life retries on the next step.
+If the release is abandoned, run `tools/promote.sh resume promotion` manually. Only an administrator
 can create a version tag; it cannot move or be deleted, and a failed attempt must be resolved before creating another
 tag. The `release-tags` GitHub environment still requires the owner's approval before anything is signed, attested or
 published: that environment approval is his look at and approval of the exact tag message, audit and workflow revision.
