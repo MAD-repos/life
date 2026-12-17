@@ -48,6 +48,16 @@ relevant signal without bringing back a hosted CI wait.
    on the landed sha, from one persistent door worktree (deps reinstalled only when `bun.lock` changes), so it never
    widens the door's moved-main window (`publication.py:184-189`) and never refuses. It appends one line per landing to
    `<git common dir>/life-door/measure.jsonl`: PR, landed sha, each check's result and wall time, install time, load.
+   Specifics (plan recheck):
+   - Trigger: `publication.py` `main()` starts the measure **detached after the lock's `with` block exits** (never
+     inside it, never inheriting the lock fd); its exit code never reaches the builder. It measures the squash sha
+     `merge-pr.ts` verified (`merge-pr.ts:516`), captured by `publication.py`, never the moving `origin/main` tip.
+     Direct pushes (`direct`) also get a line, marked `direct`.
+   - The door worktree has its own lock in `<git common dir>/life-door/`, never the publication lock; measures queue
+     on it. A missing or stale registered worktree is recreated (`git worktree prune` scoped to it, then add).
+     `bun install` runs when `bun.lock`'s hash differs from the last successful install's.
+   - Each failing check is also run on the landed sha's first parent; the line marks it `new` (parent passes) or
+     `inherited` (parent fails), so a red main doesn't count every later landing.
    **Refusing mode is a later, separately reviewed decision** made from that log: check inside the lock (exact tree,
    caps landings near 30/h at 2 min) or check outside and recheck only when main's new commits touch what the checks
    read. The log's wall times and landing rate decide.
@@ -90,7 +100,7 @@ break (#3356, needs Xcode).
 
 ## Milestones
 
-- [ ] Plan review · P0
+- [x] Plan review · P0
 - [ ] Door check in measure mode · C1
 - [ ] Apple timeout 30 min · C2
 - [ ] Repair causes logged · C3
@@ -99,11 +109,11 @@ break (#3356, needs Xcode).
 
 ## Verification
 
-- C1: run the fixed set on the landed shas of #3291, #3326, #3336, #3338, #3351 and #3327; each flags its cause and
-  #3354 passes. The log gets one line per landing with wall times; no landing is refused or delayed.
+- C1: run the fixed set on the landed shas of #3291, #3326, #3336, #3338, #3351 and #3327; each is marked `new`, its
+  parent passes the same check, and the failure output names the expected cause; #3354 passes. The log gets one line per landing with wall times; no landing is refused or delayed.
 - C2: the job's `timeout-minutes` reads 30. C3: a synthetic report's cause lines survive a promotion in a fixture.
 - After 3 days: static causes at promotion that the measure log flagged at landing, against those it missed.
 
 ## Next
 
-Scoped plan recheck of C1, then builders per change in separate worktrees; strict PRs get a separate Reviewer.
+Builders per change in separate worktrees per change in separate worktrees; strict PRs get a separate Reviewer.
