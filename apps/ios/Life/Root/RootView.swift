@@ -70,7 +70,52 @@ struct RootView: View {
                 // gives it the room, so it never covers the thread's or a chat's words, nor their top bars.
                 VStack(spacing: Metrics.Spacing.zero) {
                     ConnectionToast()
-                    tabs
+                    TabView(selection: Bindable(door).selectedTab) {
+                        // Life's own L and bubble (`Glyph.bubble`), never a house. The L is one filled shape, quieter in the
+                        // bar's secondary tint when not chosen; the bubble is outlined until chosen, so the choice never
+                        // rests on the lens alone.
+                        Tab(value: AppTab.life) {
+                            lifeTab.modifier(TabPlacementReader(sideBar: $sideBar, isTabSidebar: $isTabSidebar))
+                                .toolbarVisibility(systemTabBar, for: .tabBar)
+                        } label: {
+                            Label(GlanceCopy.life, image: "tab.life")
+                        }
+                        .accessibilityIdentifier(AID.lifeTab)
+                        Tab(value: AppTab.messaging) {
+                            MessagingTab().modifier(TabPlacementReader(sideBar: $sideBar, isTabSidebar: $isTabSidebar))
+                                .toolbarVisibility(systemTabBar, for: .tabBar)
+                        } label: {
+                            let isOn = door.selectedTab == .messaging
+                            Label(GlanceCopy.messaging, image: isOn ? "tab.messaging" : "tab.messaging.outline")
+                        }
+                        .badge(life.messaging.list.unreadChats ?? 0)
+                        .accessibilityIdentifier(AID.messagingTab)
+                    }
+                    // The owner's ruling (9 Dec 2026): where there is room (the Duo unfolded, regular width) the system's own
+                    // tabs, as a side bar; an iPhone shows one form only and takes the side bar only on this opt-in.
+                    .tabViewStyle(.sidebarAdaptable)
+                    .defaultTabBarPlacement(.sidebar)
+                    // The chosen tab in cream (`fg`), never the system's white or blue.
+                    .tint(Palette.fg)
+                    // Drawn once over the tab view (one bar: its pill slides between tabs); each tab keeps their room.
+                    .overlay(alignment: .bottom) { CompactTabs() }
+                    .environment(\.areCompactTabsShown, areCompactTabsShown)
+                    // The software keyboard hides them on its own notice, never on the field's focus a beat before it, so
+                    // their room goes as the keyboard lifts the field (on its spring, `Motion.keyboard`) and the field only
+                    // ever moves up; it gives it back as soon as the keyboard starts down (a pan dismissal's release).
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) {
+                        _ in
+                        isKeyboardUp = true
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) {
+                        _ in
+                        isKeyboardUp = false
+                    }
+                    // The field focused and no software keyboard came (a hardware keyboard, dictation): hidden all the same.
+                    .task(id: isAsking) { await observeHardwareKeyboard() }
+                    // On the tab view, so both tabs' pages take them: a page zooms out of its row in either tab.
+                    .environment(\.hasTrailingSideBar, sideBar == .trailing)
+                    .environment(\.pageZoom, pageZoom)
                 }
                 .background(Palette.bg.ignoresSafeArea())
                 .transition(.opacity)
@@ -250,56 +295,6 @@ struct RootView: View {
         )
         .font(.body15)
         .tint(Palette.fg)
-    }
-
-    /// Both tabs, Life and Messaging, in the system's tab view: under the connection toast (`body`).
-    private var tabs: some View {
-        TabView(selection: Bindable(door).selectedTab) {
-            // Life's own L and bubble (`Glyph.bubble`), never a house. The L is one filled shape, quieter in the
-            // bar's secondary tint when not chosen; the bubble is outlined until chosen, so the choice never
-            // rests on the lens alone.
-            Tab(value: AppTab.life) {
-                lifeTab.modifier(TabPlacementReader(sideBar: $sideBar, isTabSidebar: $isTabSidebar))
-                    .toolbarVisibility(systemTabBar, for: .tabBar)
-            } label: {
-                Label(GlanceCopy.life, image: "tab.life")
-            }
-            .accessibilityIdentifier(AID.lifeTab)
-            Tab(value: AppTab.messaging) {
-                MessagingTab().modifier(TabPlacementReader(sideBar: $sideBar, isTabSidebar: $isTabSidebar))
-                    .toolbarVisibility(systemTabBar, for: .tabBar)
-            } label: {
-                let isOn = door.selectedTab == .messaging
-                Label(GlanceCopy.messaging, image: isOn ? "tab.messaging" : "tab.messaging.outline")
-            }
-            .badge(life.messaging.list.unreadChats ?? 0)
-            .accessibilityIdentifier(AID.messagingTab)
-        }
-        // The owner's ruling (9 Dec 2026): where there is room (the Duo unfolded, regular width) the system's own
-        // tabs, as a side bar; an iPhone shows one form only and takes the side bar only on this opt-in.
-        .tabViewStyle(.sidebarAdaptable)
-        .defaultTabBarPlacement(.sidebar)
-        // The chosen tab in cream (`fg`), never the system's white or blue.
-        .tint(Palette.fg)
-        // Drawn once over the tab view (one bar: its pill slides between tabs); each tab keeps their room.
-        .overlay(alignment: .bottom) { CompactTabs() }
-        .environment(\.areCompactTabsShown, areCompactTabsShown)
-        // The software keyboard hides them on its own notice, never on the field's focus a beat before it, so
-        // their room goes as the keyboard lifts the field (on its spring, `Motion.keyboard`) and the field only
-        // ever moves up; it gives it back as soon as the keyboard starts down (a pan dismissal's release).
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) {
-            _ in
-            isKeyboardUp = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) {
-            _ in
-            isKeyboardUp = false
-        }
-        // The field focused and no software keyboard came (a hardware keyboard, dictation): hidden all the same.
-        .task(id: isAsking) { await observeHardwareKeyboard() }
-        // On the tab view, so both tabs' pages take them: a page zooms out of its row in either tab.
-        .environment(\.hasTrailingSideBar, sideBar == .trailing)
-        .environment(\.pageZoom, pageZoom)
     }
 
     /// The Life tab: the thread at the root of its `NavigationStack`, Asks, Matters, Profiles and files pushed on it.
