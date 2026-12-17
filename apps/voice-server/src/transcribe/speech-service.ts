@@ -142,7 +142,7 @@ export const remoteDictationDisallowed = (
   | "remote dictation is not granted"
   | "OpenRouter API key is not set"
   | undefined => {
-  if (config.LIFE_REMOTE_DICTATION_GRANTED !== "1") {
+  if (config.remoteDictationGranted !== true) {
     return "remote dictation is not granted";
   }
   if (

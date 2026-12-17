@@ -28,6 +28,7 @@ public final class DictationRecording {
     /// How long it holds, in ms.
     public var millis: Int64 { Int64(samples / PendantAudio.samplesPerMilli) }
 
+    /// Creates a new recording with the default maximum duration cap.
     public convenience init(encoding: Encoding = .oggOpus, journalURL: URL? = nil) throws {
         try self.init(encoding: encoding, capMillis: Self.capMillis, journalURL: journalURL)
     }
@@ -45,8 +46,9 @@ public final class DictationRecording {
             pcmData = Data()
         }
         if let journalURL {
-            if !FileManager.default.fileExists(atPath: journalURL.path) {
-                FileManager.default.createFile(atPath: journalURL.path, contents: nil)
+            let fileManager = FileManager()
+            if !fileManager.fileExists(atPath: journalURL.path) {
+                fileManager.createFile(atPath: journalURL.path, contents: nil)
             }
             let handle = try FileHandle(forWritingTo: journalURL)
             try handle.seekToEnd()
@@ -55,7 +57,9 @@ public final class DictationRecording {
     }
 
     deinit {
-        try? journal?.close()
+        if let journal {
+            do { try journal.close() } catch { /* ignore close error in deinit */  }
+        }
     }
 
     /// Takes 16 kHz mono samples; past the cap they're left out.
@@ -64,11 +68,11 @@ public final class DictationRecording {
         let taken: [Float] = Array(new.prefix(max(0, room)))
         guard !taken.isEmpty else { return }
         if let journal {
-            let chunk = Self.pcmBytes(from: taken)
+            let chunk: Data = Self.pcmBytes(from: taken)
             try journal.write(contentsOf: chunk)
         }
         if let ogg {
-            let packets = try ogg.encoder.encode(taken)
+            let packets: [Data] = try ogg.encoder.encode(taken)
             try ogg.writer.append(packets)
             allPackets.append(contentsOf: packets)
         } else {
@@ -99,7 +103,7 @@ public final class DictationRecording {
     public func takeIncrementalPreviewAudio() throws -> Data? {
         guard let ogg else { return nil }
         guard incrementalCursor < allPackets.count else { return nil }
-        let slice = Array(allPackets[incrementalCursor...])
+        let slice: [Data] = Array(allPackets[incrementalCursor...])
         incrementalCursor = allPackets.count
         return try Self.muxPackets(slice, preSkip: ogg.encoder.leadingSamples)
     }
@@ -107,8 +111,8 @@ public final class DictationRecording {
     /// The whole stream, trimmed to the samples taken.
     public func finish() throws -> Data {
         if let journal {
-            try? journal.synchronize()
-            try? journal.close()
+            do { try journal.synchronize() } catch { /* ignore sync error */  }
+            do { try journal.close() } catch { /* ignore close error */  }
             self.journal = nil
         }
         if let ogg {

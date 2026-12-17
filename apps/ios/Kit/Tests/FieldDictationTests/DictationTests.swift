@@ -27,12 +27,12 @@ import Testing
 
 @Test internal func emptyDictationKeepsTheComposerDraftUnsent() {
     for words in ["", "  \n"] {
-        let empty: Dictation.Landed = .init(words: words, sends: true)
+        let empty: Dictation.Landed = .init(words: words, sends: true, recoveryID: nil)
         #expect(!empty.shouldSend(to: .composer))
         #expect(empty.shouldSend(to: .field))
     }
-    #expect(Dictation.Landed(words: "hello", sends: true).shouldSend(to: .composer))
-    #expect(!Dictation.Landed(words: "hello", sends: false).shouldSend(to: .composer))
+    #expect(Dictation.Landed(words: "hello", sends: true, recoveryID: nil).shouldSend(to: .composer))
+    #expect(!Dictation.Landed(words: "hello", sends: false, recoveryID: nil).shouldSend(to: .composer))
 }
 
 @Test func dictatedWordsGoWhereTheCaretIsWithASpaceWhereAWordWouldTouch() {
