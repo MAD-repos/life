@@ -65,6 +65,11 @@ final class IncidentNotifier: NSObject {
         identifier: OwnerRequestNotification.whoCategory,
         actions: [], intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
 
+    /// A sign-in card: Later alone, never Reply… (its form is in the app; it takes no words).
+    private static let signInCategory = UNNotificationCategory(
+        identifier: OwnerRequestNotification.signInCategory,
+        actions: [OwnerRequestNotification.laterAction], intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
+
     /// An appointment Life added: Remove (in the background) and Open in Calendar, under the expanded notification.
     private static let calendarCategory = UNNotificationCategory(
         identifier: CalendarNotification.category, actions: CalendarNotification.actions, intentIdentifiers: [])
@@ -92,7 +97,8 @@ final class IncidentNotifier: NSObject {
         // Must be set before launch finishes so a response that relaunched the app is delivered.
         center.delegate = self
         center.setNotificationCategories([
-            Self.cardCategory, Self.sendCategory, Self.whoCategory, Self.calendarCategory, Self.threadCategory,
+            Self.cardCategory, Self.sendCategory, Self.whoCategory, Self.signInCategory, Self.calendarCategory,
+            Self.threadCategory,
         ])
     }
 

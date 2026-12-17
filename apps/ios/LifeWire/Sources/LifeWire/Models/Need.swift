@@ -199,8 +199,10 @@ extension RequestForOwner {
 
         /// A sign-in's site as he reads it: its host, only for an https address (`signin`).
         public var signInSite: String? {
-            guard kind == .signin, let url, url.scheme?.lowercased() == "https" else { return nil }
-            return url.host()
+            guard kind == .signin, let url, url.scheme?.lowercased() == "https", let host = url.host() else {
+                return nil
+            }
+            return url.port.map { "\(host):\($0)" } ?? host
         }
 
         /// The account a sign-in's form starts with, as the card names it (`signin`); he may change it.

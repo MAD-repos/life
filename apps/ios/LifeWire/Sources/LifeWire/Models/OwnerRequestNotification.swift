@@ -77,7 +77,9 @@ public struct OwnerRequestNotification: Sendable, Equatable {
         let category =
             requestForOwner.isAboutWho
             ? whoCategory
-            : mainButton(requestForOwner)?.id == send ? sendCategory : Self.category
+            : requestForOwner.isSignIn
+                ? signInCategory
+                : mainButton(requestForOwner)?.id == send ? sendCategory : Self.category
         let thread = requestForOwner.matter?.id ?? "life-requests-for-owner"
         if let draft = requestForOwner.draft, case let words = DraftReadyNotification.words(of: draft), !words.isEmpty {
             return Self(
@@ -107,6 +109,8 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     public static let sendCategory = "life.requestForOwner.send"
     /// A card about who someone is: no Later or Reply… on the Watch or collapsed notification.
     public static let whoCategory = "life.requestForOwner.who"
+    /// A sign-in card: Later alone on the Watch and a collapsed notification (no Reply…: it takes no words).
+    public static let signInCategory = "life.requestForOwner.signin"
     /// The action that sends the card's draft.
     public static let send = "send"
     /// The action that answers in his own words, typed or dictated (a request's, `RequestForOwner.takesOwnWords`).

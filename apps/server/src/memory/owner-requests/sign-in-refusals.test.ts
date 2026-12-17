@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { canSignInNow } from "../asks/sign-in-ready";
 import type { SignInRefusal, SignInTask } from "./sign-in-refusals";
 import {
   signInRefusalFor,
@@ -145,11 +144,5 @@ describe("what a decline refuses", () => {
       "",
       "",
     ]);
-  });
-});
-
-describe("when Life can sign in", () => {
-  test("no sign-in card is asked until the form, the private route and the browser ship", () => {
-    expect(canSignInNow()).toBe(false);
   });
 });

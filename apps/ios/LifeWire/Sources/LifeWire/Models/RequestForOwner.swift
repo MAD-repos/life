@@ -616,6 +616,8 @@ extension RequestForOwner {
     /// His own words: with the option he picked that takes them (`option`), else a request's note (no option); a new
     /// matter's goal goes with its own option that takes them.
     public func answer(words: String, option: String? = nil) -> AnswerRequest? {
+        // A sign-in card takes no words of his, anywhere: a password typed as words would be an ordinary answer.
+        guard !isSignIn else { return nil }
         let picked = options.first { $0.takes == .note && (group == .agentQuestion ? $0.id == option : true) }
         if let picked { return AnswerRequest(ref: ref, options: [picked.id], note: words, cardVersion: cardVersion) }
         return group == .agentQuestion
@@ -624,7 +626,12 @@ extension RequestForOwner {
 
     /// Whether "Something else" is offered: an agent reads a request's own words; Life's own requests take only their
     /// options.
-    public var takesOwnWords: Bool { group == .agentQuestion }
+    public var takesOwnWords: Bool { group == .agentQuestion && !isSignIn }
+
+    /// A sign-in card (a `signin` need, or its `signsIn` option): its form signs in, and it takes no words of his.
+    public var isSignIn: Bool {
+        needs?.contains { $0.kind == .signin } == true || options.contains { $0.signsIn == true }
+    }
 
     /// Whether `request` is his word that the step or matter is done: one option that `ends`, alone, with no words.
     public func isEnding(_ request: AnswerRequest) -> Bool {

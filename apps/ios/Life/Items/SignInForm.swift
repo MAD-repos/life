@@ -4,9 +4,9 @@ import LifeWire
 import SwiftUI
 
 /// A sign-in card's own form (his ruling D1 of 17 Dec 2026), under its answers once he taps Sign in: his account and
-/// password (AutoFill fills both), then a one-use code if the site asks one. Both go to his Mac alone, which signs in on
-/// the card's site and keeps nothing; the form forgets them the moment they are sent. What the site showed is the
-/// form's last line; signed in, Life answers the card itself.
+/// password (AutoFill fills both), then a one-use code if the site asks one. Both go to his computer alone, which signs in
+/// on the card's site and keeps nothing; the form forgets them the moment they are sent. The site's words after a try
+/// show under it; signed in, Life answers the card itself.
 struct SignInForm: View {
     let requestForOwner: RequestForOwner
     let need: RequestForOwner.Need
@@ -17,11 +17,11 @@ struct SignInForm: View {
     }
 
     @State private var step = Step.login
-    @State private var account = ""
+    @State private var account: String?
     @State private var password = ""
     @State private var code = ""
     @State private var isBusy = false
-    /// The site's or Life's last words: a refusal, a wrong password, a code asked.
+    /// The site's or Life's last words: a refusal, a wrong password, a code asked again.
     @State private var said: String?
     @State private var isSignedIn = false
     /// The Life the form was opened for: every step goes there or nowhere.
@@ -29,12 +29,18 @@ struct SignInForm: View {
     @FocusState private var focus: Step?
 
     private var site: String { need.signInSite ?? "the site" }
+    private var accountText: Binding<String> {
+        Binding(get: { account ?? need.signInAccount ?? "" }, set: { account = $0 })
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             if isSignedIn {
-                Label("Signed in to \(site)", systemImage: "checkmark")
-                    .font(.line).foregroundStyle(Palette.ok)
+                HStack(spacing: Metrics.Spacing.xs) {
+                    Glyph(.tick, size: 14).accessibilityHidden(true)
+                    Text("Signed in to \(site)")
+                }
+                .font(.line).foregroundStyle(Palette.ok)
             } else {
                 switch step {
                 case .login: login
@@ -45,21 +51,21 @@ struct SignInForm: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier(AID.signInSaid(requestForOwner.ref))
                 }
-                Text("Your password goes only to \(site), through your Mac. Life won’t save it.")
+                Text("Your password goes only to \(site), through your computer. Life won’t save it.")
                     .font(.line).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .onAppear {
-            account = need.signInAccount ?? ""
-            paired = life.pairedLife
-            focus = .login
+            // Once: back from another tab (a code read elsewhere), what he typed and where he was stay.
+            if paired == nil { paired = life.pairedLife }
+            focus = step
         }
         .onDisappear { (password, code) = ("", "") }
     }
 
     @ViewBuilder private var login: some View {
-        SignInField(prompt: "Email or username", text: $account, content: .username)
+        SignInField(prompt: "Email or username", text: accountText, content: .username)
         SignInField(prompt: "Password", text: $password, content: .password, isSecret: true)
             .focused($focus, equals: .login)
             .onSubmit(signIn)
@@ -67,7 +73,7 @@ struct SignInForm: View {
             if isBusy { Spinner(size: .small) } else { Text("Sign in") }
         }
         .buttonStyle(.pill(.filled, size: .compact))
-        .disabled(isBusy || password.isEmpty || life.isOutOfReach)
+        .disabled(!canSignIn)
         .accessibilityIdentifier(AID.signInSubmit(requestForOwner.ref))
     }
 
@@ -76,33 +82,49 @@ struct SignInForm: View {
         SignInField(prompt: "Verification code", text: $code, content: .oneTimeCode)
             .focused($focus, equals: .code)
             .onSubmit(verify)
-        Button(action: verify) {
-            if isBusy { Spinner(size: .small) } else { Text("Verify") }
+        HStack(spacing: Metrics.Spacing.s) {
+            Button(action: verify) {
+                if isBusy { Spinner(size: .small) } else { Text("Verify") }
+            }
+            .buttonStyle(.pill(.filled, size: .compact))
+            .disabled(!canVerify)
+            .accessibilityIdentifier(AID.signInVerify(requestForOwner.ref))
+            Button("Start over") { back(said: nil) }
+                .buttonStyle(.pill(.quiet, size: .compact))
+                .disabled(isBusy)
         }
-        .buttonStyle(.pill(.filled, size: .compact))
-        .disabled(isBusy || code.isEmpty || life.isOutOfReach)
-        .accessibilityIdentifier(AID.signInVerify(requestForOwner.ref))
     }
 
+    private var canSignIn: Bool { !isBusy && !password.isEmpty && !life.isOutOfReach && paired != nil }
+    private var trimmedCode: String { code.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var canVerify: Bool { !isBusy && !trimmedCode.isEmpty && !life.isOutOfReach && paired != nil }
+
     private func signIn() {
-        guard !isBusy, !password.isEmpty, let paired else { return }
-        let typed = account.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canSignIn, let paired else { return }
+        let typed = accountText.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
         let form = SiteSignIn.Form(
             ref: requestForOwner.ref, cardVersion: requestForOwner.cardVersion,
             account: typed.isEmpty || typed == need.signInAccount ? nil : typed, password: password)
         password = ""
-        run { try await life.signIn(form, for: paired) }
+        run(from: .login) { try await life.signIn(form, for: paired) }
     }
 
     private func verify() {
-        guard !isBusy, !code.isEmpty, let paired else { return }
-        let sent = SiteSignIn.Code(ref: requestForOwner.ref, code: code.trimmingCharacters(in: .whitespaces))
+        guard canVerify, let paired else { return }
+        let sent = SiteSignIn.Code(ref: requestForOwner.ref, code: trimmedCode)
         code = ""
-        run { try await life.enterSignInCode(sent, for: paired) }
+        run(from: .code) { try await life.enterSignInCode(sent, for: paired) }
     }
 
-    /// One step, then what the site showed: signed in, a code to enter, or its words for another try.
-    private func run(_ call: @escaping () async throws -> SiteSignIn.Answer) {
+    /// Back to the login for another try, with the words that say why.
+    private func back(said words: String?) {
+        (step, said, focus) = (.login, words, .login)
+    }
+
+    /// One step, then what the site showed: signed in, a code to enter (again, with the site's words), or back to the
+    /// login with its words. A refusal on the code step (the browser closed, the card changed) starts over too: the
+    /// Mac holds no sign-in for that code any more.
+    private func run(from: Step, _ call: @escaping () async throws -> SiteSignIn.Answer) {
         isBusy = true
         said = nil
         Task {
@@ -113,12 +135,12 @@ struct SignInForm: View {
                 case .signedIn: isSignedIn = true
                 case .codeNeeded:
                     (step, focus) = (.code, .code)
-                case .failed, .unknown:
-                    // A refused password or a page Life can't read: back to the login for another try.
-                    (step, said, focus) = (.login, answer.why, .login)
+                    if from == .code { said = answer.why }
+                case .failed, .unknown: back(said: answer.why)
                 }
             } catch {
-                said = MCPError.of(error).reason
+                let why = MCPError.of(error)
+                if from == .code, case .failed = why { back(said: why.reason) } else { said = why.reason }
             }
         }
     }

@@ -15,7 +15,7 @@ struct SignInField: View {
                 SecureField(prompt, text: $text)
             } else {
                 TextField(prompt, text: $text)
-                    .keyboardType(content == .oneTimeCode ? .numberPad : .emailAddress)
+                    .keyboardType(content == .oneTimeCode ? .asciiCapable : .emailAddress)
             }
         }
         .textContentType(content)

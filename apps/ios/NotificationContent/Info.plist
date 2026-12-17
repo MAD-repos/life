@@ -29,6 +29,7 @@
 				<string>life.requestForOwner</string>
 				<string>life.requestForOwner.send</string>
 				<string>life.requestForOwner.who</string>
+				<string>life.requestForOwner.signin</string>
 			</array>
 			<key>UNNotificationExtensionDefaultContentHidden</key>
 			<true/>

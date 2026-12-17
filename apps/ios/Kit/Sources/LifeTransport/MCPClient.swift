@@ -246,12 +246,14 @@ public struct MCPClient: Sendable {
             case 401:
                 guard attempt == 0 else { throw MCPError.notPaired }
                 bearer = try await session.refreshed(rejecting: bearer, of: pairing)
+            // His sign-in form's refusals are Life's own words (`sign-in-routes.ts`): never his password or code.
+            case let status where path.hasPrefix("sign-in") && [400, 403, 409, 413].contains(status):
+                throw MCPError.failed(String(decoding: data.prefix(400), as: UTF8.self))
+            case 404 where path.hasPrefix("sign-in"):
+                throw MCPError.failed("Life on your computer can’t sign in to websites yet: update it.")
             case 413: throw MCPError.failed("Too large: Life takes files up to 25 MB.")
             case 404: throw MCPError.failed("Life no longer has this file.")
             case 410: throw MCPError.gone
-            // His sign-in form's refusals are Life's own words (`sign-in-routes.ts`): never his password or code.
-            case let status where path.hasPrefix("sign-in") && [400, 403, 409].contains(status):
-                throw MCPError.failed(String(decoding: data.prefix(400), as: UTF8.self))
             case 200..<300: return data
             default: throw MCPError.failed("Life answered \(answer.statusCode).")
             }
