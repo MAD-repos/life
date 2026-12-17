@@ -293,17 +293,20 @@ const retryOneThreadPush = async (
 const retryUnsentThreadPushes = async (
   db: AgentService["db"]
 ): Promise<void> => {
-  for (const item of readUnsentThreadPushes(db)) {
-    const nowMs: number = clock().getTime();
-    const isFresh: boolean =
-      nowMs - Date.parse(item.at) < UNSENT_THREAD_PUSH_FOR_MS;
-    if (!(isFresh && threadEntryOf(db, item.entryId))) {
-      replaceUnsentThreadPush(db, item.entryId);
-    } else if (Date.parse(item.nextAt) <= nowMs) {
-      // biome-ignore lint/performance/noAwaitInLoops: bounded per-entry retries in order
-      await retryOneThreadPush(db, item);
+  // One at a time, in order.
+  await Array.fromAsync(
+    readUnsentThreadPushes(db),
+    async (item): Promise<void> => {
+      const nowMs: number = clock().getTime();
+      const isFresh: boolean =
+        nowMs - Date.parse(item.at) < UNSENT_THREAD_PUSH_FOR_MS;
+      if (!(isFresh && threadEntryOf(db, item.entryId))) {
+        replaceUnsentThreadPush(db, item.entryId);
+      } else if (Date.parse(item.nextAt) <= nowMs) {
+        await retryOneThreadPush(db, item);
+      }
     }
-  }
+  );
 };
 
 /** The stores whose retries are running: a slow phone push never starts a second run over the same list. */
@@ -383,7 +386,7 @@ const recordSpokenStepProgress = (
   }
 };
 
-/** Clears transient step progress and replaces the receipt notification with the outcome once both finish. */
+/** Clears transient step progress and replaces the receipt notification with the outcome once both end. */
 const settleSpokenOutcome = (
   db: AgentService["db"],
   askKey: string,

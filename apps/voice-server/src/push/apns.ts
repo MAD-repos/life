@@ -6,7 +6,6 @@
 import type { Pusher, Transport } from "@life/push-relay/apns-request";
 import { apnsPusherFrom } from "@life/push-relay/apns-request";
 import type { Push } from "@life/push-relay/push";
-import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import type { Fields } from "../store/index";
 import {
@@ -129,9 +128,6 @@ type NudgeReason =
 /** Minimum gap between background `voice.ready` nudges: caps all nudges at 60/hour so bursts stay well below the relay's 300/hour limit. */
 const READY_COALESCE_MS = 60_000;
 
-// A silent push telling the phone a transcript or a summary is ready, so it collects it now
-// instead of at its next poll, or that it holds audio to send (`upload`, latency.ts askForUploads),
-// or the Mac's check-in every 15 minutes (`check_in`): the phone answers with a heartbeat (what the
 interface PendingNudge {
   coalesced: number;
   fields: Fields;
@@ -146,6 +142,9 @@ const defaultSchedule = (fn: () => void, ms: number): (() => void) => {
   };
 };
 
+// A silent push telling the phone a transcript or a summary is ready, so it collects it now
+// instead of at its next poll, or that it holds audio to send (`upload`, latency.ts askForUploads),
+// or the Mac's check-in every 15 minutes (`check_in`): the phone answers with a heartbeat (what the
 // owner is doing now, for Life) and moves its "Life hasn't checked in" notice further.
 // Background pushes go at priority 5: iOS may hold or drop them, and the phone still polls while it
 // waits on the server. Bursts within `READY_COALESCE_MS` send the first immediately and coalesce the
@@ -155,7 +154,7 @@ export function phoneNudger(
   pusher: Pusher,
   {
     coalesceMs = READY_COALESCE_MS,
-    now = (): number => clock().getTime(),
+    now = (): number => performance.now(),
     schedule = defaultSchedule,
   }: {
     coalesceMs?: number;

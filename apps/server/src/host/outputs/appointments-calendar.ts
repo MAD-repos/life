@@ -315,13 +315,12 @@ const deliverAddedPushes = async (
   const preState: Record<string, string> = Object.fromEntries(pending);
   writeJson(UNSENT_APPOINTMENT_PUSHES, preState);
   const stillUnsent: Record<string, string> = {};
-  for (const [id, at] of pending) {
-    // biome-ignore lint/performance/noAwaitInLoops: deliver appointment pushes in order
-    const isDelivered: boolean = await isAddedPushSent(id);
-    if (!isDelivered) {
+  // One at a time, in order.
+  await Array.fromAsync(pending, async ([id, at]): Promise<void> => {
+    if (!(await isAddedPushSent(id))) {
       stillUnsent[id] = at;
     }
-  }
+  });
   writeJson(UNSENT_APPOINTMENT_PUSHES, stillUnsent);
 };
 
