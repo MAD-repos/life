@@ -3,7 +3,7 @@
 Created: 2026-12-17
 Updated: 2026-12-17
 Branch: t3/rework-chat-timeline-block
-PRs: follows #3299
+PRs: #3452, follows #3299
 
 ## Goal
 

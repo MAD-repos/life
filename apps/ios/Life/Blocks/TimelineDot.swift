@@ -33,8 +33,8 @@ internal struct TimelineDot: View {
 
     @ViewBuilder private var dot: some View {
         switch state {
-        case .success: settled(Palette.ok, mark: "checkmark.circle.fill")
-        case .failure: settled(Palette.flag, mark: "xmark.circle.fill")
+        case .success: settled(Palette.ok, mark: .tick)
+        case .failure: settled(Palette.flag, mark: .close)
         case .waiting:
             Circle().strokeBorder(Palette.fg, lineWidth: Metrics.Timeline.line).frame(width: size, height: size)
         case .cancelled:
@@ -44,11 +44,11 @@ internal struct TimelineDot: View {
         }
     }
 
-    @ViewBuilder private func settled(_ color: Color, mark: String) -> some View {
+    @ViewBuilder private func settled(_ color: Color, mark: Glyph.Mark) -> some View {
         if isColorNotEnough {
             let large: CGFloat = size * Metrics.Timeline.markScale
-            Image(systemName: mark).resizable().frame(width: large, height: large).foregroundStyle(color)
-                .accessibilityHidden(true)
+            Circle().fill(color).frame(width: large, height: large)
+                .overlay { Glyph(mark, size: large).foregroundStyle(Palette.bg) }
         } else {
             Circle().fill(color).frame(width: size, height: size)
         }

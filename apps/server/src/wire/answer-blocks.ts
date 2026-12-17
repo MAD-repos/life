@@ -251,7 +251,7 @@ export const BLOCKS = {
       "a chronology, when the order in time is what he needs to see: how something unfolded, a matter's history, a sequence of past or planned steps (not his day's plan, which keeps its own format)." +
       " `items`, 2 to 20, oldest first, each `when` in his own zone's wall time, `YYYY-MM-DD`, or `YYYY-MM-DDTHH:MM` when the time matters (never UTC)," +
       " a `title` that reads on its own, optional `detail` and `ref`, what it comes from (a unit, a message, a matter), opened on his tap." +
-      " Two more say what you found, each left out unless what you read shows it:" +
+      " Two more, each left out unless the evidence shows it:" +
       " `state`, what the event came to: `success` (it worked: agreed, paid, delivered), `failure` (it went wrong: refused, missed, broken), `waiting` (not settled yet), `cancelled` (planned, then called off);" +
       " `stretch`, what lies between the event before it in time and this one: `expected` (this one has not happened yet), `unclear` (what happened in between is not known), left out when one led to the next." +
       " The dates are shown: never list them again in words",

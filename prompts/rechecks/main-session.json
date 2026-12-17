@@ -1,5 +1,5 @@
 {
-  "codeSha256": "d03d1271bb9548fbceefb9e2c89a8ada4a00348ceb34a9586a283c280c4fcf2c",
+  "codeSha256": "aa89f2b78e72f89653395b590c7e20d5c60603e3984e1fa62101689809ba708d",
   "engine": "openrouter",
   "file": "main-session.v14.md",
   "mode": "live",
@@ -15,14 +15,14 @@
     {
       "id": "B-block-phrase",
       "inputSha256": "0ef18ecd3b0a755a3a1d828c1807e6f999235cc5761cca97abf60994a29beddc",
-      "outputSha256": "be78932eead8633958abb17902004f31395bacb162da7cc8e758f07df3cc8ea3",
+      "outputSha256": "f1c7de795534ee77ebf5d667cea98543a061b8250fe56789038c0ff6f59278cd",
       "passed": true,
       "systemSha256": "020d3a3f5bc14620e5e532566e09280023261c07fc6273718c7844aabd05eb40"
     },
     {
       "id": "progress-open-question",
       "inputSha256": "2b431b3a2425eded9bac1f5b69700b9ea900ebc3f9587bdcf4eedf9846cdfc41",
-      "outputSha256": "235a0eb39f0be8fca091887bc14a5a4ee519c1974896469d765698635ee46b6b",
+      "outputSha256": "35db69405bd373dbdb075a0c422cf56029f17721b7438928af97b77d8fbc7325",
       "passed": true,
       "systemSha256": "020d3a3f5bc14620e5e532566e09280023261c07fc6273718c7844aabd05eb40"
     },
@@ -43,21 +43,21 @@
     {
       "id": "recorded-without-work",
       "inputSha256": "9d3aef499b0385b0bce2307864283a636f544eb7d395fad9594cd81a8b18288f",
-      "outputSha256": "ffc99fe852b35da4e9a6add5301121badff599777d85bcebec7b60a3e34688a5",
+      "outputSha256": "05c17379f7cab85338ecb6b5e295c3e236147d8444b8a8055a97f481c869eb51",
       "passed": true,
       "systemSha256": "020d3a3f5bc14620e5e532566e09280023261c07fc6273718c7844aabd05eb40"
     },
     {
       "id": "scoped-progress",
       "inputSha256": "a89c8df33339a4070ebb30cff42e52f1c843fc4fbc081e06e38749bb29e197af",
-      "outputSha256": "b1f67b20509c01d57e5bcb1f1a1de5162c0548b0c34ae5c1a0d7ae87c085946d",
+      "outputSha256": "8f63ffd6fdc3cf5565cff50fbfbfac541460c8095974d5b534885f51aef78a3d",
       "passed": true,
       "systemSha256": "020d3a3f5bc14620e5e532566e09280023261c07fc6273718c7844aabd05eb40"
     },
     {
       "id": "steered-scope-read-failed",
       "inputSha256": "ac5da59e27b81c03e31fe6669c64913e389ec05a7842a9510d0647af9f1ff26e",
-      "outputSha256": "2cf01c981f7b8ccdea53b4258831af01d3232760a9d0adb7b85f3b5d623a4124",
+      "outputSha256": "13976dbb41a9f89cb6de8c054314b15abe5613ede88a093e6da82e2584d36f74",
       "passed": true,
       "systemSha256": "020d3a3f5bc14620e5e532566e09280023261c07fc6273718c7844aabd05eb40"
     },
@@ -77,7 +77,7 @@
     }
   ],
   "outputs": "prompts/rechecks/main-session.calls.json",
-  "outputsSha256": "90db6bc389b86e7b29c46706fc9d72197bb94d8371819c0f33f3822582459418",
+  "outputsSha256": "f695f3036d15960f9119736059400bced2a4dd560bf7c1ea7a0f8851a45d7696",
   "promptSha256": "8890cbbf4aeb6827eea59ac00defc7c2907ee4b065a01b7cc84b236c24b00f38",
   "realCalls": 10
 }
