@@ -33,7 +33,7 @@
 
         private func play() async {
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(Self.beat))
+                do { try await Task.sleep(for: .seconds(Self.beat)) } catch { return }
                 step = (step + 1) % Self.steps
             }
         }
@@ -68,9 +68,13 @@
                 wordless: latest.wordless, isPaired: true, isComputerAway: state == .away, now: .now)
         }
 
-        private static let file: LatestTurns? = argument("-pendantDemoFile")
-            .flatMap { try? Data(contentsOf: URL(filePath: $0)) }
-            .flatMap { try? JSONDecoder.wire.decode(LatestTurns.self, from: $0) }
+        private static let file: LatestTurns? = argument("-pendantDemoFile").flatMap { path in
+            do {
+                return try JSONDecoder.wire.decode(LatestTurns.self, from: Data(contentsOf: URL(filePath: path)))
+            } catch {
+                return nil
+            }
+        }
 
         private var latest: LatestTurns {
             var passages = Self.file?.passages ?? Self.made
