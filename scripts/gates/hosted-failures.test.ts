@@ -1,71 +1,117 @@
 import { describe, expect, test } from "bun:test";
 import { labelsOf } from "./hosted-failures";
 
+// Captured from tsc, Bun and the SwiftLint gate in a synthetic Git repository.
+const types =
+  "sample.ts(1,7): error TS2322: Type 'number' is not assignable to type 'string'.";
+const assertion = `bun test v1.4.2 (744846f84)
+
+sample.test.ts:
+error: expect(received).toBe(expected)
+
+Expected: 1
+Received: 2
+
+(fail) keeps the count [0.13ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [510.00ms]`;
+const swift = `finding scripts/gates/swiftlint-baseline.json: production/force_try: fc22bfa5e0f3fe4de6b878402b5b35e2a18465eaef3c61efde8533d6d8021873
+scripts/gates/swiftlint-baseline.json:1: production/force_try: 1 findings, ceiling 0; remove new findings`;
+
 const logOf = (sha: string, body: string, gate = "types"): string =>
   [
     `checked static ${sha}`,
     `##[group]${gate} (1.3s)`,
-    body,
+    ...body.split("\n"),
     `[1.3s] ${gate} failed (1)`,
     `error: Failed hosted checks: ${gate}`,
   ]
     .map((line) => `2026-12-17T13:26:11.6004191Z ${line}`)
     .join("\n");
-const issue = "src/a.ts(12,4): error TS123: bad call";
-const compare = (head: string, base: string): string[] =>
-  labelsOf("static", "head", "base", head, base);
-const bucket = (...members: string[]): string =>
-  [
-    ...members.map((id) => `finding lint.json: rule: ${id}`),
-    `lint.json:1: rule: ${members.length} findings, ceiling 0; remove new findings`,
-  ].join("\n");
+const compare = (head: string, base: string, gate = "types"): string[] =>
+  labelsOf(
+    "static",
+    "head",
+    "base",
+    logOf("head", head, gate),
+    logOf("base", base, gate),
+    () => "same source"
+  );
 
-describe("hosted failures on an exact base", () => {
-  test("ignores positions but consumes each matching gate, file, rule and message once", () => {
-    const lines = [
-      issue.replace("12,4", "33,2"),
-      issue,
-      issue.replace("123", "124"),
-      issue.replace("bad", "new"),
-      issue.replace("a.ts", "b.ts"),
-    ];
+describe("whole failed gates on the exact base", () => {
+  test("timestamps, ANSI, durations and line moves are noise but source changes are new", () => {
+    const moved = types.replace("1,7", "200,9");
+    expect(compare(moved, Bun.color("red", "ansi") + types)).toStrictEqual([
+      "inherited: static / types",
+    ]);
     expect(
-      compare(logOf("head", lines.join("\n")), logOf("base", issue))
-    ).toStrictEqual(
-      lines.map(
-        (line, i) => `${i === 0 ? "inherited" : "new"}: static / types: ${line}`
-      )
-    );
-    expect(
-      compare(logOf("head", issue), logOf("base", issue, "design types"))[0]
+      labelsOf(
+        "static",
+        "head",
+        "base",
+        logOf("head", moved),
+        logOf("base", types),
+        (sha) => sha
+      )[0]
     ).toStartWith("new:");
   });
-  test("missing, stale, wrong-group or partial evidence is new", () => {
+  test("a known error cannot hide an extra diagnostic, crash or duplicate", () => {
+    for (const more of [
+      types,
+      "error TS5083: Cannot read file",
+      "Segmentation fault (core dumped)",
+    ]) {
+      expect(compare(`${types}\n${more}`, types)).toStrictEqual([
+        `new: static / types: ${more}`,
+      ]);
+    }
+  });
+  test("compares the entire Bun expectation including received values", () => {
+    expect(
+      compare(assertion.replace("0.13ms", "9.24ms"), assertion, "test")
+    ).toStrictEqual(["inherited: static / test"]);
+    expect(
+      compare(
+        assertion.replace("Received: 2", "Received: 3"),
+        assertion,
+        "test"
+      )[0]
+    ).toStartWith("new:");
+  });
+});
+
+describe("comparison evidence", () => {
+  test("rejects SwiftLint ceilings with higher counts or replaced members", () => {
+    expect(compare(swift, swift, "swiftlint")).toStrictEqual([
+      "inherited: static / swiftlint",
+    ]);
+    for (const changed of [
+      swift.replace("1 findings", "2 findings"),
+      swift.replace("fc22", "abcd"),
+    ]) {
+      expect(compare(changed, swift, "swiftlint")[0]).toStartWith("new:");
+    }
+  });
+  test("missing, stale, wrong-gate and truncated baselines give no credit", () => {
     for (const log of [
       "",
-      logOf("old", issue),
-      logOf("base", issue).replace("static", "voice"),
-      logOf("base", issue).split("error: Failed")[0] ?? "",
+      logOf("old", types),
+      logOf("base", types, "design types"),
+      logOf("base", types).replace("error: Failed hosted checks: types", ""),
     ]) {
-      expect(compare(logOf("head", issue), log)[0]).toStartWith("new:");
-    }
-    expect(compare("", logOf("base", issue))[0]).toStartWith("new:");
-  });
-  test("a ceiling requires an occurrence-by-occurrence subset even at equal or lower counts", () => {
-    const base = logOf("base", bucket("a", "b"), "biome");
-    for (const row of [bucket("a", "b"), bucket("b")]) {
-      expect(compare(logOf("head", row, "biome"), base)[0]).toStartWith(
-        "inherited:"
-      );
-    }
-    for (const row of [
-      bucket("a", "b", "c"),
-      bucket("a", "c"),
-      bucket("a", "a"),
-      bucket("c"),
-      bucket("a").split("\n")[1] ?? "",
-    ]) {
-      expect(compare(logOf("head", row, "biome"), base)[0]).toStartWith("new:");
+      expect(
+        labelsOf(
+          "static",
+          "head",
+          "base",
+          logOf("head", types),
+          log,
+          () => "source"
+        )[0]
+      ).toStartWith("new:");
     }
   });
 });

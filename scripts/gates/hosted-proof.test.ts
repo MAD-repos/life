@@ -30,6 +30,23 @@ const makeRun = (
   status: "completed",
 });
 
+describe("base proof isolation", () => {
+  it("never credits a green base job to the reviewed head", () => {
+    expect(
+      hostedProofFromJobs(
+        makeRun(RUN_IDS.valid, "Life CI"),
+        [
+          {
+            name: "Base / Static checks (Linux)",
+            status: "completed",
+            conclusion: "success",
+          },
+        ],
+        []
+      )
+    ).toBeUndefined();
+  });
+});
 describe("hosted proof consumption", () => {
   it("refuses hosted proof when the diff modifies the workflow or gate harness", () => {
     expect(canReuseHostedProof(["apps/server/src/core/clock.ts"])).toBe(true);
