@@ -93,7 +93,8 @@ as a repair.
    failures separately. The same step that accepts the fixes pins the earliest first-parent main snapshot containing
    them all. Intervening changes come along. Later landings wait for the next batch. A restart keeps that snapshot.
    The promoter immediately requests any required approval for that exact commit or starts its full hosted run.
-   If production moves, the promoter folds it into main and verifies afresh. Identical trees need no batch.
+   An emergency fix keeps the coordinator and attempt counts intact. The recheck includes the first fold
+   containing both production and the fixes. Identical trees need no batch and keep the usual interval.
 
 Attempts are counted per cause. A cause reported unfixed, a fix that never reached main, or a fixed cause that recurs
 counts as a failed attempt on that cause. Unrelated failures from later work are new causes. Two failed attempts on

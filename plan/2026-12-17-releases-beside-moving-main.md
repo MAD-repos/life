@@ -24,17 +24,17 @@ already verified. A repair in progress blocks shipping a version that passed.
 
 ## Evidence so far (UTC, 16 and 17 Dec)
 
-| Candidate | Run | Result | Landings since the previous pin |
-| --- | --- | --- | --- |
-| fc85b69b87 | 49889144181 | failed, 4 groups | |
-| b6208b00e1 | 49942207735 | cancelled, four server failures already logged | 45 |
-| 781a111060 | 49945265646 | passed | |
-| e37c03061b | 49948466030 | passed, v0.9.0 | |
-| 44494f88ee | 49985768049 | failed, static | |
-| 33042bdd08 | 49990100076 | failed, static (Apple cancelled) | 3 |
-| 85ded6f0bf | 50018225750 | passed, v0.9.1 | 25 |
-| aee2bd913a | 50024024026 | failed, server and static | 5 |
-| f21c1bd343 | 50036256837 | failed, static, server, Apple | 18 |
+| Candidate  | Run         | Result                                         | Landings since the previous pin |
+| ---------- | ----------- | ---------------------------------------------- | ------------------------------- |
+| fc85b69b87 | 49889144181 | failed, 4 groups                               |                                 |
+| b6208b00e1 | 49942207735 | cancelled, four server failures already logged | 45                              |
+| 781a111060 | 49945265646 | passed                                         |                                 |
+| e37c03061b | 49948466030 | passed, v0.9.0                                 |                                 |
+| 44494f88ee | 49985768049 | failed, static                                 |                                 |
+| 33042bdd08 | 49990100076 | failed, static (Apple cancelled)               | 3                               |
+| 85ded6f0bf | 50018225750 | passed, v0.9.1                                 | 25                              |
+| aee2bd913a | 50024024026 | failed, server and static                      | 5                               |
+| f21c1bd343 | 50036256837 | failed, static, server, Apple                  | 18                              |
 
 ## M1 independent review, 17 Dec, base 4b5909ac41
 
@@ -55,7 +55,7 @@ with synthetic tests. No hosted run, local promotion gate or approval was claime
 Count one failing static step, one named server test or one SwiftLint step as one signal. A cancelled
 job is unknown. A repeated gate with different offending content counts as new. Signals share causes.
 
-* **16 Dec, fc85 to b620 to 781a.** Four groups failed initially, with 22 entries in failing-tests.txt.
+- **16 Dec, fc85 to b620 to 781a.** Four groups failed initially, with 22 entries in failing-tests.txt.
   The next run was cancelled, but four server assertions already failed on the RootView layout change
   in #3323. One repair regression, fixed by #3324 alone, then all groups passed. No reliable complete
   pick list survives the manual round. In main order, #3288 conflicted because it fixes a test from
@@ -63,14 +63,14 @@ job is unknown. A repeated gate with different offending content counts as new. 
   606a6979, 070cd7a4, d14770da, 07e63651, 7c592637, 1dc477d1, a763bb02), then #3289 conflicted
   in release-main-fixture.ts changed by #3277 and #3278. No defensible pass estimate from picks.
   Dispatch 19:49 to promotion 01:04 took 5h15. The separate 01:12 to 01:21 pass supplied v0.9.0.
-* **17 Dec, 4449 to 3304.** One initial naming failure. #3329 applied cleanly and was itself the
+- **17 Dec, 4449 to 3304.** One initial naming failure. #3329 applied cleanly and was itself the
   next main snapshot cd6d95b7. Its naming check passed locally. The two later landings brought three
   new signals (changed naming digest, duplicate state structure and workflow YAML). Apple was cancelled.
   #3335 and #3346 addressed those static failures. Pinning the fix would have excluded both later
   landings with identical content to a pick. Actual dispatch to promotion 05:42 to 09:31, patch tag
   09:40. At the observed 06:13 recheck, a passing 9 to 17 minute cycle like the three successes
-  would finish around 06:22 to 06:30, roughly three hours earlier. Conditional on all checks and approval.
-* **17 Dec, aee2 to f21c.** Initially four static steps (dupes, fallow, naming, formatting) and
+  would complete around 06:22 to 06:30, roughly three hours earlier. Conditional on all checks and approval.
+- **17 Dec, aee2 to f21c.** Initially four static steps (dupes, fallow, naming, formatting) and
   three tests (prompt docs, phone copy, settings wire). The next run had eight signals. Seven came
   with other work. #3367 introduced the Settings lint and copy changes, instructions.lock, direct
   preference semantics and tool budget pressure. #3378 introduced the fixture type errors and a
@@ -89,7 +89,7 @@ Both failed only MESSAGE. Adding #3388 to the picked tree produced 22/22. Revert
 cleanly but restored the original forbidden dependency. It is also outside production..cut.
 Dropping the original feature on this evidence would be unjustified. No other original cause was
 shown to persist. The 09:46 batch was still red after the 10:54 dispatch. #3388 landed at 11:04,
-so even a picked follow-up could only plausibly finish around 11:14 to 11:22 at observed speeds
+so even a picked follow-up could only plausibly complete around 11:14 to 11:22 at observed speeds
 with immediate dispatch. No full pass or public release time can be inferred.
 
 ### Why change decisions 3, 6 and 7
@@ -120,7 +120,7 @@ already promoted production tip on the owner's word, even if a newer batch is be
    contains every fix. Include intervening changes. Require actual progress and reject missing fixes.
 2. Persist the boundary before dispatch and retry that same snapshot after restart or approval.
    Reuse #3408's immediate dispatch for both reports and the formatter's verified squash commit.
-   If production moves, discard the stale batch and fold normally. Skip tree-identical batches.
+   If production moves, keep the repair and pin the first snapshot containing the fixes and production. Skip tree-identical batches.
 3. Preserve exact-SHA approval, all hosted and local checks, publication ancestry and escalation.
    No picks, automatic drops or special merges. Keep paused repairs when resuming.
 4. Serialize tagging with production writes, reject unsettled publication and revalidate the promoted

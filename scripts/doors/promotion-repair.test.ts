@@ -282,7 +282,7 @@ describe("promotion rehearsal: deterministic autofix", () => {
     await landReviewed(r, "later.md", "broken");
     finishRun(r, "success");
     await step(r);
-    expect(tip(r, "production")).toBe(fixed.candidate);
+    expect(tip(r, "production")).toBe(fixed.candidate ?? "");
     expect(r.agents).toHaveLength(0);
   });
 

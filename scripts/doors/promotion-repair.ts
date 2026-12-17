@@ -399,11 +399,12 @@ const endRound = (
     (cause: RepairCause, index: number): boolean =>
       cause.status === "unfixed" && repair.causes[index]?.status === "fixed"
   );
-  const recheck =
-    repair.reported.outcome === "repaired" && !hasMissingFix
-      ? firstFixedSnapshot(io, causes, state.candidate, mainTip)
-      : undefined;
-  if (recheck !== undefined) {
+  const recheck = firstFixedSnapshot(io, causes, state.candidate, mainTip);
+  if (
+    repair.reported.outcome === "repaired" &&
+    !hasMissingFix &&
+    recheck !== undefined
+  ) {
     if (
       causes.some((c: RepairCause): boolean => c.failed >= MAX_REPAIR_ATTEMPTS)
     ) {
@@ -418,12 +419,15 @@ const endRound = (
       repair: ended,
     });
   }
+  if (hasMissingFix) {
+    return nextRound(io, state, ended, "a required fix is missing from main");
+  }
   return nextRound(
     io,
     state,
     ended,
     repair.reported.outcome === "repaired"
-      ? "reported repaired without a complete set of new fixes on main"
+      ? "reported repaired but no fix reached main"
       : "the coordinator could not repair it"
   );
 };

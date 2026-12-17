@@ -723,24 +723,20 @@ describe("promotion rehearsal: first complete snapshot", () => {
     expect(repairs(r)).toHaveLength(2);
   });
 
-  it("discards a reported repair when production moved and folds the emergency fix first", async () => {
+  it("keeps a completed round across a hotfix and pins the fold before later work", async () => {
     await using r = await rehearsalOf();
-    const { runsBefore } = await reportFixedBatch(r);
+    const { fix, runsBefore } = await reportFixedBatch(r);
     const emergency = await landHotfix(r);
-    expect((await step(r)).repair).toBeUndefined();
-    await step(r, true);
+    expect((await step(r)).recheck).toBe(fix);
+    const fold = tip(r, "main");
+    await landReviewed(r, "later.md", "later");
     expect(r.runs).toHaveLength(runsBefore);
-    expect(git(r.origin, "merge-base", emergency, tip(r, "main"))).toBe(
-      emergency
-    );
-  });
-
-  it("does not start an empty batch after a production-only fold", async () => {
-    await using r = await rehearsalOf();
-    await landHotfix(r);
-    await step(r, true);
-    expect((await step(r, true)).note).toBe("nothing to promote");
-    expect(r.runs).toHaveLength(0);
+    expect(await step(r)).toMatchObject({
+      base: emergency,
+      candidate: fold,
+      phase: "hosted",
+      repair: { rounds: 1 },
+    });
   });
 });
 

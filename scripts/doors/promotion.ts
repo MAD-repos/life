@@ -427,6 +427,35 @@ const isBatchDue = (
   );
 };
 
+/** A hotfix may arrive even after the repair was pinned. Keep that pin as a lower
+ * bound and take the first fold containing production, leaving later landings out. */
+const recheckWithProduction = (
+  io: Io,
+  pin: string | undefined,
+  tips: Tips
+): string | undefined => {
+  if (pin === undefined) {
+    return tips.main;
+  }
+  if (!io.gitOk(["merge-base", "--is-ancestor", pin, tips.main])) {
+    return undefined;
+  }
+  const hasProduction = (sha: string): boolean =>
+    io.gitOk(["merge-base", "--is-ancestor", tips.production, sha]);
+  return hasProduction(pin)
+    ? pin
+    : io
+        .git([
+          "rev-list",
+          "--first-parent",
+          "--reverse",
+          `${pin}..${tips.main}`,
+        ])
+        .split("\n")
+        .filter(Boolean)
+        .find(hasProduction);
+};
+
 /** Starts a batch from idle or failed: fold production into main first, then pin main when a batch is due. */
 const startBatch = async (
   io: Io,
@@ -455,22 +484,19 @@ const startBatch = async (
   ) {
     return state;
   }
-  const main = state.recheck ?? tips.main;
-  if (
-    state.recheck !== undefined &&
-    (state.base !== tips.production ||
-      !io.gitOk(["merge-base", "--is-ancestor", main, tips.main]) ||
-      !io.gitOk(["merge-base", "--is-ancestor", tips.production, main]))
-  ) {
+  const main = recheckWithProduction(io, state.recheck, tips);
+  if (main === undefined) {
     return save(io, {
-      phase: "idle",
-      lastPromoted: state.lastPromoted,
-      note: "recheck base moved",
+      ...state,
+      recheck: undefined,
+      note: "recheck left main",
     });
   }
   if (io.gitOk(["diff", "--quiet", tips.production, main, "--"])) {
     return save(io, {
-      lastPromoted: state.lastPromoted,
+      ...state,
+      recheck: undefined,
+      repair: undefined,
       lastGreen: main,
       note: "nothing to promote",
       phase: "idle",
@@ -674,13 +700,6 @@ const stepPromotion = async (
       ? state
       : await save(io, { ...state, uncertain: undefined });
   const tips = fetchBoth(io);
-  if (settled.phase === "repairing" && settled.base !== tips.production) {
-    return save(io, {
-      phase: "idle",
-      lastPromoted: settled.lastPromoted,
-      note: "production moved during repair",
-    });
-  }
   const next = await stepOf(io, settled, tips, options.isNow === true);
   // A formatter may have landed during this step. Refresh both refs before using its squash.
   return settled.phase !== "idle" &&
