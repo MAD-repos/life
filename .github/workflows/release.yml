@@ -29,7 +29,8 @@ jobs:
     environment: ${{ github.event_name == 'push' && 'release-tags' || 'release-manual' }}
     outputs:
       version: ${{ steps.version.outputs.version }}
-    runs-on: macos-15
+    # Both arm64 images carry Xcode 26.3. Retry on the other image after a stalled queue.
+    runs-on: ${{ github.run_attempt == '1' && 'macos-15' || 'macos-26' }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       GOTOOLCHAIN: local

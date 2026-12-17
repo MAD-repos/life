@@ -219,6 +219,7 @@ const workflow = z
   .object({
     jobs: z.object({
       release: jobSchema.extend({
+        "runs-on": z.string(),
         env: z.record(z.string(), z.string()),
         environment: z.string(),
         if: z.string(),
@@ -237,6 +238,23 @@ const version = z
   .object({ id: z.literal("version"), run: z.string() })
   .parse(release.steps[0]);
 const setupGo = /^actions\/setup-go@[a-f0-9]{40}$/u;
+describe("hosted Mac runner capacity", () => {
+  it("keeps an active main check while replacing obsolete branch checks", () => {
+    const portable = z
+      .object({ concurrency: z.unknown() })
+      .parse(YAML.parse(readCode(".github/workflows/portable.yml")));
+    expect(portable.concurrency).toStrictEqual({
+      group: "synthetic-$" + "{{ github.ref }}",
+      "cancel-in-progress": "$" + "{{ github.ref != 'refs/heads/main' }}",
+    });
+  });
+  it("switches the protected release job to the fallback image on rerun", () => {
+    expect(release["runs-on"]).toBe(
+      "$" + "{{ github.run_attempt == '1' && 'macos-15' || 'macos-26' }}"
+    );
+  });
+});
+
 describe("release prerequisites", () => {
   const preflightIndex = release.steps.findIndex((s) =>
     s.run?.includes("brew install librsvg")
