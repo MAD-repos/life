@@ -109,7 +109,7 @@ export function workToolsOf(
         await endAssignment(agentService, s, outcome);
         return "Done.";
       },
-      says: "End your work for good, with its `outcome` in one line; your open request for the owner is withdrawn.",
+      says: "End this assignment when no worker follow-up remains, with its `outcome` in one line. Delivered Matter cards remain open (answers or revisions can reclaim a worker); held cards and direct-task cards are withdrawn. Keep open with an explicit wait for any pending reply, deadline or unsettled card.",
       turnRules: ENDS_WORK,
     }),
     registeredAgentTool({

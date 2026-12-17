@@ -18,6 +18,7 @@ import { projectMatterLog } from "../../test-data/test-matters";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
 import { readMainBrief } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";
+import { readsServerOf } from "../registered-agent-tools/agent-tool-mcp";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   askedOf,
@@ -54,9 +55,26 @@ beforeEach(() => {
 });
 afterAll(() => setSettings({ agentService: null }));
 
-test("the main session receives the gallery's exact text for every answer block", () => {
+test("the main session discovers every block with checked examples on demand", async () => {
+  await asked("Show me the booking", (ref) =>
+    t.fake.hear(ref, { kind: "words", text: "Here." })
+  );
+  const server = readsServerOf(t.agentService, main()?.id ?? "");
+  const brief = readMainBrief();
+  expect(brief).toContain('fetch("ask/answer_blocks")');
+  const help = await openByIdModule.openById(
+    "ask/answer_blocks",
+    undefined,
+    undefined,
+    async () => "",
+    undefined,
+    {},
+    server.pages
+  );
   for (const [kind, block] of Object.entries(BLOCKS)) {
-    expect(readMainBrief()).toContain(blockGuideOf(kind, block));
+    expect(brief).toContain(kind);
+    expect(brief).not.toContain(blockGuideOf(kind, block));
+    expect(help).toContain(blockGuideOf(kind, block));
   }
 });
 
@@ -424,9 +442,15 @@ test("a leading 👀 in the session's text stays words: 👀 is code's alone, fo
 // Regression main-session-direct-answer (8 Dec 2026): "what time is checkout today?" was answered "most likely noon, ask
 // the front agent service" from one unit, with no source. A one-fact answer leads as a heading, is looked for on the web before any
 // hedge, and links its source.
-test("a question with one short answer: the answer alone as a heading, then why, then its source; the web before a hedge", () => {
+test("a short answer can lead as a heading, with evidence and public verification when needed", () => {
   const brief = readMainBrief();
-  expect(brief).toContain('as a heading ("# 12:00")');
-  expect(brief).toContain("then the web for a public fact");
-  expect(brief).toContain("or the web page it was read on");
+  expect(brief).toContain("as a heading");
+  expect(brief).toContain("Check a public fact on the web");
+  expect(brief).toContain("Link the evidence");
+  expect(brief).not.toContain("anything longer, hand to an agent");
+  expect(brief).not.toContain("End with one");
+  expect(brief).toContain("Creating either starts no agent");
+  expect(brief).toContain(
+    "A question about a Matter leaves the Matter, drafts and waits intact"
+  );
 });

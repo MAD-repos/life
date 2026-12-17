@@ -852,10 +852,10 @@
     "ruling": "Owner chose a fresh T3 thread by model and automatic delivery notices, 2026-12-14"
   },
   {
-    "after": ["sha256:677902656db03e23"],
+    "after": ["sha256:0f5dbb06c1594a74"],
     "before": ["sha256:7c5bfbd0b9cf5b9b"],
     "key": "tool:read_assignment",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Native agent baseline and prompt simplification approved 17 Dec 2026. Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": ["sha256:9582ccd177025fe9"],
@@ -924,10 +924,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:d3c7dc4809ad756b"],
+    "after": ["sha256:52fdbf80f376c707"],
     "before": ["sha256:2433b13b82f6158c"],
     "key": "tool:forward_owner_ask_to_agent",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20), isolated requested work, 2026-12-14 (D02), and friction-gate removal, 2026-12-16 (drop verbatim `said` requirement in tool description)."
+    "ruling": "Native agent baseline and prompt simplification approved 17 Dec 2026. Owner-approved naming switch, 2026-12-12 (D16–D20), isolated requested work, 2026-12-14 (D02), and friction-gate removal, 2026-12-16 (drop verbatim `said` requirement in tool description)."
   },
   {
     "after": ["Unsend for everyone"],
@@ -1624,10 +1624,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:e6b9d46e071fe7f8"],
+    "after": ["sha256:c33967538b4e791b"],
     "before": ["sha256:a9d2940c4aec06c0"],
-    "key": "prompt:prompts/agent-service-brief.v5.md",
-    "ruling": "Owner approved optional sign-in recovery within existing permissions and honoring refusals (17 Dec 2026), retaining the 15 Dec removal of hardcoded project plumbing"
+    "key": "prompt:prompts/agent-service-brief.v6.md",
+    "ruling": "Native agent baseline and prompt simplification approved 17 Dec 2026. Owner approved optional sign-in recovery within existing permissions and honoring refusals (17 Dec 2026), retaining the 15 Dec removal of hardcoded project plumbing"
   },
   {
     "after": null,
@@ -1764,10 +1764,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:191701a0f45f8a85"],
+    "after": ["sha256:be368ce2dc8ae984"],
     "before": ["sha256:eedde19733cc509b"],
-    "key": "prompt:prompts/main-session.v11.md",
-    "ruling": "Owner ruling 15 Dec 2026 (retire caretaker) + owner-approved friction-gate removal 16 Dec 2026 (drop verbatim current-turn `said` rule and document unlocked low-risk settings). Owner approved grounded progress during longer asks on 16 Dec 2026."
+    "key": "prompt:prompts/main-session.v12.md",
+    "ruling": "Native agent baseline and prompt simplification approved 17 Dec 2026. Owner ruling 15 Dec 2026 (retire caretaker) + owner-approved friction-gate removal 16 Dec 2026 (drop verbatim current-turn `said` rule and document unlocked low-risk settings). Owner approved grounded progress during longer asks on 16 Dec 2026."
   },
   {
     "after": null,

@@ -111,7 +111,7 @@ const inspectMainHomeLinks = async (
   await mkdir(sourceHome, { mode: PRIVATE_DIR_MODE, recursive: true });
   await Promise.all([
     writeFile(join(sourceHome, "auth.json"), '{"ok":true}'),
-    writeFile(join(sourceHome, "AGENTS.md"), "PERSONAL_RULES_MUST_NOT_LINK"),
+    writeFile(join(sourceHome, "AGENTS.md"), "PERSONAL_RULES"),
     writeFile(join(sourceHome, "config.toml"), "model = 'custom'\n"),
   ]);
   const created = await mainCodexHome(sourceHome, mainHome);
@@ -195,7 +195,7 @@ describe("agent-service Codex compatibility: hooks trust and send guard", (): vo
 });
 
 describe("agent-service Codex compatibility: main-session and second-Life isolation", (): void => {
-  it("isolates main-session home by linking only auth.json and sessions", async (): Promise<void> => {
+  it("full main links native instructions alongside login and sessions while excluding the personal config file", async (): Promise<void> => {
     await withTempDir(
       "life-agent-home-",
       async (dir: string): Promise<void> => {
@@ -204,7 +204,7 @@ describe("agent-service Codex compatibility: main-session and second-Life isolat
         expect(res.isAuthLink).toBe(true);
         expect(res.authLink).toBe(join(res.sourceHome, "auth.json"));
         expect(res.isSessLink).toBe(true);
-        expect([res.hasAgents, res.hasConfig]).toStrictEqual([false, false]);
+        expect([res.hasAgents, res.hasConfig]).toStrictEqual([true, false]);
       }
     );
   });

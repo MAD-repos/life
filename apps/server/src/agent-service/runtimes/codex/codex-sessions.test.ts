@@ -22,6 +22,7 @@ import {
   mainCodexHome,
   readCodexHooksTrust,
   readCodexSessionState,
+  readerCodexHome,
 } from "./codex-sessions";
 
 // Codex's host sessions: the trust hash its app server gives Life's hooks, the guard hook after a call, and its rollouts' state.
@@ -229,7 +230,7 @@ describe("codexSpentSinceOf", () => {
 });
 
 describe("codex parity", () => {
-  it("the main home shares refreshed auth and excludes personal instructions", async () => {
+  it("full main shares refreshed auth and personal instructions and skills, readers get login alone", async () => {
     const home = join(fakeDir, "codex-home");
 
     const own = join(fakeDir, "personal");
@@ -239,7 +240,20 @@ describe("codex parity", () => {
         writeFile(join(own, name), "fake login")
       )
     );
+    await mkdir(join(own, "skills"));
+    await writeFile(join(own, "skills", "example"), "sample");
     await mainCodexHome(own, home);
+    expect(await readFile(join(home, "skills", "example"), "utf8")).toBe(
+      "sample"
+    );
+    const reader = await readerCodexHome(own, join(fakeDir, "reader"));
+    expect(
+      await Promise.all(
+        ["AGENTS.md", "skills/example", "config.toml"].map((name) =>
+          Bun.file(join(reader, name)).exists()
+        )
+      )
+    ).toStrictEqual([false, false, false]);
     expect(await readFile(join(home, "auth.json"), "utf8")).toBe("fake login");
     await writeFile(join(own, "replacement"), "refreshed");
     await rename(join(own, "replacement"), join(own, "auth.json"));
@@ -252,7 +266,7 @@ describe("codex parity", () => {
           Bun.file(join(home, name)).exists()
         )
       )
-    ).toStrictEqual([false, false]);
+    ).toStrictEqual([true, false]);
   });
 
   it("codex-recovery-tail: recent state and spend stop before older history", () => {

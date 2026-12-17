@@ -18,6 +18,7 @@ import type {
 } from "../../host/http/tools/shared-write";
 import { ANY_TURN, inputAt } from "../../host/http/tools/shared-write";
 import { SHARED_WRITES } from "../../host/http/tools/shared-writes";
+import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
 import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
 import { isReadingViaAgentTools } from "../runtimes/connector-reads";
 import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
@@ -62,6 +63,14 @@ export function readsServerOf(
 ) {
   const server = buildServer("reads");
   const role = agentToolRoleOf(agentOf(agentService.db, id), grant?.power);
+  if (role === "main") {
+    server.pages.set(
+      "answer_blocks",
+      Object.entries(BLOCKS)
+        .map(([kind, block]) => blockGuideOf(kind, block))
+        .join("\n")
+    );
+  }
   const allowed = SHARED_WRITES.filter(
     (w) => w.allowedAgentRoles.includes(role) && w.isOffered?.() !== false
   );

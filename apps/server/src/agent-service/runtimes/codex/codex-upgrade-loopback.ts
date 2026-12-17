@@ -135,9 +135,9 @@ const assertLinkedMainHome = async (fixture: UpgradeFixture): Promise<void> => {
   if (!(isAuthOk && isSessOk)) {
     throw new Error("Linked main Codex home lost auth.json or sessions link");
   }
-  if (hasAgents || hasConfig) {
+  if (!hasAgents || hasConfig) {
     throw new Error(
-      "Linked main Codex home must exclude owner AGENTS.md and config.toml"
+      "Linked main Codex home must include owner AGENTS.md and exclude config.toml"
     );
   }
 };

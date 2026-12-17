@@ -5,6 +5,8 @@ import { CODEX_AGENT_OFF, CODEX_OFF } from "../../../models/runtime-auth";
 import { hostReadsOf } from "../connector-reads";
 import type { Agent } from "../contract";
 import { AGENT_CONTEXT_TOKENS, isFullSession, READS_SERVER } from "../contract";
+import type { OwnerTools } from "./codex-owner-tools";
+import { readOwnerTools } from "./codex-owner-tools";
 
 /**
  * A thread's approvals and sandbox, by its power (`isFull`, `isFullSession`) and its Life (`isOwn`): his own in full; a
@@ -81,16 +83,10 @@ export const READER_CODEX: Record<string, unknown> = {
   ),
 };
 
-/**
- * The main session's Codex on his own Life, kept small like Claude's (`MAIN_SESSION_TOOLS`, `settingSources: []`):
- * no personal instructions, plugins, apps, project docs, skills or MCP servers. Keep the guard, shell and web.
- */
+/** Native project instructions, skills and helpers. Plugin hooks, account apps
+ * and independent memory stores stay outside the per-turn Life credential boundary. */
 export const MAIN_SESSION_CODEX = {
-  features: Object.fromEntries(
-    CODEX_OFF.filter((f) => f !== "hooks").map((f) => [f, false])
-  ),
-  project_doc_max_bytes: 0,
-  skills: { bundled: { enabled: false }, include_instructions: false },
+  features: { apps: false, memories: false, plugins: false },
 };
 
 /** Agent `a`'s thread params on the shared server: its agent tool server, model, folder, rules, and its tools' agent. */
@@ -98,11 +94,16 @@ export function codexThreadParamsOf(
   a: Agent,
   isOwn: boolean,
   isWindows = WINDOWS,
-  hasExternalTools = false
+  hasExternalTools = false,
+  owner: OwnerTools = {}
 ) {
   const reads = hostReadsOf(a, isOwn);
   const isFull = isFullSession(a, isOwn);
-  const isSlim = isFull && a.isMainSession === true;
+  const isMain = isFull && a.isMainSession === true;
+  const personal = isMain ? owner : {};
+  const servers = hasExternalTools
+    ? personal.servers
+    : { ...personal.servers, ...mcpServersOf(a, reads) };
   // `LIFE_AGENT_SERVICE_AGENT`: the resource sample sums every tool the thread runs under its agent (`agentPidsOf`).
   const agentEnv = { set: { LIFE_AGENT_SERVICE_AGENT: a.id } };
   const config: Record<string, unknown> = {
@@ -119,8 +120,9 @@ export function codexThreadParamsOf(
           ...(isWindows ? { windows: { sandbox: "unelevated" } } : {}),
           shell_environment_policy: agentEnv,
         }),
-    ...(isSlim ? MAIN_SESSION_CODEX : {}),
-    ...(hasExternalTools ? {} : { mcp_servers: mcpServersOf(a, reads) }),
+    ...(isMain ? MAIN_SESSION_CODEX : {}),
+    ...(personal.skills ? { skills: personal.skills } : {}),
+    ...(servers ? { mcp_servers: servers } : {}),
     // The thread compacts past an agent's window (Codex's own: near its model's, 500k on Sol).
     model_auto_compact_token_limit: AGENT_CONTEXT_TOKENS,
     // A thinking model shows an open reasoning item, so the silent-model timer never cuts it (`SILENT_CODEX_MS`).
@@ -128,7 +130,7 @@ export function codexThreadParamsOf(
     ...(a.model === null ? {} : { model: a.model }),
     ...(a.effort === null ? {} : { model_reasoning_effort: a.effort }),
   };
-  const threadParams: Record<string, unknown> = {
+  const threadParams = {
     ...accessOf(isFull, isOwn),
     config,
     cwd: a.folder,
@@ -139,3 +141,24 @@ export function codexThreadParamsOf(
   };
   return threadParams;
 }
+
+export const readCodexThreadParams: (
+  a: Agent,
+  isOwn: boolean,
+  isWindows: boolean,
+  hasExternalTools: boolean
+) => Promise<ReturnType<typeof codexThreadParamsOf>> = async (
+  a: Agent,
+  isOwn: boolean,
+  isWindows: boolean,
+  hasExternalTools: boolean
+): Promise<ReturnType<typeof codexThreadParamsOf>> =>
+  codexThreadParamsOf(
+    a,
+    isOwn,
+    isWindows,
+    hasExternalTools,
+    a.isMainSession === true && isFullSession(a, isOwn)
+      ? await readOwnerTools()
+      : undefined
+  );

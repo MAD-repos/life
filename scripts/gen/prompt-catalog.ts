@@ -81,7 +81,7 @@ export const CATALOG: Record<string, Entry> = {
   "answer-first": {
     frame: "brief",
     subgroup: "Briefs",
-    when: "The main session's brief opens with it how an answer to his ask begins, as its `answerFirst` fill (`readMainBrief`, `agent-service/main-session/main-session-prompt.ts`).",
+    when: "Answer and evidence guidance in the main session’s `answerFirst` fill (`readMainBrief`, `agent-service/assignments/agent-packet.ts`).",
   },
   "ask-access-page": {
     frame: "brief",
@@ -164,7 +164,7 @@ export const CATALOG: Record<string, Entry> = {
   "main-session": {
     frame: "brief",
     subgroup: "Briefs",
-    when: "The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`).",
+    when: "The main session’s environment, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`).",
   },
   "main-session-carried": {
     frame: "brief",
