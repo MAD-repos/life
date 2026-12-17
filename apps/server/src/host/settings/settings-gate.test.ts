@@ -770,6 +770,7 @@ describe("phone dictation", (): void => {
     expect(win?.choices?.map((c) => c.label)).toStrictEqual([
       "Apple on-device",
       "Computer",
+      "Remote (MAI)",
     ]);
     expect(JSON.stringify(win)).not.toContain("Mac");
   });

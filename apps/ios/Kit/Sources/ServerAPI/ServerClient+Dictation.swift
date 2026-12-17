@@ -25,24 +25,29 @@ public enum DictationFailure: Error, Equatable {
 
 extension ServerClient {
     /// An older server must refuse the composer request, never route it through a paid field endpoint.
-    public enum DictationTarget: Sendable { case composer, field }
+    public enum DictationTarget: Sendable, Equatable { case composer, composerRemote, field }
 
     /// The words of one run of a field's dictation (Ogg Opus), heard ahead of all other work, once: the same bytes
     /// sent again get the first hearing's answer (`DictationFailure`).
-    public func dictationWords(_ ogg: Data, target: DictationTarget) async throws -> String {
+    public func dictationWords(_ ogg: Data, target: DictationTarget, isPreview: Bool = false) async throws -> String {
         struct Words: Decodable { var text: String }
-        return try decode(Words.self, try await send(try dictationRequest(target), body: ogg)).text
+        return try decode(Words.self, try await send(try dictationRequest(target, isPreview: isPreview), body: ogg))
+            .text
     }
 
     /// Its request. The server may wait 60 s for a transcription slot, then hear up to 10 minutes of audio: the phone waits
     /// longer than that, so a queued answer isn't lost to its own timeout.
-    func dictationRequest(_ target: DictationTarget) throws -> URLRequest {
+    func dictationRequest(_ target: DictationTarget, isPreview: Bool = false) throws -> URLRequest {
         var request: URLRequest =
             switch target {
             case .composer: try self.request("dictation/composer", method: "POST")
+            case .composerRemote: try self.request("dictation/composer/remote", method: "POST")
             case .field: try self.request("dictation/transcript", method: "POST")
             }
         request.setValue("audio/ogg", forHTTPHeaderField: "Content-Type")
+        if isPreview {
+            request.setValue("1", forHTTPHeaderField: "X-Preview")
+        }
         request.timeoutInterval = 300
         return request
     }

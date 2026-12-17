@@ -60,6 +60,7 @@ final class DictationCapture {
     /// lost, playback taking the session).
     static func begin(
         library: LibraryStore?, sync: SyncStore?, encoding: DictationRecording.Encoding,
+        journalURL: URL? = nil,
         preflight: (@Sendable () async throws -> Void)?,
         ended: @escaping @MainActor () -> Void
     ) async throws -> DictationCapture {
@@ -72,8 +73,8 @@ final class DictationCapture {
         try Task.checkCancellation()
         await recover(library: library)
         let capture = DictationCapture(
-            library: library, sync: sync, mic: try MicCapture(encoding: encoding), start: start, opened: opened,
-            ended: ended)
+            library: library, sync: sync, mic: try MicCapture(encoding: encoding, journalURL: journalURL), start: start,
+            opened: opened, ended: ended)
         try await library.setQuiet(
             .dictation, capture.stretch(until: start.advanced(by: DictationRecording.capMillis)), open: true)
         do {
@@ -99,31 +100,48 @@ final class DictationCapture {
     /// One run of a field's dictation (`Dictation`), its start's failures in the field's words.
     static func run(
         library: LibraryStore?, sync: SyncStore?, encoding: DictationRecording.Encoding,
+        recovery: (store: DictationRecoveryStore, mode: PhoneDictationMode, target: String, pairingScope: String?)? =
+            nil,
         preflight: (@Sendable () async throws -> Void)?
     ) -> Dictation.Begin {
         { ended in
+            let recoveryEntry = try? recovery.map {
+                try $0.store.begin(mode: $0.mode, target: $0.target, pairingScope: $0.pairingScope)
+            }
             let capture: DictationCapture
             do {
                 capture = try await begin(
-                    library: library, sync: sync, encoding: encoding, preflight: preflight, ended: ended)
+                    library: library, sync: sync, encoding: encoding, journalURL: recoveryEntry?.pcmURL,
+                    preflight: preflight, ended: ended)
             } catch Failure.denied {
+                if let id = recoveryEntry?.recording.id { recovery?.store.delete(id: id) }
                 throw Dictation.StartFailure.refused
             } catch AppleDictationError.unsupportedDevice {
+                if let id = recoveryEntry?.recording.id { recovery?.store.delete(id: id) }
                 throw Dictation.StartFailure.unsupportedDevice
             } catch AppleDictationError.unsupportedLanguage {
+                if let id = recoveryEntry?.recording.id { recovery?.store.delete(id: id) }
                 throw Dictation.StartFailure.unsupportedLanguage
             } catch Failure.noLibrary, Failure.tooLate {
+                if let id = recoveryEntry?.recording.id { recovery?.store.delete(id: id) }
                 throw Dictation.StartFailure.notStarted
             } catch is CancellationError {
+                if let id = recoveryEntry?.recording.id { recovery?.store.delete(id: id) }
                 throw CancellationError()
             } catch let error as NSError where Self.isAudioBusy(error) {
+                if let id = recoveryEntry?.recording.id { recovery?.store.delete(id: id) }
                 throw Dictation.StartFailure.busy
             } catch {
+                if let id = recoveryEntry?.recording.id { recovery?.store.delete(id: id) }
                 // The stretch's write, the encoder: nothing a call explains.
                 throw Dictation.StartFailure.notStarted
             }
             return DictationRun(
-                level: capture.level, previewAudio: { try capture.mic.recording.previewAudio() }, finish: capture.finish
+                level: capture.level,
+                previewAudio: { try capture.mic.recording.previewAudio() },
+                incrementalPreviewAudio: { try capture.mic.recording.takeIncrementalPreviewAudio() },
+                recoveryID: recoveryEntry?.recording.id,
+                finish: capture.finish
             )
         }
     }

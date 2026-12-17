@@ -49,6 +49,7 @@ import { routeIn } from "./route-turns";
 import {
   effectiveTranscriber,
   maiDisallowed,
+  remoteDictationDisallowed,
   speechServiceSet,
   transcribeBlock,
 } from "./speech-service";
@@ -88,12 +89,30 @@ const paidSendOf =
       post
     );
 
+const paidComposerSendOf =
+  (config: TranscriptionConfig, slots: Slots) =>
+  async <T>(
+    key: string,
+    until: {
+      signal?: AbortSignal;
+      waitMs: number;
+    },
+    post: () => Promise<T>
+  ): Promise<T | { unsent: string }> =>
+    await slots.send(
+      key,
+      { ...until, priority: "interactive" },
+      () => remoteDictationDisallowed(config),
+      post
+    );
+
 // What each step of the worker works with.
 interface Worker {
   audio: AudioStore;
   completed: OnCompleted;
   config: TranscriptionConfig;
   db: Db;
+  paidComposerSend: ReturnType<typeof paidComposerSendOf>;
   paidSend: ReturnType<typeof paidSendOf>;
   slots: Slots;
   // Its vouched mark: the live socket's view first, else the stored row.
@@ -438,6 +457,7 @@ export function jobWorker(
     completed: (job) => onCompleted(job),
     config,
     db,
+    paidComposerSend: paidComposerSendOf(config, slots),
     paidSend: paidSendOf(config, slots),
     slots,
     vouched: () => mac.vouchedThrough(),
@@ -502,6 +522,7 @@ export function jobWorker(
       onCompleted = then;
     },
     // A paid send outside the jobs (a chat voice note's, routes/voice-notes.ts; dictation's).
+    paidComposerSend: w.paidComposerSend,
     paidSend: w.paidSend,
     poke,
     stop() {

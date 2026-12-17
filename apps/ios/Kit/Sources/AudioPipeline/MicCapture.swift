@@ -20,8 +20,8 @@ public final class MicCapture {
     private var configChange: (any NSObjectProtocol)?
     private var failure: (any Error)?
 
-    public init(encoding: DictationRecording.Encoding = .oggOpus) throws {
-        recording = try DictationRecording(encoding: encoding)
+    public init(encoding: DictationRecording.Encoding = .oggOpus, journalURL: URL? = nil) throws {
+        recording = try DictationRecording(encoding: encoding, journalURL: journalURL)
     }
 
     /// Opens the microphone. `ended` is told once if the recording ends on its own.

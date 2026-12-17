@@ -3,6 +3,7 @@ export type { IdentityConfig, MaiTransport } from "./config";
 // biome-ignore lint/performance/noBarrelFile: the zone boundary exposes named APIs and is enforced by voice-zones.
 export {
   composerDictation,
+  composerRemoteDictation,
   fieldDictation,
   type Said,
 } from "./field-dictation";

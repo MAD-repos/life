@@ -25,11 +25,13 @@ import { isSetUp } from "../setup/init";
 /** Windows supervises the same server that the launch table permits. */
 const canRunVoiceServer = () => {
   try {
+    const current = settings();
     return canRunVoiceServerOf({
       at: voicePathsHere(),
       capable: hostPlatform.isCapableHere(),
       openRouterKey: readOpenRouterKey(),
-      transcriber: settings().voice?.transcriber,
+      phoneDictation: current.phone?.dictation,
+      transcriber: current.voice?.transcriber,
     });
   } catch {
     return false;

@@ -110,7 +110,7 @@ function maiSlots(
     async send<T>(
       key: string,
       until: Wait,
-      claim: () => string | null,
+      claim: () => string | null | undefined,
       post: () => Promise<T>
     ): Promise<T | Unsent> {
       const release = await wait(key, until);

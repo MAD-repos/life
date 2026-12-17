@@ -1,5 +1,8 @@
-// The Life composer uses Parakeet alone. Other fields retain the configured language routing.
-// Both keep results in separate in-memory retry caches. Neither persists recordings or text.
+// Composer dictation has two explicit paths: local Parakeet Ultra (`/dictation/composer`) with full
+// pipeline priority, and remote Microsoft MAI (`/dictation/composer/remote`) gated by
+// `LIFE_REMOTE_DICTATION_GRANTED`. Other fields retain the configured language routing.
+// Final requests keep only successful non-empty results in separate in-memory retry caches;
+// previews, errors, and empty results are never cached. Nothing persists recordings or text.
 
 import { randomUUID } from "node:crypto";
 import { clock } from "@life/server/src/core/clock";
@@ -10,41 +13,52 @@ import { blockKeyterms, record } from "../store/index";
 import type { TranscriptionConfig } from "./config";
 import { hearFirst, hearRouted, textFrom } from "./hear-routed";
 import type { JobWorker } from "./jobs";
+import { transcribeComposerRemote } from "./mai";
 import { transcribeComposer } from "./speech-service";
 
 // The owner waits at the field: a MAI slot frees when any send ends, and dictation goes first.
 const SLOT_WAIT_MS = 60_000;
 // How long a hearing answers the same recording again: past the phone's own wait, in memory only.
 const ANSWER_KEPT_MS = 10 * 60_000;
+interface DictationOptions {
+  isPreview?: boolean;
+  signal?: AbortSignal;
+}
 type Hearing = (
   bytes: Uint8Array,
   seconds: number,
-  since: number
+  since: number,
+  options?: DictationOptions
 ) => Promise<Said>;
 function oncePerRecording(hear: Hearing): Hearing {
   const hearings = new Map<string, Promise<Said>>();
   // One hearing per recording: run to its end even when the phone hung up, so a repeat of the same
-  // bytes joins it or gets its answer; one that billed nothing (busy) or threw is forgotten at once.
+  // bytes joins it or gets its answer; previews are never cached, and any failure or empty answer
+  // is forgotten immediately so Try again actually re-runs.
   return function hearOnce(
     bytes: Uint8Array,
     seconds: number,
-    since: number
+    since: number,
+    options?: DictationOptions
   ): Promise<Said> {
+    if (options?.isPreview === true) {
+      return hear(bytes, seconds, since, options);
+    }
     const key = digest("sha256", bytes, 64);
     const kept = hearings.get(key);
     if (kept) {
       return kept;
     }
-    const hearing = hear(bytes, seconds, since);
+    const hearing = hear(bytes, seconds, since, options);
     hearings.set(key, hearing);
     const forget = (): void => {
       hearings.delete(key);
     };
     hearing.then(
       (said) =>
-        "error" in said && said.error === "identity_busy"
-          ? forget()
-          : setTimeout(forget, ANSWER_KEPT_MS).unref(),
+        "text" in said && said.text.trim().length > 0
+          ? setTimeout(forget, ANSWER_KEPT_MS).unref()
+          : forget(),
       forget
     );
     return hearing;
@@ -141,16 +155,21 @@ export function fieldDictation({
       : { text: textFrom(heard.transcript) };
   }
 }
+
 export const composerDictation = ({
   config,
   db,
 }: {
   config: TranscriptionConfig;
   db: Db;
-}): Hearing => {
-  return oncePerRecording(async (bytes, seconds, since): Promise<Said> => {
+}): Hearing =>
+  oncePerRecording(async (bytes, seconds, since, options): Promise<Said> => {
+    const isPreview = options?.isPreview === true;
     const start = performance.now();
-    const result = await transcribeComposer(config, bytes);
+    const result = await transcribeComposer(config, bytes, {
+      isPreview,
+      signal: options?.signal,
+    });
     if ("error" in result) {
       return result.error === "invalid_audio"
         ? { error: "invalid_audio", message: "invalid recording" }
@@ -159,14 +178,13 @@ export const composerDictation = ({
             message: "local speech service unavailable",
           };
     }
-    const { turns, words } = result.answer;
-    // Do not turn an unsupported utterance into plausible text or send a partial prompt.
+    const { language, words } = result.answer;
     const isSupported =
-      turns.length > 0 &&
-      turns.every(({ language }) =>
-        LOCAL_SPEECH_LANGUAGES.some(([code]) => code === language)
-      );
+      isPreview ||
+      typeof language !== "string" ||
+      LOCAL_SPEECH_LANGUAGES.some(([code]) => code === language);
     record(db, "dictation.heard", {
+      preview: isPreview,
       route: "local",
       seconds,
       speechMs: Math.round(performance.now() - start),
@@ -181,4 +199,41 @@ export const composerDictation = ({
         : "",
     };
   });
-};
+
+export const composerRemoteDictation = ({
+  config,
+  db,
+  worker,
+}: {
+  config: TranscriptionConfig;
+  db: Db;
+  worker: JobWorker;
+}): Hearing =>
+  oncePerRecording(async (bytes, seconds, since, options): Promise<Said> => {
+    const isPreview = options?.isPreview === true;
+    const keyterms = blockKeyterms(db);
+    const sent = await worker.paidComposerSend(
+      `dictation-remote:${randomUUID()}`,
+      { signal: options?.signal, waitMs: SLOT_WAIT_MS },
+      () =>
+        transcribeComposerRemote(config, new Blob([bytes.slice()]), keyterms, {
+          signal: options?.signal,
+        })
+    );
+    if ("unsent" in sent) {
+      return { error: "identity_busy", message: sent.unsent };
+    }
+    if (sent.kind !== "done") {
+      return sent.later
+        ? { error: "identity_busy", message: sent.error }
+        : { error: "transcription_failed", message: sent.error };
+    }
+    record(db, "dictation.heard", {
+      billableSeconds: sent.billableSeconds,
+      preview: isPreview,
+      route: "remote-mai",
+      seconds,
+      totalMs: Math.round(performance.now() - since),
+    });
+    return { text: sent.text };
+  });

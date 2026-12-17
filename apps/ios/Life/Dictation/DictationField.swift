@@ -32,7 +32,11 @@ struct DictationField: View {
         let dictation = run.dictation
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             if let problem = dictation.problem {
-                ProblemLine(problem: problem) { run.fix(problem, text: text, focused: focused) }.appears()
+                ProblemLine(
+                    problem: problem,
+                    fix: { run.fix(problem, text: text, focused: focused) },
+                    discard: { run.cancel() }
+                ).appears()
             }
             HStack(alignment: axis == .vertical ? .bottom : .center, spacing: Metrics.Spacing.s) {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
@@ -100,12 +104,13 @@ struct DictationField: View {
     }
 
     /// The words at the caret he left, then, for a run stopped by Send, the Send, which reads the text with them.
-    /// Dropped if `cancel()` already cleared `caret` (e.g. re-pair or draft closure mid-transcription).
+    /// Never drops landed words when `keptCaret` is nil (e.g. after recovery retry or view reload): appends to the
+    /// draft instead, and deletes the on-disk recovery file ONLY after insertion succeeds.
     func land(
         _ landed: Dictation.Landed, in text: Binding<String>, target: ServerClient.DictationTarget,
         send: ((String) -> Void)?
     ) {
-        guard let kept = keptCaret else { return }
+        let kept = keptCaret ?? (text: text.wrappedValue, selection: nil)
         caret = nil
         // Pass the exact completed text through. A same-turn SwiftUI binding read can still show the old draft.
         var completed = text.wrappedValue
@@ -113,15 +118,28 @@ struct DictationField: View {
             completed = landing.text
             text.wrappedValue = completed
             selection = TextSelection(insertionPoint: landing.caret)
+            dictation.confirmLanded(landed.recoveryID)
             AccessibilityNotification.Announcement(landed.words).post()
+        } else if !landed.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let trimmed = landed.words.trimmingCharacters(in: .whitespacesAndNewlines)
+            completed = text.wrappedValue.isEmpty ? trimmed : text.wrappedValue + " " + trimmed
+            text.wrappedValue = completed
+            selection = TextSelection(insertionPoint: completed.endIndex)
+            dictation.confirmLanded(landed.recoveryID)
+            AccessibilityNotification.Announcement(trimmed).post()
         }
         if landed.shouldSend(to: target) { send?(completed) }
     }
 
-    /// Stops the run and drops its words and captured caret.
+    /// Stops the run and explicitly discards any saved recovery audio.
     func cancel() {
         dictation.cancel()
         caret = nil
+    }
+
+    /// Suspends active capture on navigation/routing changes without deleting unlanded recovery audio on disk.
+    func suspend() {
+        dictation.suspend()
     }
 
     func fix(_ problem: Dictation.Problem, text: String, focused: FocusState<Bool>.Binding?) {
@@ -143,7 +161,7 @@ struct DictationField: View {
                 Array(
                     [
                         Dictation.Problem.refused, .busy, .notStarted, .unsupportedDevice, .unsupportedLanguage,
-                        .notWritten, .localUnavailable(Data()), .notReached(Data()),
+                        .notWritten, .notWrittenRetry(Data()), .localUnavailable(Data()), .notReached(Data()),
                     ].enumerated()),
                 id: \.offset
             ) { _, problem in
@@ -156,7 +174,7 @@ struct DictationField: View {
 extension FieldDictationRun {
     /// Ask Life's composer (`AskComposer`) draws the same pieces as the plain field, in its own layout.
     func problemLine(_ problem: Dictation.Problem, fix: @escaping () -> Void) -> some View {
-        ProblemLine(problem: problem, fix: fix)
+        ProblemLine(problem: problem, fix: fix, discard: { self.cancel() })
     }
 
     var stream: some View { DictationStream(dictation: dictation) }

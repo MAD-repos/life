@@ -1,8 +1,9 @@
 import Foundation
 
 /// The owner's words from this phone's microphone while dictating, encoded as they come in memory: 16 kHz mono PCM in,
-/// either Ogg Opus (for the paired host pipeline, through the same encoder and muxer as an upload) or 16 kHz mono
-/// little-endian Int16 PCM (for on-device Apple Speech). Nothing is written to disk.
+/// either Ogg Opus (for the paired host / remote pipeline, through the same encoder and muxer as an upload) or 16 kHz
+/// mono little-endian Int16 PCM (for on-device Apple Speech). When `journalURL` is provided, raw 16 kHz mono Int16 PCM
+/// is also appended progressively to disk so audio is never lost on crash or transcription failure.
 public final class DictationRecording {
     public enum Encoding: Sendable, Equatable {
         case oggOpus
@@ -15,10 +16,10 @@ public final class DictationRecording {
     private let capMillis: Int64
     private let ogg: (encoder: OpusPacketEncoder, writer: OggOpusWriter)?
     // Already encoded audio only. A preview never flushes the live encoder or advances the final file.
-    private static let previewSeconds = 6
-    private static let previewPackets = previewSeconds * PendantAudio.sampleRate / PendantAudio.samplesPerPacket
-    private var recent: [Data] = []
+    private var allPackets: [Data] = []
+    private var incrementalCursor: Int = 0
     private var pcmData: Data
+    private var journal: FileHandle?
     private var samples: Int = 0
     /// What was heard since the stream last took a level, and that level.
     private var heard: (squares: Float, count: Int) = (0, 0)
@@ -27,11 +28,11 @@ public final class DictationRecording {
     /// How long it holds, in ms.
     public var millis: Int64 { Int64(samples / PendantAudio.samplesPerMilli) }
 
-    public convenience init(encoding: Encoding = .oggOpus) throws {
-        try self.init(encoding: encoding, capMillis: Self.capMillis)
+    public convenience init(encoding: Encoding = .oggOpus, journalURL: URL? = nil) throws {
+        try self.init(encoding: encoding, capMillis: Self.capMillis, journalURL: journalURL)
     }
 
-    internal init(encoding: Encoding, capMillis: Int64) throws {
+    internal init(encoding: Encoding, capMillis: Int64, journalURL: URL? = nil) throws {
         self.capMillis = capMillis
         switch encoding {
         case .oggOpus:
@@ -43,6 +44,18 @@ public final class DictationRecording {
             ogg = nil
             pcmData = Data()
         }
+        if let journalURL {
+            if !FileManager.default.fileExists(atPath: journalURL.path) {
+                FileManager.default.createFile(atPath: journalURL.path, contents: nil)
+            }
+            let handle = try FileHandle(forWritingTo: journalURL)
+            try handle.seekToEnd()
+            journal = handle
+        }
+    }
+
+    deinit {
+        try? journal?.close()
     }
 
     /// Takes 16 kHz mono samples; past the cap they're left out.
@@ -50,27 +63,16 @@ public final class DictationRecording {
         let room: Int = Int(capMillis) * PendantAudio.samplesPerMilli - samples
         let taken: [Float] = Array(new.prefix(max(0, room)))
         guard !taken.isEmpty else { return }
+        if let journal {
+            let chunk = Self.pcmBytes(from: taken)
+            try journal.write(contentsOf: chunk)
+        }
         if let ogg {
             let packets = try ogg.encoder.encode(taken)
             try ogg.writer.append(packets)
-            recent.append(contentsOf: packets)
-            if recent.count > Self.previewPackets { recent.removeFirst(recent.count - Self.previewPackets) }
+            allPackets.append(contentsOf: packets)
         } else {
-            let extraBytes: Int = taken.count * MemoryLayout<Int16>.size
-            let start: Int = pcmData.count
-            pcmData.count = start + extraBytes
-            pcmData.withUnsafeMutableBytes { raw in
-                guard
-                    let base: UnsafeMutablePointer<Int16> = raw.baseAddress?.advanced(by: start)
-                        .assumingMemoryBound(to: Int16.self)
-                else {
-                    return
-                }
-                for (index, sample) in taken.enumerated() {
-                    let clamped: Float = max(-1, min(1, sample))
-                    base[index] = Int16((clamped * Float(Int16.max)).rounded()).littleEndian
-                }
-            }
+            pcmData.append(Self.pcmBytes(from: taken))
         }
         // Counted only once encoded.
         samples += taken.count
@@ -84,28 +86,74 @@ public final class DictationRecording {
         return level
     }
 
-    /// A bounded rolling window in this run's format. Only complete Opus packets enter a preview.
+    /// Full accumulated recording so far in this run's format (never truncates earlier words during local streaming).
+    /// Only complete Opus packets enter a preview.
     public func previewAudio() throws -> Data? {
         guard let ogg else {
-            let bytes = Self.previewSeconds * PendantAudio.sampleRate * MemoryLayout<Int16>.size
-            return pcmData.isEmpty ? nil : Data(pcmData.suffix(bytes))
+            return pcmData.isEmpty ? nil : pcmData
         }
-        let skip = ogg.encoder.leadingSamples
-        let count = recent.count * PendantAudio.samplesPerPacket - skip
-        guard count > 0 else { return nil }
-        let copy = try OggOpusWriter(url: nil, preSkip: skip)
-        try copy.append(recent)
-        _ = try copy.finish(totalSamples: count)
-        return copy.data
+        return try Self.muxPackets(allPackets, preSkip: ogg.encoder.leadingSamples)
+    }
+
+    /// Non-overlapping incremental Ogg Opus chunk of packets encoded since the last call (bounded billing for Remote MAI).
+    public func takeIncrementalPreviewAudio() throws -> Data? {
+        guard let ogg else { return nil }
+        guard incrementalCursor < allPackets.count else { return nil }
+        let slice = Array(allPackets[incrementalCursor...])
+        incrementalCursor = allPackets.count
+        return try Self.muxPackets(slice, preSkip: ogg.encoder.leadingSamples)
     }
 
     /// The whole stream, trimmed to the samples taken.
     public func finish() throws -> Data {
+        if let journal {
+            try? journal.synchronize()
+            try? journal.close()
+            self.journal = nil
+        }
         if let ogg {
             try ogg.writer.append(ogg.encoder.encode(nil))
             _ = try ogg.writer.finish(totalSamples: samples)
             return ogg.writer.data
         }
         return pcmData
+    }
+
+    /// Encodes a recovered 16 kHz mono Int16 little-endian PCM recording into Ogg Opus on demand.
+    public static func encodeOggOpus(pcm16kMono: Data) throws -> Data {
+        let count = pcm16kMono.count / MemoryLayout<Int16>.size
+        guard count > 0 else { return Data() }
+        var floats = [Float](repeating: 0, count: count)
+        pcm16kMono.withUnsafeBytes { raw in
+            guard let base = raw.bindMemory(to: Int16.self).baseAddress else { return }
+            let scale = 1.0 / Float(Int16.max)
+            for i in 0..<count {
+                floats[i] = Float(Int16(littleEndian: base[i])) * scale
+            }
+        }
+        let rec = try DictationRecording(encoding: .oggOpus)
+        try rec.append(floats)
+        return try rec.finish()
+    }
+
+    private static func pcmBytes(from samples: [Float]) -> Data {
+        var data = Data(count: samples.count * MemoryLayout<Int16>.size)
+        data.withUnsafeMutableBytes { raw in
+            guard let base = raw.baseAddress?.assumingMemoryBound(to: Int16.self) else { return }
+            for (index, sample) in samples.enumerated() {
+                let clamped: Float = max(-1, min(1, sample))
+                base[index] = Int16((clamped * Float(Int16.max)).rounded()).littleEndian
+            }
+        }
+        return data
+    }
+
+    private static func muxPackets(_ packets: [Data], preSkip: Int) throws -> Data? {
+        let count = packets.count * PendantAudio.samplesPerPacket - preSkip
+        guard count > 0 else { return nil }
+        let copy = try OggOpusWriter(url: nil, preSkip: preSkip)
+        try copy.append(packets)
+        _ = try copy.finish(totalSamples: count)
+        return copy.data
     }
 }

@@ -229,7 +229,9 @@ async function syncVoiceAfterSettings(
   }
   if (
     from !== "setup" &&
-    (keys.has("voice.transcriber") || keys.has("voice.speakers")) &&
+    (keys.has("voice.transcriber") ||
+      keys.has("voice.speakers") ||
+      keys.has("phone.dictation")) &&
     hasVoiceJobs()
   ) {
     const states = await voiceStart();
@@ -281,6 +283,15 @@ export async function changeSetting(
   for (const { def, value } of checked) {
     if (def.key === "voice.transcriber") {
       assertVoiceTranscriberChange(value, from);
+    }
+    if (
+      def.key === "phone.dictation" &&
+      value === "remote" &&
+      readOpenRouterKey() === undefined
+    ) {
+      throw new Error(
+        "Not done: connect OpenRouter on your Mac before turning on remote dictation."
+      );
     }
   }
   await writeVoice(checked, from);

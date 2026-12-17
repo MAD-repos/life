@@ -384,7 +384,7 @@ public struct SettingChangeRequest: Encodable, Sendable {
 /// The settings the phone itself carries out (`phone.*`); nil when absent from an older Life.
 public struct PhoneSettingValues: Equatable, Sendable {
     public enum Appearance: String, Sendable { case auto, dark, light }
-    public enum Dictation: String, Sendable { case appleOnDevice = "apple", pairedHost = "host" }
+    public enum Dictation: String, Sendable { case appleOnDevice = "apple", pairedHost = "host", remote = "remote" }
 
     public let appearance: Appearance?
     public let dictation: Dictation?
