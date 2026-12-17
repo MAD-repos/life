@@ -38,7 +38,7 @@ interface FetchedFile {
 /** The page is no longer on the card's origin: its browser must close. */
 class OffSite extends Error {}
 
-const TEXT_CHARS = 60_000;
+const TEXT_CHARS = 40_000;
 const LINK_COUNT = 200;
 const LINK_TEXT_CHARS = 200;
 const SAVE_BYTES = 10 * 1024 * 1024;
@@ -50,9 +50,15 @@ const HTTPS = "https:";
 /** Chrome's own page for a load the guard refused: no site's words, nothing to read. */
 const REFUSED_PAGE = "chrome-error:";
 
-/** The page's visible words and its own links, walked from the body; inputs, scripts, styles and hidden parts left out. */
+/**
+ * The page's visible words and its visible links to its own https origin, in one walk from the body: inputs, scripts,
+ * styles, editable and hidden parts left out of both, a link's words being the walk's own words inside it.
+ */
 const READ_SHOWN = `(() => {
   const skip = new Set(["INPUT", "TEXTAREA", "SELECT", "OPTION", "SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "IFRAME", "OBJECT", "EMBED", "CANVAS", "SVG"]);
+  const own = location.origin;
+  const isOwn = (href) => { try { const u = new URL(href); return u.protocol === "https:" && u.origin === own; } catch { return false; } };
+  const links = [];
   let text = "";
   const walk = (n) => {
     if (text.length > ${TEXT_CHARS}) return;
@@ -60,15 +66,14 @@ const READ_SHOWN = `(() => {
     if (n.nodeType !== Node.ELEMENT_NODE || skip.has(n.tagName.toUpperCase()) || n.isContentEditable) return;
     const s = getComputedStyle(n);
     if (s.display === "none" || s.visibility === "hidden") return;
+    const from = text.length;
     for (const c of n.childNodes) walk(c);
+    if (n.tagName.toUpperCase() === "A" && n.href && isOwn(n.href) && links.length < ${LINK_COUNT}) {
+      links.push({ href: n.href, text: text.slice(from).replace(/\\s+/g, " ").trim().slice(0, ${LINK_TEXT_CHARS}) });
+    }
     if (s.display !== "inline") text += "\\n";
   };
   if (document.body) walk(document.body);
-  const own = location.origin;
-  const links = [...document.querySelectorAll("a[href]")]
-    .filter((a) => { try { return new URL(a.href).origin === own; } catch { return false; } })
-    .slice(0, ${LINK_COUNT})
-    .map((a) => ({ href: a.href, text: (a.textContent ?? "").replace(/\\s+/g, " ").trim().slice(0, ${LINK_TEXT_CHARS}) }));
   const clean = text.replace(/[ \\t]*\\n[\\s]*/g, "\\n").trim();
   return { links, ready: document.readyState === "complete", text: clean.slice(0, ${TEXT_CHARS}), title: document.title, truncated: clean.length > ${TEXT_CHARS}, url: location.href };
 })()`;
@@ -132,14 +137,39 @@ const readNow = async (
   return shown;
 };
 
+/** What the page shows now, or undefined for a read torn by a navigation (its context gone): read again. */
+const readSteady = async (
+  p: SignedInPage
+): Promise<(ShownPage & { ready: boolean }) | undefined> => {
+  try {
+    return await readNow(p);
+  } catch (error: unknown) {
+    if (error instanceof OffSite || p.isClosed()) {
+      throw error;
+    }
+    if (error instanceof Error && error.message.startsWith("Life refused")) {
+      throw error;
+    }
+    return undefined;
+  }
+};
+
 /** What the page shows once loaded and read the same twice, or the last read after `SETTLE_MS`. */
 const readShown = async (p: SignedInPage): Promise<ShownPage> => {
   const until = clock().getTime() + SETTLE_MS;
   let last = await readNow(p);
   while (clock().getTime() < until) {
     await sleep(POLL_MS);
-    const next = await readNow(p);
-    if (next.ready && last.ready && next.url === last.url) {
+    const next = await readSteady(p);
+    if (next === undefined) {
+      continue;
+    }
+    if (
+      next.ready &&
+      last.ready &&
+      next.url === last.url &&
+      next.text === last.text
+    ) {
       last = next;
       break;
     }
@@ -162,24 +192,36 @@ const openOnSite = async (p: SignedInPage, url: string): Promise<ShownPage> => {
   return await readShown(p);
 };
 
-/** The page's fetch of `url` with its own cookies, kept in the page; refused off its origin or over `SAVE_BYTES`. */
-const fetchInPage = (url: string): string => `(async () => {
-  const r = await fetch(${JSON.stringify(url)}, { credentials: "include", redirect: "follow" });
-  if (new URL(r.url).origin !== location.origin) return { error: "the file is on another site" };
-  if (!r.ok) return { error: "the site answered " + r.status };
-  if (Number(r.headers.get("content-length") ?? "0") > ${SAVE_BYTES}) return { error: "the file is over 10 MiB" };
-  const reader = r.body.getReader();
-  const parts = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.length;
-    if (size > ${SAVE_BYTES}) { await reader.cancel(); return { error: "the file is over 10 MiB" }; }
-    parts.push(value);
+/**
+ * The page's fetch of `url` with its cookies for its own origin alone (`same-origin`: none go along a redirect elsewhere),
+ * kept in the page; refused unless the page and the answer are both on `origin` over https, and over `SAVE_BYTES`.
+ */
+const fetchInPage = (url: string, origin: string): string => `(async () => {
+  const origin = ${JSON.stringify(origin)};
+  try {
+    if (location.origin !== origin) return { error: "the page is not on the card's site" };
+    const r = await fetch(${JSON.stringify(url)}, { credentials: "same-origin", redirect: "follow" });
+    const at = new URL(r.url);
+    if (at.protocol !== "https:" || at.origin !== origin) return { error: "the file is on another site" };
+    if (!r.ok) return { error: "the site answered " + r.status };
+    if (Number(r.headers.get("content-length") ?? "0") > ${SAVE_BYTES}) return { error: "the file is over 10 MiB" };
+    const parts = [];
+    let size = 0;
+    if (r.body) {
+      const reader = r.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > ${SAVE_BYTES}) { await reader.cancel(); return { error: "the file is over 10 MiB" }; }
+        parts.push(value);
+      }
+    }
+    window.__lifeSaved = new Uint8Array(await new Blob(parts).arrayBuffer());
+    return { size, type: r.headers.get("content-type") ?? "application/octet-stream" };
+  } catch {
+    return { error: "the file could not be fetched from the card's site (it may be on another site)" };
   }
-  window.__lifeSaved = new Uint8Array(await new Blob(parts).arrayBuffer());
-  return { size, type: r.headers.get("content-type") ?? "application/octet-stream" };
 })()`;
 
 /** Bytes `from` to `from + CHUNK_BYTES` of the page's kept file, in base64. */
@@ -196,17 +238,33 @@ const fetchOnSite = async (
   url: string
 ): Promise<FetchedFile> => {
   await readNow(p);
-  const fetched = FetchedResult.parse(await evaluate(p, fetchInPage(url), true))
-    .result.value;
+  const answer = FetchedResult.safeParse(
+    await evaluate(p, fetchInPage(url, p.origin), true)
+  );
+  if (!answer.success) {
+    throw new Error("the file could not be fetched from the card's site");
+  }
+  const fetched = answer.data.result.value;
   if ("error" in fetched) {
     throw new Error(fetched.error);
   }
+  // The page's own count is checked here too: Life never takes more than `SAVE_BYTES` from it.
+  if (!(fetched.size >= 0 && fetched.size <= SAVE_BYTES)) {
+    throw new Error("the file is over 10 MiB");
+  }
   try {
     const parts: Buffer[] = [];
+    let taken = 0;
     for (let from = 0; from < fetched.size; from += CHUNK_BYTES) {
-      const chunk = ChunkResult.parse(await evaluate(p, chunkAt(from))).result
-        .value;
-      parts.push(Buffer.from(chunk, "base64"));
+      const chunk = Buffer.from(
+        ChunkResult.parse(await evaluate(p, chunkAt(from))).result.value,
+        "base64"
+      );
+      taken += chunk.length;
+      if (taken > SAVE_BYTES) {
+        throw new Error("the file is over 10 MiB");
+      }
+      parts.push(chunk);
     }
     return { bytes: new Uint8Array(Buffer.concat(parts)), type: fetched.type };
   } finally {

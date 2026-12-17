@@ -44,11 +44,19 @@ const callSignedInSite = async (
     method: "POST",
     signal: AbortSignal.timeout(USE_MS),
   });
-  const answer = SiteUseAnswer.parse(await response.json());
-  if ("error" in answer) {
-    throw new Error(answer.error);
+  // A refusal before the route (the local key, the port) answers in plain words, not JSON.
+  const answer = SiteUseAnswer.safeParse(
+    await response.json().catch((): undefined => undefined)
+  );
+  if (!answer.success) {
+    throw new Error(
+      `the gateway refused the signed-in site's read (HTTP ${response.status}).`
+    );
   }
-  return answer.page;
+  if ("error" in answer.data) {
+    throw new Error(answer.data.error);
+  }
+  return answer.data.page;
 };
 
 export { callSignedInSite, SiteUse };

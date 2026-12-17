@@ -233,7 +233,7 @@ const getsOf = (
     // The signed-in task's pages: a bill with what he typed in its fields, its own file, a file and pages that go elsewhere.
     "/bills": (): Response =>
       page(
-        `<h1>Bills</h1><p>Bill total 42</p><input value="typed-secret"><textarea>typed-note</textarea><script>const hidden = "script-words";</script><a href="/bills/1.pdf">PDF</a><a href="${elsewhere}/x">Away</a>`
+        `<h1>Bills</h1><p>Bill total 42</p><input value="typed-secret"><textarea>typed-note</textarea><script>const hidden = "script-words";</script><a href="/bills/1.pdf">PDF<script>const inLink = "link-script";</script><textarea>link-typed</textarea><span style="display:none">link-hidden</span></a><a href="/hidden" style="display:none">hidden-link</a><a href="${elsewhere}/x">Away</a><script>const b = document.createElement("a"); b.href = URL.createObjectURL(new Blob(["x"])); b.textContent = "Blob"; document.body.append(b);</script>`
       ),
     "/bills/1.pdf": (): Response =>
       new Response("%PDF-1.4 made up", {
@@ -244,6 +244,19 @@ const getsOf = (
       new Response(undefined, {
         headers: { location: `${elsewhere}/bills/1.pdf` },
         status: FOUND,
+      }),
+    "/bills/cors-away.pdf": (): Response =>
+      new Response(undefined, {
+        headers: { location: `${elsewhere}/open.pdf` },
+        status: FOUND,
+      }),
+    "/open.pdf": (): Response =>
+      new Response("%PDF-1.4 elsewhere", {
+        headers: {
+          "access-control-allow-origin": "*",
+          "content-type": "application/pdf",
+        },
+        status: OK,
       }),
     "/bills/huge": (): Response =>
       new Response(new Uint8Array(HUGE_BYTES), {
@@ -438,6 +451,9 @@ const proveTaskReads = async (tls: Tls): Promise<void> => {
   const bills = await openOnSite(p, `${site.url}/bills`);
   const pdf = await fetchOnSite(p, `${site.url}/bills/1.pdf`);
   const away = await failureOf(fetchOnSite(p, `${site.url}/bills/away.pdf`));
+  const corsAway = await failureOf(
+    fetchOnSite(p, `${site.url}/bills/cors-away.pdf`)
+  );
   const huge = await failureOf(fetchOnSite(p, `${site.url}/bills/huge`));
   const redirect = await failureOf(openOnSite(p, `${site.url}/away`));
   const http = await failureOf(openOnSite(p, `${site.url}/go-http`));
@@ -453,15 +469,15 @@ const proveTaskReads = async (tls: Tls): Promise<void> => {
     "the bill's words, not its fields or scripts",
     [
       bills.text.includes("Bill total 42"),
-      /typed-secret|typed-note|script-words/.test(JSON.stringify(bills)),
+      /typed-secret|typed-note|script-words|link-script|link-typed|link-hidden|hidden-link/.test(
+        JSON.stringify(bills)
+      ),
     ],
     [true, false]
   );
-  expectSame(
-    "the bill's links, its own site's only",
-    bills.links.map((l: { href: string }): string => l.href),
-    [`${site.url}/bills/1.pdf`]
-  );
+  expectSame("the bill's links, its own site's only", bills.links, [
+    { href: `${site.url}/bills/1.pdf`, text: "PDF" },
+  ]);
   expectSame(
     "its own file",
     [new TextDecoder().decode(pdf.bytes), pdf.type],
@@ -473,6 +489,14 @@ const proveTaskReads = async (tls: Tls): Promise<void> => {
     [true, true, true, true]
   );
   expectSame("over 10 MiB", huge.includes("10 MiB"), true);
+  expectSame(
+    "a file redirected elsewhere: not fetched; with CORS allowing it, refused as another site's",
+    [
+      away.includes("could not be fetched"),
+      corsAway === "the file is on another site",
+    ],
+    [true, true]
+  );
   expectSame(
     "a page whose script wanders elsewhere: refused there, the browser kept for the site",
     [wanders.includes("refused"), after.includes("refused"), again.url],

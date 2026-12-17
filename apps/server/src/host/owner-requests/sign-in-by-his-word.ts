@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { clock } from "../../core/clock";
@@ -261,7 +262,7 @@ const keepFile = async (
   const bare = type.split(";")[0]?.trim().toLowerCase() ?? "";
   const path = join(
     folder,
-    `file-${clock().getTime().toString(36)}.${ENDINGS[bare] ?? "bin"}`
+    `file-${clock().getTime().toString(36)}-${randomUUID().slice(0, 8)}.${ENDINGS[bare] ?? "bin"}`
   );
   await writeFile(path, bytes, { mode: 0o600 });
   return { path, size: bytes.length, type: bare };
@@ -276,10 +277,16 @@ const onHeldPage = async <T>(
   try {
     return await use();
   } catch (error: unknown) {
-    if (error instanceof OffSite || held.session.page.isClosed()) {
+    if (error instanceof OffSite) {
       await closeSignInSession(ref);
       throw notDone(
         "the signed-in browser left the card's site, so Life closed it."
+      );
+    }
+    if (held.session.page.isClosed()) {
+      await closeSignInSession(ref);
+      throw notDone(
+        "the signed-in browser closed meanwhile (his Undo, the 30 minutes, or Chrome stopping)."
       );
     }
     throw error;
@@ -312,10 +319,14 @@ const readSignedInSite = async ({
       await closeSignInSession(ref);
       throw notDone(problem);
     }
-    const target = open ?? save;
     const { page } = held.session;
-    if (target !== undefined && !isOnOrigin(target, page.origin)) {
-      throw notDone(`only pages of ${page.origin} itself.`);
+    if (open !== undefined && save !== undefined) {
+      throw notDone("open or save, not both.");
+    }
+    for (const target of [open, save]) {
+      if (target !== undefined && !isOnOrigin(target, page.origin)) {
+        throw notDone(`only pages of ${page.origin} itself.`);
+      }
     }
     return await onHeldPage(ref, held, async () => {
       if (save !== undefined) {

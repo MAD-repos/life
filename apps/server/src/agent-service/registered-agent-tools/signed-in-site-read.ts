@@ -59,6 +59,9 @@ const readSignedInSiteInTurn = async (
     use: Parameters<typeof callSignedInSite>[0]
   ) => Promise<Record<string, unknown>> = callSignedInSite
 ): Promise<Record<string, unknown>> => {
+  if (open !== undefined && save !== undefined) {
+    throw notDone("open or save, not both.");
+  }
   const problem = await turnProblemOf(s, turn);
   if (problem !== undefined) {
     throw notDone(problem);
