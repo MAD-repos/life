@@ -612,41 +612,66 @@ describe("late press on a spoken wake", (): void => {
   });
 });
 
-describe("late press attribution", (): void => {
-  test("a split wake waits for speaker identification without granting press authority", async (): Promise<void> => {
-    const server = voiceServer({
-      "/transcription-jobs/job-1/transcript": () => ({
-        turns: [{ text: "Hey Life." }, { text: "What time is it?" }],
-      }),
-    });
-    const store = seedHearPress("2026-10-19T10:00:05.000Z", SMALL_LAST_PAGE, [
-      { ...fed(0, iso(0), NONE, NONE, "c1", false), endAt: iso(1) },
-      {
-        ...fed(1, iso(2), NONE, NONE, "c1", false),
-        endAt: "2026-10-19T10:00:04.000Z",
-      },
-    ]);
-    const press = pressAt("split", "2026-10-19T10:00:22.600Z");
-    const now = Date.parse("2026-10-19T10:00:25Z");
-    const pending = new Map([["c1", { at: now, from: iso(0), tries: 0 }]]);
-    try {
-      expect((await hearPress(store, press, now, pending)).heard).toBe(false);
-      expect(readTasks()).toHaveLength(0);
-      const settled = Date.parse("2026-10-19T10:01:05Z");
-      await hear(store, "c1", "", settled);
-      expect((await hearPress(store, press, settled)).heard).toBe(true);
-      expect(readTasks().map((t) => t.ask.after.confidence)).toStrictEqual([
-        "low",
-      ]);
-      expect(readTasks()[0]?.ask.instruction.quote).toBe(
-        "Hey Life. What time is it?"
+describe("press attribution while the speaker is unknown", (): void => {
+  for (const [pressedAt, wakeFirst, named] of [
+    ["2026-10-19T10:00:08Z", true, false],
+    ["2026-10-19T10:00:08Z", false, false],
+    ["2026-10-19T10:00:22.600Z", false, false],
+    ["2026-10-19T10:00:22.600Z", false, true],
+  ] as const) {
+    test(`one low confidence split wake at ${pressedAt}, wake first ${wakeFirst}, named later ${named}`, async (): Promise<void> => {
+      const greeting = named ? "Hey Live." : "Hey Life.";
+      const server = voiceServer({
+        "/transcription-jobs/job-1/transcript": () => ({
+          turns: [{ text: greeting }, { text: "What time is it?" }],
+        }),
+      });
+      const turns = [
+        { ...fed(0, iso(0), NONE, NONE, "c1", false), endAt: iso(1) },
+        {
+          ...fed(1, iso(2), NONE, NONE, "c1", false),
+          endAt: "2026-10-19T10:00:04.000Z",
+        },
+      ];
+      const store = seedHearPress(
+        "2026-10-19T10:00:05.000Z",
+        SMALL_LAST_PAGE,
+        turns
       );
-    } finally {
-      server.close();
-      await rm(LEDGER, { force: true });
-    }
-  });
+      const press = pressAt("split", pressedAt);
+      const now = Date.parse("2026-10-19T10:00:25Z");
+      const pending = new Map([["c1", { at: now, from: iso(0), tries: 0 }]]);
+      try {
+        expect((await hearPress(store, press, now, pending)).heard).toBe(false);
+        expect(readTasks()).toHaveLength(0);
+        if (named) {
+          for (const t of turns) {
+            t.speaker.isOwner = true;
+          }
+          apply(store, pageFixture({ turns }), "2026-10-19T10:00:35Z");
+        }
+        const settled = Date.parse("2026-10-19T10:01:05Z");
+        if (wakeFirst) {
+          await hear(store, "c1", "", settled);
+        }
+        await hearPress(store, press, settled, pending);
+        await hear(store, "c1", "", settled);
+        expect((await hearPress(store, press, settled)).heard).toBe(true);
+        expect(readTasks().map((t) => t.ask.after.confidence)).toStrictEqual([
+          "low",
+        ]);
+        expect(readTasks()[0]?.ask.instruction.quote).toBe(
+          `${greeting} What time is it?`
+        );
+      } finally {
+        server.close();
+        await rm(LEDGER, { force: true });
+      }
+    });
+  }
+});
 
+describe("independent presses", (): void => {
   test("a completed earlier wake and unrelated speech cannot swallow new presses", async (): Promise<void> => {
     const { server, store } = seedWakeAndDupPressFixture();
     try {

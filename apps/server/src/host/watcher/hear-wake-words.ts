@@ -479,6 +479,10 @@ const findPressTailIndex = (
   return -1;
 };
 
+/** A possible wake can be matched while awaiting attribution. Only wakeOf sets confidence. */
+const hasPossibleWake = (turn: Turn): boolean =>
+  turn.who !== "other" && wakeWords(turn).length > 0;
+
 const pressSpanOf = (
   bounded: readonly BoundedTurn[],
   endIdx: number,
@@ -502,7 +506,7 @@ const pressSpanOf = (
   }
   for (let i = endIdx; i >= startIdx; i -= 1) {
     const t = bounded[i];
-    if (t && wakeOf(t)) {
+    if (t && hasPossibleWake(t)) {
       startIdx = i;
       break;
     }
@@ -527,6 +531,7 @@ const submitNonOwnerPress = (
   store: Store,
   press: PressEvent,
   conversation: string,
+  span: readonly BoundedTurn[],
   tail: BoundedTurn,
   now: number
 ): { heard: boolean; marked: boolean } => {
@@ -534,19 +539,31 @@ const submitNonOwnerPress = (
     if (now - Date.parse(tail.seen) < NAMING_MS) {
       return { heard: false, marked: false };
     }
+    // Even after the naming wait, the normal wake and this low-confidence
+    // press must use the same turn key. Never promote an unidentified voice.
+    const [start] = span;
+    const first = start && !start.trimmedStart && wakeOf(start) ? start : tail;
+    const request = first === tail ? [tail] : span;
     ask(
-      { at: tail.at, quote: tail.text, ref: tail.ref },
+      {
+        at: first.at,
+        quote: request.map((t) => t.text).join(" "),
+        ref: first.ref,
+      },
       {
         agent: AGENT_SERVICE_ID,
         confidence: "low",
         conversation,
         trigger: "press",
-        turns: [tail.index],
+        turns: request.map((t) => t.index),
       },
       "watch",
       "pendant press with unattributed speaker",
       now,
-      { arrived: tail.seen, ended: new Date(tail.boundedEndMs).toISOString() }
+      {
+        arrived: latestSeenOf(request, first.seen),
+        ended: new Date(tail.boundedEndMs).toISOString(),
+      }
     );
     markPressHandled(store, press.id, new Date(now).toISOString(), press);
     return { heard: true, marked: false };
@@ -618,7 +635,7 @@ const settleLatePress = (
   pending: Pending | undefined,
   now: number
 ): { heard: boolean; marked: boolean } => {
-  if (first && !first.trimmedStart && wakeOf(first)) {
+  if (first && !first.trimmedStart && hasPossibleWake(first)) {
     const registered = readAskForRef(first.ref);
     if (registered?.after.conversation === conversation) {
       // A press well after registration needs its own result, even in a quiet room.
@@ -702,14 +719,8 @@ export const hearPress = async (
     const [first] = last < 0 ? [] : pressSpanOf(context, last, start);
     return settleLatePress(store, press, conversation, first, pending, now);
   }
+  const span = pressSpanOf(bounded, endIdx, prevPressMs);
   return tail.who === "me"
-    ? submitOwnerPress(
-        store,
-        press,
-        conversation,
-        pressSpanOf(bounded, endIdx, prevPressMs),
-        tail,
-        now
-      )
-    : submitNonOwnerPress(store, press, conversation, tail, now);
+    ? submitOwnerPress(store, press, conversation, span, tail, now)
+    : submitNonOwnerPress(store, press, conversation, span, tail, now);
 };
