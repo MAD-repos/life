@@ -143,6 +143,13 @@ const signInByHisWord = async ({
   if (need?.kind !== "signin") {
     throw notDone("this card asks no sign-in.");
   }
+  // Only a worker's own card wakes someone who can use the session (`SIGN_IN_IS_A_WORKERS`); a card no assignment asked
+  // would sign him in for no one.
+  if (readAll().get(ref)?.assignment === undefined) {
+    throw notDone(
+      "no worker asked this sign-in, so no one could use it: Life won't sign in for it."
+    );
+  }
   if (cardVersion !== card.cardVersion) {
     throw notDone("the card changed since his form showed it: open it again.");
   }

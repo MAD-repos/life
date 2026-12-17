@@ -193,7 +193,7 @@ interface Held {
   acknowledgeRecentMail?: boolean;
   /** What else refuses this asker's card, read from its raw arguments, reported with the rest in the one refusal (`parseAsk`): an agent's missing `ask` or `recommended`. */
   alsoRefuses: (request: Record<string, unknown>) => string | false | undefined;
-  /** The asking assignment, the task an off-matter card belongs to for his sign-in declines (`signInRefusalFor`). */
+  /** The asking assignment: the task an off-matter card belongs to for his sign-in declines (`signInRefusalFor`), and the only asker of a `signin` card. */
   assignment: string;
   /** Bind agent permissions and evidence to the actual destination before submission. */
   checkAgent: (draft?: StoredDraft) => Promise<AgentChecks>;
@@ -325,29 +325,28 @@ const warnIfRecentOwnerMail = (
   }
 };
 
-/** Refuses a `signin` card his decline on this task already answered (`signInRefusalFor`), with any account or page of that site, whoever asks: a worker, a paired agent or the main session. */
+/** Why a `signin` card asked outside a worker's assignment is refused, in words its asker can act on. */
+export const SIGN_IN_IS_A_WORKERS =
+  "a `signin` card is a worker's, asked on its own assignment: once he signs in, only that worker is woken and can read the site (`read_signed_in_site`). Hand the task to a registered agent (the main session: `forward_owner_ask_to_agent`) and let it ask the card";
+
+/** Refuses a `signin` card his decline on this task already answered (`signInRefusalFor`), with any account or page of that site, whoever asks: a worker, a paired agent or the main session; then any `signin` card not asked on a worker's own assignment (`SIGN_IN_IS_A_WORKERS`). */
 const refuseDeclinedSignIn = (
   needs: z.infer<typeof Ask>["needs"],
   cards: Parameters<typeof signInRefusalsOf>[0],
   task: SignInTask
 ): void => {
   const need = signInNeedOf(needs);
-  // A decline binds a task: a card on no matter from no assignment would bind none, so his decline could never hold.
-  if (
-    need !== undefined &&
-    task.matter === undefined &&
-    task.assignment === undefined
-  ) {
-    throw notDone(
-      "a `signin` card belongs to a task: ask it on an open matter (`subject`: a matter or one of its steps)."
-    );
-  }
   const refusal =
     need === undefined
       ? undefined
       : signInRefusalFor(signInRefusalsOf(cards), task, need.url);
   if (refusal !== undefined) {
     throw notDone(signInRefusalWordsOf(refusal));
+  }
+  // His sign-in serves one worker's turn (`read_signed_in_site`) and wakes that assignment alone: asked by anyone else
+  // (the main session, his token, a paired agent), it would sign him in for no one. After his decline, whose words say more.
+  if (need !== undefined && task.assignment === undefined) {
+    throw notDone(SIGN_IN_IS_A_WORKERS);
   }
 };
 

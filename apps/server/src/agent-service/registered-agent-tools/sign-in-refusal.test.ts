@@ -2,6 +2,9 @@ import { describe, expect, mock, test } from "bun:test";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { DAY } from "../../core/clock";
+import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
+import type { Caller } from "../../host/connector/tool-call";
+import { submitRequestAtConnector } from "../../host/http/tools/submit-request-for-owner";
 import { readOpenRequestForOwner } from "../../host/owner-requests/inbox";
 import {
   answerRequestForOwner,
@@ -9,12 +12,16 @@ import {
 } from "../../memory/owner-requests/answer-owner-request";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { withdrawAnswer } from "../../memory/owner-requests/owner-request-after-answer";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+import {
+  SIGN_IN_IS_A_WORKERS,
+  submitOwnerRequest,
+} from "../../memory/owner-requests/submit-owner-request";
 import {
   endAssignment,
   openAssignment,
   register,
 } from "../assignments/assignment-writes";
+import { standingAgentOf, standUp } from "../assignments/role-agents";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import {
   ahead,
@@ -22,6 +29,7 @@ import {
   setup,
   withMatters,
 } from "../test-support/test-agent-service";
+import { agentToolCallerOf } from "./agent-tool-caller";
 
 // A declined sign-in, enforced in code across workers (the Vault plan, "Handoff"): his decline on a matter refuses
 // every later sign-in card to that site on it, from a replacement worker, with another account or the site's reset
@@ -75,9 +83,29 @@ const VIEWS = [
   matterView("mat_test_kit", ["obs_test_kit"]),
   matterView("mat_decline_kit", ["obs_decline_kit"]),
   matterView("mat_undo_kit", ["obs_undo_kit"]),
+  matterView("mat_owner_kit", ["obs_owner_kit"]),
+  matterView("mat_worker_kit", ["obs_worker_kit"]),
+  matterView("mat_main_kit", ["obs_main_kit"]),
+  matterView("mat_planner_kit", ["obs_planner_kit"]),
 ];
 
 type AgentService = ReturnType<typeof setup>["agentService"];
+
+/** A caller as the connector builds one: his token (no `agent`), or a paired agent by its name. */
+const callerAt = (agent?: string): Caller => ({
+  ...(agent === undefined ? {} : { agent }),
+  can: {
+    actsOnHisTurnOnly: false,
+    isHisRead: agent === undefined,
+    requiresSaid: false,
+    word: agent === undefined ? "his" : "agent",
+    writesQuietLine: false,
+  },
+  reader:
+    agent === undefined ? { kind: "owner" } : { id: agent, kind: "agent" },
+  report: (): void => undefined,
+  server: { mode: "connector" },
+});
 
 /** A first worker's sign-in card on the matter, not yet answered. */
 const askedSignIn = async (
@@ -172,6 +200,97 @@ describe("a decline across workers", () => {
       (error: unknown) => String(error)
     );
     expect(paired).toContain("he declined signing in to example.com");
+    // The main session's (his own, `owner`) card on that matter hears his decline too, before the worker-only rule.
+    const his = await withMatters(VIEWS, () =>
+      submitOwnerRequest(
+        OWNER_ASKER,
+        signInCard("https://login.example.com/", "personal", "decline_kit")
+      )
+    ).then(
+      () => "asked",
+      (error: unknown) => String(error)
+    );
+    expect(his).toContain("he declined signing in to example.com");
+  });
+});
+
+describe("whose sign-in card", () => {
+  /** What `submit_request_for_owner` answers `card` through `submit`: "asked", or the refusal's words. */
+  const outcomeOf = (submit: () => Promise<unknown>): Promise<string> =>
+    withMatters(VIEWS, submit).then(
+      () => "asked",
+      (error: unknown) => String(error)
+    );
+
+  test("a worker asks it on its own assignment, on a matter or off one, through the agent tool server", async () => {
+    const { agentService } = setup();
+    const onMatter = agentToolCallerOf(
+      agentService,
+      null,
+      workerOn(agentService, "worker_kit"),
+      undefined,
+      callerAt()
+    );
+    expect(
+      await outcomeOf(() =>
+        onMatter.submitRequestForOwner(
+          signInCard("https://accounts.example.com/login", "work", "worker_kit")
+        )
+      )
+    ).toBe("asked");
+    const agent = register(agentService, {
+      brief: "Test brief",
+      runtime: "fake",
+    });
+    const offMatter = assignmentOf(
+      agentService.db,
+      openAssignment(agentService, agent, { openedBy: "owner" })
+    );
+    if (!offMatter) {
+      throw new Error("no assignment");
+    }
+    const { subject: _none, ...loose } = signInCard(
+      "https://loose.example.net/login"
+    );
+    expect(
+      await outcomeOf(() => submitAgentRequest(agentService, offMatter, loose))
+    ).toBe("asked");
+  });
+
+  test("the main session, his token, a paired agent and Life itself are refused, on an open matter or none", async () => {
+    const { agentService } = setup();
+    standUp(agentService, "main", "answer his words");
+    const main = agentToolCallerOf(
+      agentService,
+      standingAgentOf(agentService.db, "main") ?? null,
+      workerOn(agentService, "main_kit"),
+      undefined,
+      callerAt()
+    );
+    const onMatter = signInCard(
+      "https://other.example.org/login",
+      "work",
+      "owner_kit"
+    );
+    const { subject: _none, ...loose } = onMatter;
+    const refusals = [
+      // The main session asks as `owner` through its agent tool server.
+      await outcomeOf(() => main.submitRequestForOwner(onMatter)),
+      await outcomeOf(() => main.submitRequestForOwner(loose)),
+      // His token and a paired agent at the connector.
+      await outcomeOf(() =>
+        submitRequestAtConnector(callerAt(), onMatter, undefined)
+      ),
+      await outcomeOf(() =>
+        submitRequestAtConnector(callerAt("planner"), loose, undefined)
+      ),
+      // Life's own cards (`LIFE_ASKER`).
+      await outcomeOf(() => submitOwnerRequest(LIFE_ASKER, onMatter)),
+    ];
+    for (const refused of refusals) {
+      expect(refused).toContain(SIGN_IN_IS_A_WORKERS);
+    }
+    // His phone's typed card carries no `needs` (`typedRequestOf`), so it never reaches this rule.
   });
 });
 
@@ -220,17 +339,6 @@ describe("a sign-in card's rules", () => {
         needs: [{ kind: "signin", url: "https://me:pw@accounts.example.com/" }],
       })
     ).toContain("a sign-in `url` carries no user or password");
-    // A card on no matter from no assignment binds no task, so his decline could never hold: refused.
-    const { subject: _onMatter, ...unanchored } = signInCard(
-      "https://accounts.example.com/login"
-    );
-    const loose = await withMatters(VIEWS, () =>
-      submitOwnerRequest("planner", unanchored)
-    ).then(
-      () => "asked",
-      (error: unknown) => String(error)
-    );
-    expect(loose).toContain("a `signin` card belongs to a task");
     canSignIn = false;
     expect(await refusal({})).toContain(
       "Life can't sign in to websites on this Mac yet"
