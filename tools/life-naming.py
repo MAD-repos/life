@@ -677,9 +677,14 @@ def main():
         "report_life_problem",
         "send_coding_brief_to_t3",
     }
+    # Tools added after plan/2026-12-12-life-naming.md (which keeps its frozen 35/37 inventory).
+    added_tools = {
+        "mint_pairing_code",
+        "reconnect_messaging_network",
+    }
     current = set(pairs.values()) - retired_tools
     switched = current <= definitions.keys()
-    expected = (set(kept) - retired_tools) | {"web_search", "web_fetch"} | (current if args.verify or args.check_all or switched else set(pairs))
+    expected = (set(kept) - retired_tools) | {"web_search", "web_fetch"} | added_tools | (current if args.verify or args.check_all or switched else set(pairs))
     unexpected = sorted(definitions.keys() - expected)
     duplicates = sorted(name for name, count in definitions.items() if count > 1)
     missing = sorted(expected - definitions.keys())
