@@ -27,7 +27,6 @@ struct StepsLine: View {
                 Text(line).foregroundStyle(Palette.muted)
             }
         }
-        .lineLimit(stage == .thinking && what.isEmpty ? 1 : nil)
         .font(.line)
         .fixedSize(horizontal: false, vertical: true)
         .contentTransition(.opacity)
