@@ -3,6 +3,7 @@ import {
   DirectoryEntryChange,
   directoryReceiptOf,
   directoryRefOf,
+  UNCHANGED,
 } from "../../acts/change-directory-entry";
 import { sharedWrite } from "./shared-write";
 
@@ -17,6 +18,9 @@ export const CHANGE_DIRECTORY_ENTRY = sharedWrite({
     // His words verbatim, never his last message in their place: they are kept beside the change.
     const a = { ...change, said: caller.hisWords(said, "quote") };
     const done = await changeDirectoryEntry(a);
+    if (done.startsWith(UNCHANGED)) {
+      return done;
+    }
     const ref = directoryRefOf(a);
     caller.acted({
       kind: "done",

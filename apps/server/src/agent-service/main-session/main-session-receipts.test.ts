@@ -2,17 +2,23 @@ import { afterAll, beforeEach, expect, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { agentInRole } from "../../agent-service-reads/agent-service-read";
-import { threadEntryWithRepliesOf } from "../../agent-service-reads/thread-reads";
+import {
+  threadEntryWithRepliesOf,
+  undeletedThreadEntriesOf,
+} from "../../agent-service-reads/thread-reads";
 import { setSettings } from "../../core/settings";
+import { isEntryHolding } from "../../host/owner-requests/life-thread";
 import { TRUTH } from "../../memory/identity/read-truth";
 import { readToldLife, TOLD_LIFE } from "../../memory/units/told-life";
 import { receiptOfStored } from "../../wire/main-session-wire";
+import { keepThreadEntryAct } from "../store/thread-writes";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   askedOf,
   callAgentToolOf,
   setup,
 } from "../test-support/test-agent-service";
+import { keepAct } from "./main-session-turn-state";
 
 // Turn 1523 (17 Dec 2026), made up: his words asked to clear matters, the turn wrote a project instead and replied
 // that the clearing was under way. The meaning stays the model's; what code guarantees is the quote, a durable
@@ -112,4 +118,66 @@ test("a write that landed keeps its receipt when the turn then fails", async () 
   expect(actsOf(entry)).toEqual([
     { kind: "done", ref: "area:errands", what: 'Added area "Errands"' },
   ]);
+});
+
+test("a write that lands after its turn ended (his Stop mid-write) still keeps its receipt on the turn's entry", async () => {
+  const { answer } = await askedOf(t, WORDS, (r) =>
+    t.fake.exit(r, false, { why: "stopped" })
+  );
+  const entry =
+    "entry" in answer && typeof answer.entry === "number" ? answer.entry : -1;
+  const turn =
+    t.agentService.db
+      .query<{ turn_id: number }, [number]>(
+        "select turn_id from thread_entry where id = ?"
+      )
+      .get(entry)?.turn_id ?? -1;
+  keepAct(t.agentService, turn, { kind: "done", what: 'Added area "Late"' });
+  expect(actsOf(entry)).toEqual([{ kind: "done", what: 'Added area "Late"' }]);
+});
+
+test("an edit that leaves his directory as it was writes nothing and leaves no receipt", async () => {
+  const { answer } = await askedOf(t, WORDS, async (r) => {
+    await call("change_directory_entry", {
+      action: "add",
+      kind: "area",
+      name: "Garden",
+      said: WORDS,
+    });
+    const again = await call("change_directory_entry", {
+      action: "edit",
+      id: "garden",
+      kind: "area",
+      name: "Garden",
+      said: WORDS,
+    });
+    expect(again).toContain("Unchanged:");
+    t.fake.hear(r, { kind: "words", text: "Done." });
+  });
+  expect(answer.kind === "reply" && answer.acts).toEqual([
+    { kind: "done", ref: "area:garden", what: 'Added area "Garden"' },
+  ]);
+});
+
+test("a deletion finds his words where only a later entry's receipt quotes them", async () => {
+  const secret = "The made-up gate code is 4471";
+  const first = await askedOf(t, secret, (r) =>
+    t.fake.hear(r, { kind: "words", text: "Noted." })
+  );
+  const second = await askedOf(t, "Please remember that", (r) =>
+    t.fake.hear(r, { kind: "words", text: "Saved." })
+  );
+  const later = second.answer.kind === "reply" ? second.answer.entry : -1;
+  keepThreadEntryAct(t.agentService.db, later, {
+    kind: "done",
+    savedWords: secret,
+    what: "Saved to memory",
+  });
+  const holds = (texts: readonly (string | null | undefined)[]) =>
+    texts.some((x) => x?.includes("4471") === true);
+  const holding = undeletedThreadEntriesOf(t.agentService.db)
+    .filter((e) => isEntryHolding(holds, e))
+    .map((e) => e.id);
+  const firstEntry = first.answer.kind === "reply" ? first.answer.entry : -1;
+  expect(holding).toEqual([firstEntry, later]);
 });

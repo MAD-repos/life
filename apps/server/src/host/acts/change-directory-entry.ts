@@ -9,8 +9,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { YAMLMap } from "yaml";
-import { isCollection, isMap, isSeq, parseDocument } from "yaml";
+import { isCollection, isMap, isSeq, parse, parseDocument } from "yaml";
 import { z } from "zod";
 import { writeWhole } from "../../core/files";
 import { withoutMarks } from "../../core/fold-text";
@@ -556,8 +557,8 @@ const whatOf = (a: Change) =>
 const inTurn = oneAtATimeAcross(join(LIFE_STATE_DIR, "directory.lock"));
 
 /**
- * Applies one change he asked for in his own words (`said`): validated on a copy of truth/ first, then written, kept as
- * what he told Life, and committed in his data repo. Returns what changed; throws, changing nothing, when it is refused.
+ * Applies one change he asked for in his own words (`said`): validated on a copy of truth/ first, then written,
+ * recorded as an owner change (never told-life), and committed in his data repo. Returns what changed; throws, changing nothing, when it is refused.
  */
 export function changeDirectoryEntry(a: Change) {
   return inTurn(() => apply(a));
@@ -618,6 +619,23 @@ export async function addOrganizationPersonByHisWord(
   });
 }
 
+const readOr = (file: string) =>
+  existsSync(file) ? readFileSync(file, "utf8") : undefined;
+
+/** Whether a list file's new text holds what it held (its flow style may differ: an add and an edit write differently). */
+function isSameEntries(path: string, was: string | undefined, text: string) {
+  if (was === undefined) {
+    return false;
+  }
+  return (
+    was === text ||
+    (path.endsWith(".yaml") && isDeepStrictEqual(parse(was), parse(text)))
+  );
+}
+
+/** How a change that left his directory as it was begins: no write, no receipt. */
+export const UNCHANGED = "Unchanged:";
+
 /** An empty organizations.yaml: the one list file a directory may not hold yet. */
 const NO_ORGANIZATIONS = "schemaVersion: 1\norganizations: []\n";
 
@@ -631,6 +649,10 @@ async function apply(a: Change) {
       ? NO_ORGANIZATIONS
       : refuse(`truth/${p} is not there.`);
   });
+  // An edit that leaves the file as it is writes nothing and commits nothing: no receipt either.
+  if (text !== null && isSameEntries(path, readOr(join(truth, path)), text)) {
+    return `${UNCHANGED} ${whatOf(a)} leaves his directory as it was.`;
+  }
   const scratch = mkdtempSync(join(tmpdir(), "life-directory-"));
   try {
     cpSync(truth, join(scratch, "truth"), { recursive: true });

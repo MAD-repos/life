@@ -744,6 +744,16 @@ export function conversationAroundOf(db: Database, entry: number) {
  * lines whose words hold it (an agent's `doing` may quote it): its preview's.
  * Every entry is read: a deletion is rare and the thread small (ponytail: a scan; by day if it ever grows large).
  */
+/** Whether a deletion's `holds` finds its words in entry `e`: its words, answer, refs, and its receipt, which can quote words of an earlier entry (saved words). */
+export const isEntryHolding = (
+  holds: Parameters<DeletionThreadReads["holding"]>[0],
+  e: Pick<ThreadEntryRow, "acts" | "answer" | "refs" | "words">
+): boolean =>
+  holds(
+    [e.words, e.answer, ...Object.values(receiptOfStored(e.acts) ?? {}).flat()],
+    JSON.parse(e.refs) as string[]
+  );
+
 export const threadEntriesHolding: DeletionThreadReads["holding"] = (holds) => {
   const read = readAgentServiceStore(
     (db) => ({
@@ -758,7 +768,7 @@ export const threadEntriesHolding: DeletionThreadReads["holding"] = (holds) => {
     read.state === "ok" ? read.value : { entries: [], quiet: [] };
   return [
     ...entries.flatMap((e): DeletionCopy[] =>
-      holds([e.words, e.answer], JSON.parse(e.refs) as string[])
+      isEntryHolding(holds, e)
         ? [{ id: threadEntryRefOf(e.id), kind: "thread entry" }]
         : []
     ),

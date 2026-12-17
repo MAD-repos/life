@@ -118,15 +118,12 @@ export const DELETE_FROM_MEMORY = sharedWrite({
   isHisOnly: true,
   name: "delete_from_memory",
   run: async (request, caller) => {
-    const done = await deleteFromMemoryAndTodoItems({
-      ...request,
-      said: caller.hisWords(request.said),
-    });
-    // A preview, or a `confirm` of another set previewed again, deletes nothing.
-    if ("reindexed" in done) {
-      caller.acted({ kind: "done", what: "Deleted from your memory" });
-    }
-    return done;
+    // Only a deletion that stands leaves a receipt (a preview, or a `confirm` of another set, deletes nothing), kept
+    // even when his list app then refuses removing its to-do items.
+    return await deleteFromMemoryAndTodoItems(
+      { ...request, said: caller.hisWords(request.said) },
+      () => caller.acted({ kind: "done", what: "Deleted from your memory" })
+    );
   },
   says: [
     "Delete from his memory, only what he asked: a preview first (no `confirm`: nothing is written; it says what would be lost and the `confirm` to repeat), then the same set with its `confirm` (another set is previewed again). `refs` go whole, `cuts` take words inside one line, `about` finds by search (previewed only). `withSources` when his word covers the apps' stores too. A person, project or area: `change_directory_entry`.",

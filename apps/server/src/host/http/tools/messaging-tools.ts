@@ -121,12 +121,14 @@ const changeLocalChatStateOf = (
     isOffered,
     name: "change_local_chat_state",
     run: async ({ said, ...change }, caller) => {
-      const done = await changeLocalChatState(
+      const { changed, ...done } = await changeLocalChatState(
         change,
         caller.byOf(said),
         messagingOf
       );
-      caller.acted({ kind: "done", what: "Changed chat marks in Life" });
+      if (changed) {
+        caller.acted({ kind: "done", what: "Changed chat marks in Life" });
+      }
       return done;
     },
     says: [

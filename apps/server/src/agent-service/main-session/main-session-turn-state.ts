@@ -206,12 +206,14 @@ export function keepAct(
   act: MainSessionAct
 ) {
   const state = turnsIn(agentService.db).get(turn);
-  if (!state) {
-    return;
+  state?.acts.push(act);
+  // Durable at once: a write that landed keeps its receipt if the turn then fails, stops or restarts,
+  // and one that lands after the turn ended (his Stop mid-write) still reaches its root entry.
+  const entry =
+    state?.entry ?? firstThreadEntryOfTurn(agentService.db, turn)?.id;
+  if (entry !== undefined) {
+    keepThreadEntryAct(agentService.db, entry, act);
   }
-  state.acts.push(act);
-  // Durable at once: a write that landed keeps its receipt if the turn then fails, stops or restarts.
-  keepThreadEntryAct(agentService.db, state.entry, act);
 }
 
 /** Puts Life's reaction `r` on his words of entry `entry` (replacing its earlier one), and tells his phone when the turn is running. */

@@ -401,7 +401,8 @@ function laterByHisWord(v: MatterView, until: unknown) {
   if (!later) {
     throw notDone(`${v.id} is not a matter Life works on.`);
   }
-  return later.matter ? [later.matter] : [];
+  // Already put off the same way: nothing written, no receipt.
+  return later.isWritten && later.matter ? [later.matter] : [];
 }
 
 /** Reopen his matter through the log, untick its items and lift only its observations' outdated status. */

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { LedgerEntry } from "../../../records/ledger-entry";
 import { receiptOf } from "../../../wire/main-session-wire";
 import type { DirectoryEntryChange } from "../../acts/change-directory-entry";
 import {
@@ -6,6 +7,7 @@ import {
   directoryRefOf,
 } from "../../acts/change-directory-entry";
 import { correctionReceiptOf } from "./memory-correction-tools";
+import { todoReceiptOf } from "./todo-list-tools";
 
 // Each confirmed write's receipt line is its writer's, from what landed (plan 2026-12-17-write-receipts).
 
@@ -76,4 +78,27 @@ test("a receipt keeps saved words apart from other changes, and none without a c
     words: ["the test boiler is fixed"],
   });
   expect(receiptOf([{ kind: "setting" }, { kind: "done" }])).toBeUndefined();
+});
+
+test("a to-do receipt names the change and the item, never his quote", () => {
+  const entry = (kind: string, after: object, before?: object) =>
+    LedgerEntry.parse({
+      after,
+      at: "2026-12-17T10:00:00Z",
+      ...(before ? { before } : {}),
+      id: "entry_0123456789ab",
+      kind,
+      result: "ok",
+      schemaVersion: 1,
+      target: "reminders:1",
+      via: "connector",
+      why: "test",
+    });
+  expect(
+    todoReceiptOf(entry("add", { list: "Groceries", title: "Milk" }))
+  ).toBe('Added to-do "Milk"');
+  expect(todoReceiptOf(entry("done", {}, { title: "Milk" }))).toBe(
+    'Ticked off to-do "Milk"'
+  );
+  expect(todoReceiptOf(entry("restore", {}))).toBe("Restored a to-do");
 });

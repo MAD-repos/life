@@ -32,11 +32,16 @@ export const CHANGE_DESIGN = sharedWrite({
       authorization.from === "tap"
         ? "Design settings tap"
         : authorization.words;
-    const catalog = await designCatalogAt().change(change, {
+    const store = designCatalogAt();
+    const before = JSON.stringify(store.read().basics);
+    const catalog = await store.change(change, {
       allowedBy,
       from: authorization.from,
     });
-    caller.acted({ kind: "done", what: "Changed the thread's design" });
+    // A reset at the defaults, or a basic set to its own value, changed nothing: no receipt.
+    if (JSON.stringify(catalog.basics) !== before) {
+      caller.acted({ kind: "done", what: "Changed the thread's design" });
+    }
     return { ...catalog };
   },
   says: [
