@@ -1,0 +1,49 @@
+name: Phone build
+run-name: "Phone build ${{ github.sha }}"
+# Compiles the iPhone app unsigned. The artifact is public like the repo, and this job holds no secret: the owner's Mac
+# downloads it, signs it and serves it (scripts/release/phone-ci-archive.ts).
+on:
+  workflow_dispatch:
+  push:
+    branches: [ phone/ci-build ] # temporary: timing only, removed before landing
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-build-${{ github.sha }}
+
+jobs:
+  archive:
+    name: Archive the iPhone app, unsigned
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Install XcodeGen
+        run: |
+          curl --fail --silent --show-error --location --retry 3 https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+          echo "620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 --check
+          unzip -oq "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Archive
+        run: bun scripts/release/phone-archive.ts --out "$GITHUB_WORKSPACE/.build/phone-ci"
+      - name: Pack
+        run: tar -czf "$RUNNER_TEMP/phone-archive.tar.gz" -C .build/phone-ci Life.xcarchive
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phone-archive
+          path: ${{ runner.temp }}/phone-archive.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
