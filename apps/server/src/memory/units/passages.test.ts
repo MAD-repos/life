@@ -511,7 +511,7 @@ test("passage deletion filtering ignores thread refs, catches reaction onId and 
       chat: "c1",
       fromMe: false,
       id: "m1",
-      reaction: { emoji: "👍", onId: "m0", onText: "secret harbor" },
+      reaction: { key: "👍", onId: "m0", onText: "secret harbor" },
       sender: "ana",
       source: "whatsapp",
       text: "liked secret harbor",
