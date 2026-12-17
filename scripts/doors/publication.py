@@ -9,6 +9,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,8 @@ import uuid
 ROOT = Path(__file__).resolve().parents[2]
 LAND_CHECK = ("bun", "run", "check", "--unless-passed")
 DOOR = ("bun", str(ROOT / "scripts/doors/merge-pr.ts"))
+DOOR_MEASURE = ("bun", str(ROOT / "scripts/doors/door-measure.ts"))
+VERIFIED_SQUASH = re.compile(r"\bVerified remote squash ([0-9a-f]{40})\b", re.IGNORECASE)
 
 
 def read(*args):
@@ -173,6 +176,47 @@ def new_attempt(target, **fields):
                 attempt=uuid.uuid4().hex, worktree=os.getcwd(), target=target, phase="preparing", **fields)
 
 
+def parse_landed_sha(output):
+    """Extract the verified squash SHA from merge-pr.ts's stable verification line."""
+    match = VERIFIED_SQUASH.search(output)
+    return match.group(1).lower() if match else None
+
+
+def is_door_measure_off(common):
+    return os.environ.get("LIFE_DOOR_MEASURE") == "0" or (common / "life-door" / "off").exists()
+
+
+def start_door_measure(target, sha, base=None):
+    """Spawn detached post-land measurement after the publication lock is released. Never blocks or fails a landing."""
+    if not sha:
+        return
+    try:
+        common = common_dir()
+        if is_door_measure_off(common):
+            return
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if not k.startswith("LIFE_CHECK_")
+            and k not in ("HEAVY_HELD", "HEAVY_LANE", "LIFE_PUBLICATION_RECORD")
+        }
+        cmd = [*DOOR_MEASURE, "--target", str(target), "--sha", sha, "--common-dir", str(common)]
+        if base:
+            cmd.extend(["--base", base])
+        subprocess.Popen(
+            cmd,
+            cwd=str(common),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            close_fds=True,
+            start_new_session=True,
+        )
+    except OSError:
+        return
+
+
 def publish(pr, path, lock, branch="main"):
     attempt = new_attempt(pr or "refs/heads/main", branch=branch, **snapshot(), base=fetch(branch))
     fcntl.flock(lock, fcntl.LOCK_EX)
@@ -180,7 +224,7 @@ def publish(pr, path, lock, branch="main"):
     fcntl.flock(lock, fcntl.LOCK_UN)
     if not pr and attempt["base"] == attempt["head"]:
         print("Already on main.")
-        return
+        return None
     prepare(pr, attempt, branch)
     fcntl.flock(lock, fcntl.LOCK_EX)
     reconcile_first(path)
@@ -195,11 +239,21 @@ def publish(pr, path, lock, branch="main"):
         inspect_range(attempt, "--proof")
     record(path, attempt)
     if pr:
-        subprocess.run([*DOOR, pr], check=True, pass_fds=(lock.fileno(),),
-                       env={**os.environ, "LIFE_PUBLICATION_RECORD": str(path)})
-    else:
-        direct(path, attempt, lock.fileno())
+        merged = subprocess.run([*DOOR, pr], stdout=subprocess.PIPE, text=True, pass_fds=(lock.fileno(),),
+                                env={**os.environ, "LIFE_PUBLICATION_RECORD": str(path)})
+        if merged.stdout:
+            sys.stdout.write(merged.stdout)
+            sys.stdout.flush()
+        if merged.returncode != 0:
+            raise subprocess.CalledProcessError(merged.returncode, merged.args)
+        path.unlink()
+        if branch != "main":
+            return None
+        landed_sha = parse_landed_sha(merged.stdout)
+        return (pr, landed_sha, None) if landed_sha else None
+    direct(path, attempt, lock.fileno())
     path.unlink()
+    return ("direct", attempt["head"], attempt["base"])
 
 
 def mark(pr, branch, base, head, tree):
@@ -322,7 +376,9 @@ def main(mode, *args):
     require(not (branch == "main" and pr and is_paused("admissions")), "Main admissions are paused.")
     lock_path, path = files_of(branch)
     with lock_path.open("a") as lock:
-        publish(pr, path, lock, branch)
+        landed = publish(pr, path, lock, branch)
+    if landed:
+        start_door_measure(*landed)
 
 
 if __name__ == "__main__":
