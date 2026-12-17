@@ -144,16 +144,11 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
     when: "2026-09-01",
   };
   // Kit's guess, as its newest WhatsApp chat shows it (`networkIdentityOf` over a made-up chat-day).
-  const identified = <
-    C extends Parameters<typeof identity.withNetworkIdentity>[0],
-  >(
-    c: C
-  ) =>
-    identity.withNetworkIdentity(c, kitOnWhatsapp, {
-      nameOf: () => "Dana",
-      partyOf: madeUpPartyOf,
-      resolve: madeUpBase.people.resolve,
-    }) as C;
+  const kits = {
+    nameOf: () => "Dana",
+    partyOf: madeUpPartyOf,
+    resolve: madeUpBase.people.resolve,
+  };
   const view = (over: object) => ({
     areas: [],
     lifecycle: "open",
@@ -194,7 +189,11 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
           // The matter view reads no network identities, as the real one.
           requestsForOwner
             .requestsForOwnerOf(madeUpInbox)
-            .map((c) => (o?.forMatters ? c : identified(c))),
+            .map((c) =>
+              o?.forMatters
+                ? c
+                : identity.withNetworkIdentity(c, kitOnWhatsapp, kits)
+            ),
           "0".repeat(64)
         ),
         // The key moves with the project situations, as the real one does (`CHECKS_READ`).
@@ -202,7 +201,7 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
       })
     ),
     spyOn(identity, "withNetworkIdentities").mockImplementation(async (cards) =>
-      cards.map(identified)
+      cards.map((c) => identity.withNetworkIdentity(c, kitOnWhatsapp, kits))
     ),
     spyOn(who, "readPeople").mockResolvedValue({
       isGuess: () => false,
@@ -256,7 +255,16 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
         book: (await book.readMatterBook(people, today)).filter(
           (m) => m.id === id
         ),
-        records: {} as never,
+        records: {
+          episodeOf: new Map(),
+          episodes: [],
+          isMailer: () => false,
+          ledger: [],
+          observations: [],
+          refOf: (ref: string) => ref,
+          retired: new Map(),
+          todoItems: [],
+        },
       })
     ),
     spyOn(book, "readMatterBook").mockResolvedValue([

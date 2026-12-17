@@ -130,7 +130,7 @@ const wholeReadOf = async (id: string, isHis: boolean): Promise<unknown> => {
     spendingOf: readMatterSpending,
   });
   if (!matter) {
-    return;
+    throw new Error(`No matter ${id} in the whole book`);
   }
   const open = await readOpenRequests();
   return JSON.parse(
@@ -160,13 +160,15 @@ const read = async (
 
 describe("read_matter", () => {
   it("read-matter-scoped-parity: answers what the whole book and inbox give, to him and to an agent, by a matter's id or a step's", async () => {
-    const drafted = (await wholeReadOf(DRAFTED, true)) as {
-      requestsForOwner: Record<string, unknown>[];
-    };
     // What the matter view leaves out, so the comparison below can tell: the draft's chat as its network shows it.
-    const sent = drafted.requestsForOwner.find((c) => c.draft);
-    expect(sent?.head).toEqual({ name: "Kit Moreau", network: "WhatsApp" });
-    expect(sent?.networkIdentity).toMatchObject({ shownName: "Kit Moreau" });
+    expect(await wholeReadOf(DRAFTED, true)).toMatchObject({
+      requestsForOwner: expect.arrayContaining([
+        expect.objectContaining({
+          head: { name: "Kit Moreau", network: "WhatsApp" },
+          networkIdentity: expect.objectContaining({ shownName: "Kit Moreau" }),
+        }),
+      ]),
+    });
     expect(await wholeReadOf(SHARED, true)).toMatchObject({ id: DRAFTED });
     for (const id of [DRAFTED, CLOSING, LONG, SHARED]) {
       for (const isHis of [true, false]) {

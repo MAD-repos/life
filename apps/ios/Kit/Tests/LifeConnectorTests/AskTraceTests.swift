@@ -24,7 +24,7 @@ private final class Told {
 
     func thread(_ life: FakeLife, cache: ReadCache? = nil) -> LifeThread {
         let thread = LifeThread(api: life, cache: cache, now: { [self] in time.withLock { $0 } })
-        thread.traceAsk = { [unowned self] in events.append($0) }
+        thread.traceAsk = { [weak self] in self?.events.append($0) }
         return thread
     }
 }
@@ -37,19 +37,26 @@ private func newCache() -> ReadCache {
 
 @MainActor @Test func anAnsweredAskTellsItsTimesOnceAndNoneOfItsWords() async throws {
     let (life, told) = (FakeLife(), Told())
+    let (lines, feed) = AsyncStream<String>.makeStream()
     life.asked = { progress in
-        for next in [received, step, words] {
-            told.pass(1)
-            progress(line(next))
-            // Lets the thread draw the line before the clock moves again.
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        told.pass(1)
+        for await next in lines { progress(line(next)) }
         return reply
     }
     let thread = told.thread(life)
     thread.ask("SECRET question", screen: MainSessionScreen())
     let key = try #require(thread.entries.first?.key)
+    // The clock moves again only once the thread drew the line before.
+    told.pass(1)
+    feed.yield(received)
+    try await until { thread.live.values.first?.stage == .received }
+    told.pass(1)
+    feed.yield(step)
+    try await until { thread.live.values.first?.step != nil }
+    told.pass(1)
+    feed.yield(words)
+    try await until { thread.live.values.first?.words.isEmpty == false }
+    told.pass(1)
+    feed.finish()
     try await until { thread.entries.first?.phase == .answered }
     #expect(
         told.events == [
