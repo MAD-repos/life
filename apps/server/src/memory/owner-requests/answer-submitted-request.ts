@@ -5,6 +5,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { log } from "../../core/log";
 import { answeredAlready, cardMoved, notDone } from "../../core/refused";
 import { isNewMessageDraft } from "../asks/draft";
+import { signInNeedOf } from "../asks/needs";
 import { takeMattersHeAnswered } from "./answered-himself";
 import { isPending, isSameChat } from "./draft-contest";
 import { sendDraft } from "./draft-send";
@@ -69,6 +70,27 @@ function actProblemOf(
   );
 }
 
+/** What a pick refuses before anything else: an option not on the card, then a sign-in card's own rules (its `signsIn` option is answered by his sign-in form alone, and it takes no words). */
+const pickProblemOf = (
+  d: Omit<SubmittedRequestForOwner, "state">,
+  options: string[],
+  picked: SubmittedRequestForOwner["options"],
+  note: string | undefined
+): string | false => {
+  const unknown = options.filter((o) => !d.options.some((x) => x.id === o));
+  if (unknown.length > 0) {
+    return `${unknown.join(", ")} not among ${d.id}'s options.`;
+  }
+  if (picked.some((o) => o.signsIn)) {
+    return "its sign-in goes through his card's own sign-in form only.";
+  }
+  return (
+    note !== undefined &&
+    signInNeedOf(d.needs) !== undefined &&
+    "a sign-in card takes no words: pick one of its options."
+  );
+};
+
 /** What makes an answer to `d` refused, in words; false when nothing does. An act (`actOfOption`) is his own app's alone: a send `via` the connector, an end or a look only where host gives `end` or `look` (`canEnd`, `canLook`). */
 function answerProblemOf(
   d: Omit<SubmittedRequestForOwner, "state">,
@@ -90,13 +112,12 @@ function answerProblemOf(
     via: Answered["via"];
   }
 ) {
-  const unknown = options.filter((o) => !d.options.some((x) => x.id === o));
   const picked = d.options.filter((o) => options.includes(o.id));
   const acts = picked.map((o) => actOfOption(d, o));
   const wordless = note ? undefined : picked.find((o) => o.takes);
+  const early = pickProblemOf(d, options, picked, note);
   return (
-    (unknown.length > 0 &&
-      `${unknown.join(", ")} not among ${d.id}'s options.`) ||
+    (early !== false && early) ||
     (options.length === 0 &&
       !note &&
       "pick an option or give his words as `note`.") ||

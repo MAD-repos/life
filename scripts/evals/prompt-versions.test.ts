@@ -320,6 +320,7 @@ describe("receiptCodeDigest consumer isolation", (): void => {
       "ask-account-page",
       "ask-apify-page",
       "ask-qr-page",
+      "ask-sign-in-page",
       "owner-request-rules",
       "owner-request-self-check",
     ]);

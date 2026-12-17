@@ -115,6 +115,21 @@ const Link = z
     vendor: oneLine(60).optional(),
   })
   .strict();
+/** The most a sign-in's `account` holds, in characters. */
+const SIGN_IN_ACCOUNT_CHARS = 120;
+/** A website sign-in Life does on the Mac for the card's task (`signsIn`), at exactly `url`'s origin. */
+const SignIn = z
+  .object({
+    /** Which of his accounts there, as he'd know it ("work", an email): never a password. */
+    account: oneLine(SIGN_IN_ACCOUNT_CHARS).optional(),
+    kind: z.literal("signin"),
+    /** The sign-in page: `https`, no user or password in it; its origin (scheme, host, port) is the only place Life fills. */
+    url: https.refine((u: string): boolean => {
+      const parsed = new URL(u);
+      return parsed.username === "" && parsed.password === "";
+    }, "a sign-in `url` carries no user or password"),
+  })
+  .strict();
 const Text = z
   .object({
     copy: z.boolean().optional(),
@@ -152,6 +167,7 @@ export const RequestNeed = z.discriminatedUnion("kind", [
   Event,
   Link,
   Place,
+  SignIn,
   Text,
   Qr,
 ]);
@@ -214,6 +230,13 @@ const KINDS: {
     about: "a place (name, links)",
     line: (n) => (n.address ? `${n.name}, ${n.address}` : n.name),
     page: '`{kind: "place", name, address?, googleMapsUrl?, appleMapsUrl?, boltUrl?}`: where he goes to do the step. `name` as the place is known; `address` only as written somewhere; the links `https` only, each opened by his own tap: Google Maps, Apple Maps, and a Bolt ride there. Never guess one. Example: `{"kind":"place","name":"Chatuchak vehicle office","googleMapsUrl":"https://www.google.com/maps/search/?api=1&query=Chatuchak%20vehicle%20office"}`.',
+  },
+  signin: {
+    about: "a sign-in (url)",
+    line: (n: Of<"signin">): string =>
+      `Sign in to ${new URL(n.url).host}` +
+      (n.account ? ` as ${n.account}` : ""),
+    page: briefText("ask-sign-in-page.v1", [], { owner: "{{owner}}" }),
   },
   qr: {
     about: "a payee's QR code (source)",
@@ -400,6 +423,12 @@ export const apifyRunOf = (needs: readonly RequestNeed[] = []) =>
   needs.find((n): n is Of<"apify"> => n.kind === "apify");
 
 /** The event a card's `adds` option writes: its one `event` need. */
+/** The card's one `signin` need, if it has one. */
+export const signInNeedOf = (
+  needs: readonly RequestNeed[] = []
+): Of<"signin"> | undefined =>
+  needs.find((n: RequestNeed): n is Of<"signin"> => n.kind === "signin");
+
 export const eventOf = (needs: readonly RequestNeed[] = []) =>
   needs.find((n): n is Of<"event"> => n.kind === "event");
 

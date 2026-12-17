@@ -90,6 +90,11 @@ const NEEDS: Record<(typeof NEED_KINDS)[number], RequestNeed> = {
       "00020101021229370016A00000067701011101130066812345678530376454074800.505802TH",
     source: "Kit's WhatsApp of 20 Nov",
   },
+  signin: {
+    account: "work",
+    kind: "signin",
+    url: "https://accounts.example.com/login",
+  },
   text: { copy: true, kind: "text", label: "Reference", text: "INV-2041" },
 };
 

@@ -698,6 +698,14 @@ export async function answerRequestForOwner(
 ) {
   const { ref } = check;
   checkUntilOf(a);
+  // Before Later, which keeps his note as a deferral's words: a sign-in card takes none, so no password lands there.
+  if (
+    a.note !== undefined &&
+    a.note !== "" &&
+    check.needs?.some((n): boolean => n.kind === "signin") === true
+  ) {
+    throw notDone("a sign-in card takes no words: pick one of its options.");
+  }
   if (a.options.length === 1 && a.options[0] === LATER) {
     const done = await deferOf(check, a);
     onStep?.("recorded");

@@ -1,8 +1,8 @@
-# Life Vault and secure credential requests [READY]
+# Life Vault and secure credential requests [IN PROGRESS]
 
 Created: 2026-12-17
 Updated: 2026-12-17
-Branch: t3/vault-implementation-plan
+Branch: t3/life-vault-delivery
 
 The owner asked for the five phases below to ship. Success means a worker can get a real task done with the least access needed. The owner can sign in once, save a login in Life, choose 1Password, or use both. No subscription or vault setup is required for one-time entry. The worker receives a verified outcome. A password, code or reusable credential never belongs in its input or output.
 
@@ -24,6 +24,16 @@ Keep one living plan across reviewed PRs. Record PRs, checks, remaining constrai
 2. Check [1Password partner eligibility](https://www.1password.dev/agentic-autofill/partners) and existing account, client, callback and extension access without exposing credentials. Determine whether deployment fits Life’s privacy model. Record the exact external dependency if unavailable. Continue native AutoFill and all independent work.
 
 Follow [Life’s invariants](../AGENTS.md), [security inventory](../SECURITY.md), [publication rules](../CONTRIBUTING.md) and applicable area rules, including iOS and Voice. This is strict authentication and privacy work. Before adding a connector write, new outbound data or destination, a privileged installer, a stored-data migration or another prompt bump, check the exact authority required. Surface any missing owner decision with the concrete operation, data, recipient, alternative and impact. Keep working on independent pieces. No generic secret-reading tool, payment authority, bypass of the send guard, blanket access to personal vaults, or unrelated prompt changes. Use synthetic accounts and no live owner secrets in tests.
+
+## Feasibility findings (17 Dec 2026)
+
+- **Process isolation.** Life.app's helpers are signed with the hardened runtime and no `get-task-allow`. On a synthetic binary, the hardened build refused a same-user `lldb` attach, while an unhardened copy was attached and stopped with no prompt (Developer mode on). The helpers also carry `disable-library-validation`, and `/Applications/Life.app` is writable by the owner's user. A worker with that user's access cannot read a running helper's memory. It can replace or inject into the consumer before the next launch. Chrome's DevTools port and profile directory can be read by any same-user process. Promise only that values stay out of model inputs, outputs and Life's records. The sign-in browser drives Chrome over a pipe (`--remote-debugging-pipe`), never a port, and deletes its profile.
+- **1Password direct.** This is a partner-only preview. Access goes through a 1Password contact on Slack, with no public form. OAuth clients are registered from a **Business** account, need an `https` callback (no `localhost` or custom scheme), and the client secret and refresh tokens are held on a backend. The request text travels as readable base64url JSON. At launch it covers US Individual and Families accounts only, approval runs only in the desktop Nightly app, and the fill uses the Nightly extension in Chromium. This needs a hosted service and new outbound data, so it waits on the owner's decision (D3). Native AutoFill with 1Password is unaffected.
+- **Owner decisions asked 17 Dec 2026** (consolidated in the delivery thread): D1, a password from his phone's sign-in form over the Mac link to a dedicated route, changing the "Mac steps only" rule; D2, Life's sign-in browser sending his login to the card's exact site (a new outbound line); D3, park or pursue the 1Password partner path. Recommended: yes, yes, park.
+
+## Delivery log
+
+- PR A (#3407): the `signin` need and `signsIn` option, the card rules (no `note`, not asked while `canSignInNow()` is false), the ordinary answer refused for `signsIn`, and his decline enforced in code across workers on the matter (`signInRefusalFor`), reopened only by his Undo. Not yet user-visible: no sign-in card is asked until the form, route and browser ship (#3395). Review fixes: the decline is checked in the one submission every asker uses, binds an assignment only off a matter, and the site errs wide (listed public second levels only); Later takes no note on a sign-in card.
 
 ## 1. Handoff
 
