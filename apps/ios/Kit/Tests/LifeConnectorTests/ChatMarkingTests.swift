@@ -674,12 +674,12 @@ private func filtered(_ change: ChatFilterChange?, caught: Int = 0, archived: Bo
     for (change, body) in changes {
         #expect(await store.list.changeFilter(change))
         let sent = try encoder.encode(try #require(life.markChanges.withLock { $0.last }))
-        #expect(String(decoding: sent, as: UTF8.self) == body)
+        #expect(String(bytes: sent, encoding: .utf8) == body)
     }
     // Life answers another set than the one asked.
     life.marksChanged = { _ in
         let marks = [["scope": "list", "filters": keptFilters(after: .turn(id: "cf_ads", on: true))]]
-        return String(decoding: try JSONSerialization.data(withJSONObject: ["marks": marks]), as: UTF8.self)
+        return try #require(String(bytes: JSONSerialization.data(withJSONObject: ["marks": marks]), encoding: .utf8))
     }
     for (change, _) in changes { #expect(await store.list.changeFilter(change) == false) }
 }
@@ -723,7 +723,7 @@ private func filtered(_ change: ChatFilterChange?, caught: Int = 0, archived: Bo
             var none = try #require(
                 try JSONSerialization.jsonObject(with: Data(filtered(nil, archived: true).utf8)) as? [String: Any])
             none["chats"] = [Any]()
-            return String(decoding: try JSONSerialization.data(withJSONObject: none), as: UTF8.self)
+            return try #require(String(bytes: JSONSerialization.data(withJSONObject: none), encoding: .utf8))
         }
         return try wireText("life/change_local_chat_state.json")
     }

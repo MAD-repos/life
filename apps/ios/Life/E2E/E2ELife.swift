@@ -540,7 +540,7 @@ import LifeTransport
         }
 
         private static func text(_ object: [String: Any]) -> String {
-            String(decoding: (try? JSONSerialization.data(withJSONObject: object)) ?? Data(), as: UTF8.self)
+            (try? JSONSerialization.data(withJSONObject: object)).flatMap { String(bytes: $0, encoding: .utf8) } ?? "{}"
         }
 
         private static func object(_ text: String) -> [String: Any]? {
