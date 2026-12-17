@@ -314,7 +314,10 @@ const hasFailedReleaseJob = (
     ],
     { cwd, env }
   );
-  return result.code === 0 && result.stdout.trim() === "true";
+  if (result.code !== 0 || !["true", "false"].includes(result.stdout.trim())) {
+    throw new Error("Cannot read release workflow jobs from GitHub");
+  }
+  return result.stdout.trim() === "true";
 };
 
 const readReleaseRunFromGitHub = (

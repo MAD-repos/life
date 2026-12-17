@@ -1,6 +1,6 @@
 // Public release orchestration: gathers public changes since the last published release, hands them to the private
 // agent launcher (role "changelog"), and on callback scrubs, verifies, tags and pushes vX.Y.0 for release-tags approval.
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
@@ -191,6 +191,15 @@ const readReleasePauseMarker = async (
   }
 };
 
+const writeReleasePauseMarker = async (
+  common: string,
+  marker: z.infer<typeof ReleasePauseMarkerSchema>
+): Promise<void> => {
+  const path = releasePauseMarkerPathOf(common);
+  await writeFile(`${path}.tmp`, JSON.stringify(marker));
+  await rename(`${path}.tmp`, path);
+};
+
 const clearReleasePause = async (common: string): Promise<void> => {
   await rm(promotionPausedPathOf(common), { force: true });
   await rm(releasePauseMarkerPathOf(common), { force: true });
@@ -208,10 +217,7 @@ const pausePromotionForRelease = async (
   }
   await mkdir(releaseDirOf(common), { recursive: true });
   await writeFile(pausedPath, "");
-  await writeFile(
-    releasePauseMarkerPathOf(common),
-    `${JSON.stringify({ version }, undefined, JSON_INDENT)}\n`
-  );
+  await writeReleasePauseMarker(common, { version });
   return "paused";
 };
 
@@ -278,10 +284,10 @@ const resumePromotionIfPublished = async (
         `Attempt ${run.attempt} ended without publication. Check ${run.url} and rerun the release, or explicitly resume promotion if abandoning it.`
       )
     ) {
-      await writeFile(
-        releasePauseMarkerPathOf(io.common),
-        JSON.stringify({ version, notifiedAttempt: run.attempt })
-      );
+      await writeReleasePauseMarker(io.common, {
+        version,
+        notifiedAttempt: run.attempt,
+      });
     }
     return undefined;
   }
