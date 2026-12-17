@@ -10,13 +10,6 @@ import { sourceRefOf } from "../corrections/deletions";
 import { embedderNow } from "../search/vectors";
 import { isEligibleForMatterReview } from "./matter-events";
 
-/** Local chat state exposed to the observer as context (not a code gate). */
-export interface ChatState {
-  archived?: true;
-  muted?: true;
-  silenced?: true;
-}
-
 /** One new or changed record entering Stage 1 / Stage 2. */
 export interface MatterBatchItem {
   at: string;
@@ -31,6 +24,13 @@ export interface MatterBatchItem {
   sender?: string;
   text: string;
   unitId?: string;
+}
+
+/** Local chat state exposed to the observer as context (not a code gate). */
+export interface ChatState {
+  archived?: true;
+  muted?: true;
+  silenced?: true;
 }
 
 /** A bounded index beside the full matters. Older active matters compete on the same evidence as new ones. */
