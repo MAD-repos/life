@@ -3,7 +3,7 @@ import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { stepPromotion } from "./promotion";
-import { loggerOf, promotionLogPathOf } from "./promotion-io";
+import { loggerOf, promotionLogPathOf, squashOf } from "./promotion-io";
 import type { Rehearsal } from "./promotion-rehearsal-fixture";
 import {
   advance,
@@ -58,9 +58,7 @@ describe("promotion rehearsal: repair", () => {
     expect(repairs(r)[0]).toContain(
       "Land each fix on focused proof, list hosted runs as pending, and never wait on them before landing."
     );
-    expect(repairs(r)[0]).toContain(
-      "You own every failure you find on main while repairing, not only the listed causes"
-    );
+    expect(repairs(r)[0]).toContain("Only report fixes needed by this batch");
     const evidence = failed.repair?.evidence ?? "";
     expect(await Bun.file(join(evidence, "failure.md")).exists()).toBe(true);
     expect(await Bun.file(join(evidence, "autofix.patch")).text()).toContain(
@@ -230,11 +228,11 @@ describe("promotion rehearsal: repair attribution", () => {
     });
     expect(repairs(r)).toHaveLength(2);
     // Round 2 fixes A; the recheck fails on new work (cause B); round 3 fixes B; the recheck then passes.
+    await landReviewed(r, "new.md", "new work breaks something else");
     const fixA = await landReviewed(r, "bad.md", "fixed");
     await coordinate(r, "thread-2", "repaired", [
       { id: "a", landed: [fixA], status: "fixed" },
     ]);
-    await landReviewed(r, "new.md", "new work breaks something else");
     await failRecheck(r);
     const fixB = await landReviewed(r, "new.md", "fixed too");
     await coordinate(r, "thread-3", "repaired", [
@@ -266,18 +264,25 @@ describe("promotion rehearsal: repair attribution", () => {
 });
 
 describe("promotion rehearsal: deterministic autofix", () => {
+  it("takes the verified main squash, never the formatter PR head", () => {
+    const sha = fakeSha("a");
+    expect(
+      squashOf(`Verified remote squash ${sha} on origin/main for #1\n`)
+    ).toBe(sha);
+    expect(squashOf(`Reviewed head: ${sha}`)).toBe("");
+  });
   it("lands the formatters' fix and rechecks before any model, once per lineage", async () => {
     await using r = await rehearsalOf();
     await landReviewed(r, "style.ts", "unformatted");
     r.autofixFile = "style.ts";
     const fixed = await failNextBatch(r);
-    expect(fixed.phase).toBe("idle");
+    expect(fixed.phase).toBe("hosted");
+    expect(fixed.candidate).toBe(tip(r, "main"));
     expect(fixed.autofixedFrom).toBeDefined();
-    // The recheck pins main at once and passes: no model ran.
-    await step(r);
+    await landReviewed(r, "later.md", "broken");
     finishRun(r, "success");
     await step(r);
-    expect(tip(r, "production")).toBe(tip(r, "main"));
+    expect(tip(r, "production")).toBe(fixed.candidate ?? "");
     expect(r.agents).toHaveLength(0);
   });
 

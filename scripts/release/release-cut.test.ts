@@ -1,5 +1,5 @@
 import { describe, expect, test as it } from "bun:test";
-import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { gitOut } from "@life/server/src/core/git";
 import { execSyncResult } from "../shared/script-cli";
@@ -299,7 +299,7 @@ describe("release production drift guard", () => {
 
 describe("release promotion guards", () => {
   it(
-    "refuses starting or completing a release while a promotion batch is in flight",
+    "releases during repair but refuses unknown phases and unsettled production writes",
     async () => {
       using dir = testWorkspace();
       const run = initRepo(dir.path);
@@ -311,19 +311,25 @@ describe("release promotion guards", () => {
         "a promotion is running, try again after it lands"
       );
 
-      await writeFile(stateFile, JSON.stringify({ phase: "idle" }));
+      const record = join(io.common, "life-publication-production.json");
+      await writeFile(stateFile, JSON.stringify({ phase: "repairing" }));
+      await writeFile(record, "{}");
+      await expect(startRelease(io)).rejects.toThrow("needs reconciliation");
+      await rm(record);
       await startRelease(io);
       const notesPath = join(io.common, "life-release", "notes.md");
       await writeFile(notesPath, "Great release.");
-      await writeFile(stateFile, JSON.stringify({ phase: "repairing" }));
-      await expect(
+      const complete = (): ReturnType<typeof completeRelease> =>
         completeRelease(io, {
           audit: "safe",
           notesFile: notesPath,
           token: tokenFrom(launches[0]?.brief),
           version: "v0.10.0",
-        })
-      ).rejects.toThrow("a promotion is running, try again after it lands");
+        });
+      await writeFile(stateFile, JSON.stringify({ phase: "publishing" }));
+      await expect(complete()).rejects.toThrow("a promotion is running");
+      await writeFile(stateFile, JSON.stringify({ phase: "repairing" }));
+      expect((await complete()).version).toBe("v0.10.0");
     },
     TEST_TIMEOUT_MS
   );

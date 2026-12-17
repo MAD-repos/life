@@ -3,7 +3,7 @@
 // collects the evidence locally and
 // launches ONE coordinator for the batch (role "coordinate"; the private launcher picks its model, outside Life). The
 // coordinator claims the batch (a duplicate is refused), groups the failures by root cause, lands focused fixes through
-// main's review door and reports. The next step pins main once for a combined recheck. Main keeps admitting work the
+// main's review door and reports. The next step pins the earliest main snapshot containing the fixes for a combined recheck. Main keeps admitting work the
 // whole time and its movement never counts as a repair. Infrastructure failures retry the same candidate on their own
 // budget, without a model. Two unsuccessful attempts escalate with the evidence and stop the loop.
 import { mkdir, writeFile } from "node:fs/promises";
@@ -199,13 +199,13 @@ const coordinatorBriefOf = (
     "   real debugging (broken test, behaviour regression, removing duplicated code): pick --task mechanical --available antigravity:gemini-4-hydrogen claudeAgent:claude-sonnet-5-5",
     "   genuinely hard, and any change to prompts/ or other model-facing text however small: pick --task complex --available claude-overflow:claude-opus-5-5 claudeAgent:claude-opus-5-5, or pick --task build --available antigravity:gemini-4-neon",
     "Never weaken a test or gate, raise a ceiling, add a suppression, drop a regression case or change intended behavior to get green. A behaviour change the gates flag that only the owner can approve: report it as needing him.",
-    "You own every failure you find on main while repairing, not only the listed causes: fix it through a reviewed PR and include it in your report. Ask the owner only for his own decisions (loosening a gate, spend, irreversible acts), as one ask with your recommended default, and keep working.",
+    "Track unrelated failures separately. Only report fixes needed by this batch, including fixes already landed by others. Ask the owner only for his own decisions (loosening a gate, spend, irreversible acts), as one ask with your recommended default, and keep working.",
     "Landing: each fix its own small PR to main with focused proof, through tools/merge-pr.sh; main keeps moving. Mechanical fixes outside strict paths need no review (the worker writes its own Focused review; the recheck proves it). You check any fix touching tests or behaviour for an expectation bent to fit a bug.",
     "Land each fix on focused proof, list hosted runs as pending, and never wait on them before landing.",
     "Strict paths (.work-on-code.json) and prompts also get a strict review by a separate reviewer, never you or the worker: pick --task review-strict --available claude-overflow:claude-opus-5-5 claudeAgent:claude-opus-5-5. Its PR names that reviewer on one Reviewer: line; the door refuses a strict PR whose reviewer is the builder or the coordinator. One reviewer may cover several fixes in one pass, reviewing each PR's own diff; name it on each PR.",
-    "Done when every originally failing focused test and gate passes on current main with your fixes landed. Do not dispatch full CI yourself: the promoter runs ONE combined recheck after your report.",
+    "Confirm each original failure is fixed on main. Report every required main squash SHA. The recheck stops at the last required landing, so later failures need not delay your report. Do not dispatch full CI yourself: the promoter runs ONE combined recheck after your report.",
     `Then report once: ${promoterCommandOf("report")} ${repair.batch} <your thread id> repaired|unrepaired '[{"id":"<cause>","status":"fixed|unfixed","landed":["<main sha>"],"workers":["<thread id>"]}]'.`,
-    "   A fix counts only when its landed commits are on main.",
+    "   A fix counts only when its landed commits are on main. A production-only hotfix does not fix a main cause.",
   ].join("\n");
 
 /** Launches the batch's coordinator once per call; the state is saved first, so a crash never launches twice unseen. */
@@ -306,7 +306,7 @@ const failCandidate = async (
     return save(io, {
       ...failed,
       autofixedFrom: state.candidate,
-      lastStart: undefined,
+      recheck: fix.landed,
       note: "autofix landed; combined recheck due",
       phase: "idle",
     });
@@ -341,21 +341,49 @@ const checkLandedFixes = (
   causes.map((c: RepairCause): RepairCause => {
     const isOnMain =
       (c.landed ?? []).length > 0 &&
-      (c.landed ?? []).every((sha: string): boolean =>
-        io.gitOk(["merge-base", "--is-ancestor", sha, mainTip])
+      (c.landed ?? []).every(
+        (sha: string): boolean =>
+          HEX_SHA.test(sha) &&
+          io.gitOk(["merge-base", "--is-ancestor", sha, mainTip])
       );
     return c.status === "fixed" && !isOnMain
       ? { ...c, failed: c.failed + 1, status: "unfixed" }
       : c;
   });
 
+/** First-parent order, never report order or timestamps. A side branch counts at its merge. */
+const firstFixedSnapshot = (
+  io: Io,
+  causes: RepairCause[],
+  candidate: string | undefined,
+  main: string
+): string | undefined => {
+  if (candidate === undefined) {
+    return undefined;
+  }
+  const fixes = causes.flatMap((cause: RepairCause): string[] =>
+    cause.status === "fixed" ? (cause.landed ?? []) : []
+  );
+  const hasAllFixes = (head: string): boolean =>
+    fixes.every((fix: string): boolean =>
+      io.gitOk(["merge-base", "--is-ancestor", fix, head])
+    );
+  if (hasAllFixes(candidate)) {
+    return undefined;
+  }
+  return io
+    .git(["rev-list", "--first-parent", "--reverse", `${candidate}..${main}`])
+    .split("\n")
+    .filter(Boolean)
+    .find(hasAllFixes);
+};
+
 /** Ends a reported round: checks its fixes against main, then rechecks main once or starts the next round. */
-const endRound = async (
+const endRound = (
   io: Io,
   state: PromotionState,
   repair: Repair & { reported: RepairReport },
-  mainTip: string,
-  startRecheck: (recheck: PromotionState) => Promise<PromotionState>
+  mainTip: string
 ): Promise<PromotionState> => {
   const causes = checkLandedFixes(io, repair.causes, mainTip);
   const ended: Repair = {
@@ -366,26 +394,31 @@ const endRound = async (
     reported: undefined,
     rounds: repair.rounds + 1,
   };
-  const hasFix = causes.some((c: RepairCause): boolean => c.status === "fixed");
+  const hasMissingFix = causes.some(
+    (cause: RepairCause, index: number): boolean =>
+      cause.status === "unfixed" && repair.causes[index]?.status === "fixed"
+  );
+  const recheck = firstFixedSnapshot(io, causes, state.candidate, mainTip);
   if (
     repair.reported.outcome === "repaired" &&
-    hasFix &&
-    mainTip !== state.candidate
+    !hasMissingFix &&
+    recheck !== undefined
   ) {
-    // Pin main now for one combined recheck, including later work; the repair stays until production moves.
     if (
       causes.some((c: RepairCause): boolean => c.failed >= MAX_REPAIR_ATTEMPTS)
     ) {
       return nextRound(io, state, ended, "a cause failed twice");
     }
-    const recheck = await save(io, {
+    return save(io, {
       ...state,
-      lastStart: undefined,
+      recheck,
       note: "combined recheck due",
       phase: "idle",
       repair: ended,
     });
-    return startRecheck(recheck);
+  }
+  if (hasMissingFix) {
+    return nextRound(io, state, ended, "a required fix is missing from main");
   }
   return nextRound(
     io,
@@ -401,8 +434,7 @@ const endRound = async (
 const stepRepair = (
   io: Io,
   state: PromotionState,
-  mainTip: string,
-  startRecheck: (recheck: PromotionState) => Promise<PromotionState>
+  mainTip: string
 ): Promise<PromotionState> => {
   const { repair } = state;
   if (repair === undefined) {
@@ -413,8 +445,7 @@ const stepRepair = (
       io,
       state,
       { ...repair, reported: repair.reported },
-      mainTip,
-      startRecheck
+      mainTip
     );
   }
   const isUnclaimed =

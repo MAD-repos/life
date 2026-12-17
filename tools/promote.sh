@@ -72,11 +72,12 @@ status)
   tail -5 $COMMON/life-promotion.log 2>/dev/null ;;
 pause|resume)
   [[ $2 == (promotion|admissions) ]] || { print "usage: promote.sh $1 promotion|admissions"; exit 1 }
+  [[ $1/$2 != resume/promotion ]] || take_lock 30 || { print "the promoter is busy; retry" >&2; exit 1 }
   if [[ $1 == pause ]]; then touch $COMMON/life-$2-paused; else rm -f $COMMON/life-$2-paused; fi
   [[ $2 == promotion ]] && rm -f $COMMON/life-release/paused-promotion
   # Resuming promotion also clears an escalation once someone has fixed main.
   [[ $1/$2 == resume/promotion ]] && [[ -f $COMMON/life-promotion.json ]] &&
-    jq '.phase = "idle" | .infra = 0 | del(.repair)' $COMMON/life-promotion.json >$COMMON/life-promotion.json.tmp &&
+    jq 'if .phase == "escalated" then .phase = "idle" | .infra = 0 | del(.repair) else . end' $COMMON/life-promotion.json >$COMMON/life-promotion.json.tmp &&
     mv $COMMON/life-promotion.json.tmp $COMMON/life-promotion.json
   print "$2: ${1}d" ;;
 approve|claim|report)
@@ -105,7 +106,20 @@ release-notes)
   trusted || { print "could not refresh the production checkout" >&2; exit 1 }
   git -C $TRUSTED fetch -q origin --tags || { print "could not fetch release tags" >&2; exit 1 }
   R=${LIFE_PROMOTION_ROOT:-$TRUSTED}
-  cd $TRUSTED && bun "$R/scripts/release/release-cut.ts" complete "$2" "$NOTES_COPY" "${@:4}" ;;
+  # Emergency PRs take the publisher's production flock independently of the promoter lock.
+  # Refresh under that same lock and keep it through the tag push, including lost-response recovery.
+  cd $TRUSTED && python3 - "$COMMON/life-publication-production.lock" "$R/scripts/release/release-cut.ts" complete "$2" "$NOTES_COPY" "${@:4}" <<'PYTHON'
+import fcntl, os, subprocess, sys
+with open(sys.argv[1], "a") as lock:
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("Production write in progress, retry release-notes")
+    subprocess.run(["git", "fetch", "-q", "origin", "+refs/heads/production:refs/remotes/origin/production"], check=True)
+    os.set_inheritable(lock.fileno(), True)
+    os.execvp("bun", ["bun", *sys.argv[2:]])
+PYTHON
+  ;;
 mail)
   [[ -s $HOME/.local/state/life-release/mail-to ]] || exit 1
   RESEND_API_KEY=$RESEND_PERSONAL_API_KEY resend emails send --from "Claude <alerts@send.ericedouard.com>" \
