@@ -21,20 +21,13 @@ struct Row<Trailing: View>: View {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.isFadedAsBlock) private var isFadedAsBlock
 
-    var body: some View {
-        let text = VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
-            titleText.font(.rowTitle).foregroundStyle(Palette.fg)
-            TapLine(state: state, detail: detail, isInRow: true)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .contentShape(.rect)
-        .onTapGesture { onDetails?() }
-        .accessibilityAddTraits(onDetails == nil ? [] : .isButton)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // Disabled only the words fade, its control showing its own state (`RowSwitch`, `RowValue`); in a block that
-        // fades as one (`fadedAsBlock`), the block fades them.
-        .opacity(isEnabled || isFadedAsBlock ? 1 : Metrics.Opacity.faded)
-        let end = HStack(spacing: Metrics.Spacing.s) {
+    internal var body: some View {
+        let text: some View =
+            textView
+            // Disabled only the words fade, its control showing its own state (`RowSwitch`, `RowValue`); in a block that
+            // fades as one (`fadedAsBlock`), the block fades them.
+            .opacity(isEnabled || isFadedAsBlock ? 1 : Metrics.Opacity.faded)
+        let end: some View = HStack(spacing: Metrics.Spacing.s) {
             if state == .asking || state == .saving { StateGlyph.busy }
             if state != .asking { trailing }
         }
@@ -42,7 +35,7 @@ struct Row<Trailing: View>: View {
         // The title wraps before its value is squeezed.
         .fixedSize(horizontal: true, vertical: false)
         // At the accessibility sizes the trailing control goes under the text, so no word is squeezed.
-        let stacked = size.isAccessibilitySize
+        let stacked: Bool = size.isAccessibilitySize
         return Group {
             if stacked {
                 HStack(alignment: .top, spacing: Metrics.Spacing.m) {
@@ -61,6 +54,21 @@ struct Row<Trailing: View>: View {
         .padding(.vertical, Metrics.Spacing.s)
         .frame(minHeight: isInList ? nil : Metrics.settingsRow)
         .contentShape(.rect)
+    }
+
+    /// Attaches tap-for-details only when set; an empty `onTapGesture` would swallow an enclosing `NavigationLink`'s tap.
+    @ViewBuilder private var textView: some View {
+        let base: some View = VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+            titleText.font(.rowTitle).foregroundStyle(Palette.fg)
+            TapLine(state: state, detail: detail, isInRow: true)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if let onDetails {
+            base.contentShape(.rect).onTapGesture(perform: onDetails).accessibilityAddTraits(.isButton)
+        } else {
+            base
+        }
     }
 
     @ViewBuilder private var iconView: some View {

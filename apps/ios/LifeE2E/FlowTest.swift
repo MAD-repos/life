@@ -14,7 +14,7 @@ class FlowTest: XCTestCase {
     }
 
     /// `bun run e2e:phone --watch <flow>`: animations on, a pause after each step, for a person watching.
-    private static let isWatched = ProcessInfo.processInfo.environment["E2E_WATCH"] != nil
+    private static let isWatched: Bool = ProcessInfo.processInfo.environment["E2E_WATCH"] != nil
     private func watchPause() { if Self.isWatched { Thread.sleep(forTimeInterval: 1.5) } }
 
     override func setUp() async throws {
@@ -105,11 +105,11 @@ class FlowTest: XCTestCase {
     }
 
     /// His ask of Life, then the ask it brings back unfolded.
-    func openTheAsk() {
+    internal func openTheAsk() {
         askLife()
-        let row = element(AID.askRow(Self.ask))
-        appears(row, "the ask in the thread")
-        row.tap()
+        let rows: XCUIElementQuery = app.descendants(matching: .any).matching(identifier: AID.askRow(Self.ask))
+        poll("the ask in the thread") { rows.firstMatch.exists && rows.element(boundBy: rows.count - 1).isHittable }
+        rows.element(boundBy: rows.count - 1).tap()
     }
 
     /// The draft Life brings once the screen is open (the scenario's step 1 adds it): its row lands at the bottom, opens
@@ -166,5 +166,18 @@ class FlowTest: XCTestCase {
     func undos() -> [[String: Any]] { answers().filter { $0["undo"] as? Bool == true } }
 
     /// The answers Life took as new (never a repeat of one it had, never one it refused): the sends.
-    func sends() -> [[String: Any]] { answers().filter { ["answered", "dropped"].contains($0["outcome"] as? String) } }
+    internal func sends() -> [[String: Any]] {
+        answers().filter { ["answered", "dropped"].contains($0["outcome"] as? String) }
+    }
+}
+
+extension FlowTest {
+    /// Taps Send while out of reach on a queueable ask, checks the queued state on the ask page, then returns to the
+    /// thread and checks its row's queued mark.
+    internal func queueTheAskSend() {
+        tap(AID.askAnswer(Self.ask, "send"))
+        appears(text(Self.queued), "Goes when you’re back, on the ask's page")
+        goBack("the ask's page")
+        rowSays(Self.queued)
+    }
 }
