@@ -1,4 +1,4 @@
-# The timeline block as a line with dots [IMPLEMENTING]
+# The timeline block as a line with dots [DONE]
 
 Created: 2026-12-17
 Updated: 2026-12-17
@@ -61,4 +61,4 @@ Decisions:
 - [x] Server shape, guide and tests · T01
 - [x] Phone parse, drawing and catalog samples · T02
 - [x] TL1, TL2 and screenshots, light and dark · T03
-- [ ] Review, landing and report · T04
+- [x] Review, landing and report · T04
