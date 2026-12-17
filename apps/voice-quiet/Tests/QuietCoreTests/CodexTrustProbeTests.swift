@@ -114,8 +114,8 @@ extension CodexTrustTests {
 
         @Test("codex-zero-tools: bundled Sol refuses every injected tool")
         internal func bundledVoiceRefusesTools() throws {
-            let outcome: PinnedCodexOutcome = try #require(
-                try PinnedCodexFixture.runOnce(), "expected bundled codex fixture")
+            let maybeOutcome: PinnedCodexOutcome? = try PinnedCodexFixture.runOnce()
+            let outcome: PinnedCodexOutcome = try #require(maybeOutcome, "expected bundled codex fixture")
             let report: CodexTrust.VerificationReport = try #require(
                 outcome.probeReport, "expected isolation probe report: call=\(outcome.callRes)")
             #expect(report.isPassed, "\(report.detail)")

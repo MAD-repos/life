@@ -72,15 +72,16 @@ extension CodexTrustTests {
             let loginRes: Summaries.CodexCallResolution = Summaries.resolveCodexForLogin(
                 mode: .managed(stagingRoot: stagingRoot.path), environment: env)
             var probeReport: CodexTrust.VerificationReport?
-            let callRes: Summaries.CodexCallResolution = Summaries.resolveCodexForCall(
-                model: "gpt-6.1-sol", effort: "low", mode: .managed(stagingRoot: stagingRoot.path),
-                environment: env
-            ) { staged, model, effort in
+            let verify: (CodexTrust.StagedBinary, String, String?) -> CodexTrust.VerificationReport = {
+                staged, model, effort in
                 let report: CodexTrust.VerificationReport = CodexTrust.verifyIsolation(
                     staged: staged, model: model, effort: effort)
                 probeReport = report
                 return report
             }
+            let callRes: Summaries.CodexCallResolution = Summaries.resolveCodexForCall(
+                model: "gpt-6.1-sol", effort: "low", mode: .managed(stagingRoot: stagingRoot.path),
+                environment: env, verify: verify)
             return PinnedCodexOutcome(
                 managedBinaryPath: managedBinary.path,
                 loginRes: loginRes,
