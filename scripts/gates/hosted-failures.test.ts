@@ -1,0 +1,141 @@
+import { describe, expect, test } from "bun:test";
+import { labelsOf } from "./hosted-failures";
+
+// Captured from tsc, Bun and the SwiftLint gate in a synthetic Git repository.
+const types =
+  "sample.ts(1,7): error TS2322: Type 'number' is not assignable to type 'string'.";
+const assertion = `bun test v1.4.2 (744846f84)
+
+sample.test.ts:
+1 | import { test, expect } from "bun:test";
+2 | test("keeps the count", () => {
+3 |   expect(2).toBe(1);
+                ^
+error: expect(received).toBe(expected)
+
+Expected: 1
+Received: 2
+
+      at <anonymous> (${Bun.env.GITHUB_WORKSPACE ?? process.cwd()}/sample.test.ts:3:13)
+(fail) keeps the count [0.18ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [655.00ms]`;
+const swift = `finding scripts/gates/swiftlint-baseline.json: production/force_try: fc22bfa5e0f3fe4de6b878402b5b35e2a18465eaef3c61efde8533d6d8021873
+scripts/gates/swiftlint-baseline.json:1: production/force_try: 1 findings, ceiling 0; remove new findings`;
+
+const logOf = (sha: string, body: string, gate = "types"): string =>
+  [
+    `checked static ${sha}`,
+    `##[group]${gate} (1.3s)`,
+    ...body.split("\n"),
+    `[1.3s] ${gate} failed (1)`,
+    `error: Failed hosted checks: ${gate}`,
+  ]
+    .map((line) => `2026-12-17T13:26:11.6004191Z ${line}`)
+    .join("\n");
+const compare = (head: string, base: string, gate = "types"): string[] =>
+  labelsOf(
+    "static",
+    "head",
+    "base",
+    logOf("head", head, gate),
+    logOf("base", base, gate),
+    (_, file) => (file.startsWith("/") ? undefined : "same source")
+  );
+
+describe("whole failed gates on the exact base", () => {
+  test("timestamps, ANSI, durations and line moves are noise but source changes are new", () => {
+    const moved = types.replace("1,7", "200,9");
+    expect(compare(moved, Bun.color("red", "ansi") + types)).toStrictEqual([
+      "inherited: static / types",
+    ]);
+    expect(
+      labelsOf(
+        "static",
+        "head",
+        "base",
+        logOf("head", moved),
+        logOf("base", types),
+        (sha) => sha
+      )[0]
+    ).toStartWith("new:");
+  });
+  test("a known error cannot hide an extra diagnostic, crash or duplicate", () => {
+    for (const more of [
+      types,
+      "error TS5083: Cannot read file",
+      "Segmentation fault (core dumped)",
+    ]) {
+      expect(compare(`${types}\n${more}`, types)).toStrictEqual([
+        `new: static / types: ${more}`,
+      ]);
+    }
+  });
+  test("compares the entire Bun expectation including received values", () => {
+    expect(
+      compare(
+        assertion
+          .replace("0.18ms", "9.24ms")
+          .replace("3 |", "4 |")
+          .replace(":3:13", ":4:13"),
+        assertion,
+        "test"
+      )
+    ).toStrictEqual(["inherited: static / test"]);
+    expect(
+      compare(
+        assertion.replace("Received: 2", "Received: 3"),
+        assertion,
+        "test"
+      )[0]
+    ).toStartWith("new:");
+  });
+});
+
+describe("comparison evidence", () => {
+  test("a killed gate cannot inherit a shared prefix or a different exit code", () => {
+    const complete = logOf("base", assertion, "test");
+    const head = logOf("head", assertion, "test");
+    for (const log of [
+      logOf("head", assertion.split(" 0 pass")[0] ?? "", "test"),
+      head.replace("failed (1)", "failed (137)"),
+    ]) {
+      expect(
+        labelsOf("static", "head", "base", log, complete, () => "same")[0]
+      ).toStartWith("new:");
+    }
+  });
+  test("rejects SwiftLint ceilings with higher counts or replaced members", () => {
+    expect(compare(swift, swift, "swiftlint")).toStrictEqual([
+      "inherited: static / swiftlint",
+    ]);
+    for (const changed of [
+      swift.replace("1 findings", "2 findings"),
+      swift.replace("fc22", "abcd"),
+    ]) {
+      expect(compare(changed, swift, "swiftlint")[0]).toStartWith("new:");
+    }
+  });
+  test("missing, stale, wrong-gate and truncated baselines give no credit", () => {
+    for (const log of [
+      "",
+      logOf("old", types),
+      logOf("base", types, "design types"),
+      logOf("base", types).replace("error: Failed hosted checks: types", ""),
+    ]) {
+      expect(
+        labelsOf(
+          "static",
+          "head",
+          "base",
+          logOf("head", types),
+          log,
+          () => "source"
+        )[0]
+      ).toStartWith("new:");
+    }
+  });
+});

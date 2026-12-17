@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { git, gitOut } from "@life/server/src/core/git";
+import { sha256Hex } from "@life/server/src/core/hash";
 import {
   baseInventoryOf,
   existedAtOf,
@@ -240,6 +241,40 @@ export const risingFindingsOf = (
   });
 };
 
+// Hash path, diagnostic and trimmed source for each occurrence. Moving an unchanged
+// line preserves the hash, but replacing one violation with another changes it.
+const reportMembers = (
+  file: string,
+  findings: GateFinding[],
+  baseline: Record<string, number>,
+  actual: Record<string, number>,
+  tool?: FindingTool
+): void => {
+  if (!Bun.env.COMPARE_BASE) {
+    return;
+  }
+  const lines = new Map<string, string[]>();
+  for (const { key, path, line, message } of findings) {
+    if (
+      (actual[key] ?? 0) <= (baseline[key] ?? 0) ||
+      (tool && classOf(tool, key) === "listed")
+    ) {
+      continue;
+    }
+    try {
+      const source = lines.get(path) ?? readFileSync(path, "utf8").split("\n");
+      lines.set(path, source);
+      const text = source[line - 1];
+      if (text !== undefined) {
+        const hash = sha256Hex(JSON.stringify([path, message, text.trim()]));
+        process.stderr.write(`finding ${file}: ${key}: ${hash}\n`);
+      }
+    } catch {
+      // Missing evidence means the ceiling failure cannot be inherited.
+    }
+  }
+};
+
 export const checkFindingBaseline = (
   file: string,
   findings: GateFinding[],
@@ -285,6 +320,7 @@ export const checkFindingBaseline = (
     ...extraKeyedProblems,
   ]);
   const problems = [...blocking, ...extraProblems];
+  reportMembers(file, findings, baseline, actual, tool);
   // The repo's one never-rise rule (baselines.ts): a moved file keeps its allowance.
   if (old.exitCode === 0) {
     const existedAtBase = existedAtOf(base, ".");

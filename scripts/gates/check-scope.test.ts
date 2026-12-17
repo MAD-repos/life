@@ -66,6 +66,8 @@ const sensitivePaths = [
   "scripts/gates/check.ts",
   "scripts/gates/check-commands.ts",
   "scripts/gates/hosted-check.ts",
+  "scripts/gates/hosted-failures.ts",
+  "scripts/gates/findings-baseline.ts",
   "scripts/shared/script-cli.ts",
   "scripts/gates/heavy-lane.ts",
   "tools/heavy.sh",
