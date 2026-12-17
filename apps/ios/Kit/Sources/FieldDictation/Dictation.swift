@@ -39,7 +39,7 @@ public final class Dictation {
         public let recoveryID: UUID?
         internal let sends: Bool
 
-        internal init(words: String, recoveryID: UUID? = nil, sends: Bool) {
+        internal init(words: String, sends: Bool, recoveryID: UUID?) {
             (self.words, self.recoveryID, self.sends) = (words, recoveryID, sends)
         }
 
@@ -53,16 +53,16 @@ public final class Dictation {
     public typealias Begin = @MainActor (_ ended: @escaping @MainActor () -> Void) async throws -> DictationRun
 
     /// The stream draws one bar per sample.
-    public static let sampleEvery = Duration.milliseconds(60)
+    public static let sampleEvery: Duration = .milliseconds(60)
     /// Hard cap on incremental remote preview chunks per run to bound remote billing.
-    public static let maxIncrementalPreviews = 40
+    public static let maxIncrementalPreviews: Int = 40
     /// How long the spinner may last: the Mac's answer, or the recording's close, past this is a failure (`notReached`
     /// for the answer, its recording kept for Try again). Under the request's 300 s, over a normal hearing.
     var waitForAnswerTimeout: @Sendable () async throws -> Void = { try await Task.sleep(for: .seconds(120)) }
-    static let samplesKept = 120
+    static let samplesKept: Int = 120
 
     /// Current microphone or transcription state.
-    public private(set) var phase = Phase.rest
+    public private(set) var phase: Phase = .rest
     /// Recoverable error for this field, cleared on explicit cancel/discard.
     public private(set) var problem: Problem?
     /// Last completed result, identified separately even when words repeat.
@@ -71,10 +71,11 @@ public final class Dictation {
     public private(set) var preview = ""
     /// Live streaming words with per-word arrival timestamps for left-to-right glyph reveal.
     public private(set) var liveWords: [LiveWord] = []
+    /// Optional explicit preview strategy override (used by tests); defaults from `isLocal` and `target`.
     public var previewStrategy: PreviewStrategy?
     var previewEvery: Duration = .milliseconds(600)
-    private var previewing: Task<Void, Never>?
-    private var hearingPreview = false
+    var previewing: Task<Void, Never>?
+    var hearingPreview: Bool = false
     var target = ServerClient.DictationTarget.field
     /// The run's loudness, 0 to 1, one per `sampleEvery`, newest last; `sampledAt` is the newest's time.
     public private(set) var levels: [Double] = []
@@ -103,11 +104,11 @@ public final class Dictation {
     public var prepareRecoveredAudio: (@Sendable (Data) throws -> Data)?
     private let refused: @MainActor () -> Bool
     /// The current run; a task of any other changes nothing.
-    private var run = 0
+    var run: Int = 0
     private var starting: Task<Void, Never>?
     /// The current run's open microphone, held here alone until its pause or cancel takes it to close it.
-    private var opened: DictationRun?
-    private var sampling: Task<Void, Never>?
+    var opened: DictationRun?
+    var sampling: Task<Void, Never>?
     private var writing: Task<Void, Never>?
 
     /// `words` uses the selected transcriber; `refused` reads whether the microphone was refused.
@@ -151,13 +152,11 @@ public final class Dictation {
             do {
                 let run = try await begin(ended)
                 guard self.run == current else {
-                    _ = try? await run.finish()
+                    do { _ = try await run.finish() } catch { /* ignore canceled run close */  }
                     return
                 }
                 opened = run
-                if let id = run.recoveryID {
-                    activeRecoveryID = id
-                }
+                activeRecoveryID = run.recoveryID
                 if phase == .starting {
                     phase = .listening
                     sample()
@@ -198,7 +197,7 @@ public final class Dictation {
         } catch {
             if self.run == current {
                 // If the progressive PCM journal captured audio before close failed, keep it for Try again.
-                if let id = activeRecoveryID, let pcm = try? recoveryStore?.loadPCM(id: id), !pcm.isEmpty {
+                if let pcm: Data = loadActiveRecoveryPCM() {
                     fail(.notWrittenRetry(pcm))
                 } else {
                     fail(.notWritten)
@@ -229,7 +228,10 @@ public final class Dictation {
 
     /// Suspends active recording/tasks on navigation or routing change WITHOUT deleting unlanded recovery audio on disk.
     public func suspend(clearProblem: Bool = false) {
-        if clearProblem { problem = nil }
+        if clearProblem {
+            problem = nil
+            activeRecoveryID = nil
+        }
         stopTasks()
     }
 
@@ -244,7 +246,9 @@ public final class Dictation {
         sampling?.cancel()
         writing?.cancel()
         starting?.cancel()
-        if let opened { Task { _ = try? await opened.finish() } }
+        if let opened {
+            Task { do { _ = try await opened.finish() } catch { /* ignore suspended close */  } }
+        }
         (starting, opened, phase, isSending) = (nil, nil, .rest, false)
     }
 
@@ -274,14 +278,7 @@ public final class Dictation {
             let current = run
             (problem, phase) = (nil, .writing)
             writing = Task {
-                let payload: Data
-                if let id = activeRecoveryID, let pcm = try? recoveryStore?.loadPCM(id: id), !pcm.isEmpty,
-                    let prepare = prepareRecoveredAudio, let prepared = try? prepare(pcm), !prepared.isEmpty
-                {
-                    payload = prepared
-                } else {
-                    payload = audio
-                }
+                let payload: Data = preparedRecoveryAudio() ?? audio
                 await write(payload, current)
             }
         case .notWritten: start()
@@ -315,134 +312,23 @@ public final class Dictation {
         }
     }
 
-    private var resolvedPreviewStrategy: PreviewStrategy {
-        if let previewStrategy { return previewStrategy }
-        guard !isLocal else { return .none }
-        switch target {
-        case .composer: return .accumulated
-        case .composerRemote: return .incremental
-        case .field: return .none
-        }
-    }
-
-    private func startPreviewIfEnabled(_ activeRun: DictationRun, current: Int) {
-        guard target == .composer || target == .composerRemote else { return }
-        switch resolvedPreviewStrategy {
-        case .none:
-            return
-        case .accumulated:
-            guard let audio = activeRun.previewAudio else { return }
-            previewWhileListening(audio, incremental: false, current: current)
-        case .incremental:
-            guard let audio = activeRun.incrementalPreviewAudio ?? activeRun.previewAudio else { return }
-            previewWhileListening(audio, incremental: true, current: current)
-        }
-    }
-
-    /// One preview at a time. Sample again only after the previous answer. Superseded recordings
-    /// and late replies after Stop can never paint the next run or become its final words.
-    private func previewWhileListening(
-        _ audio: @escaping @MainActor () throws -> Data?, incremental: Bool, current: Int
-    ) {
-        let hear = previewWords ?? words
-        let interval = previewEvery
-        let maxChunks = Self.maxIncrementalPreviews
-        previewing = Task { [weak self] in
-            var sentCount = 0
-            while !Task.isCancelled {
-                if incremental, sentCount >= maxChunks { return }
-                let next = ContinuousClock.now.advanced(by: interval)
-                do { try await Task.sleep(until: next, clock: .continuous) } catch { return }
-                guard self?.run == current, self?.phase == .listening else { return }
-                guard let window = try? audio() else { continue }
-                self?.hearingPreview = true
-                sentCount += 1
-                let text = try? await hear(window)
-                guard self?.run == current else { return }
-                self?.hearingPreview = false
-                guard !Task.isCancelled, self?.phase == .listening else { return }
-                let heard = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !heard.isEmpty, let self else { continue }
-                let now = Date.now
-                if incremental {
-                    self.liveWords = LiveWord.appended(self.liveWords, chunk: heard, at: now)
-                    self.preview = self.liveWords.map(\.text).joined(separator: " ")
-                } else {
-                    self.liveWords = LiveWord.merged(self.liveWords, with: heard, at: now)
-                    self.preview = heard
-                }
-            }
-        }
-    }
-
-    private func land(_ words: String, audio: Data) {
-        let isComposer = target == .composer || target == .composerRemote
+    func land(_ words: String, audio: Data) {
+        let isComposer: Bool = target == .composer || target == .composerRemote
         guard !isComposer || !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             fail(audio.isEmpty ? .notWritten : .notWrittenRetry(audio))
             return
         }
         preview = ""
         liveWords = []
-        let recoveryID = activeRecoveryID
+        let recoveryID: UUID? = activeRecoveryID
         (phase, landed, isSending) = (
-            .rest, Landed(words: words, recoveryID: recoveryID, sends: isSending), false
+            .rest, Landed(words: words, sends: isSending, recoveryID: recoveryID), false
         )
     }
 
-    /// `work`'s result, or a timeout once the deadline has passed (the work is cancelled).
-    private func bounded<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
-        let waitForAnswerTimeout = waitForAnswerTimeout
-        return try await withThrowingTaskGroup(of: T.self) { group in
-            group.addTask { try await work() }
-            group.addTask {
-                try await waitForAnswerTimeout()
-                throw URLError(.timedOut)
-            }
-            defer { group.cancelAll() }
-            guard let first = try await group.next() else { throw URLError(.timedOut) }
-            return first
-        }
-    }
-
-    /// One bar, 0 to 1, from a moment's loudness (root mean square) on a log scale: the microphone is unprocessed
-    /// (`.measurement`, no gain control), so a quiet room sits near -60 dB and speech close to the phone near -20.
-    /// A bar rises at once and falls by half a bar at most: each syllable a peak, a pause a short slope to the dots.
-    // ponytail: -60 and -20 are set from the session's mode, not measured on his iPhone; move them if bars sit low.
-    nonisolated static func bar(_ level: Float, after last: Double) -> Double {
-        let heard = min(max((20 * log10(max(Double(level), 1e-6)) + 60) / 40, 0), 1)
-        return max(heard, last / 2)
-    }
-
-    private func fail(_ problem: Problem) {
+    func fail(_ problem: Problem) {
         preview = ""
         liveWords = []
         (self.problem, phase, isSending) = (problem, .rest, false)
     }
-
-    /// The run's loudness every 60 ms, one bar each (`bar`).
-    private func sample() {
-        sampling = Task {
-            var last = 0.0
-            while !Task.isCancelled, let level = opened?.level() {
-                last = Self.bar(level, after: last)
-                levels = Array((levels + [last]).suffix(Self.samplesKept))
-                sampledAt = .now
-                try? await Task.sleep(for: Self.sampleEvery)
-            }
-        }
-    }
 }
-
-#if DEBUG
-    extension Dictation {
-        /// Inert runs for the component catalog's listening and progress controls.
-        public static func catalogSample(_ phase: Phase, sends: Bool = false) -> Dictation {
-            let sample = Dictation(
-                begin: { _ in throw StartFailure.notStarted }, words: { _ in "" }, refused: { false })
-            sample.phase = phase
-            sample.isSending = sends
-            sample.levels = [0.15, 0.4, 0.65, 0.8, 0.5, 0.3, 0.6, 0.2]
-            return sample
-        }
-    }
-#endif

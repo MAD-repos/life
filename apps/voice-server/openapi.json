@@ -4557,7 +4557,7 @@
             }
           },
           "503": {
-            "description": "Not now, nothing billed: say it again",
+            "description": "Not now, nothing charged: say it again",
             "content": {
               "application/json": {
                 "schema": {

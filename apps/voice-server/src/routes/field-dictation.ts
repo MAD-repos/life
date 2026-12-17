@@ -61,19 +61,22 @@ export function dictationRoutes({
       description: COMPOSER_LOCAL_DESCRIPTION,
       hearOnce: composer,
       path: "/dictation/composer" as const,
+      remoteUnavailable: false,
     },
     {
       description: COMPOSER_REMOTE_DESCRIPTION,
       hearOnce: composerRemote,
       path: "/dictation/composer/remote" as const,
+      remoteUnavailable: true,
     },
     {
       description: FIELD_DESCRIPTION,
       hearOnce: field,
       path: "/dictation/transcript" as const,
+      remoteUnavailable: false,
     },
   ];
-  for (const { description, hearOnce, path } of endpoints) {
+  for (const { description, hearOnce, path, remoteUnavailable } of endpoints) {
     routes.openapi(
       createRoute({
         description,
@@ -91,6 +94,11 @@ export function dictationRoutes({
           ...shortOggRefusals,
           502: json(ApiError, "Some of its words are missing: say it again"),
           503: json(ApiError, "Not now, nothing billed: say it again"),
+          ...(remoteUnavailable
+            ? {
+                503: json(ApiError, "Not now, nothing charged: say it again"),
+              }
+            : {}),
         },
       }),
       async (c) => {

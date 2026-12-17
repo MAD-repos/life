@@ -11,7 +11,6 @@ export interface IdentityConfig {
 }
 export interface TranscriptionConfig extends IdentityConfig, AlertConfig {
   LIFE_CLOUD_SPEECH_SCOPE?: CloudSpeechScope;
-  // biome-ignore lint/style/useNamingConvention: host environment variable
   LIFE_REMOTE_DICTATION_GRANTED?: "1";
   mai: MaiTransport;
   OPENROUTER_API_KEY?: string;

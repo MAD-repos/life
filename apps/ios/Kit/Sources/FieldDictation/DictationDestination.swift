@@ -40,16 +40,20 @@ extension Dictation {
                 true, PreviewStrategy.none, apple.begin, apple.words, nil
             )
         case .pairedHost:
-            let isComposer = target == .composer || target == .composerRemote
+            let hostPreviewIntervalMs: Int = 600
+            let isComposer: Bool = target == .composer || target == .composerRemote
             (isLocal, previewStrategy, previewEvery, begin, words, previewWords) = (
-                false, isComposer ? PreviewStrategy.accumulated : PreviewStrategy.none, .milliseconds(600),
+                false, isComposer ? PreviewStrategy.accumulated : PreviewStrategy.none,
+                .milliseconds(hostPreviewIntervalMs),
                 host.begin, host.words, host.previewWords ?? host.words
             )
         case .remote:
-            let dest = remote ?? host
-            let isComposer = target == .composer || target == .composerRemote
+            let remotePreviewIntervalMs: Int = 2500
+            let dest: DictationDestination = remote ?? host
+            let isComposer: Bool = target == .composer || target == .composerRemote
             (isLocal, previewStrategy, previewEvery, begin, words, previewWords) = (
-                false, isComposer ? PreviewStrategy.incremental : PreviewStrategy.none, .milliseconds(2500),
+                false, isComposer ? PreviewStrategy.incremental : PreviewStrategy.none,
+                .milliseconds(remotePreviewIntervalMs),
                 dest.begin, dest.words, dest.previewWords ?? dest.words
             )
         }

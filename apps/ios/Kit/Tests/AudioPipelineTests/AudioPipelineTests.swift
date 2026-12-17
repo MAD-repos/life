@@ -516,42 +516,49 @@ extension Array {
 }
 
 @Test func accumulatedAndIncrementalPreviewsAndJournalLeaveCompleteRecordingIntact() throws {
+    let fileManager = FileManager()
+    let totalSeconds: Int = 9
+    let sampleRate: Int = 16000
+    let bytesPerSample: Int = 2
+    let chunkStride: Int = 3
+    let minSeconds: Double = 8.9
+    let maxSeconds: Double = 9.1
     for encoding in [DictationRecording.Encoding.oggOpus, .pcm16kMono] {
-        let journal = FileManager.default.temporaryDirectory.appending(path: "journal-\(UUID().uuidString).pcm")
-        defer { try? FileManager.default.removeItem(at: journal) }
+        let journal: URL = fileManager.temporaryDirectory.appending(path: "journal-\(UUID().uuidString).pcm")
+        defer { do { try fileManager.removeItem(at: journal) } catch { /* ignore cleanup error */  } }
         let captured = try DictationRecording(encoding: encoding, journalURL: journal)
         let reference = try DictationRecording(encoding: encoding)
         #expect(try captured.previewAudio() == nil)
-        let second = signal(seconds: 1)
-        var incrementalCount = 0
-        for i in 0..<9 {
+        let second: [Float] = signal(seconds: 1)
+        var incrementalCount: Int = 0
+        for i in 0..<totalSeconds {
             try captured.append(second)
             try reference.append(second)
             _ = try captured.previewAudio()
-            if encoding == .oggOpus, (i + 1) % 3 == 0 {
-                let chunk = try #require(try captured.takeIncrementalPreviewAudio())
+            if encoding == .oggOpus, (i + 1).isMultiple(of: chunkStride) {
+                let chunk: Data = try #require(try captured.takeIncrementalPreviewAudio())
                 #expect(!chunk.isEmpty)
                 incrementalCount += 1
             }
         }
-        let preview = try #require(try captured.previewAudio())
+        let preview: Data = try #require(try captured.previewAudio())
         if encoding == .pcm16kMono {
-            #expect(preview.count == 9 * 16000 * 2)
+            #expect(preview.count == totalSeconds * sampleRate * bytesPerSample)
         } else {
-            #expect(incrementalCount == 3)
+            #expect(incrementalCount == chunkStride)
             #expect(try captured.takeIncrementalPreviewAudio() == nil)
-            let url = FileManager.default.temporaryDirectory.appending(path: "preview-\(UUID().uuidString).ogg")
-            defer { try? FileManager.default.removeItem(at: url) }
+            let url: URL = fileManager.temporaryDirectory.appending(path: "preview-\(UUID().uuidString).ogg")
+            defer { do { try fileManager.removeItem(at: url) } catch { /* ignore cleanup error */  } }
             try preview.write(to: url)
             let file = try AVAudioFile(forReading: url)
-            let seconds = Double(file.length) / file.fileFormat.sampleRate
-            #expect(seconds > 8.9 && seconds <= 9.1)
+            let seconds: Double = Double(file.length) / file.fileFormat.sampleRate
+            #expect(seconds > minSeconds && seconds <= maxSeconds)
         }
-        let final = try captured.finish()
+        let final: Data = try captured.finish()
         #expect(final == (try reference.finish()))
-        let pcm = try Data(contentsOf: journal)
-        #expect(pcm.count == 9 * 16000 * 2)
-        let reencoded = try DictationRecording.encodeOggOpus(pcm16kMono: pcm)
+        let pcm: Data = try Data(contentsOf: journal)
+        #expect(pcm.count == totalSeconds * sampleRate * bytesPerSample)
+        let reencoded: Data = try DictationRecording.encodeOggOpus(pcm16kMono: pcm)
         #expect(!reencoded.isEmpty)
     }
 }

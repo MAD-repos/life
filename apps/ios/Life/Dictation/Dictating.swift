@@ -14,7 +14,7 @@ struct Dictating: ViewModifier {
     let focused: FocusState<Bool>.Binding?
     let resetKey: String
     /// Stable destination key for crash-safe recovery; `nil` for ordinary `.field` inputs that have no recovery UI.
-    var recoveryTarget: String? = nil
+    var recoveryTarget: String?
     internal let target: ServerClient.DictationTarget
     let send: ((String) -> Void)?
 
@@ -69,7 +69,7 @@ struct Dictating: ViewModifier {
                 restorePendingIfComposer()
                 if listens { run.start(text: text, focused: focused) }
             }
-            .onDisappear { run.suspend() }
+            .onDisappear { run.suspend(clearProblem: false) }
             .onChange(of: resetKey) {
                 run.suspend(clearProblem: true)
                 configure()
@@ -93,71 +93,71 @@ struct Dictating: ViewModifier {
     }
 
     private func restorePendingIfComposer() {
-        guard let targetKey = recoveryTargetKey else { return }
-        if let pending = DictationRecoveryStore.shared.latestPending(
-            forTarget: targetKey, matchingMode: mode, pairingScope: pairing?.scope),
-            let pcm = try? DictationRecoveryStore.shared.loadPCM(id: pending.id), !pcm.isEmpty
-        {
-            run.dictation.restorePendingRecovery(id: pending.id, pcm: pcm)
+        guard let targetKey: String = recoveryTargetKey else { return }
+        guard
+            let pending: DictationRecoveryStore.PendingRecording = DictationRecoveryStore.shared.latestPending(
+                forTarget: targetKey, matchingMode: mode, pairingScope: pairing?.scope)
+        else { return }
+        do {
+            let pcm: Data = try DictationRecoveryStore.shared.loadPCM(id: pending.id)
+            if !pcm.isEmpty {
+                run.dictation.restorePendingRecovery(id: pending.id, pcm: pcm)
+            }
+        } catch { /* ignore unreadable recovery file */  }
+    }
+
+    private func recoveryContext(for destinationMode: PhoneDictationMode) -> DictationCapture.RecoveryContext? {
+        recoveryTargetKey.map { targetKey in
+            DictationCapture.RecoveryContext(
+                store: DictationRecoveryStore.shared, mode: destinationMode, target: targetKey,
+                pairingScope: pairing?.scope)
         }
     }
 
     private func configure() {
         #if DEBUG && targetEnvironment(simulator)
-            if target == .composer, let replay = E2EComposer.replay {
+            if target == .composer, let replay: DictationDestination = E2EComposer.replay {
                 run.dictation.route(to: .pairedHost, apple: replay, host: replay, remote: replay, target: target)
                 return
             }
         #endif
-        let store = DictationRecoveryStore.shared
-        let targetKey = recoveryTargetKey
-        let scope = pairing?.scope
-        let currentMode = mode
-        run.dictation.recoveryStore = targetKey != nil ? store : nil
+        let currentMode: PhoneDictationMode = mode
+        run.dictation.recoveryStore = recoveryTargetKey != nil ? DictationRecoveryStore.shared : nil
         run.dictation.prepareRecoveredAudio = { pcm in
             currentMode == .appleOnDevice ? pcm : try DictationRecording.encodeOggOpus(pcm16kMono: pcm)
         }
-        let appleRecovery = targetKey.map {
-            (store: store, mode: PhoneDictationMode.appleOnDevice, target: $0, pairingScope: scope)
-        }
-        let hostRecovery = targetKey.map {
-            (store: store, mode: PhoneDictationMode.pairedHost, target: $0, pairingScope: scope)
-        }
-        let remoteRecovery = targetKey.map {
-            (store: store, mode: PhoneDictationMode.remote, target: $0, pairingScope: scope)
-        }
         let appleBegin: Dictation.Begin = DictationCapture.run(
             library: library, sync: sync, encoding: .pcm16kMono,
-            recovery: appleRecovery
+            recovery: recoveryContext(for: .appleOnDevice)
         ) {
             try await AppleSpeechDictation.live.checkAvailability()
         }
-        let appleWords: Dictation.Words = { try await AppleSpeechDictation.live.transcribe(pcm16kMono: $0) }
-        let hostBegin: Dictation.Begin = DictationCapture.run(
-            library: library, sync: sync, encoding: .oggOpus,
-            recovery: hostRecovery,
-            preflight: nil)
-        let remoteBegin: Dictation.Begin = DictationCapture.run(
-            library: library, sync: sync, encoding: .oggOpus,
-            recovery: remoteRecovery,
-            preflight: nil)
+        let appleWords: Dictation.Words = { pcm in try await AppleSpeechDictation.live.transcribe(pcm16kMono: pcm) }
         // Pin both the previews and the final to the same pairing, including retries.
         let client: ServerClient = (mode == .pairedHost || mode == .remote) ? (sync.client ?? .unpaired) : .unpaired
         let hostTarget: ServerClient.DictationTarget = target == .field ? .field : .composer
         let remoteTarget: ServerClient.DictationTarget = target == .field ? .field : .composerRemote
-        let hostWords: Dictation.Words = { try await client.dictationWords($0, target: hostTarget, isPreview: false) }
-        let hostPreview: Dictation.Words = { try await client.dictationWords($0, target: hostTarget, isPreview: true) }
-        let remoteWords: Dictation.Words = {
-            try await client.dictationWords($0, target: remoteTarget, isPreview: false)
-        }
-        let remotePreview: Dictation.Words = {
-            try await client.dictationWords($0, target: remoteTarget, isPreview: true)
-        }
         run.dictation.route(
             to: mode,
             apple: DictationDestination(begin: appleBegin, words: appleWords),
-            host: DictationDestination(begin: hostBegin, words: hostWords, previewWords: hostPreview),
-            remote: DictationDestination(begin: remoteBegin, words: remoteWords, previewWords: remotePreview),
+            host: serverDestination(client: client, mode: .pairedHost, target: hostTarget),
+            remote: serverDestination(client: client, mode: .remote, target: remoteTarget),
             target: effectiveTarget)
+    }
+
+    private func serverDestination(
+        client: ServerClient, mode destinationMode: PhoneDictationMode,
+        target destinationTarget: ServerClient.DictationTarget
+    ) -> DictationDestination {
+        let begin: Dictation.Begin = DictationCapture.run(
+            library: library, sync: sync, encoding: .oggOpus,
+            recovery: recoveryContext(for: destinationMode), preflight: nil)
+        let finalWords: Dictation.Words = { audio in
+            try await client.dictationWords(audio, target: destinationTarget, isPreview: false)
+        }
+        let previewWords: Dictation.Words = { audio in
+            try await client.dictationWords(audio, target: destinationTarget, isPreview: true)
+        }
+        return DictationDestination(begin: begin, words: finalWords, previewWords: previewWords)
     }
 }
