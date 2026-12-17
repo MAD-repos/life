@@ -4,7 +4,7 @@ Created: 2026-12-17
 Updated: 2026-12-17
 Branch: t3/revive-pendant-status-screen
 Thread: the Pendant screen thread
-PRs: none yet
+PRs: #3470
 
 ## Goal
 
@@ -81,11 +81,16 @@ quiet range (hidden whole or in part), phone-origin audio, a job cut again. Each
 17 Dec, independent: reshape, four blockers (speaker states, guess cache, wait fingerprint, health). All taken above; its
 simpler snapshot replaced the held request.
 
+## Owner's picks
+
+17 Dec: a voice with no name is a coloured face without a label. TV folds into one line as a follow-up, once it is told
+from people reliably.
+
 ## Milestones
 
 - [x] Inventory · P01
-- [ ] Design shown to the owner · P02
+- [x] Design shown to the owner, on his real speech · P02
 - [x] Server route · P03
-- [ ] Phone reads it · P04
+- [x] Phone reads it · P04
 - [ ] Proof and review · P05
 - [ ] Landed · P06
