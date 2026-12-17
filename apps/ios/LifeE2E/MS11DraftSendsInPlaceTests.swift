@@ -8,11 +8,14 @@ import XCTest
 @MainActor internal final class MS11DraftSendsInPlaceTests: FlowTest {
     internal static let bubbles = ["Perfect, see you there", "I'll bring the wine", "Table is at 8"]
 
-    /// How many times `words` show on the chat page: as his message, or as the draft's bubble (dashed, sending or sent).
+    /// How many times `words` show on the chat page: as his message or the open draft's words, or as a sending or sent
+    /// bubble, one element whose words the test runner still lists under it.
     private func copies(of words: String) -> Int {
-        let labels: [String] = [words, "Sending: \(words)", "Sent: \(words)"]
-        return app.staticTexts.matching(NSPredicate(format: "label IN %@", labels)).count
-            + app.otherElements.matching(NSPredicate(format: "label IN %@", Array(labels.dropFirst()))).count
+        let inPlace = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label IN %@", ["Sending: \(words)", "Sent: \(words)"]))
+        let alone = NSPredicate(format: "label == %@", words)
+        let inBubbles = inPlace.allElementsBoundByIndex.reduce(0) { $0 + $1.staticTexts.matching(alone).count }
+        return app.staticTexts.matching(alone).count + inPlace.count - inBubbles
     }
 
     /// Every bubble's words on screen exactly once.
@@ -34,7 +37,8 @@ import XCTest
         appears(element(AID.chatPage), "the chat page")
         appears(app.staticTexts["Life drafted this"], "Life's draft")
         eachOnce("drafted")
-        let send = app.buttons["Send"].firstMatch
+        // The draft's own Send, on the page: the composer's Send key under it has the same label.
+        let send = app.scrollViews[AID.chatPage].buttons["Send"].firstMatch
         appears(send, "the draft's Send")
         send.tap()
         // His tap is answered; Life's next read no longer has the draft, and nothing landed yet.
