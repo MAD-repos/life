@@ -234,7 +234,9 @@ spoken "Hey Life" wake, and runs the same main-session spoken-ask path (never ty
 `POST /quick-transcriptions` shortcut). The firmware's `double` event (raw 3) does nothing.
 
 The iPhone immediately acknowledges a live short press locally when alerts are allowed. This confirms only the press.
-A press alone can submit speech ending up to 15 seconds earlier. Beyond that, the same source’s last uninterrupted
+A press alone can submit speech ending up to 15 seconds earlier. If a wake already covers part of that speech,
+the press keeps the remaining uninterrupted turns together, including corrections. The boundary is the wake’s last
+spoken turn, even if Life saved it during the next request. With more than 15 seconds of silence, the same source’s last uninterrupted
 request can still match a pending “Hey Life” or one registered within 15 seconds before the press. The watcher waits
 for that wake’s ledger entry and leaves its receipt and outcome alone. It never submits older speech. An unmatched
 empty press gets a single status with the press time, even if sync was delayed.

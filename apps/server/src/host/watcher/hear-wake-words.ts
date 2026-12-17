@@ -511,32 +511,31 @@ const pressSpanOf = (
   return start === -1 ? span : span.slice(start);
 };
 
-const isFollowUpPress = (press: PressEvent, registeredAt: string): boolean =>
-  Date.parse(press.pressedAt) - Date.parse(registeredAt) <= GAP_MS;
-
-/** Continuous talk can bridge an old wake and a new request. Keep the new
- * request and its corrections without resubmitting the registered words. */
+/** Keep a registered wake's key only when it already covers the press.
+ * Uninterrupted turns beyond its last spoken turn belong to the new press,
+ * even when transcription registered the wake in the middle of those words. */
 const freshPressSpan = (
-  press: PressEvent,
   conversation: string,
   span: BoundedTurn[],
   tail: BoundedTurn
 ): BoundedTurn[] => {
   const [first] = span;
-  if (!first || first === tail || first.trimmedStart || !wakeOf(first)) {
-    return span;
+  if (!first || first.trimmedStart || !wakeOf(first)) {
+    return tail.who === "unknown" ? [tail] : span;
   }
   const registered = readAskForRef(first.ref);
   if (
     registered?.after.conversation !== conversation ||
-    isFollowUpPress(press, registered.at)
+    !registered.timing?.ended
   ) {
     return span;
   }
-  const newer = span.filter(
-    (t) => Date.parse(t.at) >= Date.parse(registered.at)
+  // The wake records feed turn ends. Word timings can differ at the edges.
+  const ended = Date.parse(registered.timing.ended);
+  const uncovered = span.findIndex(
+    (t) => t !== first && Date.parse(t.end) > ended
   );
-  return newer.length > 0 ? newer : [tail];
+  return uncovered === -1 ? span : span.slice(uncovered);
 };
 
 const latestSeenOf = (
@@ -564,15 +563,11 @@ const submitNonOwnerPress = (
     if (now - Date.parse(tail.seen) < NAMING_MS) {
       return { heard: false, marked: false };
     }
-    // Even after the naming wait, the normal wake and this low-confidence
-    // press must use the same turn key. Never promote an unidentified voice.
-    const [start] = span;
-    const first = start && !start.trimmedStart && wakeOf(start) ? start : tail;
-    const request = first === tail ? [tail] : span;
+    const first = span[0] ?? tail;
     ask(
       {
         at: first.at,
-        quote: request.map((t) => t.text).join(" "),
+        quote: span.map((t) => t.text).join(" "),
         ref: first.ref,
       },
       {
@@ -580,13 +575,13 @@ const submitNonOwnerPress = (
         confidence: "low",
         conversation,
         trigger: "press",
-        turns: request.map((t) => t.index),
+        turns: span.map((t) => t.index),
       },
       "watch",
       "pendant press with unattributed speaker",
       now,
       {
-        arrived: latestSeenOf(request, first.seen),
+        arrived: latestSeenOf(span, first.seen),
         ended: new Date(tail.boundedEndMs).toISOString(),
       }
     );
@@ -664,7 +659,7 @@ const settleLatePress = (
     const registered = readAskForRef(first.ref);
     if (registered?.after.conversation === conversation) {
       // A press well after registration needs its own result, even in a quiet room.
-      if (isFollowUpPress(press, registered.at)) {
+      if (Date.parse(press.pressedAt) - Date.parse(registered.at) <= GAP_MS) {
         markPressHandled(store, press.id, new Date(now).toISOString(), press);
         return { heard: true, marked: false };
       }
@@ -745,7 +740,6 @@ export const hearPress = async (
     return settleLatePress(store, press, conversation, first, pending, now);
   }
   const span = freshPressSpan(
-    press,
     conversation,
     pressSpanOf(bounded, endIdx, prevPressMs),
     tail

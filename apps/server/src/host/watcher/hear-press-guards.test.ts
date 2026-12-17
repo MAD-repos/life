@@ -457,58 +457,104 @@ describe("watch drainPendingPresses: terminal failure visibility", (): void => {
   });
 });
 
+const EDIT_TURN = 3;
+const registerThenContinue = async (
+  isOwner: boolean,
+  [end, start, finish, , correction, covered]: readonly [
+    string,
+    string,
+    string,
+    string,
+    boolean,
+    boolean?,
+  ]
+): Promise<ReturnType<typeof seedStore>> => {
+  const speech = (
+    index: number,
+    from: string,
+    to: string
+  ): ReturnType<typeof fed> => ({
+    ...fed(index, `2026-10-19T10:${from}.000Z`, NONE, NONE, "c1", isOwner),
+    endAt: `2026-10-19T10:${to}.000Z`,
+  });
+  const previous = speech(1, "00:12", end);
+  const initial = [speech(0, "00:00", "00:04")];
+  if (covered) {
+    initial.push(previous);
+  }
+  const store = seedStore(
+    "c1",
+    "job-1",
+    "pendant-1",
+    "2026-10-19T10:00:25.000Z",
+    initial
+  );
+
+  await hear(store, "c1", "", Date.parse("2026-10-19T10:01:10Z"));
+  apply(
+    store,
+    pageFixture({
+      jobs: [jobRow("job-1", "pendant-1", "2026-10-19T10:01:35.000Z")],
+      turns: [
+        ...(covered ? [] : [previous]),
+        speech(2, start, finish),
+        ...(correction ? [speech(EDIT_TURN, "01:16", "01:20")] : []),
+      ],
+    }),
+    "2026-10-19T10:01:35.000Z"
+  );
+  return store;
+};
+
 describe("hearPress after a registered wake", (): void => {
   for (const owner of [true, false]) {
-    test(`new words after registration get their own press, owner: ${owner}`, async (): Promise<void> => {
-      const wake = "Hey Life, check my train.";
-      const next = "Remind me to call the bank.";
-      const server = voiceServer({
-        "/transcription-jobs/job-1/transcript": () => ({
-          turns: [{ text: wake }, { text: "Other talk." }, { text: next }],
-        }),
-      });
-      const speech = (
-        index: number,
-        start: string,
-        end: string
-      ): ReturnType<typeof fed> => ({
-        ...fed(index, `2026-10-19T10:${start}.000Z`, NONE, NONE, "c1", owner),
-        endAt: `2026-10-19T10:${end}.000Z`,
-      });
-      const store = seedStore(
-        "c1",
-        "job-1",
-        "pendant-1",
-        "2026-10-19T10:00:05.000Z",
-        [speech(0, "00:00", "00:04")]
-      );
-      try {
-        await hear(store, "c1", "", Date.parse("2026-10-19T10:01:10Z"));
-        apply(
-          store,
-          pageFixture({
-            jobs: [jobRow("job-1", "pendant-1", "2026-10-19T10:01:35.000Z")],
-            turns: [speech(1, "00:12", "01:25"), speech(2, "01:28", "01:32")],
+    for (const sequence of [
+      ["01:25", "01:28", "01:32", "01:34", false],
+      ["01:11", "01:13", "01:17", "01:19", false],
+      ["01:00", "01:08", "01:12", "01:27", true],
+      ["00:20", "00:28", "00:32", "00:34", false, true],
+    ] as const) {
+      const [, , , pressed, correction, covered] = sequence;
+      test(`new speech gets its own request at ${pressed}, owner: ${owner}`, async (): Promise<void> => {
+        const wake = "Hey Life, check my train.";
+        const context = "Other talk.";
+        const next = "Remind me to call the bank.";
+        const edit = "Actually make it tomorrow.";
+        const server = voiceServer({
+          "/transcription-jobs/job-1/transcript": () => ({
+            turns: [
+              { text: wake },
+              { text: context },
+              { text: next },
+              { text: edit },
+            ],
           }),
-          "2026-10-19T10:01:35.000Z"
-        );
-        const press = {
-          id: "new",
-          sourceId: "pendant-1",
-          pressedAt: "2026-10-19T10:01:34Z",
-        };
-        await hearPress(store, press, Date.parse("2026-10-19T10:02:20Z"));
-        await hear(store, "c1", "", Date.parse("2026-10-19T10:02:21Z"));
-        const asks = readTasks().map((t) => t.ask);
-        expect(asks.map((a) => a.instruction.quote)).toStrictEqual([
-          wake,
-          next,
-        ]);
-        expect(asks[1]?.after.confidence).toBe(owner ? "high" : "low");
-      } finally {
-        server.close();
-        await rm(LEDGER, { force: true });
-      }
-    });
+        });
+        try {
+          const store = await registerThenContinue(owner, sequence);
+          const press = {
+            id: "new",
+            sourceId: "pendant-1",
+            pressedAt: `2026-10-19T10:${pressed}Z`,
+          };
+          await hearPress(store, press, Date.parse("2026-10-19T10:02:20Z"));
+          await hear(store, "c1", "", Date.parse("2026-10-19T10:02:21Z"));
+          const asks = readTasks().map((t) => t.ask);
+          expect(asks.map((a) => a.instruction.quote)).toStrictEqual([
+            covered ? `${wake} ${context}` : wake,
+            // No pause or speaker change separates the uncovered context from the request.
+            [
+              ...(covered ? [] : [context]),
+              next,
+              ...(correction ? [edit] : []),
+            ].join(" "),
+          ]);
+          expect(asks[1]?.after.confidence).toBe(owner ? "high" : "low");
+        } finally {
+          server.close();
+          await rm(LEDGER, { force: true });
+        }
+      });
+    }
   }
 });
