@@ -67,11 +67,27 @@ export function logPlacedIn(
       new Date(to).getTime(),
     ])
   );
+  // A turn that starts in the range is found by its start. One that started before it and runs into it
+  // is found through the jobs whose capture range holds that start: a turn lies inside its job's (a job
+  // without one is always looked at). Asking for `end_at` by `start_at` alone read
+  // every earlier turn of the archive from disk, on each transcript stored.
   tx.run(sql`
     insert into change_log (kind, ref, at)
-    select distinct 'turn', ${TURN_KEY}, ${clock().getTime()} from turns t
-    join json_each(${json}) r
-      on t.start_at < r.value ->> 1 and t.end_at >= r.value ->> 0`);
+    with r as materialized (
+      select value ->> 0 as starts, value ->> 1 as ends from json_each(${json})),
+    s as materialized (select distinct source_id from transcription_jobs),
+    running as (
+      select r.starts, r.ends, j.id from r cross join s
+        cross join transcription_jobs j on j.source_id is s.source_id and j.capture_end >= r.starts
+          and j.capture_start < r.starts
+      union all
+      select r.starts, r.ends, j.id from r cross join s
+        cross join transcription_jobs j on j.source_id is s.source_id and j.capture_end is null)
+    select 'turn', ${TURN_KEY}, ${clock().getTime()} from turns t where t.rowid in (
+      select i.rowid from r cross join turns i on i.start_at >= r.starts and i.start_at < r.ends
+      union
+      select i.rowid from running cross join turns i on i.job_id = running.id
+      where i.start_at < running.ends and i.end_at >= running.starts)`);
 }
 
 /** The change-log kinds that can affect conversations, naming queue cards, or the voice map. */

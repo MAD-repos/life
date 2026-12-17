@@ -108,9 +108,12 @@ export function feedTurns(db: Db, refs: string[], conversationIds: string[]) {
     const [jobId = "", index = ""] = r.split(":");
     return [sql`(${jobId}, ${Number(index)})`];
   });
-  // One EXISTS over the conversations, never an OR per range: one person's change names every conversation they speak
-  // in, thousands, past SQLite's expression depth (1,000).
-  const inConversations = sql`exists (select 1 from ${conversations} where ${inArray(conversations.id, conversationIds)} and ${turns.startAt} >= ${conversations.captureStartedAt} and ${turns.startAt} < ${conversations.captureEndedAt})`;
+  // One read over the conversations, never an OR per range: one person's change names every conversation they speak
+  // in, thousands, past SQLite's expression depth (1,000). From each conversation to its turns by their start: asked
+  // per turn, it read every turn of the archive for each page of the feed.
+  const inConversations = sql`${turns}.rowid in (select held.rowid from ${conversations}
+    cross join ${turns} held on held.start_at >= ${conversations.captureStartedAt} and held.start_at < ${conversations.captureEndedAt}
+    where ${inArray(conversations.id, conversationIds)})`;
   const rows =
     asked.length > 0 || conversationIds.length > 0
       ? db
@@ -124,6 +127,7 @@ export function feedTurns(db: Db, refs: string[], conversationIds: string[]) {
               conversationIds.length > 0 ? inConversations : undefined
             )
           )
+          .orderBy(sql`${turns}.rowid`)
           .all()
       : [];
 
