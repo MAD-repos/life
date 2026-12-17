@@ -12,6 +12,7 @@ import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
 import type { Io } from "./promotion-io";
+import { commandOf, loggerOf } from "./promotion-io";
 import type { JobRecord } from "./promotion-run";
 import { failedJobsOf, PROMOTION_GROUPS, readJobs } from "./promotion-run";
 import type {
@@ -49,8 +50,29 @@ const MAX_WORKERS = 8;
 const LOG_LIMIT = 200_000;
 /** Marks a failure found while the hosted run still runs: its coordinator watches the rest. */
 const RUN_STILL_RUNNING = "run still running";
+const HEX_SHA = /^[0-9a-f]{4,40}$/iu;
+const REPAIR_CAUSE_PREFIX = "repair cause ";
 
 type FailureKind = "check" | "infra";
+type CandidateRelation = "after" | "at" | "before" | "diverged" | "unknown";
+
+interface LoggedLandedCommit {
+  isAfterCandidate: boolean;
+  relation: CandidateRelation;
+  sha: string;
+}
+
+interface RepairCauseLogEntry {
+  batch: string;
+  by: string;
+  candidate: string;
+  id: string;
+  landed: LoggedLandedCommit[];
+  outcome: "repaired" | "unrepaired";
+  round: number;
+  status: "fixed" | "unfixed";
+  workers: string[];
+}
 
 const deleteBranch = (io: Io, branch?: string): void => {
   if (branch?.startsWith("promote/") === true) {
@@ -485,6 +507,127 @@ const mergeCauses = (
   return causes;
 };
 
+const gitInCommon = (
+  common: string,
+  args: string[]
+): { code: number; stderr: string; stdout: string } =>
+  commandOf(["git", "--git-dir", common, ...args]);
+
+const commitShaOf = (common: string, ref: string): string | undefined => {
+  if (!HEX_SHA.test(ref)) {
+    return undefined;
+  }
+  const res = gitInCommon(common, [
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    `${ref}^{commit}`,
+  ]);
+  return res.code === 0 ? res.stdout.trim() : undefined;
+};
+
+const isAncestorInCommon = (
+  common: string,
+  ancestor: string,
+  descendant: string
+): boolean =>
+  gitInCommon(common, ["merge-base", "--is-ancestor", ancestor, descendant])
+    .code === 0;
+
+/**
+ * Classifies a landed commit against the failed candidate using Git ancestry (immune to clock skew and same-second
+ * commits). Only strict descendants of the candidate landed after it was cut.
+ */
+const landedCommitOf = (
+  common: string,
+  candidateCommit: string | undefined,
+  sha: string
+): LoggedLandedCommit => {
+  const landedCommit = commitShaOf(common, sha);
+  if (candidateCommit === undefined || landedCommit === undefined) {
+    return { isAfterCandidate: false, relation: "unknown", sha };
+  }
+  if (landedCommit === candidateCommit) {
+    return { isAfterCandidate: false, relation: "at", sha };
+  }
+  if (isAncestorInCommon(common, candidateCommit, landedCommit)) {
+    return { isAfterCandidate: true, relation: "after", sha };
+  }
+  if (isAncestorInCommon(common, landedCommit, candidateCommit)) {
+    return { isAfterCandidate: false, relation: "before", sha };
+  }
+  return { isAfterCandidate: false, relation: "diverged", sha };
+};
+
+const ensureReportedCommitsFetched = (
+  common: string,
+  candidate: string,
+  causes: z.infer<typeof REPORTED_CAUSES>
+): void => {
+  const refs = [
+    candidate,
+    ...causes.flatMap((cause): string[] => cause.landed ?? []),
+  ];
+  const hasMissing = refs.some(
+    (ref: string): boolean =>
+      HEX_SHA.test(ref) && commitShaOf(common, ref) === undefined
+  );
+  if (hasMissing) {
+    // A fix just squashed onto origin/main may not be in common's object store yet; ignore offline/remote errors.
+    gitInCommon(common, [
+      "fetch",
+      "--quiet",
+      "origin",
+      "+refs/heads/main:refs/remotes/origin/main",
+    ]);
+  }
+};
+
+const appendLogLines = async (
+  log: (line: string) => Promise<void>,
+  lines: string[]
+): Promise<void> => {
+  const [first, ...rest] = lines;
+  if (first === undefined) {
+    return;
+  }
+  await log(first);
+  await appendLogLines(log, rest);
+};
+
+/** Appends one append-only promotion log line per reported cause, kept after promotion clears state.repair. */
+const logReportedCauses = (
+  common: string,
+  state: PromotionState & { repair: Repair },
+  report: {
+    by: string;
+    causes: z.infer<typeof REPORTED_CAUSES>;
+    outcome: "repaired" | "unrepaired";
+  }
+): Promise<void> => {
+  const candidate = state.candidate ?? state.repair.batch;
+  ensureReportedCommitsFetched(common, candidate, report.causes);
+  const candidateCommit = commitShaOf(common, candidate);
+  const lines = report.causes.map((cause): string => {
+    const entry: RepairCauseLogEntry = {
+      batch: state.repair.batch,
+      by: report.by,
+      candidate,
+      id: cause.id,
+      landed: (cause.landed ?? []).map(
+        (sha: string): LoggedLandedCommit =>
+          landedCommitOf(common, candidateCommit, sha)
+      ),
+      outcome: report.outcome,
+      round: state.repair.rounds + 1,
+      status: cause.status,
+      workers: cause.workers ?? [],
+    };
+    return `${REPAIR_CAUSE_PREFIX}${JSON.stringify(entry)}`;
+  });
+  return appendLogLines(loggerOf(common), lines);
+};
+
 /** The claimed coordinator reports its round once; an identical repeat (a lost response) is a no-op. */
 const reportRepair = async (
   common: string,
@@ -529,6 +672,11 @@ const reportRepair = async (
     },
     clock().getTime()
   );
+  await logReportedCauses(common, state, {
+    by: report.by,
+    causes: parsed.data,
+    outcome: report.outcome,
+  });
 };
 
 export type { FailureKind };
@@ -537,6 +685,7 @@ export {
   deleteBranch,
   escalate,
   failCandidate,
+  REPAIR_CAUSE_PREFIX,
   RUN_STILL_RUNNING,
   reportRepair,
   stepRepair,

@@ -3,6 +3,7 @@ import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { stepPromotion } from "./promotion";
+import { loggerOf, promotionLogPathOf } from "./promotion-io";
 import type { Rehearsal } from "./promotion-rehearsal-fixture";
 import {
   advance,
@@ -29,6 +30,7 @@ import {
 } from "./promotion-rehearsal-fixture";
 import {
   claimRepair,
+  REPAIR_CAUSE_PREFIX,
   RUN_STILL_RUNNING,
   reportRepair,
 } from "./promotion-repair";
@@ -552,5 +554,172 @@ describe("promotion rehearsal: versions", () => {
     expect(
       r.agents.filter((a: string): boolean => a.startsWith("Approve"))
     ).toHaveLength(1);
+  });
+});
+
+const TIMESTAMP_PREFIX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z /u;
+
+const parseRepairCauseLines = (
+  logText: string
+): { entry: unknown; isStamped: boolean }[] =>
+  logText
+    .split("\n")
+    .filter((line: string): boolean => line.includes(REPAIR_CAUSE_PREFIX))
+    .map((line: string): { entry: unknown; isStamped: boolean } => {
+      const marker = line.indexOf(REPAIR_CAUSE_PREFIX);
+      const entry: unknown = JSON.parse(
+        line.slice(marker + REPAIR_CAUSE_PREFIX.length)
+      );
+      return { entry, isStamped: TIMESTAMP_PREFIX.test(line) };
+    });
+
+const createSideCommit = (r: Rehearsal, parent: string): string => {
+  const tree = git(r.trusted, "rev-parse", `${parent}^{tree}`);
+  return git(
+    r.trusted,
+    "commit-tree",
+    tree,
+    "-p",
+    parent,
+    "-m",
+    "side branch commit"
+  );
+};
+
+const promoteWithRealLog = async (r: Rehearsal): Promise<void> => {
+  const realLogIo = { ...ioOf(r), log: loggerOf(r.common) };
+  await stepPromotion(realLogIo);
+  await stepPromotion(realLogIo);
+  finishRun(r, "success");
+  await stepPromotion(realLogIo);
+};
+
+const expectedCauseLogEntriesOf = (commits: {
+  batch: string;
+  diverged: string;
+  fix: string;
+  missing: string;
+  prior: string;
+}): unknown[] => [
+  {
+    batch: commits.batch,
+    by: "thread-1",
+    candidate: commits.batch,
+    id: "server-test",
+    landed: [
+      { isAfterCandidate: true, relation: "after", sha: commits.fix },
+      { isAfterCandidate: false, relation: "before", sha: commits.prior },
+      { isAfterCandidate: false, relation: "at", sha: commits.batch },
+    ],
+    outcome: "repaired",
+    round: 1,
+    status: "fixed",
+    workers: ["w-1"],
+  },
+  {
+    batch: commits.batch,
+    by: "thread-1",
+    candidate: commits.batch,
+    id: "flaky-note",
+    landed: [
+      { isAfterCandidate: false, relation: "diverged", sha: commits.diverged },
+      { isAfterCandidate: false, relation: "unknown", sha: commits.missing },
+    ],
+    outcome: "repaired",
+    round: 1,
+    status: "unfixed",
+    workers: ["w-2"],
+  },
+];
+
+describe("promotion rehearsal: repair cause log", () => {
+  it("appends one promotion log line per reported cause with ancestry against the candidate and keeps them after promotion", async () => {
+    await using r = await rehearsalOf();
+    const prior = await landReviewed(r, "prior.md", "prior");
+    await landReviewed(r, "bad.md", "bad");
+    const batch = (await failNextBatch(r)).repair?.batch ?? "";
+    await claimRepair(r.common, batch, "thread-1", r.clock);
+    const fix = await landReviewed(r, "bad.md", "fixed");
+    const diverged = createSideCommit(r, prior);
+    const missing = fakeSha("e");
+    const report = {
+      batch,
+      by: "thread-1",
+      causes: JSON.stringify([
+        {
+          id: "server-test",
+          landed: [fix, prior, batch],
+          status: "fixed",
+          workers: ["w-1"],
+        },
+        {
+          id: "flaky-note",
+          landed: [diverged, missing],
+          status: "unfixed",
+          workers: ["w-2"],
+        },
+      ]),
+      outcome: "repaired",
+    };
+    await reportRepair(r.common, report);
+    await reportRepair(r.common, report);
+    await promoteWithRealLog(r);
+    expect((await readState(r.common)).repair).toBeUndefined();
+    const logText = await Bun.file(promotionLogPathOf(r.common)).text();
+    const logged = parseRepairCauseLines(logText);
+    expect(logText).toContain("promoted ");
+    expect(logged.every((item): boolean => item.isStamped)).toBe(true);
+    expect(logged.map((item): unknown => item.entry)).toStrictEqual(
+      expectedCauseLogEntriesOf({ batch, diverged, fix, missing, prior })
+    );
+  });
+});
+
+describe("promotion rehearsal: repair cause log across rounds", () => {
+  it("tracks the latest failed candidate separately from the original batch across repair rounds", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "bad.md", "bad");
+    const batch = (await failNextBatch(r)).repair?.batch ?? "";
+    const fixOne = await landReviewed(r, "try.md", "round one");
+    await coordinate(r, "thread-1", "repaired", [
+      { id: "server-test", landed: [fixOne], status: "fixed" },
+    ]);
+    const secondCandidate = (await failRecheck(r)).candidate ?? "";
+    expect(secondCandidate).not.toBe(batch);
+    const fixTwo = await landReviewed(r, "bad.md", "round two");
+    await coordinate(r, "thread-2", "repaired", [
+      { id: "server-test", landed: [fixOne, fixTwo], status: "fixed" },
+    ]);
+    await promoteWithRealLog(r);
+    expect((await readState(r.common)).repair).toBeUndefined();
+    const logText = await Bun.file(promotionLogPathOf(r.common)).text();
+    const logged = parseRepairCauseLines(logText);
+    expect(logged.map((item): unknown => item.entry)).toStrictEqual([
+      {
+        batch,
+        by: "thread-1",
+        candidate: batch,
+        id: "server-test",
+        landed: [{ isAfterCandidate: true, relation: "after", sha: fixOne }],
+        outcome: "repaired",
+        round: 1,
+        status: "fixed",
+        workers: [],
+      },
+      {
+        batch,
+        by: "thread-2",
+        candidate: secondCandidate,
+        id: "server-test",
+        landed: [
+          { isAfterCandidate: false, relation: "at", sha: fixOne },
+          { isAfterCandidate: true, relation: "after", sha: fixTwo },
+        ],
+        outcome: "repaired",
+        round: 2,
+        status: "fixed",
+        workers: [],
+      },
+    ]);
   });
 });
