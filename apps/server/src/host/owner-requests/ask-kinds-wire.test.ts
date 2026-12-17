@@ -212,7 +212,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
         { id: "no", label: "No" },
       ],
     }),
-    // A sign-in card: its form signs in; its task here an assignment's own (a sign-in card belongs to a task).
+    // A sign-in card: its form signs in; its task here an assignment's own (a sign-in card is a worker's, on its own assignment).
     await submitOwnerRequest(
       "planner",
       {

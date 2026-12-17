@@ -21,6 +21,7 @@ import {
   openAssignment,
   register,
 } from "../assignments/assignment-writes";
+import { standingAgentOf, standUp } from "../assignments/role-agents";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import {
   ahead,
@@ -89,6 +90,22 @@ const VIEWS = [
 ];
 
 type AgentService = ReturnType<typeof setup>["agentService"];
+
+/** A caller as the connector builds one: his token (no `agent`), or a paired agent by its name. */
+const callerAt = (agent?: string): Caller => ({
+  ...(agent === undefined ? {} : { agent }),
+  can: {
+    actsOnHisTurnOnly: false,
+    isHisRead: agent === undefined,
+    requiresSaid: false,
+    word: agent === undefined ? "his" : "agent",
+    writesQuietLine: false,
+  },
+  reader:
+    agent === undefined ? { kind: "owner" } : { id: agent, kind: "agent" },
+  report: (): void => undefined,
+  server: { mode: "connector" },
+});
 
 /** A first worker's sign-in card on the matter, not yet answered. */
 const askedSignIn = async (
@@ -212,7 +229,7 @@ describe("whose sign-in card", () => {
       null,
       workerOn(agentService, "worker_kit"),
       undefined,
-      {} as Caller
+      callerAt()
     );
     expect(
       await outcomeOf(() =>
@@ -242,12 +259,13 @@ describe("whose sign-in card", () => {
 
   test("the main session, his token, a paired agent and Life itself are refused, on an open matter or none", async () => {
     const { agentService } = setup();
+    standUp(agentService, "main", "answer his words");
     const main = agentToolCallerOf(
       agentService,
-      { role: "main" } as never,
+      standingAgentOf(agentService.db, "main") ?? null,
       workerOn(agentService, "main_kit"),
       undefined,
-      {} as Caller
+      callerAt()
     );
     const onMatter = signInCard(
       "https://other.example.org/login",
@@ -261,14 +279,10 @@ describe("whose sign-in card", () => {
       await outcomeOf(() => main.submitRequestForOwner(loose)),
       // His token and a paired agent at the connector.
       await outcomeOf(() =>
-        submitRequestAtConnector({} as Caller, onMatter, undefined)
+        submitRequestAtConnector(callerAt(), onMatter, undefined)
       ),
       await outcomeOf(() =>
-        submitRequestAtConnector(
-          { agent: "planner" } as Caller,
-          loose,
-          undefined
-        )
+        submitRequestAtConnector(callerAt("planner"), loose, undefined)
       ),
       // Life's own cards (`LIFE_ASKER`).
       await outcomeOf(() => submitOwnerRequest(LIFE_ASKER, onMatter)),

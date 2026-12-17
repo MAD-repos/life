@@ -2,6 +2,7 @@ import { describe, expect, mock, test } from "bun:test";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import type { Context, Next } from "hono";
 import { Hono } from "hono";
+import { z } from "zod";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { DAY } from "../../core/clock";
@@ -260,10 +261,11 @@ describe("a sign-in card no worker asked", () => {
       .split("\n")
       .filter((l: string): boolean => l.includes(`"${asked}"`))
       .map((l: string): string => {
-        const { assignment: _none, ...line } = JSON.parse(l) as Record<
-          string,
-          unknown
-        >;
+        const {
+          agent: _agent,
+          assignment: _none,
+          ...line
+        } = z.record(z.string(), z.unknown()).parse(JSON.parse(l));
         return JSON.stringify({
           ...line,
           ...(line.kind === "asked" ? { asker: "owner" } : {}),
