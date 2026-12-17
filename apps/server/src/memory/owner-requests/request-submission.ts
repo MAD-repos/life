@@ -206,12 +206,6 @@ export const Keep = Withdrawal.omit({ withdraw: true }).extend({
 export const OwnerRequestSubmission = Ask.omit({ agent: true })
   .partial()
   .extend({
-    context: ContextMarkdown.optional().describe(
-      "Required on a new card: Markdown, why you ask"
-    ),
-    deadline: isoDateTime
-      .optional()
-      .describe("Required on a new card: 1 hour to 14 days ahead"),
     doneSeenBy: z.string().optional(),
     gathered: z.looseObject({}).optional(),
     keep: Keep.shape.keep.optional(),

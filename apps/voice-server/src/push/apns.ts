@@ -88,8 +88,9 @@ export async function sendPush(
       ...logged,
       apnsId: response.apnsId ?? null,
       // The APNs host that answered and how many requests it took; absent through the relay, which keeps them.
-      attempts: response.attempts,
-      host: response.host,
+      ...(response.host === undefined
+        ? {}
+        : { attempts: response.attempts ?? 1, host: response.host }),
       ms: Math.round(performance.now() - started),
       pushId: "pushId" in push ? push.pushId : null,
       reason,
