@@ -2,6 +2,8 @@ import Foundation
 import QuietCore
 import Testing
 
+// All suites that mutate or assert on the process-global CodexTrust cache nest here
+// so Swift Testing serializes them together across files.
 @Suite(.serialized)
 internal struct CodexTrustTests {
     internal enum TestMachO {
