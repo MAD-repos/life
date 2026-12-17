@@ -68,7 +68,7 @@ type Listen = (
 interface Guard {
   /** Since the last submit, the first host a form, a page or a redirect was refused on (a form's `action`, a navigation, a popup, a redirect); never a third-party frame. */
   blockedHost?: string;
-  /** Since the last submit, the site sent a request of its own that isn't a GET, or loaded a page of its own in a top frame. */
+  /** Since the last submit, the site sent a request of its own that isn't a GET. */
   hasOwnSubmit: boolean;
   /** While true, a page of another origin is refused too, not only what isn't a GET. */
   isSigningIn: boolean;
@@ -502,8 +502,8 @@ const isAllowedOf = (
 
 /**
  * What a paused `request` says of the sign-in, given whether it was let through: a refused form, page or redirect is the
- * sign-in sent elsewhere (`blockedHost`); a refused script's request that isn't a GET may be (`scriptBlockedHost`); a
- * request of the site's own that isn't a GET, or its own page in a top frame, is its own submit (`hasOwnSubmit`). A
+ * sign-in sent elsewhere (`blockedHost`); a refused script's request that isn't a GET, or a refused frame's page, may be
+ * (`scriptBlockedHost`); a request of the site's own that isn't a GET is its own submit (`hasOwnSubmit`). A
  * refused beacon or third-party frame alongside the site's own submit fails nothing.
  */
 const noteRequest = (
@@ -517,15 +517,15 @@ const noteRequest = (
     request.frameId !== undefined &&
     guard.topFrames.has(request.frameId);
   if (isAllowed) {
-    guard.hasOwnSubmit ||= !isGet || isTopPage;
+    guard.hasOwnSubmit ||= !isGet;
     return;
   }
   const host = hostWordsOf(request.request.url);
   const isPageOrForm =
     request.resourceType === "Document" && (!isGet || isTopPage);
-  if (isPageOrForm || request.redirectedRequestId !== undefined) {
+  if (isPageOrForm || (request.redirectedRequestId !== undefined && !isGet)) {
     guard.blockedHost ??= host;
-  } else if (!isGet) {
+  } else if (!isGet || request.resourceType === "Document") {
     guard.scriptBlockedHost ??= host;
   }
 };
