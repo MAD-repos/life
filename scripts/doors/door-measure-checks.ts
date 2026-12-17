@@ -53,14 +53,11 @@ interface JunitFailure {
   line: string;
 }
 
-interface GateTestsRun {
+interface GateTestsRun extends Omit<CommandRun, "result"> {
   code: number;
   failures: JunitFailure[];
-  isTimedOut: boolean;
   stderr: string;
   stdout: string;
-  timeoutMs: number;
-  wallMs: number;
 }
 
 const DEFAULT_TIMEOUTS: MeasureTimeouts = {
