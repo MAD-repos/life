@@ -175,11 +175,11 @@ async function tierOneJob(
   transcode: OpusTranscoder,
   job: DueAudioTierJob
 ): Promise<{ bytesSaved: number; status: "skipped" | "transcoded" }> {
-  const oldBytes = await audio.get(job.objectKey);
-  if (!oldBytes || sha256Hex(oldBytes) !== job.audioSha256) {
+  const sourceBytes = await audio.get(job.objectKey);
+  if (!sourceBytes || sha256Hex(sourceBytes) !== job.audioSha256) {
     return { bytesSaved: 0, status: "skipped" };
   }
-  const beforeSeconds = oggOpusSeconds(oldBytes);
+  const beforeSeconds = oggOpusSeconds(sourceBytes);
   if (beforeSeconds === null || beforeSeconds <= 0) {
     return { bytesSaved: 0, status: "skipped" };
   }
@@ -187,7 +187,7 @@ async function tierOneJob(
     job.targetTier === AUDIO_TIER_COLD ? COLD_BITRATE_KBPS : WARM_BITRATE_KBPS;
   let newBytes: Uint8Array;
   try {
-    newBytes = await transcode(oldBytes, bitrateKbps);
+    newBytes = await transcode(sourceBytes, bitrateKbps);
   } catch (error) {
     reportError(db, "audio tiering transcode", error);
     return { bytesSaved: 0, status: "skipped" };
@@ -201,7 +201,7 @@ async function tierOneJob(
     return { bytesSaved: 0, status: "skipped" };
   }
   // Already at or below target size: keep original bytes untouched and advance the tier marker.
-  if (newBytes.length >= oldBytes.length) {
+  if (newBytes.length >= sourceBytes.length) {
     markJobAudioTierOnly(db, {
       expectedKey: job.objectKey,
       expectedSha: job.audioSha256,
@@ -244,7 +244,7 @@ async function tierOneJob(
       );
   }
   return {
-    bytesSaved: oldBytes.length - newBytes.length,
+    bytesSaved: sourceBytes.length - newBytes.length,
     status: "transcoded",
   };
 }
