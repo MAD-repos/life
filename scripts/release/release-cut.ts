@@ -30,17 +30,17 @@ const PENDING_FILE = "pending.json";
 const PROMOTION_PAUSED_FILE = "life-promotion-paused";
 const RELEASE_PAUSE_MARKER = "paused-promotion";
 
-const PendingReleaseSchema = z.object({
-  changesFile: z.string(),
-  commit: z.string(),
-  completedAt: z.string().optional(),
-  header: z.string(),
-  launchedAt: z.string(),
-  previous: z.string().optional(),
+const PendingReleaseSchema = z.strictObject({
+  changesFile: z.string().min(1),
+  commit: z.string().min(1),
+  completedAt: z.string().min(1).optional(),
+  header: z.string().min(1),
+  launchedAt: z.string().min(1),
+  previous: z.string().min(1).optional(),
   pushUncertain: z.boolean().optional(),
-  thread: z.string().optional(),
-  tokenHash: z.string().optional(),
-  version: z.string(),
+  thread: z.string().min(1).optional(),
+  tokenHash: z.string().min(1).optional(),
+  version: z.string().min(1),
 });
 
 const ReleasePauseMarkerSchema = z.object({
