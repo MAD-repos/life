@@ -2162,6 +2162,10 @@
             },
             "description": "Settled live short button presses: instants and ids only, emitted once audio and Mac proof cover pressedAt"
           },
+          "pushTokenRegistered": {
+            "type": "boolean",
+            "description": "Whether this server currently holds a push token for the phone; false after APNs drops a dead token"
+          },
           "quietRanges": {
             "type": "array",
             "items": {
@@ -2218,6 +2222,7 @@
           "more",
           "people",
           "presses",
+          "pushTokenRegistered",
           "quietRanges",
           "removed",
           "switches",

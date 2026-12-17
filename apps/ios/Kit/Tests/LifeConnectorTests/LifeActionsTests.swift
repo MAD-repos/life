@@ -54,6 +54,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readInstructions(history _: Bool, ifNot _: String?) async throws -> VersionedReadResponse<InstructionsView> {
         try await VersionedReadResponse.decoded(try designText("read_instructions"), parse: InstructionsView.parsed)
     }
+    func readAppointment(_: AppointmentKey, for _: PairingTarget, timeout _: TimeInterval?) throws -> String {
+        throw MCPError.failed("Appointment read is unavailable.")
+    }
     func applyOwnerInstruction(_: InstructionRequest) -> String { "{}" }
     func openMacSetupStep(_: String) -> String { "{}" }
     func revokePairedApp(_: String, confirmed _: Bool) -> String { "{}" }

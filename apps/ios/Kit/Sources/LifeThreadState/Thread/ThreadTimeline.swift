@@ -66,8 +66,7 @@ public struct ThreadTimeline {
         let sitting = turns.filter { !($0.entry.at < at) }
         let dayOf = { (e: ThreadEntry) in calendar.dayOf(e.at, zone: e.timeZone) }
         let brought = { (after: Date?, upTo: Date?) -> [Line] in
-            let refs = opening.brought.filter { b in after.map { b.at >= $0 } ?? true && upTo.map { b.at < $0 } ?? true
-            }
+            let refs = opening.brought.filter { $0.at >= after ?? .distantPast && $0.at < upTo ?? .distantFuture }
             return refs.isEmpty ? [] : [.brought(refs.map { .ask($0.ref) })]
         }
         let turn = { (t: Turn, previousDay: DateComponents?, isApart: Bool) in

@@ -285,6 +285,10 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         guard response.actionIdentifier == CalendarNotification.remove else {
             if canOpenAppointment?(life, client) == true, let url = kept?.calendarURL() {
                 await UIApplication.shared.open(url)
+            } else {
+                let pushId = userInfo["pushId"] as? String ?? ""
+                let keptRaw = userInfo[CalendarNotification.appointmentKey] as? String
+                open?(.appointment(pushId, kept: keptRaw, life: life, client: client))
             }
             return
         }

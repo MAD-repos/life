@@ -1,5 +1,6 @@
 @testable import LifeWire
 import Foundation
+import LifeNavigation
 import Testing
 import UserNotifications
 import Wire
@@ -80,4 +81,28 @@ private func dinner(swapping swap: (String, String)? = nil) throws -> Appointmen
         CalendarNotification.afterRemove(isRemoved: false, line: line)
             == ("Not removed", "Your computer did not answer. Open Life to try again."))
     #expect(CalendarNotification.actions.map(\.identifier) == ["remove", "openInCalendar"])
+}
+
+@Test internal func openInCalendarFallsBackWithReasonWhenAppointmentReadFails() throws {
+    let ok: Appointment = try dinner()
+    let paris: TimeZone = try #require(TimeZone(identifier: "Europe/Paris"))
+    #expect(AppointmentOpenResult.of(.success(ok), zone: paris) == .open(try #require(ok.calendarURL(in: paris))))
+
+    let fallbackDate = Date(timeIntervalSince1970: 1_795_132_800)
+    let failed = AppointmentOpenResult.of(.failure(.unreachable), fallbackDate: fallbackDate)
+    guard case let .fallback(title, message, url) = failed else {
+        Issue.record("expected fallback when appointment read fails")
+        return
+    }
+    #expect(title == "Couldn’t open appointment")
+    #expect(!message.isEmpty)
+    #expect(url?.absoluteString == "calshow:\(Int(fallbackDate.timeIntervalSinceReferenceDate))")
+
+    let unparseable: Appointment = try dinner(swapping: ("2026-11-20T19:00:00.000Z", "not-a-date"))
+    guard case let .fallback(_, why, defaultURL) = AppointmentOpenResult.of(.success(unparseable)) else {
+        Issue.record("expected fallback when appointment has no valid start time")
+        return
+    }
+    #expect(why == "This appointment has no valid start time.")
+    #expect(defaultURL?.scheme == "calshow")
 }

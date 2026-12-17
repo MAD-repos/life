@@ -213,32 +213,7 @@ struct RootView: View {
         .onChange(of: capture.routeToOpen, initial: true) {
             guard let route = capture.routeToOpen else { return }
             capture.routeToOpen = nil
-            dismissKeyboard()
-            if case .requestForOwner(let pushId, let card, let origin, let client) = route {
-                // No card kept (a chat-draft card, or the service timed out): read first, to land on its chat page.
-                if card == nil {
-                    door.replace(with: .draftLanding(.init(pushId: pushId, life: origin, client: client)))
-                } else {
-                    door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
-                }
-            } else if case .appointment(_, let kept, let origin, let client) = route,
-                PairingStamp(life: origin, client: client).matches(life.pairedLife),
-                let url = kept.flatMap({ try? Appointment.parsed($0) })?.calendarURL()
-            {
-                UIApplication.shared.open(url)
-            } else if case .pendant = route {
-                door.replace(with: .pendant)
-            } else if case .thread(let pushId, let entryId, let origin, let client) = route {
-                let trustedEntryId =
-                    PairingStamp(life: origin, client: client).isMismatched(life.pairedLife) ? nil : entryId
-                toThread()
-                thread.focusExchange(entryId: trustedEntryId, calendar: Calendar.current)
-                readForTap(pushId: pushId, entryId: trustedEntryId)
-            } else {
-                toThread()
-                thread.scroll.go(.follow(nil))
-                readForTap()
-            }
+            handleNotificationRoute(route)
         }
         .onChange(of: scenePhase == .active && life.hasPath, initial: true) { _, available in
             thread.canReconnect = available
@@ -669,6 +644,42 @@ struct RootView: View {
     private func reconnected() { Task { await flushOnReconnect() } }
 
     private func refreshItems() { Task { await life.refreshItems() } }
+
+    private func handleNotificationRoute(_ route: NotificationRoute) {
+        dismissKeyboard()
+        switch route {
+        case let .requestForOwner(pushId, card, origin, client):
+            if card == nil {
+                door.replace(with: .draftLanding(.init(pushId: pushId, life: origin, client: client)))
+            } else {
+                door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
+            }
+        case let .appointment(pushId, kept, origin, client):
+            Task {
+                await life.openNotifiedAppointment(
+                    pushId: pushId, kept: kept, origin: origin, client: client, door: door)
+            }
+        case let .exactAlert(pushId, origin, client):
+            Task {
+                await life.openExactAlert(
+                    pushId: pushId, stamp: PairingStamp(life: origin, client: client),
+                    allowsChat: !showsDedicatedOnboarding, door: door
+                ) { toThread() }
+            }
+        case .pendant:
+            door.replace(with: .pendant)
+        case let .thread(pushId, entryId, origin, client):
+            let trustedEntryId: Int? =
+                PairingStamp(life: origin, client: client).isMismatched(life.pairedLife) ? nil : entryId
+            toThread()
+            thread.focusExchange(entryId: trustedEntryId, calendar: Calendar.current)
+            readForTap(pushId: pushId, entryId: trustedEntryId)
+        case .removed:
+            toThread()
+            thread.scroll.go(.follow(nil))
+            readForTap()
+        }
+    }
 
     private func readForTap(pushId: String? = nil, entryId: Int? = nil) {
         Task { await life.readForTap(pushId: pushId, entryId: entryId, calendar: Calendar.current) }

@@ -199,6 +199,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   Include `{original}` to keep the usual text inside a custom line. Remove a field to restore its default.
   The paired iPhone applies the wording after reading settings. Requests keep their actual question or draft.
   A custom draft title follows the recipient’s name. Requests without previews have separate fallback wording. If iOS skips the extension, the generic Apple alert still appears.
+- A spoken ask has one notification: "heard" at once, then the answer, or what went wrong, in its place (his "Replace with
+  answer", 17 Dec 2026). A tap on an exact alert opens the message it matched. "Open in Calendar" on an appointment Life
+  can't read says why and offers to open Calendar.
 - When his Mac stops answering the phone's syncs for 2 minutes while the phone has a network, one notification says
   so ("Your computer isn't answering"), and its next answer replaces it with "Your computer is back" (his ask of 8 Dec 2026). The
   phone watches because a Mac that is down can't speak; it judges only when it runs, so without the Pendant waking it,

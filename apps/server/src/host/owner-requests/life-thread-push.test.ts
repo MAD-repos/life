@@ -129,9 +129,7 @@ describe("life-thread pushId lookup", (): void => {
     const { cleanup, db } = await setupThreadPushFixture();
     try {
       const { heardId, oldId } = seedHeardAndOldExchanges(db);
-      const heardPage = await readThreadPage(
-        pushIdOf(`thread:heard:${heardId}`)
-      );
+      const heardPage = await readThreadPage(pushIdOf(`thread:${heardId}`));
       expect(heardPage.matchedEntryId).toBe(heardId);
       expect(heardPage.items).toHaveLength(1);
       expect(heardPage.items[0]?.words).toBe("What time is my flight?");
@@ -140,9 +138,7 @@ describe("life-thread pushId lookup", (): void => {
         what: "flight updates",
       });
 
-      const answerPage = await readThreadPage(
-        pushIdOf(`thread:answer:${oldId}`)
-      );
+      const answerPage = await readThreadPage(pushIdOf(`thread:${oldId}`));
       expect(answerPage.matchedEntryId).toBe(oldId);
       expect(answerPage.items.map((i) => i.answer)).toStrictEqual([
         "Checkout moved to 13:00.",

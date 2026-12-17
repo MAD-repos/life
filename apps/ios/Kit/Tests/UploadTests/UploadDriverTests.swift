@@ -81,7 +81,7 @@ func status(at seconds: Double) -> CaptureStatus {
     return status
 }
 
-@Test func theDriverSendsEditsThenPullsThenUploadsAndOfflineLosesNothing() async throws {
+@Test internal func theDriverSendsEditsThenPullsThenUploadsAndOfflineLosesNothing() async throws {
     let host = "driver-\(UUID().uuidString).test"
     let fixture = try ScannerFixture()
     try await fixture.store(0..<5)
@@ -153,6 +153,39 @@ func status(at seconds: Double) -> CaptureStatus {
     #expect(RebuildServer.requests(host, "PUT", "/notifications/push-token").count == 1)
 }
 
+@Test internal func aDroppedServerPushTokenTriggersReregistrationOnNextBackgroundRun() async throws {
+    let host: String = "token-dropped-\(UUID().uuidString).test"
+    let defaults: UserDefaults = try #require(UserDefaults(suiteName: host))
+    PushToken.keep(Data([0xAB, 0xCD, 0xEF, 0x01]), in: defaults)
+    let fixture: ScannerFixture = try ScannerFixture()
+    let needed: Mutex<Int> = Mutex(0)
+    let driver = Driver(
+        library: fixture.library, client: RebuildServer.client(host), capture: nil, tokenSuite: host
+    ) { needed.withLock { $0 += 1 } }
+
+    // First run uploads token; server reports it registered -> no re-registration triggered.
+    RebuildServer.hosts.withLock { hosts in
+        hosts[host, default: .init()].feed = #"{"cursor":"1","more":false,"pushTokenRegistered":true}"#
+    }
+    try await driver.run(status(at: 400))
+    #expect(RebuildServer.requests(host, "PUT", "/notifications/push-token").count == 1)
+    #expect(needed.withLock { $0 } == 0)
+
+    // Server later drops the dead token and reports `pushTokenRegistered: false` on the next background pull.
+    RebuildServer.hosts.withLock { hosts in
+        hosts[host]?.feed = #"{"cursor":"2","more":false,"pushTokenRegistered":false}"#
+    }
+    try await driver.run(status(at: 500))
+    #expect(needed.withLock { $0 } == 1)
+
+    // Even before APNs rotates, the cleared sent mark makes the next run re-upload the token.
+    RebuildServer.hosts.withLock { hosts in
+        hosts[host]?.feed = #"{"cursor":"3","more":false,"pushTokenRegistered":true}"#
+    }
+    try await driver.run(status(at: 600))
+    #expect(RebuildServer.requests(host, "PUT", "/notifications/push-token").count == 2)
+}
+
 @Test func aRestoredPhoneSendsNoSpeechUntilOnePullReachesTheFeedsEnd() async throws {
     let host = "restored-\(UUID().uuidString).test"
     let fixture = try ScannerFixture()
@@ -210,7 +243,7 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
 
 // MARK: Fragments in time and heard-through
 
-@Test func speechGoesUpInTheWakeTheDetectorsStopBringsAndNotWhileItGoesOn() async throws {
+@Test internal func speechGoesUpInTheWakeTheDetectorsStopBringsAndNotWhileItGoesOn() async throws {
     let host = "quiet-\(UUID().uuidString).test"
     let fixture = try ScannerFixture()
     // 50 s of speech, then the 4.5 s the Pendant's detector waits before it stops recording.
@@ -228,7 +261,7 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
     #expect(try segments(try #require(sent.first).body) == [[base, base + 51_000]])
 }
 
-@Test func aLongStretchGoesUpAtAMinuteCutInsideAQuietSecond() async throws {
+@Test internal func aLongStretchGoesUpAtAMinuteCutInsideAQuietSecond() async throws {
     let host = "long-\(UUID().uuidString).test"
     let fixture = try ScannerFixture()
     // 100 s of talk with no pause; the analyzers hear no speech from 70 to 72 s.
@@ -247,7 +280,7 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
     #expect(try seconds(timeline["sentThrough"]) == 71)
 }
 
-@Test func aPageStoredLateBelowTheCursorStillGoesUp() async throws {
+@Test internal func aPageStoredLateBelowTheCursorStillGoesUp() async throws {
     let host = "late-\(UUID().uuidString).test"
     let fixture = try ScannerFixture()
     try await fixture.store(0..<20)

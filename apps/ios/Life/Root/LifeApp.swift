@@ -255,9 +255,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         Task { await appleHealth.sync(sync.client) }
     }
 
-    /// Kept for the runs to send (`PushToken`) until the paired server has it.
+    /// Kept for the runs to send (`PushToken`) until the paired server has it, and uploaded immediately on wake.
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
         PushToken.keep(token)
+        sync.uploadPushToken()
     }
 
     /// The server's silent push (`"voice": "processing"`): words or a summary landed, or blocks are wanted; or Life's
@@ -270,6 +271,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             await LifeStore.removeNotifications(sparingResults: true) { gone.contains($0) }
             // The badge follows the same read: what left the inbox no longer counts.
             await life.refreshItems(sparingResults: true)
+            if !sync.feed.pushTokenRegistered { application.registerForRemoteNotifications() }
             return .newData
         }
         guard userInfo["voice"] as? String == "processing" else { return .noData }

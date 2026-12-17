@@ -221,13 +221,10 @@ function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
   });
 }
 
-/** Finds the exact thread entry matching an opaque thread notification `pushId` (heard, outcome, or legacy). */
+/** Finds the exact thread entry matching an opaque thread notification `pushId` (`thread:<id>`). */
 function entryByPushIdOf(db: Database, pushId: string, now: Date) {
   const id = recentThreadEntryIds(db).find(
-    (entryId) =>
-      pushIdOf(`thread:heard:${entryId}`) === pushId ||
-      pushIdOf(`thread:answer:${entryId}`) === pushId ||
-      pushIdOf(`thread:${entryId}`) === pushId
+    (entryId) => pushIdOf(`thread:${entryId}`) === pushId
   );
   if (id === undefined) {
     return null;

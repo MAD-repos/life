@@ -54,7 +54,7 @@ private extension OpeningScreen {
     o.left(at: t0 + 10 * minute)
     let later = o.came(at: t0 + 15 * minute)
     #expect(later)
-    #expect(o.at == t0 + 15 * minute && o.earlierGreetings == [t0])
+    #expect(o.at == t0 + 15 * minute && o.greetingTime(after: t0 - minute, for: t0 + minute) == t0)
 }
 
 @Test func eachPartShowsThreeAsksInLifesOrderAndTheRestBehindItsPill() throws {
@@ -242,9 +242,10 @@ private extension OpeningScreen {
     var o = OpeningScreen()
     o.came(at: t0)
     o.take(try read([("d1", "agent question")], opening: ["d1"]), at: t0)
-    // No recorded leave (first launch or crash): opens clean while keeping earlier greeting history.
+    // No recorded leave (first launch or crash): opens clean, and no turn can be placed in that sitting.
     let unrecorded = o.acrossLaunch(at: t0 + minute)
-    #expect(unrecorded.at == nil && unrecorded.parts.isEmpty && unrecorded.earlierGreetings == [t0])
+    #expect(unrecorded.at == nil && unrecorded.parts.isEmpty)
+    #expect(unrecorded.greetingTime(after: t0 - minute, for: t0 + minute) == nil)
 
     let left = t0 + 2 * minute
     o.left(at: left)
@@ -261,7 +262,7 @@ private extension OpeningScreen {
     var inProcess = o
     let inProcessClean = inProcess.came(at: atFive)
     var relaunched = decoded.acrossLaunch(at: atFive)
-    #expect(relaunched.at == nil && relaunched.earlierGreetings == [t0])
+    #expect(relaunched.at == nil && relaunched.greetingTime(after: t0 - minute, for: t0 + minute) == t0)
     let relaunchedClean = relaunched.came(at: atFive)
     #expect(inProcessClean && relaunchedClean && relaunched == inProcess)
 

@@ -44,8 +44,6 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
     private var hasRows = false
     public private(set) var leftAt: Date?
 
-    public var earlierGreetings: [Date] { history?.visits.map(\.start) ?? [] }
-
     public init() {}
 
     /// Only a turn during a recorded sitting can carry its greeting into history.
@@ -62,11 +60,8 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
     /// timeline whether iOS kept the process alive or relaunched it.
     private func cleaned() -> Self {
         var next = Self()
-        var visits: [DateInterval] = history?.visits ?? []
-        if let start = at {
-            visits.append(DateInterval(start: start, end: max(start, leftAt ?? start)))
-        }
-        next.history = SittingHistory(visits: Array(visits.suffix(Self.keptGreetings)))
+        let visit: [DateInterval] = at.map { [DateInterval(start: $0, end: max($0, leftAt ?? $0))] } ?? []
+        next.history = SittingHistory(visits: Array(((history?.visits ?? []) + visit).suffix(Self.keptGreetings)))
         return next
     }
 
@@ -146,8 +141,7 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
     /// A quoted question or tapped thread notification can target a turn behind Show earlier, including right after
     /// a clean cold opening (`shownFrom == at`). Ensures `date` is visible immediately.
     public mutating func reveal(_ date: Date, calendar: Calendar) {
-        let dayStart: Date = calendar.startOfDay(for: date)
-        if let shown: Date = shownFrom, min(dayStart, date) < shown { shownFrom = min(dayStart, date) }
+        shownFrom = shownFrom.map { min($0, calendar.startOfDay(for: date), date) }
     }
 
     /// Show earlier: one more day of `dates` shows.
@@ -186,11 +180,8 @@ public enum CardRow: Codable, Hashable, Sendable {
     /// ending check's ref is its matter's id, so one the read holds stays an ask.
     public static func itemsRows(of refs: [String], ask: (String) -> RequestThreadItem?) -> [Self] {
         rows(of: refs, ask: ask).map { row in
-            if case .ask(let ref) = row, LifeRefPage(ref, hasHeldAsk: ask(ref) != nil) == .matter {
-                .matter(ref)
-            } else {
-                row
-            }
+            guard case .ask(let ref) = row, LifeRefPage(ref, hasHeldAsk: ask(ref) != nil) == .matter else { return row }
+            return .matter(ref)
         }
     }
 }

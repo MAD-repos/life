@@ -14,6 +14,11 @@ public enum PushToken {
         defaults.removeObject(forKey: sentKey)
     }
 
+    /// Clears the server-confirmed mark so the next run re-uploads the token (after the server dropped a dead one).
+    public static func markUnsent(in defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: sentKey)
+    }
+
     /// Sends the kept token unless this server already has it. Returns the `push.device_token` event's fields when it
     /// tried (the outcome and the token's first characters, as the server's `apns.sent` shows them), nil when nothing
     /// was due. A failure is sent again by the next run.

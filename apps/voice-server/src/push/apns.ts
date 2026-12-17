@@ -125,22 +125,102 @@ type NudgeReason =
   | "transcript"
   | "upload";
 
+/** Minimum gap between background `voice.ready` nudges: caps all nudges at 60/hour so bursts stay well below the relay's 300/hour limit. */
+const READY_COALESCE_MS = 60_000;
+
+interface PendingNudge {
+  coalesced: number;
+  fields: Fields;
+  ready: NudgeReason;
+}
+
+const defaultSchedule = (fn: () => void, ms: number): (() => void) => {
+  const id: ReturnType<typeof setTimeout> = setTimeout(fn, ms);
+  id.unref?.();
+  return (): void => {
+    clearTimeout(id);
+  };
+};
+
 // A silent push telling the phone a transcript or a summary is ready, so it collects it now
 // instead of at its next poll, or that it holds audio to send (`upload`, latency.ts askForUploads),
 // or the Mac's check-in every 15 minutes (`check_in`): the phone answers with a heartbeat (what the
 // owner is doing now, for Life) and moves its "Life hasn't checked in" notice further.
 // Background pushes go at priority 5: iOS may hold or drop them, and the phone still polls while it
-// waits on the server. `open` is the visible one: it asks the owner to open the app, as the Pendant
-// holds audio to sync. Never throws.
-export function phoneNudger(db: Db, pusher: Pusher) {
-  return async (ready: NudgeReason, fields: Fields = {}) => {
-    await sendPush(
+// waits on the server. Bursts within `READY_COALESCE_MS` send the first immediately and coalesce the
+// rest into one trailing push. `open` is the visible alert (`voice.waiting`): never coalesced. Never throws.
+export function phoneNudger(
+  db: Db,
+  pusher: Pusher,
+  {
+    coalesceMs = READY_COALESCE_MS,
+    now = (): number => performance.now(),
+    schedule = defaultSchedule,
+  }: {
+    coalesceMs?: number;
+    now?: () => number;
+    schedule?: (fn: () => void, ms: number) => () => void;
+  } = {}
+): (ready: NudgeReason, fields?: Fields) => Promise<void> {
+  let lastSentAt: number = Number.NEGATIVE_INFINITY;
+  let pending: PendingNudge | undefined;
+  let cancelTimer: (() => void) | undefined;
+
+  const sendReady = async (
+    ready: NudgeReason,
+    fields: Fields
+  ): Promise<void> => {
+    const result: { reason?: string; sent: boolean } = await sendPush(
       db,
       pusher,
       "processing",
-      ready === "open" ? { kind: "voice.waiting" } : { kind: "voice.ready" },
+      { kind: "voice.ready" },
       { ready, ...fields }
     );
+    if (result.reason === "no_token") {
+      lastSentAt = Number.NEGATIVE_INFINITY;
+    }
+  };
+
+  const flushPending = (): void => {
+    cancelTimer = undefined;
+    const next: PendingNudge | undefined = pending;
+    pending = undefined;
+    if (next !== undefined) {
+      lastSentAt = now();
+      sendReady(next.ready, {
+        ...next.fields,
+        coalesced: next.coalesced,
+      }).catch((): undefined => undefined);
+    }
+  };
+
+  return async (ready: NudgeReason, fields: Fields = {}): Promise<void> => {
+    if (ready === "open") {
+      await sendPush(
+        db,
+        pusher,
+        "processing",
+        { kind: "voice.waiting" },
+        { ready, ...fields }
+      );
+      return;
+    }
+    const elapsed: number = now() - lastSentAt;
+    if (coalesceMs > 0 && elapsed < coalesceMs) {
+      pending = {
+        coalesced: (pending?.coalesced ?? 0) + 1,
+        fields,
+        ready,
+      };
+      cancelTimer ??= schedule(flushPending, Math.max(1, coalesceMs - elapsed));
+      return;
+    }
+    cancelTimer?.();
+    cancelTimer = undefined;
+    pending = undefined;
+    lastSentAt = now();
+    await sendReady(ready, fields);
   };
 }
 

@@ -1,6 +1,8 @@
 @testable import LifeWire
 import Foundation
+import LifeNavigation
 import Testing
+import Wire
 
 @Test func otherPayloadsOpenNothing() {
     #expect(NotificationRoute(userInfo: [:]) == nil)
@@ -137,7 +139,7 @@ import Testing
     let payloads: [String: [AnyHashable: Any]] = try #require(raw as? [String: [AnyHashable: Any]])
     let expected: [String: NotificationRoute?] = [
         "calendar.added": .appointment("0123456789abcdef", kept: nil),
-        "exactAlert.matched": .thread(pushId: "0123456789abcdef", entryId: nil, life: nil, client: nil),
+        "exactAlert.matched": .exactAlert(pushId: "0123456789abcdef", life: nil, client: nil),
         "requestForOwner.new": .requestForOwner("9f2c41d07ab35e68", requestForOwner: nil, life: nil),
         "requestsForOwner.removed": .removed(["9f2c41d07ab35e68", "0123456789abcdef"]),
         "thread.answered": .thread(pushId: "0123456789abcdef", entryId: nil, life: nil, client: nil),
@@ -151,4 +153,25 @@ import Testing
         let userInfo: [AnyHashable: Any] = try #require(payloads[kind])
         #expect(NotificationRoute(userInfo: userInfo) == route, "\(kind)")
     }
+}
+
+@Test internal func exactAlertNotificationRoutesToMatchingMessage() throws {
+    let chatJSON: String = """
+        {"id":"alrt_0123456789ab","channel":"whatsapp","chat":"kit@s.whatsapp.net","eventId":"whatsapp:kit/m1",\
+        "chatRef":"chat:whatsapp|kit@s.whatsapp.net","messageRef":"msg:whatsapp|whatsapp:kit/m1"}
+        """
+    let chatAlert: ExactAlertTarget = try JSONDecoder.wire.decode(ExactAlertTarget.self, from: Data(chatJSON.utf8))
+    #expect(
+        chatAlert.destination(allowsChat: true)
+            == .chat(
+                .chat(ChatRef(source: "whatsapp", key: "kit@s.whatsapp.net")),
+                around: MessageRef(source: "whatsapp", id: "whatsapp:kit/m1")))
+    #expect(chatAlert.destination(allowsChat: false) == .message("msg:whatsapp|whatsapp:kit/m1"))
+
+    let mailJSON: String = """
+        {"id":"alrt_abcdef012345","channel":"gmail","eventId":"gmail:m9",\
+        "messageRef":"msg:gmail|gmail:m9"}
+        """
+    let mailAlert: ExactAlertTarget = try JSONDecoder.wire.decode(ExactAlertTarget.self, from: Data(mailJSON.utf8))
+    #expect(mailAlert.destination(allowsChat: true) == .message("msg:gmail|gmail:m9"))
 }

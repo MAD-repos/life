@@ -14,6 +14,7 @@ import type { Services } from "../services";
 import { Instant, OffsetInstant } from "../shared/index";
 import {
   addQuietRange,
+  latestPushToken,
   latestSeq,
   quietRangeInput,
   record,
@@ -193,6 +194,11 @@ const Feed = z
       .describe(
         "Settled live short button presses: instants and ids only, emitted once audio and Mac proof cover pressedAt"
       ),
+    pushTokenRegistered: z
+      .boolean()
+      .describe(
+        "Whether this server currently holds a push token for the phone; false after APNs drops a dead token"
+      ),
     quietRanges: z.array(QuietRange),
     removed: z
       .array(
@@ -308,6 +314,7 @@ export function syncRoutes({ db, mac }: Pick<Services, "db" | "mac">) {
               llm: mac.llmState(),
               watch,
             },
+            pushTokenRegistered: Boolean(latestPushToken(db)),
             switches: switches(),
           },
           200

@@ -83,8 +83,6 @@ final class SyncStore {
     /// Keeps the app running while a run finishes after it went to the background (about 30 s).
     @ObservationIgnored private var awake = UIBackgroundTaskIdentifier.invalid
     @ObservationIgnored private var backgroundRunRequested = false
-    /// Read by the uploader off the main actor, to rest between renders in the background.
-    nonisolated private static let inBackground = Mutex(false)
 
     init(
         capture: CaptureStore, library: LibraryStore?, path: NetworkPath = NetworkPath(),
@@ -240,6 +238,7 @@ final class SyncStore {
     /// The same run as any other, or the one going on, then the backup round it starts.
     func handle(_ task: BGTask) {
         backgroundRunRequested = false
+        if !feed.pushTokenRegistered { requestPushTokenRefresh() }
         if current == nil { run() }
         let running = current
         task.expirationHandler = { @Sendable [weak self] in
@@ -500,8 +499,13 @@ final class SyncStore {
                         self.capture.notifier.heard(error, hasPath: self.path.network != .none, at: at)
                     }
                 }) ?? .unpaired
+        let refreshPushToken: @Sendable () -> Void = { [weak self] in
+            Task { @MainActor in self?.requestPushTokenRefresh() }
+        }
         guard wantsCapture, let source else {
-            driver = Driver(library: library, client: client, capture: nil, event: appEvent)
+            driver = Driver(
+                library: library, client: client, capture: nil, event: appEvent,
+                onPushTokenNeeded: refreshPushToken)
             driverDeviceID = deviceID
             driverServerID = serverID
             driverHasCapture = false
@@ -524,7 +528,8 @@ final class SyncStore {
                 event: appEvent)
             self.worker = worker
             driver = Driver(
-                library: library, client: client, capture: .init(worker: worker, uploader: uploader), event: appEvent)
+                library: library, client: client, capture: .init(worker: worker, uploader: uploader), event: appEvent,
+                onPushTokenNeeded: refreshPushToken)
             driverDeviceID = deviceID
             driverServerID = serverID
             driverHasCapture = true
@@ -534,9 +539,32 @@ final class SyncStore {
             return nil
         }
     }
+
+    /// Uploads a newly registered APNs device token right away (even during a short background wake).
+    internal func uploadPushToken() {
+        guard let client else { return }
+        let taskID = Awake()
+        taskID.id = UIApplication.shared.beginBackgroundTask(withName: "push-token") { taskID.end() }
+        Task {
+            defer { taskID.end() }
+            if let fields = await PushToken.send(with: client) {
+                appEvent("push.device_token", fields)
+            }
+        }
+    }
+
+    private func requestPushTokenRefresh() {
+        guard Date.now.timeIntervalSince(Self.lastPushTokenRequest) >= 60 else { return }
+        Self.lastPushTokenRequest = .now
+        UIApplication.shared.registerForRemoteNotifications()
+    }
 }
 
 extension SyncStore {
+    /// Throttles background push-token re-registration requests to at most once a minute.
+    private static var lastPushTokenRequest: Date = .distantPast
+    /// Read by the uploader off the main actor, to rest between renders in the background.
+    nonisolated private static let inBackground = Mutex(false)
     /// The session `client` sends on: the one for this launch, as each driver makes its own (`makeSession`).
     nonisolated private static let session = makeSession()
 
