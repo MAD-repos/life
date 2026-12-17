@@ -115,7 +115,7 @@ describe("phone build on GitHub", () => {
           "Life.app",
           "build-stamp.txt"
         ),
-        "309c19f860\n"
+        "abcdef0\n"
       );
       const gh = async (args: string[]): Promise<string> => {
         if (args[1] === "download") {
@@ -131,7 +131,7 @@ describe("phone build on GitHub", () => {
           declared: new Map(),
           gh,
         })
-      ).rejects.toThrow("GitHub compiled 309c19f860, not 159d71e2f8");
+      ).rejects.toThrow("GitHub compiled abcdef0, not 159d71e2f8");
     });
   });
 });
