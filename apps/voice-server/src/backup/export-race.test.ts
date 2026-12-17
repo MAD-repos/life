@@ -140,3 +140,33 @@ describe("an export beside a working server", () => {
     });
   });
 });
+
+describe("an export whose copied audio is gone before hashing", () => {
+  test("voice-export-copied-file-gone: a file copied, then gone from the folder before hashing, is kept", async () => {
+    await withArchive(async (db, dir, audio) => {
+      addFragment(db, FRAGMENT_KEY);
+      await writeFile(join(audio, FRAGMENT_KEY), "fragment speech");
+      addFragment(db, LOST_KEY);
+      const folder = join(dir, "export");
+      let snapshots = 0;
+      const result = await exportArchive(
+        db,
+        audio,
+        folder,
+        ARCHIVE_COPY_WORKER_URL,
+        join(dir, "hash-cache.json"),
+        true,
+        async () => {
+          snapshots += 1;
+          if (snapshots === 2) {
+            await rm(join(audio, FRAGMENT_KEY));
+          }
+        }
+      );
+      expect(snapshots).toBe(2);
+      expect(result.missingAudio).toBe(1);
+      const manifest = await Bun.file(join(folder, "manifest.json")).json();
+      expect(Object.keys(manifest.files)).toContain(`audio/${FRAGMENT_KEY}`);
+    });
+  });
+});

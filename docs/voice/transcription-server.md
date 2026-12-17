@@ -156,7 +156,10 @@ See `docs/voice/providers.md` for standalone setup.
   to is gone by then (a fragment its block replaced), the export takes a fresh snapshot and copies the new files,
   up to 3 snapshots, and only while each finds fewer missing. No file under `AUDIO_DIR` is ever left out, so a block
   whose job came after the last snapshot is still there. What is still missing after that (audio lost from
-  `AUDIO_DIR` itself) is counted as `missingAudio`; the daily restic snapshot still goes and reports it as a server error.
+  `AUDIO_DIR` itself) is counted as `missingAudio`. A missing pack, source snapshot or completed job's audio still
+  fails the export, as before; for anything else (a fragment, a queued job's block) the daily restic snapshot still
+  goes and reports the count as a server error. A file copied and then gone from `AUDIO_DIR` stays in the export,
+  hashed from its copy.
 - `voice-server import <folder>` needs the server stopped (it takes the archive's lock). It refuses an archive with
   conversations or jobs, or audio in `AUDIO_DIR` other than the export's own, checks every file against the manifest
   before writing, copies beside (`*.importing`), checks the archive's rows against the manifest's counts, migrates

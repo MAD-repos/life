@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Stats } from "node:fs";
 import { lstat, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { sha256Of } from "@life/server/src/core/hash";
 import { z } from "zod";
@@ -12,6 +13,24 @@ const Cache = z.record(
     size: z.number(),
   })
 );
+const isGone = (error: unknown): boolean =>
+  error instanceof Error && "code" in error && error.code === "ENOENT";
+
+// The file to stat for `file`'s hash: its source, or the copy itself when the source is gone since
+// it was copied (a fragment its block replaced meanwhile); with no source nothing is cached, as the
+// next export won't find it either.
+const statOf = async (
+  file: string,
+  source: string | undefined
+): Promise<{ source: string | undefined; stat: Stats }> => {
+  const stat = await lstat(source ?? file).catch((error: unknown) =>
+    source !== undefined && isGone(error) ? undefined : Promise.reject(error)
+  );
+  return stat === undefined
+    ? { source: undefined, stat: await lstat(file) }
+    : { source, stat };
+};
+
 /** Rebuildable hashes, keyed by source-relative names, never by the daily staging folder. */
 export async function exportHashes(path?: string) {
   const parsed = Cache.safeParse(
@@ -36,8 +55,8 @@ export async function exportHashes(path?: string) {
         await rm(part, { force: true });
       }
     },
-    async hash(file: string, key: string, source?: string) {
-      const stat = await lstat(source ?? file);
+    async hash(file: string, key: string, given?: string) {
+      const { source, stat } = await statOf(file, given);
       const old = source ? before[key] : undefined;
       const sha256 =
         old && old.size === stat.size && old.mtime === stat.mtimeMs
