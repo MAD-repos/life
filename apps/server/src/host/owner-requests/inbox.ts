@@ -95,10 +95,13 @@ export const readInboxRequestsForOwner = async () =>
   (await readOpenRequests()).filter(isInboxRequestForOwner);
 
 /** Every open check now with the key it was read from (`ownerRequestsAndKeyNow`): for the connector's versioned reads, withholding unsafe payment cards and folding withheld refs into the key. */
-export const readOpenRequestsAndKey = async () => {
-  const { key, requestsForOwner } = await ownerRequestsAndKeyNow(
+export const readOpenRequestsAndKey = async (
+  isCountingMatters = false
+): ReturnType<typeof ownerRequestsAndKeyNow> => {
+  const { generation, key, requestsForOwner } = await ownerRequestsAndKeyNow(
     readHeld(),
-    monthBudgetOf()
+    monthBudgetOf(),
+    { forMatters: isCountingMatters }
   );
   const safe: typeof requestsForOwner = [];
   const withheld: string[] = [];
@@ -110,6 +113,7 @@ export const readOpenRequestsAndKey = async () => {
     }
   }
   return {
+    generation,
     key: withheld.length > 0 ? `${key}|withheld:${withheld.join(",")}` : key,
     requestsForOwner: safe,
   };

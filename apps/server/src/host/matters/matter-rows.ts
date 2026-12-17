@@ -71,16 +71,22 @@ let kept:
  * (`answerVersionOf`): two processes giving the same version give the same rows.
  */
 export const readMatterRowsNow = async (
-  ...args: Parameters<typeof readRowsAndRequestsNow>
-) => (await readRowsAndRequestsNow(...args)).rows;
+  q: Parameters<typeof openMatters>[0] = {},
+  agentOf?: NonNullable<Parameters<typeof openMatters>[1]> & { stamp: string }
+) => (await readRowsAndRequestsNow(q, agentOf, true)).rows;
 
 /** The matter rows (`readMatterRowsNow`) and the open requests for the owner they were read over, one read of each. */
 async function readRowsAndRequestsNow(
   q: Parameters<typeof openMatters>[0] = {},
-  agentOf?: NonNullable<Parameters<typeof openMatters>[1]> & { stamp: string }
+  agentOf?: NonNullable<Parameters<typeof openMatters>[1]> & { stamp: string },
+  isCountingMatters = false
 ) {
-  const { requestsForOwner: open, key } = await readOpenRequestsAndKey();
-  const keptFor = key;
+  const {
+    generation,
+    requestsForOwner: open,
+    key,
+  } = await readOpenRequestsAndKey(isCountingMatters);
+  const keptFor = `${generation}:${key}`;
   const rest = JSON.stringify([q, agentOf?.stamp ?? null]);
   if (kept?.keptFor !== keptFor) {
     kept = { keptFor, rows: new Map() };

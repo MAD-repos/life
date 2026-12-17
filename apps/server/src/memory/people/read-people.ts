@@ -115,15 +115,19 @@ export async function readPeople() {
   const isOrganization = (ref: string) => isOrganizationNow(refOf(ref));
   const nameOf = (ref: string) =>
     names.get(refOf(ref)) ?? who({ speaker: refOf(ref) });
+  let candidatePool: ReturnType<typeof nameable> | undefined;
+  const candidatesPool = (): ReturnType<typeof nameable> => {
+    candidatePool ??= nameable({ canon, outsideDirectory, truth }).filter(
+      (p) => p.id !== ME
+    );
+    return candidatePool;
+  };
   return {
     /** The Contacts cards Life cannot place: their whole name and their handles say more than one person (`foldsOf`). */
     ambiguousCards,
     /** Who a name could be, as he knows them (`nearNames` over `nameable`): their refs as they read today. */
     candidatesFor: (name: string): string[] =>
-      nearNames(
-        name,
-        nameable({ canon, outsideDirectory, truth }).filter((p) => p.id !== ME)
-      ).map((p) => refOf(`person:${p.id}`)),
+      nearNames(name, candidatesPool()).map((p) => refOf(`person:${p.id}`)),
     canon,
     /** The people his Contacts name (`contact-people.ts`), for the folds. */
     contacts,

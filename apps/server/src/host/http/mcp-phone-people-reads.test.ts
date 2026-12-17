@@ -112,6 +112,7 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     }),
     spyOn(requestsForOwner, "ownerRequestsAndKeyNow").mockImplementation(
       async () => ({
+        generation: 0,
         requestsForOwner: requestsForOwner.inboxRequestsForOwnerOf(
           requestsForOwner
             .requestsForOwnerOf(atBakery)

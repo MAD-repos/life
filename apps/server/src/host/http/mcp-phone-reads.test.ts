@@ -176,6 +176,7 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
     // Every kind of check, as Life's own builders make them over made-up records (`requestsForOwnerOf`), never by hand.
     spyOn(requestsForOwner, "ownerRequestsAndKeyNow").mockImplementation(
       async () => ({
+        generation: 0,
         // As the inbox shows them (`inboxRequestsForOwnerOf`: push ids, urgency), under a made-up key.
         requestsForOwner: requestsForOwner.inboxRequestsForOwnerOf(
           requestsForOwner.requestsForOwnerOf(madeUpInbox).map((c) =>

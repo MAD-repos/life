@@ -383,6 +383,7 @@ const setupYourMoveIbanCard = async (
   );
   spies.push(
     spyOn(requestModel, "ownerRequestsAndKeyNow").mockResolvedValue({
+      generation: 0,
       key: "k1",
       requestsForOwner: [card],
     })
