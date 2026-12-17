@@ -54,6 +54,8 @@ struct ReadAlong: View {
             .foregroundStyle(failed ? Palette.flag : Palette.fg)
             .frame(width: Metrics.Spacing.xl, height: Metrics.ratingMark)
             .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
+            // The whole target takes the tap, not only the drawn mark (a plain button's default).
+            .contentShape(.rect)
         }
         .buttonStyle(.plain).disabled(isFetching)
         .accessibilityLabel(
