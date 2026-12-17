@@ -388,6 +388,7 @@ import Wire
                     PlaceAnswer(place: place).environment(\.isEveryAppInstalled, false)
                 },
                 Sample("WhichPersonBlock", model: .which_person) { WhichPersonBlock(people: Self.people) },
+                Sample("TimelineBlock", model: .timeline) { timelineSamples },
                 Sample("SettingRow", model: .settings) { settingRows },
                 Sample("SettingName") {
                     SettingName(title: "Ask ahead", info: Self.settingsSample.first?.info)

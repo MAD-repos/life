@@ -249,6 +249,42 @@ test("an items block with one ref that opens nothing among open ones is drawn wi
   }
 });
 
+// A timeline keeps every row: a ref that opens nothing is taken off its row alone, never the whole chronology.
+describe("timeline block", () => {
+  test("a timeline with one ref that opens nothing keeps that row without its ref, and its other rows as written", async () => {
+    const refs = spyOn(findRefs, "readRefsProblem").mockImplementation(
+      (ids: readonly string[]): Promise<string | undefined> =>
+        Promise.resolve(
+          ids.includes("msg:whatsapp|gone") ? "no such message" : undefined
+        )
+    );
+    try {
+      const opens = {
+        ref: "life:msg:whatsapp|m1",
+        state: "done",
+        title: "Asked for the deposit back",
+        when: "2026-11-02",
+      };
+      const kept = { title: "The landlord agreed", when: "2026-11-05T14:30" };
+      const written = {
+        items: [opens, { ...kept, ref: "life:msg:whatsapp|gone" }],
+      };
+      const { answer } = await asked("What happened with the deposit?", (r) =>
+        t.fake.hear(r, {
+          kind: "words",
+          text: `So far:\n${fenced("timeline", written)}`,
+        })
+      );
+      expect(answer).toMatchObject({
+        refs: ["msg:whatsapp|m1"],
+        text: `So far:\n${fenced("timeline", { items: [opens, kept] })}`.trim(),
+      });
+    } finally {
+      refs.mockRestore();
+    }
+  });
+});
+
 // items-asks-the-phone-holds (#2750): the server drew refs his phone holds no row for (a check off his thread, a step by
 // its observation, a matter's thread), so the block came up short on his screen.
 test("items-asks-the-phone-holds: an items block keeps the asks his thread holds and its matters, drops the rest", async () => {

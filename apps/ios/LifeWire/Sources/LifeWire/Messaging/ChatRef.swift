@@ -9,9 +9,7 @@ public struct ChatRef: Hashable, Sendable, Codable, CustomStringConvertible {
         (self.source, self.key) = (source, key)
     }
 
-    public init(source: String, key: String) {
-        (self.source, self.key) = (source, key)
-    }
+    public init(source: String, key: String) { (self.source, self.key) = (source, key) }
 
     /// The ref as the server writes it.
     public var description: String { "chat:\(source)|\(key)" }

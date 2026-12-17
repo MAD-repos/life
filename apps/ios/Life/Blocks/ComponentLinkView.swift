@@ -89,6 +89,8 @@ import Wire
             "place": #"{"name":"Café Lune","address":"12 Rue Neuve, Lille"}"#,
             "question": #"{"answers":["Sunday","Saturday","Neither"],"recommended":"Sunday"}"#,
             "table": ##"{"columns":["Bags","Seed"],"rows":[["#420","3"],["#455","4"]],"total":"7"}"##,
+            "timeline":
+                #"{"items":[{"when":"2026-11-02","title":"Asked for the deposit back","state":"done"},{"when":"2026-11-05T14:30","title":"Landlord agreed to return it","detail":"In full, within a week"},{"when":"2026-11-12","title":"Deposit transfer","state":"waiting"}]}"#,
             "which_person":
                 #"{"people":[{"name":"Lena Moreau","line":"From climbing"},{"name":"Lena Petit","line":"Next door"}]}"#,
         ]

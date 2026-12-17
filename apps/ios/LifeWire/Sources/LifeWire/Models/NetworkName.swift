@@ -16,7 +16,5 @@ public enum NetworkName {
     ]
 
     /// The app a network's chat opens in, from its name ("iMessage" opens in Messages; every other in its own).
-    public static func app(_ network: String) -> String {
-        network.lowercased() == "imessage" ? "Messages" : network
-    }
+    public static func app(_ network: String) -> String { network.lowercased() == "imessage" ? "Messages" : network }
 }

@@ -32,6 +32,15 @@ struct BlockView: View {
         case .whichPerson(let people):
             // Faces always draw: they say who the people are. Only the latest turn takes a tap.
             WhichPersonBlock(people: people, say: { _ = actions.say?($0) }).disabled(actions.say == nil)
+        case .timeline(let timeline):
+            TimelineBlock(timeline: timeline)
+                .contextMenu {
+                    copy(
+                        timeline.items.map { item in
+                            ([item.day, item.time, item.title, item.detail] as [String?]).compactMap(\.self)
+                                .joined(separator: " ")
+                        })
+                }
         case .settings(let keys, let offer):
             // A key the read doesn't have is left out.
             SettingsAnswerBlock(keys: keys, offer: offer, say: actions.say)

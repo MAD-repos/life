@@ -14,7 +14,7 @@ export const yearMonthsOf = (years: number[]) =>
   );
 
 /** Observations, an episode and a recorded conversation on three days a month, newest first. */
-export const timelineOf = (months: string[]) =>
+export const personTimelineOf = (months: string[]) =>
   months
     .flatMap((m) =>
       ["03", "12", "25"].flatMap((d) => [
@@ -60,6 +60,6 @@ export const baseOf = (years: number[]) => {
     heldYears: years.map(String),
     offers: [] as PartInputs["offers"],
     ref: "person:ana",
-    timeline: timelineOf(months),
+    timeline: personTimelineOf(months),
   };
 };

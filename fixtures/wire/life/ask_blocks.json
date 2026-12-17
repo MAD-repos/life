@@ -55,6 +55,29 @@
     },
     "kind": "table"
   },
+  "timeline": {
+    "body": {
+      "items": [
+        {
+          "state": "done",
+          "title": "Asked the landlord for the deposit back",
+          "when": "2026-11-02"
+        },
+        {
+          "ref": "life:msg:whatsapp|1",
+          "title": "The landlord agreed to return it in full",
+          "when": "2026-11-05T14:30"
+        },
+        {
+          "detail": "He said within a week",
+          "state": "waiting",
+          "title": "The deposit transfer",
+          "when": "2026-11-12"
+        }
+      ]
+    },
+    "kind": "timeline"
+  },
   "which_person": {
     "body": {
       "people": [

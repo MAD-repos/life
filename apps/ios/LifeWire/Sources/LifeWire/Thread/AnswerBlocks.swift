@@ -1,9 +1,9 @@
 import Foundation
 
-// Mirror of `apps/server/src/records/answer-blocks.ts` (catalog 2), the source of truth: change that file first, then this.
+// Mirror of `apps/server/src/wire/answer-blocks.ts` (catalog 3), the source of truth: change that file first, then this.
 
 /// One of Life's components in an answer: a fenced block, ```` ```life:<kind> ````, around its JSON
-/// (`records/answer-blocks.ts`, the one catalog). The server requests every block before the phone sees it; this reads the
+/// (`wire/answer-blocks.ts`, the one catalog). The server requests every block before the phone sees it; this reads the
 /// shapes it draws and drops any other: an unknown kind, a kind newer than `catalog`, bad JSON. Nothing in a block acts
 /// but Life's own items.
 public enum LifeBlock: Equatable, Sendable {
@@ -43,11 +43,12 @@ public enum LifeBlock: Equatable, Sendable {
     case question(Question)
     case settings(keys: [String]?, offer: Offer?)
     case table(Table)
+    case timeline(Timeline)
     /// Several people a name could be, drawn as face tiles; a tap sends the tile's words, `<name> (<line>)`, as his words.
     case whichPerson([Party])
 
     /// The version of Life's blocks this phone draws, sent with every ask.
-    public static let catalog = 2
+    public static let catalog = 3
 
     public init?(kind: String, json: Data) {
         guard let body = try? JSONSerialization.jsonObject(with: json, options: .fragmentsAllowed) else { return nil }
@@ -90,6 +91,9 @@ public enum LifeBlock: Equatable, Sendable {
         case "which_person":
             guard let people = Self.people(o["people"]) else { return nil }
             self = .whichPerson(people)
+        case "timeline":
+            guard let timeline = Timeline(rows: o["items"]) else { return nil }
+            self = .timeline(timeline)
         default: return nil
         }
         if case .items(let refs) = self, refs.isEmpty { return nil }

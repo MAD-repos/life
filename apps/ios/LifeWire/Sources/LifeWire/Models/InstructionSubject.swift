@@ -33,7 +33,5 @@ extension ChatPageChat {
 }
 
 extension PersonNow {
-    public var instructionSubject: InstructionSubject {
-        InstructionSubject(own: [row.party.ref], reaching: [])
-    }
+    public var instructionSubject: InstructionSubject { InstructionSubject(own: [row.party.ref], reaching: []) }
 }

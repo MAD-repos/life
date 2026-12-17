@@ -268,9 +268,7 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         }
     }
 
-    public func differs(_ shown: SettingValue) -> Bool {
-        shown == value ? isChanged : shown != self.default
-    }
+    public func differs(_ shown: SettingValue) -> Bool { shown == value ? isChanged : shown != self.default }
 
     /// A value in words: a choice's label, a number with its unit, on or off, a list's items. Nil when not set.
     public func words(_ value: SettingValue) -> String? {

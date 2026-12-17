@@ -54,13 +54,11 @@ extension ActionState where Proof == ActionProof {
     public func sendOutcome(to: String?, title: String, channel: String?) -> (word: String, line: String) {
         let sentLine = if let to, !to.isEmpty { "Sent to \(to)." } else { "Sent." }
         switch self {
-        case .idle:
-            return ("Not sure.", "Open Life to check \(title) before trying again.")
+        case .idle: return ("Not sure.", "Open Life to check \(title) before trying again.")
         case .running:
             if DraftDelivery(self) == .sent { return (DraftDelivery.sent.word, sentLine) }
             return ("Sending…", "Already sending. Open Life to check \(title).")
-        case .succeeded, .failed:
-            break
+        case .succeeded, .failed: break
         }
         let delivery = DraftDelivery(self)
         let failed: String? =

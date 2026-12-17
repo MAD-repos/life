@@ -27,7 +27,7 @@ const typeWordsOf = (schema: InputSchema): string => {
   const allowed = schema.enum?.map((value) => JSON.stringify(value)).join(", ");
   return [
     String(schema.type ?? "any value"),
-    allowed ? ` · ${allowed}` : "",
+    allowed === undefined || allowed === "" ? "" : ` · ${allowed}`,
     boundsOf(schema.minLength, schema.maxLength, " characters"),
     boundsOf(schema.minItems, schema.maxItems, " items"),
     boundsOf(schema.minimum, schema.maximum),
@@ -78,7 +78,7 @@ export const catalogMetadataSwift = () => {
     while (json.includes(delimiter)) {
       delimiter += "#";
     }
-    return `        static let ${kind} = decode(
+    return `        internal static let ${kind}: Self = decode(
             ${delimiter}"${json}"${delimiter}
         )`;
   });

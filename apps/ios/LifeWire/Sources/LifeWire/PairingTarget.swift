@@ -6,16 +6,13 @@ public struct PairingTarget: Sendable, Equatable {
     public let origin: URL
     public let clientID: String?
 
-    public init(origin: URL, clientID: String? = nil) {
-        (self.origin, self.clientID) = (origin, clientID)
-    }
+    public init(origin: URL, clientID: String? = nil) { (self.origin, self.clientID) = (origin, clientID) }
 
     /// True when this target admits a pairing at `(origin, clientID)`: exact origin match, and exact `clientID` match
     /// when this target specifies one.
     public func admits(origin: URL?, clientID: String?) -> Bool {
         self.origin == origin && (self.clientID == nil || self.clientID == clientID)
     }
-
 }
 
 /// The Life an answer was decided for, captured once at his tap (on a card, a notification's button or Send, or when he
@@ -28,9 +25,7 @@ public struct PairedLife: Sendable, Equatable {
     public var origin: URL { target.origin }
     public var clientID: String? { target.clientID }
 
-    public init(target: PairingTarget, generation: Int) {
-        (self.target, self.generation) = (target, generation)
-    }
+    public init(target: PairingTarget, generation: Int) { (self.target, self.generation) = (target, generation) }
 
     public init(origin: URL, clientID: String? = nil, generation: Int) {
         self.init(target: PairingTarget(origin: origin, clientID: clientID), generation: generation)
@@ -43,9 +38,7 @@ public struct PairingStamp: Sendable, Equatable {
     public let life: String?
     public let client: String?
 
-    public init(life: String? = nil, client: String? = nil) {
-        (self.life, self.client) = (life, client)
-    }
+    public init(life: String? = nil, client: String? = nil) { (self.life, self.client) = (life, client) }
 
     /// True when the stamp explicitly names `target`: exact origin, and exact non-empty `clientID` whenever `target`
     /// holds one (rejecting `unpaired` stamps).

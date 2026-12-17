@@ -1996,5 +1996,11 @@
     "before": ["sha256:eb25e5d692fde9a7"],
     "key": "tool:read_chat_list",
     "ruling": "Owner's overnight batch of 16 Dec 2026, relayed by the overseer thread (not his verbatim words): \"User-configurable chat list filters: let him hide spam, ads or any chats he doesn't want to see (Life-only local marks, never touching the messages)\"; intended by #3316 (archive business chats automatically): the list answer carries archiveKinds."
+  },
+  {
+    "after": ["3"],
+    "before": ["2"],
+    "key": "const:CATALOG",
+    "ruling": "Owner's overnight batch of 16 Dec 2026, relayed by the overseer thread (not his verbatim words): \"Timeline block in Life's chat answers: one reusable block Life can use whenever it shows a chronology (a matter's history, a day's events, any sequence)\"; intended by #3299 (timeline block in Life's chat answers): the catalog's version rises to 3 with the timeline block, so a phone that draws it says so."
   }
 ]

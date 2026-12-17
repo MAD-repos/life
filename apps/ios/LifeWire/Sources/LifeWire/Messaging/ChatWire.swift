@@ -641,9 +641,7 @@ public enum ChatSnippet {
         public let text: String
         public let isMatch: Bool
 
-        public init(_ text: String, isMatch: Bool) {
-            (self.text, self.isMatch) = (text, isMatch)
-        }
+        public init(_ text: String, isMatch: Bool) { (self.text, self.isMatch) = (text, isMatch) }
     }
 
     /// `\u{2}` opens a match and `\u{3}` closes it (FTS5 `snippet()`); an unclosed match runs to the end.

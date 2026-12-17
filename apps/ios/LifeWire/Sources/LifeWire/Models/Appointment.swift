@@ -35,9 +35,7 @@ public struct Appointment: Decodable, Sendable, Equatable, Identifiable, ParsedR
     public var isRemoved: Bool { removedAt != nil }
 
     /// When it starts: an instant (`Z` or an offset), or the start of its first day at UTC when `allDay`.
-    public var start: Date? {
-        allDay ? Self.day.date(from: startsAt) : Date(wire: startsAt)
-    }
+    public var start: Date? { allDay ? Self.day.date(from: startsAt) : Date(wire: startsAt) }
 
     private static let day: DateFormatter = {
         let f = DateFormatter()

@@ -66,9 +66,7 @@ public struct DesignCatalog: Decodable, Equatable, Sendable, ParsedRead, NamesPa
     public let basics: [String: String]
     public var parties: [Party] { [] }
 
-    init(version: String?, basics: [String: String]) {
-        (self.version, self.basics) = (version, basics)
-    }
+    init(version: String?, basics: [String: String]) { (self.version, self.basics) = (version, basics) }
 
     private enum CodingKeys: String, CodingKey {
         case basics, version

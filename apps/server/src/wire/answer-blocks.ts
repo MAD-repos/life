@@ -8,7 +8,7 @@ import { SETTING_DEFINITIONS } from "./settings/setting-definitions";
 // grammar (`parseRef`). No style, and nothing in a block acts but Life's own items.
 
 /** The catalog's version: the phone says which it draws (`MainSessionAsk.catalog`); a kind newer than that is dropped. */
-const CATALOG = 2;
+const CATALOG = 3;
 
 const LIFE = "life:";
 /** A ref written `life:<ref>`; one written bare, as `read_pending_owner_requests` gives an ask's `ref`, is taken as the same ref. */
@@ -18,6 +18,13 @@ const LifeRef = z
   .min(1)
   .max(300)
   .transform((r) => (r.startsWith(LIFE) ? r : `${LIFE}${r}`));
+/** A timeline's limits: its rows, a row's title and its detail. */
+const TIMELINE_ROWS = 20;
+const TIMELINE_TITLE = 100;
+const TIMELINE_DETAIL = 200;
+/** His own zone's wall time, a date or a date and a minute, never an instant. */
+const WALL_TIME =
+  /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?:T(?:[01]\d|2[0-3]):[0-5]\d)?$/u;
 const Cell = z.union([z.string().trim().min(1).max(200), z.number()]);
 
 /**
@@ -177,8 +184,64 @@ export const BLOCKS = {
       total: 239,
     },
     guide:
-      "values in rows, never a Markdown table (what he spent, amounts, times): `from` the ref holding the numbers (`payments-days:<from>/<to>`, a unit, a message), `columns` (1 to 4), `rows` (1 to 40, one cell per column, clear readable labels, numbers as numbers matching `from`), optional `total`, the sum of the last column",
+      "values in rows, never a Markdown table (what he spent, amounts, counts; things in the order they happened are a `timeline`): `from` the ref holding the numbers (`payments-days:<from>/<to>`, a unit, a message), `columns` (1 to 4), `rows` (1 to 40, one cell per column, clear readable labels, numbers as numbers matching `from`), optional `total`, the sum of the last column",
     since: 1,
+  },
+  /**
+   * A chronology: what happened or is planned, each at its `when`, his own zone's wall time (a date, or a date and a
+   * minute), drawn by day in time order (the phone sorts, keeping equal `when`s as written). A `ref` opens on his tap;
+   * one that does not open is dropped from its row, which stays. Not his day's plan: that has its own format.
+   */
+  timeline: {
+    body: z
+      .object({
+        items: z
+          .array(
+            z
+              .object({
+                detail: z
+                  .string()
+                  .trim()
+                  .min(1)
+                  .max(TIMELINE_DETAIL)
+                  .optional(),
+                ref: LifeRef.optional(),
+                state: z.enum(["done", "waiting", "cancelled"]).optional(),
+                title: z.string().trim().min(1).max(TIMELINE_TITLE),
+                when: z.string().regex(WALL_TIME),
+              })
+              .strict()
+          )
+          .min(2)
+          .max(TIMELINE_ROWS),
+      })
+      .strict(),
+    example: {
+      items: [
+        {
+          state: "done",
+          title: "Asked the landlord for the deposit back",
+          when: "2026-11-02",
+        },
+        {
+          ref: "life:msg:whatsapp|1",
+          title: "The landlord agreed to return it in full",
+          when: "2026-11-05T14:30",
+        },
+        {
+          detail: "He said within a week",
+          state: "waiting",
+          title: "The deposit transfer",
+          when: "2026-11-12",
+        },
+      ],
+    },
+    guide:
+      "a chronology, when the order in time is what he needs to see: how something unfolded, a matter's history, a sequence of past or planned steps (not his day's plan, which keeps its own format)." +
+      " `items`, 2 to 20, oldest first, each `when` in his own zone's wall time, `YYYY-MM-DD`, or `YYYY-MM-DDTHH:MM` when the time matters (never UTC)," +
+      " a `title` that reads on its own, optional `detail`, `state` (`done`, `waiting` or `cancelled`) where it tells him something, and `ref`, what it comes from (a unit, a message, a matter)," +
+      " opened on his tap; the phone groups the items by day: never list the dates again in words",
+    since: 3,
   },
   /**
    * People he may mean, drawn as faces he taps; a tap sends `<name> (<line>)` as his words, and the same person is
@@ -257,6 +320,15 @@ export function parseBlock(
     : { error: "shape" };
 }
 
+/** A timeline block's body as checked. */
+export type TimelineBody = z.infer<(typeof BLOCKS)["timeline"]["body"]>;
+
+/** A checked block's timeline body, if it is a timeline. */
+export const timelineOf = (b: AnswerBlock): TimelineBody | undefined =>
+  b.kind === "timeline"
+    ? BLOCKS.timeline.body.safeParse(b.body).data
+    : undefined;
+
 /** The source a block's written values are checked against, if any (a ref, `life:` dropped). */
 export const blockSourceOf = ({ body, kind }: AnswerBlock) =>
   kind === "table" || kind === "document"
@@ -267,6 +339,11 @@ export const blockSourceOf = ({ body, kind }: AnswerBlock) =>
 export function blockRefsOf(b: AnswerBlock): string[] {
   if (b.kind === "items" || b.kind === "pictures") {
     return (b.body as string[]).map((r) => r.slice(LIFE.length));
+  }
+  if (b.kind === "timeline") {
+    return (timelineOf(b)?.items ?? []).flatMap((i) =>
+      i.ref ? [i.ref.slice(LIFE.length)] : []
+    );
   }
   const from = blockSourceOf(b);
   return from ? [from] : [];
