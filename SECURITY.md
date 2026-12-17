@@ -241,11 +241,11 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   - Other phone field dictation goes to the voice server once recording stops (`POST /dictation/transcript`). No live audio is streamed.
     It follows the same audio scope and vocabulary rules as pendant recordings. Turning transcription off stops processing.
     See [Voice security](docs/voice/SECURITY.md).
-- From the iPhone app, once a Pendant is paired and Life may use location: each location fix (one every five minutes at
-  most while the app runs, `apps/ios/Life/Pendant/LocationRecorder.swift`) goes to Apple's address lookup (MapKit's
-  reverse geocoding) for the spot's short name. Apple sees the coordinates and the phone's IP address, nothing of Life's.
-  Off: set Life's location to Never in the iPhone's Settings (Privacy & Security → Location Services), which records no
-  place at all, or unpair the Pendant.
+- From the iPhone app, whenever Life may use location: each location fix (one every five minutes at most while the app
+  runs, `apps/ios/Life/Pendant/LocationRecorder.swift`) goes to Apple's address lookup (MapKit's reverse geocoding) for
+  the spot's short name. Apple sees the coordinates and the phone's IP address, nothing of Life's. Off: set Life's
+  location to Never in the iPhone's Settings (Privacy & Security → Location Services), which records no place at all, or
+  pause recording.
 - From the Android app, a pairing QR is read by Google Play services' code scanner
   (`apps/android/app/src/main/kotlin/com/ericedouard/life/MainActivity.kt`), which reads the code on the phone; Play
   services may send Google its own usage data about the scanner. Off: open or paste the pairing link instead of
