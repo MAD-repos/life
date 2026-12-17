@@ -74,30 +74,45 @@ export function outgoingProblemOf(
   );
 }
 
-/** What breaks the card's rules beyond its shape, in words the agent can fix; false when nothing does. */
-export function requestSubmissionProblemOf(
+/** Why a card's `question` or `deadline` is refused, read from its raw fields so a refusal for its shape names them too: none when they pass or are absent. */
+export function timeAndQuestionProblemsOf(
+  request: { deadline?: unknown; question?: unknown },
+  now: Date
+): string[] {
+  const ahead =
+    typeof request.deadline === "string"
+      ? Date.parse(request.deadline) - now.getTime()
+      : Number.NaN;
+  return [
+    typeof request.question === "string" &&
+      !request.question.trim().endsWith("?") &&
+      "`question` must end in a ?",
+    (ahead < HOUR || ahead > 14 * DAY) &&
+      "the deadline must be 1 hour to 14 days ahead",
+  ].filter((p): p is string => typeof p === "string");
+}
+
+/** Every break of the card's rules beyond its shape, in words the agent can fix, all at once (one refusal, one retry); none when nothing breaks. */
+export function requestSubmissionProblemsOf(
   ask: z.infer<typeof Ask>,
   now: Date
-) {
+): string[] {
   const ids = ask.options.map((o) => o.id);
-  const ahead = Date.parse(ask.deadline) - now.getTime();
   const silence = ask.options.find((o) => o.id === ask.onSilence);
-  return (
-    (new Set(ids).size !== ids.length && "option ids repeat") ||
-    draftRulesProblemOf(ask) ||
-    silenceProblemOf(ask, silence) ||
-    lookProblemOf(ask, silence) ||
-    optionNeedProblemOf(ask, silence, "adds", "event", "is added") ||
-    eventProblemOf(ask) ||
-    optionNeedProblemOf(ask, silence, "runs", "apify", "runs") ||
-    apifyProblemOf(ask) ||
-    planProblemOf(ask) ||
-    (!ask.question.trim().endsWith("?") && "`question` must end in a ?") ||
-    ((ahead < HOUR || ahead > 14 * DAY) &&
-      "the deadline must be 1 hour to 14 days ahead") ||
-    answersProblemOf(ask) ||
-    loadProblemOf(ask)
-  );
+  return [
+    new Set(ids).size !== ids.length && "option ids repeat",
+    draftRulesProblemOf(ask),
+    silenceProblemOf(ask, silence),
+    lookProblemOf(ask, silence),
+    optionNeedProblemOf(ask, silence, "adds", "event", "is added"),
+    eventProblemOf(ask),
+    optionNeedProblemOf(ask, silence, "runs", "apify", "runs"),
+    apifyProblemOf(ask),
+    planProblemOf(ask),
+    ...timeAndQuestionProblemsOf(ask, now),
+    answersProblemOf(ask),
+    loadProblemOf(ask),
+  ].filter((p): p is string => typeof p === "string" && p !== "");
 }
 
 /** A Markdown link's target, a quote line (someone else's words) and code: none of them his card's own words. */
@@ -358,7 +373,7 @@ const planProblemOf = (ask: z.infer<typeof Ask>) =>
     '`gathered` goes with `plan`, its steps (fetch("ask/plan"))');
 
 /** What breaks the rules of the fields every agent's card writes (`ask`, `recommended`; the agent tool server asks it); false when nothing does. */
-function askFieldsProblemOf(ask: {
+export function askFieldsProblemOf(ask: {
   ask?: string;
   options?: readonly { id: string }[];
   recommended?: string;
@@ -538,7 +553,7 @@ export function requestInstructionsOf(
 }
 
 /**
- * What refuses an agent's card at the agent tool server beyond `requestSubmissionProblemOf`, and the ids of his instructions in force on it
+ * What refuses an agent's card at the agent tool server beyond `requestSubmissionProblemsOf`, and the ids of his instructions in force on it
  * (`instructionsFor`: its matter, its draft's channel, chat and person), kept on its line: a field
  * every agent's card writes missing, a draft he refused, a subject asked again unanswered with no real change (`earlier`:
  * any agent's lapsed cards and the assignment's own withdrawn ones), and the stamp of its matter's sources (`sourceVersions`) its line keeps.

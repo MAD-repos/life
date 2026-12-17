@@ -14,7 +14,11 @@ import {
   matterOfSteps,
   openStepsOf,
 } from "../matters/matter-steps";
-import { readRequestRefsProblem, readsOnce } from "../reads/find-refs";
+import {
+  BLANK_CONTEXT,
+  readRequestRefsProblem,
+  readsOnce,
+} from "../reads/find-refs";
 import { readHisMailTo, resolveDraft } from "./draft-ask";
 import {
   contestOfAskIn,
@@ -31,7 +35,8 @@ import {
   endsProblemOf,
   outgoingProblemOf,
   pageHintOf,
-  requestSubmissionProblemOf,
+  requestSubmissionProblemsOf,
+  timeAndQuestionProblemsOf,
 } from "./owner-request-problems";
 import {
   Ask,
@@ -177,6 +182,8 @@ export interface AgentChecks {
 }
 
 interface Held {
+  /** What else refuses this asker's card, read from its raw arguments, reported with the rest in the one refusal (`parseAsk`): an agent's missing `ask` or `recommended`. */
+  alsoRefuses: (request: Record<string, unknown>) => string | false | undefined;
   /** Agent acknowledged a recent-owner-mail warning and still wants to submit this mail draft. */
   acknowledgeRecentMail?: boolean;
   /** Bind agent permissions and evidence to the actual destination before submission. */
@@ -239,27 +246,46 @@ const checkApifyNeedCap = async (ask: z.infer<typeof Ask>): Promise<void> => {
   }
 };
 
+/**
+ * A card's ask, checked whole: every problem found goes back in one refusal (its shape's, the rules beyond it, a blank
+ * `context`, `alsoRefuses`'), so the asker fixes them all in one more call, never one per call.
+ */
 function parseAsk(
   request: Record<string, unknown>,
   now: Date,
-  { typed, seenUpTo }: Pick<Partial<Held>, "typed" | "seenUpTo">
+  {
+    typed,
+    seenUpTo,
+    alsoRefuses,
+  }: Pick<Partial<Held>, "typed" | "seenUpTo" | "alsoRefuses">
 ): z.infer<typeof Ask> {
   const parsed = Ask.safeParse(request);
+  if (parsed.success) {
+    const refusal = askedDraftRefusalOf(parsed.data.draft, typed, seenUpTo);
+    if (refusal) {
+      throw new Error(refusal);
+    }
+  }
+  const problems = [
+    ...(parsed.success
+      ? requestSubmissionProblemsOf(parsed.data, now)
+      : timeAndQuestionProblemsOf(request, now)),
+    typeof request.context === "string" && request.context.trim() !== ""
+      ? undefined
+      : BLANK_CONTEXT,
+    Array.isArray(request.changed) &&
+      request.changed.includes("edit:hand") &&
+      "`edit:hand` is his own edit, never an asker's",
+    alsoRefuses?.(request),
+  ].filter((p): p is string => typeof p === "string" && p !== "");
   if (!parsed.success) {
+    const also = problems.length > 0 ? ` Also: ${problems.join("; ")}.` : "";
     throw notDone(
-      `${z.prettifyError(parsed.error)}${pageHintOf(request, parsed.error)}`
+      `${z.prettifyError(parsed.error)}${also}${pageHintOf(request, parsed.error)}`
     );
   }
-  const refusal = askedDraftRefusalOf(parsed.data.draft, typed, seenUpTo);
-  if (refusal) {
-    throw new Error(refusal);
-  }
-  const problem =
-    (parsed.data.changed?.includes("edit:hand") &&
-      "`edit:hand` is his own edit, never an asker's") ||
-    requestSubmissionProblemOf(parsed.data, now);
-  if (problem) {
-    throw notDone(`${problem}.`);
+  if (problems.length > 0) {
+    throw notDone(`${problems.join("; ")}.`);
   }
   return parsed.data;
 }
@@ -295,6 +321,7 @@ async function submitRequestForOwner(
   readChat: typeof resolveDraft,
   {
     acknowledgeRecentMail,
+    alsoRefuses,
     claim = (_subject, _matter, _id, _replacing, write) => write({}),
     checkAgent = async (): Promise<AgentChecks> => ({}),
     prefer,
@@ -302,7 +329,7 @@ async function submitRequestForOwner(
     typed,
   }: Partial<Held> = {}
 ) {
-  const ask = parseAsk(request, now, { typed, seenUpTo });
+  const ask = parseAsk(request, now, { alsoRefuses, typed, seenUpTo });
   await checkApifyNeedCap(ask);
   // A step no open matter holds would never be listed: refused, so no question goes unseen. A matter's own id rides on
   // its newest step: a step outlives a re-group, a matter id doesn't.
