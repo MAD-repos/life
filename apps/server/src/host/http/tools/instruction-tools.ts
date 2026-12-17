@@ -65,7 +65,7 @@ export const APPLY_OWNER_INSTRUCTION = sharedWrite({
     return done;
   },
   says: [
-    "On his word, amend existing preferences with `replaces`, consolidate with `alsoReplaces`, end with `until` now. Add only a distinct preference.",
+    "On his word: amend a preference (`replaces`; merge more with `alsoReplaces`), end it (`until` now); add only a distinct one.",
     [
       "How he wants Life to behave from now on, held until he ends or replaces it. `text`: the complete current wording. Amend the relevant preference by ID, preserving unaffected details and exceptions. Consolidate overlapping prose with the same expiry in one write using `replaces` and an `alsoReplaces` list of additional IDs. Keep independent preferences separate even in the same scope. Omitting `effect` on an edit keeps the control, subject and filter. Only to remove the control, set `effect` to `none` without `about`. Use `read_instructions` if unsure or stale.",
       '`scope`: where it holds, in his words ("everything", "people whose number ends in 3", "spam mail", a person or a project by name); every model deciding for him reads it with the line and judges where it reaches.',

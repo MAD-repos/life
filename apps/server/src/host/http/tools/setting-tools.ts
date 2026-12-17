@@ -96,7 +96,7 @@ export const CHANGE_SETTING = sharedWrite({
     return now;
   },
   says: [
-    "On his word or his tap: change his settings, each `{key, value}` (`null`: its default). Keys, values and rules: `read_settings`.",
+    "On his word or tap: change his settings, each `{key, value}` (`null`: its default); keys and rules in `read_settings`.",
     () =>
       [
         'Change his settings: `changes`, each `{key, value}` of a setting `read_settings` lists, `value` as its `value` reads there (`null` puts its default back; say the new value and its default). A key not listed or a value that does not fit is refused, changing nothing. `typed` settings never change on spoken words; `confirm` ones (and a `leaves` one widening what leaves the Mac or a path Life runs) only after his "Are you sure?": his tap in his app (`confirmed`) or `--yes` in the terminal.',
