@@ -344,7 +344,7 @@
     "contracts": {
       "n1-doors": "merge-scripts"
     },
-    "sha256": "b304c9437b749185fcc857bfabaed472aa31a0148ebfa86f47c9f76b0c50c4aa"
+    "sha256": "548cb5da0c887af666304c4697ed18c2bdcf3e3373bd32390ccfcaa3d1308151"
   },
   "docs/voice/processing.md": {
     "contracts": {
