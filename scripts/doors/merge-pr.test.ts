@@ -5,6 +5,7 @@ import type { PrMergeInput } from "./merge-pr";
 import {
   checkPrForMerge,
   isOpenIssueJson,
+  isStrictPath,
   mergeArgs,
   reviewEvidenceOf,
 } from "./merge-pr";
@@ -336,5 +337,53 @@ describe("reviewed landing proof: refusals and squash", () => {
   it("still requires the exact reviewed head", () => {
     const body = reviewOf("Proof: shown").replace(HEAD, BASE);
     expect(reviewEvidenceOf(body, HEAD).problems).toHaveLength(1);
+  });
+});
+
+describe("strict work needs an independent reviewer", () => {
+  const Strict = ["scripts/doors/merge-pr.ts", "README.md"];
+  const Proof = "Proof: the refusal printed on a synthetic PR (local)";
+  const withReviewer = (who?: string): string =>
+    reviewOf([who === undefined ? "" : `Reviewer: ${who}`, Proof].join("\n"));
+
+  it("reads strict paths from .work-on-code.json, honouring its exclusions", () => {
+    expect(isStrictPath("scripts/doors/merge-pr.ts")).toBe(true);
+    expect(isStrictPath(".github/workflows/portable.yml")).toBe(true);
+    expect(isStrictPath("scripts/release/ota-server.ts")).toBe(false);
+    expect(isStrictPath("apps/server/src/core/clip-words.ts")).toBe(false);
+  });
+
+  it("admits strict work reviewed by a named independent reviewer", () => {
+    for (const who of [
+      "Codex gpt-6.3-astra, independent",
+      "Claude Opus 5.5, separate session",
+    ]) {
+      expect(
+        reviewEvidenceOf(withReviewer(who), HEAD, Strict).problems
+      ).toStrictEqual([]);
+    }
+  });
+
+  it("refuses strict work with no reviewer, a self-review or two reviewers", () => {
+    for (const body of [
+      withReviewer(),
+      withReviewer(""),
+      withReviewer("self-review of a bounded fix"),
+      withReviewer("the builder"),
+      withReviewer("repair coordinator (independent; wrote none of this diff)"),
+      reviewOf(`Reviewer: Codex\nReviewer: Claude\n${Proof}`),
+    ]) {
+      expect(
+        reviewEvidenceOf(body, HEAD, Strict).problems.join("\n")
+      ).toContain("need one Reviewer: line naming an independent reviewer");
+    }
+  });
+
+  it("leaves non-strict work on its focused review alone", () => {
+    expect(
+      reviewEvidenceOf(withReviewer(), HEAD, [
+        "apps/server/src/core/clip-words.ts",
+      ]).problems
+    ).toStrictEqual([]);
   });
 });
