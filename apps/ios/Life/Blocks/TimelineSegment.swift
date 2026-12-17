@@ -22,10 +22,9 @@ internal struct TimelineSegment: View {
         // A point right at a path's end is not drawn: the path runs a hair past the last one.
         let end: CGFloat = stretch == .unclear ? bottom + Metrics.Spacing.hairlineGap : bottom
         if bottom > top {
-            // One x for both ends: two dots of different sizes round their middles apart, and the line would lean.
             Path { path in
                 path.move(to: CGPoint(x: upper.midX, y: top))
-                path.addLine(to: CGPoint(x: upper.midX, y: end))
+                path.addLine(to: CGPoint(x: lower.midX, y: end))
             }
             .stroke(Palette.faint.opacity(Metrics.Timeline.lineOpacity), style: style(length: bottom - top))
         }

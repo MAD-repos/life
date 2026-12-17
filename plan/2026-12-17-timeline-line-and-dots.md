@@ -40,9 +40,8 @@ Decisions:
 - The rail is the leading edge: a dot, then the words. No date column, so no gap and full width for titles.
 - Each event: its date (and time) first, centred on the dot; then title, then detail. Today, Yesterday and Tomorrow by
   name; the year only when it is not this one. A day is named once: a later event that day shows its time alone.
-- Dots: default `muted`, success `ok`, failure `flag`, all filled; waiting an open ring in `fg`; cancelled a small `faint` one,
-  its title struck through. Shape tells open from settled without colour; with Differentiate Without Colour, success
-  and failure carry a check and a cross.
+- Dots, all one size: default `muted`, success `ok`, failure `flag`, cancelled `faint` with its title struck through, all
+  filled; waiting an open ring in `fg`.
 - Segments run dot to dot, drawn from the dots' own positions, quieter than the dots: solid, dashed (`expected`),
   dotted (`unclear`).
 - VoiceOver says the date, title, state, detail and stretch. Nothing moves on its own.
