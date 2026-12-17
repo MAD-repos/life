@@ -81,7 +81,7 @@ struct RootView: View {
                         MessagingTab().modifier(TabPlacementReader(sideBar: $sideBar, isTabSidebar: $isTabSidebar))
                             .toolbarVisibility(systemTabBar, for: .tabBar)
                     } label: {
-                        let isOn = door.selectedTab == .messaging
+                        let isOn: Bool = door.selectedTab == .messaging
                         Label(GlanceCopy.messaging, image: isOn ? "tab.messaging" : "tab.messaging.outline")
                     }
                     .badge(life.messaging.list.unreadChats ?? 0)

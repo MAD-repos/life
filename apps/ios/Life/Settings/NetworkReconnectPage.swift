@@ -4,9 +4,9 @@ import LifeWire
 import SwiftUI
 
 /// Reconnects a signed-out messaging bridge from Settings → Messaging (`reconnect_messaging_network`).
-struct NetworkReconnectPage: View {
-    let source: String
-    let label: String
+internal struct NetworkReconnectPage: View {
+    internal let source: String
+    internal let label: String
 
     @Environment(LifeStore.self) private var life: LifeStore
     @Environment(\.dismiss) private var dismiss: DismissAction
@@ -14,7 +14,7 @@ struct NetworkReconnectPage: View {
     @State private var store: NetworkReconnectStore?
     @State private var values: [String: String] = [:]
 
-    var body: some View {
+    internal var body: some View {
         SettingsScroll(spacing: Metrics.Spacing.xl) {
             MessagingOutOfReach()
             header
@@ -24,7 +24,7 @@ struct NetworkReconnectPage: View {
         .navigationTitle("Reconnect \(label)")
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            let reconnect = NetworkReconnectStore(
+            let reconnect: NetworkReconnectStore = .init(
                 network: source,
                 onDone: { [life] in await life.refreshAfterNetworkReconnect() },
                 call: { [life] request in try await life.reconnectMessagingNetwork(request) }

@@ -11,10 +11,10 @@ import XCTest
     /// How many times `words` show on the chat page: as his message or the open draft's words, or as a sending or sent
     /// bubble, one element whose words the test runner still lists under it.
     private func copies(of words: String) -> Int {
-        let inPlace = app.descendants(matching: .any)
+        let inPlace: XCUIElementQuery = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label IN %@", ["Sending: \(words)", "Sent: \(words)"]))
-        let alone = NSPredicate(format: "label == %@", words)
-        let inBubbles = inPlace.allElementsBoundByIndex.reduce(0) { $0 + $1.staticTexts.matching(alone).count }
+        let alone: NSPredicate = .init(format: "label == %@", words)
+        let inBubbles: Int = inPlace.allElementsBoundByIndex.reduce(0) { $0 + $1.staticTexts.matching(alone).count }
         return app.staticTexts.matching(alone).count + inPlace.count - inBubbles
     }
 
@@ -38,7 +38,7 @@ import XCTest
         appears(app.staticTexts["Life drafted this"], "Life's draft")
         eachOnce("drafted")
         // The draft's own Send, on the page: the composer's Send key under it has the same label.
-        let send = app.scrollViews[AID.chatPage].buttons["Send"].firstMatch
+        let send: XCUIElement = app.scrollViews[AID.chatPage].buttons["Send"].firstMatch
         appears(send, "the draft's Send")
         send.tap()
         // His tap is answered; Life's next read no longer has the draft, and nothing landed yet.

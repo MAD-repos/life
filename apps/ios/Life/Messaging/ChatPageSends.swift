@@ -181,7 +181,7 @@ struct ChatPageSends: View {
 extension View {
     /// A bubble standing in for a part he sent, as one element: "Sending: …" until its part is confirmed, then
     /// "Sent: …". A label alone would stamp each of its parts (words, time, tick), read three times.
-    func sendingBubble(_ words: String, isPending: Bool) -> some View {
+    internal func sendingBubble(_ words: String, isPending: Bool) -> some View {
         accessibilityElement(children: .ignore).accessibilityLabel(isPending ? "Sending: \(words)" : "Sent: \(words)")
     }
 }

@@ -14,7 +14,7 @@ import XCTest
         poll("one mint_pairing_code") {
             self.calls().filter { $0["tool"] as? String == "mint_pairing_code" }.count == 1
         }
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let shot: XCTAttachment = .init(screenshot: XCUIScreen.main.screenshot())
         shot.name = "devices-and-pairing-code"
         shot.lifetime = .keepAlways
         add(shot)
