@@ -107,6 +107,10 @@ public protocol LifeAPI: Sendable {
     /// bound to `target`.
     func webAddressProof(_ proof: WebAddressProof.Proof?, for target: PairingTarget) async throws
         -> WebAddressProof.Answer
+    /// His card's sign-in form (`POST /sign-in`): what the site showed.
+    func signIn(_ form: SiteSignIn.Form, for target: PairingTarget) async throws -> SiteSignIn.Answer
+    /// The one-use code a sign-in waits on (`POST /sign-in/code`): what the site showed.
+    func enterSignInCode(_ code: SiteSignIn.Code, for target: PairingTarget) async throws -> SiteSignIn.Answer
 }
 
 extension LifeAPI {
@@ -369,6 +373,14 @@ public struct MCPLifeAPI: LifeAPI {
         _ proof: WebAddressProof.Proof?, for target: PairingTarget
     ) async throws -> WebAddressProof.Answer {
         try await client.webAddressProof(proof, for: target)
+    }
+
+    public func signIn(_ form: SiteSignIn.Form, for target: PairingTarget) async throws -> SiteSignIn.Answer {
+        try await client.signIn(form, path: "sign-in", for: target)
+    }
+
+    public func enterSignInCode(_ code: SiteSignIn.Code, for target: PairingTarget) async throws -> SiteSignIn.Answer {
+        try await client.signIn(code, path: "sign-in/code", for: target)
     }
 
     public func submitOwnerComposedMessage(_ card: OwnerComposedMessage, for target: PairingTarget) async throws

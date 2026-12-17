@@ -42,6 +42,8 @@ extension RequestForOwner {
         /// A QR code's text, and where the payee sent it.
         let payload: String?
         let source: String?
+        /// A sign-in's account at its site, as the card names it (`signin`).
+        let account: String?
         /// What a PromptPay code asks, in Life's words, and whether that is another amount than the card's (Life's
         /// reading of the code, `qrAsksOf`, `memory/needs.ts`).
         let asks: String?
@@ -82,6 +84,7 @@ extension RequestForOwner {
             copy = try? c.decodeIfPresent(Bool.self, forKey: .copy)
             payload = try? c.decodeIfPresent(String.self, forKey: .payload)
             source = try? c.decodeIfPresent(String.self, forKey: .source)
+            account = try? c.decodeIfPresent(String.self, forKey: .account)
             asks = try? c.decodeIfPresent(String.self, forKey: .asks)
             asksOther = try? c.decodeIfPresent(Bool.self, forKey: .asksOther)
             ref = try? c.decodeIfPresent(String.self, forKey: .ref)
@@ -98,7 +101,7 @@ extension RequestForOwner {
         private enum CodingKeys: String, CodingKey {
             case kind, line, bank, number, holder, scheme, value, currency, label, text, url, vendor, name, place,
                 reminders, copy,
-                payload, source, asks, asksOther, ref, googleMapsUrl, appleMapsUrl, boltUrl, steps
+                payload, source, account, asks, asksOther, ref, googleMapsUrl, appleMapsUrl, boltUrl, steps
         }
 
         /// The rows the card draws, decided here once: the view only draws them. A need whose fields say nothing
@@ -180,13 +183,28 @@ extension RequestForOwner {
                     }
                 rows = [NeedRow(glyph: .note, text: line)] + links
             // The code itself is the card's hero (`RequestForOwner.payCode`); without its text, its line.
+            // A sign-in: the site, as its host (https only), and the account Life will sign in as.
+            case .signin:
+                rows =
+                    [
+                        signInSite.map { NeedRow(glyph: .link, text: $0) },
+                        account.map { NeedRow(glyph: .person, text: $0) },
+                    ].compactMap(\.self)
             // An Apify run (Life's line: what, by which actor, its estimate, cap and input); a code's line without its text;
-            // an access card's steps (Life's line: numbered, each with its status) until its own view (life#1558);
-            // a sign-in (Life's line: its site and account) until its sign-in form (life#3395).
-            case .access, .apify, .qr, .signin, .unknown: rows = []
+            // an access card's steps (Life's line: numbered, each with its status) until its own view (life#1558).
+            case .access, .apify, .qr, .unknown: rows = []
             }
             return rows.isEmpty ? [NeedRow(glyph: .note, text: line)] : rows
         }
+
+        /// A sign-in's site as he reads it: its host, only for an https address (`signin`).
+        public var signInSite: String? {
+            guard kind == .signin, let url, url.scheme?.lowercased() == "https" else { return nil }
+            return url.host()
+        }
+
+        /// The account a sign-in's form starts with, as the card names it (`signin`); he may change it.
+        public var signInAccount: String? { kind == .signin ? account : nil }
 
         /// A reminder's lead as he reads it: "30 min before", "2 h before", "1 day before".
         static func beforeWords(_ minutes: Int) -> String {

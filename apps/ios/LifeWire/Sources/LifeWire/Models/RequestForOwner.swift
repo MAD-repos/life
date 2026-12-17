@@ -44,6 +44,9 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         public let runs: Bool?
         /// His pick of it alone is his word that he did the step: Life looks for it done (`looks`, "I've paid").
         public let looks: Bool?
+        /// A sign-in card's one option: his card's own sign-in form answers it once the site shows him signed in
+        /// (`signsIn`, "Sign in"), never his tap alone (`POST /sign-in`).
+        public let signsIn: Bool?
         public let takes: Takes?
         /// His pick of it, alone and with no words, is his word that the card's step or matter is done: Life writes an
         /// `outdated` correction no code unsays, so the phone holds it for Undo wherever the card is shown.

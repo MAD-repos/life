@@ -197,7 +197,7 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   scripts open one, and those could as well forward his login from the site's own server. Then the
   requests that browser makes on that site for the card's task: the asking worker's reads (`read_signed_in_site`, below).
   Never stored, logged or shown to a model; his card is answered only once the site shows him signed in; the browser
-  closes 30 minutes after his sign-in began, and his Undo (even after the worker took his answer) closes it sooner. Off: no sign-in card is asked while `canSignInNow` is false, and he can always pick another option.
+  closes 30 minutes after his sign-in began, and his Undo (even after the worker took his answer) closes it sooner. Off: nothing goes unless he submits a card's sign-in form himself, and he can always pick another option; with no Chrome on the Mac (`canSignInNow`) no sign-in card is asked.
 - To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps
   prompts (`docs/operations.md`, "Model engines"): his Claude or Codex (OpenAI, `chatgpt.com`) subscription through its own CLI, or with his
   key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). Phone & FaceTime call lines reach the model exactly as WhatsApp

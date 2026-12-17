@@ -168,6 +168,8 @@ public struct OwnerRequestNotification: Sendable, Equatable {
         // A multi-select card's ticks need the app: only its plain no is one tap.
         (!requestForOwner.isMultiSelect || option.plainNo == true)
             && requestForOwner.group != .voice && option.takes == nil && option.outgoing != true && option.ends == nil
+            // A sign-in's Sign in is its form in the app: only the site, signed in, answers it.
+            && option.signsIn != true
             && (option.looks != true || requestForOwner.doneSeenBy == .access)
             && !requestForOwner.isHandOver(option) && !requestForOwner.createsOrganizationBySheet(option)
     }

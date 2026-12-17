@@ -4,6 +4,7 @@ import {
   beforeAll,
   beforeEach,
   expect,
+  mock,
   setSystemTime,
   spyOn,
   test,
@@ -33,6 +34,11 @@ import {
 
 // One made-up occurrence of each kind the phone is sent, for the phone's coverage test (`scripts/gates/ask-coverage.test.ts`):
 // the needs a card holds, Life's answer blocks, and the card parts beyond its question. Written by the server's own code.
+
+// Life can sign in on this Mac (Chrome is there), so a sign-in card is asked.
+mock.module("../../memory/asks/sign-in-ready", () => ({
+  canSignInNow: () => true,
+}));
 
 beforeEach(() => {
   rmSync(OWNER_REQUESTS, { force: true });
@@ -206,6 +212,27 @@ test("the card parts beyond its question: quick edits, what changed, and each op
         { id: "no", label: "No" },
       ],
     }),
+    // A sign-in card: its form signs in; its task here an assignment's own (a sign-in card belongs to a task).
+    await submitOwnerRequest(
+      "planner",
+      {
+        ask: "Sign in for the invoice",
+        context: "A made-up reason to ask.",
+        deadline: new Date(Date.now() + 2 * DAY).toISOString(),
+        needs: [NEEDS.signin],
+        onSilence: null,
+        options: [
+          { id: "sign-in", label: "Sign in", signsIn: true },
+          { id: "no", label: "No" },
+        ],
+        question: "Sign in to get the invoice?",
+        recommended: "sign-in",
+        title: "Sign in",
+      },
+      undefined,
+      read,
+      { assignment: "asg_wire" }
+    ),
   ];
   // His hand edit: the card he edited is withdrawn, its copy with his text (`edit:hand`) asked last.
   const handled = (
