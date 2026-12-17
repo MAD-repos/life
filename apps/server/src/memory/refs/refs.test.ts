@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { parseSourcedRef } from "../../core/source-name";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import {
   askDeepLinkOf,
@@ -89,6 +90,15 @@ test("a message ref splits at its first |: the message id may hold / and #", () 
     kind: "message",
     message: "github:acme/tools#12/c9|x",
     source: "github",
+  });
+  expect(parseSourcedRef("msg:whatsapp|m1")).toStrictEqual({
+    id: "msg:whatsapp|m1",
+    kind: "message",
+    message: "m1",
+    source: "whatsapp",
+  });
+  expect(parseSourcedRef("ep_0123456789ab")).toStrictEqual({
+    error: '"ep_0123456789ab" is not a sourced ref',
   });
 });
 
