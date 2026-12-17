@@ -92,6 +92,13 @@ export const timeAndQuestionProblemsOf = (
   ].filter((p): p is string => typeof p === "string");
 };
 
+/** His own words, the last answer of every agent's card (the phone's), which no option repeats. */
+const TELL = /^tell the agent\b/i;
+/** An option that names the agent's own controls: those are his agent sheet's, and a pick of it only says the word. ponytail: English words only; a label in another language gets through. */
+const AGENT_CONTROL = /\b(stop|pause|restart|resume|kill)\b.*\bagent\b/i;
+/** A label after the first shares its row with two others: a third of the phone's row at its size. */
+const SHARED_ROW_CHARS = 14;
+
 /** How many options a card may have, and a multi-select card. */
 const MOST_OPTIONS = 3;
 const MOST_MULTI_SELECT_OPTIONS = 4;
@@ -115,33 +122,45 @@ export const optionProblemsOf = (
     return [];
   }
   const options = parsed.data;
-  const ids = options.map((o) => o.id);
-  const labels = options.map((o) => o.label.trim().toLowerCase());
-  const most =
-    request.multiSelect === true ? MOST_MULTI_SELECT_OPTIONS : MOST_OPTIONS;
-  const part: OptionsPart = {
+  return optionRulesProblemsOf({
     multiSelect: request.multiSelect === true ? true : undefined,
     options,
     recommended:
       typeof request.recommended === "string" ? request.recommended : undefined,
-  };
+  });
+};
+
+/** Every break of the rules that read only a card's options (`OptionsPart`): ids or labels twice, too many, his own words or the agent's controls as an option, a label too long, Life's icons; none when they pass. */
+function optionRulesProblemsOf(part: OptionsPart): string[] {
+  const { options } = part;
+  const ids = options.map((o) => o.id);
+  const labels = options.map((o) => o.label.trim().toLowerCase());
+  const most = part.multiSelect ? MOST_MULTI_SELECT_OPTIONS : MOST_OPTIONS;
   return [
     new Set(ids).size !== ids.length && "option ids repeat",
     options.length > most && tooManyOptionsWordsOf(most),
     new Set(labels).size !== labels.length && "option labels repeat",
+    options.some((o) => TELL.test(o.label.trim())) &&
+      'no option is "Tell the agent…": his own words are always the card\'s last answer (fetch("ask/options"))',
+    options.some((o) => AGENT_CONTROL.test(o.label.trim())) &&
+      "no option controls the agent (stop, pause, restart): that is his agent sheet's, and a pick of it only says the word",
     labelLengthProblemOf(part),
+    options.some((o) => o.icon && isLifeActIcon(o.icon)) &&
+      'the icons send, add_to_calendar, done and agent are Life\'s: it draws them on the options it acts on (fetch("ask/options"))',
+    options.some((o) => o.ends && o.icon && !DROP_ICONS.includes(o.icon)) &&
+      'an `ends` option closes the step or matter: no icon (Life draws done), or `drop` or `no` (fetch("ask/options"))',
+    options.some((o) => o.icon && (o.outgoing || o.adds || o.looks)) &&
+      'an `outgoing`, `adds` or `looks` option has no `icon`: Life draws its own (fetch("ask/options"))',
   ].filter((p): p is string => typeof p === "string" && p !== "");
-};
+}
 
 /** Every break of the card's rules beyond its shape, in words the agent can fix, all at once (one refusal, one retry); none when nothing breaks. */
 export function requestSubmissionProblemsOf(
   ask: z.infer<typeof Ask>,
   now: Date
 ): string[] {
-  const ids = ask.options.map((o) => o.id);
   const silence = ask.options.find((o) => o.id === ask.onSilence);
   return [
-    new Set(ids).size !== ids.length && "option ids repeat",
     draftRulesProblemOf(ask),
     silenceProblemOf(ask, silence),
     lookProblemOf(ask, silence),
@@ -151,7 +170,8 @@ export function requestSubmissionProblemsOf(
     apifyProblemOf(ask),
     planProblemOf(ask),
     ...timeAndQuestionProblemsOf(ask, now),
-    answersProblemOf(ask),
+    multiSelectProblemOf(ask),
+    ...optionRulesProblemsOf(ask),
     loadProblemOf(ask),
   ].filter((p): p is string => typeof p === "string" && p !== "");
 }
@@ -189,37 +209,6 @@ function loadProblemOf(ask: z.infer<typeof Ask>) {
       `"${internal[0]}" is Life's inside: he reads no ids and no names of agents or roles; link Life's things as \`[words](life:<ref>)\``) ||
     (context.length > CONTEXT_CHARS &&
       `\`context\` holds ${context.length} characters as he reads them (${CONTEXT_CHARS} at most): keep only what he needs to decide`)
-  );
-}
-
-/** His own words, the last answer of every agent's card (the phone's), which no option repeats. */
-const TELL = /^tell the agent\b/i;
-/** An option that names the agent's own controls: those are his agent sheet's, and a pick of it only says the word. ponytail: English words only; a label in another language gets through. */
-const AGENT_CONTROL = /\b(stop|pause|restart|resume|kill)\b.*\bagent\b/i;
-/** A label after the first shares its row with two others: a third of the phone's row at its size. */
-const SHARED_ROW_CHARS = 14;
-
-/** What breaks the one rule of a card's answers (`fetch("ask/options")`): 2 or 3 options (4 on a multi-select card), short labels, no label twice, none repeating his own words or controlling the agent, and no icon of Life's acts; false when nothing does. */
-function answersProblemOf(ask: z.infer<typeof Ask>) {
-  const labels = ask.options.map((o) => o.label.trim().toLowerCase());
-  const most = ask.multiSelect ? MOST_MULTI_SELECT_OPTIONS : MOST_OPTIONS;
-  return (
-    multiSelectProblemOf(ask) ||
-    (ask.options.length > most && tooManyOptionsWordsOf(most)) ||
-    (new Set(labels).size !== labels.length && "option labels repeat") ||
-    (ask.options.some((o) => TELL.test(o.label.trim())) &&
-      'no option is "Tell the agent…": his own words are always the card\'s last answer (fetch("ask/options"))') ||
-    (ask.options.some((o) => AGENT_CONTROL.test(o.label.trim())) &&
-      "no option controls the agent (stop, pause, restart): that is his agent sheet's, and a pick of it only says the word") ||
-    labelLengthProblemOf(ask) ||
-    (ask.options.some((o) => o.icon && isLifeActIcon(o.icon)) &&
-      'the icons send, add_to_calendar, done and agent are Life\'s: it draws them on the options it acts on (fetch("ask/options"))') ||
-    (ask.options.some(
-      (o) => o.ends && o.icon && !DROP_ICONS.includes(o.icon)
-    ) &&
-      'an `ends` option closes the step or matter: no icon (Life draws done), or `drop` or `no` (fetch("ask/options"))') ||
-    (ask.options.some((o) => o.icon && (o.outgoing || o.adds || o.looks)) &&
-      'an `outgoing`, `adds` or `looks` option has no `icon`: Life draws its own (fetch("ask/options"))')
   );
 }
 

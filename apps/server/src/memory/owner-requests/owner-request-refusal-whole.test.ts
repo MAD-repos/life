@@ -67,6 +67,26 @@ describe("a card refused for its shape", () => {
     expect(why).toContain("at most 14 characters");
   });
 
+  test("names Life's own icons, his own words and the agent's controls among its options", async () => {
+    const why = await refusalOf({
+      options: [
+        { icon: "send", id: "ok", label: "Got it" },
+        { id: "tell", label: "Tell the agent" },
+        { id: "stop", label: "Stop the agent" },
+      ],
+      question: "Did this notification reach you?",
+      title: "Test notification",
+    });
+    for (const part of [
+      "deadline",
+      "the icons send",
+      '"Tell the agent…"',
+      "controls the agent",
+    ]) {
+      expect(why).toContain(part);
+    }
+  });
+
   test("with too many options is refused for it beside a shape error", async () => {
     const why = await refusalOf({
       options: ["a", "b", "c", "d"].map((id) => ({ id, label: id })),
