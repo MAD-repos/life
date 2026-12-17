@@ -706,12 +706,12 @@ const matchPress = (
   if (Date.parse(press.pressedAt) - Date.parse(registered.at) <= GAP_MS) {
     return "matched";
   }
-  const waiting = readAgentServiceStore(
+  const read = readAgentServiceStore(
     (db) => wasAwaitingAnswer(db, registered.id, press.pressedAt),
     true,
     true
   );
-  return waiting.state === "ok" && waiting.value ? "matched" : "unmatched";
+  return read.state === "ok" && read.value ? "matched" : "unmatched";
 };
 
 const previousPressMsOf = (store: Store, press: PressEvent): number => {
