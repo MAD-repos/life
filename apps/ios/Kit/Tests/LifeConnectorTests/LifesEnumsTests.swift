@@ -171,11 +171,6 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
         try quoted("host/agents/agent-health.ts", /export type HealthVerdict = ([^;]*);/)
             == client(AgentHealth.Verdict.self))
     #expect(try quoted("memory/identity/party.ts", /kind: ([^;]*);/) == client(Party.Kind.self))
-    // Model spending's providers and kinds (`read_model_spending`).
-    #expect(
-        try quoted("core/engine.ts", /Engine = z\.enum\(\[([^\]]*)\]/)
-            .union(quoted("memory/runs/spends.ts", /SPEND_PROVIDERS = \[([^\]]*)\]/)) == client(SpendProvider.self))
-    #expect(try quoted("memory/runs/spends.ts", /export type SpendKind =([^;]*);/) == client(SpendKind.self))
     #expect(
         try quoted("records/closeness-line.ts", /ClosenessLevel = z\.enum\(\[([^\]]*)\]/) == client(ClosenessLevel.self)
     )

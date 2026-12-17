@@ -27,9 +27,7 @@ public struct PushedCards {
         return true
     }
 
-    public mutating func pruneWithdrawn(keeping activeRefs: Set<String>) {
-        withdrawn = withdrawn.intersection(activeRefs)
-    }
+    public mutating func pruneWithdrawn(keeping activeRefs: Set<String>) { withdrawn.formIntersection(activeRefs) }
 
     public mutating func reconcile(
         _ read: ThreadRead, asked: Date, scroll: inout ThreadScroll, watching: [String] = []

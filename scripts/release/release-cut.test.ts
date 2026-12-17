@@ -431,7 +431,7 @@ describe("release auto-resume on failed workflow with fake gh", () => {
       const ghEnv = await writeFakeGh(
         bin.path,
         "v0.9.0\\n",
-        '{"workflow_runs":[{"event":"push","head_branch":"v0.10.0","status":"waiting","conclusion":null,"html_url":"https://example.test/run/1"}]}'
+        '[{"event":"push","branch":"v0.10.0","status":"waiting","conclusion":null,"url":"https://example.test/run/1"}]'
       );
       const mails: { subject: string; text: string }[] = [];
       const { io, launches } = fakeIo(dir.path, {
@@ -460,7 +460,7 @@ describe("release auto-resume on failed workflow with fake gh", () => {
       await writeFakeGh(
         bin.path,
         "v0.9.0\\n",
-        '{"workflow_runs":[{"event":"push","head_branch":"v0.10.0","status":"completed","conclusion":"failure","html_url":"https://example.test/run/1"}]}'
+        '[{"event":"push","branch":"v0.10.0","status":"completed","conclusion":"failure","url":"https://example.test/run/1"}]'
       );
       expect(await resumePromotionIfPublished(io)).toStrictEqual({
         outcome: "unpublished",
@@ -484,11 +484,7 @@ describe("release auto-resume on published release with fake gh", () => {
       using bin = testWorkspace();
       const run = initRepo(dir.path);
       run("tag", "v0.9.0");
-      const ghEnv = await writeFakeGh(
-        bin.path,
-        "v0.9.0\\n",
-        '{"workflow_runs":[]}'
-      );
+      const ghEnv = await writeFakeGh(bin.path, "v0.9.0\\n", "[]");
       const mails: string[] = [];
       const { io, launches } = fakeIo(dir.path, {
         mail: (subject: string): boolean => {
@@ -508,11 +504,7 @@ describe("release auto-resume on published release with fake gh", () => {
         token: tokenFrom(launches[0]?.brief),
         version: "v0.10.0",
       });
-      await writeFakeGh(
-        bin.path,
-        "v0.9.0\\nv0.10.0\\n",
-        '{"workflow_runs":[]}'
-      );
+      await writeFakeGh(bin.path, "v0.9.0\\nv0.10.0\\n", "[]");
       expect(await resumePromotionIfPublished(io)).toStrictEqual({
         outcome: "published",
         version: "v0.10.0",

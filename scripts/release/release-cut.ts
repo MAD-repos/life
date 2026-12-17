@@ -2,6 +2,7 @@
 // agent launcher (role "changelog"), and on callback scrubs, verifies, tags and pushes vX.Y.0 for release-tags approval.
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { clock } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
 import { sameSecret, sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
@@ -710,7 +711,7 @@ const realReleaseIo = (cwd = "."): ReleaseIo => {
         ["zsh", join(root, "tools/promote.sh"), "mail", subject, text],
         { cwd }
       ).code === 0,
-    now: (): string => new Date().toISOString(),
+    now: (): string => clock().toISOString(),
     pushTag: (
       version: string
     ): { code: number; stderr: string; stdout: string } =>

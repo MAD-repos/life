@@ -29,8 +29,7 @@ struct LifeHTTP: Sendable {
         request.timeoutInterval = MCPClient.readTimeoutSeconds
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "content-type")
-        request.httpBody = Data(
-            form.map { "\(escape($0.0))=\(escape($0.1))" }.joined(separator: "&").utf8)
+        request.httpBody = Data(form.map { "\(escape($0.0))=\(escape($0.1))" }.joined(separator: "&").utf8)
         return request
     }
 

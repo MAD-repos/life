@@ -126,7 +126,7 @@ struct MessageRow: View {
         }
     }
 
-    @ViewBuilder private func drawn(as body: ChatMessage.Look.Body) -> some View {
+    @ViewBuilder private func drawn(as body: ChatMessage.LookBody) -> some View {
         switch body {
         case .deletedByOthers:
             DeletedLine(
