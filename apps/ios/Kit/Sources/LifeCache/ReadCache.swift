@@ -50,6 +50,11 @@ public struct ReadCache: Sendable {
         if write(text, key: key, asked: asked) { prune() }
     }
 
+    /// Writes and prunes off the caller's actor so AES-GCM encryption and atomic file I/O stay off `@MainActor`.
+    @concurrent nonisolated public func storeOffMain(_ text: String, key: String, asked: Date = Date()) async {
+        store(text, key: key, asked: asked)
+    }
+
     private func write(_ text: String, key: String, asked: Date) -> Bool {
         var folder: URL = directory
         do { try files().createDirectory(at: folder, withIntermediateDirectories: true) } catch { return false }
