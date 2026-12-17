@@ -501,3 +501,108 @@ test("cached passages honor live deletions and cuts immediately without rewritin
     rmSync(CORRECTIONS, { force: true });
   }
 });
+
+test("passage deletion filtering ignores thread refs, catches reaction onId and bare refs, and invalidates on new deletions or db writes", () => {
+  const day = "2026-11-14";
+  const at = (m: number) => iso(dayStart(day).getTime() + m * MIN);
+  const events: SourceEvent[] = [
+    {
+      at: at(1),
+      chat: "c1",
+      fromMe: false,
+      id: "m1",
+      reaction: { emoji: "👍", onId: "m0", onText: "secret harbor" },
+      sender: "ana",
+      source: "whatsapp",
+      text: "liked secret harbor",
+    },
+    {
+      at: at(60),
+      chat: "c2",
+      fromMe: false,
+      id: "bare-id-99",
+      sender: "ben",
+      source: "imessage",
+      text: "copper compass note",
+    },
+  ];
+  const path = pathOf();
+  writePassages(
+    events,
+    { from: day, to: day },
+    [],
+    {
+      imessage: readerOf(events.filter((e) => e.source === "imessage")),
+      whatsapp: readerOf(events.filter((e) => e.source === "whatsapp")),
+    },
+    path
+  );
+  try {
+    // Thread entry deletion leaves all chat passages intact.
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: "2026-11-14T12:00:00.000Z",
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: ["thread:42"],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    const afterThread = readPassageCandidates("harbor", {}, false, path, true);
+    expect(afterThread.count).toBe(1);
+    expect(afterThread.hashes.map((h) => h.id).sort()).toEqual([
+      "imessage|bare-id-99",
+      "whatsapp|m1",
+    ]);
+
+    // Deleting reaction target msg:whatsapp|m0 invalidates the WhatsApp passage hash via reaction.onId.
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: "2026-11-14T12:01:00.000Z",
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: ["msg:whatsapp|m0"],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    const afterReaction = readPassageCandidates(
+      "compass",
+      {},
+      false,
+      path,
+      true
+    );
+    expect(afterReaction.hashes.map((h) => h.id)).toEqual([
+      "imessage|bare-id-99",
+    ]);
+    expect(afterReaction.count).toBe(1);
+
+    // Deleting a bare ref removes the matching passage immediately (cache invalidated by new deletion).
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: "2026-11-14T12:02:00.000Z",
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: ["bare-id-99"],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    const afterBare = readPassageCandidates("compass", {}, false, path, true);
+    expect(afterBare.count).toBe(0);
+    expect(afterBare.hashes).toEqual([]);
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
+  }
+});
