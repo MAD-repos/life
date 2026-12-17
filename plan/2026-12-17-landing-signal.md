@@ -115,10 +115,10 @@ break (#3356, needs Xcode).
 ## Milestones
 
 - [x] Plan review · P0
-- [ ] Door check in measure mode · C1
+- [x] Door check in measure mode · C1 (#3382, 844c19cbab)
 - [x] Apple timeout 30 min · C2 (#3379, f21c1bd343)
 - [x] Repair causes logged · C3 (#3379, f21c1bd343)
-- [ ] Wording and review rule · C4
+- [x] Wording and review rule · C4 (#3382; agent-config fd54228, d9da3b3, 0375357)
 - [ ] Repair loop and door errors · C5
 - [ ] Approval reuses independent reviews · C6
 - [ ] Refusing-mode decision from the measure log · C1R
@@ -133,3 +133,5 @@ break (#3356, needs Xcode).
 ## Next
 
 Builders per change in separate worktrees per change in separate worktrees; strict PRs get a separate Reviewer.
+
+Follow-ups from #3382 review (P3, not blocking): bound the door measure's `git fetch origin <sha>` (core/git.ts has no timeout); a TS test for merge-pr's `Verified remote squash` line on the lost-response path.
