@@ -70,6 +70,10 @@ tagging log give the actual version. A minor version `vX.Y.0` is a public releas
 `release.yml` fires on minor tags only. README's badge is `.github/workflows/production.yml`: green only when
 production's exact commit has a green promotion run.
 
+A private check interrupted by a signal without a finding retries locally once on the same candidate, keeping the
+hosted proof. A second interruption escalates without autofix or a repair coordinator. A finding in the interrupted
+step or a failing sibling still starts ordinary repair. The preflight timeout stays at two minutes.
+
 A healthy batch makes no model call except that approval. An infrastructure failure (a dispatch that fails, a run that
 never appears, a runner fault after its rerun) retries the same snapshot, twice at most, without a model, then mails.
 

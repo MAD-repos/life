@@ -38,6 +38,7 @@ Everything else runs on torch's CPU.
 
 from __future__ import annotations
 
+import gc
 import hmac
 import io
 import json
@@ -100,6 +101,8 @@ RETRY_AFTER = "5"
 WAIT_SECONDS = 120
 # How often a waiting request checks that its caller is still there.
 CALLER_CHECK_SECONDS = 0.25
+# Unload models idle for this many seconds to release GPU/unified memory (0 disables unloading).
+IDLE_UNLOAD_SECONDS = float(os.environ.get("IDLE_UNLOAD_SECONDS", "300"))
 
 MAX_OGG_BYTES = 16 * 1024 * 1024
 MAX_RANGES = 400
@@ -112,11 +115,21 @@ waiting = {"interactive": queue.Queue(maxsize=1), "ordinary": queue.Queue(maxsiz
 waiting_count = threading.Semaphore(0)
 
 # Interactive /dictate gate: while interactive_active > 0, background /transcribe and /embed-ranges yield between
-# stages and 30 s Parakeet slices. parakeet_lock serializes access to models.parakeet across threads.
+# stages and 30 s Parakeet slices. Per-model reentrant locks serialize inference and idle unloading across threads.
 interactive_cond = threading.Condition()
 interactive_active = 0
-parakeet_lock = threading.Lock()
-voxlingua_lock = threading.Lock()
+parakeet_lock = threading.RLock()
+voxlingua_lock = threading.RLock()
+speaker_lock = threading.RLock()
+nemotron_lock = threading.RLock()
+SLOT_LOCKS = {
+    "speaker": speaker_lock,
+    "voxlingua": voxlingua_lock,
+    "nemotron": nemotron_lock,
+    "parakeet": parakeet_lock,
+}
+_torch_threads_lock = threading.Lock()
+_torch_threads_set = False
 
 
 class _InteractiveGate:
@@ -188,7 +201,9 @@ def speaker_model():
     a one-off run elsewhere use it, so every vector comes from the same code."""
     import torch
 
-    sys.path.insert(0, antspeaker_path())
+    ant_path = antspeaker_path()
+    if ant_path not in sys.path:
+        sys.path.insert(0, ant_path)
     import antspeaker.models  # noqa: F401  (registers the models)
     import torchaudio.compliance.kaldi as kaldi
     from antspeaker.utils.registry import create_model
@@ -215,21 +230,137 @@ def speaker_model():
     return embed
 
 
-class Models:
-    """Every model, loaded once per process."""
+def _ensure_torch_threads():
+    global _torch_threads_set
+    if _torch_threads_set:
+        return
+    with _torch_threads_lock:
+        if not _torch_threads_set:
+            import torch
 
-    def __init__(self):
-        import torch
+            torch.set_num_threads(THREADS)
+            _torch_threads_set = True
+
+
+def _clear_mlx_cache():
+    try:
+        import mlx.core as mx
+    except ImportError:
+        return
+    mx.clear_cache()
+
+
+def _touch(models, name: str):
+    touch = getattr(models, "touch", None)
+    if touch is not None:
+        touch(name)
+
+
+def _default_loaders(runtime: str):
+    def load_speaker():
+        _ensure_torch_threads()
+        return speaker_model()
+
+    def load_voxlingua():
         from speechbrain.inference.classifiers import EncoderClassifier as Classifier
+
+        _ensure_torch_threads()
+        return Classifier.from_hparams(
+            model_path("voxlingua"), savedir=model_path("voxlingua"), run_opts={"device": "cpu"}
+        )
+
+    def load_nemotron():
         from transformers import AutoModelForAudioFrameClassification, AutoProcessor
 
-        torch.set_num_threads(THREADS)
-        cpu = {"device": "cpu"}
-        self.speaker = speaker_model()
-        self.voxlingua = Classifier.from_hparams(model_path("voxlingua"), savedir=model_path("voxlingua"), run_opts=cpu)
-        self.processor = AutoProcessor.from_pretrained(model_path("nemotron"))
-        self.nemotron = AutoModelForAudioFrameClassification.from_pretrained(model_path("nemotron")).eval()
-        self.parakeet = PARAKEETS[RUNTIME](model_path("parakeet"))
+        _ensure_torch_threads()
+        return (
+            AutoProcessor.from_pretrained(model_path("nemotron")),
+            AutoModelForAudioFrameClassification.from_pretrained(model_path("nemotron")).eval(),
+        )
+
+    def load_parakeet():
+        return PARAKEETS[runtime](model_path("parakeet"))
+
+    return {
+        "speaker": load_speaker,
+        "voxlingua": load_voxlingua,
+        "nemotron": load_nemotron,
+        "parakeet": load_parakeet,
+    }
+
+
+class Models:
+    """Every model, loaded at startup for self-check, unloaded after idle stretches, and reloaded on demand."""
+
+    def __init__(self, *, loaders=None, runtime: str | None = None, eager: bool = True, locks=None):
+        self._runtime = RUNTIME if runtime is None else runtime
+        self._loaders = _default_loaders(self._runtime) if loaders is None else loaders
+        self._locks = SLOT_LOCKS if locks is None else locks
+        self._slots: dict[str, object] = {}
+        self._last_used: dict[str, float] = {}
+        if eager:
+            for name in self._locks:
+                self._get(name)
+
+    def _get(self, name: str):
+        with self._locks[name]:
+            value = self._slots.get(name)
+            if value is None:
+                value = self._loaders[name]()
+                self._slots[name] = value
+            self._last_used[name] = time.monotonic()
+            return value
+
+    def touch(self, name: str):
+        with self._locks[name]:
+            if name in self._slots:
+                self._last_used[name] = time.monotonic()
+
+    @property
+    def speaker(self):
+        return self._get("speaker")
+
+    @property
+    def voxlingua(self):
+        return self._get("voxlingua")
+
+    @property
+    def processor(self):
+        return self._get("nemotron")[0]
+
+    @property
+    def nemotron(self):
+        return self._get("nemotron")[1]
+
+    @property
+    def parakeet(self):
+        return self._get("parakeet")
+
+    def loaded_names(self) -> set[str]:
+        return set(self._slots)
+
+    def unload_idle(self, *, now: float | None = None, idle_seconds: float | None = None) -> list[str]:
+        """Drops models unused for `idle_seconds`, skipping any slot currently held by an active call."""
+        timeout = IDLE_UNLOAD_SECONDS if idle_seconds is None else idle_seconds
+        if timeout <= 0:
+            return []
+        at = time.monotonic() if now is None else now
+        unloaded: list[str] = []
+        for name, lock in self._locks.items():
+            if not lock.acquire(blocking=False):
+                continue
+            try:
+                if name in self._slots and at - self._last_used.get(name, at) >= timeout:
+                    del self._slots[name]
+                    self._last_used.pop(name, None)
+                    unloaded.append(name)
+            finally:
+                lock.release()
+        if unloaded:
+            gc.collect()
+            if "parakeet" in unloaded and self._runtime == "mlx":
+                _clear_mlx_cache()
+        return unloaded
 
 
 class OnnxParakeet:
@@ -317,8 +448,9 @@ def embed(models: Models, samples) -> list[float]:
     import numpy as np
     import torch
 
-    with torch.inference_mode():
+    with speaker_lock, torch.inference_mode():
         out = models.speaker(samples)
+        _touch(models, "speaker")
     vector = out.reshape(-1).numpy().astype(np.float64)
     norm = np.linalg.norm(vector)
     if vector.shape != (DIMENSIONS,) or not np.isfinite(vector).all() or norm == 0:
@@ -335,8 +467,10 @@ def language(models: Models, samples) -> tuple[str, dict[str, float]]:
     import torch
 
     with voxlingua_lock, torch.inference_mode():
-        log_probs = models.voxlingua.classify_batch(torch.from_numpy(samples)[None])[0][0]
-    labels = models.voxlingua.hparams.label_encoder.ind2lab
+        vox = models.voxlingua
+        log_probs = vox.classify_batch(torch.from_numpy(samples)[None])[0][0]
+        labels = vox.hparams.label_encoder.ind2lab
+        _touch(models, "voxlingua")
     codes = [labels[i].split(":")[0] for i in range(len(labels))]
     probs = log_probs.exp().tolist()
     return codes[int(log_probs.argmax())], {c: probs[codes.index(c)] for c in SCORED}
@@ -362,7 +496,9 @@ def parakeet_tokens_sliced(
         if yield_to_interactive:
             wait_for_interactive_clear()
         with parakeet_lock:
-            return models.parakeet.tokens(samples)
+            tokens = models.parakeet.tokens(samples)
+            _touch(models, "parakeet")
+            return tokens
     stride = slice_samples - overlap_samples
     stitched: list[tuple[str, float, float]] = []
     start = 0
@@ -372,6 +508,7 @@ def parakeet_tokens_sliced(
             wait_for_interactive_clear()
         with parakeet_lock:
             raw = models.parakeet.tokens(samples[start:end])
+            _touch(models, "parakeet")
         offset = start / SAMPLE_RATE
         shifted = [(text, t_start + offset, t_end + offset) for text, t_start, t_end in raw]
         if start == 0:
@@ -393,6 +530,7 @@ def dictate(models: Models, samples, *, preview: bool = False, gone=lambda: Fals
             if gone():
                 return None
             tokens = models.parakeet.tokens(samples)
+            _touch(models, "parakeet")
         duration = len(samples) / SAMPLE_RATE
         words = words_of(tokens)
         if preview:
@@ -420,10 +558,13 @@ def transcribe(models: Models, samples) -> dict:
     import torch
 
     wait_for_interactive_clear()
-    inputs = models.processor(samples, sampling_rate=SAMPLE_RATE)
-    with torch.inference_mode():
-        logits = models.nemotron(**inputs).logits
-    found = models.processor.extract_speaker_dict(logits, inputs.attention_mask)[0]
+    with nemotron_lock, torch.inference_mode():
+        processor = models.processor
+        nemotron = models.nemotron
+        inputs = processor(samples, sampling_rate=SAMPLE_RATE)
+        logits = nemotron(**inputs).logits
+        found = processor.extract_speaker_dict(logits, inputs.attention_mask)[0]
+        _touch(models, "nemotron")
     turns = exclusive([{"end": s["End"], "speaker": str(s["Speaker"]), "start": s["Start"]} for s in found])
     for turn in turns:
         wait_for_interactive_clear()
@@ -534,6 +675,24 @@ def run_next(models: Models):
 def worker(models: Models):
     while True:
         run_next(models)
+
+
+def idle_reaper(
+    models: Models,
+    stop_event: threading.Event | None = None,
+    interval: float | None = None,
+):
+    """Periodically unloads idle models so quiet stretches don't keep GBs pinned in RAM."""
+    if IDLE_UNLOAD_SECONDS <= 0 and interval is None:
+        return
+    wait = min(30.0, max(1.0, IDLE_UNLOAD_SECONDS / 4.0)) if interval is None else interval
+    while True:
+        if stop_event is not None:
+            if stop_event.wait(wait):
+                return
+        else:
+            time.sleep(wait)
+        models.unload_idle()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -659,6 +818,8 @@ def main():
     print(f"self-check passed ({RUNTIME})", flush=True)
     Handler.models = models
     threading.Thread(target=worker, args=(models,), daemon=True).start()
+    if IDLE_UNLOAD_SECONDS > 0:
+        threading.Thread(target=idle_reaper, args=(models,), daemon=True).start()
     host = os.environ.get("HOST", "::")
     # "::" is dual stack: IPv4 and IPv6 hosts both reach it. Life.app's voice job sets 127.0.0.1.
     Server.address_family = socket.AF_INET6 if ":" in host else socket.AF_INET

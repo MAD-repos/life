@@ -51,7 +51,7 @@ test("`correct_memory` `deferred` on a question of his inbox writes his Later on
       })
     );
     expect(later.answer).toEqual(
-      reply("**On it**.", { acts: [{ kind: "done" }] })
+      reply("**On it**.", { acts: [{ kind: "done", what: "Put a card off" }] })
     );
     expect(open).toHaveBeenCalledWith("check:guessed-test");
     expect(readCorrections().at(-1)).toMatchObject({

@@ -1,6 +1,7 @@
 import LifeTransport
 import CryptoKit
 import Foundation
+import Synchronization
 
 /// The last good answer of each read, as the tool's JSON text, one file per key: a cold start with no Mac in reach
 /// still has something to show (as stale). Out of backups, like the library's derived files; a file it cannot read is
@@ -19,9 +20,30 @@ public struct ReadCache: Sendable {
     public static let maxFiles: Int = 64
     public static let maxBytes: Int64 = 16 * 1024 * 1024
 
+    private final class ClearFence: Sendable {
+        let state = Mutex<UInt64>(0)
+    }
+
+    /// Snapshot of a cache's clear epoch captured on the caller's actor before hopping off-main.
+    public struct WriteGate: Sendable {
+        private let cache: ReadCache
+        private let epoch: UInt64
+
+        fileprivate init(cache: ReadCache, epoch: UInt64) {
+            self.cache = cache
+            self.epoch = epoch
+        }
+
+        /// Writes and prunes off the caller's actor only if `clear()` has not run since this gate was captured.
+        @concurrent nonisolated public func store(_ text: String, key: String, asked: Date = Date()) async {
+            cache.storeIfCurrent(text, key: key, asked: asked, epoch: epoch)
+        }
+    }
+
     private let files: FileManagerProvider
     private let directory: URL
     private let encryptionKey: SymmetricKey?
+    private let fence = ClearFence()
 
     public init(directory: URL, files: @escaping FileManagerProvider = { .default }) {
         self.files = files
@@ -47,22 +69,42 @@ public struct ReadCache: Sendable {
 
     /// Keeps `text` as read at `asked`, when its read was asked: the date a cold start shows it as.
     public func store(_ text: String, key: String, asked: Date = Date()) {
-        if write(text, key: key, asked: asked) { prune() }
+        guard let data = encoded(text) else { return }
+        fence.state.withLock { _ in
+            if writeEncoded(data, key: key, asked: asked) { prune() }
+        }
     }
 
-    private func write(_ text: String, key: String, asked: Date) -> Bool {
+    /// Captures the current clear epoch synchronously so an off-main write cannot land after `clear()`.
+    public func writeGate() -> WriteGate {
+        WriteGate(cache: self, epoch: fence.state.withLock { $0 })
+    }
+
+    private func storeIfCurrent(_ text: String, key: String, asked: Date, epoch: UInt64) {
+        guard fence.state.withLock({ $0 == epoch }) else { return }
+        guard let data = encoded(text) else { return }
+        fence.state.withLock { current in
+            guard current == epoch else { return }
+            if writeEncoded(data, key: key, asked: asked) { prune() }
+        }
+    }
+
+    private func encoded(_ text: String) -> Data? {
+        let plain = Data(text.utf8)
+        guard let encryptionKey else { return plain }
+        do {
+            return try AES.GCM.seal(plain, using: encryptionKey).combined
+        } catch {
+            return nil
+        }
+    }
+
+    private func writeEncoded(_ data: Data, key: String, asked: Date) -> Bool {
         var folder: URL = directory
         do { try files().createDirectory(at: folder, withIntermediateDirectories: true) } catch { return false }
         var excluded: URLResourceValues = .init()
         excluded.isExcludedFromBackup = true
         do { try folder.setResourceValues(excluded) } catch { return false }
-        var data: Data = .init(text.utf8)
-        if let encryptionKey {
-            do {
-                guard let sealed = try AES.GCM.seal(data, using: encryptionKey).combined else { return false }
-                data = sealed
-            } catch { return false }
-        }
         #if os(iOS)
             let options: Data.WritingOptions = encryptionKey == nil ? [.atomic] : [.atomic, .completeFileProtection]
         #else
@@ -126,5 +168,10 @@ public struct ReadCache: Sendable {
         }
     }
 
-    public func clear() { try? files().removeItem(at: directory) }
+    public func clear() {
+        fence.state.withLock { current in
+            current &+= 1
+            try? files().removeItem(at: directory)
+        }
+    }
 }

@@ -166,6 +166,7 @@ final class LifeStore {
             cache: threadCache,
             generation: parties.generation,
             now: now)
+        thread.traceAsk = { appEvent("life.ask", $0) }
         self.cache = cache
         cards = ThreadRequests(cache: cache, readStore: ReadStore(generation: parties.generation))
         self.now = now
@@ -257,7 +258,10 @@ final class LifeStore {
     func refreshDesignCatalog() async {
         guard let endpoint = tokens.load()?.endpoint else { return }
         let key = DesignCatalog.cacheKey(clientID: endpoint.clientID)
-        let keep: @MainActor (String, Date) -> Void = { self.cache.store($0, key: key, asked: $1) }
+        let keep: @MainActor (String, Date) async -> Void = {
+            let gate = self.cache.writeGate()
+            await gate.store($0, key: key, asked: $1)
+        }
         await read(designReadStore, keep: keep) { [api] in
             try await api.readDesignCatalog(ifNot: $0)
         }
@@ -364,7 +368,13 @@ final class LifeStore {
     private static let settingsKey = "read_settings"
 
     func refreshSettings() async {
-        await read(settingsStore, keep: { self.cache.store($0, key: Self.settingsKey, asked: $1) }) { [api] in
+        await read(
+            settingsStore,
+            keep: {
+                let gate = self.cache.writeGate()
+                await gate.store($0, key: Self.settingsKey, asked: $1)
+            }
+        ) { [api] in
             try await api.readSettings(ifNot: $0)
         }
     }
@@ -379,7 +389,7 @@ final class LifeStore {
 
     @discardableResult
     private func read<Value: Sendable & NamesParties>(
-        _ store: ReadStore<Value>, keep: (@MainActor (String, Date) -> Void)? = nil,
+        _ store: ReadStore<Value>, keep: (@MainActor (String, Date) async -> Void)? = nil,
         fetch: @escaping @Sendable (String?) async throws -> VersionedReadResponse<Value>
     ) async -> ReadOutcome {
         await store.read(now: now, fetch: fetch, keep: keep) { [self] event, asked in
@@ -404,7 +414,7 @@ final class LifeStore {
     private func read<Value: Sendable & NamesParties>(
         _ store: ReadStore<Value>, key: String, target: PairingTarget,
         parse: @escaping @Sendable (String) throws -> Value,
-        keep: (@MainActor (String, Date) -> Void)? = nil,
+        keep: (@MainActor (String, Date) async -> Void)? = nil,
         fetch: @escaping @Sendable (String?) async throws -> String
     ) async -> ReadOutcome {
         await store.read(key: key, now: now, parse: parse, fetch: fetch, keep: keep) { [self] event, asked in

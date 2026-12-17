@@ -5,6 +5,21 @@ import { runWrite, writing } from "./agent-service-writes";
 // Store write transitions for `thread_entry`, `thread_entry_file`, `main_question`, and deleted `quiet_line` revisions.
 // Store functions never open their own `db.transaction(...)`; callers own transaction boundaries.
 
+/** Appends one confirmed act to entry `entryId`'s `acts`, in its own transaction: kept even if the turn then fails. */
+export function keepThreadEntryAct(
+  db: Database,
+  entryId: number,
+  act: unknown
+) {
+  writing(db, () => {
+    runWrite(
+      db,
+      "update thread_entry set acts = json_insert(acts, '$[#]', json(?)) where id = ? and deleted_at is null",
+      [JSON.stringify(act), entryId]
+    );
+  });
+}
+
 /** Inserts a new `thread_entry` and its `thread_entry_file` rows in order. Returns the new entry id. */
 export function insertThreadEntryWithFiles(
   db: Database,
@@ -150,7 +165,7 @@ export function blankThreadEntries(
 ) {
   return writing(db, () => {
     const blank = db.prepare(
-      "update thread_entry set words = '', answer = '', screen = null, deleted_at = ? where id = ? and deleted_at is null"
+      "update thread_entry set words = '', answer = '', acts = '[]', screen = null, deleted_at = ? where id = ? and deleted_at is null"
     );
     const clearProgress = db.prepare("delete from cursor where name = ?");
     const unname = db.prepare(

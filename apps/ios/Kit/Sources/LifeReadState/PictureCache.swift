@@ -44,16 +44,29 @@ public final class PictureCache {
     /// fails leaves its ids to the next want. Once `isCurrent` is false (the pairing it was asked under was replaced), it
     /// asks nothing more and leaves what is asked alone.
     public func want(_ ids: some Sequence<String>, while isCurrent: () -> Bool = { true }) async {
+        var diskCandidates: [(id: String, file: URL)] = []
         var missing: [String] = []
         for id in Set(ids) where Self.isPictureID(id) {
             if shown[id] != nil {
                 touch(id)
             } else if askedSet.contains(id) {
                 continue
-            } else if let file = file(id), let data = try? Data(contentsOf: file) {
-                await show(data, as: id)
+            } else if let file = file(id) {
+                diskCandidates.append((id, file))
             } else {
                 missing.append(id)
+            }
+        }
+        if !diskCandidates.isEmpty {
+            let loaded = await Self.readDisk(diskCandidates)
+            for (id, data) in loaded {
+                if shown[id] != nil {
+                    touch(id)
+                } else if let data {
+                    await show(data, as: id)
+                } else if !askedSet.contains(id) {
+                    missing.append(id)
+                }
             }
         }
         guard let api, !missing.isEmpty, isCurrent() else { return }
@@ -66,12 +79,16 @@ public final class PictureCache {
                 if isCurrent() { forget(asked: ids) }
                 continue
             }
-            if let directory {
-                try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            }
-            for picture in read.pictures where ids.contains(picture.id) {
-                if let file = file(picture.id) { try? picture.data.write(to: file, options: .atomic) }
+            let matched = read.pictures.filter { ids.contains($0.id) }
+            for picture in matched {
                 await show(picture.data, as: picture.id)
+            }
+            if let directory, !matched.isEmpty {
+                let writes = matched.compactMap { picture -> (file: URL, data: Data)? in
+                    guard let file = file(picture.id) else { return nil }
+                    return (file, picture.data)
+                }
+                await Self.writeDisk(writes, directory: directory)
             }
         }
     }
@@ -114,6 +131,21 @@ public final class PictureCache {
             kCGImageSourceShouldCacheImmediately: true,
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
+    @concurrent nonisolated private static func readDisk(
+        _ candidates: [(id: String, file: URL)]
+    ) async -> [(id: String, data: Data?)] {
+        candidates.map { ($0.id, try? Data(contentsOf: $0.file)) }
+    }
+
+    @concurrent nonisolated private static func writeDisk(
+        _ pictures: [(file: URL, data: Data)], directory: URL
+    ) async {
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for (file, data) in pictures {
+            try? data.write(to: file, options: .atomic)
+        }
     }
 
     private func remember(asked ids: [String]) {

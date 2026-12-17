@@ -88,23 +88,28 @@ export const openOf = (r: TodoItem) => ({
 });
 
 /** The lists read for his items: one or all. */
-const listsOf = async (b: TodoListBackend, list?: string) =>
+const listsOf = async (b: Pick<TodoListBackend, "lists">, list?: string) =>
   (await b.lists()).filter((l) => list === undefined || l.title === list);
 
-/** Every open top-level item, of one list or all: the connector's `read_open_todo_items`. */
-export async function openItemsNow(list?: string) {
-  const b = backend();
-  const open = await Promise.all(
-    (await listsOf(b, list)).map((l) => b.items(l, false))
-  );
-  return open.flat();
-}
-
-/** Each of those lists' sections by its name, empty ones too (none where the backend has no sections). */
-export async function sectionsOf(list?: string) {
-  const b = backend();
-  const [lists, all] = await Promise.all([listsOf(b, list), b.sections()]);
-  return Object.fromEntries(lists.map((l) => [l.title, all[l.title] ?? []]));
+/**
+ * The connector's `read_open_todo_items`, over one read of his lists: every open top-level item, of one list or all, and
+ * each of those lists' sections by its name, empty ones too (none where the backend has no sections).
+ */
+export async function openItemsAndSectionsNow(
+  list?: string,
+  b: Pick<TodoListBackend, "items" | "lists" | "sections"> = backend()
+) {
+  const lists = await listsOf(b, list);
+  const [open, all] = await Promise.all([
+    Promise.all(lists.map((l) => b.items(l, false))),
+    b.sections(),
+  ]);
+  return {
+    items: open.flat(),
+    sections: Object.fromEntries(
+      lists.map((l) => [l.title, all[l.title] ?? []])
+    ),
+  };
 }
 
 /** Whether the backend can write right now (read-only: one read of his lists), the problems: none when it is ready or off. */

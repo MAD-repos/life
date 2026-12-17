@@ -41,6 +41,7 @@ import { currentSummaries } from "../people/conversation-summaries";
 import { READS } from "../people/read-replies";
 import { storeReply } from "../people/store-reply";
 import { heldLines } from "../reads/read-person-page";
+import { parseRef } from "../refs/refs";
 import {
   CORRECTIONS,
   EPISODES,
@@ -245,6 +246,68 @@ test("search survives an absent or broken voice store without creating or modify
     embed.mockRestore();
     listening.mockRestore();
     rmSync(file, { force: true });
+    rmSync(INDEX, { force: true });
+  }
+});
+
+test("a voice hit is shown under a ref that opens its moment, never a turn's number to join to its conversation's id", async () => {
+  mkdirSync(dirname(INDEX), { recursive: true });
+  buildIndex([], INDEX, {
+    corrections: [],
+    live: new Set(),
+    retired: new Map(),
+    standing: new Map(),
+  });
+  const store = openStore();
+  apply(
+    store,
+    pageFixture({
+      conversations: [conversation("c1")],
+      turns: [
+        turnFixture(0, "2026-10-14T10:00:00.000Z", null, null),
+        turnFixture(1, "2026-10-14T10:01:00.000Z", null, null),
+      ],
+    })
+  );
+  store.db.close();
+  const listening = spyOn(
+    await import("../units/sources"),
+    "listening"
+  ).mockReturnValue(true);
+  const embed = spyOn(
+    await import("./vectors"),
+    "embedQuery"
+  ).mockResolvedValue({});
+  const voice = spyOn(
+    await import("../../sources/voice-server/voice-server-search"),
+    "searchVoice"
+  ).mockResolvedValue([
+    {
+      capturedFrom: "2026-10-14T10:01:00.000Z",
+      conversationId: "c1",
+      firstTurn: 1,
+      jobId: "job-1",
+      lastTurn: 1,
+      speakers: [],
+      text: "the blue sofa",
+    },
+  ]);
+  try {
+    const line = (await searchPlain("blue sofa"))
+      .split("\n")
+      .find((l) => l.includes("the blue sofa"));
+    const ref = line?.split(" ")[1] ?? "";
+    expect(ref).toBe("job-1:1@2026-10-14T10:01:00.000Z");
+    expect(parseRef(ref)).toMatchObject({ kind: "turn", turnIndex: 1 });
+    expect(line).toContain(" in c1: ");
+    expect(line).not.toMatch(/\bturn \d/u);
+  } finally {
+    voice.mockRestore();
+    embed.mockRestore();
+    listening.mockRestore();
+    for (const suffix of ["", "-wal", "-shm"]) {
+      rmSync(`${storeFiles().file}${suffix}`, { force: true });
+    }
     rmSync(INDEX, { force: true });
   }
 });

@@ -16,12 +16,19 @@ import { changeMatterTodoItems } from "./change-todo-item";
  * The preview, or with its `confirm` the deletion itself and the to-do items it reached removed from his list; `removed`
  * is how many left it. A list app that refuses one throws, the deletion before it standing.
  */
-export async function deleteFromMemoryAndTodoItems(ask: unknown) {
+export async function deleteFromMemoryAndTodoItems(
+  ask: unknown,
+  onDeleted: () => void = () => undefined
+) {
   const done = await deleteFromMemory(ask, {
     addOnShownDerivedOf,
     searchAbout: (words) => searchInWorker(words, {}, { kind: "owner" }),
     thread: deletionThreadReads,
   });
+  // The deletion stands from here, whatever his list app then does with its to-do items.
+  if ("reindexed" in done) {
+    onDeleted();
+  }
   const keys = "reindexed" in done ? done.todoItems : [];
   if (keys.length === 0) {
     return done;

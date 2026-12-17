@@ -563,3 +563,12 @@ describe("chat-filters: his own mark", (): void => {
     expect(foldedMarksOf([{ archived: true }, {}])).toStrictEqual({});
   });
 });
+
+test("a change that leaves every mark as it was says so: no write receipt for it", async () => {
+  expect((await change({ chats: [{ chat: MAI }], pinned: 1 })).changed).toBe(
+    true
+  );
+  expect((await change({ chats: [{ chat: MAI }], pinned: 1 })).changed).toBe(
+    false
+  );
+});

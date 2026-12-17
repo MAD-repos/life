@@ -21,6 +21,33 @@ import Testing
     #expect(cache.load("read_pending_owner_requests") == nil)
 }
 
+@MainActor @Test func writeGatePersistsOffTheMainThreadAndAbortsAfterClear() async throws {
+    let ranOnMain = Mutex<Bool?>(nil)
+    let directory = FileManager.default.temporaryDirectory.appending(path: "reads-offmain-\(UUID())")
+    let cache = ReadCache(
+        directory: directory,
+        files: {
+            ranOnMain.withLock { if $0 == nil { $0 = Thread.isMainThread } }
+            return .default
+        })
+    defer { cache.clear() }
+    let asked = Date(timeIntervalSince1970: 1_790_000_123)
+    let gate = cache.writeGate()
+    await gate.store(#"{"ok":true}"#, key: "read_settings", asked: asked)
+    #expect(ranOnMain.withLock { $0 } == false)
+    let kept = try #require(cache.load("read_settings"))
+    #expect(kept.text == #"{"ok":true}"#)
+    #expect(abs(kept.at.timeIntervalSince(asked)) < 1)
+
+    // A clear captured after writeGate() must prevent the stale off-main write from landing or recreating the folder.
+    let staleGate = cache.writeGate()
+    let copy = cache
+    copy.clear()
+    await staleGate.store(#"{"stale":true}"#, key: "read_settings", asked: asked)
+    #expect(cache.load("read_settings") == nil)
+    #expect(!FileManager.default.fileExists(atPath: directory.path))
+}
+
 private func makeGate() -> (wait: @Sendable () async -> Void, open: @Sendable () -> Void) {
     let pair: (stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation) =
         AsyncStream<Void>.makeStream()

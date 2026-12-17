@@ -65,6 +65,25 @@ public enum Metrics {
         public static let stateDot: CGFloat = 4
     }
 
+    /// The timeline block's line and dots.
+    public enum Timeline {
+        /// An event's dot, at his default text size.
+        public static let dot: CGFloat = 10
+        /// A called-off event's dot, and a mark's size against the dot when colour alone may not be told apart.
+        public static let cancelledScale: CGFloat = 0.6
+        public static let markScale: CGFloat = 1.5
+        /// The line, and an open dot's ring.
+        public static let line: CGFloat = 2
+        /// An expected stretch's dash and the gap after it.
+        public static let dash: CGFloat = 5
+        public static let dashGap: CGFloat = 4
+        /// An unclear stretch's points and the space from one to the next.
+        public static let point: CGFloat = 3
+        public static let pointGap: CGFloat = 7
+        /// How much quieter than the dots the line is, so each dot stands on it.
+        public static let lineOpacity = 0.7
+    }
+
     /// Stroke widths and quote rules.
     public enum Stroke {
         /// A draft quote's leading rule width.

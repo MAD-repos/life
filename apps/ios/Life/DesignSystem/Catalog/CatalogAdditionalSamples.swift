@@ -306,6 +306,7 @@ import LifeWire
                         formatTime: { _ in "Today 08:45" }
                     )
                 },
+                Sample("ToastHost") { ToastHostSample() },
             ]
         }
 
@@ -327,6 +328,36 @@ import LifeWire
             Row(title: "Location", detail: "Change it in iOS Settings") {
                 StateMark(glyph: .flag, word: "Off")
                 RowButton(title: "Open") {}
+            }
+        }
+    }
+
+    /// Toasts of its own over words, so their glass has something to bend: one that stands and becomes news, and news.
+    private struct ToastHostSample: View {
+        @State private var toasts = Toasts()
+        @State private var count = 1
+
+        var body: some View {
+            Text(String(repeating: "Dinner with Lena on Sunday, the keys are with Noor. ", count: 12))
+                .font(.body15).foregroundStyle(Palette.fg)
+                .frame(minHeight: Metrics.phoneWidth, alignment: .top)
+                .overlay(alignment: .top) { ToastHost().environment(toasts) }
+            RowButton(title: "Out of reach") {
+                toasts.post(
+                    Toast(
+                        mark: .offline, title: PhoneCopy.offline, detail: "since 5:00 PM", more: "2 waiting to go"),
+                    about: .sample(0), stay: .untilWithdrawn)
+            }
+            RowButton(title: "Back") {
+                toasts.post(
+                    Toast(mark: .tick, isDone: true, title: "Back online", detail: "2 sent"), about: .sample(0),
+                    stay: .seconds(4))
+            }
+            RowButton(title: "News") {
+                toasts.post(
+                    Toast(mark: .calendar, title: "Dinner moved", detail: "\(count)"), about: .sample(count),
+                    stay: .seconds(4))
+                count += 1
             }
         }
     }

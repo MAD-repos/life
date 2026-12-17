@@ -588,13 +588,16 @@ export function changeLocalChatState(
         : kept;
     const stored = (f: ChatMarksFile): string =>
       JSON.stringify([chatFiltersOf(f), f.chats, f.people, f.sources]);
-    if (stored(before) !== stored(after)) {
+    const isMarked = stored(before) !== stored(after);
+    if (isMarked) {
       writeMarks(before, after, c, by);
     }
     if (advances.length > 0) {
       writeJson(CHAT_READ_THROUGH, through);
     }
     return Promise.resolve({
+      // Whether anything stored changed: a write receipt only then.
+      changed: isMarked || JSON.stringify(kept) !== JSON.stringify(through),
       marks: scopesOf(c).map((scope) => ({
         scope,
         ...(scope === LIST_SCOPE && c.filter

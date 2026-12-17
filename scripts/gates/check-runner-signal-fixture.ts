@@ -39,7 +39,7 @@ const startCheck = async (
     const scope = await import(gates + "/check-scope.ts");
     const runner=await import(gates+"/check-runner.ts");
     const judge=runner.createWaveJudge;
-    mock.module(gates+"/check-runner.ts",()=>({...runner,createWaveJudge:(ctx)=>judge({...ctx,checkTiming:true})}));
+    mock.module(gates+"/check-runner.ts",()=>({...runner,createWaveJudge:(ctx)=>judge({...ctx,checkTiming:true,isPromotion:process.env.MODE.startsWith("interrupted")})}));
     mock.module(gates + "/check-trees.ts", () => ({
       ...trees, checkLaneOf: () => "default", readCleanTree: () => null,
       readCheckChanges: () => ({baseRef: "", changed: ["apps/server/src/fixture.ts"]})

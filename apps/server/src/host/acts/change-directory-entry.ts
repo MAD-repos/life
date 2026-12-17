@@ -9,8 +9,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { YAMLMap } from "yaml";
-import { isCollection, isMap, isSeq, parseDocument } from "yaml";
+import { isCollection, isMap, isSeq, parse, parseDocument } from "yaml";
 import { z } from "zod";
 import { writeWhole } from "../../core/files";
 import { withoutMarks } from "../../core/fold-text";
@@ -27,8 +28,8 @@ import {
   integrity,
   loadTruth,
 } from "../../memory/identity/read-truth";
+import { readOpenMatters } from "../../memory/matters/matter-index-reads";
 import { commitMemory } from "../../memory/store/commit-memory";
-import { recordToldLife } from "../../memory/units/record-told-life";
 import { PERSON } from "../../memory/units/units";
 import { slug } from "../../records/fields";
 import { INFERRED_PREFIX } from "../../records/inferred-person";
@@ -54,13 +55,14 @@ import { listRow } from "../setup/init";
 // own file (new, or its frontmatter lines that change; the notes below are never touched), a goal is one numbered line
 // of me.md (or, removed or reordered, the goals renumbered), what Life may keep is that one section, and who he is is
 // me.md's first paragraph or his `called` in people.yaml (kind `me`). The result is checked by the same `integrity` as
-// `bun life validate` on a copy of truth/ first; if it fails, nothing is written. Left out on purpose: deleting
-// any entry but a goal, and editing a person's birthday, projects or chats (their YAML carries his comments).
+// `bun life validate` on a copy of truth/ first; if it fails, nothing is written. A project is removed only while
+// nothing in truth/ names it and no open matter is filed under it. Left out on purpose: deleting any other entry, and
+// editing a person's birthday, projects or chats (their YAML carries his comments).
 
 const Strings = z.array(z.string().min(1)).optional();
 
 export const DirectoryEntryChange = z.object({
-  /** `remove` and `reorder`: goals only. */
+  /** `remove`: a goal or a project; `reorder`: goals only. */
   action: z.enum(["add", "edit", "remove", "reorder"]),
   aliases: Strings,
   area: z.string().optional(),
@@ -485,13 +487,38 @@ function meWrite(a: Change, read: Read) {
   ] as const;
 }
 
-/** The one file this change writes: its path under truth/ and its new text. Pure: nothing is written. */
-function writeOf(a: Change, read: Read) {
+/**
+ * A project's file to delete (`null` text): `id` a slug naming a file whose own `id` is it, and no open matter filed
+ * under it (a matter keeps a removed project's bare id). What else in truth/ names it is `integrity`'s, on the copy.
+ */
+function projectRemoval(a: Change, read: Read) {
+  const id = slug.parse(need(a.id, "`id`"));
+  const path = `projects/${id}.md`;
+  const data: unknown = parseFrontmatter(read(path))?.data;
+  const declared =
+    typeof data === "object" && data !== null && "id" in data
+      ? data.id
+      : undefined;
+  if (declared !== id) {
+    refuse(`truth/${path} does not declare id ${id}.`);
+  }
+  const filed = readOpenMatters().filter((m) => m.projects.includes(id));
+  if (filed.length > 0) {
+    refuse(
+      `${filed.length} open matter${filed.length === 1 ? " is" : "s are"} filed under project ${id}: close or move ${filed.length === 1 ? "it" : "them"} first.`
+    );
+  }
+  return [path, null] as const;
+}
+
+/** The one file this change writes: its path under truth/ and its new text, or `null` to delete it. Pure: nothing is written. */
+function writeOf(a: Change, read: Read): readonly [string, string | null] {
+  if (a.action === "remove" && a.kind === "project") {
+    return projectRemoval(a, read);
+  }
   if (a.action === "remove" || a.action === "reorder") {
     if (a.kind !== "goal") {
-      refuse(
-        `only a goal is ${a.action === "remove" ? "removed" : "reordered"}.`
-      );
+      refuse("only a goal or a project is removed; only goals are reordered.");
     }
     return [
       "me.md",
@@ -530,8 +557,8 @@ const whatOf = (a: Change) =>
 const inTurn = oneAtATimeAcross(join(LIFE_STATE_DIR, "directory.lock"));
 
 /**
- * Applies one change he asked for in his own words (`said`): validated on a copy of truth/ first, then written, kept as
- * what he told Life, and committed in his data repo. Returns what changed; throws, changing nothing, when it is refused.
+ * Applies one change he asked for in his own words (`said`): validated on a copy of truth/ first, then written,
+ * recorded as an owner change (never told-life), and committed in his data repo. Returns what changed; throws, changing nothing, when it is refused.
  */
 export function changeDirectoryEntry(a: Change) {
   return inTurn(() => apply(a));
@@ -592,6 +619,23 @@ export async function addOrganizationPersonByHisWord(
   });
 }
 
+const readOr = (file: string) =>
+  existsSync(file) ? readFileSync(file, "utf8") : undefined;
+
+/** Whether a list file's new text holds what it held (its flow style may differ: an add and an edit write differently). */
+function isSameEntries(path: string, was: string | undefined, text: string) {
+  if (was === undefined) {
+    return false;
+  }
+  return (
+    was === text ||
+    (path.endsWith(".yaml") && isDeepStrictEqual(parse(was), parse(text)))
+  );
+}
+
+/** How a change that left his directory as it was begins: no write, no receipt. */
+export const UNCHANGED = "Unchanged:";
+
 /** An empty organizations.yaml: the one list file a directory may not hold yet. */
 const NO_ORGANIZATIONS = "schemaVersion: 1\norganizations: []\n";
 
@@ -605,10 +649,18 @@ async function apply(a: Change) {
       ? NO_ORGANIZATIONS
       : refuse(`truth/${p} is not there.`);
   });
+  // An edit that leaves the file as it is writes nothing and commits nothing: no receipt either.
+  if (text !== null && isSameEntries(path, readOr(join(truth, path)), text)) {
+    return `${UNCHANGED} ${whatOf(a)} leaves his directory as it was.`;
+  }
   const scratch = mkdtempSync(join(tmpdir(), "life-directory-"));
   try {
     cpSync(truth, join(scratch, "truth"), { recursive: true });
-    writeFileSync(join(scratch, "truth", path), text);
+    if (text === null) {
+      rmSync(join(scratch, "truth", path));
+    } else {
+      writeFileSync(join(scratch, "truth", path), text);
+    }
     const issues = integrity(await loadTruth(scratch));
     if (issues.length > 0) {
       refuse(`his directory would not be consistent: ${issues.join("; ")}`);
@@ -625,9 +677,14 @@ async function apply(a: Change) {
     rmSync(scratch, { force: true, recursive: true });
   }
   mkdirSync(join(truth, "projects"), { recursive: true });
-  writeWhole(join(truth, path), text);
+  if (text === null) {
+    rmSync(join(truth, path));
+  } else {
+    writeWhole(join(truth, path), text);
+  }
   const what = whatOf(a);
-  recordToldLife(a.said);
+  // His words stay in the commit and the owner-change line, never memory: a directory change is no fact he told
+  // Life, and the night must never act on it (turn 1523 of 17 Dec 2026).
   recordOwnerChange({
     act: "directory",
     allowedBy: a.said,
@@ -644,4 +701,48 @@ async function apply(a: Change) {
   return committed
     ? `Done: ${what}.`
     : `Done: ${what}; committed with the night's run.`;
+}
+
+const VERBS = {
+  add: "Added",
+  edit: "Changed",
+  remove: "Removed",
+  reorder: "Reordered",
+} as const;
+const RECEIPT_KINDS = {
+  area: "area",
+  goal: "goal",
+  may_keep: "what Life may keep",
+  me: "who you are",
+  organization: "organization",
+  person: "person",
+  project: "project",
+} as const;
+
+/** The receipt's line of a change that landed: its verb, its kind and its name as he reads them. */
+export function directoryReceiptOf(a: DirectoryEntryChange) {
+  if (a.kind === "goal") {
+    return a.action === "reorder"
+      ? "Reordered your goals"
+      : `${VERBS[a.action]} a goal`;
+  }
+  if (a.kind === "me" || a.kind === "may_keep") {
+    return `Changed ${RECEIPT_KINDS[a.kind]}`;
+  }
+  const name = a.name ?? a.id;
+  return `${VERBS[a.action]} ${RECEIPT_KINDS[a.kind]}${name ? ` "${name}"` : ""}`;
+}
+
+/** The ref a change's receipt opens: the entry it wrote, when it still stands. */
+const REF_PREFIXES: Partial<Record<DirectoryEntryChange["kind"], string>> = {
+  area: "area",
+  organization: "person",
+  person: "person",
+  project: "project",
+};
+
+export function directoryRefOf(a: DirectoryEntryChange): string | undefined {
+  const prefix = a.action === "remove" ? undefined : REF_PREFIXES[a.kind];
+  const id = a.id ?? slugOf(a.name ?? "");
+  return prefix === undefined || id === "" ? undefined : `${prefix}:${id}`;
 }

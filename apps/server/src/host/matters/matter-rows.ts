@@ -85,7 +85,7 @@ async function readRowsAndRequestsNow(
     generation,
     requestsForOwner: open,
     key,
-  } = await readOpenRequestsAndKey(isCountingMatters);
+  } = await readOpenRequestsAndKey({ forMatters: isCountingMatters });
   const keptFor = `${generation}:${key}`;
   const rest = JSON.stringify([q, agentOf?.stamp ?? null]);
   if (kept?.keptFor !== keptFor) {

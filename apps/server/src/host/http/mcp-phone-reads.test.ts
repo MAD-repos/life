@@ -11,7 +11,8 @@ import {
   projectSituationPath,
   promptNameNow,
 } from "../../memory/pages/situation-parts";
-import { withNetworkIdentity } from "../../memory/people/network-identity";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as identity from "../../memory/people/network-identity";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import {
   GRAN_PICTURE,
@@ -142,6 +143,12 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
     ...step("to_do", "Paint the fence", "2026-08-01", "obs_000000000013"),
     when: "2026-09-01",
   };
+  // Kit's guess, as its newest WhatsApp chat shows it (`networkIdentityOf` over a made-up chat-day).
+  const kits = {
+    nameOf: () => "Dana",
+    partyOf: madeUpPartyOf,
+    resolve: madeUpBase.people.resolve,
+  };
   const view = (over: object) => ({
     areas: [],
     lifecycle: "open",
@@ -175,23 +182,26 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
     ),
     // Every kind of check, as Life's own builders make them over made-up records (`requestsForOwnerOf`), never by hand.
     spyOn(requestsForOwner, "ownerRequestsAndKeyNow").mockImplementation(
-      async () => ({
+      async (_held, _budget, o) => ({
         generation: 0,
         // As the inbox shows them (`inboxRequestsForOwnerOf`: push ids, urgency), under a made-up key.
         requestsForOwner: requestsForOwner.inboxRequestsForOwnerOf(
-          requestsForOwner.requestsForOwnerOf(madeUpInbox).map((c) =>
-            // Kit's guess, as its newest WhatsApp chat shows it (`networkIdentityOf` over a made-up chat-day).
-            withNetworkIdentity(c, kitOnWhatsapp, {
-              nameOf: () => "Dana",
-              partyOf: madeUpPartyOf,
-              resolve: madeUpBase.people.resolve,
-            })
-          ),
+          // The matter view reads no network identities, as the real one.
+          requestsForOwner
+            .requestsForOwnerOf(madeUpInbox)
+            .map((c) =>
+              o?.forMatters
+                ? c
+                : identity.withNetworkIdentity(c, kitOnWhatsapp, kits)
+            ),
           "0".repeat(64)
         ),
         // The key moves with the project situations, as the real one does (`CHECKS_READ`).
         key: `the phone's reads ${readChangeStamp([PROJECT_SITUATIONS])}`,
       })
+    ),
+    spyOn(identity, "withNetworkIdentities").mockImplementation(async (cards) =>
+      cards.map((c) => identity.withNetworkIdentity(c, kitOnWhatsapp, kits))
     ),
     spyOn(who, "readPeople").mockResolvedValue({
       isGuess: () => false,
@@ -239,6 +249,24 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
       goals: [],
       levels: new Map(),
     }),
+    // One matter's book holds it alone.
+    spyOn(book, "readThreadBook").mockImplementation(
+      async (id, people, today) => ({
+        book: (await book.readMatterBook(people, today)).filter(
+          (m) => m.id === id
+        ),
+        records: {
+          episodeOf: new Map(),
+          episodes: [],
+          isMailer: () => false,
+          ledger: [],
+          observations: [],
+          refOf: (ref: string) => ref,
+          retired: new Map(),
+          todoItems: [],
+        },
+      })
+    ),
     spyOn(book, "readMatterBook").mockResolvedValue([
       view({
         goal: {

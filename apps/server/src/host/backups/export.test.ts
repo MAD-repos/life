@@ -187,6 +187,9 @@ test("an export holds everything with its checksum and counts, and never a secre
   } finally {
     live?.close();
     rmSync(PROJECT_WORK_FOLDERS, { force: true, recursive: true });
+    for (const f of [CHAT_MARKS, CHAT_READ_THROUGH, PORTAL_JOINS]) {
+      rmSync(f, { force: true });
+    }
     rmSync(CHAT_LEASES, { force: true });
     rmSync(CHAT_FILTER_READINGS, { force: true });
     rmSync(IMESSAGE_CLI_DIR, { force: true, recursive: true });

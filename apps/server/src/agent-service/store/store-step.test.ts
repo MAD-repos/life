@@ -187,6 +187,34 @@ describe("the old shape", () => {
     }
   });
 
+  it("thread-entry-acts gives a v10 store's thread entries an empty acts list, keeping their rows, at schema parity", () => {
+    const { dir, path } = freshAt(STORE_VERSION - 1);
+    const db = openWritable(path, WAIT_MS, { strict: true });
+    db.run(
+      "insert into thread_entry (asked_at, words, answer) values ('2026-12-17T11:11:53Z', 'made-up words', 'made-up answer')"
+    );
+    db.run("alter table thread_entry drop column acts");
+    db.close();
+    expect(isRefused(path)).toBe(true);
+
+    runStoreSteps(path, dir, STORE_STEPS);
+
+    const upgraded = openWritable(path, WAIT_MS, { strict: true });
+    const clean = openAgentServiceStore(join(dir, "clean.sqlite"));
+    try {
+      expect(storeVersionOf(upgraded)).toBe(STORE_VERSION);
+      expect(
+        upgraded.query("select words, answer, acts from thread_entry").all()
+      ).toEqual([
+        { acts: "[]", answer: "made-up answer", words: "made-up words" },
+      ]);
+      expect(columnsOf(upgraded)).toEqual(columnsOf(clean));
+    } finally {
+      upgraded.close();
+      clean.close();
+    }
+  });
+
   it("openAgentServiceStore refuses a store below STORE_VERSION, and opens it once stamped", () => {
     const { path } = fresh();
     stamp(path, STORE_VERSION - 1);

@@ -102,3 +102,30 @@ test("TTL memos, promise and closure caches retain their values across GC until 
   );
   forgetCached("ttl-survives-gc");
 });
+
+test("cached re-weighs settled results against the 64 MiB byte budget", async () => {
+  let firstReads = 0;
+  const chunk = "a".repeat(25 * 1024 * 1024);
+  const k1 = "reweigh-k1";
+  const k2 = "reweigh-k2";
+  const k3 = "reweigh-k3";
+  try {
+    await cached(k1, 60_000, () => {
+      firstReads += 1;
+      return chunk;
+    });
+    expect(firstReads).toBe(1);
+    // Two more 25 MiB settled entries push total past 64 MiB, evicting k1.
+    await cached(k2, 60_000, () => chunk);
+    await cached(k3, 60_000, () => chunk);
+    await cached(k1, 60_000, () => {
+      firstReads += 1;
+      return "small";
+    });
+    expect(firstReads).toBe(2);
+  } finally {
+    forgetCached(k1);
+    forgetCached(k2);
+    forgetCached(k3);
+  }
+});

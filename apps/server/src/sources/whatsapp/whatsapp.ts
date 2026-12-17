@@ -134,7 +134,7 @@ const whatsappChatBindingsOf = (
   before: Date | undefined
 ): string[] => {
   if (chats === undefined) {
-    return [];
+    return before === undefined ? [] : [before.toISOString()];
   }
   const encoded = JSON.stringify(chats);
   return before === undefined ? [encoded] : [encoded, before.toISOString()];

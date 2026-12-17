@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { changedFields, lacks, openOf } from "./backend";
+import {
+  changedFields,
+  lacks,
+  openItemsAndSectionsNow,
+  openOf,
+} from "./backend";
+import type { TodoItem } from "./contract";
 import { Change } from "./contract";
 import { reminders } from "./remctl";
 
@@ -82,5 +88,48 @@ test("an edit changes the title and list only when they differ, and every other 
     due: "2026-10-16",
     list: "Travel",
     title: "Same",
+  });
+});
+
+test("todo-read-lists-once: open items and sections come from one read of his lists, of one list or all, a list with no section kept empty", async () => {
+  const titles = ["Home", "Work", "Travel"];
+  const items = (list: string) =>
+    ["a", "b"].map(
+      (n): TodoItem => ({
+        completed: false,
+        id: `${list}-${n}`,
+        list,
+        title: n,
+      })
+    );
+  let reads = 0;
+  const asked: [string, boolean][] = [];
+  const b: Parameters<typeof openItemsAndSectionsNow>[1] = {
+    items: async (l, isDoneToo) => {
+      asked.push([l.title, isDoneToo]);
+      // The first list answers last: the order is the lists', never the answers'.
+      await Bun.sleep(l.title === "Home" ? 5 : 0);
+      return items(l.title);
+    },
+    lists: () => {
+      reads += 1;
+      return Promise.resolve(titles.map((title) => ({ id: title, title })));
+    },
+    sections: () => Promise.resolve({ Gone: ["Old"], Home: ["Soon", "Later"] }),
+  };
+  expect(await openItemsAndSectionsNow(undefined, b)).toEqual({
+    items: titles.flatMap(items),
+    sections: { Home: ["Soon", "Later"], Travel: [], Work: [] },
+  });
+  expect(reads).toBe(1);
+  expect(asked).toEqual(titles.map((t) => [t, false]));
+  expect(await openItemsAndSectionsNow("Work", b)).toEqual({
+    items: items("Work"),
+    sections: { Work: [] },
+  });
+  expect(reads).toBe(2);
+  expect(await openItemsAndSectionsNow("Nowhere", b)).toEqual({
+    items: [],
+    sections: {},
   });
 });

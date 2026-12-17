@@ -344,7 +344,8 @@ private struct EntryView: View {
                         .appears(Motion.fade)
                 }
             } else if entry.answer != nil {
-                if let receipt = entry.memoryReceipt {
+                // Other changes' lines are on the receipt for the iOS UI thread to draw (plan 2026-12-17-write-receipts).
+                if let receipt = entry.memoryReceipt, !receipt.words.isEmpty {
                     SavedMemoryRow(words: receipt.words)
                 }
                 AnswerView(parts: thread.parts(of: entry), actions: actions, arrives: wasLive && !wasStreamed)
