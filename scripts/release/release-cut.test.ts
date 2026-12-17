@@ -250,13 +250,14 @@ describe("release preflight guards", () => {
 
 describe("release production drift guard", () => {
   it(
-    "rejects completion when production moved since release started",
+    "rejects completion when production moved, then allows starting again with a fresh token",
     async () => {
       using dir = testWorkspace();
       const run = initRepo(dir.path);
       run("tag", "v0.9.0");
       const moved = fakeIo(dir.path);
       await startRelease(moved.io);
+      const oldToken = tokenFrom(moved.launches[0]?.brief);
       const notesPath = join(moved.io.common, "life-release", "notes.md");
       await writeFile(notesPath, "Great release.");
       run("commit", "--allow-empty", "-m", "Later promotion");
@@ -266,10 +267,31 @@ describe("release production drift guard", () => {
         completeRelease(moved.io, {
           audit: "safe",
           notesFile: notesPath,
-          token: tokenFrom(moved.launches[0]?.brief),
+          token: oldToken,
           version: "v0.10.0",
         })
       ).rejects.toThrow("Production moved");
+
+      // Starting again replaces the untagged pending release with a fresh token; old token stops working.
+      await startRelease(moved.io);
+      const newToken = tokenFrom(moved.launches[1]?.brief);
+      expect(newToken).not.toBe("");
+      expect(newToken).not.toBe(oldToken);
+      await expect(
+        completeRelease(moved.io, {
+          audit: "safe",
+          notesFile: notesPath,
+          token: oldToken,
+          version: "v0.10.0",
+        })
+      ).rejects.toThrow("Invalid release token");
+      const done = await completeRelease(moved.io, {
+        audit: "safe",
+        notesFile: notesPath,
+        token: newToken,
+        version: "v0.10.0",
+      });
+      expect(done.version).toBe("v0.10.0");
     },
     TEST_TIMEOUT_MS
   );
@@ -346,10 +368,6 @@ describe("release promotion pause and auto-resume", () => {
       await writeFile(pausedPath, "");
       run("tag", "v0.10.1");
       await startRelease(io);
-      // Pending incomplete also blocks a second release.
-      await expect(startRelease(io)).rejects.toThrow(
-        "v0.11.0 is still waiting for your approval in GitHub"
-      );
       const done2 = await completeRelease(io, {
         audit: "safe",
         notesFile: notesPath,
@@ -360,6 +378,29 @@ describe("release promotion pause and auto-resume", () => {
       published.push("v0.11.0");
       expect(await resumePromotionIfPublished(io)).toBeUndefined();
       expect(await Bun.file(pausedPath).exists()).toBe(true);
+    },
+    TEST_TIMEOUT_MS
+  );
+});
+
+describe("outstanding remote tag guard", () => {
+  it(
+    "refuses a new release when the pending tag is already present on origin",
+    async () => {
+      using dir = testWorkspace();
+      const run = initRepo(dir.path);
+      run("tag", "v0.9.0");
+      const { io } = fakeIo(dir.path);
+      await startRelease(io);
+      await expect(
+        startRelease({
+          ...io,
+          readRemoteTag: (): { oid: string; status: "present" } => ({
+            oid: "deadbeef",
+            status: "present",
+          }),
+        })
+      ).rejects.toThrow("v0.10.0 is still waiting for your approval in GitHub");
     },
     TEST_TIMEOUT_MS
   );
@@ -618,10 +659,13 @@ describe("uncertain push reconciliation", () => {
 
       await expect(completeRelease(fx.io, input)).rejects.toThrow("unknown");
       expect(run("tag", "--list", "v0.10.0")).toBe("v0.10.0");
-      // Promotion pause stays active during an uncertain push.
+      // Promotion pause stays active and a second start is refused during an uncertain push.
       expect(
         await Bun.file(join(fx.io.common, "life-promotion-paused")).exists()
       ).toBe(true);
+      await expect(startRelease(fx.io)).rejects.toThrow(
+        "v0.10.0 is still waiting for your approval in GitHub"
+      );
       const expectedMsg = verifiedNotes(dir.path, "v0.10.0", head, ["v0.9.0"]);
 
       fx.setRemote({ oid: "deadbeef", status: "present" });

@@ -207,18 +207,25 @@ const pausePromotionForRelease = async (
 };
 
 const assertNoOutstandingRelease = async (
-  common: string,
+  io: Pick<ReleaseIo, "common" | "readRemoteTag">,
   published: string[]
 ): Promise<void> => {
-  const pending = await readPending(common);
-  if (pending !== undefined && pending.completedAt === undefined) {
+  const marked = await readReleasePauseMarker(io.common);
+  if (marked !== undefined && !published.includes(marked)) {
+    throw new Error(`${marked} is still waiting for your approval in GitHub`);
+  }
+  const pending = await readPending(io.common);
+  if (pending === undefined || pending.completedAt !== undefined) {
+    return;
+  }
+  const hasTagOut =
+    pending.pushUncertain === true ||
+    (!published.includes(pending.version) &&
+      io.readRemoteTag(pending.version).status !== "absent");
+  if (hasTagOut) {
     throw new Error(
       `${pending.version} is still waiting for your approval in GitHub`
     );
-  }
-  const marked = await readReleasePauseMarker(common);
-  if (marked !== undefined && !published.includes(marked)) {
-    throw new Error(`${marked} is still waiting for your approval in GitHub`);
   }
 };
 
@@ -387,7 +394,7 @@ const startRelease = async (
     );
   }
   const published = io.readPublished();
-  await assertNoOutstandingRelease(io.common, published);
+  await assertNoOutstandingRelease(io, published);
   const info = releaseRange(io.cwd, tag, false, published);
   const changesDoc = formatChangesDocument(
     info,
