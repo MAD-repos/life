@@ -108,6 +108,25 @@ export const vectorOf = (bytes: Uint8Array) =>
         )
       );
 
+const Float16 = globalThis.Float16Array;
+
+/** A vector stored as little-endian IEEE 754 float16 bytes (half the size of float32). */
+export const float16BytesOf = (vector: readonly number[]) =>
+  new Uint8Array(new Float16(vector).buffer);
+export const float16VectorOf = (bytes: Uint8Array) =>
+  bytes.byteOffset % Float16.BYTES_PER_ELEMENT === 0
+    ? new Float16(
+        bytes.buffer,
+        bytes.byteOffset,
+        bytes.byteLength / Float16.BYTES_PER_ELEMENT
+      )
+    : new Float16(
+        bytes.buffer.slice(
+          bytes.byteOffset,
+          bytes.byteOffset + bytes.byteLength
+        )
+      );
+
 const BATCH = 32;
 /** `texts` embedded `as` a query or a passage, one batch at a time (the embedder runs one at a time anyway): each batch and its vectors as it comes. */
 export async function* embedBatches(
@@ -167,7 +186,7 @@ export function similarityOf(a: ArrayLike<number>, b: ArrayLike<number>) {
 export function nearestGroups(
   query: readonly number[],
   items: Iterable<
-    readonly [readonly (readonly [number, string])[], Float32Array]
+    readonly [readonly (readonly [number, string])[], ArrayLike<number>]
   >,
   count: number
 ) {
