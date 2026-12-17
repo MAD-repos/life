@@ -3,6 +3,8 @@
 Explanation and plan: what Apple opened in iOS 27 and macOS 27, what each part would give Life, and a first version.
 Researched on 17 Dec 2026 against Apple's documentation and the iOS 27.3 SDK (Xcode 27.3, 27C47). Nothing here is
 built or tested on a device. Claims without a link to Apple or a path in this repository are marked as inference.
+[The inventory](2026-12-17-siri-inventory.md) lists everything else Siri could do for Life: cards, instructions, long work,
+notifications.
 
 ```
 "Siri, ask Life."
@@ -46,7 +48,7 @@ Apple [opened it on 3 Nov 2026](https://developer.apple.com/news/?id=gdk2umrf). 
 - [App skills](https://developer.apple.com/documentation/appintents/orchestrating-complex-actions-with-app-skills) are
   `SKILL.md` files that tell Siri how to combine those tools. They guide the model and enforce nothing.
 - [Card snippets](https://developer.apple.com/documentation/appintents/cardsnippet) draw an entity in the app's own
-  design inside Siri's answer, as a static picture.
+  design inside Siri's answer. They are drawn ahead of time, and can hold buttons that run the app's intents.
 - [Siri Evaluations](https://developer.apple.com/documentation/sirievaluations) scripts requests and checks which tools
   Siri called.
 
@@ -134,8 +136,9 @@ phrase that launched it. Started from the Action button, not even that. Small ef
 Reading what waits is easy today: "What's waiting on me in Life?" needs only `read_pending_owner_requests` and no model,
 so it answers at once. Small effort. It should say the count and short titles, never a draft's text.
 
-Finding one matter by name, or saying "this" on its page, needs custom entities and therefore the preview. Large effort,
-mostly because indexing copies private titles out of Life:
+Finding one matter by name, or saying "this" on its page, needs custom entities and therefore the preview. A short list,
+such as open matters or close people, [needs no index](2026-12-17-siri-inventory.md#finding-the-right-person-or-matter):
+medium effort. Finding anything in Life does, and indexing copies private titles out of it, so that is large:
 
 - a deletion in Life must also leave the phone's index, including when the phone was away at the time
 - titles that came from a stranger's message would reach Siri's model as data it might follow
@@ -185,10 +188,11 @@ answer needs one too, and an intent does not learn when Siri stops speaking. Tha
 
 1. Ask Life through an App Shortcut, read-only, answer spoken and in the thread, with "Talk to Life" and "What's waiting
    on me" beside it. It works on every build and asks least of Apple.
-2. A private trial of the preview on the owner's phone: the three tools, no entities, no index. It shows whether Siri
-   picks Life correctly and whether it repeats or rewrites the answer. Ship nothing from it before Apple's spring opening.
-3. Open a matter, person or card by name, and "this" on a page. Worth it only if the trial goes well, after the deletion
-   rule for the index is settled.
+2. A private trial of the preview on the owner's phone: the three tools, and cards for a person, a matter and the day,
+   found without an index. It shows whether Siri picks Life correctly and whether it repeats or rewrites the answer.
+   Ship nothing from it before Apple's spring opening.
+3. "This" on a page, and long work followed and steered by voice. Worth it only if the trial goes well. Finding anything
+   in Life through Spotlight waits for the index's deletion rule.
 4. The same tools on the Mac.
 5. Not now: Visual Intelligence (no matching need), the side button (Japan only), replacing Siri's assistant (no public
    way), sends or card answers through Siri (breaks an invariant).
@@ -218,6 +222,8 @@ which is not one of the two kinds of build Apple lists.
 1. May Life's spoken answers pass through Siri, and so through Apple? Recommended: yes, off until turned on, with
    the `SECURITY.md` entry in the same change.
 2. Should a Siri ask be read-only? Recommended: yes. Changing that later is easy, and "Talk to Life" covers the rest.
+3. May "Tell Life" [carry changes](2026-12-17-siri-inventory.md#telling-life-something) through Siri? Recommended: yes,
+   after the first version, only for the exact words confirmed on an unlocked phone.
 
 ## Sources
 
