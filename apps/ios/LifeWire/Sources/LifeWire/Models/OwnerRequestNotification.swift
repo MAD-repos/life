@@ -12,6 +12,16 @@ public struct OwnerRequestNotification: Sendable, Equatable {
         case unreadable(String)
     }
 
+    /// Outcome of resolving a notification's `pushId` against the current pairing.
+    public enum Lookup: Sendable, Equatable {
+        case found(RequestForOwner)
+        case notFound
+        /// The inbox positively contained `pushId`, but this build could not decode its `RequestForOwner` payload.
+        case unreadableCard(String)
+        case unreachable
+        case failed(String)
+    }
+
     /// The card's `title`.
     public let title: String
     /// Who asks, and the matter it belongs to.
@@ -130,16 +140,6 @@ public struct OwnerRequestNotification: Sendable, Equatable {
             let requestForOwner = decodeRequestForOwner(card), requestForOwner.pushId == pushId
         else { return nil }
         return requestForOwner
-    }
-
-    /// Outcome of resolving a notification's `pushId` against the current pairing.
-    public enum Lookup: Sendable, Equatable {
-        case found(RequestForOwner)
-        case notFound
-        /// The inbox positively contained `pushId`, but this build could not decode its `RequestForOwner` payload.
-        case unreadableCard(String)
-        case unreachable
-        case failed(String)
     }
 
     /// The card as kept (its JSON), if this build reads it.
