@@ -140,11 +140,13 @@ Cut the wall time of the hosted Mac `apple` job in `.github/workflows/portable.y
       - `refs/heads/main` or `refs/heads/production` on macOS: `"mac-slot-main"`
       - Any other ref (feature branches, tags, empty/unknown — fail-closed) on macOS: `mac-slot-branch-${bucket}` where `bucket = Number(BigInt(runId) % 2n)` (default `0` if missing/non-numeric).
     - In `.github/workflows/portable.yml`, both `check` and `baseline` add job-level:
+
       ```yaml
       concurrency:
         group: ${{ matrix.concurrencyGroup || format('unbounded-{0}-{1}-{2}', github.run_id, github.job, matrix.group) }}
         queue: max
       ```
+
       - Every Linux matrix job gets a unique `unbounded-...` group -> **zero Linux serialization**.
       - `failed` (`jq` filter) preserves `matrix.concurrencyGroup`, so `baseline` on a failed non-promotion `apple` job stays inside the exact same `mac-slot-branch-{0,1}` bucket (after `check` has already completed).
       - Workflow-level `concurrency: { group: synthetic-${{ github.ref }}, cancel-in-progress: ${{ github.ref != 'refs/heads/main' }} }` stays untouched -> per-branch cancellation on re-dispatch and `main` refresh coalescing both stay intact.

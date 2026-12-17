@@ -145,7 +145,7 @@ describe("hosted check commands", () => {
     expect(cmd).toContain("--use-cache");
     expect(cmd).toContain(".build/SourcePackages");
     expect(cmd).toContain("-skipPackageUpdates");
-    expect(cmd).toContain("-onlyUsePackageVersionsFromResolvedFile");
+    expect(cmd).toMatch(/-onlyUsePackageVersionsFromResolvedFile\b/u);
     expect(cmd).toContain("TOOLCHAINS=com.apple.dt.toolchain.XcodeDefault");
   });
 });
