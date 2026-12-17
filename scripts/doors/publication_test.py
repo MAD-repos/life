@@ -35,7 +35,7 @@ class Fixture(unittest.TestCase):
         turn.git("remote", "add", "origin", str(Path.cwd() / ".git/remote"))
         self.path = Path(".git/life-publication.json")
         self.cmd = [sys.executable, turn.__file__, "direct"]
-        env_patch = patch.dict(os.environ, {"LIFE_DOOR_MEASURE": "0"})
+        env_patch = patch.dict(os.environ, {"LIFE_DOOR_MEASURE": "0", "LIFE_DOOR_CHECK": "0"})
         env_patch.start()
         self.addCleanup(env_patch.stop)
 
@@ -438,6 +438,116 @@ class Admission(Fixture):
         self.assertEqual(got_direct["args"][:4], ["--target", "direct", "--sha", head])
         self.assertIn("--base", got_direct["args"])
         self.assertEqual(got_direct["args"][got_direct["args"].index("--base") + 1], self.base)
+
+    def test_main_prepare_door_gate_refusal_infra_timeout_and_override(self):
+        # Advance origin/main on an unrelated file so merged candidateTree differs from branch tree.
+        shared = self.commit("topic-line\n", "TOPIC.md")
+        other = Path.cwd() / ".git/other-gate-main"
+        turn.git("worktree", "add", "-q", "--detach", str(other), self.base)
+        (other / "MAIN.md").write_text("main-line\n")
+        turn.git("-C", str(other), "add", "MAIN.md")
+        turn.git("-C", str(other), "commit", "-qm", "advance main")
+        moved_base = turn.git("-C", str(other), "rev-parse", "HEAD")
+        turn.git("-C", str(other), "push", "-q", "origin", "HEAD:refs/heads/main")
+        merged_tree = turn.git("merge-tree", "--write-tree", moved_base, shared)
+        self.assertNotEqual(turn.git("rev-parse", f"{shared}^{{tree}}"), merged_tree)
+
+        data = dict(
+            state="OPEN",
+            isCrossRepository=False,
+            baseRefName="main",
+            headRefName="topic",
+            headRefOid=shared,
+            mergeable="MERGEABLE",
+        )
+        original_read = turn.read
+        def fake_read(*args):
+            return json.dumps(data) if args[0] == "gh" else original_read(*args)
+
+        probe = Path.cwd() / ".git/gate-probe.py"
+        probe_out = Path.cwd() / ".git/gate-probe.json"
+        probe.write_text(
+            "import json, os, pathlib, sys, time\n"
+            "out = pathlib.Path(sys.argv[1])\n"
+            "mode = sys.argv[2]\n"
+            "out.write_text(json.dumps({'args': sys.argv[3:]}))\n"
+            "if mode == 'refuse': sys.exit(2)\n"
+            "if mode == 'infra': sys.exit(1)\n"
+            "if mode == 'hang': time.sleep(5)\n"
+            "sys.exit(0)\n"
+        )
+        env_clean = {k: v for k, v in os.environ.items() if k != "LIFE_DOOR_CHECK"}
+        attempt = dict(head=shared, base=moved_base, tree=turn.git("rev-parse", "HEAD^{tree}"),
+                       phase="preparing", target="7", branch="main")
+
+        # 1. Runs against the merged tree and refuses on exit 2.
+        with (
+            patch.dict(os.environ, env_clean, clear=True),
+            patch.object(turn, "read", fake_read),
+            patch.object(turn, "DOOR", ("true",)),
+            patch.object(turn, "DOOR_GATE", (sys.executable, str(probe), str(probe_out), "refuse")),
+        ):
+            with self.assertRaises(subprocess.CalledProcessError) as ctx:
+                turn.prepare("7", dict(attempt), "main")
+            self.assertEqual(ctx.exception.returncode, turn.DOOR_GATE_REFUSE_EXIT)
+        args = json.loads(probe_out.read_text())["args"]
+        self.assertEqual(args[args.index("--base") + 1], moved_base)
+        self.assertEqual(args[args.index("--tree") + 1], merged_tree)
+        self.assertEqual(args[args.index("--pr") + 1], "7")
+
+        # 2. Infra error (exit 1) and timeout never refuse.
+        for mode in ("infra", "hang"):
+            probe_out.unlink()
+            with (
+                patch.dict(os.environ, env_clean, clear=True),
+                patch.object(turn, "read", fake_read),
+                patch.object(turn, "DOOR", ("true",)),
+                patch.object(turn, "DOOR_GATE_TIMEOUT_SECONDS", 0.2),
+                patch.object(turn, "DOOR_GATE", (sys.executable, str(probe), str(probe_out), mode)),
+            ):
+                turn.prepare("7", dict(attempt), "main")
+            self.assertTrue(probe_out.exists())
+
+        # 3. Override via LIFE_DOOR_CHECK=0 or life-door/off skips DOOR_GATE.
+        probe_out.unlink()
+        with (
+            patch.dict(os.environ, {**env_clean, "LIFE_DOOR_CHECK": "0"}, clear=True),
+            patch.object(turn, "read", fake_read),
+            patch.object(turn, "DOOR", ("true",)),
+            patch.object(turn, "DOOR_GATE", (sys.executable, str(probe), str(probe_out), "refuse")),
+        ):
+            turn.prepare("7", dict(attempt), "main")
+        self.assertFalse(probe_out.exists())
+
+        off_file = turn.common_dir() / "life-door" / "off"
+        off_file.parent.mkdir(parents=True, exist_ok=True)
+        off_file.touch()
+        try:
+            with (
+                patch.dict(os.environ, env_clean, clear=True),
+                patch.object(turn, "read", fake_read),
+                patch.object(turn, "DOOR", ("true",)),
+                patch.object(turn, "DOOR_GATE", (sys.executable, str(probe), str(probe_out), "refuse")),
+            ):
+                turn.prepare("7", dict(attempt), "main")
+            self.assertFalse(probe_out.exists())
+        finally:
+            off_file.unlink()
+
+        # 4. Production PRs keep their full landing check and do not run DOOR_GATE.
+        prod_data = {**data, "baseRefName": "production"}
+        def fake_prod_read(*args):
+            return json.dumps(prod_data) if args[0] == "gh" else original_read(*args)
+        with (
+            patch.dict(os.environ, env_clean, clear=True),
+            patch.object(turn, "read", fake_prod_read),
+            patch.object(turn, "DOOR", ("true",)),
+            patch.object(turn, "LAND_CHECK", ("true",)),
+            patch.object(turn, "DOOR_GATE", (sys.executable, str(probe), str(probe_out), "refuse")),
+        ):
+            turn.prepare("7", dict(head=shared, base=self.base, tree=turn.git("rev-parse", "HEAD^{tree}"),
+                                   phase="preparing", target="7", branch="production"), "production")
+        self.assertFalse(probe_out.exists())
 
 
 if __name__ == "__main__":

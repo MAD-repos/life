@@ -310,19 +310,28 @@ const finalizeBiomeAtParent = async (
     return { result: "pass", wallMs: totalWall };
   }
   const actualAtSha = findingCountsOf(shaEval.findingsAtSha);
-  const parentProblems = baselineProblemsOf(
-    baselineAtParent,
-    findingCountsOf(scan.findings)
+  const actualAtParent = findingCountsOf(scan.findings);
+  const failingAtSha = failingKeysOf(shaEval.baselineAtSha, actualAtSha);
+  const failingAtParent = failingKeysOf(baselineAtParent, actualAtParent);
+  const newGlobalKeys = new Set(
+    [...failingAtSha].filter(
+      (key: string): boolean =>
+        !failingAtParent.has(key) ||
+        (actualAtSha[key] ?? 0) > (actualAtParent[key] ?? 0)
+    )
   );
+  const isNewGlobalFailure =
+    newGlobalKeys.size > 0 ||
+    baselineProblemsOf(baselineAtParent, actualAtParent).length === 0;
   return classifyCheckOutcomeOf({
     firstFailureLine: formatFirstBiomeFindingOf(
       shaEval.findingsAtSha,
-      failingKeysOf(shaEval.baselineAtSha, actualAtSha),
+      newGlobalKeys.size > 0 ? newGlobalKeys : failingAtSha,
       shaEval.ceilingProblemsAtSha[0] ?? "biome baseline exceeded"
     ),
     hasParent: true,
     isFailedAtSha: true,
-    isParentPassed: parentProblems.length === 0,
+    isParentPassed: isNewGlobalFailure,
     wallMs: totalWall,
   });
 };

@@ -18,7 +18,10 @@ import uuid
 ROOT = Path(__file__).resolve().parents[2]
 LAND_CHECK = ("bun", "run", "check", "--unless-passed")
 DOOR = ("bun", str(ROOT / "scripts/doors/merge-pr.ts"))
+DOOR_GATE = ("bun", str(ROOT / "scripts/doors/door-gate.ts"))
 DOOR_MEASURE = ("bun", str(ROOT / "scripts/doors/door-measure.ts"))
+DOOR_GATE_REFUSE_EXIT = 2
+DOOR_GATE_TIMEOUT_SECONDS = 180
 VERIFIED_SQUASH = re.compile(r"\bVerified remote squash ([0-9a-f]{40})\b", re.IGNORECASE)
 
 
@@ -143,12 +146,66 @@ def check_candidate(attempt, env):
             git("worktree", "remove", "--force", checkout)
 
 
+def is_door_gate_off(common):
+    return os.environ.get("LIFE_DOOR_CHECK") == "0" or (common / "life-door" / "off").exists()
+
+
+def run_door_gate(pr, attempt):
+    """Run fast static checks on the proposed merged tree before publishing to main.
+
+    Exit 2 refuses on a confirmed new failure. Timeouts or infrastructure errors are logged and never refuse.
+    """
+    common = common_dir()
+    if is_door_gate_off(common):
+        reason = "LIFE_DOOR_CHECK=0" if os.environ.get("LIFE_DOOR_CHECK") == "0" else "life-door/off"
+        print(f"Skipping pre-land static gate ({reason}).", file=sys.stderr, flush=True)
+        return
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith("LIFE_CHECK_")
+        and k not in ("HEAVY_HELD", "HEAVY_LANE", "LIFE_PUBLICATION_RECORD")
+    }
+    cmd = [
+        *DOOR_GATE,
+        "--base",
+        attempt["base"],
+        "--tree",
+        attempt["candidateTree"],
+        "--common-dir",
+        str(common),
+        "--pr",
+        str(pr),
+    ]
+    try:
+        res = subprocess.run(cmd, env=env, timeout=DOOR_GATE_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        print(
+            f"Pre-land static gate timed out after {DOOR_GATE_TIMEOUT_SECONDS}s (not blocking).",
+            file=sys.stderr,
+            flush=True,
+        )
+        return
+    except OSError as error:
+        print(f"Pre-land static gate could not start (not blocking): {error}", file=sys.stderr, flush=True)
+        return
+    if res.returncode == DOOR_GATE_REFUSE_EXIT:
+        raise subprocess.CalledProcessError(res.returncode, res.args)
+    if res.returncode != 0:
+        print(
+            f"Pre-land static gate infrastructure error (exit {res.returncode}, not blocking).",
+            file=sys.stderr,
+            flush=True,
+        )
+
+
 def prepare(pr, attempt, target="main"):
     if pr and target == "main":
-        # Main admits reviewed work on its review and shown outcome: no landing check, hosted wait or heavy slot.
-        # The promoter verifies main snapshots in full before production moves.
+        # Main admits reviewed work on its review, shown outcome and fast static checks on the merged tree:
+        # no test suites, builds, hosted wait or heavy slot. The promoter verifies main snapshots in full.
         attempt["candidateTree"] = admit(pr, attempt)
         subprocess.run([*DOOR, pr, "--check-only"], check=True)
+        run_door_gate(pr, attempt)
         return
     if pr:
         # An emergency fix to production keeps the full landing check of its proposed squash.

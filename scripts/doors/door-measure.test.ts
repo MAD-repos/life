@@ -13,17 +13,14 @@ import { held, releasePath, takeOwned } from "@life/server/src/core/lock";
 import { z } from "zod";
 import { execSyncResult } from "../shared/script-cli";
 import type { DoorMeasurement, DoorMeasurementError } from "./door-measure";
-import {
-  parseTarget,
-  pruneStaleWorktreeRegistration,
-  runDoorMeasure,
-} from "./door-measure";
+import { parseTarget, runDoorMeasure } from "./door-measure";
 import {
   classifyCheckOutcomeOf,
   firstFailureLineOf,
   parseJunitFailures,
   selectGateTestPathsOf,
 } from "./door-measure-checks";
+import { pruneStaleWorktreeRegistration } from "./door-worktree";
 
 const EXECUTABLE_MODE = 0o755;
 const SAMPLE_PR_NUMBER = 3291;

@@ -1,24 +1,13 @@
 // Post-land static measurement for main landings: runs detached outside the publication lock in one persistent
 // worktree under `<git common dir>/life-door/`, under its own bounded lock, and appends one JSON line to `measure.jsonl`.
 
-import {
-  appendFile,
-  mkdir,
-  readdir,
-  readFile,
-  rename,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { appendFile, mkdir } from "node:fs/promises";
 import { loadavg } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
-import { sha256Hex } from "@life/server/src/core/hash";
-import { releasePath, takeOwned } from "@life/server/src/core/lock";
-import { readChangedPaths } from "../gates/check-scope";
-import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
-import { mapPool } from "../shared/worker-pool";
+import { releasePath } from "@life/server/src/core/lock";
+import { parseScriptArgs } from "../shared/script-cli";
 import type { BiomeShaEval } from "./door-measure-biome";
 import {
   defaultBiomeOutcomeOf,
@@ -33,18 +22,29 @@ import type {
   MeasureTimeouts,
 } from "./door-measure-checks";
 import {
-  checkEnvOf,
   classifyCheckOutcomeOf,
   clipLineOf,
   DEFAULT_TIMEOUTS,
   firstFailureLineOf,
-  isPresent,
-  isProcessTimedOutOf,
   recheckGateTestsAtParent,
   runCommandInWorktree,
   runGateTestsAt,
   selectGateTestPathsOf,
 } from "./door-measure-checks";
+import type { DoorWorktreeContext } from "./door-worktree";
+import {
+  acquireBoundedLock,
+  checkoutCommit,
+  DEFAULT_FETCH_TIMEOUT_MS,
+  ensureCommitPresent,
+  ensureDoorDeps,
+  ensureDoorWorktree,
+  isDoorMeasureOff,
+  LOCK_POLL_MS,
+  NAMING_CMD,
+  readCommitChangedPaths,
+  ZERO_EXIT,
+} from "./door-worktree";
 
 interface DoorMeasurement {
   at: string;
@@ -77,14 +77,9 @@ interface ParentRecheckResult {
 
 const FULL_SHA = /^[0-9a-f]{40}$/iu;
 const DECIMAL = /^\d+$/u;
-const ZERO_EXIT = 0;
-const SINGLE_WORKER = 1;
 const LOAD_DECIMALS = 100;
 // 10 min accommodates ~15 burst landings (typical 15-40 s each) or 2 worst-case timed-out runs without polling forever.
 const DEFAULT_QUEUE_TIMEOUT_MS = 600_000;
-const DEFAULT_FETCH_TIMEOUT_MS = 60_000;
-const LOCK_POLL_MS = 100;
-const NAMING_CMD = ["python3", "tools/life-naming.py", "--check-all"];
 const DUPES_CMD = ["bun", "run", "check:dupes"];
 
 /** Parses target (`<pr-number>` or `direct`). Pure. */
@@ -104,10 +99,6 @@ const roundedLoadOf = (raw: readonly number[]): [number, number, number] => [
   Math.round((raw[1] ?? 0) * LOAD_DECIMALS) / LOAD_DECIMALS,
   Math.round((raw[2] ?? 0) * LOAD_DECIMALS) / LOAD_DECIMALS,
 ];
-
-const isDoorMeasureOff = async (commonDir: string): Promise<boolean> =>
-  Bun.env.LIFE_DOOR_MEASURE === "0" ||
-  (await isPresent(join(commonDir, "life-door", "off")));
 
 const appendMeasurementLine = async (
   logPath: string,
@@ -129,195 +120,9 @@ const buildErrorRecordOf = (
   sha,
 });
 
-const acquireBoundedLock = async (input: {
-  deadline: number;
-  every: number;
-  lockPath: string;
-  now: () => number;
-  sleep: (ms: number) => Promise<void>;
-}): Promise<string | undefined> => {
-  const owner = takeOwned(input.lockPath);
-  if (typeof owner === "string" && owner.length > 0) {
-    return owner;
-  }
-  if (input.now() >= input.deadline) {
-    return undefined;
-  }
-  await input.sleep(input.every);
-  return await acquireBoundedLock(input);
-};
-
-/** Scoped prune: removes only the registration matching `worktree`, leaving all other worktrees untouched. */
-const pruneStaleWorktreeRegistration = async (
-  commonDir: string,
-  worktree: string
-): Promise<void> => {
-  const worktreesDir = join(commonDir, "worktrees");
-  if (!(await isPresent(worktreesDir))) {
-    return;
-  }
-  const targetGitdir = resolve(join(worktree, ".git"));
-  const entries = await readdir(worktreesDir);
-  await mapPool(
-    entries,
-    SINGLE_WORKER,
-    async (entry: string): Promise<void> => {
-      const adminDir = join(worktreesDir, entry);
-      const gitdirFile = join(adminDir, "gitdir");
-      if (!(await isPresent(gitdirFile))) {
-        return;
-      }
-      const recorded = resolve((await readFile(gitdirFile, "utf8")).trim());
-      if (recorded === targetGitdir) {
-        await rm(adminDir, { force: true, recursive: true });
-      }
-    }
-  );
-};
-
-const isWorktreeHealthy = async (
-  commonDir: string,
-  worktree: string
-): Promise<boolean> => {
-  if (!(await isPresent(join(worktree, ".git")))) {
-    return false;
-  }
-  const inside = git(worktree, ["rev-parse", "--is-inside-work-tree"]);
-  const gitDir = git(worktree, [
-    "rev-parse",
-    "--path-format=absolute",
-    "--git-dir",
-  ]);
-  if (inside.exitCode !== ZERO_EXIT || gitDir.exitCode !== ZERO_EXIT) {
-    return false;
-  }
-  const expectedPrefix = `${resolve(join(commonDir, "worktrees"))}/`;
-  return resolve(gitDir.stdout.toString().trim()).startsWith(expectedPrefix);
-};
-
-const ensureCommitPresent = (
-  commonDir: string,
-  sha: string,
-  now: () => number,
-  timeoutMs: number
-): void => {
-  if (
-    git(commonDir, ["cat-file", "-e", `${sha}^{commit}`]).exitCode === ZERO_EXIT
-  ) {
-    return;
-  }
-  const started = now();
-  const fetched = execSyncResult(
-    ["git", "-C", commonDir, "fetch", "--quiet", "origin", sha],
-    { timeout: timeoutMs }
-  );
-  const elapsed = Math.round(now() - started);
-  const rawCode: unknown = fetched.code;
-  if (isProcessTimedOutOf(rawCode, elapsed, timeoutMs)) {
-    throw new Error(`git fetch origin ${sha} timed out after ${timeoutMs}ms`);
-  }
-  if (
-    git(commonDir, ["cat-file", "-e", `${sha}^{commit}`]).exitCode !== ZERO_EXIT
-  ) {
-    throw new Error(`Commit ${sha} is not present in repository`);
-  }
-};
-
-const checkoutCommit = (worktree: string, sha: string): void => {
-  const checked = git(worktree, ["checkout", "--detach", "--force", sha]);
-  if (checked.exitCode !== ZERO_EXIT) {
-    throw new Error(
-      `Failed to checkout ${sha} in door worktree: ${checked.stderr.toString().trim()}`
-    );
-  }
-  git(worktree, ["clean", "-fd", "-e", "node_modules"]);
-};
-
-interface MeasureContext {
-  commonDir: string;
-  doorDir: string;
-  fetchTimeoutMs: number;
-  lockStampPath: string;
-  now: () => number;
+interface MeasureContext extends DoorWorktreeContext {
   timeouts: MeasureTimeouts;
-  worktree: string;
 }
-
-const ensureDoorWorktree = async (
-  ctx: MeasureContext,
-  sha: string
-): Promise<void> => {
-  const { commonDir, fetchTimeoutMs, lockStampPath, now, worktree } = ctx;
-  ensureCommitPresent(commonDir, sha, now, fetchTimeoutMs);
-  if (await isWorktreeHealthy(commonDir, worktree)) {
-    checkoutCommit(worktree, sha);
-    return;
-  }
-  if (await isPresent(worktree)) {
-    git(commonDir, ["worktree", "remove", "--force", worktree]);
-  }
-  await pruneStaleWorktreeRegistration(commonDir, worktree);
-  await rm(worktree, { force: true, recursive: true });
-  await rm(lockStampPath, { force: true });
-  await mkdir(join(commonDir, "life-door"), { recursive: true });
-  const added = git(commonDir, [
-    "worktree",
-    "add",
-    "--quiet",
-    "--detach",
-    worktree,
-    sha,
-  ]);
-  if (added.exitCode !== ZERO_EXIT) {
-    throw new Error(
-      `Failed to create door worktree at ${worktree}: ${added.stderr.toString().trim()}`
-    );
-  }
-};
-
-const ensureDoorDeps = async (
-  worktree: string,
-  lockStampPath: string,
-  now: () => number,
-  timeoutMs: number
-): Promise<number> => {
-  const lockFile = join(worktree, "bun.lock");
-  if (!(await isPresent(lockFile))) {
-    return 0;
-  }
-  const desired = sha256Hex(await readFile(lockFile));
-  const previous = (await isPresent(lockStampPath))
-    ? (await readFile(lockStampPath, "utf8")).trim()
-    : "";
-  if (
-    previous === desired &&
-    (await isPresent(join(worktree, "node_modules")))
-  ) {
-    return 0;
-  }
-  const started = now();
-  const installed = execSyncResult(["bun", "install", "--ignore-scripts"], {
-    cwd: worktree,
-    env: checkEnvOf(worktree),
-    timeout: timeoutMs,
-  });
-  const elapsed = Math.round(now() - started);
-  const rawCode: unknown = installed.code;
-  if (isProcessTimedOutOf(rawCode, elapsed, timeoutMs)) {
-    throw new Error(
-      `bun install --ignore-scripts timed out after ${timeoutMs}ms`
-    );
-  }
-  if (installed.code !== ZERO_EXIT) {
-    throw new Error(
-      `bun install --ignore-scripts failed (${installed.code}): ${firstFailureLineOf(installed.stdout, installed.stderr)}`
-    );
-  }
-  const temp = `${lockStampPath}.tmp`;
-  await writeFile(temp, `${desired}\n`, "utf8");
-  await rename(temp, lockStampPath);
-  return elapsed;
-};
 
 const readParentSha = (worktree: string, sha: string): string | undefined => {
   const res = git(worktree, ["rev-parse", "--verify", "--quiet", `${sha}^`]);
@@ -342,31 +147,6 @@ const resolveComparisonSha = (
     "--verify",
     `${base}^{commit}`,
   ]).toLowerCase();
-};
-
-const readCommitChangedPaths = (
-  worktree: string,
-  sha: string,
-  parent: string | undefined
-): string[] => {
-  if (parent !== undefined) {
-    return readChangedPaths(worktree, parent, sha);
-  }
-  const root = git(worktree, [
-    "diff-tree",
-    "--no-commit-id",
-    "--name-only",
-    "-r",
-    "-z",
-    "--root",
-    sha,
-  ]);
-  if (root.exitCode !== ZERO_EXIT) {
-    throw new Error(
-      `Cannot read root commit changed paths: ${root.stderr.toString().trim()}`
-    );
-  }
-  return root.stdout.toString().split("\0").filter(Boolean);
 };
 
 interface ShaChecksResult {
@@ -787,4 +567,4 @@ if (import.meta.main) {
 }
 
 export type { DoorMeasurement, DoorMeasurementError, DoorMeasurementRecord };
-export { parseTarget, pruneStaleWorktreeRegistration, runDoorMeasure };
+export { parseTarget, runDoorMeasure };
