@@ -117,9 +117,11 @@ export function latestPassages(
     }
     return sampler.isOn() ? "waiting" : "off";
   };
-  // Nobody named, by him or by sound, and he was not asked: only these take a guess.
+  // Nobody named, by him or by sound, and he was not asked: only these take a guess. Never a turn with a row of its own,
+  // which recognition set apart from its label: the guess is the label's.
   const isOpen = (row: Assignment | undefined, label: string | null) =>
     label !== null &&
+    typeof row?.turnIndex !== "number" &&
     !row?.personId &&
     row?.source !== "owner" &&
     row?.status !== "stranger" &&

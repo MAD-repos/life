@@ -31,8 +31,7 @@ private struct WordlessRow: View {
 
     var body: some View {
         HStack(spacing: Metrics.Spacing.row) {
-            Image(systemName: "waveform").font(.rowTitle).symbolEffect(.variableColor.iterative)
-                .frame(width: Metrics.Chat.headFace).accessibilityHidden(true)
+            Glyph(.wave).foregroundStyle(Palette.muted).frame(width: Metrics.Chat.headFace)
             ShimmerText(text: Text("Writing down \(Duration.seconds(seconds).heldWords)")).font(.body15)
                 .monospacedDigit().contentTransition(.numericText())
         }
@@ -52,8 +51,8 @@ private struct PassageView: View {
                 listening
             }
             .foregroundStyle(Palette.muted)
-            let hues = Face.distinctHues(
-                of: passage.turns.filter { $0.speaker.name == nil }.map(\.speaker.voice))
+            // Over every voice, so one getting its name never recolours the others.
+            let hues = Face.distinctHues(of: passage.turns.map(\.speaker.voice))
             ForEach(passage.lines) { line in LineView(line: line, hue: hues[line.speaker.voice] ?? Palette.muted) }
         }
         .motion(Motion.standard, value: passage)
@@ -65,7 +64,8 @@ private struct PassageView: View {
         case .waiting: Text("Waiting to identify").font(.line).appears(Motion.replaces)
         case .identifying:
             ShimmerText(text: Text("Identifying voices")).font(.line).appears(Motion.replaces)
-        case .done, .off, .unknown: EmptyView()
+        case .off: Text("Voices aren’t identified").font(.line).appears(Motion.replaces)
+        case .done, .unknown: EmptyView()
         }
     }
 }

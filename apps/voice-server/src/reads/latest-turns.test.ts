@@ -175,6 +175,26 @@ test("a turn he named alone keeps its own name", () => {
   expect(states()).toEqual([["unmatched", "named"]]);
 });
 
+test("a turn recognition set apart from its voice never takes that voice's guess", () => {
+  const known = passage(60 * 30);
+  listen(known, ANA);
+  say(known.jobId, { kind: "person", personId: person("Ana") });
+  const held = passage(5, { texts: ["One.", "Two."] });
+  listen(held, NEAR_ANA, 2);
+  expect(states()).toEqual([["guess", "guess"]]);
+  db.insert(speakerAssignments)
+    .values({
+      candidateId: randomUUID(),
+      jobId: held.jobId,
+      source: "recognized",
+      speakerLabel: "voice",
+      status: "unknown",
+      turnIndex: 1,
+    })
+    .run();
+  expect(states()).toEqual([["guess", "unmatched"]]);
+});
+
 test("media and dictated words never leave", () => {
   const tv = passage(20);
   say(tv.jobId, { kind: "media" });

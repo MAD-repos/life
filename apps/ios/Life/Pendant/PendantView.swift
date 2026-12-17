@@ -48,6 +48,7 @@ struct PendantView: View {
 
     /// Reads what was heard last until the page or the app goes away, or another server is paired.
     private func follow() async {
+        if sync.server == nil { latest = nil }
         while !Task.isCancelled, let client = sync.client {
             do {
                 latest = try await client.latestTurns()

@@ -161,10 +161,13 @@ struct PendantScreen: View {
 
     /// What he needs once in a long while, out of the way of the page.
     private var more: some View {
-        Menu("More", systemImage: "ellipsis") {
-            Button("Replace this pendant", systemImage: "arrow.left.arrow.right") { door?.open(.pendantReplace) }
+        Menu {
+            Button("Replace this pendant") { door?.open(.pendantReplace) }
                 .accessibilityIdentifier("pendant.replace")
+        } label: {
+            Glyph(.more)
         }
+        .accessibilityLabel("More")
         .accessibilityIdentifier("pendant.more")
     }
 }

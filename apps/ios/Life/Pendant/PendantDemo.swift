@@ -19,7 +19,11 @@
         @SwiftUI.State private var step = 0
 
         static var selected: State? {
-            UserDefaults.standard.string(forKey: "pendantDemo").flatMap(State.init)
+            argument("-pendantDemo").flatMap(State.init)
+        }
+
+        private static func argument(_ name: String) -> String? {
+            CommandLine.arguments.drop { $0 != name }.dropFirst().first
         }
 
         var body: some View {
@@ -63,7 +67,7 @@
                 wordless: latest.wordless, isPaired: true, isComputerAway: state == .away, now: .now)
         }
 
-        private static let file: LatestTurns? = UserDefaults.standard.string(forKey: "pendantDemoFile")
+        private static let file: LatestTurns? = argument("-pendantDemoFile")
             .flatMap { try? Data(contentsOf: URL(filePath: $0)) }
             .flatMap { try? JSONDecoder.wire.decode(LatestTurns.self, from: $0) }
 

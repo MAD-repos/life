@@ -35,8 +35,8 @@ struct SoundJourneyView: View {
                     Group {
                         switch place {
                         case .pendant: Circle().frame(width: Metrics.dot, height: Metrics.dot)
-                        case .phone: Image(systemName: "iphone").font(.rowTitle)
-                        case .computer: Image(systemName: "laptopcomputer").font(.rowTitle)
+                        case .phone: Glyph(.phone)
+                        case .computer: Glyph(.mac)
                         }
                     }
                     .foregroundStyle(isLit ? Palette.bg : holding == .unknown ? Palette.faint : Palette.fg)
