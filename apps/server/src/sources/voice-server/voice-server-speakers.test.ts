@@ -192,4 +192,16 @@ describe("voice-queue-progress", () => {
     await answerGet([]);
     expect(seen.flat()).toStrictEqual([]);
   });
+  it("cold scoped read caps wait and populates cache once the slow fetch finishes", async () => {
+    const freshJobs = new Set(["00000000-0000-4000-8000-000000000099"]);
+    const capMs = 20;
+    holdQueue();
+    const fast = await readNamingQueue(freshJobs, capMs);
+    expect(Array.isArray(fast)).toBe(true);
+    await answerGet([match]);
+    await until(
+      async () => ids(await readNamingQueue(freshJobs)).join() === match.id
+    );
+    expect(ids(await readNamingQueue(freshJobs))).toStrictEqual([match.id]);
+  });
 });

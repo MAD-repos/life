@@ -328,13 +328,17 @@ const refresh = (
   return cache.reading;
 };
 
+/** Maximum time a cold `readNamingQueue` call waits before returning `[]` while the background refresh finishes. */
+const NAMING_QUEUE_COLD_WAIT_MS = 1500;
+
 /**
  * The voices the voice server asks him to name (`GET /naming-queue`), for the inbox: the last list read, at once, with a read
  * started behind it (the voice server can take seconds to rebuild it), so a changed queue shows on the next read; the first read
- * waits. While the voice server fails the last list stands (none before any), so the inbox never fails or waits on it.
+ * waits briefly (`NAMING_QUEUE_COLD_WAIT_MS`) so a slow or busy voice server never stalls the inbox for 30 s.
  */
 export const readNamingQueue = async (
-  jobs?: Set<string>
+  jobs?: Set<string>,
+  coldWaitMs = NAMING_QUEUE_COLD_WAIT_MS
 ): Promise<NamingQueueItem[]> => {
   const key =
     jobs && JSON.stringify([...jobs].sort((a, b) => a.localeCompare(b)));
@@ -343,7 +347,26 @@ export const readNamingQueue = async (
   }
   const cache = jobs ? recent : inbox;
   const next = refresh(cache, jobs).catch(() => cache.kept ?? inbox.kept ?? []);
-  return cache.kept ?? (await next);
+  if (cache.kept !== undefined) {
+    return cache.kept;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      next,
+      new Promise<NamingQueueItem[]>((resolve) => {
+        timer = setTimeout(
+          () => resolve(cache.kept ?? inbox.kept ?? []),
+          coldWaitMs
+        );
+        timer.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
 };
 
 /** The voice server's people a queue item's voice may be, its best guess first: the card offers them, his answer assigns to one. */

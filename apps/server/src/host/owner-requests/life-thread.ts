@@ -57,8 +57,11 @@ import { actOutcomeOf } from "../../memory/owner-requests/submitted-request-stat
 import { agentQuestionCheckOf } from "../../memory/owner-requests/submitted-request-summary";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { withNetworkIdentity } from "../../memory/people/network-identity";
-import { readPeopleStamp } from "../../memory/people/people-stamp";
-import { readPeople } from "../../memory/people/read-people";
+import {
+  readPeopleStamp,
+  readPeopleWithStamp,
+} from "../../memory/people/people-stamp";
+import type { readPeople } from "../../memory/people/read-people";
 import type { OpeningPart } from "../../memory/reads/opening-part";
 import {
   isInboxRequestForOwner,
@@ -274,7 +277,7 @@ interface MatterLook {
 
 /** Each matter's status and its icon's key (`iconNow`). */
 async function readMatterLooks() {
-  const b = await readMatterBook(await readPeople(), dayNow());
+  const b = await readMatterBook(await readPeopleWithStamp(), dayNow());
   const picks = readIconPicks();
   return new Map<string, MatterLook>(
     b.map((m) => [m.id, { icon: iconNow(m, picks)?.key, status: m.status }])
@@ -307,7 +310,7 @@ const matterLooks = readOnChange(
 );
 
 /** Who people are, read again only when what `readPeople` reads moved (the people stamp): a poll reads stats, not truth/. */
-const peopleNow = readOnChange(readPeopleStamp, () => readPeople());
+const peopleNow = readOnChange(readPeopleStamp, () => readPeopleWithStamp());
 
 /** An open check with its matters' icons (`MatterLook`), for the row's face. Pure. */
 export const withMatterIcons = <

@@ -38,6 +38,8 @@ struct AnswerPills: View {
     var laterChoices: [LaterChoice] = []
     var pickLater: (LaterChoice?) -> Void = { _ in }
     @Environment(\.dynamicTypeSize) private var size
+    /// Deferred visual busy pill: stays nil for `Motion.loadingGrace` so fast completions animate straight from idle to confirmed.
+    @State private var shownBusy: String?
 
     var body: some View {
         let recommended = answers.first { $0.id == recommended }
@@ -62,12 +64,18 @@ struct AnswerPills: View {
             }
         }
         .allowsHitTesting(busy == nil && confirmed == nil)
+        .task(id: busy) {
+            guard let busy else { shownBusy = nil; return }
+            try? await Task.sleep(for: Motion.loadingGrace)
+            guard !Task.isCancelled else { return }
+            shownBusy = busy
+        }
     }
 
     private func pill(_ answer: Answer, _ kind: PillStyle.Kind) -> some View {
-        let isBusy = answer.id == busy
+        let isBusy = answer.id == shownBusy
         let isConfirmed = answer.id == confirmed?.id
-        let isDimmed = (busy != nil && !isBusy) || (confirmed != nil && !isConfirmed)
+        let isDimmed = (shownBusy != nil && !isBusy) || (confirmed != nil && !isConfirmed)
         return Group {
             if answer.id == Self.later, !laterChoices.isEmpty, !isBusy {
                 Menu {

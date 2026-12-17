@@ -26,8 +26,8 @@ import {
 import { PROJECT_SITUATIONS } from "../pages/situation-parts";
 import { readAtOrganizationPairs } from "../people/at-organization";
 import { pagedNow } from "../people/closeness";
-import { readPeopleStamp } from "../people/people-stamp";
-import { readPeople, readUnresolvedPeople } from "../people/read-people";
+import { readPeopleStamp, readPeopleWithStamp } from "../people/people-stamp";
+import { readUnresolvedPeople } from "../people/read-people";
 import { samePersonPairsOf } from "../people/same-person";
 import { withConversations, withVoiceGuesses } from "../people/voice-guesses";
 import { moveGateNow, readPlaces, yourMoveStepsOf } from "../reads/your-move";
@@ -104,7 +104,7 @@ export function readVoicesScoped(
     return hit;
   }
   const task = (async () => {
-    const guessed = await readPeople()
+    const guessed = await readPeopleWithStamp()
       .then((p) => withVoiceGuesses(queue, undefined, undefined, undefined, p))
       .catch((e) => {
         log("run.error", { ...errorOf(e), step: "voice.guesses" });
@@ -125,19 +125,19 @@ export function readVoicesScoped(
 }
 
 /** Scoped `base` projection (people, matter book, owner steps, name groups, sentences): reused across card-only / fix-only / contact-only changes. */
-export function readBaseScoped(today: string, force = false) {
+export function readBaseScoped(today: string, isForced = false) {
   const key = JSON.stringify([
     matterBookStampOf(POLL_SLICE_INPUTS.base),
     today,
     isOn("agentService"),
   ]);
-  if (!force) {
+  if (!isForced) {
     const hit = baseCache.get(key);
     if (hit) {
       return hit;
     }
   }
-  const task = buildBaseProjection(today);
+  const task = buildBaseProjection(today, isForced);
   baseCache.set(key, task);
   task.catch(() => {
     if (baseCache.get(key) === task) {
@@ -147,10 +147,10 @@ export function readBaseScoped(today: string, force = false) {
   return task;
 }
 
-async function buildBaseProjection(today: string) {
-  const people = await readPeople();
+async function buildBaseProjection(today: string, isForced = false) {
+  const people = await readPeopleWithStamp(isForced);
   const [records, unresolved, paged] = await Promise.all([
-    readMatterRecords(people),
+    readMatterRecords(people, isForced),
     readUnresolvedPeople(),
     pagedNow(people),
   ]);

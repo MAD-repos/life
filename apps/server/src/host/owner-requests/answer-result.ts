@@ -62,7 +62,7 @@ import {
 import { agentQuestionCheckOf } from "../../memory/owner-requests/submitted-request-summary";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { atOrganizationPairOf } from "../../memory/people/at-organization";
-import { readPeople } from "../../memory/people/read-people";
+import { readPeopleWithStamp } from "../../memory/people/people-stamp";
 import { samePersonPairOf } from "../../memory/people/same-person";
 import { dayNow } from "../../memory/time/zone-store";
 import {
@@ -413,7 +413,7 @@ async function closingOf(
   option: string
 ) {
   const { book, ownerSteps } = await readMatterBookAndRecords(
-    await readPeople(),
+    await readPeopleWithStamp(),
     dayNow()
   );
   const step = d.options.find((o) => o.id === option)?.ends === "step";

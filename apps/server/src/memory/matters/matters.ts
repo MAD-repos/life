@@ -1,3 +1,4 @@
+import { BoundedCache } from "../../core/cached";
 import { clock, daysBefore } from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
 import type { NextStep } from "../../records/matter";
@@ -73,6 +74,20 @@ import {
 // as they stand (`matter-steps.ts`), for every `readMatterBook` reader (the agent service, requests for the owner, situations, icons, thread
 // views). The steps he owes that no matter holds are his owner steps (`ownerStepsOf`), read beside it, never in it.
 
+const matterRecordsCache = new BoundedCache<
+  string,
+  Promise<
+    ReturnType<typeof recordsOf> & {
+      stamp: string | undefined;
+    }
+  >
+>(1);
+
+const matterBookAndRecordsCache = new BoundedCache<
+  string,
+  Promise<MatterBookAndRecords>
+>(1);
+
 /** A matter in the book (`matterBookOf`): its steps as the records read now (`MatterReading`) and its stored line. */
 export interface MatterView extends MatterReading {
   /** When a matter closed (its stored `closed.at`): its end when no step is left to tell it (`matterEndOf`). */
@@ -88,15 +103,33 @@ export interface MatterView extends MatterReading {
 }
 
 /** The records every matter's steps are read from, as they stand today: episodes, observations, ledger. */
-export async function readMatterRecords(
-  people: People & { peopleStamp?: string }
-) {
+export function readMatterRecords(
+  people: People & { peopleStamp?: string },
+  isForced = false
+): Promise<ReturnType<typeof recordsOf> & { stamp: string | undefined }> {
   const stamp = people.peopleStamp && matterRecordsStampOf(people.peopleStamp);
-  const [episodes, now] = await Promise.all([
-    episodesWhere(() => true),
-    observationsNow(people),
-  ]);
-  return { ...recordsOf(people, episodes, now, readLedger()), stamp };
+  if (stamp !== undefined && stamp !== "" && !isForced) {
+    const hit = matterRecordsCache.get(stamp);
+    if (hit !== undefined) {
+      return hit;
+    }
+  }
+  const task = (async () => {
+    const [episodes, now] = await Promise.all([
+      episodesWhere(() => true),
+      observationsNow(people),
+    ]);
+    return { ...recordsOf(people, episodes, now, readLedger()), stamp };
+  })();
+  if (stamp) {
+    matterRecordsCache.set(stamp, task);
+    task.catch(() => {
+      if (matterRecordsCache.get(stamp) === task) {
+        matterRecordsCache.delete(stamp);
+      }
+    });
+  }
+  return task;
 }
 
 const recordsOf = (
@@ -200,8 +233,33 @@ export const readThreadBook = async (
 export const isMatterRecordsCurrent = ({ stamp }: { stamp?: string }) =>
   stamp === matterRecordsStampOf(readPeopleStamp());
 /** Every matter on `today`, with the records it was read from and his owner steps (`ownerStepsOf`). */
-export const readMatterBookAndRecords = async (people: People, today: string) =>
-  matterBookAndRecordsOf(await readMatterRecords(people), today);
+export const readMatterBookAndRecords = (
+  people: People & { peopleStamp?: string },
+  today: string
+): Promise<MatterBookAndRecords> => {
+  const key =
+    people.peopleStamp !== undefined && people.peopleStamp !== ""
+      ? `${matterBookStampOf()}|${today}`
+      : undefined;
+  if (key !== undefined) {
+    const hit = matterBookAndRecordsCache.get(key);
+    if (hit !== undefined) {
+      return hit;
+    }
+  }
+  const task = readMatterRecords(people).then((records) =>
+    matterBookAndRecordsOf(records, today)
+  );
+  if (key !== undefined) {
+    matterBookAndRecordsCache.set(key, task);
+    task.catch(() => {
+      if (matterBookAndRecordsCache.get(key) === task) {
+        matterBookAndRecordsCache.delete(key);
+      }
+    });
+  }
+  return task;
+};
 /** Every matter on `today` and his owner steps, from records already read (`readMatterBookAndRecords`). Pure. */
 export const matterBookAndRecordsOf = (
   records: Awaited<ReturnType<typeof readMatterRecords>>,

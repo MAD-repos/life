@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { BoundedCache } from "../../core/cached";
 import { readChangeStamp } from "../../core/file-stamp";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { PERSON_PICTURES_INDEX } from "../identity/party";
@@ -44,6 +45,11 @@ const lidHashOf = (lids: Map<string, string>) => {
   return hash;
 };
 
+const peopleByStamp = new BoundedCache<
+  string,
+  Promise<People & { peopleStamp: string }>
+>(1);
+
 /** The people stamp now: it moves whenever one of `readPeople`'s files does, or the lid map it reads (none while WhatsApp is off). */
 export const readPeopleStamp = (lids: Map<string, string> = lidPhonesNow()) =>
   `${readChangeStamp(PEOPLE_READS)}/${lidHashOf(lids)}`;
@@ -53,10 +59,23 @@ export const readDirectoryStamp = (
   lids: Map<string, string> = lidPhonesNow()
 ) => `${readChangeStamp(DIRECTORY_READS)}/${lidHashOf(lids)}`;
 
-/** The night reads people before it writes episodes. Stamp each input just before its own read. */
-export const readPeopleWithStamp = async (): Promise<
-  People & { peopleStamp: string }
-> => {
+/** The night reads people before it writes episodes. Stamp each input just before its own read, and share across callers while the stamp holds. */
+export const readPeopleWithStamp = (
+  isForced = false
+): Promise<People & { peopleStamp: string }> => {
   const peopleStamp: string = readPeopleStamp();
-  return { ...(await readPeople()), peopleStamp };
+  if (!isForced) {
+    const hit = peopleByStamp.get(peopleStamp);
+    if (hit) {
+      return hit;
+    }
+  }
+  const task = readPeople().then((people) => ({ ...people, peopleStamp }));
+  peopleByStamp.set(peopleStamp, task);
+  task.catch(() => {
+    if (peopleByStamp.get(peopleStamp) === task) {
+      peopleByStamp.delete(peopleStamp);
+    }
+  });
+  return task;
 };
