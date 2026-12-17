@@ -2,8 +2,8 @@ import Foundation
 
 #if !os(watchOS)
     /// On-device dictation backed by Apple's `SpeechAnalyzer` (`SpeechTranscriber`, with on-device
-    /// `DictationTranscriber` fallback for older devices or on-device-only locales). Runs after recording stops and
-    /// collects final results only: no volatile partials, no `SFSpeechRecognizer`, and no audio sent off-device.
+    /// `DictationTranscriber` fallback for older devices or on-device-only locales). Each preview window and the full
+    /// recording get a separate on-device result. No audio leaves the phone.
     public struct AppleSpeechDictation: Sendable {
         internal protocol Backend: Sendable {
             var isSpeechTranscriberAvailable: Bool { get }

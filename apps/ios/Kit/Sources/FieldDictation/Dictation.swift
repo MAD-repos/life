@@ -130,6 +130,7 @@ public final class Dictation {
     public private(set) var preview = ""
     var previewEvery: Duration = .milliseconds(1500)
     private var previewing: Task<Void, Never>?
+    private var hearingPreview = false
     var target = ServerClient.DictationTarget.field
     /// The run's loudness, 0 to 1, one per `sampleEvery`, newest last; `sampledAt` is the newest's time.
     public private(set) var levels: [Double] = []
@@ -182,6 +183,7 @@ public final class Dictation {
             problem = .refused
             return
         }
+        hearingPreview = false
         phase = .starting
         // The recording holds this: weak, so a field that went away isn't kept by its microphone.
         let ended: @MainActor () -> Void = { [weak self] in
@@ -216,8 +218,9 @@ public final class Dictation {
         guard phase == .starting || phase == .listening else { return }
         let current = run
         phase = .writing
-        previewing?.cancel()
-        previewing = nil
+        // Cancelling HTTP does not free the Mac's single waiting slot. Stop capture immediately,
+        // but let an already submitted preview vacate the slot before asking for the full recording.
+        if isLocal || !hearingPreview { previewing?.cancel(); previewing = nil }
         sampling?.cancel()
         // `starting` stays: a cancel before the microphone opened still stops it opening.
         let starting = starting
@@ -256,6 +259,7 @@ public final class Dictation {
         problem = nil
         previewing?.cancel()
         previewing = nil
+        hearingPreview = false
         preview = ""
         guard phase != .rest else { return }
         run += 1
@@ -287,8 +291,16 @@ public final class Dictation {
         guard run == current, !Task.isCancelled else { return }
         let words = words
         let localRun: Bool = isLocal
+        let pending = previewing
         do {
             let text = try await bounded {
+                if let pending {
+                    await withTaskCancellationHandler {
+                        await pending.value
+                    } onCancel: {
+                        pending.cancel()
+                    }
+                }
                 try Task.checkCancellation()
                 return try await words(audio)
             }
@@ -310,9 +322,13 @@ public final class Dictation {
                 let next = ContinuousClock.now.advanced(by: interval)
                 do { try await Task.sleep(until: next, clock: .continuous) } catch { return }
                 guard self?.run == current, self?.phase == .listening else { return }
-                guard let window = try? audio(), let text = try? await hear(window) else { continue }
-                guard !Task.isCancelled, self?.run == current, self?.phase == .listening else { return }
-                let heard = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard let window = try? audio() else { continue }
+                self?.hearingPreview = true
+                let text = try? await hear(window)
+                guard self?.run == current else { return }
+                self?.hearingPreview = false
+                guard !Task.isCancelled, self?.phase == .listening else { return }
+                let heard = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 if !heard.isEmpty { self?.preview = heard }
             }
         }

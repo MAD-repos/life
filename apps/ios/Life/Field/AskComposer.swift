@@ -51,8 +51,11 @@ struct AskComposer<Plus: View>: View {
                     }
                 }
                 .padding(.vertical, Metrics.Spacing.xs)
-                ZStack(alignment: .leading) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                     if isDictationShown {
+                        if !text.isEmpty {
+                            Text(text).foregroundStyle(Palette.fg).lineLimit(4).truncationMode(.head)
+                        }
                         Text(
                             dictation.preview.isEmpty
                                 ? (dictation.phase == .writing ? "Writing…" : "Listening…") : dictation.preview

@@ -1,7 +1,7 @@
 import Foundation
 import LifeWire
 
-/// How this phone transcribes field dictation after recording stops (`phone.dictation` in `read_settings`):
+/// How this phone transcribes field dictation and composer previews (`phone.dictation` in `read_settings`):
 /// built-in Apple on-device speech by default, or the paired host transcription pipeline.
 ///
 /// A `.pairedHost` opt-in is bound to the exact active `(lifeOrigin, lifeClientID, voiceServerID)` pairing. Re-pairing
