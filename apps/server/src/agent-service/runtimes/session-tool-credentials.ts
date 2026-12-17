@@ -9,6 +9,7 @@ import {
 import { SECRET_DIRS, same, secretIn, writePrivate } from "../../core/secret";
 import { newTraceId } from "../../core/trace";
 import { AGENT_TOOL_PORT } from "../../host/connector/connector-http";
+import type { AgentPower } from "./contract";
 import { SEND_GUARD_HOOK } from "./send-guard";
 
 // Each registered agent's tool-server credentials:
@@ -27,6 +28,8 @@ export interface TurnCredentialGrant {
   readonly agentId: string;
   readonly assignmentId: string;
   readonly key: string;
+  /** What the turn may do, read once as it is claimed (`readAssignmentPower`): its session's tool shape and its agent tool server's role. */
+  readonly power: AgentPower;
   readonly subjectId?: string | null;
   readonly traceId: string;
   readonly turnId: number;
@@ -50,6 +53,19 @@ export function issueTurnCredential(
   grants.set(db, turns);
   return grant;
 }
+
+/** Sets turn `turnId`'s power on its live credential (its key unchanged), read once it was claimed; none once revoked. */
+export const setTurnCredentialPower = (
+  db: Database,
+  turnId: number,
+  power: AgentPower
+): void => {
+  const turns = grants.get(db);
+  const grant = turns?.get(turnId);
+  if (turns && grant) {
+    turns.set(turnId, { ...grant, power });
+  }
+};
 
 export function revokeTurnCredential(db: Database, turnId: number): void {
   grants.get(db)?.delete(turnId);

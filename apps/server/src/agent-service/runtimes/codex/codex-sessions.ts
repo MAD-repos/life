@@ -299,6 +299,15 @@ export const mainCodexHome: (
   return home;
 };
 
+/**
+ * Read-only turns' config root (`AgentPower` `reads`): its login and rollout tree linked as Ask Life's are, and none of
+ * his `~/.codex` config, so his MCP servers, plugins and instructions never merge into a reader thread.
+ */
+export const readerCodexHome = (
+  source?: string,
+  home = join(MACHINE_DIR, "codex-reader")
+): Promise<string> => mainCodexHome(source, home);
+
 const requireResolvedCodex = async (
   resolveBinary: () => Promise<CodexResolveResult>
 ): Promise<string> => {

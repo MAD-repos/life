@@ -252,3 +252,18 @@ export const lastTurnsOf = (
   }
   return out;
 };
+
+/** A read-only turn's session, as `session.why_ended` keeps it from its start (`recordSession`): no later turn resumes it. */
+export const READS_SESSION = "reads";
+
+/** Whether session `session` of agent `agentId` was started by a read-only turn, whatever its work's power is now. */
+export const isReadsSession = (
+  db: Database,
+  agentId: string,
+  session: string
+): boolean =>
+  db
+    .query(
+      "select 1 from session where agent_id = ? and ref = ? and why_ended = ? limit 1"
+    )
+    .get(agentId, session, READS_SESSION) !== null;

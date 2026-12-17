@@ -14,6 +14,7 @@ const dir = mkdtempSync(join(tmpdir(), "life-pi-conn-"));
 afterAll(() => rmSync(dir, { force: true, recursive: true }));
 
 const agent: Agent = {
+  power: "full",
   agentToolConnection: { key: "door-key", url: "http://127.0.0.1:1/door" },
   effort: null,
   folder: dir,

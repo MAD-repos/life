@@ -32,6 +32,7 @@ import { SUBAGENT } from "./pi-subagent";
 const dir = join(tmpdir(), `life-pi-spend-${crypto.randomUUID()}`);
 
 const agent: Agent = {
+  power: "full",
   agentToolConnection: agentToolConnectionOf("agt_made"),
   effort: "low",
   folder: tmpdir(),

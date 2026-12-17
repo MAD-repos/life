@@ -37,6 +37,7 @@ const makeAgent = (
   grant: string | undefined,
   activeGrant: () => string
 ): Agent => ({
+  power: "full",
   agentToolConnection: { key: grant ?? "static_manual_key", url },
   effort: "low",
   folder,

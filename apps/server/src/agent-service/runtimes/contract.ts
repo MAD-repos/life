@@ -93,6 +93,22 @@ export type Update =
       title: string;
     };
 
+/**
+ * What one agent turn may do (`powerOf`, `assignments/assignment-power.ts`), read per turn and never stored: `full`, one
+ * of his own sessions (work he or someone he knows started); `reads`, Life's reads, a card and its own assignment's
+ * lifecycle alone, on every runtime (work an unknown sender started: SECURITY.md, "Agents").
+ */
+export type AgentPower = "full" | "reads";
+
+/**
+ * Whether agent `a` runs as one of his own sessions in full (his tools, settings and environment, held back only by the
+ * send guard): an agent of his own Life (`isOwn`) on a turn of full power. Any other gets its tool servers alone.
+ */
+export const isFullSession = (
+  a: Pick<Agent, "power">,
+  isOwn: boolean
+): boolean => isOwn && a.power === "full";
+
 /** What the agent service gives a session it starts or wakes: the agent, where it runs, its model, and its agent tool server (its MCP address and key). */
 export interface Agent {
   agentToolConnection: { key: string; traceId?: string; url: string };
@@ -115,6 +131,8 @@ export interface Agent {
    */
   isMainSession?: boolean;
   model: string | null;
+  /** What this turn may do (`AgentPower`): `reads` runs with its tool servers alone, whatever the Life. */
+  power: AgentPower;
   /** OpenRouter/pi routing speed sticky to the session (`fast` for interactive & follow-throughs, `cheap` for background). */
   routeSpeed?: "cheap" | "fast";
   /** What every session of the agent must always hold (`rulesOf`: its brief, the agent tool contract; the main session's: its brief alone), pinned natively by every runtime (`claude`, `codex`, `pi`) as standing instructions. */

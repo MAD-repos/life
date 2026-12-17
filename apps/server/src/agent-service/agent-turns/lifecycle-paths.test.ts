@@ -64,6 +64,7 @@ const anAgent = (): At => {
 /** Claims a turn of `at`'s agent on its assignment: its id, or 0 when refused. */
 const claimOn = ({ a, agentService, s }: At): number =>
   claimAgentTurn(agentService.db, {
+    power: "full",
     agent: a,
     assignmentId: s.id,
     cause: "event",

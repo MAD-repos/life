@@ -84,6 +84,7 @@ const writeFakeHooksScript = async (
 };
 
 const makeSampleAgent = (dir: string, isMainSession: boolean): Agent => ({
+  power: "full",
   agentToolConnection: { key: "k", url: "http://127.0.0.1:9999/mcp" },
   effort: "low",
   folder: dir,

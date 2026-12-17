@@ -37,6 +37,7 @@ import type { Agent, PendingContinueOnMac, Runtime } from "../contract";
 import {
   AGENT_TOOL_KEY_ENV,
   agentWindowOf,
+  isFullSession,
   READS_SERVER,
   SILENT_MODEL_MS,
 } from "../contract";
@@ -367,13 +368,17 @@ export const readClaudeHooks = (claude: string): ClaudeHookGroup[] => {
 const ownHooksOf = (a: Agent, claude: string) =>
   a.isMainSession ? [] : readClaudeHooks(claude);
 
-/** CLI flags isolating pi's tools, skills and context files for the main session and for a second Life's agents. */
+/**
+ * CLI flags isolating pi's tools, skills and context files for the main session, and for an agent not in full
+ * (`isFull` false: a second Life's, or a read-only turn of his own Life's, `hasReads` saying whether it reads the connector).
+ */
 export function isolationFlagsOf(
-  isOwn: boolean,
+  isFull: boolean,
   isMainSession?: boolean,
-  canSearch?: boolean
+  canSearch?: boolean,
+  hasReads = isSecondLifeReading()
 ): string[] {
-  if (!isOwn) {
+  if (!isFull) {
     // Its agent tool server's and its reads' tools alone: no built-in tool, no extension tool (`web_fetch`, `subagent`).
     return [
       "--no-context-files",
@@ -381,7 +386,7 @@ export function isolationFlagsOf(
       "--tools",
       [
         "mcp__agent_service__*",
-        ...(isSecondLifeReading() ? [`mcp__${READS_SERVER}__*`] : []),
+        ...(hasReads ? [`mcp__${READS_SERVER}__*`] : []),
       ].join(","),
     ];
   }
@@ -561,6 +566,7 @@ export function piRowOf(isOwn = isOwnLife(), place?: PiPlace): PiRow {
       return file === undefined ? undefined : readPiSpentSince(file, since);
     },
     async spawn(a, ref, isNew, isAsk, isCompact) {
+      const isFull = isFullSession(a, isOwn);
       const isDynamicMcp =
         isOwn && a.isMainSession === true && isAsk === true && !isCompact;
       const run = await runOfMode(a, ref, isNew, true, isAsk, isDynamicMcp);
@@ -575,9 +581,9 @@ export function piRowOf(isOwn = isOwnLife(), place?: PiPlace): PiRow {
       return {
         command: run.command,
         ...(run.control === undefined ? {} : { control: run.control }),
-        env: { ...(isOwn ? await loginEnvLess(scrubbed) : {}), ...run.env },
+        env: { ...(isFull ? await loginEnvLess(scrubbed) : {}), ...run.env },
         inForceFile: run.inForceFile,
-        isOwn,
+        isOwn: isFull,
         readFacts: readSendFacts,
       };
     },
@@ -600,11 +606,13 @@ export function piRowOf(isOwn = isOwnLife(), place?: PiPlace): PiRow {
       isNew,
       isAsk
     );
+    // Which Life (`isOwn`) chooses where it reads; what power (`isFull`) chooses its tools, hooks and context.
+    const isFull = isFullSession(a, isOwn);
     const agentDir = writeSessionConfig(
       dir,
       ref,
       claude,
-      isOwn,
+      isFull,
       a.isMainSession,
       window
     );
@@ -635,7 +643,12 @@ export function piRowOf(isOwn = isOwnLife(), place?: PiPlace): PiRow {
         ...(effort ? ["--thinking", effort] : []),
         "-e",
         extension,
-        ...isolationFlagsOf(isOwn, a.isMainSession, search.length > 0),
+        ...isolationFlagsOf(
+          isFull,
+          a.isMainSession,
+          search.length > 0,
+          isOwn || isSecondLifeReading()
+        ),
       ],
       control,
       env: {
@@ -650,7 +663,7 @@ export function piRowOf(isOwn = isOwnLife(), place?: PiPlace): PiRow {
         ...authEnvOf(a, control),
         [PI_EXTENSION_ENV.inForce]: inForceFile,
         [PI_EXTENSION_ENV.roots]: JSON.stringify(RECORDED_ROOTS),
-        ...(isOwn
+        ...(isFull
           ? {
               // His own Claude hooks: never the main session's (kept small and quick, like Claude's `settingSources: []`).
               [PI_EXTENSION_ENV.hooks]: JSON.stringify(ownHooksOf(a, claude)),

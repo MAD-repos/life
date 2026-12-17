@@ -31,6 +31,7 @@ type McpHandler = (
 ) => Promise<McpResult>;
 
 const baseMain = (): Agent => ({
+  power: "full",
   agentToolConnection: agentToolConnectionOf("agt_0123456789ab"),
   effort: "low",
   folder: tmpdir(),

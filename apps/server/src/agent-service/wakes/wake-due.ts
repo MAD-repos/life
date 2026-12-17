@@ -15,6 +15,7 @@ import {
   openTurn,
   SPENDING_STOP,
 } from "../../agent-service-reads/agent-service-read";
+import { isReadsSession } from "../../agent-service-reads/agent-service-turn-reads";
 import {
   assignmentForTurn,
   canResumeWork,
@@ -51,6 +52,7 @@ import {
   blockOf,
   runtimeFor,
 } from "../runtimes/runtime-fallback";
+import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { unreadLinesOf } from "./agent-service-polls";
 import { isUnaskedReplyOf } from "./arrival-route";
@@ -127,7 +129,7 @@ function dueOf(
 
 /**
  * Whether a due wake's inferred matter refuses unattended work (read here, at dispatch):
- * - Trust boundary (SECURITY.md:82, `isOneOfHis`): an inferred Matter from a stranger cannot independently trigger
+ * - Trust boundary (SECURITY.md, "Agents", `isOneOfHis`): an inferred Matter from a stranger cannot independently trigger
  *   unattended tool use unless opened by the owner, woken by an explicit owner ask/answer, or matched by an explicitly
  *   authorized wait filter.
  * - A reply matter's worker runs only on his standing ask: a wake queued before he turned Draft my replies off, or
@@ -281,6 +283,26 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
   return result.kind === "started" || result.kind === "settled";
 }
 
+/**
+ * The session turn `turn` resumes, or null when it starts a fresh one: a `reads` turn always does, and a full one never
+ * resumes a session a `reads` turn started, even once its work is full (`isReadsSession`).
+ */
+const resumedSessionOf = (
+  db: AgentService["db"],
+  { session, s }: { s: AssignmentRow; session: string | null },
+  turn: number,
+  state: "running" | "idle" | "gone" | null
+): string | null => {
+  const power = activeTurnCredentialOf(db, turn)?.power ?? "reads";
+  return session &&
+    state !== "gone" &&
+    power === "full" &&
+    canResumeWork(db, s, session, turn) &&
+    !isReadsSession(db, s.agent_id, session)
+    ? session
+    : null;
+};
+
 /** Dispatches a wake turn in its runtime using the frozen, revalidated `events`. */
 async function dispatchWake(
   agentService: AgentService,
@@ -320,9 +342,8 @@ async function dispatchWake(
     requestedWorkSince() === undefined && isOwn && cause === "deadline"
       ? lastSweptEnd(db, s.id, turn)
       : undefined;
-  const { session } = a;
-  const isFresh =
-    !session || state === "gone" || !canResumeWork(db, s, session, turn);
+  const session = resumedSessionOf(db, { s, session: a.session }, turn, state);
+  const isFresh = session === null;
   const moved = [
     ...(requestedWorkSince() === undefined
       ? await movedLinesOf(agentService, move, s, a)
@@ -345,7 +366,7 @@ async function dispatchWake(
   const agent = sessionAgentFor(db, a, {
     assignmentId: s.id,
     cause,
-    session: isFresh ? null : session,
+    session,
     subjectKey: s.matter_id ?? undefined,
     turnId: turn,
   });

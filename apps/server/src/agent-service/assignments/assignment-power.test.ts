@@ -1,0 +1,153 @@
+import { describe, expect, it } from "bun:test";
+import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
+import {
+  agentOf,
+  assignmentOf,
+} from "../../agent-service-reads/agent-service-read";
+import { OWNER } from "../../memory/identity/read-truth";
+import { claimAgentTurn } from "../agent-turns/run-agent-turn";
+import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
+import type { AgentService } from "../store/agent-service-writes";
+import { setup } from "../test-support/test-agent-service";
+import { powerOf, readAssignmentPower } from "./assignment-power";
+import { openAssignment, register } from "./assignment-writes";
+import { sessionAgentFor } from "./session-agent";
+
+// An agent's power matches who started its work: he, or someone he knows, full; an unknown sender's words alone, reads.
+
+type MatterFacts = NonNullable<Parameters<typeof powerOf>[1]>;
+type Opener = "agent_service" | "owner";
+
+/** A made-up directory: only `person:known` is someone he knows. */
+const people = {
+  isKnownToHim: (p: string): boolean => p === "person:known",
+};
+
+/** An inferred matter with these people and steps. */
+const inferred = (
+  matterPeople: string[],
+  steps: object[] = []
+): MatterFacts => {
+  const facts: MatterFacts = JSON.parse(
+    JSON.stringify({ origin: "inferred", people: matterPeople, steps })
+  );
+  return facts;
+};
+
+/** A made-up worker's assignment on a matter an unknown sender's words opened, opened by `openedBy`. */
+const assignmentBy = (
+  agentService: AgentService,
+  openedBy: Opener,
+  id = register(agentService, { brief: "Test brief", runtime: "fake" })
+): AssignmentRow => {
+  const row = assignmentOf(
+    agentService.db,
+    openAssignment(agentService, id, {
+      matter: "mat_unknown_sender",
+      openedBy,
+    })
+  );
+  if (!row) {
+    throw new Error("no assignment");
+  }
+  return row;
+};
+
+interface Work {
+  auto: AssignmentRow;
+  his: AssignmentRow;
+}
+
+/** One assignment he opened and one Life opened on an unknown sender's words, in a fresh made-up store. */
+const workOf = (): Work => {
+  const { agentService } = setup();
+  return {
+    auto: assignmentBy(agentService, "agent_service"),
+    his: assignmentBy(agentService, "owner"),
+  };
+};
+
+describe("powerOf for his own work", () => {
+  it("is full for work he opened, whatever its matter", () => {
+    const { his } = workOf();
+    expect(powerOf(his, inferred(["person:stranger"]), people)).toBe("full");
+    expect(powerOf(his, undefined, people)).toBe("full");
+  });
+
+  it("is full on a matter involving someone he knows, or holding a step of his own", () => {
+    const { auto } = workOf();
+    expect(
+      powerOf(auto, inferred(["person:stranger", "person:known"]), people)
+    ).toBe("full");
+    expect(
+      powerOf(
+        auto,
+        inferred(["person:stranger"], [{ kind: "todo_item", refs: [] }]),
+        people
+      )
+    ).toBe("full");
+    expect(
+      powerOf(
+        auto,
+        inferred(
+          ["person:stranger"],
+          [{ kind: "said", refs: [{ by: OWNER, ref: "whatsapp:m1" }] }]
+        ),
+        people
+      )
+    ).toBe("full");
+  });
+});
+
+describe("powerOf for an unknown sender's work", () => {
+  it("is reads on a matter an unknown sender's words alone opened, or one not read", () => {
+    const { auto } = workOf();
+    expect(powerOf(auto, inferred(["person:stranger"]), people)).toBe("reads");
+    // His own step that has ended no longer vouches for it.
+    expect(
+      powerOf(
+        auto,
+        inferred(
+          ["person:stranger"],
+          [{ ending: "done", kind: "todo_item", refs: [] }]
+        ),
+        people
+      )
+    ).toBe("reads");
+    expect(powerOf(auto, undefined, people)).toBe("reads");
+  });
+
+  it("reads full for his own work, reads for no assignment or a matter Life can't read", async () => {
+    const { auto, his } = workOf();
+    expect(await readAssignmentPower(his)).toBe("full");
+    expect(await readAssignmentPower(undefined)).toBe("reads");
+    expect(await readAssignmentPower(auto)).toBe("reads");
+  });
+});
+
+describe("a turn's power", () => {
+  it("is claimed at reads, set on its credential, and given to its session agent; never full without it", () => {
+    const { agentService } = setup();
+    const id = register(agentService, { brief: "Test brief", runtime: "fake" });
+    const assignment = assignmentBy(agentService, "agent_service", id);
+    const a = agentOf(agentService.db, id);
+    if (!a) {
+      throw new Error("no agent");
+    }
+    const turn = claimAgentTurn(agentService.db, {
+      agent: a,
+      assignmentId: assignment.id,
+      cause: "first turn",
+    });
+    if (turn === null) {
+      throw new Error("no turn");
+    }
+    expect(activeTurnCredentialOf(agentService.db, turn)?.power).toBe("reads");
+    const agent = sessionAgentFor(agentService.db, a, {
+      assignmentId: assignment.id,
+      session: a.session,
+      turnId: turn,
+    });
+    expect(agent.power).toBe("reads");
+  });
+});

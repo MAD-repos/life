@@ -69,8 +69,11 @@ export function writeAuthorizationOf(
   };
 }
 
-/** Which agents' agent tool server lists a tool: the main session's, or a worker's (every other agent). */
-export type AgentToolRole = "main" | "worker";
+/**
+ * Which agents' agent tool server lists a tool: the main session's, a worker's (every other agent), or a reader's (a
+ * worker's turn of read-only power: Life's reads, a card and its own assignment's lifecycle alone).
+ */
+export type AgentToolRole = "main" | "reader" | "worker";
 
 /**
  * What a registered agent tool is to its agent's turn (`refusalOf` reads it, never a tool's name): `isActOf`, its call is an act

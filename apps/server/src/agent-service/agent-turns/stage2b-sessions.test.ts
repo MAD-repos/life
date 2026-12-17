@@ -117,6 +117,7 @@ test("closeAssignment cancels an opening turn without a session and settles it a
     [sA.id, nowIso]
   );
   const turnA = claimAgentTurn(agentService.db, {
+    power: "full",
     agent: aA,
     assignmentId: sA.id,
     cause: "event",
@@ -155,6 +156,7 @@ test("closeAssignment cancels an opening turn without a session and settles it a
     throw new Error("Test: missing agentB");
   }
   const turnB = claimAgentTurn(agentService.db, {
+    power: "full",
     agent: aB,
     assignmentId: sB.id,
     cause: "deadline",

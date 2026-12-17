@@ -11,6 +11,7 @@ import { TEST_RUNTIME_TIMEOUT_MS } from "./test-launch";
 setDefaultTimeout(TEST_RUNTIME_TIMEOUT_MS);
 
 const agent: Agent = {
+  power: "full",
   agentToolConnection: agentToolConnectionOf("agt_0123456789ab"),
   effort: "low",
   folder: tmpdir(),

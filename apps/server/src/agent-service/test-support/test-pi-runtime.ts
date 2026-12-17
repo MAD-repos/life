@@ -13,7 +13,7 @@ import { fakePiProvider } from "./fake-pi-provider";
 
 export function setupPiRuntime() {
   /** Where pi compacts on the made-up model's window: the window less its reserve. */
-  const COMPACT_AT = 1_048_576 - compactionOf(1_048_576).reserveTokens;
+  const CompactAt = 1_048_576 - compactionOf(1_048_576).reserveTokens;
 
   const provider = fakePiProvider((_n, a) => {
     const last = JSON.stringify(a.body.messages.at(-1));
@@ -23,21 +23,21 @@ export function setupPiRuntime() {
     return {
       text: last.includes("[sep]") ? "one\u2028two" : "hello",
       // A turn past its compaction point; its summary's request is a short one.
-      ...(last.includes("[big]") ? { tokens: COMPACT_AT + 1 } : {}),
+      ...(last.includes("[big]") ? { tokens: CompactAt + 1 } : {}),
     };
   });
   const dir = mkdtempSync(join(tmpdir(), "life-pi-runtime-"));
-  const KEY = "OPENROUTER_API_KEY";
-  const kept = process.env[KEY];
+  const Key = "OPENROUTER_API_KEY";
+  const kept = process.env[Key];
   beforeAll(() => {
-    process.env[KEY] = "test-key";
+    process.env[Key] = "test-key";
   });
   afterAll(() => {
     provider.stop();
     if (kept === undefined) {
-      delete process.env[KEY];
+      delete process.env[Key];
     } else {
-      process.env[KEY] = kept;
+      process.env[Key] = kept;
     }
     rmSync(dir, { force: true, recursive: true });
   });
@@ -48,6 +48,7 @@ export function setupPiRuntime() {
     provider: provider.providerOf(routingOf(["host/fp8"])),
   });
   const agent: Agent = {
+    power: "full",
     agentToolConnection: {
       key: "door-key",
       url: `http://127.0.0.1:${provider.port}/door`,
@@ -64,5 +65,5 @@ export function setupPiRuntime() {
     provider.asked
       .slice(from)
       .some((a) => JSON.stringify(a.body.messages.at(-1)).includes("[hang]"));
-  return { agent, compactAt: COMPACT_AT, dir, isHung, provider, row };
+  return { agent, compactAt: CompactAt, dir, isHung, provider, row };
 }

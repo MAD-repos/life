@@ -148,6 +148,7 @@ const seedTurnGrant = (
     [info.agentId, info.assignmentId, info.matterId, clock().toISOString()]
   );
   return issueTurnCredential(s.agentService.db, {
+    power: "full",
     agentId: info.agentId,
     assignmentId: info.assignmentId,
     subjectId: info.matterId,
@@ -465,6 +466,7 @@ describe("matter and agent replacement acceptance", () => {
   it("turn-scoped revocable credentials revoke turn 1 grant immediately across A -> B -> A", () => {
     const { db } = setup().agentService;
     const grant1 = issueTurnCredential(db, {
+      power: "full",
       agentId: "agt_shared",
       assignmentId: "asg_A",
       subjectId: "matter_A",
@@ -476,12 +478,14 @@ describe("matter and agent replacement acceptance", () => {
 
     revokeTurnCredential(db, TURN_ONE);
     const grant2 = issueTurnCredential(db, {
+      power: "full",
       agentId: "agt_shared",
       assignmentId: "asg_B",
       subjectId: "matter_B",
       turnId: TURN_TWO,
     });
     const grant3 = issueTurnCredential(db, {
+      power: "full",
       agentId: "agt_shared",
       assignmentId: "asg_A",
       subjectId: "matter_A",

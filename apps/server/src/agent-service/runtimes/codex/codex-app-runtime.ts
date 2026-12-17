@@ -5,7 +5,7 @@ import type { CodexResolveResult } from "../../../models/runtime-auth";
 import { codexLoginEnvOf } from "../../../models/runtime-auth";
 import { connectorReadsOf } from "../connector-reads";
 import type { Agent, Run, Runtime, Update, Usage } from "../contract";
-import { SessionLive } from "../contract";
+import { isFullSession, SessionLive } from "../contract";
 import { guardEnv, loginEnvLess } from "../host-sessions";
 import { invalidCallsOf } from "../invalid-calls";
 import { isProviderFailure, providerPause } from "../provider-pause";
@@ -24,14 +24,15 @@ import {
   mainServerSpec,
   withMainTools,
 } from "./codex-main-tools";
-import type { CodexServer } from "./codex-server";
-import { codexServerOf } from "./codex-server";
+import type { CodexServer, ServerKind } from "./codex-server";
+import { codexServerOf, isOwnServerOf, serverKindOf } from "./codex-server";
 import {
   codexHooksBody,
   codexSessionRow,
   codexWindowsSandboxArgsOf,
   mainCodexHome,
   readCodexHooksTrust,
+  readerCodexHome,
   resolveCodexRuntimeProgram,
 } from "./codex-sessions";
 import { codexThreadParamsOf } from "./codex-thread-params";
@@ -324,7 +325,7 @@ const openOf =
     isOwn: boolean,
     launchWithin: number,
     pause: ReturnType<typeof providerPause>,
-    serverOf: (main: boolean, isDedicated?: boolean) => Promise<CodexServer>,
+    serverOf: (kind: ServerKind) => Promise<CodexServer>,
     deps: CodexAppDeps,
     canReload: boolean
   ): Open =>
@@ -336,7 +337,10 @@ const openOf =
       isAsk === true &&
       !isCompact &&
       a.hasTurnGrant !== undefined;
-    const server = await serverOf(isMain, isDedicated);
+    // A read-only turn of his own Life runs on the readers' server alone: its own home, every approval declined.
+    const server = await serverOf(
+      serverKindOf(isMain, isDedicated, isOwn && !isFullSession(a, isOwn))
+    );
     const home = server.mainHome;
     const threadParams = codexThreadParamsOf(
       a,
@@ -719,6 +723,9 @@ const openOf =
     };
   };
 
+/** A server kind with its own pool (Ask Life's dedicated one has its own spec). */
+type PoolKind = Exclude<ServerKind, "asks">;
+
 const poolsOf = (
   isOwn: boolean,
   deps: CodexAppDeps,
@@ -726,23 +733,23 @@ const poolsOf = (
   launchWithin: number
 ): {
   asks: ReturnType<typeof codexServerOf>;
-  serverOf: (isMain: boolean, isDedicated?: boolean) => Promise<CodexServer>;
+  serverOf: (kind: ServerKind) => Promise<CodexServer>;
 } => {
-  const pool = (isMain: boolean): ReturnType<typeof codexServerOf> =>
-    codexServerOf(
-      async () =>
-        codexServerSpecOf(
-          isOwn,
-          deps,
-          isMain ? await mainCodexHome() : undefined
-        ),
-      (method, params) => approvalReplyOf(method, params, isOwn),
+  const homes: Record<PoolKind, () => Promise<string> | undefined> = {
+    main: () => mainCodexHome(),
+    reader: () => readerCodexHome(),
+    worker: () => undefined,
+  };
+  const pool = (kind: PoolKind): ReturnType<typeof codexServerOf> => {
+    const isAccepting = isOwnServerOf(kind, isOwn);
+    return codexServerOf(
+      async () => codexServerSpecOf(isAccepting, deps, await homes[kind]()),
+      (method, params) => approvalReplyOf(method, params, isAccepting),
       keepWarm,
       launchWithin,
       deps.componentRoot
     );
-  const workers = pool(false);
-  const mainServer = pool(true);
+  };
   const asks = codexServerOf(
     () => mainServerSpec((home) => codexServerSpecOf(isOwn, deps, home)),
     (method, params) => approvalReplyOf(method, params, isOwn),
@@ -750,16 +757,17 @@ const poolsOf = (
     launchWithin,
     deps.componentRoot
   );
-  const serverOf = (
-    isMain: boolean,
-    isDedicated = false
-  ): Promise<CodexServer> => {
-    if (isDedicated) {
-      return asks(true);
-    }
-    return isMain ? mainServer() : workers();
+  // Read-only turns: none of his hooks, environment or config (`readerCodexHome`), and every approval declined.
+  const pools: Record<PoolKind, ReturnType<typeof codexServerOf>> = {
+    main: pool("main"),
+    reader: pool("reader"),
+    worker: pool("worker"),
   };
-  return { asks, serverOf };
+  return {
+    asks,
+    serverOf: (kind: ServerKind): Promise<CodexServer> =>
+      kind === "asks" ? asks(true) : pools[kind](),
+  };
 };
 
 /** Codex as a native runtime: each agent's thread on one shared `codex app-server` (`codex-server.ts`). */
@@ -781,11 +789,11 @@ export const codexAppRuntime = (
   const open = openOf(isOwn, launchWithin, pause, serverOf, deps, dedicated);
   const prewarm = dedicated
     ? asks
-    : (): Promise<CodexServer> => serverOf(isOwn);
+    : (): Promise<CodexServer> => serverOf(isOwn ? "main" : "worker");
   return {
     ...sessionRuntime(row, open, keepWarm, prewarm),
     async keep(a): Promise<void> {
-      await (a.isMainSession ? prewarm() : serverOf(false));
+      await (a.isMainSession ? prewarm() : serverOf("worker"));
     },
     paused: pause.block,
   };

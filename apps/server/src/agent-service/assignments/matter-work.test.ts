@@ -79,6 +79,7 @@ it("c1-matter-work-lease: turn claim, rollback, settle, park/unpark, move, and c
     throw new Error("missing agent");
   }
   const claimed = claimAgentTurn(db, {
+    power: "full",
     agent: row1,
     assignmentId: asgId,
     cause: "first",
@@ -92,6 +93,7 @@ it("c1-matter-work-lease: turn claim, rollback, settle, park/unpark, move, and c
 
   // Claiming and settling records session, last_result, last_turn_at, and restores 'idle'.
   const turn = claimAgentTurn(db, {
+    power: "full",
     agent: row1,
     assignmentId: asgId,
     cause: "first",

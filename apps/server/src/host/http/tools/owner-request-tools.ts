@@ -36,7 +36,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
   connector: { fields: { draft: ConnectorDraft.optional() }, omit: ["said"] },
   // His phone's typed card is the connector's alone (`submitRequestAtConnector`); the agent tool server's `submitRequestForOwner` refuses one forced in.
   agentTool: { omit: ["typed"] },
-  allowedAgentRoles: ["main", "worker"],
+  allowedAgentRoles: ["main", "reader", "worker"],
   input: OwnerRequestSubmission.extend({
     acknowledgeRecentMail: z
       .boolean()

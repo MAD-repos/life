@@ -17,11 +17,14 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import type { TurnOutcome } from "../../records/registered-agent";
-import type { Run, RunEnd, Usage } from "../runtimes/contract";
+import { readAssignmentPower } from "../assignments/assignment-power";
+import type { AgentPower, Run, RunEnd, Usage } from "../runtimes/contract";
 import { PrePromptCancelled, SessionLive } from "../runtimes/contract";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import {
+  activeTurnCredentialOf,
   issueTurnCredential,
+  setTurnCredentialPower,
   writeSessionToolCredentialFile,
 } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
@@ -71,6 +74,11 @@ export interface ClaimTurnInput {
   canClaim?: () => boolean;
   cause: string;
   move?: string | null;
+  /**
+   * What the turn may do, carried by its credential and never stored: `reads` unless given. `runAgentTurn` sets the
+   * assignment's own (`readAssignmentPower`) once claimed, before dispatch.
+   */
+  power?: AgentPower;
   /** The event rows frozen for it: those still queued are handed to it in the claim (`turn_input`). */
   selectedEvents?: SelectedEvent[];
   threadEntryId?: number;
@@ -127,6 +135,7 @@ export function claimAgentTurn(
     issueTurnCredential(db, {
       agentId: input.agent.id,
       assignmentId: input.assignmentId,
+      power: input.power ?? "reads",
       subjectId: turn.matterId,
       turnId: turn.id,
     });
@@ -222,7 +231,9 @@ function startSession(
   turn: number,
   session: NonNullable<Launched["session"]>
 ) {
-  if (!recordSession(agentService, agent, turn, session)) {
+  const isReads =
+    activeTurnCredentialOf(agentService.db, turn)?.power === "reads";
+  if (!recordSession(agentService, agent, turn, session, isReads)) {
     return;
   }
   try {
@@ -359,6 +370,15 @@ export async function runAgentTurn(
     },
   });
   try {
+    // Claimed at `reads`, then its assignment's own power, read now, before anything is dispatched; a read that
+    // fails leaves it at `reads`.
+    const held = assignmentOf(db, options.assignmentId);
+    // His own work is full at once (nothing to read), so a turn of his keeps its timing.
+    setTurnCredentialPower(
+      db,
+      turn,
+      held?.opened_by === "owner" ? "full" : await readAssignmentPower(held)
+    );
     if (controller.signal.aborted) {
       rollbackUnstartedTurn(db, turn);
       return { kind: "refused", reason: "cancelled", why: "cancelled" };

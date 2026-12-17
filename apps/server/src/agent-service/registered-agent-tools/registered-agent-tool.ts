@@ -11,6 +11,7 @@ import type {
   TurnRules,
   WriteCaller,
 } from "../../host/http/tools/shared-write";
+import type { AgentPower } from "../runtimes/contract";
 
 // One tool of the agent tool server (`agent-tool-mcp.ts` registers each): its definition, the roles whose agent tool server lists it, and its
 // run, given the assignment its call acts on, that call's agent service turn and its caller.
@@ -37,9 +38,19 @@ export const registeredAgentTool = <S extends z.ZodObject>(
   def: RegisteredAgentTool<S>
 ): RegisteredAgentTool<z.ZodObject> => def;
 
-/** Which agent tool server agent `a` gets: the main session's, else a worker's (every other agent). */
-export const agentToolRoleOf = (a: AgentRow | null): AgentToolRole =>
-  a?.role === "main" ? "main" : "worker";
+/**
+ * Which agent tool server agent `a` gets: the main session's, a reader's on a turn of read-only power (`power`, its turn
+ * credential's), else a worker's (every other agent, a session he opens himself included).
+ */
+export const agentToolRoleOf = (
+  a: AgentRow | null,
+  power?: AgentPower
+): AgentToolRole => {
+  if (a?.role === "main") {
+    return "main";
+  }
+  return power === "reads" ? "reader" : "worker";
+};
 
 /** What each agent tool server role may do (`Caller.can`): the role policy, one row per role; a new role is one row. */
 export const capabilitiesOfRole: Record<AgentToolRole, CallerCapabilities> = {
@@ -48,6 +59,13 @@ export const capabilitiesOfRole: Record<AgentToolRole, CallerCapabilities> = {
     isHisRead: false,
     requiresSaid: true,
     word: "his",
+    writesQuietLine: true,
+  },
+  reader: {
+    actsOnHisTurnOnly: false,
+    isHisRead: false,
+    requiresSaid: false,
+    word: "agent",
     writesQuietLine: true,
   },
   worker: {

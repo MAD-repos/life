@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,6 +23,7 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 import { AgentWait } from "../../records/registered-agent";
 import { readAgentTurnContext } from "../assignments/agent-packet";
 import { register } from "../assignments/assignment-writes";
+import type { AgentPower } from "../runtimes/contract";
 import { sendRefusalOf } from "../runtimes/send-guard";
 import {
   agentToolConnectionOf,
@@ -86,7 +87,11 @@ const toldAsk = (): string => {
     "his words through Ask Life to one agent"
   ).id;
 };
-const turnOn = (id: string, assignment: string): void => {
+const turnOn = (
+  id: string,
+  assignment: string,
+  power: AgentPower = "full"
+): void => {
   const { lastInsertRowid } = seeding(service.db).run(
     "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'first turn', ?)",
     [id, assignment, clock().toISOString()]
@@ -94,6 +99,7 @@ const turnOn = (id: string, assignment: string): void => {
   turnKeys.set(
     id,
     issueTurnCredential(service.db, {
+      power,
       agentId: id,
       assignmentId: assignment,
       turnId: Number(lastInsertRowid),
@@ -623,6 +629,43 @@ test("the agent tool server serves the connector's reads beside an agent's tools
   } finally {
     delete process.env.LIFE_NOW;
   }
+});
+
+describe("a read-only turn's reads", () => {
+  test("on his own Life, the reader reads the connector beside its tools, no tool that writes", async () => {
+    const reader = agent();
+    turnOn(reader, on(service, reader).id, "reads");
+    const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+    try {
+      const r = await handle(
+        new Request(`http://127.0.0.1/reads/${reader}`, {
+          body: JSON.stringify({ id: 1, jsonrpc: "2.0", method: "tools/list" }),
+          headers: {
+            accept: "application/json, text/event-stream",
+            authorization: `Bearer ${turnKeyOf(reader)}`,
+            "content-type": "application/json",
+          },
+          method: "POST",
+        })
+      );
+      expect(r.ok).toBe(true);
+      const prefix = "data:";
+      const data = (await r.text())
+        .split("\n")
+        .find((l) => l.startsWith(prefix));
+      const tools: {
+        annotations?: { readOnlyHint?: boolean };
+        name: string;
+      }[] =
+        JSON.parse(data ? data.slice(prefix.length) : "{}").result?.tools ?? [];
+      expect(tools.map((t) => t.name)).toContain("read_day");
+      expect(
+        tools.filter((t) => t.annotations?.readOnlyHint !== true)
+      ).toStrictEqual([]);
+    } finally {
+      own.mockRestore();
+    }
+  });
 });
 
 /** What the agent tool server of an agent of each role lists, every tool offered: his own Life, Apify set, his to-do list and `told-life` on. */

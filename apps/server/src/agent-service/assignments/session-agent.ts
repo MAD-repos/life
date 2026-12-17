@@ -14,6 +14,7 @@ import { MAIN_QUESTION } from "../../events/events";
 import { readInForce } from "../../memory/ledger/instructions";
 import type { Agent as SessionAgent } from "../runtimes/contract";
 import { PrePromptCancelled } from "../runtimes/contract";
+import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
 import {
   activeTurnCredentialOf,
   agentToolConnectionOf,
@@ -66,6 +67,26 @@ function isInteractiveStart(
   );
 }
 
+/** Turn `start.turnId`'s credential, refused unless it is this agent's on this assignment; none outside a turn. */
+const turnGrantOf = (
+  db: AgentService["db"],
+  a: AgentRow,
+  start: { assignmentId?: string; turnId?: number }
+): TurnCredentialGrant | undefined => {
+  if (start.turnId === undefined) {
+    return undefined;
+  }
+  const grant = activeTurnCredentialOf(db, start.turnId);
+  if (
+    !grant ||
+    grant.agentId !== a.id ||
+    grant.assignmentId !== start.assignmentId
+  ) {
+    throw new PrePromptCancelled("turn credential unavailable");
+  }
+  return grant;
+};
+
 /**
  * The OpenRouter/pi routing speed for a session (`fast` for interactive & follow-throughs, `cheap` for background),
  * sticky to what started that session so a session never switches hosts mid-task (#1931).
@@ -116,7 +137,8 @@ export function sessionSpeedOf(
 
 /**
  * Builds the runtime `SessionAgent` for `a`: its agent tool server, working folder, title, model/effort, sticky routing
- * speed (`sessionSpeedOf`), standing rules (`rulesOf`, including `main`), and `readInForce`, read fresh.
+ * speed (`sessionSpeedOf`), standing rules (`rulesOf`, including `main`), `readInForce`, read fresh, and the power its
+ * turn's credential carries (`AgentPower`).
  */
 export function sessionAgentFor(
   db: AgentService["db"],
@@ -135,18 +157,7 @@ export function sessionAgentFor(
       !isRegistrationAssignment(db, a.id, start.assignmentId));
   const profile = isOtherWork ? { ...a, brief: readWorkerBrief() } : a;
   const routeSpeed = sessionSpeedOf(db, a, start);
-  const grant =
-    start.turnId === undefined
-      ? undefined
-      : activeTurnCredentialOf(db, start.turnId);
-  if (
-    start.turnId !== undefined &&
-    (!grant ||
-      grant.agentId !== a.id ||
-      grant.assignmentId !== start.assignmentId)
-  ) {
-    throw new PrePromptCancelled("turn credential unavailable");
-  }
+  const grant = turnGrantOf(db, a, start);
   const { subjectKey } = start;
   return {
     ...model,
@@ -172,6 +183,9 @@ export function sessionAgentFor(
     folder: a.folder,
     id: a.id,
     inForce: readInForce(standingStepOf(a.role)),
+    // The turn's power, read as it was claimed (`readAssignmentPower`); a session he runs himself (no agent service turn: his Mac,
+    // a main session's warm-up or compaction) is his own.
+    power: a.role === "main" ? "full" : (grant?.power ?? "full"),
     rules: rulesOf(profile, isOwnLife()),
     ...(subjectKey ? { subjectKey } : {}),
     title: `${AGENT_TITLE}${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (profile.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,
