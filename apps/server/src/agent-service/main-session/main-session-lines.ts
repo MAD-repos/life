@@ -363,6 +363,7 @@ export function hearAnswer(
   let pending = 0;
   /** The last step said, until words or a block are said after it. */
   let lastStep: string | undefined;
+  let hasWords = false;
   const active = new Map<string, ReturnType<typeof stepOf>>();
   const say = (l: MainSessionLine) => {
     if (l.kind === "step") {
@@ -486,6 +487,7 @@ export function hearAnswer(
   return {
     hear(u: Update) {
       if (u.kind === "words") {
+        hasWords = true;
         splitter.push(u.text);
         return;
       }
@@ -496,6 +498,7 @@ export function hearAnswer(
         }
         if (!active.has(u.id)) {
           // A new call bounds the final answer. A completion cannot erase its first words.
+          hasWords = false;
           splitter.end();
           generation += 1;
           parts = [];
@@ -505,8 +508,14 @@ export function hearAnswer(
         active.set(u.id, step);
         show(step);
       }
-      // A stream of private reasoning deltas adds no public information.
-      // The session already announced its start.
+      if (
+        u.kind === "thinking" &&
+        u.heading !== undefined &&
+        !hasWords &&
+        active.size === 0
+      ) {
+        say({ kind: "step", summary: true, verb: u.heading, what: "" });
+      }
     },
     get reaction() {
       return reaction;

@@ -148,12 +148,21 @@ internal func reconnectKeepsEarlierWordsAndSkipsTheReplay(_ failure: MCPError) a
     }
     let root = try #require(thread.ask("Review the list", screen: MainSessionScreen()))
     try await until { thread.live[root]?.step != nil }
+    let (waiting, accept) = AsyncStream<Void>.makeStream()
+    defer { accept.finish() }
     life.asked = { progress in
+        progress(Data(#"{"kind":"status","state":"queued"}"#.utf8))
+        for await _ in waiting { break }
         progress(Data(#"{"kind":"thinking","entry":5,"replyEntry":4}"#.utf8))
         return #"{"kind":"reply","entry":5,"text":"","refs":[],"acts":[]}"#
     }
     let tail = try #require(thread.ask("Only the open ones", screen: MainSessionScreen()))
+    try await until { thread.live[tail]?.stage == .queued }
+    #expect(thread.activityID == root)
+    #expect(responses(thread).map(\.id) == [root, tail])
+    accept.finish()
     try await until { thread.entries.last?.phase == .answered }
+    #expect(thread.activityID == root)
     #expect(thread.timeline(calendar: .current).latest == tail)
     #expect(responses(thread).map(\.id) == [root])
     #expect(thread.live[root]?.step?.what == "open matters")
@@ -178,4 +187,21 @@ internal func reconnectKeepsEarlierWordsAndSkipsTheReplay(_ failure: MCPError) a
     #expect(turns.map { $0.response?.entry } == [nil, 4, 6])
     thread.adopt([steer, next])
     #expect(responses(thread).map(\.entry) == [5, 6])
+}
+
+@MainActor @Test func restoredActivityHandsOffWithoutJoiningIndependentAsks() throws {
+    let thread = LifeThread(api: FakeLife())
+    func pending(_ id: Int) throws -> ThreadWireEntry {
+        let json =
+            #"{"id":\#(id),"at":"2026-03-01T10:00:00Z","words":"Look","progress":{"verb":"Reading","what":"messages"},"handed":[],"refs":[],"reactions":[]}"#
+        return try JSONDecoder.wire.decode(ThreadWireEntry.self, from: Data(json.utf8))
+    }
+    let second = try pending(5)
+    thread.adopt([try pending(4), second])
+    #expect(thread.live.isEmpty)
+    #expect(thread.activityID == thread.entries.first?.id)
+    let next = try #require(thread.entries.last?.id)
+    thread.adopt([try record(4, words: "Look", answer: "First."), second])
+    #expect(thread.activityID == next)
+    #expect(thread.entries.count == 2)
 }

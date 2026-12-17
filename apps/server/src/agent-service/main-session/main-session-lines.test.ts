@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { MainSessionLine } from "../../wire/main-session-wire";
-import { itemUpdateOf } from "../runtimes/codex/codex-turn-watch";
+import {
+  codexThinkingOf,
+  itemUpdateOf,
+} from "../runtimes/codex/codex-turn-watch";
 import type { AgentService } from "../store/agent-service-writes";
 import { checkedBlockOf, hearAnswer, stepOf } from "./main-session-lines";
 
@@ -210,5 +213,83 @@ describe("matter read progress", () => {
       })
     ).toStrictEqual({ kind: "step", verb: "Creating", what: "a project" });
     expect(await h.text()).toBe("");
+  });
+});
+
+const summaryStream = (): {
+  h: ReturnType<typeof hearAnswer>;
+  said: MainSessionLine[];
+  summary: (delta: string, summaryIndex?: number, itemId?: string) => void;
+  turn: Parameters<typeof codexThinkingOf>[0];
+} => {
+  const turn = {};
+  const said: MainSessionLine[] = [];
+  const h = hearAnswer(
+    service,
+    1,
+    undefined,
+    (line) => {
+      said.push(line);
+    },
+    () => undefined
+  );
+  const summary = (delta: string, summaryIndex = 0, itemId = "r1"): void =>
+    h.hear(
+      codexThinkingOf(turn, "item/reasoning/summaryTextDelta", {
+        delta,
+        itemId,
+        summaryIndex,
+      })
+    );
+  return { h, said, summary, turn };
+};
+
+describe("provider summaries", () => {
+  test("only complete public headings become activity, never raw reasoning, bodies or reply text", async () => {
+    const { h, said, summary, turn } = summaryStream();
+    h.hear(
+      codexThinkingOf(turn, "item/reasoning/textDelta", {
+        delta: "**Private**",
+        itemId: "r1",
+        summaryIndex: 0,
+      })
+    );
+    summary("**Matching ");
+    expect(said).toStrictEqual([]);
+    summary("April invoices**\n\nBody text.");
+    summary("**Another paragraph**");
+    summary("**Incomplete", 1);
+    summary(" heading**", 2);
+    summary("**Unrelated", 0);
+    summary(" item**", 0, "r2");
+    summary("**https://example.org**", 0, "link");
+    summary(
+      "**This title carries far too much detail to be a useful activity line on the phone screen**",
+      0,
+      "long"
+    );
+    h.hear({
+      id: "1",
+      kind: "working",
+      title: "read_day",
+      state: "in_progress",
+    });
+    summary("**Still working**", 0, "during");
+    h.hear({ id: "1", kind: "working", title: "read_day", state: "completed" });
+    summary("**Checking the totals**", 0, "totals");
+    h.hear({ kind: "words", text: "Twen" });
+    summary("**Late heading**", 0, "late");
+    h.hear({ kind: "words", text: "ty." });
+    expect(await h.text()).toBe("Twenty.");
+    expect(said.filter((l) => l.kind === "step")).toStrictEqual([
+      {
+        kind: "step",
+        summary: true,
+        verb: "Matching April invoices",
+        what: "",
+      },
+      { kind: "step", verb: "Checking", what: "your schedule" },
+      { kind: "step", summary: true, verb: "Checking the totals", what: "" },
+    ]);
   });
 });

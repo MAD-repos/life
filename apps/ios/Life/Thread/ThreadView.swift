@@ -337,7 +337,9 @@ private struct EntryView: View {
                     AnswerView(parts: words.map(AnswerPart.markdown), actions: BlockActions())
                         .disabled(true).allowsHitTesting(false)
                 }
-                if words.isEmpty || live.isPastStep || live.stage == .reconnecting || live.stage == .offline {
+                if live.stage == .reconnecting || live.stage == .offline
+                    || ((words.isEmpty || live.isPastStep) && thread.activityID == entry.id)
+                {
                     StepsLine(verb: live.step?.verb, what: live.step?.what ?? "", stage: live.stage)
                         .appears(Motion.fade)
                 }
@@ -367,7 +369,7 @@ private struct EntryView: View {
                 Text(entry.failure).font(.threadSecondary).foregroundStyle(Palette.muted)
             } else if entry.phase == .stopped {
                 Text(GlanceCopy.stopped).font(.threadCaption).foregroundStyle(Palette.muted)
-            } else if entry.phase == .sending, let progress = entry.progress {
+            } else if let progress = entry.progress, thread.activityID == entry.id {
                 StepsLine(verb: progress.verb, what: progress.what).frame(maxWidth: .infinity)
             }
         }

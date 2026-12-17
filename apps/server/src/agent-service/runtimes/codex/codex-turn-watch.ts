@@ -51,6 +51,8 @@ export interface ActiveTurn extends ActiveTurnBase {
   stopFallback?: Timer;
   /** Why the runtime stopped it (a tool called wrong, a silent model): its interrupted end carries this. */
   stopped?: { isProviderError: boolean; why: string };
+  /** Only the bounded start of one public summary section, discarded once its heading closes. */
+  summary?: { item: string; part: number; prefix?: string };
   total?: TokenBreakdown;
   turnId?: string;
 }
@@ -69,6 +71,42 @@ const commandTitleOf = (actions: unknown): "read" | "ls" | "grep" | "shell" => {
     }
   }
   return "shell";
+};
+
+// Codex can send both private reasoning and public summaries. Only a complete, short
+// heading at the start of a public section is activity. Never accumulate its body.
+const SUMMARY_PREFIX_LIMIT = 170;
+const HEADING = /^\*\*(?<title>[\p{L}\p{M}\p{N} ,’'()&-]{2,80})\*\*/u;
+export const codexThinkingOf = (
+  turn: Pick<ActiveTurn, "summary">,
+  method: string,
+  params: Record<string, unknown>
+): Update => {
+  const { itemId, summaryIndex, delta } = params;
+  if (
+    method !== "item/reasoning/summaryTextDelta" ||
+    typeof itemId !== "string" ||
+    typeof summaryIndex !== "number" ||
+    typeof delta !== "string"
+  ) {
+    return { kind: "thinking" };
+  }
+  if (turn.summary?.item !== itemId || turn.summary.part !== summaryIndex) {
+    turn.summary = { item: itemId, part: summaryIndex, prefix: "" };
+  }
+  const section = turn.summary;
+  if (section.prefix === undefined) {
+    return { kind: "thinking" };
+  }
+  const text = (
+    section.prefix + delta.slice(0, SUMMARY_PREFIX_LIMIT)
+  ).trimStart();
+  const heading = HEADING.exec(text)?.groups?.title?.trim();
+  section.prefix =
+    heading || text.length >= SUMMARY_PREFIX_LIMIT || text.includes("\n")
+      ? undefined
+      : text;
+  return heading ? { heading, kind: "thinking" } : { kind: "thinking" };
 };
 
 export function itemUpdateOf(

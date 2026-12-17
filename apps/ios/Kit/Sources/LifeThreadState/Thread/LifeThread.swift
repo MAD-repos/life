@@ -332,6 +332,13 @@ public final class LifeThread {
     /// Whether an ask is active or reconnecting.
     public var isWorking: Bool { entries.contains { $0.phase == .sending } }
 
+    /// One working line while follow-ups are in transit. Only the server can join their answers.
+    public var activityID: UUID? {
+        entries.first {
+            $0.phase == .sending && $0.replyEntry == nil && (live[$0.id] != nil || $0.progress != nil)
+        }?.id
+    }
+
     /// Targets an exact thread exchange from a tapped notification, revealing it at once if cached.
     public func focusExchange(entryId: Int?, calendar: Calendar = .current) {
         (exchangeReveal, pinnedEntryID) = (entryId.map(ExchangeReveal.entry) ?? .latest, entryId)

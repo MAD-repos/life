@@ -51,7 +51,8 @@ const error = (
 export async function askLifeMainSession(
   ask: MainSessionAsk,
   report: (line: MainSessionLine) => void,
-  url = MAIN_SESSION_URL
+  url = MAIN_SESSION_URL,
+  isHisPhone = false
 ) {
   const why = off("agentService");
   if (why) {
@@ -90,7 +91,11 @@ export async function askLifeMainSession(
     if (line?.kind === "answer") {
       return line.answer;
     }
-    if (line) {
+    if (line?.kind === "step" && line.summary) {
+      if (isHisPhone) {
+        report({ kind: "step", verb: line.verb, what: line.what });
+      }
+    } else if (line) {
       report(line);
     }
   }
@@ -181,7 +186,9 @@ export const AGENT_TOOLS = [
       const started = clock().getTime();
       const result = await askLifeMainSession(
         { ...ask, key: call.answerKey },
-        (line) => call.report({ ...line, step: line.kind })
+        (line) => call.report({ ...line, step: line.kind }),
+        MAIN_SESSION_URL,
+        call.isHisPhone
       );
       if (
         call.isHisPhone &&
