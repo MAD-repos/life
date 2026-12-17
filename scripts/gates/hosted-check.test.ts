@@ -14,9 +14,27 @@ import { phoneBuildCommand, swiftGateStepsOf } from "./swift-check-steps";
 const unsafeConfig =
   /secrets\.|environment:|self-hosted|pull_request_target|persist-credentials: true/u;
 const compare = (a: string, b: string): number => a.localeCompare(b);
+const statusJob = z.object({
+  env: z.record(z.string(), z.string()),
+  if: z.string(),
+  permissions: z.unknown(),
+  steps: z
+    .array(
+      z.object({
+        "continue-on-error": z.string().includes("env.STATE == 'pending'"),
+        env: z.record(z.string(), z.string()),
+        run: z.string(),
+        uses: z.never().optional(),
+      })
+    )
+    .length(1),
+});
 const workflowSchema = z.object({
   jobs: z.object({
+    pending: statusJob,
+    result: statusJob.extend({ needs: z.array(z.string()) }),
     check: z.object({
+      permissions: z.never().optional(),
       if: z.string(),
       needs: z.string(),
       steps: z.array(z.object({ run: z.string().optional() })),
@@ -27,6 +45,7 @@ const workflowSchema = z.object({
       }),
     }),
     plan: z.object({
+      permissions: z.never().optional(),
       if: z.string(),
       outputs: z.record(z.string(), z.string()),
       "runs-on": z.string(),
@@ -85,6 +104,34 @@ describe("hosted check commands", () => {
     const cmd = phoneBuildCommand().join(" ");
     expect(cmd).toContain("--use-cache");
     expect(cmd).toContain(".build/SourcePackages");
+  });
+});
+
+describe("branch dispatch reporting", () => {
+  it("isolates status writes from branch code and reports the checked head even on failure", async () => {
+    const source = await Bun.file(".github/workflows/portable.yml").text();
+    const { pending, result } = workflowSchema.parse(YAML.parse(source)).jobs;
+    for (const job of [pending, result]) {
+      expect(job.permissions).toStrictEqual({ statuses: "write" });
+      expect(job.if).toContain("github.event_name == 'workflow_dispatch'");
+      expect(job.if).toContain("github.ref_type == 'branch'");
+      const [step] = job.steps;
+      expect(step?.run).toContain("/statuses/$GITHUB_SHA");
+      expect(step?.run).toContain("$runs/$GITHUB_RUN_ID");
+      expect(step?.run).toContain("cancelled, superseded");
+      expect(step?.env.CONTEXT).toContain("Life CI / ");
+      expect(step?.env.CONTEXT).toContain("inputs.group");
+      expect(step?.env.CONTEXT).toContain("(filtered)");
+    }
+    expect(pending.env.STATE).toBe("pending");
+    expect(result.needs).toStrictEqual(["pending", "plan", "check"]);
+    expect(result.if).toContain("always()");
+    expect(result.env.STATE).toContain(
+      "contains(needs.*.result, 'cancelled') && 'error'"
+    );
+    expect(result.env.STATE).toContain(
+      "needs.plan.result == 'success' && needs.check.result == 'success' && 'success' || 'failure'"
+    );
   });
 });
 
