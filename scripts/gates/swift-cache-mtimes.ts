@@ -265,7 +265,7 @@ const listSubtreeFiles = async (
     const stack = [relDir];
     while (stack.length > 0) {
       const current = stack.pop();
-      if (!current) {
+      if (current === undefined) {
         continue;
       }
       const entries = await readdir(join(cwd, current), {
@@ -286,6 +286,18 @@ const listSubtreeFiles = async (
   }
 };
 
+const hasDirtyDescendant = (
+  changedOrMissingFiles: ReadonlySet<string>,
+  prefix: string
+): boolean => {
+  for (const bad of changedOrMissingFiles) {
+    if (bad.startsWith(prefix)) {
+      return true;
+    }
+  }
+  return false;
+};
+
 const restoreAssetBundleDirs = async (
   cwd: string,
   dirs: Record<string, string>,
@@ -297,15 +309,7 @@ const restoreAssetBundleDirs = async (
   );
   let restoredCount = 0;
   for (const [relDir, mtimeNsStr] of dirEntries) {
-    const prefix = `${relDir}/`;
-    let isDirty = false;
-    for (const bad of changedOrMissingFiles) {
-      if (bad.startsWith(prefix)) {
-        isDirty = true;
-        break;
-      }
-    }
-    if (isDirty) {
+    if (hasDirtyDescendant(changedOrMissingFiles, `${relDir}/`)) {
       continue;
     }
     const onDiskFiles = await listSubtreeFiles(cwd, relDir);

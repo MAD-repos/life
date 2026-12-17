@@ -114,21 +114,14 @@ extension CodexTrustTests {
 
         @Test("codex-zero-tools: bundled Sol refuses every injected tool")
         internal func bundledVoiceRefusesTools() throws {
-            #if arch(arm64)
-                let vendor: String = "codex-darwin-arm64/vendor/aarch64-apple-darwin"
-            #else
-                let vendor: String = "codex-darwin-x64/vendor/x86_64-apple-darwin"
-            #endif
-            let root: URL = .init(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../")
-            let binary: URL = root.appending(path: "node_modules/@openai/\(vendor)/bin/codex").standardizedFileURL
-            let stage: URL = try Self.makeTempDir("quiet-bundle-")
-            defer { do { try FileManager.default.removeItem(at: stage) } catch { Issue.record(error) } }
-            let staged: CodexTrust.StagedBinary = try CodexTrust.stageAndVerify(
-                sourcePath: binary.path, stagingRoot: stage.path
-            ).get()
-            let report: CodexTrust.VerificationReport = CodexTrust.probeIsolation(
-                staged: staged, model: "gpt-6.1-sol", effort: "low")
+            let outcome: PinnedCodexOutcome = try #require(
+                try PinnedCodexFixture.runOnce(), "expected bundled codex fixture")
+            let report: CodexTrust.VerificationReport = try #require(
+                outcome.probeReport, "expected isolation probe report: call=\(outcome.callRes)")
             #expect(report.isPassed, "\(report.detail)")
+            #expect(report.exposedTools.isEmpty)
+            #expect(report.executedTools.isEmpty)
+            #expect(report.leakedSentinels.isEmpty)
         }
 
         @Test

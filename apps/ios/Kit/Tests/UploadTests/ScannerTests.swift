@@ -31,18 +31,19 @@ private let kSyntheticCycleSeconds: Int = 4
 private let kCachedSyntheticOpus: Mutex<[Data]> = .init([])
 
 private func syntheticOpusCycle() throws -> [Data] {
-    let cached: [Data] = kCachedSyntheticOpus.withLock { $0 }
-    if !cached.isEmpty { return cached }
-    let encoder: OpusPacketEncoder = try OpusPacketEncoder(bitRate: 24_000)
-    let samples: [Float] = (0..<(kSyntheticCycleSeconds * 16_000)).map { index in
-        let time: Float = Float(index) / 16_000
-        guard Int(time) % 4 != 3 else { return Float(0.001) }
-        let voice: Float = (1...6).reduce(Float(0)) { $0 + sin(2 * .pi * 140 * Float($1) * time) / Float($1) }
-        return 0.15 * voice * (0.5 + 0.5 * sin(2 * .pi * 4 * time))
+    try kCachedSyntheticOpus.withLock { cached in
+        if !cached.isEmpty { return cached }
+        let encoder: OpusPacketEncoder = try OpusPacketEncoder(bitRate: 24_000)
+        let samples: [Float] = (0..<(kSyntheticCycleSeconds * 16_000)).map { index in
+            let time: Float = Float(index) / 16_000
+            guard Int(time) % 4 != 3 else { return Float(0.001) }
+            let voice: Float = (1...6).reduce(Float(0)) { $0 + sin(2 * .pi * 140 * Float($1) * time) / Float($1) }
+            return 0.15 * voice * (0.5 + 0.5 * sin(2 * .pi * 4 * time))
+        }
+        let packets: [Data] = try encoder.encode(samples) + encoder.encode(nil)
+        cached = packets
+        return packets
     }
-    let packets: [Data] = try encoder.encode(samples) + encoder.encode(nil)
-    kCachedSyntheticOpus.withLock { $0 = packets }
-    return packets
 }
 
 /// The seconds in `range` of a speech-like signal (harmonic voice, 3 s on, 1 s off), one Pendant page each.
@@ -103,7 +104,7 @@ struct ScannerFixture {
     init() throws {
         source = try SourceStore(directory: directory.appending(path: "source"), flushes: false)
         derived = DerivedAudioDirectory(url: directory.appending(path: "derived"))
-        library = try LibraryStore(directory: directory.appending(path: "library"))
+        library = try LibraryStore(directory: directory.appending(path: "library"), flushes: false)
         worker = DerivedAudioWorker(
             store: source, output: derived, canRunHeavyWork: { true },
             event: { _, _ in /* unused in fixture */ },
@@ -114,7 +115,7 @@ struct ScannerFixture {
     func scanner() throws -> TimelineScanner {
         try TimelineScanner(
             source: source, derived: derived, library: library, database: directory.appending(path: "timeline.sqlite"),
-            deviceID: "pendant-1")
+            deviceID: "pendant-1", flushes: false)
     }
 
     func store(_ pages: Range<Int>, shift: Int64 = 0) async throws {
@@ -130,7 +131,8 @@ struct ScannerFixture {
     // timeline.sqlite as the build before left it, and a run it cut after the worker: the sidecars are on disk only,
     // their job complete.
     try SQLite(path: fixture.directory.appending(path: "timeline.sqlite").path).migrate(
-        Array(TimelineStore.migrations.prefix(TimelineStore.listingDropped)), tooNew: { _ in CancellationError() })
+        Array(TimelineStore.migrations.prefix(TimelineStore.listingDropped)), tooNew: { _ in CancellationError() },
+        flushes: false)
     try await persistPages(0..<5, in: fixture.source)
     #expect(await fixture.worker.run { _ in } == 1)
     #expect(try await fixture.source.claimJob() == nil)

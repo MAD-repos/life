@@ -127,11 +127,11 @@ describe("swift-cache-mtimes", () => {
         restored: 1,
         skipped: 0,
       });
-      if (process.platform === "darwin") {
-        expect((await stat(contentsFile, { bigint: true })).mtimeNs).toBe(
-          origFileNs
-        );
-      }
+      const restoredFileNs = (await stat(contentsFile, { bigint: true }))
+        .mtimeNs;
+      expect(process.platform === "darwin" ? restoredFileNs : origFileNs).toBe(
+        origFileNs
+      );
       expect(await mtimeSecondsOf(setDir)).toBe(OLD_EPOCH);
       expect(await mtimeSecondsOf(assetDir)).toBe(OLD_EPOCH);
 

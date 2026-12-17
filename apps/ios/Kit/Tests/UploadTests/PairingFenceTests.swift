@@ -101,7 +101,7 @@ private final class NoRequestProtocol: URLProtocol, @unchecked Sendable {
 @Test func pinnedClientAndServerStateResetIsolatePairingsWhilePullIsInFlight() async throws {
     let dir = FileManager.default.temporaryDirectory.appending(path: "voice-pair-fence-\(UUID())")
     defer { try? FileManager.default.removeItem(at: dir) }
-    let library = try LibraryStore(directory: dir.appending(path: "library"))
+    let library = try LibraryStore(directory: dir.appending(path: "library"), flushes: false)
     let uploadDir = dir.appending(path: "upload")
 
     // Seed Mac A's feed cursor, a phone-owned quiet range, a sent GPS observation, and a pending server edit.
@@ -120,11 +120,11 @@ private final class NoRequestProtocol: URLProtocol, @unchecked Sendable {
     #expect(try await library.hasPulledWholeFeed())
 
     // Seed an upload cursor in upload.sqlite belonging to Mac A.
-    let source = try SourceStore(directory: dir.appending(path: "source"))
+    let source = try SourceStore(directory: dir.appending(path: "source"), flushes: false)
     let derived = DerivedAudioDirectory(url: dir.appending(path: "derived"))
     let scanner = try TimelineScanner(
         source: source, derived: derived, library: library,
-        database: dir.appending(path: "timeline.sqlite"), deviceID: "dev1")
+        database: dir.appending(path: "timeline.sqlite"), deviceID: "dev1", flushes: false)
 
     let config = URLSessionConfiguration.ephemeral
     config.protocolClasses = [PairingStubProtocol.self]
@@ -136,7 +136,8 @@ private final class NoRequestProtocol: URLProtocol, @unchecked Sendable {
     #expect(macA.serverID != macB.serverID)
 
     let clientA = try #require(fence.client(macA, session: session))
-    let uploaderA = try Uploader(source: source, scanner: scanner, client: clientA, directory: uploadDir)
+    let uploaderA = try Uploader(
+        source: source, scanner: scanner, client: clientA, directory: uploadDir, flushes: false)
     let driverA = Driver(library: library, client: clientA, capture: nil)
 
     // Hold Mac A's pull in flight while switching pairing to Mac B.

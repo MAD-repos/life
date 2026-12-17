@@ -104,11 +104,37 @@ final class RebuildServer: URLProtocol {
         var failures: [String: [Int]] = [:]
         /// The code a 409 answers with.
         var conflict = "held"
-        /// Paths whose answer waits until they leave this set, as a long upload does.
+        /// Paths whose answer waits until `release(host, path)` is called, as a long upload does.
         var holds: Set<String> = []
+        var holdWaiters: [String: [@Sendable () -> Void]] = [:]
+        var arrivalWaiters: [String: [CheckedContinuation<Void, Never>]] = [:]
     }
 
     static let hosts = Mutex<[String: Host]>([:])
+
+    static func hold(_ host: String, _ path: String) {
+        hosts.withLock { $0[host, default: .init()].holds.insert(path) }
+    }
+    static func release(_ host: String, _ path: String, failure: Int? = nil) {
+        let waiters: [@Sendable () -> Void] = hosts.withLock { hosts in
+            if let failure { hosts[host, default: .init()].failures[path] = [failure] }
+            hosts[host]?.holds.remove(path)
+            return hosts[host]?.holdWaiters.removeValue(forKey: path) ?? []
+        }
+        waiters.forEach { $0() }
+    }
+    static func waitForRequest(_ host: String, _ method: String, _ path: String) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let arrived: Bool = hosts.withLock { hosts in
+                let seen = hosts[host]?.requests.contains { $0.method == method && $0.path == path } == true
+                if !seen {
+                    hosts[host, default: .init()].arrivalWaiters["\(method) \(path)", default: []].append(continuation)
+                }
+                return seen
+            }
+            if arrived { continuation.resume() }
+        }
+    }
 
     static func client(_ host: String) -> ServerClient {
         let configuration = URLSessionConfiguration.ephemeral
@@ -135,19 +161,23 @@ final class RebuildServer: URLProtocol {
         let method = request.httpMethod ?? "GET"
         let body = requestBody(request)
         let sha = request.value(forHTTPHeaderField: "X-Content-Sha256")
-        let hold = Self.hosts.withLock { hosts in
+        let (hold, arrivals): (Bool, [CheckedContinuation<Void, Never>]) = Self.hosts.withLock { hosts in
             hosts[host, default: Host()].requests.append((method, path, body, sha, request.url?.query))
-            return hosts[host]?.holds.contains(path) == true
+            return (
+                hosts[host]?.holds.contains(path) == true,
+                hosts[host]?.arrivalWaiters.removeValue(forKey: "\(method) \(path)") ?? []
+            )
         }
+        arrivals.forEach { $0.resume() }
         guard hold else { answer(host, path, method); return }
-        // URLProtocol isn't Sendable; this one is touched again only once the wait ends.
         nonisolated(unsafe) let server = self
-        DispatchQueue.global().async {
-            while Self.hosts.withLock({ $0[host]?.holds.contains(path) == true }) {
-                Thread.sleep(forTimeInterval: 0.01)
-            }
-            server.answer(host, path, method)
+        let resume: @Sendable () -> Void = { DispatchQueue.global().async { server.answer(host, path, method) } }
+        let stillHeld: Bool = Self.hosts.withLock { hosts in
+            guard hosts[host]?.holds.contains(path) == true else { return false }
+            hosts[host]?.holdWaiters[path, default: []].append(resume)
+            return true
         }
+        if !stillHeld { resume() }
     }
 
     private func answer(_ host: String, _ path: String, _ method: String) {
@@ -235,7 +265,7 @@ func makeUploader(
 ) throws -> Uploader {
     try Uploader(
         source: fixture.source, scanner: try fixture.scanner(), client: RebuildServer.client(host),
-        directory: fixture.directory.appending(path: "upload"), configuration: configuration,
+        directory: fixture.directory.appending(path: "upload"), flushes: false, configuration: configuration,
         canRunHeavyWork: { true }, event: event)
 }
 
@@ -353,7 +383,7 @@ func makeUploader(
     let old = try SQLite(path: upload.appending(path: "upload.sqlite").path)
     try old.migrate(
         Array(Uploader.migrations.prefix { !$0.contains("DELETE FROM sources WHERE next_page = 0") }),
-        tooNew: { _ in CancellationError() })
+        tooNew: { _ in CancellationError() }, flushes: false)
     try old.execute("INSERT INTO sources VALUES ('pendant-1', 0, NULL)")
     // The old phone sent or decided everything before page 5.
     RebuildServer.hosts.withLock {
@@ -530,7 +560,7 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     // The blocks build's database: a covered block, a block with its job, one never sent, and the cursor past them.
     let old = try SQLite(path: directory.appending(path: "upload.sqlite").path)
-    try old.migrate(Array(Uploader.migrations.prefix(1)), tooNew: UploadError.unknownSchemaVersion)
+    try old.migrate(Array(Uploader.migrations.prefix(1)), tooNew: UploadError.unknownSchemaVersion, flushes: false)
     _ = try old.run("INSERT INTO sources VALUES ('pendant-1', 90, NULL)")
     let job = UUID()
     for (page, json) in [
@@ -612,7 +642,7 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     let path = "/sources/pendant-1/speech/0"
     RebuildServer.hosts.withLock { $0[host, default: .init()].failures[path] = Array(repeating: status, count: 4) }
     var configuration = Uploader.Configuration()
-    configuration.retryMillis = 100
+    configuration.retryMillis = 10
     let failedAt = Mutex(ContinuousClock.now)
     let uploader = try makeUploader(fixture, host: host, configuration: configuration) { name, _ in
         if name == "upload.failed" { failedAt.withLock { $0 = .now } }

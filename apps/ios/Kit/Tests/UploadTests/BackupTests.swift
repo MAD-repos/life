@@ -15,7 +15,7 @@ import Timeline
 private func backupUploader(_ fixture: ScannerFixture, host: String) throws -> Uploader {
     try Uploader(
         source: fixture.source, scanner: try fixture.scanner(), client: RebuildServer.client(host),
-        directory: fixture.directory.appending(path: "upload"),
+        directory: fixture.directory.appending(path: "upload"), flushes: false,
         canRunHeavyWork: { true })
 }
 

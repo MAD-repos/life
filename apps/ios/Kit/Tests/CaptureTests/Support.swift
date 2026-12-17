@@ -215,6 +215,7 @@ struct Harness {
     func quiesce() async {
         for _ in 0..<3 {
             let before = await status().batteryPercent?.at
+            await clock.advance(by: .milliseconds(1))
             await fake.readBattery()
             _ = await eventually { await status().batteryPercent?.at != before }
             await coordinator.waitForPersistence()
@@ -246,31 +247,52 @@ struct Harness {
     func status() async -> CaptureStatus { await coordinator.status }
 }
 
-/// Real time plus whatever a test added, for both the coordinator's `Date`s and its timers. A timer wakes once
-/// either passes its deadline.
+/// A deterministic virtual clock for both the coordinator's `Date`s and its timers.
+/// Time advances only on `advance(by:)`, waking due timers immediately with no wall-clock drift or polling.
 final class TestClock: Clock, Sendable {
-    private let state = Mutex<(skew: Duration, sleepers: [UUID: ContinuousClock.Instant])>((.zero, [:]))
+    private struct State {
+        var elapsed: Duration = .zero
+        var sleepers: [UUID: (deadline: ContinuousClock.Instant, continuation: CheckedContinuation<Void, any Error>)] =
+            [:]
+    }
 
-    var now: ContinuousClock.Instant { .now + state.withLock { $0.skew } }
+    private let origin: ContinuousClock.Instant = .now
+    private let startDate: Date = .now
+    private let state = Mutex<State>(State())
+
+    var now: ContinuousClock.Instant { origin + state.withLock { $0.elapsed } }
     var minimumResolution: Duration { .milliseconds(1) }
     /// Whether a timer is waiting that is due within `window` from now.
     func hasTimer(dueIn window: ClosedRange<Duration>, atLeast count: Int = 1) -> Bool {
-        let current = now
-        return state.withLock { $0.sleepers.values.filter { window.contains($0 - current) }.count >= count }
+        state.withLock { state in
+            let current = origin + state.elapsed
+            return state.sleepers.values.filter { window.contains($0.deadline - current) }.count >= count
+        }
     }
 
     var date: Date {
-        let (seconds, attoseconds) = state.withLock { $0.skew }.components
-        return Date() + Double(seconds) + Double(attoseconds) / 1e18
+        let (seconds, attoseconds) = state.withLock { $0.elapsed }.components
+        return startDate + Double(seconds) + Double(attoseconds) / 1e18
     }
 
     func sleep(until deadline: ContinuousClock.Instant, tolerance: Duration?) async throws {
+        try Task.checkCancellation()
         let id = UUID()
-        state.withLock { $0.sleepers[id] = deadline }
-        defer { state.withLock { _ = $0.sleepers.removeValue(forKey: id) } }
-        // ponytail: polls so an advance wakes it within 5 ms; a sleeper queue if tests ever need exact steps.
-        while now < deadline {
-            try await Task.sleep(for: min(deadline - now, .milliseconds(5)))
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                let immediate: Result<Void, any Error>? = state.withLock { state in
+                    if Task.isCancelled { return .failure(CancellationError()) }
+                    if origin + state.elapsed >= deadline { return .success(()) }
+                    state.sleepers[id] = (deadline, continuation)
+                    return nil
+                }
+                if let immediate { continuation.resume(with: immediate) }
+            }
+        } onCancel: {
+            let continuation: CheckedContinuation<Void, any Error>? = state.withLock { state in
+                state.sleepers.removeValue(forKey: id)?.continuation
+            }
+            continuation?.resume(throwing: CancellationError())
         }
     }
 
@@ -282,12 +304,16 @@ final class TestClock: Clock, Sendable {
         }
     }
 
-    /// Moves time on, then waits until every timer that came due has woken.
+    /// Moves time on and immediately resumes every timer that came due.
     func advance(by duration: Duration) async {
-        state.withLock { $0.skew += duration }
-        while state.withLock({ state in state.sleepers.values.contains { $0 <= .now + state.skew } }) {
-            try? await Task.sleep(for: .milliseconds(1))
+        let due: [CheckedContinuation<Void, any Error>] = state.withLock { state in
+            state.elapsed += duration
+            let current = origin + state.elapsed
+            let ids = state.sleepers.compactMap { $0.value.deadline <= current ? $0.key : nil }
+            return ids.compactMap { state.sleepers.removeValue(forKey: $0)?.continuation }
         }
+        for continuation in due { continuation.resume() }
+        if !due.isEmpty { await Task.yield() }
     }
 }
 
@@ -296,7 +322,7 @@ func eventually(_ timeout: Duration = .seconds(5), _ condition: () async -> Bool
     let deadline = ContinuousClock.now + timeout
     while ContinuousClock.now < deadline {
         if await condition() { return true }
-        try? await Task.sleep(for: .milliseconds(5))
+        try? await Task.sleep(for: .milliseconds(1))
     }
     return await condition()
 }

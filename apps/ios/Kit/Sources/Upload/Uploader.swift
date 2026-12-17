@@ -71,6 +71,21 @@ public actor Uploader {
         rest: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         event: @escaping AppEvent = { _, _ in }
     ) throws {
+        try self.init(
+            source: source, scanner: scanner, client: client, directory: directory, flushes: true,
+            configuration: configuration, inBackground: inBackground, canRunHeavyWork: canRunHeavyWork, rest: rest,
+            event: event)
+    }
+
+    package init(
+        source: SourceStore, scanner: TimelineScanner, client: ServerClient, directory: URL,
+        flushes: Bool,
+        configuration: Configuration = .init(),
+        inBackground: @escaping @Sendable () -> Bool = { false },
+        canRunHeavyWork: @escaping @Sendable () -> Bool = DerivedAudioWorker.deviceAllowsHeavyWork,
+        rest: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        event: @escaping AppEvent = { _, _ in }
+    ) throws {
         self.source = source
         self.scanner = scanner
         self.client = client
@@ -88,7 +103,7 @@ public actor Uploader {
         values.isExcludedFromBackup = true
         try folder.setResourceValues(values)
         db = try SQLite(path: directory.appending(path: "upload.sqlite").path)
-        try db.migrate(Self.migrations, tooNew: UploadError.unknownSchemaVersion)
+        try db.migrate(Self.migrations, tooNew: UploadError.unknownSchemaVersion, flushes: flushes)
     }
 
     var deviceID: String { scanner.deviceID }

@@ -1,10 +1,94 @@
 import CryptoKit
 import Foundation
+import Synchronization
 import Testing
 
 @testable import QuietCore
 
 extension CodexTrustTests {
+    internal struct PinnedCodexOutcome: Sendable {
+        internal let managedBinaryPath: String
+        internal let loginRes: Summaries.CodexCallResolution
+        internal let callRes: Summaries.CodexCallResolution
+        internal let probeReport: CodexTrust.VerificationReport?
+    }
+
+    /// Runs the full pinned signed Codex staging, Apple signature verification, and loopback isolation probe once per
+    /// test process so both managed-resolution and zero-tool probe tests assert on the exact same real run without
+    /// copying, hashing, verifying, and launching the 235 MB binary twice.
+    internal enum PinnedCodexFixture {
+        private static let privateDirPermissions: Int = 0o700
+        private static let privateExecPermissions: Int = 0o500
+        private static let cached: Mutex<PinnedCodexOutcome?> = .init(nil)
+
+        private static func binaryURL() -> URL {
+            #if arch(arm64)
+                let vendor: String = "codex-darwin-arm64/vendor/aarch64-apple-darwin"
+            #else
+                let vendor: String = "codex-darwin-x64/vendor/x86_64-apple-darwin"
+            #endif
+            let repoRoot: URL = .init(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../")
+            return repoRoot.appending(path: "node_modules/@openai/\(vendor)/bin/codex").standardizedFileURL
+        }
+
+        private static func sha256Hex(_ data: Data) -> String {
+            SHA256.hash(data: data).map { byte in String(format: "%02x", byte) }.joined()
+        }
+
+        internal static func runOnce() throws -> PinnedCodexOutcome? {
+            try cached.withLock { existing in
+                if let existing { return existing }
+                guard let outcome: PinnedCodexOutcome = try Self.execute() else { return nil }
+                existing = outcome
+                return outcome
+            }
+        }
+
+        private static func execute() throws -> PinnedCodexOutcome? {
+            let fixtureBinary: URL = Self.binaryURL()
+            guard FileManager.default.fileExists(atPath: fixtureBinary.path) else { return nil }
+
+            CodexTrust.clearCaches()
+            let managedRoot: URL = try CodexTrustTests.TestMachO.makeTempDir("quiet-managed-real-")
+            let stagingRoot: URL = try CodexTrustTests.TestMachO.makeTempDir("quiet-managed-real-stage-")
+            defer {
+                try? FileManager.default.removeItem(at: managedRoot)
+                try? FileManager.default.removeItem(at: stagingRoot)
+            }
+
+            let sha: String = Self.sha256Hex(try Data(contentsOf: fixtureBinary, options: .mappedIfSafe))
+            let versionDir: URL = managedRoot.appending(path: "versions/\(sha)")
+            try FileManager.default.createDirectory(
+                at: versionDir, withIntermediateDirectories: true,
+                attributes: [.posixPermissions: Self.privateDirPermissions])
+            let managedBinary: URL = versionDir.appending(path: "codex")
+            try FileManager.default.copyItem(at: fixtureBinary, to: managedBinary)
+            try FileManager.default.setAttributes(
+                [.posixPermissions: Self.privateExecPermissions], ofItemAtPath: managedBinary.path)
+            try Data(#"{"active":{"version":"fixture","sha256":"\#(sha)"},"model":"gpt-6.1-sol"}"#.utf8)
+                .write(to: managedRoot.appending(path: "active.json"))
+
+            let env: [String: String] = ["VOICE_CODEX_ROOT": managedRoot.path]
+            let loginRes: Summaries.CodexCallResolution = Summaries.resolveCodexForLogin(
+                mode: .managed(stagingRoot: stagingRoot.path), environment: env)
+            var probeReport: CodexTrust.VerificationReport?
+            let callRes: Summaries.CodexCallResolution = Summaries.resolveCodexForCall(
+                model: "gpt-6.1-sol", effort: "low", mode: .managed(stagingRoot: stagingRoot.path),
+                environment: env
+            ) { staged, model, effort in
+                let report: CodexTrust.VerificationReport = CodexTrust.verifyIsolation(
+                    staged: staged, model: model, effort: effort)
+                probeReport = report
+                return report
+            }
+            return PinnedCodexOutcome(
+                managedBinaryPath: managedBinary.path,
+                loginRes: loginRes,
+                callRes: callRes,
+                probeReport: probeReport)
+        }
+    }
+
     @Suite(.serialized)
     internal struct CodexTrustManagedTests {
         private static let privateDirPermissions: Int = 0o700
@@ -14,16 +98,6 @@ extension CodexTrustTests {
 
         private static func sha256Hex(_ data: Data) -> String {
             SHA256.hash(data: data).map { byte in String(format: "%02x", byte) }.joined()
-        }
-
-        private static func pinnedFixtureBinary() -> URL {
-            #if arch(arm64)
-                let vendor: String = "codex-darwin-arm64/vendor/aarch64-apple-darwin"
-            #else
-                let vendor: String = "codex-darwin-x64/vendor/x86_64-apple-darwin"
-            #endif
-            let repoRoot: URL = .init(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../")
-            return repoRoot.appending(path: "node_modules/@openai/\(vendor)/bin/codex").standardizedFileURL
         }
 
         private static func writeManagedInstall(
@@ -241,39 +315,14 @@ extension CodexTrustTests {
 
         @Test("voice-managed-codex: verifies pinned signed Codex fixture through VOICE_CODEX_ROOT end to end")
         internal func verifiesPinnedSignedCodexFixtureEndToEnd() throws {
-            CodexTrust.clearCaches()
-            let fixtureBinary: URL = Self.pinnedFixtureBinary()
-            guard FileManager.default.fileExists(atPath: fixtureBinary.path) else { return }
-
-            let managedRoot: URL = try CodexTrustTests.TestMachO.makeTempDir("quiet-managed-real-")
-            let stagingRoot: URL = try CodexTrustTests.TestMachO.makeTempDir("quiet-managed-real-stage-")
-            defer {
-                try? FileManager.default.removeItem(at: managedRoot)
-                try? FileManager.default.removeItem(at: stagingRoot)
-            }
-
-            let sha: String = Self.sha256Hex(try Data(contentsOf: fixtureBinary, options: .mappedIfSafe))
-            let versionDir: URL = managedRoot.appending(path: "versions/\(sha)")
-            try FileManager.default.createDirectory(
-                at: versionDir, withIntermediateDirectories: true,
-                attributes: [.posixPermissions: Self.privateDirPermissions])
-            let managedBinary: URL = versionDir.appending(path: "codex")
-            try FileManager.default.copyItem(at: fixtureBinary, to: managedBinary)
-            try FileManager.default.setAttributes(
-                [.posixPermissions: Self.privateExecPermissions], ofItemAtPath: managedBinary.path)
-            try Data(#"{"active":{"version":"fixture","sha256":"\#(sha)"},"model":"gpt-6.1-sol"}"#.utf8)
-                .write(to: managedRoot.appending(path: "active.json"))
-
-            let env: [String: String] = ["VOICE_CODEX_ROOT": managedRoot.path]
-            let loginRes: Summaries.CodexCallResolution = Summaries.resolveCodexForLogin(
-                mode: .managed(stagingRoot: stagingRoot.path), environment: env)
-            let callRes: Summaries.CodexCallResolution = Summaries.resolveCodexForCall(
-                model: "gpt-6.1-sol", effort: "low", mode: .managed(stagingRoot: stagingRoot.path), environment: env)
-            guard case let .ready(loginPath) = loginRes, case let .ready(callPath) = callRes else {
-                Issue.record("expected signed fixture to pass managed verification: login=\(loginRes) call=\(callRes)")
+            guard let outcome: PinnedCodexOutcome = try PinnedCodexFixture.runOnce() else { return }
+            guard case let .ready(loginPath) = outcome.loginRes, case let .ready(callPath) = outcome.callRes else {
+                Issue.record(
+                    "expected signed fixture to pass managed verification: login=\(outcome.loginRes) call=\(outcome.callRes)"
+                )
                 return
             }
-            #expect(loginPath != managedBinary.path && callPath == loginPath)
+            #expect(loginPath != outcome.managedBinaryPath && callPath == loginPath)
         }
     }
 }

@@ -85,7 +85,7 @@ public actor SourceStore: PageSink {
         try self.init(directory: directory, fileProtection: fileProtection, flushes: true)
     }
 
-    init(directory: URL, fileProtection: FileProtectionType? = nil, flushes: Bool) throws {
+    package init(directory: URL, fileProtection: FileProtectionType? = nil, flushes: Bool) throws {
         let packsURL = directory.appending(path: "packs", directoryHint: .isDirectory)
         let files = FileManager.default
         try files.createDirectory(at: packsURL, withIntermediateDirectories: true)
@@ -94,15 +94,14 @@ public actor SourceStore: PageSink {
                 try files.setAttributes([.protectionKey: fileProtection], ofItemAtPath: url.path)
             }
         }
-        try Self.syncDirectory(directory)
+        if flushes { try Self.syncDirectory(directory) }
         let db = try SQLite(path: directory.appending(path: "source.sqlite").path)
         let packIDs = try files.contentsOfDirectory(atPath: packsURL.path).compactMap { name in
             name.hasSuffix(".pack") ? Int64(name.dropLast(5)) : nil
         }
-        try Self.migrate(db, hasPacks: !packIDs.isEmpty)
-        if !flushes { try db.execute("PRAGMA synchronous = OFF; PRAGMA fullfsync = OFF;") }
+        try Self.migrate(db, hasPacks: !packIDs.isEmpty, flushes: flushes)
         try db.run("UPDATE jobs SET state = 'pending' WHERE state = 'running'")
-        current = try Self.recoverPacks(packIDs.sorted(), in: packsURL, db: db)
+        current = try Self.recoverPacks(packIDs.sorted(), in: packsURL, db: db, flushes: flushes)
         self.directory = directory
         self.packsURL = packsURL
         self.db = db
@@ -634,8 +633,10 @@ public actor SourceStore: PageSink {
         let fd = open(packURL(id).path, O_RDWR | O_CREAT | O_EXCL, 0o644)
         guard fd >= 0 else { throw SourceStoreError.io(errno: errno) }
         let pack = Pack(id: id, handle: FileHandle(fileDescriptor: fd, closeOnDealloc: true), size: 0)
-        try Self.fullSync(fd)
-        try Self.syncDirectory(packsURL)
+        if flushes {
+            try Self.fullSync(fd)
+            try Self.syncDirectory(packsURL)
+        }
         current = pack
         return pack
     }
@@ -662,7 +663,7 @@ public actor SourceStore: PageSink {
     }
 
     /// Truncates every pack to its last receipted byte and returns the newest one for appending.
-    private static func recoverPacks(_ ids: [Int64], in packsURL: URL, db: SQLite) throws -> Pack? {
+    private static func recoverPacks(_ ids: [Int64], in packsURL: URL, db: SQLite, flushes: Bool) throws -> Pack? {
         var newest: Pack?
         for id in ids {
             let end =
@@ -672,16 +673,16 @@ public actor SourceStore: PageSink {
             let handle = try FileHandle(forUpdating: packsURL.appending(path: "\(id).pack"))
             if try handle.seekToEnd() > end {
                 try handle.truncate(atOffset: end)
-                try fullSync(handle.fileDescriptor)
+                if flushes { try fullSync(handle.fileDescriptor) }
             }
             newest = Pack(id: id, handle: handle, size: end)
         }
         return newest
     }
 
-    private static func migrate(_ db: SQLite, hasPacks: Bool) throws {
+    private static func migrate(_ db: SQLite, hasPacks: Bool, flushes: Bool) throws {
         guard try db.userVersion() > 0 || !hasPacks else { throw SourceStoreError.missingDatabase }
-        try db.migrate(migrations, tooNew: SourceStoreError.unknownSchemaVersion)
+        try db.migrate(migrations, tooNew: SourceStoreError.unknownSchemaVersion, flushes: flushes)
     }
 
     /// Forward-only. Append a new entry for every schema change; never edit a shipped one.

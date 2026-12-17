@@ -33,9 +33,11 @@ import CaptureTypes
         private var recordedUntil: Double = 0
         private var streaming: Task<Void, Never>?
         private var dropLinkAfterRecords: Int?
-        /// Custody firmware runs ring commands from a queue: an ADVANCE_ID applies and ACKs this many yields after its
-        /// write returned, and a disconnect before then drops it.
-        private var advanceDelayYields = 0
+        /// Custody firmware runs ring commands from a queue: when held, ADVANCE_ID waits until `releaseAdvances()`,
+        /// and a disconnect before then drops it.
+        private var holdsAdvances = false
+        private var heldAdvances: [CheckedContinuation<Void, Never>] = []
+        public var waitingAdvances: Int { heldAdvances.count }
         private var clearsBeforeNextAdvance = false
         private var holdReadAfterRecords: Int?
         private var readWaiter: CheckedContinuation<Void, Never>?
@@ -96,7 +98,14 @@ import CaptureTypes
         /// Stops notification delivery at a deterministic backpressure boundary until STOP ends this read.
         public func holdRead(afterRecords count: Int) { holdReadAfterRecords = count }
 
-        public func delayAdvances(byYields yields: Int) { advanceDelayYields = yields }
+        public func holdAdvances() { holdsAdvances = true }
+
+        public func releaseAdvances() {
+            holdsAdvances = false
+            let waiters: [CheckedContinuation<Void, Never>] = heldAdvances
+            heldAdvances = []
+            for waiter in waiters { waiter.resume() }
+        }
 
         /// Another app clears the ring just before the next ADVANCE_ID runs, so it names a ring that is gone.
         public func clearBeforeNextAdvance() { clearsBeforeNextAdvance = true }
@@ -156,9 +165,9 @@ import CaptureTypes
             case .advanceID(let id, let to):
                 guard custody else { notify(.ack(status: 6)); return }
                 let connection = connectionCount
-                guard advanceDelayYields > 0 else { advance(ringID: id, to: to, on: connection); return }
+                guard holdsAdvances else { advance(ringID: id, to: to, on: connection); return }
                 Task {
-                    for _ in 0..<advanceDelayYields { await Task.yield() }
+                    await withCheckedContinuation { heldAdvances.append($0) }
                     advance(ringID: id, to: to, on: connection)
                 }
             case .stop:
@@ -222,6 +231,9 @@ import CaptureTypes
             holdReadAfterRecords = nil
             readWaiter?.resume()
             readWaiter = nil
+            let waiters: [CheckedContinuation<Void, Never>] = heldAdvances
+            heldAdvances = []
+            for waiter in waiters { waiter.resume() }
         }
 
         private func notify(_ notification: OmiNotification) {

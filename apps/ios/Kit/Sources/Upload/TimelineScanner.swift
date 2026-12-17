@@ -68,12 +68,21 @@ public actor TimelineScanner {
         source: SourceStore, derived: DerivedAudioDirectory, library: LibraryStore, database: URL,
         deviceID: String, policy: SpeechPolicy = SpeechPolicy()
     ) throws {
+        try self.init(
+            source: source, derived: derived, library: library, database: database, deviceID: deviceID, flushes: true,
+            policy: policy)
+    }
+
+    package init(
+        source: SourceStore, derived: DerivedAudioDirectory, library: LibraryStore, database: URL,
+        deviceID: String, flushes: Bool, policy: SpeechPolicy = SpeechPolicy()
+    ) throws {
         self.source = source
         self.derived = derived
         self.library = library
         self.deviceID = deviceID
         self.policy = policy
-        store = try TimelineStore(file: database, derived: derived, deviceID: deviceID)
+        store = try TimelineStore(file: database, derived: derived, deviceID: deviceID, flushes: flushes)
     }
 
     /// The timeline as the last scan left it, at no cost: nothing is read until asked.

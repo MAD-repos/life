@@ -198,11 +198,12 @@ import Timeline
 
     @Test func progressCountsOnlyUnsavedPages() async throws {
         // Nothing ACKed, so the second download re-sends all 30 pages: only 5 are a catch-up.
-        let harness = Harness(.observe, pageInterval: .milliseconds(4), pushesSealedPages: false)
+        let harness = Harness(.observe, pushesSealedPages: false)
         await harness.fake.record(pages: 25)
         await harness.run {
             #expect(await eventually { await harness.status().sync.isCaughtUp })
             await harness.fake.record(pages: 5)
+            await harness.fake.holdStream(afterSendingPages: 27)
             await harness.coordinator.syncNow()
             #expect(
                 await eventually {
@@ -212,6 +213,7 @@ import Timeline
                         false
                     }
                 })
+            await harness.fake.releaseStream()
             #expect(await eventually { await harness.status().sync.isCaughtUp })
         }
     }
