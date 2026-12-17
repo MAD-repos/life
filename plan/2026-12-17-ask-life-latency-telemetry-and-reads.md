@@ -1,4 +1,4 @@
-# Ask Life client telemetry and deterministic read speedups [IMPLEMENTING]
+# Ask Life client telemetry and deterministic read speedups [DONE]
 
 Created: 2026-12-17
 Updated: 2026-12-17
@@ -37,7 +37,7 @@ Independent plan review (`codex:gpt-6.3-astra`, `medium`, rev `84a3437e9edd8eb7c
 - [x] Scoped matters · Scope `read_matter` to `readThreadBook` + `forMatters` + per-matter identities and switch `needsYou` to `forMatters` (M2)
 - [x] Todo reads · Deduplicate `lists()` in `openItemsAndSectionsNow` for `read_open_todo_items` (M3)
 - [x] Voice bounds · Add opt-in 3 s cold wait for interactive display inbox reads and 5 s timeout for `searchVoice` (M4)
-- [ ] Verify · Run focused Swift/Bun tests, synthetic voice-stall + multi-matter benchmarks, and repo gates (M5)
+- [x] Verify · Run focused Swift/Bun tests, synthetic voice-stall + multi-matter benchmarks, and repo gates (M5)
 
 ## Found while building
 
@@ -105,3 +105,7 @@ Independent plan review (`codex:gpt-6.3-astra`, `medium`, rev `84a3437e9edd8eb7c
   - Regression test: `voice-naming-on-arrival` (`jobs`-scoped `readNamingQueue`) waits past 3 s and returns the queue intact.
   - Interactive display test: `readPendingOwnerRequests` with `coldNamingWaitMs` returns within ~3 s on a 5 s stalled mock voice server, does not leak/log after late success, updates `version` / busts `ifNot` once the background refresh lands, and respects an answer submitted while the refresh was in flight (`answered` guard).
   - Search test: `searchVoice` / `search` with a stalled mock voice server completes within ~5 s with `(voice search unavailable: ...)` and intact non-voice results.
+
+## Outcome
+
+Landed as #3453 (7e1667fbb0e3c565b6e0019196f5b256de24eaa0). Focused suites, gates and the hosted static, server, voice and Swift checks passed. Read real ask timings with `bun run events life.ask` once the phone runs a build from this commit or later.
