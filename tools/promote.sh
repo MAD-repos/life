@@ -85,8 +85,8 @@ approve|claim|report)
   take_lock 30 || { print "the promoter is busy; retry" >&2; exit 1 }
   if [[ -n $LIFE_PROMOTION_ROOT ]]; then cd $LIFE_PROMOTION_ROOT; else ready && cd $TRUSTED; fi || exit $?
   bun scripts/doors/promotion.ts $1 "${@:2}" || exit $?
-  # Start the next promoter step at once after a successful report, once our lock is free.
-  [[ $1 == report ]] && { release_lock; kick_next_step }
+  # Start the next promoter step at once after a successful approval or report, once our lock is free.
+  [[ $1 == (approve|report) ]] && { release_lock; kick_next_step }
   exit 0 ;;
 release)
   take_lock 30 || { print "the promoter is busy; retry" >&2; exit 1 }
