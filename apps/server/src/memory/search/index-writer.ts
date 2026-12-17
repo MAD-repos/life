@@ -572,35 +572,47 @@ async function readProjection(
   frozenNow?: ReadonlySet<string>
 ) {
   const deleted = deletionsNow();
-  const observationIds = JSON.stringify([...dirty.observations]);
-  const units = rawRowsOf<Unit>(
-    db,
-    `select raw_json from unit_lines where id ${IN} order by date, id`,
-    JSON.stringify([...dirty.units])
-  ).filter((u) => !deleted.refs.has(u.id));
-  const raw = rawRowsOf<Observation>(
-    db,
-    `select raw_json from observation_lines where id ${IN} order by seq`,
-    observationIds
-  );
+  const units =
+    dirty.units.size > 0
+      ? rawRowsOf<Unit>(
+          db,
+          `select raw_json from unit_lines where id ${IN} order by date, id`,
+          JSON.stringify([...dirty.units])
+        ).filter((u) => !deleted.refs.has(u.id))
+      : [];
+  const observationIds =
+    dirty.observations.size > 0 ? JSON.stringify([...dirty.observations]) : "";
+  const raw =
+    dirty.observations.size > 0
+      ? rawRowsOf<Observation>(
+          db,
+          `select raw_json from observation_lines where id ${IN} order by seq`,
+          observationIds
+        )
+      : [];
   const hydrated = hydrateObservationsInDb(db, raw, people);
   const statusInputs = {
     ...hydrated.statusInputs,
     frozenOnly: frozenNow
       ? new Set([...dirty.observations].filter((id) => frozenNow.has(id)))
-      : new Set(
-          idsOf(
-            db,
-            `select observation as id from frozen_only where observation ${IN}`,
-            observationIds
+      : dirty.observations.size > 0
+        ? new Set(
+            idsOf(
+              db,
+              `select observation as id from frozen_only where observation ${IN}`,
+              observationIds
+            )
           )
-        ),
+        : new Set<string>(),
   };
   return {
-    observations: await projectObservationsNow(hydrated.shown, people),
+    observations:
+      hydrated.shown.length > 0
+        ? await projectObservationsNow(hydrated.shown, people)
+        : [],
     statusInputs,
     units,
-    verdicts: await readVerdicts(),
+    verdicts: units.length > 0 ? await readVerdicts() : new Map(),
   };
 }
 
