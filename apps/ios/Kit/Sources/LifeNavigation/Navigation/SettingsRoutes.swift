@@ -37,6 +37,8 @@ public enum SettingsPath: Hashable, Sendable {
     case agent(String)
     /// Reconnect a signed-out messaging bridge from this phone.
     case reconnectNetwork(source: String, label: String)
+    /// A chat filter's page, by its id; nil: the page that adds one.
+    case chatFilter(id: String?)
     #if DEBUG
         /// The capture dump, from Diagnostics.
         case captureDump

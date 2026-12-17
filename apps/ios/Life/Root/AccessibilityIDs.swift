@@ -26,6 +26,13 @@ enum AID {
     static func settingsRow(_ key: String) -> String { "settings.row.\(key)" }
     static func macStep(_ id: String) -> String { "settings.macStep.\(id)" }
     internal static func reconnectNetwork(_ source: String) -> String { "settings.messaging.reconnect.\(source)" }
+    /// A chat filter's row (nil: "Add a filter"), and its page's words, Save, switch, "Keep in my list" and Remove.
+    static func chatFilter(_ id: String?) -> String { "settings.messaging.filter.\(id ?? "add")" }
+    static let chatFilterWords = "settings.messaging.filter.words"
+    static let chatFilterSave = "settings.messaging.filter.save"
+    static let chatFilterOn = "settings.messaging.filter.on"
+    static let chatFilterKeep = "settings.messaging.filter.keep"
+    static let chatFilterRemove = "settings.messaging.filter.remove"
     static func pairedAppRevoke(_ client: String) -> String { "settings.pairedApp.revoke.\(client)" }
     internal static let pairingCodeMint: String = "settings.pairingCode.mint"
     internal static let pairingCodeValue: String = "settings.pairingCode.value"

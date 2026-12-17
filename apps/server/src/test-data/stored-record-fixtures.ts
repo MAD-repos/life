@@ -152,6 +152,12 @@ export const HISTORICAL_STORED_LINES = [
     source: "5cb86cd05:records/stored-lines.test.ts",
   },
   {
+    line: '{"calls":[],"chats":{}}',
+    name: "FilterReadingsFile",
+    reject: '{"chats":{}}',
+    source: "#3316's replacement:records/chat-filter-reading.ts",
+  },
+  {
     line: '{"chats":{},"seq":0}',
     name: "ChatReadThroughFile",
     reject: '{"chats":{}}',

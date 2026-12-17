@@ -11,7 +11,12 @@ import {
   readTranslateInto,
 } from "../../memory/identity/languages";
 import { decode, encode } from "../../memory/store/page-cursor";
-import type { ChatKind, ChatMarks, ChatNotify } from "../../records/chat-mark";
+import type { FilterMatch } from "../../records/chat-filter-reading";
+import type {
+  ChatFilter,
+  ChatMarks,
+  ChatNotify,
+} from "../../records/chat-mark";
 import { isoDateTime } from "../../records/fields";
 import type { Descriptor } from "../../sources/shared/contract";
 import type { ChatMessage, NetworkMarks } from "../../wire/chat-message";
@@ -25,7 +30,7 @@ import type {
   UnreadFrom,
 } from "./chat-fold";
 import { UNREAD_READ_MAX } from "./chat-fold";
-import { foldedMarksOf, isArchivedInLifeOf } from "./chat-marks";
+import { foldedMarksOf } from "./chat-marks";
 import type { NetworkReach } from "./network-reach";
 
 // The chat list (glossary "chat row", `read_chat_list`): the fold's chats as rows, one per chat or one per person
@@ -119,34 +124,16 @@ export const personOfChat = (
     ? people.resolve(e.summary.members[0] as string, e.source)
     : null;
 
-/** A chat's kind (`ChatKind`): `business` for a 1:1 chat with an organization; none (undefined) for a group or anyone else. */
-export const chatKindOf = (
-  e: Pick<ChatEntry, "source" | "summary">,
-  people: Pick<ChatPeople, "partyOf" | "resolve">
-): ChatKind | undefined => {
-  const person = personOfChat(e, people);
-  return person !== null && people.partyOf(person).kind === "organization"
-    ? "business"
-    : undefined;
-};
-
 /**
- * A chat's Life-only marks as they hold now: its own, with `archived` whether it is archived in Life
- * (`isArchivedInLifeOf`: his own mark, else the kinds he archives automatically).
+ * A chat's Life-only marks as they hold now: its own, with `archived` whether it is archived in Life: his own mark, else
+ * whether one of his filters keeps it out (`filteringOf`, never over his mark or his pin).
  */
 export const marksInLifeOf = (
-  fold: Pick<ChatFoldNow, "archiveKinds" | "marks" | "people">,
-  e: Pick<ChatEntry, "ref" | "source" | "summary">
+  fold: Pick<ChatFoldNow, "filtering" | "marks">,
+  e: Pick<ChatEntry, "ref">
 ): ChatMarks => {
   const m = fold.marks[e.ref];
-  return {
-    ...m,
-    archived: isArchivedInLifeOf(
-      m,
-      fold.archiveKinds,
-      m?.archived === undefined ? chatKindOf(e, fold.people) : undefined
-    ),
-  };
+  return { ...m, archived: m?.archived ?? fold.filtering.caught.has(e.ref) };
 };
 
 /**
@@ -256,6 +243,8 @@ export interface RowMember {
 
 /** A chat row (glossary) on the wire: one chat, or (`merged`) one person's 1:1 chats. */
 export interface ChatRow {
+  /** The filters of his that keep it out of his list, each with the reason: empty for a listed row and one he archived. */
+  caught: FilterMatch[];
   draft: ReturnType<typeof rowDraftOf>;
   isGroup: boolean;
   last: ReturnType<typeof lastOf>;
@@ -327,7 +316,10 @@ function rowOfEntry(fold: ChatFoldNow, entry: ChatEntry) {
     fold.people,
     fold.cards.get(entry.ref),
     JSON.stringify(fold.marks[entry.ref]),
-    fold.archiveKinds.join(),
+    fold.filtering.caught
+      .get(entry.ref)
+      ?.map((m) => m.filter + m.why)
+      .join(),
     fold.pictures[entry.ref],
     handlePictureOf(entry, fold.handlePictures),
   ];
@@ -344,6 +336,7 @@ function rowOfEntry(fold: ChatFoldNow, entry: ChatEntry) {
 /** Each chat's own row. */
 function chatRowOf(fold: ChatFoldNow, { entry: e, last }: RowMember): ChatRow {
   return {
+    caught: fold.filtering.caught.get(e.ref) ?? [],
     draft: rowDraftOf(fold.cards.get(e.ref)),
     isGroup: e.summary.isGroup,
     last: lastOf(e.source, last),
@@ -379,14 +372,24 @@ function mergedRowOf(
   const draft = sorted
     .map((m) => rowDraftOf(fold.cards.get(m.entry.ref)))
     .find(Boolean);
+  const marks = marksOf(
+    foldedMarksOf(sorted.map((m) => marksInLifeOf(fold, m.entry)))
+  );
+  const caught = sorted.flatMap(
+    (m) => fold.filtering.caught.get(m.entry.ref) ?? []
+  );
   return {
+    // Listed while one of its chats is: then no filter keeps the row out. Each filter once, its newest chat's reason.
+    caught: marks.archived
+      ? caught.filter(
+          (c, i) => caught.findIndex((x) => x.filter === c.filter) === i
+        )
+      : [],
     draft: draft ?? null,
     isGroup: false,
     last: lastOf(newest.entry.source, newest.last),
     lastIncoming: incoming[0] ?? null,
-    marks: marksOf(
-      foldedMarksOf(sorted.map((m) => marksInLifeOf(fold, m.entry)))
-    ),
+    marks,
     members: 2,
     merged: sorted.map((m) => ({
       last: {
@@ -479,6 +482,8 @@ function keyOfCursor(cursor: string): RowKey {
 export interface ChatListRequest {
   archived?: boolean;
   before?: string | null;
+  /** Only the rows this filter of his keeps out of his list. */
+  filter?: string | null;
   ifNot?: string | null;
   limit?: number;
   merged?: boolean;
@@ -506,11 +511,14 @@ export type ListedReach = NetworkReach & {
 export type ChatListAnswer =
   | { unchanged: true; version: string }
   | {
-      /** The kinds of chat he has archived in Life automatically (Settings → Messaging). */
-      archiveKinds: ChatKind[];
       archivedCount: number;
       chats: ReturnType<typeof listedRowOf>[];
       earlier: string | null;
+      /**
+       * His chat filters (Settings → Messaging), each with how many chats it keeps out of his list now (`caught`) and how
+       * many chats it has still to be asked about (`toRead`, 0 while off).
+       */
+      filters: (ChatFilter & { caught: number; toRead: number })[];
       networkReach: ListedReach[];
       /**
        * `languages`: his languages (`readOwnerLanguages`), null while his entry has none (nothing translated);
@@ -623,7 +631,13 @@ const listPageAnswerOf = (args: {
   const isAsked = (r: ChatRow) =>
     !request.sources || request.sources.includes(r.source);
   const archived = rows.filter((r) => r.marks.archived && isAsked(r));
-  const listed = (request.archived ? archived : live.filter(isAsked))
+  const filter = request.filter ?? undefined;
+  const out =
+    filter === undefined
+      ? archived
+      : archived.filter((r) => r.caught.some((c) => c.filter === filter));
+  const isOut = request.archived === true || filter !== undefined;
+  const listed = (isOut ? out : live.filter(isAsked))
     .map((r) => ({ key: keyOf(r), row: r }))
     .sort((a, b) => compareKeys(a.key, b.key));
   const after = request.before ? keyOfCursor(request.before) : undefined;
@@ -632,10 +646,16 @@ const listPageAnswerOf = (args: {
     ? listed.filter((r) => compareKeys(r.key, after) > 0)
     : listed;
   return {
-    archiveKinds: [...fold.archiveKinds],
     archivedCount: archived.length,
     chats: from.slice(0, limit).map((r) => listedRowOf(fold, signals, r.row)),
     earlier: earlierCursorOf(from, limit),
+    filters: fold.filtering.filters.map((f) => ({
+      ...f,
+      caught: [...fold.filtering.caught.values()].filter((matches) =>
+        matches.some((m) => m.filter === f.id)
+      ).length,
+      toRead: fold.filtering.toRead.get(f.id) ?? 0,
+    })),
     networkReach: listedReachesOf(fold),
     owner,
     unreadChats: live.filter(

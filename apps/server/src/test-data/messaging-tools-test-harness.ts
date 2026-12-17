@@ -211,6 +211,8 @@ export function useMessagingToolsSetup() {
       CHAT_READ_THROUGH,
       OWNER_CHANGES,
       CHAT_SEARCH,
+      `${CHAT_SEARCH}-shm`,
+      `${CHAT_SEARCH}-wal`,
     ]) {
       rmSync(f, { force: true });
     }

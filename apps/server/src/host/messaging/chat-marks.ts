@@ -10,7 +10,6 @@ import { enabledSources } from "../../memory/units/sources";
 import type { ChatMarks } from "../../records/chat-mark";
 import {
   CHANGED_KEPT,
-  ChatKind,
   ChatMarksFile,
   ChatNotify,
   HIDDEN_MAX,
@@ -21,16 +20,20 @@ import type { MessagingReads } from "../../sources/shared/contract";
 import type { ChatCursor } from "../../wire/chat-message";
 import { clientNameOf } from "../connector/oauth-store";
 import { recordOwnerChange } from "../settings/owner-changes";
+import {
+  ChatFilterChange,
+  chatFiltersOf,
+  filtersAfter,
+} from "./chat-filter-change";
 
 /**
- * One change of chat marks (`change_local_chat_state`): exactly one scope, `chats`, `person`, `source` or `archiveKinds`.
+ * One change of chat marks (`change_local_chat_state`): exactly one scope, `chats`, `person`, `source` or `filter`.
  * Each field applies to every chat listed but `readInLifeThrough` (a `msg:` ref), which each chat carries; `null` clears a
- * pin, a mute or a notify (back to the default: a chat's person's, then its network's, then `on`). `archiveKinds`, alone,
- * sets the kinds of chat archived in Life automatically (`[]`: none).
+ * pin, a mute or a notify (back to the default: a chat's person's, then its network's, then `on`). `filter`, alone,
+ * changes one of his chat filters (`ChatFilterChange`).
  */
 export const ChatMarksChange = z
   .object({
-    archiveKinds: z.array(ChatKind).optional(),
     archived: z.boolean().optional(),
     chats: z
       .array(
@@ -43,6 +46,7 @@ export const ChatMarksChange = z
       )
       .min(1)
       .nullish(),
+    filter: ChatFilterChange.optional(),
     hide: z.array(z.string().startsWith("msg:")).optional(),
     markedUnread: z.boolean().optional(),
     mutedUntil: z.union([isoDateTime, z.literal("always")]).nullish(),
@@ -67,7 +71,10 @@ export const CHAT_READ_THROUGH = join(LIFE_STATE_DIR, "chat-read-through.json");
 /** How many chats may carry a mark; past it a new mark is refused (read-through doesn't count). */
 export const MARKED_CHATS_MAX = 4000;
 
-const inTurn = oneAtATimeAcross(join(LIFE_STATE_DIR, "chat-marks.lock"));
+/** The one turn of every writer of the marks, the read-through and the filter readings, across processes. */
+export const inChatMarksTurn = oneAtATimeAcross(
+  join(LIFE_STATE_DIR, "chat-marks.lock")
+);
 
 /** A source's messaging reads, by its name: the source he turned on, none for another. */
 export type MessagingOf = (source: string) => MessagingReads | undefined;
@@ -250,27 +257,12 @@ export function readChatReadThrough(messaging = messagingNow) {
   return { chats, seq: file.seq };
 }
 
-/**
- * Whether a chat is archived in Life now: his own mark when he set one (archived, or unarchived), else whether its kind
- * (`chatKindOf`, undefined when it has none) is one he archives automatically. Pure; every reader of a chat's archived goes
- * through it.
- */
-export const isArchivedInLifeOf = (
-  marks: Pick<ChatMarks, "archived"> | undefined,
-  archiveKinds: readonly ChatKind[] | undefined,
-  kind: ChatKind | undefined
-): boolean =>
-  marks?.archived ??
-  (kind !== undefined && (archiveKinds ?? []).includes(kind));
-
 /** Refuses `c` with words when its shape is wrong, before anything is read. */
 function checkChange(c: ChatMarksChange) {
-  const scopes = [c.chats, c.person, c.source, c.archiveKinds].filter(
-    Boolean
-  ).length;
+  const scopes = [c.chats, c.person, c.source, c.filter].filter(Boolean).length;
   if (scopes !== 1) {
     throw new Error(
-      "Not done: name exactly one of chats, person, source or archiveKinds."
+      "Not done: name exactly one of chats, person, source or filter."
     );
   }
   if ((c.hide || c.unhide) && c.chats?.length !== 1) {
@@ -284,8 +276,8 @@ function checkChange(c: ChatMarksChange) {
     c.pinned,
     c.unhide,
   ].some((v) => v !== undefined);
-  if (c.archiveKinds && (isChatOnly || c.notify !== undefined)) {
-    throw new Error("Not done: archiveKinds takes no other field.");
+  if (c.filter && (isChatOnly || c.notify !== undefined)) {
+    throw new Error("Not done: filter takes no other scope or mark.");
   }
   if (!c.chats && isChatOnly) {
     throw new Error(
@@ -335,7 +327,7 @@ function chatMarksAfter(
   if (c.mutedUntil !== undefined) {
     next.mutedUntil = c.mutedUntil ?? undefined;
   }
-  // Unarchived is kept (false), not cleared: his word on this chat beats the kinds archived automatically.
+  // Unarchived is kept (false), not cleared: his word on this chat beats every filter, later ones too.
   if (c.archived !== undefined) {
     next.archived = c.archived;
   }
@@ -363,20 +355,8 @@ function chatMarksAfter(
   return JSON.parse(JSON.stringify(next));
 }
 
-/** The action log's line for an `archiveKinds` change, none for any other. */
-const archiveKindsLinesOf = (c: ChatMarksChange): string[] => {
-  if (!c.archiveKinds) {
-    return [];
-  }
-  return [
-    c.archiveKinds.length > 0
-      ? `archives ${[...new Set(c.archiveKinds)].join(", ")} chats automatically`
-      : "archives no chats automatically",
-  ];
-};
-
-/** The lines an action log shows for `c`, one per mark he set; a read (with its unread mark cleared) and an unhide show none. */
-function ownerChangeLinesOf(c: ChatMarksChange) {
+/** The lines an action log shows for `c` over `before`, one per mark he set; a read (with its unread mark cleared) and an unhide show none. */
+function ownerChangeLinesOf(c: ChatMarksChange, before: ChatMarksFile) {
   const isRead = c.chats?.some((x) => x.readInLifeThrough) === true;
   const lines: string[] = [];
   if (c.pinned !== undefined) {
@@ -403,7 +383,10 @@ function ownerChangeLinesOf(c: ChatMarksChange) {
   if (c.notify !== undefined) {
     lines.push(`notify set to ${c.notify ?? "default"}`);
   }
-  return [...lines, ...archiveKindsLinesOf(c)];
+  if (c.filter) {
+    lines.push(filtersAfter(chatFiltersOf(before), c.filter).line);
+  }
+  return lines;
 }
 
 /** Each chat's read through in `c` as a cursor, its message read through its source (refused when there is none). */
@@ -472,7 +455,7 @@ function readThroughAfter(
 /** The marks after `c` over `before`, refused with words as a whole (a scope, a hide, the ceiling). */
 function marksAfter(before: ChatMarksFile, c: ChatMarksChange): ChatMarksFile {
   checkChange(c);
-  let after: ChatMarksFile = structuredClone(before);
+  const after: ChatMarksFile = structuredClone(before);
   const refs = [...new Set((c.chats ?? []).map((x) => x.chat))];
   for (const ref of refs) {
     after.chats[ref] = chatMarksAfter(
@@ -493,11 +476,8 @@ function marksAfter(before: ChatMarksFile, c: ChatMarksChange): ChatMarksFile {
       ? { ...people, [c.person]: { notify: c.notify } }
       : people;
   }
-  if (c.archiveKinds) {
-    // In the enum's order, each once; none leaves the field out.
-    const kinds = ChatKind.options.filter((k) => c.archiveKinds?.includes(k));
-    const { archiveKinds: _, ...rest } = after;
-    after = kinds.length > 0 ? { ...rest, archiveKinds: kinds } : rest;
+  if (c.filter) {
+    after.filters = [...filtersAfter(chatFiltersOf(before), c.filter).filters];
   }
   if (c.source && c.notify !== undefined) {
     const { [c.source]: _, ...sources } = after.sources;
@@ -514,7 +494,7 @@ function marksAfter(before: ChatMarksFile, c: ChatMarksChange): ChatMarksFile {
   return after;
 }
 
-/** The scope an `archiveKinds` change names: the whole list. */
+/** The scope a `filter` change names: the whole list. */
 export const LIST_SCOPE = "list";
 
 /** The scopes `c` names: its chats as listed, or its one person or network, or the list. */
@@ -522,7 +502,7 @@ const scopesOf = (c: ChatMarksChange) => {
   if (c.chats) {
     return [...new Set(c.chats.map((x) => x.chat))];
   }
-  return [c.archiveKinds ? LIST_SCOPE : (c.person ?? c.source ?? "")];
+  return [c.filter ? LIST_SCOPE : (c.person ?? c.source ?? "")];
 };
 
 /**
@@ -542,16 +522,29 @@ const allowedOf = (by: ChatMarksBy) =>
         from: "tap" as const,
       };
 
-/** Writes `after` with its `seq` raised and its scopes in `changed`, and one owner change per mark he set, allowed by `by`. */
-function writeMarks(after: ChatMarksFile, c: ChatMarksChange, by: ChatMarksBy) {
+/** Writes `file` with its `seq` raised and `scopes` in `changed`, for the held poll to tell; only in `inChatMarksTurn`. */
+export function raiseChatMarks(file: ChatMarksFile, scopes: readonly string[]) {
+  const seq = file.seq + 1;
+  writeJson(CHAT_MARKS, {
+    ...file,
+    changed: [
+      ...file.changed,
+      ...scopes.map((scope) => ({ scope, seq })),
+    ].slice(-CHANGED_KEPT),
+    seq,
+  });
+}
+
+/** Writes `after` over `before` (`raiseChatMarks`), and one owner change per mark he set, allowed by `by`. */
+function writeMarks(
+  before: ChatMarksFile,
+  after: ChatMarksFile,
+  c: ChatMarksChange,
+  by: ChatMarksBy
+) {
   const scopes = scopesOf(c);
-  after.seq += 1;
-  after.changed = [
-    ...after.changed,
-    ...scopes.map((scope) => ({ scope, seq: after.seq })),
-  ].slice(-CHANGED_KEPT);
-  writeJson(CHAT_MARKS, after);
-  for (const what of ownerChangeLinesOf(c)) {
+  raiseChatMarks(after, scopes);
+  for (const what of ownerChangeLinesOf(c, before)) {
     recordOwnerChange({
       act: "chat-marks",
       ...allowedOf(by),
@@ -572,7 +565,7 @@ export function changeLocalChatState(
   by: ChatMarksBy,
   messaging: MessagingOf = messagingNow
 ) {
-  return inTurn(() => {
+  return inChatMarksTurn(() => {
     const messagingOf = readOnceEach(messaging);
     // Stored keys and the change's refs both as their sources name the chats now, so the write lands on the keys a read shows.
     const c: ChatMarksChange = change.chats
@@ -594,10 +587,10 @@ export function changeLocalChatState(
         ? readThroughAfter(kept, advances, messagingOf)
         : kept;
     const stored = (f: ChatMarksFile): string =>
-      JSON.stringify([f.archiveKinds, f.chats, f.people, f.sources]);
+      JSON.stringify([chatFiltersOf(f), f.chats, f.people, f.sources]);
     const isMarked = stored(before) !== stored(after);
     if (isMarked) {
-      writeMarks(after, c, by);
+      writeMarks(before, after, c, by);
     }
     if (advances.length > 0) {
       writeJson(CHAT_READ_THROUGH, through);
@@ -607,8 +600,8 @@ export function changeLocalChatState(
       changed: isMarked || JSON.stringify(kept) !== JSON.stringify(through),
       marks: scopesOf(c).map((scope) => ({
         scope,
-        ...(scope === LIST_SCOPE && c.archiveKinds
-          ? { archiveKinds: after.archiveKinds ?? [] }
+        ...(scope === LIST_SCOPE && c.filter
+          ? { filters: chatFiltersOf(after) }
           : {}),
         ...((after.chats[scope] ??
           after.people[scope] ??

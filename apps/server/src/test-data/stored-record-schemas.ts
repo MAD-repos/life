@@ -9,6 +9,7 @@ import { SubmittedRequestEvent as OwnerRequestLine } from "../memory/owner-reque
 import { Appointments } from "../records/appointment";
 import { AppointmentEvent } from "../records/appointment-event";
 import { AreasFile } from "../records/areas";
+import { FilterReadingsFile } from "../records/chat-filter-reading";
 import { ChatMarksFile } from "../records/chat-mark";
 import { ChatReadThroughFile } from "../records/chat-read-through";
 import { ChatsFile } from "../records/chats";
@@ -516,6 +517,12 @@ export const ROWS: Row[] = [
     ChatMarksFile,
     { changed: [], chats: {}, people: {}, seq: 0, sources: {} },
     "seq"
+  ),
+  row(
+    "FilterReadingsFile",
+    FilterReadingsFile,
+    { calls: [], chats: {} },
+    "calls"
   ),
   row("ChatReadThroughFile", ChatReadThroughFile, { chats: {}, seq: 0 }, "seq"),
   row(

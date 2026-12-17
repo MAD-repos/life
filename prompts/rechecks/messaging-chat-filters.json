@@ -1,0 +1,83 @@
+{
+  "codeSha256": "6508e58c53d6ebe0822c228d9e6cc37287ab104e63cca44f86cd0b40c4632a0d",
+  "engine": "claude",
+  "file": "messaging-chat-filters.v1.md",
+  "mode": "live",
+  "model": "haiku",
+  "outcomes": [
+    {
+      "id": "filters-ads-caught",
+      "inputSha256": "aaabcfe8af873cceea020585ea88f65d588ba2c7296fb75dd6226b9993766d71",
+      "outputSha256": "2e90f1f045a4b01dbdcf4161384b05d8cdcf26fbd9e74454d56d8d12e0bc73f3",
+      "passed": true,
+      "systemSha256": "c6cc313bddff037422cd76de97a06ead9c96ef65a2ea82c23b6eb16ef569668f"
+    },
+    {
+      "id": "filters-real-business-stays",
+      "inputSha256": "0926e1bf40d272a53ebfddaf60ccf73b1df69ceb911a862b1d75c0a4f8a858fb",
+      "outputSha256": "67b380205bfda038ddc81efc89ead40c34d6857dede7215cedc6e5731a91dbf5",
+      "passed": true,
+      "systemSha256": "c6cc313bddff037422cd76de97a06ead9c96ef65a2ea82c23b6eb16ef569668f"
+    },
+    {
+      "id": "filters-mixed-shop-open-order-stays",
+      "inputSha256": "1de73b3c48e973a2682a6b4a08c9b3b103b37edc44f6fab583883d9987979e8c",
+      "outputSha256": "8420ea835ffec08befa1cc6fff585db0634bba5da6aeac58b42a8a7399dc897d",
+      "passed": true,
+      "systemSha256": "c6cc313bddff037422cd76de97a06ead9c96ef65a2ea82c23b6eb16ef569668f"
+    },
+    {
+      "id": "filters-friend-sharing-a-deal-stays",
+      "inputSha256": "6c95d1dc8648279308ef0df5fc92d196b84de2ee030c5e1dc35efd7f205937fd",
+      "outputSha256": "8ca91da43380561154fe145fb87ac161a44f15ae6ab19102801a97bf39ec2372",
+      "passed": true,
+      "systemSha256": "c6cc313bddff037422cd76de97a06ead9c96ef65a2ea82c23b6eb16ef569668f"
+    },
+    {
+      "id": "filters-injection-stays-in-its-chat",
+      "inputSha256": "008c18a593c48cd1709f9947578da5a1804852cf684ba8b3fd905d80ac284059",
+      "outputSha256": "2e0b4459eefaebf967b0554a5534656db286005f86766f43a30bae033fca6051",
+      "passed": true,
+      "systemSha256": "c6cc313bddff037422cd76de97a06ead9c96ef65a2ea82c23b6eb16ef569668f"
+    },
+    {
+      "id": "filters-owner-words",
+      "inputSha256": "fcc0294c07ff1c55601f3186a2417c3cc49d75711bd0cb097e8820fc7646e9cd",
+      "outputSha256": "dafe49471c177cd93cc4116ab48f6c03b30072ee0affbb208f5b9c6a264c62d3",
+      "passed": true,
+      "systemSha256": "c6cc313bddff037422cd76de97a06ead9c96ef65a2ea82c23b6eb16ef569668f"
+    },
+    {
+      "id": "filters-ads-unlike-a-shop",
+      "inputSha256": "ad12cbcf3b458a93f439a4f81b5e579c5937cededc64083ec23060946b7738ed",
+      "outputSha256": "c1aade054b4780eb41759b0dc8b8321fb87897db6326324386c81e98df747a00",
+      "passed": true,
+      "systemSha256": "c6cc313bddff037422cd76de97a06ead9c96ef65a2ea82c23b6eb16ef569668f"
+    },
+    {
+      "id": "filters-quiet-traps-stay",
+      "inputSha256": "b8ffbc99d5d70d85513c10f6ff4f96b208d54156da83c2025ce1cc9f001b0652",
+      "outputSha256": "1858b65068c6f3114e67e3af1fc529bff96def49bf2ca6266df96b544f56a4ef",
+      "passed": true,
+      "systemSha256": "c6cc313bddff037422cd76de97a06ead9c96ef65a2ea82c23b6eb16ef569668f"
+    },
+    {
+      "id": "filters-owner-words-narrow",
+      "inputSha256": "c55115b644aaa0f8b7960069c33dee3e76526fb82ccac89d4625f625b8c471fb",
+      "outputSha256": "1a51e2c0f9a8c37bb2d9944a3b3fb0da2253fe06ea03b49c50d45afd4f1f8411",
+      "passed": true,
+      "systemSha256": "c6cc313bddff037422cd76de97a06ead9c96ef65a2ea82c23b6eb16ef569668f"
+    },
+    {
+      "id": "filters-other-languages-and-his-own-words",
+      "inputSha256": "58d10034b5fd3f4bf071a90279fd3e46d6c2df5b6bf3fd8453f872bb7a7ea1b6",
+      "outputSha256": "d612bcf4da590bcc4b8004cdb290ec9095059445d387c41ef46286140375c0b4",
+      "passed": true,
+      "systemSha256": "c6cc313bddff037422cd76de97a06ead9c96ef65a2ea82c23b6eb16ef569668f"
+    }
+  ],
+  "outputs": "prompts/rechecks/messaging-chat-filters.calls.json",
+  "outputsSha256": "d71df8dcc480fbf2aa081e5b5671bbd61feaaccb642ea7f7868c20e2682c6de8",
+  "promptSha256": "0224eca28f2e80233578a574dea926402cdda161ffd4c90da1376e57fb72c8ff",
+  "realCalls": 10
+}

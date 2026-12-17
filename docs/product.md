@@ -154,10 +154,14 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   rest, and "Archived (N)" last; search finds chats and messages (newest first). Settings → Messaging's "Show chats
   by" shows one row per chat or one per person, and per network its draft notifications (On, Quiet, Off) and, where
   the network carries them, "Send read receipts" and "Show when you're typing" (both off until he turns them on). Above
-  the networks, "Archive automatically" has one switch, "Business chats" (off until he turns it on): his 1:1 chats with
-  an organization move to "Archived (N)" in Life only, out of the badge, and any chat he unarchives stays in his list.
-  Chats archived this way can still get drafted replies while Draft my replies is on (only a chat he archived himself
-  stops them). Pin, Mute, Archive, Read, Unread, Hide in Life and Show in Life again are marks
+  the networks, "Keep out of my list" holds his chat filters: what he doesn't want to see, in his own words, with how many
+  chats each keeps out. A fresh install has one, "Ads, promotions and marketing", on. "Add a filter" takes any words
+  ("football groups"). A filter's page has its words, "Use this filter", Remove, and each chat it keeps out with the reason and "Keep in my
+  list", which lists that chat for good, whatever a filter says. His provider's fast model reads each chat against the
+  words, about a minute after a message; a chat kept out moves to "Archived (N)" in Life only, out of the badge, and is
+  listed again when it gets a message that is something else, or when Life can't read it within 15 minutes. With every
+  filter off nothing is read. Chats kept out can still get drafted replies while Draft my replies is on (only a chat he
+  archived himself stops them). Pin, Mute, Archive, Read, Unread, Hide in Life and Show in Life again are marks
   in Life only, from swipes and menus; opening a chat at its newest marks it read (and sends a read receipt only where
   he switched them on). A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
   with Copy and "Open in <app>"; its head opens the chat's info sheet (faces, name and network, the network's trouble,

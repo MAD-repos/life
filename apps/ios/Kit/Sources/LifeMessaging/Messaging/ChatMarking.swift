@@ -13,8 +13,8 @@ public enum ChatMarkKey: Hashable, Sendable {
     case notify(NotifyScope)
     /// A signals switch of one network, by its source name.
     case signal(String, ChatSignal)
-    /// An "Archive automatically" switch, by the kind of chat it archives.
-    case archiveKind(ChatKind)
+    /// A change of a chat filter, by its id (nil: a new one).
+    case filter(String?)
 }
 
 /// His marks use one `change_local_chat_state` for the row's chats; Read uses each enabled receipt act instead of marking
@@ -178,9 +178,9 @@ extension ChatListStore {
             guard case .source(let source) = scope else { continue }
             await settlePick(scope, read: list.networkReach.first { $0.source == source }?.notify)
         }
-        for (kind, isOn) in kindsArchived where markRuns[.archiveKind(kind)]?.isRunning != true {
-            kindsArchived[kind] = nil
-            if list.archiveKinds.contains(kind) != isOn { await contradicted(.archiveKind(kind)) }
+        for (id, isOn) in filtersTurned where markRuns[.filter(id)]?.isRunning != true {
+            filtersTurned[id] = nil
+            if list.filters.first(where: { $0.id == id })?.on != isOn { await contradicted(.filter(id)) }
         }
         for (key, isOn) in signalled where markRuns[key]?.isRunning != true {
             guard case .signal(let source, let signal) = key else { continue }
@@ -263,33 +263,30 @@ extension ChatListStore {
         }
     }
 
-    /// Whether chats of `kind` are archived in Life automatically as he sees it: his newest switch here, else the list's read.
-    public func isArchivedAutomatically(_ kind: ChatKind) -> Bool {
-        kindsArchived[kind] ?? read.value?.archiveKinds.contains(kind) ?? false
-    }
+    /// Whether `filter` is on as he sees it: his newest switch here, else the list's read.
+    public func isOn(_ filter: ListedChatFilter) -> Bool { filtersTurned[filter.id] ?? filter.on }
 
-    /// His "Archive automatically" switch for `kind`: one `change_local_chat_state` of the list's `archiveKinds`, every
-    /// kind as he sees it with this one changed, shown at once and put back if Life refuses or answers without it. Once
-    /// recorded both lists, his and the archived one, are read again: the rule moves chats between them.
+    /// His change of one chat filter: one `change_local_chat_state {filter}`. A switch shows at once and goes back if Life
+    /// refuses or answers without it; words, a new filter and a removal show once Life recorded them. Then every list is
+    /// read again: a filter moves chats between them.
     @discardableResult
-    public func archiveAutomatically(_ kind: ChatKind, isOn: Bool) async -> Bool {
-        let key = ChatMarkKey.archiveKind(kind)
-        let kinds = ChatKind.allCases.filter { $0 != .unknown && ($0 == kind ? isOn : isArchivedAutomatically($0)) }
+    public func changeFilter(_ change: ChatFilterChange) async -> Bool {
         let call: @Sendable () async throws -> String = { [api] in
-            let text = try await api.changeLocalChatState(ChatMarksChange(.archiveKinds(kinds)))
+            let text = try await api.changeLocalChatState(ChatMarksChange(.filter(change)))
             guard
                 let kept = (try? JSONDecoder.wire.decode(ChatMarksResult.self, from: Data(text.utf8)))?.marks
-                    .first(where: { $0.scope == "list" })?.archiveKinds
+                    .first(where: { $0.scope == "list" })?.filters
             else { throw MCPError.failed(Self.unconfirmed) }
-            guard kept.contains(kind) == isOn else { throw MCPError.failed(Self.notKept) }
+            guard change.isKept(in: kept) else { throw MCPError.failed(Self.notKept) }
             return text
         }
-        let isDone = await write(key, call) {
-            let before = kindsArchived[kind]
-            kindsArchived[kind] = isOn
-            return { [self] in kindsArchived[kind] = before }
+        let isDone = await write(.filter(change.id), call) {
+            guard case .turn(let id, let isOn) = change else { return {} }
+            let before = filtersTurned[id]
+            filtersTurned[id] = isOn
+            return { [self] in filtersTurned[id] = before }
         }
-        if isDone { await didChangeArchiveKinds() }
+        if isDone { await didChangeFilters?() }
         return isDone
     }
 
@@ -322,5 +319,17 @@ extension ChatListStore {
         }
         await refresh(isAfterChange: true)
         return true
+    }
+}
+
+extension ChatFilterChange {
+    /// Whether `filters`, as Life answered them, hold this change.
+    func isKept(in filters: [ChatFilter]) -> Bool {
+        switch self {
+        case .add(let words): filters.contains { $0.words == words }
+        case .reword(let id, let words): filters.contains { $0.id == id && $0.words == words }
+        case .turn(let id, let on): filters.contains { $0.id == id && $0.on == on }
+        case .remove(let id): !filters.contains { $0.id == id }
+        }
     }
 }

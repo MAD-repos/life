@@ -27,6 +27,7 @@ import {
 } from "../owner-requests/done-seen";
 import { sweepDraftFiles } from "../owner-requests/draft-files";
 import { rotateProcessLogs } from "../processes/process-logs";
+import { chatFilterReader } from "./chat-filter-reader";
 import { describePhotos } from "./describe-photos";
 import { supervisedJob } from "./job-status";
 import { sampleResources } from "./resource-sample";
@@ -175,6 +176,7 @@ export const runExactAlertsJob = (
 ) => pollExactAlerts({ push: deliverExactAlertPush, ...opts });
 
 const refreshStyles = styleRefresher();
+const readChatFilters = chatFilterReader();
 
 /** Named jobs retain their original startup order and individual cadence. */
 const WATCH_JOB_DEFINITIONS: {
@@ -194,6 +196,7 @@ const WATCH_JOB_DEFINITIONS: {
   { every: MIN, name: "watch.access-seen", run: lookForAccessDone },
   { every: MIN, name: "watch.exact-alerts", run: () => runExactAlertsJob() },
   { every: MIN, name: "watch.matter-waits", run: lookForMatterWaits },
+  { every: MIN, name: "watch.chat-filters", run: readChatFilters },
   {
     every: MIN,
     name: "watch.sign-back-in",

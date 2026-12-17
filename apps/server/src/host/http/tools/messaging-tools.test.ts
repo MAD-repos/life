@@ -267,19 +267,19 @@ test("the chat list's wire: merged rows (one per person, a group never merged), 
   ]);
   expect(merged.chats[0].merged).toHaveLength(2);
   expectWire("read_chat_list_merged", merged);
-  // chat-kind-archive: the kinds archived automatically are the list scope, alone; with another field it is refused.
+  // chat-filters: his filters are the list scope, alone; with another scope it is refused.
   const mixed = await callTool("change_local_chat_state", {
-    archiveKinds: ["business"],
     chats: [{ chat: chatRefOf("whatsapp", GROUP) }],
+    filter: { words: "Football groups" },
   });
   expect(mixed.isError).toBe(true);
   expect(mixed.content[0].text).toContain(
-    "name exactly one of chats, person, source or archiveKinds"
+    "name exactly one of chats, person, source or filter"
   );
   expectWire(
     "change_local_chat_state_list",
     await toolAnswerOf("change_local_chat_state", {
-      archiveKinds: ["business"],
+      filter: { id: "cf_ads", words: "Ads and sales" },
     })
   );
   await toolAnswerOf("change_local_chat_state", {
@@ -289,7 +289,9 @@ test("the chat list's wire: merged rows (one per person, a group never merged), 
   });
   const archived = await toolAnswerOf("read_chat_list", { archived: true });
   expect(archived.archivedCount).toBe(1);
-  expect(archived.archiveKinds).toStrictEqual(["business"]);
+  expect(archived.filters).toStrictEqual([
+    { caught: 0, id: "cf_ads", on: true, toRead: 2, words: "Ads and sales" },
+  ]);
   expect(archived.chats.map((r: { name: string }) => r.name)).toEqual([
     "Dinner club",
   ]);
