@@ -180,7 +180,6 @@
   "RowSwitch": "DesignSystem/RowSwitch.swift",
   "RowValue": "DesignSystem/RowValue.swift",
   "SaidMessage": "LifeUI/SaidMessage.swift",
-  "SendFlightCopy": "Field/SendFlight.swift",
   "SendKey": "Dictation/SendKey.swift",
   "SenderName": "Messaging/SenderName.swift",
   "SentFileTile": "Field/AskAttachment.swift",

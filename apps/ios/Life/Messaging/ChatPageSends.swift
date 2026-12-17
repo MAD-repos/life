@@ -21,7 +21,7 @@ struct ChatPageSends: View {
         VStack(spacing: Metrics.Spacing.xs) {
             // Its last message landed: it leaves at once, never fading over the message that replaced it.
             ForEach(sends.outgoing) { one in
-                outgoing(one).transition(.asymmetric(insertion: .opacity, removal: .identity))
+                outgoing(one).transition(.identity)
             }
             // One draft view for the open draft and his send of it: the same identity, so it changes in place. A newer
             // draft Life writes for the chat meanwhile shows under it, open.
@@ -31,10 +31,8 @@ struct ChatPageSends: View {
             }
         }
         .padding(.top, Metrics.Spacing.s)
-        .motion(Motion.rise, value: sends.outgoing)
         // A sent one's messages landed, each as its part was confirmed: each stands in for its own no more.
-        // Only messages with words count: a part's files arrive as messages of their own before its words.
-        .onChange(of: page.messages.filter(\.hasWords).compactMap(\.sentByCard), initial: true) { _, cards in
+        .onChange(of: landedCards, initial: true) { _, cards in
             sends.shown(byCards: cards.reduce(into: [:]) { counts, card in counts[card, default: 0] += 1 })
         }
         // An edited message's words landed: his edit stands in for them no more.
@@ -57,6 +55,15 @@ struct ChatPageSends: View {
         return shown.filter { $0.draft.requestForOwner != editing }
     }
 
+    /// Files can arrive before their caption. Count a file as the bubble only for a send without words.
+    private var landedCards: [String] {
+        let filesOnly = Set(sends.outgoing.compactMap { $0.card.words == [""] ? $0.ref : nil })
+        return page.messages.compactMap { message in
+            guard let ref = message.sentByCard else { return nil }
+            return message.hasWords || (filesOnly.contains(ref) && !message.files.isEmpty) ? ref : nil
+        }
+    }
+
     /// The words the page shows on each message he is editing.
     private var editedTexts: [MessageRef: String] {
         Dictionary(
@@ -67,18 +74,20 @@ struct ChatPageSends: View {
     // MARK: His Sends
 
     @ViewBuilder private func outgoing(_ one: ChatSends.Outgoing) -> some View {
-        let words = one.card.words
+        let words = one.card.words.map { text in
+            text.isEmpty ? one.card.draft.files?.map(\.name).joined(separator: ", ") ?? text : text
+        }
         let look: ChatLook = .of(one.card.draft.channel)
         switch one.phase {
         case .held:
-            bubbles(words, look: look, landing: one, pending: words.map { _ in true }, landed: 0)
+            bubbles(words, look: look, pending: words.map { _ in true }, landed: 0)
         case .going, .sent:
             let confirmed =
                 one.phase == .sent
                 ? words.count
                 : Self.confirmedCount(of: life.state(of: .answer(ref: one.ref ?? "")), total: words.count)
             bubbles(
-                words, look: look, landing: one, pending: words.indices.map { $0 >= confirmed },
+                words, look: look, pending: words.indices.map { $0 >= confirmed },
                 landed: sends.landed(one.ref))
         case .ended(let failure):
             ended(one, words: words, look: look, failure: failure)
@@ -87,9 +96,8 @@ struct ChatPageSends: View {
 
     /// Each bubble on his side from the first whose message the page does not show yet (`landed`): pending at 60%
     /// with a small clock; once it went, his sent bubble with its time and tick, as the page will show its message.
-    /// The last lands the flight of a Send from the field.
     private func bubbles(
-        _ words: [String], look: ChatLook, landing one: ChatSends.Outgoing?, pending: [Bool], landed: Int
+        _ words: [String], look: ChatLook, pending: [Bool], landed: Int
     ) -> some View {
         let time = chatTimeOf(life.now(), calendar: .autoupdatingCurrent)
         return VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
@@ -100,27 +108,11 @@ struct ChatPageSends: View {
                     text: words[i], look: look, isMine: true, isLastOfRun: isLast, time: time,
                     delivery: isPending ? nil : .sent, isPending: isPending
                 ) { EmptyView() }
-                .modifier(Landing(one: isLast ? one : nil, words: words[i]))
                 .sendingBubble(words[i], isPending: isPending)
                 .transition(.identity)
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
-    }
-
-    /// The last bubble of a Send is where its flight from the field lands.
-    private struct Landing: ViewModifier {
-        /// The Send whose flight lands here; nil: none does (a draft, or not its last bubble).
-        let one: ChatSends.Outgoing?
-        let words: String
-
-        func body(content: Content) -> some View {
-            if let one {
-                content.sendFlightLanding(id: one.id, words: words, files: [], network: one.card.draft.channel)
-            } else {
-                content
-            }
-        }
     }
 
     /// A Send that did not go: the bubbles that went solid, the first that did not with its reason and Try again (the

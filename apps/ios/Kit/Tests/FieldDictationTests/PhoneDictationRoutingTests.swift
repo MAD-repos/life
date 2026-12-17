@@ -168,7 +168,7 @@ internal struct PhoneDictationRoutingTests {
         harness.route(for: harness.pairingA)
         harness.dictation.tap()
         try await until { harness.dictation.phase == .listening }
-        #expect(harness.dictation.landed == nil, "no live partial text while listening")
+        #expect(harness.dictation.landed == nil, "no provisional words enter the draft")
         harness.takeEnded()?()
         try await until { harness.dictation.phase == .rest && harness.dictation.problem != nil }
         #expect(harness.dictation.problem == .localUnavailable(harness.pcmAudio))

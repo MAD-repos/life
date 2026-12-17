@@ -46,12 +46,8 @@ struct RootView: View {
     /// Whether the setup interview is asking for his words in the thread.
     @State private var isInterviewShown = false
 
-    /// The system bar stands on this side (the iPhone Duo folded, or unfolded on its side): the buttons go in it.
-    @State private var sideBar: HorizontalEdge?
-    /// The system shows its tabs as a side bar (`isTabViewSidebarAvailable`): regular width, the iPhone Duo unfolded.
-    @State private var isTabSidebar = false
-    /// Send-to-bubble launch motion shared between the input pill and the thread.
-    @State private var sendFlight = SendFlight()
+    /// Read before building either tab. A tab that has not appeared cannot override the current rail.
+    @Environment(\.systemRailEdge) private var sideBar
 
     private var thread: LifeThread { life.thread }
     private var showsDedicatedOnboarding: Bool {
@@ -69,14 +65,14 @@ struct RootView: View {
                     // bar's secondary tint when not chosen; the bubble is outlined until chosen, so the choice never
                     // rests on the lens alone.
                     Tab(value: AppTab.life) {
-                        lifeTab.modifier(TabPlacementReader(sideBar: $sideBar, isTabSidebar: $isTabSidebar))
+                        lifeTab
                             .toolbarVisibility(systemTabBar, for: .tabBar)
                     } label: {
                         Label(GlanceCopy.life, image: "tab.life")
                     }
                     .accessibilityIdentifier(AID.lifeTab)
                     Tab(value: AppTab.messaging) {
-                        MessagingTab().modifier(TabPlacementReader(sideBar: $sideBar, isTabSidebar: $isTabSidebar))
+                        MessagingTab()
                             .toolbarVisibility(systemTabBar, for: .tabBar)
                     } label: {
                         let isOn: Bool = door.selectedTab == .messaging
@@ -156,9 +152,7 @@ struct RootView: View {
             }
             life.cards.cancelDraftEdit()
         }
-        .overlay(alignment: .topLeading) { SendFlightCopy(flight: sendFlight) }
         .environment(\.designCatalog, life.designCatalog)
-        .environment(\.sendFlight, sendFlight)
         .outsideThreadDoor(door)
         .onChange(of: capture.needsLightCheck) {
             guard capture.needsLightCheck else { return }
@@ -387,14 +381,13 @@ struct RootView: View {
                 get: { life.cards.draftEditRows() },
                 set: { rows in rows.enumerated().forEach { life.cards.setDraftEditRow($0, $1) } }),
             send: isNaming
-                ? {
+                ? { _ in
                     let target = life.pairedLife
                     Task { await life.nameTyped(for: target) }
                 } : send,
             stop: { Task { await thread.stop() } },
             cancelDraftEdit: { life.cards.cancelDraftEdit() }
         )
-        .sendFlightSource(sendFlight)
         .padding(.leading, Metrics.Spacing.l)
         .padding(.trailing, sideBar == .trailing ? Metrics.Spacing.xs : Metrics.Spacing.l)
         .padding(.top, Metrics.Spacing.s)
@@ -480,7 +473,7 @@ struct RootView: View {
         }
     }
 
-    private func send() {
+    private func send(_ words: String) {
         // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask; capture the
         // session and exact visible words at Send tap time so nothing entered after the tap is ever consumed or cleared.
         if let submission = life.cards.captureDraftEditSubmission() {
@@ -506,15 +499,14 @@ struct RootView: View {
             isOpeningShown: life.isPaired && isInterviewShown && door.lifePath.isEmpty && door.modals.isEmpty)
         let sent =
             if let about {
-                thread.tell(about: about.ref, titled: about.title, matter: about.matter, text, files: files)
+                thread.tell(about: about.ref, titled: about.title, matter: about.matter, words, files: files)
             } else {
-                thread.ask(text, files: files, screen: screen)
+                thread.ask(words, files: files, screen: screen)
             }
+        guard sent != nil else { return }
         text = ""
-        guard let sent else { return }
         isAsking = false
         attachments = []
-        sendFlight.launch(entryID: sent)
         if about != nil {
             door.closeOverlays()
         } else if screen.tab == Onboarding.setupInterviewTab {
@@ -523,7 +515,7 @@ struct RootView: View {
     }
 
     /// Where the system would put its tab bar at the bottom (no tab side bar, no side rail): Life's compact tabs there.
-    private var isTabBarAtBottom: Bool { !isTabSidebar && sideBar == nil }
+    private var isTabBarAtBottom: Bool { sizeClass == .compact && sideBar == nil }
     private var areCompactTabsShown: Bool {
         door.tabsShown(
             isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp, isFieldFocused: isFocusedWithoutKeyboard
@@ -726,24 +718,10 @@ struct RootView: View {
 
 }
 
-/// Where the system's bars stand, read on each tab's content so whichever tab he opens first reads it (a chat push can
-/// launch on Messaging): whether its tabs are a side bar (`isTabViewSidebarAvailable`, only inside a tab's content), and
-/// which side its bar stands on, nil when it is at the top (`toolbarVerticalEdge`, iOS 27.1).
-private struct TabPlacementReader: ViewModifier {
-    @Environment(\.isTabViewSidebarAvailable) private var isSidebarAvailable
-    @Binding var sideBar: HorizontalEdge?
-    @Binding var isTabSidebar: Bool
-
-    func body(content: Content) -> some View {
-        let read = content.onChange(of: isSidebarAvailable, initial: true) { isTabSidebar = isSidebarAvailable }
-        if #available(iOS 27.1, *) { read.modifier(Read(edge: $sideBar)) } else { read }
-    }
-
-    @available(iOS 27.1, *)
-    private struct Read: ViewModifier {
-        @Environment(\.toolbarVerticalEdge) private var shown
-        @Binding var edge: HorizontalEdge?
-        func body(content: Content) -> some View { content.onChange(of: shown, initial: true) { edge = shown } }
+private extension EnvironmentValues {
+    var systemRailEdge: HorizontalEdge? {
+        if #available(iOS 27.1, *) { return toolbarVerticalEdge }
+        return nil
     }
 }
 

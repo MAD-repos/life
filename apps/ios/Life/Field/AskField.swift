@@ -34,7 +34,7 @@ extension ComposerOwner {
 
 /// The one persistent field at the bottom of the app (chat, Ask, Matter, Profile): type, or hold the microphone to
 /// talk, then send. Adapts its placeholder to the open overlay, or joins a bar above the field when hand-editing a
-/// draft. While Life answers it stays open: empty, its keys are one Stop; with words, Send, which
+/// draft. While Life answers it stays open: empty, it keeps the microphone beside Stop; with words, Send, which
 /// steers the answer under way (Life takes words sent mid-answer into that turn; the phone never holds them back).
 struct AskField: View {
     /// What this field speaks to, from its placement: Life's field passes `ComposerOwner.current(door:life:)`, a chat
@@ -54,7 +54,7 @@ struct AskField: View {
     var draftEdit: DraftEdit?
     /// A hand edit's bubbles before the field's own text (`ThreadRequests.draftEditRows`), one row each above it.
     var draftRows: Binding<[String]> = .constant([])
-    let send: () -> Void
+    let send: (String) -> Void
     let stop: () -> Void
     var cancelDraftEdit: () -> Void = {}
     /// On a chat page: the message his Send replies to or edits (a draft edit takes the bar first).

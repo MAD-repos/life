@@ -208,6 +208,12 @@ struct ChatPage: View {
         .contentMargins(.top, Metrics.Spacing.l, for: .scrollContent)
         .scrollDismissesKeyboard(.interactively)
         .scrollPosition($position)
+        .onChange(of: life.messaging.sends(presentation.target).outgoing.map(\.id)) { old, new in
+            guard let last = new.last, !old.contains(last) else { return }
+            leftAt = nil
+            isAtBottom = true
+            position.scrollTo(edge: .bottom)
+        }
         .onScrollPhaseChange { _, phase in isScrolling = phase.isScrolling }
         .onScrollGeometryChange(for: CGFloat.self) {
             $0.contentInsets.top

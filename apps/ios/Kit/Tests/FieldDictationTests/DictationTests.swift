@@ -91,6 +91,7 @@ import Testing
             self.recording = recording
             return DictationRun(
                 level: { 0.1 },
+                previewAudio: { Data("window".utf8) },
                 finish: {
                     self.finished += 1
                     return recording.bytes
@@ -334,4 +335,95 @@ private final class Recording: Sendable {
     rig.dictation.fix(openSettings: {})
     try await Task.sleep(for: .milliseconds(30))
     #expect(rig.asks.count == 1)
+}
+
+@MainActor @Test(arguments: [PhoneDictationMode.appleOnDevice, .pairedHost])
+func composerPreviewsNeverBecomeDraftsOrSendInsteadOfTheFinal(_ mode: PhoneDictationMode) async throws {
+    let source = DictationDestination(
+        begin: { _ in
+            DictationRun(level: { 0.1 }, previewAudio: { Data([1]) }, finish: { Data([2]) })
+        },
+        words: { bytes in bytes == Data([1]) ? "part" : "the whole sentence" })
+    let other = DictationDestination(
+        begin: { _ in throw Dictation.StartFailure.notStarted },
+        words: { _ in
+            Issue.record("wrong route"); return ""
+        })
+    let run = Dictation(begin: other.begin, words: other.words, refused: { false })
+    run.previewEvery = .milliseconds(5)
+    run.route(
+        to: mode, target: .composer, apple: mode == .appleOnDevice ? source : other,
+        host: mode == .pairedHost ? source : other)
+    run.start()
+    try await until { run.preview == "part" }
+    #expect(run.phase == .listening && run.landed == nil)
+    run.send()
+    try await until { run.landed != nil }
+    #expect(run.preview.isEmpty && run.landed?.words == "the whole sentence")
+    #expect(run.landed?.shouldSend(to: .composer) == true)
+    run.start()
+    try await until { run.preview == "part" }
+    run.cancel()
+    #expect(run.phase == .rest && run.preview.isEmpty)
+}
+
+@MainActor @Test func anEmptyFinalNeverSendsAPreviewOrAnExistingComposerDraft() async throws {
+    let run = Dictation(
+        begin: { _ in DictationRun(level: { 0 }, previewAudio: { Data([1]) }, finish: { Data([2]) }) },
+        words: { $0 == Data([1]) ? "guess" : " " }, refused: { false })
+    run.target = .composer
+    run.previewEvery = .milliseconds(5)
+    run.start()
+    try await until { run.preview == "guess" }
+    run.send()
+    try await until { run.phase == .rest }
+    #expect(run.landed == nil && run.preview.isEmpty && run.problem == .notWritten)
+}
+
+@MainActor @Test func aLatePreviewCannotReplaceTheFinalOrCrossRuns() async throws {
+    let rig = Rig()
+    let run = rig.dictation
+    run.isLocal = true
+    run.target = .composer
+    run.previewEvery = .milliseconds(5)
+    run.start()
+    try await until { rig.begins.count == 1 }
+    rig.begins[0].resume()
+    try await until { rig.asks.count == 1 }
+    #expect(rig.asks[0].ogg == Data("window".utf8))
+    run.send()
+    try await until { rig.asks.count == 2 }
+    #expect(rig.asks[1].ogg == Data("run 1".utf8))
+    rig.asks[1].answer.resume(returning: .success("final"))
+    try await until { run.landed != nil }
+    run.start()
+    try await until { rig.begins.count == 2 }
+    rig.begins[1].resume()
+    try await until { rig.asks.count == 3 }
+    rig.asks[0].answer.resume(returning: .success("stale"))
+    rig.asks[2].answer.resume(returning: .success("fresh"))
+    try await until { run.preview == "fresh" }
+    run.cancel()
+    #expect(run.preview.isEmpty && run.landed?.words == "final")
+}
+
+@MainActor @Test func macFinalWaitsForThePreviewToReleaseTheInteractiveSlot() async throws {
+    let rig = Rig()
+    let run = rig.dictation
+    run.target = .composer
+    run.previewEvery = .milliseconds(5)
+    run.start()
+    try await until { rig.begins.count == 1 }
+    rig.begins[0].resume()
+    try await until { rig.asks.count == 1 }
+    run.send()
+    try await until { rig.finished == 1 }
+    try await Task.sleep(for: .milliseconds(30))
+    #expect(rig.asks.count == 1 && run.phase == .writing)
+    rig.asks[0].answer.resume(returning: .success("preview"))
+    try await until { rig.asks.count == 2 }
+    #expect(run.preview.isEmpty && rig.asks[1].ogg == Data("run 1".utf8))
+    rig.asks[1].answer.resume(returning: .success("complete"))
+    try await until { run.landed != nil }
+    #expect(run.landed?.words == "complete" && run.landed?.sends == true)
 }

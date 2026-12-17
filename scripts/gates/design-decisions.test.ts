@@ -150,13 +150,10 @@ const checks: Record<string, () => void> = {
     );
     expect(rootView).toContain("isFieldFocused: isFocusedWithoutKeyboard");
     expect(rootView).toContain("UIResponder.keyboardWillShowNotification");
-    expect(rootView).toContain("!isTabSidebar && sideBar == nil");
-    // Regular width and the iPhone Duo keep the system's side tabs (his ruling), read in each tab's content.
+    expect(rootView).toContain("sizeClass == .compact && sideBar == nil");
+    // Regular width and the iPhone Duo keep the system's side tabs (his ruling), read before either tab appears.
     expect(rootView).toContain(".tabViewStyle(.sidebarAdaptable)");
     expect(rootView).toContain(".defaultTabBarPlacement(.sidebar)");
-    expect(rootView).toContain(
-      "MessagingTab().modifier(TabPlacementReader(sideBar: $sideBar, isTabSidebar: $isTabSidebar))"
-    );
     expect(rootView).toContain(
       ".toolbarVisibility(systemTabBar, for: .tabBar)"
     );
@@ -540,13 +537,11 @@ const checks: Record<string, () => void> = {
       "case .confirming(let warning):"
     );
   },
-  "send-flies-to-bubble": () => {
-    expect(app("Root/RootView")).toContain(
-      "SendFlightCopy(flight: sendFlight)"
-    );
-    expect(app("Blocks/QuestionBlock")).toContain("flight.leaving(from:");
-    expect(app("Thread/ThreadView")).toContain(
-      "sendFlight?.launch(entryID: sent)"
+  "send-in-place": () => {
+    expect(app("Root/RootView")).not.toContain("SendFlightCopy");
+    expect(app("Thread/ThreadView")).toContain("ThreadTurnQuestion(");
+    expect(app("Messaging/ChatPageSends")).toContain(
+      "outgoing(one).transition(.identity)"
     );
   },
   "settings-from-the-read": () => {
@@ -721,6 +716,26 @@ for (const [id, check] of Object.entries(checks)) {
 }
 
 describe("composer", () => {
+  test("the rail is read before either tab appears", () => {
+    const rootView = app("Root/RootView");
+    expect(rootView).toContain("@Environment(\\.systemRailEdge)");
+    expect(rootView).toContain("return toolbarVerticalEdge");
+    expect(rootView).not.toContain("TabPlacementReader");
+  });
+  test("a new outgoing message follows the chat and an unavailable list offers recovery", () => {
+    expect(app("Messaging/ChatPage")).toContain("!old.contains(last)");
+    expect(app("Messaging/ChatListScreen")).toContain("Pull down to try again");
+  });
+  test("dictation previews stay separate from the final text", () => {
+    const composer = app("Field/AskComposer");
+    expect(composer).toContain("dictation.preview");
+    expect(composer).not.toContain("text = dictation.preview");
+    expect(app("Dictation/DictationField")).toContain(
+      "if landed.shouldSend(to: target) { send?(completed) }"
+    );
+    expect(app("Root/RootView")).toContain("thread.ask(words, files: files");
+  });
+
   test("the composer leaves the native soft scroll edge uncovered", () => {
     const rootView = app("Root/RootView");
     const bar = rootView.slice(

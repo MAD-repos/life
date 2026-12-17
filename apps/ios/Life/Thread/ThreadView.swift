@@ -17,19 +17,16 @@ struct ThreadView: View {
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.calendar) private var calendar
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.sendFlight) private var sendFlight
     @Environment(LifeStore.self) private var life
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
 
     private var opening: OpeningScreen { thread.opening }
-    /// A quick answer is sent as his words, flying from the tapped answer into his bubble.
+    /// A quick answer is sent as his words.
     private var actions: BlockActions {
         BlockActions(say: { words in
             let screen = life.cards.threadScreen(onTop: door?.askPages ?? [])
-            guard let sent = thread.ask(words, screen: screen) else { return false }
-            sendFlight?.launch(entryID: sent)
-            return true
+            return thread.ask(words, screen: screen) != nil
         })
     }
 
@@ -149,7 +146,7 @@ struct ThreadView: View {
                         reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:))
                     ) { thread.askAgain(entry.id, screen: life.cards.threadScreen(onTop: door?.askPages ?? [])) }
                     .id(entry.id)
-                    .sendFlightLanding(id: entry.id, words: entry.words, files: entry.files ?? [])
+                    .transition(.identity)
                 }
                 measure(
                     Group {
@@ -235,6 +232,16 @@ struct ThreadView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
             isKeyboardShown = false
+        }
+        // The keyboard and the expanded composer can finish resizing after the first scroll.
+        // Follow the new ask through that layout pass, until he takes over or the answer grows tall.
+        .onScrollGeometryChange(for: CGFloat.self) {
+            $0.contentSize.height + $0.contentInsets.bottom - $0.containerSize.height
+        } action: { _, _ in
+            guard case .follow(.some) = thread.scroll.target, !thread.scroll.paused,
+                move?.destination == .bottom, !timeline.isOpeningOnly
+            else { return }
+            position.scrollTo(edge: .bottom)
         }
         .onScrollPhaseChange { _, phase in
             if phase == .interacting { thread.scroll.paused = true }

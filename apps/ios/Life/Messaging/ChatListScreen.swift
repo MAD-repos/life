@@ -27,7 +27,6 @@ struct ChatListScreen: View {
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .background(Palette.bg.ignoresSafeArea())
-        .motion(Motion.standard, value: list.rows.map(\.target))
         .motion(Motion.standard, value: life.isOutOfReach)
         .refreshable { await list.refresh() }
         // Each time the page shows: `ifNot` the version held, so the archived list (no poll keeps it) is never stale.
@@ -102,7 +101,7 @@ struct ChatListScreen: View {
                 .padding(.vertical, Metrics.Spacing.s)
             }
         } else if life.isOutOfReach {
-            // Nothing held: the notice above says it once.
+            ChatListEmpty(title: "Chats haven’t loaded", message: "Pull down to try again")
         } else if case .failed(let why) = list.read.phase {
             PageLoadNotice.failed(why) { Task { await list.refresh() } }
         } else {

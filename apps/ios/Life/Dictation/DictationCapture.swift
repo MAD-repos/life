@@ -122,7 +122,9 @@ final class DictationCapture {
                 // The stretch's write, the encoder: nothing a call explains.
                 throw Dictation.StartFailure.notStarted
             }
-            return DictationRun(level: capture.level, finish: capture.finish)
+            return DictationRun(
+                level: capture.level, previewAudio: { try capture.mic.recording.previewAudio() }, finish: capture.finish
+            )
         }
     }
 

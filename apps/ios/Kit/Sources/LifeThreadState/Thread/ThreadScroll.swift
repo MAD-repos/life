@@ -6,9 +6,7 @@ public struct ThreadScroll: Equatable, Sendable {
     public enum Target: Equatable, Sendable {
         case follow(UUID?), pendingFocus, focus(String), row(UUID), resumeFollowing
     }
-    public enum Destination: Equatable, Sendable {
-        case bottom, offset(Double)
-    }
+    public enum Destination: Equatable, Sendable { case bottom, offset(Double) }
     public struct Frame: Equatable, Sendable {
         public let top, height: Double
         public init(top: Double, height: Double) { (self.top, self.height) = (top, height) }

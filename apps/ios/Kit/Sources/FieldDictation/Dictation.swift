@@ -2,20 +2,23 @@ import Foundation
 import Observation
 import ServerAPI
 
-/// One microphone run. Closing it returns the complete Ogg Opus recording.
+/// One microphone run. Closing it returns the complete PCM or Ogg Opus recording.
 public struct DictationRun: Sendable {
     public let level: @MainActor () -> Float
     public let finish: @MainActor () async throws -> Data
+    public let previewAudio: (@MainActor () throws -> Data?)?
 
     public init(
-        level: @escaping @MainActor () -> Float, finish: @escaping @MainActor () async throws -> Data
+        level: @escaping @MainActor () -> Float,
+        previewAudio: (@MainActor () throws -> Data?)? = nil,
+        finish: @escaping @MainActor () async throws -> Data
     ) {
-        (self.level, self.finish) = (level, finish)
+        (self.level, self.finish, self.previewAudio) = (level, finish, previewAudio)
     }
 }
 
-/// One field's dictation. Each run, start to pause, is its own recording (its own quiet stretch and cap); at its pause
-/// the field asks the Mac once. A cancelled or replaced recording closes and its answer is discarded.
+/// One recording per run. Composer previews stay separate from the complete transcript at pause.
+/// A cancelled or replaced recording closes and its answer is discarded.
 @MainActor @Observable
 public final class Dictation {
     public enum Phase: Equatable { case rest, starting, listening, writing }
@@ -123,6 +126,12 @@ public final class Dictation {
     public private(set) var phase = Phase.rest
     public private(set) var problem: Problem?
     public private(set) var landed: Landed?
+    /// Display only. The draft, selection, typing indicators and Send never read provisional words.
+    public private(set) var preview = ""
+    var previewEvery: Duration = .milliseconds(1500)
+    private var previewing: Task<Void, Never>?
+    private var hearingPreview = false
+    var target = ServerClient.DictationTarget.field
     /// The run's loudness, 0 to 1, one per `sampleEvery`, newest last; `sampledAt` is the newest's time.
     public private(set) var levels: [Double] = []
     public private(set) var sampledAt = Date.now
@@ -146,7 +155,7 @@ public final class Dictation {
     private var sampling: Task<Void, Never>?
     private var writing: Task<Void, Never>?
 
-    /// `words` asks the Mac once; `refused` reads whether the microphone was refused.
+    /// `words` uses the selected transcriber; `refused` reads whether the microphone was refused.
     public init(
         begin: @escaping Begin, words: @escaping @Sendable (Data) async throws -> String,
         refused: @escaping @MainActor () -> Bool
@@ -169,10 +178,12 @@ public final class Dictation {
         run += 1
         let current = run
         (problem, levels, runStarted, sampledAt, isRefused, isSending) = (nil, [], .now, .now, refused(), false)
+        preview = ""
         guard !isRefused else {
             problem = .refused
             return
         }
+        hearingPreview = false
         phase = .starting
         // The recording holds this: weak, so a field that went away isn't kept by its microphone.
         let ended: @MainActor () -> Void = { [weak self] in
@@ -190,6 +201,9 @@ public final class Dictation {
                 if phase == .starting {
                     phase = .listening
                     sample()
+                    if target == .composer, let audio = run.previewAudio {
+                        previewWhileListening(audio, current: current)
+                    }
                 }
             } catch {
                 guard run == current else { return }
@@ -204,6 +218,9 @@ public final class Dictation {
         guard phase == .starting || phase == .listening else { return }
         let current = run
         phase = .writing
+        // Cancelling HTTP does not free the Mac's single waiting slot. Stop capture immediately,
+        // but let an already submitted preview vacate the slot before asking for the full recording.
+        if isLocal || !hearingPreview { previewing?.cancel(); previewing = nil }
         sampling?.cancel()
         // `starting` stays: a cancel before the microphone opened still stops it opening.
         let starting = starting
@@ -240,6 +257,10 @@ public final class Dictation {
     /// back is dropped.
     public func cancel() {
         problem = nil
+        previewing?.cancel()
+        previewing = nil
+        hearingPreview = false
+        preview = ""
         guard phase != .rest else { return }
         run += 1
         sampling?.cancel()
@@ -270,8 +291,16 @@ public final class Dictation {
         guard run == current, !Task.isCancelled else { return }
         let words = words
         let localRun: Bool = isLocal
+        let pending = previewing
         do {
             let text = try await bounded {
+                if let pending {
+                    await withTaskCancellationHandler {
+                        await pending.value
+                    } onCancel: {
+                        pending.cancel()
+                    }
+                }
                 try Task.checkCancellation()
                 return try await words(audio)
             }
@@ -283,7 +312,34 @@ public final class Dictation {
         }
     }
 
+    /// One preview at a time. Sample again only after the previous answer. Superseded recordings
+    /// and late replies after Stop can never paint the next run or become its final words.
+    private func previewWhileListening(_ audio: @escaping @MainActor () throws -> Data?, current: Int) {
+        let hear = words
+        let interval = previewEvery
+        previewing = Task { [weak self] in
+            while !Task.isCancelled {
+                let next = ContinuousClock.now.advanced(by: interval)
+                do { try await Task.sleep(until: next, clock: .continuous) } catch { return }
+                guard self?.run == current, self?.phase == .listening else { return }
+                guard let window = try? audio() else { continue }
+                self?.hearingPreview = true
+                let text = try? await hear(window)
+                guard self?.run == current else { return }
+                self?.hearingPreview = false
+                guard !Task.isCancelled, self?.phase == .listening else { return }
+                let heard = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !heard.isEmpty { self?.preview = heard }
+            }
+        }
+    }
+
     private func land(_ words: String) {
+        guard target != .composer || !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            fail(.notWritten)
+            return
+        }
+        preview = ""
         (phase, landed, isSending) = (.rest, Landed(words: words, sends: isSending), false)
     }
 
@@ -312,6 +368,7 @@ public final class Dictation {
     }
 
     private func fail(_ problem: Problem) {
+        preview = ""
         (self.problem, phase, isSending) = (problem, .rest, false)
     }
 
