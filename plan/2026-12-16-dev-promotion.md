@@ -76,7 +76,7 @@ Local, synthetic:
 
 Live: #3265 merged (`f491a7c74`); `production` branch, rulesets and `release-manual` policy set. Found already disabled in launchd and left so: `com.ericedouard.life-release`, `com.ericedouard.life-pull` (an existing hold).
 
-Not yet evidenced: hosted pilot, promoter LaunchAgent, private launcher, any real device install. Routing limits (four workers, model tiers) are in the coordinator's brief and the private launcher, not enforced by Life's code.
+Not yet evidenced: hosted pilot, promoter LaunchAgent, private launcher, any real device install. Routing limits (eight workers, model tiers) are in the coordinator's brief and the private launcher, not enforced by Life's code.
 
 ## Cutover (needs the branch landed first)
 
@@ -87,6 +87,8 @@ Not yet evidenced: hosted pilot, promoter LaunchAgent, private launcher, any rea
 5. Builders follow CONTRIBUTING from then on. Retire nothing else until the first eight changes are measured.
 
 **Recovery.** `tools/promote.sh pause promotion|admissions`. The promoter reconciles only its own writes; anything ambiguous stays frozen (`docs/builders.md`). Device choices persist in `~/.local/state/life-release/pin/`.
+
+- **D9 · 2026-12-16 · Owner.** Repair starts on the first failed job, not the finished run. The coordinator is Opus or Neon by live usage. It writes a scope map so workers never conflict, starts every cause at once (eight workers at most). Mechanical fixes land unreviewed (the recheck proves them); the coordinator checks fixes touching tests or behaviour for a bent expectation; strict paths keep strict review. Worker tiers: mechanical → Composer 2.5 (free); real debugging → Hydrogen or Sonnet; genuinely hard → Opus or Neon. An idle main (no new commit) makes no model call.
 
 **Follow-up after the review fixes (coordinator, 2026-12-16).** Quota-aware coordinator selection: the private launcher offers Opus 5.5 Overflow as well as Neon for `coordinate`, so the router uses expiring eligible quota first. Approval stays separate and independent (Astra), with no paid fallback. This is private launcher configuration, outside Life. The Swift freeze was lifted by the owner, and the coordinator runs the feature handoff, so this thread sends none.
 

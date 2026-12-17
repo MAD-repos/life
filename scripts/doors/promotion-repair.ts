@@ -12,6 +12,8 @@ import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
 import type { Io } from "./promotion-io";
+import type { JobRecord } from "./promotion-run";
+import { failedJobsOf, PROMOTION_GROUPS, readJobs } from "./promotion-run";
 import type {
   PromotionState,
   Repair,
@@ -43,8 +45,10 @@ const MAX_INFRA_RETRIES = 2;
 const MAX_LAUNCHES = 3;
 const CLAIM_MINUTES = 20;
 const CLAIM_MS: number = CLAIM_MINUTES * MINUTE;
-const MAX_WORKERS = 4;
+const MAX_WORKERS = 8;
 const LOG_LIMIT = 200_000;
+/** Marks a failure found while the hosted run still runs: its coordinator watches the rest. */
+const RUN_STILL_RUNNING = "run still running";
 
 type FailureKind = "check" | "infra";
 
@@ -104,12 +108,23 @@ const collectEvidence = async (
     state.base ?? "",
     candidate,
   ]);
-  const logs =
-    state.run === undefined
-      ? ""
-      : io
-          .gh(["run", "view", String(state.run), "--log-failed"])
-          .stdout.slice(-LOG_LIMIT);
+  // Each failed job's own log: the run may still be running, so its whole-run failed log may not exist yet.
+  const failed =
+    state.run === undefined ? [] : failedJobsOf(readJobs(io, state.run) ?? []);
+  const logs = failed
+    .map((j: JobRecord): string => {
+      const res = io.gh([
+        "api",
+        `repos/${io.repository}/actions/jobs/${j.id}/logs`,
+      ]);
+      // A job's log can 404 for a moment after it completes: say so, with how to read it later.
+      const log =
+        res.code === 0
+          ? res.stdout.slice(-LOG_LIMIT)
+          : `log not yet available (${res.stderr.trim()}); read it with gh run view --job ${j.id} --log`;
+      return `=== ${j.name}\n${log}`;
+    })
+    .join("\n");
   await Promise.all([
     writeFile(
       join(dir, "failure.md"),
@@ -131,7 +146,11 @@ const exhaustedOf = (repair: Repair): string[] =>
     .filter((c: RepairCause): boolean => c.attempts >= MAX_REPAIR_ATTEMPTS)
     .map((c: RepairCause): string => c.id);
 
-const coordinatorBriefOf = (state: PromotionState, repair: Repair): string =>
+const coordinatorBriefOf = (
+  state: PromotionState,
+  repair: Repair,
+  repository: string
+): string =>
   [
     `Coordinate the repair of Life promotion batch ${repair.batch} (round ${repair.rounds + 1} of at most ${MAX_ROUNDS}).`,
     `Latest failed candidate: ${state.candidate} (production ${state.base}). Why: ${state.note ?? "see evidence"}.`,
@@ -143,16 +162,24 @@ const coordinatorBriefOf = (state: PromotionState, repair: Repair): string =>
         `Cause ${id} already had ${MAX_REPAIR_ATTEMPTS} fixes. If it recurs, do not repair it: report it unfixed at once and the promoter escalates to the owner.`
     ),
     "",
-    `1. First run: ${promoterCommandOf("claim")} ${repair.batch} <your thread id>. If it refuses, another coordinator owns this batch: stop.`,
-    "2. The formatters already ran and landed what they could. Group the remaining failures by root cause. One repair per cause.",
-    `3. At most ${MAX_WORKERS} concurrent workers, only for independent changes, each in its own worktree; serialize changes to overlapping files.`,
-    "   Route every worker through model-router at dispatch with live availability, quotas and preferences, never the project default:",
-    "   mechanical lint, simple types and stale fixtures → Hydrogen; broken tests and integration regressions → Neon; Opus or Astra only for hard architectural failures. No paid fallback.",
-    "4. Never weaken a test or gate, drop a regression case or change intended behavior to get green. A verifier or gate change needs its separate approval at promotion.",
-    "5. Each fix: focused proof, a reviewed PR to main landed with tools/merge-pr.sh. Main keeps moving; do not wait for it to settle.",
-    `6. Then report once: ${promoterCommandOf("report")} ${repair.batch} <your thread id> repaired|unrepaired '[{"id":"<cause>","status":"fixed|unfixed","landed":["<main sha>"],"workers":["<thread id>"]}]'.`,
+    `First run: ${promoterCommandOf("claim")} ${repair.batch} <your thread id>. If it refuses, another coordinator owns this batch: stop.`,
+    ...(state.run === undefined
+      ? []
+      : [
+          `Hosted run: https://github.com/${repository}/actions/runs/${state.run}.${state.note?.includes(RUN_STILL_RUNNING) === true ? " It is still running: repair started on its first failed job. Watch it until it ends and repair later failures in this same batch before reporting." : ""}`,
+        ]),
+    "Goal: every failure of this batch fixed on main, fast and cheap. The formatters already ran and landed what they could. Fix only what still fails on current main (focused tests and gates, never the full suite), one repair per root cause; how you triage and order the work is yours.",
+    `Capabilities: hosted CI is yours and your workers' (push the branch, then gh workflow run portable.yml --ref <branch> -f group=<${PROMOTION_GROUPS.join("|")}>; read it with gh run view). The Mac is shared with the owner's live services: locally run at most single test files; repo-wide gates, Swift builds and suites go to hosted CI. Tell every worker so.`,
+    `Limits: at most ${MAX_WORKERS} concurrent workers, each in its own worktree from origin/main. No two workers edit the same file at once (a scope map of cause → owned files is the easy way; a shared baseline or fixture has one owner).`,
+    "Route each worker through model-router pick by tier, never the project default, no paid fallback:",
+    "   mechanical (lint, unused export, stale count or fixture): pick --task mechanical --available cursor:composer-2.5",
+    "   real debugging (broken test, behaviour regression, removing duplicated code): pick --task mechanical --available antigravity:gemini-4-hydrogen claudeAgent:claude-sonnet-5-5",
+    "   genuinely hard, and any change to prompts/ or other model-facing text however small: pick --task complex --available claude-overflow:claude-opus-5-5 claudeAgent:claude-opus-5-5, or pick --task build --available antigravity:gemini-4-neon",
+    "Never weaken a test or gate, raise a ceiling, add a suppression, drop a regression case or change intended behavior to get green. A behaviour change the gates flag that only the owner can approve: report it as needing him.",
+    "Landing: each fix its own small PR to main with focused proof, through tools/merge-pr.sh; main keeps moving. Mechanical fixes need no review (the worker writes its own Focused review; the recheck proves it). You check any fix touching tests or behaviour for an expectation bent to fit a bug. Strict paths (.work-on-code.json) and prompts also get a strict review: pick --task review-strict --available claude-overflow:claude-opus-5-5 claudeAgent:claude-opus-5-5.",
+    "Done when every originally failing focused test and gate passes on current main with your fixes landed. Do not dispatch full CI yourself: the promoter runs ONE combined recheck after your report.",
+    `Then report once: ${promoterCommandOf("report")} ${repair.batch} <your thread id> repaired|unrepaired '[{"id":"<cause>","status":"fixed|unfixed","landed":["<main sha>"],"workers":["<thread id>"]}]'.`,
     "   A fix counts only when its landed commits are on main.",
-    "   The promoter then runs ONE combined recheck of main, including later work. Do not dispatch full CI yourself.",
   ].join("\n");
 
 /** Launches the batch's coordinator once per call; the state is saved first, so a crash never launches twice unseen. */
@@ -174,7 +201,7 @@ const launchCoordinator = async (
   });
   const ref = await io
     .agent(
-      coordinatorBriefOf(pending, pending.repair ?? repair),
+      coordinatorBriefOf(pending, pending.repair ?? repair, io.repository),
       `Repair Life promotion ${repair.batch.slice(0, TITLE_SHA)}`,
       "coordinate"
     )
@@ -509,6 +536,7 @@ export {
   deleteBranch,
   escalate,
   failCandidate,
+  RUN_STILL_RUNNING,
   reportRepair,
   stepRepair,
 };

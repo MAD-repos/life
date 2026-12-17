@@ -1,11 +1,13 @@
 // The promoter's hosted run: finds the dispatched portable.yml run of a candidate and verifies it, read through `gh`.
 // GitHub's field names are snake_case: they are named once here, as string constants.
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import process from "node:process";
 import { z } from "zod";
-import type { HostedJobRecord } from "../gates/hosted-proof";
 import { hostedProofFromJobs, jobsResponseSchema } from "../gates/hosted-proof";
 import { parseScriptArgs } from "../shared/script-cli";
 import { commandOf } from "./promotion-io";
+import { evidenceDirOf } from "./promotion-state";
 
 const PROMOTION_GROUPS = ["static", "voice", "application", "apple"] as const;
 const WORKFLOW = ".github/workflows/portable.yml";
@@ -33,7 +35,13 @@ const runSchema = z.object({
   repository: z.object({ [FULL_NAME]: z.string() }),
   status: z.string(),
 });
-type JobRecord = HostedJobRecord;
+/** GitHub's jobs as the hosted proof reads them, with each job's id: an early repair reads a failed job's own log. */
+const promotionJobsSchema = z.object({
+  jobs: z.array(
+    jobsResponseSchema.shape.jobs.element.extend({ id: z.number() })
+  ),
+});
+type JobRecord = z.infer<typeof promotionJobsSchema>["jobs"][number];
 const runsSchema = z.object({
   [WORKFLOW_RUNS]: z
     .array(z.object({ [CREATED_AT]: z.string(), id: z.number() }))
@@ -135,8 +143,33 @@ const readJobs = (io: GhReader, run: number): JobRecord[] | undefined =>
       "api",
       `repos/${io.repository}/actions/runs/${run}/jobs?per_page=${JOBS_PAGE}`,
     ],
-    jobsResponseSchema
+    promotionJobsSchema
   )?.jobs;
+
+const JSON_INDENT = 2;
+
+/** Keeps the run and its jobs as read, beside the promoter's state: what a verdict or an early repair rested on. */
+const writeRunEvidence = async (
+  common: string,
+  state: { candidate?: string; run?: number },
+  evidence: { jobs: JobRecord[]; run: RunRecord; verdict: unknown }
+): Promise<void> => {
+  const dir = evidenceDirOf(common);
+  await mkdir(dir, { recursive: true });
+  await writeFile(
+    join(dir, `${state.candidate}-run-${state.run}.json`),
+    JSON.stringify(evidence, undefined, JSON_INDENT)
+  );
+};
+
+/** Jobs already failed for the code (not the runner): repair starts on the first, without waiting for the whole run. */
+const failedJobsOf = (jobs: JobRecord[]): JobRecord[] =>
+  jobs.filter(
+    (j: JobRecord): boolean =>
+      j.status === "completed" &&
+      !PASSED.includes(j.conclusion ?? "") &&
+      !RUNNER_FAULTS.includes(j.conclusion ?? "")
+  );
 
 const identityProblemsOf = (
   run: RunRecord,
@@ -263,10 +296,12 @@ if (import.meta.main) {
 
 export type { GhReader, JobRecord, RunRecord };
 export {
+  failedJobsOf,
   findRun,
   latestRunOf,
   PROMOTION_GROUPS,
   readJobs,
   readRun,
   verifyRunOf,
+  writeRunEvidence,
 };
