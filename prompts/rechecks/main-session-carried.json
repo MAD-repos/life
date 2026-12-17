@@ -1,5 +1,5 @@
 {
-  "codeSha256": "1b79b5e2e28d73cec4ca17fe023b1b09d5e27a311c877362a5c5ae9d213ec7fd",
+  "codeSha256": "c8d8482b2b39b92b117759f68abeb70791ef29431c3b161818212961c54f2037",
   "engine": "openrouter",
   "file": "main-session-carried.v2.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/main-session-carried.calls.json",
-  "outputsSha256": "bdcba6a1aac75dda8e898dcdf9aa9d0dd60eb38aec4c24b3c0e42d9e509b8933",
+  "outputsSha256": "8eef967eb958695aa9de21016aa17198272dc330461ac679f36926f56b16f43f",
   "promptSha256": "03ec3d1c7bd7da8ee1c659b73d1523357ce09819e56311584c931a5dd3c8e83c",
   "realCalls": 2
 }

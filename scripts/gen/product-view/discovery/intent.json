@@ -120,7 +120,7 @@
       "title": "Can I steer an answer in progress?",
       "trigger": "New Ask Life message arrives while main session opens or runs, or new queued/sibling wakes arrive during a worker turn",
       "outcome": "steerIntoTurn calls runtime.steer on running main turns and binds the steered thread_entry to that turn so its words qualify for said gates; if steering is unsupported, the ask streams queued and waits; steerRunningTurns steers queued own events and sibling wake facts into running worker turns and refuses completion or card submission once per step when new owner words arrive.",
-      "limits": "Steered main-session asks resolve with empty reply text because the answer lands in the original turn; identical steered words on two different screens cause hisWordsEntryOf to refuse the act; sibling wake steering is skipped in requestedWork mode.",
+      "limits": "A steered main-session ask resolves with its own text when Life answers it during the turn (`answer_follow_up`), else with the original turn's answer; identical steered words on two different screens cause hisWordsEntryOf to refuse the act; sibling wake steering is skipped in requestedWork mode.",
       "sources": [
         "apps/server/src/agent-service/main-session/main-session.ts:266",
         "apps/server/src/agent-service/main-session/main-session.ts:374",
@@ -128,7 +128,7 @@
         "apps/server/src/agent-service/wakes/steer-running-turns.ts:146",
         "apps/server/src/agent-service/registered-agent-tools/turn-refusal.ts:86",
         "apps/server/src/agent-service/agent-turns/settle-agent-turn.ts:96",
-        "prompts/main-session-steer.v1.md:1"
+        "prompts/main-session-steer.v2.md:1"
       ],
       "tests": [
         "apps/server/src/agent-service/main-session/main-session-steer.test.ts:34",
@@ -281,12 +281,12 @@
     },
     {
       "title": "What does Stop actually stop?",
-      "trigger": "Owner taps Stop in AskComposer, main turn exceeds 5 minutes, or a worker turn hits a spending threshold",
-      "outcome": "stopMainSession requires the ask's key, aborts that ActiveAsk, and cancels its runtime run, settling that entry (and any steered entry on it) as stopped while subsequent queued asks still run; endWithinLimit cancels main turns at 5 minutes (stopping session after 30 s); spendingStopInTurn halts billed background tool calls at the threshold and requires a keep_going/stop_here card.",
+      "trigger": "Owner taps Stop in AskComposer, or a worker turn hits a spending threshold",
+      "outcome": "stopMainSession requires the ask's key, aborts that ActiveAsk, and cancels its runtime run, settling that entry (and any steered entry on it) as stopped while subsequent queued asks still run; endOfMainTurn stops the session when a cancelled run does not end within 10 s; no clock ends a working turn; spendingStopInTurn halts billed background tool calls at the threshold and requires a keep_going/stop_here card.",
       "limits": "Stop without life/answerKey is refused with STOP_NEEDS_KEY; owner asks and main-session answers are exempt from the spending stop.",
       "sources": [
         "apps/server/src/agent-service/main-session/main-session.ts:677",
-        "apps/server/src/agent-service/main-session/main-turn-limit.ts:17",
+        "apps/server/src/agent-service/main-session/main-turn-end.ts:17",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:245",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:265",
         "apps/ios/Life/Field/AskComposer.swift:126",

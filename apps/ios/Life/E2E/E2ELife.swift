@@ -185,6 +185,10 @@ import LifeTransport
         /// then its block (for watching motion).
         var pace: Double?
         var steerWords: String?
+        /// Life's own answer to the steered words, given while the answer under way goes on.
+        internal var steerAnswer: String?
+        /// His first words are interrupted; his Continue is answered.
+        internal var isInterrupted: Bool?
     }
 
     // URLProtocol isn't marked Sendable; the system starts and stops each instance from its own threads.
@@ -660,10 +664,19 @@ import LifeTransport
                     return ended(#"{"kind":"reply","entry":0,"text":"","refs":[],"acts":[]}"#)
                 }
                 log(["tool": tool, "words": words])
+                if held.scenario.isInterrupted == true, arguments["continues"] == nil {
+                    return ended(
+                        #"{"kind":"error","entry":3,"what":"Life restarted before it finished this.","code":"interrupted"}"#,
+                        lines: [["kind": "thinking", "entry": 3]])
+                }
                 // The conversation fixture already has entry 2.
                 if words == held.scenario.steerWords {
+                    let own: [String: Any] = [
+                        "kind": "reply", "entry": 3, "text": held.scenario.steerAnswer ?? "", "refs": [String](),
+                        "acts": [String](),
+                    ]
                     return ended(
-                        #"{"kind":"reply","entry":3,"text":"","refs":[],"acts":[]}"#,
+                        String(decoding: (try? JSONSerialization.data(withJSONObject: own)) ?? Data(), as: UTF8.self),
                         lines: [["kind": "thinking", "entry": 3, "replyEntry": 1]])
                 }
                 let blocks =

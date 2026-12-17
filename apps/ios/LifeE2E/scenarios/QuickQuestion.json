@@ -1,0 +1,19 @@
+{
+  "name": "A quick question while Life compares offers",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "wire/life/read_life_conversation.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "text": "The first offer is cheaper by forty a month, and both deliver by Friday. The second one includes the setup, which the first charges for once.",
+  "steerWords": "When is my flight?",
+  "pace": 3,
+  "steerAnswer": "Your flight is at 9:40 tomorrow."
+}

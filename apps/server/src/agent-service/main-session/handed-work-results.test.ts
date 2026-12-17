@@ -11,9 +11,12 @@ import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import { MIN } from "../../core/clock";
 import { requestedWorkSince, setSettings } from "../../core/settings";
 import { WORK_REPORTED } from "../../events/events";
+import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
-import { register } from "../assignments/assignment-writes";
+import { openAssignment, register } from "../assignments/assignment-writes";
+import { pollAnswers } from "../owner-requests/answer-poll";
+import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import {
   closeOpenAssignment,
   openAgentServiceStore,
@@ -28,6 +31,7 @@ import {
   asgOf,
   callAgentToolOf,
   flush,
+  ownerRequestFields,
   setup,
 } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
@@ -308,6 +312,89 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
     expect(owedWorkOf(t.agentService.db, workOf(t, alder))).toHaveLength(1);
     await said(t, alder, "finish_assignment", { outcome: "Alder is cheaper." });
     expect(repliesOf(t)).toEqual(["Alder is cheaper."]);
+  });
+
+  test("work handed to a busy agent is said to wait, and starts when its other turn ends", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, t } = c;
+    let other = "";
+    await asked(c, COMPARE, async (main) => {
+      await said(t, main, "forward_owner_ask_to_agent", {
+        agent: alder,
+        said: COMPARE,
+      });
+    });
+    await tick(t);
+    const first = workOf(t, alder);
+    other = openAssignment(t.agentService, alder, {
+      openedBy: "owner",
+      said: "Check the Cedar invoice",
+    });
+    let receipt = "";
+    await asked(c, "Check the Cedar invoice", async (main) => {
+      receipt = await said(t, main, "forward_owner_ask_to_agent", {
+        agent: alder,
+        said: "Check the Cedar invoice",
+        to: other,
+      });
+    });
+    expect(receipt).toContain("waits: its agent is busy with other work");
+    expect(receipt).toContain("arrives in this conversation by itself");
+    const cedarTurns = (): number =>
+      t.agentService.db
+        .query<{ n: number }, [string]>(
+          "select count(*) as n from turn where assignment_id = ?"
+        )
+        .get(other)?.n ?? 0;
+    expect(cedarTurns()).toBe(0);
+    await said(t, alder, "finish_assignment", { outcome: "Alder is cheaper." });
+    await endTurn(t, alder);
+    expect(assignmentOf(t.agentService.db, first)?.closed_at).not.toBeNull();
+    advance(MIN);
+    await tick(t);
+    expect(cedarTurns()).toBe(1);
+  });
+
+  test("a decision only he can make is asked on a card; the result stays owed until his answer lets the work finish", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, t } = c;
+    await asked(c, COMPARE, async (main) => {
+      await said(t, main, "forward_owner_ask_to_agent", {
+        agent: alder,
+        said: COMPARE,
+      });
+    });
+    await tick(t);
+    // The answers are read from here on, as the tick does.
+    pollAnswers(t.agentService);
+    const card = await submitAgentRequest(t.agentService, rowOf(t, alder), {
+      ...ownerRequestFields("setup"),
+      context: "Alder charges for the setup, Birch does not.",
+      deadline: ahead(24 * 60 * MIN),
+      options: [
+        { id: "setup", label: "Count the setup" },
+        { id: "monthly", label: "Monthly only" },
+      ],
+      question: "Should the setup fee count?",
+      title: "the two offers",
+    });
+    await waitFor(t, alder, []);
+    await endTurn(t, alder);
+    expect(repliesOf(t)).toEqual([]);
+    expect(owedWorkOf(t.agentService.db, workOf(t, alder))).toHaveLength(1);
+    const runs = t.turns(alder).length;
+    await tick(t);
+    expect(t.turns(alder)).toHaveLength(runs);
+    advance(MIN);
+    await answerSubmittedRequest(card.id, ["setup"]);
+    advance(MIN);
+    pollAnswers(t.agentService);
+    await tick(t);
+    expect(t.turns(alder)).toHaveLength(runs + 1);
+    await said(t, alder, "report_work_result", {
+      text: "With the setup counted, Birch is cheaper.",
+    });
+    expect(repliesOf(t)).toEqual(["With the setup counted, Birch is cheaper."]);
   });
 
   test("a restart between the report and the wake keeps the result and the push still owed", async () => {

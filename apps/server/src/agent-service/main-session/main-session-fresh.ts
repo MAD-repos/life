@@ -7,7 +7,7 @@ import { sha256Hex } from "../../core/hash";
 import { isGoneOf } from "../../host/owner-requests/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { isPending } from "../../memory/owner-requests/draft-contest";
-import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { readOpenSubmittedRequests } from "../../memory/owner-requests/submitted-requests";
 import { briefText } from "../../models/prompt-parts";
 import { receiptOfStored } from "../../wire/main-session-wire";
 import { readMainBrief } from "../assignments/agent-packet";
@@ -76,7 +76,7 @@ export function carriedOf(db: AgentService["db"], entry: number) {
   }
   const gone = deletionsNow().refs;
   const open = {
-    cards: agentQuestionsNow()
+    cards: readOpenSubmittedRequests()
       .filter((d) => isPending(d) && !gone.has(d.id))
       .map((d) => ({ ref: d.id, title: d.title })),
     handed: undeliveredWork(db),

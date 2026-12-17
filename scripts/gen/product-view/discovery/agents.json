@@ -174,9 +174,9 @@
         "apps/server/src/host/commands/sign-in-command.test.ts:50",
         "apps/server/src/host/commands/sign-in-command.test.ts:90",
         "apps/server/src/host/integrations/integrations-codex.test.ts:33",
-        "apps/server/src/agent-service/runtimes/codex/codex-app-auth-and-compaction.test.ts:22",
+        "apps/server/src/agent-service/runtimes/codex/codex-app-auth.test.ts:22",
         "apps/server/src/agent-service/runtimes/codex/codex-sessions.test.ts:234",
-        "apps/server/src/agent-service/runtimes/codex/codex-app-auth-and-compaction.test.ts:118"
+        "apps/server/src/agent-service/runtimes/codex/codex-app-auth.test.ts:118"
       ],
       "proof": "Codex component, readiness, CLI, integration, and runtime tests check archive path traversal protection, signature rejection, lease deferral during update/removal, per-home isolation, and main-session tool discovery with fake binaries and JSON-RPC stubs. Session tests cover first-skill persistence and reader isolation.",
       "behaviors": ["agents", "setup", "reconnect"],
@@ -262,9 +262,9 @@
     },
     {
       "title": "What happens when the main thread gets long?",
-      "trigger": "The main session accumulates context above `75_000` tokens (`MAIN_COMPACT_FROM`) and sits idle for 10 minutes (`MAIN_COMPACT_QUIET`), or exceeds `150_000` tokens (`MAIN_CONTEXT_MAX`).",
-      "outcome": "`freshenSession` compacts eligible quiet `main` sessions in the background (`compactMainSession`, recording usage as compaction turns hidden from regular run lists), while sessions past 150k or past 75k after 1 hour idle (`MAIN_QUIET_MAX`) are retired so the next ask opens a fresh session seeded with the last 3 exchanges clipped to 600 chars each. If the owner asks something while compaction runs, compaction is aborted at once so the ask starts fresh without waiting.",
-      "limits": "Warm sessions recently pinged via `keepMainSession` (within 5 minutes) defer compaction. A stalled or failed compaction is aborted at its timeout and falls back to opening a fresh session on the next ask.",
+      "trigger": "The main session's conversation grows, sits idle, or its process restarts.",
+      "outcome": "The runtime resumes and compacts the same conversation itself, at its own limit. `freshenSession` starts a fresh one only when the session is gone or full, its brief changed, or something was deleted since it began; the fresh one is told the earlier exchanges, the owner's corrections whole, and the cards and handed work still open (`carriedOf`).",
+      "limits": "A fresh session carries up to 48,000 characters of exchanges; older ones stay readable through `read_life_conversation`. On pi the main session still uses Life's window settings.",
       "sources": [
         "apps/server/src/agent-service/main-session/main-session-fresh.ts:23",
         "apps/server/src/agent-service/main-session/main-session-fresh.ts:188",
@@ -277,12 +277,12 @@
         "apps/server/src/agent-service/main-session/main-session-fresh.test.ts:249",
         "apps/server/src/agent-service/main-session/main-session-fresh.test.ts:268",
         "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.test.ts:339",
-        "apps/server/src/agent-service/runtimes/codex/codex-app-auth-and-compaction.test.ts:22"
+        "apps/server/src/agent-service/runtimes/codex/codex-app-auth.test.ts:22"
       ],
-      "proof": "Main-session compaction tests verify 75k/10m background compaction, 150k/1h fresh cutover with 3-exchange carryover, warm-session deferral, and immediate abort on incoming asks with stubbed runtimes.",
+      "proof": "Tests cover past the old thresholds, idle time, a changed brief, deletions, a full session and restart, with stubbed runtimes. A loopback run of the real Codex CLI verified native compaction and that a resumed thread keeps its old brief.",
       "behaviors": ["ask"],
       "journeys": ["J032"],
-      "answer": "Life can shorten an idle session in the background. Recent activity can defer that work. Compaction itself consumes model usage."
+      "answer": "The conversation continues. Its runtime shortens its own history when it must, and Life starts a new one only when it has to, with the earlier words and open work."
     },
     {
       "title": "Will background work use up my subscription?",
