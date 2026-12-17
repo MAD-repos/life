@@ -389,7 +389,11 @@ test("the actual case runner's injected replay cannot emit an accepted live rece
 describe("registered worker composition", () => {
   test("only own-Life cases include recovery guidance", async (): Promise<void> => {
     const stage = "agent-service-brief";
-    const { cases } = STAGES[stage];
+    const fixture = STAGES[stage];
+    if (!fixture) {
+      throw new Error(`missing stage fixture: ${stage}`);
+    }
+    const { cases } = fixture;
     const variants = await Promise.all(
       cases.map(async (item): Promise<boolean> => {
         const system = await readStageSystem(
