@@ -13,7 +13,12 @@ import process from "node:process";
 import policy from "../../.work-on-code.json" with { type: "json" };
 import { parseScriptArgs } from "../shared/script-cli";
 import { untracedOf } from "./merge-trace";
-import { approve, isApproved, tokenHashOf } from "./promotion-approval";
+import {
+  approvalBriefOf,
+  approve,
+  isApproved,
+  tokenHashOf,
+} from "./promotion-approval";
 import type { Io } from "./promotion-io";
 import { commandOf, realIo } from "./promotion-io";
 import type { FailureKind } from "./promotion-repair";
@@ -41,7 +46,6 @@ import {
 import type { PromotionState } from "./promotion-state";
 import {
   evidenceDirOf,
-  promoterCommandOf,
   readState,
   SHORT_SHA,
   save,
@@ -359,11 +363,7 @@ const requestApproval = async (
   });
   const thread = await io
     .agent(
-      [
-        `Independently review the verifier changes in Life ${base}..${candidate} (production..main): ${trust.join(", ")}.`,
-        "Check that no change weakens its own acceptance (checks, proof selection, hooks, publishers, signing, release).",
-        `If clear, record it: ${promoterCommandOf("approve")} ${candidate} <your model and thread> ${token} "<one line>". Otherwise fix it through a reviewed PR to main or report the finding. You did not write these changes. Never share the token.`,
-      ].join("\n"),
+      approvalBriefOf(io, { base, candidate, token, trust }),
       `Approve Life promotion ${candidate.slice(0, TITLE_SHA)}`,
       "approve"
     )
