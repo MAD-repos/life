@@ -1,6 +1,6 @@
 import Foundation
 
-// Mirror of `apps/server/src/wire/answer-blocks.ts` (catalog 3), the source of truth: change that file first, then this.
+// Mirror of `apps/server/src/wire/answer-blocks.ts` (catalog 4), the source of truth: change that file first, then this.
 
 /// One of Life's components in an answer: a fenced block, ```` ```life:<kind> ````, around its JSON
 /// (`wire/answer-blocks.ts`, the one catalog). The server requests every block before the phone sees it; this reads the
@@ -48,7 +48,7 @@ public enum LifeBlock: Equatable, Sendable {
     case whichPerson([Party])
 
     /// The version of Life's blocks this phone draws, sent with every ask.
-    public static let catalog = 3
+    public static let catalog = 4
 
     public init?(kind: String, json: Data) {
         guard let body = try? JSONSerialization.jsonObject(with: json, options: .fragmentsAllowed) else { return nil }

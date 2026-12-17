@@ -279,11 +279,16 @@ describe("timeline block", () => {
     try {
       const opens = {
         ref: "life:msg:whatsapp|m1",
-        state: "done",
+        state: "success",
         title: "Asked for the deposit back",
         when: "2026-11-02",
       };
-      const kept = { title: "The landlord agreed", when: "2026-11-05T14:30" };
+      const kept = {
+        state: "failure",
+        stretch: "unclear",
+        title: "The transfer bounced",
+        when: "2026-11-05T14:30",
+      };
       const written = {
         items: [opens, { ...kept, ref: "life:msg:whatsapp|gone" }],
       };

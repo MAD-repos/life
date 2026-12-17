@@ -3,14 +3,14 @@ import Foundation
 import Testing
 import Wire
 
-@Test internal func aTimelineBlockDrawsItsRowsByDayInTimeOrderOrIsDropped() throws {
+@Test internal func aTimelineBlockReadsItsRowsInTimeOrderOrIsDropped() throws {
     let text: String = """
         So far:
         ```life:timeline
-        {"items":[{"title":"Transfer","when":"2026-11-12","state":"waiting"},\
+        {"items":[{"title":"Transfer","when":"2026-11-12","state":"waiting","stretch":"expected"},\
         {"title":"Agreed","when":"2026-11-05T14:30","ref":"life:msg:whatsapp|1","detail":"In full"},\
-        {"title":"Asked","when":"2026-11-05T09:00","state":"done"},\
-        {"title":"Lease","when":"2026-11-05"},{"title":"Odd","when":"2026-11-12","state":"late"}]}
+        {"title":"Asked","when":"2026-11-05T09:00","state":"failure","stretch":"unclear"},\
+        {"title":"Lease","when":"2026-11-05"},{"title":"Odd","when":"2026-11-12","state":"late","stretch":"dashed"}]}
         ```
         """
     let parts: [AnswerPart] = AnswerPart.parts(of: text)
@@ -19,14 +19,15 @@ import Wire
         Issue.record("no timeline: \(parts)")
         return
     }
-    // Time order, a row with no time first in its day; equal `when`s as written; the ref bare; an unknown state none.
+    // Time order, a row with no time first in its day; equal `when`s as written; the ref bare; an unknown state or stretch none.
+    // A stretch stays with its own row through the sort.
     #expect(timeline.items.map(\.title) == ["Lease", "Asked", "Agreed", "Transfer", "Odd"])
     #expect(
         timeline.items[2]
             == .init(
                 day: "2026-11-05", title: "Agreed", time: "14:30", detail: "In full", ref: "msg:whatsapp|1"))
-    #expect(timeline.items[1].state == .done)
-    #expect(timeline.items[4].state == nil)
+    #expect(timeline.items.map(\.state) == [nil, .failure, nil, .waiting, nil])
+    #expect(timeline.items.map(\.stretch) == [nil, .unclear, nil, .expected, nil])
     #expect(timeline.items.map(\.day) == ["2026-11-05", "2026-11-05", "2026-11-05", "2026-11-12", "2026-11-12"])
     // His wall time, as written: the same year, hour and minute in any zone, whatever his phone's calendar.
     let bangkok: TimeZone = try #require(TimeZone(identifier: "Asia/Bangkok"))

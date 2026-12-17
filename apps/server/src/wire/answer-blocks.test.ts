@@ -225,17 +225,18 @@ test("a which_person block of 2 to 4 faces is drawn on a phone of catalog 2, and
 });
 
 /** The first catalog that draws a timeline, and the one before it. */
-const TIMELINE_CATALOG = 3;
-const BEFORE_TIMELINE = 2;
+const TIMELINE_CATALOG = 4;
+const BEFORE_TIMELINE = 3;
 
 describe("timeline block", () => {
-  test("a timeline of 2 to 20 dated rows is drawn on a phone of catalog 3 with its refs as life: refs, and dropped on one of catalog 2", () => {
+  test("a timeline of 2 to 20 dated rows is drawn on a phone of catalog 4 with its refs as life: refs, its states and stretches kept, and dropped on one of catalog 3", () => {
     const json = JSON.stringify({
       items: [
         { title: "Lease signed", when: "2026-10-01" },
         {
           ref: "msg:whatsapp|7",
           state: "waiting",
+          stretch: "expected",
           title: "Deposit transfer",
           when: "2026-11-12T09:30",
         },
@@ -249,6 +250,7 @@ describe("timeline block", () => {
           {
             ref: "life:msg:whatsapp|7",
             state: "waiting",
+            stretch: "expected",
             title: "Deposit transfer",
             when: "2026-11-12T09:30",
           },
@@ -300,9 +302,29 @@ describe("timeline block's rows", () => {
         error: "shape",
       });
     }
-    expect(
-      withRow({ state: "late", title: "Paid", when: "2026-11-12" })
-    ).toStrictEqual({ error: "shape" });
+    for (const state of ["success", "failure", "waiting", "cancelled"]) {
+      expect(
+        withRow({ state, title: "Paid", when: "2026-11-12" }),
+        state
+      ).toMatchObject({ kind: "timeline" });
+    }
+    for (const stretch of ["expected", "unclear"]) {
+      expect(
+        withRow({ stretch, title: "Paid", when: "2026-11-12" }),
+        stretch
+      ).toMatchObject({ kind: "timeline" });
+    }
+    // The retired `done`, a word outside the set, and a look instead of a meaning.
+    for (const odd of [
+      { state: "done" },
+      { state: "late" },
+      { stretch: "dashed" },
+    ]) {
+      expect(
+        withRow({ ...odd, title: "Paid", when: "2026-11-12" }),
+        JSON.stringify(odd)
+      ).toStrictEqual({ error: "shape" });
+    }
     expect(
       withRow({ icon: "pin", title: "Paid", when: "2026-11-12" })
     ).toStrictEqual({ error: "shape" });

@@ -1994,10 +1994,10 @@
     "ruling": "Owner, 17 Dec 2026, asked \"#3320: keep or revert? These are the three behaviour changes behind the chat filters\", answered \"2 keep\"; intended by #3316 (archive business chats automatically): the list answer carries archiveKinds."
   },
   {
-    "after": ["3"],
+    "after": ["4"],
     "before": ["2"],
     "key": "const:CATALOG",
-    "ruling": "Owner's overnight batch of 16 Dec 2026, relayed by the overseer thread (not his verbatim words): \"Timeline block in Life's chat answers: one reusable block Life can use whenever it shows a chronology (a matter's history, a day's events, any sequence)\"; intended by #3299 (timeline block in Life's chat answers): the catalog's version rises to 3 with the timeline block, so a phone that draws it says so."
+    "ruling": "Owner's overnight batch of 16 Dec 2026, relayed by the overseer thread (not his verbatim words): \"Timeline block in Life's chat answers: one reusable block Life can use whenever it shows a chronology (a matter's history, a day's events, any sequence)\"; intended by #3299 (timeline block in Life's chat answers): the catalog's version rises to 3 with the timeline block, so a phone that draws it says so. Then Owner's verdict on #3299, quoted by the thread that asked for the rework, 17 Dec 2026: \"it doesn't look like a timeline at all... should be a line with dots, and agents can configure between each segment, normal dashed, etc ... dot color: default, failure, waiting, success etc.. we gotta rework this properly\"; the timeline block's states change and its stretches arrive, so the catalog's version rises to 4."
   },
   {
     "after": ["[\"alert\",\"sensitive\"]"],
