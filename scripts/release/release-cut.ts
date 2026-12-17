@@ -24,8 +24,11 @@ import {
 
 const JSON_INDENT = 2;
 const INLINE_CHANGES_LIMIT = 40_000;
+const TAG_BODY_GAP = 2;
 const RELEASE_DIR_NAME = "life-release";
 const PENDING_FILE = "pending.json";
+const PROMOTION_PAUSED_FILE = "life-promotion-paused";
+const RELEASE_PAUSE_MARKER = "paused-promotion";
 
 const PendingReleaseSchema = z.object({
   changesFile: z.string(),
@@ -34,12 +37,28 @@ const PendingReleaseSchema = z.object({
   header: z.string(),
   launchedAt: z.string(),
   previous: z.string().optional(),
+  pushUncertain: z.boolean().optional(),
   thread: z.string().optional(),
   tokenHash: z.string().optional(),
   version: z.string(),
 });
 
+const ReleasePauseMarkerSchema = z.object({
+  version: z.string(),
+});
+
 type PendingRelease = z.infer<typeof PendingReleaseSchema>;
+
+type RemoteTagLookup =
+  | { status: "absent" }
+  | { oid: string; status: "present" }
+  | { error: string; status: "unreadable" };
+
+interface RemoteTagDetails {
+  isAnnotated: boolean;
+  message: string;
+  peeledCommit: string;
+}
 
 interface ReleaseIo {
   common: string;
@@ -56,7 +75,8 @@ interface ReleaseIo {
   };
   readPrTitles: ReadPrTitles;
   readPublished: () => string[];
-  remoteTagOid: (version: string) => string | undefined;
+  readRemoteTag: (version: string) => RemoteTagLookup;
+  readRemoteTagDetails: (version: string) => RemoteTagDetails | undefined;
   root: string;
   scrubNotes: (text: string) => Promise<void>;
 }
@@ -78,6 +98,7 @@ interface CompleteInput {
 
 interface CompleteResult {
   commit: string;
+  isPromotionPaused: boolean;
   message: string;
   version: string;
 }
@@ -85,6 +106,10 @@ interface CompleteResult {
 const releaseDirOf = (common: string): string => join(common, RELEASE_DIR_NAME);
 const pendingPathOf = (common: string): string =>
   join(releaseDirOf(common), PENDING_FILE);
+const promotionPausedPathOf = (common: string): string =>
+  join(common, PROMOTION_PAUSED_FILE);
+const releasePauseMarkerPathOf = (common: string): string =>
+  join(releaseDirOf(common), RELEASE_PAUSE_MARKER);
 
 const PROMOTION_STATE_FILE = "life-promotion.json";
 const PromotionPhaseSchema = z.object({ phase: z.string() });
@@ -138,6 +163,62 @@ const writePending = async (
     pendingPathOf(common),
     `${JSON.stringify(state, undefined, JSON_INDENT)}\n`
   );
+};
+
+/** Pauses promotion while a pushed tag awaits release-tags approval, without claiming an owner-set pause. */
+const pausePromotionForRelease = async (
+  common: string,
+  version: string
+): Promise<"already-paused" | "paused"> => {
+  const pausedPath = promotionPausedPathOf(common);
+  if (await Bun.file(pausedPath).exists()) {
+    return "already-paused";
+  }
+  await mkdir(releaseDirOf(common), { recursive: true });
+  await writeFile(pausedPath, "");
+  await writeFile(
+    releasePauseMarkerPathOf(common),
+    `${JSON.stringify({ version }, undefined, JSON_INDENT)}\n`
+  );
+  return "paused";
+};
+
+/** Removes a release-owned promotion pause once GitHub reports that version published; never lifts an owner pause. */
+const resumePromotionIfPublished = async (
+  io: Pick<ReleaseIo, "common" | "readPublished">
+): Promise<string | undefined> => {
+  const markerPath = releasePauseMarkerPathOf(io.common);
+  const pausedPath = promotionPausedPathOf(io.common);
+  const markerFile = Bun.file(markerPath);
+  if (!(await markerFile.exists())) {
+    return undefined;
+  }
+  if (!(await Bun.file(pausedPath).exists())) {
+    await rm(markerPath, { force: true });
+    return undefined;
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(await markerFile.text());
+  } catch {
+    return undefined;
+  }
+  const parsed = ReleasePauseMarkerSchema.safeParse(raw);
+  if (!parsed.success) {
+    return undefined;
+  }
+  let published: string[];
+  try {
+    published = io.readPublished();
+  } catch {
+    return undefined;
+  }
+  if (!published.includes(parsed.data.version)) {
+    return undefined;
+  }
+  await rm(pausedPath, { force: true });
+  await rm(markerPath, { force: true });
+  return parsed.data.version;
 };
 
 const scrubReleaseText = async (
@@ -301,19 +382,105 @@ const verifyPendingAuthorization = (
   return pending;
 };
 
-const pushAndReconcile = (io: ReleaseIo, version: string): void => {
+const pushAndReconcile = async (
+  io: ReleaseIo,
+  pending: PendingRelease
+): Promise<void> => {
+  const { version } = pending;
   const pushed = io.pushTag(version);
   if (pushed.code === 0) {
     return;
   }
-  const localOid = gitOut(io.cwd, ["rev-parse", `refs/tags/${version}`]);
-  const remoteOid = io.remoteTagOid(version);
-  if (remoteOid === localOid) {
-    return;
+  const remote = io.readRemoteTag(version);
+  if (remote.status === "unreadable") {
+    await writePending(io.common, { ...pending, pushUncertain: true });
+    throw new Error(
+      `Push outcome for ${version} is unknown (remote unreadable: ${remote.error}); kept local tag — retry release-notes to reconcile`
+    );
+  }
+  if (remote.status === "present") {
+    const localOid = gitOut(io.cwd, ["rev-parse", `refs/tags/${version}`]);
+    if (remote.oid === localOid) {
+      return;
+    }
+    io.deleteLocalTag(version);
+    throw new Error(
+      `Tag ${version} already exists on origin with a different object (${remote.oid})`
+    );
   }
   io.deleteLocalTag(version);
   const detail = pushed.stderr.trim() || pushed.stdout.trim();
   throw new Error(`Failed to push tag ${version}: ${detail}`);
+};
+
+/** Reconciles a previous uncertain push: completes if origin holds the exact tag, else reports or resets to retry. */
+const reconcileUncertainPush = async (
+  io: ReleaseIo,
+  pending: PendingRelease,
+  message: string
+): Promise<"completed" | "retry"> => {
+  const { version } = pending;
+  const remote = io.readRemoteTag(version);
+  if (remote.status === "unreadable") {
+    throw new Error(
+      `Push outcome for ${version} is still unknown (remote unreadable: ${remote.error}); retry release-notes once origin is reachable`
+    );
+  }
+  if (remote.status === "absent") {
+    io.deleteLocalTag(version);
+    await writePending(io.common, { ...pending, pushUncertain: undefined });
+    return "retry";
+  }
+  const details = io.readRemoteTagDetails(version);
+  if (details === undefined) {
+    throw new Error(
+      `Remote tag ${version} exists on origin but could not be inspected`
+    );
+  }
+  if (!details.isAnnotated) {
+    throw new Error(
+      `Remote tag ${version} exists on origin but is not an annotated tag`
+    );
+  }
+  if (details.peeledCommit !== pending.commit) {
+    throw new Error(
+      `Remote tag ${version} points to ${details.peeledCommit}, expected ${pending.commit}`
+    );
+  }
+  if (details.message.trim() !== message.trim()) {
+    throw new Error(
+      `Remote tag ${version} exists on origin with a different tag message`
+    );
+  }
+  return "completed";
+};
+
+const finishRelease = async (
+  io: ReleaseIo,
+  pending: PendingRelease,
+  message: string
+): Promise<CompleteResult> => {
+  const pauseStatus = await pausePromotionForRelease(
+    io.common,
+    pending.version
+  );
+  const isPromotionPaused = pauseStatus === "paused";
+  await writePending(io.common, {
+    changesFile: pending.changesFile,
+    commit: pending.commit,
+    completedAt: io.now(),
+    header: pending.header,
+    launchedAt: pending.launchedAt,
+    previous: pending.previous,
+    thread: pending.thread,
+    version: pending.version,
+  });
+  return {
+    commit: pending.commit,
+    isPromotionPaused,
+    message,
+    version: pending.version,
+  };
 };
 
 const completeRelease = async (
@@ -332,6 +499,13 @@ const completeRelease = async (
   }
   const message = formatTagMessage(pending.header, await notesHandle.text());
   await io.scrubNotes(message);
+
+  if (
+    pending.pushUncertain === true &&
+    (await reconcileUncertainPush(io, pending, message)) === "completed"
+  ) {
+    return finishRelease(io, pending, message);
+  }
 
   const published = io.readPublished();
   const current = releaseRange(io.cwd, input.version, false, published);
@@ -361,18 +535,8 @@ const completeRelease = async (
     throw error;
   }
 
-  pushAndReconcile(io, input.version);
-  await writePending(io.common, {
-    changesFile: pending.changesFile,
-    commit: pending.commit,
-    completedAt: io.now(),
-    header: pending.header,
-    launchedAt: pending.launchedAt,
-    previous: pending.previous,
-    thread: pending.thread,
-    version: pending.version,
-  });
-  return { commit: pending.commit, message, version: input.version };
+  await pushAndReconcile(io, pending);
+  return finishRelease(io, pending, message);
 };
 
 const launcherCommandOf = (): string =>
@@ -404,21 +568,62 @@ const invokeLauncher = (args: {
   return thread === "" ? "started" : thread;
 };
 
-const remoteTagOidIn = (cwd: string, version: string): string | undefined => {
+const readRemoteTagIn = (cwd: string, version: string): RemoteTagLookup => {
   const ref = `refs/tags/${version}`;
   const res = execSyncResult(["git", "ls-remote", "--tags", "origin", ref], {
     cwd,
   });
   if (res.code !== 0) {
-    return undefined;
+    return {
+      error: res.stderr.trim() || `git ls-remote exited ${res.code}`,
+      status: "unreadable",
+    };
   }
   for (const line of res.stdout.split("\n")) {
     const [oid = "", name = ""] = line.split("\t");
     if (name === ref && oid !== "") {
-      return oid;
+      return { oid, status: "present" };
     }
   }
-  return undefined;
+  return { status: "absent" };
+};
+
+const readRemoteTagDetailsIn = (
+  cwd: string,
+  version: string
+): RemoteTagDetails | undefined => {
+  const fetched = execSyncResult(
+    ["git", "fetch", "--quiet", "origin", `refs/tags/${version}`],
+    { cwd }
+  );
+  if (fetched.code !== 0) {
+    return undefined;
+  }
+  const type = execSyncResult(["git", "cat-file", "-t", "FETCH_HEAD"], { cwd });
+  const peeled = execSyncResult(
+    ["git", "rev-parse", "--verify", "FETCH_HEAD^{commit}"],
+    { cwd }
+  );
+  if (type.code !== 0 || peeled.code !== 0) {
+    return undefined;
+  }
+  const isAnnotated = type.stdout.trim() === "tag";
+  let message = "";
+  if (isAnnotated) {
+    const raw = execSyncResult(["git", "cat-file", "tag", "FETCH_HEAD"], {
+      cwd,
+    });
+    if (raw.code !== 0) {
+      return undefined;
+    }
+    const split = raw.stdout.indexOf("\n\n");
+    message = split === -1 ? "" : raw.stdout.slice(split + TAG_BODY_GAP);
+  }
+  return {
+    isAnnotated,
+    message,
+    peeledCommit: peeled.stdout.trim(),
+  };
 };
 
 const realReleaseIo = (cwd = "."): ReleaseIo => {
@@ -431,7 +636,15 @@ const realReleaseIo = (cwd = "."): ReleaseIo => {
   return {
     common,
     createTag: (version: string, commit: string, messageFile: string): void => {
-      gitOut(cwd, ["tag", "-a", version, commit, "-F", messageFile]);
+      gitOut(cwd, [
+        "tag",
+        "-a",
+        "--cleanup=verbatim",
+        version,
+        commit,
+        "-F",
+        messageFile,
+      ]);
     },
     cwd,
     deleteLocalTag: (version: string): void => {
@@ -454,8 +667,10 @@ const realReleaseIo = (cwd = "."): ReleaseIo => {
       }),
     readPrTitles: readPrTitlesFromGitHub,
     readPublished: (): string[] => readPublished(cwd),
-    remoteTagOid: (version: string): string | undefined =>
-      remoteTagOidIn(cwd, version),
+    readRemoteTag: (version: string): RemoteTagLookup =>
+      readRemoteTagIn(cwd, version),
+    readRemoteTagDetails: (version: string): RemoteTagDetails | undefined =>
+      readRemoteTagDetailsIn(cwd, version),
     root,
     scrubNotes: (text: string): Promise<void> => scrubReleaseText(text, root),
   };
@@ -500,10 +715,27 @@ if (import.meta.main) {
     printLine(
       "Approve the release-tags environment on GitHub Actions to sign, attest, and publish."
     );
+    printLine(
+      result.isPromotionPaused
+        ? `Promotion is paused until ${result.version} is published (resumes automatically on the next promotion step, or run tools/promote.sh resume promotion if abandoned).`
+        : "Promotion was already paused; it will stay paused until you run tools/promote.sh resume promotion."
+    );
+  } else if (action === "resume-if-published") {
+    const resumed = await resumePromotionIfPublished(io);
+    if (resumed !== undefined) {
+      printLine(`Resumed promotion: Life ${resumed} is published.`);
+    }
   } else {
-    throw new Error("Expected start [vX.Y.0] or complete <version> <file>");
+    throw new Error(
+      "Expected start [vX.Y.0], complete <version> <file>, or resume-if-published"
+    );
   }
 }
 
 export type { ReleaseIo };
-export { completeRelease, scrubReleaseText, startRelease };
+export {
+  completeRelease,
+  resumePromotionIfPublished,
+  scrubReleaseText,
+  startRelease,
+};

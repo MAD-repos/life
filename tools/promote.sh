@@ -7,7 +7,7 @@
 # Each step runs production's own promoter from a clean production checkout, never the code it verifies. The live
 # checkout follows main (personal delivery), so every subcommand runs production's code: the LaunchAgent runs a copy of
 # production's promote.sh ($ST/promote.sh), and status, approve, claim, report and mail run from that trusted checkout.
-source ~/.zshrc >/dev/null 2>&1; set -o pipefail
+source ~/.zshrc >/dev/null 2>&1; set -o pipefail; setopt POSIX_TRAPS
 REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
 ST=${LIFE_PROMOTION_STATE:-$HOME/.local/state/life-promotion}; mkdir -p $ST
 LABEL=com.ericedouard.life-promotion
@@ -44,6 +44,8 @@ case ${1:-step} in
 step|now)
   take_lock || exit 0
   trusted || { print "could not refresh the production checkout" >&2; exit 1 }
+  [[ -f $COMMON/life-release/paused-promotion && -f $COMMON/life-promotion-paused ]] &&
+    (cd $TRUSTED && bun scripts/release/release-cut.ts resume-if-published) || true
   cd $TRUSTED && bun scripts/doors/promotion.ts step ${${1:#step}:+--now} ;;
 status)
   ready && cd $TRUSTED && bun scripts/doors/promotion.ts status
@@ -51,6 +53,7 @@ status)
 pause|resume)
   [[ $2 == (promotion|admissions) ]] || { print "usage: promote.sh $1 promotion|admissions"; exit 1 }
   if [[ $1 == pause ]]; then touch $COMMON/life-$2-paused; else rm -f $COMMON/life-$2-paused; fi
+  [[ $2 == promotion ]] && rm -f $COMMON/life-release/paused-promotion
   # Resuming promotion also clears an escalation once someone has fixed main.
   [[ $1/$2 == resume/promotion ]] && [[ -f $COMMON/life-promotion.json ]] &&
     jq '.phase = "idle" | .infra = 0 | del(.repair)' $COMMON/life-promotion.json >$COMMON/life-promotion.json.tmp &&
