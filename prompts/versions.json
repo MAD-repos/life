@@ -74,10 +74,10 @@
     "sha256": "bc88c47af21fd7a6b5bd2fbbd246feb9d597b02e4f588010cec4442e5b842aed",
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
   },
-  "main-session.v12.md": {
+  "main-session.v13.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 4/4 passed (live, fabricated inputs)",
-    "sha256": "be368ce2dc8ae98449a063b9964a3a1dfb0e095f790f24be11b95bdf856541cd"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 8/8 passed (live, fabricated inputs)",
+    "sha256": "c30471cf1442de19dfb6b9cbe69882d72143be41158432da59fe78c4778e55af"
   },
   "memory-appointments.v2.md": {
     "sha256": "6951bc1a514bf3d636304a03404b2064da082188ccf8e8be06c2bd1846716684",

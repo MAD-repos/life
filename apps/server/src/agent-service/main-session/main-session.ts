@@ -1,3 +1,4 @@
+import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
 import {
   agentOf,
   assignmentOf,
@@ -92,6 +93,7 @@ interface ActiveAsk {
   cancelRun?: () => Promise<void>;
   /** Its answer, once its turn is under way. */
   ended?: Promise<MainSessionAnswer>;
+  entry: number;
   /** Settles once its turn is running (its `steer` set) or never will: what an ask during `opening` waits on. */
   launched?: PromiseWithResolvers<void>;
   phase: AskPhase;
@@ -277,7 +279,7 @@ async function steerIntoTurn(
     // biome-ignore lint/performance/noAwaitInLoops: each try is on the turn the last wait found
     if (!opening && running.ended && (await running.steer?.(ask, entry))) {
       asked();
-      say({ kind: "thinking" });
+      say({ entry, kind: "thinking", replyEntry: running.entry });
       handle.phase = "running";
       handle.cancelRun = running.cancelRun;
       // A Stop that came while the steer was on its way stops the turn it went into.
@@ -323,7 +325,7 @@ async function answer(
   if (steered) {
     return steered;
   }
-  say({ kind: "thinking" });
+  say({ entry, kind: "thinking" });
   try {
     handle.ended = answerNow(agentService, ask, entry, say, handle, asked);
     return await handle.ended;
@@ -587,7 +589,7 @@ export function storedAnswerOf(
   db: AgentService["db"],
   key: string,
   ask: Pick<Ask, "files" | "words">
-): MainSessionAnswer | { entry: number } | undefined {
+): MainSessionAnswer | { entry: number; kind?: never } | undefined {
   const e = askEntryOf(db, key);
   if (!e) {
     return;
@@ -660,6 +662,23 @@ export async function stopMainSession(
   return undefined;
 }
 
+/** A cold replay has no live prefix. Recover the shared answer before returning a settled steer. */
+const hearStoredSteer = (
+  db: AgentService["db"],
+  key: string | undefined,
+  stored: MainSessionAnswer,
+  hear: (line: MainSessionLine) => void
+): void => {
+  if (key === undefined || stored.kind !== "reply") {
+    return;
+  }
+  const turn = askEntryOf(db, key)?.turn_id;
+  const root = turn && firstThreadEntryOfTurn(db, turn)?.id;
+  if (root && root !== stored.entry) {
+    hear({ entry: stored.entry, kind: "thinking", replyEntry: root });
+  }
+};
+
 /**
  * His words to the main session (`ask.words`), its lines heard by `hear` as they come; its answer. Each ask is one
  * thread entry. A retry under the same key (one of the last `ASKS_KEPT` that reached the session) replays the lines so
@@ -701,11 +720,12 @@ export function askLife(
   };
   const { key } = ask;
   const stored = key ? storedAnswerOf(agentService.db, key, ask) : undefined;
-  if (stored && "kind" in stored) {
+  if (stored?.kind) {
     // A spoken ask ends here, its line his answer: nothing else will end it (`spokenOf` gives `{}` with no conversation).
     if (ask.spoken !== undefined && stored.kind === "error" && stored.entry) {
       endEntryWith(agentService.db, stored.entry, stored.what, true);
     }
+    hearStoredSteer(agentService.db, key, stored, hear);
     return Promise.resolve(stored);
   }
   let isAsked = false;
@@ -713,6 +733,7 @@ export function askLife(
   // His phone says where his ask stands, never "thinking" before anything thinks (his word of 4 Dec 2026).
   say({ kind: "status", state: "received" });
   const handle: ActiveAsk = {
+    entry,
     abort: new AbortController(),
     phase: "queued",
   };

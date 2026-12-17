@@ -152,6 +152,14 @@ See `docs/voice/providers.md` for standalone setup.
   file's size and sha256, each table's rows). Search passages, embeddings and indexing receipts are omitted;
   the normal local search sweep rebuilds them when the restored server starts. Voice identity samples and
   profiles stay in the copy. It refuses a folder with anything in it, and runs while the server does.
+- Running beside the server, the archive is snapshotted before the audio is copied. If a file the snapshot refers
+  to is gone by then (a fragment its block replaced), the export takes a fresh snapshot and copies the new files,
+  up to 3 snapshots, and only while each finds fewer missing. No file under `AUDIO_DIR` is ever left out, so a block
+  whose job came after the last snapshot is still there. What is still missing after that (audio lost from
+  `AUDIO_DIR` itself) is counted as `missingAudio`. A missing pack, source snapshot or completed job's audio still
+  fails the export, as before; for anything else (a fragment, a queued job's block) the daily restic snapshot still
+  goes and reports the count as a server error. A file copied and then gone from `AUDIO_DIR` stays in the export,
+  hashed from its copy.
 - `voice-server import <folder>` needs the server stopped (it takes the archive's lock). It refuses an archive with
   conversations or jobs, or audio in `AUDIO_DIR` other than the export's own, checks every file against the manifest
   before writing, copies beside (`*.importing`), checks the archive's rows against the manifest's counts, migrates
@@ -160,7 +168,7 @@ See `docs/voice/providers.md` for standalone setup.
 - Export, resumed export and import also check the files against the archive's own receipts for raw packs,
   source snapshots and completed jobs with stored audio. A missing file or digest mismatch stops the operation
   even when the manifest matches the damaged bytes. Jobs awaiting their first backfill remain pending.
-- Both print one JSON line, `{ ok, files, bytes }`, or `{ ok: false, error }` with exit code 1.
+- Both print one JSON line, `{ ok, files, bytes }` (export adds `missingAudio`), or `{ ok: false, error }` with exit code 1.
 - With `RESTIC_REPOSITORY`, `RESTIC_PASSWORD` and `RESTIC_BINARY` (restic ≥ 0.17; Life.app bundles 0.19.1) set, the
   daily copy is an incremental restic snapshot of an export (`restic.ts`), staged in `restic-staging/` beside the archive and
   removed after, tagged `daily` from host `voice`. The repository is made the first time (exit 10, or restic's

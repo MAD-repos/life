@@ -155,8 +155,9 @@ struct ThreadView: View {
                                 thread.reveal(origin.at, calendar: calendar)
                                 thread.scroll.go(.row(origin.id))
                             }
-                        } else {
-                            EntryView(entry: entry, thread: thread, actions: actions)
+                        } else if let response = turn.response {
+                            EntryView(entry: response, thread: thread, actions: actions)
+                                .id(response.id.uuidString)
                         }
                     }, at: .follow(turn.id), target: target)
             }, at: .row(turn.id), target: target)

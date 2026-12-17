@@ -157,6 +157,17 @@ const exported = async () => {
     ),
   };
 };
+// An export's answer as its import answers it, when nothing the archive refers to was missing
+// (any missing audio stays in the answer, so it can't equal the import's).
+const restoredOf = ({
+  missingAudio,
+  ...restored
+}: {
+  bytes: number;
+  files: number;
+  missingAudio: number;
+}): { bytes: number; files: number; missingAudio?: number } =>
+  missingAudio === 0 ? restored : { ...restored, missingAudio };
 const target = () => {
   const at = join(dir, `install-${randomUUID()}`);
   return { audio: join(at, "audio"), db: join(at, "archive.sqlite") };
@@ -178,7 +189,9 @@ test("voice-restic-round-trip, voice-backup-restore-search: an export restores a
   ).rejects.toThrow("is not empty");
 
   const to = target();
-  expect(await importArchive(folder, to.db, to.audio)).toStrictEqual(totals);
+  expect(await importArchive(folder, to.db, to.audio)).toStrictEqual(
+    restoredOf(totals)
+  );
   expect(await readdir(join(to.audio, "blocks/s"))).toStrictEqual(["1-a.ogg"]);
   const db = connect(to.db);
   expect(countRows(db, conversations)).toBe(1);
@@ -299,14 +312,14 @@ test("import refuses occupied non-conversation owner tables, WAL-only rows, unkn
   emptyMigrated.db.$client.close(true);
   expect(
     await importArchive(folder, emptyMigrated.to.db, emptyMigrated.to.audio)
-  ).toStrictEqual(totals);
+  ).toStrictEqual(restoredOf(totals));
 
   const zeroByte = target();
   await mkdir(join(zeroByte.db, ".."), { recursive: true });
   await writeFile(zeroByte.db, "");
   expect(
     await importArchive(folder, zeroByte.db, zeroByte.audio)
-  ).toStrictEqual(totals);
+  ).toStrictEqual(restoredOf(totals));
 
   // 2. Quiet-ranges-only destination (with existing audio) is refused and untouched.
   const quietOnly = await makeMigrated();
@@ -473,7 +486,9 @@ test("voice-a-polish-resumable-backup: an interrupted staging export reuses publ
     expect(copied.some((path) => path.endsWith(firstChunk))).toBe(false);
     expect(statSync(join(folder, "archive.sqlite")).ino).toBe(archive.ino);
     const to = target();
-    expect(await importArchive(folder, to.db, to.audio)).toStrictEqual(totals);
+    expect(await importArchive(folder, to.db, to.audio)).toStrictEqual(
+      restoredOf(totals)
+    );
     expect(await Bun.file(join(to.audio, "blocks/s/3-c.ogg")).text()).toBe(
       "second chunk"
     );

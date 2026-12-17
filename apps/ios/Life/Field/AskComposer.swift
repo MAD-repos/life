@@ -24,7 +24,13 @@ struct AskComposer<Plus: View>: View {
     /// Isolates the underlying text field when entering or leaving draft-edit mode so draft text never bleeds back.
     internal var textFieldID: String = "composer"
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var run = FieldDictationRun()
+
+    /// The placeholder's ink: darker in light, where the bars' clear glass lets text behind it show through.
+    private var promptOpacity: Double {
+        colorScheme == .light ? Metrics.Opacity.promptLight : Metrics.Opacity.pending
+    }
     /// His focus as the composer shows it: set in one animation on the keyboard's curve, so the glass, the words, the +
     /// and the thread's inset all reshape together, never the inner row alone inside a box that jumped.
     @State private var isFocusShown = false
@@ -43,7 +49,7 @@ struct AskComposer<Plus: View>: View {
                 ZStack(alignment: .topLeading) {
                     TextField(
                         "", text: $text, selection: $run.selection,
-                        prompt: Text(prompt).foregroundStyle(Palette.fg.opacity(Metrics.Opacity.pending)),
+                        prompt: Text(prompt).foregroundStyle(Palette.fg.opacity(promptOpacity)),
                         axis: .vertical
                     )
                     .id(textFieldID)

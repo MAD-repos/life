@@ -252,6 +252,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
 
     /// Local receipts from this phone's completed reply, retained across conversation reads.
     public var memoryReceipt: MemoryReceipt?
+    public var replyEntry: Int?
     public var askKey: String?
     /// Life's number for the entry: what a reaction names.
     public let id: Int

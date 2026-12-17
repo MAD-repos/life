@@ -5,7 +5,7 @@ import LifeWire
 enum MainSessionLine: Equatable {
     /// Where his ask stands before anything thinks: Life has it, or it waits behind his last ask.
     case status(LiveAnswer.Stage)
-    case thinking
+    case thinking(entry: Int?, replyEntry: Int?)
     case step(verb: String, what: String)
     case words(String)
     /// A block Life checked: the words after it are a new stretch (the block itself shows in the settled answer).
@@ -18,7 +18,7 @@ enum MainSessionLine: Equatable {
         switch kind {
         case "status" where o["state"] as? String == "received": self = .status(.received)
         case "status" where o["state"] as? String == "queued": self = .status(.queued)
-        case "thinking": self = .thinking
+        case "thinking": self = .thinking(entry: o["entry"] as? Int, replyEntry: o["replyEntry"] as? Int)
         case "step": self = .step(verb: o["verb"] as? String ?? "", what: o["what"] as? String ?? "")
         case "words": guard let text = o["text"] as? String else { return nil }; self = .words(text)
         case "reaction": guard let with = o["with"] as? String else { return nil }; self = .reaction(with)

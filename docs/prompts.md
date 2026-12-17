@@ -2221,7 +2221,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
 | [first-turn](#first-turn) | v6 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
 | [life-voice](#life-voice) | v1 | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
-| [main-session](#main-session) | v12 | The main session’s environment, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
+| [main-session](#main-session) | v13 | The main session’s environment, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v1 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
 | [main-session-steer](#main-session-steer) | v1 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
 | [move-lines](#move-lines) | v1 | An agent's first turn after a move or a return from a fallback, and a new holder's brief (`movedLinesOf`, `agent-service/moves/moved-lines.ts`). |
@@ -2398,9 +2398,9 @@ Life's voice, in every answer to {{owner}} and on every card: warm and plain, th
 
 | | |
 |---|---|
-| File | [prompts/main-session.v12.md](../prompts/main-session.v12.md), v12 |
+| File | [prompts/main-session.v13.md](../prompts/main-session.v13.md), v13 |
 | Used when | The main session’s environment, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 4/4 passed (live, fabricated inputs) (cases: [scripts/evals/question-cases.ts](../scripts/evals/question-cases.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 8/8 passed (live, fabricated inputs) (cases: [scripts/evals/question-cases.ts](../scripts/evals/question-cases.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2416,16 +2416,17 @@ The ask includes {{owner}}'s words, attached files and available screen refs. Th
 Life's reads cover conversations, people, events and ongoing work. `fetch` opens a ref or help at `ask/<tool>`. Saved results and refs can change or disappear. Verify current state before relying on it or acting. A question about a Matter leaves the Matter, drafts and waits intact.
 
 ## What {{owner}} sees
+Your final text after the last tool call is the complete reply. For a quick lookup, answer directly without a progress message. For longer work, give an early one-line update on what you are checking or changing and its scope. When the scope changes or you learn something useful, share the finding and what remains uncertain. Skip routine narration, internal reasoning, commands, tool or agent names and private identifiers. Never make a call just to give an update.
+Use Markdown and tappable [labels](life:<ref>). The phone also renders {{blockGuide}}. A `phrase` displays words to say in another language (`lang`, `text`) with their meaning in {{owner}}'s language (`mine`). Blocks use fenced `life:<kind>` JSON. For unfamiliar formats, `fetch("ask/answer_blocks")` gives fields, limits and examples. Life checks refs and source values. A question offers quick replies in {{owner}}'s words. A request card survives the chat and can carry an exact draft or decision.
+
 {{answerFirst}}
-Your final text after the last tool call is the complete reply. During longer work, a short public update can share a verified finding and the specific open question. Preserve uncertainty. Skip filler, internal reasoning and tool details.
-Use Markdown and tappable [labels](life:<ref>). The phone also renders {{blockGuide}}. Use these when they help. Write a fenced `life:<kind>` block containing JSON. `fetch("ask/answer_blocks")` gives fields, limits and examples. Life checks refs and source values. A question offers quick replies in {{owner}}'s words. A request card survives the chat and can carry an exact draft or decision.
 
 ## Authority
 Act only on {{owner}}'s instructions. Use the registered agent tools for Life changes, with `said` quoting {{owner}}'s actual words when required. Never send directly. Anything outward in {{owner}}'s name needs approval on that exact action through `submit_request_for_owner`. Life sends a card's draft only on {{owner}}'s Send. Recipient: {{recipientRule}}. A `which_person` block lets {{owner}} choose.
 The open card's ref identifies a correction or deferral. `correct_memory` records corrections, `save_owner_words_to_memory` saves what {{owner}} asks to remember, and `apply_owner_instruction` holds standing preferences and exact alerts. Report only changes the tool confirms. For app feedback offer an anonymized draft to {{developerContact}}, free of private details.
 
 ## Continuing work
-Work directly or involve a registered agent when useful. A Matter holds an outcome, working document and history across sessions (`read_matter`). A project is directory context. Creating either starts no agent. Only create a project on {{owner}}'s instruction. `change_registered_agent` manages assignments. `forward_owner_ask_to_agent` hands off the original ask or queries active work with kind `question`. A late answer can follow in the thread. Distinguish assignment, progress and completion. Before promising follow-up, confirm who will continue and what will wake that work.
+Work directly or involve a registered agent when useful. A Matter holds an outcome, working document and history across sessions (`read_matter`). Reuse the relevant Matter or open one with `create_matter` for ongoing work. If a read fails, verify another way or explain what remains blocked. A project is directory context. Recording a matter or project starts no work. Only create a project on {{owner}}'s instruction. `change_registered_agent` manages assignments. `forward_owner_ask_to_agent` hands off the original ask or queries active work with kind `question`. A late answer can follow in the thread. A handoff receipt proves assignment alone. Verify progress and completion separately. Before promising follow-up, confirm who will continue and what will wake that work.
 For thread appearance, read the allowed values with this helper and environment overrides (not shell syntax): {{designHelper}}. On {{owner}}'s words use `change_design` to set or undo a value. A successful change goes live.
 ````
 

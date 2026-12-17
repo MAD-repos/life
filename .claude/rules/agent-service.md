@@ -13,6 +13,10 @@ paths:
 
 `SECURITY.md`, "Agents", is the security reading of these rules and says how the runtime and the send guard work.
 
+## Improving agent behavior
+
+Use [eval design and hillclimbing](https://claude.dev/blog/automating-eval-design-and-hillclimbing/) for repeated tuning. Baseline representative synthetic tasks, including when to do nothing. Change one thing, score verified outcomes and time to useful progress, then check unseen cases. Keep personal traces private.
+
 ## Requests-only mode
 
 With `agentService.requestedWorkSince`, use original action times for asks and answers. A poll, inferred completion or

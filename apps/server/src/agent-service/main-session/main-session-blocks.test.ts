@@ -449,7 +449,7 @@ test("a short answer can lead as a heading, with evidence and public verificatio
   expect(brief).toContain("Link the evidence");
   expect(brief).not.toContain("anything longer, hand to an agent");
   expect(brief).not.toContain("End with one");
-  expect(brief).toContain("Creating either starts no agent");
+  expect(brief).toContain("Recording a matter or project starts no work");
   expect(brief).toContain(
     "A question about a Matter leaves the Matter, drafts and waits intact"
   );

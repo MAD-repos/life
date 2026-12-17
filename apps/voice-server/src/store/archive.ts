@@ -6,6 +6,7 @@ import { connect, migrateDb } from "@voice/db";
 import { events } from "@voice/db/schema";
 import type { SQL } from "drizzle-orm";
 import { desc, eq, sql } from "drizzle-orm";
+import { isJobHeldSql } from "./held-jobs";
 import { clearCopiedSearch } from "./passages";
 
 export function archiveFile(db: Db) {
@@ -44,6 +45,27 @@ export const archivedAudioDigests = function* archivedAudioDigests(
        where object_key is not null and state = 'completed'`
       )
       .iterate();
+  } finally {
+    db.close(true);
+  }
+};
+
+// Every audio key the archive `file` refers to: packs and source snapshots, jobs' audio (blocks and
+// older uploads), speech fragments waiting for their block, and thin phones' page batches.
+export const readReferencedAudioKeys = (file: string): Set<string> => {
+  const db = openReadOnly(file);
+  try {
+    return new Set(
+      db
+        .query<{ key: string }, []>(
+          `select key from backup_files where kind in ('pack','source_db')
+           union select object_key from transcription_jobs where object_key is not null
+           union select object_key from speech_fragments where object_key is not null
+           union select object_key from raw_pages`
+        )
+        .all()
+        .map((r) => r.key)
+    );
   } finally {
     db.close(true);
   }
@@ -196,9 +218,12 @@ const twice = (rows: SQL) => sql`(select count(*) from (
     from (${rows}) x, json_each(x.pages) r)
   where first <= before)`;
 
-/** Counts owner speaker assignments whose job is held by no live conversation, using a non-correlated list subquery. */
-export const STRANDED_NAMES_SQL = sql`select count(*) from speaker_assignments a where a.source = 'owner'
-  and a.job_id not in (select job_id from conversation_jobs)`;
+/** Counts owner speaker assignments whose job no live conversation holds, checking each named job once by its own turns. */
+export const STRANDED_NAMES_SQL = sql`with named as (
+    select distinct job_id from speaker_assignments where source = 'owner'),
+  held as (select job_id from named where ${isJobHeldSql(sql`named.job_id`)})
+  select count(*) from speaker_assignments a where a.source = 'owner'
+    and a.job_id not in (select job_id from held)`;
 
 export function readArchiveCounts(db: Db) {
   // `get` on raw SQL gives the values alone; `all` names them.

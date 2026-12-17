@@ -28,6 +28,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { logChange, turnKey } from "./change-log";
+import { isJobHeldSql } from "./held-jobs";
 
 // A split row is a recognized, unnamed turn in a candidate group, not a label or owner row.
 export const readSplitAssignments = (db: Db) =>
@@ -251,19 +252,22 @@ export function voicedIn(db: Db, jobIds: string[], personIds: string[]) {
   if (jobIds.length === 0 && personIds.length === 0) {
     return [];
   }
+  // The people's jobs as ids first: matched against a subquery, SQLite builds the whole view instead
+  // of seeking each job's turns.
   const named = db
-    .select({ jobId: speakerAssignments.jobId })
+    .selectDistinct({ jobId: speakerAssignments.jobId })
     .from(speakerAssignments)
-    .where(inArray(speakerAssignments.personId, personIds));
+    .where(inArray(speakerAssignments.personId, personIds))
+    .all()
+    .map((r) => r.jobId);
+  const ids = [...new Set([...jobIds, ...named])];
+  if (ids.length === 0) {
+    return [];
+  }
   const rows = db
     .selectDistinct({ id: conversationJobs.conversationId })
     .from(conversationJobs)
-    .where(
-      or(
-        inArray(conversationJobs.jobId, jobIds),
-        inArray(conversationJobs.jobId, named)
-      )
-    )
+    .where(inArray(conversationJobs.jobId, ids))
     .all();
   return rows.map((r) => r.id);
 }
@@ -278,7 +282,7 @@ export function expireVoiceSamples(db: Db) {
     where not exists (select 1 from ${voiceProfiles} p where p.sample_id = s.id)
       and (
         (s.created_at < ${days(1)}
-          and not exists (select 1 from ${conversationJobs} j where j.job_id = s.job_id))
+          and not ${isJobHeldSql(sql`s.job_id`)})
         or exists (
           select 1 from ${assignments} a
           where a.job_id = s.job_id and a.speaker_label = s.speaker_label

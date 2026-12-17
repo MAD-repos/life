@@ -184,6 +184,7 @@ import LifeTransport
         /// Seconds between the lines of that answer, which then comes as it is written: a step, its words a few at a time,
         /// then its block (for watching motion).
         var pace: Double?
+        var steerWords: String?
     }
 
     // URLProtocol isn't marked Sendable; the system starts and stops each instance from its own threads.
@@ -648,6 +649,12 @@ import LifeTransport
                     return ended(#"{"kind":"reply","entry":0,"text":"","refs":[],"acts":[]}"#)
                 }
                 log(["tool": tool, "words": words])
+                // The conversation fixture already has entry 2.
+                if words == held.scenario.steerWords {
+                    return ended(
+                        #"{"kind":"reply","entry":3,"text":"","refs":[],"acts":[]}"#,
+                        lines: [["kind": "thinking", "entry": 3, "replyEntry": 1]])
+                }
                 let blocks =
                     held.scenario.items.isEmpty
                     ? ""
@@ -670,7 +677,14 @@ import LifeTransport
                             "text": spokenWords[$0..<min($0 + 4, spokenWords.count)].joined(separator: " ") + " ",
                         ]
                     }
-                let lines: [[String: Any]] = [["kind": "step", "verb": "Reading", "what": "your asks"]] + spoken
+                var lines: [[String: Any]] = [["kind": "step", "verb": "Reading", "what": "your asks"]]
+                if held.scenario.steerWords != nil {
+                    lines = [
+                        ["kind": "thinking", "entry": 1],
+                        ["kind": "step", "verb": "Checking", "what": "your schedule"],
+                    ]
+                }
+                lines += spoken
                 return ended(
                     String(decoding: (try? JSONSerialization.data(withJSONObject: reply)) ?? Data(), as: UTF8.self),
                     lines: lines, pace: held.scenario.pace)
