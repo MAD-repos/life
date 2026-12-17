@@ -73,12 +73,71 @@ const commandTitleOf = (actions: unknown): "read" | "ls" | "grep" | "shell" => {
   return "shell";
 };
 
-// Codex can send both private reasoning and public summaries. Only a complete, short
-// heading at the start of a public section is activity. Never accumulate its body.
+// Only retain the bounded opening of a public summary. A chunk boundary is not
+// a sentence boundary (e.g. the dot in a hostname).
 const SUMMARY_PREFIX_LIMIT = 170;
-const HEADING = /^\*\*(?<title>[\p{L}\p{M}\p{N} ,’'()&-]{2,80})\*\*/u;
+const TITLE = /^[\p{L}\p{M}\p{N} ,’'()&:-]{2,80}$/u;
+type SummaryTurn = Pick<ActiveTurn, "summary">;
+
+const BOLD = /^\*\*(?<title>[^*\r\n]+)\*\*/u;
+const LINE_END = /[.!?](?=\s)|[。！？\r\n]/u;
+const HEADING_MARK = /^#{1,6} +/u;
+const FINAL_POINT = /[.!?]$/u;
+const UNSPACED_COLON = /:(?! )/u;
+
+const summaryUpdateOf = (
+  turn: SummaryTurn,
+  item: string,
+  part: number,
+  delta: string,
+  isComplete: boolean
+): Update => {
+  const prior = turn.summary;
+  const isSame = prior?.item === item && prior.part === part;
+  if (isSame && prior.prefix === undefined) {
+    return { kind: "thinking" };
+  }
+  // The completed item contains the whole public section, not another delta.
+  const prefix = isSame && !isComplete ? (prior.prefix ?? "") : "";
+  const text = prefix + delta.slice(0, SUMMARY_PREFIX_LIMIT - prefix.length);
+  const start = text.trimStart();
+  const bold = BOLD.exec(start)?.groups?.title;
+  const end = start.search(LINE_END);
+  turn.summary = { item, part };
+  if (bold === undefined && end < 0) {
+    if (text.length >= SUMMARY_PREFIX_LIMIT) {
+      return { kind: "thinking" };
+    }
+    if (!isComplete) {
+      turn.summary.prefix = text;
+      return { kind: "thinking" };
+    }
+  }
+  const first = end < 0 ? start : start.slice(0, end);
+  const heading = (bold ?? first.replace(HEADING_MARK, ""))
+    .trim()
+    .replace(FINAL_POINT, "");
+  return TITLE.test(heading) && !UNSPACED_COLON.test(heading)
+    ? { heading, kind: "thinking" }
+    : { kind: "thinking" };
+};
+
+const completedSummaryOf = (
+  turn: SummaryTurn,
+  id: string,
+  summary: unknown
+): Update | undefined => {
+  if (!(id && Array.isArray(summary))) {
+    return undefined;
+  }
+  const last: unknown = summary.at(-1);
+  return typeof last === "string"
+    ? summaryUpdateOf(turn, id, summary.length - 1, last, true)
+    : undefined;
+};
+
 export const codexThinkingOf = (
-  turn: Pick<ActiveTurn, "summary">,
+  turn: SummaryTurn,
   method: string,
   params: Record<string, unknown>
 ): Update => {
@@ -91,30 +150,20 @@ export const codexThinkingOf = (
   ) {
     return { kind: "thinking" };
   }
-  if (turn.summary?.item !== itemId || turn.summary.part !== summaryIndex) {
-    turn.summary = { item: itemId, part: summaryIndex, prefix: "" };
-  }
-  const section = turn.summary;
-  if (section.prefix === undefined) {
-    return { kind: "thinking" };
-  }
-  const text = (
-    section.prefix + delta.slice(0, SUMMARY_PREFIX_LIMIT)
-  ).trimStart();
-  const heading = HEADING.exec(text)?.groups?.title?.trim();
-  section.prefix =
-    heading || text.length >= SUMMARY_PREFIX_LIMIT || text.includes("\n")
-      ? undefined
-      : text;
-  return heading ? { heading, kind: "thinking" } : { kind: "thinking" };
+  return summaryUpdateOf(turn, itemId, summaryIndex, delta, false);
 };
 
 export function itemUpdateOf(
   item: Record<string, unknown>,
-  state: string
+  state: string,
+  turn?: SummaryTurn
 ): Update | undefined {
   const id = typeof item.id === "string" ? item.id : "";
   switch (item.type) {
+    case "reasoning":
+      return state === "completed" && turn
+        ? completedSummaryOf(turn, id, item.summary)
+        : undefined;
     case "commandExecution":
       return {
         id,

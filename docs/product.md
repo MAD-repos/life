@@ -79,7 +79,7 @@ that safe.
     once, then ends in the answer, a card, or a plain line saying what Life couldn't do and why; never silence.
     A quiet line says “Sending…”, “Life has it” or “Waiting for your last ask”. As work starts the whole
     line shimmers gently (still with Reduce Motion). Show one working line even as another ask connects.
-    Show the current tool activity or a short public Codex summary heading when available. Headings appear
+    Show the current tool activity or the short opening line of a public Codex summary. Summaries appear
     only on his phone during the turn. Private reasoning stays out of the thread. A longer search can
     share one grounded finding and the question still open. Keep the words above the line through later
     steps and reconnects. Offline or reconnecting, show that instead of animated work. Once complete,

@@ -293,3 +293,94 @@ describe("provider summaries", () => {
     ]);
   });
 });
+
+describe("one-line public activity", () => {
+  test("a complete first sentence or line survives every split, without later prose", () => {
+    const checking = "確認中";
+    for (const [text, title] of [
+      ["Checking April invoices. More detail.", "Checking April invoices"],
+      ["### Avril: factures à vérifier\nDetails", "Avril: factures à vérifier"],
+      [`${checking}。次`, checking],
+      ["**April: matching invoices**\nMore", "April: matching invoices"],
+    ] as const) {
+      for (let split = 0; split <= text.length; split += 1) {
+        const { said, summary } = summaryStream();
+        summary(text.slice(0, split));
+        summary(text.slice(split));
+        expect(said).toStrictEqual([
+          { kind: "step", summary: true, verb: title, what: "" },
+        ]);
+      }
+    }
+  });
+
+  test("never expose a partial sentence as single characters arrive", () => {
+    const { said, summary } = summaryStream();
+    for (const character of "Checking the April receipts.") {
+      summary(character);
+      expect(said).toStrictEqual([]);
+    }
+    summary(" Next sentence");
+    expect(said).toStrictEqual([
+      {
+        kind: "step",
+        summary: true,
+        verb: "Checking the April receipts",
+        what: "",
+      },
+    ]);
+  });
+});
+
+describe("public activity boundaries", () => {
+  test("an unpunctuated public line settles once and only from the public field", () => {
+    const { h, said, summary, turn } = summaryStream();
+    const item = {
+      id: "r1",
+      type: "reasoning",
+      summary: ["Reviewing April payments"],
+      content: ["Private text"],
+    };
+    summary("Reviewing April");
+    expect(said).toStrictEqual([]);
+    const finish = (record: typeof item): void => {
+      const u = itemUpdateOf(record, "completed", turn);
+      if (u) {
+        h.hear(u);
+      }
+    };
+    finish(item);
+    finish(item);
+    finish({ ...item, id: "r2", summary: [] });
+    summary("Checking receipts. Details", 0, "r3");
+    finish({ ...item, id: "r3", summary: ["Checking receipts. Details"] });
+    finish({ ...item, id: "r4", summary: ["Checking the March total."] });
+    expect(said).toStrictEqual(
+      [
+        "Reviewing April payments",
+        "Checking receipts",
+        "Checking the March total",
+      ].map((verb) => ({ kind: "step", summary: true, verb, what: "" }))
+    );
+  });
+
+  test("never try another line after an unsafe or oversized first line", () => {
+    const prefixLimit = 170;
+    for (const text of [
+      "Run `pwd`",
+      "Review https://example.org",
+      "Check example.org",
+      "Read /tmp/file",
+      "Checking user@example.org",
+      "**Incomplete",
+      "a".repeat(prefixLimit),
+      `${" ".repeat(prefixLimit - "An incom".length)}An incomplete sentence`,
+      "Checking\u202e files",
+    ]) {
+      const { said, summary } = summaryStream();
+      summary(`${text}\n`);
+      summary("Second line. More");
+      expect(said).toStrictEqual([]);
+    }
+  });
+});
