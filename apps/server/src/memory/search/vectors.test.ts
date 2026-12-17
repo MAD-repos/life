@@ -6,9 +6,9 @@ import {
   bytesOf,
   EMBEDDER_MODEL,
   embedderAt,
+  float16VectorOf,
   nearestGroups,
   textHashOf,
-  vectorOf,
 } from "../../core/embedder";
 import { VECTORS } from "../store/memory-paths";
 import {
@@ -84,11 +84,16 @@ test("embedding caps a tick at 256 missing texts and reselects newest arrivals",
   if (!row) {
     throw new Error("missing stored vector");
   }
-  expect([...vectorOf(row.vector)]).toEqual([
-    Math.fround(0.6),
-    Math.fround(0.8),
+  expect(row.vector.byteLength).toBe(4);
+  expect([...float16VectorOf(row.vector)]).toEqual([
+    Math.f16round(0.6),
+    Math.f16round(0.8),
   ]);
   expect(row?.partition).toBe(0);
+  expect(
+    db.query<{ user_version: number }, []>("pragma user_version").get()
+      ?.user_version
+  ).toBe(2);
   db.close();
 });
 
@@ -142,6 +147,17 @@ test("legacy vectors retain hashes through normalized partition conversion and p
       )
       .get()?.n
   ).toBe(5);
+  expect(
+    reshaped.query<{ user_version: number }, []>("pragma user_version").get()
+      ?.user_version
+  ).toBe(2);
+  expect(
+    reshaped
+      .query<{ n: number }, []>(
+        "select length(vector) as n from vectors limit 1"
+      )
+      .get()?.n
+  ).toBe(4);
   reshaped.close();
   expect(readNearest([3, 4], () => items)).toEqual(["a", "b"]);
   await embedNew(
