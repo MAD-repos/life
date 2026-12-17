@@ -15,8 +15,8 @@ struct SettingStepper: View {
                 .contentTransition(.numericText(value: Double(value)))
                 .foregroundStyle(Palette.fg)
             HStack(spacing: Metrics.Spacing.zero) {
-                step(-step, mark: .minus, label: "Less")
-                step(step, mark: .plus, label: "More")
+                step(-step, mark: .minus, label: PhoneCopy.less)
+                step(step, mark: .plus, label: PhoneCopy.more)
             }
             .pillFill(Palette.wash)
         }

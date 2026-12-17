@@ -100,6 +100,12 @@ nonisolated public enum PhoneCopy {
     public static let photos: String = "Photos"
     /// Dictation status while speech turns into words.
     public static let writing: String = "Writing…"
+    /// Decrements a stepper or collapses extra options.
+    public static let less: String = "Less"
+    /// Increments a stepper or reveals extra options.
+    public static let more: String = "More"
+    /// Attribution label for what the owner said.
+    public static let youSaid: String = "You said"
 
     /// How long a mute lasts, as its choice says it.
     public static func mute(_ mute: ChatMarkTap.Mute) -> String {

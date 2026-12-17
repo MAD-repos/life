@@ -63,7 +63,7 @@ struct PreferenceEditor: View {
                     .disabled(words.isEmpty || life.isOutOfReach)
                 QuietChip("Cancel") { done() }
                 Spacer()
-                QuietChip(title: more ? "Less" : "More") {
+                QuietChip(title: more ? PhoneCopy.less : PhoneCopy.more) {
                     focused = false
                     more.toggle()
                 }
@@ -105,7 +105,7 @@ struct PreferenceEditor: View {
             if effects.contains(where: { $0.label == effect && $0.effect == "direct" }) {
                 SettingsNote(text: "You still approve each message before Life sends it.")
             }
-            if let line, line.said != line.text { SaidMessage(text: line.said, line: "You said") }
+            if let line, line.said != line.text { SaidMessage(text: line.said, line: PhoneCopy.youSaid) }
             if let line {
                 HStack {
                     QuietChip("End now") { confirm(line, deleting: false) }
