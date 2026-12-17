@@ -7,7 +7,10 @@ import { withScratchDir } from "../shared/script-cli";
 import { otaTargetsOf, parseCliArgs } from "./install-phone-ota";
 import { phoneArchiveCommand } from "./phone-archive";
 import {
+  archiveWithFallback,
   declaredEntitlements,
+  finishRun,
+  isStampOf,
   runIdOf,
   signedBundlesOf,
 } from "./phone-ci-archive";
@@ -84,6 +87,40 @@ describe("phone build on GitHub", () => {
     expect(() => parseCliArgs(["--compile-on", "elsewhere"])).toThrow(
       "mac or github"
     );
+  });
+
+  // Regression case: phone-build-wrong-commit
+  it("only an app stamped with the requested commit is accepted", () => {
+    const commit = "159d71e2f8f54d35d44cffe63aa7d5b76f77ea02";
+    expect(isStampOf("159d71e2f8", commit)).toBe(true);
+    expect(isStampOf("159d71e", commit)).toBe(true);
+    for (const stamp of ["", "159d", "159d71e2f8+", "nogit", "309c19f860"]) {
+      expect(isStampOf(stamp, commit)).toBe(false);
+    }
+  });
+
+  // Regression case: phone-build-github-fails
+  it("the Mac compiles when GitHub fails, and only then", async () => {
+    const onMac = (): Promise<string> => Promise.resolve("mac");
+    expect(
+      await archiveWithFallback(() => Promise.resolve("github"), onMac)
+    ).toBe("github");
+    expect(
+      await archiveWithFallback(
+        () => Promise.reject(new Error("timed out")),
+        onMac
+      )
+    ).toBe("mac");
+  });
+
+  it("a run that fails or times out is cancelled, and stays a failure", async () => {
+    const calls: string[] = [];
+    const failing = (args: string[]): Promise<string> => {
+      calls.push(args.slice(0, 3).join(" "));
+      return Promise.reject(new Error(args[1]));
+    };
+    await expect(finishRun(failing, "12")).rejects.toThrow("watch");
+    expect(calls).toStrictEqual(["run watch 12", "run cancel 12"]);
   });
 
   // Regression case: phone-build-no-secrets

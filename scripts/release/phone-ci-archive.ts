@@ -2,7 +2,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 import { MIN } from "@life/server/src/core/clock";
-import { exec, execOk } from "@life/server/src/core/proc";
+import { execOk } from "@life/server/src/core/proc";
 import { Glob } from "bun";
 import { timedStep, withScratchDir } from "../shared/script-cli";
 import type { OtaTargetSpec } from "./ota-signing";
@@ -20,7 +20,7 @@ const IOS = join(import.meta.dir, "../../apps/ios");
 const BUNDLE_VARIABLE = /\$\(PHONE_BUNDLE_ID\)/gu;
 const TEAM_VARIABLE = /\$\(AppIdentifierPrefix\)/gu;
 const SHORT_SHA = 7;
-const DOWNLOAD_LIMIT: number = 10 * MIN;
+const DOWNLOAD_LIMIT: number = 5 * MIN;
 const GH_LIMIT: number = 2 * MIN;
 const APP_PATH = "Products/Applications/Life.app";
 
@@ -165,6 +165,38 @@ const verifyExportedEntitlements = async (
     );
   });
 
+type Gh = (args: string[], timeout?: number) => Promise<string>;
+
+/** The app's own stamp names the commit it was compiled from, as a short sha; `+` marks uncommitted changes. */
+const isStampOf = (stamp: string, commit: string): boolean =>
+  stamp.length >= SHORT_SHA && commit.startsWith(stamp);
+
+/** Waits for the run to succeed. One that fails or takes too long is cancelled, so it never outlives the Mac's build. */
+const finishRun = async (gh: Gh, run: string): Promise<void> => {
+  try {
+    await gh(
+      ["run", "watch", run, "--exit-status", "--interval", "10"],
+      RUN_LIMIT
+    );
+  } catch (error) {
+    await gh(["run", "cancel", run]).catch((): string => "");
+    throw error;
+  }
+};
+
+/** The build number from GitHub, or from this Mac when GitHub could not deliver one. */
+const archiveWithFallback = async (
+  onGitHub: () => Promise<string>,
+  onMac: () => Promise<string>
+): Promise<string> => {
+  try {
+    return await onGitHub();
+  } catch (error) {
+    process.stdout.write(`Compiling on this Mac instead: ${String(error)}\n`);
+    return await onMac();
+  }
+};
+
 /** Compiles `commit` on GitHub and leaves its archive, signed ad hoc, at `archivePath`. Returns its build number. */
 const archivePhoneOnGitHub = async (opts: {
   archivePath: string;
@@ -173,7 +205,7 @@ const archivePhoneOnGitHub = async (opts: {
   repo: string;
 }): Promise<string> => {
   const { archivePath, commit, declared, repo } = opts;
-  const gh = (args: string[], timeout = GH_LIMIT): Promise<string> =>
+  const gh: Gh = (args, timeout = GH_LIMIT) =>
     execOk(["gh", ...args], { cwd: repo, timeout });
   const run = runIdOf(
     await gh([
@@ -187,14 +219,7 @@ const archivePhoneOnGitHub = async (opts: {
     ])
   );
   process.stdout.write(`GitHub run ${run}\n`);
-  try {
-    await timedStep("compile on GitHub", () =>
-      gh(["run", "watch", run, "--exit-status", "--interval", "10"], RUN_LIMIT)
-    );
-  } catch (error) {
-    await exec(["gh", "run", "cancel", run], { cwd: repo });
-    throw error;
-  }
+  await timedStep("compile on GitHub", () => finishRun(gh, run));
   return await withScratchDir("life-phone-archive-", async (dir) => {
     await timedStep("download", () =>
       gh(
@@ -214,7 +239,7 @@ const archivePhoneOnGitHub = async (opts: {
     ]);
     const app = join(archivePath, APP_PATH);
     const stamp = (await Bun.file(join(app, "build-stamp.txt")).text()).trim();
-    if (stamp.length < SHORT_SHA || !commit.startsWith(stamp)) {
+    if (!isStampOf(stamp, commit)) {
       throw new Error(`GitHub compiled ${stamp}, not ${commit}`);
     }
     await timedStep("ad hoc signature", () => signAdHoc(app, declared));
@@ -224,7 +249,10 @@ const archivePhoneOnGitHub = async (opts: {
 
 export {
   archivePhoneOnGitHub,
+  archiveWithFallback,
   declaredEntitlements,
+  finishRun,
+  isStampOf,
   runIdOf,
   signAdHoc,
   signedBundlesOf,

@@ -29,6 +29,7 @@ import {
 import { archivePhone } from "./phone-archive";
 import {
   archivePhoneOnGitHub,
+  archiveWithFallback,
   declaredEntitlements,
   verifyExportedEntitlements,
 } from "./phone-ci-archive";
@@ -549,12 +550,7 @@ async function main() {
     });
   };
   const build = opts.compileOnGitHub
-    ? await archiveOnGitHub().catch(async (error: Error): Promise<string> => {
-        process.stdout.write(
-          `Compiling on this Mac instead: ${error.message}\n`
-        );
-        return await archiveLocally();
-      })
+    ? await archiveWithFallback(archiveOnGitHub, archiveLocally)
     : await archiveLocally();
   if (opts.configuration === "Release") {
     await timedStep("dsyms", () =>
