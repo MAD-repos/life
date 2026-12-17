@@ -19,8 +19,6 @@ struct RootView: View {
     }
 
     private static let shortMatterPromptLimit: Int = 18
-    private static let scrimMidStop: Double = 0.22
-    private static let scrimSolidStop: Double = 0.4
 
     @Environment(SyncStore.self) private var sync
     @AppStorage(Appearance.key) private var appearance = Appearance.auto
@@ -381,27 +379,12 @@ struct RootView: View {
 
     private var isResolvingOverlay: Bool { !ComposerOwner.current(door: door, life: life).canSend }
 
-    /// The Life tab's bottom bar, on the thread or under `page`: the field, the compact tabs under it,
-    /// over a smooth page-colored fade that turns solid before the field so scrolled content never bleeds through.
+    /// The native soft scroll edge stays visible through the field and the space around it.
     private func bottomBar(under page: OutsideThread? = nil) -> some View {
         VStack(spacing: Metrics.Spacing.zero) {
             // A file fills its page: nothing to ask there.
             if case .file? = page {} else { askField }
             CompactTabsSlot()
-        }
-        .background {
-            LinearGradient(
-                stops: [
-                    .init(color: .clear, location: 0),
-                    .init(color: Palette.bg.opacity(Metrics.Opacity.notSent), location: Self.scrimMidStop),
-                    .init(color: Palette.bg, location: Self.scrimSolidStop),
-                    .init(color: Palette.bg, location: 1),
-                ],
-                startPoint: .top, endPoint: .bottom
-            )
-            .padding(.top, -Metrics.Spacing.xl)
-            .ignoresSafeArea(edges: .bottom)
-            .allowsHitTesting(false)
         }
     }
 
@@ -439,7 +422,9 @@ struct RootView: View {
         .sendFlightSource(sendFlight)
         .padding(.leading, Metrics.Spacing.l)
         .padding(.trailing, sideBar == .trailing ? Metrics.Spacing.xs : Metrics.Spacing.l)
-        .padding(.vertical, Metrics.Spacing.s)
+        .padding(.top, Metrics.Spacing.s)
+        // The Duo rail ends one spacing step below the safe area. Keep the usual gap above the keyboard.
+        .padding(.bottom, sideBar != nil && !isKeyboardUp ? -Metrics.Spacing.s : Metrics.Spacing.s)
         .opacity(isPhraseShown ? 0 : 1).allowsHitTesting(!isPhraseShown)
     }
 

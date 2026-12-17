@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -719,3 +719,18 @@ test("every dated entry since 30 November registers its picks or explains what i
 for (const [id, check] of Object.entries(checks)) {
   test(id, check);
 }
+
+describe("composer", () => {
+  test("the composer leaves the native soft scroll edge uncovered", () => {
+    const rootView = app("Root/RootView");
+    const bar = rootView.slice(
+      rootView.indexOf("private func bottomBar"),
+      rootView.indexOf("private var askField")
+    );
+    expect(bar).toContain("askField");
+    expect(bar).not.toContain(".background");
+    expect(app("Thread/ThreadView")).toContain(
+      ".scrollEdgeEffectStyle(.soft, for: .vertical)"
+    );
+  });
+});
