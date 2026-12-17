@@ -43,6 +43,9 @@ public enum Metrics {
         public static let faded = 0.4
         public static let dim = 0.5
         public static let earlier = 0.35
+        /// How much of the page's colour tints the bars' clear glass (`Glass.bar`): enough for the field's words over
+        /// dense text, still clear (owner, 17 Dec 2026: "tint a tad more").
+        public static let barTint = 0.85
         /// A chat bubble that did not go, still in its place.
         public static let notSent = 0.7
         /// A bubble of his on its way, until it went.
