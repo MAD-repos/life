@@ -391,15 +391,28 @@ test("every kind's push: the words, the category, and no id or word of ours besi
     kind: "thread.failed",
     pushId: PUSH_ID,
   });
-  // An alert about nothing to name: no id, no kind for the phone to route on.
+  expect(
+    payload({ kind: "exactAlert.matched", pushId: PUSH_ID })
+  ).toStrictEqual({
+    aps: {
+      alert: { body: "Open Life to see what matched.", title: "Life alert" },
+      "mutable-content": 1,
+      sound: "default",
+    },
+    kind: "exactAlert.matched",
+    pushId: PUSH_ID,
+  });
+  // Local wording needs the kind, never an id for this alert.
   expect(payload({ kind: "voice.waiting" })).toEqual({
     aps: {
       alert: {
         body: "Your Pendant has audio waiting to sync.",
         title: "Open Life",
       },
+      "mutable-content": 1,
       sound: "default",
     },
+    kind: "voice.waiting",
   });
   expect(headers({ kind: "voice.waiting" })).toEqual({
     "apns-priority": "10",

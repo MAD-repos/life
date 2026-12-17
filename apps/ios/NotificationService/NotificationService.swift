@@ -38,10 +38,7 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
     override func didReceive(
         _ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
     ) {
-        guard let pushId = request.content.userInfo["pushId"] as? String else {
-            contentHandler(request.content)
-            return
-        }
+        let kind = request.content.userInfo["kind"] as? String
         // Read from the Life paired now and no other, and kept with that Life's origin and clientID: if unpaired when
         // the push arrives, stamp it as unpaired and deliver immediately so a subsequent pairing cannot enrich or
         // authorize actions on an old push.
@@ -51,9 +48,14 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         }
         let paired = endpoint.origin
         let clientID = endpoint.clientID
+        let fallback = request.content.worded(kind: kind, life: paired, client: clientID)
+        guard let pushId = request.content.userInfo["pushId"] as? String, kind != "exactAlert.matched" else {
+            contentHandler(fallback)
+            return
+        }
         let target = PairingTarget(endpoint)
         lock.withLock {
-            pending = Pending(deliver: contentHandler, original: request.content, life: paired, client: clientID)
+            pending = Pending(deliver: contentHandler, original: fallback, life: paired, client: clientID)
         }
         if request.content.categoryIdentifier == CalendarNotification.category {
             Task {
@@ -64,7 +66,6 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             }
             return
         }
-        let kind: String? = request.content.userInfo["kind"] as? String
         if request.content.categoryIdentifier == ThreadNotification.category || kind?.hasPrefix("thread.") == true {
             Task {
                 let read: ThreadRead? = try? await Self.readWithRetry {
@@ -146,6 +147,16 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
 }
 
 extension UNNotificationContent {
+    nonisolated fileprivate func worded(kind: String?, life: URL?, client: String?) -> UNNotificationContent {
+        guard let life, let client,
+            let words = NotificationWording.read(kind: kind, origin: life, client: client, defaults: AppGroup.defaults),
+            let content = mutableCopy() as? UNMutableNotificationContent
+        else { return self }
+        content.title = words.title(of: title)
+        content.body = words.body(of: body)
+        return content
+    }
+
     /// Stamps a fallback notification with the receipt-time pairing `(life, client)` so a same-Mac re-pair never
     /// authorizes actions from an offline or timed-out push.
     nonisolated fileprivate func stamped(life: URL?, client: String?) -> UNNotificationContent {
@@ -170,7 +181,7 @@ extension UNNotificationContent {
         content.userInfo[CalendarNotification.appointmentKey] = read
         content.userInfo[OwnerRequestNotification.lifeKey] = life?.absoluteString
         content.userInfo[OwnerRequestNotification.pairingKey] = client
-        return content
+        return content.worded(kind: "calendar.added", life: life, client: client)
     }
 
     /// A spoken/thread notification rewritten locally with a concise private preview and the exact `threadEntryId`,
@@ -187,7 +198,7 @@ extension UNNotificationContent {
         content.userInfo[ThreadNotification.entryIdKey] = preview.entryId
         content.userInfo[OwnerRequestNotification.lifeKey] = life?.absoluteString
         content.userInfo[OwnerRequestNotification.pairingKey] = client
-        return content
+        return content.worded(kind: preview.kind, life: life, client: client)
     }
 
     /// This push with the card's words, its matter's thread, the card kept for the expanded view and the answer (a

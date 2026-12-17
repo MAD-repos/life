@@ -222,6 +222,212 @@
   ],
   "settings": [
     {
+      "caption": "Use {original} to include the usual text. Remove a field to restore it.",
+      "control": {
+        "editor": {
+          "fields": [
+            {
+              "editor": {
+                "fields": [
+                  {
+                    "editor": {
+                      "kind": "text"
+                    },
+                    "key": "body",
+                    "label": "Body",
+                    "required": false
+                  },
+                  {
+                    "editor": {
+                      "kind": "text"
+                    },
+                    "key": "title",
+                    "label": "Title",
+                    "required": false
+                  }
+                ],
+                "kind": "object"
+              },
+              "key": "answer",
+              "label": "Answer",
+              "required": false
+            },
+            {
+              "editor": {
+                "fields": [
+                  {
+                    "editor": {
+                      "kind": "text"
+                    },
+                    "key": "body",
+                    "label": "Body",
+                    "required": false
+                  },
+                  {
+                    "editor": {
+                      "kind": "text"
+                    },
+                    "key": "title",
+                    "label": "Title",
+                    "required": false
+                  }
+                ],
+                "kind": "object"
+              },
+              "key": "calendar",
+              "label": "Calendar",
+              "required": false
+            },
+            {
+              "editor": {
+                "fields": [
+                  {
+                    "editor": {
+                      "kind": "text"
+                    },
+                    "key": "body",
+                    "label": "Body",
+                    "required": false
+                  },
+                  {
+                    "editor": {
+                      "kind": "text"
+                    },
+                    "key": "title",
+                    "label": "Title",
+                    "required": false
+                  }
+                ],
+                "kind": "object"
+              },
+              "key": "exactAlert",
+              "label": "Exact Alert",
+              "required": false
+            },
+            {
+              "editor": {
+                "fields": [
+                  {
+                    "editor": {
+                      "kind": "text"
+                    },
+                    "key": "body",
+                    "label": "Body",
+                    "required": false
+                  },
+                  {
+                    "editor": {
+                      "kind": "text"
+                    },
+                    "key": "title",
+                    "label": "Title",
+                    "required": false
+                  }
+                ],
+                "kind": "object"
+              },
+              "key": "failure",
+              "label": "Failure",
+              "required": false
+            },
+            {
+              "editor": {
+                "fields": [
+                  {
+                    "editor": {
+                      "kind": "text"
+                    },
+                    "key": "body",
+                    "label": "Body",
+                    "required": false
+                  },
+                  {
+                    "editor": {
+                      "kind": "text"
+                    },
+                    "key": "title",
+                    "label": "Title",
+                    "required": false
+                  }
+                ],
+                "kind": "object"
+              },
+              "key": "heard",
+              "label": "Heard",
+              "required": false
+            },
+            {
+              "editor": {
+                "fields": [
+                  {
+                    "editor": {
+                      "kind": "text"
+                    },
+                    "key": "body",
+                    "label": "Body",
+                    "required": false
+                  },
+                  {
+                    "editor": {
+                      "kind": "text"
+                    },
+                    "key": "title",
+                    "label": "Title",
+                    "required": false
+                  }
+                ],
+                "kind": "object"
+              },
+              "key": "requestPreviewUnavailable",
+              "label": "Request Preview Unavailable",
+              "required": false
+            },
+            {
+              "editor": {
+                "fields": [
+                  {
+                    "editor": {
+                      "kind": "text"
+                    },
+                    "key": "body",
+                    "label": "Body",
+                    "required": false
+                  },
+                  {
+                    "editor": {
+                      "kind": "text"
+                    },
+                    "key": "title",
+                    "label": "Title",
+                    "required": false
+                  }
+                ],
+                "kind": "object"
+              },
+              "key": "voiceWaiting",
+              "label": "Voice Waiting",
+              "required": false
+            }
+          ],
+          "kind": "object"
+        },
+        "kind": "page"
+      },
+      "default": {},
+      "info": {
+        "default": "Life shows its usual titles and previews.",
+        "effect": "Your iPhone uses your wording on the lock screen. Include {original} wherever you want the usual text.",
+        "note": "Cards keep their actual question or draft. If iOS can’t run Life, it shows a generic alert.",
+        "title": "Notification wording",
+        "what": "Change the title or body of each kind of push notification."
+      },
+      "isChanged": false,
+      "key": "phone.notificationWording",
+      "label": "Notification wording",
+      "section": "notifications",
+      "value": {}
+    },
+    {
       "choices": [
         {
           "label": "Apple on-device",
