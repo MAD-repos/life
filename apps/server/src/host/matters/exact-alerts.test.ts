@@ -16,7 +16,7 @@ import {
   ExactAlertSpec,
   INSTRUCTIONS,
   InstructionRequest,
-  readPersonalGuide,
+  standingInstructionsFor,
 } from "../../memory/ledger/instructions";
 import type { People } from "../../memory/people/read-people";
 import type { SourceEvent } from "../../records/source";
@@ -166,11 +166,13 @@ describe("exact local alerts & personal guide", () => {
     const storePath = join(dir, "exact-alerts.json");
     try {
       const rule = seedDeliveryRule();
-      const guide = readPersonalGuide(new Date("2026-12-10T10:01:00.000Z"));
-      expect(guide.entries).toHaveLength(1);
-      expect(guide.markdown).toContain("# Personal Guide");
-      expect(guide.markdown).toContain("Alert me immediately");
-      expect(guide.markdown).toContain(rule.id);
+      const guide = standingInstructionsFor(
+        { step: "main" },
+        new Date("2026-12-10T10:01:00.000Z")
+      );
+      expect(guide.lines).toHaveLength(1);
+      expect(guide.block).toContain("Alert me immediately");
+      expect(guide.block).toContain(rule.id);
 
       const events = burstEvents();
       const pushes: ExactAlertPush[] = [];

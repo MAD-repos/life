@@ -13,6 +13,7 @@ import { errorOf } from "../core/log-line";
 import { off } from "../core/outputs";
 import { AGENT_SERVICE_PARKED } from "../core/paths";
 import type { RuntimeName } from "../core/runtimes";
+import { convertInstructionsAtStart } from "../memory/ledger/convert-instructions-v2";
 import { dayNow } from "../memory/time/zone-store";
 import { tickIfOn, tickOnWrites } from "./agent-service-cycle";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
@@ -112,16 +113,18 @@ export const postAgentServiceReportLine = (json: string): 0 => {
 };
 
 /**
- * The agent service opened as its helper opens it, under its lock: the store brought to its shape (`runStoreSteps`), what a
+ * The agent service opened as its helper opens it, under its lock: his instructions converted
+ * (`convertInstructionsAtStart`), the store brought to its shape (`runStoreSteps`), what a
  * restart or a crash left reconciled once (`reconcileAgentService`), then its agent tool server. The
  * helper's loop and the replay's one event (`replay-agent-service.ts`) both start here.
  */
 export async function openAgentService(): Promise<AgentService> {
   await hold("agent-service");
-  // The store's shape, then its open (a store it can't open parks too). A failure leaves the agent service parked, saying why, and the helper idle until
+  // His instructions converted (one-time, 17 Dec 2026), the store's shape, then its open (a store it can't open parks too). A failure leaves the agent service parked, saying why, and the helper idle until
   // the app starts it again (its next start, or a change of his settings): one try per start, never a loop.
   let db: AgentService["db"];
   try {
+    await convertInstructionsAtStart();
     runStoreSteps();
     db = openAgentServiceStore();
   } catch (error) {

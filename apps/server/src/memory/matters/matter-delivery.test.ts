@@ -3,16 +3,11 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { appendJsonl } from "../../core/jsonl";
 import { Correction } from "../../records/correction";
 import { appendOwnerInstruction } from "../ledger/apply-instruction";
-import {
-  INSTRUCTIONS,
-  instructionsNow,
-  matterOverridesNow,
-} from "../ledger/instructions";
+import { INSTRUCTIONS, matterOverridesNow } from "../ledger/instructions";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { askLookAtOf, nextLookOfMatter } from "./matter-attention";
 import type { GateMatter, MatterOverrides } from "./matter-delivery";
 import { matterGateOf, shouldInterrupt } from "./matter-delivery";
-import { isOutOf } from "./matter-list";
 
 const NOW = new Date("2026-12-07T10:00:00.000Z");
 const matter = (impact: "high" | "low" | "medium", evidence = "strong") =>
@@ -45,9 +40,9 @@ const SAID = "made-up words of his";
 const at = (k: number) => `2026-12-0${k}T09:00:00.000Z`;
 const rule = (
   k: number,
-  effect: MatterOverrides[number]["effect"],
-  scope: string
-) => ({ at: at(k), effect, scope });
+  kind: NonNullable<MatterOverrides[number]["effect"]>["kind"],
+  about: string
+) => ({ at: at(k), effect: { about, kind } });
 const quietOne = {
   ...matter("low"),
   delivery: "private",
@@ -121,28 +116,11 @@ it("matter-override-uncertain-stays-quiet: offer and high-impact never lift unce
   ).toBe("hidden");
 });
 
-it("matter-override-out-wins: his out mode and his hold still block a matter he asked offered", () => {
+it("matter-override-out-wins: his hold still blocks a matter he asked offered", () => {
   const lift = [rule(1, "offer", "all"), rule(2, "high-impact", "all")];
   expect(
     shouldInterrupt({ ...live(), control: "owner" }, NOW, undefined, lift)
   ).toBe(false);
-  appendOwnerInstruction({
-    effect: "offer",
-    said: SAID,
-    scope: "all",
-    text: "x",
-  });
-  appendOwnerInstruction({
-    effect: "out",
-    said: SAID,
-    scope: "person:kit",
-    text: "Nothing on Kit",
-  });
-  const m = live();
-  const isOut = isOutOf(instructionsNow(), new Map([[m.id, m]]));
-  expect(
-    isOut({ id: m.id, owedTo: [], projects: [], waitingOn: [], with: [] })
-  ).toBe(true);
 });
 
 it("matter-override-undo: replacing or deleting his override gives back the observer's reading at once, the log untouched", () => {

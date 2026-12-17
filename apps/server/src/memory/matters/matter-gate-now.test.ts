@@ -304,7 +304,9 @@ test("matter-gate-source-hash-stable: indexed card scopes and repeat refusal pre
       text: "Keep this quiet",
     });
     expect(
-      requestInstructionsOf({ matter: A }).some((i) => i.effect === "quiet")
+      requestInstructionsOf({ matter: A }).some(
+        (i) => i.effect.kind === "quiet"
+      )
     ).toBe(true);
     const ask = {
       ask: "Decide it",

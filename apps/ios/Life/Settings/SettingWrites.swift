@@ -2,24 +2,7 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
-enum InstructionConfirmation { case defaultMode, mode, save }
-
 extension OutsideThreadDoor? {
-    /// Every rule write confirms effects that close matching open matters before any optimistic state changes.
-    @MainActor func record(
-        _ request: InstructionRequest,
-        context: InstructionConfirmation = .save, write: @escaping () -> Void
-    ) {
-        guard request.closesOpenMatters else { write(); return }
-        let title: String = request.effect == "suppress" ? "Stop tracking this topic?" : "Close matching open matters?"
-        let message: String =
-            request.effect == "suppress"
-            ? "Life closes matching open matters now and stops tracking this topic while this instruction applies."
-            : "Life closes matching open matters now and won’t handle new matches while this instruction applies."
-        let action: String = context == .save ? "Save instruction" : request.text
-        self?.open(.confirm(.init(title: title, message: message, action: action, isDestructive: true, act: write)))
-    }
-
     /// His change of `setting` to `value` (null: its reset), the one confirm-and-write of a row and its value page:
     /// "Are you sure?" first when its rules ask, then `write` with whether he confirmed.
     @MainActor func change(_ setting: Setting, to value: SettingValue, write: @escaping (Bool) -> Void) {

@@ -82,10 +82,6 @@ export type MatterControl = z.infer<typeof MatterControl>;
 export const MatterControlAxis = z.enum(["life", "owner"]);
 export type MatterControlAxis = z.infer<typeof MatterControlAxis>;
 
-/** What Life may do on it unasked, the most restrained first (as his instructions' `MODES`). */
-export const MatterMode = z.enum(["out", "tell", "prepare", "handle"]);
-export type MatterMode = z.infer<typeof MatterMode>;
-
 /** How it or a step ended: reached, or no longer needed. */
 export const MatterEnding = z.enum(["done", "dropped"]);
 export type MatterEnding = z.infer<typeof MatterEnding>;

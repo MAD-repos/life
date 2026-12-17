@@ -16,11 +16,13 @@ import { matterSubjectOf } from "./matter-subject";
 export function readIsDirect(now = clock()) {
   const all = readInstructions();
   const replaced = new Set(all.flatMap((i) => i.replaces ?? []));
-  if (!all.some((i) => i.effect === "direct" && isLiveOf(i, replaced, now))) {
+  if (
+    !all.some((i) => i.effect?.kind === "direct" && isLiveOf(i, replaced, now))
+  ) {
     return () => false;
   }
   const lines = instructionsNow(now).filter(
-    (i) => i.effect === "direct" || i.effect === "no-direct"
+    (i) => i.effect?.kind === "direct" || i.effect?.kind === "no-direct"
   );
   const matterNow = readMergedInto(deletionsNow());
   const open = new Map(readOpenMatters().map((m) => [m.id, m]));

@@ -163,7 +163,7 @@ test("each agent's first useful result on a row, against his first step by hand"
   expect(other?.counts).toEqual({ late: 1, none: 1 });
 });
 
-test("his answers read back through the modes: each row's act and timing, a matter two rows share takes the later word", () => {
+test("his timing answers read back through the one precedence, a matter two rows share takes the later word", () => {
   const [plumber] = cases.rows;
   if (!plumber) {
     throw new Error("no row");
@@ -179,17 +179,13 @@ test("his answers read back through the modes: each row's act and timing, a matt
   };
   const rows = [...cases.rows, tiler];
   const apart = answersScoreOf({ ...cases, rows });
-  expect(apart.act).toEqual([
-    { key: "plumber", outcome: "pass" },
-    { key: "tiler", outcome: "pass" },
-  ]);
   expect(apart.when.map((w) => w.outcome)).toEqual(["pass", "pass"]);
   // Both rows' matters folded into one: the later row's word holds, the earlier row fails.
   const folded = answersScoreOf(
     { ...cases, rows },
     () => "matter_bbbbbbbbbbbb"
   );
-  expect(folded.act.map((a) => a.outcome)).toEqual(["fail", "pass"]);
+  expect(folded.when.map((w) => w.outcome)).toEqual(["fail", "pass"]);
 });
 
 test("a rule's closures scored per row and elsewhere", () => {

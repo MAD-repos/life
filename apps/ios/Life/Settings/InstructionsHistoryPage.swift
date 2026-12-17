@@ -3,7 +3,6 @@ import LifeUI
 import SwiftUI
 
 struct InstructionsHistoryPage: View {
-    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(LifeStore.self) private var life
     @State private var failure: String?
 
@@ -15,11 +14,9 @@ struct InstructionsHistoryPage: View {
                     InstructionLine(line: line)
                     QuietChip("Turn on again") {
                         let request = InstructionRequest(
-                            scope: line.scope, text: line.text, said: line.text,
+                            scope: line.scope, about: line.about, text: line.text, said: line.text,
                             effect: line.effect, until: nil, replaces: nil)
-                        door.record(request) {
-                            restore(request)
-                        }
+                        restore(request)
                     }
                     .disabled(life.isOutOfReach)
                 }

@@ -24,7 +24,6 @@ const TALK_KEYS = [
   "heldSince",
   "history",
   "lifecycle",
-  "mode",
   "sources",
   "told",
   "unknowns",
@@ -91,7 +90,7 @@ it("readMatterTalk omits optional attention fields for unknown matters", () => {
   expect(talk.unknowns).toBeUndefined();
 });
 
-// matter-wire-v2 (#2443, D2): `read_matter` gives the matter as `MatterNow` reads it: lifecycle, control, mode, watch,
+// matter-wire-v2 (#2443, D2): `read_matter` gives the matter as `MatterNow` reads it: lifecycle, control, watch,
 // work and history.
 const storedMatter = (id: string, over: Partial<MatterSeed> = {}) =>
   seedMatterEvents([
@@ -120,7 +119,7 @@ const storedMatter = (id: string, over: Partial<MatterSeed> = {}) =>
     },
   ]);
 
-it("matter-wire-v2: readMatterTalk gives lifecycle, control, mode, watch, work and history", () => {
+it("matter-wire-v2: readMatterTalk gives lifecycle, control, watch, work and history (no mode: how far Life goes is his words)", () => {
   const id = "matter_00000000aa02";
   storedMatter(id);
   const talk = readMatterTalk(id);
@@ -140,7 +139,6 @@ it("matter-wire-v2: readMatterTalk gives lifecycle, control, mode, watch, work a
       },
     ],
     lifecycle: "open",
-    mode: "handle",
     watch: {
       expects: "Quote and pickup day from the shop",
       until: "2026-12-05T09:00:00Z",

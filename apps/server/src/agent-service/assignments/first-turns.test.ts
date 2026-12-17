@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
-import { INSTRUCTIONS } from "../../memory/ledger/instructions";
+import { INSTRUCTIONS, readInForce } from "../../memory/ledger/instructions";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { firstTurnOf } from "./first-turns";
@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 // Regression case: first-turn-primary-channel-instruction
-test("first-turn-primary-channel-instruction: revised sources keep the primary channel's mode", () => {
+test("first-turn-primary-channel-instruction: his words on the primary channel reach the first turn's agent as standing instructions", () => {
   const matterId = "matter_00000000f003";
   const at = "2026-12-10T09:00:00.000Z";
   appendMatterEvent({
@@ -34,16 +34,14 @@ test("first-turn-primary-channel-instruction: revised sources keep the primary c
     refs: [{ at, channel: "mail", ref: "msg:mail|revision-test" }],
   });
   appendOwnerInstruction({
-    effect: "prepare",
     said: "Prepare messages in this channel",
-    scope: "channel:whatsapp",
+    scope: "my WhatsApp chats",
     text: "Prepare messages in this channel",
   });
-  expect(
-    firstTurnOf({
-      id: "assignment-test-primary",
-      matter_id: matterId,
-      opened_by: "agent_service",
-    })
-  ).toContain("Test's mode here is prepare");
+  expect(firstTurnOf({ opened_by: "agent_service" })).toContain(
+    "standing instructions"
+  );
+  expect(readInForce("agent")).toContain(
+    "Scope: my WhatsApp chats. Prepare messages in this channel"
+  );
 });

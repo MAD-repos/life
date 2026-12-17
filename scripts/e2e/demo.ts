@@ -7,8 +7,7 @@ import { pathInside } from "@life/server/src/core/path-inside";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { execOk } from "@life/server/src/core/proc";
 import { EPISODES_PROMPT } from "@life/server/src/memory/episodes/episodes";
-import { matterPolicyHash } from "@life/server/src/memory/ledger/instructions";
-import { matterSubjectOf } from "@life/server/src/memory/matters/matter-subject";
+import { policyHashOf } from "@life/server/src/memory/ledger/instructions";
 import type { PageLine } from "@life/server/src/memory/pages/page-format";
 import {
   layoutOf,
@@ -486,16 +485,7 @@ write(join(data, "memory/matter-log.jsonl"), [
       kind: "do",
       text: "Find a time with Hans for him to come and fix the tap",
     },
-    policyHash: matterPolicyHash(
-      matterSubjectOf({
-        id: tapId,
-        people: tapPeople,
-        primary: tapRefs[0] as (typeof tapRefs)[number],
-        projects: [],
-        sources: tapRefs,
-      }),
-      []
-    ),
+    policyHash: policyHashOf([]),
     refs: tapRefs,
   }),
   tapEvent("step", {

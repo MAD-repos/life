@@ -87,15 +87,16 @@ import Testing
     #expect(all.isAll && all.deciding == true)
     #expect(all.overriddenFor?.first?.name == "Test Ana")
     #expect(view.history?.first?.replacedBy != nil)
-    #expect(view.effects?.contains { $0.effect == "prepare" } == true)
+    #expect(view.effects?.contains { $0.effect == "quiet" } == true)
+    #expect(view.effects?.contains { $0.effect == "prepare" } == false)
     #expect(view.line(all.id) == all)
 }
 
-/// His two defaults draw as pills on their section, the default not set; a pick replaces his line, the default ends it.
+/// His default draws as pills on their section, the default not set; a pick replaces his line, the default ends it.
 @Test func hisDefaultsDrawAsPillsAndAPickReplacesOrEndsTheLine() throws {
     let view = try InstructionsView.parsed(wireText("life/read_instructions.json"))
     let rows = try #require(view.defaults)
-    #expect(rows.map(\.family) == ["mode", "loudness"])
+    #expect(rows.map(\.family) == ["loudness"])
     #expect(rows.allSatisfy { row in row.choices.filter { $0.effect == nil }.count == 1 })
     let loudness = try #require(rows.last)
     let setting = loudness.setting

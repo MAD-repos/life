@@ -297,11 +297,12 @@ export const HISTORICAL_STORED_LINES = [
     source: "5cb86cd05:unchanged outside-records stored schema",
   },
   {
-    line: '{"at":"2026-10-09T10:00:00.000Z","id":"ins_0123456789ab","said":"Keep these made-up words short.","scope":"all","text":"Keep it short.","schemaVersion":1}',
+    line: '{"at":"2026-10-09T10:00:00.000Z","effect":{"about":"person:kit","kind":"quiet"},"id":"ins_0123456789ab","said":"Keep these made-up words short.","scope":"Kit","text":"Keep it short.","schemaVersion":2}',
     name: "OwnerInstruction",
     reject:
-      '{"at":"not an instant","id":"ins_0123456789ab","said":"Keep these made-up words short.","scope":"all","text":"Keep it short.","schemaVersion":1,"extra":true}',
-    source: "5cb86cd05:unchanged outside-records stored schema",
+      '{"at":"not an instant","id":"ins_0123456789ab","said":"Keep these made-up words short.","scope":"all","text":"Keep it short.","schemaVersion":2,"extra":true}',
+    source:
+      "B3 one kind of preference: instructions.jsonl converted once to v2 (owner's yes, 17 Dec 2026)",
   },
   {
     line: '{"kind":"set","name":"thread.body.size","previous":"15","value":"17"}',

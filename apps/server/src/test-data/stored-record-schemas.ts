@@ -120,8 +120,8 @@ export const ROWS: Row[] = [
       at: AT,
       id: "ins_0123456789ab",
       said: "Keep these made-up words short.",
-      schemaVersion: 1,
-      scope: "all",
+      schemaVersion: 2,
+      scope: "everything",
       text: "Keep it short.",
     },
     "said"

@@ -4,7 +4,7 @@ import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
 import { messageRefOf } from "../../../memory/corrections/deletions";
 import { PERSON_PICTURES, pictureFileOf } from "../../../memory/identity/party";
-import { readPersonalGuide } from "../../../memory/ledger/instructions";
+import { standingInstructionsFor } from "../../../memory/ledger/instructions";
 import { readPlacesVisited } from "../../../memory/people/places";
 import { readObservation } from "../../../memory/reads/changes";
 import { readsOnce } from "../../../memory/reads/find-refs";
@@ -84,7 +84,7 @@ const openFetched = async (
   server: LifeServer
 ) => {
   if (id === "guide:personal") {
-    return readPersonalGuide();
+    return standingInstructionsFor({ step: "main" });
   }
   if (id === "alerts:exact") {
     return { alerts: readExactAlerts() };

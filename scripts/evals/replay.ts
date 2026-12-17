@@ -36,7 +36,6 @@ import {
   decidingOf,
   INSTRUCTIONS,
   instructionsOn,
-  modeOf,
   OwnerInstruction,
 } from "@life/server/src/memory/ledger/instructions";
 import { readMergedInto } from "@life/server/src/memory/matters/matter-index-reads";
@@ -529,10 +528,11 @@ const TIMING: Record<string, "batch" | "interrupt"> = {
 };
 
 /**
- * His answers fed as his words, each a `matter:` instruction on every matter of its row (`matterNow`: where each is now,
- * through folds), at their instant in row order; then read back through the one precedence: per answered row, whether
- * every matter's mode is his `act` (`modeOf`) and its timing his `when` (`decidingOf` over interrupt, batch, quiet).
- * A matter two rows share takes the later row's word, so the earlier row fails. Pure.
+ * His timing answers fed as his words, each a code effect about every matter of its row (`matterNow`: where each is
+ * now, through folds), at their instant in row order; then read back through the one precedence: per answered row,
+ * whether every matter's timing is his `when` (`decidingOf` over interrupt, batch, quiet). How far Life goes (`act`)
+ * is words a model reads, so code scores none of it. A matter two rows share takes the later row's word, so the
+ * earlier row fails. Pure.
  */
 export function answersScoreOf(
   c: Pick<ReplayCases, "answeredAt" | "rows">,
@@ -540,40 +540,33 @@ export function answersScoreOf(
 ) {
   const lines = c.rows.flatMap((r) =>
     r.life.matters.flatMap((m) => {
-      const scope = `matter:${matterNow(m.id)}`;
+      const about = `matter:${matterNow(m.id)}`;
       const when = r.answer.when && TIMING[r.answer.when];
-      return [
-        ...(r.answer.act
-          ? [{ at: c.answeredAt, effect: r.answer.act, scope }]
-          : []),
-        ...(when ? [{ at: c.answeredAt, effect: when, scope }] : []),
-      ];
+      return when ? [{ at: c.answeredAt, effect: { about, kind: when } }] : [];
     })
   );
-  const on = (id: string) =>
-    instructionsOn(lines, { matter: matterNow(id) }) as Parameters<
-      typeof modeOf
-    >[0];
+  const on = (id: string) => instructionsOn(lines, { matter: matterNow(id) });
   const outcomeOf = (r: Row, isKept: (r: Row, id: string) => boolean) => {
     if (r.life.matters.length === 0) {
       return "inapplicable";
     }
     return r.life.matters.every((m) => isKept(r, m.id)) ? "pass" : "fail";
   };
-  const scored = (
-    key: "act" | "when",
-    isKept: (r: Row, id: string) => boolean
-  ) =>
-    c.rows.flatMap((r) =>
-      r.answer[key] ? [{ key: r.key, outcome: outcomeOf(r, isKept) }] : []
-    );
   return {
-    act: scored("act", (r, id) => modeOf(on(id)) === r.answer.act),
-    when: scored(
-      "when",
-      (r, id) =>
-        decidingOf(on(id), ["interrupt", "batch", "quiet"]).at(-1)?.effect ===
-        TIMING[r.answer.when ?? ""]
+    when: c.rows.flatMap((r) =>
+      r.answer.when
+        ? [
+            {
+              key: r.key,
+              outcome: outcomeOf(
+                r,
+                (row, id) =>
+                  decidingOf(on(id), ["interrupt", "batch", "quiet"]).at(-1)
+                    ?.effect.kind === TIMING[row.answer.when ?? ""]
+              ),
+            },
+          ]
+        : []
     ),
   };
 }
@@ -594,19 +587,17 @@ export function ruleScoreOf(rows: readonly Row[], closed: readonly string[]) {
 }
 
 /**
- * `--rules`: his answers read back through the modes (`answersScoreOf`, his matters as they are now); then each
- * `suppress` he gave in the window or up to his answers applied on a copy at its instant (`rule-matches`, as the door applies it), the
+ * `--rules`: his timing answers read back through the one precedence (`answersScoreOf`, his matters as they are now);
+ * then each instruction in words he gave in the window or up to his answers applied on a copy at its instant (`rule-matches`, as the door applies it), the
  * matters it closed scored per row (`ruleScoreOf`). Kept in his data; each copy removed unless `keep`.
  */
 async function runRules(c: ReplayCases, keep: boolean) {
   const run = clock().toISOString().replaceAll(":", "-");
   const answers = answersScoreOf(c, readMergedInto());
-  for (const k of ["act", "when"] as const) {
-    console.table({ [k]: countOf(answers[k].map((a) => a.outcome)) });
-  }
+  console.table({ when: countOf(answers.when.map((a) => a.outcome)) });
   const rules = rowsOf(INSTRUCTIONS, OwnerInstruction).filter(
     (i) =>
-      i.effect === "suppress" &&
+      i.effect === undefined &&
       i.at > c.from &&
       i.at <= ([c.to, c.answeredAt].toSorted().at(-1) ?? c.to)
   );

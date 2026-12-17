@@ -78,7 +78,10 @@
   {
     "locked": "single-line",
     "stored": "instructions.jsonl",
-    "writers": ["memory/ledger/apply-instruction.ts:appendOwnerInstruction"]
+    "writers": [
+      "memory/ledger/apply-instruction.ts:appendOwnerInstruction",
+      "memory/ledger/convert-instructions-v2.ts:convertInstructionsToV2"
+    ]
   },
   {
     "locked": "single-line",

@@ -38,7 +38,7 @@ const line = (
   effect: "direct" | "no-direct" | "private" | "quiet",
   scope: string,
   when = at
-) => ({ at: when, effect, scope });
+) => ({ at: when, effect: { about: scope, kind: effect } });
 
 it("settle-default-60: his default settle is 60 seconds", () => {
   expect(PREFERENCE_DEFAULTS.wakeSettleSeconds).toBe(60);

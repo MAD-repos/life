@@ -65,7 +65,8 @@ export function laterInstructionOf(c: LaterOn, now = clock()) {
     ),
     ["later"]
   );
-  return (lines.findLast((i) => i.scope !== "all") ?? lines.at(-1))?.text;
+  return (lines.findLast((i) => i.effect.about !== "all") ?? lines.at(-1))
+    ?.text;
 }
 
 /** Life's time for his Later before a deadline: 3 hours before it, never sooner than 30 minutes from now. */

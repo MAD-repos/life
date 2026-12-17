@@ -535,7 +535,7 @@ function gateCard(
     project: d.project,
   });
   const isReadAgain = d.delivered?.verdict === "hold";
-  const isSensitive = instructions.some((i) => i.effect === "sensitive");
+  const isSensitive = instructions.some((i) => i.effect.kind === "sensitive");
   const isUrgent = Date.parse(d.deadline) - now.getTime() <= MAX_HOLD;
   const storedReadings = GateReadings.safeParse(d.delivered?.readings).data;
   const readings = resolveGateReadings(

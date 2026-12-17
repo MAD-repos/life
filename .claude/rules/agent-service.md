@@ -67,8 +67,8 @@ The dated rulings below say what each step may and may not do.
   - the matter pipeline's real-time arrival observer (`memory/matters/matter-arrival.ts`, `memory/matters/matter-observer.ts`,
     `agent-service/wakes/arrival-route.ts`, `pollMatterWakes`): an open matter with `shouldInterrupt: true` wakes only the worker
     holding its `matter_work` lease, as a facts-only `matter.woke`; an unleased one is marked offered for the
-    automatic assignment. None once he wrote in its chat after another person's lines, while he
-    holds it, or while his mode on it is `out` (`isOutOf`, also automatic assignment's).
+    automatic assignment. None once he wrote in its chat after another person's lines, or while he
+    holds it; his words on how far Life goes are the observer's and the agent's reading (`standingInstructionsFor`).
 - With Draft my replies (`messaging.agentReplies`) on, a reply matter (`reply:<chat key>`) acts as his standing ask and
   routes to a worker on his default runtime even while Only what I ask for is on (`agent-service/wakes/arrival-route.ts`);
   off, reply matters are still recorded without waking a worker. Preserve explicit waits and matter ownership.
@@ -99,14 +99,12 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   (`followRuntimeSettings`, his word of 9 Dec 2026); his own switch away from the setting stays until it changes again.
 - With no worker active, the agent service registers one on the worker brief for his words to an ended agent
   (`workerAssignmentOf`). `agent-service/assignments/role-agents.ts` is the one start of a standing role or such a worker.
-- An `intention` instruction opens one assignment on a standing agent and starts none (`openIntentions`;
-  closed when replaced or past `until`).
 - A matter is never an agent: it is an assignment of the worker that takes it (`selectWorkerOf`: his pick, a coding
   worker for a repo, the matter's last active worker in that pool, else the first).
 - An agent wakes on a Matter on his Start, arrival, or watch match; unattended dispatch checks the `SECURITY.md` known-person / owner-authored trust boundary (`isMatterAuthorizedForUnattendedWork`, `memory/matters/matter-subject.ts`) and configured spending limits. Periodic automatic assignment is retired.
 - Who moves next (plan step 6): a matter he holds (`heldSince`: his "I'm handling it", `matter-holder`
   on `correct_memory`, or his own send) is never assigned automatically, offered or interrupted about, and its agent wakes only on
-  his own words or answer, handed them alone; the rest waits. Under his `out` mode on a matter, an assignment Life started automatically waits the same way (`readIsHeld`, #2302); one he started keeps working. Only his hand-back returns it: never idle time or
+  his own words or answer, handed them alone; the rest waits. Only his hand-back returns it: never idle time or
   `takeBackIfLeft`, which frees only a session's process. His hand-back wakes the matter's agent at once
   (`matter.handed_back`, `agent-service/wakes/hand-back.ts`), facts only. A worker never asks a card or finishes while his words
   wait unread (`refusalOf`, the agent tool server's one read-only rule), and his ask for a change (`forward_owner_ask_to_agent` `redraft`) withdraws the matter's

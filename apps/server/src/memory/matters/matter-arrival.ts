@@ -2,7 +2,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { clock, DAY } from "../../core/clock";
 import { writeWhole } from "../../core/files";
-import { digest } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
@@ -20,7 +19,11 @@ import { OWNER } from "../identity/read-truth";
 import { arrivalsDue } from "../intake/arrival-gate";
 import type { RecentVoice } from "../intake/arrival-intake";
 import { ownerNamesOf, readableVoiceOf } from "../intake/arrival-intake";
-import { matterRulesNow } from "../ledger/instructions";
+import {
+  instructionsNow,
+  policyHashOf,
+  standingInstructionsFor,
+} from "../ledger/instructions";
 import type { Asked } from "../people/store-reply";
 import { makeReplies } from "../people/store-reply";
 import { begin, readsOf } from "../runs/run";
@@ -74,13 +77,9 @@ export function forgetWrittenBeforeStale(
   }
 }
 
-/** A print of his attention rules in force: an item seen under other rules is screened again. */
-export const rulesPrintOf = (rules: ReturnType<typeof matterRulesNow>) =>
-  digest(
-    "sha256",
-    JSON.stringify(rules.map((r) => [r.id, r.until ?? null])),
-    16
-  );
+/** A print of his instructions in words in force (`policyHashOf`): an item seen under other words is screened again. */
+export const rulesPrintOf = (lines: ReturnType<typeof instructionsNow>) =>
+  policyHashOf(lines);
 
 function readSeen(
   path: string,
@@ -300,10 +299,10 @@ async function runAppointmentReads(
   }
 }
 
-/** Characters a chunk's words may take (`MAX_CHUNK_CHARS` less openIndex + rules, at least `MIN_CHUNK_CHARS`). */
+/** Characters a chunk's words may take (`MAX_CHUNK_CHARS` less openIndex + his standing instructions, at least `MIN_CHUNK_CHARS`). */
 export const readChunkChars = (
   file: string,
-  rules: ReturnType<typeof matterRulesNow>,
+  instructions: string,
   index?: string
 ): number => {
   const all = readArrivalPrefix(CANDIDATE_LIMIT, deletionsNow(), file, index);
@@ -311,7 +310,7 @@ export const readChunkChars = (
     MIN_CHUNK_CHARS,
     MAX_CHUNK_CHARS -
       JSON.stringify(openIndexOfMatters(all)).length -
-      JSON.stringify(rules.map((r) => [r.effect, r.scope, r.text])).length
+      instructions.length
   );
 };
 
@@ -500,8 +499,7 @@ export async function runMatterArrival(
   }
   const file = opts.file ?? MATTER_LOG;
   const seenPath = opts.seenPath ?? DEFAULT_SEEN_PATH;
-  const rules = matterRulesNow(now);
-  const print = rulesPrintOf(rules);
+  const print = rulesPrintOf(instructionsNow(now));
   const { kept, seen } = readSeen(seenPath, now, print);
   const { candidates, items: chatItems } = collectChatItems(
     evidence,
@@ -529,7 +527,12 @@ export async function runMatterArrival(
     writeWhole(seenPath, `${JSON.stringify(merged, null, 2)}\n`);
   };
   const chars =
-    items.length > 0 ? readChunkChars(file, rules) : MAX_CHUNK_CHARS;
+    items.length > 0
+      ? readChunkChars(
+          file,
+          standingInstructionsFor({ step: "observer" }, now).block
+        )
+      : MAX_CHUNK_CHARS;
   const { applied, reviewed } = await screenChunks(
     chunksOf(items, chars).slice(0, MAX_CHUNKS_PER_TICK),
     (chunk) =>

@@ -47,7 +47,7 @@ One file is GPL-3.0-or-later and must not be touched: `src/providers/local-speec
 | The working line's rules: short, present tense, no tool names, nothing for a greeting, never repeating the answer | `src/server/activity.ts:11-33`, `src/shared/task-ack.ts` | Life's steps are written by code from the tool and its arguments, under the same rules | B |
 | Suggested asks written as the owner's own request, hidden once sent, never on a sensitive subject | `src/server/schedule-ideas.ts:45-70` | The rules for a card's `follow` | A |
 | A reaction in place of a reply | `src/server/agent-reactions.ts` | Reactions both ways: Life's on the owner's bubble, the owner's on Life's lines | B |
-| What must hold on every turn is added to every request, outside compaction | `src/providers/pi/index.ts` (the `nod-owner-context` message, near 190-300) | Life's voice and the `style` and `sensitive` instructions, through `inForceOf` | A, C |
+| What must hold on every turn is added to every request, outside compaction | `src/providers/pi/index.ts` (the `nod-owner-context` message, near 190-300) | Life's voice and every standing instruction, through `readInForce` | A, C |
 
 Already Life's, so nothing to take: idempotent wakes (`unique (assignment_id, event_id)`, `agent-service-reads/agent-service-schema.ts`),
 a stranded turn never replayed (`endLostTurns`, "may have gone"), an approval bound to the exact content and used

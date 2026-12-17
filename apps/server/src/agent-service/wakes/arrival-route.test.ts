@@ -2,17 +2,15 @@ import { afterEach, expect, test as it, setSystemTime } from "bun:test";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { queuedEvents } from "../../agent-service-reads/agent-service-read";
 import { activeAssignmentOfMatter } from "../../agent-service-reads/matter-wake-reads";
 import { clock, MIN } from "../../core/clock";
-import { appendJsonl } from "../../core/jsonl";
 import { MATTER_HANDED_BACK } from "../../events/events";
 import type { MatterWake } from "../../host/matters/matter-waits";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
 import { NO_DELETIONS, sourceRefOf } from "../../memory/corrections/deletions";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
-import { INSTRUCTIONS } from "../../memory/ledger/instructions";
+import { INSTRUCTIONS, readInForce } from "../../memory/ledger/instructions";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import {
   deliveriesFileOf,
@@ -20,11 +18,9 @@ import {
 } from "../../memory/matters/matter-delivery";
 import { readOpenMatterHolders } from "../../memory/matters/matter-folds";
 import { readOpenMatters } from "../../memory/matters/matter-index-reads";
-import { readMatterHolds } from "../../memory/matters/matter-list";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
-import { MATTER_LOG, UNITS } from "../../memory/store/memory-paths";
-import { localDate } from "../../memory/time/zone-store";
-import { Unit } from "../../records/unit";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
+import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
 import type { MatterSeed } from "../../test-data/test-matters";
 import {
@@ -50,7 +46,6 @@ import {
   routeMatterWakes,
 } from "./arrival-route";
 import { pollHandBacks } from "./hand-back";
-import { assignmentWakeOf, readIsHeld } from "./wake-rule";
 
 /** Every agent of agent service `d`, oldest first: what a wake must never add to. */
 const agentIdsOf = (d: AgentService) =>
@@ -382,7 +377,10 @@ it("a mark of a matter he moved since the poll read it is dropped: his Dismiss s
   expect(readMatterDeliveries(ARRIVAL_FILE)?.[m.id]).toBeUndefined();
 });
 
-it("an arrival about someone under his out mode wakes no worker and is marked offered", async () => {
+// Regression case: out-mode-as-words (replaces out-mode-arrival-chat-key, arrival-out-on-his-project-pin,
+// out-mode-holds-chat-key and out-mode-pauses-handed-out-wakes, 17 Dec 2026): "leave Kit to my other assistant" is his
+// words, read by the woken worker as a standing instruction, never a code gate that silences the arrival.
+it("out-mode-as-words: an arrival about someone he left to another assistant wakes its worker, whose standing instructions carry his words", async () => {
   const s = setup();
   const worker = await s.waiting();
   const kitId = "matter_00000000c401";
@@ -392,9 +390,8 @@ it("an arrival about someone under his out mode wakes no worker and is marked of
   });
   advance(5 * MIN);
   appendOwnerInstruction({
-    effect: "out",
     said: "Leave everything about Kit to my other assistant",
-    scope: "person:test-kit",
+    scope: "anything about Kit",
     text: "Life does nothing unasked about Kit.",
   });
   const at = clock().toISOString();
@@ -408,156 +405,10 @@ it("an arrival about someone under his out mode wakes no worker and is marked of
       (m) => ({ ...m, delivered: undefined })
     ),
   });
-  expect(queuedEvents(s.agentService.db, kitAsg)).toEqual([]);
-  expect(readMatterDeliveries(ARRIVAL_FILE)?.[kitId]).toBeDefined();
-});
-
-// Regression case: out-mode-arrival-chat-key (#2303): his out mode on a chat (`channel:<chat key>`, as `matter-catch.ts`
-// scopes one) was checked without the arrival's chat key, so a matter arriving in that chat still woke its worker.
-it("out-mode-arrival-chat-key: an arrival in a chat under his out mode wakes no worker and is marked offered", async () => {
-  const s = setup();
-  const worker = await s.waiting();
-  const id = "matter_00000000c402";
-  const asg = openAssignment(s.agentService, worker, {
-    matter: id,
-    openedBy: "agent_service",
-  });
-  advance(5 * MIN);
-  appendOwnerInstruction({
-    effect: "out",
-    said: "Leave the chat with Ana to my other assistant",
-    scope: "channel:ana-chat",
-    text: "Life does nothing unasked in the chat with Ana.",
-  });
-  const arrivals = arrivalsOf(
-    [["whatsapp|whatsapp:12", ["person:ana"], clock().toISOString(), id]],
-    [{ ...unitOf(), key: "ana-chat" }]
+  expect(queuedEvents(s.agentService.db, kitAsg)).not.toEqual([]);
+  expect(readInForce("agent")).toContain(
+    "Scope: anything about Kit. Life does nothing unasked about Kit."
   );
-  await pollMatterWakes(s.agentService, readPeopleOnce(), {
-    ...arrivals,
-    storedMatters: seedMatterEvents(arrivals.storedMatters, ARRIVAL_FILE).map(
-      (m) => ({ ...m, delivered: undefined })
-    ),
-  });
-  expect(queuedEvents(s.agentService.db, asg)).toEqual([]);
-  expect(readMatterDeliveries(ARRIVAL_FILE)?.[id]).toBeDefined();
-});
-
-// Regression case: arrival-out-on-his-project-pin (#2303, rewritten #2905 on an `opened` project): a matter's project
-// under his out mode must reach the arrival's out check, so a matter under a project he left to another assistant wakes no one.
-it("arrival-out-on-his-project-pin: an arrival on a matter whose project is under his out mode wakes no worker", async () => {
-  const s = setup();
-  const worker = await s.waiting();
-  const id = "matter_00000000c403";
-  const asg = openAssignment(s.agentService, worker, {
-    matter: id,
-    openedBy: "agent_service",
-  });
-  advance(5 * MIN);
-  appendOwnerInstruction({
-    effect: "out",
-    said: "Leave the boat project to my other assistant",
-    scope: "project:test-boat",
-    text: "Life does nothing unasked on the boat project.",
-  });
-  const arrivals = arrivalsOf(
-    [["whatsapp|whatsapp:13", ["person:ana"], clock().toISOString(), id]],
-    [unitOf()]
-  );
-  seedMatterEvents(
-    arrivals.storedMatters.map((m) =>
-      m.id === id ? { ...m, projects: ["test-boat"] } : m
-    ),
-    ARRIVAL_FILE
-  );
-  await pollMatterWakes(s.agentService, readPeopleOnce(), {
-    ...arrivals,
-    storedMatters: undefined,
-  });
-  expect(queuedEvents(s.agentService.db, asg)).toEqual([]);
-  expect(readMatterDeliveries(ARRIVAL_FILE)?.[id]).toBeDefined();
-});
-
-// Regression case: out-mode-holds-chat-key (#2752): automatic assignment and `readMatterHolds` checked his out mode without the
-// matter's chat key, so `channel:<chat key>` held on arrival wakes only.
-it("out-mode-holds-chat-key: his out mode on a chat holds a matter from that chat in readMatterHolds", () => {
-  const id = "matter_00000000c403";
-  const [m] = seedMatterEvents(
-    arrivalsOf([
-      ["whatsapp|whatsapp:13", ["person:ana"], clock().toISOString(), id],
-    ]).storedMatters,
-    ARRIVAL_FILE
-  );
-  if (!m) {
-    throw new Error("expected seeded matter");
-  }
-  const index = `${ARRIVAL_FILE}.index`;
-  const unitFile = join(UNITS, `${localDate(clock().toISOString())}.jsonl`);
-  appendJsonl(unitFile, Unit, [
-    { ...unitOf(), key: "ana-chat", refs: ["whatsapp:13"] },
-  ]);
-  try {
-    appendOwnerInstruction({
-      effect: "out",
-      said: "Leave the chat with Ana to my other assistant",
-      scope: "channel:ana-chat",
-      text: "Life does nothing unasked in the chat with Ana.",
-    });
-    expect(readMatterHolds(ARRIVAL_FILE, index).isOut(m.id)).toBe(true);
-    rmSync(unitFile);
-    expect(readMatterHolds(ARRIVAL_FILE, index).isOut(m.id)).toBe(false);
-  } finally {
-    rmSync(unitFile, { force: true });
-    rmSync(index, { force: true });
-  }
-});
-
-// Regression case: out-mode-pauses-handed-out-wakes
-it("out-mode-pauses-handed-out-wakes: under his out mode an automatic assignment wakes only on his words; one he started still wakes (#2302)", () => {
-  const s = setup();
-  const kitId = "matter_00000000c402";
-  seedMatterEvents([
-    arrivalMatterOf(
-      "whatsapp|whatsapp:12",
-      ["person:test-kit"],
-      clock().toISOString(),
-      0,
-      kitId
-    ),
-  ]);
-  const handed = openAssignment(s.agentService, "agt_handed", {
-    matter: kitId,
-    openedBy: "agent_service",
-  });
-  const started = openAssignment(s.agentService, "agt_started", {
-    matter: kitId,
-    openedBy: "owner",
-  });
-  const rowOf = (id: string) => {
-    const row = s.agentService.db
-      .query<AssignmentRow, [string]>("select * from assignment where id = ?")
-      .get(id);
-    if (!row) {
-      throw new Error(`no assignment ${id}`);
-    }
-    return row;
-  };
-  const wakes = (id: string) =>
-    assignmentWakeOf(
-      s.agentService.db,
-      rowOf(id),
-      readIsHeld(),
-      () => false
-    ) !== null;
-  // Each first turn is due.
-  expect([wakes(handed), wakes(started)]).toEqual([true, true]);
-  appendOwnerInstruction({
-    effect: "out",
-    said: "Leave everything about Kit to my other assistant",
-    scope: "person:test-kit",
-    text: "Life does nothing unasked about Kit.",
-  });
-  expect([wakes(handed), wakes(started)]).toEqual([false, true]);
 });
 
 it("an owner reply in chat does not blanket-drop fresh observer news (spec §What Attention does today)", async () => {

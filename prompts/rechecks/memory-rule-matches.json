@@ -1,0 +1,27 @@
+{
+  "codeSha256": "3f6ba5f050a802eedad6aefe095bc7e4736e42d97a1813f291dcdd20ea30a513",
+  "engine": "openrouter",
+  "file": "memory-rule-matches.v2.md",
+  "mode": "live",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+  "outcomes": [
+    {
+      "id": "rule-match-keeps-explicit-scope",
+      "inputSha256": "997835d0614fd8b3e2152af1c9003b363abf94fdf46e9e266e2d30c9501555ed",
+      "outputSha256": "6b16694f2181d3f02b750f19629055515ec92f24fee348a7af1c273fe92c1024",
+      "passed": true,
+      "systemSha256": "6bb620cb956f2633233f53b19822551d0bf17a7226d1ca72de9bcdd2848ef2e8"
+    },
+    {
+      "id": "rule-match-refuses-unrelated-instruction",
+      "inputSha256": "a994fa35b1c7900a8c7378da38fc8f3d9f0036d424df395d8fa250622225537e",
+      "outputSha256": "04aaff036c758fddf03ba698ff5c11714893aa0f789b3acd486ce945630b0ff1",
+      "passed": true,
+      "systemSha256": "6bb620cb956f2633233f53b19822551d0bf17a7226d1ca72de9bcdd2848ef2e8"
+    }
+  ],
+  "outputs": "prompts/rechecks/memory-rule-matches.calls.json",
+  "outputsSha256": "44273ebd59a8cc19df47cd2cf60e53eec3e8690e78e8043e159ec1f88801d4c3",
+  "promptSha256": "c7e2ebbac0f37ec236f08c66a1ab6cdb53a130a7b11062c1969c368de966cf46",
+  "realCalls": 2
+}

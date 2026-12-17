@@ -1202,14 +1202,74 @@
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": false,
     "frozen": {
-      "memory-rule-matches.v1.md": "7d10e95c8c66c3ee043e533ea2528c697597bc67251fe73b3c1a86a60074d44c"
+      "memory-rule-matches.v2.md": "c7e2ebbac0f37ec236f08c66a1ab6cdb53a130a7b11062c1969c368de966cf46"
     },
     "cases": [
       {
-        "id": "rule-match-keeps-explicit-scope"
+        "id": "rule-match-keeps-explicit-scope",
+        "input": {
+          "matters": [
+            {
+              "id": "m1",
+              "title": "Reorder flour from the bakery supplier",
+              "goal": "The supplier has the flour order for next week",
+              "steps": [],
+              "people": ["person:dana"],
+              "projects": ["project:bakery"]
+            },
+            {
+              "id": "m2",
+              "title": "Pay the bakery's January rent",
+              "goal": "The landlord has January's rent",
+              "steps": [],
+              "projects": ["project:bakery"]
+            }
+          ],
+          "rule": {
+            "said": "Stop asking me about the bakery's supplier orders, Dana handles them. I still pay the rent myself.",
+            "scope": "the bakery's supplier orders",
+            "text": "Supplier orders for the bakery are Dana's: don't ask about them or keep them open. The rent stays Avery's."
+          }
+        },
+        "checks": [
+          {
+            "path": "matters",
+            "equals": ["m1"]
+          }
+        ]
       },
       {
-        "id": "rule-match-refuses-unrelated-instruction"
+        "id": "rule-match-refuses-unrelated-instruction",
+        "input": {
+          "matters": [
+            {
+              "id": "m1",
+              "title": "Reorder flour from the bakery supplier",
+              "goal": "The supplier has the flour order for next week",
+              "steps": [],
+              "people": ["person:dana"],
+              "projects": ["project:bakery"]
+            },
+            {
+              "id": "m2",
+              "title": "Pay the bakery's January rent",
+              "goal": "The landlord has January's rent",
+              "steps": [],
+              "projects": ["project:bakery"]
+            }
+          ],
+          "rule": {
+            "said": "Keep your replies short",
+            "scope": "everything",
+            "text": "Keep replies short."
+          }
+        },
+        "checks": [
+          {
+            "path": "matters",
+            "equals": []
+          }
+        ]
       }
     ]
   },

@@ -22,6 +22,10 @@ import type { AgentService } from "../store/agent-service-writes";
 import { rulesOf } from "./agent-packet";
 import { readWorkerBrief } from "./role-agents";
 
+/** Whose standing-instructions reading a session gets: the main session's, else an agent's. Pure. */
+const standingStepOf = (role: string | null | undefined): "agent" | "main" =>
+  role === "main" ? "main" : "agent";
+
 // Single session-agent builder for every agent service runtime call (`wakeDue`, `tryRemind`, `continueOnMac`, `main-session`):
 // resolves sticky routing speed and standing rules (`rulesOf`, including `main`) in one place.
 
@@ -167,7 +171,7 @@ export function sessionAgentFor(
     ),
     folder: a.folder,
     id: a.id,
-    inForce: readInForce(),
+    inForce: readInForce(standingStepOf(a.role)),
     rules: rulesOf(profile, isOwnLife()),
     ...(subjectKey ? { subjectKey } : {}),
     title: `${AGENT_TITLE}${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (profile.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,

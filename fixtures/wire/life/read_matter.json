@@ -240,7 +240,6 @@
     }
   ],
   "lifecycle": "open",
-  "mode": "handle",
   "work": {
     "lease": "idle"
   },

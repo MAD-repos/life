@@ -10,7 +10,6 @@ import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submi
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { submittedRequestOf } from "../../memory/owner-requests/submitted-request-summary";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
-import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import {
   endAssignment,
   openAssignment,
@@ -187,7 +186,7 @@ test("a plan is an optional body of any card: its steps and what they were gathe
   setSystemTime();
 });
 
-test("his mode on the matter: `tell` refuses a draft, `out` refuses a card Life started itself", async () => {
+test('how far Life goes is his words for the agent to follow, never a code refusal: a drafted card under "just tell me" goes', async () => {
   const { agent, agentService } = setupWorker();
   const s = assignmentOf(
     agentService.db,
@@ -216,35 +215,18 @@ test("his mode on the matter: `tell` refuses a draft, `out` refuses a card Life 
     ...over,
   });
   appendOwnerInstruction({
-    effect: "tell",
     said: "made-up words of his",
-    scope: "matter:mat_test_kit",
+    scope: "the watch",
     text: "Just tell me",
   });
-  await expect(
-    withMatters(views, () => submitAgentRequest(agentService, s, card()))
-  ).rejects.toThrow("his mode here is tell");
-  appendOwnerInstruction({
-    effect: "out",
-    said: "made-up words of his",
-    scope: "matter:mat_test_kit",
-    text: "Stay out of it",
-  });
-  await expect(
-    withMatters(views, () =>
-      submitAgentRequest(
-        agentService,
-        s,
-        card({
-          draft: undefined,
-          options: [
-            { id: "go", label: "Go" },
-            { id: "no", label: "Not now" },
-          ],
-        })
-      )
-    )
-  ).rejects.toThrow("his mode here is out");
+  // Its draft reaches the send path's own checks (the made-up chat has no archive here); no mode refuses it.
+  const refusal = await withMatters(views, () =>
+    submitAgentRequest(agentService, s, card())
+  ).then(
+    () => "",
+    (error: unknown) => String(error)
+  );
+  expect(refusal).not.toContain("mode here");
 });
 
 const depositRequest = () => ({
@@ -261,60 +243,7 @@ const depositRequest = () => ({
   title: "Mend the watch",
 });
 
-test("his mode allows what it allows: `tell` a card without a draft, `out` a card on work he asked for", async () => {
-  const { agent, agentService } = setupWorker();
-  const views = [matterView("mat_test_kit", ["obs_test_kit"])];
-  const card = depositRequest();
-  appendOwnerInstruction({
-    effect: "tell",
-    said: "made-up words of his",
-    scope: "matter:mat_test_kit",
-    text: "Just tell me",
-  });
-  const byAgentService = assignmentOf(
-    agentService.db,
-    openAssignment(agentService, agent, {
-      matter: "obs_test_kit",
-      openedBy: "agent_service",
-    })
-  );
-  if (!byAgentService) {
-    throw new Error("no assignment");
-  }
-  const told = await withMatters(views, () =>
-    submitAgentRequest(agentService, byAgentService, card)
-  );
-  await submitAgentRequest(agentService, byAgentService, {
-    why: "made-up",
-    withdraw: told.id,
-  });
-  await closeAssignment(agentService, byAgentService.id, "made-up");
-  appendOwnerInstruction({
-    effect: "out",
-    said: "made-up words of his",
-    scope: "matter:mat_test_kit",
-    text: "Stay out of it",
-  });
-  const asked = assignmentOf(
-    agentService.db,
-    openAssignment(agentService, agent, {
-      matter: "obs_test_kit",
-      openedBy: "owner",
-    })
-  );
-  if (!asked) {
-    throw new Error("no assignment");
-  }
-  expect(
-    (
-      await withMatters(views, () =>
-        submitAgentRequest(agentService, asked, card)
-      )
-    ).id
-  ).toBeString();
-});
-
-test("the first turn names his mode on its matter: prepare and tell, nothing for handle", () => {
+test("the first turn points at his standing instructions, never a mode", () => {
   const { agent, agentService } = setupWorker();
   const s = assignmentOf(
     agentService.db,
@@ -326,22 +255,8 @@ test("the first turn names his mode on its matter: prepare and tell, nothing for
   if (!s) {
     throw new Error("no assignment");
   }
-  const first = () => firstTurnOf(s);
-  expect(first()).not.toContain("Test's mode here");
-  appendOwnerInstruction({
-    effect: "prepare",
-    said: "made-up words of his",
-    scope: "matter:mat_test_kit",
-    text: "Prepare it",
-  });
-  expect(first()).toContain("Test's mode here is prepare");
-  appendOwnerInstruction({
-    effect: "tell",
-    said: "made-up words of his",
-    scope: "matter:mat_test_kit",
-    text: "Just tell me",
-  });
-  expect(first()).toContain("Test's mode here is tell");
+  expect(firstTurnOf(s)).toContain("standing instructions");
+  expect(firstTurnOf(s)).not.toContain("mode here");
 });
 
 test("his `no-drafts` refuses a draft to that person; the same subject unanswered is asked again only with `changed`", async () => {

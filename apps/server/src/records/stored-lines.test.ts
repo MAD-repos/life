@@ -65,7 +65,6 @@ describe("stored schema coverage", () => {
       "MatterControl", // Control input
       "MatterControlAxis", // Projected matter state
       "MatterLifecycle", // Projected matter state
-      "MatterMode", // Matter presentation
       "NamedVoice", // Voice guesses are stored as unknown values
       "QuietLine", // Agent output
       "WaitFilter", // Part of AgentWait

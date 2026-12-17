@@ -132,15 +132,13 @@ struct InstructionPage: View {
         let end: InstructionRequest.End? =
             endingNow ? .now : (until.map { $0.date(from: now) } ?? line?.until).map(InstructionRequest.End.at)
         let request = InstructionRequest(
-            scope: line?.scope ?? fixed?.scope ?? "all", text: words, said: words,
-            effect: effects.first { $0.label == effect }?.effect, until: end, replaces: line?.id)
-        door.record(request) {
-            isSaving = true
-            Task {
-                failure = await life.applyOwnerInstruction(request)
-                isSaving = false
-                if failure == nil { if let saved { saved() } else { dismiss() } }
-            }
+            scope: line?.scope ?? fixed?.scope ?? "all", about: line?.about ?? fixed?.scope ?? "all", text: words,
+            said: words, effect: effects.first { $0.label == effect }?.effect, until: end, replaces: line?.id)
+        isSaving = true
+        Task {
+            failure = await life.applyOwnerInstruction(request)
+            isSaving = false
+            if failure == nil { if let saved { saved() } else { dismiss() } }
         }
     }
     private func delete(_ line: Instruction) {

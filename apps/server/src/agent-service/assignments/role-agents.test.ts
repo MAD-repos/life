@@ -524,10 +524,10 @@ test("effectless standing owner instructions reach both main-session and matter 
     const mainSession = sessionAgentFor(agentService.db, main);
     const workerSession = sessionAgentFor(agentService.db, worker);
     expect(mainSession.inForce).toContain(
-      "Instruction from Test: Whenever Test asks for code changes, follow Test's coding workflow"
+      "Whenever Test asks for code changes, follow Test's coding workflow"
     );
     expect(workerSession.inForce).toContain(
-      "Instruction from Test: Whenever Test asks for code changes, follow Test's coding workflow"
+      "Whenever Test asks for code changes, follow Test's coding workflow"
     );
   } finally {
     rmSync(INSTRUCTIONS, { force: true });

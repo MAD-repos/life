@@ -10,6 +10,7 @@ import type { Truth } from "../../memory/identity/read-truth";
 import type { RecentVoice } from "../../memory/intake/arrival-intake";
 import { readRecentVoice } from "../../memory/intake/arrival-intake";
 import { nameVoicesOnArrival } from "../../memory/intake/voice-naming-on-arrival";
+import { convertInstructionsAtStart } from "../../memory/ledger/convert-instructions-v2";
 import { askItemsOf, ICON_PICKS } from "../../memory/ledger/icon-picks";
 import { pickIconsOnArrival } from "../../memory/ledger/pick-icons";
 import { runMatterArrival } from "../../memory/matters/matter-arrival";
@@ -228,6 +229,8 @@ export async function watch(
   // The code it runs, read before it may wait for another install: new code meanwhile restarts it on taking over.
   const running = readRunning(LIFE_CODE_DIR);
   await hold("watch");
+  // One-time (17 Dec 2026): a failure crashes the watcher, shown on the Crashes card, before it reads any message.
+  await convertInstructionsAtStart();
   if (!isMeasuredCopy()) {
     installCodex("startup").catch((error: unknown) =>
       log("run.error", { ...errorOf(error), step: "watch.codex" })

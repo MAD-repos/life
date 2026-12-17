@@ -1,6 +1,11 @@
 import { Command } from "commander";
+import { notDone } from "../../core/refused";
 import { applyInstruction } from "../../memory/ledger/apply-instruction";
-import type { EFFECTS } from "../../memory/ledger/instructions";
+import { convertInstructionsToV2 } from "../../memory/ledger/convert-instructions-v2";
+import type {
+  Effect,
+  OwnerInstruction,
+} from "../../memory/ledger/instructions";
 import { readInstructions } from "../../memory/ledger/instructions";
 import { matterOpsOf } from "../../memory/matters/matter-controls";
 import { readInstructionsView } from "../../memory/reads/instructions-view";
@@ -12,20 +17,30 @@ import { addSub, printJson, refusingCommand } from "./cli-output";
 // `bun life instructions`: his instructions from a shell, run by his own sessions on his words (`--said`), never by a
 // registered agent (`host/cli.ts` refuses the writes under `LIFE_AGENT_SERVICE_AGENT`).
 
-type Effect = (typeof EFFECTS)[number];
-
 function lineOf(id: string | undefined) {
   const line = readInstructions().find((i) => i.id === id);
   if (!line) {
-    throw new Error(`Not done: no instruction ${id ?? "named"}.`);
+    throw notDone(`no instruction ${id ?? "named"}.`);
   }
   return line;
 }
 
-const effectOf = (e: string | undefined) =>
-  e === "what-to-ask" ? undefined : (e as Effect | undefined);
+/** A line's code effect as the writer takes it again (`effect`, `about`, `alert`): a replacement keeps it unless given. */
+function effectArgsOf(was: OwnerInstruction, effect?: Effect) {
+  if (effect !== undefined) {
+    return { about: was.effect?.about, effect };
+  }
+  if (was.effect === undefined) {
+    return {};
+  }
+  return {
+    about: was.effect.about,
+    effect: was.effect.kind,
+    ...(was.effect.spec ? { alert: was.effect.spec } : {}),
+  };
+}
 
-/** Builds `bun life instructions` (`list|add|replace|end|delete`). Zero options on `instructions` itself. */
+/** Builds `bun life instructions` (`list|add|replace|end|delete|convert-v2`). Zero options on `instructions` itself. */
 export function buildInstructionsCommand(slot: ExitSlot): Command {
   const cmd = new Command("instructions");
   addSub(
@@ -45,6 +60,7 @@ export function buildInstructionsCommand(slot: ExitSlot): Command {
     "add",
     slot,
     (v: {
+      about?: string;
       effect?: Effect;
       said: string;
       scope?: string;
@@ -55,21 +71,22 @@ export function buildInstructionsCommand(slot: ExitSlot): Command {
         printJson(
           await applyInstruction(
             {
+              about: v.about,
               effect: v.effect,
               said: v.said,
-              scope: v.scope ?? "",
+              scope: v.scope ?? "everything",
               text: v.text ?? "",
               until: v.until,
             },
-            matterOpsOf(hostObserverReaders()),
-            true
+            matterOpsOf(hostObserverReaders())
           )
         )
       ),
     {
       options: [
-        "--scope <scope>",
+        "--scope <words>",
         "--effect <effect>",
+        "--about <subject>",
         "--text <text>",
         "--until <iso>",
       ],
@@ -89,15 +106,14 @@ export function buildInstructionsCommand(slot: ExitSlot): Command {
         return printJson(
           await applyInstruction(
             {
-              effect: v.effect ?? effectOf(was.effect),
+              ...effectArgsOf(was, v.effect),
               replaces: was.id,
               said: v.said,
               scope: was.scope,
               text: v.text ?? "",
               until: v.until,
             },
-            matterOpsOf(hostObserverReaders()),
-            true
+            matterOpsOf(hostObserverReaders())
           )
         );
       }),
@@ -116,15 +132,14 @@ export function buildInstructionsCommand(slot: ExitSlot): Command {
         return printJson(
           await applyInstruction(
             {
-              effect: effectOf(was.effect),
+              ...effectArgsOf(was),
               replaces: was.id,
               said: v.said,
               scope: was.scope,
               text: was.text,
               until: "now",
             },
-            matterOpsOf(hostObserverReaders()),
-            true
+            matterOpsOf(hostObserverReaders())
           )
         );
       }),
@@ -145,6 +160,27 @@ export function buildInstructionsCommand(slot: ExitSlot): Command {
         )
       ),
     { options: ["--digest <confirm>"], required: ["--said <words>"] }
+  );
+  // One-time, his yes of 17 Dec 2026: run once from the live checkout, then deleted with its converter.
+  addSub(
+    cmd,
+    "convert-v2",
+    slot,
+    (v: { dryRun?: boolean }) =>
+      refusingCommand(async () => {
+        // Not in `OWNER_WRITES` (another builder's file): refused to a registered agent here.
+        if (Bun.env.LIFE_AGENT_SERVICE_AGENT) {
+          throw notDone("only his own sessions convert his instructions.");
+        }
+        const done = await convertInstructionsToV2({ dryRun: v.dryRun });
+        if (done === null) {
+          throw notDone(
+            "another run holds the memory lock; try again once it ends."
+          );
+        }
+        return printJson(done);
+      }),
+    { options: ["--dry-run"] }
   );
   return cmd;
 }

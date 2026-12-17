@@ -39,19 +39,19 @@ const matterOf = (n: number, title: string): MatterSeed => ({
   title,
 });
 
-const rule = (effect: OwnerInstruction["effect"]): OwnerInstruction => ({
+const rule = (effect?: OwnerInstruction["effect"]): OwnerInstruction => ({
   at: "2026-12-05T09:00:00.000Z",
-  effect,
+  ...(effect ? { effect } : {}),
   id: "ins_00000000000a",
   said: "Close and don't ask me about the shop's supplier orders, Noa does them",
-  schemaVersion: 1,
-  scope: "all",
+  schemaVersion: 2,
+  scope: "the shop's supplier orders",
   text: "The shop's supplier orders are Noa's",
 });
 
-it.each(["suppress", "out"] as const)(
-  "supplier-suppression-replay: %s closes matching matters with its citation and respects Undo",
-  async (effect) => {
+it.each(["everything", "the shop's supplier orders"])(
+  "supplier-suppression-replay: words dropping a topic (scope %s) close matching matters with their citation and respect Undo",
+  async (scope) => {
     const file = tempFile();
     const [order1, rent, order2] = [
       matterOf(1, "Order tea from the supplier"),
@@ -63,10 +63,13 @@ it.each(["suppress", "out"] as const)(
     }
     const match = (_r: unknown, live: readonly MatterNow[]) =>
       Promise.resolve(live.filter((m) => m.id !== rent.id));
-    const closed = await applyRuleToOpenMatters(rule(effect), {
-      ...matterOpsOf(undefined, file),
-      match,
-    });
+    const closed = await applyRuleToOpenMatters(
+      { ...rule(), scope },
+      {
+        ...matterOpsOf(undefined, file),
+        match,
+      }
+    );
     expect(closed.map((c) => c.id).toSorted()).toEqual(
       [order1.id, order2.id].toSorted()
     );
@@ -81,15 +84,18 @@ it.each(["suppress", "out"] as const)(
 
     // His Undo: the reopened matter is never closed by that rule again.
     reopenMatter(order1.id, { file });
-    const again = await applyRuleToOpenMatters(rule(effect), {
-      ...matterOpsOf(undefined, file),
-      match,
-    });
+    const again = await applyRuleToOpenMatters(
+      { ...rule(), scope },
+      {
+        ...matterOpsOf(undefined, file),
+        match,
+      }
+    );
     expect(again).toEqual([]);
   }
 );
 
-it("only a suppress closes anything", async () => {
+it("a code effect closes nothing and asks no model", async () => {
   const file = tempFile();
   seedMatterEvents([matterOf(1, "Order tea from the supplier")], file);
   let asked = false;
@@ -98,7 +104,7 @@ it("only a suppress closes anything", async () => {
     return Promise.resolve([]);
   };
   expect(
-    await applyRuleToOpenMatters(rule("catch"), {
+    await applyRuleToOpenMatters(rule({ about: "all", kind: "quiet" }), {
       ...matterOpsOf(undefined, file),
       match,
     })
@@ -106,13 +112,13 @@ it("only a suppress closes anything", async () => {
   expect(asked).toBe(false);
 });
 
-it("a failed call closes nothing, and a rule scoped elsewhere never reaches the call", async () => {
+it("a failed call closes nothing; the call sees every open matter, its scope in words judged by the model", async () => {
   const file = tempFile();
   const tea = matterOf(1, "Order tea from the supplier");
   seedMatterEvents([tea], file);
   const failing = () => Promise.reject(new Error("made-up outage"));
   expect(
-    await applyRuleToOpenMatters(rule("suppress"), {
+    await applyRuleToOpenMatters(rule(), {
       ...matterOpsOf(undefined, file),
       match: failing,
     })
@@ -123,10 +129,10 @@ it("a failed call closes nothing, and a rule scoped elsewhere never reaches the 
     return Promise.resolve([]);
   };
   await applyRuleToOpenMatters(
-    { ...rule("suppress"), scope: "project:boat" },
+    { ...rule(), scope: "the boat" },
     { ...matterOpsOf(undefined, file), match: count }
   );
-  expect(shown).toBe(0);
+  expect(shown).toBe(1);
   expect(readUnmergedMatters(NO_DELETIONS, file)[0]?.lifecycle).toBe("open");
 });
 

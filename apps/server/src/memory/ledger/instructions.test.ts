@@ -1,15 +1,20 @@
 import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { seedMatterEvents } from "../../test-data/test-matters";
+import { appendMatterEvent } from "../matters/matter-writer";
+import { MATTER_LOG } from "../store/memory-paths";
 import { appendOwnerInstruction } from "./apply-instruction";
-import type { EFFECTS } from "./instructions";
+import type { Effect } from "./instructions";
 import {
   decidingOf,
   effectOf,
   INSTRUCTIONS,
   instructionsFor,
-  matterPolicyHash,
-  modeOf,
+  instructionsNow,
+  policyHashOf,
   readInForce,
+  readInstructions,
+  standingInstructionsFor,
 } from "./instructions";
 
 // His instructions: one writer, one reader. Made-up people and projects.
@@ -18,11 +23,11 @@ afterEach(() => rmSync(INSTRUCTIONS, { force: true }));
 
 const said = "made-up words of his";
 
-test("the reader holds an instruction to its scope, its `until` and what replaces it", () => {
+test("a line keeps its scope in his words; a code effect is held to the one subject it is about, its `until` and what replaces it", () => {
   const all = appendOwnerInstruction({
     said,
-    scope: "all",
-    text: "Keep it short",
+    scope: "people whose number ends in 3",
+    text: "Draft replies for them",
   });
   const kit = appendOwnerInstruction({
     effect: "no-drafts",
@@ -31,38 +36,76 @@ test("the reader holds an instruction to its scope, its `until` and what replace
     text: "Never draft to Kit",
   });
   appendOwnerInstruction({
+    about: "project:boat",
+    effect: "quiet",
     said,
-    scope: "project:boat",
+    scope: "the boat",
     text: "Old",
     until: "2020-01-01T00:00:00.000Z",
   });
-  const old = appendOwnerInstruction({ said, scope: "matter:m1", text: "Old" });
+  const old = appendOwnerInstruction({
+    about: "matter:m1",
+    effect: "interrupt",
+    said,
+    scope: "the visa",
+    text: "Old",
+  });
   const fix = appendOwnerInstruction({
+    about: "matter:m1",
+    effect: "interrupt",
     replaces: old.id,
     said,
-    scope: "matter:m1",
+    scope: "the visa",
     text: "New",
   });
+  expect(all).toMatchObject({
+    schemaVersion: 2,
+    scope: "people whose number ends in 3",
+  });
+  expect(all.effect).toBeUndefined();
+  expect(kit.effect).toEqual({ about: "person:kit", kind: "no-drafts" });
   const ids = (s: Parameters<typeof instructionsFor>[0]) =>
     instructionsFor(s).map((i) => i.id);
-  expect(ids({})).toEqual([all.id]);
-  expect(ids({ people: ["person:kit"] })).toEqual([all.id, kit.id]);
-  expect(ids({ people: ["kit"] })).toEqual([all.id, kit.id]);
-  expect(ids({ projects: ["boat"] })).toEqual([all.id]);
-  expect(ids({ matter: "m1" })).toEqual([all.id, fix.id]);
+  expect(ids({})).toEqual([]);
+  expect(ids({ people: ["person:kit"] })).toEqual([kit.id]);
+  expect(ids({ people: ["kit"] })).toEqual([kit.id]);
+  expect(ids({ projects: ["boat"] })).toEqual([]);
+  expect(ids({ matter: "m1" })).toEqual([fix.id]);
+  // A code effect needs the one subject it is about; words alone need none.
   expect(() =>
-    appendOwnerInstruction({ said, scope: "anyone", text: "x" })
+    appendOwnerInstruction({
+      effect: "quiet",
+      said,
+      scope: "the boat",
+      text: "x",
+    })
   ).toThrow();
+  expect(() =>
+    appendOwnerInstruction({
+      about: "all",
+      said,
+      scope: "everything",
+      text: "x",
+    })
+  ).toThrow();
+  const written = 5; // The lines written above.
+  expect(readInstructions()).toHaveLength(written);
 });
 
-test("a later narrower line decides; within a scope the latest line; across the lines left a refusal beats a grant", () => {
+/** Code-effect lines a day apart, in the order made, and the instant of the `k`th. */
+const linesInOrder = () => {
   let n = 0;
   const atOf = (k: number) =>
     `2026-12-${String(k).padStart(2, "0")}T09:00:00.000Z`;
-  const i = (effect: (typeof EFFECTS)[number], scope: string) => {
+  const i = (kind: Effect, about: string) => {
     n += 1;
-    return { at: atOf(n), effect, scope };
+    return { at: atOf(n), effect: { about, kind } };
   };
+  return { atOf, count: () => n, i };
+};
+
+test("a later narrower line decides; within a scope the latest line; across the lines left a refusal beats a grant", () => {
+  const { i } = linesInOrder();
   expect(effectOf([], "drafts", "no-drafts")).toBeUndefined();
   expect(effectOf([i("drafts", "person:kit")], "drafts", "no-drafts")).toBe(
     true
@@ -87,6 +130,10 @@ test("a later narrower line decides; within a scope the latest line; across the 
       "no-drafts"
     )
   ).toBe(false);
+});
+
+test("a narrower line beats a broader one, a later one an earlier one in its scope", () => {
+  const { atOf, count, i } = linesInOrder();
   // "Quiet this week" on everything, then "always interrupt me about the visa" on its matter: the matter decides.
   const quiet = i("quiet", "all");
   expect(
@@ -97,7 +144,7 @@ test("a later narrower line decides; within a scope the latest line; across the 
       [i("batch", "all"), i("batch", "all"), i("later", "all")],
       ["batch"]
     ).map((x) => x.at)
-  ).toEqual([atOf(n - 1)]);
+  ).toEqual([atOf(count() - 1)]);
   expect(
     effectOf(
       [i("no-drafts", "all"), i("drafts", "person:kit")],
@@ -114,67 +161,59 @@ test("a later narrower line decides; within a scope the latest line; across the 
   ).toBe(false);
 });
 
-test("what is in force on every request: the voice, then every style, sensitive, and effectless standing instruction, whatever its scope", () => {
-  appendOwnerInstruction({
-    effect: "style",
-    said,
-    scope: "all",
-    text: "Never an emoji",
+test("case standing-instructions-shown-as-words: every deciding model reads every line in force, newest first, scope in his words, with the precedence", () => {
+  const older = appendOwnerInstruction({
+    said: "keep it short with everyone",
+    scope: "everything",
+    text: "Keep it short",
   });
-  appendOwnerInstruction({
+  const lawsuit = appendOwnerInstruction({
     effect: "sensitive",
     said,
     scope: "person:kit",
     text: "The lawsuit",
   });
-  appendOwnerInstruction({
-    said,
-    scope: "all",
-    text: "Prefer direct answers over summaries",
+  const newest = appendOwnerInstruction({
+    said: "draft for anyone whose number ends in 3",
+    scope: "people whose number ends in 3",
+    text: "Draft replies for them",
   });
   appendOwnerInstruction({
-    said,
-    scope: "project:boat",
-    text: "Always check marina hours first",
+    replaces: older.id,
+    said: "stop that",
+    scope: "everything",
+    text: "Keep it short",
+    until: "now",
   });
-  appendOwnerInstruction({
-    effect: "out",
-    said,
-    scope: "project:boat",
-    text: "Leave it",
-  });
-  const block = readInForce();
-  expect(block).toStartWith("Life's voice");
-  expect(block).toContain("Never an emoji");
-  expect(block).toContain("(person:kit): The lawsuit");
-  expect(block).toContain("Prefer direct answers over summaries");
-  expect(block).toContain("(project:boat): Always check marina hours first");
-  expect(block).not.toContain("Leave it");
+  const { block, lines } = standingInstructionsFor({ step: "observer" });
+  expect(lines.map((i) => i.id)).toEqual([newest.id, lawsuit.id]);
+  expect(block).toContain(
+    "Scope: people whose number ends in 3. Draft replies for them"
+  );
+  expect(block).toContain("newer one beats an older one");
+  expect(block).toContain("narrower scope beats a broader one");
+  expect(block).toContain("refusal beats a grant");
+  expect(block).toContain("Code also enforces: Handle with care (person:kit)");
+  expect(block).not.toContain("Keep it short");
   expect(block).not.toContain("{{owner}}");
+  const inForce = readInForce("agent");
+  expect(inForce).toStartWith("Life's voice");
+  expect(inForce).toContain("Draft replies for them");
+  // A sensitive line keeps its words where an agent could speak of it; no other line gains them.
+  expect(inForce.match(/Never bring this up yourself/gu)).toHaveLength(1);
+  expect(inForce).toContain(
+    "Scope: person:kit. Never bring this up yourself: The lawsuit"
+  );
+  expect(block).not.toContain("Never bring this up yourself");
+  expect(readInForce("main")).toContain("in every answer and act");
 });
 
-test("the mode: none is handle; a later narrower line decides, its latest line; across the lines left the most restrained", () => {
-  const line = (effect: string, scope: string, at: string) =>
-    ({ at, effect, scope }) as Parameters<typeof modeOf>[0][number];
-  expect(modeOf([])).toBe("handle");
-  expect(
-    modeOf([
-      line("out", "all", "2026-01-01T00:00:00.000Z"),
-      line("prepare", "matter:m1", "2026-01-02T00:00:00.000Z"),
-    ])
-  ).toBe("prepare");
-  expect(
-    modeOf([
-      line("tell", "matter:m1", "2026-01-01T00:00:00.000Z"),
-      line("handle", "matter:m1", "2026-01-02T00:00:00.000Z"),
-    ])
-  ).toBe("handle");
-  expect(
-    modeOf([
-      line("handle", "person:kit", "2026-01-02T00:00:00.000Z"),
-      line("out", "channel:imessage", "2026-01-01T00:00:00.000Z"),
-    ])
-  ).toBe("out");
+test("no instruction in force: an empty block, the voice alone", () => {
+  expect(standingInstructionsFor({ step: "agent" })).toEqual({
+    block: "",
+    lines: [],
+  });
+  expect(readInForce()).toStartWith("Life's voice");
 });
 
 test("a newer scoped grant leaves older restrictions elsewhere intact", () => {
@@ -185,36 +224,32 @@ test("a newer scoped grant leaves older restrictions elsewhere intact", () => {
     text: "Never draft to Kit",
   });
   appendOwnerInstruction({
-    effect: "out",
+    about: "project:boat",
+    effect: "drafts",
     said,
-    scope: "project:boat",
-    text: "Leave the boat",
-  });
-  appendOwnerInstruction({
-    effect: "handle",
-    said,
-    scope: "matter:m1",
-    text: "Handle it",
+    scope: "the boat",
+    text: "Draft for the boat",
   });
   const m1 = instructionsFor({
     matter: "m1",
     people: ["kit"],
-    projects: ["house"],
+    projects: ["boat"],
   });
-  expect(modeOf(m1)).toBe("handle");
   expect(effectOf(m1, "drafts", "no-drafts")).toBe(false);
-  expect(modeOf(instructionsFor({ matter: "m2", projects: ["boat"] }))).toBe(
-    "out"
-  );
+  expect(
+    effectOf(
+      instructionsFor({ matter: "m2", projects: ["boat"] }),
+      "drafts",
+      "no-drafts"
+    )
+  ).toBe(true);
 });
 
 test("the one precedence is by time: a later line changes only what it addresses", () => {
-  const line = (effect: string, scope: string, day: number) =>
-    ({
-      at: `2026-01-0${day}T00:00:00.000Z`,
-      effect,
-      scope,
-    }) as Parameters<typeof effectOf>[0][number];
+  const line = (kind: Effect, about: string, day: number) => ({
+    at: `2026-01-0${day}T00:00:00.000Z`,
+    effect: { about, kind },
+  });
   // "Always interrupt me about the visa", then "quiet on everything": the later, broader refusal holds.
   expect(
     effectOf(
@@ -239,44 +274,55 @@ test("the one precedence is by time: a later line changes only what it addresses
       "no-drafts"
     )
   ).toBe(false);
-  expect(modeOf([line("handle", "matter:m1", 1), line("out", "all", 2)])).toBe(
-    "out"
-  );
 });
 
-test("matterPolicyHash is scoped per subject so unrelated rules do not invalidate other matters", () => {
-  const rules = [
-    {
-      effect: "suppress" as const,
-      id: "ins_000000000001",
-      scope: "all",
-      text: "Skip solo coding tasks",
-    },
-    {
-      effect: "catch" as const,
-      id: "ins_000000000002",
-      scope: "person:p-one",
-      text: "Always catch messages from Person One",
-    },
-  ];
-  const one1 = matterPolicyHash({ people: ["person:p-one"] }, rules);
-  const two1 = matterPolicyHash({ people: ["person:p-two"] }, rules);
-  expect(one1).not.toBe(two1);
+test("the policy hash changes with his words in force, never with a code effect", () => {
+  const words = { id: "ins_000000000001" };
+  const coded = {
+    effect: { about: "all", kind: "quiet" as const },
+    id: "ins_000000000002",
+  };
+  const base = policyHashOf([words]);
+  expect(policyHashOf([words, coded])).toBe(base);
+  expect(policyHashOf([words, { id: "ins_000000000003" }])).not.toBe(base);
+  expect(
+    policyHashOf([{ ...words, until: "2026-12-31T00:00:00.000Z" }])
+  ).not.toBe(base);
+});
 
-  // Adding a rule scoped to person:p-one changes their hash but leaves person:p-two untouched.
-  const withMoreOne = [
-    ...rules,
-    {
-      effect: "suppress" as const,
-      id: "ins_000000000003",
-      scope: "person:p-one",
-      text: "Ignore forwarded newsletters from Person One",
-    },
-  ];
-  expect(matterPolicyHash({ people: ["person:p-one"] }, withMoreOne)).not.toBe(
-    one1
-  );
-  expect(matterPolicyHash({ people: ["person:p-two"] }, withMoreOne)).toBe(
-    two1
-  );
+test("case words-scope-follows-merged-matter: an instruction scoped in words to a matter follows it into the one it was merged into; another matter's stays", () => {
+  const ids = ["matter_00000000000a", "matter_00000000000b"] as const;
+  const other = "matter_00000000000c";
+  const seeds = [...ids, other].map((id, n) => ({
+    at: "2026-12-01T09:00:00Z",
+    id,
+    matterKey: `made-up-${n}`,
+    primary: { at: "2026-12-01T08:00:00Z", ref: `msg:mail|made-up-${n}` },
+  }));
+  const scopeOf = (id: string) =>
+    instructionsNow().find((i) => i.id === id)?.scope;
+  try {
+    seedMatterEvents(seeds, MATTER_LOG);
+    const merged = appendOwnerInstruction({
+      said,
+      scope: `matter:${ids[1]}`,
+      text: "Only drafts",
+    });
+    const kept = appendOwnerInstruction({
+      said,
+      scope: `matter:${other}`,
+      text: "Only drafts",
+    });
+    appendMatterEvent({
+      at: "2026-12-04T09:00:00.000Z",
+      by: "code",
+      into: ids[0],
+      kind: "merged_into",
+      matterId: ids[1],
+    });
+    expect(scopeOf(merged.id)).toBe(`matter:${ids[0]}`);
+    expect(scopeOf(kept.id)).toBe(`matter:${other}`);
+  } finally {
+    rmSync(MATTER_LOG, { force: true });
+  }
 });

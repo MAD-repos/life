@@ -149,7 +149,6 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     #expect(
         try quoted("records/matter-event.ts", /MatterControlAxis = z\.enum\(\[([^\]]*)\]/)
             == client(Matter.Control.self))
-    #expect(try quoted("records/matter-event.ts", /MatterMode = z\.enum\(\[([^\]]*)\]/) == client(Matter.Mode.self))
     #expect(
         try quoted("records/matter-event.ts", /MatterEnding = z\.enum\(\[([^\]]*)\]/)
             == client(Matter.Closed.Ending.self))

@@ -10,7 +10,7 @@ import { effectOf, instructionsOn } from "../ledger/instructions";
 
 export type MatterOverrides = readonly Pick<
   OwnerInstruction,
-  "at" | "effect" | "scope"
+  "at" | "effect"
 >[];
 export type MinImpact = NonNullable<Preferences["minInterruptImpact"]>;
 const IMPACTS: readonly MinImpact[] = ["low", "medium", "high"];

@@ -7,14 +7,13 @@ import { sourcesOfMatter, titleOfMatter } from "../../records/matter-event";
 import { readPeople } from "../people/read-people";
 import { begin, readsOf } from "../runs/run";
 import { clip } from "../units/units";
-import type { InstructionSubject, OwnerInstruction } from "./instructions";
-import { instructionsOn } from "./instructions";
+import type { OwnerInstruction } from "./instructions";
 
-// A standing rule applies at once to the work already open (plan step 4, 3 Dec 2026): his `suppress` ("close and don't
-// ask me about X") closes every open matter it covers the moment it is recorded, each closure citing the rule
-// (`closingRefs`), so his Undo (`reopenMatter`) rejects that closure for good. The model judges which matters
-// the rule covers (`matchesOfRule`, one call over every open matter); code closes them. Matters it does not name stay as
-// they were. New arrivals meet the rule in the matter filter and observer, as before.
+// His words apply at once to the work already open (plan step 4, 3 Dec 2026): an instruction telling Life to drop a
+// topic ("close and don't ask me about X") closes every open matter it covers the moment it is recorded, each closure
+// citing it (`closingRefs`), so his Undo (`reopenMatter`) rejects that closure for good. The model judges whether the
+// words drop anything and which matters they cover, scope in words included (`matchesOfRule`, one call over every open
+// matter); code closes them. Matters it does not name stay as they were. New arrivals meet his words in the observer.
 
 /** What a rule does to matters, passed in by its caller (matters sit above the ledger): `matterOpsOf`. */
 export interface RuleMatterOps {
@@ -22,11 +21,9 @@ export interface RuleMatterOps {
   dismiss: (id: string, by: string) => MatterNow | undefined;
   /** The open matters now. */
   readOpen: () => readonly MatterNow[];
-  /** What a rule's scope is matched against. */
-  subjectOf: (m: MatterNow) => InstructionSubject;
 }
 
-export const RULE_MATCHES_PROMPT = "memory-rule-matches.v1";
+export const RULE_MATCHES_PROMPT = "memory-rule-matches.v2";
 const CALL_ID = /^m(\d+)$/;
 
 /** The characters of a matter's primary quote a call is shown. */
@@ -103,9 +100,10 @@ export async function matchesOfRule(
 }
 
 /**
- * Applies his just-recorded rule `line` to the open work: a `suppress` closes, through his own dismiss control, each
- * open matter of its scope it covers (`matchesOfRule`) but one whose closure by it he rejected. Fails open: a failed
- * call closes nothing and the rule stays recorded. Returns the matters closed (the echo; his Undo reopens one).
+ * Applies his just-recorded words `line` to the open work: when they tell Life to drop a topic, each open matter they
+ * cover (`matchesOfRule`) but one whose closure by it he rejected closes through his own dismiss control. A line with a
+ * code effect closes nothing. Fails open: a failed call closes nothing and the line stays recorded. Returns the
+ * matters closed (the echo; his Undo reopens one).
  */
 export async function applyRuleToOpenMatters(
   line: OwnerInstruction,
@@ -114,24 +112,19 @@ export async function applyRuleToOpenMatters(
     match = matchesOfRule,
     readOpen,
     refOf,
-    subjectOf,
   }: RuleMatterOps & {
     match?: typeof matchesOfRule;
     /** People as folded now (`readPeople`), so a rule on a person reaches a matter that names an older ref of them. */
     refOf?: (ref: string) => string;
   }
 ) {
-  if (line.effect !== "suppress" && line.effect !== "out") {
+  if (line.effect !== undefined) {
     return [];
   }
   const fold = refOf ?? (await readPeople()).refOf;
   const live = readOpen()
     .map((m) => ({ ...m, people: [...new Set(m.people.map((p) => fold(p)))] }))
-    .filter(
-      (m) =>
-        !m.rejectedClosures?.includes(line.id) &&
-        instructionsOn([line], subjectOf(m)).length > 0
-    );
+    .filter((m) => !m.rejectedClosures?.includes(line.id));
   let matched: readonly MatterNow[] = [];
   try {
     matched = await match(line, live);

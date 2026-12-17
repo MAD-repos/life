@@ -71,7 +71,7 @@ const BRIEFS = new Set([
   "owner-request-rules.v2",
   "owner-request-self-check.v1",
   "agent-service-brief.v4",
-  "first-turn.v5",
+  "first-turn.v6",
   "life-voice.v1",
   "move-lines.v1",
   "main-session-carried.v1",

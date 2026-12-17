@@ -11,14 +11,7 @@ import { deletionsNow, readCorrections } from "../corrections/corrections";
 import type { Party } from "../identity/party";
 import { nameKey } from "../identity/unit-names";
 import { iconNow, readIconPicks } from "../ledger/icon-picks";
-import {
-  instructionsNow,
-  instructionsOn,
-  isLiveOf,
-  matterOverridesNow,
-  modeOf,
-  readInstructions,
-} from "../ledger/instructions";
+import { matterOverridesNow } from "../ledger/instructions";
 import { agentQuestionsNow } from "../owner-requests/submitted-requests";
 import {
   projectOf,
@@ -44,12 +37,10 @@ import { isMoveEndBack } from "./matter-controls";
 import type { GateMatter } from "./matter-delivery";
 import { askLookOf, readGateMatters } from "./matter-delivery";
 import { isOpenMatter } from "./matter-events";
-import { isOwnerHoldingOf, readOpenMatterHolders } from "./matter-folds";
+import { readOpenMatterHolders } from "./matter-folds";
 import {
   readAutomaticAssignmentCandidates,
   readMatterById,
-  readMergedInto,
-  readOpenMatters,
   resolveMatterPeople,
 } from "./matter-index-reads";
 import {
@@ -59,7 +50,6 @@ import {
   matterOfSteps,
   matterPeopleOf,
 } from "./matter-steps";
-import { matterSubjectOf, readChatsOfMatters } from "./matter-subject";
 import type { MatterView } from "./matters";
 import {
   matterBookOf,
@@ -354,7 +344,6 @@ const ids = (list: readonly { id: string }[]) => new Set(list.map((v) => v.id));
 export type AutomaticAssignmentBlock =
   | "not_do"
   | "project_parked"
-  | "out"
   | "move_hidden"
   | "dismissed"
   | "held"
@@ -378,8 +367,6 @@ export interface AutomaticAssignmentFacts {
   isHis: (id: string) => boolean;
   /** Whether the matter's your move card is hidden, every step he owes on it on its page only (`isMoveHiddenOf`; absent or no reading: no). */
   isMoveHidden?: (id: string) => boolean;
-  /** Whether his mode on the matter is `out` (`modeOf`): Life does nothing there unasked (absent: no). */
-  isOut?: (id: string) => boolean;
   /** Whether he holds the matter (`control: "owner"` / `heldSince`): Life starts nothing on it until his hand-back (absent: no). */
   isOwnerHolding?: (id: string) => boolean;
   isParked: (id: string) => boolean;
@@ -398,9 +385,6 @@ export function automaticAssignmentBlockOf(
   }
   if (f.isParked(v.id)) {
     return "project_parked";
-  }
-  if (f.isOut?.(v.id)) {
-    return "out";
   }
   if (f.isMoveHidden?.(v.id)) {
     return "move_hidden";
@@ -421,73 +405,6 @@ export function automaticAssignmentBlockOf(
     return "not_his";
   }
   return !f.agentFor || f.agentFor(v) ? null : "no_agent";
-}
-
-const hasChannelOut = (live: ReturnType<typeof instructionsNow>) =>
-  live.some((i) => i.effect === "out" && i.scope.startsWith("channel:"));
-
-/** His out mode on the stored subject plus the displayed projects, people and supplied chat keys. Shared by automatic assignment and wakes. */
-export const isOutOf =
-  (
-    live: ReturnType<typeof instructionsNow>,
-    stored: ReadonlyMap<string, MatterNow>
-  ) =>
-  (
-    v: Pick<MatterView, "id" | "owedTo" | "projects" | "waitingOn" | "with"> & {
-      chats?: readonly string[];
-    }
-  ) => {
-    const m = stored.get(v.id);
-    // Everyone on it (`matterPeopleOf`), never `with` alone: a lone promise's person is in `owedTo`.
-    const people = [...(m?.people ?? []), ...matterPeopleOf(v)];
-    const own = m ? matterSubjectOf(m) : { channels: [], matter: v.id };
-    const channels = [...(own.channels ?? []), ...(v.chats ?? [])];
-    const subject = { ...own, channels, people, projects: v.projects };
-    return modeOf(instructionsOn(live, subject)) === "out";
-  };
-
-/** Open-matter owner/out holds from one indexed snapshot; merged aliases resolve first. Unknown and closed matters hold neither. */
-export function readMatterHolds(file = MATTER_LOG, indexFile?: string) {
-  const d = deletionsNow();
-  const indexed = readOpenMatters(d, file, indexFile);
-  const matterNow = readMergedInto(d, file, indexFile);
-  return {
-    isOut: isOutMatterOf(indexed, matterNow),
-    isOwnerHolding: isOwnerHoldingOf(indexed, matterNow),
-  };
-}
-
-/** Whether his `out` mode holds on an open matter of `indexed` now (`isOutOf`). */
-function isOutMatterOf(
-  indexed: readonly MatterNow[],
-  matterNow: (id: string) => string
-) {
-  const all = readInstructions();
-  const replaced = new Set(all.flatMap((i) => i.replaces ?? []));
-  const now = clock();
-  if (!all.some((i) => i.effect === "out" && isLiveOf(i, replaced, now))) {
-    return () => false;
-  }
-  const open = new Map(indexed.filter(isOpenMatter).map((m) => [m.id, m]));
-  const live = instructionsNow();
-  const isOut = isOutOf(live, open);
-  const chats = hasChannelOut(live)
-    ? readChatsOfMatters([...open.values()])
-    : new Map<string, readonly string[]>();
-  return (id: string | null | undefined) => {
-    const m = id ? open.get(matterNow(id)) : undefined;
-    return Boolean(
-      m &&
-        isOut({
-          chats: chats.get(m.id),
-          id: m.id,
-          owedTo: [],
-          projects: m.projects,
-          waitingOn: [],
-          with: m.people,
-        })
-    );
-  };
 }
 
 /** Select a worker for the displayed project: coding-capable when it has a repo, preferring its previous worker within that pool (owner's explicit pick wins). */
@@ -530,15 +447,6 @@ export async function readMattersForAutomaticAssignment(
   const stored = readGateMatters(deletionsNow(), people.refOf, MATTER_LOG, {
     storedMatters: readAutomaticAssignmentCandidates(),
   });
-  const byId = new Map(stored.map((m) => [m.id, m]));
-  const live = instructionsNow();
-  const isOut = isOutOf(live, byId);
-  const chats = hasChannelOut(live)
-    ? readChatsOfMatters(stored, people.refOf)
-    : new Map<string, readonly string[]>();
-  const outIds = ids(
-    ranked.filter((v) => isOut({ ...v, chats: chats.get(v.id) }))
-  );
   const waiting = waitingIdsOf(stored, clock());
   const owned = ownerHeldIdsOf(stored);
   const hidden = ids(
@@ -550,7 +458,6 @@ export async function readMattersForAutomaticAssignment(
       dismissed: new Set(stored.filter((m) => m.dismissedAt).map((m) => m.id)),
       isHis: (id: string) => his.has(id),
       isMoveHidden: (id: string) => hidden.has(id),
-      isOut: (id: string) => outIds.has(id),
       isOwnerHolding: (id: string) => owned.has(id),
       isParked: (id: string) => parked.has(id),
       isWaiting: (id: string) => waiting.has(id),

@@ -5,11 +5,9 @@ import type {
 } from "../../agent-service-reads/move-read";
 import { matterWorkOf } from "../../agent-service-reads/move-read";
 import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
-import { instructionsFor, modeOf } from "../../memory/ledger/instructions";
 import { renderMatterDocument } from "../../memory/matters/matter-document";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
-import { matterSubjectOf } from "../../memory/matters/matter-subject";
-import type { MatterMode, MatterNow } from "../../records/matter-event";
+import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
 
 // What a matter's conversation adds to `read_matter` (plan step 6, "The matter and its seat"): his words told to its
@@ -63,12 +61,7 @@ export function readMatterTalk(id: string) {
   );
   const sources = now ? sourcesOfMatter(now) : [];
   return {
-    ...(now &&
-      matterWireOf(
-        now,
-        modeOf(instructionsFor(matterSubjectOf(now))),
-        work.state === "ok" ? work.value : IDLE
-      )),
+    ...(now && matterWireOf(now, work.state === "ok" ? work.value : IDLE)),
     ...(now === null || now === undefined ? {} : matterDocumentFieldsOf(now)),
     ...(sources.length > 0 ? { sources } : {}),
     told: read.state === "ok" ? read.value : [],
@@ -143,17 +136,16 @@ function matterHistoryOf(m: MatterNow): HistoryLine[] {
 
 /**
  * `read_matter`'s v2 fields (#2443, section 4): `lifecycle`, `closed` (its ending, who proved it, the records it rests
- * on), `control`, `mode` (by his instructions), `watch` (what it waits for, from whom, until when), `work`
+ * on), `control`, `watch` (what it waits for, from whom, until when), `work`
  * and `history`. Pure.
  */
-const matterWireOf = (m: MatterNow, mode: MatterMode, work: MatterWork) => ({
+const matterWireOf = (m: MatterNow, work: MatterWork) => ({
   control: m.control,
   ...(m.heldSince !== undefined && m.heldSince.length > 0
     ? { heldSince: m.heldSince }
     : {}),
   history: matterHistoryOf(m),
   lifecycle: m.lifecycle,
-  mode,
   work,
   ...(m.closed && {
     closed: {

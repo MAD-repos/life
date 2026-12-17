@@ -440,7 +440,7 @@ describe("swift parity assertions cannot change without updating the bun port", 
     );
     expect(new Bun.CryptoHasher("sha256").update(source).digest("hex")).toBe(
       // biome-ignore lint/security/noSecrets: fingerprint of the checked-in Swift test, not a credential
-      "eef780f7b887fcecc5561cc4ddda3308b2f1f07c6619d89199221f7307bf4eb8"
+      "66c7f29ad08f2a1b6c78057a8da2f864222d99f4cac5f99e8b9ca719fb289730"
     );
   });
 });

@@ -260,11 +260,10 @@ it("matter-readers-on-log: a standing rule reads the open matters from the log",
   const seen: string[] = [];
   const rule: OwnerInstruction = {
     at: "2026-12-05T09:00:00.000Z",
-    effect: "suppress",
     id: "ins_00000000e2b1",
     said: "Stop telling me about Ana's deposit",
-    schemaVersion: 1,
-    scope: "all",
+    schemaVersion: 2,
+    scope: "Ana's deposit",
     text: "Ana's deposit is handled",
   };
   await applyRuleToOpenMatters(rule, {
