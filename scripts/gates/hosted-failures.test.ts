@@ -95,6 +95,20 @@ describe("whole failed gates on the exact base", () => {
   });
 });
 
+describe("hosted checkout paths", () => {
+  test("resolves Apple stack frames to repository files in the Linux comparison job", () => {
+    // Captured from macOS job 154414655847, run 50083304882.
+    const stack =
+      "      at /Users/runner/work/life/life/scripts/gates/hosted-check.ts:374:15";
+    const relative = stack.replace("/Users/runner/work/life/life/", "");
+    expect(compare(stack, relative, "swift ast")).toStrictEqual([
+      "inherited: static / swift ast",
+    ]);
+    const outside = stack.replace("/life/life/", "/other/other/");
+    expect(compare(outside, outside, "swift ast")[0]).toStartWith("new:");
+  });
+});
+
 describe("comparison evidence", () => {
   test("a killed gate cannot inherit a shared prefix or a different exit code", () => {
     const complete = logOf("base", assertion, "test");
