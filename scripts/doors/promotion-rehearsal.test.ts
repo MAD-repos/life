@@ -289,25 +289,46 @@ describe("promotion rehearsal: untraced commits", () => {
 
 const PROMOTE_SH = join(import.meta.dir, "../../tools/promote.sh");
 const EXEC_MODE = 0o755;
-const WAIT_POLL_MS = 50;
-const QUIET_WAIT_MS = 150;
-const WAIT_MAX_MS = 5000;
+const TRIGGER_MAX_MS = 5000;
 const REPORT_FAIL_EXIT = 7;
 const ROOT_FALLBACK = ["$", "{LIFE_PROMOTION_ROOT:-unset}"].join("");
 
-const hasFileAppeared = async (
-  path: string,
-  deadline: number = Date.now() + WAIT_MAX_MS
-): Promise<boolean> => {
-  if (await Bun.file(path).exists()) {
-    return true;
+// The detached step and the test meet at named pipes: opening one blocks until the other side opens it, so the test
+// waits on the step's own write, never on a clock. Each wait is bounded by its spawn's timeout.
+const makeTrigger = (path: string): string => {
+  const made = execSyncResult(["/usr/bin/mkfifo", path]);
+  if (made.code !== 0) {
+    throw new Error(`mkfifo ${path}: ${made.stderr}`);
   }
-  if (Date.now() >= deadline) {
-    return false;
-  }
-  await Bun.sleep(WAIT_POLL_MS);
-  return hasFileAppeared(path, deadline);
+  return path;
 };
+
+/** What the step wrote into the pipe; fails when nothing writes within the bound. */
+const readTrigger = (path: string): string => {
+  const read = execSyncResult(["/bin/cat", path], { timeout: TRIGGER_MAX_MS });
+  if (read.code !== 0) {
+    throw new Error(`nothing wrote ${path} within ${TRIGGER_MAX_MS} ms`);
+  }
+  return read.stdout.trim();
+};
+
+const pullTrigger = (path: string): void => {
+  const wrote = execSyncResult(
+    ["/bin/sh", "-c", 'printf go >"$1"', "sh", path],
+    { timeout: TRIGGER_MAX_MS }
+  );
+  if (wrote.code !== 0) {
+    throw new Error(`nothing read ${path} within ${TRIGGER_MAX_MS} ms`);
+  }
+};
+
+// A step that records which call kicked it, then signals. Proving "no kick" runs a kicking call after the one under
+// test: the wrong kick would have been forked first, so the kick log must hold only the later call's tag.
+const KICK_LOG_STEP = [
+  "#!/bin/zsh",
+  'print -r -- "$KICK_TAG" >>"$LIFE_PROMOTION_STATE/kicks"',
+  'print "started" >"$LIFE_PROMOTION_STATE/step-started"',
+].join("\n");
 
 interface PromoteShellFixture extends AsyncDisposable {
   binDir: string;
@@ -381,10 +402,12 @@ describe("promote.sh report kick", () => {
       `print "args=$* lock=$lock_state root=${ROOT_FALLBACK}" >"$LIFE_PROMOTION_STATE/step-started"`,
       'print "noisy-stdout"',
       'print "noisy-stderr" >&2',
-      'repeat 100; do [[ -f "$LIFE_PROMOTION_STATE/release-step" ]] && break; sleep 0.05; done',
+      'read -r _ <"$LIFE_PROMOTION_STATE/release-step"',
       'print "done" >"$LIFE_PROMOTION_STATE/step-done"',
     ].join("\n");
     await using f = await makePromoteShellFixture(bunScript, stepScript);
+    const startedPath = makeTrigger(join(f.stateDir, "step-started"));
+    const releasePath = makeTrigger(join(f.stateDir, "release-step"));
     const res = runPromote(f.env, ...REPORT_ARGS);
     expect(res.code).toBe(0);
     expect(res.stdout.trim()).toBe("report-ok");
@@ -394,13 +417,11 @@ describe("promote.sh report kick", () => {
     expect(await Bun.file(join(f.stateDir, "lock", "pid")).exists()).toBe(
       false
     );
-    const startedPath = join(f.stateDir, "step-started");
-    expect(await hasFileAppeared(startedPath)).toBe(true);
-    expect((await readFile(startedPath, "utf8")).trim()).toBe(
-      "args=now lock=free root=unset"
-    );
-    await writeFile(join(f.stateDir, "release-step"), "go");
-    expect(await hasFileAppeared(join(f.stateDir, "step-done"))).toBe(true);
+    // The step is held at its first write until read, so it cannot have written step-done yet.
+    const donePath = makeTrigger(join(f.stateDir, "step-done"));
+    expect(readTrigger(startedPath)).toBe("args=now lock=free root=unset");
+    pullTrigger(releasePath);
+    expect(readTrigger(donePath)).toBe("done");
     expect(await readFile(join(f.stateDir, "agent.log"), "utf8")).toContain(
       "noisy-stdout"
     );
@@ -409,41 +430,49 @@ describe("promote.sh report kick", () => {
 
 describe("promote.sh report kick: no kick on failure or claim", () => {
   it("does not kick on a failing report and releases the lock", async () => {
-    const stepScript = [
-      "#!/bin/zsh",
-      'print "unexpected" >"$LIFE_PROMOTION_STATE/step-started"',
-    ].join("\n");
     await using failing = await makePromoteShellFixture(
-      `#!/bin/sh\necho "report rejected" >&2\nexit ${REPORT_FAIL_EXIT}\n`,
-      stepScript
+      `#!/bin/sh\n[ "$KICK_TAG" = later ] && { echo "report-ok"; exit 0; }\necho "report rejected" >&2\nexit ${REPORT_FAIL_EXIT}\n`,
+      KICK_LOG_STEP
     );
-    const failed = runPromote(failing.env, ...REPORT_ARGS);
+    const startedPath = makeTrigger(join(failing.stateDir, "step-started"));
+    const failed = runPromote(
+      { ...failing.env, KICK_TAG: "under-test" },
+      ...REPORT_ARGS
+    );
     expect(failed.code).toBe(REPORT_FAIL_EXIT);
     expect(failed.stderr.trim()).toBe("report rejected");
     expect(await Bun.file(join(failing.stateDir, "lock", "pid")).exists()).toBe(
       false
     );
-    await Bun.sleep(QUIET_WAIT_MS);
     expect(
-      await Bun.file(join(failing.stateDir, "step-started")).exists()
-    ).toBe(false);
+      runPromote({ ...failing.env, KICK_TAG: "later" }, ...REPORT_ARGS).code
+    ).toBe(0);
+    expect(readTrigger(startedPath)).toBe("started");
+    expect(
+      (await readFile(join(failing.stateDir, "kicks"), "utf8")).trim()
+    ).toBe("later");
   });
 
   it("does not kick on claim and releases the lock", async () => {
-    const stepScript = [
-      "#!/bin/zsh",
-      'print "unexpected" >"$LIFE_PROMOTION_STATE/step-started"',
-    ].join("\n");
     await using claim = await makePromoteShellFixture(
       '#!/bin/sh\necho "claim-ok"\nexit 0\n',
-      stepScript
+      KICK_LOG_STEP
     );
-    const claimed = runPromote(claim.env, "claim", "batch-1", "thread-1");
+    const startedPath = makeTrigger(join(claim.stateDir, "step-started"));
+    const claimed = runPromote(
+      { ...claim.env, KICK_TAG: "under-test" },
+      "claim",
+      "batch-1",
+      "thread-1"
+    );
     expect(claimed.code).toBe(0);
     expect(claimed.stdout.trim()).toBe("claim-ok");
-    await Bun.sleep(QUIET_WAIT_MS);
-    expect(await Bun.file(join(claim.stateDir, "step-started")).exists()).toBe(
-      false
+    expect(
+      runPromote({ ...claim.env, KICK_TAG: "later" }, ...REPORT_ARGS).code
+    ).toBe(0);
+    expect(readTrigger(startedPath)).toBe("started");
+    expect((await readFile(join(claim.stateDir, "kicks"), "utf8")).trim()).toBe(
+      "later"
     );
   });
 });
@@ -481,12 +510,11 @@ describe("promote.sh report kick: fallback and lock contention", () => {
       stepScript
     );
     await mkdir(join(badLog.stateDir, "agent.log"), { recursive: true });
+    const startedPath = makeTrigger(join(badLog.stateDir, "step-started"));
     const res = runPromote(badLog.env, ...REPORT_ARGS);
     expect(res.code).toBe(0);
     expect(res.stdout.trim()).toBe("report-ok");
     expect(res.stderr).toBe("");
-    expect(await hasFileAppeared(join(badLog.stateDir, "step-started"))).toBe(
-      true
-    );
+    expect(readTrigger(startedPath)).toBe("ran-without-log");
   });
 });
