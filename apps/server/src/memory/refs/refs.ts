@@ -1,6 +1,7 @@
 import { DAY } from "../../core/clock";
 import type { RequestForOwnerGroup } from "../../core/request-for-owner-group";
-import { SourceName } from "../../core/source-name";
+import type { SourceName } from "../../core/source-name";
+import { parseSourcedRef } from "../../core/source-name";
 import { AppointmentId } from "../../records/appointment";
 import {
   EpisodeId,
@@ -47,7 +48,6 @@ export type RefKind = Ref["kind"];
 const LIFE = "life:";
 /** A matter's thread: `<matter or step id>/thread[/before/<day>]` (`readMatterThread`). */
 const THREAD = /^([^/]+)\/thread(?:\/before\/([^/]+))?$/;
-const MESSAGE = "msg:";
 /** His entry on the Life thread, as a deletion names it: `thread:<id>`. */
 const THREAD_ENTRY = /^thread:([1-9]\d*)$/;
 /** A thread entry's ref, as a deletion names it. */
@@ -173,27 +173,6 @@ function parseThreadRef(
     return { error: `before "${before}" in "${id}" is not a day (YYYY-MM-DD)` };
   }
   return { id, kind: "matter", thread: { before, matter } };
-}
-
-/**
- * A message ref, `msg:<source>|<id>` (`eventKey`), or a chat ref, `chat:<source>|<chat key>`: split at the first `|`, so
- * the id or key may hold anything.
- */
-function parseSourcedRef(id: string): Ref | { error: string } {
-  const isChat = id.startsWith(CHAT);
-  const at = id.indexOf("|");
-  const source = SourceName.safeParse(
-    id.slice((isChat ? CHAT : MESSAGE).length, at)
-  );
-  if (!(at > 0 && source.success && at < id.length - 1)) {
-    return isChat
-      ? { error: `"${id}" is not a chat ref (chat:<source>|<chat key>)` }
-      : { error: `"${id}" is not a message ref (msg:<source>|<message id>)` };
-  }
-  const rest = id.slice(at + 1);
-  return isChat
-    ? { chat: rest, id, kind: "chat", source: source.data }
-    : { id, kind: "message", message: rest, source: source.data };
 }
 
 /** The `life:` destinations of a Markdown text's links and images (the phone opens both), as a Markdown reader finds them (never in code), percent-decoded, each once; a `life://` deep link is the app's, never a ref. */

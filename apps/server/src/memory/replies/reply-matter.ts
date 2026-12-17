@@ -1,3 +1,4 @@
+import { parseSourcedRef } from "../../core/source-name";
 import type {
   MatterEvent,
   MatterNow,
@@ -5,7 +6,6 @@ import type {
   RawRef,
 } from "../../records/matter-event";
 import { matterKeyOf } from "../../records/matter-event";
-import { parseRef } from "../refs/refs";
 
 // Reply matters: someone wrote to him in a chat and he owes an answer (glossary "reply matter").
 
@@ -180,7 +180,7 @@ const readingRefsOf = (e: MatterEvent): RawRef[] => {
 
 /** Who wrote the message `r` names, as a reply matter keeps it (`MatterNow.writers`). */
 const writerOfRef = (r: RawRef): NonNullable<MatterNow["writers"]>[number] => {
-  const read = parseRef(r.ref);
+  const read = parseSourcedRef(r.ref);
   return {
     ...(r.by && { by: r.by }),
     ...("source" in read && read.kind === "message" && { source: read.source }),
