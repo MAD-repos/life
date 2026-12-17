@@ -213,6 +213,7 @@ import Timeline
                         false
                     }
                 })
+            await harness.fake.holdStream(afterSendingPages: nil)
             await harness.fake.releaseStream()
             #expect(await eventually { await harness.status().sync.isCaughtUp })
         }
@@ -252,6 +253,7 @@ import Timeline
             await harness.coordinator.waitForPersistence()
             let midSync = await harness.status().sync
             #expect(!midSync.isCaughtUp, "caught up before the rest of the tail arrived")
+            await harness.fake.holdStream(afterSendingPages: nil)
             await harness.fake.releaseStream()
             #expect(await eventually { await harness.status().sync.isCaughtUp })
         }

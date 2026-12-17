@@ -8,11 +8,13 @@ Cut the wall time of the hosted Mac `apple` job in `.github/workflows/portable.y
 
 ## Milestones
 
-- [x] Plan reviewed and cleared · M01
+- [x] Plan reviewed and cleared (Items 1–4) · M01
+- [ ] Item 5 plan reviewed and cleared (Promotion-first Mac runner slot gate) · M01b
 - [ ] Item 1: Safe diff scoping on non-promotion branch dispatches + full input-class tests · M02
 - [ ] Item 2: Warm-cache `xcodebuild` invalidation fixes + isolated branch-local cache benchmark & rebuild checks · M03
 - [ ] Item 3: Slow Swift tests (`UploadTests`, `QuietCoreTests`) and `CaptureTests` determinism + live measurement · M04
-- [ ] PR #1 (Items 1–3 measured winners) cleared by fresh Claude Opus strict review and landed via `tools/merge-pr.sh` · M05
+- [ ] Item 5: Promotion-first Mac runner slot gate (`hosted-mac-slot.ts` + `portable.yml` wiring) · M04b
+- [ ] PR #1 (Items 1–3 + 5 measured winners) cleared by fresh Claude Opus strict review and landed via `tools/merge-pr.sh` · M05
 - [ ] Post-landing live proof on fresh throwaway branches off new `main` (warm full, Mac-only, iOS-only) · M06
 - [ ] Item 4: Setup/cache trimming (only if still worthwhile after M06; PR #2 with Opus review if shipped) · M07
 
@@ -98,23 +100,66 @@ Cut the wall time of the hosted Mac `apple` job in `.github/workflows/portable.y
 
 ### 2. Warm-cache `xcodebuild` invalidation
 
-- Set `defaults write com.apple.dt.XCBuild IgnoreFileSystemDeviceInodeChanges -bool YES` and `defaults write org.swift.swift-build IgnoreFileSystemDeviceInodeChanges -bool YES` in `portable.yml` on macOS before running checks.
+- Set `defaults write com.apple.dt.XCBuild IgnoreFileSystemDeviceInodeChanges -bool YES` in `portable.yml` on macOS before running checks. (Note: `org.swift.swift-build IgnoreFileSystemDeviceInodeChanges` was tested in Run `50111635007` and broke incremental `swift-build` `CodeSign`/`Libtool` on restored caches, so it is explicitly NOT set.)
 - Upgrade `swift-cache-mtimes.ts` to store exact nanosecond mtimes (`mtimeNs`, manifest v2, backward-compatible read of v1 manifests) and restore with nanosecond precision, plus bottom-up directory mtimes for `.icon` and `.xcassets` trees.
 - Make `apps/ios/project.yml` `Stamp the build` skip overwriting `build-stamp.txt` when content is unchanged.
 - Pass `-skipPackageUpdates -onlyUsePackageVersionsFromResolvedFile` to `xcodebuild` in `phoneBuildCommand()`.
 
 ### 3. Slow Swift tests & `CaptureTests` determinism
 
-- `SQLite.migrate(..., flushes: Bool = true)` (default `true`): skip `FULL`/`fullfsync`/`checkpoint_fullfsync` only when explicitly passed `flushes: false` in unit tests; fix `SourceStore` to pass `flushes` into `migrate` and skip `syncDirectory` when `!flushes`; add `package`/`internal` `flushes: Bool = true` seam to `LibraryStore`, `TimelineStore`/`TimelineScanner`, `Uploader`; use `flushes: false` in `UploadTests` (leaving `CrashDurabilityTests` and all production callers on `flushes: true`).
-- `ScannerTests.swift`: initialize `syntheticOpusCycle()` once via a thread-safe `static let` (eliminate 30-way parallel thundering herd).
-- `UploadTests.swift` / `UploadDriverTests.swift`: replace `RebuildServer`'s `Thread.sleep(0.01)` polling with a `DispatchSemaphore` signaled when holds release; replace `while ... Task.sleep(10ms)` with a continuation/stream barrier.
-- `CaptureTests`: replace `TestClock`'s 5ms polling loop with a continuation sleeper queue (`withTaskCancellationHandler`); replace `FakeOmiTransport.delayAdvances(byYields:)` in `OmiDrainTests` and `DrainBackpressureTests` with deterministic `holdAdvances()` / `releaseAdvances()`.
-- `QuietCoreTests`: share one staged + verified + probed bundled `codex` fixture across `verifiesPinnedSignedCodexFixtureEndToEnd` and `bundledVoiceRefusesTools` without dropping any real Apple signature or loopback isolation assertion.
+- `SQLite.migrate(..., flushes: Bool = true)` (default `true`): skip `FULL`/`fullfsync`/`checkpoint_fullfsync` only when explicitly passed `flushes: false` in unit tests; fix `SourceStore` to pass `flushes` into `migrate` and skip `syncDirectory` / pack `fullSync` when `!flushes`; add `package`/`internal` `flushes: Bool` seam to `LibraryStore`, `TimelineStore`/`TimelineScanner`, `Uploader`; use `flushes: false` in `UploadTests` and `CaptureTests` (leaving `CrashDurabilityTests` and all production callers on `flushes: true`).
+- `Uploader` (`rendersAudio: Bool = true` on `package init`, matching `DerivedAudioWorker.encodesAudio`): keep `public init` strictly `rendersAudio: true`; in `UploadTests`, keep real `PreparedAudio.render` on `speechGoesUpOnceAsAFragmentAroundTheDictation...` and `BackupTests`, while skipping redundant 45+ minutes of synthetic Opus decode/re-encode on the remaining scheduler/retry/withdrawal/cursor tests (measured live in Run `50131223184`: `UploadTests` 22.5s -> **6.1s**).
+- `ScannerTests.swift`: initialize `syntheticOpusCycle()` once under lock (eliminate 30-way parallel thundering herd).
+- `UploadTests.swift` / `UploadDriverTests.swift`: replace `RebuildServer`'s `Thread.sleep(0.01)` polling and `while ... Task.sleep(10ms)` with explicit continuation waiters (`hold` / `waitForRequest` / `release`).
+- `CaptureTests`: convert `TestClock` into a true frozen virtual clock (fixed origin + `elapsed`, zero ambient wall-clock drift) with a continuation sleeper queue (`withTaskCancellationHandler`); replace `FakeOmiTransport.delayAdvances(byYields:)` in `OmiDrainTests` and `DrainBackpressureTests` with deterministic `holdAdvances()` / `releaseAdvances()`; add `FakePendantTransport.holdRecordingChanges()` / `releaseRecordingChanges()` and use `holdStream` in `DrainTests.progressCountsOnlyUnsavedPages`; fixes `paused-drain-idle-timeout Limitless` and `everyAckIsAPrefixTheSinkHolds` flakes (measured live in Run `50131223184`: `CaptureTests` 6.4s–9.4s flaky -> **2.5s**).
+- `QuietCoreTests` + `CodexTrust+Stage.swift`: share one real staged + Apple-signature-verified + loopback-probed pinned `codex` fixture across `verifiesPinnedSignedCodexFixtureEndToEnd` and `bundledVoiceRefusesTools` without dropping any assertion, and use `.mappedIfSafe` in `sha256Hex(at:)` (measured live in Run `50131223184`: `QuietCoreTests` 12.9s -> **4.3s**).
 
 ### 4. Setup & cache trimming (conditional)
 
-- Evaluate only after M06 live timing results.
-- Candidates: replace the 13.3s `xcodebuild -version && swift format --version` pre-check shell command with fast `plutil` Xcode version print; inspect `.build/kit/out` (2.0 GB) and `.build/DerivedData/{SDKExplicitPrecompiledModules,ModuleCache.noindex}` (467 MB) while keeping everything `periphery --reuse-indexes` needs.
+- Evaluate only after live timing results.
+- Candidates: replace the 12–13s `xcodebuild -version && swift format --version` pre-check shell command with fast `plutil` Xcode version print; inspect `.build/kit/out` (2.0 GB) and `.build/DerivedData/{SDKExplicitPrecompiledModules,ModuleCache.noindex}` (467 MB) while keeping everything `periphery --reuse-indexes` needs.
+
+### 5. Promotion-first Mac runner slot gate (Overseer addition)
+
+- **Root cause (verified via GitHub API on runs `50111744443`, `50121256638`, `50109002557`, `50122308561`):**
+  - **GitHub Actions itself** cancels queued `xcode-27` jobs after ~15–20 minutes (`runner_name: ""`, `steps: []`, `conclusion: cancelled`, annotation: `"The job was not acquired by Runner of type hosted even after multiple attempts"`).
+  - Neither `portable.yml`'s per-ref concurrency group (`synthetic-${{ github.ref }}`) nor `timeout-minutes: 30` (which starts only after runner acquisition) causes these cancellations.
+  - The account shares **5 concurrent hosted macOS runner slots** across `portable.yml` (`apple` -> `xcode-27`), `phone-build.yml` (`archive` -> `xcode-27`), and `release.yml` (`macos-15`/`macos-26`). When branch dispatches from 4+ threads + `main` refresh / `Phone build` fill all 5 slots, `promote/*` sits in GitHub's acquisition queue until GitHub cancels it at ~15m.
+- **Smallest fix (zero loosened gates, zero new/paid runners, zero changes to downstream job names or `hosted-proof.ts`):**
+  - Grant `plan` strictly read-only `permissions: { contents: read, actions: read }` (identical to `compare` and `production.yml`; tightened in `hosted-check.test.ts` schema so no write permission can be added) and bump `plan` `timeout-minutes` from `5` to `25`.
+  - Add one step **`Wait for Mac runner slot`** in `plan` right after `Plan hosted check groups`, running ONLY when:
+    `!startsWith(github.ref, 'refs/heads/promote/') && contains(steps.plan.outputs.matrix, '"group":"apple"')`.
+    - **`promote/*` runs bypass completely** (zero wait, zero API calls).
+    - Linux-only runs (`static`/`voice`/`application` without `apple`) bypass completely.
+  - Implement `scripts/gates/hosted-mac-slot.ts` (zero external npm dependencies; pure `summarizeActiveMacUsage` + `decideMacSlot` + thin GitHub API poller using read-only `GH_TOKEN`):
+    - Fetches active (`in_progress` + `queued`) workflow runs in the repo (excluding `currentRunId`), inspecting `/jobs` (prioritizing `promote/*` and `release.yml`, capped at 25 runs per poll to stay far below the 1,000 req/hr token budget):
+      1. **`hasActivePromotion`**: true if any active `promote/*` (`head_branch` starting with `promote/`) `portable.yml` run has no jobs yet (just queued), has a `queued`/`in_progress` `Plan checks` job (about to queue `apple`), or has a `queued`/`in_progress` macOS job (`xcode-*` or `macos-*`); OR if any active `release.yml` run has a `queued`/`in_progress` macOS job. Once a promotion's macOS job is `completed` (and `Plan checks` is `completed`), `hasActivePromotion` becomes `false` even while its Linux jobs finish.
+      2. **`activeMacJobs`**: count of `queued` or `in_progress` jobs on other runs whose `labels` contain `xcode-*` or `macos-*` (covers `portable.yml` `apple`/`baseline`, `phone-build.yml`, and `release.yml`).
+      3. **Priority-tiered waiters** (other runs whose `Plan checks` or `failed` job currently has step `"Wait for Mac runner slot"` with `status == "in_progress"`):
+         - `waitingMainRuns` / `olderWaitingMainRuns` (`head_branch === "main"` and `run.id < currentRunId`)
+         - `olderWaitingBranchRuns` (non-`main`, non-`promote/*` and `run.id < currentRunId`)
+    - **Admission rule (`decideMacSlot`):**
+      - `promote/*` (`ref` starts with `refs/heads/promote/`): **IMMEDIATE PROCEED** (also bypassed in workflow `if:`).
+      - If `hasActivePromotion`: **WAIT** (promotion always gets a Mac slot first!).
+      - `refs/heads/main`: `effectiveDemand = activeMacJobs + olderWaitingMainRuns`; proceeds when `effectiveDemand < 4` (keeps >= 1 of 5 slots free for `promote/*`, and jumps ahead of waiting branch runs into slot 4).
+      - Non-promotion branches (including `baseline`): `effectiveDemand = activeMacJobs + waitingMainRuns + olderWaitingBranchRuns`; proceeds when `effectiveDemand < 3` (keeps >= 2 of 5 slots free for `promote/*` + `main`/`Phone build`, and yields to waiting `main` runs).
+      - Poll interval: `15s` (jittered `12–18s`), bounded `maxWaitMs = 15 * 60 * 1000` (fails open after max wait so `plan` never hits its `25m` timeout), and fails open after 3 consecutive transient API/rate-limit errors (so a GitHub API blip never wedges CI).
+  - Also protect `baseline` (`xcode-27` on failure): in `failed` (already `ubuntu-24.04` with `permissions: { actions: read }` — add `contents: read` for sparse single-file checkout of `scripts/gates/hosted-mac-slot.ts` with `fetch-depth: 1`, `persist-credentials: false`, `sparse-checkout-cone-mode: false` + `oven-sh/setup-bun`), bump `timeout-minutes` to `20`, and run `Wait for Mac runner slot` ONLY when `!startsWith(github.ref, 'refs/heads/promote/') && contains(steps.select.outputs.matrix, '"group":"apple"')` (0s overhead on Linux failures; zero duplicated shell logic).
+  - **Input classes & unit tests (`scripts/gates/hosted-mac-slot.test.ts` + `hosted-check.test.ts`):**
+    1. `promote/*` ref -> immediate proceed (bypassed in workflow `if:` and in `decideMacSlot`).
+    2. Branch dispatch, 0 active Mac jobs, no promotion -> immediate proceed (`effectiveDemand = 0 < 3`).
+    3. Branch dispatch, 2 active Mac jobs (e.g. 1 branch + 1 `Phone build`), no promotion -> immediate proceed (`2 < 3`, leaves 2 slots free).
+    4. Branch dispatch, 3 active Mac jobs (e.g. 2 branches + 1 `Phone build`) -> waits (`3 >= 3`), reserving 2 slots for `promote/*` + `main`.
+    5. Branch dispatch, 0 active Mac jobs, queued `promote/v0.10.3` with empty `/jobs` OR `Plan checks` `in_progress` -> waits (`hasActivePromotion = true`).
+    6. Branch dispatch, active `promote/v0.10.3` (or `release.yml`) whose macOS job is `in_progress` -> waits.
+    7. Branch dispatch, active `promote/v0.10.3` whose `Plan checks` and macOS job are `completed` (only Linux still running) -> proceeds (`hasActivePromotion = false`).
+    8. `refs/heads/main` refresh, 3 active Mac jobs + 2 waiting branch runs, no promotion -> proceeds (`effectiveDemand = 3 < 4`; lower-priority branch waiters do NOT block `main` from slot 4).
+    9. `refs/heads/main` refresh, 4 active Mac jobs OR active promotion OR 3 active + 1 older waiting `main` run -> waits.
+    10. Branch dispatch yields to waiting `main` run (`2 active + 1 waiting main = 3 >= 3` -> branch waits even if branch `run_id < main run_id`).
+    11. FIFO fairness among branches: two waiting branch runs (`run_id` 100 and 200) when 2 Mac jobs are active -> run 100 sees `olderWaitingBranchRuns = 0` (`2 < 3`, proceeds), run 200 sees `olderWaitingBranchRuns = 1` (`3 >= 3`, waits).
+    12. Self-exclusion: current run's own jobs/wait step never count against itself.
+    13. Transient API failures (3 consecutive) and `maxWaitMs` expiry -> fail open with warning, never hang.
+    14. Workflow wiring (`hosted-check.test.ts`): `plan` and `failed` have strictly read-only `{ contents: "read", actions: "read" }`, `Wait for Mac runner slot` step skips `promote/*` and non-`apple` matrices, and `failed` sparse-checks out only `scripts/gates/hosted-mac-slot.ts` when `apple` failed.
 
 ## Live measurement & verification plan
 
