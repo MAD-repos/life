@@ -45,7 +45,7 @@ struct AskComposer<Plus: View>: View {
             // One layout keeps every piece's identity, so a press on the microphone survives the change.
             ComposerLayout(isStacked: isStacked) {
                 leadingKey.padding(.vertical, Metrics.Spacing.xs)
-                // Keep the editor mounted. The preview has one height from listening through writing.
+                // Keep the editor mounted, with only the visible surface accepting touches.
                 ZStack(alignment: .topLeading) {
                     TextField(
                         "", text: $text, selection: $run.selection,
@@ -60,20 +60,18 @@ struct AskComposer<Plus: View>: View {
                     .opacity(isDictationShown ? 0 : 1)
                     .motion(nil, value: isDictationShown)
                     .accessibilityHidden(isDictationShown)
+                    .allowsHitTesting(!isDictationShown)
                     if isDictationShown {
-                        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                            if let draft = run.keptCaret?.text, !draft.isEmpty {
-                                Text(draft).foregroundStyle(Palette.fg).lineLimit(4).truncationMode(.head)
-                            }
-                            DictationPreview(words: dictation.preview, isWriting: dictation.phase == .writing)
-                                .id(dictation.runStarted)
-                        }
+                        DictationPreview(
+                            draft: run.keptCaret?.text ?? "", words: dictation.preview,
+                            isWriting: dictation.phase == .writing
+                        )
+                        .id(dictation.runStarted)
                         .transition(.asymmetric(insertion: Motion.replaces, removal: .identity))
                     }
                 }
                 .padding(.vertical, Metrics.Spacing.xs)
                 .frame(minHeight: Metrics.ratingMark, alignment: .center)
-                .allowsHitTesting(!isDictationShown)
                 // Stacked, the words sit right on the + row: no gap of their own below.
                 .padding(.top, isStacked && text.isEmpty ? Metrics.Spacing.xs : Metrics.Spacing.s)
                 .padding(.bottom, isStacked ? Metrics.Spacing.zero : Metrics.Spacing.s)
@@ -101,8 +99,16 @@ struct AskComposer<Plus: View>: View {
                 recoveryTarget: recoveryTarget, target: .composer, send: send)
         )
         .onChange(of: dictation.phase != .rest) { _, isActive in
-            // Resize the enclosing glass and the thread inset in the same transaction as the field.
-            Motion.animate(Motion.keyboard) { isDictationShown = isActive }
+            if isActive {
+                Motion.animate(Motion.keyboard) { isDictationShown = true }
+            } else {
+                // Let Dictating insert the final words before exposing the editor. Otherwise it
+                // briefly lays out empty and pulls the controls up through the last line.
+                Task { @MainActor in
+                    guard dictation.phase == .rest else { return }
+                    isDictationShown = false
+                }
+            }
         }
         .onChange(of: focused.wrappedValue) { _, isFocused in
             Motion.animate(Motion.keyboard) { isFocusShown = isFocused }
