@@ -58,9 +58,14 @@ export const CORRECT_MEMORY = sharedWrite({
       a.said === undefined ? undefined : caller.hisWords(a.said),
       caller.report
     );
+    // A correction that wrote nothing (an unchanged holder) leaves no receipt.
+    if (Array.isArray(done) && done.length === 0) {
+      return { done };
+    }
     caller.acted({
       kind: "done",
-      ...(typeof matter === "string" ? { matter } : {}),
+      what: correctionReceiptOf(correction),
+      ...(typeof matter === "string" ? { matter, ref: matter } : {}),
     });
     return { done };
   },
@@ -76,6 +81,36 @@ export const CORRECT_MEMORY = sharedWrite({
   ],
 });
 
+/** The receipt's line of a correction that wrote: what it did, as he reads it. */
+export function correctionReceiptOf(c: Record<string, unknown>) {
+  const onMatter = typeof c.matter === "string";
+  switch (c.kind) {
+    case "outdated":
+      if (!onMatter) {
+        return "Marked a fact as no longer true";
+      }
+      return c.outcome === "dropped"
+        ? "Dropped a matter"
+        : "Closed a matter as done";
+    case "wrong":
+      return "Corrected a fact";
+    case "matter-reopened":
+      return "Reopened a matter";
+    case "matter-holder":
+      return c.holder === "owner"
+        ? "Marked a matter as yours to handle"
+        : "Handed a matter back to Life";
+    case "matter-later":
+      return "Put a matter off";
+    case "deferred":
+      return "Put a card off";
+    case "owner-request-dismissed":
+      return "Dismissed a question";
+    default:
+      return "Corrected your memory";
+  }
+}
+
 export const DELETE_FROM_MEMORY = sharedWrite({
   access: "write",
   allowedAgentRoles: ["main"],
@@ -87,7 +122,10 @@ export const DELETE_FROM_MEMORY = sharedWrite({
       ...request,
       said: caller.hisWords(request.said),
     });
-    caller.acted({ kind: "done" });
+    // A preview, or a `confirm` of another set previewed again, deletes nothing.
+    if ("reindexed" in done) {
+      caller.acted({ kind: "done", what: "Deleted from your memory" });
+    }
     return done;
   },
   says: [

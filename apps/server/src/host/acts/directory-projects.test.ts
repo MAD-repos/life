@@ -3,6 +3,10 @@ import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { loadTruth, TRUTH } from "../../memory/identity/read-truth";
+import { MATTER_INDEX } from "../../memory/matters/matter-index";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
+import { readToldLife, TOLD_LIFE } from "../../memory/units/told-life";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import {
   directoryLog,
@@ -283,4 +287,101 @@ test("goal-edit-keeps-projects: editing goal words preserves indented metadata a
   } finally {
     writeFileSync(join(TRUTH, "me.md"), before);
   }
+});
+
+// Turn 1523 (17 Dec 2026): an unwanted project could not be removed, and its words fed the night as told-life.
+test("a project is removed only while nothing names it and no open matter is filed under it; no change becomes told-life", async (): Promise<void> => {
+  rmSync(TOLD_LIFE, { force: true });
+  rmSync(MATTER_LOG, { force: true });
+  rmSync(MATTER_INDEX, { force: true });
+  await changeDirectoryEntry({
+    action: "add",
+    kind: "area",
+    name: "Chores",
+    said,
+  });
+  await changeDirectoryEntry({
+    action: "add",
+    area: "chores",
+    kind: "project",
+    name: "Tidy test cards",
+    said,
+  });
+  expect(readToldLife(new Date(0))).toEqual([]);
+  const remove = (id: string) =>
+    changeDirectoryEntry({ action: "remove", id, kind: "project", said });
+  await expect(remove("../people")).rejects.toThrow();
+  writeFileSync(
+    join(TRUTH, "projects/misnamed.md"),
+    '---\nschemaVersion: 1\nid: other\nname: "X"\narea: "chores"\nstatus: active\npeople: []\nchats: []\nrepos: []\n---\n'
+  );
+  await expect(remove("misnamed")).rejects.toThrow(
+    "does not declare id misnamed"
+  );
+  rmSync(join(TRUTH, "projects/misnamed.md"));
+  const at = "2026-12-03T10:00:00Z";
+  appendMatterEvent({
+    at,
+    by: "owner",
+    goal: "The test cards are tidied",
+    kind: "opened",
+    matterId: "matter_00000000ab01",
+    origin: "ask",
+    people: [],
+    primary: { at, ref: "msg:whatsapp|7" },
+    projects: ["tidy-test-cards"],
+  });
+  await expect(remove("tidy-test-cards")).rejects.toThrow(
+    "1 open matter is filed under project tidy-test-cards"
+  );
+  appendMatterEvent({
+    at: "2026-12-03T11:00:00Z",
+    by: "owner",
+    ending: "dropped",
+    kind: "closed",
+    matterId: "matter_00000000ab01",
+    refs: [{ at, ref: "msg:whatsapp|7" }],
+  });
+  expect(await remove("tidy-test-cards")).toBe(
+    "Done: remove project tidy-test-cards."
+  );
+  expect(existsSync(join(TRUTH, "projects/tidy-test-cards.md"))).toBe(false);
+  expect(directoryLog()).toContain("remove project tidy-test-cards");
+  await expect(remove("tidy-test-cards")).rejects.toThrow("is not there");
+  expect(readToldLife(new Date(0))).toEqual([]);
+  rmSync(MATTER_LOG, { force: true });
+  rmSync(MATTER_INDEX, { force: true });
+});
+
+test("a project a goal names is not removed", async (): Promise<void> => {
+  await changeDirectoryEntry({
+    action: "add",
+    kind: "area",
+    name: "Garden",
+    said,
+  });
+  await changeDirectoryEntry({
+    action: "add",
+    area: "garden",
+    kind: "project",
+    name: "Pond",
+    said,
+  });
+  const before = file("me.md");
+  await changeDirectoryEntry({
+    action: "add",
+    kind: "goal",
+    said,
+    text: "Dig the test pond `pond`",
+  });
+  await expect(
+    changeDirectoryEntry({
+      action: "remove",
+      id: "pond",
+      kind: "project",
+      said,
+    })
+  ).rejects.toThrow("names unknown project pond");
+  expect(existsSync(join(TRUTH, "projects/pond.md"))).toBe(true);
+  writeFileSync(join(TRUTH, "me.md"), before);
 });

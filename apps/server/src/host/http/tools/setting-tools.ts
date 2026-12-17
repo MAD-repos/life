@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { notDone } from "../../../core/refused";
-import { SettingChange } from "../../../wire/settings/setting-definitions";
+import {
+  SettingChange,
+  settingDefinitionOf,
+} from "../../../wire/settings/setting-definitions";
 import {
   changeSetting,
   readSettingsView,
@@ -89,7 +92,10 @@ export const CHANGE_SETTING = sharedWrite({
       authorization.from,
       authorization.confirmed
     );
-    caller.acted({ kind: "done" });
+    caller.acted({
+      kind: "done",
+      what: `Changed ${changes.map((c) => settingDefinitionOf(c.key)?.label ?? c.key).join(", ")}`,
+    });
     if (changes.some((c) => c.key.startsWith("phone."))) {
       caller.acted({ kind: "setting" });
     }
@@ -135,7 +141,7 @@ export const OPEN_MAC_SETUP_STEP = sharedWrite({
   run: async ({ said, step }, caller) => {
     writeAuthorizationOf(caller, said);
     const opened = await openMacSetupStep(step);
-    caller.acted({ kind: "done" });
+    caller.acted({ kind: "done", what: "Opened a setup step on your Mac" });
     return opened;
   },
   says: [

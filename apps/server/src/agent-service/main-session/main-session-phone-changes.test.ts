@@ -208,7 +208,7 @@ test("his words set one of his phone's own settings: a `phone.*` change, carried
     expect(results[1]).not.toContain("Not done");
     expect(switched.answer).toEqual(
       reply("Switched to dark.", {
-        acts: [{ kind: "done" }, { kind: "setting" }],
+        acts: [{ kind: "done", what: "Changed Theme" }, { kind: "setting" }],
       })
     );
     expect(readSettings().phone?.appearance).toBe("dark");
@@ -247,7 +247,11 @@ test("one `change_setting` reports each change as `done`, and one of his phone's
     });
     expect(both.answer).toEqual(
       reply("Done.", {
-        acts: [{ kind: "done" }, { kind: "done" }, { kind: "setting" }],
+        acts: [
+          { kind: "done", what: "Changed Pay with" },
+          { kind: "done", what: "Changed Monthly limit, Theme" },
+          { kind: "setting" },
+        ],
       })
     );
     expect(readSettings().budget?.monthlyUsd).toBe(40);

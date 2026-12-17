@@ -36,7 +36,7 @@ export const CHANGE_DESIGN = sharedWrite({
       allowedBy,
       from: authorization.from,
     });
-    caller.acted({ kind: "done" });
+    caller.acted({ kind: "done", what: "Changed the thread's design" });
     return { ...catalog };
   },
   says: [

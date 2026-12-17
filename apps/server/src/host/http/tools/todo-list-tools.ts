@@ -67,7 +67,7 @@ export const CHANGE_TODO_ITEM = sharedWrite({
     if (done.result === "failed") {
       throw new Refused("not_done", line);
     }
-    caller.acted({ kind: "done" });
+    caller.acted({ kind: "done", what: line });
     return line;
   },
   says: [

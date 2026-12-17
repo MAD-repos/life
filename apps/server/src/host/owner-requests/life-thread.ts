@@ -72,6 +72,7 @@ import { shownCardOf, threadEntryRefOf } from "../../memory/refs/refs";
 import { dayNow, readEventZone } from "../../memory/time/zone-store";
 import type { Correction } from "../../records/correction";
 import { answerIconOf } from "../../wire/answer-icon";
+import { receiptOfStored } from "../../wire/main-session-wire";
 import { undoOf } from "./answer-undo";
 import {
   answerVersionOf,
@@ -168,6 +169,7 @@ function wireThreadEntryOf(
     handed: enrichHanded(e.handed, looks),
     id: e.id,
     kind: "entry" as const,
+    memoryReceipt: receiptOfStored(e.acts),
     progress: e.progress ?? undefined,
     replyEntry: isHisPhone === true ? (e.replyEntry ?? undefined) : undefined,
     reactions: JSON.parse(e.reactions) as unknown[],

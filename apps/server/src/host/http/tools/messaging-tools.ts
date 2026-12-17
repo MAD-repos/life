@@ -126,7 +126,7 @@ const changeLocalChatStateOf = (
         caller.byOf(said),
         messagingOf
       );
-      caller.acted({ kind: "done" });
+      caller.acted({ kind: "done", what: "Changed chat marks in Life" });
       return done;
     },
     says: [

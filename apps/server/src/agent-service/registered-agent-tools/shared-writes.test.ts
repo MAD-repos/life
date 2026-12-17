@@ -440,7 +440,9 @@ test("chat-marks-his-words: the agent tool server's change_local_chat_state writ
         .filter((c) => c.act === "chat-marks")
         .map((c) => [c.allowedBy, c.from, c.ref])
     ).toEqual([["Make Mai quiet", "spoken", "person:mai"]]);
-    expect(acted).toEqual([{ kind: "done" }]);
+    expect(acted).toEqual([
+      { kind: "done", what: "Changed chat marks in Life" },
+    ]);
   } finally {
     for (const f of [CHAT_MARKS, CHAT_READ_THROUGH, OWNER_CHANGES]) {
       rmSync(f, { force: true });
