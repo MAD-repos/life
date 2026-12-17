@@ -155,6 +155,7 @@ const checks: Record<string, () => void> = {
         ".glassEffect(.bar.interactive(), in: .circle)",
         FROSTED_GLASS,
       ],
+      ["Life/DesignSystem/ClearBack", "SwipeBack()"],
       ["Life/DesignSystem/BarSearchField", ".barGlass(in:", FROSTED_GLASS],
       ["Life/Messaging/MessagingTab", "BarSearchField(", SYSTEM_SEARCH],
       ["Life/DesignSystem/Sheets", "BarButton(glyph: .close", SYSTEM_GLASS],
