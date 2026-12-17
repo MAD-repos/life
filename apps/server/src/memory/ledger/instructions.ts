@@ -109,8 +109,12 @@ export const CodeEffect = z
   );
 export type CodeEffect = z.infer<typeof CodeEffect>;
 
+const MOST_SCOPE = 300;
+const MOST_SAID = 2000;
+const MOST_TEXT = 500;
+
 /** His scope, in his words ("people whose number ends in 3", "everything"). */
-const ScopeWords = z.string().trim().min(1).max(300);
+const ScopeWords = z.string().trim().min(1).max(MOST_SCOPE);
 
 /**
  * What a door hands the writer: his words, the instruction as Life holds it, its scope in words, and, when it maps
@@ -125,10 +129,10 @@ export const InstructionRequest = z
     /** An instruction it corrects: that one stops; nothing else it does not address changes. */
     replaces: InstructionId.optional(),
     /** His own words that gave it, verbatim (the door finds them in his ask). */
-    said: z.string().min(1).max(2000),
+    said: z.string().min(1).max(MOST_SAID),
     scope: ScopeWords,
     /** The instruction, as Life holds it, one or two lines. */
-    text: z.string().min(1).max(500),
+    text: z.string().min(1).max(MOST_TEXT),
     until: z.union([isoDateTime, z.literal("now")]).optional(),
     /** Made by his tap on the screen (`said`, his typed words or the row's sentence), not said; absent on every older line. */
     via: z.literal("tap").optional(),
@@ -152,10 +156,10 @@ export const OwnerInstruction = z
     effect: CodeEffect.optional(),
     id: InstructionId,
     replaces: InstructionId.optional(),
-    said: z.string().min(1).max(2000),
+    said: z.string().min(1).max(MOST_SAID),
     schemaVersion: z.literal(2),
     scope: ScopeWords,
-    text: z.string().min(1).max(500),
+    text: z.string().min(1).max(MOST_TEXT),
     until: isoDateTime.optional(),
     via: z.literal("tap").optional(),
   })

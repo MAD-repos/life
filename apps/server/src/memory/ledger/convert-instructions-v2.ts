@@ -16,6 +16,8 @@ import { EFFECTS, INSTRUCTIONS, OwnerInstruction } from "./instructions";
 // command are deleted.
 // Same line count and order, ids, `at`, `said`, `replaces`, `until` and `via` as they were; a v2 line stays as is.
 
+const TRY_AGAIN_MS = 5 * SECOND;
+
 /** v1's effects that are now words a model follows: what each meant, said before the line's own text. */
 const NOW_WORDS: Record<string, string> = {
   catch: "Always catch this topic.",
@@ -151,7 +153,7 @@ export const convertInstructionsToV2 = async (
  */
 export const convertInstructionsAtStart = async (
   o: Parameters<typeof convertInstructionsToV2>[0] = {},
-  pause: () => Promise<void> = () => Bun.sleep(5 * SECOND)
+  pause: () => Promise<void> = () => Bun.sleep(TRY_AGAIN_MS)
 ): Promise<void> => {
   const file = o.file ?? INSTRUCTIONS;
   const text = await readFile(file, "utf8").catch(() => "");

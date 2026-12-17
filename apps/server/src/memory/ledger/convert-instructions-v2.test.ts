@@ -246,7 +246,7 @@ describe("convertInstructionsAtStart: Life's start", () => {
           })
       );
       const waiting = Promise.withResolvers<void>();
-      const pause = async () => {
+      const pause = async (): Promise<void> => {
         waiting.resolve();
         await night;
       };
