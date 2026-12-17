@@ -159,7 +159,7 @@ const checks: Record<string, () => void> = {
       ],
       ["Life/Messaging/BarSearchField", ".barGlass(in:", FROSTED_GLASS],
       ["Life/Messaging/MessagingTab", "BarSearchField(", SYSTEM_SEARCH],
-      ["Life/DesignSystem/Sheets", "BarButton(glyph: .close", SYSTEM_GLASS],
+      ["Life/DesignSystem/Sheets", "clearClose(close)", SYSTEM_GLASS],
       // The Duo's rail: the system's own Close, read inside the door's sheets too.
       ["Life/DesignSystem/Sheets", "Button(role: .close, action: close)"],
       ["Life/Root/RootView", DOOR_THEN_RAIL],

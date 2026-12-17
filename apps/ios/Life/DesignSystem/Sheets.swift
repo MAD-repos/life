@@ -16,7 +16,7 @@ struct SheetHeader: View {
         HStack {
             if let title { Text(title).font(font).foregroundStyle(color) }
             Spacer(minLength: 0)
-            BarButton(glyph: .close, label: GlanceCopy.close, action: close)
+            clearClose(close)
         }
         .toolbar(.hidden, for: .navigationBar)
     }
@@ -69,7 +69,7 @@ extension View {
     }
 }
 
-/// A bar's Close: a `BarButton` top-trailing on regular iPhones; on iPhone Duo's right-side vertical rail the system's
+/// A bar's Close: a clear `clearClose` top-trailing on regular iPhones; on iPhone Duo's right-side vertical rail the system's
 /// own (`Button(role: .close)`), which the rail sizes itself.
 struct CloseItem: ToolbarContent {
     let close: () -> Void
@@ -80,7 +80,7 @@ struct CloseItem: ToolbarContent {
             ToolbarItem(placement: .topBarTrailing) { Button(role: .close, action: close) }.prefersVerticalRail()
         } else {
             ToolbarItem(placement: .topBarTrailing) {
-                BarButton(glyph: .close, label: GlanceCopy.close, action: close)
+                clearClose(close)
             }
             .sharedBackgroundVisibility(.hidden)
         }
@@ -112,29 +112,24 @@ private struct FittedSheet: ViewModifier {
 
 /// A sheet's round Close in the bars' clear glass (`Glass.bar`): the system draws its own frosted, with no way to change it
 /// (owner, 17 Dec 2026).
-private struct BarButton: View {
-    private static let mark: CGFloat = 24
+/// The ✕'s size in its circle.
+private let clearCloseMark: CGFloat = 24
 
-    fileprivate let glyph: Glyph.Mark
-    fileprivate let label: String
-    fileprivate let action: () -> Void
-
-    fileprivate var body: some View {
-        Button(action: action) {
-            Glyph(glyph, size: Self.mark)
-                .foregroundStyle(Palette.fg)
-                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                .glassEffect(.bar.interactive(), in: .circle)
-                .contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityShowsLargeContentViewer {
-            Label {
-                Text(label)
-            } icon: {
-                Glyph(glyph)
-            }
+private func clearClose(_ close: @escaping () -> Void) -> some View {
+    Button(action: close) {
+        Glyph(.close, size: clearCloseMark)
+            .foregroundStyle(Palette.fg)
+            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+            .glassEffect(.bar.interactive(), in: .circle)
+            .contentShape(.circle)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(GlanceCopy.close)
+    .accessibilityShowsLargeContentViewer {
+        Label {
+            Text(GlanceCopy.close)
+        } icon: {
+            Glyph(.close)
         }
     }
 }

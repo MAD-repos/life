@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Native Liquid Glass only. System bars keep the system's glass; these cover the glass the app draws itself, Close
-/// and Messaging's search field included (`BarButton`, `BarSearchField`). Group neighbouring glass in a `GlassEffectContainer` so the pieces sample each other, and use
+/// and Messaging's search field included (`clearClose`, `BarSearchField`). Group neighbouring glass in a `GlassEffectContainer` so the pieces sample each other, and use
 /// `.buttonStyle(.glass)` with `.buttonBorderShape(.circle)` for round secondary controls.
 extension Glass {
     /// The bars and the composer (the field, the tab pill, the top bar and what sits on them): clear Liquid Glass with
