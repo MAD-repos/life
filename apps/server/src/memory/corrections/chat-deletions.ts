@@ -27,6 +27,13 @@ const cutsOf = (source: string, id: string, d: Deletions) =>
 export const isChatMessageCut = (source: string, id: string, d: Deletions) =>
   cutsOf(source, id, d).length > 0;
 
+/** Whether he deleted a message or cut words from it: what was read from it holds no more. Pure. */
+export const isChatMessageTouched = (
+  source: string,
+  id: string,
+  d: Deletions
+) => isMessageGone(source, id, d) || isChatMessageCut(source, id, d);
+
 /** `messages` as he may see them: deletions applied at read, nothing stored. Pure. */
 export const chatMessagesShownOf = (
   source: string,
@@ -82,10 +89,7 @@ export const chatVersionsShownOf = <V>(
   id: string,
   versions: V[],
   d: Deletions
-): V[] =>
-  isMessageGone(source, id, d) || isChatMessageCut(source, id, d)
-    ? []
-    : versions;
+): V[] => (isChatMessageTouched(source, id, d) ? [] : versions);
 
 /**
  * The quote of the message a reply names: gone when he deleted it (shown "Deleted"), else its shown text, none when it

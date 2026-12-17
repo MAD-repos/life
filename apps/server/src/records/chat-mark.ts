@@ -4,7 +4,7 @@ import { isoDateTime } from "./fields";
 
 // Chat marks (glossary): Life-only state of a chat, a person or a network, "Only in Life", never the network's own marks
 // and never memory. `chat-marks.json` and `chat-read-through.json` in the state folder, both written whole by their one
-// writer, `changeLocalChatState` (`host/messaging/chat-marks.ts`). Keys are chat refs as written (`chat:<source>|<chat key>`), folded
+// writer, `changeLocalChatState` (`host/messaging/chat-marks.ts`); a filter's catch raises `seq` there too (`recordFilterReadings`). Keys are chat refs as written (`chat:<source>|<chat key>`), folded
 // through their source's `readChatKeyOf` when read.
 
 /** How many messages one chat may hide (delete for me). */
@@ -18,17 +18,32 @@ export const ChatNotify = z.enum(["on", "quiet", "off"]);
 
 export type ChatNotify = z.infer<typeof ChatNotify>;
 
-/**
- * A kind of chat he can have archived in Life automatically (`archiveKinds`): `business`, a 1:1 chat with an
- * organization. Groups are never of a kind.
- */
-export const ChatKind = z.enum(["business"]);
+/** How many chat filters he can keep, and how long one's words may be. */
+export const CHAT_FILTERS_MAX = 10;
+export const FILTER_WORDS_MAX = 300;
 
-export type ChatKind = z.infer<typeof ChatKind>;
+/**
+ * A chat filter (glossary): what he does not want in his chat list, in his own words, and whether it is on. A model
+ * judges each chat against the words (`chat-filter-readings.json`); code never reads a meaning into them.
+ */
+export const ChatFilter = z
+  .object({
+    id: z.string().startsWith("cf_"),
+    on: z.boolean(),
+    words: z.string().trim().min(1).max(FILTER_WORDS_MAX),
+  })
+  .strict();
+
+export type ChatFilter = z.infer<typeof ChatFilter>;
+
+/** The filters of a Life whose owner has changed none (the owner's pick of 17 Dec 2026: hide ads, never businesses). */
+export const DEFAULT_CHAT_FILTERS: readonly ChatFilter[] = [
+  { id: "cf_ads", on: true, words: "Ads, promotions and marketing" },
+];
 
 /**
  * A chat's marks, each absent while unset: `pinned` is an order (1 the top), `mutedUntil` an instant or `"always"`;
- * `archived` true when he archived it, false when he unarchived it (which beats `archiveKinds`), absent otherwise.
+ * `archived` true when he archived it, false when he unarchived it (which beats every filter), absent otherwise.
  */
 export const ChatMarks = z
   .object({
@@ -46,16 +61,16 @@ export type ChatMarks = z.infer<typeof ChatMarks>;
 const NotifyOnly = z.object({ notify: ChatNotify }).strict();
 
 /**
- * `chat-marks.json`: the marks, `seq` raised by each write, and the last `CHANGED_KEPT` scopes written; `archiveKinds`
- * the kinds of chat archived in Life automatically (absent: none).
+ * `chat-marks.json`: the marks, `seq` raised by each write, and the last `CHANGED_KEPT` scopes written; `filters`
+ * his chat filters once he changed one (absent: `DEFAULT_CHAT_FILTERS`; empty: he removed them all).
  */
 export const ChatMarksFile = z
   .object({
-    archiveKinds: z.array(ChatKind).optional(),
     changed: z
       .array(z.object({ scope: z.string(), seq: z.int().min(1) }).strict())
       .max(CHANGED_KEPT),
     chats: z.record(z.string(), ChatMarks),
+    filters: z.array(ChatFilter).max(CHAT_FILTERS_MAX).optional(),
     people: z.record(z.string(), NotifyOnly),
     seq: z.int().min(0),
     sources: z.partialRecord(SourceName, NotifyOnly),

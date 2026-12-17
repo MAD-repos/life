@@ -170,6 +170,11 @@
     "sha256": "028b55364c595f366abf2f90c723db50b97acb8f51616569ce46eece36796563",
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
   },
+  "messaging-chat-filters.v1.md": {
+    "sha256": "0224eca28f2e80233578a574dea926402cdda161ffd4c90da1376e57fb72c8ff",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage messaging-chat-filters: 10/10 passed on the fast model the job uses (live Claude, Haiku)",
+    "receipt": "prompts/rechecks/messaging-chat-filters.json"
+  },
   "messaging-translate.v1.md": {
     "sha256": "26af92bfdfda4daa7f228229bcd20666be88d25813dd787087cae96749f8bec6",
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"

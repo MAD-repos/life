@@ -26,6 +26,7 @@ import { sha256Of } from "../../core/hash";
 import {
   CHAT_CHANGES,
   CHAT_CHANGES_WRITTEN,
+  CHAT_FILTER_READINGS,
   CHAT_LEASES,
   IMESSAGE_CLI_DIR,
   LIFE_STATE_DIR,
@@ -104,6 +105,7 @@ test("an export holds everything with its checksum and counts, and never a secre
     openChatChanges(CHAT_CHANGES).close();
     writeFileSync(CHAT_CHANGES_WRITTEN, "");
     writeFileSync(CHAT_LEASES, "{}");
+    writeFileSync(CHAT_FILTER_READINGS, "{}");
     mkdirSync(IMESSAGE_CLI_DIR, { recursive: true });
     writeFileSync(join(IMESSAGE_CLI_DIR, "imessage-cli"), "bin");
     // Messaging's state: kept.
@@ -162,9 +164,10 @@ test("an export holds everything with its checksum and counts, and never a secre
       paths.some((p) => p.startsWith("state/memory/matter-index.sqlite"))
     ).toBe(false);
     expect(paths.some((p) => p.startsWith("state/chat-files/"))).toBe(false);
-    // chat-sync's changes and their stamp, open-chat leases and imessage-cli are rebuilt: never exported.
+    // chat-sync's changes and their stamp, his chat filters' readings, open-chat leases and imessage-cli are rebuilt: never exported.
     expect(paths.some((p) => p.startsWith("state/chat-changes."))).toBe(false);
     expect(paths).not.toContain("state/chat-leases.json");
+    expect(paths).not.toContain("state/chat-filter-readings.json");
     expect(paths.some((p) => p.startsWith("state/imessage-cli/"))).toBe(false);
     expect(paths).toEqual(
       expect.arrayContaining(
@@ -185,6 +188,7 @@ test("an export holds everything with its checksum and counts, and never a secre
     live?.close();
     rmSync(PROJECT_WORK_FOLDERS, { force: true, recursive: true });
     rmSync(CHAT_LEASES, { force: true });
+    rmSync(CHAT_FILTER_READINGS, { force: true });
     rmSync(IMESSAGE_CLI_DIR, { force: true, recursive: true });
     Object.values(SECRETS).forEach((p, i) => {
       const text = before[i];
@@ -449,6 +453,7 @@ test("a project's store mid-write comes whole, without its rollback journal; a f
     server.close();
     rmSync(PROJECT_WORK_FOLDERS, { force: true, recursive: true });
     rmSync(CHAT_LEASES, { force: true });
+    rmSync(CHAT_FILTER_READINGS, { force: true });
     rmSync(IMESSAGE_CLI_DIR, { force: true, recursive: true });
   }
 });

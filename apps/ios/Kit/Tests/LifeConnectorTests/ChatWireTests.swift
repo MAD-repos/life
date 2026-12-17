@@ -31,7 +31,11 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
 
     let archived = try read(ChatList.self, "read_chat_list_archived")
     #expect(archived.archivedCount == 1 && archived.chats.map(\.marks.archived) == [true])
-    #expect(archived.archiveKinds == [.business] && list.archiveKinds.isEmpty)
+    #expect(
+        list.filters == [
+            ListedChatFilter(id: "cf_ads", on: true, words: "Ads, promotions and marketing", caught: 0, toRead: 1)
+        ])
+    #expect(archived.filters.map(\.words) == ["Ads and sales"] && archived.chats.allSatisfy(\.caught.isEmpty))
     #expect(archived.chats.first?.marks.mutedUntil == .until(try #require(Date(wire: "2026-12-10T09:00:00.000Z"))))
 
     let none = try read(ChatList.self, "read_chat_list_no_source")
@@ -97,8 +101,9 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     #expect(versions.versions.map(\.text) == ["See you at 8", "See you at dinner at 8"])
     let marks = try read(ChatMarksResult.self, "change_local_chat_state")
     #expect(marks.marks.first?.scope == ben.description && marks.marks.first?.hidden?.count == 1)
-    let kinds = try read(ChatMarksResult.self, "change_local_chat_state_list")
-    #expect(kinds.marks.map(\.scope) == ["list"] && kinds.marks.first?.archiveKinds == [.business])
+    let filters = try read(ChatMarksResult.self, "change_local_chat_state_list")
+    #expect(filters.marks.map(\.scope) == ["list"])
+    #expect(filters.marks.first?.filters == [ChatFilter(id: "cf_ads", on: true, words: "Ads and sales")])
     let signals = try read(ChatSignalsResult.self, "change_setting")
     #expect(signals.isOn(.readReceipts, source: "whatsapp") == true && signals.isOn(.typing, source: "whatsapp") == nil)
 }
@@ -159,7 +164,6 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     #expect(try value(UnreadFrom.self) == .unknown)
     #expect(try value(ChatDraftBy.self) == .unknown)
     #expect(try value(ChatNotify.self) == .unknown)
-    #expect(try value(ChatKind.self) == .unknown)
     #expect(try value(ChatChanged.Change.self) == .unknown)
     #expect(try JSONDecoder().decode(Sticker.Format.self, from: Data(#""lottie""#.utf8)) == .lottie)
 }

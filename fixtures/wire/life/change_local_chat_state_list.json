@@ -2,7 +2,13 @@
   "marks": [
     {
       "scope": "list",
-      "archiveKinds": ["business"]
+      "filters": [
+        {
+          "id": "cf_ads",
+          "on": true,
+          "words": "Ads and sales"
+        }
+      ]
     }
   ]
 }

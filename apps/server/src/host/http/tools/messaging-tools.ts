@@ -131,7 +131,7 @@ const changeLocalChatStateOf = (
     },
     says: [
       "Life-only chat marks: pin, mute, archive, hide.",
-      "On his tap, or (Ask Life only) on his words. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify` (`null`: back to the default); `archiveKinds` alone sets the kinds of chat archived in Life automatically (`business`: 1:1 chats with an organization; `[]`: none), and a chat he unarchives (`archived: false`) stays listed. Exactly one scope. Each mark is one line in his action log naming the app or his words.",
+      "On his tap, or (Ask Life only) on his words. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify` (`null`: back to the default); `filter` alone changes one of his chat filters, his words for what to keep out of his list: `words` adds one; with its `id`, new `words`, `on` or `remove`. A chat he unarchives stays listed whatever they say. Exactly one scope. Each is one action log line naming the app or his words.",
     ],
   });
 
@@ -178,6 +178,7 @@ export function messagingToolsOf(
       input: z.object({
         archived: z.boolean().optional(),
         before: z.string().nullish(),
+        filter: z.string().startsWith("cf_").nullish(),
         ifNot: IfNot.nullish(),
         limit: z.int().min(1).max(100).optional(),
         merged: z.boolean().optional(),
@@ -188,7 +189,7 @@ export function messagingToolsOf(
       run: (a, { isHisPhone }) => readList(a, isHisPhone === true),
       says: [
         "His chats on every app but mail, as Messaging lists them.",
-        "His chats on every messaging app but mail, newest first (pinned first), as the Messaging tab lists them: each row's last message, unread, marks and open draft; `networkReach` per app; `archiveKinds`, the kinds of chat archived in Life automatically. `merged`: one row per person. Paged by `earlier`. With no messaging source on: no chats.",
+        "His chats on every messaging app but mail, newest first (pinned first), as the Messaging tab lists them: each row's last message, unread, marks and open draft; `networkReach` per app; `filters`, what he wants kept out of the list in his own words, with how many each keeps out (`caught`) and has still to read (`toRead`); `filter`, an id, lists those, each with `why`. `merged`: one row per person. Paged by `earlier`. With no messaging source on: no chats.",
       ],
       surfaces: ["connector"],
     }),

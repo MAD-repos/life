@@ -220,9 +220,27 @@ public struct ChatRow: Decodable, Sendable, Equatable {
     public let network: NetworkMarks
     public let open: ChatOpen?
     public let merged: [Member]?
+    /// The chat filters that keep it out of his list, each with why; none for a listed row and one he archived.
+    @DefaultEmpty public var caught: [ChatFilterMatch]
     public let unread: Int
     public let unreadFrom: UnreadFrom
     public let draft: Draft?
+}
+
+/// Why one chat filter keeps a chat out of his list, in the model's words.
+public struct ChatFilterMatch: Decodable, Sendable, Equatable {
+    /// The filter's id.
+    public let filter: String
+    public let why: String
+}
+
+/// A chat filter as the list gives it: how many rows it keeps out now, and how many chats it has still to be asked about.
+public struct ListedChatFilter: Decodable, Sendable, Equatable {
+    public let id: String
+    public let on: Bool
+    public let words: String
+    public let caught: Int
+    public let toRead: Int
 }
 
 /// `read_chat_list`: a page of chat rows in list order. `unreadChats` is the Messaging tab's badge and `archivedCount`
@@ -235,8 +253,8 @@ public struct ChatList: Decodable, Sendable, Equatable {
     public let earlier: String?
     public let unreadChats: Int
     public let archivedCount: Int
-    /// The kinds of chat archived in Life automatically (Settings → Messaging); none when absent.
-    @DefaultEmpty public var archiveKinds: [ChatKind]
+    /// His chat filters (Settings → Messaging) and what each does now; none when absent.
+    @DefaultEmpty public var filters: [ListedChatFilter]
     /// Who reads it; nil from an older Life.
     public let owner: Owner?
 

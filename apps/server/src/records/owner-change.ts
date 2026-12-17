@@ -4,11 +4,13 @@ import { z } from "zod";
 
 /**
  * Which door a setting's change came through: his tap on the screen, his words typed or spoken to Life, an agent acting
- * on his words, the terminal, setup, or his answer to a card. Lines before 9 Dec 2026 have none.
+ * on his words, the terminal, setup, his answer to a card, or a chat
+ * filter of his catching a chat or letting it back. Lines before 9 Dec 2026 have none.
  */
 export const OwnerChangeFrom = z.enum([
   "agent",
   "card",
+  "filter",
   "setup",
   "spoken",
   "tap",

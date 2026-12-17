@@ -24,7 +24,7 @@ cross a boundary and are never stored live in `apps/server/src/wire/`):
 | `records/registered-agent.ts`, `records/chat-mark.ts`, `records/source.ts`, `records/people-file.ts`, `records/organizations.ts`, `records/chats.ts`, `records/areas.ts`, `records/project.ts`, `records/owner-text.ts` | the agent service's agents, chat marks, source events, truth/                                      |
 | `records/extracted.ts`, `records/unresolved.ts`, `records/supersession.ts`                                                                                                                                              | extraction runs, unresolved mentions and superseding observations (`memory/`)                      |
 | `records/correction.ts`, `records/inferred-person.ts`, `records/contact-person.ts`, `records/imported.ts`, `records/closeness-line.ts`                                                                                  | correction, inferred-person, Contacts, assistant-import and closeness append histories (`memory/`) |
-| `records/appointment-event.ts`, `records/fact-check-answer.ts`, `records/chat-read-through.ts`                                                                                                                          | appointment events, fact-check answers and the derived chat read-through file                      |
+| `records/appointment-event.ts`, `records/fact-check-answer.ts`, `records/chat-read-through.ts`, `records/chat-filter-reading.ts`                                                                                                                          | appointment events, fact-check answers the derived chat read-through file and the chat filter readings                      |
 | `records/fields.ts`, `records/icon-pick.ts`                                                                                                                                                                             | parts the records share (field shapes); Life's icon picks (`icon-picks.jsonl`)                     |
 | `wire/agent-status.ts`                                                                                                                                                                                                  | never stored: an agent’s activity projected from its stored lifecycle                              |
 | `wire/answer-icon.ts`, `wire/life-icons.ts`, `wire/matter-id.ts`, `wire/main-session-wire.ts`                                                                                                                           | never stored: the answer icons, Life's icon set, a matter's id shape, the main session's wire      |
@@ -875,8 +875,8 @@ paired apps:
 `{act: "setting"|"design"|"directory"|"chat-marks"|"paired-app", what, ref, allowedBy, from?, at, schemaVersion: 1}`,
 `ref` the setting's key, the file of `truth/` written, the chat marks' scopes or the revoked app's OAuth client id, `allowedBy` his words (`said`), his app's tap ("his tap in <the
 app's OAuth client name>"), or his answer to a card; `from` (a setting's, since 9 Dec 2026; older lines have none) the
-door it came through: `agent`, `tap`, `typed`, `spoken`, `terminal`, `setup` or `card`. Written only inside `changeSetting` (`host/settings/settings-gate.ts`),
-`designCatalogAt().change` (`host/design/design-catalog-store.ts`), `changeDirectoryEntry` (`host/acts/change-directory-entry.ts`), `changeLocalChatState` (`host/messaging/chat-marks.ts`), `revokePairedApp`
+door it came through: `agent`, `tap`, `typed`, `spoken`, `terminal`, `setup`, `card`, or `filter` (a chat filter of his caught chats or let them back: `allowedBy` is the filter's words). Written only inside `changeSetting` (`host/settings/settings-gate.ts`),
+`designCatalogAt().change` (`host/design/design-catalog-store.ts`), `changeDirectoryEntry` (`host/acts/change-directory-entry.ts`), `changeLocalChatState` (`host/messaging/chat-marks.ts`), `recordFilterReadings` (`host/messaging/chat-filters.ts`), `revokePairedApp`
 (`host/http/oauth.ts`) and, for his phone's
 settings (applied by his phone), the main session's `change_setting` agent tool server, through
 `recordOwnerChange` (`host/settings/owner-changes.ts`); read only by the action log (`host/agents/action-log.ts`). Never rewritten or
@@ -885,14 +885,20 @@ migrated.
 ## Chat marks (not in memory/)
 
 `LIFE_STATE_DIR/chat-marks.json`, written whole by its one writer, `changeLocalChatState` (`host/messaging/chat-marks.ts`; schema
-`records/chat-mark.ts`): `{seq, changed: [{seq, scope}], archiveKinds?, chats: {<chat ref>: {pinned?, mutedUntil?,
+`records/chat-mark.ts`): `{seq, changed: [{seq, scope}], filters?: [{id, on, words}], chats: {<chat ref>: {pinned?, mutedUntil?,
 archived?, markedUnread?, hidden?, notify?}}, people: {<person ref>: {notify}}, sources: {<source>: {notify}}}`. `pinned`
 is an order (1 the top), `mutedUntil` an instant or `"always"` (a past instant reads as unmuted), `archived` `true`
-(he archived it) or `false` (he unarchived it, which beats `archiveKinds`), `hidden` at most 500 read ids, `notify`
-`on`, `quiet` or `off`; an unset mark is absent. `archiveKinds` lists the kinds of chat archived in Life automatically
-(`business`: a 1:1 chat with an organization), absent when none; its scope in `changed` is `list`. `seq` rises with each write and `changed` keeps its last
+(he archived it) or `false` (he unarchived it, which beats every filter), `hidden` at most 500 read ids, `notify`
+`on`, `quiet` or `off`; an unset mark is absent. `filters` holds his chat filters once he changed one (at most 10, `words`
+at most 300 characters): absent, the default (ads, on); empty, he removed them all; its scope in `changed` is `list`. `seq` rises with each write and `changed` keeps its last
 200 scopes. At most 4,000 chats carry a mark. `LIFE_STATE_DIR/chat-read-through.json`, by the same writer under the
 same lock: `{seq, chats: {<chat ref>: {at, id}}}`, where Life read a chat through, kept only past the network's own.
+`LIFE_STATE_DIR/chat-filter-readings.json` (schema `records/chat-filter-reading.ts`), written whole by
+`host/messaging/chat-filters.ts` under that lock: `{calls: [<instant>], chats: {<chat ref>: {at, through: {at, id}, asked:
+{<filter id>: <digest of its words>}, matches: [{filter, why}], messages?, letGo?}}}`, what a model made of each chat against
+his filters; `calls` the last hour's model calls, `messages` the read ids shown (with a match only), `letGo` once Life
+listed the chat again by itself. Rebuildable: without it every chat is listed and read again. A catch or its end raises
+`chat-marks.json`'s `seq`, the chat in `changed`.
 Keys are chat refs as written, folded through their source's `readChatKeyOf` when read. State: never rebuilt, migrated by
 hand or exported away.
 

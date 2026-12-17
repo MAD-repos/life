@@ -1,8 +1,16 @@
 {
-  "archiveKinds": [],
   "archivedCount": 0,
   "chats": [],
   "earlier": null,
+  "filters": [
+    {
+      "id": "cf_ads",
+      "on": true,
+      "words": "Ads, promotions and marketing",
+      "caught": 0,
+      "toRead": 0
+    }
+  ],
   "networkReach": [],
   "owner": {
     "languages": null,
@@ -10,5 +18,5 @@
     "translateInto": "en"
   },
   "unreadChats": 0,
-  "version": "v_8b4e019febec"
+  "version": "v_28224fae50fc"
 }

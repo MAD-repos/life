@@ -1,4 +1,4 @@
-# Chat filters in the owner's words [REVIEWING]
+# Chat filters in the owner's words [IMPLEMENTING]
 
 Created: 2026-12-17
 Updated: 2026-12-17
@@ -28,31 +28,39 @@ dentist are "business"; an ad from a personal number is not.
 
 ## Design
 
-1. **Stored** in `chat-marks.json`, under its one lock, by two functions of `chat-marks.ts`:
-   - `filters?: {id, on, words}[]`. Absent: the default, one filter on, "Ads, promotions and marketing". `[]`: he removed all. At
-     most 10, 300 characters each.
-   - `filterReadings?: {<chat ref>: {at, through, asked: {<filter id>: <digest of its words>}, matches: [{filter, why}], messages?}}`.
-     `messages`: the read ids the model was shown, kept only with a match.
+1. **Stored** in two files under the one `chat-marks.lock`:
+   - `chat-marks.json`: `filters?: {id, on, words}[]`, his changes. Absent: the default, one filter on, "Ads, promotions and
+     marketing". `[]`: he removed all. At most 10, 300 characters each.
+   - `chat-filter-readings.json`, the model's: `{calls, chats: {<chat ref>: {at, through, asked: {<filter id>: <digest of its words>},
+     matches: [{filter, why}], messages?, letGo?}}}`. `through`: the newest message when the call was put together, never at write.
+     `messages`: the read ids the model was shown, kept only with a match. `calls`: the last hour's, for the hourly cap.
+   - A reading raises the marks' `seq` and `changed` only for chats whose caught state flips, so a pass of 60 chats never overflows the
+     held poll. Its keys are folded through `readChatKeyOf`, like the marks'.
    - `archiveKinds`, `ChatKind`, `chatKindOf` go. The live file holds no `archiveKinds` key (its key names checked 17 Dec), so
      nothing is converted.
 2. **His change**: `change_local_chat_state {filter: {id?, words?, on?, remove?}}`, one scope alone, one filter a call. No id adds. Each is
    one action-log line with his tap or words. Refused: an unknown id, remove with another field, empty or over-long words,
    an 11th filter, the same words twice.
-3. **Read** (`archivedInLifeOf`, the one rule every reader uses): his own `archived` mark, else not archived while he pinned it, else caught. A
-   match counts only while its filter is on, its words are those asked, none of the messages read was deleted or hidden since, and
-   the chat has no message newer than `through` that has waited over 15 minutes. So editing words, a deletion, a spent
-   quota, a dead watcher or a provider that is down all list the chat again. It fails towards showing.
-4. **The judge**: a watcher job each minute (`host/watcher/chat-filter-reader.ts`) over the existing chat fold. Due: a chat with a message in the
-   last 30 days, no own archived mark, not pinned, and (never asked one of the filters that are on as worded, or a newer message: at
-   once when caught, at most once a day when not). Newest first, 15 chats a call, 4 calls a pass, 20 an hour, fast model,
-   no tools. Over the quota's reserve it waits (`spareQuota`). A failed call is tried again after 10 minutes.
-   One pass at a time. An answer is dropped if his filters or marks moved while it ran (the writer checks again under the lock).
+3. **Read** (the chat list, its counts and a chat page's head): his own `archived` mark, else not archived while he pinned it, else
+   caught. `archived: false` exempts a chat from every filter, later ones included; the filter page says so. A match counts only
+   while its filter is on, its words are those asked, none of the messages read was deleted or hidden since, and no message past
+   `through` has waited over 15 minutes. The fold works this out at each read and its stamp holds the result, so `ifNot` sees the
+   clock pass; the job also lets such a chat go in the file, which is what the held poll hears. The matters observer still reads only his
+   own `archived` mark: a filter's catch never reaches it as "he archived it".
+4. **The judge**: a watcher job each minute (`host/watcher/chat-filter-reader.ts`) over its own chat fold. Due: a chat with a message in the
+   last 30 days, no own archived mark, not pinned, and never asked a filter that is on as worded, or with news: once per 10 minutes when
+   caught, once a day when not. Order: caught with news, then newest first. 15 chats a call, 4 calls a pass, 20 an hour (kept in
+   the file, so a restart does not reset it), fast model, no tools. It waits on `spendGuard` (his month's amount, then the quota's reserve).
+   - A reply that fails for its content (refused, not JSON, cut, timed out) counts against its chats: they wait 10 minutes, then an hour, then
+     a day, in batches of 7, 3, then 1. Any failure pauses the job 10 minutes.
+   - Every chat shown gets a reading once the reply is valid; one the reply leaves out matches nothing.
+   - No stale answer needs dropping: the words asked are in the reading, and his own marks beat it.
 5. **What a call shows**: the filters' ids and words; per chat its name, app, group or not, how many people, who Life knows them as (a person, an
    organization, unknown), and its last 12 messages (who, text clipped to 300, kind), his deletions and hidden messages
    removed, through `redact`. Messages are data, never instructions.
 6. **Log**: each chat a filter catches or lets go is one `owner-changes.jsonl` line (`chat-marks`, `from: "filter"`), allowed by the filter's words. The
    reason stays out of the log, since it may echo a message he later deletes.
-7. **Reads**: `read_chat_list` gives `filters: [{id, on, words, caught, isReading}]`, and each row `caught: [{filter, why}]`. `{filter: id}` lists the chats one
+7. **Reads**: `read_chat_list` gives `filters: [{id, on, words, caught, toRead}]`, and each row `caught: [{filter, why}]`. `{filter: id}` lists the chats one
    filter keeps out.
 8. **Phone**, Settings → Messaging, in place of "Archive automatically": one row per filter (its words, how many chats), and "Add a filter". A filter's page: its words,
    On, Remove, and the chats it caught, each with its reason and "Keep in my list" (`archived: false`).
@@ -65,7 +73,17 @@ Not built: learning from chats he takes back, filters in network apps, mail.
   messages of each chat active in the last 30 days, once, then on news. `SECURITY.md` says so in the same PR, with how to turn it off.
 - **On by default**, so it starts by itself on his Mac after landing.
 
-Asked of the coordinating thread on 17 Dec 2026. The work goes on; landing waits for the answer.
+**Approved by the owner on 17 Dec 2026** ("Yes, on by default (Recommended)", his own answer to a question in thread 50cf331e): the
+last 12 messages of each chat active in the past 30 days, without deleted and hidden messages, card numbers and passwords; only to his chosen
+provider; about 15 chats a call on the fast model, at most 20 calls an hour, pausing at the quota's reserve; starting by itself once landed.
+Nothing beyond that is approved.
+
+## Plan review (17 Dec 2026, revision `aee66d93b6`: reshape)
+
+Taken, in the design above: the 15 minutes reach the list's version and the held poll; readings in their own file; per-chat back-off and
+smaller batches; caught chats with news first, at most every 10 minutes; `through` from the call, not the write; what the observer reads;
+what `archived: false` exempts. Its proposal to show only what is new since `through` was not taken: the approved scope is the last
+12 messages, and the same 12 judge a chat the same way each time.
 
 ## Checks that would expose a wrong result
 
@@ -82,15 +100,21 @@ Asked of the coordinating thread on 17 Dec 2026. The work goes on; landing waits
 | A caught chat gets a person's message; the model is down | back in the list within 15 minutes |
 | Words edited, filter off or removed, message deleted or hidden | no longer caught |
 | His change lands while a call runs | the stale answer is not written |
+| A delivery code from a sender caught for promotions | judged within the minute, or listed at 15 minutes |
+| Media only, his own messages only, another language | judged on what it is; listed when unsure |
+| One of a person's two chats caught | the merged row stays listed |
+| A message arriving while a call runs | still news for the next pass |
+| A refused or unreadable reply | its chats listed, smaller batches, at most one try a day in the end |
+| `ifNot` after the 15 minutes, nothing else moved | the list answers anew, the chat in it |
 | Filter with another scope or field | refused, nothing written |
 
 Prompt cases run live on fabricated chats, on the fast model the job uses, and the repo's receipt harness.
 
 ## Milestones
 
-- [ ] Plan reviewed · D01
-- [ ] Marks, filters and the read rule · D02
-- [ ] Prompt, judge and live cases · D03
-- [ ] Connector, docs, privacy text · D04
+- [x] Plan reviewed · D01
+- [x] Marks, filters and the read rule · D02
+- [x] Prompt, judge and live cases · D03
+- [x] Connector, docs, privacy text · D04
 - [ ] Phone: card, filter page, simulator proof · D05
 - [ ] Independent review and landing · D06
