@@ -520,6 +520,26 @@ describe("promotion rehearsal: versions", () => {
     expect(tags()).toBe("v0.0.2");
   });
 
+  it("starts no batch while the promoted commit is untagged, so no version is taken twice", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "feature.md", "feature");
+    r.isTagRefused = true;
+    await promoteNextBatch(r);
+    expect(git(r.origin, "tag", "--list", "v*")).toBe("");
+    const runs = r.runs.length;
+    await landReviewed(r, "second.md", "second");
+    advance(r);
+    await step(r, true);
+    expect(r.runs).toHaveLength(runs);
+    r.isTagRefused = false;
+    await promoteNextBatch(r);
+    expect(git(r.origin, "tag", "--list", "v*").split("\n")).toStrictEqual([
+      "v0.0.1",
+      "v0.0.2",
+    ]);
+    expect(r.runs.at(-1)?.title).toBe("Promote v0.0.2 · 1 change");
+  });
+
   it("retries an approver launch that failed outright on the next step, not after the approval wait", async () => {
     await using r = await rehearsalOf();
     await landReviewed(r, "scripts/gates/check.ts", "export {};\n");

@@ -64,17 +64,18 @@ const promotionTitleOf = (version: string, changes: number): string =>
   `Promote v${version} · ${changes} ${changes === 1 ? "change" : "changes"}`;
 
 /**
- * Tags production's tip with its version once: the version its promotion ran under, else the next patch. Idempotent
- * and retried every step, so a tag lost to a failed request lands on the next one; a tag never moves.
+ * Tags production's tip with its version once (if it has none): the version its promotion ran under, else the next patch. Idempotent
+ * and retried every step, so a tag lost to a failed request lands on the next one; a tag never moves. True once the
+ * commit carries a version.
  */
-const tagProduction = async (
+const hasVersionTag = async (
   io: Io,
   production: string,
   version?: string
-): Promise<void> => {
+): Promise<boolean> => {
   const tags = readVersionTags(io);
   if (tags.some((t: TaggedCommit): boolean => t.sha === production)) {
-    return;
+    return true;
   }
   const latest = latestVersionOf(tags);
   const chosen =
@@ -96,6 +97,7 @@ const tagProduction = async (
       ? `tagged production ${shortOf(production)} v${chosen}`
       : `could not tag production v${chosen} (retried next step): ${made.stderr.trim()}`
   );
+  return made.code === 0;
 };
 
-export { nextVersionOf, promotionTitleOf, tagProduction };
+export { hasVersionTag, nextVersionOf, promotionTitleOf };

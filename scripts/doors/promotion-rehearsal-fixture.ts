@@ -86,7 +86,10 @@ type Rehearsal = AsyncDisposable &
   Paths &
   Record<"autofixFile" | "autofixPatch" | "common", string> &
   Record<"agentFailures" | "clock" | "localCalls" | "prs", number> &
-  Record<"isGitHubDown" | "isKillingAfterPush" | "isMailDown", boolean> &
+  Record<
+    "isGitHubDown" | "isKillingAfterPush" | "isMailDown" | "isTagRefused",
+    boolean
+  > &
   Record<"agents" | "logs" | "mails", string[]> & {
     runs: Run[];
   };
@@ -163,6 +166,9 @@ const landReviewed = async (
 const writeGh = (r: Rehearsal, verb: string, rest: string[]): GhResult => {
   if (rest[1] === "POST") {
     const ref = rest.find((a: string): boolean => a.startsWith("ref="));
+    if (r.isTagRefused && ref?.startsWith("ref=refs/tags/") === true) {
+      return { code: 1, stderr: "HTTP 502", stdout: "" };
+    }
     const sha = rest.find((a: string): boolean => a.startsWith("sha="));
     git(
       r.origin,
@@ -209,7 +215,7 @@ const jobConclusionOf = (
 const runJsonOf = (run: Run | undefined): Record<string, unknown> => ({
   conclusion: run?.conclusion,
   [CREATED_AT]: run?.createdAt,
-  [DISPLAY_TITLE]: "Life CI",
+  [DISPLAY_TITLE]: run?.title ?? "Life CI",
   event: "workflow_dispatch",
   [HEAD_BRANCH]: run?.branch,
   [HEAD_SHA]: run?.headSha,
@@ -507,6 +513,7 @@ const rehearsalOf = async (): Promise<Rehearsal> => {
     isGitHubDown: false,
     isKillingAfterPush: false,
     isMailDown: false,
+    isTagRefused: false,
     localCalls: 0,
     logs: [],
     mails: [],

@@ -48,9 +48,9 @@ import {
   shortOf,
 } from "./promotion-state";
 import {
+  hasVersionTag,
   nextVersionOf,
   promotionTitleOf,
-  tagProduction,
 } from "./promotion-version";
 
 const MINUTE = 60_000;
@@ -191,7 +191,7 @@ const finishPromotion = async (
   await io.log(
     `promoted ${shortOf(base)}..${shortOf(head)} as v${state.version} (run ${state.run})`
   );
-  await tagProduction(io, head, state.version);
+  await hasVersionTag(io, head, state.version);
   return save(io, {
     lastGreen: head,
     lastPromoted: {
@@ -514,8 +514,12 @@ const startBatch = async (
         });
   }
   // Only a verified promotion gets a version: a hotfix pushed past the promoter stays untagged.
-  if (state.lastPromoted?.head === tips.production) {
-    await tagProduction(io, tips.production);
+  // The next batch waits for this tag, so it never takes the version the promoted commit should have.
+  if (
+    state.lastPromoted?.head === tips.production &&
+    !(await hasVersionTag(io, tips.production))
+  ) {
+    return state;
   }
   if (tips.main === tips.production) {
     return save(io, {
