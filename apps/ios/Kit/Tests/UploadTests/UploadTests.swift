@@ -113,7 +113,7 @@ final class RebuildServer: URLProtocol {
     static let hosts = Mutex<[String: Host]>([:])
 
     static func hold(_ host: String, _ path: String) {
-        hosts.withLock { $0[host, default: .init()].holds.insert(path) }
+        hosts.withLock { _ = $0[host, default: .init()].holds.insert(path) }
     }
     static func release(_ host: String, _ path: String, failure: Int? = nil) {
         let waiters: [@Sendable () -> Void] = hosts.withLock { hosts in
@@ -170,6 +170,7 @@ final class RebuildServer: URLProtocol {
         }
         arrivals.forEach { $0.resume() }
         guard hold else { answer(host, path, method); return }
+        // URLProtocol isn't Sendable; this one is touched again only once the hold releases.
         nonisolated(unsafe) let server = self
         let resume: @Sendable () -> Void = { DispatchQueue.global().async { server.answer(host, path, method) } }
         let stillHeld: Bool = Self.hosts.withLock { hosts in

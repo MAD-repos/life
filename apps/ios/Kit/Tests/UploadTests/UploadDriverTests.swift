@@ -30,11 +30,11 @@ import Timeline
              "mac":{"watch":null}}
             """.utf8)
     }
-    let applied = try await library.apply(feed: page(10, text: "hello", more: true)) { _ in }
+    let applied = try await library.apply(feed: page(10, text: "hello", more: true)) { _ in /* unused */ }
     #expect(applied.cursor == "10" && applied.more)
     #expect(try await library.feed().pulledAt == nil, "a pull counts once its last page is in")
-    try await library.apply(feed: page(11, text: "hello there")) { _ in }
-    try await library.apply(feed: page(11, text: "hello there")) { _ in }
+    try await library.apply(feed: page(11, text: "hello there")) { _ in /* unused */ }
+    try await library.apply(feed: page(11, text: "hello there")) { _ in /* unused */ }
 
     #expect(try await library.conversations(before: nil, limit: 10).count == 1, "a row sent again replaces itself")
     #expect(try await library.feedCursor() == "11")

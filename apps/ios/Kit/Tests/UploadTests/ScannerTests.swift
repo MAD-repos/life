@@ -134,7 +134,7 @@ struct ScannerFixture {
         Array(TimelineStore.migrations.prefix(TimelineStore.listingDropped)), tooNew: { _ in CancellationError() },
         flushes: false)
     try await persistPages(0..<5, in: fixture.source)
-    #expect(await fixture.worker.run { _ in } == 1)
+    #expect(await fixture.worker.run { _ in /* unused */ } == 1)
     #expect(try await fixture.source.claimJob() == nil)
     #expect(try await fixture.scanner().scan().unanalyzedFrom == nil)
 }
@@ -200,7 +200,9 @@ func aDictationIsLeftOutWhereTheSkewedPendantClockPlacesItsSpeechAndShrinksAtIts
     try await restored.store(0..<30)
     let far =
         #"{"id":"q1","startedAt":"\#(at(172_800).date.formatted(.iso8601))","endedAt":"\#(at(172_804).date.formatted(.iso8601))","isPhoneDictation":true}"#
-    try await restored.library.apply(feed: Data(#"{"cursor":"1","more":false,"quietRanges":[\#(far)]}"#.utf8)) { _ in }
+    try await restored.library.apply(feed: Data(#"{"cursor":"1","more":false,"quietRanges":[\#(far)]}"#.utf8)) {
+        _ in /* unused */
+    }
     #expect(try await restored.scanner().scan().kept(in: at(0)..<at(30)).isEmpty)
 
     // Set 10 hours before, not read since: up to 3.6 s of drift either way, left out around the dictation too.
