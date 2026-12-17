@@ -388,6 +388,7 @@ function healthOf(
     isUsingOwnerClaudeLogin();
   const home = runtimeFallbackOf(db, a.id);
   const homeBlock = home && around.blocks[home];
+  const isActive = f.status === "running" || f.status === "waiting";
   return agentHealthOf(
     {
       ...f,
@@ -397,7 +398,7 @@ function healthOf(
       runtime: a.runtime,
       runtimeBlock: around.blocks[a.runtime],
       sessionOpenSince: f.record?.since ?? null,
-      waitingSince: waitingSinceOf(db, a.id),
+      waitingSince: isActive ? waitingSinceOf(db, a.id) : undefined,
     },
     now
   );

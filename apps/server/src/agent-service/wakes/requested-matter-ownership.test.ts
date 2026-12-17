@@ -1,4 +1,5 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, onTestFinished } from "bun:test";
+import { rm } from "node:fs/promises";
 import {
   assignmentOf,
   openAssignmentOfMatter,
@@ -8,9 +9,11 @@ import { requestedWakeOf } from "../../agent-service-reads/requested-work";
 import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
 import { HOUR, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { askRevision } from "../../memory/owner-requests/owner-request-revision";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { tellAssignment } from "../assignments/assignment-writes";
 import { openEntry } from "../main-session/thread-entries";
 import { pollAnswers } from "../owner-requests/answer-poll";
@@ -226,4 +229,47 @@ describe("delayed Matter card delivery across activation", () => {
       }
     );
   }
+});
+
+describe("closed Matter card answers", () => {
+  it("does not claim a worker assignment for a card whose matter is already closed", async () => {
+    const t = await holding();
+    await t.waiting();
+    const card = await pendingCard(t.old, t.assignment);
+    const { db } = t.agentService;
+    pollAnswers(t.agentService);
+    advance(MIN);
+    enable();
+    const closedAt = ahead(0);
+    onTestFinished(async () => {
+      await rm(MATTER_LOG, { force: true });
+    });
+    appendMatterEvent({
+      at: closedAt,
+      by: "owner",
+      goal: "Fix the boiler",
+      kind: "opened",
+      matterId: MATTER.id,
+      origin: "ask",
+      people: [],
+      primary: { at: closedAt, ref: `msg:whatsapp|${MATTER.id}` },
+      projects: [],
+    });
+    appendMatterEvent({
+      at: closedAt,
+      by: "owner",
+      ending: "done",
+      kind: "closed",
+      matterId: MATTER.id,
+      refs: [],
+    });
+    await answerSubmittedRequest(card, ["skip"]);
+    closeOpenAssignment(db, t.assignment, { outcome: "Finished compute" });
+    advance(MIN);
+    const before = t.fake.said.length;
+    pollAnswers(t.agentService);
+    await wakeDue(t.agentService);
+    expect(openAssignmentOfMatter(db, MATTER.id)).toBeNull();
+    expect(t.fake.said.length - before).toBe(0);
+  });
 });

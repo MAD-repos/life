@@ -1,5 +1,6 @@
-import { expect, test as it } from "bun:test";
+import { describe, expect, test as it, onTestFinished } from "bun:test";
 import { mkdtempSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -11,11 +12,58 @@ import {
   CONTINUED_ON_MAC,
   lastTurns,
 } from "../../agent-service-reads/agent-service-read";
-
 import { tokensSince } from "../../agent-service-reads/agent-service-turn-reads";
+import {
+  MESSAGE_RECEIVED,
+  OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_WITHDRAWN,
+} from "../../events/events";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
 import { seeding } from "../test-support/test-agent-service";
 import { openAgentServiceStore } from "./agent-service-writes";
+
+const H1 = "2026-11-22T01:00:00.000Z";
+const H2 = "2026-11-22T02:00:00.000Z";
+const H3 = "2026-11-22T03:00:00.000Z";
+const H4 = "2026-11-22T04:00:00.000Z";
+const H5 = "2026-11-22T05:00:00.000Z";
+const H9 = "2026-11-22T09:00:00.000Z";
+
+const seedClosedAndHeldMatters = (
+  closedMatter: string,
+  heldMatter: string
+): void => {
+  for (const id of [closedMatter, heldMatter]) {
+    appendMatterEvent({
+      at: H1,
+      by: "owner",
+      goal: `Made-up goal ${id}`,
+      kind: "opened",
+      matterId: id,
+      origin: "ask",
+      people: [],
+      primary: { at: H1, ref: `msg:whatsapp|${id}` },
+      projects: [],
+    });
+  }
+  appendMatterEvent({
+    at: H2,
+    by: "code",
+    ending: "done",
+    kind: "closed",
+    matterId: closedMatter,
+    refs: [{ at: H2, ref: `msg:whatsapp|${closedMatter}-done` }],
+  });
+  appendMatterEvent({
+    action: "take",
+    at: H2,
+    by: "owner",
+    kind: "control",
+    matterId: heldMatter,
+  });
+};
 
 // What the agents' health reads from the agent service's store, on made-up rows: the oldest event no turn was handed (handed,
 // consumed, dropped and closed assignments' left out), and the failed turns in a row, stopping at the first that was not.
@@ -86,4 +134,54 @@ it("waiting since its oldest unheard event; failures in a row up to the first th
     CONTINUED_ON_MAC
   );
   expect(tokensSince(db, at(0)).map((t) => t.tokens_in)).toContain(10);
+});
+
+describe("waitingSinceOf wake eligibility", () => {
+  it("skips closed matters, uncommitted moves, and non-owner events on held matters while still reporting his own answer on a held matter", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-health-"));
+    onTestFinished(async () => {
+      await rm(MATTER_LOG, { force: true });
+      await rm(dir, { force: true, recursive: true });
+    });
+    const db = openAgentServiceStore(join(dir, "d.sqlite"));
+    const closedMatter = "matter_00000000a001";
+    const heldMatter = "matter_00000000a002";
+    seedClosedAndHeldMatters(closedMatter, heldMatter);
+    seeding(db).run(
+      "insert into assignment (id, agent_id, opened_at, opened_by, matter_id) values ('asg_closed_matter', 'agt_b', ?, 'agent_service', ?), ('asg_held_matter', 'agt_b', ?, 'agent_service', ?)",
+      [H1, closedMatter, H1, heldMatter]
+    );
+    seeding(db).run(
+      "insert into assignment (id, agent_id, opened_at, opened_by, wait_until) values ('asg_moving', 'agt_b', ?, 'owner', ?)",
+      [H1, H9]
+    );
+    seeding(db).run(
+      "insert into agent_change (ask, agent_id, applied_at) values ('mov_pending', 'agt_b', ?)",
+      [H1]
+    );
+    seeding(db).run(
+      "insert into move (ask, agent_id, assignment_id, asked_at) values ('mov_pending', 'agt_b', 'asg_moving', ?)",
+      [H1]
+    );
+    seeding(db).run(
+      "insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_closed_matter', 'ev_c1', ?, '{}', ?), ('asg_held_matter', 'ev_h1', ?, '{}', ?), ('asg_held_matter', 'ev_h2', ?, '{}', ?), ('asg_moving', 'ev_m1', ?, '{}', ?)",
+      [
+        OWNER_REQUEST_WITHDRAWN,
+        H2,
+        OWNER_REQUEST_WITHDRAWN,
+        H3,
+        MESSAGE_RECEIVED,
+        H4,
+        MESSAGE_RECEIVED,
+        H2,
+      ]
+    );
+    expect(waitingSinceOf(db, "agt_b")).toBeNull();
+
+    seeding(db).run(
+      "insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_held_matter', 'ev_h3', ?, ?, ?)",
+      [OWNER_REQUEST_ANSWERED, JSON.stringify({ answer: { at: H5 } }), H5]
+    );
+    expect(waitingSinceOf(db, "agt_b")).toBe(H5);
+  });
 });

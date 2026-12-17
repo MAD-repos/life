@@ -7,6 +7,7 @@ import {
   openAssignmentAgentsOf,
   requestAssignmentsOf,
 } from "../../agent-service-reads/owner-request-assignment-reads";
+import { isClosedMatter } from "../../agent-service-reads/requested-work";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { initiativeSince, ownerWorkSince } from "../../core/settings";
 import {
@@ -18,6 +19,7 @@ import {
   pollOwnerRequests,
   requestAnswerEventIdOf,
 } from "../../events/events";
+import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import {
   CONTEST_WAIT,
   ownerRequestsHearingOf,
@@ -54,6 +56,7 @@ const resolveMatterCardAssignment = (
   ownerAssignmentId: string | undefined,
   opts: {
     canClaim: boolean;
+    matterNow: () => (id: string) => string;
     onPendingWorker?: () => void;
     open: Map<string, string>;
   }
@@ -72,7 +75,7 @@ const resolveMatterCardAssignment = (
     opts.open.set(existing.id, existing.agent_id);
     return existing.id;
   }
-  return opts.canClaim
+  return opts.canClaim && !isClosedMatter(matterId, opts.matterNow())
     ? claimMatterCardWorker(agentService, matterId, opts)
     : undefined;
 };
@@ -171,6 +174,11 @@ export function pollAnswers(agentService: AgentService) {
   const markPendingWorker = (): void => {
     pendingWorkers.add("pending");
   };
+  let resolvedMerges: ((id: string) => string) | undefined;
+  const matterNow = (): ((id: string) => string) => {
+    resolvedMerges ??= readMergedInto();
+    return resolvedMerges;
+  };
   const wakesOf = (
     ids: (string | undefined)[],
     eventId: string,
@@ -189,6 +197,7 @@ export function pollAnswers(agentService: AgentService) {
         assignment,
         {
           canClaim,
+          matterNow,
           onPendingWorker: markPendingWorker,
           open,
         }

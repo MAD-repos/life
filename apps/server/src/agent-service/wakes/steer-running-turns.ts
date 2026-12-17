@@ -10,9 +10,14 @@ import {
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { moveOn } from "../../agent-service-reads/move-read";
+import type { IsHeld } from "../../agent-service-reads/requested-work";
 import {
   hasSubjectChanged,
+  isClosedSubject,
+  isHisOwn,
+  readIsHeld,
   requestedWakeOf,
+  wakingEventsOf,
 } from "../../agent-service-reads/requested-work";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
@@ -26,15 +31,8 @@ import { isUnaskedReplyAssignmentOf } from "../assignments/reply-assignment";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
-import type { IsDirect, IsHeld } from "./wake-rule";
-import {
-  assignmentWakeOf,
-  eventsDataOf,
-  isClosedSubject,
-  isHisOwn,
-  readIsHeld,
-  wakingEventsOf,
-} from "./wake-rule";
+import type { IsDirect } from "./wake-rule";
+import { assignmentWakeOf, eventsDataOf } from "./wake-rule";
 
 // A wake for a busy agent steers its running turn; it never queues (his ruling of 4 Dec 2026). What would wake an
 // assignment (`assignmentWakeOf`, the one wake rule) goes into its agent's running turn.

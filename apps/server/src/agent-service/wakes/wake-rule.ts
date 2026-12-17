@@ -15,10 +15,14 @@ import {
   SPENDING_STOP,
 } from "../../agent-service-reads/agent-service-read";
 import { moveOn } from "../../agent-service-reads/move-read";
+import type { IsHeld } from "../../agent-service-reads/requested-work";
 import {
   ASSIGNMENT_RESUMED,
+  HIS_WORDS,
+  isClosedSubject,
   isPendingOwnerStart,
   requestedWakeOf,
+  wakingEventsOf,
 } from "../../agent-service-reads/requested-work";
 import { DAY, iso, MIN, SECOND } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
@@ -41,12 +45,6 @@ import {
   WORK_REPORTED,
 } from "../../events/events";
 import type { readIsDirect } from "../../memory/matters/matter-direct";
-import { isEligibleForMatterReview } from "../../memory/matters/matter-events";
-import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
-import {
-  readMatterById,
-  readMergedInto,
-} from "../../memory/matters/matter-index-reads";
 import type { WaitFilter } from "../../records/registered-agent";
 import { AgentWait, eventFilterOf } from "../../records/registered-agent";
 import type { AgentService } from "../store/agent-service-writes";
@@ -246,20 +244,6 @@ const AT_ONCE = [
   WORK_REPORTED,
 ];
 
-/** His words to an agent: told (`forward_owner_ask_to_agent`), asked (the main session's question) or reacted to (its late reply). */
-export const HIS_WORDS = [ASK_TOLD, MAIN_QUESTION, REPLY_REACTED];
-
-/** What still wakes an agent on a matter he holds: his own words or answer, never an arrival, a lapse or its deadline. */
-const HIS_OWN = [
-  OWNER_REQUEST_ANSWERED,
-  OWNER_REQUEST_REVISION_ASKED,
-  ...HIS_WORDS,
-];
-
-/** Whether event `e` is his own: his words or his answer to a card. Pure. */
-export const isHisOwn = (e: Pick<EventRow, "name">): boolean =>
-  HIS_OWN.includes(e.name);
-
 /**
  * Whether assignment `s` holds his words (`HIS_WORDS`) its worker has not ended a turn on: an event neither consumed
  * nor dropped (handed to its open turn or not), or work the main session handed it since its last ended turn began. A tick's
@@ -286,12 +270,6 @@ export const isHoldingHisWords = (
     )
     .get(s.id, turn?.started_at ?? null, visible, since ?? "", ...HIS_WORDS);
 };
-
-/** The events that may wake an agent on a matter: all, or on one he holds (`control: "owner"`) his own alone (`HIS_OWN`); the rest stay queued until his hand-back. Pure. */
-export const wakingEventsOf = <E extends Pick<EventRow, "name">>(
-  events: E[],
-  isOwnerHolding: boolean
-): E[] => (isOwnerHolding ? events.filter(isHisOwn) : events);
 
 const causeOf = (
   e: EventRow,
@@ -413,20 +391,6 @@ export function nextWakeOf(
   return deadline === null || event.at < deadline.at ? event : deadline;
 }
 
-/**
- * Whether an assignment waits on him (#2302): its matter is his (`readIsOwnerHolding`). Then only his own words or
- * answer wake it. His words asking Life to leave a matter alone reach its agent as his standing instructions.
- */
-export type IsHeld = (
-  s: Pick<AssignmentRow, "matter_id" | "opened_by">
-) => boolean;
-
-/** `IsHeld` as read now, once a tick. */
-export function readIsHeld(): IsHeld {
-  const isOwnerHolding = readIsOwnerHolding();
-  return (s) => isOwnerHolding(s.matter_id);
-}
-
 /** Whether his `direct` holds on an event of an assignment on `matter` (`readIsDirect`, read once a tick). */
 export type IsDirect = ReturnType<typeof readIsDirect>;
 
@@ -462,14 +426,6 @@ const deadlineBoundaryOf = (
     return undefined;
   }
   return activation;
-};
-
-export const isClosedSubject = (s: AssignmentRow): boolean => {
-  if (s.matter_id === null) {
-    return false;
-  }
-  const matter = readMatterById(readMergedInto()(s.matter_id));
-  return matter ? !isEligibleForMatterReview(matter) : false;
 };
 
 /**

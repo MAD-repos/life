@@ -17,11 +17,17 @@ import {
   REPLY_REACTED,
   WORK_REPORTED,
 } from "../events/events";
-import { readMatterById } from "../memory/matters/matter-index-reads";
+import { isEligibleForMatterReview } from "../memory/matters/matter-events";
+import { readIsOwnerHolding } from "../memory/matters/matter-folds";
+import {
+  readMatterById,
+  readMergedInto,
+} from "../memory/matters/matter-index-reads";
 import { isReplyMatterKeyOf } from "../memory/replies/reply-matter";
 import type {
   AgentRow,
   AssignmentRow,
+  EventRow,
   SelectedEvent,
   TurnRow,
 } from "./agent-service-read";
@@ -357,6 +363,51 @@ export const canResumeWork = (
       .get(session, turn, s.id, s.matter_id)
   );
 };
+
+/** His words to an agent: told (`forward_owner_ask_to_agent`), asked (the main session's question) or reacted to (its late reply). */
+export const HIS_WORDS = [ASK_TOLD, MAIN_QUESTION, REPLY_REACTED];
+
+/** Whether event `e` is his own: his words or his answer to a card. Pure. */
+export const isHisOwn = (e: Pick<EventRow, "name">): boolean =>
+  e.name === OWNER_REQUEST_ANSWERED ||
+  e.name === OWNER_REQUEST_REVISION_ASKED ||
+  HIS_WORDS.includes(e.name);
+
+/** The events that may wake an agent on a matter: all, or on one he holds (`control: "owner"`) his own alone (`isHisOwn`); the rest stay queued until his hand-back. Pure. */
+export const wakingEventsOf = <E extends Pick<EventRow, "name">>(
+  events: E[],
+  isOwnerHolding: boolean
+): E[] => (isOwnerHolding ? events.filter(isHisOwn) : events);
+
+/**
+ * Whether an assignment waits on him (#2302): its matter is his (`readIsOwnerHolding`). Then only his own words or
+ * answer wake it. His words asking Life to leave a matter alone reach its agent as his standing instructions.
+ */
+export type IsHeld = (
+  s: Pick<AssignmentRow, "matter_id" | "opened_by">
+) => boolean;
+
+/** `IsHeld` as read now, once a tick or health read. */
+export function readIsHeld(): IsHeld {
+  const isOwnerHolding = readIsOwnerHolding();
+  return (s) => isOwnerHolding(s.matter_id);
+}
+
+/** Whether matter `matterId` (resolving merges via `matterNow`) is closed or merged and no longer eligible for review. */
+export const isClosedMatter = (
+  matterId: string,
+  matterNow: (id: string) => string = readMergedInto()
+): boolean => {
+  const matter = readMatterById(matterNow(matterId));
+  return matter ? !isEligibleForMatterReview(matter) : false;
+};
+
+/** Whether assignment `s` points at a closed or merged matter (`isClosedMatter`). */
+export const isClosedSubject = (
+  s: Pick<AssignmentRow, "matter_id">,
+  matterNow?: (id: string) => string
+): boolean =>
+  typeof s.matter_id === "string" && isClosedMatter(s.matter_id, matterNow);
 
 /** During a provider change no work may slip through an old profile or a rollback. */
 export const isRequestedRuntime = (a: AgentRow): boolean => {

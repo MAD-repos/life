@@ -1,26 +1,123 @@
 import { Database } from "bun:sqlite";
-import { expect, test as it } from "bun:test";
+import { describe, expect, test as it, onTestFinished } from "bun:test";
+import { rm } from "node:fs/promises";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
+import { HOUR } from "../../core/clock";
+import {
+  readSettings,
+  SETTINGS,
+  setSettings,
+  writeSettings,
+} from "../../core/settings";
+import {
+  OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_WITHDRAWN,
+} from "../../events/events";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { MATTER_WOKE } from "../matters/matter-waits";
 import { agentsNow } from "./agents-now";
+
+const OVERDUE_HOURS = 4;
+
+const openSyntheticMatter = (id: string, at: string): void => {
+  appendMatterEvent({
+    at,
+    by: "owner",
+    goal: `Made-up goal for ${id}`,
+    kind: "opened",
+    matterId: id,
+    origin: "ask",
+    people: [],
+    primary: { at, ref: `msg:whatsapp|${id}` },
+    projects: [],
+  });
+};
+
+const seedMattersForHealth = (
+  times: { t0: string; t1: string },
+  ids: { closed: string; held: string; open: string }
+): void => {
+  for (const id of [ids.closed, ids.held, ids.open]) {
+    openSyntheticMatter(id, times.t0);
+  }
+  appendMatterEvent({
+    at: times.t1,
+    by: "code",
+    ending: "done",
+    kind: "closed",
+    matterId: ids.closed,
+    refs: [{ at: times.t1, ref: `msg:whatsapp|${ids.closed}-done` }],
+  });
+  appendMatterEvent({
+    action: "take",
+    at: times.t1,
+    by: "owner",
+    kind: "control",
+    matterId: ids.held,
+  });
+};
+
+const seedHealthFixture = (
+  db: Database,
+  times: { t0: string; t1: string }
+): void => {
+  const ids = {
+    closed: "matter_00000000f202",
+    held: "matter_00000000f203",
+    open: "matter_00000000f204",
+  };
+  seedMattersForHealth(times, ids);
+  db.run(
+    "insert into agent(id,brief,runtime,folder,status,created_at) values ('agt_health','Made-up worker','codex','/tmp/made-up','active',?)",
+    [times.t0]
+  );
+  db.run(
+    "insert into assignment(id,agent_id,opened_at,opened_by,matter_id) values ('asg_closed_m','agt_health',?,'agent_service',?), ('asg_held_m','agt_health',?,'agent_service',?), ('asg_open_m','agt_health',?,'owner',?)",
+    [times.t0, ids.closed, times.t0, ids.held, times.t0, ids.open]
+  );
+  db.run(
+    "insert into turn(agent_id,assignment_id,matter_id,cause,outcome,started_at,ended_at,begun_at,heard_at) values ('agt_health','asg_closed_m',?,'deadline','waited',?,?,?,?), ('agt_health','asg_held_m',?,'deadline','waited',?,?,?,?)",
+    [
+      ids.closed,
+      times.t0,
+      times.t0,
+      times.t0,
+      times.t0,
+      ids.held,
+      times.t0,
+      times.t0,
+      times.t0,
+      times.t0,
+    ]
+  );
+  db.run(
+    "insert into event(assignment_id,event_id,name,payload,received_at) values ('asg_closed_m','dec_closed.withdrawn',?,?,?), ('asg_closed_m','dec_closed.answered',?,?,?), ('asg_held_m','dec_held.withdrawn',?,?,?)",
+    [
+      OWNER_REQUEST_WITHDRAWN,
+      JSON.stringify({ at: times.t1, id: "dec_closed" }),
+      times.t1,
+      OWNER_REQUEST_ANSWERED,
+      JSON.stringify({
+        answer: { at: times.t1 },
+        at: times.t1,
+        id: "dec_closed2",
+      }),
+      times.t1,
+      OWNER_REQUEST_WITHDRAWN,
+      JSON.stringify({ at: times.t1, id: "dec_held" }),
+      times.t1,
+    ]
+  );
+};
 
 it("agents-now-shows-only-heard-wakes: a leased watch is absent, the registered wait and facts-only wake remain", (): void => {
   const db = new Database(":memory:");
   db.run(SCHEMA);
   const at = "2026-12-10T10:00:00.000Z";
   const matter = "matter_00000000f201";
-  appendMatterEvent({
-    at,
-    by: "owner",
-    goal: "Made-up renewal",
-    kind: "opened",
-    matterId: matter,
-    origin: "ask",
-    people: [],
-    primary: { at, ref: "msg:whatsapp|made-up" },
-    projects: [],
-  });
+  onTestFinished(() => rm(MATTER_LOG, { force: true }));
+  openSyntheticMatter(matter, at);
   appendMatterEvent({
     at,
     by: "code",
@@ -63,4 +160,39 @@ it("agents-now-shows-only-heard-wakes: a leased watch is absent, the registered 
   } finally {
     db.close();
   }
+});
+
+describe("agentsNow health on closed and held matters", () => {
+  it("agents-now-ignores-non-waking-closed-and-held-matter-events: closed or owner-held matter events never mark an active agent not listening, while an open matter event does", (): void => {
+    const before = readSettings();
+    const db = new Database(":memory:");
+    db.run(SCHEMA);
+    onTestFinished(async () => {
+      writeSettings(SETTINGS, before);
+      db.close();
+      await rm(MATTER_LOG, { force: true });
+    });
+    const t0 = "2026-12-10T10:00:00.000Z";
+    const t1 = "2026-12-10T11:00:00.000Z";
+    const t2 = "2026-12-10T11:30:00.000Z";
+    const now = Date.parse(t1) + OVERDUE_HOURS * HOUR;
+    seedHealthFixture(db, { t0, t1 });
+    setSettings({
+      agentService: { ...before.agentService, requestedWorkSince: t0 },
+    });
+    const fine = agentsNow(db, now).find((a) => a.id === "agt_health");
+    expect(fine?.health).toStrictEqual({ verdict: "fine", why: [] });
+
+    db.run(
+      "insert into event(assignment_id,event_id,name,payload,received_at) values ('asg_open_m','dec_open.answered',?,?,?)",
+      [
+        OWNER_REQUEST_ANSWERED,
+        JSON.stringify({ answer: { at: t2 }, at: t2, id: "dec_open" }),
+        t2,
+      ]
+    );
+    const broken = agentsNow(db, now).find((a) => a.id === "agt_health");
+    expect(broken?.health.verdict).toBe("broken");
+    expect(broken?.health.why[0]).toStartWith("Not listening: ");
+  });
 });
