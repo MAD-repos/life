@@ -10,6 +10,7 @@ import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { search } from "../search/search";
 import { dayNow } from "../time/zone-store";
+import type { ChatState, MatterBatchItem } from "./matter-candidates";
 import type { ObserverReadResult, ReadRequest } from "./matter-reread";
 import {
   readSourceAgain,
@@ -32,6 +33,10 @@ export interface ShownStep {
 
 export interface ObserverReaders {
   appointments: () => Promise<ObserverReadResult>;
+  /** Local chat state (muted, archived, silenced) for an arrival item, supplied as observer context. */
+  chatState?: (
+    item: Pick<MatterBatchItem, "channel" | "chat" | "people">
+  ) => ChatState | undefined;
   /** Each matter's open steps as his card shows them (the matter book), by matter id: what an update may end. */
   openSteps: () => Promise<ReadonlyMap<string, readonly ShownStep[]>>;
   payments: (
@@ -78,7 +83,8 @@ async function readBookNow(
 /** Default read-only lookups backed by Life's own deletion-aware readers (offline-safe, no network). */
 export function defaultObserverReaders(
   now: Date = clock(),
-  extraRefs: (ref: string) => readonly string[] = () => []
+  extraRefs: (ref: string) => readonly string[] = () => [],
+  chatState?: ObserverReaders["chatState"]
 ): ObserverReaders {
   const today = dayNow(now);
   let read: ReturnType<typeof readBookNow> | undefined;
@@ -106,6 +112,7 @@ export function defaultObserverReaders(
         return Promise.resolve(unavailable({ kind: "appointments" }));
       }
     },
+    ...(chatState ? { chatState } : {}),
     openSteps: async () => {
       const book = await bookNow();
       return book ? openStepsOf(book.book) : new Map<string, ShownStep[]>();

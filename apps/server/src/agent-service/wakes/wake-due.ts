@@ -33,6 +33,7 @@ import {
 } from "../../memory/matters/matter-index-reads";
 import { isMatterAuthorizedForUnattendedWork } from "../../memory/matters/matter-subject";
 import { readPeople } from "../../memory/people/read-people";
+import { isReplyMatterKeyOf } from "../../memory/replies/reply-matter";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
@@ -129,11 +130,12 @@ function dueOf(
 
 /**
  * Whether a due wake's inferred matter refuses unattended work (read here, at dispatch):
- * - Trust boundary (SECURITY.md, "Agents", `isOneOfHis`): an inferred Matter from a stranger cannot independently trigger
- *   unattended tool use unless opened by the owner, woken by an explicit owner ask/answer, or matched by an explicitly
- *   authorized wait filter.
- * - A reply matter's worker runs only on his standing ask: a wake queued before he turned Draft my replies off, or
- *   muted or archived the chat, is not delivered (`isUnaskedReplyOf`).
+ * - A reply matter's worker runs only on his standing ask: a wake queued before he turned Draft my replies off is not
+ *   delivered (`isUnaskedReplyOf`). Asked reply matters from unknown senders are admitted here and run read-only:
+ *   the turn's power is `readAssignmentPower`'s, set on its credential as it is claimed (`runAgentTurn`) and read by
+ *   `dispatchWake` below.
+ * - Other inferred matters still check the trust boundary (`isMatterAuthorizedForUnattendedWork`) unless opened by the
+ *   owner, woken by an explicit owner ask/answer, or matched by an explicitly authorized wait filter.
  */
 async function isRefusedOnItsMatter(
   found: NonNullable<ReturnType<typeof dueOf>>
@@ -158,6 +160,7 @@ async function isRefusedOnItsMatter(
     why = "reply_not_asked";
   } else if (
     !(
+      isReplyMatterKeyOf(matter.matterKey) ||
       isExplicitWaitMatch ||
       isMatterAuthorizedForUnattendedWork(matter, await readPeople())
     )

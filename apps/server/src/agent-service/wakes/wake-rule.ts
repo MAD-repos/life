@@ -246,6 +246,10 @@ const HIS_OWN = [
   ...HIS_WORDS,
 ];
 
+/** Whether event `e` is his own: his words or his answer to a card. Pure. */
+export const isHisOwn = (e: Pick<EventRow, "name">): boolean =>
+  HIS_OWN.includes(e.name);
+
 /**
  * Whether assignment `s` holds his words (`HIS_WORDS`) its worker has not ended a turn on: an event neither consumed
  * nor dropped (handed to its open turn or not), or work the main session handed it since its last ended turn began. A tick's
@@ -277,8 +281,7 @@ export const isHoldingHisWords = (
 export const wakingEventsOf = <E extends Pick<EventRow, "name">>(
   events: E[],
   isOwnerHolding: boolean
-): E[] =>
-  isOwnerHolding ? events.filter((e) => HIS_OWN.includes(e.name)) : events;
+): E[] => (isOwnerHolding ? events.filter(isHisOwn) : events);
 
 const causeOf = (
   e: EventRow,

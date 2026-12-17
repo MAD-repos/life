@@ -7,8 +7,10 @@ import type {
   MatterNow,
   RawRef,
 } from "../../records/matter-event";
+import { sourcesOfMatter } from "../../records/matter-event";
 import { sourceRefOf } from "../corrections/deletions";
 import { isDerivedRefOf } from "../refs/refs";
+import { isReplyMatterKeyOf } from "../replies/reply-matter";
 import { messageSenderOf } from "../units/message-by-id";
 import { locate, unsupportedNumbersOf } from "../units/quote-check";
 import { writtenLinesOfMatter } from "./matter-document";
@@ -148,22 +150,25 @@ export function wordsOfEvent(e: MatterEvent): string[] {
   return [expects, who ?? "", ...triggers.flatMap((t) => t.text_matches ?? [])];
 }
 
-/** `r` with its message's sender (`by`) when it has none. */
-export function withSenderOf<R extends { by?: string }>(
-  r: R,
-  ref: string,
-  senderOf = messageSenderOf
-): R {
-  const by = r.by ?? senderOf(ref);
-  return by ? { ...r, by } : r;
-}
-
-/** Event `e` with each message it cites carrying its sender (`withSenderOf`). */
-export function withSendersOf<E extends object>(
+/**
+ * Event `e` on `m` with each message it cites carrying its sender. One a model's event gives is never taken: it is what
+ * `m` already keeps for that message, else read from the message.
+ */
+export function withSendersOf<E extends Pick<MatterEvent, "by">>(
   e: E,
-  senderOf = messageSenderOf
+  m: Pick<MatterNow, "primary" | "sources" | "steps"> | undefined
 ): E {
-  const of = (r: RawRef) => withSenderOf(r, r.ref, senderOf);
+  const kept = new Map(
+    (m
+      ? [...sourcesOfMatter(m), ...m.steps.flatMap((s) => s.refs)]
+      : []
+    ).flatMap((r) => (r.by ? [[r.ref, r.by] as const] : []))
+  );
+  const of = ({ by: given, ...r }: RawRef): RawRef => {
+    const by =
+      (e.by === "model" ? kept.get(r.ref) : given) ?? messageSenderOf(r.ref);
+    return by ? { ...r, by } : r;
+  };
   return {
     ...e,
     ...("primary" in e && { primary: of(e.primary as RawRef) }),
@@ -201,8 +206,12 @@ export function unsupportedEventOf(
         ...m.steps.map((s) => s.text ?? ""),
       ]
     : [];
+  // A reply key names its chat, often by a phone number; that it is the cited message's chat is checked on its own
+  // (`replyRejectionOf`). Case `reply-key-phone-number-written`.
+  const replyKey =
+    "matterKey" in e && isReplyMatterKeyOf(e.matterKey) ? e.matterKey : null;
   const numbers = unsupportedNumbersOf(
-    wordsOfEvent(e),
+    wordsOfEvent(e).filter((w) => w !== replyKey),
     [...known, e.at.slice(0, 4)],
     [...evidence.values()].flatMap((r) => r.text ?? [])
   );

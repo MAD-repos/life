@@ -145,3 +145,38 @@ calls it. Each builder proves its own piece with focused tests and mutation chec
   B1's rebase uses `readAssignmentPower` at `dispatchWake` and fixes `arrival-route.ts:236`'s stale citation. Review
   must check: Codex reads turns run without the send guard (sandbox + two servers instead); Claude's reads hook as
   allowlist. Two order-dependent agent-turns tests fail on main too.
+- B3 (#3333): `standingInstructionsFor` lives in `memory/ledger/instructions.ts` (layer rules). Converter:
+  `bun life instructions convert-v2 --dry-run`, then without the flag, from the live checkout right after the Mac
+  swaps to the stack (v1 lines read as empty until then); delete the converter after verifying. Owner OK
+  (2026-12-17) to retire B3's four out-mode arrival cases and `settings-destructive-instruction-effects` too.
+- Wave 2 integrator started 2026-12-17: rebases B3→B2→B4→B1, wires `readAssignmentPower` into B1, checks B4's worker
+  `said` against `assignment.said`, builds iOS once.
+
+## Strict review, round 1 (2026-12-17): blocked
+
+Heads 93a39148d5, ca1becc6e7, df86bea2e1, 1cad8e8a65. All accepted:
+
+1. #3327: a model-written `todo_item` step gives a stranger's reply matter full power (probed).
+2. #3327: a stranger in a group inherits full power from a known person's open reply matter (probed).
+3. #3328: an agent's shell changes settings with invented `--said` words (probed).
+4. #3332: Codex read-only turns can't finish, wait or save notes: approvals declined (probed).
+5. #3332: a read-only turn can't read what the owner told it (`read_forwarded_owner_ask` is worker-only).
+6. #3333: v1 instructions read as none until converted. Decision: the converter runs once at Life's start, before the
+   observer and the agent service; deleted with its command in a follow-up PR once verified.
+7. Not blocking, fixed too: a session opened read-only never resumes at full power; a spoken flag and verbatim words
+   for agents' settings; "Never bring this up yourself" restored for `sensitive`; merged matter ids in word scopes.
+
+Converter proven on a frozen copy of his data: 17 lines in, 17 out, order, ids and words kept, backup identical,
+second run changes nothing.
+
+## Strict review, round 2, and the replay (17 Dec 2026)
+
+- Round 2 cleared #3333, #3332 and #3328. #3327 had one new defect: a stranger's message held back from a running full-power turn was lost when that turn ended. Fixed: the assignment stays open while such news is held (`isHoldingNews`), and his own words always steer his own assignment.
+- The converter on a frozen copy: every line kept, same order, ids and words; the backup identical; a second run changes nothing. It runs by itself at Life's start. Its deletion is a follow-up, once verified on his data.
+- The re-check of those commits came back clear.
+- The replay found three reasons drafts never appeared, all fixed in #3327:
+  1. The observer only revised an open matter when a message also owed a reply. Prompt v15 now says to do both.
+  2. One quote over 300 characters made code refuse the observer's whole answer: 28% of recorded answers, 1.4% after the fix.
+  3. The log's check for made-up numbers read the phone number in a WhatsApp chat's key as one, so it refused every such reply without a word.
+- Left as they are: a few rarer refusals of an observer answer (`ends: true` without amounts, a wait without `waitsOn`, `nextLook` inside a watch).
+- Not tested yet: a live read-only turn on Claude, Codex or pi, and the drafts agents would write in the replay (it replays the observer alone).

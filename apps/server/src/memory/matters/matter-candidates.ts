@@ -15,12 +15,22 @@ export interface MatterBatchItem {
   at: string;
   channel: string;
   chat?: string;
+  chatState?: ChatState;
   matterKey?: string;
   people: string[];
   /** Canonical ref (`msg:<source>|<id>`, voice turn `job:turn@at`, payment id, or to-do key). */
   ref: string;
+  /** Resolved ref of who wrote this message (omitted when written by the owner). */
+  sender?: string;
   text: string;
   unitId?: string;
+}
+
+/** Local chat state exposed to the observer as context (not a code gate). */
+export interface ChatState {
+  archived?: true;
+  muted?: true;
+  silenced?: true;
 }
 
 /** A bounded index beside the full matters. Older active matters compete on the same evidence as new ones. */

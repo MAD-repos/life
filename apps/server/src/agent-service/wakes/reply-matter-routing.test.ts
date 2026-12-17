@@ -19,6 +19,7 @@ import {
   setSettings,
   writeSettings,
 } from "../../core/settings";
+import { OWNER_REQUEST_REVISION_ASKED } from "../../events/events";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
 import {
   CHAT_MARKS,
@@ -26,6 +27,7 @@ import {
 } from "../../host/messaging/chat-marks";
 import { deliveriesFileOf } from "../../memory/matters/matter-delivery";
 import { indexFileOf } from "../../memory/matters/matter-index";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { chatRefOf } from "../../memory/refs/refs";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { Unit } from "../../records/unit";
@@ -35,6 +37,7 @@ import { tick } from "../agent-service-cycle";
 import {
   advance,
   ahead,
+  finishAssignmentViaTool,
   flush,
   setup,
 } from "../test-support/test-agent-service";
@@ -51,6 +54,9 @@ import { steerRunningTurns } from "./steer-running-turns";
 
 // Spied on for the chat's listing (one-to-one or a group) as its source gives it.
 const chatMarks = await import("../../host/messaging/chat-marks");
+
+// Spied on for who wrote a message: no fixture message is in a store.
+const messageById = await import("../../memory/units/message-by-id");
 
 // Seeded where `requestedWakeOf` reads matters: the one log.
 const REPLY_FILE = MATTER_LOG;
@@ -72,6 +78,66 @@ afterEach(() => {
   }
 });
 
+const KNOWN = "person:test-ana";
+const STRANGER = "unknown:Leo";
+/** The chat's messages: the one that opened its matter, and two after it. */
+const OPENING = 7;
+const LATER = 8;
+const LAST = 9;
+const refOfMessage = (n: number): string => `msg:line|line:!chatKai/${n}`;
+/** Who wrote each message of the chat, by its ref; one not here can't be opened. */
+const writers = new Map<string, string>();
+
+/** The observer's later reading of the reply matter, citing message `n`. */
+const citeMessage = (n: number): void => {
+  const ref = refOfMessage(n);
+  advance(MIN);
+  appendMatterEvent(
+    {
+      at: clock().toISOString(),
+      by: "model",
+      kind: "revised",
+      matterId: ID,
+      refs: [
+        { at: clock().toISOString(), channel: "line", quote: "A line", ref },
+      ],
+    },
+    { evidence: new Map([[ref, { text: "A line" }]]) }
+  );
+};
+
+type Service = Awaited<ReturnType<typeof pollReplyNews>>["s"];
+
+/** Message `n`'s wake, queued for the reply matter's worker. */
+const wakeOnMessage = (s: Service, n: number): void => {
+  const at = clock().toISOString();
+  routeMatterWakes(
+    s.agentService,
+    [
+      {
+        at,
+        eventId: `${ID}:news:line:!chatKai/${n}`,
+        matter: ID,
+        source: { at, channel: "line", sourceRef: refOfMessage(n) },
+        why: "news",
+      },
+    ],
+    {
+      isOwnerHolding: () => false,
+      matterFile: MATTER_LOG,
+      matterNow: (id) => id,
+    }
+  );
+};
+
+/** The power the worker's next turn runs at; none when no turn started. */
+const nextPowerOf = async (s: Service): Promise<string | undefined> => {
+  const runs = s.fake.said.length;
+  advance(MIN);
+  await tick(s.agentService, false);
+  return s.fake.said.slice(runs).at(-1)?.power;
+};
+
 /** A reply matter the observer inferred, with fresh news, polled under the settings given. */
 async function pollReplyNews(o: {
   agentReplies: boolean;
@@ -81,10 +147,12 @@ async function pollReplyNews(o: {
   noChannel?: boolean;
   /** News from before he switched to requests-only. */
   oldNews?: boolean;
-  /** Who wrote it (default: someone he knows). */
+  /** Who the matter names (default: someone he knows). */
   people?: string[];
   requestsOnly: boolean;
   stepKind?: "to_do" | "todo_item";
+  /** Who wrote its message (default: someone he knows); null when it can't be opened. */
+  writer?: string | null;
 }) {
   const before = readSettings();
   onTestFinished(() => writeSettings(SETTINGS, before));
@@ -122,7 +190,16 @@ async function pollReplyNews(o: {
   const at = new Date(
     clock().getTime() - (o.oldNews === true ? 3 * MIN : 0)
   ).toISOString();
-  const ref = "msg:line|line:!chatKai/7";
+  const ref = refOfMessage(OPENING);
+  const writer = o.writer === undefined ? KNOWN : o.writer;
+  writers.clear();
+  if (writer !== null) {
+    writers.set(ref, writer);
+  }
+  spyOn(messageById, "messageSenderOf").mockImplementation((r) =>
+    writers.get(r)
+  );
+  const by = writer === null ? {} : { by: writer };
   const [stored] = seedMatterEvents(
     [
       {
@@ -136,8 +213,8 @@ async function pollReplyNews(o: {
         origin: "inferred",
         people: o.people ?? ["person:test-ana"],
         primary: o.noChannel
-          ? { at, quote: "A line", ref }
-          : { at, channel: "line", quote: "A line", ref },
+          ? { ...by, at, quote: "A line", ref }
+          : { ...by, at, channel: "line", quote: "A line", ref },
         steps: [{ kind: o.stepKind ?? "to_do", ref }],
         title: "Back in town",
       },
@@ -200,13 +277,13 @@ it("reply-matter-only: Draft my replies lets no other inferred matter through re
   expect(asg).toBeUndefined();
 });
 
-it("reply-matter-muted: a reply matter in a chat he muted in Life gets no worker", async () => {
+it("reply-matter-muted-routes: a reply matter in a muted chat still routes because mute is observer context, not a routing gate", async () => {
   const { asg } = await pollReplyNews({
     agentReplies: true,
     muted: true,
     requestsOnly: false,
   });
-  expect(asg).toBeUndefined();
+  expect(asg).toBeDefined();
 });
 
 it("reply-matter-switched-off: turning Draft my replies off stops wakes to a reply matter's worker", async () => {
@@ -273,28 +350,8 @@ for (const isOn of [true, false]) {
     advance(MIN);
     await tick(s.agentService, false);
     await flush();
-    const at = clock().toISOString();
-    routeMatterWakes(
-      s.agentService,
-      [
-        {
-          at,
-          eventId: `${ID}:news:line:!chatKai/8`,
-          matter: ID,
-          source: {
-            at,
-            channel: "line",
-            sourceRef: "msg:line|line:!chatKai/8",
-          },
-          why: "news",
-        },
-      ],
-      {
-        isOwnerHolding: () => false,
-        matterFile: MATTER_LOG,
-        matterNow: (id) => id,
-      }
-    );
+    writers.set(refOfMessage(LATER), KNOWN);
+    wakeOnMessage(s, LATER);
     if (!isOn) {
       setSettings((now) => ({
         messaging: { ...now.messaging, agentReplies: false },
@@ -305,13 +362,13 @@ for (const isOn of [true, false]) {
   });
 }
 
-it("reply-matter-group-chat: a reply matter whose chat its source lists as a group gets no worker, even with one speaker that day", async () => {
+it("reply-matter-group-chat-routes: a reply matter in a group chat gets a worker when the observer opened it", async () => {
   const { asg } = await pollReplyNews({
     agentReplies: true,
     group: true,
     requestsOnly: false,
   });
-  expect(asg).toBeUndefined();
+  expect(asg).toBeDefined();
 });
 
 it("reply-matter-owner-opened-stays: his own assignment on a reply matter is never refused when Draft my replies is off; Life's is", async () => {
@@ -334,15 +391,93 @@ it("reply-matter-owner-opened-stays: his own assignment on a reply matter is nev
 });
 
 describe("reply matter trust", () => {
-  it("reply-matter-stranger-with-step: a stranger's reply matter gets no worker, even with a step the model wrote", async () => {
-    const { asg } = await pollReplyNews({
+  it("reply-matter-stranger-dispatches-read-only: an unknown sender's reply matter gets a worker that runs with power reads", async () => {
+    const { asg, s } = await pollReplyNews({
       agentReplies: true,
-      people: ["person:inf_stranger"],
+      people: [],
+      requestsOnly: false,
+      stepKind: "to_do",
+      writer: STRANGER,
+    });
+    expect(asg).toBeDefined();
+    const runs = s.fake.said.length;
+    advance(MIN);
+    await tick(s.agentService, false);
+    expect(s.fake.said.length).toBeGreaterThan(runs);
+    expect(s.fake.said.at(-1)?.power).toBe("reads");
+  });
+
+  it("reply-matter-known-dispatches-full: a known person's reply matter gets a worker that runs with power full", async () => {
+    const { asg, s } = await pollReplyNews({
+      agentReplies: true,
+      requestsOnly: false,
+      stepKind: "to_do",
+    });
+    expect(asg).toBeDefined();
+    const runs = s.fake.said.length;
+    advance(MIN);
+    await tick(s.agentService, false);
+    expect(s.fake.said.length).toBeGreaterThan(runs);
+    expect(s.fake.said.at(-1)?.power).toBe("full");
+  });
+
+  it("reply-matter-stranger-with-step: a step the model wrote, or a person it named, never gives a stranger's reply matter full power", async () => {
+    const { s } = await pollReplyNews({
+      agentReplies: true,
+      people: [KNOWN],
       requestsOnly: false,
       stepKind: "todo_item",
+      writer: STRANGER,
     });
-    expect(asg).toBeUndefined();
+    expect(await nextPowerOf(s)).toBe("reads");
   });
+
+  it("reply-matter-writer-unread: a reply matter whose message can't be opened runs read-only", async () => {
+    const { s } = await pollReplyNews({
+      agentReplies: true,
+      requestsOnly: false,
+      writer: null,
+    });
+    expect(await nextPowerOf(s)).toBe("reads");
+  });
+});
+
+describe("reply matter trust as others write in", () => {
+  for (const isGroup of [false, true]) {
+    for (const [writer, power] of [
+      [STRANGER, "reads"],
+      [KNOWN, "full"],
+    ] as const) {
+      it(`reply-matter-joined: a known person's reply matter a later batch joins ${writer} to runs ${power} from then on (group ${isGroup})`, async () => {
+        const { s } = await pollReplyNews({
+          agentReplies: true,
+          group: isGroup,
+          requestsOnly: false,
+        });
+        writers.set(refOfMessage(LATER), writer);
+        writers.set(refOfMessage(LAST), KNOWN);
+        citeMessage(LATER);
+        // A later reading citing the known person alone never takes the stranger's message back out.
+        citeMessage(LAST);
+        expect(await nextPowerOf(s)).toBe(power);
+      });
+    }
+  }
+
+  for (const [writer, power] of [
+    [STRANGER, "reads"],
+    [KNOWN, "full"],
+  ] as const) {
+    it(`reply-matter-woken-by: a message from ${writer} the observer hasn't read yet wakes a known person's worker at ${power}`, async () => {
+      const { s } = await pollReplyNews({
+        agentReplies: true,
+        requestsOnly: false,
+      });
+      writers.set(refOfMessage(LATER), writer);
+      wakeOnMessage(s, LATER);
+      expect(await nextPowerOf(s)).toBe(power);
+    });
+  }
 
   it("reply-matter-no-backlog: under requests-only, a reply from before the switch gets no worker", async () => {
     const { asg } = await pollReplyNews({
@@ -351,5 +486,95 @@ describe("reply matter trust", () => {
       requestsOnly: true,
     });
     expect(asg).toBeUndefined();
+  });
+});
+
+describe("reply matter news while its worker's turn runs", () => {
+  for (const isCited of [false, true]) {
+    for (const [writer, isSteered] of [
+      [STRANGER, false],
+      [KNOWN, true],
+    ] as const) {
+      it(`reply-matter-steer-power: a message from ${writer} ${isSteered ? "steers" : "never steers"} the worker's running full-power turn (observer read it first: ${isCited})`, async () => {
+        const { s } = await pollReplyNews({
+          agentReplies: true,
+          requestsOnly: false,
+        });
+        expect(await nextPowerOf(s)).toBe("full");
+        await flush();
+        writers.set(refOfMessage(LATER), writer);
+        if (isCited) {
+          citeMessage(LATER);
+        }
+        wakeOnMessage(s, LATER);
+        await steerRunningTurns(s.agentService);
+        expect(s.fake.steered).toHaveLength(isSteered ? 1 : 0);
+        // Left out of the turn, it waits for the worker's next one, which runs read-only.
+        const agent = activeAssignmentOfMatter(s.agentService.db, ID)?.agent_id;
+        const row = s.eventRow(agent ?? "", `${ID}:news:line:!chatKai/8`);
+        expect(row?.consumed_at).toBeNull();
+        expect(row?.handed).toBe(isSteered ? 1 : 0);
+      });
+    }
+  }
+});
+
+describe("reply matter news held back from a running turn", () => {
+  for (const { before, ends, told } of [
+    {
+      before: async (s: Service, agent: string) =>
+        await finishAssignmentViaTool(s.agentService, agent).then(
+          () => "finished",
+          String
+        ),
+      ends: "tries to finish",
+      told: "more came on this matter",
+    },
+    {
+      before: () => Promise.resolve("nothing"),
+      ends: "ends without a wait",
+      told: "nothing",
+    },
+  ]) {
+    it(`reply-matter-held-news-kept: a stranger's message held back from a full-power turn gets its own read-only turn after that one ${ends}`, async () => {
+      const { s } = await pollReplyNews({
+        agentReplies: true,
+        requestsOnly: false,
+      });
+      expect(await nextPowerOf(s)).toBe("full");
+      await flush();
+      const agent =
+        activeAssignmentOfMatter(s.agentService.db, ID)?.agent_id ?? "";
+      writers.set(refOfMessage(LATER), STRANGER);
+      wakeOnMessage(s, LATER);
+      await steerRunningTurns(s.agentService);
+      expect(s.fake.steered).toHaveLength(0);
+      expect(await before(s, agent)).toContain(told);
+      // Its run ends, then its reminder's: released without a wait, were no news held.
+      await s.end(agent);
+      await flush();
+      await s.end(agent);
+      await flush();
+      expect(await nextPowerOf(s)).toBe("reads");
+      expect(s.eventRow(agent, `${ID}:news:line:!chatKai/8`)?.handed).toBe(1);
+      await finishAssignmentViaTool(s.agentService, agent);
+      expect(activeAssignmentOfMatter(s.agentService.db, ID)).toBeFalsy();
+    });
+  }
+
+  it("reply-matter-his-answer-steers: his change to a draft reaches the running turn though a stranger joined the chat", async () => {
+    const { s } = await pollReplyNews({
+      agentReplies: true,
+      requestsOnly: false,
+    });
+    expect(await nextPowerOf(s)).toBe("full");
+    await flush();
+    const agent =
+      activeAssignmentOfMatter(s.agentService.db, ID)?.agent_id ?? "";
+    writers.set(refOfMessage(LATER), STRANGER);
+    citeMessage(LATER);
+    s.queue(agent, "revision_1", OWNER_REQUEST_REVISION_ASKED);
+    await steerRunningTurns(s.agentService);
+    expect(s.fake.steered).toHaveLength(1);
   });
 });

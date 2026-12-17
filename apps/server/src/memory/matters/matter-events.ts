@@ -10,6 +10,7 @@ import type { Deletions, HoldsDeleted } from "../corrections/deletions";
 import { isCut, isGone, NO_DELETIONS } from "../corrections/deletions";
 import { readLedger } from "../ledger/read-ledger";
 import { isDerivedRefOf } from "../refs/refs";
+import { withWritersOf } from "../replies/reply-matter";
 import { MATTER_LOG } from "../store/memory-paths";
 import { citedOfEvent, wordsOfEvent } from "./matter-support";
 
@@ -506,7 +507,10 @@ export function foldMatterEvents(
       refused.push(e.id);
       continue;
     }
-    byId.set(e.matterId, applyOneEvent(m, e, holds, instants, d));
+    byId.set(
+      e.matterId,
+      withWritersOf(applyOneEvent(m, e, holds, instants, d), e)
+    );
     const list = accepted.get(e.matterId);
     if (list) {
       list.push(acceptedEventOf(e));

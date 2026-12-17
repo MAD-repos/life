@@ -21,7 +21,9 @@ import { readIsDirect } from "../../memory/matters/matter-direct";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { activeTurnOf } from "../agent-turns/active-turns";
 import { handSteeredEventsTo } from "../agent-turns/settle-agent-turn";
+import { readAssignmentPower } from "../assignments/assignment-power";
 import { runtimeFor } from "../runtimes/runtime-fallback";
+import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { isUnaskedReplyAssignmentOf } from "./arrival-route";
 import type { IsDirect, IsHeld } from "./wake-rule";
@@ -29,6 +31,7 @@ import {
   assignmentWakeOf,
   eventsDataOf,
   isClosedSubject,
+  isHisOwn,
   readIsHeld,
   wakingEventsOf,
 } from "./wake-rule";
@@ -84,39 +87,54 @@ function siblingWakesOf(
   steered: ReadonlySet<string>
 ) {
   const now = clock().getTime();
-  const facts: string[] = [];
-  const fresh = (key: string) => {
-    if (steered.has(key)) {
-      return false;
-    }
-    facts.push(key);
-    return true;
-  };
-  const siblings = (requestedWorkSince() === undefined ? others : []).flatMap(
-    (s) => {
-      const d = assignmentWakeOf(db, s, isHeld, isDirect);
-      if (!d || d.cause === "retry" || d.at > now) {
-        return [];
+  return (requestedWorkSince() === undefined ? others : []).flatMap((s) => {
+    const facts: string[] = [];
+    const isFresh = (key: string): boolean => {
+      if (steered.has(key)) {
+        return false;
       }
-      const lines = d.selectedEvents
-        .filter((e) => fresh(`${s.id} ${e.rowid}`))
-        .flatMap((e) => eventsDataOf([e]));
-      if (d.isFirst) {
-        if (fresh(`${s.id} first`)) {
-          lines.push("its first turn is due.");
-        }
-      } else if (
-        d.cause === "deadline" &&
-        fresh(`${s.id} deadline ${s.wait_until ?? s.opened_at}`)
-      ) {
-        lines.push(
-          `its wait ended${s.wait_reason ? ` (${s.wait_reason})` : ""}.`
-        );
-      }
-      return lines.length > 0 ? [{ lines, s }] : [];
+      facts.push(key);
+      return true;
+    };
+    const d = assignmentWakeOf(db, s, isHeld, isDirect);
+    if (!d || d.cause === "retry" || d.at > now) {
+      return [];
     }
+    const lines = d.selectedEvents
+      .filter((e) => isFresh(`${s.id} ${e.rowid}`))
+      .flatMap((e) => eventsDataOf([e]));
+    if (d.isFirst) {
+      if (isFresh(`${s.id} first`)) {
+        lines.push("its first turn is due.");
+      }
+    } else if (
+      d.cause === "deadline" &&
+      isFresh(`${s.id} deadline ${s.wait_until ?? s.opened_at}`)
+    ) {
+      lines.push(
+        `its wait ended${s.wait_reason ? ` (${s.wait_reason})` : ""}.`
+      );
+    }
+    return lines.length > 0
+      ? [{ events: d.selectedEvents, facts, lines, s }]
+      : [];
+  });
+}
+
+/**
+ * `told` without what a full-power turn may not be told: each one's assignment would run at `reads` on its events
+ * (`readAssignmentPower`), so it waits for its own read-only turn. A `reads` turn is told everything.
+ */
+async function leaveOutStrangers<
+  T extends { events: readonly SelectedEvent[]; s: AssignmentRow },
+>(db: AgentService["db"], turn: number, told: readonly T[]): Promise<T[]> {
+  if (activeTurnCredentialOf(db, turn)?.power === "reads") {
+    return [...told];
+  }
+  const powers = await Promise.all(
+    told.map(async ({ events, s }) => await readAssignmentPower(s, events))
   );
-  return { facts, siblings };
+  return told.filter((_, i) => powers[i] === "full");
 }
 
 /** Whether turn `t` may still take a steer: under way, no act has ended it (`set_assignment_wake_conditions`, `finish_assignment`), no reminder runs. */
@@ -140,6 +158,7 @@ const isSteerableTurn = (db: AgentService["db"], id: number) => {
  *   consumes them, and his words among them refuse its next `finish_assignment` or card once (`refusalOf`);
  * - what is due now on its agent's other assignments (`assignmentWakeOf`, never a retry), as facts naming each: not
  *   handed, so that assignment's own turn still acts on them, and kept on the turn (`steeredFacts`) so each goes once.
+ * A full-power turn is never told what an unknown sender's message brings (`leaveOutStrangers`).
  * Refused, all of it waits for the next wake.
  */
 export async function steerRunningTurns(agentService: AgentService) {
@@ -194,20 +213,33 @@ async function steerTurn(
   if (!own || isClosedSubject(own) || isUnaskedReplyAssignmentOf(own)) {
     return;
   }
-  const events = ownEventsOf(db, own, isHeld).filter((e) => !isHandedBefore(e));
-  active.steeredFacts ??= new Set<string>();
-  const { facts, siblings } = siblingWakesOf(
+  const fresh = ownEventsOf(db, own, isHeld).filter((e) => !isHandedBefore(e));
+  const news = await leaveOutStrangers(
     db,
-    assignments.filter(
-      (s) =>
-        s.agent_id === a.id &&
-        s.id !== t.assignment_id &&
-        !isUnaskedReplyAssignmentOf(s)
-    ),
-    isHeld,
-    isDirect,
-    active.steeredFacts
+    t.id,
+    fresh.filter((e) => !isHisOwn(e)).map((e) => ({ events: [e], s: own }))
   );
+  // His own words and answers always go, whoever else wrote on the matter.
+  const told = new Set(news.flatMap((x) => x.events));
+  const events = fresh.filter((e) => isHisOwn(e) || told.has(e));
+  active.steeredFacts ??= new Set<string>();
+  const siblings = await leaveOutStrangers(
+    db,
+    t.id,
+    siblingWakesOf(
+      db,
+      assignments.filter(
+        (s) =>
+          s.agent_id === a.id &&
+          s.id !== t.assignment_id &&
+          !isUnaskedReplyAssignmentOf(s)
+      ),
+      isHeld,
+      isDirect,
+      active.steeredFacts
+    )
+  );
+  const facts = siblings.flatMap((x) => x.facts);
   if (events.length === 0 && siblings.length === 0) {
     return;
   }

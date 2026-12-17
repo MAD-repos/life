@@ -52,10 +52,11 @@ const tryMatterGroup = (
     ) {
       continue;
     }
-    const event = withSendersOf(
-      MatterEvent.parse({ ...draft, id: newId("mev") })
-    );
     const before = trial.byId.get(matterId);
+    const event = withSendersOf(
+      MatterEvent.parse({ ...draft, id: newId("mev") }),
+      before
+    );
     const bad =
       !before && event.kind !== "opened"
         ? ("no_such_matter" as const)

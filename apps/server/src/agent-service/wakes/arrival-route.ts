@@ -20,11 +20,7 @@ import {
 import type { ArrivalFacts } from "../../events/events";
 import type { MatterWake } from "../../host/matters/matter-waits";
 import { MATTER_WOKE, readMatterWakes } from "../../host/matters/matter-waits";
-import {
-  chatNotifyOf,
-  messagingNow,
-  readChatMarks,
-} from "../../host/messaging/chat-marks";
+import { messagingNow } from "../../host/messaging/chat-marks";
 import { cursorAt } from "../../memory/asks/draft";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { sourceRefOf } from "../../memory/corrections/deletions";
@@ -48,7 +44,6 @@ import {
 } from "../../memory/matters/matter-subject";
 import { wroteSince } from "../../memory/owner-requests/draft-send";
 import type { People } from "../../memory/people/read-people";
-import { chatRefOf } from "../../memory/refs/refs";
 import { isReplyMatterKeyOf } from "../../memory/replies/reply-matter";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { localDate } from "../../memory/time/zone-store";
@@ -137,10 +132,9 @@ const isReplyMatterOf = (m: Pick<MatterNow, "matterKey">): boolean =>
   isReplyMatterKeyOf(m.matterKey);
 
 /**
- * Whether reply matter `m`'s chat is one Draft my replies works: a one-to-one chat, as its source lists it now (a group
- * with one speaker that day is still a group: a stranger there must not ride on a known participant's trust), neither
- * muted, archived nor silenced in Life (as a person would). Fails closed: no chat channel, no messaging reads for it,
- * or no such chat listed. A person's notify applies as for a card's push.
+ * Whether reply matter `m`'s chat exists on an enabled messaging source: fails closed when no chat channel, no
+ * messaging reads for it, or no such chat is listed. Groups, strangers, mute, archive, and silence are observer
+ * judgment (and read-only agent power for unknown senders), not routing code gates.
  */
 const isReplyChatDraftableOf = (m: MatterNow): boolean => {
   const source = m.primary.channel;
@@ -154,22 +148,13 @@ const isReplyChatDraftableOf = (m: MatterNow): boolean => {
   const [summary] = messaging.chatList(clock(), undefined, {
     chats: [key],
   });
-  if (!summary || summary.isGroup || summary.members.length !== 1) {
-    return false;
-  }
-  const chat = chatRefOf(source, key);
-  const marks = readChatMarks();
-  const person = m.people.length === 1 ? (m.people[0] ?? null) : null;
-  return !(
-    marks.chats[chat]?.archived === true ||
-    chatNotifyOf(marks, chat, person, source) === "off"
-  );
+  return summary !== undefined;
 };
 
 /**
  * Whether a reply matter is his standing ask (his "Draft my replies", `isAgentRepliesOn`): claimable under his
- * requests-only mode too (still inferred, still behind the trust boundary; `requestedWakeOf` admits its first wake).
- * Off, or in a group or a chat he muted or archived, a reply matter gets no worker and wakes none.
+ * requests-only mode too (`requestedWakeOf` admits its first wake). Off, or when its chat cannot be checked, a reply
+ * matter gets no worker and wakes none.
  */
 const isAskedReplyOf = (matter: MatterNow): boolean =>
   isReplyMatterOf(matter) &&
@@ -197,19 +182,15 @@ export const isUnaskedReplyAssignmentOf = (
 const isAuthorizedForClaim = (
   matter: MatterNow,
   w: MatterWake,
-  people?: Pick<People, "isKnownToHim">
+  people?: Pick<People, "isKnownToHim" | "isKnownWriter">
 ): boolean => {
   const since = requestedWorkSince();
   const cutoff = since === undefined ? undefined : Date.parse(since);
   const wakeAt = Date.parse(w.source?.at ?? w.until ?? w.at);
   if (isReplyMatterOf(matter)) {
-    // A reply matter is trusted only through who wrote it (never a step the model wrote), and only on news since
-    // requests-only began: his standing ask covers new messages, not a backlog.
-    return (
-      isAskedReplyOf(matter) &&
-      Boolean(people && matter.people.some((p) => people.isKnownToHim(p))) &&
-      (cutoff === undefined || wakeAt >= cutoff)
-    );
+    // His standing ask ("Draft my replies") covers new messages since requests-only began, not a backlog.
+    // Unknown senders are judged by the observer and run read-only (`readAssignmentPower`, set on the turn as it is claimed).
+    return isAskedReplyOf(matter) && (cutoff === undefined || wakeAt >= cutoff);
   }
   const isAllowed = people
     ? isMatterAuthorizedForUnattendedWork(matter, people)
@@ -231,7 +212,8 @@ const isAuthorizedForClaim = (
 
 /**
  * Subject-based claim for an unleased eligible Matter wake: verifies the Matter is open, not owner-held, not parked,
- * passes the SECURITY.md:82 trust boundary (`isMatterAuthorizedForUnattendedWork`), and honors `requestedWorkSince`
+ * passes the trust boundary (SECURITY.md, "Agents": `isMatterAuthorizedForUnattendedWork`; a reply matter he asked for by
+ * Draft my replies instead, read-only for an unknown sender), and honors `requestedWorkSince`
  * before claiming a standing worker profile (`selectWorkerOf`). Never spawns ad-hoc agents.
  */
 const claimUnassignedMatter = (
@@ -240,7 +222,7 @@ const claimUnassignedMatter = (
   opts: {
     matterFile?: string;
     matterNow: (id: string) => string;
-    people?: Pick<People, "isKnownToHim">;
+    people?: Pick<People, "isKnownToHim" | "isKnownWriter">;
   }
 ): AssignmentRow | undefined => {
   const canonical = opts.matterNow(w.matter);
@@ -306,7 +288,7 @@ export function routeMatterWakes(
     isOwnerHolding?: (id: string | null | undefined) => boolean;
     matterFile?: string;
     matterNow?: (id: string) => string;
-    people?: Pick<People, "isKnownToHim">;
+    people?: Pick<People, "isKnownToHim" | "isKnownWriter">;
   } = {}
 ) {
   const isOwnerHolding = opts.isOwnerHolding ?? readIsOwnerHolding();
@@ -554,7 +536,7 @@ function routeArrivalNews(
     isOwnerHolding: (id: string | null | undefined) => boolean;
     matterFile?: string;
     matterNow: (id: string) => string;
-    people?: Pick<People, "isKnownToHim">;
+    people?: Pick<People, "isKnownToHim" | "isKnownWriter">;
   }
 ) {
   const alreadySeen = seenEventIdsOf(

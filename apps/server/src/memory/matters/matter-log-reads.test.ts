@@ -640,6 +640,40 @@ it("matter-log-senders (#2532): each message a written event cites takes its sen
   }
 });
 
+it("matter-log-sender-not-a-models: a sender a model's event gives is dropped for the message's own, or the one its matter keeps", () => {
+  const sentBy = new Map([["msg:line|line:!c/1", "unknown:Leo"]]);
+  const senders = spyOn(messageById, "messageSenderOf").mockImplementation(
+    (ref) => sentBy.get(ref)
+  );
+  try {
+    const { opts } = openedLog();
+    const cite = (n: number): string | undefined => {
+      const ref = `msg:line|line:!c/${n}`;
+      const { event } = appendMatterEvent(
+        {
+          at: "2026-12-01T10:00:00Z",
+          by: "model",
+          kind: "revised",
+          matterId: ID,
+          refs: [
+            { at: "2026-12-01T09:00:00Z", by: "person:ana", quote: "Hi", ref },
+          ],
+          title: `Reading ${n} ${sentBy.size === 0 ? "again" : ""}`,
+        },
+        { ...opts, evidence: new Map([[ref, { text: "Hi" }]]) }
+      );
+      return event && "refs" in event ? event.refs[0]?.by : "not written";
+    };
+    expect(cite(1)).toBe("unknown:Leo");
+    // Its message gone since, its matter still keeps who wrote it.
+    sentBy.clear();
+    expect(cite(1)).toBe("unknown:Leo");
+    expect(cite(2)).toBeUndefined();
+  } finally {
+    senders.mockRestore();
+  }
+});
+
 it("matter-writer-number-check-ignores-quotes: quoted numbers stay out of written-word validation but deletion still matches the quote", () => {
   const { opts } = openedLog();
   const draft = {

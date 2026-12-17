@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { digest } from "../core/hash";
+import type { SourceName } from "../core/source-name";
 import { MatterId } from "../wire/matter-id";
 import { isoDate, isoDateTime, PersonRef, slug } from "./fields";
 import { GoalText, NextStep } from "./matter";
@@ -465,6 +466,8 @@ export interface MatterNow
   unknowns?: string[];
   waits?: Record<string, MatterWatch & { since: string }>;
   watch?: MatterWatch & { since: string };
+  /** Who wrote the messages Life's readings of a reply matter cited (`RawRef.by`, none when unreadable) and where; only the fold adds, none is taken out. */
+  writers?: { by?: string; source?: SourceName }[];
 }
 
 /** Active waits on `m` (`[waitId, watch]` pairs), supporting both `waits` and single `watch`. Pure. */
