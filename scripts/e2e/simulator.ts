@@ -73,7 +73,10 @@ async function readSimulators(run: typeof execOk): Promise<SimulatorDevice[]> {
     await run(["xcrun", "simctl", "list", "devices", "-j"])
   ) as { devices: Record<string, SimulatorDevice[]> };
   const all = Object.values(devices).flat();
-  if (all.length === 0 || all.some((device) => !device.state || !device.udid)) {
+  if (
+    all.length === 0 ||
+    all.some((device) => !(device.state && device.udid))
+  ) {
     throw new Error(
       "Cannot determine simulator capacity. Check the device inventory."
     );
@@ -124,10 +127,11 @@ export async function sourceStamp() {
     .update(untracked.join("\0"));
   for (const rel of untracked) {
     const full = join(REPO, rel);
-    if (existsSync(full)) {
-      hash.update("\0");
-      hash.update(readFileSync(full));
+    if (!existsSync(full)) {
+      continue;
     }
+    hash.update("\0");
+    hash.update(readFileSync(full));
   }
   return hash.digest("hex");
 }
@@ -267,11 +271,12 @@ export async function cleanTestingClones(cloneName: string) {
     devices?: Record<string, { name: string; udid: string }[]>;
   };
   for (const d of Object.values(parsed.devices ?? {}).flat()) {
-    if (d.name.endsWith(` of ${cloneName}`)) {
-      // biome-ignore lint/performance/noAwaitInLoops: sequential shutdown before delete
-      await exec(["xcrun", "simctl", "--set", "testing", "shutdown", d.udid]);
-      await exec(["xcrun", "simctl", "--set", "testing", "delete", d.udid]);
+    if (!d.name.endsWith(` of ${cloneName}`)) {
+      continue;
     }
+    // biome-ignore lint/performance/noAwaitInLoops: sequential shutdown before delete
+    await exec(["xcrun", "simctl", "--set", "testing", "shutdown", d.udid]);
+    await exec(["xcrun", "simctl", "--set", "testing", "delete", d.udid]);
   }
 }
 

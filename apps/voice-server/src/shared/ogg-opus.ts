@@ -36,10 +36,11 @@ export function readOggOpus(bytes: Uint8Array) {
       open.push(...bytes.subarray(at, at + size));
       at += size;
       // A packet ends on a lacing value under 255; it may go on in the next page.
-      if (size < 255) {
-        packets.push(new Uint8Array(open));
-        open = [];
+      if (!(size < 255)) {
+        continue;
       }
+      packets.push(new Uint8Array(open));
+      open = [];
     }
     // -1 marks a page on which no packet ends.
     granule = page.granule >= 0n ? page.granule : granule;

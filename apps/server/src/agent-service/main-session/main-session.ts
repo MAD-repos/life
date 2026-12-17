@@ -370,7 +370,7 @@ const steerOf =
       unlinkThreadEntryTurn(db, nextEntry);
       state.words.splice(state.words.indexOf(words), 1);
       state.followUps.delete(nextEntry);
-      return undefined;
+      return;
     }
     return followUp;
   };
