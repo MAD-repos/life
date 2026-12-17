@@ -2,7 +2,7 @@
 # release-main.sh [tick|status|hold <reason>|resume|install <mail-to>]: the owner's own Mac, iPhone and relays follow main, with no one at
 # the keys. Its checkout ($REPO) stays on the main branch. Production (tools/promote.sh) is only for public releases.
 # tick (its LaunchAgent, every 2 min): the phone at once, at most every 15 min; the others once origin/main has rested
-# 10 min, or work has waited 45 min under a steady stream of landings. It releases what main's new commits touch, one target
+# 10 min, or work has waited 15 min under a steady stream of landings. It releases what main's new commits touch, one target
 # at a time: the Mac app (build-and-swap.sh, a BUILD_BAD retried once), the phone (OTA), the push
 # relay and the web relay (fly; the web relay since the owner's yes of 10 Dec 2026). Each target keeps the last sha it released and the last that failed: a
 # failed sha is never retried and mails him once. Skipped on battery under 20 %, low memory or high swap, or beside a release.
@@ -134,13 +134,13 @@ for t in $RELEASE_TARGETS; do
   DUE+=($t)
 done
 (( ${#DUE} )) || { if (( ${#HELD} )); then print -r -- "$(date '+%F %T') ${(j:; :)HELD}" >$ST/waiting; else rm -f $ST/waiting; fi; rm -f $ST/due.since; exit 0 }
-# Batching never starves: work that has waited 45 min is released even while main keeps moving.
+# Batching never starves: work that has waited 15 min is released even while main keeps moving.
 [[ -s $ST/due.since ]] || date +%s >$ST/due.since
 
 moved=$(git log -1 --format=%ct $HEAD); (( SEEN > moved )) && moved=$SEEN
 # The phone's spacing is its batching: it goes at once, alone, while the others wait for main to rest.
 REST=()
-if (( $(date +%s) - moved < 600 && $(date +%s) - $(<$ST/due.since) < 2700 )); then
+if (( $(date +%s) - moved < 600 && $(date +%s) - $(<$ST/due.since) < 900 )); then
   REST=(${DUE:#phone})
   (( ${DUE[(Ie)phone]} )) || wait_for "main moved under 10 min ago (${REST[*]})"
   (( ${#REST} )) && HELD+=("main moved under 10 min ago (${REST[*]})")
@@ -295,6 +295,6 @@ for t in $DUE; do
   from=$(<$ST/$t.released)
   "release_$t"
 done
-# A finished pass restarts the 45-minute clock for whatever is still due (the phone's 15-minute spacing), but a build of
+# A finished pass restarts the 15-minute clock for whatever is still due (the phone's 15-minute spacing), but a build of
 # the phone alone never restarts it for the targets it left waiting.
 (( ${#REST} )) || rm -f $ST/due.since
