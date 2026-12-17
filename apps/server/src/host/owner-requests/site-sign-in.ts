@@ -7,14 +7,15 @@ import { Readable, Writable } from "node:stream";
 import { z } from "zod";
 import { clock } from "../../core/clock";
 import { CHROME } from "../../core/platform";
+import type { Send, SignedInPage } from "./signed-in-page";
 
 // A card's site sign-in (the Vault plan, "Sign-in"; his rulings D1 and D2 of 17 Dec 2026): Chrome in a fresh profile of
 // its own, driven over a pipe (`--remote-debugging-pipe`), never a port, so no other process on the Mac can attach. It
 // opens the card's exact HTTPS origin and fills his account and password there alone: right before it types, the top
 // frame must be on that origin and the focused element the field Life marked. The browser itself refuses, at the network
-// and for every target (the page, a popup, a frame, a worker), any HTTP request but a GET to another origin, and any page
-// load of another origin while signing in (a form's `action`, a redirect, a downgrade to http, a frame, a popup), so a
-// form's fields reach no other site. A WebSocket is outside that guard: only the site's own scripts open one, and those
+// and for every target (the page, a popup, a frame, a worker), any HTTP request but an https GET to another origin, and any
+// page load of another origin for the browser's whole life (a form's `action`, a redirect, a downgrade to http, a frame,
+// a popup), so a form's fields reach no other site and the task's pages stay on the card's site. A WebSocket is outside that guard: only the site's own scripts open one, and those
 // could as well forward his login from the site's own server. Then it submits and reads what the
 // page shows next: signed in, refused, a code asked, or unknown. The password crosses only the pipe: never a script's
 // text, a log, an error or a record. Chrome gets none of Life's environment; it is stopped before its profile is deleted,
@@ -39,6 +40,8 @@ interface SiteSession {
   /** Types a one-use code into the page's code field and reads the outcome again. */
   enterCode: (code: string) => Promise<SiteSignInResult>;
   readonly origin: string;
+  /** The page, for the task's reads once signed in (`signed-in-page.ts`). */
+  readonly page: SignedInPage;
 }
 
 interface SiteSignIn {
@@ -53,12 +56,6 @@ interface SiteSignIn {
   url: string;
 }
 
-type Send = (
-  method: string,
-  params: Record<string, unknown>,
-  sessionId?: string
-) => Promise<unknown>;
-
 type Listen = (
   method: string,
   listener: (params: unknown, sessionId?: string) => void
@@ -70,8 +67,6 @@ interface Guard {
   blockedHost?: string;
   /** Since the last submit, the site sent a request of its own that isn't a GET. */
   hasOwnSubmit: boolean;
-  /** While true, a page of another origin is refused too, not only what isn't a GET. */
-  isSigningIn: boolean;
   /** Since the last submit, the first host a script's request that isn't a GET was refused on: the sign-in's own only when the site sent nothing of its own (`hasOwnSubmit`). */
   scriptBlockedHost?: string;
   /** The main page's last HTTP status, read after each submit. */
@@ -93,7 +88,7 @@ const KILL_MS = 3000;
 const FIRST_ERROR_STATUS = 400;
 const SETTLE_MS = 8000;
 const POLL_MS = 400;
-const SESSION_MS = 600_000;
+const SESSION_MS = 1_800_000;
 const HTTPS = "https:";
 const ENTER_KEY = 13;
 const DEBUG_OUT_FD = 3;
@@ -476,11 +471,10 @@ const attach = async (
 const originOrNoneOf = (url: string): string | undefined =>
   URL.canParse(url) ? new URL(url).origin : undefined;
 
-/** Whether the browser may send `request` from the card's `origin`: anything there; elsewhere a GET, and no page while signing in. */
+/** Whether the browser may send `request` from the card's `origin`: anything there; elsewhere an https GET that loads no page. */
 const isAllowedOf = (
   request: z.infer<typeof Paused>,
-  origin: string,
-  guard: Guard
+  origin: string
 ): boolean => {
   if (
     request.request.url.startsWith("data:") ||
@@ -494,9 +488,9 @@ const isAllowedOf = (
   }
   const isGet = ["GET", "HEAD"].includes(request.request.method);
   return (
-    at !== undefined &&
+    at?.startsWith("https://") === true &&
     isGet &&
-    !(guard.isSigningIn && request.resourceType === "Document")
+    request.resourceType !== "Document"
   );
 };
 
@@ -559,7 +553,7 @@ const guardOrigin = async (
       return;
     }
     const { requestId } = paused.data;
-    const isAllowed = isAllowedOf(paused.data, origin, b.guard);
+    const isAllowed = isAllowedOf(paused.data, origin);
     noteRequest(b.guard, paused.data, isAllowed);
     b.send(
       isAllowed ? "Fetch.continueRequest" : "Fetch.failRequest",
@@ -665,20 +659,20 @@ const launch = async (
     proc = spawnChrome(CHROME, profile, chromeArgs);
     const started = proc;
     exited = new Promise<void>((resolve: () => void): void => {
-      started.once("exit", (): void => {
+      // Chrome gone on its own closes the session too: its profile deleted, its owner told.
+      const gone = (): void => {
         isGone = true;
         resolve();
-      });
-      started.once("error", (): void => {
-        isGone = true;
-        resolve();
-      });
+        close().catch((): undefined => undefined);
+      };
+      started.once("exit", gone);
+      started.once("error", gone);
     });
     const { listen, send } = pipeOf(started, (): boolean => isGone);
     const { frameId, sessionId } = await attach(send);
     const b: Browser = {
       close,
-      guard: { hasOwnSubmit: false, isSigningIn: true, topFrames: new Set() },
+      guard: { hasOwnSubmit: false, topFrames: new Set() },
       isClosed: (): boolean => isGone,
       send,
       session: sessionId,
@@ -728,11 +722,6 @@ const fillAndSubmit = async (
   return undefined;
 };
 
-/** Once the site shows him signed in, the guard lets pages of other origins load; what isn't a GET stays refused there. */
-const noteOutcome = (guard: Guard, outcome: SiteSignInOutcome): void => {
-  guard.isSigningIn = outcome !== "signedIn";
-};
-
 /** Words of an error, with the secret (his password or a code) never among them. */
 const wordsOf = (error: unknown, secret: string): string => {
   const words = error instanceof Error ? error.message : "failed";
@@ -779,7 +768,6 @@ const signInOnSite = async ({
       await b.close();
       return result;
     }
-    noteOutcome(b.guard, result.outcome);
     const enterCode = async (code: string): Promise<SiteSignInResult> => {
       if (b.isClosed()) {
         return { outcome: "unknown", why: "the sign-in browser closed" };
@@ -787,15 +775,19 @@ const signInOnSite = async ({
       try {
         await typeInto(b, origin, "code", code);
         await pressEnter(b);
-        const after = await settleOutcome(b, origin, afterCode);
-        noteOutcome(b.guard, after.outcome);
-        return after;
+        return await settleOutcome(b, origin, afterCode);
       } catch (error: unknown) {
         await b.close();
         return { outcome: "unknown", why: wordsOf(error, code) };
       }
     };
-    return { ...result, session: { close: b.close, enterCode, origin } };
+    const page: SignedInPage = {
+      isClosed: b.isClosed,
+      origin,
+      send: b.send,
+      session: b.session,
+    };
+    return { ...result, session: { close: b.close, enterCode, origin, page } };
   } catch (error: unknown) {
     await b.close();
     return { outcome: "unknown", why: wordsOf(error, password) };

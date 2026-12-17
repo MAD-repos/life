@@ -19,6 +19,7 @@ import * as platform from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
 import { ask as recordAsk } from "../../host/owner-requests/asks";
+import { canSignInNow } from "../../memory/asks/sign-in-ready";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { AgentWait } from "../../records/registered-agent";
 import { readAgentTurnContext } from "../assignments/agent-packet";
@@ -786,7 +787,12 @@ test("each role's agent tool server lists its own tools alone, within its descri
       total,
       tools: names,
     } = ROLE_TOOL_SERVERS[role as keyof typeof ROLE_TOOL_SERVERS];
-    expect([role, tools.map((t) => t.name).sort()]).toEqual([role, names]);
+    // A worker's read of a signed-in site is offered only once Life can sign in on this Mac.
+    const offered =
+      role === "worker" && canSignInNow()
+        ? [...names, "read_signed_in_site"].sort((a, b) => (a < b ? -1 : 1))
+        : names;
+    expect([role, tools.map((t) => t.name).sort()]).toEqual([role, offered]);
     const sizes = tools.map((t) => t.description.length);
     expect(Math.max(...sizes)).toBeLessThanOrEqual(longest);
     expect(sizes.reduce((n, size) => n + size, 0)).toBeLessThanOrEqual(total);

@@ -29,6 +29,7 @@ import {
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,
   PROJECT_WORK_FOLDERS,
+  SIGN_IN_FILES,
 } from "../../core/paths";
 import { slashed } from "../../core/platform";
 import { execOk } from "../../core/proc";
@@ -59,6 +60,7 @@ const KEPT_OUT = [
   WATCH,
   ...DERIVED_STORES.flatMap((s) => s.paths),
   CHAT_FILES,
+  SIGN_IN_FILES,
   CHAT_CHANGES,
   CHAT_CHANGES_WRITTEN,
   CHAT_LEASES,

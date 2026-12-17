@@ -1,7 +1,25 @@
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { clock } from "../../core/clock";
+import { SIGN_IN_FILES } from "../../core/paths";
 import { notDone } from "../../core/refused";
+import { deletionsNow } from "../../memory/corrections/corrections";
 import { answerRequestForOwner } from "../../memory/owner-requests/answer-owner-request";
-import { readAll } from "../../memory/owner-requests/submitted-request-state";
+import { isSignedInBy } from "../../memory/owner-requests/sign-in-refusals";
+import {
+  isHiddenByDeletion,
+  readAll,
+} from "../../memory/owner-requests/submitted-request-state";
+import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { readOpenRequestForOwner } from "./inbox";
+import type { ShownPage } from "./signed-in-page";
+import {
+  fetchOnSite,
+  isOnOrigin,
+  OffSite,
+  openOnSite,
+  readShown,
+} from "./signed-in-page";
 import type { SiteSession, SiteSignInResult } from "./site-sign-in";
 import { signInOnSite } from "./site-sign-in";
 
@@ -10,7 +28,8 @@ import { signInOnSite } from "./site-sign-in";
 // log or a model. One sign-in per card at a time. His card is answered with its `signsIn` option only once the site
 // showed him signed in, on the version his form showed; a refused password, an unknown page or a code asked leave the card
 // open for his next try. The signed-in browser stays in this process for the card's task until its deadline, and is
-// forgotten the moment it closes; his Undo, or a card no longer open, closes it.
+// forgotten the moment it closes; his Undo, or a card no longer open, closes it. The asking worker's reads of that site
+// (`readSignedInSite`, by the agent tool server over the local route `POST /sign-in/use`) check the card again here.
 
 /** His form's sign-in: the card, its version as his form showed it, his account if he changed it, his password. */
 interface SignInByHisWord {
@@ -37,11 +56,23 @@ interface HeldSession {
 /** Signed-in (or code-waiting) browsers, by card; one leaves the moment its browser closes. */
 const sessions = new Map<string, HeldSession>();
 
+/** Cards whose browser a worker is using now: one use at a time. */
+const using = new Set<string>();
+
+/** Deletes card `ref`'s saved files, or every card's with none. */
+const forgetSignInFiles = async (ref?: string): Promise<void> => {
+  await rm(ref === undefined ? SIGN_IN_FILES : join(SIGN_IN_FILES, ref), {
+    force: true,
+    recursive: true,
+  });
+};
+
 /** Closes and forgets card `ref`'s browser, if any: his Undo of a sign-in, or a sign-in that came to nothing. */
 const closeSignInSession = async (ref: string): Promise<void> => {
   const held = sessions.get(ref);
   sessions.delete(ref);
   await held?.session.close();
+  await forgetSignInFiles(ref);
 };
 
 /** Answers card `ref` with its `signsIn` option, the site having shown him signed in, on the version his form showed. */
@@ -127,6 +158,7 @@ const signInByHisWord = async ({
         if (session !== undefined && sessions.get(ref)?.session === session) {
           sessions.delete(ref);
         }
+        forgetSignInFiles(ref).catch((): undefined => undefined);
       },
       password,
       url: need.url,
@@ -183,4 +215,131 @@ const enterCodeByHisWord = async ({
   }
 };
 
-export { closeSignInSession, enterCodeByHisWord, signInByHisWord };
+/** A worker's use of card `ref`'s signed-in browser: read the page, open a page of its site, or save one file of it. */
+interface SiteRead {
+  open?: string | undefined;
+  ref: string;
+  save?: string | undefined;
+}
+
+/** A file saved from the site, where it waits until the browser closes. */
+interface SavedFile {
+  path: string;
+  size: number;
+  type: string;
+}
+
+/** File name endings by type; anything else is `.bin`. */
+const ENDINGS: Record<string, string> = {
+  "application/json": "json",
+  "application/pdf": "pdf",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "text/csv": "csv",
+  "text/html": "html",
+  "text/plain": "txt",
+};
+
+/** Why card `ref` no longer lends its browser, or undefined: gone, deleted, or no longer answered with its `signsIn` option. */
+const cardProblemOf = (ref: string): string | undefined => {
+  const card = readSubmittedRequestById(ref);
+  if (card === undefined || isHiddenByDeletion(deletionsNow().refs, card)) {
+    return "this card is gone.";
+  }
+  return card.answer !== undefined && isSignedInBy(card.answer, card.options)
+    ? undefined
+    : "his answer to this card is no longer its sign-in.";
+};
+
+/** Writes `bytes` as card `ref`'s next saved file, readable by his user alone. */
+const keepFile = async (
+  ref: string,
+  { bytes, type }: { bytes: Uint8Array; type: string }
+): Promise<SavedFile> => {
+  const folder = join(SIGN_IN_FILES, ref);
+  await mkdir(folder, { mode: 0o700, recursive: true });
+  const bare = type.split(";")[0]?.trim().toLowerCase() ?? "";
+  const path = join(
+    folder,
+    `file-${clock().getTime().toString(36)}.${ENDINGS[bare] ?? "bin"}`
+  );
+  await writeFile(path, bytes, { mode: 0o600 });
+  return { path, size: bytes.length, type: bare };
+};
+
+/** Runs `use` on card `ref`'s held browser; a page found off the card's site closes it. */
+const onHeldPage = async <T>(
+  ref: string,
+  held: HeldSession,
+  use: () => Promise<T>
+): Promise<T> => {
+  try {
+    return await use();
+  } catch (error: unknown) {
+    if (error instanceof OffSite || held.session.page.isClosed()) {
+      await closeSignInSession(ref);
+      throw notDone(
+        "the signed-in browser left the card's site, so Life closed it."
+      );
+    }
+    throw error;
+  }
+};
+
+/**
+ * The asking worker's use of card `ref`'s signed-in browser, its card checked again here: still answered with its `signsIn`
+ * option and not deleted (else the browser closes), one use at a time, `open` and `save` on the card's exact https origin.
+ * Returns what the page shows, or the saved file; never a field's value, a cookie or the browser.
+ */
+const readSignedInSite = async ({
+  open,
+  ref,
+  save,
+}: SiteRead): Promise<SavedFile | ShownPage> => {
+  const held = sessions.get(ref);
+  if (held?.state !== "signedIn" || held.session.page.isClosed()) {
+    throw notDone(
+      "no signed-in browser for this card now: it closed (his Undo, the 30 minutes, or a failure)."
+    );
+  }
+  if (using.has(ref)) {
+    throw notDone("busy: the browser is still on your last call.");
+  }
+  using.add(ref);
+  try {
+    const problem = cardProblemOf(ref);
+    if (problem !== undefined) {
+      await closeSignInSession(ref);
+      throw notDone(problem);
+    }
+    const target = open ?? save;
+    const { page } = held.session;
+    if (target !== undefined && !isOnOrigin(target, page.origin)) {
+      throw notDone(`only pages of ${page.origin} itself.`);
+    }
+    return await onHeldPage(ref, held, async () => {
+      if (save !== undefined) {
+        const file = await keepFile(ref, await fetchOnSite(page, save));
+        if (page.isClosed()) {
+          await forgetSignInFiles(ref);
+          throw notDone("the browser closed while saving.");
+        }
+        return file;
+      }
+      return open === undefined
+        ? await readShown(page)
+        : await openOnSite(page, open);
+    });
+  } finally {
+    using.delete(ref);
+  }
+};
+
+export type { SavedFile, SiteRead };
+export {
+  closeSignInSession,
+  enterCodeByHisWord,
+  forgetSignInFiles,
+  readSignedInSite,
+  signInByHisWord,
+};

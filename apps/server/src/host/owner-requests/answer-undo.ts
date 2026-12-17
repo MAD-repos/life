@@ -16,6 +16,7 @@ import {
   rateSubmittedRequest,
   withdrawAnswer,
 } from "../../memory/owner-requests/owner-request-after-answer";
+import { isSignedInBy } from "../../memory/owner-requests/sign-in-refusals";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   eventIdsOf,
@@ -50,7 +51,8 @@ const isRemovableOf = ({ added }: SubmittedRequestForOwner) =>
 /**
  * What his Undo of his answer to `d` would do now, or null when there is none: an answered card whose answer did nothing
  * outside Life yet (no end, run or look; an event only where Life can remove it), or whose send its chat lets Life
- * delete for everyone now (`line`, what the other side will see), while the asker's turn has not taken it.
+ * delete for everyone now (`line`, what the other side will see), while the asker's turn has not taken it; a sign-in
+ * (its `signsIn` option) at any time, its Undo closing the browser.
  */
 export function undoOf(d: SubmittedRequestForOwner, now = clock()) {
   const act = actDueOf(d);
@@ -73,7 +75,10 @@ export function undoOf(d: SubmittedRequestForOwner, now = clock()) {
       send.eventId && draft ? unsendLineOf(draft, send.at, now) : undefined;
     return line && !isTakenOf(d) ? { line } : null;
   }
-  return isTakenOf(d) ? null : { line: null };
+  // His sign-in started nothing outside Life: its Undo closes the browser whenever, even once the worker took the answer.
+  return isTakenOf(d) && !(d.answer && isSignedInBy(d.answer, d.options))
+    ? null
+    : { line: null };
 }
 
 /** `answer_request_for_owner`'s arguments on a card he answered: his Undo, or his mark ("How am I doing?", `rateOffersOf`). */

@@ -52,6 +52,18 @@ const card = () =>
         to: "Kit Moreau",
       })
   );
+const SIGNS_IN: true = true;
+/** Marks his answer to card `id` taken by a made-up turn of its agent. */
+const takeAnswer = (db: Database, id: string) => {
+  db.run(
+    "insert into event values ('asg_test', ?, 'requestForOwner.answered', '{}', '2026-11-18T09:00:00.000Z', null, null)",
+    [requestAnswerEventIdOf(read(id))]
+  );
+  db.run(
+    "insert into turn_input select 1, 'event', event_id || '@' || received_at, received_at, received_at from event where event_id = ?",
+    [requestAnswerEventIdOf(read(id))]
+  );
+};
 const read = (id: string) =>
   agentQuestionsNow().find((d) => d.id === id) as SubmittedRequestForOwner;
 
@@ -270,4 +282,33 @@ test("undo-added-calendar-event: Undo removes Life's event from the calendar it 
     } as SubmittedRequestForOwner)
   ).toBeNull();
   setSettings(before);
+});
+
+test("Undo of his sign-in stays open after its worker took it (it closes the browser); any other taken answer stays refused", async () => {
+  const { id } = await card();
+  await answerSubmittedRequest(id, ["wait"]);
+  setSettings({
+    agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
+  });
+  mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
+  const db = new Database(AGENT_SERVICE_STORE, { create: true, strict: true });
+  db.run(SCHEMA);
+  db.run(
+    "insert into turn (id, agent_id, assignment_id, cause, started_at) values (1, 'agt_test', 'asg_test', 'answer', '2026-11-18T09:00:00.000Z')"
+  );
+  takeAnswer(db, id);
+  try {
+    const taken = read(id);
+    // The same taken answer, as if its option were the card's sign-in (`signsIn`).
+    const signedIn = {
+      ...taken,
+      options: taken.options.map((o) =>
+        o.id === "wait" ? { ...o, signsIn: SIGNS_IN } : o
+      ),
+    };
+    expect(undoOf(taken)).toBeNull();
+    expect(undoOf(signedIn)).toEqual({ line: null });
+  } finally {
+    db.close();
+  }
 });

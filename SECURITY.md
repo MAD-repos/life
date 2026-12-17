@@ -191,12 +191,13 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   2026): his account and password, and a one-use code he types, sent by Life's sign-in browser (Chrome in a fresh profile
   with none of Life's environment, driven over a pipe, never a port) to that card's exact HTTPS origin alone. Right before
   it types, the top frame must be on that origin and the focused element the field Life marked; the browser refuses, at
-  the network and for every target (the page, a popup, a frame, a worker), any HTTP request but a GET to another origin
-  and, while signing in, any page load of another origin (a form's `action`, a redirect, plain http, a frame, a popup),
-  so a form that sends elsewhere fails and the card stays open. A WebSocket is outside that guard; only the site's own
+  the network and for every target (the page, a popup, a frame, a worker), any HTTP request but an https GET to another
+  origin and, for the browser's whole life, any page load of another origin (a form's `action`, a redirect, plain http,
+  a frame, a popup), so a form that sends elsewhere fails and the card stays open. A WebSocket is outside that guard; only the site's own
   scripts open one, and those could as well forward his login from the site's own server. Then the
-  requests that browser makes on that site for the card's task. Never stored, logged or shown to a model; his card is
-  answered only once the site shows him signed in; his Undo closes that browser. Off: no sign-in card is asked while `canSignInNow` is false, and he can always pick another option.
+  requests that browser makes on that site for the card's task: the asking worker's reads (`read_signed_in_site`, below).
+  Never stored, logged or shown to a model; his card is answered only once the site shows him signed in; the browser
+  closes 30 minutes after his sign-in began, and his Undo (even after the worker took his answer) closes it sooner. Off: no sign-in card is asked while `canSignInNow` is false, and he can always pick another option.
 - To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps
   prompts (`docs/operations.md`, "Model engines"): his Claude or Codex (OpenAI, `chatgpt.com`) subscription through its own CLI, or with his
   key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). Phone & FaceTime call lines reach the model exactly as WhatsApp
@@ -449,6 +450,17 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
 - The phone's notification extension reads the app's tokens (Life's and the voice server's: one Keychain group), to read a card
   for its notification (`NotificationService`). A draft sent from a notification, on the phone or the Watch, rests on
   that device being unlocked (`NotificationContent`). Life asks no Face ID before a send (his ruling of 9 Dec 2026).
+- A worker's use of a site he signed into (`read_signed_in_site`, `agent-service/registered-agent-tools/signed-in-site-read.ts`):
+  only inside a Life turn on the card's own assignment, open and at full power, while his answer to that card is its
+  sign-in. The agent tool server then calls `POST /sign-in/use` on `LOCAL_PORT` (the local key, like the status reads),
+  where the gateway, which holds the browser, checks the card again (still his sign-in, not deleted) and closes the
+  browser when it isn't. Read-only: the worker gets the page's visible words, title, URL and its own site's links (never
+  a field's value), opens a page of the card's exact https origin by a GET, or saves one file of it (10 MiB at most,
+  refused when it ends on another origin) into `LIFE_STATE_DIR/sign-in-files/<card>/` (his user only; never exported;
+  deleted when the browser closes and at the gateway's start). Nothing types, clicks or submits; the worker never gets a
+  cookie, the profile or the browser. A same-user process holding the local key could call the route itself, the same
+  boundary as the Mac's other local routes; full workers keep their own Mac access (above). A site whose GET changes
+  something is the site's, and its pages' own scripts run as they would for him.
 - Local messaging sign-in (`POST /network/sign-in`) is served only on `LOCAL_PORT` (`127.0.0.1`), gated by `Host`
   validation, no-`Origin` rejection, and `LIFE_STATE_DIR/local.key`, and only signs in a network that is signed out or
   never linked. Browser cookie steps, app keys and password steps stay on `LOCAL_PORT` alone; only non-secret bridge

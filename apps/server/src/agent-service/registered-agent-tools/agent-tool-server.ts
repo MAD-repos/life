@@ -60,6 +60,8 @@ import { readsServerOf, registeredAgentToolServer } from "./agent-tool-mcp";
 // sessions the agent service starts: their agent tool server and the connector's reads (`READS_SERVER`), on every runtime alike.
 
 const BEARER = /^Bearer /;
+const READS_IDLE_S = 60;
+const MCP_IDLE_S = 130;
 
 const FACTS_FOR_MS = 10 * MIN;
 let facts: { at: number; facts: SendFacts } | undefined;
@@ -314,7 +316,11 @@ export function agentToolRequestHandler(
     // A cold inbox or matter read can wait on a shared projection for tens of seconds.
     // Keep only authenticated reads connected. Never replay a disconnected call.
     if (path === "reads") {
-      server?.timeout(req, 60);
+      server?.timeout(req, READS_IDLE_S);
+    }
+    // A signed-in site's save reads up to 10 MiB back from its page (`read_signed_in_site`, `USE_MS`).
+    if (path === "mcp") {
+      server?.timeout(req, MCP_IDLE_S);
     }
     return await serve(req, id, auth.grant);
   };

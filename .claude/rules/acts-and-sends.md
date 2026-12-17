@@ -50,7 +50,7 @@ Models return JSON that zod validates; every quote is checked against its source
 - An agent's sign-in card: a card's one `signin` need with its one `signsIn` option, answered only by his card's own
   sign-in form once the site shows him signed in (`signInByHisWord`, `host/owner-requests/sign-in-by-his-word.ts`, Life's
   sign-in browser `signInOnSite`), never through `answer_request_for_owner`, and taking no words (no password in a `note`, Later's included); not asked until Life can sign in on this Mac
-  (`canSignInNow`), and only on a task (an open matter, or an assignment's own). His decline (any other answer) refuses later sign-in cards to that site for that task, whoever
+  (`canSignInNow`), and only on a task (an open matter, or an assignment's own). Signed in, the asking worker only reads that site (`read_signed_in_site`: its pages by GET, one file at a time; no typing, clicking or submitting), within its own turn on that card's assignment at full power, for 30 minutes at most; his Undo closes it at any time. His decline (any other answer) refuses later sign-in cards to that site for that task, whoever
   asks (a worker, a paired agent, the main session), until his Undo (`signInRefusalFor`, `memory/owner-requests/sign-in-refusals.ts`).
 - An access card's "I'm at my Mac": his pick of its `looks` option (his token only: `lookAtMac`,
   `host/owner-requests/done-seen.ts`) shows the next step not done on his own Mac, its permission prompt or its System Settings pane,
@@ -188,7 +188,7 @@ Its message poll first hears voice notes with no line (`hearVoiceNotes`): readin
 ## Life serves no page
 
 Only `/mcp`, its OAuth, Ask Life's files (`/files`, his app's token only, never an agent's: an upload up to 25 MiB (also a typed card's files, stamped into `draft-files/` by `host/owner-requests/draft-files.ts`), a download of a file his thread still shows, and of a card's draft file as stamped when asked, while his deletion hides neither; `http/ask-files-routes.ts`), a chat message's files (`/chat-files/<token>`, his app's token only, a sealed chat file token the only key; `http/chat-files-routes.ts`), the phone's web address proof (`POST /web-address/proof`, his app's token only: the relay's challenge out, the App Attest proof in; `http/web-address.ts`), his card's sign-in form (`POST /sign-in`, `POST /sign-in/code`, his phone's app only: the `phone` claim; `http/sign-in-routes.ts`), the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;
-`voice-forward.ts`), the status reads, local messaging sign-in (`POST /network/sign-in`) and setup's web address asks (`/web-address`) behind the local key (loopback `Host`, no `Origin`), and the agent tool server on loopback (one key per agent;
+`voice-forward.ts`), the status reads, local messaging sign-in (`POST /network/sign-in`), setup's web address asks (`/web-address`) and the agent tool server's use of a card's signed-in browser (`POST /sign-in/use`, `readSignedInSite`) behind the local key (loopback `Host`, no `Origin`), and the agent tool server on loopback (one key per agent;
 `/guard`, `/spending` by its agent's key; `/main-session` behind the local key). Never take the
 local key on the public port (`docs/architecture.md`, "Pages").
 
