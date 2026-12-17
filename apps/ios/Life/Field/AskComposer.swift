@@ -26,7 +26,7 @@ struct AskComposer<Plus: View>: View {
     /// His focus as the composer shows it: set in one animation on the keyboard's curve, so the glass, the words, the +
     /// and the thread's inset all reshape together, never the inner row alone inside a box that jumped.
     @State private var isFocusShown = false
-    private var isDictationShown: Bool { run.dictation.phase != .rest }
+    @State private var isDictationShown = false
 
     var body: some View {
         let dictation = run.dictation
@@ -36,46 +36,31 @@ struct AskComposer<Plus: View>: View {
             }
             // One layout keeps every piece's identity, so a press on the microphone survives the change.
             ComposerLayout(isStacked: isStacked) {
-                ZStack {
-                    // The cross belongs to listening: the idle field is one capsule (the prototype's `idleField`).
+                leadingKey.padding(.vertical, Metrics.Spacing.xs)
+                // Keep the editor mounted. The preview has one height from listening through writing.
+                ZStack(alignment: .topLeading) {
+                    TextField(
+                        "", text: $text, selection: $run.selection,
+                        prompt: Text(prompt).foregroundStyle(Palette.fg.opacity(Metrics.Opacity.pending)),
+                        axis: .vertical
+                    )
+                    .id(textFieldID)
+                    .tint(Palette.fg)
+                    .accessibilityLabel(prompt)
+                    .focused(focused)
+                    .lineLimit(isStacked ? 8 : 1)
+                    .opacity(isDictationShown ? 0 : 1)
+                    .motion(nil, value: isDictationShown)
+                    .accessibilityHidden(isDictationShown)
                     if isDictationShown {
-                        Button(action: run.cancel) {
-                            Glyph(.close, size: 16).foregroundStyle(Palette.muted)
-                                .frame(width: Metrics.ratingMark, height: Metrics.tapTarget).contentShape(.rect)
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                            if let draft = run.keptCaret?.text, !draft.isEmpty {
+                                Text(draft).foregroundStyle(Palette.fg).lineLimit(4).truncationMode(.head)
+                            }
+                            DictationPreview(words: dictation.preview, isWriting: dictation.phase == .writing)
+                                .id(dictation.runStarted)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(GlanceCopy.cancelDictation)
-                        .transition(.opacity)
-                    } else if let plus {
-                        plus.transition(.opacity)
-                    }
-                }
-                .padding(.vertical, Metrics.Spacing.xs)
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    if isDictationShown {
-                        if !text.isEmpty {
-                            Text(text).foregroundStyle(Palette.fg).lineLimit(4).truncationMode(.head)
-                        }
-                        Text(
-                            dictation.preview.isEmpty
-                                ? (dictation.phase == .writing ? PhoneCopy.writing : "Listening…") : dictation.preview
-                        )
-                        .foregroundStyle(dictation.preview.isEmpty ? Palette.muted : Palette.fg)
-                        .lineLimit(4).truncationMode(.head)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .contentTransition(.opacity)
-                        .motion(Motion.standard, value: dictation.preview)
-                    } else {
-                        TextField(
-                            "", text: $text, selection: $run.selection,
-                            prompt: Text(prompt).foregroundStyle(Palette.fg.opacity(Metrics.Opacity.pending)),
-                            axis: .vertical
-                        )
-                        .id(textFieldID)
-                        .tint(Palette.fg)
-                        .accessibilityLabel(prompt)
-                        .focused(focused)
-                        .lineLimit(isStacked ? 8 : 1)
+                        .transition(.identity)
                     }
                 }
                 .padding(.vertical, Metrics.Spacing.xs)
@@ -107,6 +92,10 @@ struct AskComposer<Plus: View>: View {
                 run: run, text: $text, listens: false, focused: focused, resetKey: resetKey, target: .composer,
                 send: send)
         )
+        .onChange(of: dictation.phase != .rest) { _, isActive in
+            // Resize the enclosing glass and the thread inset in the same transaction as the field.
+            Motion.animate(Motion.keyboard) { isDictationShown = isActive }
+        }
         .onChange(of: focused.wrappedValue) { _, isFocused in
             Motion.animate(Motion.keyboard) { isFocusShown = isFocused }
             if isFocused, !text.isEmpty {
@@ -118,6 +107,30 @@ struct AskComposer<Plus: View>: View {
                 run.selection = TextSelection(insertionPoint: new.endIndex)
             }
         }
+    }
+
+    // Keep both keys in the same slot. Inserting a new key while the bar changes height
+    // would start it at the previous top edge, briefly on top of the words.
+    private var leadingKey: some View {
+        let isActive = run.dictation.phase != .rest
+        return ZStack {
+            if let plus {
+                plus
+                    .opacity(isActive ? 0 : 1)
+                    .allowsHitTesting(!isActive)
+                    .accessibilityHidden(isActive)
+            }
+            Button(action: run.cancel) {
+                Glyph(.close, size: 16).foregroundStyle(Palette.muted)
+                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(GlanceCopy.cancelDictation)
+            .opacity(isActive ? 1 : 0)
+            .allowsHitTesting(isActive)
+            .accessibilityHidden(!isActive)
+        }
+        .frame(width: plus == nil && !isDictationShown ? 0 : Metrics.tapTarget)
     }
 
     /// Words on their own row line up with the + below; with no +, the field's own leading inset holds them.
@@ -145,24 +158,20 @@ private struct ComposerLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let (lead, keys) = (subviews[0].sizeThatFits(.unspecified), subviews[2].sizeThatFits(.unspecified))
         let words = ProposedViewSize(width: wordsWidth(bounds.width, lead: lead, keys: keys), height: nil)
+        // A single placement and anchor per control. Switching anchors while the glass expands
+        // sends the previous microphone and + up into the preview for a few frames.
+        let foot = max(lead.height, keys.height)
+        let middle = isStacked ? bounds.maxY - foot / 2 : bounds.midY
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: middle), anchor: .leading, proposal: .unspecified)
+        subviews[2].place(at: CGPoint(x: bounds.maxX, y: middle), anchor: .trailing, proposal: .unspecified)
+        subviews[3].place(
+            at: CGPoint(x: bounds.minX + lead.width, y: middle), anchor: .leading,
+            proposal: .init(width: max(0, bounds.width - lead.width - keys.width), height: nil))
         if isStacked {
             subviews[1].place(at: bounds.origin, proposal: words)
-            subviews[0].place(
-                at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading, proposal: .unspecified)
-            subviews[2].place(
-                at: CGPoint(x: bounds.maxX, y: bounds.maxY), anchor: .bottomTrailing, proposal: .unspecified)
-            let foot = max(lead.height, keys.height)
-            subviews[3].place(
-                at: CGPoint(x: bounds.minX + lead.width, y: bounds.maxY - foot / 2), anchor: .leading,
-                proposal: .init(width: max(0, bounds.width - lead.width - keys.width), height: nil))
         } else {
-            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
             subviews[1].place(
                 at: CGPoint(x: bounds.minX + lead.width, y: bounds.midY), anchor: .leading, proposal: words)
-            subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
-            subviews[3].place(
-                at: CGPoint(x: bounds.minX + lead.width, y: bounds.midY), anchor: .leading,
-                proposal: .init(width: max(0, bounds.width - lead.width - keys.width), height: nil))
         }
     }
 
