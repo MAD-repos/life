@@ -215,13 +215,16 @@ export const voiceTurnOf = (t: VoiceTurnRow, byId: Map<string, string>) => ({
 });
 
 /**
- * Where one turn is now: its conversation (the voice server may have moved it since it was cited) and how many turns come
- * before it there, for `fetch --from-turn`; null once the voice server dropped it.
+ * Where one turn is now: when it starts, its conversation (the voice server may have moved it since it was cited) and how
+ * many turns come before it there, for `fetch --from-turn`; null once the voice server dropped it.
  */
 export function turnPlace(store: Store, jobId: string, turnIndex: number) {
   return store.db
-    .query<{ conversation: string; offset: number }, [string, number]>(
-      `select t.conversation_id as conversation, (select count(*) from turns o where o.conversation_id = t.conversation_id
+    .query<
+      { at: string; conversation: string; offset: number },
+      [string, number]
+    >(
+      `select t.start_at as at, t.conversation_id as conversation, (select count(*) from turns o where o.conversation_id = t.conversation_id
         and (o.start_at, o.job_id, o.turn_index) < (t.start_at, t.job_id, t.turn_index)) as offset
         from turns t where t.job_id = ?1 and t.turn_index = ?2`
     )

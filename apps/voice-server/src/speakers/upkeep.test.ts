@@ -411,3 +411,43 @@ test("the nightly upkeep runs once a night, across a restart too", async () => {
     .all();
   expect(runs.map((r) => r.day)).toEqual(["2026-10-11", "2026-10-12"]);
 });
+
+test("sweep yields to the event loop and refreshes profiles after mid-sweep changes", async () => {
+  const voiceA = v([70, 1]);
+  const voiceB = v([70, 0.99], [71, 0.14]);
+  const kept = await enroll("Kept", voiceA);
+  const dropped = await enroll("Dropped", voiceB);
+  const jobs = Array.from({ length: 6 }, () =>
+    conversation(voiceB, stranger())
+  );
+  // Seed initial unknown rows so sweep rewrites them on the next pass.
+  for (const jobId of jobs) {
+    recognizeSpeakers(jobId);
+  }
+  env.db
+    .delete(speakerAssignments)
+    .where(eq(speakerAssignments.source, "recognized"))
+    .run();
+
+  let ranDuringSweep = false;
+  let sweepDone = false;
+  const timer = setTimeout(() => {
+    ranDuringSweep = !sweepDone;
+    merge(env.db, kept.personId, dropped.personId);
+  }, 0);
+
+  await sweep(env.db, 0);
+  sweepDone = true;
+  clearTimeout(timer);
+
+  expect(ranDuringSweep).toBe(true);
+  // No recognized row may point at the merged-away person id.
+  const rows = env.db.select().from(speakerAssignments).all();
+  expect(rows.some((r) => r.personId === dropped.personId)).toBe(false);
+  expect(
+    jobs.some(
+      (jobId) =>
+        speaker(speakersOf(jobId), "speaker_0")?.personId === kept.personId
+    )
+  ).toBe(true);
+});
