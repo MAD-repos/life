@@ -691,7 +691,8 @@ import LifeTransport
                         "acts": [String](),
                     ]
                     return ended(
-                        String(decoding: (try? JSONSerialization.data(withJSONObject: own)) ?? Data(), as: UTF8.self),
+                        (try? JSONSerialization.data(withJSONObject: own))
+                            .flatMap { String(bytes: $0, encoding: .utf8) } ?? "{}",
                         lines: [["kind": "thinking", "entry": 3, "replyEntry": 1]])
                 }
                 let blocks =

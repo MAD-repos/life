@@ -93,7 +93,9 @@ import Testing
             return value
         }
         guard !wasStarted else { return "{}" }
-        for await _ in stream {}
+        for await _ in stream {
+            // Drained: only its end matters.
+        }
         throw MCPError.cancelled
     }
     let stoppedThread = LifeThread(api: stoppedLife)
