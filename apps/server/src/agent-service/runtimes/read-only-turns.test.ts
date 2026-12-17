@@ -158,6 +158,26 @@ describe("read-only turns on codex", () => {
     ).toStrictEqual(["agent_service", READS_SERVER]);
   });
 
+  it("approves the tools of its own agent tool server alone, never the connector's reads nor a full turn's", () => {
+    const serversOf = (a: Agent): Map<string, unknown> => {
+      const config = new Map(
+        Object.entries(codexThreadParamsOf(a, true, false).config ?? {})
+      );
+      return new Map(Object.entries(config.get("mcp_servers") ?? {}));
+    };
+    const servers = serversOf(reads);
+    expect(servers.get("agent_service")).toHaveProperty(
+      "default_tools_approval_mode",
+      "approve"
+    );
+    expect(servers.get(READS_SERVER)).not.toHaveProperty(
+      "default_tools_approval_mode"
+    );
+    expect(serversOf(full).get("agent_service")).not.toHaveProperty(
+      "default_tools_approval_mode"
+    );
+  });
+
   it("keeps a full turn's thread his own: full access, no approvals asked", () => {
     const p = codexThreadParamsOf(full, true, false);
     expect(p.sandbox).toBe("danger-full-access");

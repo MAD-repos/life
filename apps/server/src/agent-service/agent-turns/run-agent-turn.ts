@@ -22,6 +22,7 @@ import type { AgentPower, Run, RunEnd, Usage } from "../runtimes/contract";
 import { PrePromptCancelled, SessionLive } from "../runtimes/contract";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import {
+  activeTurnCredentialOf,
   issueTurnCredential,
   setTurnCredentialPower,
   writeSessionToolCredentialFile,
@@ -230,7 +231,9 @@ function startSession(
   turn: number,
   session: NonNullable<Launched["session"]>
 ) {
-  if (!recordSession(agentService, agent, turn, session)) {
+  const isReads =
+    activeTurnCredentialOf(agentService.db, turn)?.power === "reads";
+  if (!recordSession(agentService, agent, turn, session, isReads)) {
     return;
   }
   try {

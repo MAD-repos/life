@@ -1,7 +1,4 @@
-import type { Database } from "bun:sqlite";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
-import { assignmentOf } from "../../agent-service-reads/agent-service-read";
-import { firstAssignmentInSession } from "../../agent-service-reads/agent-service-turn-reads";
 import {
   readMatterById,
   readMergedInto,
@@ -53,23 +50,4 @@ export const readAssignmentPower = async (
   } catch {
     return "reads";
   }
-};
-
-/**
- * Whether session `session` may be resumed at full power by turn `turn`: the assignment of the first turn that ran in
- * it is of full power now. A `reads` turn always starts a fresh session, so a session it opened is never resumed in
- * full while its work's power stays `reads` (a stranger's words never reach a full session that way). A session no
- * turn of the agent service ran is his own.
- */
-export const isFullPowerSession = async (
-  db: Database,
-  session: string,
-  turn: number
-): Promise<boolean> => {
-  const first = firstAssignmentInSession(db, session, turn);
-  if (first === undefined) {
-    return true;
-  }
-  const s = assignmentOf(db, first);
-  return s !== null && (await readAssignmentPower(s)) === "full";
 };

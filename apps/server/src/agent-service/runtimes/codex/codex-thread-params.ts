@@ -56,6 +56,12 @@ export const MAIN_SESSION_CODEX = {
   skills: { bundled: { enabled: false }, include_instructions: false },
 };
 
+/**
+ * A read-only turn's agent tool server alone: Codex asks before a tool marked as writing and the readers' server declines
+ * every ask, so without it such a turn could never finish, wait or save its notes. That server lists a reader's tools only.
+ */
+const APPROVED_TOOLS = { default_tools_approval_mode: "approve" };
+
 /** Agent `a`'s thread params on the shared server: its agent tool server, model, folder, rules, and its tools' agent. */
 export function codexThreadParamsOf(
   a: Agent,
@@ -71,6 +77,7 @@ export function codexThreadParamsOf(
     : {};
   const mcpServers: Record<string, unknown> = {
     [AGENT_SERVICE_ID]: {
+      ...(a.power === "reads" ? APPROVED_TOOLS : {}),
       http_headers: {
         Authorization: `Bearer ${a.agentToolConnection.key}`,
         ...traceHeaders,

@@ -15,6 +15,7 @@ import {
   openTurn,
   SPENDING_STOP,
 } from "../../agent-service-reads/agent-service-read";
+import { isReadsSession } from "../../agent-service-reads/agent-service-turn-reads";
 import {
   assignmentForTurn,
   canResumeWork,
@@ -36,7 +37,6 @@ import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
 import { readAgentTurnContext } from "../assignments/agent-packet";
-import { isFullPowerSession } from "../assignments/assignment-power";
 import { resumedRecordOf } from "../assignments/packet-records";
 import { sessionAgentFor } from "../assignments/session-agent";
 import {
@@ -285,20 +285,20 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
 
 /**
  * The session turn `turn` resumes, or null when it starts a fresh one: a `reads` turn always does, and a full one never
- * resumes a session `reads` work opened.
+ * resumes a session a `reads` turn started, even once its work is full (`isReadsSession`).
  */
-const resumedSessionOf = async (
+const resumedSessionOf = (
   db: AgentService["db"],
   { session, s }: { s: AssignmentRow; session: string | null },
   turn: number,
   state: "running" | "idle" | "gone" | null
-): Promise<string | null> => {
+): string | null => {
   const power = activeTurnCredentialOf(db, turn)?.power ?? "reads";
   return session &&
     state !== "gone" &&
     power === "full" &&
     canResumeWork(db, s, session, turn) &&
-    (await isFullPowerSession(db, session, turn))
+    !isReadsSession(db, s.agent_id, session)
     ? session
     : null;
 };
@@ -342,12 +342,7 @@ async function dispatchWake(
     requestedWorkSince() === undefined && isOwn && cause === "deadline"
       ? lastSweptEnd(db, s.id, turn)
       : undefined;
-  const session = await resumedSessionOf(
-    db,
-    { s, session: a.session },
-    turn,
-    state
-  );
+  const session = resumedSessionOf(db, { s, session: a.session }, turn, state);
   const isFresh = session === null;
   const moved = [
     ...(requestedWorkSince() === undefined

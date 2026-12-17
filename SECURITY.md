@@ -88,12 +88,14 @@ its matter passes the check above, `reads` otherwise. A turn of `reads` power ge
 runtime: on Claude no tool of its own (`tools: []`), only its MCP config (`strictMcpConfig`), none of his settings, plugins,
 hooks, instruction files or memory, no login environment, and a `PreToolUse` hook on every call that refuses all but those
 two servers; on Codex a `read-only` sandbox in its own config home (`readerCodexHome`: his login and sessions linked, never
-his `config.toml` and its MCP servers), its shell, exec, sleep, image and web search tools off, every approval declined,
-none of his hooks or environment; on pi `--tools` limited to those two servers, no context files, skills, hooks or web.
+his `config.toml` and its MCP servers), its shell, exec, sleep, image and web search tools off, every approval declined
+but its own `agent_service` server's tools, approved in its thread's config, none of his hooks or environment; on pi `--tools` limited to those two servers, no context files, skills, hooks or web.
 That allowlist stands in for the send guard below, which reads calls such a turn can no longer make. Its agent tool
-server lists the reader's tools alone (`reader` role: a card, its own assignment's wait, notes, turn context and finish),
+server lists the reader's tools alone (`reader` role: a card, its own assignment's wait, notes, turn context and finish,
+and what he forwarded to or asked of that assignment, never another's),
 so Life's own tools stay that narrow even if a runtime's flag fails, and it reads the connector beside it at `/reads/<agent>`.
-A `reads` turn always starts a fresh session, and a full turn never resumes a session such work opened (`wake-due.ts`), so
+A `reads` turn always starts a fresh session, and a full turn never resumes a session such a turn
+started, even once its work is full (`isReadsSession`; its reminder after a restart stays `reads` too), so
 a stranger's words never reach a session with his access, nor that session's context a read-only one. His "Continue on
 your Mac" of such a session is his own act and runs it as his. Life's
 own Keychain secrets are not handed to it. pi starts no run whose OpenRouter route may keep data (`zdr` and `data_collection: deny` on every request, `pi-runtime.ts`): nothing new leaves the Mac. His "Continue on your Mac" runs pi's own interface on an agent's session in Terminal with Life's extension, so the guard below holds there too; its launch file (Life's part of the run's environment: the engine's key, the agent tool server's key) is written only he reads and deleted by the launcher as it reads it, or by the agent service when the Mac does not answer (`agent-service/runtimes/pi/pi-terminal.ts`). Its one gate is his rule: anything outward in his name waits for his yes on

@@ -1,11 +1,14 @@
 import { describe, expect, test as it } from "bun:test";
+import { agentOf } from "../../agent-service-reads/agent-service-read";
+import { isReadsSession } from "../../agent-service-reads/agent-service-turn-reads";
+import { clock, HOUR } from "../../core/clock";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import type { setup as setupOf } from "../test-support/test-agent-service";
-import { seeding, setup } from "../test-support/test-agent-service";
+import { advance, seeding, setup } from "../test-support/test-agent-service";
 import { wakeDue } from "./wake-due";
 
 // A turn of read-only power (`AgentPower` `reads`, work an unknown sender's words alone started) always starts a fresh
-// session, and a full turn never resumes a session such work opened: a stranger's words never reach a session of full
+// session, and a full turn never resumes a session such a turn started, even once that work is his: a stranger's words never reach a session of full
 // power, nor his full session's context a read-only one.
 
 type Service = ReturnType<typeof setupOf>["agentService"];
@@ -56,6 +59,26 @@ const his =
   (id: string): string =>
     openAssignment(agentService, id, { openedBy: "owner" });
 
+/** `id`'s turn over, its assignment `work` due again an hour later. */
+const endAndWait = (
+  { agentService, fake }: ReturnType<typeof setupOf>,
+  id: string,
+  work: string
+): void => {
+  seeding(agentService.db).run(
+    "update turn set ended_at = ?, outcome = 'waited' where agent_id = ?",
+    [clock().toISOString(), id]
+  );
+  for (const session of fake.sessions.values()) {
+    session.running = false;
+  }
+  advance(HOUR);
+  seeding(agentService.db).run(
+    "update assignment set wait_until = ? where id = ?",
+    [clock().toISOString(), work]
+  );
+};
+
 describe("read-only power and sessions", () => {
   it("a read-only turn starts a fresh session, never the idle one its agent holds", async () => {
     const t = setup();
@@ -67,14 +90,35 @@ describe("read-only power and sessions", () => {
     expect(given?.ref).not.toBe("ses_made_up");
   });
 
-  it("a full turn never resumes a session read-only work opened: it starts fresh", async () => {
+  it("work that becomes his never resumes in full the session its read-only turn started", async () => {
     const t = setup();
-    const id = withSession(t, strangers(t.agentService));
-    his(t.agentService)(id);
+    const id = register(t.agentService, {
+      brief: "Test brief",
+      runtime: "fake",
+    });
+    seeding(t.agentService.db).run(
+      "update assignment set wait_until = ? where agent_id = ?",
+      [LATER, id]
+    );
+    const work = strangers(t.agentService)(id);
     await wakeDue(t.agentService);
-    const [given] = t.fake.said;
-    expect(given?.power).toBe("full");
-    expect(given?.ref).not.toBe("ses_made_up");
+    const [first] = t.fake.said;
+    expect(first?.power).toBe("reads");
+    // What its power rests on changes: the same work, the same agent, the same session, full from now on.
+    seeding(t.agentService.db).run(
+      "update assignment set opened_by = 'owner' where id = ?",
+      [work]
+    );
+    const ref = first?.ref ?? "";
+    expect(agentOf(t.agentService.db, id)?.session).toBe(ref);
+    expect(isReadsSession(t.agentService.db, id, ref)).toBe(true);
+    endAndWait(t, id, work);
+    await wakeDue(t.agentService);
+    const [, next] = t.fake.said;
+    expect(next?.power).toBe("full");
+    expect(next?.ref).not.toBe(ref);
+    // The session his full turn starts is an ordinary one, resumed as ever.
+    expect(isReadsSession(t.agentService.db, id, next?.ref ?? "")).toBe(false);
   });
 
   it("a full turn still resumes the idle session his own work opened", async () => {

@@ -143,7 +143,7 @@ export function workToolsOf(
     }),
     registeredAgentTool({
       access: "read",
-      allowedAgentRoles: ["worker"],
+      allowedAgentRoles: ["reader", "worker"],
       input: z.object({ question: z.string().min(1).max(100) }),
       name: "read_assignment_question",
       run: ({ question }, s) =>
@@ -152,7 +152,7 @@ export function workToolsOf(
     }),
     registeredAgentTool({
       access: "write",
-      allowedAgentRoles: ["worker"],
+      allowedAgentRoles: ["reader", "worker"],
       input: z.object({
         question: z.string().min(1).max(100),
         text: z.string().trim().min(1).max(2000),
@@ -218,7 +218,7 @@ export function workToolsOf(
     }),
     registeredAgentTool({
       access: "read",
-      allowedAgentRoles: ["worker"],
+      allowedAgentRoles: ["reader", "worker"],
       input: z.object({ ask: z.string().min(1) }),
       name: "read_forwarded_owner_ask",
       run: ({ ask }, s) => readForwardedOwnerAsk(agentService, s, ask),

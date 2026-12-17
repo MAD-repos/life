@@ -15,7 +15,7 @@ import {
   turnModelOf,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
-
+import { isReadsSession } from "../../agent-service-reads/agent-service-turn-reads";
 import { clock } from "../../core/clock";
 import { commitPaths } from "../../core/git";
 import { log } from "../../core/log";
@@ -403,11 +403,20 @@ async function tryRemind(
   }
   try {
     if (decision.isRestarted) {
-      const held = assignmentOf(db, t.assignment_id);
+      // The reminder goes into the session its turn ran in, so it keeps that session's power: a read-only one's stays
+      // `reads` whatever its work is now, and a full one whose work is now `reads` gets none.
+      const isReads = isReadsSession(db, t.agent_id, decision.session);
+      const power = isReads
+        ? "reads"
+        : await readAssignmentPower(assignmentOf(db, t.assignment_id));
+      if (power === "reads" && !isReads) {
+        trackActiveTurn(db, t.id, { isReminding: false });
+        return { fallback: true, usageRecorded: true };
+      }
       issueTurnCredential(db, {
         agentId: t.agent_id,
         assignmentId: t.assignment_id,
-        power: await readAssignmentPower(held),
+        power,
         subjectId: t.matter_id,
         turnId: t.id,
       });

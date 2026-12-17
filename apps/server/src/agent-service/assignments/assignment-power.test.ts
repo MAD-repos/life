@@ -8,12 +8,8 @@ import { OWNER } from "../../memory/identity/read-truth";
 import { claimAgentTurn } from "../agent-turns/run-agent-turn";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
-import { seeding, setup } from "../test-support/test-agent-service";
-import {
-  isFullPowerSession,
-  powerOf,
-  readAssignmentPower,
-} from "./assignment-power";
+import { setup } from "../test-support/test-agent-service";
+import { powerOf, readAssignmentPower } from "./assignment-power";
 import { openAssignment, register } from "./assignment-writes";
 import { sessionAgentFor } from "./session-agent";
 
@@ -153,37 +149,5 @@ describe("a turn's power", () => {
       turnId: turn,
     });
     expect(agent.power).toBe("reads");
-  });
-});
-
-describe("isFullPowerSession", () => {
-  it("never resumes in full a session that read-only work opened; his own work's sessions and unknown ones are full", async () => {
-    const { agentService } = setup();
-    const id = register(agentService, { brief: "Test brief", runtime: "fake" });
-    const reads = assignmentBy(agentService, "agent_service", id);
-    const full = assignmentBy(agentService, "owner", id);
-    const turnOn = (assignment: string, session: string): number =>
-      Number(
-        seeding(agentService.db).run(
-          "insert into turn (agent_id, assignment_id, cause, started_at, session) values (?, ?, 'first turn', '2026-11-18T09:00:00.000Z', ?)",
-          [id, assignment, session]
-        ).lastInsertRowid
-      );
-    const readsOpened = turnOn(reads.id, "ses_reads");
-    turnOn(full.id, "ses_his");
-    const later = turnOn(full.id, "ses_his") + 1;
-    expect(await isFullPowerSession(agentService.db, "ses_reads", later)).toBe(
-      false
-    );
-    expect(await isFullPowerSession(agentService.db, "ses_his", later)).toBe(
-      true
-    );
-    expect(
-      await isFullPowerSession(agentService.db, "ses_unknown", later)
-    ).toBe(true);
-    // Only turns before the one asking count: the opening turn itself has nothing before it.
-    expect(
-      await isFullPowerSession(agentService.db, "ses_reads", readsOpened)
-    ).toBe(true);
   });
 });

@@ -17,7 +17,10 @@ import {
   storeVersionOf,
 } from "../../agent-service-reads/agent-service-shape";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
-import { HANDED_KINDS } from "../../agent-service-reads/agent-service-turn-reads";
+import {
+  HANDED_KINDS,
+  READS_SESSION,
+} from "../../agent-service-reads/agent-service-turn-reads";
 import { clock } from "../../core/clock";
 import type { Embedder } from "../../core/embedder";
 import { log } from "../../core/log";
@@ -435,13 +438,15 @@ export const postReportLine = (
 
 /**
  * Records the fresh session turn `turn` of `a` started (`started`): the one before it ended as `fresh`, the agent and the
- * turn pointed at it. A write that fails is logged (its run goes on, watched) and returns false.
+ * turn pointed at it. One of a read-only turn (`isReads`) is ended as it starts (`why_ended` `'reads'`): its turn runs in
+ * it, nothing resumes it after (`isReadsSession`). A write that fails is logged (its run goes on, watched) and returns false.
  */
 export function recordSession(
   { db }: AgentService,
   a: Pick<AgentRow, "id" | "runtime">,
   turn: number,
-  started: { link: string; ref: string; rulesDigest?: string }
+  started: { link: string; ref: string; rulesDigest?: string },
+  isReads = false
 ) {
   const at = clock().toISOString();
   try {
@@ -461,6 +466,12 @@ export function recordSession(
           started.rulesDigest ?? null,
         ]
       );
+      if (isReads) {
+        db.run(
+          "update session set ended_at = ?, why_ended = ? where agent_id = ? and ref = ?",
+          [at, READS_SESSION, a.id, started.ref]
+        );
+      }
       db.run("update agent set session = ?, link = ? where id = ?", [
         started.ref,
         started.link,

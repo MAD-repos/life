@@ -1,5 +1,10 @@
 import { describe, expect, it } from "bun:test";
+import { clock } from "../../core/clock";
+import { AGENT_SERVICE_ID } from "../../core/life-names";
+import { ASK_TOLD } from "../../events/events";
+import { ask as recordAsk } from "../../host/owner-requests/asks";
 import { openAssignment, register } from "../assignments/assignment-writes";
+import { askAssignment } from "../main-session/main-questions";
 import type { AgentPower } from "../runtimes/contract";
 import {
   agentToolConnectionOf,
@@ -10,19 +15,23 @@ import { seeding, setup } from "../test-support/test-agent-service";
 import { agentToolRequestHandler } from "./agent-tool-server";
 
 // A turn of read-only power (`AgentPower` `reads`) gets the reader's tools at its agent tool server, whatever its runtime
-// let through: a card and its own assignment's lifecycle, beside the connector's reads (`agent-tool-server.test.ts`). Nothing
+// let through: a card, its own assignment's lifecycle and what he forwarded or asked of it, beside the connector's reads (`agent-tool-server.test.ts`). Nothing
 // else of Life's.
 
 /** The reader's whole agent tool server. */
 const READER_TOOLS = [
+  "answer_assignment_question",
   "finish_assignment",
   "read_agent_turn_context",
+  "read_assignment_question",
+  "read_forwarded_owner_ask",
   "replace_matter_work_notes",
   "set_assignment_wake_conditions",
   "submit_request_for_owner",
 ];
 
 interface TurnKey {
+  assignment: string;
   id: string;
   key: string;
 }
@@ -61,7 +70,7 @@ const turnOf = (agentService: AgentService, power: AgentPower): TurnKey => {
     subjectId: "mat_unknown_sender",
     turnId,
   });
-  return { id, key };
+  return { assignment, id, key };
 };
 
 /** Agent `id`'s answer to one JSON-RPC call at `path` with `key`. */
@@ -101,7 +110,7 @@ const namesOf = async (
   ).map((t) => t.name);
 
 describe("the reader role", () => {
-  it("lists only a card and its own assignment's lifecycle; a full turn of the same work lists a worker's", async () => {
+  it("lists only a card, its own assignment's lifecycle and his words to it; a full turn of the same work lists a worker's", async () => {
     const { agentService } = setup();
     const reader = turnOf(agentService, "reads");
     expect(
@@ -112,7 +121,7 @@ describe("the reader role", () => {
     const worker = turnOf(agentService, "full");
     const workerTools = await namesOf(agentService, worker.id, worker.key);
     expect(workerTools).toContain("create_matter");
-    expect(workerTools).toContain("answer_assignment_question");
+    expect(workerTools).toContain("read_contested_request");
     expect(workerTools.length).toBeGreaterThan(READER_TOOLS.length);
   });
 
@@ -140,5 +149,114 @@ describe("the reader role", () => {
     expect(await namesOf(agentService, reader.id, manual)).toContain(
       "create_matter"
     );
+  });
+});
+
+/** What tool `name` answers `turn`, and whether it was refused. */
+const callOf = async (
+  agentService: AgentService,
+  turn: TurnKey,
+  name: string,
+  args: object
+): Promise<{ isRefused: boolean; text: string }> => {
+  const called = await rpc(agentService, turn.id, turn.key, {
+    method: "tools/call",
+    params: { arguments: args, name },
+  });
+  const text = called.error?.message ?? called.result?.content?.[0]?.text ?? "";
+  return {
+    isRefused:
+      called.error !== undefined ||
+      called.result?.isError === true ||
+      text.includes("Not done"),
+    text,
+  };
+};
+
+/** Words he forwarded to `turn`'s assignment, as the main session records and queues them; its ask's id. */
+const forwardedTo = (
+  agentService: AgentService,
+  { assignment }: TurnKey
+): string => {
+  const { id } = recordAsk(
+    {
+      at: clock().toISOString(),
+      quote: "order the test cake",
+      ref: `tell-life:reader-${assignment}`,
+    },
+    { agent: AGENT_SERVICE_ID, to: assignment },
+    "connector",
+    "his words through Ask Life to one agent"
+  );
+  seeding(agentService.db).run(
+    "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, ?, '{}', ?)",
+    [assignment, id, ASK_TOLD, clock().toISOString()]
+  );
+  return id;
+};
+
+describe("his words to a reader", () => {
+  it("reads what he forwarded to its own assignment, never another's", async () => {
+    const { agentService } = setup();
+    const reader = turnOf(agentService, "reads");
+    const other = turnOf(agentService, "reads");
+    const ask = forwardedTo(agentService, reader);
+    const own = await callOf(agentService, reader, "read_forwarded_owner_ask", {
+      ask,
+    });
+    expect(own.text).toContain("order the test cake");
+    const others = await callOf(
+      agentService,
+      other,
+      "read_forwarded_owner_ask",
+      { ask }
+    );
+    expect(others.isRefused).toBe(true);
+    expect(others.text).not.toContain("order the test cake");
+  });
+});
+
+describe("his question to a reader", () => {
+  it("reads and answers his question about its own assignment, never another's", async () => {
+    const { agentService } = setup();
+    const reader = turnOf(agentService, "reads");
+    const other = turnOf(agentService, "reads");
+    const asked = askAssignment(
+      agentService,
+      reader.assignment,
+      "Where is the test cake?"
+    );
+    if ("error" in asked) {
+      throw new Error(asked.error);
+    }
+    const question = asked.id;
+    const reply = { question, text: "It is being made." };
+    const othersRead = await callOf(
+      agentService,
+      other,
+      "read_assignment_question",
+      { question }
+    );
+    expect(othersRead.isRefused).toBe(true);
+    expect(othersRead.text).not.toContain("Where is the test cake?");
+    const othersAnswer = await callOf(
+      agentService,
+      other,
+      "answer_assignment_question",
+      reply
+    );
+    expect(othersAnswer.isRefused).toBe(true);
+    const own = await callOf(agentService, reader, "read_assignment_question", {
+      question,
+    });
+    expect(own.text).toContain("Where is the test cake?");
+    const answered = await callOf(
+      agentService,
+      reader,
+      "answer_assignment_question",
+      reply
+    );
+    expect(answered.isRefused).toBe(false);
+    expect(await asked.reply).toBe("It is being made.");
   });
 });
