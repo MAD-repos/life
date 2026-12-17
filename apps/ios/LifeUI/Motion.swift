@@ -14,6 +14,12 @@ public enum Motion {
     public static let react = Animation.spring(duration: 0.4, bounce: 0.45)
     /// Turn by turn's spring (the prototype's `--spring`): his words rising, shrinking to a caption, an answer landing.
     public static let turn = Animation.spring(duration: 0.62, bounce: 0.2)
+    /// A toast coming, going, making room or changing its words.
+    public static let toast = Animation.spring(duration: 0.5, bounce: 0.18)
+    /// A toast let go of by the finger, going on at its `speed` (ways to its end per second).
+    public static func toastLetGo(speed: Double) -> Animation {
+        .interpolatingSpring(duration: 0.4, bounce: 0.2, initialVelocity: speed)
+    }
     /// Something going: fades and moves 8 pt the way it came.
     public static let leave = Animation.easeIn(duration: leaving)
     private static let leaving: TimeInterval = 0.2

@@ -5,6 +5,12 @@ import {
   MATTER_STATES,
   oneMatter,
 } from "../../../memory/matters/matter-list";
+import { readThreadBook } from "../../../memory/matters/matters";
+import { requestsOnMatterOf } from "../../../memory/owner-requests/owner-request-model";
+import type { RequestForOwner } from "../../../memory/owner-requests/requests-for-owner";
+import { withNetworkIdentities } from "../../../memory/people/network-identity";
+import { readPeople } from "../../../memory/people/read-people";
+import { dayNow } from "../../../memory/time/zone-store";
 import {
   readActiveAgentOf,
   readAgentsOnMatter,
@@ -14,7 +20,7 @@ import { readMatterTalk } from "../../matters/matter-talk-read";
 import { readMatterSpending } from "../../outputs/spending-read";
 import {
   matterRequestsForOwnerOf,
-  readOpenRequests,
+  readOpenRequestsAndKey,
   unchangedOf,
 } from "../../owner-requests/inbox";
 import { connectorTool, IfNot } from "../mcp-tool";
@@ -74,20 +80,32 @@ export const MATTER_TOOLS = [
     }),
     name: "read_matter",
     run: async ({ id }, { can }) => {
-      const matter = await oneMatter([id], {
-        agentsOf: readAgentsOnMatter,
-        spendingOf: readMatterSpending,
-      });
+      const people = await readPeople();
+      const found = await readThreadBook(id, people, dayNow());
+      const matter =
+        found &&
+        (await oneMatter([id], {
+          agentsOf: readAgentsOnMatter,
+          book: found.book,
+          people,
+          spendingOf: readMatterSpending,
+        }));
       if (!matter) {
         throw new Refused("not_done", `No matter ${id}.`);
       }
-      const open = await readOpenRequests();
+      const { requestsForOwner: open } = await readOpenRequestsAndKey({
+        forMatters: true,
+      });
       const [row] = matterRowsNowOf([matter], open);
       return {
         ...row,
         ...readMatterTalk(matter.id),
         requestsForOwner: matterRequestsForOwnerOf(
-          open,
+          // The matter view has no network identities: only this matter's few requests read theirs.
+          await withNetworkIdentities<RequestForOwner>(
+            requestsOnMatterOf(open, matter.id),
+            people
+          ),
           matter.id,
           can.isHisRead
         ),

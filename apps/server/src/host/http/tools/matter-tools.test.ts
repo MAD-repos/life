@@ -1,0 +1,206 @@
+import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
+import { rmSync } from "node:fs";
+import { DAY } from "../../../core/clock";
+import { appendJsonl } from "../../../core/jsonl";
+import { oneMatter } from "../../../memory/matters/matter-list";
+// biome-ignore lint/performance/noNamespaceImport: a test counts its whole-book reads
+import * as matters from "../../../memory/matters/matters";
+import { recordDelivered } from "../../../memory/owner-requests/owner-request-delivery";
+import { submitOwnerRequest } from "../../../memory/owner-requests/submit-owner-request";
+import { OWNER_REQUESTS } from "../../../memory/owner-requests/submitted-request-events";
+import { LEDGER, MATTER_LOG } from "../../../memory/store/memory-paths";
+import { LedgerEntry } from "../../../records/ledger-entry";
+// biome-ignore lint/performance/noNamespaceImport: a test holds the voice server's queue
+import * as speakers from "../../../sources/voice-server/voice-server-speakers";
+import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
+import { action } from "../../../test-data/record-fixtures";
+import { seedMatterEvents } from "../../../test-data/test-matters";
+import { readAgentsOnMatter } from "../../agents/registered-agents";
+import { matterRowsNowOf } from "../../matters/matter-rows";
+import { readMatterTalk } from "../../matters/matter-talk-read";
+import { readMatterSpending } from "../../outputs/spending-read";
+import {
+  matterRequestsForOwnerOf,
+  readOpenRequests,
+} from "../../owner-requests/inbox";
+
+// `read_matter` reads one matter's own lines and the requests without the voice server (2026-12-17, Ask Life read
+// latency): what it answers is what the whole book and the whole inbox give. Made-up matters throughout.
+
+const DRAFTED = "matter_0000000000d1";
+const CLOSING = "matter_0000000000d2";
+const MERGED = "matter_0000000000d3";
+const LONG = "matter_0000000000d4";
+const SHARED = "entry_0000000000d1";
+const at = (daysAgo: number): string =>
+  new Date(Date.now() - daysAgo * DAY).toISOString();
+
+const seedDraftCard = async (): Promise<void> => {
+  const draft = {
+    channel: "whatsapp",
+    text: "Can you come Friday?",
+    to: "Kit",
+  };
+  const { id } = await submitOwnerRequest(
+    "planner",
+    {
+      context: "A made-up reason to ask.",
+      deadline: at(-2),
+      draft,
+      onSilence: "wait",
+      options: [
+        { id: "send", label: "Send it", outgoing: true },
+        { id: "wait", label: "Wait" },
+      ],
+      question: "Send Kit the message?",
+      recommended: "send",
+      subject: DRAFTED,
+      title: "Ask Kit for Friday",
+    },
+    new Date(at(0.1)),
+    () =>
+      Promise.resolve({
+        ...draft,
+        chat: "33600000001@s.whatsapp.net",
+        to: "Kit Moreau",
+      })
+  );
+  recordDelivered(id, { rules: ["good moment"], verdict: "deliver" });
+};
+
+beforeAll(async () => {
+  // A to-do item both open matters hold: its id opens the one with fewer steps.
+  appendJsonl(LEDGER, LedgerEntry, [
+    action({
+      after: { list: "Home", title: "Pay both" },
+      at: at(3),
+      id: SHARED,
+      target: "reminder:901",
+    }),
+  ]);
+  const step = (ref: string, text: string): { ref: string; text: string } => ({
+    ref,
+    text,
+  });
+  seedMatterEvents([
+    {
+      at: at(3),
+      goal: "The boiler is mended",
+      id: DRAFTED,
+      steps: [
+        step("msg:whatsapp|d1", "Call the plumber"),
+        step(SHARED, "Pay both"),
+      ],
+      title: "Mend the boiler",
+    },
+    {
+      at: at(3),
+      closingRefs: [{ at: at(1), ref: "msg:whatsapp|d2-end" }],
+      goal: "The lease is signed",
+      id: CLOSING,
+      steps: [step("msg:whatsapp|d2", "Sign the lease")],
+      title: "Sign the lease",
+    },
+    { at: at(3), id: MERGED, mergedInto: DRAFTED, title: "The old boiler" },
+    {
+      at: at(3),
+      goal: "The flat is let",
+      id: LONG,
+      steps: [
+        step("msg:whatsapp|d4", "List the flat"),
+        step("msg:whatsapp|d5", "Show the flat"),
+        step(SHARED, "Pay both"),
+      ],
+      title: "Let the flat",
+    },
+  ]);
+  await seedDraftCard();
+});
+
+afterAll(() => {
+  for (const file of [LEDGER, MATTER_LOG, OWNER_REQUESTS]) {
+    rmSync(file, { force: true });
+  }
+});
+
+/** `read_matter` as it read before: the matter from the whole book, its requests from the whole inbox. */
+const wholeReadOf = async (id: string, isHis: boolean): Promise<unknown> => {
+  const matter = await oneMatter([id], {
+    agentsOf: readAgentsOnMatter,
+    spendingOf: readMatterSpending,
+  });
+  if (!matter) {
+    throw new Error(`No matter ${id} in the whole book`);
+  }
+  const open = await readOpenRequests();
+  return JSON.parse(
+    JSON.stringify({
+      ...matterRowsNowOf([matter], open)[0],
+      ...readMatterTalk(matter.id),
+      requestsForOwner: matterRequestsForOwnerOf(open, matter.id, isHis),
+      spending: matter.spending,
+    })
+  );
+};
+
+const read = async (
+  id: string,
+  isHis = true
+): Promise<{ isError: boolean; text: string }> => {
+  const { json } = await rpc(
+    await token(isHis ? { agent: undefined, client_id: "phone" } : {}),
+    "tools/call",
+    { arguments: { id }, name: "read_matter" }
+  );
+  return {
+    isError: Boolean(json.result.isError),
+    text: json.result.content[0].text,
+  };
+};
+
+describe("read_matter", () => {
+  it("read-matter-scoped-parity: answers what the whole book and inbox give, to him and to an agent, by a matter's id or a step's", async () => {
+    // What the matter view leaves out, so the comparison below can tell: the draft's chat as its network shows it.
+    expect(await wholeReadOf(DRAFTED, true)).toMatchObject({
+      requestsForOwner: expect.arrayContaining([
+        expect.objectContaining({
+          head: { name: "Kit Moreau", network: "WhatsApp" },
+          networkIdentity: expect.objectContaining({ shownName: "Kit Moreau" }),
+        }),
+      ]),
+    });
+    expect(await wholeReadOf(SHARED, true)).toMatchObject({ id: DRAFTED });
+    for (const id of [DRAFTED, CLOSING, LONG, SHARED]) {
+      for (const isHis of [true, false]) {
+        // biome-ignore lint/performance/noAwaitInLoops: one call at a time, so each compares the same stores
+        const answer = await read(id, isHis);
+        expect(answer.isError, answer.text).toBe(false);
+        expect(JSON.parse(answer.text), `${id} his:${isHis}`).toEqual(
+          await wholeReadOf(id, isHis)
+        );
+      }
+    }
+  });
+
+  it("read-matter-without-voice: a matter found, unknown or merged never reads the whole book nor waits for the naming queue", async () => {
+    const queue = spyOn(speakers, "readNamingQueue").mockReturnValue(
+      Promise.withResolvers<never>().promise
+    );
+    const book = spyOn(matters, "readMatterBook");
+    try {
+      expect((await read(DRAFTED)).isError).toBe(false);
+      for (const id of [MERGED, "matter_0000000000ff", "obs_0000000000ff"]) {
+        // biome-ignore lint/performance/noAwaitInLoops: one call at a time
+        expect(await read(id)).toMatchObject({
+          isError: true,
+          text: expect.stringContaining(`No matter ${id}.`),
+        });
+      }
+      expect(queue).not.toHaveBeenCalled();
+      expect(book).not.toHaveBeenCalled();
+    } finally {
+      queue.mockRestore();
+      book.mockRestore();
+    }
+  });
+});

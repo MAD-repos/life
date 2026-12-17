@@ -37,7 +37,7 @@ import {
   readChatMonths,
   readChatPersons,
   readChatSenders,
-  readPeriodEvents,
+  readPeriodEventsForChats,
 } from "../memory/units/changed-periods";
 import { prepareChangedPeriods } from "../memory/units/period-writer";
 import { foundQuotesAt } from "../memory/units/quote-check";
@@ -642,72 +642,92 @@ export async function personas(
     }
   }
   const chatMonths = readChatMonths(db);
-  const read = readPeriodEvents(
-    new Set(
-      redo.flatMap((ref) =>
-        [...refsOf(ref)].flatMap((r) =>
-          [...(chatsOf.get(r) ?? [])].flatMap((c) => chatMonths.get(c) ?? [])
-        )
-      )
-    ),
-    deps
-  );
-  if (read.failed.length > 0) {
-    return step.end({ unread: read.failed, written: 0 });
-  }
-  const { events } = read;
-  const direct = directChatsBy(events, persons);
-  const said = new Map(
-    events.map((e) => [e, speakerOf(e.source, e, people.resolve)])
-  );
-  const named = (ref: string) => (ref === OWNER ? "me" : people.nameOf(ref));
-  const whoOf = (e: SourceEvent) => named(said.get(e) ?? OWNER);
-  const groupDays = groupDaysOf(events, said);
-  const groupsWith = (refs: Set<string>) =>
-    shownDaysOf(
-      groupDays.flatMap((list) =>
-        betweenOf(list, refs, (e) => said.get(e) ?? "")
-      ),
-      "group",
-      whoOf,
-      (e) => `${e.chatName ?? e.chat} (group)`
-    );
-  const targets = redo.flatMap((ref) => {
-    // His own reads him with everyone who has a page, each day named by whom it is with.
-    const refs = refsOf(ref);
-    const written = [...refs].flatMap((r) =>
-      shownDaysOf(direct.get(r) ?? [], "direct", whoOf, () => people.nameOf(r))
-    );
-    const groups = groupsWith(refs);
-    const writing =
-      ref === OWNER
-        ? shownDaysOf(
-            own,
-            "own_writing",
-            () => named(OWNER),
-            (e) => e.chatName ?? e.chat
-          )
-        : [];
-    const recordings = personaRecordingsOf(units, refs);
-    const days = personaWindowOf({ groups, recordings, writing, written });
-    if (Object.values(days).some((list) => list.length > 0)) {
-      keepPaths.add(personaPath(ref));
-      return [{ ...days, ref, refs }];
+  const monthsByChat = new Map<string, string[]>();
+  for (const ref of redo) {
+    for (const r of refsOf(ref)) {
+      for (const c of chatsOf.get(r) ?? []) {
+        if (!monthsByChat.has(c)) {
+          const months = chatMonths.get(c);
+          if (months && months.length > 0) {
+            monthsByChat.set(c, months);
+          }
+        }
+      }
     }
-    forget.run(ref);
-    return [];
-  });
-  await inBatches(targets, step, (t, dir) =>
-    step.attempt(
-      async () => {
+  }
+  const named = (ref: string) => (ref === OWNER ? "me" : people.nameOf(ref));
+  const room = callCharsOf(step.llm);
+  // Build compact sampled targets in a separate scope so raw events, direct maps and full history
+  // days can be reclaimed before the LLM call batches run.
+  const built = (() => {
+    const read = readPeriodEventsForChats(monthsByChat, deps);
+    if (read.failed.length > 0) {
+      return { failed: read.failed, targets: [] };
+    }
+    const { events } = read;
+    const direct = directChatsBy(events, persons);
+    const said = new Map(
+      events.map((e) => [e, speakerOf(e.source, e, people.resolve)])
+    );
+    const whoOf = (e: SourceEvent) => named(said.get(e) ?? OWNER);
+    const groupDays = groupDaysOf(events, said);
+    const groupsWith = (refs: Set<string>) =>
+      shownDaysOf(
+        groupDays.flatMap((list) =>
+          betweenOf(list, refs, (e) => said.get(e) ?? "")
+        ),
+        "group",
+        whoOf,
+        (e) => `${e.chatName ?? e.chat} (group)`
+      );
+    const targets = redo.flatMap((ref) => {
+      // His own reads him with everyone who has a page, each day named by whom it is with.
+      const refs = refsOf(ref);
+      const written = [...refs].flatMap((r) =>
+        shownDaysOf(direct.get(r) ?? [], "direct", whoOf, () =>
+          people.nameOf(r)
+        )
+      );
+      const groups = groupsWith(refs);
+      const writing =
+        ref === OWNER
+          ? shownDaysOf(
+              own,
+              "own_writing",
+              () => named(OWNER),
+              (e) => e.chatName ?? e.chat
+            )
+          : [];
+      const recordings = personaRecordingsOf(units, refs);
+      const windowed = personaWindowOf({
+        groups,
+        recordings,
+        writing,
+        written,
+      });
+      if (Object.values(windowed).some((list) => list.length > 0)) {
+        keepPaths.add(personaPath(ref));
         // Everything, when it fits one call (it does today); else one sample across the years of all of it.
-        const room = callCharsOf(step.llm);
         const { days, heard, shown } = personaShownOf(
-          t,
-          direct.get(t.ref) ?? [],
-          t.ref === OWNER ? OWNER : people.nameOf(t.ref),
+          { ...windowed, ref },
+          direct.get(ref) ?? [],
+          ref === OWNER ? OWNER : people.nameOf(ref),
           room
         );
+        return [{ days, heard, ref, refs, shown }];
+      }
+      forget.run(ref);
+      return [];
+    });
+    return { failed: [], targets };
+  })();
+  if (built.failed.length > 0) {
+    return step.end({ unread: built.failed, written: 0 });
+  }
+  await inBatches(built.targets, step, (t, dir) =>
+    step.attempt(
+      async () => {
+        const { days, heard, shown } = t;
         // What was said decides whether it is due, not the page (rewritten most nights); a recording's words are read
         // only then.
         const inputs = inputsOf(PERSONA_PROMPT, shown);

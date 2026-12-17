@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SourceEvent } from "../../records/source";
 import type { PeriodDeps, PeriodSource } from "./changed-periods";
-import { readChangedPeriods, readChatDirectory } from "./changed-periods";
+import {
+  monthRangesOf,
+  monthSlicesOf,
+  readChangedPeriods,
+  readChatDirectory,
+  readPeriodEventsForChats,
+} from "./changed-periods";
 import { prepareChangedPeriods } from "./period-writer";
 
 const ev = (id: string, at: string, chat = "+10"): SourceEvent => ({
@@ -107,4 +113,52 @@ describe("prepared directory purity", (): void => {
     );
     expect(w.reads).toHaveLength(1);
   });
+});
+
+test("month slices cover ranges without gaps or overlap", () => {
+  const months = ["2024-03", "2024-04", "2024-05", "2024-08"];
+  const ranges = monthRangesOf(months);
+  const slices = monthSlicesOf(months);
+  expect(slices).toHaveLength(4);
+  expect(slices[0]?.since).toEqual(ranges[0]?.since);
+  expect(slices[0]?.before).toEqual(slices[1]?.since);
+  expect(slices[1]?.before).toEqual(slices[2]?.since);
+  expect(slices[2]?.before).toEqual(ranges[0]?.before);
+  expect(slices[3]).toEqual(ranges[1]);
+});
+
+test("chat period reads skip unused sources and filter each slice", () => {
+  const rows: SourceEvent[] = [
+    ev("m1", "2024-03-10T10:00:00.000Z", "+10"),
+    ev("dup", "2024-03-31T23:59:00.000Z", "+10"),
+    ev("dup", "2024-04-01T00:01:00.000Z", "+10"),
+    ev("m2", "2024-04-01T00:00:00.000Z", "+10"),
+    ev("noise", "2024-04-05T10:00:00.000Z", "+99"),
+    ev("bad-time", "not-a-date", "+10"),
+  ];
+  const calls: string[] = [];
+  const deps: PeriodDeps = {
+    path: join(mkdtempSync(join(tmpdir(), "life-slices-")), "p.sqlite"),
+    read: (name, since, before) => {
+      calls.push(`${name}:${since.toISOString()}..${before?.toISOString()}`);
+      if (name === "mail") {
+        throw new Error("should not read unused source");
+      }
+      return rows.filter((r) => {
+        const t = Date.parse(r.at);
+        return (
+          Number.isNaN(t) ||
+          (t >= since.getTime() && (!before || t < before.getTime()))
+        );
+      });
+    },
+    sources: () => [{ name: "mail" }, { name: "whatsapp" }],
+  };
+  const res = readPeriodEventsForChats(
+    new Map([["whatsapp|+10", ["2024-03", "2024-04"]]]),
+    deps
+  );
+  expect(res.failed).toEqual([]);
+  expect(calls).toHaveLength(2);
+  expect(res.events.map((e) => e.id)).toEqual(["m1", "dup", "bad-time", "m2"]);
 });

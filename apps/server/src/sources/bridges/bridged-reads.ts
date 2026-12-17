@@ -118,7 +118,9 @@ const bridgedVersionsOf = (
   to: Date | undefined
 ): { bindings: string[]; sql: string } => {
   if (chat === undefined) {
-    return { bindings: [], sql: LATEST_VERSIONS };
+    return to === undefined
+      ? { bindings: [], sql: LATEST_VERSIONS }
+      : { bindings: [to.toISOString()], sql: latestVersionsOf("at < ?2") };
   }
   if (to === undefined) {
     return { bindings: [chat], sql: latestVersionsOf("chat = ?2") };

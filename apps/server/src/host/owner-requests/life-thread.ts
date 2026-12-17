@@ -80,6 +80,7 @@ import {
   isSafePaymentCard,
   readOpenRequests,
   requestWithEventZones,
+  SHOWN_NAMING_WAIT_MS,
   unchangedOf,
 } from "./inbox";
 import { withRequestChatFiles } from "./owner-request-chat-files";
@@ -457,7 +458,9 @@ export async function readLifeConversation(
   const all = agentQuestionsNow(now);
   const offers = rateOffersOf(all);
   // An ending check shows on its matter's page, never in the thread or its count (`isInboxRequestForOwner`).
-  const allOpen = (await readOpenRequests()).filter(isSafePaymentCard);
+  const allOpen = (
+    await readOpenRequests({ coldNamingWaitMs: SHOWN_NAMING_WAIT_MS })
+  ).filter(isSafePaymentCard);
   const open = new Map(
     allOpen.filter(isInboxRequestForOwner).map((c) => [c.ref, c])
   );

@@ -19,6 +19,7 @@ import {
 import { episodesWhere, readBy } from "../episodes/read-episodes";
 import { OWNER } from "../identity/read-truth";
 import {
+  readEpisodesForUnits,
   readStepBookInputs,
   readStepObservationRefs,
 } from "../index/memory-reads";
@@ -184,13 +185,20 @@ export const readThreadBook = async (
   const ledger = readLedger();
   const row = id.startsWith("matter_") ? readMatterById(id) : undefined;
   const linked = ledger.find((a) => a.id === id)?.instruction?.ref;
+  // An episode is a step by the units it holds: the stored lines name those, never the episode.
+  const units = id.startsWith("ep_")
+    ? readEpisodesForUnits(
+        { extraIds: [id], unitIds: [] },
+        people.corrections
+      ).flatMap((e) => e.units)
+    : [];
   const stored = id.startsWith("matter_")
     ? [row].filter((m): m is MatterNow =>
         Boolean(m && m.mergedInto === undefined)
       )
     : readStepHolders(
         await readStepObservationRefs(
-          linked ? [id, linked] : [id],
+          [id, ...(linked ? [linked] : []), ...units],
           peopleReadsOf(people)
         )
       );
