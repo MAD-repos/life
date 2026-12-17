@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sha256Hex } from "@life/server/src/core/hash";
@@ -18,6 +18,7 @@ import { testConfig, testDb } from "../test-support/testing";
 import { ARCHIVE_COPY_WORKER_URL } from "../worker-urls";
 import { keepRaw, rawPack, readBackup, readBackupState } from "./backup";
 import { exportArchive } from "./export";
+import { resticFor } from "./restic";
 import { audioTiering, resolveFfmpegBinary, transcodeOpus } from "./tiering";
 
 const DAY_MS = 86_400_000;
@@ -360,7 +361,7 @@ test("raw packs >30d prune only after verified cold restic snapshot, stay report
     env.drop();
     rmSync(dir, { force: true, recursive: true });
   }
-});
+}, 30_000);
 
 test("tiering queries use partial indexes transcription_jobs_tier_due and backup_files_pack_prune_due", () => {
   const env = testDb();
@@ -452,3 +453,123 @@ test("real ffmpeg transcodes Ogg Opus to 16k/12k VOIP with preserved duration wh
     rmSync(dir, { force: true, recursive: true });
   }
 });
+
+test("real restic archives >30d cold pack with post-tag snapshot ID, survives Sunday forget, and restores both daily and cold pack", async () => {
+  const resticBinary =
+    Bun.which("restic") ??
+    (existsSync("/opt/homebrew/bin/restic")
+      ? "/opt/homebrew/bin/restic"
+      : null);
+  if (resticBinary === null) {
+    return;
+  }
+  const dir = mkdtempSync(join(tmpdir(), "voice-tier-real-restic-"));
+  const env = testDb();
+  try {
+    const audioDir = join(dir, "audio");
+    const repoDir = join(dir, "repo");
+    const audio = audioStore({ AUDIO_DIR: audioDir });
+    const packBytes = new Uint8Array([11, 22, 33, 44, 55, 66, 77, 88]);
+    const packSha = sha256Hex(packBytes);
+    const pack = rawPack("dev1", "0001", packSha);
+    await keepRaw(env.db, audio, pack, packBytes);
+    env.db
+      .update(backupFiles)
+      .set({ createdAt: new Date(NOW.getTime() - 45 * DAY_MS) })
+      .where(eq(backupFiles.key, pack.key))
+      .run();
+
+    const dbPath =
+      env.db.$client.query<{ file: string }, []>("pragma database_list").get()
+        ?.file ?? "";
+    const restic = resticFor(
+      env.db,
+      testConfig("http://localhost", {
+        AUDIO_DIR: audioDir,
+        DATABASE_PATH: dbPath,
+        RESTIC_BINARY: resticBinary,
+        RESTIC_PASSWORD: "tier-test-password",
+        RESTIC_REPOSITORY: repoDir,
+      }),
+      ARCHIVE_COPY_WORKER_URL
+    );
+    expect(restic).not.toBeNull();
+    if (restic === null) {
+      return;
+    }
+
+    // Daily backup first (Saturday), then cold-pack pruning via tiering.
+    const saturday = new Date(2026, 11, 12, 12);
+    expect(await restic.daily(saturday)).toBe(true);
+
+    const tiering = audioTiering(
+      env.db,
+      testConfig("http://localhost"),
+      audio,
+      restic,
+      { transcode: null }
+    );
+    const result = await tiering.runOnce(NOW);
+    expect(result.packsPruned).toBe(1);
+    expect(result.coldSnapshotId).not.toBeNull();
+    expect(await audio.get(pack.key)).toBeNull();
+
+    // Sunday's daily backup runs forget --prune on daily,voice,complete; cold-packs must survive.
+    const sunday = new Date(2026, 11, 13, 12);
+    expect(await restic.daily(sunday)).toBe(true);
+
+    const resticEnv = {
+      ...process.env,
+      RESTIC_PASSWORD: "tier-test-password",
+      RESTIC_REPOSITORY: repoDir,
+    };
+    const coldSnapId = result.coldSnapshotId ?? "";
+    const checkSnap = Bun.spawnSync(
+      [resticBinary, "snapshots", coldSnapId, "--json"],
+      { env: resticEnv }
+    );
+    expect(checkSnap.exitCode).toBe(0);
+    expect(checkSnap.stdout.toString()).toContain(coldSnapId);
+
+    // Documented daily restore command selects daily archive (not the cold-packs snapshot).
+    const dailyRestore = join(dir, "restore-daily");
+    const restoreDaily = Bun.spawnSync(
+      [
+        resticBinary,
+        "restore",
+        "latest",
+        "--host",
+        "voice",
+        "--tag",
+        "daily,voice,complete",
+        "--target",
+        dailyRestore,
+      ],
+      { env: resticEnv }
+    );
+    expect(restoreDaily.exitCode).toBe(0);
+    const restoredDailyFiles = [
+      ...new Bun.Glob("**/archive.sqlite").scanSync(dailyRestore),
+    ];
+    expect(restoredDailyFiles.length).toBeGreaterThan(0);
+
+    // Restoring by stored `cold_snapshot_id` recovers the exact original pack bytes.
+    const coldRestore = join(dir, "restore-cold");
+    const restoreCold = Bun.spawnSync(
+      [resticBinary, "restore", coldSnapId, "--target", coldRestore],
+      { env: resticEnv }
+    );
+    expect(restoreCold.exitCode).toBe(0);
+    const restoredPackFiles = [
+      ...new Bun.Glob(`**/${pack.key}`).scanSync(coldRestore),
+    ];
+    expect(restoredPackFiles).toHaveLength(1);
+    const recovered = await Bun.file(
+      join(coldRestore, restoredPackFiles[0] ?? "")
+    ).bytes();
+    expect(recovered).toEqual(packBytes);
+  } finally {
+    env.drop();
+    rmSync(dir, { force: true, recursive: true });
+  }
+}, 30_000);

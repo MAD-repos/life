@@ -145,3 +145,34 @@ export function parseResticSummary(stdout: string): ResticSummary | undefined {
   }
   return undefined;
 }
+
+/**
+ * Parses `restic tag --json` stdout for the replacement `new_snapshot_id` (`restic tag` rewrites
+ * a snapshot under a new ID and removes the old ID). Falls back to `originalId` if unchanged.
+ */
+export function parseResticTaggedSnapshotId(
+  stdout: string,
+  originalId: string
+): string {
+  for (const rawLine of stdout.trim().split("\n")) {
+    const line = rawLine.trim();
+    if (line.length === 0) {
+      continue;
+    }
+    try {
+      const parsed: unknown = JSON.parse(line);
+      if (
+        typeof parsed === "object" &&
+        parsed !== null &&
+        "new_snapshot_id" in parsed &&
+        typeof parsed.new_snapshot_id === "string" &&
+        parsed.new_snapshot_id.length > 0
+      ) {
+        return parsed.new_snapshot_id;
+      }
+    } catch {
+      // Ignore non-JSON lines.
+    }
+  }
+  return originalId;
+}

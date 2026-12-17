@@ -14,6 +14,7 @@ import {
   interpretResticBackup,
   isNoResticRepository,
   parseResticSummary,
+  parseResticTaggedSnapshotId,
   RESTIC_CHECK_ARGS,
   resticBackupArgs,
   resticColdPackBackupArgs,
@@ -215,8 +216,12 @@ export function resticFor(
               "restic cold-packs backup: missing snapshot summary"
             );
           }
-          await run(resticCompleteTagArgs(summary.snapshot_id));
-          const verified = await run(resticSnapshotArgs(summary.snapshot_id));
+          const tagged = await run(resticCompleteTagArgs(summary.snapshot_id));
+          const snapshotId = parseResticTaggedSnapshotId(
+            tagged.stdout,
+            summary.snapshot_id
+          );
+          const verified = await run(resticSnapshotArgs(snapshotId));
           const listed: unknown = JSON.parse(verified.stdout);
           const found = Array.isArray(listed)
             ? listed.some((entry: unknown) => {
@@ -229,18 +234,18 @@ export function resticFor(
                   return false;
                 }
                 return (
-                  entry.id === summary.snapshot_id ||
-                  entry.id.startsWith(summary.snapshot_id) ||
-                  summary.snapshot_id.startsWith(entry.id)
+                  entry.id === snapshotId ||
+                  entry.id.startsWith(snapshotId) ||
+                  snapshotId.startsWith(entry.id)
                 );
               })
             : false;
           if (!found) {
             throw new Error(
-              `restic cold-packs verify: snapshot ${summary.snapshot_id} not listed`
+              `restic cold-packs verify: snapshot ${snapshotId} not listed`
             );
           }
-          return summary.snapshot_id;
+          return snapshotId;
         } finally {
           await rm(coldStaging, { force: true, recursive: true });
         }

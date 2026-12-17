@@ -134,18 +134,18 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
   expect(restic.status().lastError).toBeNull();
   expect(existsSync(join(dir, "restic-staging"))).toBe(false);
 
-  // Permanent cold-pack snapshot: tagged `cold-packs` (never `daily`), tagged `complete`, verified via `snapshots`.
+  // Permanent cold-pack snapshot: tagged `cold-packs` (never `daily`), tagged `complete` (new ID), verified via `snapshots`.
   await mkdir(join(dir, "audio/raw/dev1"), { recursive: true });
   await writeFile(join(dir, "audio/raw/dev1/0001-abc.pack"), "rawpack");
   const snapId = await restic.archiveColdPacks(["raw/dev1/0001-abc.pack"]);
-  expect(snapId).toBe("5f2d0e1c9a");
+  expect(snapId).toBe("9a8b7c6d5e");
   const coldLog = await Bun.file(join(dir, "calls")).text();
   expect(coldLog).toContain(
     "backup --quiet --tag cold-packs --tag voice --host voice --ignore-inode --ignore-ctime"
   );
   expect(coldLog).not.toContain("--tag daily");
   expect(coldLog).toContain("tag --add complete 5f2d0e1c9a");
-  expect(coldLog).toContain("snapshots 5f2d0e1c9a");
+  expect(coldLog).toContain("snapshots 9a8b7c6d5e");
   expect(await calls()).toEqual(["cat", "backup", "tag", "snapshots"]);
   expect(existsSync(join(dir, "restic-cold-packs-staging"))).toBe(false);
 

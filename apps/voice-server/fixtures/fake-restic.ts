@@ -32,14 +32,31 @@ if (args[0] === "backup") {
   );
   process.exit(there("partial") ? 3 : 0);
 }
+if (args[0] === "tag") {
+  process.stdout.write(
+    `${JSON.stringify({
+      message_type: "changed",
+      new_snapshot_id: "9a8b7c6d5e",
+      old_snapshot_id: "5f2d0e1c9a",
+    })}\n${JSON.stringify({ changed_snapshots: 1, message_type: "summary" })}\n`
+  );
+}
 if (args[0] === "snapshots") {
-  const output = there("missing-snapshot")
-    ? "[]"
-    : JSON.stringify([
-        {
-          id: "5f2d0e1c9a000000000000000000000000000000000000000000000000000000",
-          tags: ["cold-packs", "voice", "complete"],
-        },
-      ]);
+  const requested = args[1] ?? "";
+  const matchesTagged =
+    requested === "9a8b7c6d5e" ||
+    "9a8b7c6d5e000000000000000000000000000000000000000000000000000000".startsWith(
+      requested
+    );
+  const output =
+    there("missing-snapshot") || !matchesTagged
+      ? "[]"
+      : JSON.stringify([
+          {
+            id: "9a8b7c6d5e000000000000000000000000000000000000000000000000000000",
+            original: "5f2d0e1c9a",
+            tags: ["cold-packs", "voice", "complete"],
+          },
+        ]);
   process.stdout.write(`${output}\n`);
 }
