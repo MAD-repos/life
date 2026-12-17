@@ -159,10 +159,7 @@ const PROMISE_WAIT_TEST_HOURS = 6;
 const PAGE_HEAD = 80;
 
 /** A caller of the agent tool server: the main session, or a worker whose assignment holds his words `said` (none: Life opened it). */
-const callerForRole = (
-  role: "main" | "worker",
-  said: string | null = null
-): WriteCaller =>
+const callerForRole = (role: "main" | "worker", said?: string): WriteCaller =>
   agentToolCallerOf(
     agentService,
     role === "main" ? ({ role: "main" } as never) : null,
@@ -198,14 +195,10 @@ describe("messaging switches and worker setting refusals", (): void => {
 });
 
 describe("messaging switches and worker setting writes", (): void => {
-  test("messaging-switches-and-worker-settings: retired phone rule lets non-phone apps and workers change settings on his words and undo them", async (): Promise<void> => {
+  test("messaging-switches-by-words: retired phone rule lets non-phone apps change a switch on his words", async (): Promise<void> => {
     const on = {
       changes: [{ key: "messaging.readReceipts", value: { whatsapp: true } }],
     };
-    const workerCaller = callerForRole(
-      "worker",
-      "Ask me 5 days ahead. Later: Reset ask ahead to default"
-    );
     try {
       const byWords = await CHANGE_SETTING.run(
         { ...on, said: "Turn on WhatsApp read receipts" },
@@ -218,6 +211,33 @@ describe("messaging switches and worker setting writes", (): void => {
           value: { whatsapp: true },
         },
       ]);
+      const now = await CHANGE_SETTING.run(on, settingCaller(true));
+      expect(now).toStrictEqual([
+        {
+          default: {},
+          key: "messaging.readReceipts",
+          value: { whatsapp: true },
+        },
+      ]);
+      expectWire("change_setting", now);
+      expect(readMessagingSignals("whatsapp")).toStrictEqual({
+        readReceipts: true,
+        typing: false,
+      });
+    } finally {
+      writeSettings(SETTINGS, BEFORE_SETTINGS);
+      await rm(OWNER_CHANGES, { force: true });
+    }
+  });
+});
+
+describe("a worker's words on change_setting", (): void => {
+  test("worker-settings-set-and-reset: a worker sets a setting on his words, then resets it on his words", async (): Promise<void> => {
+    const workerCaller = callerForRole(
+      "worker",
+      "Ask me 5 days ahead. Later: Reset ask ahead to default"
+    );
+    try {
       await CHANGE_SETTING.run(
         {
           changes: [
@@ -248,19 +268,6 @@ describe("messaging switches and worker setting writes", (): void => {
         ref: "preferences.askWithinDays",
         what: "preferences.askWithinDays reset to default 3 (was 5)",
       });
-      const now = await CHANGE_SETTING.run(on, settingCaller(true));
-      expect(now).toStrictEqual([
-        {
-          default: {},
-          key: "messaging.readReceipts",
-          value: { whatsapp: true },
-        },
-      ]);
-      expectWire("change_setting", now);
-      expect(readMessagingSignals("whatsapp")).toStrictEqual({
-        readReceipts: true,
-        typing: false,
-      });
     } finally {
       writeSettings(SETTINGS, BEFORE_SETTINGS);
       await rm(OWNER_CHANGES, { force: true });
@@ -268,7 +275,7 @@ describe("messaging switches and worker setting writes", (): void => {
   });
 });
 
-describe("a worker's words on change_setting", (): void => {
+describe("a worker's setting rests on its assignment's words", (): void => {
   test("worker-setting-words-from-assignment: a worker changes a setting only on a quote of the words he gave its assignment", async (): Promise<void> => {
     const ask = {
       changes: [
