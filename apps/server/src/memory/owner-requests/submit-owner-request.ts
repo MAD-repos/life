@@ -325,6 +325,10 @@ const warnIfRecentOwnerMail = (
   }
 };
 
+/** Why a `signin` card asked outside a worker's assignment is refused, in words its asker can act on. */
+export const SIGN_IN_IS_A_WORKERS =
+  "a `signin` card is a worker's, asked on its own assignment: once he signs in, only that worker is woken and can read the site (`read_signed_in_site`). Hand the task to a registered agent (the main session: `forward_owner_ask_to_agent`) and let it ask the card";
+
 /** Refuses a `signin` card his decline on this task already answered (`signInRefusalFor`), with any account or page of that site, whoever asks: a worker, a paired agent or the main session. */
 const refuseDeclinedSignIn = (
   needs: z.infer<typeof Ask>["needs"],
@@ -348,6 +352,11 @@ const refuseDeclinedSignIn = (
       : signInRefusalFor(signInRefusalsOf(cards), task, need.url);
   if (refusal !== undefined) {
     throw notDone(signInRefusalWordsOf(refusal));
+  }
+  // His sign-in serves one worker's turn (`read_signed_in_site`) and wakes that assignment alone: asked by anyone else
+  // (the main session, his token, a paired agent), it would sign him in for no one. After his decline, whose words say more.
+  if (need !== undefined && task.assignment === undefined) {
+    throw notDone(SIGN_IN_IS_A_WORKERS);
   }
 };
 

@@ -2,6 +2,7 @@ import { describe, expect, mock, test } from "bun:test";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { DAY } from "../../core/clock";
+import { OWNER_ASKER } from "../../core/life-names";
 import { readOpenRequestForOwner } from "../../host/owner-requests/inbox";
 import {
   answerRequestForOwner,
@@ -9,7 +10,10 @@ import {
 } from "../../memory/owner-requests/answer-owner-request";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { withdrawAnswer } from "../../memory/owner-requests/owner-request-after-answer";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+import {
+  SIGN_IN_IS_A_WORKERS,
+  submitOwnerRequest,
+} from "../../memory/owner-requests/submit-owner-request";
 import {
   endAssignment,
   openAssignment,
@@ -75,6 +79,9 @@ const VIEWS = [
   matterView("mat_test_kit", ["obs_test_kit"]),
   matterView("mat_decline_kit", ["obs_decline_kit"]),
   matterView("mat_undo_kit", ["obs_undo_kit"]),
+  matterView("mat_owner_kit", ["obs_owner_kit"]),
+  matterView("mat_worker_kit", ["obs_worker_kit"]),
+  matterView("mat_planner_kit", ["obs_planner_kit"]),
 ];
 
 type AgentService = ReturnType<typeof setup>["agentService"];
@@ -172,6 +179,37 @@ describe("a decline across workers", () => {
       (error: unknown) => String(error)
     );
     expect(paired).toContain("he declined signing in to example.com");
+  });
+});
+
+describe("whose sign-in card", () => {
+  test("only a worker on its own assignment asks a sign-in card: the main session, his token and a paired agent are refused on an open matter too", async () => {
+    const { agentService } = setup();
+    const s = workerOn(agentService, "worker_kit");
+    const fromWorker = await withMatters(VIEWS, () =>
+      submitAgentRequest(
+        agentService,
+        s,
+        signInCard("https://accounts.example.com/login", "work", "worker_kit")
+      )
+    ).then(
+      () => "asked",
+      (error: unknown) => String(error)
+    );
+    expect(fromWorker).toBe("asked");
+    // The main session asks as `owner` (his own cards), like his token; a paired agent over the connector by its name.
+    for (const asker of [OWNER_ASKER, "planner"]) {
+      const refused = await withMatters(VIEWS, () =>
+        submitOwnerRequest(
+          asker,
+          signInCard("https://other.example.org/login", "work", `${asker}_kit`)
+        )
+      ).then(
+        () => "asked",
+        (error: unknown) => String(error)
+      );
+      expect(refused).toContain(SIGN_IN_IS_A_WORKERS);
+    }
   });
 });
 
