@@ -1,0 +1,123 @@
+import LifeNavigation
+import LifeUI
+import SwiftUI
+
+/// One toast: a capsule of the bars' clear glass. A tap opens its second line; a swipe up or sideways puts it away; news
+/// goes by itself, its time stopped while he holds it or reads its second line.
+struct ToastView: View {
+    let entry: Toasts.Stack.Entry
+
+    @Environment(Toasts.self) private var toasts
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isOpen = false
+    @State private var offset = CGSize.zero
+    /// Ends with the touch, however it ends: the system may take a gesture away without ending it.
+    @GestureState private var isHeld = false
+    @ScaledMetric private var markSize: CGFloat = 15
+
+    private struct Time: Equatable {
+        let posting: Int
+        let isStopped: Bool
+    }
+
+    private var toast: Toast { entry.content }
+
+    var body: some View {
+        words
+            .padding(.horizontal, Metrics.Spacing.l)
+            .padding(.vertical, Metrics.Spacing.s)
+            .frame(minHeight: Metrics.tapTarget)
+            // A capsule on one line; its corners stay as it opens to two.
+            .glassEffect(.bar.interactive(), in: .rect(cornerRadius: Metrics.tapTarget / 2))
+            // Formed in place: the morph out of a neighbour (the default) starts a narrow capsule off to one side.
+            .glassEffectTransition(.materialize)
+            .contentShape(.rect(cornerRadius: Metrics.tapTarget / 2))
+            .onTapGesture { toggle() }
+            .simultaneousGesture(swipe)
+            .offset(offset)
+            .padding(.horizontal, Metrics.gutter)
+            .onChange(of: isHeld) { if !isHeld { settle() } }
+            .task(id: Time(posting: entry.posting, isStopped: isHeld || isOpen)) { await leaveInTime() }
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(toast.more == nil ? [] : .isButton)
+            .accessibilityLabel(toast.spoken)
+            .accessibilityValue(toast.more ?? "")
+            .accessibilityIdentifier(toast.accessibilityID)
+            .accessibilityAction { toggle() }
+            .accessibilityAction(named: "Dismiss") { toasts.dismiss(entry.subject) }
+            .onChange(of: toast.title) { isOpen = false }
+    }
+
+    private var words: some View {
+        VStack(spacing: Metrics.Spacing.optical) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Metrics.Spacing.s) {
+                    mark
+                    title
+                    detail
+                }
+                .fixedSize()
+                HStack(spacing: Metrics.Spacing.s) {
+                    mark
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                        title
+                        detail
+                    }
+                }
+            }
+            // New words come in focus as the old go out of it, in the same capsule.
+            .id(toast.title)
+            .transition(.blurReplace)
+            if isOpen, let more = toast.more {
+                Text(more).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                    .transition(.blurReplace)
+            }
+        }
+    }
+
+    private var mark: some View {
+        Glyph(toast.mark, size: markSize).foregroundStyle(toast.isDone ? Palette.ok : Palette.muted)
+    }
+
+    private var title: some View { Text(toast.title).font(.lineStrong).foregroundStyle(Palette.fg) }
+
+    @ViewBuilder private var detail: some View {
+        if let detail = toast.detail { Text(detail).font(.line).foregroundStyle(Palette.muted) }
+    }
+
+    /// From the first touch, so a finger resting on a toast holds it too.
+    private var swipe: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($isHeld) { _, isHeld, _ in isHeld = true }
+            .onChanged { offset = ToastSwipe.offset(of: $0.translation) }
+            .onEnded { letGo($0) }
+    }
+
+    private func letGo(_ drag: DragGesture.Value) {
+        let end = ToastSwipe.exit(to: drag.predictedEndTranslation)
+        // Under Reduce Motion it fades where it was let go.
+        if end == nil || !reduceMotion {
+            let speed = ToastSwipe.speed(of: drag.velocity, from: offset, to: end ?? .zero)
+            Motion.animate(Motion.toastLetGo(speed: speed)) { offset = end ?? .zero }
+        }
+        if end != nil { toasts.dismiss(entry.subject) }
+    }
+
+    private func settle() {
+        if toasts.stack.holds(entry.subject), offset != .zero {
+            Motion.animate(Motion.toastLetGo(speed: 0)) { offset = .zero }
+        }
+    }
+
+    private func toggle() {
+        guard toast.more != nil else { return }
+        Motion.animate(Motion.toast) { isOpen.toggle() }
+    }
+
+    /// News goes once its time is up, the time starting over when it is posted again, held or opened.
+    private func leaveInTime() async {
+        guard case .seconds(let seconds) = entry.stay, !isHeld, !isOpen else { return }
+        do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+        toasts.expire(entry)
+    }
+}
