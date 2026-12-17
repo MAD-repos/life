@@ -34,7 +34,7 @@ const RAW_PARSER = /import[\s\S]*?\bparseArgs\b[\s\S]*?from ["']node:util["']/u;
 const EXPORT_META = /^export const meta/mu;
 const SCRIPT_REFS =
   /(?:scripts|\.claude\/workflows)\/[\w./-]+\.(?:ts|js|sh)\b/gu;
-const DSYMS_CALL = /\barchive\s*\(/u;
+const DSYMS_CALL = /\barchive(?:Dsyms)?\(/u;
 
 const scriptHelperViolationsOf = (files: [string, string][]) => {
   const handArgv: string[] = [];
