@@ -25,7 +25,7 @@ struct InstructionsPage: View {
                     SettingsNote(
                         text: search.isEmpty ? "Tell Life how you like things done." : "No matching preferences")
                 }
-                if edit == nil && !lines.isEmpty {
+                if edit == nil, !lines.isEmpty {
                     SettingsNote(text: "Tap a preference to change it.")
                 }
                 ForEach(lines) { line in

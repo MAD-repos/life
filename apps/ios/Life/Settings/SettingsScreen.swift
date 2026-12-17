@@ -64,7 +64,7 @@ struct SettingsScreen: View {
                 InstructionsPage(path: Binding(get: { door.settingsPath }, set: { door.settingsPath = $0 }))
             case .instruction(let scope):
                 SettingsScroll {
-                    PreferenceEditor(line: nil, fixed: scope, done: { dismiss() })
+                    PreferenceEditor(line: nil, fixed: scope) { dismiss() }
                 }.navigationTitle(GlanceCopy.instructions)
             case .history: InstructionsHistoryPage()
             case .textAndSpacing: TextAndSpacingPage()
@@ -99,6 +99,24 @@ struct SettingsScreen: View {
         (life.instructions.value?.defaults ?? []).filter { $0.section == section }.map(\.setting)
     }
 
+    private var showsPreferences: Bool {
+        search.isEmpty || GlanceCopy.instructions.localizedCaseInsensitiveContains(search)
+            || "Instructions".localizedCaseInsensitiveContains(search)
+    }
+
+    private var preferencesGroup: some View {
+        group([SettingsPath.instructions]) { _ in
+            Row(
+                title: GlanceCopy.instructions, icon: "text.quote",
+                detail: life.instructions.value.map { "\($0.count)" }, isInList: true
+            ) { RowValue() }
+        } open: {
+            $0
+        } identify: { _ in
+            AID.preferences
+        }
+    }
+
     private var root: some View {
         SettingsScroll(spacing: Metrics.Spacing.l) {
             VStack(spacing: Metrics.Spacing.l) {
@@ -127,21 +145,7 @@ struct SettingsScreen: View {
                         ReadWait(state: life.settings)
                     }
                 }
-                let showsPreferences =
-                    search.isEmpty || GlanceCopy.instructions.localizedCaseInsensitiveContains(search)
-                    || "Instructions".localizedCaseInsensitiveContains(search)
-                if showsPreferences {
-                    group([SettingsPath.instructions]) { _ in
-                        Row(
-                            title: GlanceCopy.instructions, icon: "text.quote",
-                            detail: life.instructions.value.map { "\($0.count)" }, isInList: true
-                        ) { RowValue() }
-                    } open: {
-                        $0
-                    } identify: { _ in
-                        AID.preferences
-                    }
-                }
+                if showsPreferences { preferencesGroup }
                 if search.isEmpty {
                     group(PhonePage.listed) { page in
                         Row(title: page.title, icon: page.symbol, isInList: true) { RowValue() }
@@ -158,7 +162,7 @@ struct SettingsScreen: View {
                         } ?? []
                     if view == nil {
                         ReadWait(state: life.settings).padding(.horizontal, Metrics.gutter)
-                    } else if found.isEmpty && !showsPreferences {
+                    } else if found.isEmpty, !showsPreferences {
                         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                             Text("No matching settings").font(.rowTitle).foregroundStyle(Palette.fg)
                             Text("Try another word or check a section below.").font(.line).foregroundStyle(
