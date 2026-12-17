@@ -44,6 +44,13 @@ import Testing
 
 @Test func aReceiptCachedBeforeChangesReadsWithNone() throws {
     let old = try JSONDecoder().decode(MemoryReceipt.self, from: Data(#"{"words":["No ice"]}"#.utf8))
-    #expect(old == MemoryReceipt(words: ["No ice"]))
+    #expect(old == MemoryReceipt(words: ["No ice"]) && !old.isEmpty)
+    #expect(MemoryReceipt(words: [], changes: []).isEmpty)
     #expect(MemoryReceipt(acts: [.done(matter: nil), .setting]) == nil)
+    let mixed = MemoryReceipt(acts: [
+        .done(matter: nil, savedWords: "Window seat", what: "Saved to memory"),
+        .done(matter: nil, what: #"Added to-do "Milk""#),
+        .done(matter: nil, what: "Dropped a matter"),
+    ])
+    #expect(mixed == MemoryReceipt(words: ["Window seat"], changes: [#"Added to-do "Milk""#, "Dropped a matter"]))
 }
