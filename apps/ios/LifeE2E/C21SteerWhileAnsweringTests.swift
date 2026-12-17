@@ -1,0 +1,77 @@
+import XCTest
+
+/// Regression case `steer-while-answering` (#2321): while Life still answers, the field stays open. Empty, it shows
+/// Stop beside the microphone; his words turn it back to Send, which sends them at once to steer the answer under way.
+@MainActor final class C21SteerWhileAnsweringTests: FlowTest {
+    func testSteerWhileAnswering() {
+        launch("Steer")
+        appears(field, "the thread")
+        field.tap()
+        // Keys typed before the keyboard is up are lost.
+        appears(app.keyboards.firstMatch, "the keyboard")
+        field.typeText("Plan my week")
+        app.buttons["Send"].tap()
+        let stop = app.buttons["Stop"]
+        appears(stop, "Stop, while Life answers")
+        appears(app.buttons["Dictate"], "dictation stays available for a follow-up")
+        poll("his question is visible above the composer") {
+            text("Plan my week").isHittable && text("Plan my week").frame.maxY <= self.field.frame.minY
+        }
+        appears(text("Reading your asks"), "the activity while waiting for words")
+        field.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { field.tap() }
+        field.typeText("Skip Friday")
+        vanishes(stop, "Stop, once he wrote")
+        app.buttons["Send"].tap()
+        poll("his words reached Life while it answered") { asks().count == 2 }
+        XCTAssertEqual(asks(), ["Plan my week", "Skip Friday"])
+        // His second words reached Life before its first answer ended (about 18 s at `pace: 1`).
+        let order = calls().compactMap { call -> String? in
+            call["note"] as? String == "paced answer ended" ? "ended" : call["words"] as? String
+        }
+        XCTAssertEqual(Array(order.prefix(2)), ["Plan my week", "Skip Friday"])
+    }
+
+    private func asks() -> [String] {
+        calls().filter { $0["tool"] as? String == "ask_life" }.compactMap { $0["words"] as? String }
+    }
+}
+
+@MainActor final class ComposerPhotosTests: FlowTest {
+    /// Run on a simulator with the sample Photos library.
+    func testOneAddAttachesTheSelectedPhoto() {
+        launch("Steer")
+        appears(field, "Life composer")
+        tapAtRest(app.buttons["Add photos or files"])
+        tapAtRest(app.buttons["Photos"].firstMatch)
+        let add = element("photos.add")
+        appears(add, "a fresh selection")
+        XCTAssertFalse(add.isEnabled)
+        let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH %@", "Photo,")).firstMatch
+        appears(photo, "a photo in the simulator library")
+        tapAtRest(photo)
+        poll("selecting a photo enables the composer's Add button") { add.isEnabled }
+        XCTAssertGreaterThan(add.frame.minY, photo.frame.maxY)
+        poll("the sheet's Add button stays reachable") { add.isHittable }
+        tapAtRest(add)
+        vanishes(add, "the dismissed picker")
+        appears(app.buttons["Remove Photo.jpg"], "the selected photo in the composer")
+        XCTAssertFalse(calls().contains { $0["tool"] as? String == "ask_life" })
+    }
+
+    func testPhotosCanBeCancelledAndReopenedWithFilesAvailable() {
+        launch("Steer")
+        appears(field, "Life composer")
+        for _ in 0..<2 {
+            tapAtRest(app.buttons["Add photos or files"])
+            tapAtRest(app.buttons["Photos"].firstMatch)
+            let add = element("photos.add")
+            appears(add, "a fresh selection")
+            XCTAssertFalse(add.isEnabled)
+            XCTAssertTrue(app.buttons["Choose from Files"].isHittable)
+            tapAtRest(app.buttons["Cancel"].firstMatch)
+            vanishes(add, "the dismissed picker")
+        }
+        XCTAssertFalse(calls().contains { $0["tool"] as? String == "ask_life" })
+    }
+}

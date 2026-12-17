@@ -31,10 +31,6 @@ struct ChatPageSends: View {
             }
         }
         .padding(.top, Metrics.Spacing.s)
-        // A sent one's messages landed, each as its part was confirmed: each stands in for its own no more.
-        .onChange(of: landedCards, initial: true) { _, cards in
-            sends.shown(byCards: cards.reduce(into: [:]) { counts, card in counts[card, default: 0] += 1 })
-        }
         // An edited message's words landed: his edit stands in for them no more.
         .onChange(of: editedTexts, initial: true) { _, texts in sends.shown(texts: texts) }
     }
@@ -53,15 +49,6 @@ struct ChatPageSends: View {
         }
         let editing = life.cards.draftEdit(in: target)?.ref
         return shown.filter { $0.draft.requestForOwner != editing }
-    }
-
-    /// Files can arrive before their caption. Count a file as the bubble only for a send without words.
-    private var landedCards: [String] {
-        let filesOnly = Set(sends.outgoing.compactMap { $0.card.words == [""] ? $0.ref : nil })
-        return page.messages.compactMap { message in
-            guard let ref = message.sentByCard else { return nil }
-            return message.hasWords || (filesOnly.contains(ref) && !message.files.isEmpty) ? ref : nil
-        }
     }
 
     /// The words the page shows on each message he is editing.

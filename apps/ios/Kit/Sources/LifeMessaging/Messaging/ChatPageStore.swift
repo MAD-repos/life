@@ -97,8 +97,10 @@ public final class ChatPageStore {
     public private(set) var days: [ChatDisplayDay] = []
     public private(set) var language: String?
 
+    @ObservationIgnored var reconcileSends: ([ChatMessage]) -> Void = { _ in }
     private func rebuildDisplay() {
         messages = pages.flatMap(\.messages).sorted { $0.at < $1.at }
+        reconcileSends(messages)
         shown = messages.compactMap { m in m.look(showsHidden: showsHidden).map { (m, $0) } }
         places = ChatRuns.of(
             shown.map(\.message), gap: Self.runGap,
@@ -136,15 +138,12 @@ public final class ChatPageStore {
             .map(\.id.description)
     }
 
-    /// The archive's first message is held: "Start of your history".
     public var holdsStart: Bool { isStart }
     public var hasEarlier: Bool { pages.first?.earlier != nil }
     public var hasLater: Bool { later != nil }
 
-    /// Its chats: the one, or a merged page's members.
     public var chats: [ChatRef] {
-        if case .chat(let chat) = target { return [chat] }
-        return read.value?.chat.merged?.map(\.ref) ?? []
+        target.chatRef.map { [$0] } ?? read.value?.chat.merged?.map(\.ref) ?? []
     }
 
     /// Send receipts only for eligible chats, each through its newest incoming message.
@@ -189,7 +188,8 @@ public final class ChatPageStore {
     // MARK: Reads
 
     internal func refreshDraftState() async {
-        if isOpen { await readNewest() }
+        seeded = nil
+        if isOpen { resume = nil; await readNewest() }
     }
 
     /// Open at the newest message or a link target, resetting hidden messages and the unread divider.
@@ -374,28 +374,21 @@ public final class ChatPageStore {
         }
     }
 
-    // MARK: Changes
-
-    /// `chat.changed` facts naming this page's chats (a `reread` names none): a receipt moves the ticks with no read;
-    /// any other fact but typing (drawn from the list's) reads what came after the newest held, and the newest page
-    /// again so edits, deletions and reactions show. Nothing while closed.
+    /// Draft and reread events can tag a message already behind the cursor. Keep the cursor
+    /// invalid until a newest-page read succeeds, even when a newer request cancels this one.
     func apply(_ facts: [ChatChanged]) async {
         let chats = Set(chats)
-        if facts.contains(where: { fact in
-            (fact.changes.contains(.reread) || fact.chat.map(chats.contains) == true)
-                && fact.changes.contains { ![.typing, .receipt, .networkReach].contains($0) }
-        }) {
-            seeded = nil
-        }
-        guard isOpen else { return }
         var reads = false
         for fact in facts where fact.changes.contains(.reread) || fact.chat.map(chats.contains) == true {
-            if let receipt = fact.readThrough, fact.changes.contains(.receipt) {
+            if isOpen, let receipt = fact.readThrough, fact.changes.contains(.receipt) {
                 receive(receipt.theirs, receipt.delivered, in: fact.chat)
             }
+            if fact.changes.contains(.draft) || fact.changes.contains(.reread) { resume = nil }
             reads = reads || fact.changes.contains { ![.typing, .receipt, .networkReach].contains($0) }
         }
-        if reads { await readNewest() }
+        guard reads else { return }
+        seeded = nil
+        if isOpen { await readNewest() }
     }
 
     /// The newest page again, folded into what is held: each message it holds replaced, the new ones placed by time

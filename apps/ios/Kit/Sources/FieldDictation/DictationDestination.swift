@@ -22,8 +22,8 @@ extension Dictation {
     /// Routes this field exclusively to `mode`'s destination, cancelling any active run or retained retry audio so
     /// audio recorded for one destination is never retried on the other.
     public func route(
-        to mode: PhoneDictationMode, target: ServerClient.DictationTarget = .field,
-        apple: DictationDestination, host: DictationDestination
+        to mode: PhoneDictationMode, apple: DictationDestination, host: DictationDestination,
+        target: ServerClient.DictationTarget = .field
     ) {
         cancel()
         self.target = target

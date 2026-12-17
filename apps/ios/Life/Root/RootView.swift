@@ -718,7 +718,7 @@ struct RootView: View {
 
 }
 
-private extension EnvironmentValues {
+extension EnvironmentValues {
     var systemRailEdge: HorizontalEdge? {
         if #available(iOS 27.1, *) { return toolbarVerticalEdge }
         return nil

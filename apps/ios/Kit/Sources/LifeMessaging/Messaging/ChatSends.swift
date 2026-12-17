@@ -45,9 +45,7 @@ public final class ChatSends {
         public var phase: Phase
     }
     public enum Phase: Equatable, Sendable {
-        case held
-        case going
-        case sent
+        case held, going, sent
         case ended(ActionFailure)
     }
     /// His edit of one of his sent messages: its new words, drawn on that message's own bubble.
@@ -65,14 +63,13 @@ public final class ChatSends {
     }
     /// Confirmed sends are reloadable from Life; unfinished or uncertain work pins its composer.
     public var hasUnfinishedWork: Bool {
-        outgoing.contains { if case .sent = $0.phase { false } else { true } }
-            || edits.values.contains { !$0.isSent } || answeringDraft != nil
+        outgoing.contains { $0.phase != .sent } || edits.values.contains { !$0.isSent } || answeringDraft != nil
     }
-    /// His Sends on this page, in order.
+    /// Pending and confirmed sends waiting for their own message IDs.
     public private(set) var outgoing: [Outgoing] = []
     /// An agent draft sending or sent from this page, until the page shows each of its messages.
     public private(set) var activeDraft: ActiveDraftSend?
-    /// His edits on this page, pending on their own bubble until shown.
+    /// Edits waiting for the page to show their new words.
     public private(set) var edits: [MessageRef: Edit] = [:]
     /// His typed card a "wrote since" stopped: its words are back in the composer.
     public private(set) var blocked: Outgoing?
@@ -92,7 +89,6 @@ public final class ChatSends {
     private let handBackMatter: @MainActor (String) async -> Void
     private var landedByCard: [String: Int] = [:]
     private var shownTexts: [MessageRef: String] = [:]
-    /// Puts Sends back in the composer, in order.
     @ObservationIgnored public var giveBack: @MainActor ([ReturnedSend]) -> Void = { _ in }
 
     init(
@@ -184,14 +180,24 @@ public final class ChatSends {
         giveBack(held.map(\.card.returned))
     }
 
-    /// How many of each card's messages the page now shows (`sentByCard`, each part as it is confirmed).
-    public func shown(byCards counts: [String: Int]) {
+    /// A file can arrive before its caption. Only file-only sends count that as their bubble.
+    func shown(messages: [ChatMessage]) {
+        guard !outgoing.isEmpty || activeDraft != nil else { return }
+        let filesOnly = Set(outgoing.compactMap { $0.card.words == [""] ? $0.ref : nil })
+        var counts: [String: Int] = [:]
+        for message in messages {
+            guard let ref = message.sentByCard else { continue }
+            if message.hasWords || (filesOnly.contains(ref) && !message.files.isEmpty) { counts[ref, default: 0] += 1 }
+        }
+        shown(byCards: counts)
+    }
+
+    func shown(byCards counts: [String: Int]) {
         landedByCard = counts
         dropShown()
     }
     /// How many of `ref`'s messages the page shows: its first ones, which no longer stand in at the foot.
     public func landed(_ ref: String?) -> Int { ref.flatMap { landedByCard[$0] } ?? 0 }
-    /// The words the page now shows on each message he edits.
     public func shown(texts: [MessageRef: String]) {
         shownTexts = texts
         dropShown()

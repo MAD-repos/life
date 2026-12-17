@@ -26,7 +26,6 @@ public final class MessagingStore {
         get { reads.noteRead }
         set { reads.noteRead = newValue }
     }
-    /// Both lists use the same reachability check.
     @ObservationIgnored public var isOutOfReach: () -> Bool {
         get { list.isOutOfReach }
         set { (list.isOutOfReach, archived.isOutOfReach) = (newValue, newValue) }
@@ -115,18 +114,17 @@ public final class MessagingStore {
         }
     }
 
-    /// Share the same page across navigation paths.
     public func page(_ target: ChatPageTarget) -> ChatPageStore {
         touch(target)
         if let page = pages[target] { return page }
         let page = ChatPageStore(
             target: target, list: list, archived: archived, api: api, reads: reads, calendar: calendar, sleep: sleep
         ) { [weak self] in self?.front.isActive == true && self?.front.tab == .messaging }
+        page.reconcileSends = { [weak self] in self?.chatSends[target]?.shown(messages: $0) }
         pages[target] = page
         return page
     }
 
-    /// Share pending sends across all views of the same chat.
     public func sends(_ target: ChatPageTarget) -> ChatSends {
         touch(target)
         if let sends = chatSends[target] { return sends }
@@ -200,10 +198,14 @@ public final class MessagingStore {
         }
         guard isReachable() else { return .outOfReach }
         let outcome: ActionState<ActionProof> = await self.answer(request)
-        let end: ChatAnswerEnd = .answered(ref: request.ref, outcome)
-        if case .typed = answer { return end }
-        await refreshDraft(in: target)
-        return end
+        if case .typed = answer {
+            if DraftDelivery(outcome) == .sent {
+                Task { [weak page = pages[target]] in await page?.refreshDraftState() }
+            }
+        } else {
+            await refreshDraft(in: target)
+        }
+        return .answered(ref: request.ref, outcome)
     }
 
     private func refreshDraft(in target: ChatPageTarget) async {
@@ -287,7 +289,6 @@ public final class MessagingStore {
         }
     }
 
-    /// Close a page only when the last view of its target leaves the path.
     public func closePages(notIn shown: Set<ChatPageTarget>) {
         for (target, page) in pages where page.isOpen && !shown.contains(target) { page.close() }
         pruneClosedChats()
