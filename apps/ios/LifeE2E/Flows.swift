@@ -633,10 +633,13 @@ import XCTest
     func testOutOfReachIsOneToast() {
         launch("O3")
         openTheAsk()
-        appears(element(AID.askAnswer(Self.ask, "send")), "Send")
+        let send = element(AID.askAnswer(Self.ask, "send"))
+        appears(send, "Send")
+        let sendY = send.frame.midY
         step(1)
         // Over a pushed page too: the toast is the app's, not the thread's.
         appears(element(AID.noticeOutOfReach), "Your computer isn't answering, over the ask's page")
+        XCTAssertEqual(send.frame.midY, sendY, accuracy: 1, "the toast floats without moving the page")
         tap(AID.askAnswer(Self.ask, "send"))
         goBack("the ask's page")
         appears(element(AID.noticeOutOfReach), "the toast over the thread")

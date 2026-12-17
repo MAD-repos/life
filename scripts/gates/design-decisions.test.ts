@@ -464,6 +464,15 @@ const checks: Record<string, () => void> = {
     expect(rootView).toContain(
       ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }"
     );
+    const bar = rootView.slice(
+      rootView.indexOf("private func bottomBar"),
+      rootView.indexOf("private var askField")
+    );
+    expect(bar).toContain("CompactTabsSlot()");
+    expect(bar).not.toContain(".background");
+    expect(app("Thread/ThreadView")).toContain(
+      ".scrollEdgeEffectStyle(.soft, for: .vertical)"
+    );
     expect(rootView).toContain("if case .file? = page {} else { askField }");
     expect(rootView).toContain("door.closeOverlays()");
     expect(rootView).not.toContain("ZoomBackdropBlur");
