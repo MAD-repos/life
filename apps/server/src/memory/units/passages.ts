@@ -180,7 +180,9 @@ function deletionNeedlesFor(
   if (relevantRefs.length === 0) {
     return { key: "", needles: [] };
   }
-  const uniqueRefs = [...new Set(relevantRefs)].sort();
+  const uniqueRefs = [...new Set(relevantRefs)].sort((a, b) =>
+    a.localeCompare(b)
+  );
   const key = JSON.stringify(
     uniqueRefs.map((ref) => [
       ref,
@@ -331,7 +333,7 @@ function filteredPassageCandidates(
       if (isGone(row.unit, d)) {
         return false;
       }
-      if (!stale?.staleIds.has(row.id)) {
+      if (stale === null || !stale.staleIds.has(row.id)) {
         return true;
       }
       const norm = stale.changedNormalized.get(row.id);
@@ -361,7 +363,9 @@ function filteredPassageCandidates(
         `select id, unit, hash from passages where ${f.sql}`
       )
       .all(...f.args)
-      .filter((row) => !(isGone(row.unit, d) || stale?.staleIds.has(row.id)))
+      .filter(
+        (row) => !(isGone(row.unit, d) || stale?.staleIds.has(row.id) === true)
+      )
       .map(({ hash, id }) => ({ hash, id }));
   }
   return { count: mail ? heldUnits.size : matching.length, hashes, held };
