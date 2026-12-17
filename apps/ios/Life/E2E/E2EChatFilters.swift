@@ -5,7 +5,7 @@
     /// His chat filters in the fake Life: its changes (`change_local_chat_state {filter}`) and "Keep in my list" held until the
     /// app ends, and every `read_chat_list` after them answered with what now holds. What the filters catch is the step's
     /// `read_chat_list.filter` fixture, a list of chats each with its `caught`.
-    internal nonisolated enum E2EChatFilters {
+    nonisolated internal enum E2EChatFilters {
         private struct Held {
             var filters: [[String: String]] = [["id": "cf_ads", "words": "Ads, promotions and marketing"]]
             var off: Set<String> = []

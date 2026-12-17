@@ -64,7 +64,7 @@ public final class ChatListStore {
     @ObservationIgnored var isPolling: () -> Bool = { false }
     @ObservationIgnored var didRead: () -> Void = {}
     /// A change of his chat filters was recorded: the other lists (the archived one, a filter's) are read again too.
-    @ObservationIgnored var didChangeFilters: () async -> Void = {}
+    @ObservationIgnored var didChangeFilters: (() async -> Void)?
     @ObservationIgnored let api: any LifeAPI
     @ObservationIgnored let actions: LifeActions
     /// His calendar, in his zone: a week's mute ends at this hour 7 days on.

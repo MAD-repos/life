@@ -286,7 +286,7 @@ extension ChatListStore {
             filtersTurned[id] = isOn
             return { [self] in filtersTurned[id] = before }
         }
-        if isDone { await didChangeFilters() }
+        if isDone { await didChangeFilters?() }
         return isDone
     }
 
