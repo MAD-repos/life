@@ -1,0 +1,1272 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Life · Vault</title>
+    <link rel="stylesheet" href="../../../assets/brand/tokens.css" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: light-dark(#e1e3e7, #191a1d);
+        color: var(--fg);
+        font:
+          450 16px/1.36 -apple-system,
+          BlinkMacSystemFont,
+          system-ui,
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      button,
+      select {
+        appearance: none;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+        padding: 0;
+        min-height: 44px;
+      }
+      button:active {
+        opacity: 0.68;
+      }
+      button:focus-visible,
+      select:focus-visible {
+        outline: 2px solid var(--ai);
+        outline-offset: 2px;
+      }
+      .screen .primary:disabled {
+        background: var(--wash);
+        color: var(--muted);
+        cursor: default;
+      }
+      .dark .secondary {
+        background: var(--tint);
+      }
+      .empty .value b {
+        color: var(--muted);
+        font-weight: 450;
+      }
+      .brand .site {
+        font-size: 16px;
+        color: var(--fg);
+      }
+      .label + .block {
+        margin-top: 0;
+      }
+      .screen .label {
+        font-size: 15px;
+        letter-spacing: 0;
+      }
+      .row.chosen {
+        color: var(--ai);
+      }
+      p,
+      .notice,
+      .value small {
+        text-wrap: pretty;
+      }
+      .mobile small {
+        font-size: 12px;
+      }
+
+      svg {
+        display: block;
+        flex: none;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      main {
+        width: min(100%, 734px);
+        margin: clamp(12px, 4%, 64px) auto;
+        display: grid;
+        grid-template-columns: minmax(320px, 398px) minmax(210px, 258px);
+        gap: clamp(18px, 5%, 48px);
+        justify-content: center;
+        align-items: start;
+      }
+      .device {
+        width: 100%;
+        padding: 6px;
+        border-radius: 52px;
+        background: #28292c;
+      }
+      .screen {
+        background: var(--bg);
+        color: var(--fg);
+        border-radius: 47px;
+        overflow: hidden;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        min-height: 758px;
+        letter-spacing: -0.24px;
+        color-scheme: light;
+      }
+      .screen.dark {
+        color-scheme: dark;
+      }
+      .status,
+      .nav,
+      .bar,
+      .line,
+      .row,
+      .pair,
+      .source,
+      .sideHead,
+      .mobile,
+      .bottom,
+      .brand {
+        display: flex;
+        align-items: center;
+      }
+      .status {
+        height: 48px;
+        justify-content: space-between;
+        padding: 0 31px;
+        font-size: 16px;
+        font-weight: 650;
+        letter-spacing: -0.35px;
+      }
+      .island {
+        position: absolute;
+        background: black;
+        width: 106px;
+        height: 29px;
+        left: 50%;
+        transform: translateX(-50%);
+        border-radius: 32px;
+        top: 10px;
+      }
+      .nav {
+        justify-content: space-between;
+        padding: 6px 19px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--muted);
+      }
+      .back,
+      .circle {
+        width: 44px;
+        height: 44px;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        background: var(--tint);
+        color: var(--fg);
+      }
+      .nav .back {
+        background: light-dark(#fff9, var(--glass));
+      }
+      .inner {
+        padding: 24px 23px 20px;
+        flex: 1;
+      }
+      h1 {
+        font: 600 34px/1.09 var(--sans);
+        letter-spacing: -1.45px;
+        text-wrap: balance;
+      }
+      .lead {
+        font-size: 17px;
+        line-height: 1.42;
+        letter-spacing: -0.36px;
+        margin-top: 11px;
+        text-wrap: pretty;
+      }
+      .muted,
+      .hint,
+      small {
+        color: var(--muted);
+      }
+      .hint,
+      small {
+        font-size: 14px;
+        line-height: 1.4;
+        letter-spacing: -0.15px;
+      }
+      .hint {
+        margin-top: 12px;
+      }
+      .brand {
+        gap: 9px;
+        color: var(--muted);
+        font-size: 14px;
+        font-weight: 600;
+        margin-bottom: 18px;
+      }
+      .brand .site {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .brand .logo {
+        margin-right: 2px;
+      }
+      .group {
+        margin-top: 24px;
+      }
+      .block {
+        background: var(--wash);
+        border-radius: 18px;
+        padding: 4px 0;
+      }
+      .row {
+        width: 100%;
+        gap: 13px;
+        text-align: left;
+        padding: 13px 15px;
+        min-height: 58px;
+        font-size: 16px;
+      }
+      .row + .row {
+        padding-top: 10px;
+      }
+      .value {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .value b,
+      .value small {
+        display: block;
+      }
+      b {
+        font-weight: 600;
+      }
+      .value small {
+        margin-top: 2px;
+      }
+      .row > svg:last-child {
+        color: var(--muted);
+      }
+      .row.chosen > svg:last-child {
+        color: var(--ai);
+      }
+      .primary,
+      .secondary {
+        width: 100%;
+        display: flex;
+        gap: 9px;
+        justify-content: center;
+        align-items: center;
+        border-radius: 99px;
+        background: var(--fg);
+        color: var(--on);
+        min-height: 54px;
+        font-weight: 600;
+        letter-spacing: -0.25px;
+        font-size: 17px;
+        padding: 10px 12px;
+      }
+      .secondary {
+        background: var(--wash);
+        color: var(--fg);
+        font-size: 15px;
+        min-height: 48px;
+      }
+      .pair {
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .secondary:only-child {
+        width: 100%;
+      }
+      .actions {
+        margin-top: 24px;
+      }
+      .good {
+        color: var(--ok);
+        background: var(--wash);
+      }
+      .bad {
+        color: var(--flag);
+      }
+      .bottom {
+        padding: 12px 22px 4px;
+        justify-content: center;
+      }
+      .ask {
+        width: 100%;
+        justify-content: space-between;
+        display: flex;
+        align-items: center;
+        border-radius: 30px;
+        background: light-dark(#fffc, var(--glass));
+        padding: 0 17px;
+        min-height: 50px;
+        color: var(--muted);
+        gap: 10px;
+      }
+      .ask span {
+        flex: 1;
+        text-align: left;
+        font-size: 17px;
+      }
+      .ask svg {
+        color: var(--fg);
+      }
+      .home {
+        margin: 14px auto 9px;
+        width: 122px;
+        height: 5px;
+        border-radius: 9px;
+        background: var(--fg);
+      }
+      .line {
+        gap: 9px;
+      }
+      .notice {
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.4;
+        margin-top: 17px;
+      }
+      .notice svg {
+        margin-top: 1px;
+      }
+      .bubble {
+        margin: 0 0 34px auto;
+        padding: 12px 17px;
+        max-width: 85%;
+        width: fit-content;
+        background: var(--tint);
+        border-radius: 22px;
+        font-size: 17px;
+      }
+      .link {
+        display: flex;
+        align-items: center;
+        text-align: left;
+        gap: 8px;
+        font-size: 17px;
+        color: var(--ai);
+        margin-top: 8px;
+      }
+      .switch {
+        width: 46px;
+        height: 28px;
+        border-radius: 25px;
+        padding: 3px;
+        display: flex;
+        background: color-mix(in srgb, currentColor 20%, transparent);
+        flex: none;
+      }
+      .switch:after {
+        content: "";
+        width: 22px;
+        height: 22px;
+        background: #fff;
+        border-radius: 50%;
+      }
+      [aria-checked="true"] .switch {
+        background: var(--ai);
+        justify-content: end;
+      }
+      .screen.dark [aria-checked="true"] .switch:after {
+        background: #111;
+      }
+      caption,
+      .label {
+        display: block;
+        color: var(--muted);
+        font-size: 14px;
+        margin: 26px 0 8px;
+        font-weight: 600;
+      }
+      code {
+        display: block;
+        padding: 14px;
+        background: var(--wash);
+        border-radius: 12px;
+        font: 14px/1.5 var(--font-mono);
+        overflow-wrap: anywhere;
+        margin-top: 12px;
+      }
+      .otp {
+        letter-spacing: 9px;
+        font-size: 24px;
+        line-height: 40px;
+        font-variant-numeric: tabular-nums;
+      }
+      .spin {
+        animation: spin 1s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @keyframes enter {
+        from {
+          opacity: 0;
+          transform: translateY(4px);
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .transition .inner {
+          animation: enter 0.16s ease-out;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .spin {
+          animation: none;
+        }
+      }
+      aside {
+        padding: 18px 4px 12px;
+        min-width: 0;
+      }
+      .sideHead {
+        justify-content: space-between;
+        gap: 8px;
+      }
+      h2 {
+        font: 600 28px/1.1 var(--sans);
+        letter-spacing: -1.1px;
+      }
+      aside .hint {
+        max-width: 26ch;
+      }
+      aside .label {
+        margin-top: 21px;
+      }
+      .scenario,
+      .source {
+        display: flex;
+        width: 100%;
+        text-align: left;
+        align-items: center;
+        gap: 10px;
+        margin: 1px 0;
+        min-height: 44px;
+        font-size: 15px;
+        padding: 8px 11px;
+        border-radius: 13px;
+      }
+      .scenario[aria-pressed="true"] {
+        background: var(--tint);
+        font-weight: 600;
+      }
+      .scenario span,
+      .source span:first-child {
+        flex: 1;
+      }
+      .scenario:not([aria-pressed="true"]) svg:last-child {
+        display: none;
+      }
+      .source {
+        padding: 6px 1px;
+      }
+      aside .switch {
+        transform: scale(0.88);
+        transform-origin: right;
+      }
+      details {
+        margin-top: 18px;
+        font-size: 14px;
+      }
+      summary {
+        cursor: pointer;
+        min-height: 44px;
+        align-content: center;
+        font-weight: 600;
+      }
+      details p {
+        line-height: 1.5;
+        margin: 6px 0;
+      }
+      .mobile {
+        display: none;
+      }
+      @media (max-width: 620px) {
+        main {
+          display: flex;
+          flex-direction: column;
+          max-width: 420px;
+          gap: 10px;
+          margin: 0 auto;
+        }
+        .mobile {
+          width: 100%;
+          display: flex;
+          gap: 6px;
+          padding: 4px 8px;
+          font-size: 14px;
+        }
+        .mobile select {
+          min-width: 0;
+          flex: 1;
+          max-width: 44%;
+          font-weight: 600;
+          padding: 0 5px;
+        }
+        .mobile .circle {
+          margin-left: auto;
+          background: none;
+        }
+        .device {
+          padding: 0;
+          background: none;
+        }
+        .screen {
+          border-radius: 26px;
+          min-height: 652px;
+        }
+        .status,
+        .home {
+          display: none;
+        }
+        .inner {
+          padding: 20px;
+        }
+        .nav {
+          padding: 14px 16px 0;
+        }
+        .bottom {
+          padding-bottom: 18px;
+        }
+        aside {
+          width: 100%;
+          padding: 8px 16px;
+        }
+        aside .sideHead,
+        aside .demo,
+        aside .scenes,
+        aside .sources {
+          display: none;
+        }
+        details {
+          margin: 0;
+        }
+      }
+      @media (max-width: 365px) {
+        h1 {
+          font-size: 30px;
+        }
+        .inner {
+          padding: 16px;
+        }
+        .row {
+          padding: 12px;
+          gap: 10px;
+        }
+        .secondary {
+          font-size: 14px;
+        }
+        .mobile {
+          gap: 2px;
+          font-size: 13px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="mobile" id="mobile"></div>
+      <div class="device"><section class="screen" id="phone" aria-label="Life prototype"></section></div>
+      <aside id="panel" aria-label="Prototype controls"></aside>
+    </main>
+    <script>
+      const icons = {
+        back: "M15 5l-7 7 7 7",
+        next: "M9 5l7 7-7 7",
+        jump: "M5 19 19 5M6 5h13v13",
+        check: "m4 12 5 5L20 6",
+        lock: "M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5zM12 14v3",
+        key: "M14 13a6 6 0 1 0-3-3L2 19v3h4v-3h3v-3h2zM17 7h.2",
+        face: "M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M8 8v2m8-2v2m-4-2v5h-1m-3 2q4 4 8 0",
+        mac: "M4 5h16v12H4zM2 19h20",
+        time: "M12 7v5l3 2M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0",
+        shield: "M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8.5 12l2.5 2.5 4.5-5",
+        user: "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21q0-7 8-7t8 7",
+        sun: "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1",
+        moon: "M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12z",
+        eye: "M2 12q10-15 20 0-10 15-20 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+        reload: "M4 10a8 8 0 1 1 1 7M4 4v6h6",
+        close: "M6 6l12 12M6 18 18 6",
+        vault:
+          "M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 8V6m0 12v-2m4-4h2M6 12h2",
+        code: "M5 8h15M4 16h15M10 3 7 21M17 3l-3 18",
+        arrow: "M4 12h16m-7-7 7 7-7 7",
+        spinner: "M21 12a9 9 0 1 1-9-9",
+        edit: "M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4",
+        file: "M5 2h9l5 5v15H5zM14 2v6h5M8 12h8m-8 4h6",
+        chat: "M20 15a9.5 8.5 0 1 0-13 4l-4 3q5 0 8-2 7 0 9-5z",
+        alert: "M12 4 2 21h20zM12 10v4m0 3v.2",
+      };
+      const icon = (name, size = 21) =>
+        '<svg aria-hidden="true" width="' +
+        size +
+        '" height="' +
+        size +
+        '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+        icons[name] +
+        '"/></svg>';
+      const bird =
+        '<svg class="logo" aria-hidden="true" width="48" height="45" viewBox="0 0 52 46"><path fill="#f06439" d="M1 4 43 20 20 31z"/><path fill="#b63f24" d="m20 31 4 12 6-16z"/><path fill="#ff9562" d="M1 4 30 20 43 20Z"/><path fill="#f57841" d="M20 31 40 14 51 18 24 43 29 28z"/><path fill="#b63f24" d="m40 14 3 7 8-3z"/></svg>';
+      const op =
+        '<svg aria-hidden="true" width="25" height="25" viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="#2275e7"/><path fill="white" d="M13 7h6v5l-2 2 2 2v9h-6v-5l2-2-2-2z"/></svg>';
+      const status =
+        '<div class="status">9:41<div class="island"></div><svg aria-hidden="true" width="68" height="16" viewBox="0 0 68 16" fill="currentColor"><path d="M0 10h3v4H0zm5-3h3v7H5zm5-3h3v10h-3zm5-3h3v13h-3zm6 4q9-8 18 0l-2 2q-7-6-14 0zm4 4q5-5 10 0l-2 2q-3-3-6 0zm3 3q2-2 4 0l-2 2z"/><rect x="43" y="2" width="22" height="12" rx="3" stroke="currentColor" fill="none"/><rect x="45" y="4" width="18" height="8" rx="1.5"/><path d="M67 6h1v4h-1z"/></svg></div>';
+      const phone = document.querySelector("#phone"),
+        panel = document.querySelector("#panel"),
+        mobile = document.querySelector("#mobile");
+      // Demo controls change fixtures only. There are no text inputs, storage or account calls.
+      const scenes = {
+        login: ["Sign in", "key"],
+        manual: ["New login", "edit"],
+        provider: ["1Password", "op"],
+        code: ["Verification code", "code"],
+        sudo: ["Mac approval", "mac"],
+        vault: ["Manage access", "vault"],
+        error: ["Interrupted sign-in", "alert"],
+      };
+      const configurations = ["Just once", "Life Vault", "1Password", "Both"];
+      let scene = "login",
+        view,
+        previous,
+        proposed,
+        suspended,
+        selectedScope,
+        activity = "",
+        dark = false,
+        saved = true,
+        connected = true,
+        recurring = false,
+        keep = false,
+        filled = false,
+        reveal = false,
+        expanded = false,
+        timer,
+        progress = "",
+        end = "",
+        codeReady = false,
+        more = false,
+        pendingSave = false;
+      const btn = (action, text, cls = "primary", props = "") =>
+        '<button class="' + cls + '" data-act="' + action + '" ' + props + ">" + text + "</button>";
+      const row = (action, glyph, title, detail = "", tail = icon("next", 16), props = "") =>
+        btn(
+          action,
+          (glyph === "op" ? op : icon(glyph, 23)) +
+            '<span class="value"><b>' +
+            title +
+            "</b>" +
+            (detail ? "<small>" + detail + "</small>" : "") +
+            "</span>" +
+            tail,
+          "row",
+          props,
+        );
+      const field = (action, glyph, text, ready, tail = "") =>
+        btn(
+          action,
+          icon(glyph) + '<span class="value"><b>' + text + "</b></span>" + tail,
+          ready ? "row" : "row empty",
+        );
+      const toggle = (action, label, on, cls = "source") =>
+        btn(
+          action,
+          "<span>" + label + '</span><span class="switch"></span>',
+          cls,
+          'role="switch" aria-checked="' + on + '"',
+        );
+      const block = (html) => '<div class="block group">' + html + "</div>";
+      const lead = (title, body = "") =>
+        "<h1>" + title + "</h1>" + (body ? '<p class="lead">' + body + "</p>" : "");
+      const hint = (text) => '<p class="hint">' + text + "</p>";
+      const note = (text, name = "shield") =>
+        '<div class="notice">' + icon(name, 18) + "<span>" + text + "</span></div>";
+      const label = (text) => '<div class="label">' + text + "</div>";
+      const intro =
+        '<div class="brand">' +
+        bird +
+        '<span class="site">' +
+        icon("lock", 14) +
+        "finch.example</span></div>";
+      const nav = "Office Mac";
+      const scope = () => (proposed ? "Flight receipts · 30 days" : "This task only");
+      const account = "travel@example.com";
+      const other = () => btn("choose", "Other login", "secondary");
+      const decline = () => btn("deny", "Decline", "secondary");
+      const actions = (action, title, second = "", disabled = false) =>
+        '<div class="actions">' +
+        btn(action, title, "primary", disabled ? "disabled" : "") +
+        (second ? '<div class="pair">' + second + "</div>" : "") +
+        "</div>";
+      const request = () => (saved ? "saved" : connected ? "provider" : "entry");
+      const mainTitle = () =>
+        intro + lead("Sign in to Finch Air", "I’ll get the receipt for your flight to Lisbon.");
+      const context = () =>
+        scene === "sudo"
+          ? "Restart the print service on Office Mac."
+          : "Get my Finch Air receipt for Lisbon.";
+      function reset(id) {
+        clearTimeout(timer);
+        if (id === "provider") connected = true;
+        scene = id;
+        proposed = recurring;
+        previous = "";
+        keep = false;
+        filled = false;
+        reveal = false;
+        expanded = false;
+        progress = "";
+        end = "";
+        suspended = "";
+        codeReady = false;
+        pendingSave = false;
+        view = id === "login" ? request() : id === "manual" ? "entry" : id;
+        render();
+      }
+      function controls() {
+        const theme = btn(
+          "theme",
+          icon(dark ? "sun" : "moon"),
+          "circle",
+          'aria-label="Show ' + (dark ? "light" : "dark") + ' appearance"',
+        );
+        const state = (saved ? 1 : 0) + (connected ? 2 : 0);
+        const menu = (id, entries, selected) =>
+          '<select aria-label="' +
+          id +
+          '">' +
+          entries
+            .map(
+              ([key, title]) =>
+                '<option value="' +
+                key +
+                '" ' +
+                (String(key) === String(selected) ? "selected" : "") +
+                ">" +
+                title +
+                " ▾</option>",
+            )
+            .join("") +
+          "</select>";
+        mobile.innerHTML =
+          "<small>Demo</small>" +
+          menu(
+            "Scenario",
+            Object.entries(scenes).map(([k, v]) => [k, v[0]]),
+            scene,
+          ) +
+          menu(
+            "Sources",
+            configurations.map((v, i) => [i, v]),
+            state,
+          ) +
+          theme;
+        panel.innerHTML =
+          '<div class="sideHead"><h2>Life Vault</h2>' +
+          theme +
+          '</div><p class="demo hint">Tap through with sample data. No real credentials or approvals.</p><div class="scenes">' +
+          label("Try a request") +
+          Object.entries(scenes)
+            .map(([key, [title, glyph]]) =>
+              btn(
+                "scene-" + key,
+                (glyph === "op" ? op : icon(glyph, 19)) +
+                  "<span>" +
+                  (key === "login" && saved ? "Saved login" : title) +
+                  "</span>" +
+                  icon("next", 15),
+                "scenario",
+                'aria-pressed="' + (scene === key) + '"',
+              ),
+            )
+            .join("") +
+          "</div>" +
+          '<div class="sources">' +
+          label("Available for this site") +
+          toggle("saved", "Saved in Life", saved) +
+          toggle("connected", "1Password connected", connected) +
+          "</div>" +
+          "<details " +
+          (more ? "open" : "") +
+          "><summary>What Life can use</summary><p>" +
+          explain() +
+          "</p></details>" +
+          btn("reset", icon("reload", 17) + " Restart demo", "line muted");
+        panel.querySelector("details").ontoggle = (e) => {
+          if (e.target.isConnected) more = e.target.open;
+        };
+      }
+      function explain() {
+        if (view === "thread" && end)
+          return "The task gets the outcome only. A refusal ends the request. No fallback account or automatic retry.";
+        if (view === "error")
+          return "Submission may have happened. Life can inspect the signed-in state or ask for help. No second submission while the result is unknown.";
+        if (view === "sudo")
+          return "A trusted Mac process verifies the executable, arguments and destination. The task gets the result of this operation. There is no password file or standing grant.";
+        if (view === "vault" || view === "item")
+          return "The owner controls access. Removing a local login, withdrawing permission and signing out are separate actions.";
+        if (view === "entry" || view === "code")
+          return "Only the verified sign-in step receives the value. The task can learn that a code is needed, a login failed or an account was verified. No password or code enters the conversation.";
+        return (
+          "Life can check an authorized session or request a sign-in. " +
+          (saved ? "A saved login is available. " : "No local match. ") +
+          (connected ? "Only you can see which logins 1Password has. " : "1Password is disconnected. ") +
+          "Your approval applies to the destination and task shown."
+        );
+      }
+      function content() {
+        switch (view) {
+          case "saved":
+            return (
+              mainTitle() +
+              block(
+                row("choose", "key", account, "Saved in Life") + row("scope", "time", "Access", scope()),
+              ) +
+              actions("login", icon("face") + "Sign in", other() + decline()) +
+              note("Your password stays out of the conversation.")
+            );
+          case "scope":
+            return (
+              intro +
+              lead("When can Life sign in?", "Only for " + account + " at finch.example.") +
+              block(
+                [false, true]
+                  .map((on) =>
+                    btn(
+                      on ? "repeat" : "once",
+                      icon(on ? "file" : "time") +
+                        '<span class="value"><b>' +
+                        (on ? "Flight receipts" : "This task only") +
+                        "</b><small>" +
+                        (on ? "For 30 days, for receipts only." : "Ask again next time.") +
+                        "</small></span>" +
+                        (selectedScope === on ? icon("check") : ""),
+                      selectedScope === on ? "row chosen" : "row",
+                      'aria-pressed="' + (selectedScope === on) + '"',
+                    ),
+                  )
+                  .join(""),
+              ) +
+              actions("confirmScope", previous === "item" ? "Save access" : "Done") +
+              hint("Booking or changing a flight still needs approval.")
+            );
+          case "choose":
+            return (
+              intro +
+              lead("Choose a login") +
+              block(
+                (saved ? row("local", "key", account, "Saved in Life") : "") +
+                  (connected ? row("provider", "op", "Use 1Password", "Choose an account there") : "") +
+                  row("entry", "edit", "Enter login", "Type or use AutoFill"),
+              ) +
+              actions("back", "Back")
+            );
+          case "provider":
+            return (
+              mainTitle() +
+              block(row("op", "op", "1Password", "Choose a login in 1Password")) +
+              actions("op", "Use 1Password", btn("entry", "Enter login", "secondary") + decline()) +
+              note("I’ll use this login only for this receipt.")
+            );
+          case "op":
+            return (
+              '<div class="brand">' +
+              op +
+              "1Password</div>" +
+              lead("Allow Life to sign in?", "Get a flight receipt from finch.example.") +
+              block(
+                '<div class="row">' +
+                  icon("user") +
+                  '<span class="value"><b>' +
+                  account +
+                  "</b><small>Personal · Finch Air</small></span></div>",
+              ) +
+              hint("Life will use this login once. The approval in 1Password expires after 30 days.") +
+              actions("grant", "Allow access", btn("entry", "Enter login", "secondary") + decline())
+            );
+          case "entry":
+            return (
+              mainTitle() +
+              block(
+                field("fill", "user", filled ? account : "Email", filled) +
+                  field(
+                    filled ? "reveal" : "fill",
+                    "key",
+                    filled ? (reveal ? "Sample only" : "••••••••••") : "Password",
+                    filled,
+                    filled ? icon("eye", 19) : "",
+                  ),
+              ) +
+              (filled ? "" : btn("fill", icon("key", 17) + "AutoFill", "link")) +
+              toggle("keep", "Save in Life", keep, "source") +
+              actions("submit", "Sign in", (saved || connected ? other() : "") + decline(), !filled) +
+              note(
+                keep
+                  ? "Save on Office Mac after sign-in. Ask before using it again."
+                  : "Use once. Life won’t save this password.",
+              )
+            );
+          case "code":
+            return (
+              intro +
+              lead("Enter the code", "Finch Air sent a code to the number ending in 42.") +
+              block(
+                field(
+                  "fillCode",
+                  "code",
+                  codeReady ? '<span class="otp">371204</span>' : "Verification code",
+                  codeReady,
+                ),
+              ) +
+              (codeReady ? "" : btn("fillCode", icon("code", 18) + "Fill code", "link")) +
+              actions("verify", "Verify", decline(), !codeReady) +
+              note("This code is used once and never saved.")
+            );
+          case "sudo":
+            return (
+              '<div class="brand">' +
+              icon("mac", 29) +
+              nav +
+              "</div>" +
+              lead(
+                "Restart printing?",
+                "The print queue is stuck. Jobs will pause briefly, then resume.",
+              ) +
+              btn("expand", icon("next", 15) + (expanded ? "Hide command" : "View command"), "link") +
+              (expanded ? "<code>sudo /bin/launchctl kickstart -k system/org.cups.cupsd</code>" : "") +
+              block(field("fill", "lock", filled ? "••••••••••" : "Mac password", filled)) +
+              actions("run", icon("face") + "Run once", decline(), !filled) +
+              note("Used once on Office Mac. Never saved.")
+            );
+          case "error":
+            return (
+              intro +
+              '<div class="line bad">' +
+              icon("alert") +
+              "Status unknown</div><br>" +
+              lead(
+                "Sign-in interrupted",
+                "Office Mac lost its connection after submitting the form. I’ll check whether you’re signed in without sending your password again.",
+              ) +
+              actions("check", "Check status", btn("stop", "Stop here", "secondary"))
+            );
+          case "vault":
+            return (
+              lead("Vault") +
+              label("Saved in Life") +
+              (saved
+                ? block(
+                    row(
+                      "item",
+                      "key",
+                      "Finch Air",
+                      account + " · " + (recurring ? "30 days" : "Ask each time"),
+                    ),
+                  )
+                : hint("No saved logins. You can save one when you sign in.")) +
+              label("Connected services") +
+              block(
+                row(
+                  connected ? "disconnect" : "connect",
+                  "op",
+                  "1Password",
+                  connected ? "Connected" : "Connect account",
+                ),
+              ) +
+              hint("Connecting lets Life ask for a login. You choose which one to share.") +
+              label("Recent activity") +
+              hint(activity || "No recent activity.")
+            );
+          case "item":
+            return (
+              intro +
+              lead("Finch Air", account) +
+              block(row("scope", "time", "Access", scope())) +
+              (recurring ? btn("revoke", "Stop using", "link") : "") +
+              btn("delete", "Delete from Life", "link bad") +
+              hint("Deleting this login won’t sign you out of Finch Air.")
+            );
+          case "connect":
+            return (
+              lead(
+                "Connect 1Password?",
+                "Life can request a login when a task needs it. You’ll choose which account to allow in 1Password.",
+              ) + actions("switchOp", "Connect", btn("vault", "Cancel", "secondary"))
+            );
+          case "disconnect":
+            return (
+              lead(
+                "Disconnect 1Password?",
+                "This ends all 1Password approvals for Life. Existing website sessions stay signed in.",
+              ) + actions("switchOp", "Disconnect", btn("vault", "Cancel", "secondary"))
+            );
+          case "delete":
+            return (
+              lead(
+                "Delete this login?",
+                "Remove " + account + " for Finch Air from Life and end its saved permissions.",
+              ) + actions("erase", "Delete login", btn("item", "Cancel", "secondary"))
+            );
+          case "progress":
+            return (
+              (scene === "sudo" ? "" : intro) +
+              lead(progress) +
+              note("You can return to the conversation. I’ll let you know when I’m done.", "time") +
+              actions("chat", "Back to chat")
+            );
+          case "success":
+            return (
+              (scene === "sudo" ? "" : intro) +
+              lead(scene === "sudo" ? "Printing restarted" : "Signed in") +
+              btn(
+                "finish",
+                icon("check") +
+                  (scene === "sudo" ? "Done" : pendingSave ? "Login saved" : "Account verified"),
+                "primary group good",
+              )
+            );
+          case "thread":
+            if (scene === "vault")
+              return (
+                lead("Life") + btn("vault", icon("vault") + "Open Vault" + icon("jump", 16), "link")
+              );
+            return (
+              '<div class="bubble">' +
+              context() +
+              '</div><p class="lead">' +
+              (end || progress || "I need your help to continue.") +
+              "</p>" +
+              (end
+                ? end.startsWith("I found")
+                  ? block(row("receipt", "file", "Lisbon flight receipt", "Finch Air · PDF"))
+                  : ""
+                : progress
+                  ? ""
+                  : btn(
+                      "resume",
+                      icon(scene === "sudo" ? "mac" : "key") +
+                        (scene === "sudo" ? "Restart printing?" : "Sign in to Finch Air") +
+                        icon("jump", 16),
+                      "link",
+                    )) +
+              (recurring && saved && end.startsWith("I found")
+                ? btn("nextReceipt", icon("file", 16) + "Try another receipt", "link")
+                : "") +
+              btn("again", icon("reload", 16) + "Replay request", "link")
+            );
+          case "receipt":
+            return (
+              intro +
+              lead("Flight receipt", "Lisbon · Return flight") +
+              block(row("chat", "file", "Receipt collected", "Sample document · Back to chat"))
+            );
+        }
+      }
+      function render() {
+        const chat = view === "thread";
+        phone.classList.toggle("dark", dark);
+        phone.innerHTML =
+          status +
+          '<div class="nav">' +
+          btn("back", icon("back", 23), "back", 'aria-label="Back"') +
+          "<span>" +
+          (chat
+            ? "Life"
+            : view === "op"
+              ? "Approval preview"
+              : scene === "vault"
+                ? "Settings"
+                : scene === "sudo"
+                  ? ""
+                  : nav) +
+          '</span></div><div class="inner" aria-live="polite">' +
+          content() +
+          "</div>" +
+          (chat
+            ? ""
+            : '<div class="bottom">' +
+              btn("chat", icon("chat", 19) + "<span>Back to chat</span>" + icon("arrow", 18), "ask") +
+              "</div>") +
+          '<div class="home"></div>';
+        controls();
+      }
+      function go(next) {
+        view = next;
+        phone.classList.add("transition");
+        render();
+      }
+      function finish() {
+        clearTimeout(timer);
+        progress = "";
+        end =
+          scene === "sudo"
+            ? "Printing is running again. The queue is moving."
+            : "I found your Lisbon receipt. I’ve attached it here.";
+        activity =
+          scene === "sudo"
+            ? "Office Mac · Printing restarted just now"
+            : "Finch Air · Signed in just now";
+        go("thread");
+      }
+      function run(title, requiresCode = false) {
+        progress = title;
+        go("progress");
+        timer = setTimeout(() => {
+          if (requiresCode) {
+            progress = "";
+            go("code");
+            return;
+          }
+          if (pendingSave) {
+            saved = true;
+            recurring = proposed = false;
+          }
+          progress = "";
+          go("success");
+          timer = setTimeout(finish, 1800);
+        }, 1100);
+      }
+      function handle(a) {
+        if (a.startsWith("scene-")) return reset(a.slice(6));
+        switch (a) {
+          case "theme":
+            dark = !dark;
+            break;
+          case "saved":
+            saved = !saved;
+            recurring = false;
+            return reset("login");
+          case "connected":
+            connected = !connected;
+            return reset("login");
+          case "reset":
+            activity = "";
+            saved = connected = true;
+            recurring = false;
+            return reset("login");
+          case "nextReceipt":
+            scene = "login";
+            end = "";
+            previous = "";
+            pendingSave = false;
+            return run("Getting the next receipt…");
+          case "again":
+            return reset(scene);
+          case "entry":
+            filled = false;
+            reveal = false;
+            keep = false;
+            return go("entry");
+          case "local":
+            return go("saved");
+          case "choose":
+            previous = view;
+            return go("choose");
+          case "scope":
+            previous = view;
+            selectedScope = proposed;
+            return go("scope");
+          case "once":
+          case "repeat":
+            selectedScope = a === "repeat";
+            break;
+          case "confirmScope":
+            proposed = selectedScope;
+            if (previous === "item") recurring = proposed;
+            return go(previous);
+          case "revoke":
+            proposed = recurring = false;
+            break;
+          case "erase":
+            saved = false;
+            recurring = false;
+            return go("vault");
+          case "switchOp":
+            connected = !connected;
+            return go("vault");
+          case "expand":
+            expanded = !expanded;
+            break;
+          case "keep":
+            keep = !keep;
+            break;
+          case "fill":
+            filled = true;
+            break;
+          case "reveal":
+            reveal = !reveal;
+            break;
+          case "fillCode":
+            codeReady = true;
+            break;
+          case "submit":
+            pendingSave = keep;
+            filled = reveal = false;
+            return run("Signing in…", true);
+          case "login":
+            recurring = proposed;
+            return run("Signing in…");
+          case "grant":
+            return run("Signing in…");
+          case "verify":
+            codeReady = false;
+            return run("Checking the code…");
+          case "run":
+            filled = false;
+            return run("Restarting printing…");
+          case "check":
+            return run("Checking your account…");
+          case "finish":
+            return finish();
+          case "deny":
+          case "stop":
+            end =
+              a === "stop"
+                ? "I stopped. The sign-in status is still unknown."
+                : scene === "sudo"
+                  ? "I left the print service alone."
+                  : "I stopped before collecting the receipt.";
+            filled = codeReady = pendingSave = false;
+            return go("thread");
+          case "back":
+            if (view === "thread")
+              return progress ? go("progress") : end ? reset(scene) : go(suspended || request());
+            if (view === "choose" || view === "scope") return go(previous);
+            if (view === "op") return go("provider");
+            if (view === "delete") return go("item");
+            if (["connect", "disconnect", "item"].includes(view)) return go("vault");
+            if (view === "receipt") return go("thread");
+          case "chat":
+            if (view === "success") return finish();
+            suspended = view;
+            return go("thread");
+          case "resume":
+            return go(suspended || request());
+          default:
+            return go(a);
+        }
+        render();
+      }
+      document.addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-act]");
+        if (b && !b.disabled) handle(b.dataset.act);
+      });
+      mobile.onchange = (e) => {
+        if (e.target.getAttribute("aria-label") === "Scenario") return reset(e.target.value);
+        const flags = Number(e.target.value);
+        saved = !!(flags & 1);
+        connected = !!(flags & 2);
+        recurring = false;
+        reset("login");
+      };
+      reset("login");
+    </script>
+  </body>
+</html>
