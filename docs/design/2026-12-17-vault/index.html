@@ -1026,7 +1026,7 @@
               (scene === "sudo" ? "" : intro) +
               lead(scene === "sudo" ? "Printing restarted" : "Signed in") +
               btn(
-                "finish",
+                "complete",
                 icon("check") +
                   (scene === "sudo" ? "Done" : pendingSave ? "Login saved" : "Account verified"),
                 "primary group good",
@@ -1223,7 +1223,7 @@
             return run("Restarting printing…");
           case "check":
             return run("Checking your account…");
-          case "finish":
+          case "complete":
             return finish();
           case "deny":
           case "stop":
