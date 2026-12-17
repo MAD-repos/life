@@ -1027,11 +1027,11 @@
   {
     "after": [
       "\"/&&|\\\\|\\\\||[;|\\\\n()`]|(?<!>)&(?!>)/\"",
-      "[\"agent-service\",\"archive\",\"gateway\",\"memory\",\"watch\"]"
+      "[\"agent-service\",\"archive\",\"chat-sync\",\"gateway\",\"memory\",\"watch\"]"
     ],
     "before": ["[\"archive\",\"desk\",\"gateway\",\"memory\",\"watch\"]"],
     "key": "const:COMMANDS",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13) and owner approval (2026-12-17) to track life chat-sync separately as life.chat-sync."
   },
   {
     "after": ["\"agent_service\""],
