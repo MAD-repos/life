@@ -65,7 +65,7 @@ export const APPLY_OWNER_INSTRUCTION = sharedWrite({
     return done;
   },
   says: [
-    "On his word: how Life should behave from now on, in his words with its `scope` in words; `replaces` corrects one, `until` now ends it.",
+    "On his word: how Life behaves from now on, `scope` in words; `replaces` corrects one, `until` now ends it.",
     [
       'How he wants Life to behave from now on, held until he ends or replaces it. `text`: the instruction as Life holds it, one or two lines; `scope`: where it holds, in his words ("everything", "people whose number ends in 3", "spam mail", a person or a project by name); every model deciding for him reads it with the line and judges where it reaches.',
       "`effect`, only when it maps cleanly to one that code must enforce without a model, held to `about` (`all`, `person:<id>`, `project:<id>`, `matter:<id>` or `channel:<source or chat key>`; defaults to `scope` when that is one): `quiet` or `interrupt` (pushes), `batch` (held to set moments), `later` (what Later means), `budget`, `sensitive` (a subject never brought up), `alert` (with `alert`, an exact local alert),",

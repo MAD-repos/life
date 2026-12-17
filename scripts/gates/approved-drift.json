@@ -870,7 +870,7 @@
     "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf."
   },
   {
-    "after": ["sha256:2039f90875d54493"],
+    "after": ["sha256:f19a567ec1e66538"],
     "before": ["sha256:733d26b1dbb9681b"],
     "key": "tool:apply_owner_instruction",
     "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold"
