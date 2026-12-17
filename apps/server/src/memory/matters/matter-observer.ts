@@ -272,6 +272,20 @@ async function runObserverRounds(params: {
   return { finalTurn, parseFailed, reads, rounds };
 }
 
+const enrichChatState = (
+  items: readonly MatterBatchItem[],
+  chatStateOf: ObserverReaders["chatState"]
+): readonly MatterBatchItem[] =>
+  chatStateOf
+    ? items.map((item) => {
+        if (item.chatState !== undefined) {
+          return item;
+        }
+        const chatState = chatStateOf(item);
+        return chatState ? { ...item, chatState } : item;
+      })
+    : items;
+
 /** Observes bounded evidence, validating each matter draft before it is projected. */
 export async function observeMatter(
   input: {
@@ -297,15 +311,7 @@ export async function observeMatter(
   const policyHash = policyHashOf(standing.lines);
   const instructions = opts.instructions ?? standing.block;
   const readers = opts.readers ?? defaultObserverReaders(now);
-  const items = readers.chatState
-    ? input.items.map((item) => {
-        if (item.chatState !== undefined) {
-          return item;
-        }
-        const chatState = readers.chatState?.(item);
-        return chatState ? { ...item, chatState } : item;
-      })
-    : input.items;
+  const items = enrichChatState(input.items, readers.chatState);
   const readInRun = new Map<string, FreshRead>();
   seedFreshReads(items, readInRun);
   const roundNotes: RoundNotes = new Map(opts.roundNotes ?? []);

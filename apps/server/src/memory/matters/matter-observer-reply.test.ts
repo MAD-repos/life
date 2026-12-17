@@ -114,38 +114,40 @@ const peopleOf = (o: BuildOutcome) => {
   return opened && "people" in opened ? opened.people : undefined;
 };
 
-test("reply-matter-group-allowed: a reply matter in a group records only who actually wrote the cited message", () => {
-  expect(
-    peopleOf(
-      openReply(1, [], {
-        item: {
-          people: ["person:kai", "person:sam"],
-          sender: "person:kai",
-        },
-      })
-    )
-  ).toEqual(["person:kai"]);
-});
+describe("reply matter groups", () => {
+  test("reply-matter-group-allowed: a reply matter in a group records only who actually wrote the cited message", () => {
+    expect(
+      peopleOf(
+        openReply(1, [], {
+          item: {
+            people: ["person:kai", "person:sam"],
+            sender: "person:kai",
+          },
+        })
+      )
+    ).toStrictEqual(["person:kai"]);
+  });
 
-test("reply-matter-group-stranger-sender: a stranger writing in a group with known participants keeps empty people so known participants never vouch for them", () => {
-  expect(
-    peopleOf(
-      openReply(1, [], {
-        item: {
-          people: ["unknown:Leo", "person:kai"],
-          sender: "unknown:Leo",
-        },
-      })
-    )
-  ).toEqual([]);
-});
+  test("reply-matter-group-stranger-sender: a stranger writing in a group with known participants keeps empty people so known participants never vouch for them", () => {
+    expect(
+      peopleOf(
+        openReply(1, [], {
+          item: {
+            people: ["unknown:Leo", "person:kai"],
+            sender: "unknown:Leo",
+          },
+        })
+      )
+    ).toStrictEqual([]);
+  });
 
-test("reply-matter-group-no-sender-fails-closed: a multi-person item with no explicit sender leaves people empty", () => {
-  expect(
-    peopleOf(
-      openReply(1, [], { item: { people: ["person:kai", "person:sam"] } })
-    )
-  ).toEqual([]);
+  test("reply-matter-group-no-sender-fails-closed: a multi-person item with no explicit sender leaves people empty", () => {
+    expect(
+      peopleOf(
+        openReply(1, [], { item: { people: ["person:kai", "person:sam"] } })
+      )
+    ).toStrictEqual([]);
+  });
 });
 
 test("reply-matter-key-bound-to-chat: a reply key naming another chat than its message's is refused", () => {
@@ -252,17 +254,16 @@ describe("reply matter writers and key", () => {
       )
     ).toMatchObject({ rejection: { reason: "reply_key_changed" } });
   });
+});
 
+describe("reply matter observer context", () => {
   test("reply-matter-observer-context: observeMatter passes standing instructions and enriches chatState from readers", async () => {
-    let seen: { instructions?: string; items?: MatterBatchItem[] } | undefined;
+    let seen: unknown;
     await observeMatter(
       { items: [itemOf(1)], matters: [] },
       {
         ask: (payload) => {
-          seen = payload as {
-            instructions?: string;
-            items?: MatterBatchItem[];
-          };
+          seen = payload;
           return Promise.resolve({ actions: [] });
         },
         instructions: "Always draft for chat !synthChatKai even if muted.",
@@ -274,9 +275,9 @@ describe("reply matter writers and key", () => {
         ),
       }
     );
-    expect(seen?.instructions).toBe(
-      "Always draft for chat !synthChatKai even if muted."
-    );
-    expect(seen?.items?.[0]?.chatState).toEqual({ muted: true });
+    expect(seen).toMatchObject({
+      instructions: "Always draft for chat !synthChatKai even if muted.",
+      items: [{ chatState: { muted: true } }],
+    });
   });
 });
