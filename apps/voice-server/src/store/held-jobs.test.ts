@@ -1,7 +1,5 @@
-import type { Statement } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import type { Db } from "@voice/db";
 import {
   conversations,
   people,
@@ -16,6 +14,7 @@ import { isJobHeldSql } from "./held-jobs";
 import { readPendingJobExcerpts } from "./jobs";
 import { sampledLiveJobs } from "./recognition";
 
+type Db = ReturnType<typeof testDb>["db"];
 type Span = readonly [number, number];
 
 const AT = Date.parse("2026-10-01T02:00:00Z");
@@ -119,12 +118,18 @@ const planOf = (db: Db, query: string): string =>
 // The SQL texts `read` prepares on `db`.
 const statementsOf = (db: Db, read: () => unknown): string[] => {
   const { $client: client } = db;
-  const prepare = client.prepare.bind(client);
+  const { prepare } = client;
   const seen: string[] = [];
-  client.prepare = (query: string): Statement => {
-    seen.push(query);
-    return prepare(query);
-  };
+  client.prepare = new Proxy(prepare, {
+    apply: (
+      target: typeof prepare,
+      self: unknown,
+      args: Parameters<typeof prepare>
+    ): ReturnType<typeof prepare> => {
+      seen.push(args[0]);
+      return Reflect.apply(target, self, args);
+    },
+  });
   try {
     read();
   } finally {
