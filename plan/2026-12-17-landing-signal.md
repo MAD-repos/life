@@ -79,6 +79,13 @@ relevant signal without bringing back a hosted CI wait.
      `Proof:` vs `### Proof`).
    - The repair coordinator brief (`promotion-repair.ts`) says: land fixes on focused proof; list hosted runs as pending.
 
+6. **Promotion approval reuses independent reviews** (strict: `scripts/doors/promotion.ts` approval brief; owner asked
+   for speed and token savings without lower quality, 17 Dec). The approval of f21c1bd34 took ~10 min and reran 79
+   tests at load 40-80, re-reviewing #3379 whose exact head already had an independent strict review. The brief lists
+   each PR in `production..candidate` that touches a verifier path, with its `Reviewer:` and `Reviewed head:` from the PR
+   body, and says a review whose head equals the landed PR head is evidence to reuse; the approver decides what to
+   recheck and still owns the verdict. No acceptance rule changes in code.
+
 Dropped after plan review:
 - Per-landing hosted runs on main: main push runs trigger on Swift paths only and run only the apple group
   (`portable.yml:7-15`, `hosted-plan.ts:143-151`), so they would never see the static causes; GitHub also cancels
@@ -113,6 +120,7 @@ break (#3356, needs Xcode).
 - [x] Repair causes logged · C3 (#3379, f21c1bd343)
 - [ ] Wording and review rule · C4
 - [ ] Repair loop and door errors · C5
+- [ ] Approval reuses independent reviews · C6
 - [ ] Refusing-mode decision from the measure log · C1R
 
 ## Verification
