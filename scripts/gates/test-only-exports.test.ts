@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { exec } from "@life/server/src/core/proc";
 import { isExempt } from "./exemptions";
 
+const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+
 // Compound gate: no new production export used only by tests (test-only CLI wrappers, parse helpers, etc.).
 // Fallow's `--production --unused-exports` with `ignoreExportsUsedInFile: true` finds exports that have zero
 // production callers and are not used inside their own file.
@@ -41,27 +43,30 @@ function unexpectedTestOnlyExportsOf(findings: readonly UnusedExport[]) {
     .toSorted();
 }
 
-test("no new production export is used only by tests", async (): Promise<void> => {
-  const { stdout, stderr } = await exec([
-    "bun",
-    "x",
-    "--bun",
-    "fallow",
-    "--no-cache",
-    "dead-code",
-    // The type-aware sidecar does not run under `--bun`, and production reachability needs none.
-    "--no-type-aware",
-    "--production",
-    "--unused-exports",
-    "--format",
-    "json",
-  ]);
-  const parsed = JSON.parse(stdout) as { unused_exports?: UnusedExport[] };
-  expect(Array.isArray(parsed.unused_exports), stderr).toBe(true);
-  expect(
-    unexpectedTestOnlyExportsOf(parsed.unused_exports ?? [])
-  ).toStrictEqual([]);
-});
+listedTest(
+  "no new production export is used only by tests",
+  async (): Promise<void> => {
+    const { stdout, stderr } = await exec([
+      "bun",
+      "x",
+      "--bun",
+      "fallow",
+      "--no-cache",
+      "dead-code",
+      // The type-aware sidecar does not run under `--bun`, and production reachability needs none.
+      "--no-type-aware",
+      "--production",
+      "--unused-exports",
+      "--format",
+      "json",
+    ]);
+    const parsed = JSON.parse(stdout) as { unused_exports?: UnusedExport[] };
+    expect(Array.isArray(parsed.unused_exports), stderr).toBe(true);
+    expect(
+      unexpectedTestOnlyExportsOf(parsed.unused_exports ?? [])
+    ).toStrictEqual([]);
+  }
+);
 
 test("test-only-exports gate rejects a new test-only wrapper and ignores test-support modules", (): void => {
   expect(

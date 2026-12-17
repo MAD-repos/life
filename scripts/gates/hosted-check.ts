@@ -13,6 +13,7 @@ import {
   WIRE_STATIC_TESTS,
 } from "./check-scope";
 import { SWIFT_SERIAL, swiftTargetsOf } from "./check-swift-targets";
+import { LISTED_STEPS } from "./finding-classes";
 import { prepareTestTimings } from "./slow-tests";
 import { swiftGateStepsOf } from "./swift-check-steps";
 
@@ -186,8 +187,31 @@ const formatStepOutcome = (
   elapsed: string,
   code: number
 ): string => {
-  const status = code === 0 ? "passed" : `failed (${code})`;
+  let status = "passed";
+  if (code !== 0) {
+    status = LISTED_STEPS.has(name) ? `listed (${code})` : `failed (${code})`;
+  }
   return `[${elapsed}s] ${name} ${status}\n::endgroup::\n`;
+};
+
+const emitListedHostedFailure = (
+  name: string,
+  code: number,
+  combined: string
+): void => {
+  const lines = combined
+    .split("\n")
+    .map((line: string): string => line.trimEnd())
+    .filter(Boolean);
+  if (lines.length === 0) {
+    process.stdout.write(`listed: ${name} exited ${code}\n`);
+    return;
+  }
+  for (const line of lines) {
+    process.stdout.write(
+      line.startsWith("listed:") ? `${line}\n` : `listed: ${name}: ${line}\n`
+    );
+  }
 };
 
 const runHostedStep = async (
@@ -205,6 +229,9 @@ const runHostedStep = async (
     const elapsed = ((performance.now() - startedAt) / MS_PER_SECOND).toFixed(
       1
     );
+    if (code !== 0 && LISTED_STEPS.has(name)) {
+      process.stdout.write(`listed: ${name} exited ${code}\n`);
+    }
     process.stdout.write(formatStepOutcome(name, elapsed, code));
     return code;
   }
@@ -224,6 +251,9 @@ const runHostedStep = async (
   }
   if (stderr) {
     process.stdout.write(stderr);
+  }
+  if (code !== 0 && LISTED_STEPS.has(name)) {
+    emitListedHostedFailure(name, code, `${stdout}\n${stderr}`);
   }
   process.stdout.write(formatStepOutcome(name, elapsed, code));
   return code;
@@ -261,7 +291,7 @@ const runApplePhases = async (
   await Promise.all(
     linters.map(async (step: HostedStep): Promise<void> => {
       const code = await runHostedStep(step, true);
-      if (code !== 0) {
+      if (code !== 0 && !LISTED_STEPS.has(step.name)) {
         failed.push(step.name);
       }
     })
@@ -335,7 +365,7 @@ if (import.meta.main) {
     const isParallel = concurrency > 1;
     await mapPool(selected, concurrency, async (step): Promise<void> => {
       const code = await runHostedStep(step, isParallel);
-      if (code !== 0) {
+      if (code !== 0 && !LISTED_STEPS.has(step.name)) {
         failed.push(step.name);
       }
     });

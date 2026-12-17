@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { BLOCKS } from "../../apps/server/src/wire/answer-blocks";
 import exceptions from "./gallery-exceptions.json";
 
+const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+
 const ios = join(import.meta.dir, "../../apps/ios");
 const directory = join(ios, "Life/DesignSystem");
 // The design system's components: the app's, and the card UI it shares with the expanded notification.
@@ -26,7 +28,7 @@ const pages = entries.map((entry) => entry[1]);
 // layout components, toolbar controls and styles even when enclosed by #if DEBUG.
 const component =
   /^ *(?:(?:public|internal|final|nonisolated) +)*(?:struct|enum|class)\s+(\w+)(?:<[^>]+>)?\s*:\s*[^\n{]*\b(?:View|ViewModifier|ButtonStyle|LabelStyle|ToolbarContent|Layout)\b/gm;
-test("each design component has its own reachable gallery sample", () => {
+listedTest("each design component has its own reachable gallery sample", () => {
   const components = componentDirectories.flatMap((from) =>
     readdirSync(from, { encoding: "utf8", recursive: true })
       .filter((file) => file.endsWith(".swift"))
@@ -45,7 +47,7 @@ test("each design component has its own reachable gallery sample", () => {
 });
 
 // The exceptions only shrink: scripts/gates/baselines.ts (JSON_TABLES) checks it against the base, never origin/.
-test("every answer block has exactly one indexed gallery page", () => {
+listedTest("every answer block has exactly one indexed gallery page", () => {
   expect(entries.flatMap((entry) => entry[2] ?? []).sort()).toEqual(
     Object.keys(BLOCKS).sort()
   );

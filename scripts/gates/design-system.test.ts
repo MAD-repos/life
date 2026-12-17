@@ -5,6 +5,8 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { swiftCodeOf } from "./gate-source.test";
 
+const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+
 const NON_PRIVATE_VIEW =
   /^(?:(?:public|internal|final)\s+)?(?:struct|class|enum)\s+\w+[^\n{]*:\s*[^\n{]*\bView\b/gm;
 const FEATURE_FIXTURES = /\/(?:Catalog|Fixtures)\/|Previews?\.swift$/;
@@ -220,63 +222,69 @@ test("a rule counts numbers drawn by hand, never a Metrics value", () => {
   });
 });
 
-test("screens draw with the design system: each file's hand-drawn styling is at its cap", () => {
-  for (const dir of EXTRA_DIRS) {
-    expect(repoFiles(LIFE_CODE_DIR, [dir], [".swift"]).length).toBeGreaterThan(
-      0
+listedTest(
+  "screens draw with the design system: each file's hand-drawn styling is at its cap",
+  () => {
+    for (const dir of EXTRA_DIRS) {
+      expect(
+        repoFiles(LIFE_CODE_DIR, [dir], [".swift"]).length
+      ).toBeGreaterThan(0);
+    }
+    const screens = repoFiles(
+      LIFE_CODE_DIR,
+      [APP, NOTIFICATION_CONTENT, ...EXTRA_DIRS],
+      [".swift"]
+    ).filter(
+      (path) =>
+        !(
+          EXEMPT_DIRS.some((d) => path.startsWith(d)) ||
+          SYSTEM_DIRS.some((d) => path.startsWith(d)) ||
+          TOKEN_FILES.has(basename(path)) ||
+          EXEMPT_FILES.includes(basename(path))
+        )
     );
+    const counts = Object.fromEntries(
+      screens
+        .map(
+          (path) =>
+            [
+              swiftPathOf(path),
+              countsOf(
+                readFileSync(join(LIFE_CODE_DIR, path), "utf8"),
+                RULES,
+                path
+              ),
+            ] as const
+        )
+        .filter(([, c]) => Object.keys(c).length > 0)
+    );
+    expect(counts).toEqual(CAPS);
   }
-  const screens = repoFiles(
-    LIFE_CODE_DIR,
-    [APP, NOTIFICATION_CONTENT, ...EXTRA_DIRS],
-    [".swift"]
-  ).filter(
-    (path) =>
-      !(
-        EXEMPT_DIRS.some((d) => path.startsWith(d)) ||
-        SYSTEM_DIRS.some((d) => path.startsWith(d)) ||
-        TOKEN_FILES.has(basename(path)) ||
-        EXEMPT_FILES.includes(basename(path))
-      )
-  );
-  const counts = Object.fromEntries(
-    screens
-      .map(
-        (path) =>
-          [
-            swiftPathOf(path),
-            countsOf(
-              readFileSync(join(LIFE_CODE_DIR, path), "utf8"),
-              RULES,
-              path
-            ),
-          ] as const
-      )
-      .filter(([, c]) => Object.keys(c).length > 0)
-  );
-  expect(counts).toEqual(CAPS);
-});
+);
 
-test("the design system's own files keep motions in Motion and paddings on the grid, within their caps", () => {
-  const files = repoFiles(LIFE_CODE_DIR, SYSTEM_DIRS, [".swift"]).filter(
-    (path) => !TOKEN_FILES.has(basename(path))
-  );
-  const counts = Object.fromEntries(
-    files
-      .map(
-        (path) =>
-          [
-            path.slice(IOS.length + 1),
-            countsOf(
-              readFileSync(join(LIFE_CODE_DIR, path), "utf8"),
-              SYSTEM_RULES
-            ),
-          ] as const
-      )
-      .filter(([, c]) => Object.keys(c).length > 0)
-  );
-  expect(counts).toEqual(SYSTEM_CAPS);
-});
+listedTest(
+  "the design system's own files keep motions in Motion and paddings on the grid, within their caps",
+  () => {
+    const files = repoFiles(LIFE_CODE_DIR, SYSTEM_DIRS, [".swift"]).filter(
+      (path) => !TOKEN_FILES.has(basename(path))
+    );
+    const counts = Object.fromEntries(
+      files
+        .map(
+          (path) =>
+            [
+              path.slice(IOS.length + 1),
+              countsOf(
+                readFileSync(join(LIFE_CODE_DIR, path), "utf8"),
+                SYSTEM_RULES
+              ),
+            ] as const
+        )
+        .filter(([, c]) => Object.keys(c).length > 0)
+    );
+    expect(counts).toEqual(SYSTEM_CAPS);
+  }
+);
 
 test("gates-ii-ratchets: Swift rules count literal sleeps and block radii without counting comments", () => {
   expect(
@@ -348,40 +356,44 @@ const viewShapeErrors = (files: Record<string, string>) =>
     }
     return errors;
   });
-test("Apple feature files own one view and the design system owns only recorded primitives", () => {
-  const files = repoFiles(
-    LIFE_CODE_DIR,
-    [APP, `${IOS}/LifeUI`, "apps/mac/Sources/LifeApp"],
-    [".swift"]
-  );
-  expect(
-    viewShapeErrors(
-      Object.fromEntries(
-        files.map((file) => [
-          file,
-          readFileSync(join(LIFE_CODE_DIR, file), "utf8"),
-        ])
+listedTest(
+  "Apple feature files own one view and the design system owns only recorded primitives",
+  () => {
+    const files = repoFiles(
+      LIFE_CODE_DIR,
+      [APP, `${IOS}/LifeUI`, "apps/mac/Sources/LifeApp"],
+      [".swift"]
+    );
+    expect(
+      viewShapeErrors(
+        Object.fromEntries(
+          files.map((file) => [
+            file,
+            readFileSync(join(LIFE_CODE_DIR, file), "utf8"),
+          ])
+        )
       )
-    )
-  ).toEqual([]);
-  expect(
-    viewShapeErrors({
-      "Life/Bad.swift": "struct One: View {}\nstruct Two: View {}",
-      "Life/DesignSystem/MatterScreen.swift": "struct MatterScreen: View {}",
-    })
-  ).toEqual([
-    "Life/Bad.swift: multiple views",
-    "Life/DesignSystem/MatterScreen.swift: feature in primitives (move it to its feature folder, or list it in APPLE_PRIMITIVES if several screens share it)",
-  ]);
-  expect(
-    viewShapeErrors({
-      "Life/Good.swift": "struct One: View {}\nprivate struct Detail: View {}",
-    })
-  ).toEqual([]);
-  expect("VStack(spacing: 13)".match(RULES.spacing as RegExp)).toEqual([
-    "spacing: 13",
-  ]);
-});
+    ).toEqual([]);
+    expect(
+      viewShapeErrors({
+        "Life/Bad.swift": "struct One: View {}\nstruct Two: View {}",
+        "Life/DesignSystem/MatterScreen.swift": "struct MatterScreen: View {}",
+      })
+    ).toEqual([
+      "Life/Bad.swift: multiple views",
+      "Life/DesignSystem/MatterScreen.swift: feature in primitives (move it to its feature folder, or list it in APPLE_PRIMITIVES if several screens share it)",
+    ]);
+    expect(
+      viewShapeErrors({
+        "Life/Good.swift":
+          "struct One: View {}\nprivate struct Detail: View {}",
+      })
+    ).toEqual([]);
+    expect("VStack(spacing: 13)".match(RULES.spacing as RegExp)).toEqual([
+      "spacing: 13",
+    ]);
+  }
+);
 
 // Exact remaining geometry inventories above are lower-only; #3011 owns their component/token retirement.
 const APPLE_STYLE_EXCEPTION = {
@@ -413,18 +425,21 @@ const APPLE_STYLE_EXCEPTION = {
   } as Record<string, string>,
   tracker: "https://github.com/eric-edouard/life/issues/3011",
 };
-test("remaining Apple style exceptions have dated reasons and an open retirement tracker", () => {
-  expect(APPLE_STYLE_EXCEPTION.tracker).toMatch(ISSUE_LINK);
-  expect(APPLE_STYLE_EXCEPTION.date).toMatch(DATED_RECORD);
-  for (const counts of [
-    ...Object.values(CAPS),
-    ...Object.values(SYSTEM_CAPS),
-  ]) {
-    for (const rule of Object.keys(counts)) {
-      expect(APPLE_STYLE_EXCEPTION.reasons[rule]?.length).toBeGreaterThan(15);
+listedTest(
+  "remaining Apple style exceptions have dated reasons and an open retirement tracker",
+  () => {
+    expect(APPLE_STYLE_EXCEPTION.tracker).toMatch(ISSUE_LINK);
+    expect(APPLE_STYLE_EXCEPTION.date).toMatch(DATED_RECORD);
+    for (const counts of [
+      ...Object.values(CAPS),
+      ...Object.values(SYSTEM_CAPS),
+    ]) {
+      for (const rule of Object.keys(counts)) {
+        expect(APPLE_STYLE_EXCEPTION.reasons[rule]?.length).toBeGreaterThan(15);
+      }
     }
   }
-});
+);
 
 const MAC_NUMBER = /(?<![\w.$])-?\d+(?:\.\d+)?(?![\w.])/;
 
@@ -451,7 +466,7 @@ export function macRawValuesOf(file: string, source: string) {
   ].map((m) => m[0]);
 }
 
-test("Mac stack spacing, font sizes and colours come from Brand", () => {
+listedTest("Mac stack spacing, font sizes and colours come from Brand", () => {
   const files = repoFiles(
     LIFE_CODE_DIR,
     ["apps/mac/Sources/LifeApp"],

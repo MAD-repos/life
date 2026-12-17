@@ -702,12 +702,33 @@ def main():
     elif args.check_all:
         old = retirement(pairs, paths, set(skipped))
         contracts = desk_inventory(paths)
-        failures = dict(missing=missing, unexpected=unexpected, duplicates=duplicates,
-                        tools=old["unresolved"], toolEvidence=old["changedEvidence"],
-                        active=contracts["active"], investigate=contracts["investigate"],
-                        contractEvidence=contracts["changedEvidence"])
-        print(json.dumps({key: value for key, value in failures.items() if value}, indent=2))
-        return any(failures.values())
+        blocking = {
+            key: value
+            for key, value in dict(
+                missing=missing, unexpected=unexpected, duplicates=duplicates
+            ).items()
+            if value
+        }
+        listed = {
+            key: value
+            for key, value in dict(
+                tools=old["unresolved"],
+                toolEvidence=old["changedEvidence"],
+                active=contracts["active"],
+                investigate=contracts["investigate"],
+                contractEvidence=contracts["changedEvidence"],
+            ).items()
+            if value
+        }
+        for key, value in listed.items():
+            if isinstance(value, dict):
+                for sub_key, digest in value.items():
+                    print(f"listed: naming {key} {sub_key}: {digest}")
+            else:
+                for item in value:
+                    print(f"listed: naming {key}: {json.dumps(item)}")
+        print(json.dumps(blocking, indent=2))
+        return bool(blocking)
     elif args.verify:
         result = retirement(pairs, paths, set(skipped))
         print(json.dumps(dict(missing=missing, unexpected=unexpected, duplicates=duplicates, **result), indent=2))

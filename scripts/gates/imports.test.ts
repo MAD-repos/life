@@ -5,6 +5,8 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { SourceName } from "../../apps/server/src/core/source-name";
 
+const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+
 const FROM = /\bfrom\s+"(\.{1,2}\/[^"]+)"/g;
 const SPEC = /\bfrom\s+"([^"]+)"/g;
 const NAMED = /import\s*\{([^}]*)\}\s*from\s*"([^"]+)"/g;
@@ -473,72 +475,78 @@ test("the phone's Kit reads and writes wire instants only through Wire/WireDates
   ).toEqual([]);
 });
 
-test("a file over 800 lines never grows: its cap in CAPS is its length, lowered as it shrinks", () => {
-  // Its exact length (all lines), so a cap is never left above the file; under 800, it leaves CAPS and the biome.json override.
-  const over = Object.keys(CAPS).map((path) => {
-    const lines = readFileSync(join(LIFE_CODE_DIR, path), "utf8")
-      .trimEnd()
-      .split(LINE_BREAK).length;
-    return [path, lines, lines > 800];
-  });
-  expect(over).toEqual(
-    Object.entries(CAPS).map(([path, cap]) => [path, cap, true])
-  );
-  const biome = JSON.parse(
-    readFileSync(join(LIFE_CODE_DIR, "biome.json"), "utf8")
-  ) as { overrides: { includes: string[]; linter?: unknown }[] };
-  const off = biome.overrides.find((o) =>
-    JSON.stringify(o.linter).includes('"noExcessiveLinesPerFile":"off"')
-  );
-  expect(off?.includes ?? []).toEqual(Object.keys(CAPS).toSorted());
-  // Guard total lines (including blanks/comments) on every other server production file, script, voice file and Swift
-  // file: none may silently drift past 800.
-  const totalCapEntries = Object.keys(TOTAL_LINE_CAPS).map((path) => {
-    const lines = readFileSync(join(LIFE_CODE_DIR, path), "utf8")
-      .trimEnd()
-      .split(LINE_BREAK).length;
-    return [path, lines, lines > 800];
-  });
-  expect(totalCapEntries).toEqual(
-    Object.entries(TOTAL_LINE_CAPS).map(([path, cap]) => [path, cap, true])
-  );
-  // Beyond `codeOf`: Swift, Kotlin and Python anywhere in apps/, the designs app and Windows' setup page.
-  const others = [
-    ...repoFiles(LIFE_CODE_DIR, ["apps"], [".swift", ".kt", ".py"]),
-    ...repoFiles(
-      LIFE_CODE_DIR,
-      ["apps/design", "apps/server/src/host/windows/setup"],
-      [".ts", ".tsx", ".js"]
-    ),
-  ].map((f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")] as const);
-  const uncappedOver = [
-    ...[...codeOf()].filter(
-      ([f]) => !(f.startsWith("apps/server/src/") && f.endsWith(".test.ts"))
-    ),
-    ...others,
-  ]
-    .filter(([f]) => !(f in CAPS || f in TOTAL_LINE_CAPS))
-    .flatMap(([f, text]) => {
-      const lines = text.trimEnd().split(LINE_BREAK).length;
-      return lines > 800 ? [`${f}:${lines}`] : [];
+listedTest(
+  "a file over 800 lines never grows: its cap in CAPS is its length, lowered as it shrinks",
+  () => {
+    // Its exact length (all lines), so a cap is never left above the file; under 800, it leaves CAPS and the biome.json override.
+    const over = Object.keys(CAPS).map((path) => {
+      const lines = readFileSync(join(LIFE_CODE_DIR, path), "utf8")
+        .trimEnd()
+        .split(LINE_BREAK).length;
+      return [path, lines, lines > 800];
     });
-  expect(uncappedOver).toEqual([]);
-});
+    expect(over).toEqual(
+      Object.entries(CAPS).map(([path, cap]) => [path, cap, true])
+    );
+    const biome = JSON.parse(
+      readFileSync(join(LIFE_CODE_DIR, "biome.json"), "utf8")
+    ) as { overrides: { includes: string[]; linter?: unknown }[] };
+    const off = biome.overrides.find((o) =>
+      JSON.stringify(o.linter).includes('"noExcessiveLinesPerFile":"off"')
+    );
+    expect(off?.includes ?? []).toEqual(Object.keys(CAPS).toSorted());
+    // Guard total lines (including blanks/comments) on every other server production file, script, voice file and Swift
+    // file: none may silently drift past 800.
+    const totalCapEntries = Object.keys(TOTAL_LINE_CAPS).map((path) => {
+      const lines = readFileSync(join(LIFE_CODE_DIR, path), "utf8")
+        .trimEnd()
+        .split(LINE_BREAK).length;
+      return [path, lines, lines > 800];
+    });
+    expect(totalCapEntries).toEqual(
+      Object.entries(TOTAL_LINE_CAPS).map(([path, cap]) => [path, cap, true])
+    );
+    // Beyond `codeOf`: Swift, Kotlin and Python anywhere in apps/, the designs app and Windows' setup page.
+    const others = [
+      ...repoFiles(LIFE_CODE_DIR, ["apps"], [".swift", ".kt", ".py"]),
+      ...repoFiles(
+        LIFE_CODE_DIR,
+        ["apps/design", "apps/server/src/host/windows/setup"],
+        [".ts", ".tsx", ".js"]
+      ),
+    ].map((f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")] as const);
+    const uncappedOver = [
+      ...[...codeOf()].filter(
+        ([f]) => !(f.startsWith("apps/server/src/") && f.endsWith(".test.ts"))
+      ),
+      ...others,
+    ]
+      .filter(([f]) => !(f in CAPS || f in TOTAL_LINE_CAPS))
+      .flatMap(([f, text]) => {
+        const lines = text.trimEnd().split(LINE_BREAK).length;
+        return lines > 800 ? [`${f}:${lines}`] : [];
+      });
+    expect(uncappedOver).toEqual([]);
+  }
+);
 
-test("no line over 600 characters: LONG_LINES holds each older file's ceiling", () => {
-  const over = repoFiles(
-    LIFE_CODE_DIR,
-    ["apps", "scripts", "packages"],
-    [".ts"]
-  ).flatMap((f) => {
-    const n = readFileSync(join(LIFE_CODE_DIR, f), "utf8")
-      .split(LINE_BREAK)
-      .filter((line) => line.length > 600).length;
-    const cap = LONG_LINES[f] ?? 0;
-    return n > cap ? [`${f}: ${n} > ${cap}`] : [];
-  });
-  expect(over).toEqual([]);
-});
+listedTest(
+  "no line over 600 characters: LONG_LINES holds each older file's ceiling",
+  () => {
+    const over = repoFiles(
+      LIFE_CODE_DIR,
+      ["apps", "scripts", "packages"],
+      [".ts"]
+    ).flatMap((f) => {
+      const n = readFileSync(join(LIFE_CODE_DIR, f), "utf8")
+        .split(LINE_BREAK)
+        .filter((line) => line.length > 600).length;
+      const cap = LONG_LINES[f] ?? 0;
+      return n > cap ? [`${f}: ${n} > ${cap}`] : [];
+    });
+    expect(over).toEqual([]);
+  }
+);
 // The agent service is the top layer (.claude/rules/one-way.md): nothing of Life imports it, so the night, the watcher and the connector run the same with it stopped (the agent service spec's W19). Fallow's zones cover the server; this covers the scripts too.
 const AGENT_SERVICE = "agent-service";
 const outsideAgentServiceImportersOf = (files: Iterable<[string, string]>) =>

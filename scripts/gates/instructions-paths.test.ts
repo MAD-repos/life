@@ -8,6 +8,8 @@ import { gitOut } from "@life/server/src/core/git";
 import { parseFrontmatter } from "@life/server/src/core/markdown-frontmatter";
 import { z } from "zod";
 
+const listedTest = it.skipIf(!process.env.LIFE_LISTED);
+
 const WHITESPACE = /\s+/u;
 const ROOTED =
   /^(?:apps|scripts|tools|docs|prompts|assets|\.claude|\.githooks|licenses|patches)\//u;
@@ -86,30 +88,33 @@ const tracked = (...patterns: string[]): string[] =>
 const allTracked = tracked();
 
 describe("instructions-paths 1", () => {
-  it("documented-commands-exist: every path and script the instructions name exists", () => {
-    const files = tracked(
-      "AGENTS.md",
-      "**/AGENTS.md",
-      ".claude/rules/*.md",
-      "docs/*.md",
-      "CONTRIBUTING.md",
-      "SECURITY.md"
-    ).filter(
-      (f) =>
-        !f.startsWith(PARKED) &&
-        (!f.startsWith("docs/") ||
-          f.split("/").length === 2 ||
-          f.startsWith("docs/use/") ||
-          (f.startsWith("docs/voice/") &&
-            !f.startsWith("docs/voice/research/") &&
-            f !== "docs/voice/decisions.md"))
-    );
-    expect(files.length).toBeGreaterThan(5);
-    const missing = files.flatMap((f) =>
-      missingOf(f, readFileSync(f, "utf8")).map((m) => `${f}: ${m}`)
-    );
-    expect(missing).toStrictEqual([]);
-  });
+  listedTest(
+    "documented-commands-exist: every path and script the instructions name exists",
+    () => {
+      const files = tracked(
+        "AGENTS.md",
+        "**/AGENTS.md",
+        ".claude/rules/*.md",
+        "docs/*.md",
+        "CONTRIBUTING.md",
+        "SECURITY.md"
+      ).filter(
+        (f) =>
+          !f.startsWith(PARKED) &&
+          (!f.startsWith("docs/") ||
+            f.split("/").length === 2 ||
+            f.startsWith("docs/use/") ||
+            (f.startsWith("docs/voice/") &&
+              !f.startsWith("docs/voice/research/") &&
+              f !== "docs/voice/decisions.md"))
+      );
+      expect(files.length).toBeGreaterThan(5);
+      const missing = files.flatMap((f) =>
+        missingOf(f, readFileSync(f, "utf8")).map((m) => `${f}: ${m}`)
+      );
+      expect(missing).toStrictEqual([]);
+    }
+  );
 });
 
 describe("instructions-paths 2", () => {
@@ -132,13 +137,16 @@ export const unnamedOf = (entries: string[], doc: string): string[] =>
   entries.filter((e) => !doc.includes(`\`${e}`));
 
 describe("instructions-paths 3", () => {
-  it("every top-level entry is named in architecture.md's folder table", () => {
-    const doc = readFileSync("docs/architecture.md", "utf8");
-    expect(unnamedOf(topLevelOf(tracked()), doc)).toStrictEqual([]);
-    expect(unnamedOf(["stray.png", "apps"], "| `apps/server` |")).toStrictEqual(
-      ["stray.png"]
-    );
-  });
+  listedTest(
+    "every top-level entry is named in architecture.md's folder table",
+    () => {
+      const doc = readFileSync("docs/architecture.md", "utf8");
+      expect(unnamedOf(topLevelOf(tracked()), doc)).toStrictEqual([]);
+      expect(
+        unnamedOf(["stray.png", "apps"], "| `apps/server` |")
+      ).toStrictEqual(["stray.png"]);
+    }
+  );
 });
 
 describe("instructions-paths 4", () => {
@@ -193,27 +201,30 @@ const unmatchedRuleGlobs = (text: string, files: string[]): string[] => {
 };
 
 describe("rule frontmatter", () => {
-  it("rule-globs-must-match: every rule frontmatter glob matches a repo file", async () => {
-    const rules = tracked(".claude/rules/*.md");
-    expect(rules.length).toBeGreaterThan(0);
-    const failures = await Promise.all(
-      rules.map(async (file): Promise<string[]> => {
-        const files =
-          file === ".claude/rules/derived.md"
-            ? [...allTracked, "derived/settings.json"] // generated state is deliberately not tracked
-            : allTracked;
-        return unmatchedRuleGlobs(await Bun.file(file).text(), files).map(
-          (path) => `${file}: ${path}`
-        );
-      })
-    );
-    expect(failures.flat()).toStrictEqual([]);
-    const fixture = '---\npaths: ["apps/server/**", "apps/gone/**"]\n---\n';
-    expect(
-      unmatchedRuleGlobs(fixture, ["apps/server/src/index.ts"])
-    ).toStrictEqual(["apps/gone/**"]);
-    expect(unmatchedRuleGlobs("---\npaths: []\n---\n", [])).toStrictEqual([
-      "missing or invalid paths",
-    ]);
-  });
+  listedTest(
+    "rule-globs-must-match: every rule frontmatter glob matches a repo file",
+    async () => {
+      const rules = tracked(".claude/rules/*.md");
+      expect(rules.length).toBeGreaterThan(0);
+      const failures = await Promise.all(
+        rules.map(async (file): Promise<string[]> => {
+          const files =
+            file === ".claude/rules/derived.md"
+              ? [...allTracked, "derived/settings.json"] // generated state is deliberately not tracked
+              : allTracked;
+          return unmatchedRuleGlobs(await Bun.file(file).text(), files).map(
+            (path) => `${file}: ${path}`
+          );
+        })
+      );
+      expect(failures.flat()).toStrictEqual([]);
+      const fixture = '---\npaths: ["apps/server/**", "apps/gone/**"]\n---\n';
+      expect(
+        unmatchedRuleGlobs(fixture, ["apps/server/src/index.ts"])
+      ).toStrictEqual(["apps/gone/**"]);
+      expect(unmatchedRuleGlobs("---\npaths: []\n---\n", [])).toStrictEqual([
+        "missing or invalid paths",
+      ]);
+    }
+  );
 });

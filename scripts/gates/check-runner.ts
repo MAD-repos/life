@@ -4,6 +4,7 @@ import process from "node:process";
 import { MIN, SECOND } from "@life/server/src/core/clock";
 import { finishCheckAttempt, recordStepOutcome } from "./check-outcome";
 import { readCleanTree } from "./check-trees";
+import { LISTED_STEPS } from "./finding-classes";
 import { createAbortGroup, startStep } from "./run-step";
 import { fileTimesOf, persistSuiteTimings } from "./slow-tests";
 
@@ -37,6 +38,33 @@ const createAbortController = (runTmp: string): AbortHandle => {
   return abort;
 };
 
+const reportListedLines = (output: string): void => {
+  for (const line of output.split("\n")) {
+    if (line.startsWith("listed:")) {
+      process.stdout.write(`${line}\n`);
+    }
+  }
+};
+
+const reportListedStepOutput = (
+  name: string,
+  code: number,
+  output: string
+): void => {
+  const lines = output
+    .split("\n")
+    .map((line: string): string => line.trimEnd())
+    .filter(Boolean);
+  if (lines.length === 0) {
+    process.stdout.write(`listed: ${name} exited ${code}\n`);
+    return;
+  }
+  for (const line of lines.slice(-LOG_TAIL_LINES)) {
+    process.stdout.write(
+      `${line.startsWith("listed:") ? line : `listed: ${name}: ${line}`}\n`
+    );
+  }
+};
 const failNonProduction = (name: string, output: string): never => {
   const tail = output.trim().split("\n").slice(-LOG_TAIL_LINES).join("\n");
   const suffix = tail ? `\n${tail}` : "";
@@ -95,6 +123,17 @@ const runNonProductionSteps = async (
       if (hasFailed) {
         return;
       }
+      if (res.code !== 0 && LISTED_STEPS.has(name)) {
+        await recordStepOutcome(name, res.code, startedAt, {
+          readTree: () => npTree,
+          stage: "non-production",
+        });
+        reportListedStepOutput(name, res.code, res.output);
+        process.stdout.write(
+          `✓ ${name} (${((performance.now() - startedAt) / SECOND).toFixed(1)} s, listed)\n`
+        );
+        return;
+      }
       if (res.code !== 0) {
         hasFailed = true;
         abort.killAll();
@@ -114,6 +153,7 @@ const runNonProductionSteps = async (
         readTree: () => npTree,
         stage: "non-production",
       });
+      reportListedLines(res.output);
       console.log(
         `✓ ${name} (${((performance.now() - startedAt) / SECOND).toFixed(1)} s)`
       );
@@ -167,7 +207,9 @@ const reportStepSuccess = (
 ): void => {
   console.log(`✓ ${name} (${formatStepDuration(startedAt, waveStarted)})`);
   for (const line of output.split("\n")) {
-    if (
+    if (line.startsWith("listed:")) {
+      process.stdout.write(`${line}\n`);
+    } else if (
       line.startsWith("matter eval skipped") ||
       line.startsWith("matter eval coverage:")
     ) {
@@ -196,10 +238,18 @@ const runSlowIfSiblingsPassed = async (
   state: JudgeState
 ): Promise<StepOutput | undefined> => {
   const outcomes = await Promise.allSettled(
-    siblings.map((p): Promise<StepOutput> => p.result)
+    siblings.map(
+      async (p): Promise<{ name: string; outcome: StepOutput }> => ({
+        name: p.name,
+        outcome: await p.result,
+      })
+    )
   );
   const hasSiblingFailed = outcomes.some(
-    (outcome) => outcome.status === "rejected" || outcome.value.code !== 0
+    (outcome) =>
+      outcome.status === "rejected" ||
+      (outcome.value.outcome.code !== 0 &&
+        !LISTED_STEPS.has(outcome.value.name))
   );
   if (hasSiblingFailed) {
     return undefined;
@@ -268,6 +318,19 @@ const finishJudgedStep = async (
   ctx: JudgeContext,
   state: JudgeState
 ): Promise<void> => {
+  if (input.finalCode !== 0 && LISTED_STEPS.has(input.name)) {
+    await recordStepOutcome(
+      input.name,
+      input.finalCode,
+      input.startedAt,
+      () => ctx.tree
+    );
+    reportListedStepOutput(input.name, input.finalCode, input.output);
+    process.stdout.write(
+      `✓ ${input.name} (${formatStepDuration(input.startedAt, ctx.started)}, listed)\n`
+    );
+    return;
+  }
   if (input.finalCode !== 0) {
     state.hasDecisiveFailure = true;
     ctx.abort.killAll();

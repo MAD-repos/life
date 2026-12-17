@@ -23,7 +23,7 @@ Optional SwiftUI references in `.claude/skills/` include `apple-motion-feel`, `l
 - A published design catalog change reaches an idle phone on its next landed answer or its next coming forward
   (`refreshDesignCatalog`), read beside the thread, never ahead of it; no push carries it.
 
-- Every answer block is its own SwiftUI view drawn with Life's tokens (owner's pick); the app has no A2UI renderer. Swift token discipline is enforced by `scripts/gates/design-system.test.ts`. The legacy `docs/design/system/` HTML mirror is archived for history only.
+- Every answer block is its own SwiftUI view drawn with Life's tokens (owner's pick); the app has no A2UI renderer. Swift token discipline is tracked as listed (`LIFE_LISTED=1`) by `scripts/gates/design-system.test.ts`; brand token drift (`scripts/gates/brand.test.ts`) keeps blocking. The legacy `docs/design/system/` HTML mirror is archived for history only.
 - The overlay boundary in the brief is enforced by `scripts/gates/thread-covers.test.ts`, at
   `apps/ios/Life/Root/OutsideThread.swift`.
 - Every copy-pasteable text block on a card (every `text` need unless `copy: false`, and any draft he has to paste

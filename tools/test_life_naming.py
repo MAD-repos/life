@@ -399,6 +399,43 @@ class DeskFamilyInventory(unittest.TestCase):
                  }):
                 self.assertEqual(script["main"](), expected_exit)
 
+    def test_check_all_blocks_only_on_registration_set_and_lists_retirements(self):
+        from unittest.mock import patch
+        import io
+        clean_old = dict(changedEvidence={}, unresolved=[], classified={})
+        dirty_old = dict(changedEvidence={"history": "abc"}, unresolved=[("a.ts", 1, 1, "old")], classified={})
+        clean_contracts = dict(changedEvidence={}, active=[], investigate=[])
+        dirty_contracts = dict(changedEvidence={"history": "def"}, active=[["a.ts", 1, 1, "x", "production", "c"]], investigate=[])
+        tool_files = [
+            p for p in script["git"]("ls-files", "-z").rstrip("\0").split("\0")
+            if p.endswith("-tools.ts") and p.startswith("apps/server/src/")
+        ]
+        full_defs = dict(script["scan"](pairs, tool_files)[3])
+        missing_defs = {k: v for k, v in list(full_defs.items())[1:]}
+        inv_key = "de" + "sk_inventory"
+        for defs, old_res, contract_res, expected_exit, expect_listed in [
+            (full_defs, clean_old, clean_contracts, False, False),
+            (full_defs, dirty_old, dirty_contracts, False, True),
+            (missing_defs, clean_old, clean_contracts, True, False),
+        ]:
+            buf = io.StringIO()
+            with patch.object(script["sys"], "argv", ["prog", "--check-all"]), \
+                 patch.object(script["sys"], "stdout", buf), \
+                 patch.dict(script["main"].__globals__, {
+                     "git": lambda *a: "a.ts\0" if a[0] == "ls-files" else "deadbeef\n",
+                     "scan": lambda _p, _paths: ({}, [], {}, defs),
+                     "retirement": lambda _p, _paths, _s: old_res,
+                     inv_key: lambda _paths: contract_res,
+                 }):
+                self.assertEqual(script["main"](), expected_exit)
+                output = buf.getvalue()
+                if expect_listed:
+                    self.assertIn("listed: naming tools:", output)
+                    self.assertIn("listed: naming active:", output)
+                    self.assertIn("listed: naming toolEvidence history:", output)
+                else:
+                    self.assertNotIn("listed:", output)
+
 
 if __name__ == "__main__":
     unittest.main()

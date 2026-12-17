@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { clock } from "@life/server/src/core/clock";
 import { git } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { parseDated } from "./exemptions";
+import { overdueOf, parseDated } from "./exemptions";
 
 export interface RetiringEntry {
   /** An owner ruling's reference, required for a `due` past `REBUILD_END`. */
@@ -149,8 +150,9 @@ export function mergedTreeOf(
 export function checkRetiringMerge(
   read: (side: "base" | "head") => string,
   search: (args: string[], side: "base" | "head") => GrepResult,
-  isOpenIssue: (id: string) => boolean
-): { errors: string[]; issues: Set<number> } {
+  isOpenIssue: (id: string) => boolean,
+  today = clock().toISOString().slice(0, 10)
+): { errors: string[]; issues: Set<number>; listed: string[] } {
   let base: RetiringEntry[];
   let head: RetiringEntry[];
   try {
@@ -163,6 +165,7 @@ export function checkRetiringMerge(
     return {
       errors: [error instanceof Error ? error.message : String(error)],
       issues: new Set(),
+      listed: [],
     };
   }
   const errors = checkRetiring(head, (args) => search(args, "head"));
@@ -170,6 +173,10 @@ export function checkRetiringMerge(
   const key = (entry: RetiringEntry) =>
     JSON.stringify([entry.issue, entry.args]);
   const byKey = new Map(head.map((entry) => [key(entry), entry]));
+  const baseKeys = new Set(base.map(key));
+  const basePats = new Set(
+    base.map((entry) => `#${entry.issue} ${patternOf(entry.args)}`)
+  );
   for (const old of base) {
     const next = byKey.get(key(old));
     const label = `#${old.issue} (${patternOf(old.args)})`;
@@ -181,7 +188,26 @@ export function checkRetiringMerge(
       errors.push(...checkRetiringDrop(old, next.max, search));
     }
   }
-  return { errors, issues };
+  const listed: string[] = [];
+  const activeHead = head.filter((entry) => entry.max > 0);
+  for (const entry of overdueOf(activeHead, today)) {
+    const msg = `scripts/gates/retiring.json: #${entry.issue} ${patternOf(entry.args)} is past due (${entry.due}) with ${entry.max} uses left`;
+    const isNew = !(
+      baseKeys.has(key(entry)) ||
+      basePats.has(`#${entry.issue} ${patternOf(entry.args)}`)
+    );
+    (isNew ? errors : listed).push(msg);
+  }
+  for (const issue of [
+    ...new Set(activeHead.map((entry) => entry.issue)),
+  ].toSorted((a, b) => a - b)) {
+    if (!isOpenIssue(String(issue))) {
+      listed.push(
+        `#${issue} is closed but rows in scripts/gates/retiring.json still name it`
+      );
+    }
+  }
+  return { errors, issues, listed };
 }
 
 function checkRetiringDrop(

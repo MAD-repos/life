@@ -5,6 +5,8 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { swiftCodeOf } from "./gate-source.test";
 
+const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+
 const system = "docs/design/system";
 const app = "apps/ios/Life";
 const lifeUI = "apps/ios/LifeUI";
@@ -188,20 +190,23 @@ const phoneSwift = () =>
       .map((file) => [file, source(file)])
   );
 
-test("a word the phone shows is owned once; today's repeats only shrink", () => {
-  expect(
-    repeatsOf({
-      "a.swift": 'Text("Pair again")  // "Not this"',
-      "b.swift":
-        'Button("Pair again") { }; Text("Only \\(here)"); let k = "CFBundleVersion"',
-      "c.swift": 'Text("CFBundleVersion"); Text("Only \\(here)")',
-    })
-  ).toEqual({ "Pair again": 2 });
-  const capped = JSON.parse(
-    source("scripts/gates/ui-copy-repeats.json")
-  ) as Record<string, number>;
-  expect(repeatsOf(phoneSwift())).toEqual(capped);
-});
+listedTest(
+  "a word the phone shows is owned once; today's repeats only shrink",
+  () => {
+    expect(
+      repeatsOf({
+        "a.swift": 'Text("Pair again")  // "Not this"',
+        "b.swift":
+          'Button("Pair again") { }; Text("Only \\(here)"); let k = "CFBundleVersion"',
+        "c.swift": 'Text("CFBundleVersion"); Text("Only \\(here)")',
+      })
+    ).toEqual({ "Pair again": 2 });
+    const capped = JSON.parse(
+      source("scripts/gates/ui-copy-repeats.json")
+    ) as Record<string, number>;
+    expect(repeatsOf(phoneSwift())).toEqual(capped);
+  }
+);
 
 // The owner's pick (10 Dec): "Mark as read" and "Mark as unread" everywhere, from `UICopy`.
 const retiredMarks = /^Mark (?:un)?read$/;

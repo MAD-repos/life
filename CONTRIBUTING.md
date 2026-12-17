@@ -22,6 +22,13 @@ Add a case that would have caught the bug. Run single-file tests locally for fas
 - **Never on runners:** secrets, owner data, private and live checks. Those run locally and on promotion only.
 - Billing and minute limits are unknown here: check `gh` if a choice depends on them.
 
+## What blocks
+
+Style findings never block a merge or a release; real risks still do. The single classification lives in `scripts/gates/finding-classes.ts` (unknown rules block, except Biome `style`, `complexity`, `performance`, `format` and `assist` rules).
+
+- **Blocks:** build and test failures, privacy and security checks (`scripts/gates/what-leaves.test.ts`, `scripts/gates/scrub-check.ts`), unapproved behaviour changes (`scripts/gates/behaviour-baseline.test.ts`), data and invariant gates, risk-type lint (promise misuse, unsafe concurrency, production `force_try`/`force_unwrapping`, risk-rule suppressions), connector tool registration mismatches (`tools/life-naming.py --check-all`), new past-due rows in `scripts/gates/exemptions.json` or `scripts/gates/retiring.json`, and any rise in a baseline or ceiling file (`scripts/gates/baselines.ts`).
+- **Listed (`listed:` lines, never failing):** style, formatting, length, complexity, unused-code, dupes, swift format, retired-name and doc/hygiene checks, existing past-due or closed-issue dated rows (expired waivers stay in force), and listed gate tests (`LIFE_LISTED=1`). Daily cleanup works through the `listed:` output.
+
 ## Submit work
 
 Open a PR from a fork if available, or send the maintainer a patch from `git format-patch --stdout <base>..HEAD` through an approved private channel. Keep private source private. Contributors have no main, tag, Actions, signing or release access. Keep write access restricted until [release secrets](docs/releasing.md) are isolated and tag and runner permissions have been tested.
