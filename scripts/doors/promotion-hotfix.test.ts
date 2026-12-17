@@ -4,6 +4,8 @@ import {
   CASE_TIMEOUT_MS,
   coordinate,
   failNextBatch,
+  fakeSha,
+  git,
   landHotfix,
   landReviewed,
   rehearsalOf,
@@ -12,7 +14,7 @@ import {
   tip,
 } from "./promotion-rehearsal-fixture";
 import { claimRepair, reportRepair } from "./promotion-repair";
-import { readState, writeState } from "./promotion-state";
+import { readState, shortOf, writeState } from "./promotion-state";
 
 setDefaultTimeout(CASE_TIMEOUT_MS);
 
@@ -59,9 +61,17 @@ describe("promotion rehearsal: production moves during a recheck", () => {
       ]);
       const prior = await step(r);
       expect(prior.phase).toBe(phase);
+      const hostedRef = (): string =>
+        git(r.origin, "for-each-ref", "refs/heads/promote/").split(" ")[0] ??
+        "";
+      expect(hostedRef()).toBe(phase === "hosted" ? fix : "");
       const runs = r.runs.length;
       const emergency = await landHotfix(r);
       const moved = await step(r);
+      expect(hostedRef()).toBe("");
+      expect(r.logs).toContain(
+        `production moved to ${shortOf(emergency)} during ${phase}: re-pinning ${shortOf(fix)} after the fold`
+      );
       expect(moved.recheck).toBe(fix);
       expect(moved.approval).toBeUndefined();
       expect(r.localCalls).toBe(0);
@@ -80,6 +90,7 @@ describe("promotion rehearsal: production moves during a recheck", () => {
           ? next.approval?.candidate
           : r.runs.at(-1)?.headSha;
       expect(target).toBe(fold);
+      expect(hostedRef()).toBe(phase === "hosted" ? fold : "");
       expect(next.approval?.tokenHash).not.toBe(
         prior.approval?.tokenHash ?? ""
       );
@@ -110,14 +121,36 @@ describe("promotion rehearsal: production moves and no-op intervals", () => {
     const saved = {
       lastStart: r.clock,
       infra: 1,
-      autofixedFrom: tip(r, "main"),
     };
-    await writeState(r.common, { ...saved, phase: "idle" }, r.clock);
-    expect(await step(r)).toMatchObject(saved);
+    await writeState(
+      r.common,
+      { ...saved, autofixedFrom: tip(r, "main"), phase: "idle" },
+      r.clock
+    );
+    const idle = await step(r);
+    expect(idle).toMatchObject(saved);
+    expect(idle.autofixedFrom).toBeUndefined();
     await landReviewed(r, "next.md", "next");
     expect((await step(r)).phase).toBe("idle");
     expect(r.runs).toHaveLength(0);
   });
+  it("clears the autofix marker when a pin has left main", async () => {
+    await using r = await rehearsalOf();
+    await writeState(
+      r.common,
+      {
+        autofixedFrom: tip(r, "main"),
+        phase: "idle",
+        recheck: fakeSha("d"),
+      },
+      r.clock
+    );
+    const idle = await step(r);
+    expect(idle.note).toBe("recheck left main");
+    expect(idle.autofixedFrom).toBeUndefined();
+    expect(idle.recheck).toBeUndefined();
+  });
+
   it("does not start an empty batch after a production-only fold", async () => {
     await using r = await rehearsalOf();
     await landHotfix(r);

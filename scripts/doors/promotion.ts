@@ -206,10 +206,14 @@ const publish = async (
 };
 
 /** Rechecks must still contain the repaired snapshot after folding an emergency fix. */
-const repinAfterHotfix = (
+const repinAfterHotfix = async (
   io: Io,
-  state: PromotionState
+  state: PromotionState,
+  production: string
 ): Promise<PromotionState> => {
+  await io.log(
+    `production moved to ${shortOf(production)} during ${state.phase}: re-pinning ${shortOf(state.candidate)} after the fold`
+  );
   if (state.phase === "hosted") {
     deleteBranch(io, state.branch);
   }
@@ -225,11 +229,7 @@ const repinAfterHotfix = (
   });
 };
 
-/**
- * After a refused, failed or lost promotion push: production at C finishes it; production still at P retries the push
- * (bounded, infrastructure); production moved elsewhere (an emergency fix) drops the candidate so the next batch folds
- * and verifies afresh.
- */
+/** Reconcile a lost write, retry an unchanged base, or fold a new production tip. */
 const reconcilePublishing = (
   io: Io,
   state: PromotionState,
@@ -240,7 +240,7 @@ const reconcilePublishing = (
     return finishPromotion(io, state);
   }
   if (tips.production !== state.base) {
-    return repinAfterHotfix(io, state);
+    return repinAfterHotfix(io, state, tips.production);
   }
   const retries = (state.publishRetries ?? 0) + 1;
   if (retries > MAX_PUBLISH_RETRIES) {
@@ -500,6 +500,7 @@ const startBatch = async (
   if (main === undefined) {
     return save(io, {
       ...state,
+      autofixedFrom: undefined,
       recheck: undefined,
       note: "recheck left main",
     });
@@ -507,6 +508,7 @@ const startBatch = async (
   if (io.gitOk(["diff", "--quiet", tips.production, main, "--"])) {
     return save(io, {
       ...state,
+      autofixedFrom: undefined,
       recheck: undefined,
       repair: undefined,
       lastGreen: main,
@@ -641,7 +643,7 @@ const stepOf = (
     state.base !== tips.production &&
     ["approval", "hosted", "local"].includes(state.phase)
   ) {
-    return repinAfterHotfix(io, state);
+    return repinAfterHotfix(io, state, tips.production);
   }
   switch (state.phase) {
     case "publishing":
