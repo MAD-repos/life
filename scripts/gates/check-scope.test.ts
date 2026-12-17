@@ -528,7 +528,7 @@ describe("check-scope 10", () => {
       "core/request-for-owner-group.ts",
       "core/agent-role.ts",
       "core/agent-lifecycle.ts",
-      "core/engine.ts",
+      "memory/identity/party.ts",
       "records/project.ts",
       "records/closeness-line.ts",
     ]) {
