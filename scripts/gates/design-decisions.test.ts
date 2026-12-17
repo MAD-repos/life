@@ -720,7 +720,7 @@ for (const [id, check] of Object.entries(checks)) {
   test(id, check);
 }
 
-describe("Life composer", () => {
+describe("composer", () => {
   test("the composer leaves the native soft scroll edge uncovered", () => {
     const rootView = app("Root/RootView");
     const bar = rootView.slice(
