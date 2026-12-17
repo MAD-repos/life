@@ -22,13 +22,15 @@ struct DictationStream: View {
                     dictation.phase == .listening && !reduceMotion
                     ? min(context.date.timeIntervalSince(dictation.sampledAt) / step, 1) * Self.pitch : 0
                 let count = Int(size.width / Self.pitch) + 1
+                let fadeWidth = min(Self.fade, max(1, (size.width - Self.bar) / 2))
                 for slot in 0..<count {
                     let x = size.width - Self.bar - CGFloat(slot) * Self.pitch - drift
                     guard x > -Self.bar else { break }
                     let level = slot < levels.count ? levels[levels.count - 1 - slot] : nil
                     let height = 3 + 22 * CGFloat(level ?? 0)
-                    let shade = (level == nil ? 0.30 : 0.95) * min(max(x / Self.fade, 0), 1)
                     let rect = CGRect(x: x, y: (size.height - height) / 2, width: Self.bar, height: height)
+                    let edge = min(rect.minX, size.width - rect.maxX)
+                    let shade = (level == nil ? 0.30 : 0.95) * min(max(edge / fadeWidth, 0), 1)
                     let bar = Path(roundedRect: rect, cornerRadius: Self.bar / 2)
                     canvas.fill(bar, with: .color(Palette.fg.opacity(shade)))
                 }
