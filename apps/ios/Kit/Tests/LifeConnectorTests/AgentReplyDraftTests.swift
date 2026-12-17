@@ -236,8 +236,7 @@ private func actionDraft() throws -> ChatPage.Draft {
     let edit: DraftEdit = .init(
         ref: "dec_1", title: "Ben", matter: nil, kind: .byHand(original: ["See you at 8"]),
         cardVersion: "0123456789abcdef")
-    let whitespaceOnly: DraftEditSubmission = .init(
-        session: UUID(), edit: edit, words: ["  See you at 8  "])
+    let whitespaceOnly: DraftEditSubmission = .init(session: UUID(), edit: edit, words: ["  See you at 8  "])
     #expect(whitespaceOnly.isComplete)
     #expect(!whitespaceOnly.hasHandEditChanges)
 
@@ -257,7 +256,7 @@ private func actionDraft() throws -> ChatPage.Draft {
     let page: ChatPage = try JSONDecoder.wire.decode(
         ChatPage.self, from: Data(wireText("life/read_messaging_chat_page.json").utf8))
     let theirs: ChatMessage = try #require(page.messages.first { !$0.fromMe })
-    let mineCandidate = page.messages.first(where: \.fromMe)
+    let mineCandidate: ChatMessage? = page.messages.first(where: \.fromMe)
     let mine: ChatMessage = try #require(mineCandidate)
 
     #expect(

@@ -21,45 +21,9 @@ struct ConnectionToast: View {
     var body: some View {
         Group {
             if life.isOutOfReach {
-                let notice = OutOfReachNotice.of(isOffline: life.isOffline)
-                toast {
-                    VStack(spacing: Metrics.Spacing.xs / 2) {
-                        HStack(spacing: Metrics.Spacing.s) {
-                            Glyph(notice.mark, size: mark).foregroundStyle(Palette.muted)
-                            Text(notice.title).font(.lineStrong).foregroundStyle(Palette.fg)
-                            if let since = notice.since(life.outOfReachSince) {
-                                Text(since).font(.line).foregroundStyle(Palette.muted)
-                            }
-                        }
-                        if isOpen {
-                            Text(line(notice)).font(.line).foregroundStyle(Palette.muted)
-                                .multilineTextAlignment(.center).transition(Motion.fade)
-                        }
-                    }
-                }
-                .contentShape(.rect)
-                .onTapGesture { toggle() }
-                .accessibilityElement(children: .ignore)
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction { toggle() }
-                .accessibilityLabel(notice.title(since: life.outOfReachSince))
-                .accessibilityValue(line(notice))
-                .accessibilityIdentifier(AID.noticeOutOfReach)
-                .transition(Motion.appears)
+                outOfReachToast(OutOfReachNotice.of(isOffline: life.isOffline))
             } else if isBackShown {
-                let words = backWords
-                toast {
-                    HStack(spacing: Metrics.Spacing.s) {
-                        Glyph(.tick, size: mark).foregroundStyle(Palette.ok)
-                        Text(words).font(.lineStrong).foregroundStyle(Palette.fg)
-                    }
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(words)
-                .accessibilityIdentifier(AID.noticeBack)
-                .transition(Motion.appears)
-                // Again from the start when the waiting answers' count lands after Life is back.
-                .task(id: life.cards.caughtUp) { await settle() }
+                backToast(backWords)
             }
         }
         .frame(maxWidth: .infinity)
@@ -82,6 +46,50 @@ struct ConnectionToast: View {
     private var backWords: String {
         guard let back = life.cards.caughtUp else { return "Back online" }
         return back.sent == 0 ? "Back · caught up" : "Back online · \(back.sent) sent"
+    }
+
+    /// Out of reach: what's wrong and since when, and on a tap what that means where he is.
+    private func outOfReachToast(_ notice: OutOfReachNotice) -> some View {
+        toast {
+            VStack(spacing: Metrics.Spacing.xs / 2) {
+                HStack(spacing: Metrics.Spacing.s) {
+                    Glyph(notice.mark, size: mark).foregroundStyle(Palette.muted)
+                    Text(notice.title).font(.lineStrong).foregroundStyle(Palette.fg)
+                    if let since = notice.since(life.outOfReachSince) {
+                        Text(since).font(.line).foregroundStyle(Palette.muted)
+                    }
+                }
+                if isOpen {
+                    Text(line(notice)).font(.line).foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.center).transition(Motion.fade)
+                }
+            }
+        }
+        .contentShape(.rect)
+        .onTapGesture { toggle() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { toggle() }
+        .accessibilityLabel(notice.title(since: life.outOfReachSince))
+        .accessibilityValue(line(notice))
+        .accessibilityIdentifier(AID.noticeOutOfReach)
+        .transition(Motion.appears)
+    }
+
+    /// Back in reach: the words say how his waiting answers went.
+    private func backToast(_ words: String) -> some View {
+        toast {
+            HStack(spacing: Metrics.Spacing.s) {
+                Glyph(.tick, size: mark).foregroundStyle(Palette.ok)
+                Text(words).font(.lineStrong).foregroundStyle(Palette.fg)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(words)
+        .accessibilityIdentifier(AID.noticeBack)
+        .transition(Motion.appears)
+        // Again from the start when the waiting answers' count lands after Life is back.
+        .task(id: life.cards.caughtUp) { await settle() }
     }
 
     /// The glass, its corners a capsule's on one line and kept as it opens to two.
