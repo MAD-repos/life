@@ -47,10 +47,12 @@ import XCTest
         let add = element("photos.add")
         appears(add, "a fresh selection")
         XCTAssertFalse(add.isEnabled)
-        let photo = app.collectionViews.cells.firstMatch
+        let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH %@", "Photo,")).firstMatch
         appears(photo, "a photo in the simulator library")
         tapAtRest(photo)
         poll("selecting a photo enables the composer's Add button") { add.isEnabled }
+        XCTAssertGreaterThan(add.frame.minY, photo.frame.maxY)
+        poll("the sheet's Add button stays reachable") { add.isHittable }
         tapAtRest(add)
         vanishes(add, "the dismissed picker")
         appears(app.buttons["Remove Photo.jpg"], "the selected photo in the composer")

@@ -15,6 +15,13 @@ struct AttachmentPhotos: View {
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.s) {
+            picker
+            if let problem {
+                Text(problem).font(.line).foregroundStyle(Palette.muted)
+                if !partial.isEmpty {
+                    Button("Add \(partial.count) available") { finish(partial) }
+                }
+            }
             HStack {
                 Button(PhoneCopy.cancel) { cancel() }
                 Spacer()
@@ -30,14 +37,8 @@ struct AttachmentPhotos: View {
                 }
             }
             .padding(.horizontal, Metrics.Spacing.l)
-            .padding(.top, Metrics.Spacing.m)
-            if let problem {
-                Text(problem).font(.line).foregroundStyle(Palette.muted)
-                if !partial.isEmpty {
-                    Button("Add \(partial.count) available") { finish(partial) }
-                }
-            }
-            picker
+            .frame(minHeight: Metrics.tapTarget)
+            .padding(.bottom, Metrics.Spacing.m)
         }
         .onDisappear { reading?.cancel() }
     }
