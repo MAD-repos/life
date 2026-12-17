@@ -44,6 +44,65 @@ describe("promotion rehearsal: production moves", () => {
     expect(pinned.repair?.rounds).toBe(2);
     expect(repairs(r)).toHaveLength(2);
   });
+});
+
+describe("promotion rehearsal: production moves during a recheck", () => {
+  for (const phase of ["approval", "hosted"] as const) {
+    it(`keeps the repair through a hotfix during ${phase}`, async () => {
+      await using r = await rehearsalOf();
+      await landReviewed(r, "bad.md", "bad");
+      await failNextBatch(r);
+      const file = phase === "approval" ? "scripts/gates/check.ts" : "bad.md";
+      const fix = await landReviewed(r, file, "fixed");
+      await coordinate(r, "first", "repaired", [
+        { id: "a", status: "fixed", landed: [fix] },
+      ]);
+      const prior = await step(r);
+      expect(prior.phase).toBe(phase);
+      const runs = r.runs.length;
+      const emergency = await landHotfix(r);
+      const moved = await step(r);
+      expect(moved.recheck).toBe(fix);
+      expect(moved.approval).toBeUndefined();
+      expect(r.localCalls).toBe(0);
+      expect(r.runs).toHaveLength(runs);
+      const fold = tip(r, "main");
+      await landReviewed(r, "later.md", "later");
+      const next = await step(r);
+      expect(next).toMatchObject({
+        base: emergency,
+        candidate: fold,
+        phase,
+        repair: { rounds: 1 },
+      });
+      const target =
+        phase === "approval"
+          ? next.approval?.candidate
+          : r.runs.at(-1)?.headSha;
+      expect(target).toBe(fold);
+      expect(next.approval?.tokenHash).not.toBe(
+        prior.approval?.tokenHash ?? ""
+      );
+    });
+  }
+});
+
+describe("promotion rehearsal: production moves and no-op intervals", () => {
+  it("retains the interval when the repair restores the production tree", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "README.md", "bad");
+    const failed = await failNextBatch(r);
+    const fix = await landReviewed(r, "README.md", "seed\n");
+    await coordinate(r, "first", "repaired", [
+      { id: "a", status: "fixed", landed: [fix] },
+    ]);
+    const idle = await step(r);
+    expect(idle.note).toBe("nothing to promote");
+    expect(idle.lastStart).toBe(failed.lastStart ?? 0);
+    await landReviewed(r, "next.md", "next");
+    expect((await step(r)).phase).toBe("idle");
+    expect(r.runs).toHaveLength(1);
+  });
 
   it("keeps the interval and retry state across a no-op", async () => {
     await using r = await rehearsalOf();

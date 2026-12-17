@@ -45,7 +45,7 @@ interface LaunchTrack {
 
 /** The repair of one failed batch: persisted, so restarts and main's movement never duplicate or reset it. */
 interface Repair extends LaunchTrack {
-  /** The failed candidate this repair answers; rechecks keep it until production moves. */
+  /** The original failed candidate identifies this repair across rechecks and emergency folds. */
   batch: string;
   causes: RepairCause[];
   claimedAt?: number;

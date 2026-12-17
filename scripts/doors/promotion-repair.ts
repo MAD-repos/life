@@ -205,7 +205,7 @@ const coordinatorBriefOf = (
     "Strict paths (.work-on-code.json) and prompts also get a strict review by a separate reviewer, never you or the worker: pick --task review-strict --available claude-overflow:claude-opus-5-5 claudeAgent:claude-opus-5-5. Its PR names that reviewer on one Reviewer: line; the door refuses a strict PR whose reviewer is the builder or the coordinator. One reviewer may cover several fixes in one pass, reviewing each PR's own diff; name it on each PR.",
     "Confirm each original failure is fixed on main. Report every required main squash SHA. The recheck stops at the last required landing, so later failures need not delay your report. Do not dispatch full CI yourself: the promoter runs ONE combined recheck after your report.",
     `Then report once: ${promoterCommandOf("report")} ${repair.batch} <your thread id> repaired|unrepaired '[{"id":"<cause>","status":"fixed|unfixed","landed":["<main sha>"],"workers":["<thread id>"]}]'.`,
-    "   A fix counts only when its landed commits are on main.",
+    "   A fix counts only when its landed commits are on main. A production-only hotfix does not fix a main cause.",
   ].join("\n");
 
 /** Launches the batch's coordinator once per call; the state is saved first, so a crash never launches twice unseen. */
@@ -307,7 +307,6 @@ const failCandidate = async (
       ...failed,
       autofixedFrom: state.candidate,
       recheck: fix.landed,
-      lastStart: undefined,
       note: "autofix landed; combined recheck due",
       phase: "idle",
     });
@@ -413,7 +412,6 @@ const endRound = (
     return save(io, {
       ...state,
       recheck,
-      lastStart: undefined,
       note: "combined recheck due",
       phase: "idle",
       repair: ended,

@@ -59,7 +59,9 @@ persisted step at a time, at most one batch every 30 minutes while main has unve
 **Versions.** Every promotion is the next patch: the promoter tags the promoted commit `vX.Y.Z` (one patch past the
 newest version tag), and every step re-tags an untagged promoted tip, so a lost tag request lands next time; a hotfix
 pushed past the promoter gets no version. A tag
-never moves. A minor version `vX.Y.0` is a public release, cut only on the owner's word (`tools/promote.sh release`);
+never moves. The hosted run title keeps the version proposed at dispatch. If a public release takes a newer
+minor version during the run, the promoter tags the next patch of that minor when it publishes. The tag and
+tagging log give the actual version. A minor version `vX.Y.0` is a public release, cut only on the owner's word (`tools/promote.sh release`);
 `release.yml` fires on minor tags only. README's badge is `.github/workflows/production.yml`: green only when
 production's exact commit has a green promotion run.
 

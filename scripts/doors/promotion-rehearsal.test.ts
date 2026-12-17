@@ -676,7 +676,7 @@ describe("promotion rehearsal: immediate combined recheck failures", () => {
     const persisted = await readState(r.common);
     expect(persisted.phase).toBe("idle");
     expect(persisted.note).toBe("combined recheck due");
-    expect(persisted.lastStart).toBeUndefined();
+    expect(persisted.lastStart).toBe(r.clock);
     expect(persisted.repair?.rounds).toBe(1);
     expect(hasPendingReport(persisted)).toBe(false);
     await landReviewed(r, "restart.md", "later");

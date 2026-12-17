@@ -163,7 +163,7 @@ const finishPromotion = async (
   const base = state.base ?? "";
   const head = state.candidate ?? "";
   await io.log(
-    `promoted ${shortOf(base)}..${shortOf(head)} as v${state.version} (run ${state.run})`
+    `promoted ${shortOf(base)}..${shortOf(head)} (run ${state.run})`
   );
   await hasVersionTag(io, head, state.version);
   return save(io, {
@@ -205,12 +205,32 @@ const publish = async (
   return reconcilePublishing(io, state, tips, pushed.out.trim());
 };
 
+/** Rechecks must still contain the repaired snapshot after folding an emergency fix. */
+const repinAfterHotfix = (
+  io: Io,
+  state: PromotionState
+): Promise<PromotionState> => {
+  if (state.phase === "hosted") {
+    deleteBranch(io, state.branch);
+  }
+  const isRecheck =
+    state.repair !== undefined || state.autofixedFrom !== undefined;
+  return save(io, {
+    ...state,
+    approval: undefined,
+    lastStart: isRecheck ? state.lastStart : undefined,
+    note: "production moved; re-pin after the fold",
+    phase: "idle",
+    recheck: isRecheck ? state.candidate : undefined,
+  });
+};
+
 /**
  * After a refused, failed or lost promotion push: production at C finishes it; production still at P retries the push
  * (bounded, infrastructure); production moved elsewhere (an emergency fix) drops the candidate so the next batch folds
  * and verifies afresh.
  */
-const reconcilePublishing = async (
+const reconcilePublishing = (
   io: Io,
   state: PromotionState,
   tips: Tips,
@@ -220,15 +240,7 @@ const reconcilePublishing = async (
     return finishPromotion(io, state);
   }
   if (tips.production !== state.base) {
-    await io.log(
-      `production moved to ${shortOf(tips.production)} while publishing: re-pinning after the fold`
-    );
-    return save(io, {
-      ...state,
-      lastStart: undefined,
-      note: "production moved during publishing",
-      phase: "idle",
-    });
+    return repinAfterHotfix(io, state);
   }
   const retries = (state.publishRetries ?? 0) + 1;
   if (retries > MAX_PUBLISH_RETRIES) {
@@ -625,6 +637,12 @@ const stepOf = (
   tips: Tips,
   isNow: boolean
 ): Promise<PromotionState> => {
+  if (
+    state.base !== tips.production &&
+    ["approval", "hosted", "local"].includes(state.phase)
+  ) {
+    return repinAfterHotfix(io, state);
+  }
   switch (state.phase) {
     case "publishing":
       return resumePublishing(io, state, tips);
