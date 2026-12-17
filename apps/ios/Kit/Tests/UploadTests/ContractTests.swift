@@ -51,6 +51,9 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
     try mirrors(ConversationKind.self, "FeedConversation", "kind")
     try mirrors(ConversationState.self, "FeedConversation", "state")
     try mirrors(WaitingReason.self, "FeedConversation", "waiting", "reason")
+    try mirrors(LatestTurns.Listening.self, "LatestTurns", "passages", "voices")
+    try mirrors(LatestTurns.VoiceState.self, "LatestTurns", "passages", "turns", "speaker", "state")
+    try mirrors(LatestTurns.Wordless.Blocker.self, "LatestTurns", "wordless", "blockedBy")
 }
 
 /// Paths are read from the sources: each literal the client passes to `request(`, `send(` or `path =`, or sends on its

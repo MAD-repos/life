@@ -11,6 +11,7 @@ import {
   conversationRoutes,
   dictationRoutes,
   healthRoutes,
+  latestTurnRoutes,
   MAC_SOCKET_PATH,
   pageRoutes,
   placeRoutes,
@@ -57,6 +58,7 @@ export const DEVICE = [
   "GET /transcription-jobs/{id}/transcript",
   "GET /transcripts/{jobId}/audio",
   "GET /turns/clip",
+  "GET /turns/latest",
   "GET /visits",
   "GET /vocabulary",
   "GET /where",
@@ -250,6 +252,7 @@ export function createApp(s: Services) {
     .route("/", backupRoutes(s))
     .route("/", speakerRoutes(s))
     .route("/", syncRoutes(s))
+    .route("/", latestTurnRoutes(s))
     .route("/", conversationRoutes(s))
     .route("/", placeRoutes(s))
     .route("/", searchRoutes(s))

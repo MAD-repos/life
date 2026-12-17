@@ -1,6 +1,7 @@
 // Who a speaker sounds like, against the people's profiles: the names a card offers, closest
 // first, and whether a name he gave is a recheck.
 
+import { clock, DAY } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import type { ProfilesByModel } from "../speakers/index";
 import {
@@ -14,6 +15,8 @@ import {
 } from "../speakers/index";
 import {
   liveConversationsIn,
+  newestTurns,
+  RECENT_TURNS,
   speakerRowsByVoice,
   speakerSamplesByVoice,
   voiceId,
@@ -119,6 +122,26 @@ export function readSpeakerVoices(db: Db, from: Date, to: Date) {
         voiceId(b.jobId, b.speakerLabel)
       )
     );
+}
+
+// Whom each voice of the newest turns sounds like, the nearest first, for the phone's Pendant page
+// (reads/latest-turns.ts). Every profile is read for it: in the naming worker, never in a request.
+export function readRecentLikeness(db: Db) {
+  const now = clock();
+  const rows = newestTurns(
+    db,
+    [new Date(now.getTime() - DAY), now],
+    RECENT_TURNS
+  );
+  const oldest = rows.at(-1);
+  return oldest
+    ? readSpeakerVoices(db, oldest.startAt, now).flatMap((v) => {
+        const [nearest] = v.likeness;
+        return nearest
+          ? [{ ...nearest, voice: voiceId(v.jobId, v.speakerLabel) }]
+          : [];
+      })
+    : [];
 }
 
 // Who named a label: the owner, or the voice server by sound (a person); otherwise nobody.

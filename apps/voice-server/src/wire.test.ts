@@ -5,6 +5,7 @@ import {
   describe,
   expect,
   test as it,
+  setSystemTime,
 } from "bun:test";
 import { apnsRequestOf } from "@life/push-relay/apns-request";
 import { Push } from "@life/push-relay/push";
@@ -421,6 +422,58 @@ it("a cited conversation and turn as the phone plays them: GET /conversations/{i
   await expectWire("turn-clip", clip);
   // Its audio is stored, so the clip names where it plays.
   expect(clip).toMatchObject({ audio: { jobId: JOB } });
+});
+
+it("GET /turns/latest: a named voice, one matched by sound, and speech waiting for its words", async () => {
+  setSystemTime(new Date(T + 5 * 60_000));
+  try {
+    job(JOB);
+    mapJob(env.db, JOB, [[T, T + 60_000]]);
+    env.db
+      .insert(people)
+      .values([
+        { id: PERSON, name: "Marie-Jo" },
+        { id: OWNER, isOwner: true, name: "Dave" },
+      ])
+      .run();
+    env.db
+      .insert(speakerAssignments)
+      .values([
+        {
+          jobId: JOB,
+          personId: OWNER,
+          source: "owner",
+          speakerLabel: "speaker_0",
+          status: "person",
+        },
+        {
+          jobId: JOB,
+          personId: PERSON,
+          score: 0.8,
+          source: "recognized",
+          speakerLabel: "speaker_1",
+          status: "person",
+        },
+      ])
+      .run();
+    env.db
+      .insert(transcriptionJobs)
+      .values({
+        audioSha256: sha256Hex(LIVE),
+        billableSeconds: 42,
+        createdAt: new Date(T + 4 * 60_000),
+        id: LIVE,
+        preparedDurationSeconds: 42,
+        settings: { keyterms: [], languageCode: null, numSpeakers: null },
+        settingsHash: LIVE,
+      })
+      .run();
+    const latest = await send("GET", "/turns/latest");
+    await expectWire("latest-turns", latest);
+    expect(latest).toMatchObject({ wordless: { queuedSeconds: 42 } });
+  } finally {
+    setSystemTime();
+  }
 });
 
 it("a replayed answer naming a new person makes one person, and a replayed merge answers the same", async () => {

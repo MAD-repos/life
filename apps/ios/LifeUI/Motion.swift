@@ -41,6 +41,10 @@ public enum Motion {
     public static let arrives = AnyTransition.modifier(
         active: Blurred(amount: 1), identity: Blurred(amount: 0)
     ).animation(rise)
+    /// A face landing where a voice was unknown: it pops into its disc.
+    public static let lands = AnyTransition.scale(scale: 0.6).combined(with: .opacity).animation(react)
+    /// One run of light along the path sound is taking (the Pendant's page).
+    public static let soundRun: TimeInterval = 1.4
     /// A row's wash on a change of state: it lights and fades, so the eye finds what changed.
     public static let wash = Animation.easeOut(duration: 1.4)
     static let washLevel = 0.1

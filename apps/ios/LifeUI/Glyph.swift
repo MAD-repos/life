@@ -8,7 +8,7 @@ public struct Glyph: View {
             stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play,
             shield, copy, mail,
             settings, pinned, muted, pause, alert, archive, unarchive, reply, forward, trash, info, minus, translate,
-            playOff
+            playOff, phone, more
 
         fileprivate var path: (d: String, weight: CGFloat) {
             switch self {
@@ -87,6 +87,9 @@ public struct Glyph: View {
             case .alert: ("M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7.5v5M12 16.4v0.2", 1.8)
             case .play: ("M8 6.5 18 12 8 17.5Z", 1.8)
             case .playOff: ("M8 6.5 18 12 8 17.5ZM4 4l16 16", 1.8)
+            case .phone:
+                ("M8.5 2.5h7a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2ZM10.5 18.5h3", 1.8)
+            case .more: ("M5.5 12h0M12 12h0M18.5 12h0", 3)
             // Lucide's languages.
             case .translate: ("m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6", 1.8)
             case .archive:

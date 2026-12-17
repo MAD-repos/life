@@ -1,5 +1,5 @@
-// Two independent off-thread read-only workers: fast incremental `items` for GET /naming-queue
-// and heavy 3D PCA `projection` for GET /speakers/map. Each keeps its own snapshot, pending build,
+// Three independent off-thread read-only workers: fast incremental `items` for GET /naming-queue,
+// heavy 3D PCA `projection` for GET /speakers/map and the newest voices' `likeness` for GET /turns/latest. Each keeps its own snapshot, pending build,
 // and retry backoff so a slow voice-map build never starves the naming queue.
 
 import { clock, MIN } from "@life/server/src/core/clock";
@@ -12,6 +12,7 @@ import {
 } from "../store/index";
 import type { NamingCard } from "./naming-card";
 import type { readVoiceMap } from "./naming-queue";
+import type { readRecentLikeness } from "./sounds-like";
 
 export const MAP_RETRY_DELAY = MIN / 2;
 
@@ -19,12 +20,14 @@ type VoiceMap = ReturnType<typeof readVoiceMap> & { building?: boolean };
 
 export interface QueueCache {
   items: () => NamingCard[] | Promise<NamingCard[]>;
+  // Whom the newest voices sound like, as last worked out; asking starts a newer answer when voices changed since.
+  likeness: () => ReturnType<typeof readRecentLikeness>;
   map: () => VoiceMap | null;
 }
 
 function workerSlot<T>(
   db: Db,
-  kind: "items" | "projection",
+  kind: "items" | "likeness" | "projection",
   label: string,
   workerUrl: string
 ) {
@@ -127,12 +130,20 @@ export function queueCache(db: Db, workerUrl: string) {
     "voice map",
     workerUrl
   );
+  const likeness = workerSlot<ReturnType<typeof readRecentLikeness>>(
+    db,
+    "likeness",
+    "voice likeness",
+    workerUrl
+  );
   return {
     close() {
       cards.close();
+      likeness.close();
       voiceMap.close();
     },
     items: () => cards.readFresh(),
+    likeness: () => likeness.trigger().value ?? [],
     map(): VoiceMap | null {
       const { building, value } = voiceMap.trigger();
       return value ? { ...value, building } : null;

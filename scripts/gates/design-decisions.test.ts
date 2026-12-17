@@ -64,6 +64,17 @@ const barGlassProblemsOf = (
 // Scope each assertion to the path that actually handles the interaction. A comment about the pick is not evidence.
 const library = await import(join(root, "docs/design/system/index.js"));
 const checks: Record<string, () => void> = {
+  "pendant-live-words": () => {
+    const list = app("Pendant/LatestTurnsView");
+    expect(list).toContain(
+      "case .pending, .unmatched, .tooShort, .unknown: nil"
+    );
+    expect(list).toContain("hues[line.speaker.voice]");
+    expect(list).toContain('"Maybe \\($0)"');
+    const page = app("Pendant/PendantScreen");
+    expect(page).toContain("SoundJourneyView(journey: journey)");
+    expect(page).toContain(".scrollPosition(id: $readRow, anchor: .top)");
+  },
   "ask-row-marks": () => {
     const linkRow = app("Messaging/ChatLinkRow");
     expect(linkRow).toContain(

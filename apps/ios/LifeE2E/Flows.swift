@@ -612,6 +612,7 @@ import XCTest
         pendant.tap()
         appears(element("pendant.sheet"), "the Pendant sheet")
         // Replace opens over the Pendant: the door's next level.
+        tap("pendant.more")
         app.buttons["Replace this pendant"].tap()
         appears(app.staticTexts["Replace"], "the Replace sheet over the Pendant")
     }
