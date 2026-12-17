@@ -1,4 +1,4 @@
-# Try Life inside Siri on the owner's phone [REVIEWING]
+# Try Life inside Siri on the owner's phone [IMPLEMENTING]
 
 Created: 2026-12-17
 Updated: 2026-12-17
@@ -9,94 +9,89 @@ software, off until turned on and listed in `SECURITY.md`; and "Tell Life" may c
 words, never to send or delete. Background: [the plan](../docs/plans/2026-12-17-siri-apple-intelligence.md) and
 [the inventory](../docs/plans/2026-12-17-siri-inventory.md).
 
-**Success:** on the owner's iPhone, "Ask Life when the plumber is coming", "Tell Life to remind me on Friday" and "Show me
-<a person> in Life" work through Siri AI, with enough recorded to judge reliability, unchanged words, speed and what the
-pendant heard. A poor result ends the trial: the Siri door is then removed or falls back to App Shortcuts.
+**Success:** on the owner's iPhone, "Ask Life when the plumber is coming", "Tell Life to remind me about the plan Friday"
+and "Show me <a person> in Life" work through Siri AI, with enough recorded to judge reliability, unchanged words, speed
+and what the pendant heard. A poor result ends the trial: the Siri door is then removed or falls back to App Shortcuts.
 
 ## Milestones
 
-- [ ] Plan review · P1
+- [x] Plan review · P1 (reshape; every blocker is taken up below)
 - [ ] Mac: the Siri session and its limits · M1
-- [ ] Phone: Ask, Tell, person card, the four pendant actions · I1
+- [ ] Phone: Ask, Tell, person card · I1
 - [ ] Review and landing · R1
 - [ ] Install on the owner's phone, off, with what to try · T1
 
 ## Decisions
 
-**A separate standing role, `siri`.** Ask Life's own session runs at full power with a shell, stays warm, and takes
-new words into a running turn. A Siri turn must do none of that. So `AgentRole` gains `siri`: its own agent, one fresh
-session per ask, always `power: "reads"` at the runtime (no shell, no personal tools, read-only sandbox), running beside
-the main session. It is registered on the first Siri ask, not at start. Rejected: a read-only turn on the main agent,
-which would replace its warm session (`recordSession`) and needs rules for mixing powers in a steered turn.
+**Ask Life is a separate standing role, `siri`, that can write nothing.** Its own agent beside the main session, a fresh
+session per ask, never steering and never steered. A second question while one runs is told so. Its power is `reads`
+because of its role, not its assignment: at the claim, in the session built for the runtime, and in its tool server,
+which lists no tool. Its tool servers accept only a live turn credential, never the agent's manual key. It reads Life
+through the connector's reads, as any read-only turn does.
 
-**`ask_life` gains `siri: "ask" | "tell"`.** The field only lowers power. Absent, nothing changes. Both go through
-`askLife`, its key, thread entry and answer. Siri asks never steer and are never steered: a second one waits.
+**It is no worker.** Workers are chosen by having no role. Re-pointing, hand over, handed work, unattended wakes and
+opening on the Mac refuse `siri` as they refuse `main`. It is registered on the first Siri ask, so it is not a role whose
+absence is a fault.
 
-**What each may call is a fixed list in code**, by the turn's kind, checked where the tool server lists its tools:
+**`ask_life` gains `siri: true`**, with `words` and a key only: every other field is refused. Its entry is stored with
+the screen tab `siri`. The main session never takes words from such an entry as evidence for an act, and a key
+belongs to the kind of ask that first used it. A key whose turn was dispatched is never asked again.
 
-| Kind | Life's reads | Writes |
-| --- | --- | --- |
-| `ask` | yes | none |
-| `tell` | yes | `apply_owner_instruction`, `save_owner_words_to_memory`, `correct_memory`, `change_todo_item`, `forward_owner_ask_to_agent` |
+**Tell Life runs no model on the Mac.** The phone shows the exact fields, the owner confirms, and the phone calls one of
+two existing connector writes: `save_owner_words_to_memory` (something to remember) or `change_todo_item` with `add` (a
+reminder: title and day). It can't edit, tick off or remove a to-do, change an instruction, correct the
+memory or hand work on. This is narrower than first proposed to the owner: the review showed the wider list reached
+removal and full-power agents. The value sent is the one confirmed, and a declined confirmation sends nothing.
 
-Everything else is refused by not being listed: `answer_request_for_owner`, `delete_from_memory`, `act_in_chat`,
-`change_setting`, `change_directory_entry`, `change_registered_agent`, pairing, design, appointments. A new tool for the
-main session stays out until someone adds it. `said` is still checked against the words of that turn.
+**Off by default.** New setting `phone.siri` (false). The Mac refuses a Siri ask while it is off, and checks it again
+before it answers. The phone reads the setting from the Mac before it lists or shows a person or writes, and treats an
+unreachable Mac as off. Every intent and the person entity require an unlocked phone.
 
-**Confirmation is the phone's code.** "Tell Life" always calls `requestConfirmation` with the exact words before anything
-leaves the phone. Siri's model writes the parameter, so an unconfirmed call must not reach the Mac. "Ask Life" needs none,
-because its turn can change nothing.
+**Late answers.** The phone waits 20 seconds, then says Life is still on it. The turn continues on the Mac. A turn that
+ends more than 18 seconds after it was asked sends the existing `thread.answered` or `thread.failed` push, ids only.
+After a restart the thread shows the outcome.
 
-**Off by default, enforced on the Mac.** New setting `phone.siri` (false). `ask_life` with `siri` is refused while it is
-off. The phone checks the same setting before showing a person, and answers that Siri is off in Life's settings. Every
-intent and the person entity require an unlocked phone.
+**The pendant.** No quiet range: one wide enough to cover Siri's voice could erase real speech. While the pendant
+records and the phone would play aloud, the answer is kept in the thread and Siri says only that it is there. With
+earphones, or with no recording, it is spoken.
 
-**Late answers.** Siri has 30 seconds. The phone waits 20, then says Life is still on it and that the answer will arrive.
-The turn continues on the Mac. A turn that ends after 18 seconds sends the existing `thread.answered` or
-`thread.failed` push, which carries ids only. Between 18 and 20 the owner may get both, which is harmless.
+**The person card.** `PersonEntity` is offered through `EnumerableEntityQuery`, from the phone's people marked Close or
+Regular only, at most 100. No Spotlight index. The card shows photo, name, how close and the last exchange, and opens
+the page in Life. It has no buttons.
 
-**The pendant.** The intent marks the exchange with the existing playback quiet range: from the call to its return plus an
-estimate of the spoken length and a margin. It keeps Life's spoken answer out of transcription. Siri never says when it
-stops speaking, so the trial measures whether the margin is right.
+**The four pendant App Shortcuts stay as they are.** While an app has Siri tools, Siri ignores its App Shortcuts. They
+keep working in Spotlight, the Action button and controls. The owner is told.
 
-**The person card.** `PersonEntity` is offered through `EnumerableEntityQuery`, from the phone's cached list, people marked
-Close or Regular only, at most 100. No Spotlight index, no network on a lookup. The card shows photo, name, how close and the last exchange, and opens
-the page in Life. It has no buttons in the trial.
-
-**The four pendant App Shortcuts become tools too**, because one tool intent makes App Shortcuts unavailable to Siri.
-
-**The trial code lands on main.** The owner's Mac runs main, so the Siri session has to land to run. Everything is behind the setting.
-Siri AI ignores tools on distribution builds, so the install must be signed for development (cable).
+**The trial code lands on main**, behind the setting, because the owner's Mac runs main. Siri AI ignores tools on
+distribution builds, so the install is signed for development (cable). The tools need iOS 27.3.
 
 ## Inputs that reach the new guard
 
 | Caller | Result |
 | --- | --- |
-| Phone, `siri: "ask"`, setting on | reads-only turn |
-| Phone, `siri: "tell"`, setting on, confirmed on the phone | reads and the five writes |
-| Either kind, setting off | refused before any thread entry |
-| `siri` from a paired app that is not the owner's phone | refused |
-| `siri` with `files`, `matter`, `tap`, `screen`, `react` or `stop` | refused by the wire schema, except `stop` by key without `siri` |
+| Phone, `siri`, words and key, setting on | read-only turn |
+| The same, setting off, or turned off before the answer | refused, nothing disclosed |
+| `siri` from an app that is not the owner's phone | refused |
+| `siri` with any other field, without words or without a key | refused by the wire |
+| A key of an ordinary ask used with `siri`, or the reverse | refused |
+| Same key and words again, running or ended | the same answer, no second turn |
+| Same key after a restart cut its turn | an error, no second turn |
 | No `siri` | unchanged Ask Life |
-| The `siri` agent outside a turn of the owner's words | refused, as for the main session |
+| The `siri` agent's manual key, or an ended turn's credential | 401 |
 | A phone ask during a Siri turn, and the reverse | both run, neither steers the other |
-| The owner opening or re-pointing the `siri` agent, or handing a matter to it | refused, as for the main session |
+| The main session quoting a Siri ask as the owner's words | refused |
 
 ## Checks
 
-- Server tests for each row above. The tool lists are read from the running tool server for both kinds, so an added tool
-  shows up as a failure. A `tell` whose `said` is not in its words is refused. The main agent's session, warm process and
-  rules are unchanged after a Siri turn.
-- Phone tests for the request sent, the 20-second line, the quiet range, the people cap and a refused confirmation sending
-  nothing.
-- Every other place that branches on role `main` is checked for `siri`: health, agents list, runtime moves, Mac continue,
-  prompts, spending stop.
-- On the phone: the four questions in the plan. Siri cannot be tested in this repository's automatic suites.
+- Server tests for each row, the role exclusions, and the session built for Codex, Claude and pi.
+- Phone tests for the requests sent, the 20-second line, the pendant rule, the people cap, the setting, and a declined
+  confirmation sending nothing.
+- On the phone: the four questions of the trial. Siri cannot be tested in this repository's automatic suites.
 
 ## Trial record
 
-Content-free events only: kind, seconds to the answer, whether it was spoken or late, declined confirmations. The owner's
-verdict on word accuracy comes from the thread, which shows what Siri handed over.
+Content-free events only: seconds to the answer, and whether it ended in an answer. The owner's verdict on word accuracy
+comes from the thread, which shows what Siri handed over.
 
 ## Left out
 
