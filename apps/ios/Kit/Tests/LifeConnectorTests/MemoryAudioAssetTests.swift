@@ -8,7 +8,7 @@
     /// Regression case `voice-note-plays-from-memory`: a chat note's bytes play from memory, and no file created under
     /// Caches or tmp while it plays holds them. The folders are watched (FSEvents names each file created), never listed:
     /// other processes fill tmp (a developer's Mac can hold hundreds of thousands of entries there, minutes to list).
-    @Test func aChatNotePlaysFromMemory() async throws {
+    @Test(.timeLimit(.minutes(1))) internal func aChatNotePlaysFromMemory() async throws {
         let url = try #require(
             Bundle.module.url(forResource: "silent-note", withExtension: "m4a", subdirectory: "Fixtures"))
         let bytes = try Data(contentsOf: url)
@@ -31,7 +31,7 @@
 
         // No file created meanwhile holds its bytes (other processes add theirs: only ours would hold these).
         let marker = bytes.suffix(256)
-        let created = try watch.finish()
+        let created: [String] = try await watch.finish()
         for path in created {
             #expect((try? Data(contentsOf: URL(filePath: path)))?.range(of: marker) == nil, "\(path) holds the note")
         }
@@ -41,6 +41,8 @@
     /// waits for its event, so the watch is proved to see both folders and every earlier event has arrived (FSEvents keeps
     /// their order).
     private final class CreatedFiles: @unchecked Sendable {
+        struct WatchFailed: Error {}
+
         private let folders: [URL]
         private let lock = NSLock()
         private var paths: [String] = []
@@ -69,29 +71,36 @@
             guard FSEventStreamStart(stream) else { return nil }
         }
 
-        func finish() throws -> [String] {
-            guard let stream else { return [] }
-            defer {
-                FSEventStreamStop(stream)
-                FSEventStreamInvalidate(stream)
-                FSEventStreamRelease(stream)
-                self.stream = nil
-            }
+        func finish() async throws -> [String] {
+            guard stream != nil else { return [] }
+            defer { stop() }
             let probes = folders.map { $0.appending(path: "created-files-probe-\(UUID().uuidString)") }
             defer { for probe in probes { try? FileManager.default.removeItem(at: probe) } }
             for probe in probes { try Data().write(to: probe) }
             let probeNames = Set(probes.map(\.lastPathComponent))
+            let pollInterval: Duration = .milliseconds(100)
             for _ in 0..<50 {
-                FSEventStreamFlushSync(stream)
+                flush()
                 let seen = lock.withLock { paths }
                 if probeNames.isSubset(of: seen.map { URL(filePath: $0).lastPathComponent }) {
                     return seen.filter { !probeNames.contains(URL(filePath: $0).lastPathComponent) }
                 }
-                Thread.sleep(forTimeInterval: 0.1)
+                try await Task.sleep(for: pollInterval)
             }
             throw WatchFailed()
         }
 
-        struct WatchFailed: Error {}
+        private func flush() {
+            guard let stream else { return }
+            FSEventStreamFlushSync(stream)
+        }
+
+        private func stop() {
+            guard let stream else { return }
+            FSEventStreamStop(stream)
+            FSEventStreamInvalidate(stream)
+            FSEventStreamRelease(stream)
+            self.stream = nil
+        }
     }
 #endif
