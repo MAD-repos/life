@@ -37,7 +37,9 @@ const runSchema = z.object({
 });
 /** GitHub's jobs as the hosted proof reads them, with each job's id: an early repair reads a failed job's own log. */
 const promotionJobsSchema = z.object({
-  jobs: z.array(jobsResponseSchema.shape.jobs.element.extend({ id: z.number() })),
+  jobs: z.array(
+    jobsResponseSchema.shape.jobs.element.extend({ id: z.number() })
+  ),
 });
 type JobRecord = z.infer<typeof promotionJobsSchema>["jobs"][number];
 const runsSchema = z.object({

@@ -13,7 +13,7 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
 import type { Io } from "./promotion-io";
 import type { JobRecord } from "./promotion-run";
-import { failedJobsOf, GROUPS, readJobs } from "./promotion-run";
+import { failedJobsOf, PROMOTION_GROUPS, readJobs } from "./promotion-run";
 import type {
   PromotionState,
   Repair,
@@ -169,7 +169,7 @@ const coordinatorBriefOf = (
           `Hosted run: https://github.com/${repository}/actions/runs/${state.run}.${state.note?.includes(RUN_STILL_RUNNING) === true ? " It is still running: repair started on its first failed job. Watch it until it ends and repair later failures in this same batch before reporting." : ""}`,
         ]),
     "Goal: every failure of this batch fixed on main, fast and cheap. The formatters already ran and landed what they could. Fix only what still fails on current main (focused tests and gates, never the full suite), one repair per root cause; how you triage and order the work is yours.",
-    `Capabilities: hosted CI is yours and your workers' (push the branch, then gh workflow run portable.yml --ref <branch> -f group=<${GROUPS.join("|")}>; read it with gh run view). The Mac is shared with the owner's live services: locally run at most single test files; repo-wide gates, Swift builds and suites go to hosted CI. Tell every worker so.`,
+    `Capabilities: hosted CI is yours and your workers' (push the branch, then gh workflow run portable.yml --ref <branch> -f group=<${PROMOTION_GROUPS.join("|")}>; read it with gh run view). The Mac is shared with the owner's live services: locally run at most single test files; repo-wide gates, Swift builds and suites go to hosted CI. Tell every worker so.`,
     `Limits: at most ${MAX_WORKERS} concurrent workers, each in its own worktree from origin/main. No two workers edit the same file at once (a scope map of cause → owned files is the easy way; a shared baseline or fixture has one owner).`,
     "Route each worker through model-router pick by tier, never the project default, no paid fallback:",
     "   mechanical (lint, unused export, stale count or fixture): pick --task mechanical --available cursor:composer-2.5",
