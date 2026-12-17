@@ -46,6 +46,9 @@ public enum Metrics {
         /// How much of the page's colour tints the bars' clear glass (`Glass.bar`): enough for the field's words over
         /// dense text, still clear (owner, 17 Dec 2026: "tint a tad more").
         public static let barTint = 0.85
+        /// The composers' placeholder in light: darker than `pending`, since the bars' clear glass lets the text behind
+        /// show through; still lighter than typed words (17 Dec 2026, for the owner's pick).
+        public static let promptLight = 0.75
         /// A chat bubble that did not go, still in its place.
         public static let notSent = 0.7
         /// A bubble of his on its way, until it went.
