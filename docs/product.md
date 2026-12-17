@@ -92,8 +92,10 @@ that safe.
 
 The dated picks behind each line are in [`design/philosophy.md`](design/philosophy.md).
 
-- When an Ask Life reply confirms a memory save, the receiving phone shows “Saved to memory” above the answer. Tap to
-  read the exact words kept, in order. The receipt stays with that phone’s cached exchange across thread refreshes.
+- When an Ask Life turn confirms writes, the phone shows them above the reply (and even if the turn later fails or
+  stops): each other change inline with a calm tick (folding past 3 behind "Show N more"), and "Saved to memory"
+  collapsed below them (tap to read the exact words kept, in order; owner's pick of 17 Dec 2026). Receipts come from
+  the writers, never model text, and persist with the turn across history reads.
 - The thread is chat-first. Asks and matters in it are text links (`ChatLinkRow`), never cards. A tapped ask, matter
   or person opens full screen over the thread with a blurred backdrop, zoomed from the centre, swiped sideways to close,
   the thread's scroll kept.

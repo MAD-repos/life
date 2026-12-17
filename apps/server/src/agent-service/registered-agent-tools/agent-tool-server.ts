@@ -35,6 +35,7 @@ import {
   STOP_NEEDS_KEY,
   stopMainSession,
 } from "../main-session/main-session";
+import { askSiriSession } from "../main-session/siri-session";
 import { spendingStopInTurn } from "../owner-requests/spending-stop";
 import { isReadingThisLife } from "../runtimes/connector-reads";
 import { readSendFacts } from "../runtimes/host-sessions";
@@ -51,6 +52,7 @@ import {
 } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { readsServerOf, registeredAgentToolServer } from "./agent-tool-mcp";
+import { isReadsOnlyAgent } from "./registered-agent-tool";
 
 // The agent tool server (the agent service spec, 5.2): the agent service's HTTP server for its registered agents, on loopback only, at `/mcp/<agt_…>`
 // (its MCP tools in `agent-tool-mcp.ts`). An agent is known by its key alone, `HMAC(agentServiceKey, its id)` (`session-tool-credentials.ts`):
@@ -129,17 +131,19 @@ async function mainSessionFetch(
           // The connector went: the turn runs on, and a retry under its key hears it.
         }
       };
-      const { matter } = ask.data;
+      const { matter, siri } = ask.data;
       say({
-        // All asks (including on a matter screen, with or without files or an active worker) go through Ask Life.
-        answer: await askLife(
-          agentService,
-          matter
-            ? { ...ask.data, screen: ask.data.screen ?? { open: matter } }
-            : ask.data,
-          say,
-          left.signal
-        ),
+        // Siri's go to the session that only reads. All other asks (including on a matter screen, with or without files or an active worker) go through Ask Life.
+        answer: siri
+          ? await askSiriSession(agentService, ask.data)
+          : await askLife(
+              agentService,
+              matter
+                ? { ...ask.data, screen: ask.data.screen ?? { open: matter } }
+                : ask.data,
+              say,
+              left.signal
+            ),
         kind: "answer",
       });
       try {
@@ -192,7 +196,8 @@ function authenticateAgentRequest(
   id: string,
   given: string
 ): { grant?: TurnCredentialGrant; ok: true } | { ok: false } {
-  if (!agentOf(agentService.db, id)) {
+  const a = agentOf(agentService.db, id);
+  if (!a) {
     return { ok: false };
   }
   if (given.startsWith(TURN_CREDENTIAL_PREFIX)) {
@@ -215,6 +220,10 @@ function authenticateAgentRequest(
       return { ok: false };
     }
     return { grant, ok: true };
+  }
+  // A reads-only role has no session of his own making: its manual key opens nothing.
+  if (isReadsOnlyAgent(a)) {
+    return { ok: false };
   }
   return same(given, keyOf(id)) ? { ok: true } : { ok: false };
 }

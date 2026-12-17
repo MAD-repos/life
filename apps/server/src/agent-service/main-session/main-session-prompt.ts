@@ -7,6 +7,7 @@ import {
   endedAskOf,
   endedAsksBefore,
   handedWorkOfEntry,
+  IS_SIRI_ASK,
   reactedThreadEntriesSince,
 } from "../../agent-service-reads/thread-reads";
 import { clock, MIN } from "../../core/clock";
@@ -63,11 +64,11 @@ const lateOf = (wroteAt?: string) => {
 const matterLineOf = (id: string) =>
   `He wrote this from matter \`${id}\` (\`read_matter\`): answer a question immediately without changing the matter, its wait, or its pending drafts; act only on a change he asks for.`;
 
-/** His `n` newest asks before thread entry `entry`, newest first (none: the first). */
+/** His `n` newest asks of the main session (none Siri handed over) before thread entry `entry`, newest first (none: the first). */
 const asksBeforeOf = (db: AgentService["db"], entry: number, n = 1) =>
   db
     .query<{ asked_at: string; id: number }, [number, number]>(
-      "select id, asked_at from thread_entry where id < ? and words is not null and deleted_at is null order by id desc limit ?"
+      `select id, asked_at from thread_entry where id < ? and words is not null and deleted_at is null and not ${IS_SIRI_ASK} order by id desc limit ?`
     )
     .all(entry, n);
 

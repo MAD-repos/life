@@ -16,7 +16,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { holderOfMatter } from "../../agent-service-reads/move-read";
 import { ASSIGNMENT_RESUMED } from "../../agent-service-reads/requested-work";
-import type { AgentRole } from "../../core/agent-role";
+import { AgentRole } from "../../core/agent-role";
 import { clock, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { log } from "../../core/log";
@@ -535,7 +535,7 @@ export async function applyAgentChanges(agentService: AgentService) {
  */
 export async function followRuntimeSettings(agentService: AgentService) {
   const { db } = agentService;
-  for (const role of ["main"] as AgentRole[]) {
+  for (const role of AgentRole.options) {
     const want = runtimeOf({ role });
     const seen = db
       .query<{ runtime: string }, [string]>(
@@ -548,7 +548,7 @@ export async function followRuntimeSettings(agentService: AgentService) {
     const a = seen ? standingAgentOf(db, role) : undefined;
     const isSwitch = a && a.runtime !== want;
     const blocked = isSwitch
-      ? // biome-ignore lint/performance/noAwaitInLoops: two roles, a runtime's block asked only on a change
+      ? // biome-ignore lint/performance/noAwaitInLoops: a few roles, a runtime's block asked only on a change
         await runtimeFor(agentService, want)?.block()
       : undefined;
     const done = db.transaction(() => {

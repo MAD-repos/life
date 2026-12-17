@@ -80,7 +80,7 @@ const handoffOf = (
  */
 function placeOf(agentService: AgentService, agent: string, to?: string) {
   const a = agentOf(agentService.db, agent);
-  if (a?.status !== "active" || a.role === "main") {
+  if (a?.status !== "active" || a.role !== null) {
     return { error: `Not done: ${agent} is not an active agent of his.` };
   }
   const open = openAssignmentsOf(agentService.db, agent);
@@ -242,7 +242,7 @@ export async function askAgent(
 export function assignmentRecordOf({ db }: AgentService, id: string) {
   const s = assignmentOf(db, id);
   const a = s && agentOf(db, s.agent_id);
-  if (!(s && a) || a.role === "main") {
+  if (!(s && a) || a.role !== null) {
     return { error: `Not done: ${id} is not an assignment of his agents.` };
   }
   const stored = s.matter_id

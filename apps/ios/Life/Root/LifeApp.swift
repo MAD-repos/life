@@ -167,6 +167,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
         let sync = sync
         AppDependencyManager.shared.add(dependency: sync)
+        let life = life
+        AppDependencyManager.shared.add(dependency: life)
         // A dictation a crash left open is closed and queued for the server before any upload reads it.
         Task { [library] in await DictationCapture.recover(library: library) }
     }

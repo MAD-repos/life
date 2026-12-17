@@ -63,6 +63,7 @@ interface StoredEntry {
   error: string | null;
   id: number;
   refs: string;
+  screen: string | null;
   turn_id: number | null;
   words: string | null;
 }
@@ -71,7 +72,7 @@ interface StoredEntry {
 export const askEntryOf = (db: AgentService["db"], key: string) =>
   db
     .query<StoredEntry, [string]>(
-      "select id, words, answer, error, refs, answered_at, deleted_at, turn_id from thread_entry where ask_key = ?"
+      "select id, words, answer, error, refs, answered_at, deleted_at, screen, turn_id from thread_entry where ask_key = ?"
     )
     .get(key);
 

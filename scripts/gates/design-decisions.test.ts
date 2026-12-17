@@ -649,6 +649,17 @@ const checks: Record<string, () => void> = {
       "margin:0 0 var(--thread-speaker-gap)"
     );
   },
+  "write-receipts-inline": () => {
+    const row = app("Thread/WriteReceiptRow");
+    expect(row).toContain("static let inlineChangesCap = 3");
+    expect(row).toContain("Glyph(.tick");
+    expect(row).toContain(".foregroundStyle(Palette.ok)");
+    expect(row).toContain("Text(verbatim: line)");
+    expect(row).toContain('Text("Saved to memory")');
+    expect(app("Thread/ThreadView")).toContain(
+      "WriteReceiptRow(receipt: receipt)"
+    );
+  },
   "zoom-from-row": () => {
     // A page opened from a row grows from it: the system's zoom, never a drawn one.
     expect(app("Root/OutsideThread")).toContain(

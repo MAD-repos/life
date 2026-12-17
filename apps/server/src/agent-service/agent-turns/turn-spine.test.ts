@@ -54,6 +54,7 @@ const PROMPTED_IN = new Set([
   "agent-turns/settle-agent-turn.ts tryRemind",
   "main-session/main-session.ts answerNow",
   "main-session/main-session.ts steerOf",
+  "main-session/siri-session.ts answerSiri",
   "wakes/steer-running-turns.ts steerTurn",
   "wakes/wake-due.ts dispatchWake",
 ]);

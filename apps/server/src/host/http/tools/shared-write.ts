@@ -84,9 +84,10 @@ export function writeAuthorizationOf(
 
 /**
  * Which agents' agent tool server lists a tool: the main session's, a worker's (every other agent), or a reader's (a
- * worker's turn of read-only power: Life's reads, a card and its own assignment's lifecycle alone).
+ * worker's turn of read-only power: Life's reads, a card and its own assignment's lifecycle alone). No tool names
+ * `siri`, the Siri session's: it writes nothing.
  */
-export type AgentToolRole = "main" | "reader" | "worker";
+export type AgentToolRole = "main" | "reader" | "siri" | "worker";
 
 /**
  * What a registered agent tool is to its agent's turn (`refusalOf` reads it, never a tool's name): `isActOf`, its call is an act

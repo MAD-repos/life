@@ -105,6 +105,8 @@ setInterval(() => {
   rolling.drain();
   // Once a night: match old conversations again, rebuild unnamed groups, expire voice data.
   speakerUpkeep.nightly();
+  // Once a night (after 04:00): transcode aged blocks and prune restic-archived cold raw packs.
+  s.tiering.nightly();
   // Jobs whose turns were not cut yet: the speech service was away, or a restart cut it off.
   excerpts
     .pending()

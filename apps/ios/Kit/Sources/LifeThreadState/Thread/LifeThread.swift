@@ -280,7 +280,7 @@ public final class LifeThread {
         // A refresh replaces the answer. Life's stored receipt wins; else carry this phone's across the same ask.
         var receipts: [String: MemoryReceipt] = [:]
         for item in wire { if let key = item.askKey, let receipt = item.memoryReceipt { receipts[key] = receipt } }
-        for item in pending where item.phase == .answered {
+        for item in pending where item.phase == .answered || item.phase == .failed || item.phase == .stopped {
             if let receipt = item.memoryReceipt { receipts[item.key] = receipt }
         }
         let refreshed: [ThreadWireEntry] = read.map { record in
@@ -308,6 +308,21 @@ public final class LifeThread {
                 latestLandedAnswer = ask.id
                 completedReply()
             }
+        }
+        // Failed or stopped turns stay local, but still adopt Life's authoritative write receipt on refresh.
+        for index in pending.indices where pending[index].phase == .failed || pending[index].phase == .stopped {
+            let entryNumber = pending[index].entry
+            let askKey = pending[index].key
+            guard
+                let record = refreshed.first(where: { record in
+                    record.follows == nil
+                        && ((entryNumber != nil && record.id == entryNumber
+                            && (record.askKey == nil || record.askKey == askKey))
+                            || (!askKey.isEmpty && record.askKey == askKey))
+                }),
+                let receipt = record.memoryReceipt
+            else { continue }
+            pending[index].memoryReceipt = receipt
         }
         let numbers = Set(read.map(\.id))
         for e in pending where e.phase == .answered {
@@ -468,7 +483,7 @@ public final class LifeThread {
             return
         }
         let pairing = currentPairing
-        (pending[at].entry, pending[at].replyEntry) = (nil, nil)
+        (pending[at].entry, pending[at].replyEntry, pending[at].memoryReceipt) = (nil, nil, nil)
         (pending[at].phase, pending[at].key, pending[at].why) = (.sending, UUID().uuidString, nil)
         traces[pending[at].key] = AskTrace(began: now())
         scroll.go(.follow(id))

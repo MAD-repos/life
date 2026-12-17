@@ -40,15 +40,30 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         return try await decodeWire(
             try wireText("life/read_people_and_organization_pictures.json"), as: PersonPictures.self)
     }
+    /// What `read_people_and_organizations` answers (the fixture by default).
+    var peopleRead: @Sendable () throws -> String = { try wireText("life/read_people_and_organizations.json") }
     func readPeople(ifNot _: String?) async throws -> VersionedReadResponse<PeopleList> {
-        try await VersionedReadResponse.decoded(
-            try wireText("life/read_people_and_organizations.json"), parse: PeopleList.parsed)
+        try await VersionedReadResponse.decoded(try peopleRead(), parse: PeopleList.parsed)
     }
     func readIntegrations() async throws -> VersionedReadResponse<IntegrationList> {
         try await VersionedReadResponse.decoded("[]", parse: IntegrationList.parsed)
     }
+    /// What `read_settings` answers (the design's by default): a test turns a switch, or fails it.
+    var settingsRead: @Sendable () throws -> String = { try designText("read_settings") }
     func readSettings(ifNot _: String?) async throws -> VersionedReadResponse<SettingsView> {
-        try await VersionedReadResponse.decoded(try designText("read_settings"), parse: SettingsView.parsed)
+        try await VersionedReadResponse.decoded(try settingsRead(), parse: SettingsView.parsed)
+    }
+    /// Each thing told, and what Life answers.
+    let told = Mutex<[String]>([])
+    let added = Mutex<[TodoItemAdded]>([])
+    var toldAnswer: @Sendable () throws -> String = { "" }
+    func saveOwnerWordsToMemory(_ said: String) throws -> String {
+        told.withLock { $0.append(said) }
+        return try toldAnswer()
+    }
+    func addTodoItem(_ item: TodoItemAdded) throws -> String {
+        added.withLock { $0.append(item) }
+        return try toldAnswer()
     }
     func changeSetting(_: SettingChangeRequest) -> String { "[]" }
     func readInstructions(history _: Bool, ifNot _: String?) async throws -> VersionedReadResponse<InstructionsView> {

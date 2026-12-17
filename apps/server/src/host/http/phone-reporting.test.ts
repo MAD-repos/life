@@ -50,6 +50,28 @@ describe("phone reporting", (): void => {
       send.mockRestore();
     }
   });
+  it("only his phone hands over what he asked Siri", async (): Promise<void> => {
+    const relay = spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(reply)
+    );
+    const siriFrom = async (isPhone: boolean): Promise<string> => {
+      const auth = await token({ agent: undefined, phone: isPhone });
+      const { json } = await rpc(auth, "tools/call", {
+        arguments: { siri: true, words: "Hello" },
+        name: "ask_life",
+      });
+      return json.result.content[0].text;
+    };
+    try {
+      expect(await siriFrom(false)).toContain(
+        "only his phone hands over what he asked Siri"
+      );
+      expect(relay).not.toHaveBeenCalled();
+      expect(JSON.parse(await siriFrom(true)).kind).toBe("reply");
+    } finally {
+      relay.mockRestore();
+    }
+  });
   it("only the first phone search page counts", async (): Promise<void> => {
     indexChatsOnce(sources, NO_DELETIONS);
     const send = spyOn(

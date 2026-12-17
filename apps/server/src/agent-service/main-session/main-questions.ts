@@ -111,7 +111,7 @@ export function askAssignment(
   const a = s && agentOf(agentService.db, s.agent_id);
   if (
     !(s && s.closed_at === null && a?.status === "active") ||
-    a.role === "main"
+    a.role !== null
   ) {
     return {
       error: `Not done: ${assignment} is not an open assignment of an active agent.`,

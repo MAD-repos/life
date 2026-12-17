@@ -125,7 +125,7 @@ export const isAskOf = (a: { files?: unknown[]; words?: string }) =>
 const Reaction = z.string().min(1).max(16);
 
 /**
- * His ask (`MainSessionAskFields`, its fields; `MainSessionAsk`, checked whole): his words, the files he attached (`files`, with his words or alone), his screen, the catalog version his phone draws, and the key that makes a retry ask once; `tap`: his words are what he tapped (a quick edit's label, a question's answer, an offer), so a redraft on them is `edit:tap`; with his words or files, `phoneChanges`, `wroteAt` (when he wrote them, his phone's clock: words sent late, offline) and `matter` (the matter open on his screen, carried alongside words and files into Ask Life) and `continues` (the entry of an interrupted ask his Continue takes up: his new words, never a replay). Or, with
+ * His ask (`MainSessionAskFields`, its fields; `MainSessionAsk`, checked whole): his words, the files he attached (`files`, with his words or alone), his screen, the catalog version his phone draws, and the key that makes a retry ask once; `tap`: his words are what he tapped (a quick edit's label, a question's answer, an offer), so a redraft on them is `edit:tap`; with his words or files, `phoneChanges`, `wroteAt` (when he wrote them, his phone's clock: words sent late, offline) and `matter` (the matter open on his screen, carried alongside words and files into Ask Life) and `continues` (the entry of an interrupted ask his Continue takes up: his new words, never a replay). `siri`: Siri handed these words over (his phone's intent), so they go with a key and nothing else, to the Siri session, which only reads. Or, with
  * no words: `stop` (the ask its `key` names cancelled; refused without one), `react` (his reaction to one of Life's entries, null to take it off: kept
  * on it, one at a time, never his word for an act, and it starts no turn), or nothing (he is on the screen: the session is kept warm).
  */
@@ -142,6 +142,7 @@ export const MainSessionAskFields = z
       .strict()
       .optional(),
     screen: MainSessionScreen.optional(),
+    siri: z.literal(true).optional(),
     stop: z.literal(true).optional(),
     tap: z.literal(true).optional(),
     words: z.string().trim().min(1).max(8000).optional(),
@@ -155,14 +156,23 @@ export const MainSessionAsk = MainSessionAskFields.refine(
   {
     message: "`words` (or `files`), `react` and `stop` go one at a time",
   }
-).refine(
-  (a) =>
-    isAskOf(a) || !(a.phoneChanges || a.wroteAt || a.matter || a.continues),
-  {
-    message:
-      "`phoneChanges`, `wroteAt`, `matter` and `continues` go only with `words` or `files`",
-  }
-);
+)
+  .refine(
+    (a) =>
+      isAskOf(a) || !(a.phoneChanges || a.wroteAt || a.matter || a.continues),
+    {
+      message:
+        "`phoneChanges`, `wroteAt`, `matter` and `continues` go only with `words` or `files`",
+    }
+  )
+  .refine(
+    ({ key, siri, words, ...rest }) =>
+      !siri ||
+      (key !== undefined &&
+        words !== undefined &&
+        Object.values(rest).every((v) => v === undefined)),
+    { message: "`siri` goes only with `words` and a key" }
+  );
 export type MainSessionAsk = z.infer<typeof MainSessionAsk>;
 
 /**

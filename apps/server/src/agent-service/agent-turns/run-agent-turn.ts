@@ -15,6 +15,7 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import type { TurnOutcome } from "../../records/registered-agent";
+import { isReadsOnlyRole } from "../../records/registered-agent";
 import { readAssignmentPower } from "../assignments/assignment-power";
 import type { AgentPower, Run, RunEnd } from "../runtimes/contract";
 import { PrePromptCancelled, SessionLive } from "../runtimes/contract";
@@ -367,14 +368,17 @@ export async function runAgentTurn(
     // Claimed at `reads`, then its assignment's own power, read now, before anything is dispatched; a read that
     // fails leaves it at `reads`.
     const held = assignmentOf(db, options.assignmentId);
-    // His own work is full at once (nothing to read), so a turn of his keeps its timing.
-    setTurnCredentialPower(
-      db,
-      turn,
-      held?.opened_by === "owner"
-        ? "full"
-        : await readAssignmentPower(held, handedEventsOf(context))
-    );
+    // A reads-only role keeps the claim's `reads`, whoever opened its assignment.
+    if (!isReadsOnlyRole(options.agent.role)) {
+      // His own work is full at once (nothing to read), so a turn of his keeps its timing.
+      setTurnCredentialPower(
+        db,
+        turn,
+        held?.opened_by === "owner"
+          ? "full"
+          : await readAssignmentPower(held, handedEventsOf(context))
+      );
+    }
     if (controller.signal.aborted) {
       rollbackUnstartedTurn(db, turn);
       return { kind: "refused", reason: "cancelled", why: "cancelled" };

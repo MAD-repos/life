@@ -116,6 +116,20 @@ import LifeWire
                         Text(DurationText.string(.seconds(seconds), width: .wide))
                     }
                 },
+                Sample("WriteReceiptRow") {
+                    WriteReceiptRow(receipt: MemoryReceipt(words: [], changes: [#"Added project "Tidy cards""#]))
+                    WriteReceiptRow(
+                        receipt: MemoryReceipt(
+                            words: ["Prefers window seat"],
+                            changes: [#"Added to-do "Milk""#, "Dropped a matter"]))
+                    WriteReceiptRow(
+                        receipt: MemoryReceipt(
+                            words: [],
+                            changes: [
+                                #"Added area "Work""#, #"Added to-do "Milk""#, "Closed a matter as done",
+                                "Changed Theme", "Reordered your goals",
+                            ]))
+                },
             ]
         }
 

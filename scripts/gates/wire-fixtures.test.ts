@@ -80,6 +80,7 @@ const APPLE_CLIENT_TOOLS = [
   "change_local_chat_state",
   "change_registered_agent",
   "change_setting",
+  "change_todo_item",
   "correct_memory",
   "delete_from_memory",
   "fetch",
@@ -103,6 +104,7 @@ const APPLE_CLIENT_TOOLS = [
   "reconnect_messaging_network",
   "remove_or_restore_life_appointment",
   "revoke_paired_app",
+  "save_owner_words_to_memory",
   "search_chat_messages",
   "submit_request_for_owner",
 ];

@@ -61,6 +61,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public var phoneChanges: [PhoneChange]?
     public var react: Reaction?
     public var screen: MainSessionScreen?
+    /// Siri wrote the words down (`phone.siri`): Life only reads for them, and answers to be spoken.
+    public var siri: Bool?
     public var stop: Bool?
     /// His words are what he tapped (a quick edit's label, a question's answer, an offer), so a redraft on them is `edit:tap`.
     public var tap: Bool?
@@ -85,6 +87,7 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
             screen: screen,
             tap: tap ? true : nil, words: words.isEmpty ? nil : words, wroteAt: wroteAt.formatted(.iso8601))
     }
+    public static func siri(_ words: String) -> Self { Self(siri: true, words: words) }
     public static let stop = Self(stop: true)
     public static func react(entry: Int, with: String) -> Self { Self(react: Reaction(entry: entry, with: with)) }
     public static let present = Self()

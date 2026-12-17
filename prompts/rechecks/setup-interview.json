@@ -1,5 +1,5 @@
 {
-  "codeSha256": "40d33f0b76d1f881e606bc965b823104459c46519d4e8bd623f064b2f285034b",
+  "codeSha256": "24cc23e2659858b91c4b51a3c3fa1541ecb8d4a15a3787ba738f2a234ab7f3cc",
   "engine": "openrouter",
   "file": "setup-interview.v3.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/setup-interview.calls.json",
-  "outputsSha256": "568194678bcd81a3f1d74da93a14a93f528a1aea30486e7dd4f3fcf102b30e34",
+  "outputsSha256": "2d39590737d5636c8826ab485430ac5fedd25731c2a60db1c723b88f80802082",
   "promptSha256": "4c15a2a78e11e6950365116c0656dde4a21cae701f60a905dc6736fd1908b090",
   "realCalls": 2
 }

@@ -24,7 +24,7 @@ export const STOPPED = "You stopped this.";
 const STOP_WAIT = 10 * SECOND;
 
 /** Logs a runtime's refused cancel or stop: the wait after it goes on either way. */
-const notEnded = (what: "cancel" | "stop") => (error: unknown) =>
+export const notEnded = (what: "cancel" | "stop") => (error: unknown) =>
   log("agent-service.turn", {
     ok: false,
     what: `main.${what}`,

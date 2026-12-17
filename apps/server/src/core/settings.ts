@@ -318,6 +318,8 @@ export const Settings = z
         pendantLight: z
           .union([z.literal(10), z.literal(35), z.literal(65), z.literal(100)])
           .optional(),
+        /** Siri may ask Life and show his people (`siri-session.ts`); off unless true: what it hears passes through Apple. */
+        siri: z.boolean().optional(),
         /** Storage percent over which the phone warns once; 0: never. */
         pendantStorageWarning: z
           .union([z.literal(0), z.literal(70), z.literal(80), z.literal(90)])
