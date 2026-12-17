@@ -141,11 +141,12 @@ GitHub release (`scripts/release/release.ts`).
 
 A public release is a minor bump (`vX.Y.0`) triggered when the owner says "release" to any agent; his "release" is the
 request. That agent runs `tools/promote.sh release` (optionally passing an explicit higher `vX.Y.0` tag). From a clean,
-full checkout of the `production` tip with all tags fetched, it refuses unless that commit is a promoted commit (carries
-a patch tag `vX.Y.Z` with `Z >= 1`, or is the `v0.9.0` baseline) and picks the next minor version after the highest
-numeric tag (`v0.9.3` → `v0.10.0`). Every numeric tag reserves a version, while only a published stable GitHub release
-advances the notes baseline. (`bun scripts/release/release-notes.ts prepare` prints the same header and gathered changes
-without launching an agent.)
+full checkout of the `production` tip with all tags fetched, it refuses while a promotion batch is in flight
+(`life-promotion.json` `phase !== "idle"`) or unless that commit is a promoted commit (carries a patch tag `vX.Y.Z` with
+`Z >= 1`, or is the `v0.9.0` baseline) and picks the next minor version after the highest numeric tag
+(`v0.9.3` → `v0.10.0`). Every numeric tag reserves a version, while only a published stable GitHub release advances the
+notes baseline. (`bun scripts/release/release-notes.ts prepare` prints the same header and gathered changes without
+launching an agent.)
 
 `tools/promote.sh release` gathers every commit subject, PR title and patch tag since the last published release and
 hands them to a fresh agent through the private agent launcher (`$LIFE_PROMOTION_AGENT "<title>" changelog`, brief on

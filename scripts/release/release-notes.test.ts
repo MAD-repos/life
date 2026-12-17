@@ -545,6 +545,38 @@ describe("release production drift", () => {
   );
 });
 
+describe("release promotion guard", () => {
+  it(
+    "refuses starting or completing a release while a promotion batch is in flight",
+    async () => {
+      using dir = testWorkspace();
+      const run = repository(dir.path);
+      run("tag", "v0.9.0");
+      const { io, launches } = syntheticIo(dir.path);
+      const stateFile = join(io.common, "life-promotion.json");
+      await writeFile(stateFile, JSON.stringify({ phase: "running" }));
+      await expect(startRelease(io)).rejects.toThrow(
+        "a promotion is running, try again after it lands"
+      );
+
+      await writeFile(stateFile, JSON.stringify({ phase: "idle" }));
+      await startRelease(io);
+      const notesPath = join(io.common, "life-release", "notes.md");
+      await writeFile(notesPath, "Great release.");
+      await writeFile(stateFile, JSON.stringify({ phase: "repairing" }));
+      await expect(
+        completeRelease(io, {
+          audit: "safe",
+          notesFile: notesPath,
+          token: tokenFrom(launches[0]?.brief),
+          version: "v0.10.0",
+        })
+      ).rejects.toThrow("a promotion is running, try again after it lands");
+    },
+    TEST_TIMEOUT_MS
+  );
+});
+
 describe("release notes privacy scrub", () => {
   it(
     "scrubs credentials and synthetic truth personal traces before tagging",

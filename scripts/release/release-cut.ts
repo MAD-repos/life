@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { gitOut } from "@life/server/src/core/git";
 import { sameSecret, sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
+import { readState } from "../doors/promotion-state";
 import { maskCredentials } from "../gates/scrub-check";
 import {
   execSyncResult,
@@ -89,6 +90,13 @@ const pendingPathOf = (common: string): string =>
 const assertCleanTree = (cwd: string): void => {
   if (gitOut(cwd, ["status", "--porcelain"]) !== "") {
     throw new Error("Release requires a clean working tree");
+  }
+};
+
+const assertPromotionIdle = async (common: string): Promise<void> => {
+  const state = await readState(common);
+  if (state.phase !== "idle") {
+    throw new Error("a promotion is running, try again after it lands");
   }
 };
 
@@ -190,6 +198,7 @@ const startRelease = async (
   tag?: string
 ): Promise<StartResult> => {
   assertCleanTree(io.cwd);
+  await assertPromotionIdle(io.common);
   if (!io.hasLauncher()) {
     throw new Error(
       "No agent launcher configured (set LIFE_PROMOTION_AGENT first)"
@@ -298,6 +307,7 @@ const completeRelease = async (
   input: CompleteInput
 ): Promise<CompleteResult> => {
   assertCleanTree(io.cwd);
+  await assertPromotionIdle(io.common);
   const pending = verifyPendingAuthorization(
     await readPending(io.common),
     input
