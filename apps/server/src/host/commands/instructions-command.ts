@@ -167,11 +167,8 @@ export function buildInstructionsCommand(slot: ExitSlot): Command {
     "convert-v2",
     slot,
     (v: { dryRun?: boolean }) =>
+      // An owner write (`OWNER_WRITES`): refused to a registered agent by `host/cli.ts` and the send guard.
       refusingCommand(async () => {
-        // Not in `OWNER_WRITES` (another builder's file): refused to a registered agent here.
-        if (Bun.env.LIFE_AGENT_SERVICE_AGENT) {
-          throw notDone("only his own sessions convert his instructions.");
-        }
         const done = await convertInstructionsToV2({ dryRun: v.dryRun });
         if (done === null) {
           throw notDone(

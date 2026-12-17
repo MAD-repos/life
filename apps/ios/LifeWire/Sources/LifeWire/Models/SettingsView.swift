@@ -116,10 +116,9 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
 
     /// How a change gets through: `typed` never on spoken words, `confirm` only after "Are you sure?", `disable`
     /// confirmed when turning the service off, `leaves` typed and confirmed when it widens what leaves the Mac,
-    /// `developer` for the developer, `phone` only from the phone's own page for its section (Settings → Messaging's
-    /// networks), never a generic row.
+    /// `developer` for the developer.
     public enum Rule: String, UnknownTolerant, Sendable {
-        case typed, confirm, disable, leaves, developer, phone
+        case typed, confirm, disable, leaves, developer
         case unknown
     }
 

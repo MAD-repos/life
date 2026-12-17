@@ -40,6 +40,16 @@ export interface WriteCaller extends Caller {
   ) => Promise<Record<string, unknown>>;
 }
 
+const authorizationFromOf = (
+  caller: WriteCaller,
+  words: string
+): "agent" | "spoken" | "typed" => {
+  if (caller.can.word === "agent") {
+    return "agent";
+  }
+  return caller.isSpoken(words) ? "spoken" : "typed";
+};
+
 /** Only a phone token proves a UI tap. Other callers must carry his words and cannot manufacture a confirmation. */
 export function writeAuthorizationOf(
   caller: WriteCaller,
@@ -61,10 +71,13 @@ export function writeAuthorizationOf(
   if (confirmed && !caller.isHisPhone) {
     throw notDone("only his phone may claim a confirmation.");
   }
-  const words = caller.hisWords(said);
+  const words = caller.hisWords(said).trim();
+  if (!words) {
+    throw notDone("provide his words in `said`.");
+  }
   return {
     confirmed: undefined,
-    from: caller.isSpoken(words) ? ("spoken" as const) : ("typed" as const),
+    from: authorizationFromOf(caller, words),
     words,
   };
 }

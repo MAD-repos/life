@@ -148,7 +148,8 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   them on Drop, unticks them on `matter-reopened`
 - `remove_or_restore_life_appointment` (his token: Remove, Undo); `change_setting` (any setting on `SETTING_DEFINITIONS`, through
   the gate's one writer, `changeSetting` (`host/settings/settings-gate.ts`), which refuses a key off the list, a `typed` one on
-  spoken words and a `confirm` one without his "Are you sure?"; his token or the main session; his phone's own
+  spoken words or through an agent and a `confirm` or `leaves`-widening one without his "Are you sure?"; his token, the
+  main session, or a registered worker quoting the words he gave its assignment, never a paired agent app or an agent's shell, recorded in `owner-changes.jsonl` and undoable; his phone's own
   settings (`phone.*`) the same way, carried out by his phone from its next read). No phone setting gates a send
 - `ask_life` (his token, over the door's loopback, keeping nothing but the files he attached, uploaded first by `POST /files`; with `matter`, his words told by code to
   that matter's worker)
@@ -162,8 +163,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   `change_local_chat_state`, a write of Life-only state (`changeLocalChatState`, `host/messaging/chat-marks.ts`), his token or the main
   session through the agent tool server on his words (`bun life chat-marks` too), never a network; each mark one line in the action log
   naming the app that set it or his words
-- `act_in_chat` (his chat acts, above), `reconnect_messaging_network` (his decision of 17 Dec 2026: restarts sign-in for an already-added messaging bridge that needs signing in, through `reconnectMessagingNetwork`, `host/messaging/network-sign-in.ts`; non-secret phone-code, QR and remembered-form PIN steps only; never installs bridges or accepts app keys, browser cookies or passwords; never swaps a working login), `change_setting`'s `messaging.readReceipts` and `messaging.typing` (his receipts and typing
-  switches, the gate's `phone` rule), and `mint_pairing_code` (his yes of 17 Dec 2026: mints one fresh 5-minute, one-use
+- `act_in_chat` (his chat acts, above), `reconnect_messaging_network` (his decision of 17 Dec 2026: restarts sign-in for an already-added messaging bridge that needs signing in, through `reconnectMessagingNetwork`, `host/messaging/network-sign-in.ts`; non-secret phone-code, QR and remembered-form PIN steps only; never installs bridges or accepts app keys, browser cookies or passwords; never swaps a working login), and `mint_pairing_code` (his yes of 17 Dec 2026: mints one fresh 5-minute, one-use
   ordinary-app pairing code via `mintPairingCode` in `host/http/oauth.ts`, never phone authority, never an agent or another
   paired app), his phone's app only (the `phone` claim)
 - `open_mac_setup_step` (his token, or the main session through the agent tool server on his words): opens one Mac step's pane on his Mac

@@ -1600,10 +1600,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:e1cfc8df2eb284ca"],
+    "after": ["sha256:9e92ddc51226ab35"],
     "before": ["sha256:bfb161a0b209ba4f"],
     "key": "const:OWNER_WRITES",
-    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026); the one-time instructions convert-v2 is his write too, refused to agents (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3, his yes of 17 Dec 2026)"
   },
   {
     "after": null,
@@ -1702,10 +1702,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:5322027f60f5874a"],
+    "after": ["sha256:ff840767ab66ceea"],
     "before": ["sha256:e0fc1d6ab3763b06"],
     "key": "tool:read_settings",
-    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+    "ruling": "Owner-approved 17 Dec 2026 (plan/2026-12-16-unhobbled-replies-and-preferences.md, B4): retire the phone setting rule from read_settings description (after 15 Dec 2026 agentPostRepos removal)."
   },
   {
     "after": null,
@@ -2030,5 +2030,11 @@
     "before": ["sha256:7d10e95c8c66c3ee"],
     "key": "prompt:prompts/memory-rule-matches.v1.md",
     "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: `${def.key}` changes only on his phone: Settings → Messaging.",
+    "ruling": "Owner-approved 17 Dec 2026 (plan/2026-12-16-unhobbled-replies-and-preferences.md, B4): retire the phone setting rule so any door carrying his words can change messaging settings."
   }
 ]

@@ -1,20 +1,26 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { rm } from "node:fs/promises";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { insideDataTagOf } from "../../../core/data-tag";
+import { rowsOf } from "../../../core/jsonl";
 import { readSettings, SETTINGS, writeSettings } from "../../../core/settings";
+import { OwnerChange } from "../../../records/owner-change";
 import {
   RESOURCE,
   rpc,
   token,
 } from "../../../test-data/connector/mcp-test-harness";
+import { OWNER_CHANGES } from "../../settings/owner-changes";
 import { buildServer } from "../mcp";
 
 // His settings through the connector (`read_settings`, `change_setting`): his tap, his words, his "Are you sure?", and
-// an agent's token refused. The gate's own rules are `settings-gate.test.ts`'s.
+// a paired agent's refused, whatever words it claims. The gate's own rules are `settings-gate.test.ts`'s.
 
 const BEFORE = readSettings();
-afterEach(() => {
+const AGENT_CAP_USD = 50;
+afterEach(async (): Promise<void> => {
   writeSettings(SETTINGS, BEFORE);
+  await rm(OWNER_CHANGES, { force: true });
 });
 
 const his = () => token({ agent: undefined, client_id: "phone", phone: true });
@@ -149,4 +155,69 @@ test("settings-non-phone-cannot-confirm: only verified phone tokens may omit wor
       })
     ).isError
   ).toBe(false);
+  // Retired `phone` rule: messaging signals change from any client carrying his words.
+  expect(
+    (
+      await call(external, "change_setting", {
+        changes: [{ key: "messaging.readReceipts", value: { whatsapp: true } }],
+        said: "send read receipts on WhatsApp",
+      })
+    ).isError
+  ).toBe(false);
+  expect(readSettings().messaging.readReceipts).toStrictEqual({
+    whatsapp: true,
+  });
+});
+
+describe("paired agent setting refusals", (): void => {
+  test("agent-setting-changes: refuses missing/blank words, confirmations, and unconfirmed leaves or confirm keys", async (): Promise<void> => {
+    const agent = await token();
+    await Promise.all(
+      [
+        { changes: [{ key: "budget.monthlyUsd", value: AGENT_CAP_USD }] },
+        {
+          changes: [{ key: "budget.monthlyUsd", value: AGENT_CAP_USD }],
+          said: "   ",
+        },
+        {
+          changes: [{ key: "backfillFrom", value: "2021-03-04" }],
+          confirmed: true,
+          said: "read from March 2021",
+        },
+        {
+          changes: [{ key: "messaging.agentReplies", value: true }],
+          said: "draft my replies",
+        },
+        {
+          changes: [{ key: "backfillFrom", value: "2021-03-04" }],
+          said: "read from March 2021",
+        },
+      ].map(async (args) => {
+        const refused = await call(agent, "change_setting", args);
+        expect(refused.isError, JSON.stringify(args)).toBe(true);
+      })
+    );
+    expect(readSettings()).toStrictEqual(BEFORE);
+  });
+});
+
+describe("paired agent setting words", (): void => {
+  test("agent-setting-unchecked-words: a paired agent changes no setting on the words it claims; his own app does", async (): Promise<void> => {
+    const change = {
+      changes: [
+        { key: "preferences.minInterruptImpact", value: "high" },
+        { key: "messaging.typing", value: { whatsapp: true } },
+      ],
+      said: "only interrupt for big items, and show typing on WhatsApp",
+    };
+    const refused = await call(await token(), "change_setting", change);
+    expect(refused.isError).toBe(true);
+    expect(JSON.stringify(refused)).toContain("paired as an agent");
+    expect(readSettings()).toStrictEqual(BEFORE);
+    expect(rowsOf(OWNER_CHANGES, OwnerChange)).toStrictEqual([]);
+    const ownApp = await token({ agent: undefined, client_id: "phone" });
+    const taken = await call(ownApp, "change_setting", change);
+    expect(taken.isError).toBe(false);
+    expect(readSettings().preferences?.minInterruptImpact).toBe("high");
+  });
 });

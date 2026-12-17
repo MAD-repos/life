@@ -12,7 +12,8 @@ import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
 // His settings (`wire/settings/setting-definitions.ts`): read whole or by section (`read_settings`, the connector's and the main
 // session's), and changed through the gate's one writer (`change_setting`: his token, his tap on the screen included,
-// or the main session on his words).
+// the main session, or a registered worker quoting the words he gave its assignment). A paired agent app is refused: nothing
+// here can check the words it claims.
 
 export const READ_SETTINGS = connectorTool({
   access: "read",
@@ -35,7 +36,7 @@ export const READ_SETTINGS = connectorTool({
     [
       "His settings as they stand now (JSON): `sections`, in the screen's order (`id`, `title`); `settings`, each with `key`, `label`, `caption`, `section`, `choices` (each `{label, value}`), `control` (how his screen draws it: `kind` pills, switch, stepper or number with `min` and `max`, text, date, list, multi with `options`, or page with an `editor` tree (object fields, map, list, union or scalar choices)),",
       "`unit` (a number's word, `word`, shown before it when `isBefore`), `default`, `value`, `isChanged` (it differs from its default), `isUnavailable` (the voice server did not answer; do not draw Off or Reset),",
-      '`rules` (`typed`: never on spoken words; `confirm`: only after his "Are you sure?"; `disable`: confirmed when turning off; `leaves`: typed, and confirmed when it widens what leaves the Mac; `phone`: only from the app on his phone; `developer`) and `info` (`title`, `what`, `effect`, `default`, `note`: what to tell him about it; omitted on the reads surface unless `key` is given).',
+      '`rules` (`typed`: never on spoken words; `confirm`: only after his "Are you sure?"; `disable`: confirmed when turning off; `leaves`: typed, and confirmed when it widens what leaves the Mac; `developer`) and `info` (`title`, `what`, `effect`, `default`, `note`: what to tell him about it; omitted on the reads surface unless `key` is given).',
       "`macStep` (`{id, status}`): the Mac step that sets it up. Also `macSteps` (each `{id, section, label, caption, status, canOpen}`, status `done`, `needed`, `waiting` or `broken`; open one with `open_mac_setup_step`; completed setup-page steps stay reopenable when `canOpen`) with `macStepWords`, the words their rows share,",
       "`profile` (with Profile: `{called, about, mayKeep, goals: [{number, text, projects}], languages}` from `truth/`; on the reads surface only when `section` is `profile`), and `pairedApps` (each `{client, name, agent, isPhone}`; `revoke_paired_app`). `section` or `key` narrows it. Change one with `change_setting`.",
     ].join(" "),
@@ -46,8 +47,8 @@ export const READ_SETTINGS = connectorTool({
 
 /**
  * His settings changed through the gate (`changeSetting`): his tap in his app (no `said`; `confirmed` after its "Are you
- * sure?") or his words, the connector's and the main session's on his words of this ask. A change of his phone's own
- * (`phone.*`) is a `setting` act too: his phone reads them again and carries it out.
+ * sure?") or his verbatim words (`said`), from his own token, the main session, or a registered worker on the words he gave
+ * its assignment. A change of his phone's own (`phone.*`) is a `setting` act too: his phone reads them again and carries it out.
  */
 export const CHANGE_SETTING = sharedWrite({
   access: "reversible",
@@ -55,7 +56,7 @@ export const CHANGE_SETTING = sharedWrite({
     fields: { said: z.string().min(1).max(2000) },
     omit: ["confirmed"],
   },
-  allowedAgentRoles: ["main"],
+  allowedAgentRoles: ["main", "worker"],
   input: z.object({
     changes: z
       .array(SettingChange)
@@ -86,8 +87,7 @@ export const CHANGE_SETTING = sharedWrite({
       changes,
       authorization.words,
       authorization.from,
-      authorization.confirmed,
-      caller.isHisPhone
+      authorization.confirmed
     );
     caller.acted({ kind: "done" });
     if (changes.some((c) => c.key.startsWith("phone."))) {

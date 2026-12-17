@@ -281,7 +281,7 @@
     "label": "Draft my replies",
     "caption": "Draft replies as cards when someone writes and you owe an answer",
     "section": "messaging",
-    "rules": ["phone", "leaves"],
+    "rules": ["leaves"],
     "info": {
       "title": "Draft my replies",
       "what": "When someone writes to you and a reply is owed, Life's agent drafts one as a card on your default agent runtime, shown on Home and in the chat.",
@@ -301,8 +301,7 @@
       "default": "Off for every network, so you can open and read chats in Life privately without marking them read.",
       "note": "Only applies where the network supports read receipts."
     },
-    "section": "messaging",
-    "rules": ["phone"]
+    "section": "messaging"
   },
   {
     "key": "messaging.typing",
@@ -314,8 +313,7 @@
       "effect": "While a network is off, writing a reply in Life never shows a typing indicator on that network, and nothing else changes. Turning a network on shows \"typing…\" to the other person while you write.",
       "default": "Off for every network, so you can draft replies in Life privately without showing when you are typing."
     },
-    "section": "messaging",
-    "rules": ["phone"]
+    "section": "messaging"
   },
   {
     "key": "phone.appearance",

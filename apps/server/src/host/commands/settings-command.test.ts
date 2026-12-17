@@ -1,12 +1,20 @@
-import { afterEach, expect, test as it, spyOn } from "bun:test";
+import { afterEach, describe, expect, test as it, spyOn } from "bun:test";
+import { rm } from "node:fs/promises";
 import type { Settings } from "../../core/settings";
-import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
+import {
+  readPreferences,
+  readSettings,
+  SETTINGS,
+  writeSettings,
+} from "../../core/settings";
+import { OWNER_CHANGES } from "../settings/owner-changes";
 import { runCommander } from "./cli-output";
 import { buildSettingsCommand } from "./settings-command";
 
 const BEFORE: Settings = readSettings();
-afterEach(() => {
+afterEach(async (): Promise<void> => {
   writeSettings(SETTINGS, BEFORE);
+  await rm(OWNER_CHANGES, { force: true });
 });
 
 it("bun life settings set writes its pairs together (mail's two addresses), resets a key, and refuses the old whole-part write", async (): Promise<void> => {
@@ -59,4 +67,115 @@ it("settings-setup-allowlist: setup refuses ordinary keys before changing any pa
   } finally {
     quiet.mockRestore();
   }
+});
+
+const CLI_OK = 0;
+const CLI_REFUSED = 2;
+const CLI_ASK_DAYS = 5;
+const CLI_AUTO_ADD = 6;
+const CLI_ALARM_MINUTES = 10;
+const CLI_PROMISE_HOURS = 12;
+const CLI_URGENT_HOURS = 6;
+const CLI_WAKE_SETTLE = 30;
+
+const withQuietCli = async <T>(
+  agent: string | undefined,
+  fn: (run: (args: string[]) => Promise<number>) => Promise<T>
+): Promise<T> => {
+  const run = (args: string[]): Promise<number> =>
+    runCommander(buildSettingsCommand, args);
+  const logSpy = spyOn(console, "log").mockImplementation(() => undefined);
+  const errSpy = spyOn(console, "error").mockImplementation(() => undefined);
+  const writeSpy = spyOn(process.stderr, "write").mockImplementation(
+    () => true
+  );
+  const prevAgent = Bun.env.LIFE_AGENT_SERVICE_AGENT;
+  Bun.env.LIFE_AGENT_SERVICE_AGENT = agent ?? "";
+  try {
+    return await fn(run);
+  } finally {
+    Bun.env.LIFE_AGENT_SERVICE_AGENT = prevAgent ?? "";
+    logSpy.mockRestore();
+    errSpy.mockRestore();
+    writeSpy.mockRestore();
+  }
+};
+
+describe("bun life settings messaging", (): void => {
+  it("settings-cli-messaging: accepts messaging switches and confirmed Draft my replies from owner terminal", async (): Promise<void> => {
+    await withQuietCli(undefined, async (run): Promise<void> => {
+      expect(
+        await run([
+          "set",
+          "messaging.readReceipts",
+          '{"whatsapp":true}',
+          "messaging.typing",
+          '{"whatsapp":true}',
+          "--said",
+          "turn on WhatsApp signals",
+        ])
+      ).toBe(CLI_OK);
+      expect(readSettings().messaging.readReceipts).toStrictEqual({
+        whatsapp: true,
+      });
+      expect(readSettings().messaging.typing).toStrictEqual({ whatsapp: true });
+      expect(
+        await run([
+          "set",
+          "messaging.agentReplies",
+          "true",
+          "--said",
+          "draft my replies",
+        ])
+      ).toBe(CLI_REFUSED);
+      expect(
+        await run([
+          "set",
+          "messaging.agentReplies",
+          "true",
+          "--said",
+          "draft my replies",
+          "--yes",
+        ])
+      ).toBe(CLI_OK);
+      expect(readSettings().messaging.agentReplies).toBe(true);
+    });
+  });
+});
+
+describe("bun life settings pacing", (): void => {
+  it("settings-cli-pacing: accepts all 7 pacing preferences from owner terminal", async (): Promise<void> => {
+    await withQuietCli(undefined, async (run): Promise<void> => {
+      expect(
+        await run([
+          "set",
+          "preferences.askWithinDays",
+          String(CLI_ASK_DAYS),
+          "preferences.autoAddDaily",
+          String(CLI_AUTO_ADD),
+          "preferences.calendarReminderMinutes",
+          String(CLI_ALARM_MINUTES),
+          "preferences.minInterruptImpact",
+          "high",
+          "preferences.ownPromiseWaitHours",
+          String(CLI_PROMISE_HOURS),
+          "preferences.urgentWithinHours",
+          String(CLI_URGENT_HOURS),
+          "preferences.wakeSettleSeconds",
+          String(CLI_WAKE_SETTLE),
+          "--said",
+          "update all seven pacing preferences",
+        ])
+      ).toBe(CLI_OK);
+      expect(readPreferences()).toStrictEqual({
+        askWithinDays: CLI_ASK_DAYS,
+        autoAddDaily: CLI_AUTO_ADD,
+        calendarReminderMinutes: CLI_ALARM_MINUTES,
+        minInterruptImpact: "high",
+        ownPromiseWaitHours: CLI_PROMISE_HOURS,
+        urgentWithinHours: CLI_URGENT_HOURS,
+        wakeSettleSeconds: CLI_WAKE_SETTLE,
+      });
+    });
+  });
 });

@@ -753,6 +753,7 @@ const ROLE_TOOL_SERVERS = {
     longest: 4358 + OWNER_PLACEHOLDER_GROWTH,
     tools: [
       "answer_assignment_question",
+      "change_setting",
       "create_matter",
       "find_apify_actors",
       "finish_assignment",
@@ -766,7 +767,7 @@ const ROLE_TOOL_SERVERS = {
       "set_assignment_wake_conditions",
       "submit_request_for_owner",
     ],
-    total: 11_143 + OWNER_PLACEHOLDER_GROWTH,
+    total: 12_150 + OWNER_PLACEHOLDER_GROWTH,
   },
 };
 

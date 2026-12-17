@@ -222,6 +222,13 @@ export const isRegistrationAssignment = (
     )
     .get(agent)?.id === assignment;
 
+/** Work claimed on a matter he asked for: the matter is his ask, so the assignment holds no words of his (`said`). */
+const isAskedMatterOf = (s: AssignmentRow): boolean => {
+  const origin =
+    s.matter_id === null ? undefined : readMatterById(s.matter_id)?.origin;
+  return origin !== undefined && origin !== "inferred";
+};
+
 export const isPendingOwnerStart = (
   db: Database,
   s: AssignmentRow,
@@ -231,6 +238,7 @@ export const isPendingOwnerStart = (
   s.opened_by === "owner" &&
   Date.parse(s.opened_at) >= cutoff &&
   (s.said !== null ||
+    isAskedMatterOf(s) ||
     (s.matter_id === null &&
       isRegistrationAssignment(db, s.agent_id, s.id) &&
       agentOf(db, s.agent_id)?.role === null &&

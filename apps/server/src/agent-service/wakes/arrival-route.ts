@@ -257,9 +257,6 @@ const claimUnassignedMatter = (
   const claimed = runAgentServiceTransaction(agentService.db, () =>
     claimStandingWorkerForMatter(agentService.db, canonical, {
       openedBy: matter.origin === "inferred" ? "agent_service" : "owner",
-      ...(matter.origin !== "inferred" && matter.goal
-        ? { said: matter.goal }
-        : {}),
     })
   );
   return claimed

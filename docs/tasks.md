@@ -271,8 +271,7 @@ permission. Each tool's description says what it is for, within 600 characters (
   (his chat acts, `actInChatByHisWord`, `host/messaging/chat-acts.ts`: unreact, unsend, read, typing), `reconnect_messaging_network`
   (restarting sign-in for an already-added signed-out bridge via `reconnectMessagingNetwork`, `host/messaging/network-sign-in.ts`:
   non-secret phone pairing code, QR, one-time login code, or LINE's remembered Mac form PIN; never installs bridges or takes app keys,
-  cookies or passwords), `change_setting`'s
-  `messaging` part (his receipts and typing switches, per network, off by default), `mint_pairing_code` (`mintPairingCode`,
+  cookies or passwords), `mint_pairing_code` (`mintPairingCode`,
   `host/http/oauth.ts`: mints a fresh 5-minute one-use ordinary-app pairing code, never phone authority, annotated destructive),
   and a typed card, asked through
   `submit_request_for_owner`'s `typed` part and answered through `answer_request_for_owner`. `fetch("chat:<source>|<chat>")` (a `life:`

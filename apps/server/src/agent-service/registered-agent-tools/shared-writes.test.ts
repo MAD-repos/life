@@ -1,16 +1,23 @@
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { digest } from "../../core/hash";
 import { rowsOf } from "../../core/jsonl";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../../core/platform";
-import { readMessagingSignals, setSettings } from "../../core/settings";
+import {
+  readMessagingSignals,
+  readSettings,
+  SETTINGS,
+  writeSettings,
+} from "../../core/settings";
 import type { Caller } from "../../host/connector/tool-call";
 import { descriptionOf, saysOf } from "../../host/http/mcp-tool";
 import { CHANGE_LOCAL_CHAT_STATE } from "../../host/http/tools/messaging-tools";
 import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
+import type { WriteCaller } from "../../host/http/tools/shared-write";
 import { SHARED_WRITES as SHARED } from "../../host/http/tools/shared-writes";
 import {
   CHAT_MARKS,
@@ -27,9 +34,11 @@ import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import {
+  callAgentToolOf,
   fetchAtReadsOf,
   listAgentTools,
   seeding,
+  setup,
 } from "../test-support/test-agent-service";
 import { agentToolCallerOf } from "./agent-tool-caller";
 import DIGESTS from "./shared-write-digests.json" with { type: "json" };
@@ -134,55 +143,272 @@ test("the agent tool server's submit_request_for_owner shows no `typed`, and its
   ).rejects.toThrow(TYPED_ONLY_REFUSAL);
 });
 
-/** A caller of `change_setting` as each surface builds it: the agent tool server's main session, a plain app on his token, his phone. */
-const settingCaller = (isHisPhone: boolean) =>
+/** A caller of `change_setting` as each surface builds it: a plain app on his token, his phone, or an agent. */
+const settingCaller = (isHisPhone: boolean, word: "his" | "agent" = "his") =>
   ({
     acted: () => undefined,
+    can: { word },
     hisWords: (said?: string) => said ?? "",
     isHisPhone,
     isSpoken: () => false,
   }) as never;
 
-test("messaging-switches-off-the-door: change_setting's `messaging` keys are refused through the agent tool server and to any app but his phone; his phone's are taken", async () => {
-  const on = {
-    changes: [{ key: "messaging.readReceipts", value: { whatsapp: true } }],
-  };
-  const agentTool = agentToolCallerOf(
+const BEFORE_SETTINGS = readSettings();
+const ASK_AHEAD_TEST_DAYS = 5;
+const PROMISE_WAIT_TEST_HOURS = 6;
+const PAGE_HEAD = 80;
+
+/** A caller of the agent tool server: the main session, or a worker whose assignment holds his words `said` (none: Life opened it). */
+const callerForRole = (role: "main" | "worker", said?: string): WriteCaller =>
+  agentToolCallerOf(
     agentService,
-    { role: "main" } as never,
-    {} as never,
+    role === "main" ? ({ role: "main" } as never) : null,
+    { said } as never,
     undefined,
     {} as Caller
   );
-  // The agent tool server is refused before the gate (his words of no ask); any app but his phone, by the gate's `phone` rule.
-  await expect(
-    CHANGE_SETTING.run({ ...on, said: "Turn on read receipts" }, agentTool)
-  ).rejects.toThrow("Not done");
-  await expect(
-    CHANGE_SETTING.run(
-      { ...on, said: "Turn on read receipts" },
-      settingCaller(false)
-    )
-  ).rejects.toThrow("changes only on his phone");
-  expect(readMessagingSignals("whatsapp").readReceipts).toBe(false);
-  try {
-    const now = await CHANGE_SETTING.run(on, settingCaller(true));
-    expect(now).toEqual([
-      {
-        default: {},
-        key: "messaging.readReceipts",
-        value: { whatsapp: true },
-      },
-    ]);
-    // The phone reads its switch's proof from this answer (`ChatSignalsResult`).
-    expectWire("change_setting", now);
-    expect(readMessagingSignals("whatsapp")).toEqual({
-      readReceipts: true,
-      typing: false,
+
+describe("messaging switches and worker setting refusals", (): void => {
+  test("messaging-switches-and-worker-refusals: keeps main-turn, non-blank words, and leaves confirmation checks", async (): Promise<void> => {
+    const on = {
+      changes: [{ key: "messaging.readReceipts", value: { whatsapp: true } }],
+    };
+    const mainCaller = callerForRole("main");
+    const workerCaller = callerForRole("worker", "Draft my replies");
+    await expect(
+      CHANGE_SETTING.run({ ...on, said: "Turn on read receipts" }, mainCaller)
+    ).rejects.toThrow("Not done");
+    await expect(
+      CHANGE_SETTING.run({ ...on, said: "   " }, workerCaller)
+    ).rejects.toThrow("quote his words from this assignment");
+    await expect(
+      CHANGE_SETTING.run(
+        {
+          changes: [{ key: "messaging.agentReplies", value: true }],
+          said: "Draft my replies",
+        },
+        workerCaller
+      )
+    ).rejects.toThrow("typed words");
+    expect(readMessagingSignals("whatsapp").readReceipts).toBe(false);
+  });
+});
+
+describe("messaging switches and worker setting writes", (): void => {
+  test("messaging-switches-by-words: retired phone rule lets non-phone apps change a switch on his words", async (): Promise<void> => {
+    const on = {
+      changes: [{ key: "messaging.readReceipts", value: { whatsapp: true } }],
+    };
+    try {
+      const byWords = await CHANGE_SETTING.run(
+        { ...on, said: "Turn on WhatsApp read receipts" },
+        settingCaller(false)
+      );
+      expect(byWords).toStrictEqual([
+        {
+          default: {},
+          key: "messaging.readReceipts",
+          value: { whatsapp: true },
+        },
+      ]);
+      const now = await CHANGE_SETTING.run(on, settingCaller(true));
+      expect(now).toStrictEqual([
+        {
+          default: {},
+          key: "messaging.readReceipts",
+          value: { whatsapp: true },
+        },
+      ]);
+      expectWire("change_setting", now);
+      expect(readMessagingSignals("whatsapp")).toStrictEqual({
+        readReceipts: true,
+        typing: false,
+      });
+    } finally {
+      writeSettings(SETTINGS, BEFORE_SETTINGS);
+      await rm(OWNER_CHANGES, { force: true });
+    }
+  });
+});
+
+describe("a worker's words on change_setting", (): void => {
+  test("worker-settings-set-and-reset: a worker sets a setting on his words, then resets it on his words", async (): Promise<void> => {
+    const workerCaller = callerForRole(
+      "worker",
+      "Ask me 5 days ahead. Later: Reset ask ahead to default"
+    );
+    try {
+      await CHANGE_SETTING.run(
+        {
+          changes: [
+            { key: "preferences.askWithinDays", value: ASK_AHEAD_TEST_DAYS },
+          ],
+          said: "Ask me 5 days ahead",
+        },
+        workerCaller
+      );
+      expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
+        act: "setting",
+        allowedBy: "Ask me 5 days ahead",
+        from: "agent",
+        ref: "preferences.askWithinDays",
+        what: "preferences.askWithinDays set to 5 (was 3)",
+      });
+      await CHANGE_SETTING.run(
+        {
+          changes: [{ key: "preferences.askWithinDays", value: undefined }],
+          said: "Reset ask ahead to default",
+        },
+        workerCaller
+      );
+      expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
+        act: "setting",
+        allowedBy: "Reset ask ahead to default",
+        from: "agent",
+        ref: "preferences.askWithinDays",
+        what: "preferences.askWithinDays reset to default 3 (was 5)",
+      });
+    } finally {
+      writeSettings(SETTINGS, BEFORE_SETTINGS);
+      await rm(OWNER_CHANGES, { force: true });
+    }
+  });
+});
+
+describe("a worker's setting rests on its assignment's words", (): void => {
+  test("worker-setting-words-from-assignment: a worker changes a setting only on a quote of the words he gave its assignment", async (): Promise<void> => {
+    const ask = {
+      changes: [
+        { key: "preferences.askWithinDays", value: ASK_AHEAD_TEST_DAYS },
+      ],
+    };
+    try {
+      await CHANGE_SETTING.run(
+        { ...ask, said: "ask me 5 days ahead" },
+        callerForRole("worker", "Please ask me 5 days ahead from now on.")
+      );
+      expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
+        allowedBy: "ask me 5 days ahead",
+        from: "agent",
+        ref: "preferences.askWithinDays",
+      });
+      // Words he never gave this assignment.
+      await expect(
+        CHANGE_SETTING.run(
+          { ...ask, said: "Ask me 5 days ahead" },
+          callerForRole("worker", "Book the dentist for Tuesday")
+        )
+      ).rejects.toThrow("quote his words from this assignment");
+      // Work Life opened holds no words of his.
+      await expect(
+        CHANGE_SETTING.run(
+          { ...ask, said: "Ask me 5 days ahead" },
+          callerForRole("worker")
+        )
+      ).rejects.toThrow("this assignment holds no words of his");
+    } finally {
+      writeSettings(SETTINGS, BEFORE_SETTINGS);
+      await rm(OWNER_CHANGES, { force: true });
+    }
+  });
+});
+
+describe("typed-only settings through a worker", (): void => {
+  test("worker-typed-only-setting: a worker never changes a typed-only setting, for it can't show he typed the words; an ordinary one it does", async (): Promise<void> => {
+    const worker = callerForRole(
+      "worker",
+      "Dictate on my phone and ask me 5 days ahead"
+    );
+    try {
+      await expect(
+        CHANGE_SETTING.run(
+          {
+            changes: [{ key: "phone.dictation", value: "apple" }],
+            said: "Dictate on my phone",
+          },
+          worker
+        )
+      ).rejects.toThrow("only on typed words");
+      expect(rowsOf(OWNER_CHANGES, OwnerChange)).toStrictEqual([]);
+      await CHANGE_SETTING.run(
+        {
+          changes: [
+            { key: "preferences.askWithinDays", value: ASK_AHEAD_TEST_DAYS },
+          ],
+          said: "ask me 5 days ahead",
+        },
+        worker
+      );
+      expect(readSettings().preferences?.askWithinDays).toBe(
+        ASK_AHEAD_TEST_DAYS
+      );
+    } finally {
+      writeSettings(SETTINGS, BEFORE_SETTINGS);
+      await rm(OWNER_CHANGES, { force: true });
+    }
+  });
+});
+
+describe("worker MCP change_setting", (): void => {
+  test("worker-mcp-change-setting: a registered worker calls change_setting over its MCP server with his words, and cannot pass confirmed or widen leaves", async (): Promise<void> => {
+    const testService = setup();
+    const worker = register(testService.agentService, {
+      brief: "Test brief: worker settings",
+      folder: dir,
+      runtime: "fake",
     });
-  } finally {
-    setSettings({ messaging: null });
-  }
+    seeding(testService.agentService.db).run(
+      "update assignment set said = ? where agent_id = ?",
+      [
+        "Read from March 2021. Draft my replies. And wait 6 hours on my own promises",
+        worker,
+      ]
+    );
+    const callWorker = (args: unknown): Promise<string> =>
+      callAgentToolOf(testService, worker, "change_setting", args);
+    try {
+      expect(
+        await callWorker({
+          changes: [{ key: "backfillFrom", value: "2021-03-01" }],
+          confirmed: true,
+          said: "Read from March 2021",
+        })
+      ).toContain('"isError":true');
+      expect(
+        await callWorker({
+          changes: [
+            { key: "preferences.askWithinDays", value: ASK_AHEAD_TEST_DAYS },
+          ],
+        })
+      ).toContain('"isError":true');
+      expect(
+        await callWorker({
+          changes: [{ key: "messaging.agentReplies", value: true }],
+          said: "Draft my replies",
+        })
+      ).toContain('"isError":true');
+      const ok = await callWorker({
+        changes: [
+          {
+            key: "preferences.ownPromiseWaitHours",
+            value: PROMISE_WAIT_TEST_HOURS,
+          },
+        ],
+        said: "Wait 6 hours on my own promises",
+      });
+      expect(ok).toContain('"isError":false');
+      expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
+        act: "setting",
+        allowedBy: "wait 6 hours on my own promises",
+        from: "agent",
+        ref: "preferences.ownPromiseWaitHours",
+        what: "preferences.ownPromiseWaitHours set to 6 (was 3)",
+      });
+    } finally {
+      writeSettings(SETTINGS, BEFORE_SETTINGS);
+      await rm(OWNER_CHANGES, { force: true });
+    }
+  });
 });
 
 // chat-marks-his-words: Ask Life marks a chat on his words of this ask, never on words he did not say.
@@ -235,15 +461,19 @@ async function fetchAtReads(id: string, ref: string) {
 test("the reads beside an agent tool server open the tool pages of the shared writes its role holds, and name them on a miss", async () => {
   const page = saysOf(CHANGE_SETTING.says)[1] ?? "";
   expect(await fetchAtReads(main, "ask/change_setting")).toContain(
-    page.slice(0, 80)
+    page.slice(0, PAGE_HEAD)
   );
   const worker = register(agentService, {
     brief: "Test brief: a made-up worker",
     folder: dir,
     runtime: "fake",
   });
-  const missed = await fetchAtReads(worker, "ask/change_setting");
-  expect(missed).toContain("no page ask/change_setting");
+  expect(await fetchAtReads(worker, "ask/change_setting")).toContain(
+    page.slice(0, PAGE_HEAD)
+  );
+  const missed = await fetchAtReads(worker, "ask/correct_memory");
+  expect(missed).toContain("no page ask/correct_memory");
+  expect(missed).toContain("ask/change_setting");
   expect(missed).toContain("ask/submit_request_for_owner");
-  expect(missed).not.toContain("ask/correct_memory");
+  expect(missed).not.toContain("ask/delete_from_memory");
 });

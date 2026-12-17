@@ -6,11 +6,13 @@ import type {
 import { agentOf } from "../../agent-service-reads/agent-service-read";
 import { shortNameOf } from "../../agent-service-reads/move-read";
 import { OWNER_ASKER } from "../../core/life-names";
+import { notDone } from "../../core/refused";
 import type { Caller } from "../../host/connector/tool-call";
 import type { WriteCaller } from "../../host/http/tools/shared-write";
 import { requestSubmitterOf } from "../../host/http/tools/submit-request-for-owner";
 import { askedOrRecentMailWarningOf } from "../../memory/owner-requests/owner-request-preview";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+import { locate } from "../../memory/units/quote-check";
 import {
   askLifeRefOf,
   changedOn,
@@ -21,6 +23,30 @@ import {
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
 import { agentToolCapabilitiesOf } from "./registered-agent-tool";
+
+/**
+ * His words in `said` on a worker's write: a quote of the words he gave assignment `s` (`assignment.said`), as the main
+ * session's are checked against his turn. An assignment Life opened holds none, so no write rests on its words.
+ */
+const assignmentWordsOf = (
+  s: Pick<AssignmentRow, "said">,
+  said: string | undefined
+): string => {
+  const his = s.said?.trim();
+  if (!his) {
+    throw notDone(
+      "this assignment holds no words of his: only work he gave you in his words can change this."
+    );
+  }
+  const quote = (said ?? "").trim();
+  const found = quote ? locate(quote, [his]) : null;
+  if (!found) {
+    throw notDone(
+      "quote his words from this assignment in `said`: they are what this change rests on."
+    );
+  }
+  return found.verbatim;
+};
 
 /**
  * Who calls a registered agent tool (`WriteCaller`), resolved once per call: agent `a` on assignment `s`, in its agent service turn `turn`
@@ -36,8 +62,13 @@ export function agentToolCallerOf(
 ): WriteCaller {
   const can = agentToolCapabilitiesOf(a);
   const { word } = can;
-  const hisWords = (said: string | undefined, mode?: "act" | "quote"): string =>
-    hisWordsIn(agentService, turn?.id, said ?? "", mode);
+  const hisWords = (
+    said: string | undefined,
+    mode?: "act" | "quote"
+  ): string =>
+    word === "his"
+      ? hisWordsIn(agentService, turn?.id, said ?? "", mode)
+      : assignmentWordsOf(s, said);
   const isSpoken = (said: string): boolean =>
     isSpokenWords(agentService, turn?.id, said);
   const acted: WriteCaller["acted"] = (act) => {
