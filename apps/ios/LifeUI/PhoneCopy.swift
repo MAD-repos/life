@@ -96,6 +96,10 @@ nonisolated public enum PhoneCopy {
     public static let reconnect: String = "Reconnect"
     /// Continue a multi-step flow.
     public static let continueAction: String = "Continue"
+    /// Attachment source: Photos library.
+    public static let photos: String = "Photos"
+    /// Dictation status while speech turns into words.
+    public static let writing: String = "Writing…"
 
     /// How long a mute lasts, as its choice says it.
     public static func mute(_ mute: ChatMarkTap.Mute) -> String {

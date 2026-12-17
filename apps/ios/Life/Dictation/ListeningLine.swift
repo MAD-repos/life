@@ -27,7 +27,7 @@ struct ListeningLine: View {
     private func status(at now: Date) -> String {
         if dictation.phase == .writing {
             if dictation.isSending { return UICopy.sending }
-            return "Writing…"
+            return PhoneCopy.writing
         }
         return elapsed(at: now)
     }

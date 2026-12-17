@@ -188,7 +188,7 @@ struct AskField: View {
                     })
             } label: {
                 Label {
-                    Text("Photos")
+                    Text(PhoneCopy.photos)
                 } icon: {
                     Glyph.image(.photo)
                 }
