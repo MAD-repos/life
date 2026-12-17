@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { gitOut } from "@life/server/src/core/git";
 import { sameSecret, sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
-import { readState } from "../doors/promotion-state";
 import { maskCredentials } from "../gates/scrub-check";
 import {
   execSyncResult,
@@ -87,6 +86,9 @@ const releaseDirOf = (common: string): string => join(common, RELEASE_DIR_NAME);
 const pendingPathOf = (common: string): string =>
   join(releaseDirOf(common), PENDING_FILE);
 
+const PROMOTION_STATE_FILE = "life-promotion.json";
+const PromotionPhaseSchema = z.object({ phase: z.string() });
+
 const assertCleanTree = (cwd: string): void => {
   if (gitOut(cwd, ["status", "--porcelain"]) !== "") {
     throw new Error("Release requires a clean working tree");
@@ -94,8 +96,20 @@ const assertCleanTree = (cwd: string): void => {
 };
 
 const assertPromotionIdle = async (common: string): Promise<void> => {
-  const state = await readState(common);
-  if (state.phase !== "idle") {
+  const file = Bun.file(join(common, PROMOTION_STATE_FILE));
+  if (!(await file.exists())) {
+    return;
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(await file.text());
+  } catch (error: unknown) {
+    throw new Error("a promotion is running, try again after it lands", {
+      cause: error,
+    });
+  }
+  const parsed = PromotionPhaseSchema.safeParse(raw);
+  if (!parsed.success || parsed.data.phase !== "idle") {
     throw new Error("a promotion is running, try again after it lands");
   }
 };
@@ -361,24 +375,33 @@ const completeRelease = async (
   return { commit: pending.commit, message, version: input.version };
 };
 
-const launchChangelogAgent = (
-  cwd: string,
-  brief: string,
-  title: string,
-  role: "changelog"
-): string => {
-  const command = Bun.env.LIFE_PROMOTION_AGENT;
-  if (command === undefined || command.trim() === "") {
-    throw new Error("No agent launcher configured");
-  }
-  const res = execSyncResult(
-    ["sh", "-c", `${command} "$@"`, "promotion-agent", title, role],
-    { cwd, stdin: brief }
+const launcherCommandOf = (): string =>
+  (Bun.env.LIFE_PROMOTION_AGENT ?? "").trim();
+
+const invokeLauncher = (args: {
+  brief: string;
+  command: string;
+  cwd: string;
+  role: "changelog";
+  title: string;
+}): string => {
+  const outcome = execSyncResult(
+    [
+      "sh",
+      "-c",
+      `${args.command} "$@"`,
+      "release-agent",
+      args.title,
+      args.role,
+    ],
+    { cwd: args.cwd, stdin: args.brief }
   );
-  if (res.code !== 0) {
-    throw new Error(`Launcher exited ${res.code}: ${res.stderr.trim()}`);
+  if (outcome.code !== 0) {
+    const reason = outcome.stderr.trim() || `exit ${outcome.code}`;
+    throw new Error(`Changelog launcher failed: ${reason}`);
   }
-  return res.stdout.trim() || "started";
+  const thread = outcome.stdout.trim();
+  return thread === "" ? "started" : thread;
 };
 
 const remoteTagOidIn = (cwd: string, version: string): string | undefined => {
@@ -414,12 +437,14 @@ const realReleaseIo = (cwd = "."): ReleaseIo => {
     deleteLocalTag: (version: string): void => {
       execSyncResult(["git", "tag", "-d", version], { cwd });
     },
-    hasLauncher: (): boolean => {
-      const cmd = Bun.env.LIFE_PROMOTION_AGENT;
-      return cmd !== undefined && cmd.trim() !== "";
+    hasLauncher: (): boolean => launcherCommandOf() !== "",
+    launchAgent: (brief: string, title: string, role: "changelog"): string => {
+      const command = launcherCommandOf();
+      if (command === "") {
+        throw new Error("No agent launcher configured");
+      }
+      return invokeLauncher({ brief, command, cwd, role, title });
     },
-    launchAgent: (brief: string, title: string, role: "changelog"): string =>
-      launchChangelogAgent(cwd, brief, title, role),
     now: (): string => new Date().toISOString(),
     pushTag: (
       version: string
