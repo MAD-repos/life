@@ -90,13 +90,15 @@ private struct LineView: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 words.font(.body15).lineLimit(isFolded ? Self.foldedLines : nil)
                     .fixedSize(horizontal: false, vertical: true)
-                if isFolded { Text("More").font(.lineStrong).foregroundStyle(Palette.muted) }
+                if isFolded {
+                    Button("More") { Motion.animate(Motion.rise) { isOpen = true } }
+                        .buttonStyle(.plain).font(.lineStrong).foregroundStyle(Palette.muted)
+                        .frame(minHeight: Metrics.tapTarget, alignment: .top).contentShape(.rect)
+                }
             }
             .padding(.top, Metrics.Spacing.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .contentShape(.rect)
-        .onTapGesture { if line.text.count > Self.foldsPast { Motion.animate(Motion.rise) { isOpen.toggle() } } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(spokenName). \(line.text)")
     }

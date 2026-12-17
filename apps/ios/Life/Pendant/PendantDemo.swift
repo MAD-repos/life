@@ -28,13 +28,14 @@
 
         var body: some View {
             PendantScreen(capture: facts, latest: latest, journey: journey, actions: .demo)
-                .task {
-                    guard state == .live else { return }
-                    while !Task.isCancelled {
-                        try? await Task.sleep(for: .seconds(Self.beat))
-                        step = (step + 1) % Self.steps
-                    }
-                }
+                .task { if state == .live { await play() } }
+        }
+
+        private func play() async {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(Self.beat))
+                step = (step + 1) % Self.steps
+            }
         }
 
         private static let beat = 2.5
