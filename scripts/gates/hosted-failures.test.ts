@@ -96,8 +96,29 @@ describe("whole failed gates on the exact base", () => {
 });
 
 describe("hosted checkout paths", () => {
+  test("matches the full Swift extension path inside a compiler diagnostic", () => {
+    const file = "apps/ios/Kit/Foo+Bar.swift";
+    const diagnostic = `/Users/runner/work/life/life/${file}:12:5: error: cannot find 'value' in scope`;
+    const gate = (sha: string, line: string): string =>
+      logOf(sha, line, "swift test").replace("checked static", "checked apple");
+    const result = (line: string): string[] =>
+      labelsOf(
+        "apple",
+        "head",
+        "base",
+        gate("head", line),
+        gate("base", diagnostic),
+        (_, path) =>
+          path === file || path === "apps/ios/Kit/Other+Bar.swift"
+            ? "print(value)"
+            : undefined
+      );
+    expect(result(diagnostic)).toStrictEqual(["inherited: apple / swift test"]);
+    expect(result(diagnostic.replace("Foo+", "Other+"))[0]).toStartWith("new:");
+    expect(result(diagnostic.replace("value", "other"))[0]).toStartWith("new:");
+  });
   test("resolves Apple stack frames to repository files in the Linux comparison job", () => {
-    // Captured from macOS job 154414655847, run 50083304882.
+    // Bun printed this frame outside the gate blocks in macOS job 154414655847.
     const stack =
       "      at /Users/runner/work/life/life/scripts/gates/hosted-check.ts:374:15";
     const relative = stack.replace("/Users/runner/work/life/life/", "");
