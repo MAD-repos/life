@@ -725,6 +725,11 @@ describe("composer", () => {
     expect(door).not.toContain(".photosPicker(");
     expect(picker).toContain("selection: $selection, maxSelectionCount: limit");
     expect(picker).toContain(".photosPickerStyle(.inline)");
+    expect(picker).toContain("selectionBehavior: .continuousAndOrdered");
+    expect(picker).toContain(
+      ".photosPickerDisabledCapabilities(.selectionActions)"
+    );
+    expect(picker).toContain("guard urls.count <= limit else");
     expect(picker).toContain(".filesPicker(types: [.image])");
     expect(picker).toContain("guard !Task.isCancelled else { return }");
     expect(picker).toMatch(COMPLETE_PICK);

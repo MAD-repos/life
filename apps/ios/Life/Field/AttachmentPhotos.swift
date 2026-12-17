@@ -37,14 +37,21 @@ struct AttachmentPhotos: View {
                     Button("Add \(partial.count) available") { finish(partial) }
                 }
             }
-            PhotosPicker(
-                selection: $selection, maxSelectionCount: limit, selectionBehavior: .ordered, matching: .images
-            ) { Text("Photos") }
-            .photosPickerStyle(.inline)
-            .disabled(reading != nil)
-            .onChange(of: selection) { clearProblem() }
+            picker
         }
         .onDisappear { reading?.cancel() }
+    }
+
+    private var picker: some View {
+        PhotosPicker(
+            selection: $selection, maxSelectionCount: limit, selectionBehavior: .continuousAndOrdered,
+            matching: .images
+        ) { Text("Photos") }
+        .photosPickerStyle(.inline)
+        .photosPickerDisabledCapabilities(.selectionActions)
+        .photosPickerAccessoryVisibility(.hidden, edges: .bottom)
+        .disabled(reading != nil)
+        .onChange(of: selection) { clearProblem() }
     }
 
     private func chooseFiles() {
@@ -52,8 +59,12 @@ struct AttachmentPhotos: View {
             .filesPicker(types: [.image]) { result in
                 switch result {
                 case .success(let urls):
-                    let chosen = Array(urls.prefix(limit))
-                    load(count: urls.count) { await AskAttachment.files(at: chosen) }
+                    guard urls.count <= limit else {
+                        clearProblem()
+                        problem = "Choose up to \(limit) images from Files."
+                        return
+                    }
+                    load(count: urls.count) { await AskAttachment.files(at: urls) }
                 case .failure:
                     clearProblem()
                     problem = "Couldn’t open those files. Choose again."

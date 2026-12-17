@@ -48,3 +48,7 @@ picker. Partial results require a choice. The first hosted build also found a
 stale catalog closure and lint overages after the composer change. The caller
 and source organization were corrected together. SwiftLint, source checks and
 the design gates passed locally. Hosted builds and device results remain separate.
+
+Review caught a second confirmation in the embedded picker. Deliver ordered
+selections continuously to the sheet's Add button and test attaching one sample
+photo in one step. Report excess Files selections before attempting an import.

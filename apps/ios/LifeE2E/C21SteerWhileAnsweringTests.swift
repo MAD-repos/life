@@ -38,6 +38,25 @@ import XCTest
 }
 
 @MainActor final class ComposerPhotosTests: FlowTest {
+    /// Run on a simulator with the sample Photos library.
+    func testOneAddAttachesTheSelectedPhoto() {
+        launch("Steer")
+        appears(field, "Life composer")
+        tapAtRest(app.buttons["Add photos or files"])
+        tapAtRest(app.buttons["Photos"].firstMatch)
+        let add = element("photos.add")
+        appears(add, "a fresh selection")
+        XCTAssertFalse(add.isEnabled)
+        let photo = app.collectionViews.cells.firstMatch
+        appears(photo, "a photo in the simulator library")
+        tapAtRest(photo)
+        poll("selecting a photo enables the composer's Add button") { add.isEnabled }
+        tapAtRest(add)
+        vanishes(add, "the dismissed picker")
+        appears(app.buttons["Remove Photo.jpg"], "the selected photo in the composer")
+        XCTAssertFalse(calls().contains { $0["tool"] as? String == "ask_life" })
+    }
+
     func testPhotosCanBeCancelledAndReopenedWithFilesAvailable() {
         launch("Steer")
         appears(field, "Life composer")
