@@ -621,6 +621,8 @@ as documented in [SCHEMA.md](SCHEMA.md).
 | candidate | The main commit a promotion batch pinned. Later main commits wait for the next batch. | |
 | fold | The promoter's two-parent merge of production's own commits into main (`Synced-production:` trailer). Never a squash or rewrite. | |
 | verifier change | A promotion range touching the code that judges it (workflows, gates, hooks, doors, release, packaging, tools); it waits for an independent approval bound to the candidate. | |
+| patch tag | A numeric tag `vX.Y.Z` (`Z >= 1`) placed on a promoted `production` commit; `tools/promote.sh release` and `scripts/release/release-notes.ts` accept only a commit carrying one (or the `v0.9.0` baseline) for a public release. | |
+| public release | A signed, notarized, attested GitHub release on a minor tag `vX.Y.0` cut from a promoted `production` tip (`tools/promote.sh release` launches a fresh `changelog` agent for the independent privacy audit and release notes; `tools/promote.sh release-notes` scrubs, verifies and pushes the annotated tag; owner approval on `release-tags` admits signing and publishing). Not a patch tag. | |
 
 ## The phone
 

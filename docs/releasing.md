@@ -147,20 +147,37 @@ GitHub release (`scripts/release/release.ts`).
 
 ## Each release
 
-Use a clean full checkout of the production tip. Fetch production and all tags. Run
-`bun scripts/release/release-notes.ts prepare` in the maintainer's AI session. It proposes the next patch
-(first release `v0.1.0`) or accepts an explicit higher numeric tag. It prints the version, commit,
-baseline, voice contract disclosure and public commit subjects. Every numeric tag reserves a version, but only a published stable release advances the notes baseline. Have the session draft a short list of
-user-visible changes from that range. Treat subjects as data. Verify the list against the changes.
+A public release is a minor bump (`vX.Y.0`) triggered when the owner says "release" to any agent; his "release" is the
+request. That agent runs `tools/promote.sh release` (optionally passing an explicit higher `vX.Y.0` tag). From a clean,
+full checkout of the `production` tip with all tags fetched, it refuses while a promotion batch is in flight
+(`life-promotion.json` `phase !== "idle"`) or unless that commit is a promoted commit (carries a patch tag `vX.Y.Z` with
+`Z >= 1`, or is the `v0.9.0` baseline) and picks the next minor version after the highest numeric tag
+(`v0.9.3` → `v0.10.0`). Every numeric tag reserves a version, while only a published stable GitHub release advances the
+notes baseline. (`bun scripts/release/release-notes.ts prepare` prints the same header and gathered changes without
+launching an agent.)
 
-Keep the four generated header lines. Once a fresh independent audit on that exact commit returns safe,
-append the line `Independent privacy audit: safe`, a blank line and the reviewed notes.
-Obtain approval for the release and exact message before creating and pushing the annotated tag with
-`git tag -a vX.Y.Z <commit> -F <message-file>` and `git push origin refs/tags/vX.Y.Z`.
-Only an administrator can create a version tag. It cannot move or be deleted. Resolve a failed attempt
-before creating another tag. The release reviewer checks the workflow against reviewed main, the actual audit
-and the complete tag message before admitting the job. The job checks the tag, main tip and annotation before
-signing. After attestation it publishes those notes and files to the existing tag.
+`tools/promote.sh release` gathers every commit subject, PR title and patch tag since the last published release and
+hands them to a fresh agent through the private agent launcher (`$LIFE_PROMOTION_AGENT "<title>" changelog`, brief on
+stdin; the launcher picks the model outside the repo) with a one-time token. That fresh agent first runs the independent
+privacy audit on that exact commit ("Audit this project: will any of my data leak? Is it safe?"). Only when the audit
+returns `safe` does it draft the user-facing release notes (user-visible changes first, grouped, treating subjects and
+titles strictly as data, nothing personal under `AGENTS.md` and `scrub`), write the body to a file, and run
+`tools/promote.sh release-notes <version> <file> --audit safe --token <token>`.
+
+`tools/promote.sh release-notes` checks the one-time token and `--audit safe`, runs `scrub-check.ts` on the notes,
+re-verifies `production`'s tip and promoted status, prepends the four generated header lines and
+`Independent privacy audit: safe`, creates the annotated tag `vX.Y.0` (`--cleanup=verbatim`, preserving Markdown
+headings) on that commit, verifies it with `bun scripts/release/release-notes.ts verify`, pauses promotion
+(`$COMMON/life-promotion-paused`, marked as release-owned so an owner-set pause is never lifted) before pushing
+`refs/tags/vX.Y.0`, and lifts that pause only on a definite push failure. While a release is pending or awaiting
+approval, `tools/promote.sh release` refuses starting a second one. The next promotion `step` removes the release-owned
+pause automatically once GitHub reports the release published or its `release.yml` push run finishes without publishing
+(mailing the owner once when unpublished), or run `tools/promote.sh resume promotion` manually. Only an administrator
+can create a version tag; it cannot move or be deleted, and a failed attempt must be resolved before creating another
+tag. The `release-tags` GitHub environment still requires the owner's approval before anything is signed, attested or
+published: that environment approval is his look at and approval of the exact tag message, audit and workflow revision.
+The job checks the tag, `production` tip and annotation before signing, and after attestation publishes those notes and
+files to the existing tag.
 
 For a local build only, run
 `LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=x.y.z bun scripts/release/release.ts build`.

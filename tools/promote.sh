@@ -1,18 +1,19 @@
 #!/bin/zsh
 # promote.sh [step|now|status|pause <promotion|admissions>|resume <promotion|admissions>|approve <sha> <reviewer> <token> [note]|
-#             claim <batch> <thread>|report <batch> <thread> repaired|unrepaired <causes json>|install|mail <subject> <text>]
+#             claim <batch> <thread>|report <batch> <thread> repaired|unrepaired <causes json>|
+#             release [vX.Y.0]|release-notes <version> <file> --audit safe --token <token>|install|mail <subject> <text>]
 # Verifies main snapshots and moves production, which releases ship (scripts/doors/promotion.ts). Its LaunchAgent runs
 # every 5 min (one step); a new batch starts at most every 30 min (LIFE_PROMOTION_INTERVAL_MIN) when main has unverified work.
 # Each step runs production's own promoter from a clean production checkout, never the code it verifies. The live
 # checkout follows main (personal delivery), so every subcommand runs production's code: the LaunchAgent runs a copy of
 # production's promote.sh ($ST/promote.sh), and status, approve, claim, report and mail run from that trusted checkout.
-source ~/.zshrc >/dev/null 2>&1; set -o pipefail
+source ~/.zshrc >/dev/null 2>&1; set -o pipefail; setopt POSIX_TRAPS
 REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
 ST=${LIFE_PROMOTION_STATE:-$HOME/.local/state/life-promotion}; mkdir -p $ST
 LABEL=com.ericedouard.life-promotion
 COMMON=$(git -C $REPO rev-parse --path-format=absolute --git-common-dir) || exit 1
 TRUSTED=$ST/production
-# The agent launcher is private and lives outside Life: \$1 title, \$2 role (coordinate|approve), the brief on stdin.
+# The agent launcher is private and lives outside Life: \$1 title, \$2 role (coordinate|approve|changelog), the brief on stdin.
 # It picks the model for the role through the owner's model router with live availability. Unset, no agent starts:
 # a repair launch fails and escalates by mail.
 : ${LIFE_PROMOTION_AGENT:=$HOME/.local/state/life-local/promotion-agent.sh}
@@ -43,6 +44,8 @@ case ${1:-step} in
 step|now)
   take_lock || exit 0
   trusted || { print "could not refresh the production checkout" >&2; exit 1 }
+  [[ -f $COMMON/life-release/paused-promotion && -f $COMMON/life-promotion-paused ]] &&
+    (cd $TRUSTED && bun scripts/release/release-cut.ts resume-if-published) || true
   cd $TRUSTED && bun scripts/doors/promotion.ts step ${${1:#step}:+--now} ;;
 status)
   ready && cd $TRUSTED && bun scripts/doors/promotion.ts status
@@ -50,6 +53,7 @@ status)
 pause|resume)
   [[ $2 == (promotion|admissions) ]] || { print "usage: promote.sh $1 promotion|admissions"; exit 1 }
   if [[ $1 == pause ]]; then touch $COMMON/life-$2-paused; else rm -f $COMMON/life-$2-paused; fi
+  [[ $2 == promotion ]] && rm -f $COMMON/life-release/paused-promotion
   # Resuming promotion also clears an escalation once someone has fixed main.
   [[ $1/$2 == resume/promotion ]] && [[ -f $COMMON/life-promotion.json ]] &&
     jq '.phase = "idle" | .infra = 0 | del(.repair)' $COMMON/life-promotion.json >$COMMON/life-promotion.json.tmp &&
@@ -60,6 +64,25 @@ approve|claim|report)
   take_lock 30 || { print "the promoter is busy; retry" >&2; exit 1 }
   if [[ -n $LIFE_PROMOTION_ROOT ]]; then cd $LIFE_PROMOTION_ROOT; else ready && cd $TRUSTED; fi &&
     bun scripts/doors/promotion.ts $1 "${@:2}" ;;
+release)
+  take_lock 30 || { print "the promoter is busy; retry" >&2; exit 1 }
+  trusted || { print "could not refresh the production checkout" >&2; exit 1 }
+  git -C $TRUSTED fetch -q origin --tags || { print "could not fetch release tags" >&2; exit 1 }
+  R=${LIFE_PROMOTION_ROOT:-$TRUSTED}
+  cd $TRUSTED && bun "$R/scripts/release/release-cut.ts" start "${@:2}" ;;
+release-notes)
+  (( $# >= 3 )) || { print "usage: promote.sh release-notes <version> <file> --audit safe --token <token>" >&2; exit 1 }
+  NOTES_FILE=${3:A}
+  [[ -f $NOTES_FILE ]] || { print "release notes file not found: $3" >&2; exit 1 }
+  NOTES_COPY=$(mktemp) || exit 1
+  trap 'rm -f "$NOTES_COPY"' EXIT
+  cp "$NOTES_FILE" "$NOTES_COPY" || exit 1
+  take_lock 30 || { print "the promoter is busy; retry" >&2; exit 1 }
+  trap 'rm -rf "$ST/lock" "$NOTES_COPY"' EXIT
+  trusted || { print "could not refresh the production checkout" >&2; exit 1 }
+  git -C $TRUSTED fetch -q origin --tags || { print "could not fetch release tags" >&2; exit 1 }
+  R=${LIFE_PROMOTION_ROOT:-$TRUSTED}
+  cd $TRUSTED && bun "$R/scripts/release/release-cut.ts" complete "$2" "$NOTES_COPY" "${@:4}" ;;
 mail)
   [[ -s $HOME/.local/state/life-release/mail-to ]] || exit 1
   RESEND_API_KEY=$RESEND_PERSONAL_API_KEY resend emails send --from "Claude <alerts@send.ericedouard.com>" \
@@ -80,5 +103,5 @@ install)
 </dict></plist>
 EOF
   launchctl bootout gui/$UID/$LABEL 2>/dev/null; launchctl bootstrap gui/$UID $P && print "installed $LABEL" ;;
-*) print "usage: promote.sh [step|now|status|pause|resume|approve|claim|report|install]"; exit 1 ;;
+*) print "usage: promote.sh [step|now|status|pause|resume|approve|claim|report|release|release-notes|install]"; exit 1 ;;
 esac
