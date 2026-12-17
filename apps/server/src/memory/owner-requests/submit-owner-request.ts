@@ -182,10 +182,10 @@ export interface AgentChecks {
 }
 
 interface Held {
-  /** What else refuses this asker's card, read from its raw arguments, reported with the rest in the one refusal (`parseAsk`): an agent's missing `ask` or `recommended`. */
-  alsoRefuses: (request: Record<string, unknown>) => string | false | undefined;
   /** Agent acknowledged a recent-owner-mail warning and still wants to submit this mail draft. */
   acknowledgeRecentMail?: boolean;
+  /** What else refuses this asker's card, read from its raw arguments, reported with the rest in the one refusal (`parseAsk`): an agent's missing `ask` or `recommended`. */
+  alsoRefuses: (request: Record<string, unknown>) => string | false | undefined;
   /** Bind agent permissions and evidence to the actual destination before submission. */
   checkAgent: (draft?: StoredDraft) => Promise<AgentChecks>;
   claim: Claim;

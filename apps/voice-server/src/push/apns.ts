@@ -87,9 +87,9 @@ export async function sendPush(
     record(db, "apns.sent", {
       ...logged,
       apnsId: response.apnsId ?? null,
-      // The APNs host that answered and how many requests it took; null through the relay, which keeps them.
-      attempts: response.attempts ?? null,
-      host: response.host ?? null,
+      // The APNs host that answered and how many requests it took; absent through the relay, which keeps them.
+      attempts: response.attempts,
+      host: response.host,
       ms: Math.round(performance.now() - started),
       pushId: "pushId" in push ? push.pushId : null,
       reason,

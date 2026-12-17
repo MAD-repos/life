@@ -24,7 +24,7 @@ export interface PushResponse {
   attempts?: number | undefined;
   body: string;
   /** The APNs host that gave this answer, when this process sent it itself. */
-  host?: keyof typeof ORIGINS | undefined;
+  host?: ApnsHost | undefined;
   status: number;
 }
 export type Transport = (
@@ -154,6 +154,31 @@ export const http2Post: Transport = (origin, request) =>
 /** Sends one push to the phone's token, as APNs answers. */
 export type Pusher = (token: string, push: Push) => Promise<PushResponse>;
 
+type ApnsHost = keyof typeof ORIGINS;
+
+/** Each push token's host that last accepted it, in memory, the oldest forgotten first past `HOSTS_REMEMBERED` (a Map keeps insertion order). */
+const acceptedHosts = (): {
+  forget: (pushToken: string) => void;
+  of: (pushToken: string) => ApnsHost | undefined;
+  remember: (pushToken: string, host: ApnsHost) => void;
+} => {
+  const hosts = new Map<string, ApnsHost>();
+  return {
+    forget: (pushToken: string): void => {
+      hosts.delete(pushToken);
+    },
+    of: (pushToken: string): ApnsHost | undefined => hosts.get(pushToken),
+    remember: (pushToken: string, host: ApnsHost): void => {
+      hosts.delete(pushToken);
+      hosts.set(pushToken, host);
+      const oldest = hosts.keys().next().value;
+      if (hosts.size > HOSTS_REMEMBERED && oldest !== undefined) {
+        hosts.delete(oldest);
+      }
+    },
+  };
+};
+
 /**
  * The app's own key signing and sending: each push at `/3/device/<token>` on the device's APNs host, composed by
  * `apnsRequestOf` for `topic`, with a provider token renewed every `TOKEN_RENEW_S`; transient transport failures
@@ -179,20 +204,7 @@ export const apnsPusher = (
     Bun.sleep(ms)
 ): Pusher => {
   const key = createPrivateKey(privateKey);
-  const otherOf = (host: keyof typeof ORIGINS) =>
-    host === "production" ? "sandbox" : "production";
-  // Each token's host that last accepted it, oldest first (a Map keeps insertion order).
-  const accepted = new Map<string, keyof typeof ORIGINS>();
-  const remember = (pushToken: string, host: keyof typeof ORIGINS) => {
-    accepted.delete(pushToken);
-    accepted.set(pushToken, host);
-    if (accepted.size > HOSTS_REMEMBERED) {
-      const oldest = accepted.keys().next().value;
-      if (oldest !== undefined) {
-        accepted.delete(oldest);
-      }
-    }
-  };
+  const accepted = acceptedHosts();
   let issuedAt = 0;
   let token = "";
   const sendWithRetry = async (
@@ -231,12 +243,12 @@ export const apnsPusher = (
         tried
       );
       if (answer.status === HTTP_OK) {
-        remember(pushToken, host);
+        accepted.remember(pushToken, host);
       }
       return { ...answer, attempts: tried.n, host };
     };
-    const host = accepted.get(pushToken) ?? environment;
-    const first = await send(host);
+    const tryFirst = accepted.of(pushToken) ?? environment;
+    const first = await send(tryFirst);
     if (
       !(
         first.status === HTTP_BAD_REQUEST &&
@@ -247,8 +259,8 @@ export const apnsPusher = (
     }
     // A token of the other host (an Ad Hoc OTA build's is production, an Xcode build's sandbox; 5 Dec 2026): try it there.
     // Its answer stands: still bad there drops the token (forgotten here too); a passing outage keeps it.
-    accepted.delete(pushToken);
-    return send(otherOf(host));
+    accepted.forget(pushToken);
+    return send(tryFirst === "production" ? "sandbox" : "production");
   };
 };
 

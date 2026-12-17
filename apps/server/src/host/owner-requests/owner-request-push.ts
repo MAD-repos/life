@@ -350,7 +350,7 @@ async function pushInOrder(
         loudness: p.level,
         ms: Math.round(performance.now() - started),
         pushId: p.pushId,
-        ref: refOf.get(p.pushId) ?? null,
+        ref: refOf.get(p.pushId),
       });
     }
   }

@@ -75,10 +75,10 @@ export function outgoingProblemOf(
 }
 
 /** Why a card's `question` or `deadline` is refused, read from its raw fields so a refusal for its shape names them too: none when they pass or are absent. */
-export function timeAndQuestionProblemsOf(
+export const timeAndQuestionProblemsOf = (
   request: { deadline?: unknown; question?: unknown },
   now: Date
-): string[] {
+): string[] => {
   const ahead =
     typeof request.deadline === "string"
       ? Date.parse(request.deadline) - now.getTime()
@@ -90,7 +90,7 @@ export function timeAndQuestionProblemsOf(
     (ahead < HOUR || ahead > 14 * DAY) &&
       "the deadline must be 1 hour to 14 days ahead",
   ].filter((p): p is string => typeof p === "string");
-}
+};
 
 /** Every break of the card's rules beyond its shape, in words the agent can fix, all at once (one refusal, one retry); none when nothing breaks. */
 export function requestSubmissionProblemsOf(
