@@ -1,0 +1,78 @@
+# How Life could ask for a login and keep working
+
+Explanation for developers, 17 December 2026. Research proposal only.
+
+> Sign in to accounts.example.com\
+> To download the November invoice on Office Mac.\
+> **Use 1Password**\
+> **Enter login** · **Cancel**
+
+> Sign in to accounts.example.com\
+> Work · Saved in Life\
+> **Sign in**\
+> **Another login** · **Cancel**
+
+One request should follow the task from a missing login through a verified result. A vault is optional. Saving a login answers where to keep it. Permission answers when Life can use it. A signed-in session has its own lifetime. Show those choices separately.
+
+## What the owner sees
+
+Use the existing [full-screen request](../../apps/ios/Life/Items/CardFullScreenView.swift) from a short thread row or a generic push. No password in chat, voice, a notification, a card answer or an ordinary text question. Make the same request available in the signed Mac app. The first valid answer wins across devices. The agent requests an operation such as signing in or fetching an invoice. Only trusted code resolves the credential and reports the result.
+
+1. Check for an authorized, signed-in session for the right account. Continue quietly if it works. Otherwise show the task, actual destination and Mac, with one primary action. The Mac must verify the target independently of the model's words.
+2. With neither service set up, go straight to username and masked password. Allow typing, paste and system AutoFill. Never copy a value to the clipboard automatically. Include reveal, **Sign in** and an unchecked **Save in Life**. Never require vault setup to finish a task. Keep the one-time browser session scoped to this task and discard it afterward.
+3. With Life Vault alone, offer the matching account by a short label. With 1Password alone, offer **Use 1Password** and keep **Enter login** visible. With both, remember the last successful source for this account and site. For an ambiguous match, ask which account and show the source beside each known choice. Never silently try a second account or copy a provider item into Life.
+4. If the owner finds no match in 1Password, keep the same Life request available for manual entry. A refusal stops the attempt, including any automatic password reset or email-code fallback for this request. Only the owner can choose another route. If a password fails, allow correction without overwriting a working entry. Ask for a verification code on the same screen and never save the code. Hand off unsupported passkeys, CAPTCHAs and federated sign-ins to the owner in the actual browser.
+5. Show progress while checking the site. Resume the original assignment once the expected account is verified. If the owner leaves, finish in the background and report the task result. If entry might have happened, inspect the outcome before any fresh attempt.
+
+Default to one approval per new task for a saved sign-in. Offer an explicit, expiring exception for a named recurring task, account and origin, such as fetching a monthly invoice. A task outside that scope, a different account or site, or an expired grant needs a new decision. Leave sends, purchases and irreversible changes under their own rules.
+
+In **Settings** → **Vault**, show saved items, provider, allowed tasks, expiry and last use. Separate **Stop using**, **Delete from Life**, **Disconnect 1Password** and **Sign out**. Dropping a reference stops Life's future use. Provider revocation and website logout have different effects.
+
+## What the other products actually do
+
+- Instinct has its own [Vault](https://play.google.com/store/apps/details?id=co.instinct.mobile&hl=en). Its [privacy policy](https://instinct.com/privacy-policy) describes on-device biometric unlock and excludes Vault data from training. The public [entry screen](https://instinct.com/assets/VaultFillPage-imP1fkiU.js) has site-specific sign-in, save, code, error and resume states. The [approval screen](https://instinct.com/assets/VaultApprovalPage-0CJ_TrN-.js) distinguishes one use, standing access and refusal. It warns separately about new sites and copying a password onto the agent's computer. A [time-limited change](https://instinct.com/assets/VaultLeasePage-CBfOyl8z.js) waits for site acceptance before committing a replacement. These are public interface strings from [the web app](https://instinct.com/vault), with no proof of defaults, key custody or which source wins when both match.
+- [Instinct with 1Password](https://support.1password.com/1password-instinct/) connects once. A task link opens 1Password with the requester, reason and suggested login. The owner chooses. Its extension fills and submits. Reuse lasts up to 30 days from approval. The website decides how long the session lasts.
+- T3's [private card](https://github.com/pingdotgg/t3code/blob/0192cf0d770dc3b948f2ff3efa3682b67a17ce81/apps/web/src/components/chat/SecretRequestCard.tsx) supports masked fields and a configured source for a single value. Its [1Password driver](https://github.com/pingdotgg/t3code/blob/0192cf0d770dc3b948f2ff3efa3682b67a17ce81/packages/secret-provider-onepassword/src/server/driver.ts) resolves references via the CLI. Its [server](https://github.com/pingdotgg/t3code/blob/0192cf0d770dc3b948f2ff3efa3682b67a17ce81/apps/server/src/secrets/SecretRequests.ts) can deliver a one-use reference or a file readable by the user's shell. Reuse the card idea. A file would expose the password to Life's full-access agents.
+- [Cindy](https://github.com/makecindy/cindy/blob/664534a3c58524c2280757537c46b14909f316f0/packages/device-link/src/inputHandoff.ts) signs each step against a request and revision. Its [terminal flow](https://github.com/makecindy/cindy/blob/664534a3c58524c2280757537c46b14909f316f0/apps/desktop/src/main/input-handoff/askpass/processChain.ts) checks the requesting process before asking the owner.
+- Nod checks [origin and controls](https://github.com/n8n-io/nod/blob/d651cfb0bdc8f219a3acb5f7be9a312d95290226/src/server/vault.ts), [binds ciphertext to context](https://github.com/n8n-io/nod/blob/d651cfb0bdc8f219a3acb5f7be9a312d95290226/src/server/vault-crypto.ts) and [claims each use](https://github.com/n8n-io/nod/blob/d651cfb0bdc8f219a3acb5f7be9a312d95290226/src/server/vault-use.ts) before delivery. Interrupted uses become uncertain. For Life, require the exact HTTPS origin, including port, without automatically treating www and the bare domain as interchangeable.
+
+## Two ways to use 1Password
+
+Ship the same native fields for everyone. [Apple AutoFill](https://developer.apple.com/documentation/security/about-the-password-autofill-workflow) and [1Password AutoFill](https://support.1password.com/ios-autofill/) let the owner pick a saved login. For unrelated sites expect manual search. Suggestions depend on associated domains, including [domain-bound SMS codes](https://developer.apple.com/documentation/security/enabling-autofill-for-domain-bound-sms-codes). Here the Life app receives the selected values. Check on a real phone for misleading save prompts and accidental duplicates.
+
+For direct integration, pursue [Agentic Autofill](https://www.1password.dev/agentic-autofill/partners) separately. It is a partner preview. Connecting permits requests. There is [no lookup for whether an item exists](https://www.1password.dev/agentic-autofill/partners/faq). Ask for known sites together, up to five per task. The [iOS action extension](https://www.1password.dev/agentic-autofill/partners/ios-approval) lets the owner approve through the share sheet inside Life. The [extension in local Chromium](https://www.1password.dev/agentic-autofill/partners/fill) fills the approved login and returns status. Life can impose a shorter use window than the provider.
+
+- [Supported accounts](https://support.1password.com/1password-for-agents/) are Individual or Families on 1Password.com, Personal or Private Login items including one-time passwords. Shared vaults, other regions, business users, passkeys and social logins need another route.
+- Verify partner access, Business client registration, HTTPS callback, backend secret custody and review with 1Password before promising this. A local browser is supported. A wholly local OAuth deployment remains unverified. Never embed a shared client secret in Life. Review all new data leaving the Mac first.
+- [Consumer docs](https://support.1password.com/1password-for-agents-security/) describe account-side disconnection. The preview FAQ only promises partner-side disconnection of the whole connection. Provide it in Life. Do not promise per-item provider revocation.
+- For project credentials, the [ordinary SDK](https://www.1password.dev/sdks) can resolve a field inside trusted code. Service accounts have standing vault access and exclude built-in personal vaults. Keep these separate from website grants. Prefer a fixed connector adding a header for one approved service and operation. An agent-controlled script can print an injected environment variable.
+
+## Mac administrator requests
+
+> Restart the print service?\
+> Office Mac needs administrator permission to clear the stuck queue.\
+> **Approve once** · **Cancel**
+
+Show the exact operation, machine, affected resources and full command for inspection. For a live password challenge, use a masked Mac password field and **Run once**, with no save option. Use a fresh device-authenticated approval bound to the exact operation, even if the Mac already has cached rights. A signed Mac component must control the operation, validate caller and task, and return the answer only to the genuine waiting system process. Reject changed commands, arbitrary shell wrappers, mutable scripts, stale prompts and replays. Use the [sudo askpass mechanism](https://man7.org/linux/man-pages/man8/sudo.8.html) with the command scoped to ignore and avoid updating cached authorization. Verify on supported macOS versions. On a machine without a trusted execution path, ask the owner to finish locally. Never give the agent a file, command-line argument, environment value or reusable administrator password.
+
+For frequent fixed operations, investigate an owner-installed [Mac helper](https://developer.apple.com/documentation/servicemanagement/smappservice) with a narrow [XPC interface](https://developer.apple.com/documentation/XPC). Face ID can authorize a specific request to that helper. It cannot itself satisfy a Mac password prompt. Require a fresh decision every time. Report the operation's verified outcome separately from authentication.
+
+## What changes from the earlier work
+
+[The backlog](../backlog.md) links [the original sign-in study](https://github.com/eric-edouard/life/issues/981) and [the later recovery requirement](https://github.com/eric-edouard/life/issues/1601). Keep the earlier proposal's one-time handoff first, saved reuse second. Update three assumptions.
+
+1. The [Mac link](../../apps/server/src/host/http/mac-link.ts) already pairs phones. [Phone reconnect](../../apps/server/src/host/messaging/network-sign-in.ts) explicitly excludes password fields. A new owner-only action needs approval. Bind the phone's authenticated answer to task, request, revision, verified target, action, nonce and expiry. Send it sealed to the trusted executor. Keep only outcome metadata in the request history. Reject read-only turns and stale or ended assignments. A restart expires pending secrets.
+2. [Life's agents](../../SECURITY.md) can have shell, browser and existing 1Password access. A user-readable key file beside an encrypted database would defeat isolation. Keep any pending save in protected memory until the site verifies the account. Use a signed app component with a [device-protected key](https://developer.apple.com/documentation/security/protecting-keys-with-the-secure-enclave) wrapping a vault key. Back up ciphertext with a separate recovery wrap authorized from a surviving device or recovery key. Prove restoration on a replacement Mac before enabling saves. Define the all-devices-lost case. No command-line Keychain writes.
+3. Pause model access to the page, screenshots, scripts, debugger and traffic during entry. Use a clean, controlled browser without previously planted scripts. Protect cookies afterward. A guard hook alone cannot contain an agent with independent access to the same Mac. Until isolation is demonstrated, promise only that the credential flow keeps values out of model inputs and records. Existing agent access remains a separate decision.
+
+## What the agent decides
+
+For “find the Lisbon receipt” and “get the airline invoice”, give the agent the same facts about the task, available tools and account state. The agent might already have the document, find an authorized session or need the owner. Never require a particular provider order or a login on every task. A connected provider with unknown contents stays unknown. [Try the proposed screens](../design/2026-12-17-vault/index.html) with each source enabled or disabled.
+
+Keep the decision to request access separate from the ability to grant it. Reuse [assignment power](../../apps/server/src/agent-service/assignments/assignment-power.ts) and [live admission checks](../../apps/server/src/agent-service/registered-agent-tools/turn-refusal.ts). A [turn credential](../../apps/server/src/agent-service/runtimes/session-tool-credentials.ts) expires when the turn ends. Preserve a pending request and its task reference without keeping the turn alive. At execution, check the still-open assignment, owner authorization and verified target again. Resume with enough evidence to decide what to do next, such as a verified account, an additional challenge, a rejection or an unknown outcome.
+
+One conflict needs resolving before implementation. The [current agent brief](../../prompts/agent-service-brief.v4.md) directs a full-access agent with mailbox access to recover a missing password. In this proposal, declining a sign-in ends that request across providers and recovery routes. The agent can still finish using an already available receipt. A password reset is a separate account change. A prompt alone cannot enforce this while the agent retains independent access.
+
+## First proof
+
+On a real iPhone and test Mac, use synthetic accounts to try typing, Apple Passwords and 1Password AutoFill. Follow one successful login through a code challenge and automatic task resumption. Test a wrong password, changed origin, cancellation, competing devices and a dropped response after submission. Check every transcript, push, log, trace, screenshot, database, backup and model request for a unique test value. Separately test a harmless administrator action, a changed operation and whether a second operation inherits authorization. Measure prompts and time until work resumes. No real credentials or payments are needed.
