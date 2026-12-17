@@ -2,7 +2,7 @@ import { z } from "zod";
 import { AGENT_WORD } from "./life-names";
 
 const SOURCED_CHAT = "chat:";
-const SOURCED_MESSAGE = "msg:";
+const MESSAGE = "msg:";
 
 /** Every source's name in schema/wire order (the one dependency-safe source inventory driving `SourceName` and `Settings`). */
 export const SOURCE_NAMES = [
@@ -45,7 +45,7 @@ export function parseSourcedRef(
   | { id: string; kind: "message"; message: string; source: SourceName }
   | { error: string } {
   const isChat = id.startsWith(SOURCED_CHAT);
-  const prefix = isChat ? SOURCED_CHAT : SOURCED_MESSAGE;
+  const prefix = isChat ? SOURCED_CHAT : MESSAGE;
   if (!id.startsWith(prefix)) {
     return { error: `"${id}" is not a sourced ref` };
   }
