@@ -237,7 +237,10 @@ export const BLOCKS = {
       ],
     },
     guide:
-      "a chronology, when the order in time is what he needs to see: how something unfolded, a matter's history, a sequence of past or planned steps (not his day's plan, which keeps its own format). `items`, 2 to 20, oldest first, each `when` in his own zone's wall time, `YYYY-MM-DD`, or `YYYY-MM-DDTHH:MM` when the time matters (never UTC), a `title` that reads on its own, optional `detail`, `state` (`done`, `waiting` or `cancelled`) where it tells him something, and `ref`, what it comes from (a unit, a message, a matter), opened on his tap; the phone groups the items by day: never list the dates again in words",
+      "a chronology, when the order in time is what he needs to see: how something unfolded, a matter's history, a sequence of past or planned steps (not his day's plan, which keeps its own format)." +
+      " `items`, 2 to 20, oldest first, each `when` in his own zone's wall time, `YYYY-MM-DD`, or `YYYY-MM-DDTHH:MM` when the time matters (never UTC)," +
+      " a `title` that reads on its own, optional `detail`, `state` (`done`, `waiting` or `cancelled`) where it tells him something, and `ref`, what it comes from (a unit, a message, a matter)," +
+      " opened on his tap; the phone groups the items by day: never list the dates again in words",
     since: 3,
   },
   /**
