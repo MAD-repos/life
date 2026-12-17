@@ -332,6 +332,12 @@ async function finishLaunchedTurn(
   return await settleWith(agentService, context, turn, { end });
 }
 
+/** The events a turn is claimed with: a wake's, none for an ask. */
+const handedEventsOf = (
+  context: RunAgentTurnOptions["context"]
+): readonly SelectedEvent[] =>
+  context.mode === "wake" ? context.selectedEvents : [];
+
 /**
  * Runs one agent turn through the one lifecycle: claim (its context's extras in the same transaction) → dispatch →
  * record a fresh session → watch (a wake) or await (an ask) → settle once. Proven pre-prompt refusals (`SessionLive`,
@@ -377,7 +383,9 @@ export async function runAgentTurn(
     setTurnCredentialPower(
       db,
       turn,
-      held?.opened_by === "owner" ? "full" : await readAssignmentPower(held)
+      held?.opened_by === "owner"
+        ? "full"
+        : await readAssignmentPower(held, handedEventsOf(context))
     );
     if (controller.signal.aborted) {
       rollbackUnstartedTurn(db, turn);

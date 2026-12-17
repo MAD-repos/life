@@ -21,6 +21,7 @@ type Opener = "agent_service" | "owner";
 /** A made-up directory: only `person:known` is someone he knows. */
 const people = {
   isKnownToHim: (p: string): boolean => p === "person:known",
+  isKnownWriter: (by: string): boolean => by === "person:known",
 };
 
 /** An inferred matter with these people and steps. */
@@ -122,6 +123,51 @@ describe("powerOf for an unknown sender's work", () => {
     expect(await readAssignmentPower(his)).toBe("full");
     expect(await readAssignmentPower(undefined)).toBe("reads");
     expect(await readAssignmentPower(auto)).toBe("reads");
+  });
+});
+
+describe("powerOf for a reply matter", () => {
+  const reply = (
+    writers: object[] | undefined,
+    steps: object[] = []
+  ): MatterFacts => ({
+    ...inferred(["person:known"], steps),
+    matterKey: "reply:!chatKai",
+    ...(writers && { writers }),
+  });
+
+  it("is full only when everyone who wrote in it is known, his own lines aside", () => {
+    const { auto } = workOf();
+    const known = { by: "person:known" };
+    const powers = [
+      [known],
+      [known, { by: OWNER }],
+      [known, { by: "unknown:Leo" }],
+      [known, {}],
+      [{ by: OWNER }],
+      [],
+      undefined,
+    ].map((writers) => powerOf(auto, reply(writers), people));
+    expect(powers).toStrictEqual([
+      "full",
+      "full",
+      "reads",
+      "reads",
+      "reads",
+      "reads",
+      "reads",
+    ]);
+  });
+
+  it("never counts its steps, whatever their kind", () => {
+    const { auto } = workOf();
+    const steps = [
+      { kind: "todo_item", refs: [] },
+      { kind: "to_do", refs: [{ by: OWNER, ref: "whatsapp:m1" }] },
+    ];
+    expect(powerOf(auto, reply([{ by: "unknown:Leo" }], steps), people)).toBe(
+      "reads"
+    );
   });
 });
 

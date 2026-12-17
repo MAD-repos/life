@@ -10,6 +10,7 @@ import type { Unit } from "../../records/unit";
 import { OWNER } from "../identity/read-truth";
 import type { InstructionSubject } from "../ledger/instructions";
 import type { People } from "../people/read-people";
+import { isReplyMatterKeyOf } from "../replies/reply-matter";
 import type { MatterBatchItem } from "./matter-candidates";
 import { touchOf } from "./matter-candidates";
 import { POLICY_LOOKBACK_DAYS } from "./matter-due";
@@ -146,22 +147,46 @@ export function relevantMattersOf(
     .map((x) => x.m);
 }
 
+/** Whether everyone who wrote reply matter `m`'s cited messages is someone he knows, his own lines aside; never when one couldn't be read, or none is cited. */
+const isReplyFromKnownWriters = (
+  m: Pick<MatterNow, "writers">,
+  people: Pick<People, "isKnownWriter">
+): boolean => {
+  const others = (m.writers ?? []).filter((w) => w.by !== OWNER);
+  return (
+    others.length > 0 &&
+    others.every(
+      (w) => w.by !== undefined && people.isKnownWriter(w.by, w.source)
+    )
+  );
+};
+
 /**
  * Trust boundary (SECURITY.md, "Agents"; `isOneOfHis`): an inferred Matter may only trigger unattended tool use if it
  * involves someone `isKnownToHim` knows, was opened by his own ask/agent (`origin !== "inferred"`), or has an open
  * step he authored himself (a to-do item or a source authored by `person:me` / `ask_…`). It also decides an agent's
  * power on such a matter (`powerOf`): full when it passes, read-only otherwise.
+ * An inferred reply matter passes only by who wrote to him (`isReplyFromKnownWriters`): its steps and the people it names
+ * are the model's, and never count.
  * An explicitly authorized wait (`wait_match`) bypasses this check because the owner or an authorized step registered it.
  */
 export const isMatterAuthorizedForUnattendedWork = (
-  m: Pick<MatterNow, "origin" | "people" | "steps">,
-  people: Pick<People, "isKnownToHim">
-): boolean =>
-  m.origin !== "inferred" ||
-  m.people.some((p) => people.isKnownToHim(p)) ||
-  m.steps.some(
-    (s) =>
-      !s.ending &&
-      (s.kind === "todo_item" ||
-        s.refs.some((r) => r.by === OWNER || r.ref.startsWith("ask_")))
+  m: Pick<MatterNow, "matterKey" | "origin" | "people" | "steps" | "writers">,
+  people: Pick<People, "isKnownToHim" | "isKnownWriter">
+): boolean => {
+  if (m.origin !== "inferred") {
+    return true;
+  }
+  if (isReplyMatterKeyOf(m.matterKey)) {
+    return isReplyFromKnownWriters(m, people);
+  }
+  return (
+    m.people.some((p) => people.isKnownToHim(p)) ||
+    m.steps.some(
+      (s) =>
+        !s.ending &&
+        (s.kind === "todo_item" ||
+          s.refs.some((r) => r.by === OWNER || r.ref.startsWith("ask_")))
+    )
   );
+};

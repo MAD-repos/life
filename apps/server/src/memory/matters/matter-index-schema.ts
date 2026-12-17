@@ -1,6 +1,6 @@
 /** Bump on any change to the index schema or to the fold it caches (`foldMatterEvents`, `isEventDeleted`). */
-// Version 20 adds working Markdown (`body` + deletion suppression), `owner_note`, and `opId` idempotency.
-export const INDEX_VERSION = 20;
+// Version 21 adds a reply matter's `writers`.
+export const INDEX_VERSION = 21;
 
 export const MARKED_WHERE =
   "iif(json_valid(matter_json), json_extract(matter_json, '$.feedback'), null) is not null";

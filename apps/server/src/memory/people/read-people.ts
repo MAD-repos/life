@@ -133,6 +133,11 @@ export async function readPeople() {
     isGuess: (ref: string) => isGuessNow(refOf(ref)),
     /** Whether a person ref, as it reads today, is someone he knows (`knownTestOf`). */
     isKnownToHim: (ref: string) => isKnownNow(refOf(ref)),
+    /** Whether who wrote a message (`speakerOf`, as written in `from`) reads today as someone he knows: never a sender Life can't place. */
+    isKnownWriter: (by: string, from?: HandleFrom): boolean => {
+      const ref = refOf(by, from);
+      return ref.startsWith("person:") && isKnownNow(ref);
+    },
     /** Whether a person ref, as it reads today, is an organization (`organizationTestOf`): personal steps skip it. */
     isOrganization,
     /** An episode's person ref as a reader sees it: the readable name of who it is today, else the bare id. */

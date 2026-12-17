@@ -314,6 +314,22 @@ test("what is due on the busy agent's other assignment goes into its running tur
   expect(fake.said).toHaveLength(2);
 });
 
+for (const openedBy of ["agent_service", "owner"] as const) {
+  const isTold = openedBy === "owner";
+  test(`steer-sibling-power: a full-power turn is ${isTold ? "told" : "never told"} what is due on ${isTold ? "his" : "an unknown sender's"} other work`, async () => {
+    const { agentService, fake, id, queue } = await running();
+    const other = openAssignment(agentService, id, {
+      matter: "matter_b1",
+      openedBy,
+    });
+    queue(id, "whatsapp:m1");
+    await steerRunningTurns(agentService);
+    const [steered] = fake.steered;
+    expect(steered?.text).toContain("This came while you were working.");
+    expect(steered?.text.includes(other)).toBe(isTold);
+  });
+}
+
 // steered-words-same-step-end (6 Dec 2026): his words steered in, then one model step calls `finish_assignment` and `set_assignment_wake_conditions`:
 // the refused `finish_assignment` applied his words and `set_assignment_wake_conditions` ended the turn in that same step, so its end consumed words the
 // model never read. His steered words are consumed only once a later step of the turn read them; else they stay queued.

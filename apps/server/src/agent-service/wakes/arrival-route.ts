@@ -182,7 +182,7 @@ export const isUnaskedReplyAssignmentOf = (
 const isAuthorizedForClaim = (
   matter: MatterNow,
   w: MatterWake,
-  people?: Pick<People, "isKnownToHim">
+  people?: Pick<People, "isKnownToHim" | "isKnownWriter">
 ): boolean => {
   const since = requestedWorkSince();
   const cutoff = since === undefined ? undefined : Date.parse(since);
@@ -222,7 +222,7 @@ const claimUnassignedMatter = (
   opts: {
     matterFile?: string;
     matterNow: (id: string) => string;
-    people?: Pick<People, "isKnownToHim">;
+    people?: Pick<People, "isKnownToHim" | "isKnownWriter">;
   }
 ): AssignmentRow | undefined => {
   const canonical = opts.matterNow(w.matter);
@@ -288,7 +288,7 @@ export function routeMatterWakes(
     isOwnerHolding?: (id: string | null | undefined) => boolean;
     matterFile?: string;
     matterNow?: (id: string) => string;
-    people?: Pick<People, "isKnownToHim">;
+    people?: Pick<People, "isKnownToHim" | "isKnownWriter">;
   } = {}
 ) {
   const isOwnerHolding = opts.isOwnerHolding ?? readIsOwnerHolding();
@@ -536,7 +536,7 @@ function routeArrivalNews(
     isOwnerHolding: (id: string | null | undefined) => boolean;
     matterFile?: string;
     matterNow: (id: string) => string;
-    people?: Pick<People, "isKnownToHim">;
+    people?: Pick<People, "isKnownToHim" | "isKnownWriter">;
   }
 ) {
   const alreadySeen = seenEventIdsOf(

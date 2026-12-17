@@ -556,6 +556,7 @@ describe("matter and agent replacement acceptance", () => {
     };
     const people = {
       isKnownToHim: (ref: string) => ref === "person:known-friend",
+      isKnownWriter: () => false,
     };
 
     expect(isMatterAuthorizedForUnattendedWork(strangerInferred, people)).toBe(

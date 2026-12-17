@@ -49,3 +49,10 @@ test("his directory's organization reads by its name, an alias and its own addre
   expect(people.nameOf("person:test-bakery")).toBe("Test Bakery");
   expect(people.relationOf("person:test-bakery")).toBe("where Test Ana works");
 });
+
+test("who wrote a message is someone he knows only once placed: never a sender Life can't name", async () => {
+  const { isKnownWriter } = await readPeople();
+  expect(isKnownWriter("unknown:hello@bakery.example")).toBe(true);
+  expect(isKnownWriter("unknown:ana@bakery.example")).toBe(false);
+  expect(isKnownWriter("agent:builder")).toBe(false);
+});
