@@ -5,9 +5,9 @@ import { join } from "node:path";
 const CHAT_HEIGHT =
   /\.defaultScrollAnchor\(\.bottom\)\s*\}\s*\.frame\(maxHeight: (?!\.infinity)/;
 const SCENE_LINK = /^\[.+\](?:\(.+\)|\[.+\])$/;
-/** No tab bar during onboarding or while unpaired: the tab view (under the connection toast) is drawn only past them. */
+/** No tab bar during onboarding or while unpaired: the tab view is drawn only past them. */
 const TABS_ONCE_SET_UP =
-  /if showsDedicatedOnboarding \{[\s\S]+\} else \{\s*(?:\/\/.*\s*)*VStack\(spacing: Metrics\.Spacing\.zero\) \{\s*ConnectionToast\(\)\s*TabView/;
+  /if showsDedicatedOnboarding \{[\s\S]+\} else \{\s*(?:\/\/.*\s*)*TabView/;
 /** Frosted glass on a bar (`clear-bar-glass`). */
 const FROSTED_GLASS = /glassEffect\(\.regular/u;
 const OLD_BAR_RECIPE = /\.regular|floatingGlass/u;
@@ -166,9 +166,9 @@ const checks: Record<string, () => void> = {
     );
     expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
   },
-  "connection-toast": () => {
-    // One toast for the whole app, above the tab view (which gives it the room), never a turn in the thread nor an
-    // inline mark atop a Messaging screen; a sheet, which covers it, repeats the notice inline.
+  "floating-connection-toast": () => {
+    // One toast for the whole app, floating at the top over the tab view, never a turn in the thread nor an inline
+    // mark atop a Messaging screen; a sheet, which covers it, repeats the notice inline.
     const toast = app("Root/ConnectionToast");
     for (const part of [
       "OutOfReachNotice.of(isOffline: life.isOffline)",
@@ -178,7 +178,9 @@ const checks: Record<string, () => void> = {
     ]) {
       expect(toast).toContain(part);
     }
-    expect(app("Root/RootView")).toMatch(TABS_ONCE_SET_UP);
+    expect(app("Root/RootView")).toContain(
+      ".overlay(alignment: .top) { ConnectionToast() }"
+    );
     expect(app("Items/Notices")).not.toContain("isOutOfReach");
     for (const screen of ["ChatListScreen", "ChatPage", "ChatSearchResults"]) {
       expect(app(`Messaging/${screen}`)).not.toContain("MessagingOutOfReach()");
