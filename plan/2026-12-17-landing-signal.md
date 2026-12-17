@@ -1,4 +1,4 @@
-# Fast signal before and after landing on main [READY]
+# Fast signal before and after landing on main [IMPLEMENTING]
 
 Created: 2026-12-17
 Updated: 2026-12-17
@@ -102,8 +102,8 @@ break (#3356, needs Xcode).
 
 - [x] Plan review · P0
 - [ ] Door check in measure mode · C1
-- [ ] Apple timeout 30 min · C2
-- [ ] Repair causes logged · C3
+- [x] Apple timeout 30 min · C2 (#3379, f21c1bd343)
+- [x] Repair causes logged · C3 (#3379, f21c1bd343)
 - [ ] Wording and review rule · C4
 - [ ] Refusing-mode decision from the measure log · C1R
 
