@@ -144,6 +144,9 @@ describe("hosted check commands", () => {
     const cmd = phoneBuildCommand().join(" ");
     expect(cmd).toContain("--use-cache");
     expect(cmd).toContain(".build/SourcePackages");
+    expect(cmd).toContain("-skipPackageUpdates");
+    expect(cmd).toContain("-onlyUsePackageVersionsFromResolvedFile");
+    expect(cmd).toContain("TOOLCHAINS=com.apple.dt.toolchain.XcodeDefault");
   });
 });
 

@@ -46,10 +46,12 @@ export const SWIFT_PACKAGES = [
 export const phoneBuildCommand = (): string[] => {
   const xcodegenCache = resolve(".build/xcodegen-cache");
   const sourcePackages = resolve(".build/SourcePackages");
+  // Pin XcodeDefault so Xcode 27's per-VM random MetalToolchain cryptex mount path does not invalidate Ld/AppIntents
+  // across warm CI caches (apps/ios has no .metal shaders).
   return [
     "sh",
     "-c",
-    `cd '${resolve("apps/ios")}' && ([ -f Life.xcodeproj/project.pbxproj ] || rm -f '${xcodegenCache}') && xcodegen generate --quiet --use-cache --cache-path '${xcodegenCache}' && xcodebuild -project Life.xcodeproj -scheme Life -destination 'generic/platform=iOS Simulator' -derivedDataPath '${resolve(".build/DerivedData")}' -clonedSourcePackagesDirPath '${sourcePackages}' -jobs 8 -skipPackagePluginValidation -skipPackageUpdates -onlyUsePackageVersionsFromResolvedFile -quiet build-for-testing CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=YES`,
+    `cd '${resolve("apps/ios")}' && ([ -f Life.xcodeproj/project.pbxproj ] || rm -f '${xcodegenCache}') && xcodegen generate --quiet --use-cache --cache-path '${xcodegenCache}' && xcodebuild -project Life.xcodeproj -scheme Life -destination 'generic/platform=iOS Simulator' -derivedDataPath '${resolve(".build/DerivedData")}' -clonedSourcePackagesDirPath '${sourcePackages}' -jobs 8 -skipPackagePluginValidation -skipPackageUpdates -onlyUsePackageVersionsFromResolvedFile -quiet build-for-testing CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=YES TOOLCHAINS=com.apple.dt.toolchain.XcodeDefault`,
   ];
 };
 

@@ -9,14 +9,13 @@ Cut the wall time of the hosted Mac `apple` job in `.github/workflows/portable.y
 ## Milestones
 
 - [x] Plan reviewed and cleared (Items 1–4) · M01
-- [ ] Item 5 plan reviewed and cleared (Promotion-first Mac runner slot gate) · M01b
-- [ ] Item 1: Safe diff scoping on non-promotion branch dispatches + full input-class tests · M02
-- [ ] Item 2: Warm-cache `xcodebuild` invalidation fixes + isolated branch-local cache benchmark & rebuild checks · M03
-- [ ] Item 3: Slow Swift tests (`UploadTests`, `QuietCoreTests`) and `CaptureTests` determinism + live measurement · M04
-- [ ] Item 5: Promotion-first Mac runner slot partition (native bounded `concurrency` groups with `queue: max` across `portable.yml`, `phone-build.yml`, `release.yml` + aggregate capacity test) · M04b
-- [ ] PR #1 (Items 1–3 + 5 measured winners) cleared by fresh Claude Opus strict review and landed via `tools/merge-pr.sh` · M05
+- [x] Item 5 plan reviewed and cleared (Promotion-first Mac runner slot partition) · M01b
+- [x] Item 1: Safe diff scoping on non-promotion branch dispatches + full input-class tests · M02
+- [x] Item 2: Warm-cache `xcodebuild` invalidation fixes + isolated branch-local cache benchmark & rebuild checks · M03
+- [x] Item 3: Slow Swift tests (`UploadTests`, `QuietCoreTests`) and `CaptureTests` determinism + live measurement · M04
+- [x] Item 5: Promotion-first Mac runner slot partition (native bounded `concurrency` groups with `queue: max` across `portable.yml`, `phone-build.yml`, `release.yml` + aggregate capacity test) · M04b
+- [ ] PR #1 (Items 1–5 measured winners) cleared by fresh Claude Opus strict review and landed via `tools/merge-pr.sh` · M05
 - [ ] Post-landing live proof on fresh throwaway branches off new `main` (warm full, Mac-only, iOS-only) · M06
-- [ ] Item 4: Setup/cache trimming (only if still worthwhile after M06; PR #2 with Opus review if shipped) · M07
 
 ## Measured baseline (run `50091816953` & live profile `50103413899`)
 
@@ -98,12 +97,13 @@ Cut the wall time of the hosted Mac `apple` job in `.github/workflows/portable.y
   19. `hosted-proof.ts`: `Life CI [scoped-branch]` rejected for both `isFull: true` and `isFull: false`; `Life CI [scoped:<sha>]` accepted only for matching `baseRef` and `!isFull`.
   20. `hosted-failures.ts`: matching scoped head/base (including Bun `--changed=<base>` vs `--changed=<head>` normalized to `--changed=<diff>`) inherits identical failures; mismatched scopes (`scoped` vs `full`, different `testRoots`, or pre-PR base lacking `scope` line vs scoped head) fail closed to `new:`.
 
-### 2. Warm-cache `xcodebuild` invalidation
+### 2. Warm-cache `xcodebuild` invalidation (measured live on `t3/bench-xcodebuild` Runs 2A–2E)
 
-- Set `defaults write com.apple.dt.XCBuild IgnoreFileSystemDeviceInodeChanges -bool YES` in `portable.yml` on macOS before running checks. (Note: `org.swift.swift-build IgnoreFileSystemDeviceInodeChanges` was tested in Run `50111635007` and broke incremental `swift-build` `CodeSign`/`Libtool` on restored caches, so it is explicitly NOT set.)
-- Upgrade `swift-cache-mtimes.ts` to store exact nanosecond mtimes (`mtimeNs`, manifest v2, backward-compatible read of v1 manifests) and restore with nanosecond precision, plus bottom-up directory mtimes for `.icon` and `.xcassets` trees.
+- Pin `TOOLCHAINS=com.apple.dt.toolchain.XcodeDefault` in `phoneBuildCommand()`: Xcode 27 prepends a per-VM randomized MetalToolchain cryptex mount path (`/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-...<RANDOM>/Metal.xctoolchain`) ahead of `XcodeDefault`, changing `TOOLCHAIN_DIR`/`PATH` on every fresh VM and invalidating `Ld` (57 tasks, 28.7s), `ExtractAppIntentsMetadata` (41 tasks, 24.4s), and `ValidateEmbeddedBinary` (5 tasks, 22.2s). `apps/ios/` has no `.metal` shaders; pinning `XcodeDefault` reduced all three to **0 tasks** and actual `xcodebuild` build execution to **1.6s** (total `xcodebuild`: **89.3s -> 51.9s** in Run 2D `50145558183`).
+- Upgrade `swift-cache-mtimes.ts` to store exact nanosecond mtimes (`mtimeNs`, manifest v2, backward-compatible read of v1 manifests) and restore `.icon`/`.xcassets` directory mtimes bottom-up (eliminated `CompileAssetCatalogVariant` 18.4s -> **0 tasks** in Run 2B/2D; Run 2E `50148215595` confirmed both `SwiftCompile` and `CompileAssetCatalogVariant` still re-run when a `.swift` or `.xcassets` file changes).
 - Make `apps/ios/project.yml` `Stamp the build` skip overwriting `build-stamp.txt` when content is unchanged.
 - Pass `-skipPackageUpdates -onlyUsePackageVersionsFromResolvedFile` to `xcodebuild` in `phoneBuildCommand()`.
+- Dropped after live evidence: `org.swift.swift-build IgnoreFileSystemDeviceInodeChanges` (broke incremental `swift-build` in Run `50111635007`), `com.apple.dt.XCBuild IgnoreFileSystemDeviceInodeChanges` (redundant; `SWBUtil/UserDefaults.swift` already defaults to `.deviceAgnostic`), and `SDK_STAT_CACHE_ENABLE=NO` (invalidated compiler flags and slowed compilation in Run 2E).
 
 ### 3. Slow Swift tests & `CaptureTests` determinism
 
@@ -114,10 +114,10 @@ Cut the wall time of the hosted Mac `apple` job in `.github/workflows/portable.y
 - `CaptureTests`: convert `TestClock` into a true frozen virtual clock (fixed origin + `elapsed`, zero ambient wall-clock drift) with a continuation sleeper queue (`withTaskCancellationHandler`); replace `FakeOmiTransport.delayAdvances(byYields:)` in `OmiDrainTests` and `DrainBackpressureTests` with deterministic `holdAdvances()` / `releaseAdvances()`; add `FakePendantTransport.holdRecordingChanges()` / `releaseRecordingChanges()` and use `holdStream` in `DrainTests.progressCountsOnlyUnsavedPages`; fixes `paused-drain-idle-timeout Limitless` and `everyAckIsAPrefixTheSinkHolds` flakes (measured live in Run `50131223184`: `CaptureTests` 6.4s–9.4s flaky -> **2.5s**).
 - `QuietCoreTests` + `CodexTrust+Stage.swift`: share one real staged + Apple-signature-verified + loopback-probed pinned `codex` fixture across `verifiesPinnedSignedCodexFixtureEndToEnd` and `bundledVoiceRefusesTools` without dropping any assertion, and use `.mappedIfSafe` in `sha256Hex(at:)` (measured live in Run `50131223184`: `QuietCoreTests` 12.9s -> **4.3s**).
 
-### 4. Setup & cache trimming (conditional)
+### 4. Setup & cache trimming
 
-- Evaluate only after live timing results.
-- Candidates: replace the 12–13s `xcodebuild -version && swift format --version` pre-check shell command with fast `plutil` Xcode version print; inspect `.build/kit/out` (2.0 GB) and `.build/DerivedData/{SDKExplicitPrecompiledModules,ModuleCache.noindex}` (467 MB) while keeping everything `periphery --reuse-indexes` needs.
+- Replaced the 10.6–13.3s `xcodebuild -version && swift format --version` pre-check command in `.github/workflows/portable.yml` with an instant (`0.01s`) `plutil` read of `$DEVELOPER_DIR/../version.plist`.
+- Kept `.build/DerivedData` explicit modules and index stores intact (required for zero-compile warm `xcodebuild` and `periphery --reuse-indexes`).
 
 ### 5. Promotion-first Mac runner slot gate (Overseer addition)
 
