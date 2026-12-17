@@ -250,6 +250,7 @@ import CaptureTypes
         /// Pauses flash streaming after sending `count` pages until `releaseStream()` is called.
         public func holdStream(afterSendingPages count: Int?) { holdStreamAfterPages = count }
         public func releaseStream() {
+            holdStreamAfterPages = nil
             for waiter in heldStream { waiter.resume() }
             heldStream = []
         }

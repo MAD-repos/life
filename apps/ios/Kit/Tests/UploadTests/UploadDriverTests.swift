@@ -90,7 +90,8 @@ func status(at seconds: Double) -> CaptureStatus {
     let log: AppEvent = { name, fields in events.withLock { $0.append((name, fields)) } }
     let uploader = try Uploader(
         source: fixture.source, scanner: try fixture.scanner(), client: RebuildServer.client(host),
-        directory: fixture.directory.appending(path: "upload"), flushes: false, canRunHeavyWork: { true }, event: log)
+        directory: fixture.directory.appending(path: "upload"), flushes: false, rendersAudio: false,
+        canRunHeavyWork: { true }, event: log)
     try await fixture.library.enqueue(.playbackQuiet(from: at(1).date, to: at(2).date))
     try await fixture.library.record(PlaceObservation(at: at(100), latitude: 21.0, longitude: 105.8, accuracyMeters: 9))
     let driver = Driver(

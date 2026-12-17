@@ -261,13 +261,14 @@ private func dictation(_ range: Range<CaptureInstant>, into library: LibraryStor
 
 /// The uploader over a scanner fixture, against `RebuildServer` at `host`.
 func makeUploader(
-    _ fixture: ScannerFixture, host: String, configuration: Uploader.Configuration = .init(),
+    _ fixture: ScannerFixture, host: String, rendersAudio: Bool = false,
+    configuration: Uploader.Configuration = .init(),
     event: @escaping AppEvent = { _, _ in }
 ) throws -> Uploader {
     try Uploader(
         source: fixture.source, scanner: try fixture.scanner(), client: RebuildServer.client(host),
-        directory: fixture.directory.appending(path: "upload"), flushes: false, configuration: configuration,
-        canRunHeavyWork: { true }, event: event)
+        directory: fixture.directory.appending(path: "upload"), flushes: false, rendersAudio: rendersAudio,
+        configuration: configuration, canRunHeavyWork: { true }, event: event)
 }
 
 // MARK: Timeline facts
@@ -323,7 +324,7 @@ func makeUploader(
     try await dictation(at(120)..<at(130), into: fixture.library)
     RebuildServer.hosts.withLock { $0[host, default: .init()].failures["/sources/pendant-1/speech/0"] = [0] }
 
-    var uploader = try makeUploader(fixture, host: host)
+    var uploader = try makeUploader(fixture, host: host, rendersAudio: true)
     let upload = fixture.directory.appending(path: "upload")
     #expect(try upload.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
     // The upload loses its connection (the server may have it or not); the next run sends the same again.
