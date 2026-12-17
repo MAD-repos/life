@@ -8,6 +8,7 @@ import { assignmentSpendOf } from "./agent-service-turn-reads";
 import {
   THREAD_PAGE,
   threadEntriesAskedIn,
+  threadEntryWithRepliesOf,
   undeletedThreadEntriesOf,
 } from "./thread-reads";
 
@@ -85,6 +86,36 @@ describe("desk-spend-thread-reads-bounded", () => {
         }).map((e) => e.id)
       ).toStrictEqual([1, 2]);
       expect(undeletedThreadEntriesOf(db)).toHaveLength(THREAD_PAGE * 2 + 1);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe("thread reply roots", () => {
+  it("resolves roots outside the page in one indexed query and excludes provisional and late rows", () => {
+    const db = dbOf();
+    try {
+      db.run(`insert into thread_entry (id, asked_at, turn_id, answered_at, follows, deleted_at) values
+        (1,'a',1,'b',null,'c'), (2,'a',1,'b',null,null),
+        (3,'b',1,'c',null,null), (4,'b',1,null,null,null),
+        (5,'b',1,'c',3,null), (6,'b',2,'c',null,null)`);
+      const followUp = 3;
+      const plans = explainedOf(() => {
+        const entries = threadEntriesAskedIn(db, "b", "c");
+        expect(entries[0]?.replyEntry).toBe(2);
+        for (const entry of entries.slice(1)) {
+          expect(entry.replyEntry).toBeNull();
+        }
+        const focused = threadEntryWithRepliesOf(db, followUp);
+        expect(focused[0]?.replyEntry).toBe(2);
+        expect(focused[1]?.replyEntry).toBeNull();
+      });
+      expect(plans).toHaveLength(2);
+      for (const { plan } of plans) {
+        expect(plan.join(" ")).toContain("thread_entry_by_turn");
+        expect(plan.join(" ")).not.toContain("CORRELATED");
+      }
     } finally {
       db.close();
     }

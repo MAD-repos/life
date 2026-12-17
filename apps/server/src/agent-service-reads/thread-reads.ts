@@ -15,11 +15,20 @@ interface OwnerAskRow {
   words: string;
 }
 
-// A live link is provisional until the runtime accepts a steer. Only the live stream can confirm it then.
-const REPLY_ENTRY = `case when answered_at is not null and follows is null then
-  (select min(root.id) from thread_entry root where root.turn_id = thread_entry.turn_id
-   and root.id < thread_entry.id and root.follows is null and root.deleted_at is null)
-  end as replyEntry`;
+// Bound the page first, then resolve its turns together through thread_entry_by_turn.
+// A root may precede the page. A live link stays provisional until the runtime accepts it.
+const threadPageSql = (selection: string): string => `with page as (
+    select id, ask_key as askKey, turn_id, asked_at, words, answer, error, refs, reactions, answered_at, follows
+    from thread_entry where deleted_at is null and ${selection}
+  ), roots as (
+    select turn_id, min(id) as first_id from thread_entry
+    where turn_id in (select turn_id from page where answered_at is not null and follows is null)
+      and follows is null and deleted_at is null
+    group by turn_id
+  )
+  select id, askKey, asked_at, words, answer, error, refs, reactions, answered_at, follows,
+    case when answered_at is not null and follows is null and first_id < id then first_id end as replyEntry
+  from page left join roots using (turn_id) order by id`;
 
 /** A thread entry as the thread reads it. */
 export interface ThreadEntryRow {
@@ -51,10 +60,12 @@ export const threadEntriesAskedIn = (
 ) => {
   const rows = db
     .query<ThreadEntryRow, [string, string, number, number]>(
-      `select id, ask_key as askKey, ${REPLY_ENTRY}, asked_at, words, answer, error, refs, reactions, answered_at, follows from thread_entry where asked_at >= ? and asked_at < ? and deleted_at is null and id < ? order by id desc limit ?`
+      threadPageSql(
+        "asked_at >= ? and asked_at < ? and id < ? order by id desc limit ?"
+      )
     )
     .all(from, to, beforeId, Math.max(1, Math.min(THREAD_PAGE, limit)));
-  return rows.reverse();
+  return rows;
 };
 
 /** Whether this spoken ask was still awaiting an answer at the press. Missing entries
@@ -175,10 +186,7 @@ export const recentThreadEntryIds = (db: Database, limit = 1000) =>
 export const threadEntryWithRepliesOf = (db: Database, entryId: number) =>
   db
     .query<ThreadEntryRow, [number, number]>(
-      `select id, ask_key as askKey, ${REPLY_ENTRY}, asked_at, words, answer, error, refs, reactions, answered_at, follows
-      from thread_entry
-      where deleted_at is null and (id = ? or follows = ?)
-      order by id asc`
+      threadPageSql("(id = ? or follows = ?)")
     )
     .all(entryId, entryId);
 
