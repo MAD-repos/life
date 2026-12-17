@@ -6,8 +6,8 @@ import type { ClaudeSdkDeps } from "../runtimes/claude/claude-sdk-runtime";
 type QueryOf = NonNullable<ClaudeSdkDeps["query"]>;
 type Options = NonNullable<Parameters<QueryOf>[0]["options"]>;
 type Query = ReturnType<QueryOf>;
-type SDKMessage = Query extends AsyncGenerator<infer M> ? M : never;
-type SDKUserMessage =
+type SdkMessage = Query extends AsyncGenerator<infer M> ? M : never;
+type SdkUserMessage =
   Exclude<Parameters<QueryOf>[0]["prompt"], string> extends AsyncIterable<
     infer U
   >
@@ -21,10 +21,10 @@ type SDKUserMessage =
  * steer's own run (`init`), its result.
  */
 async function emitSteerOn(
-  emit: (m: SDKMessage) => void,
-  _: SDKUserMessage,
-  prompts: AsyncIterator<SDKUserMessage>,
-  stats: { seen?: SDKUserMessage[] }
+  emit: (m: SdkMessage) => void,
+  _: SdkUserMessage,
+  prompts: AsyncIterator<SdkUserMessage>,
+  stats: { seen?: SdkUserMessage[] }
 ) {
   emit({
     event: {
@@ -33,23 +33,27 @@ async function emitSteerOn(
     },
     parent_tool_use_id: null,
     type: "stream_event",
-  } as unknown as SDKMessage);
+  } as unknown as SdkMessage);
   stats.seen?.push((await prompts.next()).value);
-  const result = (input_tokens: number, output_tokens: number, i: number) =>
+  const result = (inputTokens: number, outputTokens: number, i: number) =>
     ({
       is_error: false,
       result: "",
       subtype: "success",
       type: "result",
-      usage: { cache_read_input_tokens: i, input_tokens, output_tokens },
-    }) as unknown as SDKMessage;
+      usage: {
+        cache_read_input_tokens: i,
+        input_tokens: inputTokens,
+        output_tokens: outputTokens,
+      },
+    }) as unknown as SdkMessage;
   emit(result(10, 1, 0));
-  emit({ subtype: "init", type: "system" } as unknown as SDKMessage);
+  emit({ subtype: "init", type: "system" } as unknown as SdkMessage);
   emit(result(20, 3, 2));
 }
 
 /** A turn that fails on its provider (`[fail]`): a rate limit. */
-function emitFail(emit: (m: SDKMessage) => void, asked: SDKUserMessage) {
+function emitFail(emit: (m: SdkMessage) => void, asked: SdkUserMessage) {
   emit({
     duration_api_ms: 10,
     duration_ms: 10,
@@ -70,11 +74,11 @@ function emitFail(emit: (m: SDKMessage) => void, asked: SDKUserMessage) {
       output_tokens: 0,
     },
     uuid: "00000000-0000-0000-0000-000000000001",
-  } as unknown as SDKMessage);
+  } as unknown as SdkMessage);
 }
 
 /** A turn that calls one tool (`[tool]`): its start, its call and result, then its answer. */
-function emitTool(emit: (m: SDKMessage) => void, asked: SDKUserMessage) {
+function emitTool(emit: (m: SdkMessage) => void, asked: SdkUserMessage) {
   emit({
     event: {
       content_block: {
@@ -89,7 +93,7 @@ function emitTool(emit: (m: SDKMessage) => void, asked: SDKUserMessage) {
     session_id: asked.session_id,
     type: "stream_event",
     uuid: "00000000-0000-0000-0000-000000000007",
-  } as unknown as SDKMessage);
+  } as unknown as SdkMessage);
   emit({
     message: {
       content: [
@@ -111,7 +115,7 @@ function emitTool(emit: (m: SDKMessage) => void, asked: SDKUserMessage) {
     session_id: asked.session_id,
     type: "assistant",
     uuid: "00000000-0000-0000-0000-000000000008",
-  } as unknown as SDKMessage);
+  } as unknown as SdkMessage);
   emit({
     message: {
       content: [
@@ -126,7 +130,7 @@ function emitTool(emit: (m: SDKMessage) => void, asked: SDKUserMessage) {
     session_id: asked.session_id,
     type: "user",
     uuid: "00000000-0000-0000-0000-000000000009",
-  } as unknown as SDKMessage);
+  } as unknown as SdkMessage);
   emit({
     duration_api_ms: 10,
     duration_ms: 10,
@@ -147,7 +151,7 @@ function emitTool(emit: (m: SDKMessage) => void, asked: SDKUserMessage) {
       output_tokens: 5,
     },
     uuid: "00000000-0000-0000-0000-000000000010",
-  } as unknown as SDKMessage);
+  } as unknown as SdkMessage);
 }
 
 /** The turns played whole by one function, by the mark in the prompt that asks for them. */
@@ -162,7 +166,7 @@ export function fakeQueryFactory(
   captured: Options[],
   stats: {
     closes?: number;
-    emitters?: ((m: SDKMessage) => void)[];
+    emitters?: ((m: SdkMessage) => void)[];
     interrupts: number;
     /** Its interrupt never answers, as a Claude that hangs. */
     isInterruptHung?: boolean;
@@ -171,7 +175,7 @@ export function fakeQueryFactory(
     onSetMcpServers?: (
       servers: Record<string, unknown>,
       callIndex: number,
-      emit: (m: SDKMessage) => void
+      emit: (m: SdkMessage) => void
     ) =>
       | Promise<{
           added: string[];
@@ -183,14 +187,14 @@ export function fakeQueryFactory(
           errors: Record<string, string>;
           removed: string[];
         };
-    seen?: SDKUserMessage[];
+    seen?: SdkUserMessage[];
   } = { interrupts: 0 }
 ) {
   let spawnIndex = 0;
   let mcpCallIndex = 0;
   return (params: {
     options?: Options;
-    prompt: string | AsyncIterable<SDKUserMessage>;
+    prompt: string | AsyncIterable<SdkUserMessage>;
   }): Query => {
     const myIndex = spawnIndex;
     spawnIndex += 1;
@@ -200,10 +204,10 @@ export function fakeQueryFactory(
     let closed = false;
     let pendingCancel: (() => void) | undefined;
     let currentServers: string[] = [];
-    const promptIter = (params.prompt as AsyncIterable<SDKUserMessage>)[
+    const promptIter = (params.prompt as AsyncIterable<SdkUserMessage>)[
       Symbol.asyncIterator
     ]();
-    const out = asyncQueue<SDKMessage>();
+    const out = asyncQueue<SdkMessage>();
     const emit = out.push;
     stats.emitters?.push(emit);
     const finish = () => {
@@ -237,7 +241,7 @@ export function fakeQueryFactory(
               session_id: next.value.session_id,
               type: "stream_event",
               uuid: "00000000-0000-0000-0000-000000000004",
-            } as unknown as SDKMessage);
+            } as unknown as SdkMessage);
           }
           emit({
             event: {
@@ -248,7 +252,7 @@ export function fakeQueryFactory(
             session_id: next.value.session_id,
             type: "stream_event",
             uuid: "00000000-0000-0000-0000-000000000005",
-          } as unknown as SDKMessage);
+          } as unknown as SdkMessage);
           await new Promise<void>((resolve) => {
             pendingCancel = resolve;
           });
@@ -274,7 +278,7 @@ export function fakeQueryFactory(
                 output_tokens: 0,
               },
               uuid: "00000000-0000-0000-0000-000000000006",
-            } as unknown as SDKMessage);
+            } as unknown as SdkMessage);
           }
           continue;
         }
@@ -295,7 +299,7 @@ export function fakeQueryFactory(
             },
             parent_tool_use_id: null,
             type: "assistant",
-          } as unknown as SDKMessage);
+          } as unknown as SdkMessage);
           break;
         }
         if (text.includes("[wrong]")) {
@@ -312,7 +316,7 @@ export function fakeQueryFactory(
               },
               parent_tool_use_id: null,
               type: "stream_event",
-            } as unknown as SDKMessage);
+            } as unknown as SdkMessage);
             emit({
               message: {
                 content: [
@@ -327,7 +331,7 @@ export function fakeQueryFactory(
               },
               parent_tool_use_id: null,
               type: "user",
-            } as unknown as SDKMessage);
+            } as unknown as SdkMessage);
           }
           await new Promise<void>((resolve) => {
             pendingCancel = resolve;
@@ -338,21 +342,8 @@ export function fakeQueryFactory(
             subtype: "success",
             type: "result",
             usage: { input_tokens: 30, output_tokens: 4 },
-          } as unknown as SDKMessage);
+          } as unknown as SdkMessage);
           continue;
-        }
-        // `/compact` compacts, as Claude Code does, unless slash commands are off (`disable-slash-commands`).
-        if (
-          text === "/compact" &&
-          !("disable-slash-commands" in (params.options?.extraArgs ?? {}))
-        ) {
-          emit({
-            compact_metadata: { pre_tokens: 80_000, trigger: "manual" },
-            session_id: next.value.session_id,
-            subtype: "compact_boundary",
-            type: "system",
-            uuid: "00000000-0000-0000-0000-000000000005",
-          } as unknown as SDKMessage);
         }
         emit({
           event: {
@@ -363,7 +354,7 @@ export function fakeQueryFactory(
           session_id: next.value.session_id,
           type: "stream_event",
           uuid: "00000000-0000-0000-0000-000000000002",
-        } as unknown as SDKMessage);
+        } as unknown as SdkMessage);
         emit({
           message: {
             content: [{ text: `echo:${text}`, type: "text" }],
@@ -378,7 +369,7 @@ export function fakeQueryFactory(
           session_id: next.value.session_id,
           type: "assistant",
           uuid: "00000000-0000-0000-0000-000000000003",
-        } as unknown as SDKMessage);
+        } as unknown as SdkMessage);
         emit({
           duration_api_ms: 10,
           duration_ms: 10,
@@ -399,7 +390,7 @@ export function fakeQueryFactory(
             output_tokens: 10,
           },
           uuid: "00000000-0000-0000-0000-000000000004",
-        } as unknown as SDKMessage);
+        } as unknown as SdkMessage);
       }
       finish();
     })();

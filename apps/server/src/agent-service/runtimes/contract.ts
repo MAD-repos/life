@@ -18,8 +18,8 @@ export const AGENT_TOOL_KEY_ENV = "LIFE_AGENT_SERVICE_KEY";
 export const SILENT_MODEL_MS = 30_000;
 
 /**
- * The context a registered agent's session holds before it compacts, on every runtime (the owner's word of 4 Dec 2026: 300k,
- * not 200k). What derives from an agent's window (pi's compaction, a tool result kept out, a move's delta) reads it.
+ * The context a worker's session holds before it compacts, on every runtime (the owner's word of 4 Dec 2026: 300k,
+ * not 200k); the main session compacts as its runtime does by itself (his word of 17 Dec 2026). What derives from an agent's window (pi's compaction, a tool result kept out, a move's delta) reads it.
  */
 export const AGENT_CONTEXT_TOKENS = 300_000;
 
@@ -41,6 +41,8 @@ export class PrePromptCancelled extends Error {}
 
 /** How a run ended: `ok` false when it failed (`why`: its stop reason or error), and what it used, failed or not (none when the runtime can't say). */
 export interface RunEnd {
+  /** Its session no longer fits its model's window, and the runtime could not compact it. */
+  isContextFull?: boolean;
   ok: boolean;
   usage?: Usage;
   why?: string;
@@ -161,13 +163,6 @@ export interface Runtime {
    * ends `{ ok: false, why: "cancelled" }`. Nothing when none runs on it.
    */
   cancel: (ref: string) => Promise<void>;
-  /**
-   * Compacts idle session `ref` of `agent` through the runtime's own compaction, its standing instructions pinned as on
-   * every open: resolves once compacted, with what it spent when the runtime says, rejects when it
-   * did not. Held as the session's kept process, so `state` reads `running` and `stop` aborts it; refused with
-   * `SessionLive` while anything else runs it. None: this runtime can't yet.
-   */
-  compact?: (agent: Agent, ref: string) => Promise<Usage | undefined>;
   /**
    * Opens session `ref` on his Mac for him to continue there (his word, `continue_on_mac`), returning either immediately
    * once opened or a pending handle (`PendingContinueOnMac`) settled on later ticks so the agent service never blocks;

@@ -4,6 +4,8 @@ import {
 } from "../../agent-service-reads/agent-service-turn-reads";
 import { askFilesLineOf } from "../../agent-service-reads/ask-files";
 import {
+  endedAskOf,
+  endedAsksBefore,
   handedWorkOfEntry,
   reactedThreadEntriesSince,
 } from "../../agent-service-reads/thread-reads";
@@ -165,28 +167,15 @@ const interruptedBefore = (
   entry: number,
   continues?: number
 ) => {
-  const rows = db
-    .query<
-      { error: string | null; id: number; words: string | null },
-      [number, number]
-    >(
-      "select id, words, error from thread_entry where id < ? and follows is null and deleted_at is null order by id desc limit ?"
-    )
-    .all(entry, INTERRUPTED);
+  const rows = endedAsksBefore(db, entry, INTERRUPTED);
   const until = rows.findIndex((e) => !isInterrupted(e.error));
-  const just = until < 0 ? rows : rows.slice(0, until);
+  const just = until === -1 ? rows : rows.slice(0, until);
   const named =
     continues === undefined || just.some((e) => e.id === continues)
       ? []
-      : db
-          .query<
-            { error: string | null; id: number; words: string | null },
-            [number]
-          >(
-            "select id, words, error from thread_entry where id = ? and deleted_at is null"
-          )
-          .all(continues)
-          .filter((e) => isInterrupted(e.error));
+      : [endedAskOf(db, continues)].flatMap((e) =>
+          e && isInterrupted(e.error) ? [e] : []
+        );
   return [...just, ...named]
     .toSorted((a, b) => a.id - b.id)
     .map((e) => ({

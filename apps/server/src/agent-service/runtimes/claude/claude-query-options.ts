@@ -226,10 +226,14 @@ async function readClaudeSessionEnv(
     ...(isFull ? await loginEnvLess(CLAUDE_ENGINE_KEYS) : {}),
     // The agent service's login (`agentService.claudeLogin`), as `readClaudeBlock` checked it.
     ...(login ? { CLAUDE_CONFIG_DIR: login.configDir } : {}),
-    // An agent's session compacts past `AGENT_CONTEXT_TOKENS`, in a turn and idle between wakes (Claude Code's own: near
-    // 400k in a turn, 200k idle).
-    CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(AGENT_CONTEXT_TOKENS),
-    CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: String(AGENT_CONTEXT_TOKENS),
+    // A worker's session compacts past `AGENT_CONTEXT_TOKENS`, in a turn and idle between wakes; the main session as Claude
+    // Code does by itself (near 400k in a turn, 200k idle).
+    ...(a.isMainSession
+      ? {}
+      : {
+          CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(AGENT_CONTEXT_TOKENS),
+          CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: String(AGENT_CONTEXT_TOKENS),
+        }),
     CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS: String(SILENT_MODEL_MS),
     LIFE_AGENT_SERVICE_AGENT: a.id,
     ...(isOwn && a.isMainSession
@@ -271,8 +275,6 @@ export async function readClaudeQueryOptions(
   a: Agent,
   opts: {
     isAsk?: boolean;
-    /** Life's own compaction run (`Runtime.compact`): the one process that may run a slash command, `/compact`. */
-    isCompact?: boolean;
     isOwn: boolean;
     /** Whether MCP servers are managed dynamically via `setMcpServers` rather than at `initialize`. */
     isDynamicMcp?: boolean;
@@ -289,7 +291,6 @@ export async function readClaudeQueryOptions(
 ): Promise<Options> {
   const {
     isAsk,
-    isCompact,
     isDynamicMcp,
     isOwn,
     program,
@@ -319,10 +320,8 @@ export async function readClaudeQueryOptions(
     env: await readClaudeSessionEnv(a, isOwn),
     extraArgs: {
       name: a.title,
-      // His words never run a command; only Life's own compaction prompts `/compact`.
-      ...(isOwn && a.isMainSession && !isCompact
-        ? { "disable-slash-commands": null }
-        : {}),
+      // His words never run a command.
+      ...(isOwn && a.isMainSession ? { "disable-slash-commands": null } : {}),
     },
     hooks: hooksOf(isFull, hook, turnHooks, windowOf),
     includePartialMessages: true,

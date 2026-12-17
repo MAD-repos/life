@@ -4,7 +4,7 @@ import { isMac, isOwnLife, WINDOWS } from "../../../core/platform";
 import type { CodexResolveResult } from "../../../models/runtime-auth";
 import { codexLoginEnvOf } from "../../../models/runtime-auth";
 import { connectorReadsOf } from "../connector-reads";
-import type { Agent, Run, Runtime, Update, Usage } from "../contract";
+import type { Agent, Run, Runtime, Update } from "../contract";
 import { isFullSession, SessionLive } from "../contract";
 import { guardEnv, loginEnvLess } from "../host-sessions";
 import { invalidCallsOf } from "../invalid-calls";
@@ -44,8 +44,6 @@ import { readCodexThreadParams } from "./codex-thread-params";
 import type { ActiveTurn, TokenBreakdown } from "./codex-turn-watch";
 import {
   codexThinkingOf,
-  codexTurnUsageOf,
-  isSpent,
   itemUpdateOf,
   spawnedHelpersOf,
   stoppedEndOf,
@@ -235,7 +233,13 @@ function handleTurnCompleted(
   } else {
     const why = t?.error?.message ?? t?.status ?? "failed";
     turn.resolve({
-      end: { ok: false, why },
+      end: {
+        ok: false,
+        why,
+        ...(t?.error?.codexErrorInfo === "contextWindowExceeded"
+          ? { isContextFull: true }
+          : {}),
+      },
       isProviderError: isCodexProviderError(t?.error?.codexErrorInfo),
       logged: { error: why },
     });
@@ -294,30 +298,6 @@ function handleNotification(
   }
 }
 
-/** Life's compaction under way on a thread (`compact`): its turn's end settles it, compacted once its item came. */
-type Compacting = PromiseWithResolvers<void> & { isCompacted: boolean };
-
-/** What a notice between turns tells compaction `c`: its item, then its turn's end. */
-function heardCompaction(
-  c: Compacting,
-  method: string,
-  params: Record<string, unknown>
-) {
-  const item = params.item as { type?: string } | undefined;
-  if (method === "item/completed" && item?.type === "contextCompaction") {
-    c.isCompacted = true;
-  } else if (method === "turn/completed") {
-    const turn = params.turn as
-      | { error?: { message?: string } | null; status?: string }
-      | undefined;
-    if (c.isCompacted && turn?.status === "completed") {
-      c.resolve();
-    } else {
-      c.reject(new Error(turn?.error?.message ?? "it did not compact"));
-    }
-  }
-}
-
 const CANCELLED = {
   end: { ok: false, why: "cancelled" },
   isProviderError: false,
@@ -334,14 +314,10 @@ const openOf =
     deps: CodexAppDeps,
     canReload: boolean
   ): Open =>
-  async (a, resume, opening, isAsk, isCompact) => {
+  async (a, resume, opening, isAsk) => {
     const isMain = isOwn && a.isMainSession === true;
     const isDedicated =
-      isMain &&
-      canReload &&
-      isAsk === true &&
-      !isCompact &&
-      a.hasTurnGrant !== undefined;
+      isMain && canReload && isAsk === true && a.hasTurnGrant !== undefined;
     // A read-only turn of his own Life runs on the readers' server alone: its own home, every approval declined.
     const server = await serverOf(
       serverKindOf(isMain, isDedicated, isOwn && !isFullSession(a, isOwn))
@@ -383,17 +359,15 @@ const openOf =
       server.request,
       deps.silentWithin
     );
-    let compacting: Compacting | undefined;
     const early: [string, Record<string, unknown>][] = [];
     const ear = {
-      isBusy: (): boolean => Boolean(turns.current || compacting),
+      isBusy: (): boolean => Boolean(turns.current),
       onExit: () => {
         turns.current?.resolve({
           end: { ok: false, why: "codex app-server exited" },
           isProviderError: false,
           logged: { error: "exited" },
         });
-        compacting?.reject(new Error("codex app-server exited"));
         gone.resolve();
       },
       onNotice: (method: string, params: Record<string, unknown>) => {
@@ -407,10 +381,7 @@ const openOf =
           }
           return;
         }
-        // Between turns only its own thread speaks: a helper's end or totals never settle a compaction or the thread's total.
-        if (compacting && params.threadId === ref) {
-          heardCompaction(compacting, method, params);
-        }
+        // Between turns only its own thread's total counts, never a helper's.
         if (method === "thread/tokenUsage/updated" && params.threadId === ref) {
           lastThreadTotal = totalOf(params) ?? lastThreadTotal;
         }
@@ -485,8 +456,6 @@ const openOf =
     /** Lets the thread go: unsubscribed, the server kept for the others. */
     const close = () => {
       isClosed = true;
-      // A compaction stopped (his ask, its deadline) hears no more of its thread: it ends here.
-      compacting?.reject(new Error("cancelled"));
       const ids = [...new Set([...helperTotals.keys(), ...subscribedHelpers])];
       if (ref) {
         ids.push(ref);
@@ -670,35 +639,8 @@ const openOf =
         );
     };
 
-    /**
-     * Codex's own compaction of the thread (`thread/compact/start`), between turns: what it spent, the thread's total
-     * moved past the one known at its start (`codexTurnUsageOf`); undefined when it spent nothing, or no total was known
-     * before (the first one would be the thread's whole life, counted twice).
-     */
-    const compact = async (): Promise<Usage | undefined> => {
-      const before = lastThreadTotal;
-      const c = { ...Promise.withResolvers<void>(), isCompacted: false };
-      // Settled by a notice, the server's exit or `close`, whichever comes first; awaited below.
-      c.promise.catch(() => undefined);
-      compacting = c;
-      try {
-        await server.request("thread/compact/start", { threadId: ref });
-        await c.promise;
-      } finally {
-        compacting = undefined;
-        server.refresh?.();
-      }
-      const usage =
-        before && lastThreadTotal
-          ? codexTurnUsageOf(lastThreadTotal, before)
-          : undefined;
-      // A replayed or no-op total spends nothing: none, never a turn of zero tokens.
-      return usage && isSpent(usage) ? usage : undefined;
-    };
-
     return {
       close,
-      compact,
       exited: gone.promise,
       inForce: (text: string) => {
         inForce = text;

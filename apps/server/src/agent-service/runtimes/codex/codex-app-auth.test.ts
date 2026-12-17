@@ -1,13 +1,11 @@
 import { expect, test } from "bun:test";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { untilAnswers } from "../../../core/proc";
 import { CODEX_HOME, readCodexBlock } from "../../../models/runtime-auth";
 import {
   agent,
   fakeCodex,
   fakeDir,
-  logFile,
 } from "../../test-support/codex-app-fixture";
 import { runtimeFakeShell } from "../../test-support/runtime-fakes";
 import { TEST_LAUNCH_WITHIN_MS } from "../../test-support/test-launch";
@@ -19,7 +17,7 @@ import {
   SECOND_LIFE_CODEX,
 } from "./codex-thread-params";
 
-test("Codex is blocked while its home is signed out (`codex login status`), and compacts a thread by `thread/compact/start` once its compaction item came, with what it spent (codex-compaction-tokens-uncounted)", async () => {
+test("Codex is blocked while its home is signed out (`codex login status`)", async () => {
   const rt = codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, 5000, {
     probeWithin: TEST_LAUNCH_WITHIN_MS,
     readProgram: () => fakeCodex,
@@ -31,74 +29,6 @@ test("Codex is blocked while its home is signed out (`codex login status`), and 
     expect(await rt.block()).toContain("Not logged in");
   } finally {
     rmSync(signedOut);
-  }
-  writeFileSync(logFile, "");
-  const s = await rt.start(agent, "hello");
-  await s.ended;
-  // codex-compaction-tokens-uncounted (#2436): what it spent is its total's move past the one the resume replayed.
-  expect(await rt.compact?.(agent, s.ref)).toMatchObject({
-    tokensCached: 0,
-    tokensIn: 500,
-    tokensOut: 40,
-  });
-  // With no total replayed, the first one is the thread's whole life: none rather than counted twice.
-  const replaysNone = join(fakeDir, "resume-replays-none");
-  writeFileSync(replaysNone, "");
-  try {
-    expect(await rt.compact?.(agent, s.ref)).toBeUndefined();
-  } finally {
-    rmSync(replaysNone);
-  }
-  // A replayed or no-op total, the same as before: none, never a compaction of zero tokens.
-  const spendsNone = join(fakeDir, "compact-spends-none");
-  writeFileSync(spendsNone, "");
-  try {
-    expect(await rt.compact?.(agent, s.ref)).toBeUndefined();
-  } finally {
-    rmSync(spendsNone);
-  }
-  const methods = readFileSync(logFile, "utf8")
-    .trim()
-    .split("\n")
-    .map((l) => (JSON.parse(l) as { msg: { method?: string } }).msg.method);
-  expect(methods).toContain("thread/compact/start");
-  await rt.stop(s.ref);
-});
-
-test("a Codex compaction that fails says why, and one stopped while it runs ends at once", async () => {
-  const rt = codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, 5000, {
-    readProgram: () => fakeCodex,
-  });
-  const s = await rt.start(agent, "hello");
-  await s.ended;
-  const fails = join(fakeDir, "compact-fails");
-  writeFileSync(fails, "");
-  try {
-    await expect(rt.compact?.(agent, s.ref)).rejects.toThrow(
-      "Test: compaction failed"
-    );
-  } finally {
-    rmSync(fails);
-  }
-  const hangs = join(fakeDir, "compact-hangs");
-  writeFileSync(hangs, "");
-  try {
-    // The failing half already logged one `thread/compact/start`: wait for this one, so the stop hits the compaction.
-    const from = readFileSync(logFile, "utf8").length;
-    const compacting = rt.compact?.(agent, s.ref);
-    await untilAnswers(
-      async () =>
-        readFileSync(logFile, "utf8")
-          .slice(from)
-          .includes('"thread/compact/start"') || undefined,
-      "the compaction's start",
-      TEST_LAUNCH_WITHIN_MS,
-      10
-    );
-    await rt.stop(s.ref);
-    await expect(compacting).rejects.toThrow("cancelled");
-  } finally {
-    rmSync(hangs);
   }
 });
 
@@ -140,6 +70,9 @@ test("full main keeps native tools, helpers, project docs and skills while Life 
     string,
     unknown
   >;
+  // His conversation compacts as Codex does by itself (the owner's word of 17 Dec 2026); a worker keeps Life's window.
+  expect(main).not.toHaveProperty("model_auto_compact_token_limit");
+  expect(worker.model_auto_compact_token_limit).toBe(300_000);
   expect(worker).not.toHaveProperty("skills");
   expect(worker).not.toHaveProperty("project_doc_max_bytes");
   const second = codexThreadParamsOf(mainAgent, false).config as Record<

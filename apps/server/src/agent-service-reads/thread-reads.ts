@@ -5,6 +5,7 @@ import { MAIN_ASK } from "./agent-service-read";
 import { hasTable } from "./agent-service-shape";
 import type { HandedKind } from "./agent-service-turn-reads";
 import { HANDED_END, HANDED_END_JOINS } from "./agent-service-turn-reads";
+import { isAskSqlOf } from "./ask-files";
 
 // The agent service store's reads behind his thread: his thread entries and their handed work, his words told on a matter and
 // the agents' quiet lines. Raw rows only; the thread's shaping, its joins with memory and its wakes stay with their
@@ -96,6 +97,64 @@ export const recentOwnerAsksBefore = (
       "select id, words, screen from thread_entry where id < ? and deleted_at is null and turn_id is not null and words != '' order by id desc limit 10"
     )
     .all(entry);
+
+/** What was said on one entry of his thread: his words, their answer or why none, and their files' names; or, with no words, what an agent posted on entry `follows`. */
+export interface Exchange {
+  answer: string | null;
+  error: string | null;
+  files: string | null;
+  follows: number | null;
+  id: number;
+  refs: string;
+  words: string | null;
+}
+
+/** The `limit` newest exchanges before entry `entry` that ended, newest first, not deleted. */
+export const exchangesBefore = (
+  db: Database,
+  entry: number,
+  limit: number
+): Exchange[] =>
+  db
+    .query<Exchange, [number, number]>(
+      `select e.id, e.words, e.answer, e.error, e.refs, e.follows, (select group_concat(name, ', ') from thread_entry_file f where f.entry_id = e.id) as files from thread_entry e where e.id < ? and e.deleted_at is null and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) order by e.id desc limit ?`
+    )
+    .all(entry, limit);
+
+/** An ask and how it ended, when it ended without an answer. */
+export interface EndedAsk {
+  error: string | null;
+  id: number;
+  words: string | null;
+}
+
+/** The `limit` newest entries of his before `entry`, newest first, not deleted. */
+export const endedAsksBefore = (
+  db: Database,
+  entry: number,
+  limit: number
+): EndedAsk[] =>
+  db
+    .query<EndedAsk, [number, number]>(
+      "select id, words, error from thread_entry where id < ? and follows is null and deleted_at is null order by id desc limit ?"
+    )
+    .all(entry, limit);
+
+/** Entry `entry`'s words and how it ended, unless deleted. */
+export const endedAskOf = (db: Database, entry: number): EndedAsk | undefined =>
+  db
+    .query<EndedAsk, [number]>(
+      "select id, words, error from thread_entry where id = ? and deleted_at is null"
+    )
+    .get(entry) ?? undefined;
+
+/** Whether entry `entry` still waits for its answer: neither ended nor deleted. */
+export const isEntryOpen = (db: Database, entry: number): boolean =>
+  db
+    .query(
+      "select 1 from thread_entry where id = ? and answered_at is null and deleted_at is null"
+    )
+    .get(entry) !== null;
 
 /** Whether any entry was asked before `at`. */
 export const hasThreadEntryBefore = (db: Database, at: string) =>

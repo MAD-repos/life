@@ -7,7 +7,8 @@ import {
 import { askFilesOf } from "../../agent-service-reads/ask-files";
 import { MOVE_REASONS, moveOn } from "../../agent-service-reads/move-read";
 import { isRequestedRuntime } from "../../agent-service-reads/requested-work";
-import { clock, MIN } from "../../core/clock";
+import { isEntryOpen } from "../../agent-service-reads/thread-reads";
+import { clock } from "../../core/clock";
 import { sha256Hex } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -37,7 +38,10 @@ import {
   runtimeFor,
 } from "../runtimes/runtime-fallback";
 import type { AgentService } from "../store/agent-service-writes";
-import { updateAgentProfile } from "../store/agent-session-writes";
+import {
+  endFullSession,
+  updateAgentProfile,
+} from "../store/agent-session-writes";
 import type { UnsentThreadPush } from "../store/thread-push-queue";
 import { oweThreadPush } from "../store/thread-push-queue";
 import {
@@ -46,13 +50,8 @@ import {
 } from "../store/thread-writes";
 import {
   carriedOf,
-  compactSession,
   freshenSession,
-  hasCurrentRules,
-  isCompactable,
-  isCompacting,
-  isOutgrown,
-  keptNow,
+  isSessionCurrent,
 } from "./main-session-fresh";
 import { hearAnswer, recordMainTurnSpan } from "./main-session-lines";
 import type { Ask } from "./main-session-prompt";
@@ -74,15 +73,14 @@ import {
   answerEntry,
   askEntryOf,
   endEntryWith,
-  isEntryOpen,
   openEntry,
   react,
   recordTold,
 } from "./thread-entries";
 
 // Ask Life wakes only on the owner's words. Each ask gets a thread entry. New asks steer an opening or running turn.
-// The runtime keeps the main session warm across asks. A missing, outgrown or stale session starts fresh with the
-// current brief and recent exchanges as data. The send guard keeps outgoing drafts behind his tap.
+// One native session carries the conversation across asks, its runtime compacting it when it must. A missing session, or one
+// whose brief or history no longer stands (`freshenSession`), starts fresh with the current brief and the conversation as data. The send guard keeps outgoing drafts behind his tap.
 
 /** How many asks are kept by his app's key: a retry of one replays its lines and ends as it does, never asks twice. */
 const ASKS_KEPT = 20;
@@ -155,15 +153,10 @@ export async function keepMainSession(
       ? MOVE_REASONS.blocked(a.runtime)
       : "Life's main session opens on your first words.";
   }
-  // An outgrown session is not warmed: the next ask replaces it. One compacting is left to finish.
-  if (
-    isCompacting(agentService.db, a.session) ||
-    isOutgrown(agentService.db, a.id, a.session) ||
-    !hasCurrentRules(agentService.db, a.id, a.session)
-  ) {
+  // A session the next ask replaces is not warmed.
+  if (!isSessionCurrent(agentService.db, a.id, a.session)) {
     return undefined;
   }
-  keptNow(agentService.db);
   try {
     await runtime.keep(sessionAgentFor(agentService.db, a), a.session);
   } catch (error) {
@@ -176,65 +169,6 @@ export async function keepMainSession(
     return errorOf(error).error;
   }
   return undefined;
-}
-
-/** How long a background compaction may run before it is stopped (one took 5 s at 30k, 6 Dec 2026): a stalled one never holds the session. */
-const MAIN_COMPACT_LIMIT = 3 * MIN;
-
-/**
- * Compacts the main session in the background (`isCompactable`: big, quiet, none tried since), on a runtime that can;
- * nothing waits on it (`tick`), and past `limit` it is stopped. A failure is logged, and the next ask's `isOutgrown`
- * decides as if none ran.
- */
-export function compactMainSession(
-  agentService: AgentService,
-  limit = MAIN_COMPACT_LIMIT
-) {
-  const a = standingAgentOf(agentService.db, "main");
-  const runtime = a && runtimeFor(agentService, a.runtime);
-  const compact = runtime?.compact;
-  if (
-    !(
-      a?.status === "active" &&
-      a.session &&
-      compact &&
-      isCompactable(agentService.db, a.id, a.session) &&
-      hasCurrentRules(agentService.db, a.id, a.session)
-    )
-  ) {
-    return;
-  }
-  const at = performance.now();
-  const { session } = a;
-  const deadline = setTimeout(
-    () => runtime?.stop(session).catch(() => undefined),
-    limit
-  );
-  compactSession(
-    agentService,
-    () => compact(sessionAgentFor(agentService.db, a), session),
-    {
-      ...a,
-      session,
-    }
-  )
-    .finally(() => clearTimeout(deadline))
-    .then(() =>
-      log("agent-service.runtime", {
-        agent: a.id,
-        ms: Math.round(performance.now() - at),
-        ok: true,
-        what: "compact",
-      })
-    )
-    .catch((error: unknown) =>
-      log("agent-service.runtime", {
-        agent: a.id,
-        ...errorOf(error),
-        ok: false,
-        what: "compact",
-      })
-    );
 }
 
 /** Resolves when `before` settles, or at once with `"aborted"` if `signal` aborts while it waits. */
@@ -561,6 +495,10 @@ async function answerNow(
               : "thread.failed";
           return (txDb) => {
             settled.write(txDb);
+            const full = end.isContextFull && agentOf(txDb, a.id)?.session;
+            if (full) {
+              endFullSession(txDb, a.id, full, clock().toISOString());
+            }
             owePushIfAway(txDb, entry, kind);
             for (const [id, followUp] of state.followUps) {
               endFollowUp(txDb, id, settled.answer, followUp);

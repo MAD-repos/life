@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { cliEnv } from "../../core/cli-env";
 import { MIN } from "../../core/clock";
 import { log } from "../../core/log";
-import type { Agent, Run, RunEnd, Runtime, Update, Usage } from "./contract";
+import type { Agent, Run, RunEnd, Runtime, Update } from "./contract";
 import { PrePromptCancelled, SessionLive } from "./contract";
 import type { SessionState } from "./host-sessions";
 import type { providerPause } from "./provider-pause";
@@ -51,8 +51,6 @@ interface Kept {
   id: string;
   /** It answers him (`talk`, `keep`): opened at an ask's effort; an agent service turn's is not. */
   isAsk: boolean;
-  /** Life's own compaction run on it (`compact`), never one that answers: closed once it ends. */
-  isCompact: boolean;
   isPrompting: boolean;
   opening: Opening;
   ready: Promise<Connection>;
@@ -67,8 +65,6 @@ export interface Connection {
   /** A retired process must be allowed to expire even while its replacement is warm. */
   canStayWarm?: () => boolean;
   close: () => Promise<void>;
-  /** Compacts the session through its runtime's own compaction, on a process opened for it (`Open`'s `isCompact`): resolves once compacted, with what it spent, rejects when it did not. */
-  compact?: () => Promise<Usage | undefined>;
   /** Settles when the adapter's process is gone. */
   exited: Promise<unknown>;
   /** Sets what holds on every request of the session (`Agent.inForce`), set before each prompt. */
@@ -261,8 +257,6 @@ export function turnSlot<T extends ActiveTurnBase>(
 /** What the one runtime reads of a runtime's host row: whether it can run, a session's state when no run of the agent service holds it, its link, its open on his Mac, its listing in his app. */
 export interface SessionRow {
   block: () => Promise<string | undefined>;
-  /** Whether its sessions compact on Life's ask (`Connection.compact`); else the runtime has no `compact`. */
-  canCompact?: boolean;
   /** Whether a managed main ask connection rotates per-turn grants in place (`Connection.rotateGrant`). */
   canRotateMainGrant?: boolean;
   continueOnMac?: Runtime["continueOnMac"];
@@ -276,14 +270,13 @@ export interface SessionRow {
 /**
  * Opens a process on session `resume` (none: a new one) for agent `a`; `opening.kill` kills it while it opens. `isAsk`:
  * it answers the owner (`talk`), so it thinks at an ask's effort when the agent names none, and re-renders standing
- * instructions fresh on every open. `isCompact`: it runs only Life's own compaction (`Connection.compact`).
+ * instructions fresh on every open.
  */
 export type Open = (
   a: Agent,
   resume: string | undefined,
   opening: Opening,
-  isAsk?: boolean,
-  isCompact?: boolean
+  isAsk?: boolean
 ) => Promise<Connection>;
 
 /** `message` as the session is sent it: on a runtime that adds `Agent.inForce` to every request itself, as it is; else after it. */
@@ -444,7 +437,6 @@ export function sessionRuntime(
     a: Agent,
     ref: string | null,
     isAsk: boolean,
-    isCompact: boolean,
     isNew: boolean
   ): boolean {
     if (isNew) {
@@ -453,12 +445,10 @@ export function sessionRuntime(
     return (
       (ref === null || k.ref === ref) &&
       k.isAsk === isAsk &&
-      k.isCompact === isCompact &&
       k.configuration === configurationOf(a) &&
       (k.c === undefined || k.c.canStayWarm?.() !== false) &&
       (k.credentialKey === a.agentToolConnection.key ||
         (isAsk &&
-          !isCompact &&
           a.hasTurnGrant !== undefined &&
           (k.canRotate || k.c?.rotateGrant !== undefined)))
     );
@@ -540,19 +530,18 @@ export function sessionRuntime(
     ref: string | null,
     opts: {
       isAsk: boolean;
-      isCompact?: boolean;
       isNew?: boolean;
       signal?: AbortSignal;
     }
   ) {
-    const { isAsk, isCompact = false, isNew = false, signal } = opts;
+    const { isAsk, isNew = false, signal } = opts;
     if (signal?.aborted === true) {
       throw new PrePromptCancelled("cancelled");
     }
     const slotKey = slotKeyOf(a);
     const k = kept.get(slotKey);
     const credKey = a.agentToolConnection.key;
-    if (k !== undefined && isReusableWarm(k, a, ref, isAsk, isCompact, isNew)) {
+    if (k !== undefined && isReusableWarm(k, a, ref, isAsk, isNew)) {
       await awaitReady(k.ready, signal);
       if (k.credentialKey === credKey || (await hasRotated(k, a, signal))) {
         return k;
@@ -568,13 +557,10 @@ export function sessionRuntime(
     const made = {
       // Only a session this call makes is new; one resumed was listed when it was.
       agentToList: ref === null ? a : undefined,
-      canRotate: Boolean(
-        isAsk && !isCompact && a.isMainSession && row.canRotateMainGrant
-      ),
+      canRotate: Boolean(isAsk && a.isMainSession && row.canRotateMainGrant),
       credentialKey: credKey,
       id: a.id,
       isAsk,
-      isCompact,
       isPrompting: false,
       configuration: configurationOf(a),
       opening: openingOf(),
@@ -587,7 +573,7 @@ export function sessionRuntime(
     made.ready = (async () => {
       await closing;
       await assertNotTakenOver(ref ?? undefined);
-      const c = await open(a, ref ?? undefined, made.opening, isAsk, isCompact);
+      const c = await open(a, ref ?? undefined, made.opening, isAsk);
       await assertNotTakenOver(ref ?? undefined, c);
       Object.assign(made, { c, ref: c.ref });
       if (kept.get(slotKey) !== made) {
@@ -667,11 +653,9 @@ export function sessionRuntime(
     }
   };
 
-  /** The kept session on `ref` while its talk runs; never a compaction run (`isCompact`), which takes no words. */
+  /** The kept session on `ref` while its talk runs. */
   const answeringOn = (ref: string) =>
-    [...kept.values()].find(
-      (k) => k.ref === ref && k.isPrompting && !k.isCompact && k.c
-    );
+    [...kept.values()].find((k) => k.ref === ref && k.isPrompting && k.c);
 
   const runtime: Runtime = {
     block: row.block,
@@ -681,7 +665,6 @@ export function sessionRuntime(
         const k = ref ? keptOn(ref) : undefined;
         if (
           k?.isAsk &&
-          !k.isCompact &&
           !k.isPrompting &&
           k.c &&
           k.c.canStayWarm?.() !== false &&
@@ -694,22 +677,6 @@ export function sessionRuntime(
     async cancel(ref) {
       await answeringOn(ref)?.c?.stop();
     },
-    compact: row.canCompact
-      ? async (a, ref) => {
-          using reservation = reserve(a, ref, { isAsk: true, isCompact: true });
-          const k = await reservation.ready;
-          try {
-            if (!k.c?.compact || k.isPrompting || kept.get(k.slotKey) !== k) {
-              throw new SessionLive(`session ${k.ref} is answering or closed`);
-            }
-            k.isPrompting = true;
-            clearTimeout(k.timer);
-            return await k.c.compact();
-          } finally {
-            await closeKept(k);
-          }
-        }
-      : undefined,
     continueOnMac:
       row.continueOnMac &&
       (async (a, ref) => {
@@ -731,7 +698,6 @@ export function sessionRuntime(
         existing?.canRotate === true &&
         existing.ref === ref &&
         existing.isAsk &&
-        !existing.isCompact &&
         existing.configuration === configurationOf(a) &&
         (existing.c === undefined || existing.c.canStayWarm?.() !== false)
       ) {

@@ -74,8 +74,6 @@ interface ActiveTurn extends ActiveTurnBase {
   held?: Timer;
   /** Its invalid-call stop (`invalid-calls.ts`), on its own thread's results. */
   invalidCalls: ReturnType<typeof invalidCallsOf>;
-  /** A compaction wrote its boundary in this turn (`compact_boundary`). */
-  isCompacted?: boolean;
   /** The runtime has interrupted it (`stopWhy`). */
   isStopping?: boolean;
   last: number | null;
@@ -170,7 +168,14 @@ export function claudeTurnOutcomeOf(
       ? msg.result || "error"
       : msg.errors.join("; ") || msg.subtype;
   return {
-    end: { ok: false, usage, why },
+    end: {
+      ok: false,
+      usage,
+      why,
+      ...(msg.terminal_reason === "prompt_too_long"
+        ? { isContextFull: true }
+        : {}),
+    },
     isProviderError:
       CLAUDE_PROVIDER_ERRORS.has(heard.apiError ?? "") ||
       CLAUDE_PROVIDER_ENDS.has(msg.terminal_reason ?? ""),
@@ -234,16 +239,17 @@ function handleAssistantMessage(message: unknown, turn: ActiveTurn) {
     | undefined;
   if (Array.isArray(msg?.content)) {
     for (const block of msg.content) {
-      if (block.type === "tool_use" && block.id && block.name) {
-        turn.toolTitles.set(block.id, block.name);
-        turn.onUpdate?.({
-          args: block.input,
-          id: block.id,
-          kind: "working",
-          state: "in_progress",
-          title: block.name,
-        });
+      if (!(block.type === "tool_use" && block.id && block.name)) {
+        continue;
       }
+      turn.toolTitles.set(block.id, block.name);
+      turn.onUpdate?.({
+        args: block.input,
+        id: block.id,
+        kind: "working",
+        state: "in_progress",
+        title: block.name,
+      });
     }
   }
   if (msg?.usage) {
@@ -324,14 +330,12 @@ function handleSdkMessage(msg: SDKMessage, turn: ActiveTurn) {
   }
 }
 
-/** Claude's own word on the turn: a compaction's boundary or failure, a steer's run starting. */
+/** Claude's own word on the turn: a compaction's failure, a steer's run starting. */
 function handleSystemMessage(
   msg: Extract<SDKMessage, { type: "system" }>,
   turn: ActiveTurn
 ) {
-  if (msg.subtype === "compact_boundary") {
-    turn.isCompacted = true;
-  } else if (msg.subtype === "status" && msg.compact_result === "failed") {
+  if (msg.subtype === "status" && msg.compact_result === "failed") {
     turn.stopWhy ??= msg.compact_error || "the compaction failed";
   } else if (msg.subtype === "init" && turn.held) {
     // The steer runs on: the turn ends with that run's result.
@@ -358,10 +362,11 @@ const consumeQueryStream = async (
       if (t) {
         handleSdkMessage(msg, t);
       }
-      if (t?.stopWhy && !t.isStopping) {
-        t.isStopping = true;
-        q.interrupt().catch(() => undefined);
+      if (!(t?.stopWhy && !t.isStopping)) {
+        continue;
       }
+      t.isStopping = true;
+      q.interrupt().catch(() => undefined);
     }
   } catch (error) {
     const t = turns.current;
@@ -393,7 +398,7 @@ const openSession = async (
   launchWithin: number,
   pause: ReturnType<typeof providerPause>,
   deps: ClaudeSdkDeps,
-  ...[a, resume, opening, isAsk, isCompact]: Parameters<Open>
+  ...[a, resume, opening, isAsk]: Parameters<Open>
 ): ReturnType<Open> => {
   const program = (deps.readProgram ?? readProgram)("claude");
   const blocked = await (deps.readBlock ?? readClaudeBlock)(program);
@@ -401,8 +406,7 @@ const openSession = async (
     throw new Error(blocked);
   }
   const ref = resume ?? randomUUID();
-  const isManagedMain =
-    isOwn && a.isMainSession === true && isAsk === true && !isCompact;
+  const isManagedMain = isOwn && a.isMainSession === true && isAsk === true;
   let spending = inTurnSpendingStop(a.agentToolConnection);
   const readFacts = deps.readSendFacts ?? readSendFacts;
   let sendFacts = isOwn ? readFacts() : { ownAddresses: [] };
@@ -438,7 +442,6 @@ const openSession = async (
     : undefined;
   const options = await readClaudeQueryOptions(a, {
     isAsk,
-    isCompact,
     isDynamicMcp: isManagedMain,
     isOwn,
     program,
@@ -518,16 +521,6 @@ const openSession = async (
     return { begun, ended: settled, step, turn };
   };
 
-  /** Claude's own compaction (`/compact`), only on a process opened for it (`isCompact`): one that wrote no boundary did not compact. */
-  const compact = async () => {
-    const { ended, turn } = prompt("/compact");
-    const end = await ended;
-    if (!(end.ok && turn.isCompacted)) {
-      throw new Error(end.why ?? "it did not compact");
-    }
-    return end.usage;
-  };
-
   const stop = async () => {
     mainTools?.markCancelled();
     if (turns.current) {
@@ -565,7 +558,6 @@ const openSession = async (
 
   return {
     close,
-    ...(isCompact ? { compact } : {}),
     exited,
     inForce: (text: string) => {
       inForce = text;
@@ -600,7 +592,6 @@ const claudeSessionRow = (
   deps: ClaudeSdkDeps = {}
 ): SessionRow => ({
   block: () => readClaudeBlock(readProgram("claude")),
-  canCompact: true,
   canRotateMainGrant: isOwn,
   continueOnMac: isOwn && !WINDOWS ? continueInClaudeApp : undefined,
   // His app opens the link only when it sees the agent service's sessions; else no link, as pi's.

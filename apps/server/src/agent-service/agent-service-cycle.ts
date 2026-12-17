@@ -23,7 +23,6 @@ import {
 import { readMainBrief } from "./assignments/agent-packet";
 import { standingAgentOf, standUp } from "./assignments/role-agents";
 import { applyThreadDeletions } from "./main-session/main-questions";
-import { compactMainSession } from "./main-session/main-session";
 import { receiveSpokenAndForwardedOwnerAsks } from "./main-session/spoken-and-told-ask-intake";
 import {
   applyAgentChanges,
@@ -70,7 +69,7 @@ const AGENT_SERVICE_INPUTS = new Set(
 const failedWarmups = new WeakSet<AgentService>();
 
 // The first poll runs at startup. Keep readiness independent of phone presence
-// and never hold up a wake, create a conversation, or defer compaction for it.
+// and never hold up a wake or create a conversation for it.
 const warmSelectedMain = (service: AgentService): void => {
   const agent = standingAgentOf(service.db, "main");
   if (agent?.status === "active") {
@@ -197,7 +196,7 @@ export async function runPhases(
  * The agent service's tick, its phases in order (`runPhases`: a failing phase is logged and the rest run):
  * 1. his word about his agents (`applyAgentChanges`, a guard: his Stop before any wake), a changed runtime setting of a
  *    standing role (`followRuntimeSettings`), and each move one step on (`advanceReassignmentsAndRuntimeSwitches`);
- * 2. the standing main session (`standUp`), taken back from his Mac, and compacted;
+ * 2. the standing main session (`standUp`), taken back from his Mac;
  * 3. his spoken and forwarded asks for the main session and workers;
  * 4. his deleted thread entries blanked, and, when the poll is due, the ask files swept;
  * 6. his Undo (`stopWithdrawn`, a guard: what he took back is never queued nor woken), his answers (`pollAnswers`)
@@ -235,13 +234,6 @@ export const TICK_PHASES: readonly TickPhase[] = [
   },
   // Ask Life may come at any moment: the main session is taken back from his Mac whenever he left it, no wake needed.
   { after: ["stand_up"], name: "take_back_main", run: takeBackMainIfLeft },
-  // A big, quiet main session shrinks while he is away; nothing waits on it.
-  {
-    after: ["take_back_main"],
-    isAutomatic: true,
-    name: "compact_main",
-    run: (agentService) => compactMainSession(agentService),
-  },
   {
     after: ["stand_up"],
     name: "spoken_asks",

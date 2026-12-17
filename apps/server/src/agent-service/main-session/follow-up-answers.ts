@@ -1,4 +1,5 @@
 import { turnOf } from "../../agent-service-reads/agent-service-read";
+import { isEntryOpen } from "../../agent-service-reads/thread-reads";
 import { notDone } from "../../core/refused";
 import type { MainSessionAnswer } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
@@ -7,7 +8,7 @@ import { owePushIfAway } from "./main-session";
 import { checkedTextOf } from "./main-session-lines";
 import { turnsIn } from "./main-session-turn-state";
 import { blankDeletedThreadEntries } from "./thread-deletions";
-import { answerEntry, isEntryOpen } from "./thread-entries";
+import { answerEntry } from "./thread-entries";
 
 // An answer to one of his asks steered into a running turn, given before that turn ends (`answer_follow_up`): written on
 // that ask's own entry once, so it is there on a replay, while the turn's shared work and its one final reply go on.

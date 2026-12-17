@@ -128,6 +128,20 @@ export function setAgentRuntime(
   );
 }
 
+/** Ends agent `agentId`'s session `ref` as `full`: it no longer fits its model's window, so the next turn starts another. */
+export const endFullSession = (
+  db: Database,
+  agentId: string,
+  ref: string,
+  at: string
+): void => {
+  runWrite(
+    db,
+    "update session set ended_at = ?, why_ended = 'full' where agent_id = ? and ref = ? and ended_at is null",
+    [at, agentId, ref]
+  );
+};
+
 /**
  * Canonical agent session switch: updates `agent`, parks the current open
  * `session` row (`parkedAs`), optionally reopens a verified `reusable` parked session, forgets shown steps on all

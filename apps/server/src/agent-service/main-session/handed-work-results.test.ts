@@ -32,6 +32,7 @@ import {
 } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
 import { askLife } from "./main-session";
+import { carriedOf } from "./main-session-fresh";
 import { receiveSpokenAndForwardedOwnerAsks } from "./spoken-and-told-ask-intake";
 
 // Two made-up supplier offers: Alder's agent answers for the whole comparison, Birch's reports to it. Every case runs
@@ -188,6 +189,9 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
     await tick(t);
     const birchAsg = workOf(t, birch);
     expect(await waitFor(t, alder, [birchAsg])).not.toContain("error");
+    // A fresh main session is told what is still owed to him.
+    const carried = (): string => carriedOf(t.agentService.db, 99);
+    expect(carried()).toContain(`"assignment":"${workOf(t, alder)}"`);
     await endTurn(t, alder);
     const before = t.turns(alder).length;
     await tick(t);
@@ -237,6 +241,10 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
     ).toContain("Not done");
     await said(t, alder, "finish_assignment", { outcome: "Compared." });
     expect(repliesOf(t)).toEqual(["By Friday, Birch is cheaper."]);
+    expect(carried()).toContain(
+      '"postedByAgent":"By Friday, Birch is cheaper."'
+    );
+    expect(carried()).toContain('"handed":[]');
     const [first] = stored(t);
     const reply = stored(t).find((e) => e.follows !== null);
     expect(reply?.follows).toBe(first?.id ?? 0);

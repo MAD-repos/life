@@ -294,33 +294,6 @@ test(
   TEST_RUNTIME_TIMEOUT_MS
 );
 
-test("Life's own compaction of the main session is the one process that may run a slash command: its options are an ask's otherwise", async () => {
-  const opts = {
-    isAsk: true,
-    isOwn: true,
-    program: "/usr/local/bin/claude",
-    ref: "sess-1",
-    resume: "sess-1",
-  };
-  const main = { ...agent, isMainSession: true };
-  const ask = await readClaudeQueryOptions(main, opts);
-  const compact = await readClaudeQueryOptions(main, {
-    ...opts,
-    isCompact: true,
-  });
-  expect(ask.extraArgs?.["disable-slash-commands"]).toBeNull();
-  expect(compact.extraArgs).toEqual({ name: agent.title });
-  for (const key of [
-    "resume",
-    "settingSources",
-    "strictMcpConfig",
-    "systemPrompt",
-    "tools",
-  ] as const) {
-    expect(compact[key]).toEqual(ask[key]);
-  }
-});
-
 test("Claude: a stop ends the turn within EXIT_WITHIN_MS even when its interrupt never answers", async () => {
   const stats = { interrupts: 0, isInterruptHung: true };
   const rt = claudeSdkRuntime(false, 5000, 5000, {
@@ -337,44 +310,6 @@ test("Claude: a stop ends the turn within EXIT_WITHIN_MS even when its interrupt
   expect((await run.ended).ok).toBe(false);
   expect(stats.interrupts).toBe(1);
 }, 10_000);
-
-test("Claude compacts an idle session as `/compact` alone, then lets its process go; a run that wrote no boundary did not compact", async () => {
-  const captured: Options[] = [];
-  const stats = { interrupts: 0, seen: [] as SDKUserMessage[] };
-  const deps = {
-    readBlock: async () => undefined,
-    readProgram: () => "/usr/local/bin/claude",
-  };
-  const rt = claudeSdkRuntime(false, 5000, 5000, {
-    ...deps,
-    query: fakeQueryFactory(captured, stats),
-  });
-  const standing = { ...agent, inForce: "Standing words." };
-  await rt.compact?.(standing, "sess-c");
-  expect(captured.at(-1)?.resume).toBe("sess-c");
-  expect(stats.seen.map((m) => m.message.content)).toEqual(["/compact"]);
-  // Its process is gone: the next talk opens another, with the standing words again.
-  const run = await rt.talk(standing, "sess-c", "Hello", () => undefined);
-  await run.ended;
-  expect(captured).toHaveLength(2);
-  expect(stats.seen.at(-1)?.message.content).toBe("Standing words.\n\nHello");
-  // With slash commands off, `/compact` is only words: refused as not compacted.
-  const factory = fakeQueryFactory([], { interrupts: 0 });
-  const flagged = claudeSdkRuntime(false, 5000, 5000, {
-    ...deps,
-    query: (p) =>
-      factory({
-        ...p,
-        options: {
-          ...p.options,
-          extraArgs: { "disable-slash-commands": null },
-        },
-      }),
-  });
-  await expect(flagged.compact?.(standing, "sess-d")).rejects.toThrow(
-    "it did not compact"
-  );
-});
 
 test("readClaudeQueryOptions isolates a second Life and forwards loopback replay proxy only in frozen copy", async () => {
   const wasNow = process.env.LIFE_NOW;

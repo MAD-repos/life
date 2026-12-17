@@ -1,7 +1,4 @@
-import {
-  COMPACTION,
-  MAIN_ASK,
-} from "../../agent-service-reads/agent-service-read";
+import { MAIN_ASK } from "../../agent-service-reads/agent-service-read";
 
 import type { TurnOutcome } from "../../records/registered-agent";
 
@@ -11,7 +8,6 @@ import type { TurnOutcome } from "../../records/registered-agent";
 const WAKE_RULE: TurnRule = { isEndedByCaller: false };
 
 const RULES: Record<string, TurnRule> = {
-  [COMPACTION]: { isEndedByCaller: true },
   [MAIN_ASK]: { endsAs: "replied", isEndedByCaller: true },
 };
 
@@ -21,7 +17,7 @@ export interface TurnRule {
    * it fails and a restart cuts it (his ask is `replied`). None: the agent tool server's outcome, else a reminder, then the default wait.
    */
   endsAs?: TurnOutcome;
-  /** While this process drives it, its caller ends it: recovery leaves it be (his ask's `endOfMainTurn`, a compaction's). */
+  /** While this process drives it, its caller ends it: recovery leaves it be (his ask's `endOfMainTurn`). */
   isEndedByCaller: boolean;
 }
 

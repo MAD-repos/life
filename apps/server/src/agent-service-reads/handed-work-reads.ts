@@ -65,6 +65,27 @@ export const owedWorkOf = (
     (r) => r.record.deliveredAt === undefined
   );
 
+/** Every handed ask of this period whose result is still owed, on work still open: its entry, the assignment it went to, and where its result goes when not to his conversation. */
+export const undeliveredWork = (
+  db: Database
+): { assignment: string; entry: number; reportsTo?: string }[] =>
+  db
+    .query<{ assignment: string; entry: number; record: string }, [string]>(
+      `select h.entry_id as entry, h.assignment_id as assignment, c.value as record from handed_work h
+        join thread_entry e on e.id = h.entry_id and e.deleted_at is null
+        join assignment s on s.id = h.assignment_id and s.closed_at is null
+        join cursor c on c.name = 'work:' || h.entry_id || ':' || h.assignment_id
+        where ?1 = '' or julianday(h.handed_at) >= julianday(?1)
+        order by h.entry_id`
+    )
+    .all(requestedWorkSince() ?? "")
+    .flatMap(({ assignment, entry, record }) => {
+      const { deliveredAt, reportsTo } = JSON.parse(record) as HandedRecord;
+      return deliveredAt === undefined
+        ? [{ assignment, entry, ...(reportsTo ? { reportsTo } : {}) }]
+        : [];
+    });
+
 /** The newest handed ask of `from` whose result goes to assignment `to`, if any. */
 export const reportingWorkOf = (
   db: Database,

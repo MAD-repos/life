@@ -526,7 +526,6 @@ export function piRowOf(isOwn = isOwnLife(), place?: PiPlace): PiRow {
           [!process.env[KEY], `pi needs ${KEY}`],
         ].find(([isMissing]) => isMissing)?.[1] as string | undefined
       ),
-    canCompact: true,
     canRotateMainGrant: isOwn,
     continueOnMac: isOwn
       ? async (a, ref) => {
@@ -565,10 +564,9 @@ export function piRowOf(isOwn = isOwnLife(), place?: PiPlace): PiRow {
       const file = piSessionFileOf(sessions, ref);
       return file === undefined ? undefined : readPiSpentSince(file, since);
     },
-    async spawn(a, ref, isNew, isAsk, isCompact) {
+    async spawn(a, ref, isNew, isAsk) {
       const isFull = isFullSession(a, isOwn);
-      const isDynamicMcp =
-        isOwn && a.isMainSession === true && isAsk === true && !isCompact;
+      const isDynamicMcp = isOwn && a.isMainSession === true && isAsk === true;
       const run = await runOfMode(a, ref, isNew, true, isAsk, isDynamicMcp);
       const scrubbed = [
         KEY,

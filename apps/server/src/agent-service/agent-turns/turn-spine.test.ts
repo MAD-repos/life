@@ -49,19 +49,17 @@ const A_WAKE: WakeTurn = {
   selectedEvents: [],
 };
 
-/** Where a runtime may be prompted (`start`, `send`, `talk`, `compact`, `steer`): inside a claimed turn's dispatch, or one of its two in-turn calls (the reminder, a steer). By file, then the top-level function holding the call. */
+/** Where a runtime may be prompted (`start`, `send`, `talk`, `steer`): inside a claimed turn's dispatch, or one of its two in-turn calls (the reminder, a steer). By file, then the top-level function holding the call. */
 const PROMPTED_IN = new Set([
   "agent-turns/settle-agent-turn.ts tryRemind",
   "main-session/main-session.ts answerNow",
-  "main-session/main-session.ts compactMainSession",
   "main-session/main-session.ts steerOf",
   "wakes/steer-running-turns.ts steerTurn",
   "wakes/wake-due.ts dispatchWake",
 ]);
 
 const TOP_LEVEL = /^(?:export )?(?:async )?(?:function|const) (?<name>\w+)/u;
-const RUNTIME_PROMPT = /\bruntime\??\.(?:start|send|talk|compact|steer)\(/u;
-const COMPACT_PROMPT = /\bcompact\(sessionAgentFor/u;
+const RUNTIME_PROMPT = /\bruntime\??\.(?:start|send|talk|steer)\(/u;
 const UNDER_RUNTIMES = /^(?:runtimes|test-support)\//u;
 
 /** Each prompt call in `text` (a file under `agent-service/`), by the top-level function it sits in. */
@@ -69,7 +67,7 @@ const promptCallsOf = (file: string, text: string): string[] => {
   let holder = "";
   return text.split("\n").flatMap((line) => {
     holder = TOP_LEVEL.exec(line)?.groups?.name ?? holder;
-    const isCall = RUNTIME_PROMPT.test(line) || COMPACT_PROMPT.test(line);
+    const isCall = RUNTIME_PROMPT.test(line);
     return isCall ? [`${file} ${holder}`] : [];
   });
 };
