@@ -128,7 +128,7 @@ class FlowTest: XCTestCase {
     /// The page's Back, while a page (an ask, a matter, a person) is open over the thread.
     var back: XCUIElement { app.buttons["Back"] }
 
-    /// Back to the thread, by the page's system Back.
+    /// Back to the thread, by the page's Back.
     func goBack(_ page: String) {
         back.tap()
         vanishes(back, "\(page), closed")

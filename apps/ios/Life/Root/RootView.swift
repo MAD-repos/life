@@ -104,7 +104,6 @@ struct RootView: View {
                 // The field focused and no software keyboard came (a hardware keyboard, dictation): hidden all the same.
                 .task(id: isAsking) { await observeHardwareKeyboard() }
                 // On the tab view, so both tabs' pages take them: a page zooms out of its row in either tab.
-                .environment(\.hasTrailingSideBar, sideBar == .trailing)
                 .environment(\.pageZoom, pageZoom)
                 // Life out of reach, said once for both tabs and every page pushed on them: a glass capsule floating
                 // at the top, over whatever is there (the owner's ruling, 17 Dec 2026).
@@ -154,6 +153,8 @@ struct RootView: View {
         }
         .environment(\.designCatalog, life.designCatalog)
         .outsideThreadDoor(door)
+        // Around the door, so its sheets and covers read it too: their Back and Close are the system's on that rail.
+        .environment(\.hasTrailingSideBar, sideBar == .trailing)
         .onChange(of: capture.needsLightCheck) {
             guard capture.needsLightCheck else { return }
             capture.needsLightCheck = false
