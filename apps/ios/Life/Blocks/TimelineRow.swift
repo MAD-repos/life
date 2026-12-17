@@ -55,6 +55,8 @@ internal struct TimelineRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, Metrics.Spacing.s)
+        // One that opens is a full tap target, even a short title whose day the row above already names.
+        .frame(minHeight: item.ref == nil ? nil : Metrics.tapTarget)
         .contentShape(.rect)
     }
 
