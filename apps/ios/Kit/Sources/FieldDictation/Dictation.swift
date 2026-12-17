@@ -62,15 +62,15 @@ public final class Dictation {
     static let samplesKept: Int = 120
 
     /// Current microphone or transcription state.
-    public private(set) var phase: Phase = .rest
+    public internal(set) var phase: Phase = .rest
     /// Recoverable error for this field, cleared on explicit cancel/discard.
     public private(set) var problem: Problem?
     /// Last completed result, identified separately even when words repeat.
     public private(set) var landed: Landed?
     /// Display only. The draft, selection, typing indicators and Send never read provisional words.
-    public private(set) var preview = ""
+    public internal(set) var preview = ""
     /// Live streaming words with per-word arrival timestamps for left-to-right glyph reveal.
-    public private(set) var liveWords: [LiveWord] = []
+    public internal(set) var liveWords: [LiveWord] = []
     /// Optional explicit preview strategy override (used by tests); defaults from `isLocal` and `target`.
     public var previewStrategy: PreviewStrategy?
     var previewEvery: Duration = .milliseconds(600)
@@ -78,15 +78,15 @@ public final class Dictation {
     var hearingPreview: Bool = false
     var target = ServerClient.DictationTarget.field
     /// The run's loudness, 0 to 1, one per `sampleEvery`, newest last; `sampledAt` is the newest's time.
-    public private(set) var levels: [Double] = []
+    public internal(set) var levels: [Double] = []
     /// Time of the last microphone sample.
-    public private(set) var sampledAt = Date.now
+    public internal(set) var sampledAt = Date.now
     /// Time of the most recent start request.
     public private(set) var runStarted = Date.now
     /// Whether recording permission was denied.
     public private(set) var isRefused: Bool
     /// Whether this run sends once its words land (stopped by Send, or a slide up from the microphone).
-    public private(set) var isSending = false
+    public internal(set) var isSending = false
     /// Active or pending on-disk recovery ID, retained until confirmed insertion or explicit discard.
     public private(set) var activeRecoveryID: UUID?
 

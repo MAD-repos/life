@@ -1,4 +1,5 @@
 import Foundation
+import ServerAPI
 
 extension Dictation {
     var resolvedPreviewStrategy: PreviewStrategy {
