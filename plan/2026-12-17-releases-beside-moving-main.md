@@ -1,9 +1,9 @@
-# Releases that come out while main keeps moving [BUILDING]
+# Releases that come out while main keeps moving [REVIEW]
 
 Created: 2026-12-17
 Updated: 2026-12-17
 Branch: t3/releases-beside-moving-main
-PRs: none yet
+Dependencies: #3397, #3408
 
 ## Objective
 
@@ -12,7 +12,7 @@ When the owner says "release", a release comes out. Main never stops for it.
 The owner's model, 17 Dec 2026: main is always a moving target and the full suite on it will always find something
 broken. Repairers keep it from drifting while work keeps landing at full speed. Releases have to come out anyway.
 
-## The flaw
+## Original failure mode (before this change)
 
 A failed candidate is repaired on main, then the promoter pins **main's tip** again for "ONE combined recheck that
 includes later work" (`docs/releasing.md` "Recheck"; `endRound` in `promotion-repair.ts` returns to `idle`, then
@@ -105,7 +105,7 @@ More frequent tip checks still admit intervening failures. Pinning the repair bo
 new off-main commits, remote staging refs, special folds and empty batches. It does not guarantee
 progress if defects arrive before the last fix. Track those separately from post-fix arrivals.
 
-For M2 to M5 replace the pick and fold cases below with rehearsal checks for later broken landings,
+M2 through M5 use rehearsal checks for later broken landings,
 out-of-order and missing fixes, an intervening failure, restart, exact verifier approval, autofix,
 a moved production base, emergency sync and release races. Keep #3397 then #3408 as the intended
 base after the v0.10.0 hold. Reshape agreed on 17 Dec.
@@ -129,10 +129,10 @@ already promoted production tip on the owner's word, even if a newer batch is be
 ## Milestones
 
 - [x] M1 replay and independent plan review
-- [ ] M2 and M3 pin reports and autofix, rehearse later and intervening failures, missing and unordered
+- [x] M2 and M3 pin reports and autofix, rehearse later and intervening failures, missing and unordered
       fixes, restart, exact approval, moved base and emergency fold
-- [ ] M4 release during repair and rehearse production and tag races
-- [ ] M5 update coordinator brief and release docs
+- [x] M4 release during repair and rehearse production and tag races
+- [x] M5 update coordinator brief and release docs
 - [ ] M6 coordinator launches primary Opus review. Wait for clear review, v0.10.0 freeze lift and
       #3397 then #3408. Rebase, land through the merge door and observe the first live batch.
       Never approve verifier changes here. Roll back through a reviewed revert.

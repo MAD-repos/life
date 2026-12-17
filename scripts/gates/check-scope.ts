@@ -57,6 +57,7 @@ const RELEASE_FILES = new Set([
   "scripts/doors/door-measure-biome.ts",
   "scripts/doors/promotion.ts",
   "scripts/doors/promotion-io.ts",
+  "scripts/doors/promotion-candidate.ts",
   "scripts/doors/promotion-approval.ts",
   "scripts/doors/promotion-repair.ts",
   "scripts/doors/promotion-run.ts",
