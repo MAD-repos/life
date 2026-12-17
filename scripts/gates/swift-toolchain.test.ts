@@ -5,6 +5,8 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { swiftCodeOf } from "./gate-source.test";
 import { SWIFT_PACKAGES } from "./swift-check-steps";
 
+const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+
 const SWIFT_TARGET_DEFINITION =
   /\.target\(\s*name:\s*"(\w+)",\s*dependencies:\s*\[([^\]]*)\]/g;
 const SWIFT_DEPENDENCY_NAME = /"(\w+)"/g;
@@ -298,7 +300,8 @@ const dependencyErrors = (
       .map((dependency) => `${name} -> ${dependency}`)
   );
 
-test("split Kit targets have line ceilings and compiler-enforced one-way responsibilities", () => {
+// A size budget: listed, not blocking (the owner's ruling of 17 Dec; CONTRIBUTING "What blocks").
+listedTest("split Kit targets stay within their line ceilings", () => {
   const counts: Record<string, number> = {};
   for (const name of Object.keys(APPLE_DEPENDENCIES)) {
     counts[name] = repoFiles(
@@ -316,6 +319,9 @@ test("split Kit targets have line ceilings and compiler-enforced one-way respons
   expect(
     lineBudgetErrors(counts, { ...APPLE_TARGET_LIMITS, ...CACHE_TARGET_LIMITS })
   ).toEqual([]);
+});
+
+test("split Kit targets have compiler-enforced one-way responsibilities", () => {
   const manifest = readFileSync(
     `${LIFE_CODE_DIR}/apps/ios/Kit/Package.swift`,
     "utf8"
