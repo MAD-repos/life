@@ -32,8 +32,10 @@ export function conversationFactsSql(
   ids: string[],
   due: SQL
 ) {
+  // The unary + keeps SQLite off the source's index: by source it walked every later job of the source, each row
+  // read from disk, for each conversation; by state it reads the few jobs waiting or failed.
   const jobIn = (...states: string[]) =>
-    sql`exists (select 1 from transcription_jobs j where j.source_id = c.source_id
+    sql`exists (select 1 from transcription_jobs j where +j.source_id = c.source_id
         and ${touchesJob()} and j.state in (${sql.join(
           states.map((state) => sql`${state}`),
           sql`, `
@@ -49,7 +51,7 @@ export function conversationFactsSql(
           or exists (select 1 from speech_fragments f where f.source_id = c.source_id
             and f.object_key is not null and ${touchesJob("c", "f")}) as busy,
         ${jobIn("submitted")} as sent, ${jobIn("failed")} as failed,
-        exists (select 1 from transcription_jobs j where j.source_id = c.source_id
+        exists (select 1 from transcription_jobs j where +j.source_id = c.source_id
           and ${touchesJob()} and ${waitsForCredits("j")}) as for_credits,
         exists (select 1 from turns t where ${holdsTurn()}) as words,
         exists (select 1 from intelligence_runs r
