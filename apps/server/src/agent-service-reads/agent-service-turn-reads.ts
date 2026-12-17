@@ -252,3 +252,15 @@ export const lastTurnsOf = (
   }
   return out;
 };
+
+/** The assignment of the first turn before `turn` that ran in session `session`; undefined when the agent service ran none. */
+export const firstAssignmentInSession = (
+  db: Database,
+  session: string,
+  turn: number
+): string | undefined =>
+  db
+    .query<{ assignmentId: string }, [string, number]>(
+      "select assignment_id as assignmentId from turn where session = ? and id < ? order by id limit 1"
+    )
+    .get(session, turn)?.assignmentId;

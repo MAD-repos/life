@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
+import { firstAssignmentInSession } from "../../agent-service-reads/agent-service-turn-reads";
 import {
   readMatterById,
   readMergedInto,
@@ -65,14 +66,10 @@ export const isFullPowerSession = async (
   session: string,
   turn: number
 ): Promise<boolean> => {
-  const first = db
-    .query<{ assignmentId: string }, [string, number]>(
-      "select assignment_id as assignmentId from turn where session = ? and id < ? order by id limit 1"
-    )
-    .get(session, turn);
-  if (!first) {
+  const first = firstAssignmentInSession(db, session, turn);
+  if (first === undefined) {
     return true;
   }
-  const s = assignmentOf(db, first.assignmentId);
+  const s = assignmentOf(db, first);
   return s !== null && (await readAssignmentPower(s)) === "full";
 };

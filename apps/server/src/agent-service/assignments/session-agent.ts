@@ -14,6 +14,7 @@ import { MAIN_QUESTION } from "../../events/events";
 import { readInForce } from "../../memory/ledger/instructions";
 import type { Agent as SessionAgent } from "../runtimes/contract";
 import { PrePromptCancelled } from "../runtimes/contract";
+import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
 import {
   activeTurnCredentialOf,
   agentToolConnectionOf,
@@ -65,6 +66,26 @@ function isInteractiveStart(
     assignmentOf(db, start.assignmentId)?.opened_by === "owner"
   );
 }
+
+/** Turn `start.turnId`'s credential, refused unless it is this agent's on this assignment; none outside a turn. */
+const turnGrantOf = (
+  db: AgentService["db"],
+  a: AgentRow,
+  start: { assignmentId?: string; turnId?: number }
+): TurnCredentialGrant | undefined => {
+  if (start.turnId === undefined) {
+    return undefined;
+  }
+  const grant = activeTurnCredentialOf(db, start.turnId);
+  if (
+    !grant ||
+    grant.agentId !== a.id ||
+    grant.assignmentId !== start.assignmentId
+  ) {
+    throw new PrePromptCancelled("turn credential unavailable");
+  }
+  return grant;
+};
 
 /**
  * The OpenRouter/pi routing speed for a session (`fast` for interactive & follow-throughs, `cheap` for background),
@@ -136,18 +157,7 @@ export function sessionAgentFor(
       !isRegistrationAssignment(db, a.id, start.assignmentId));
   const profile = isOtherWork ? { ...a, brief: readWorkerBrief() } : a;
   const routeSpeed = sessionSpeedOf(db, a, start);
-  const grant =
-    start.turnId === undefined
-      ? undefined
-      : activeTurnCredentialOf(db, start.turnId);
-  if (
-    start.turnId !== undefined &&
-    (!grant ||
-      grant.agentId !== a.id ||
-      grant.assignmentId !== start.assignmentId)
-  ) {
-    throw new PrePromptCancelled("turn credential unavailable");
-  }
+  const grant = turnGrantOf(db, a, start);
   const { subjectKey } = start;
   return {
     ...model,

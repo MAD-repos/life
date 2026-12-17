@@ -283,6 +283,26 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
   return result.kind === "started" || result.kind === "settled";
 }
 
+/**
+ * The session turn `turn` resumes, or null when it starts a fresh one: a `reads` turn always does, and a full one never
+ * resumes a session `reads` work opened.
+ */
+const resumedSessionOf = async (
+  db: AgentService["db"],
+  { session, s }: { s: AssignmentRow; session: string | null },
+  turn: number,
+  state: "running" | "idle" | "gone" | null
+): Promise<string | null> => {
+  const power = activeTurnCredentialOf(db, turn)?.power ?? "reads";
+  return session &&
+    state !== "gone" &&
+    power === "full" &&
+    canResumeWork(db, s, session, turn) &&
+    (await isFullPowerSession(db, session, turn))
+    ? session
+    : null;
+};
+
 /** Dispatches a wake turn in its runtime using the frozen, revalidated `events`. */
 async function dispatchWake(
   agentService: AgentService,
@@ -322,15 +342,13 @@ async function dispatchWake(
     requestedWorkSince() === undefined && isOwn && cause === "deadline"
       ? lastSweptEnd(db, s.id, turn)
       : undefined;
-  const { session } = a;
-  // A `reads` turn always starts a fresh session, and a full one never resumes a session `reads` work opened.
-  const power = activeTurnCredentialOf(db, turn)?.power ?? "reads";
-  const isFresh =
-    !session ||
-    state === "gone" ||
-    power === "reads" ||
-    !canResumeWork(db, s, session, turn) ||
-    !(await isFullPowerSession(db, session, turn));
+  const session = await resumedSessionOf(
+    db,
+    { s, session: a.session },
+    turn,
+    state
+  );
+  const isFresh = session === null;
   const moved = [
     ...(requestedWorkSince() === undefined
       ? await movedLinesOf(agentService, move, s, a)
@@ -353,7 +371,7 @@ async function dispatchWake(
   const agent = sessionAgentFor(db, a, {
     assignmentId: s.id,
     cause,
-    session: isFresh ? null : session,
+    session,
     subjectKey: s.matter_id ?? undefined,
     turnId: turn,
   });
