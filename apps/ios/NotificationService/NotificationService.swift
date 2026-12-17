@@ -208,6 +208,12 @@ extension UNNotificationContent {
     ) -> UNNotificationContent {
         guard let content = mutableCopy() as? UNMutableNotificationContent else { return self }
         content.title = card.title
+        if card.draftReady != nil, let life, let client {
+            content.title = card.displayTitle(
+                using: NotificationWording.read(
+                    kind: "requestForOwner.new", origin: life, client: client,
+                    defaults: AppGroup.defaults, isDraftReady: true))
+        }
         content.subtitle = card.subtitle
         content.body = card.body
         content.threadIdentifier = card.thread

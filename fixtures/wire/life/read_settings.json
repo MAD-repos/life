@@ -285,6 +285,24 @@
                     "editor": {
                       "kind": "text"
                     },
+                    "key": "title",
+                    "label": "Title",
+                    "required": false
+                  }
+                ],
+                "kind": "object"
+              },
+              "key": "draftReady",
+              "label": "Draft Ready",
+              "required": false
+            },
+            {
+              "editor": {
+                "fields": [
+                  {
+                    "editor": {
+                      "kind": "text"
+                    },
                     "key": "body",
                     "label": "Body",
                     "required": false
@@ -417,7 +435,7 @@
       "info": {
         "default": "Life shows its usual titles and previews.",
         "effect": "Your iPhone uses your wording on the lock screen. Include {original} wherever you want the usual text.",
-        "note": "Cards keep their actual question or draft. If iOS can’t run Life, it shows a generic alert.",
+        "note": "Draft titles keep the recipient first. Questions and draft text stay intact. If iOS can’t run Life, it shows a generic alert.",
         "title": "Notification wording",
         "what": "Change the title or body of each kind of push notification."
       },

@@ -779,6 +779,8 @@ test("notification wording accepts sparse templates and rejects blank or unknown
   const valid = (notificationWording: unknown) =>
     SettingsSchema.safeParse({ phone: { notificationWording } }).success;
   expect(valid({ answer: { body: "Ready! {original}" } })).toBe(true);
+  expect(valid({ draftReady: { title: "Reply ready" } })).toBe(true);
+  expect(valid({ draftReady: { body: "Changed" } })).toBe(false);
   expect(valid({})).toBe(true);
   expect(valid({ answer: { title: "  " } })).toBe(false);
   expect(valid({ answer: { sound: "loud" } })).toBe(false);

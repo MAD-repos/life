@@ -10,7 +10,7 @@
       "what": "Change the title or body of each kind of push notification.",
       "effect": "Your iPhone uses your wording on the lock screen. Include {original} wherever you want the usual text.",
       "default": "Life shows its usual titles and previews.",
-      "note": "Cards keep their actual question or draft. If iOS can’t run Life, it shows a generic alert."
+      "note": "Draft titles keep the recipient first. Questions and draft text stay intact. If iOS can’t run Life, it shows a generic alert."
     }
   },
   {

@@ -5,6 +5,23 @@ import UserNotifications
 /// A card's notification, written on the phone from the card Life sent (`read_pending_owner_requests`): Life's own words, clipped (a
 /// draft never: what he sends is what he read), never words of the phone's. The push carried none (`host/owner-request-push.ts`): only the card's `pushId`.
 public struct OwnerRequestNotification: Sendable, Equatable {
+    public enum InboxLookup {
+        case found(requestForOwner: RequestForOwner, card: String)
+        case notFound
+        case unreadableCard(String)
+        case unreadable(String)
+    }
+
+    /// Outcome of resolving a notification's `pushId` against the current pairing.
+    public enum Lookup: Sendable, Equatable {
+        case found(RequestForOwner)
+        case notFound
+        /// The inbox positively contained `pushId`, but this build could not decode its `RequestForOwner` payload.
+        case unreadableCard(String)
+        case unreachable
+        case failed(String)
+    }
+
     /// The card's `title`.
     public let title: String
     /// Who asks, and the matter it belongs to.
@@ -21,6 +38,9 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     /// A chat-draft card's draft-ready ids (its bubbles' digest): then the card itself is not kept (spec §8.1).
     public var draftReady: DraftReadyNotification.Kept?
 
+    /// Only used while rendering. Never include the recipient in the kept metadata.
+    private var draftRecipient: String?
+
     /// What the notification's `userInfo` keeps beside the pairing stamp: the card, or a chat-draft card's ids alone.
     public var kept: [String: String] {
         draftReady.map { [DraftReadyNotification.keptKey: DraftReadyNotification.keptText($0)] } ?? [
@@ -36,13 +56,6 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     public static func of(pushId: String, inbox: String) -> Self? {
         guard case .found(let requestForOwner, let card) = find(pushId: pushId, in: inbox) else { return nil }
         return of(requestForOwner, card: card)
-    }
-
-    public enum InboxLookup {
-        case found(requestForOwner: RequestForOwner, card: String)
-        case notFound
-        case unreadableCard(String)
-        case unreadable(String)
     }
 
     /// Distinguishes an authoritative absence (valid `requestsForOwner` array without `pushId`) from an unreadable inbox reply
@@ -72,7 +85,8 @@ public struct OwnerRequestNotification: Sendable, Equatable {
                 body: DraftReadyNotification.body(words),
                 thread: thread, card: card, category: category,
                 draftReady: .init(
-                    digest: DraftReadyNotification.digest(of: words), isSendable: sendOption(requestForOwner) != nil))
+                    digest: DraftReadyNotification.digest(of: words), isSendable: sendOption(requestForOwner) != nil),
+                draftRecipient: draft.to)
         }
         let who = requestForOwner.agentName(runtime: nil) ?? "Life"
         let subtitle = [who, requestForOwner.matter?.name, requestForOwner.deadline.map { DeadlineWords.when($0) }]
@@ -126,16 +140,6 @@ public struct OwnerRequestNotification: Sendable, Equatable {
             let requestForOwner = decodeRequestForOwner(card), requestForOwner.pushId == pushId
         else { return nil }
         return requestForOwner
-    }
-
-    /// Outcome of resolving a notification's `pushId` against the current pairing.
-    public enum Lookup: Sendable, Equatable {
-        case found(RequestForOwner)
-        case notFound
-        /// The inbox positively contained `pushId`, but this build could not decode its `RequestForOwner` payload.
-        case unreadableCard(String)
-        case unreachable
-        case failed(String)
     }
 
     /// The card as kept (its JSON), if this build reads it.
@@ -305,6 +309,13 @@ public struct OwnerRequestNotification: Sendable, Equatable {
         let head = line.prefix(limit - 1)
         let cut = head.lastIndex(of: " ").map { head[..<$0] } ?? head
         return "\(cut.trimmingCharacters(in: .whitespaces))…"
+    }
+
+    /// Custom wording cannot displace the recipient from the start of a sendable preview.
+    public func displayTitle(using wording: NotificationWording?) -> String {
+        guard let draftRecipient, let wording else { return title }
+        let custom: String = wording.title(of: title)
+        return custom.hasPrefix(title) ? custom : "\(draftRecipient) · \(custom)"
     }
 }
 
