@@ -1,21 +1,24 @@
-# Native agents with Life capabilities [PAUSED]
+# Native agents with Life capabilities [DONE]
 
 Created: 2026-12-17
 Updated: 2026-12-17
-Branch: t3/life-agent-harness-value
-PR: [#3417](https://github.com/eric-edouard/life/pull/3417)
+Branch: t3/life-agent-capability-acquisition
+PRs: [#3417](https://github.com/eric-edouard/life/pull/3417)
 
 **Life starts with the best native agent experience available to the user.** Every addition should make the agent more capable, better informed or more useful. Every restriction needs a concrete reason. The person gets the outcome. The agent gets an environment that makes helping easy.
 
-The owner approved P0 through P2 including necessary prompt version changes. **Stop before P3 for discussion.** No babysitting, proactive activation, new permissions, data conversion or changes to the chosen provider. The [earlier plan](2026-12-16-unhobble-life-agents.md) tracks separate work on tool receipts, recovery and waits.
+The owner approved the initial baseline and both new playbook prompt versions on 17 Dec. The discussion replaced the proposed babysitting phase with native capability acquisition. No new permissions, real-world test tasks, data conversion or proactive activation. The [earlier plan](2026-12-16-unhobble-life-agents.md) tracks separate work on receipts, recovery and waits.
 
 ## Milestones
 
 - [x] Baseline · P0. Record the native baseline and responsibilities in the harness guide.
 - [x] Codex · P1. Audit differences from ordinary Codex, remove unjustified restrictions and prove isolation.
 - [x] Environment · P2. Simplify the standing instructions and make capabilities easy to discover. Verify behavior.
-- [ ] Delivery · Publish P0 through P2 after independent review and the release hold.
-- [ ] Discussion · Stop before P3. Decide together how to evaluate real requests.
+- [x] Delivery · P0 through P2 landed in #3417 after independent review.
+- [x] Discussion · Keep babysitting as an optional diagnostic.
+- [x] Playbook · Describe judgment and capability acquisition in the native agent environment.
+- [x] Persistence · Verify a first skill, a local CLI and personal tool discovery across sessions.
+- [x] Verification · Check permissions and run live prompt cases on fabricated inputs. Track review and delivery on the PR.
 
 ## P0. Start with the agent
 
@@ -39,13 +42,25 @@ Remove delegation based on length, forced project creation, automatic research s
 
 Compare assembled instructions, run the affected prompt cases and regenerate receipts and documentation. Test direct answers, alternative wording and access, questions on existing Matters, decisions, resumption and restricted turns. Verify the agent can choose different routes to the same outcome. Check prompt size and user-visible cost where measurable. Revert affected code and prompt revisions together on failure, never erase work or replay actions.
 
-## P3. Real requests, pending discussion
+## P3. Learn to do more within existing authority
 
-Use the existing babysitting skill as the feedback loop. Proposed standard for discussion: judge the independently established outcome an excellent native agent would achieve, allow a better route, count every nudge, and separate missing information, absent capabilities, unnecessary constraints, failed continuation and model errors. Fix recurring causes. No new evaluation service. Do not change the skill or run this phase yet.
+Intelligence belongs in every layer. Life supplies evidence and search. The agent chooses what to investigate and how to verify it. Life delivers events. The agent allocates attention, changes course when a strategy stalls and decides when a person needs to know. Life persists commitments, wakes and recovery. The agent chooses what to pursue, how and when. Life renders answers, requests and decisions and verifies approvals. The agent chooses the interaction. A native runtime supplies tools. The agent can improve its working environment as part of ordinary work.
 
-## P4. Initiative, outside this delivery
+Replace the proposed routine comparison against a supervisor with ordinary use. Keep the existing babysitting skill for diagnosing unexplained failures. Distinguish missing evidence, missing tools, avoidable restrictions, broken continuation and model errors. Fix causes across cases. No permanent evaluator or automatic intervention.
 
-Once requested work is excellent, focus on understanding continuous personal data, discovering responsibilities and opportunities, coordinating many Matters, noticing a failing approach even when follow-ups run on time, and allocating effort by consequence. Distinguish the decisions to investigate, to invest more effort and to interrupt the person. A stalled support case can deserve a fresh investigation before it deserves another notification.
+### Implementation and evidence
+
+- Give Ask Life and full workers a short, versioned playbook. When useful, discover, install or build skills, CLIs and utilities, verify the result and retain reusable improvements at the narrowest suitable scope. Explain durable native locations and where Codex configuration is temporary. Keep details near the tools. Prefer native facilities over a new installer, registry or permission system.
+- Never grant authority through capability. Only within authorized work, with trustworthy sources and existing rights. Keep restricted turns restricted and recorded content untrusted. No permission expansion, new data sharing, spend, external action or project change without the applicable approval. No change to send guards, provider, plugin isolation or credential rotation.
+- Ensure full Codex homes link the native skills directory even on the first install. The shared main home can collide with a real directory created by Codex. Use a distinct private linked home for that pool without touching existing files. Keep personal MCP configuration in the ordinary native home and out of rotating Life configuration. Let agents verify discovery in a fresh session. Respect disabled servers. No edits to personal settings by this change.
+- Exercise synthetic owner and restricted homes, including a missing skills directory, existing non-link collision and session replacement. Prove skill discovery and CLI reuse with disposable files and the installed Codex CLI, and exercise retained MCP settings. Check the existing credential, guard and reader cases. Measure model behavior on fabricated tasks with and without authority. Regenerate receipts, docs and gates. Roll back code and prompts together if needed, preserving user tools.
+- Keep examples and implementation decisions in the harness guide. Leave the live service, personal tools and owner data untouched during verification.
+
+## P4. Initiative
+
+The owner clarified one condition for good judgment. Deliver active instructions, priorities and decision-critical context before the agent chooses what to read, including on resumption. A reference alone is insufficient. Keep the scope and expiry visible and distinguish owner direction from evidence. Leave methods to the agent and detailed reference material on demand.
+
+The next engineering problem is allocating intelligence across continuous data and many Matters. Agents judge what to investigate, how much effort to invest and when to interrupt, given consequences, evidence, uncertainty and time. A stalled case can deserve more investigation before another notification. Use existing event, attention and wake mechanisms. No change to the user's activation choices.
 
 ## Implementation record
 
@@ -81,4 +96,12 @@ The initial main brief went from 12,211 characters to 4,538 on fabricated data. 
 
 The concurrent work on steered replies landed as main-session v12. The combined v13 preserves early scoped updates, changing scope and evidence of progress. It measured 5,067 characters against v12’s 11,604 in the evaluation. A trial simulated a help lookup instead of returning a phrase. Another gave a correct time without the phone heading. The combined prompt clarifies phrase fields, keeps the phone heading and distinguishes a quick lookup from longer work after a trial narrated an initial calendar check. It retains the distinction between recording work, handing it off and verifying completion. All 19 live model cases on fabricated inputs passed, including the four additional cases for progress, work selection and failed reads. These measure responses, not execution. TypeScript and scoped lint passed. No live owner task, activation or device test.
 
-P0 through P2 are ready for publication review. The requested stop is before P3. Discuss the outcome standard and when to try it on real requests. Leave initiative and babysitting unchanged.
+P0 through P2 passed independent verification on main at `84823bb73e`. The owner then chose the revised P3 above.
+
+### Capability acquisition and proof
+
+Ask Life v14 and the worker brief v7 describe how agents can improve their tools within existing authority. Four new cases cover installing a utility, a new service requiring approval, reuse and a restricted turn. All 23 live model cases on fabricated inputs passed across the main session, answer opening and worker brief. These measure replies. TypeScript and scoped lint passed. An optional file length check flagged an unchanged host file already above its cap.
+
+On a fresh installation the first skill could disappear with the private session. Full Ask Life now links the native skills directory from the start. In disposable homes, Codex CLI 0.178.0 installed a synthetic skill and command. After removal of the first session home, both a fresh full main process and a native Codex process discovered the skill and ran the command by path. The reader home had no skill link. The managed upgrade probe passed with credential rotation and a separate personal MCP server. The probe exercised the runtime directly. No live owner task, device test or change to personal tools.
+
+A synthetic warm Ask Life test changed a delivery priority between turns on the same thread. The second Codex request carried the new instruction without a lookup and omitted the old one from the new input. This checks delivery. The model still judges relevance and chooses its response.

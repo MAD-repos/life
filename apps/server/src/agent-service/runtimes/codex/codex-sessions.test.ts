@@ -8,9 +8,10 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isThere } from "../../../core/files";
 import { CODEX_HOME } from "../../../models/runtime-auth";
 import { SEND_GUARD_HOOK } from "../send-guard";
 import { OUTSIDE_NOTICE } from "../tool-results";
@@ -226,6 +227,41 @@ describe("codexSpentSinceOf", () => {
     });
     expect(codexSpentSinceOf(lines, "")).toMatchObject({ tokensOut: 120 });
     expect(codexSpentSinceOf(lines, "2026-12-02T00:00:00Z")).toBeUndefined();
+  });
+});
+
+describe("native skill installation", () => {
+  it("keeps the first installed skill after the private home is discarded", async () => {
+    const own = join(fakeDir, "new-owner");
+    const reader = await readerCodexHome(own, join(fakeDir, "new-reader"));
+    expect(isThere(join(own, "skills"))).toBe(false);
+    const first = await mainCodexHome(own, join(fakeDir, "first-ask"));
+    const skill = join("skills", "offline-convert");
+    await mkdir(join(first, skill));
+    await writeFile(join(first, skill, "SKILL.md"), "Use the local converter.");
+    await rm(first, { recursive: true });
+    const next = await mainCodexHome(own, join(fakeDir, "next-ask"));
+    const files = await Promise.all(
+      [own, next].map((home) => readFile(join(home, skill, "SKILL.md"), "utf8"))
+    );
+    expect(files).toStrictEqual([
+      "Use the local converter.",
+      "Use the local converter.",
+    ]);
+    expect(await Bun.file(join(reader, skill, "SKILL.md")).exists()).toBe(
+      false
+    );
+  });
+
+  it("never overwrites a different skills directory to make a link", async () => {
+    const home = join(fakeDir, "occupied");
+    const file = join(home, "skills", "keep");
+    await mkdir(join(home, "skills"), { recursive: true });
+    await writeFile(file, "existing");
+    await expect(
+      mainCodexHome(join(fakeDir, "other-owner"), home)
+    ).rejects.toThrow();
+    expect(await readFile(file, "utf8")).toBe("existing");
   });
 });
 

@@ -76,7 +76,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Parts on: own Life or a second one (`ownLife`, `otherLife`), its reads (`secondLifeReading`), Apify (`apify`). Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`. Before it, the agent's own brief.",
     subgroup: "Briefs",
-    when: "Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`).",
+    when: "Every registered worker session, including tool acquisition on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`).",
   },
   "answer-first": {
     frame: "brief",
@@ -170,7 +170,7 @@ export const CATALOG: Record<string, Entry> = {
   "main-session": {
     frame: "brief",
     subgroup: "Briefs",
-    when: "The main session’s environment, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`).",
+    when: "The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`).",
   },
   "main-session-carried": {
     frame: "brief",
