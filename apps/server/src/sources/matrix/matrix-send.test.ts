@@ -89,17 +89,17 @@ test("a send joins the room, then puts exactly the text once under its transacti
     synapse: synapseWith({}, [["!r:life.local", "$ev1", 1234]]),
     token: "made-up",
   };
-  const handed: number[] = [];
+  const handed: [number, readonly string[] | undefined][] = [];
   try {
     expect(
       await matrixSend("fake", { at, roomOf: (c) => c }).send(
         { chat: "!r:life.local", text: "See you at 8" },
         "dec_000000000001",
-        () => handed.push(seen.length)
+        (ids) => handed.push([seen.length, ids])
       )
     ).toEqual(["fake:!r:life.local/1234"]);
-    // Handed once the PUT returned (join and PUT seen), before the bridge's confirmation.
-    expect(handed).toEqual([2]);
+    // Handed once the PUT returned (join and PUT seen), before the bridge's confirmation, with Life's id of its message.
+    expect(handed).toEqual([[2, ["fake:!r:life.local/1234"]]]);
     expect(
       matrixSend("fake", { at, roomOf: (c) => c }).limitMs({
         chat: "!r:life.local",
@@ -521,15 +521,15 @@ test("a reaction the bridge never recorded may have gone, though a message of th
   }
 });
 
-test("several parts: handed once, as the first PUT returns; a later part the bridge never confirms may have gone, saying how far it got, never retried", async () => {
+test("several parts: each handed with its id as its PUT returns, before the bridge confirms it (regression `draft-shown-twice`); a later part the bridge never confirms may have gone, saying how far it got, never retried", async () => {
   const home = fakeHomeserver(200, 200, ["$ev1", "$ev2"]);
-  const handed: number[] = [];
+  const handed: [number, readonly string[] | undefined][] = [];
   try {
     await expect(
       pathWith({ "!full": FULL }, home).send(
         { chat: ROOM_, files: [file("a"), file("b")], text: "The menu" },
         "dec_000000000019",
-        () => handed.push(home.seen.length)
+        (ids) => handed.push([home.seen.length, ids])
       )
     ).rejects.toThrow(
       "may have gone: 1 of its 2 parts were sent, the next may have gone (the homeserver took it ($ev2)"
@@ -537,8 +537,12 @@ test("several parts: handed once, as the first PUT returns; a later part the bri
   } finally {
     home.server.stop();
   }
-  // join, two uploads, the first PUT: handed then, once.
-  expect(handed).toEqual([4]);
+  // join, two uploads, then each PUT: handed then, with Life's id of its event (the raw event where the homeserver
+  // holds no number for it, as `idOf` gives it).
+  expect(handed).toEqual([
+    [4, [`fake:${ROOM_}/101`]],
+    [5, ["$ev2"]],
+  ]);
   expect(home.seen.filter((r) => r.method === "PUT")).toHaveLength(2);
   // Regression case (5 Dec 2026 review): the next refused, Life's ids of the parts that went ride on the error, for his
   // Undo (`unsend` finds no raw Matrix event); none above, where the next may have gone.

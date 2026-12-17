@@ -190,8 +190,8 @@ export function sentByCardOf(
 }
 
 /**
- * `sentBy` with each card's send in flight (`cardSendsInFlight`): the parts confirmed so far name their card before its
- * send line lands, so his phone hands each draft bubble over as its own message arrives. Memory only, never stored.
+ * `sentBy` with each card's send in flight (`cardSendsInFlight`): the parts the network took so far name their card before
+ * its send line lands, so his phone hands each draft bubble over as its own message arrives. Memory only, never stored.
  */
 const withSendsInFlight = (
   sentBy: ReadonlyMap<string, string>,
@@ -666,7 +666,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
     for (const part of cardsStampOf(fold)) {
       stampParts.push(part);
     }
-    // A part of a card's send confirmed tags its message (`withSendsInFlight`) with no stored write.
+    // A part of a card's send taken tags its message (`withSendsInFlight`) with no stored write.
     for (const [card, sent] of cardSendsInFlight()) {
       stampParts.push([card, sent.ids]);
     }
