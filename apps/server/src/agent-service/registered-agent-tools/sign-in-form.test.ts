@@ -76,6 +76,7 @@ mock.module("../../host/owner-requests/site-sign-in", () => ({
 const VIEWS = [
   matterView("mat_form_kit", ["obs_form_kit"]),
   matterView("mat_coded_kit", ["obs_coded_kit"]),
+  matterView("mat_orphan_kit", ["obs_orphan_kit"]),
 ];
 
 /** A worker's sign-in card on matter `mat_<kit>` for `url`. */
@@ -244,5 +245,44 @@ describe("his sign-in form's code step", () => {
     ]);
     expect(answerOf(id)).toStrictEqual(["sign-in"]);
     expect(await Bun.file(OWNER_REQUESTS).text()).not.toContain(CODE);
+  });
+});
+
+describe("a sign-in card no worker asked", () => {
+  test("his form is refused before any sign-in when the card has no asking assignment (one asked before the rule)", async () => {
+    const asked = await askedSignIn(
+      "orphan_kit",
+      "https://orphan.example.com/login"
+    );
+    // The same card as a pre-rule `owner` card would be stored: its lines copied under a new id, with no assignment.
+    const orphan = "dec_0bad5e1f0000";
+    const lines = (await Bun.file(OWNER_REQUESTS).text())
+      .split("\n")
+      .filter((l: string): boolean => l.includes(`"${asked}"`))
+      .map((l: string): string => {
+        const { assignment: _none, ...line } = JSON.parse(l) as Record<
+          string,
+          unknown
+        >;
+        return JSON.stringify({
+          ...line,
+          ...(line.kind === "asked" ? { asker: "owner" } : {}),
+          id: orphan,
+        });
+      });
+    await Bun.write(
+      OWNER_REQUESTS,
+      `${await Bun.file(OWNER_REQUESTS).text()}${lines.join("\n")}\n`
+    );
+    const before = tried.length;
+    const refused = await post(appAs(true), "/sign-in", {
+      cardVersion: await versionOf(orphan),
+      password: PASSWORD,
+      ref: orphan,
+    });
+    expect(refused.status).toBe(CONFLICT);
+    expect(await refused.text()).toContain("no worker asked this sign-in");
+    expect(tried).toHaveLength(before);
+    expect(answerOf(orphan)).toBeUndefined();
   });
 });

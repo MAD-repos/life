@@ -2,7 +2,9 @@ import { describe, expect, mock, test } from "bun:test";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { DAY } from "../../core/clock";
-import { OWNER_ASKER } from "../../core/life-names";
+import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
+import type { Caller } from "../../host/connector/tool-call";
+import { submitRequestAtConnector } from "../../host/http/tools/submit-request-for-owner";
 import { readOpenRequestForOwner } from "../../host/owner-requests/inbox";
 import {
   answerRequestForOwner,
@@ -26,6 +28,7 @@ import {
   setup,
   withMatters,
 } from "../test-support/test-agent-service";
+import { agentToolCallerOf } from "./agent-tool-caller";
 
 // A declined sign-in, enforced in code across workers (the Vault plan, "Handoff"): his decline on a matter refuses
 // every later sign-in card to that site on it, from a replacement worker, with another account or the site's reset
@@ -81,6 +84,7 @@ const VIEWS = [
   matterView("mat_undo_kit", ["obs_undo_kit"]),
   matterView("mat_owner_kit", ["obs_owner_kit"]),
   matterView("mat_worker_kit", ["obs_worker_kit"]),
+  matterView("mat_main_kit", ["obs_main_kit"]),
   matterView("mat_planner_kit", ["obs_planner_kit"]),
 ];
 
@@ -179,37 +183,100 @@ describe("a decline across workers", () => {
       (error: unknown) => String(error)
     );
     expect(paired).toContain("he declined signing in to example.com");
-  });
-});
-
-describe("whose sign-in card", () => {
-  test("only a worker on its own assignment asks a sign-in card: the main session, his token and a paired agent are refused on an open matter too", async () => {
-    const { agentService } = setup();
-    const s = workerOn(agentService, "worker_kit");
-    const fromWorker = await withMatters(VIEWS, () =>
-      submitAgentRequest(
-        agentService,
-        s,
-        signInCard("https://accounts.example.com/login", "work", "worker_kit")
+    // The main session's (his own, `owner`) card on that matter hears his decline too, before the worker-only rule.
+    const his = await withMatters(VIEWS, () =>
+      submitOwnerRequest(
+        OWNER_ASKER,
+        signInCard("https://login.example.com/", "personal", "decline_kit")
       )
     ).then(
       () => "asked",
       (error: unknown) => String(error)
     );
-    expect(fromWorker).toBe("asked");
-    // The main session asks as `owner` (his own cards), like his token; a paired agent over the connector by its name.
-    for (const asker of [OWNER_ASKER, "planner"]) {
-      const refused = await withMatters(VIEWS, () =>
-        submitOwnerRequest(
-          asker,
-          signInCard("https://other.example.org/login", "work", `${asker}_kit`)
+    expect(his).toContain("he declined signing in to example.com");
+  });
+});
+
+describe("whose sign-in card", () => {
+  /** What `submit_request_for_owner` answers `card` through `submit`: "asked", or the refusal's words. */
+  const outcomeOf = (submit: () => Promise<unknown>): Promise<string> =>
+    withMatters(VIEWS, submit).then(
+      () => "asked",
+      (error: unknown) => String(error)
+    );
+
+  test("a worker asks it on its own assignment, on a matter or off one, through the agent tool server", async () => {
+    const { agentService } = setup();
+    const onMatter = agentToolCallerOf(
+      agentService,
+      null,
+      workerOn(agentService, "worker_kit"),
+      undefined,
+      {} as Caller
+    );
+    expect(
+      await outcomeOf(() =>
+        onMatter.submitRequestForOwner(
+          signInCard("https://accounts.example.com/login", "work", "worker_kit")
         )
-      ).then(
-        () => "asked",
-        (error: unknown) => String(error)
-      );
+      )
+    ).toBe("asked");
+    const agent = register(agentService, {
+      brief: "Test brief",
+      runtime: "fake",
+    });
+    const offMatter = assignmentOf(
+      agentService.db,
+      openAssignment(agentService, agent, { openedBy: "owner" })
+    );
+    if (!offMatter) {
+      throw new Error("no assignment");
+    }
+    const { subject: _none, ...loose } = signInCard(
+      "https://loose.example.net/login"
+    );
+    expect(
+      await outcomeOf(() => submitAgentRequest(agentService, offMatter, loose))
+    ).toBe("asked");
+  });
+
+  test("the main session, his token, a paired agent and Life itself are refused, on an open matter or none", async () => {
+    const { agentService } = setup();
+    const main = agentToolCallerOf(
+      agentService,
+      { role: "main" } as never,
+      workerOn(agentService, "main_kit"),
+      undefined,
+      {} as Caller
+    );
+    const onMatter = signInCard(
+      "https://other.example.org/login",
+      "work",
+      "owner_kit"
+    );
+    const { subject: _none, ...loose } = onMatter;
+    const refusals = [
+      // The main session asks as `owner` through its agent tool server.
+      await outcomeOf(() => main.submitRequestForOwner(onMatter)),
+      await outcomeOf(() => main.submitRequestForOwner(loose)),
+      // His token and a paired agent at the connector.
+      await outcomeOf(() =>
+        submitRequestAtConnector({} as Caller, onMatter, undefined)
+      ),
+      await outcomeOf(() =>
+        submitRequestAtConnector(
+          { agent: "planner" } as Caller,
+          loose,
+          undefined
+        )
+      ),
+      // Life's own cards (`LIFE_ASKER`).
+      await outcomeOf(() => submitOwnerRequest(LIFE_ASKER, onMatter)),
+    ];
+    for (const refused of refusals) {
       expect(refused).toContain(SIGN_IN_IS_A_WORKERS);
     }
+    // His phone's typed card carries no `needs` (`typedRequestOf`), so it never reaches this rule.
   });
 });
 
@@ -258,17 +325,6 @@ describe("a sign-in card's rules", () => {
         needs: [{ kind: "signin", url: "https://me:pw@accounts.example.com/" }],
       })
     ).toContain("a sign-in `url` carries no user or password");
-    // A card on no matter from no assignment binds no task, so his decline could never hold: refused.
-    const { subject: _onMatter, ...unanchored } = signInCard(
-      "https://accounts.example.com/login"
-    );
-    const loose = await withMatters(VIEWS, () =>
-      submitOwnerRequest("planner", unanchored)
-    ).then(
-      () => "asked",
-      (error: unknown) => String(error)
-    );
-    expect(loose).toContain("a `signin` card belongs to a task");
     canSignIn = false;
     expect(await refusal({})).toContain(
       "Life can't sign in to websites on this Mac yet"
