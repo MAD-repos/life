@@ -114,3 +114,21 @@ calls it. Each builder proves its own piece with focused tests and mutation chec
   session and is never resumed at full power, computed per turn, no stored column. Codex needs its own config home for
   reader threads (his `~/.codex` servers merge in otherwise). SECURITY.md "Agents" lines 78, 79, 92, 423 change; two
   code comments cite a stale line number.
+- S2 (2026-12-17): 67 settings rows, 7 pacing preferences, 23 instruction effects. All 7 pacing preferences act before
+  or without a model (push level, wake, caps), so they stay settings, changeable by his words through B4: no seeding
+  into instructions (simpler than proposed). Instruction readers that truly need code: push level, quiet/batch, later,
+  budget, sensitive, exact alerts, direct wakes, impact. Words: suppress/catch/out, mode, drafts, intention, style.
+  `intentionsNow` doesn't exist. Spam mail is never read today (`mail-lookup.ts:24`, `gmail-copy.ts:39`), so "TOTO for
+  every spam mail" needs a new source read: follow-up after wave 1, not in this wave.
+
+## Contracts for wave 1 (fixed 2026-12-17)
+
+- B3 exports `standingInstructionsFor(ctx: { step: "observer" | "agent" | "main" }): { block: string; lines }` from
+  `memory/reads/instructions-view.ts`: every live line, newest first, scope in words, precedence rule in words.
+  `readInForce` returns it; the observer payload carries `block` as `instructions`.
+- Record v2: `{ id, at, said, text, scope: string, replaces?, until?, via?, effect?: { kind, about, ...params },
+  schemaVersion: 2 }`. Code effects kept: push level, quiet/batch, later, budget, sensitive, alert, impact, direct.
+  Everything else lives in `text`. One-time conversion of the 17 lines, backup kept, converter removed.
+- B2 exports `powerOf(assignment, matter): "full" | "reads"` from `agent-service/assignments/` and `Agent.power`.
+- B4 owns `host/settings/`, `wire/settings/`, `core/write-allowlists.ts`, `setting-tools.ts`; B3 does not touch them.
+  B1 owns `matter-observer.ts` prompt and routing gates; B3 only adds the payload field via `standingInstructionsFor`.
