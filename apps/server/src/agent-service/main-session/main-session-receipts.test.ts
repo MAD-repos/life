@@ -173,11 +173,21 @@ test("a deletion finds his words where only a later entry's receipt quotes them"
     savedWords: secret,
     what: "Saved to memory",
   });
+  // Words told an agent are kept verbatim too.
+  const told = await askedOf(t, "Pass that on to the test agent", (r) =>
+    t.fake.hear(r, { kind: "words", text: "Passed on." })
+  );
+  const toldEntry = told.answer.kind === "reply" ? told.answer.entry : -1;
+  keepThreadEntryAct(t.agentService.db, toldEntry, {
+    agent: "agent_test",
+    kind: "agent",
+    told: secret,
+  });
   const holds = (texts: readonly (string | null | undefined)[]) =>
     texts.some((x) => x?.includes("4471") === true);
   const holding = undeletedThreadEntriesOf(t.agentService.db)
     .filter((e) => isEntryHolding(holds, e))
     .map((e) => e.id);
   const firstEntry = first.answer.kind === "reply" ? first.answer.entry : -1;
-  expect(holding).toEqual([firstEntry, later]);
+  expect(holding).toEqual([firstEntry, later, toldEntry]);
 });
