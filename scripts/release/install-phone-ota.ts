@@ -52,6 +52,7 @@ const ROOT = join(import.meta.dir, "../..");
 const IOS = join(ROOT, "apps/ios");
 
 const FEED_TIMEOUT_SECONDS = "10";
+const HEALTH_TIMEOUT_MS = 8000;
 const HTTPS_PORT = 443;
 const TAILNET_HOST = /^[a-z0-9.-]+\.ts\.net$/iu;
 const CONTENT_LENGTH = /^content-length:[ \t]*(?<bytes>\d+)[ \t]*$/imu;
@@ -360,7 +361,10 @@ async function ensureLocalOtaServer(opts: {
     try {
       const answers = await Promise.all(
         ["/health", "/status.json"].map((route) =>
-          fetch(`http://127.0.0.1:${opts.localPort}${route}`)
+          // Above the server's own 5 s wait on the voice server, so a slow one never fails a sound server.
+          fetch(`http://127.0.0.1:${opts.localPort}${route}`, {
+            signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
+          })
         )
       );
       return answers.every((res) => res.ok);
@@ -385,11 +389,14 @@ async function ensureLocalOtaServer(opts: {
   const staged = join(opts.otaDir, "server.staged");
   await rm(staged, { force: true, recursive: true });
   await mkdir(staged, { recursive: true });
-  await Promise.all(
-    expectedCode.map(({ name, text }) => Bun.write(join(staged, name), text))
-  );
-  await checkOtaServerFolder(staged);
-  await rm(staged, { force: true, recursive: true });
+  try {
+    await Promise.all(
+      expectedCode.map(({ name, text }) => Bun.write(join(staged, name), text))
+    );
+    await checkOtaServerFolder(staged);
+  } finally {
+    await rm(staged, { force: true, recursive: true });
+  }
 
   await mkdir(dirname(launchPlist), { recursive: true });
   await mkdir(assetsDir, { recursive: true });

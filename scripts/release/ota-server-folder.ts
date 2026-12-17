@@ -79,34 +79,43 @@ export const swapServerFiles = async (
         : undefined,
     }))
   );
+  const failures: unknown[] = [];
   const isStarted = async (): Promise<boolean> => {
     try {
       return await job.restart();
-    } catch {
+    } catch (error) {
+      failures.push(error);
       return false;
     }
   };
-  let failure: unknown = "the new server did not answer";
   try {
     await Promise.all(files.map(({ path, text }) => Bun.write(path, text)));
     if (await isStarted()) {
       return;
     }
   } catch (error) {
-    failure = error;
+    failures.push(error);
   }
-  await Promise.all(
-    previous.map(({ path, text }) =>
-      text === undefined ? rm(path, { force: true }) : Bun.write(path, text)
-    )
-  );
   const hasPreviousServer = serverPaths.every(
     (path) => previous.find((file) => file.path === path)?.text !== undefined
   );
+  try {
+    await Promise.all(
+      previous.map(({ path, text }) =>
+        text === undefined ? rm(path, { force: true }) : Bun.write(path, text)
+      )
+    );
+  } catch (error) {
+    await job.stop().catch(() => undefined);
+    throw new Error(
+      "OTA_RECOVERY_FAILED: the new install page server did not start, and its previous files could not be put back",
+      { cause: error }
+    );
+  }
   if (hasPreviousServer && (await isStarted())) {
     throw new Error(
       "the new install page server did not start; the previous one is back",
-      { cause: failure }
+      { cause: failures }
     );
   }
   if (!hasPreviousServer) {
@@ -114,6 +123,6 @@ export const swapServerFiles = async (
   }
   throw new Error(
     "OTA_RECOVERY_FAILED: the new install page server did not start, and no previous one answers",
-    { cause: failure }
+    { cause: failures }
   );
 };

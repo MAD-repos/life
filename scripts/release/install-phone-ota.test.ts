@@ -260,7 +260,6 @@ it("otaHandlerOf serves only its routes, logs a whole download, and leaves HEAD 
 
 describe("install-phone-ota 13", () => {
   it("phone-ota-restores-previous-feed: a failed verify restores metadata and the previous IPA", async () => {
-    const { withScratchDir } = await import("../shared/script-cli");
     await withScratchDir("ota-publish-", async (dir) => {
       const publicDir = join(dir, "public");
       const write = async (folder: string, version: string) => {
@@ -427,37 +426,39 @@ describe("the install page's server folder", () => {
   });
 });
 
-describe("swapping the install page's server", () => {
-  const swapIn = (
-    dir: string,
-    starts: (boolean | Error)[],
-    events: string[]
-  ): Promise<void> =>
-    swapServerFiles(
-      [
-        { path: join(dir, "serve.ts"), text: "new server" },
-        { path: join(dir, "ota-view.ts"), text: "new import" },
-      ],
-      [join(dir, "serve.ts")],
-      {
-        restart: async () => {
-          const start = starts.shift() ?? false;
-          events.push(
-            `start ${await Bun.file(join(dir, "serve.ts"))
-              .text()
-              .catch(() => "none")}`
-          );
-          if (start instanceof Error) {
-            throw start;
-          }
-          return start;
-        },
-        stop: async () => {
-          events.push("stop");
-        },
-      }
-    );
+/** Swaps a new server with a new import into `dir`; each start answers in turn, and `events` records them. */
+const swapIn = (
+  dir: string,
+  starts: (boolean | Error)[],
+  events: string[]
+): Promise<void> =>
+  swapServerFiles(
+    [
+      { path: join(dir, "serve.ts"), text: "new server" },
+      { path: join(dir, "ota-view.ts"), text: "new import" },
+    ],
+    [join(dir, "serve.ts")],
+    {
+      restart: async () => {
+        const start = starts.shift() ?? false;
+        events.push(
+          `start ${await Bun.file(join(dir, "serve.ts"))
+            .text()
+            .catch(() => "none")}`
+        );
+        if (start instanceof Error) {
+          throw start;
+        }
+        return start;
+      },
+      stop: () => {
+        events.push("stop");
+        return Promise.resolve();
+      },
+    }
+  );
 
+describe("swapping the install page's server", () => {
   it("a new server that answers stays", async () => {
     await withScratchDir("ota-swap-", async (dir) => {
       await Bun.write(join(dir, "serve.ts"), "old server");
@@ -486,7 +487,9 @@ describe("swapping the install page's server", () => {
       );
     });
   });
+});
 
+describe("swapping the install page's server back", () => {
   it("a restart that throws still brings the old server back", async () => {
     await withScratchDir("ota-swap-", async (dir) => {
       await Bun.write(join(dir, "serve.ts"), "old server");
