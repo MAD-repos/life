@@ -32,9 +32,13 @@ Evidence:
   - The only blockers catchable in seconds are already caught before any PR lands: scrub (pre-push, on outgoing objects) and what-leaves (a gate test). Types takes too long on the loaded Mac.
   - #3411 is closed, not landed.
   - The post-landing door measurement (#3382) stays report-only, and plan landing-signal's C1R (refusing mode) is dropped.
-- **D4. Dated rows are listed.**
-  - Rows in `exemptions.json` and `retiring.json` that are past their due date, or that name a closed issue, become cleanup items instead of failures.
-  - Today 10 `retiring.json` rows are due 2026-12-24, so promotion would fail on the calendar alone from 25 Dec. This decision must land before then.
+- **D4. Dated rows are listed, and an expired waiver keeps waiving.**
+  - Past-due rows in `retiring.json` and `exemptions.json`, and rows that name a closed issue, become cleanup items, not failures.
+  - Today: 23 `retiring.json` rows are due 2026-12-24 (#2872, #2984), 48 more on 2026-12-31 (#2881, #3004, #3005), and 46 `exemptions.json` rows on 2026-12-31. Any row with uses left fails promotion from 25 Dec on the calendar alone, so this must land before 24 Dec.
+  - **Rows that touch security or data**, shown separately for the overseer:
+    - 5 `retiring.json` rows are the owner-pinned compatibility of 11 Dec: `storeOldJobAudio`, pre-word-time voice notes, samples without a turn, `lifelog` manifests, `speakerKinds` reader. Their date forcing a deletion is the risk, because stored audio and paid transcripts would lose their reader. Listing them protects data. They are flagged for the owner as "remove only with the archive migration".
+    - 46 `exemptions.json` rows waive a blocking check: 45 are layer-zone boundaries (`fallow`, `fallow-memory-zones`, voice split #3005), and 1 is `whole-reads` on `apps/server/src/memory/matters/` (#2881). Once past due, the waiver stays in force and the row is listed. No new waiver is allowed without a row, as today.
+    - None of the dated rows guards privacy, sends or secrets.
 - **D5. Listed test files and sections still run, in a report-only step.**
   - They run under `listedTest` (`test.skipIf(!process.env.LIFE_LISTED)`) in the normal suites. A separate `listed tests` step runs them with `LIFE_LISTED=1` and never fails the run.
   - Files stay where they are, so script-folders' "test beside its script" rule still holds.
