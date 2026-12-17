@@ -406,6 +406,7 @@ describe("outstanding remote tag guard", () => {
   );
 });
 
+/** A `gh` answering as GitHub does, its `--jq` filter run for real. */
 const writeFakeGh = async (
   dir: string,
   releases: string,
@@ -414,7 +415,7 @@ const writeFakeGh = async (
   const fakeGh = join(dir, "gh");
   await writeFile(
     fakeGh,
-    `#!/bin/sh\ncase "$*" in\n  *releases*) printf '${releases}' ;;\n  *workflows/release.yml/runs*) printf '${runsJson}' ;;\n  *) exit 1 ;;\nesac\n`
+    `#!/bin/sh\ncase "$*" in\n  *releases*) printf '${releases}' ;;\n  *workflows/release.yml/runs*) printf '${runsJson}' | jq "$4" ;;\n  *) exit 1 ;;\nesac\n`
   );
   await chmod(fakeGh, OWNER_EXECUTABLE);
   return Object.fromEntries([["PATH", `${dir}:/usr/bin:/bin`]]);
@@ -431,7 +432,7 @@ describe("release auto-resume on failed workflow with fake gh", () => {
       const ghEnv = await writeFakeGh(
         bin.path,
         "v0.9.0\\n",
-        '[{"event":"push","branch":"v0.10.0","status":"waiting","conclusion":null,"url":"https://example.test/run/1"}]'
+        '{"workflow_runs":[{"event":"push","head_branch":"v0.10.0","status":"waiting","conclusion":null,"html_url":"https://example.test/run/1"}]}'
       );
       const mails: { subject: string; text: string }[] = [];
       const { io, launches } = fakeIo(dir.path, {
@@ -460,7 +461,7 @@ describe("release auto-resume on failed workflow with fake gh", () => {
       await writeFakeGh(
         bin.path,
         "v0.9.0\\n",
-        '[{"event":"push","branch":"v0.10.0","status":"completed","conclusion":"failure","url":"https://example.test/run/1"}]'
+        '{"workflow_runs":[{"event":"push","head_branch":"v0.10.0","status":"completed","conclusion":"failure","html_url":"https://example.test/run/1"}]}'
       );
       expect(await resumePromotionIfPublished(io)).toStrictEqual({
         outcome: "unpublished",
@@ -484,7 +485,11 @@ describe("release auto-resume on published release with fake gh", () => {
       using bin = testWorkspace();
       const run = initRepo(dir.path);
       run("tag", "v0.9.0");
-      const ghEnv = await writeFakeGh(bin.path, "v0.9.0\\n", "[]");
+      const ghEnv = await writeFakeGh(
+        bin.path,
+        "v0.9.0\\n",
+        '{"workflow_runs":[]}'
+      );
       const mails: string[] = [];
       const { io, launches } = fakeIo(dir.path, {
         mail: (subject: string): boolean => {
@@ -504,7 +509,11 @@ describe("release auto-resume on published release with fake gh", () => {
         token: tokenFrom(launches[0]?.brief),
         version: "v0.10.0",
       });
-      await writeFakeGh(bin.path, "v0.9.0\\nv0.10.0\\n", "[]");
+      await writeFakeGh(
+        bin.path,
+        "v0.9.0\\nv0.10.0\\n",
+        '{"workflow_runs":[]}'
+      );
       expect(await resumePromotionIfPublished(io)).toStrictEqual({
         outcome: "published",
         version: "v0.10.0",

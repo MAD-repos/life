@@ -37,7 +37,7 @@ public protocol NamesParties {
     var parties: [Party] { get }
 }
 
-/// A read's answer text as its value: JSON (`JSONDecoder.wire`) for every read but a prose part (`Prose`).
+/// A read's answer text as its value: JSON (`JSONDecoder.wire`) by default.
 public protocol ParsedRead: Sendable {
     static func parsed(_ text: String) throws -> Self
 }

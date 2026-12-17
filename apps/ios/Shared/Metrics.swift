@@ -15,8 +15,6 @@ public enum Metrics {
     public static let chip: CGFloat = 32
     /// A row of a list (a grouped inset card): the asks, the matters, the people.
     public static let listRow: CGFloat = 60
-    /// The height of Spending's bars, a day each.
-
     /// A round icon disc leading a thread row; a reaction's corner mark; a still pie (small, and in a line); a colour swatch.
     public static let disc: CGFloat = 40
     /// A profile's face.
