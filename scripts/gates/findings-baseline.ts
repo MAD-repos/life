@@ -241,8 +241,8 @@ export const risingFindingsOf = (
   });
 };
 
-// Counts alone hide replacements. Emit one fingerprint per occurrence, without line
-// numbers or source text. Only branch comparisons need this extra evidence.
+// Hash path, diagnostic and trimmed source for each occurrence. Moving an unchanged
+// line preserves the hash, but replacing one violation with another changes it.
 const reportMembers = (
   file: string,
   findings: GateFinding[],

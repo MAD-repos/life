@@ -127,7 +127,7 @@ jobs:
     name: ${{ matrix.label }}
     needs: plan
     if: needs.plan.outputs.has_jobs == 'true'
-    strategy: &groups
+    strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -340,13 +340,38 @@ jobs:
           path: .build/hosted-proof/${{ matrix.group }}
           key: ${{ matrix.proofKey }}
 
-  # Separate runners, same group and tools. A red base is evidence, never a verdict on the head.
+  # Only spend base-runner minutes on groups that actually failed on this attempt.
+  failed:
+    needs: [plan, check]
+    if: failure() && needs.check.result == 'failure' && needs.plan.outputs.base != ''
+    permissions:
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+        shell: bash
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
+            jq -rc --argjson matrix "$MATRIX" '
+              [.jobs[] | select(.conclusion == "failure") | .name] as $failed |
+              "matrix=" + ([$matrix[] | select(.label as $name | $failed | index($name))] | tojson)
+            ' >> "$GITHUB_OUTPUT"
+
   baseline:
     name: Base / ${{ matrix.label }}
-    needs: plan
-    if: needs.plan.outputs.base != ''
+    needs: [plan, failed]
+    if: always() && needs.failed.result == 'success' && needs.failed.outputs.matrix != '[]'
     continue-on-error: true
-    strategy: *groups
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.failed.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps: *checks
@@ -364,6 +389,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json

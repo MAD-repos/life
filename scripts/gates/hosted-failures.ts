@@ -1,138 +1,86 @@
 // Advisory only. Compare the completed jobs in this attempt, never their exit codes as proof of a pass.
 import { join } from "node:path";
 
+import { execSyncResult } from "../shared/script-cli";
+
 interface Job {
   conclusion: string;
   id: number;
   name: string;
   steps: { name: string; conclusion: string }[];
 }
-interface Failure {
-  gate: string;
-  identity?: string;
-  line: string;
-  members?: string[];
-}
 const newline = /\r?\n/u;
 const timestamp = /^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z /u;
+const duration = /\[[\d.]+(?:ms|s)\]/gu;
+const location =
+  /(?<file>[\w./-]+)(?:\((?<ts>\d+),\d+\)|:(?<line>\d+)(?::\d+)?)(?=[: )]|$)/gu;
 const outcome = /^\[[\d.]+s\] (?<gate>.+) failed \(\d+\)$/u;
-const ceiling =
-  /^(?<file>.+):\d+: (?<rule>.+): (?<count>\d+) findings, ceiling (?<limit>\d+); remove new findings$/u;
-const located = /^(?<path>.+?)(?:\(\d+,\d+\)|:\d+(?::\d+)?):? (?<message>.+)$/u;
-const testFile = /^(?:##\[group\])?(?<file>[^ ]+\.test\.[jt]sx?):?$/u;
-const failedTest = /^\(fail\) (?<name>.+?)(?: \[[\d.]+ms\])?$/u;
-
-const ceilingOf = (
-  gate: string,
-  line: string,
-  match: RegExpExecArray,
-  block: string[]
-): Failure => {
-  const [, file, key, count, limit] = match;
-  const prefix = `finding ${file}: ${key}: `;
-  const members = block
-    .filter((row) => row.startsWith(prefix))
-    .map((row) => row.slice(prefix.length));
-  if (members.length !== Number(count)) {
-    return { gate, line };
+const source = new Map<string, string[]>();
+const readLine = (
+  sha: string,
+  file: string,
+  line: number
+): string | undefined => {
+  const key = `${sha}:${file}`;
+  if (!source.has(key)) {
+    const result = execSyncResult(["git", "show", key]);
+    source.set(key, result.code === 0 ? result.stdout.split(newline) : []);
   }
-  return {
-    gate,
-    line,
-    identity: JSON.stringify([gate, file, key, limit]),
-    members,
-  };
+  return source.get(key)?.[line - 1]?.trim();
 };
 
-const diagnosticsOf = (gate: string, block: string[]): Failure[] => {
-  const found: Failure[] = [];
-  let file: string | undefined;
-  for (const line of block) {
-    if (line.startsWith("listed:") || line.startsWith("finding ")) {
-      continue;
-    }
-    const bucket = ceiling.exec(line);
-    const location = located.exec(line);
-    const test = failedTest.exec(line);
-    const path = testFile.exec(line)?.[1];
-    if (path) {
-      file = path;
-    } else if (bucket) {
-      found.push(ceilingOf(gate, line, bucket, block));
-    } else if (location) {
-      found.push({
-        gate,
-        line,
-        identity: JSON.stringify([gate, location[1], location[2]]),
-      });
-    } else if (test && file) {
-      found.push({
-        gate,
-        line: `${file}: ${line}`,
-        identity: JSON.stringify([gate, file, test[1]]),
-      });
-    } else if (
-      line.startsWith("(fail)") ||
-      (line.startsWith("error:") && !line.startsWith('error: script "'))
-    ) {
-      found.push({ gate, line });
-    }
-  }
-  return found.length > 0 ? found : [{ gate, line: "unrecognized failure" }];
-};
+type ReadLine = typeof readLine;
+const normalized = (row: string, sha: string, lookup: ReadLine): string =>
+  row
+    .replace(duration, "")
+    .replace(
+      location,
+      (_match, file: string, ts: string | undefined, line: string) =>
+        JSON.stringify([
+          file,
+          lookup(sha, file, Number(ts ?? line)) ?? `unknown at ${sha}`,
+        ])
+    )
+    .trim();
 
-// The final list guards against interrupted runs and partial logs.
-const failuresOf = (log: string, group: string, sha: string): Failure[] => {
+// Require a complete gate block and the matching final failure list, including every unexpected line.
+const gatesOf = (
+  log: string,
+  group: string,
+  sha: string
+): Map<string, string[]> => {
   const lines = Bun.stripANSI(log)
     .split(newline)
-    .map((line) => line.replace(timestamp, ""));
+    .map((row) => row.replace(timestamp, ""));
   const start = lines.indexOf(`checked ${group} ${sha}`);
-  const summary = lines.findLastIndex((line) =>
-    line.startsWith("error: Failed hosted checks: ")
+  const summary = lines.findLastIndex((row) =>
+    row.startsWith("error: Failed hosted checks: ")
   );
-  if (start < 0 || summary <= start) {
-    return [];
+  const gates = new Map<string, string[]>();
+  if (start === -1 || summary <= start) {
+    return gates;
   }
-  const failures: Failure[] = [];
-  const gates: string[] = [];
-  for (let i: number = start + 1; i < summary; i += 1) {
-    const gate = outcome.exec(lines[i] ?? "")?.[1];
-    if (!gate) {
-      continue;
-    }
-    const begin = lines
-      .slice(start, i)
-      .findLastIndex(
-        (row) =>
-          row === `##[group]${gate}` || row.startsWith(`##[group]${gate} (`)
+  for (const [offset, row] of lines.slice(start, summary).entries()) {
+    const gate = outcome.exec(row)?.groups?.gate;
+    if (gate) {
+      const before = lines.slice(start, start + offset);
+      const begin = before.findLastIndex(
+        (text) =>
+          text === `##[group]${gate}` || text.startsWith(`##[group]${gate} (`)
       );
-    if (begin < 0) {
-      return [];
+      if (begin === -1 || gates.has(gate)) {
+        return new Map();
+      }
+      gates.set(
+        gate,
+        before.slice(begin + 1).filter((text) => text.trim() !== "")
+      );
     }
-    gates.push(gate);
-    failures.push(...diagnosticsOf(gate, lines.slice(start + begin + 1, i)));
   }
-  return lines[summary] === `error: Failed hosted checks: ${gates.join(", ")}`
-    ? failures
-    : [];
-};
-
-const isCovered = (base: Failure, head: Failure): boolean => {
-  if (head.identity === undefined || head.identity !== base.identity) {
-    return false;
-  }
-  if (!head.members) {
-    return true;
-  }
-  const available = [...(base.members ?? [])];
-  return head.members.every((member) => {
-    const i = available.indexOf(member);
-    if (i < 0) {
-      return false;
-    }
-    available.splice(i, 1);
-    return true;
-  });
+  return lines[summary] ===
+    `error: Failed hosted checks: ${[...gates.keys()].join(", ")}`
+    ? gates
+    : new Map();
 };
 
 const labelsOf = (
@@ -140,19 +88,32 @@ const labelsOf = (
   head: string,
   base: string,
   headLog: string,
-  baseLog: string
+  baseLog: string,
+  lookup: ReadLine = readLine
 ): string[] => {
-  const remaining = failuresOf(baseLog, group, base);
-  const failures = failuresOf(headLog, group, head);
-  if (failures.length === 0) {
+  const previous = gatesOf(baseLog, group, base);
+  const gates = gatesOf(headLog, group, head);
+  if (gates.size === 0) {
     return [`new: ${group}: missing or incomplete head diagnostics`];
   }
-  return failures.map((failure) => {
-    const index = remaining.findIndex((old) => isCovered(old, failure));
-    if (index >= 0) {
-      remaining.splice(index, 1);
+  return [...gates].flatMap(([gate, lines]) => {
+    const counts = new Map<string, number>();
+    for (const text of previous.get(gate) ?? []) {
+      const key = normalized(text, base, lookup);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
     }
-    return `${index >= 0 ? "inherited" : "new"}: ${group} / ${failure.gate}: ${failure.line}`;
+    const extra = lines.filter((text) => {
+      const key = normalized(text, head, lookup);
+      const count = counts.get(key) ?? 0;
+      counts.set(key, count - 1);
+      return count <= 0;
+    });
+    if (lines.length === 0) {
+      return [`new: ${group} / ${gate}: missing diagnostics`];
+    }
+    return extra.length > 0
+      ? extra.map((text) => `new: ${group} / ${gate}: ${text}`)
+      : [`inherited: ${group} / ${gate}`];
   });
 };
 
