@@ -58,7 +58,7 @@ struct PendantView: View {
                 health.failed(error)
             }
             readAt = .now
-            try? await Task.sleep(for: Self.readsEvery)
+            do { try await Task.sleep(for: Self.readsEvery) } catch { return }
         }
     }
 }
