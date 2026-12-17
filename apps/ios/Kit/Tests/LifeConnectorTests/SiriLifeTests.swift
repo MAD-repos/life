@@ -114,7 +114,7 @@ struct SiriLifeTests {
         await #expect(throws: CancellationError.self) {
             try await SiriLife(api: life).remind(ferns()) { _ in throw CancellationError() }
         }
-        #expect(life.told.withLock(\.isEmpty) && life.added.withLock(\.isEmpty))
+        #expect(life.told.withLock { $0 }.isEmpty && life.added.withLock { $0 }.isEmpty)
     }
 
     @Test("Off, unknown to the Mac or out of reach, nothing is asked of him and nothing goes")
@@ -128,7 +128,7 @@ struct SiriLifeTests {
         ] {
             #expect(
                 try await SiriLife(api: life).remember("A thing") { _ in Issue.record("Asked while off.") } == why)
-            #expect(life.told.withLock(\.isEmpty))
+            #expect(life.told.withLock { $0 }.isEmpty)
             #expect(await SiriLife(api: life).people().isEmpty)
         }
     }
@@ -140,7 +140,7 @@ struct SiriLifeTests {
         life.settingsRead = { try Self.settings(isOn.withLock { $0 }) }
         let said = try await SiriLife(api: life).remember("A thing") { _ in isOn.withLock { $0 = false } }
         #expect(said == SiriLife.off)
-        #expect(life.told.withLock(\.isEmpty))
+        #expect(life.told.withLock { $0 }.isEmpty)
     }
 
     @Test("A write that may have run is never called done, nor sent again")
@@ -148,7 +148,7 @@ struct SiriLifeTests {
         let life = life()
         life.toldAnswer = { throw MCPError.timedOut }
         #expect(try await SiriLife(api: life).remember("A thing", confirm: yes) == SiriLife.unsure)
-        #expect(life.told.withLock(\.count) == 1)
+        #expect(life.told.withLock { $0 }.count == 1)
         life.toldAnswer = { throw MCPError.refused("To-do list is off.") }
         #expect(try await SiriLife(api: life).remind(ferns(), confirm: yes) == "To-do list is off.")
     }
