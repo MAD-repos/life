@@ -196,8 +196,6 @@ const Env = z.object({
   // Explicit cloud speech grant passed by the host beside OPENROUTER_API_KEY; acts as a hard ceiling
   // that must match the DB transcriber switch (`hybrid` or `mai`). Absent or mismatched: no cloud sends.
   LIFE_CLOUD_SPEECH_SCOPE: z.enum(["hybrid", "mai"]).optional(),
-  // Explicit grant for remote composer dictation (`phone.dictation = "remote"`), independent of Pendant cloud scope.
-  LIFE_REMOTE_DICTATION_GRANTED: z.literal("1").optional(),
   // Life's own token (minted by `host/voice.ts`, or `bun run mint-token life`): opens only the
   // reads and writes Life needs (`LIFE` in app.ts), never phone upload/backup/heartbeat routes.
   LIFE_TOKEN_HASH: Hex64.optional(),
@@ -224,15 +222,23 @@ const Env = z.object({
   RESTIC_REPOSITORY: z.string().min(1).optional(),
 });
 
+const REMOTE_DICTATION_GRANT_ENV = "LIFE_REMOTE_DICTATION_GRANTED";
+
 export type Config = z.infer<typeof Env> & {
   mai: MaiTransport;
   pushRelayUrl: string;
+  remoteDictationGranted?: boolean;
 };
 
-export const loadConfig = (
-  env: Record<string, string | undefined>
-): Config => ({
-  ...Env.parse(env),
-  mai: { baseUrl: "https://openrouter.ai/api/v1", slots: 10 },
-  pushRelayUrl: "https://life-push.fly.dev/push",
-});
+export const loadConfig = (env: Record<string, string | undefined>): Config => {
+  const remoteGrant = env[REMOTE_DICTATION_GRANT_ENV];
+  if (remoteGrant !== undefined && remoteGrant !== "1") {
+    throw new Error(`${REMOTE_DICTATION_GRANT_ENV} must be "1" when set`);
+  }
+  return {
+    ...Env.parse(env),
+    mai: { baseUrl: "https://openrouter.ai/api/v1", slots: 10 },
+    pushRelayUrl: "https://life-push.fly.dev/push",
+    remoteDictationGranted: remoteGrant === "1",
+  };
+};

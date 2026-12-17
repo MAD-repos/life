@@ -47,6 +47,66 @@ const COMPOSER_REMOTE_DESCRIPTION =
   "are set, independent of Pendant cloud transcription. Shares MAI slots at interactive priority. " +
   "X-Preview: 1 skips retry caching for streaming chunks. Device token only.";
 
+const DictationWords = z.object({ text: z.string() }).openapi("DictationWords");
+
+type DictationResponses = typeof shortOggRefusals & {
+  200: ReturnType<typeof json<typeof DictationWords>>;
+  502: ReturnType<typeof json<typeof ApiError>>;
+  503: ReturnType<typeof json<typeof ApiError>>;
+};
+
+const REMOTE_DICTATION_RESPONSES: DictationResponses = {
+  200: json(DictationWords, "Its words; empty when nothing was heard"),
+  ...shortOggRefusals,
+  502: json(ApiError, "Some of its words are missing: say it again"),
+  503: json(ApiError, "Not now, nothing charged: say it again"),
+};
+
+type DictationHearOnce = ReturnType<typeof fieldDictation>;
+
+const HTTP_OK = 200;
+
+const handleDictation = async (
+  hearOnce: DictationHearOnce,
+  bytes: Uint8Array,
+  isPreview: boolean,
+  signal: AbortSignal
+): Promise<Said> => {
+  const since = performance.now();
+  const seconds = shortOggSecondsOf(bytes);
+  return seconds === null
+    ? invalidShortOgg
+    : await hearOnce(bytes, seconds, since, { isPreview, signal });
+};
+
+const mountRemoteComposerRoute = (
+  routes: ReturnType<typeof router>,
+  composerRemote: DictationHearOnce
+): void => {
+  routes.openapi(
+    createRoute({
+      description: COMPOSER_REMOTE_DESCRIPTION,
+      method: "post",
+      middleware: [shortOggLimit] as const,
+      path: "/dictation/composer/remote",
+      request: { body: ShortOggBody },
+      responses: REMOTE_DICTATION_RESPONSES,
+    }),
+    async (c) => {
+      const said = await handleDictation(
+        composerRemote,
+        new Uint8Array(await c.req.arrayBuffer()),
+        c.req.header("x-preview") === "1",
+        c.req.raw.signal
+      );
+      if ("text" in said) {
+        return c.json({ text: said.text }, HTTP_OK, NOT_KEPT);
+      }
+      return c.json(said, STATUS[said.error], NOT_KEPT);
+    }
+  );
+};
+
 export function dictationRoutes({
   config,
   db,
@@ -56,27 +116,20 @@ export function dictationRoutes({
   const composer = composerDictation({ config, db });
   const composerRemote = composerRemoteDictation({ config, db, worker });
   const routes = router();
+  mountRemoteComposerRoute(routes, composerRemote);
   const endpoints = [
     {
       description: COMPOSER_LOCAL_DESCRIPTION,
       hearOnce: composer,
       path: "/dictation/composer" as const,
-      remoteUnavailable: false,
-    },
-    {
-      description: COMPOSER_REMOTE_DESCRIPTION,
-      hearOnce: composerRemote,
-      path: "/dictation/composer/remote" as const,
-      remoteUnavailable: true,
     },
     {
       description: FIELD_DESCRIPTION,
       hearOnce: field,
       path: "/dictation/transcript" as const,
-      remoteUnavailable: false,
     },
   ];
-  for (const { description, hearOnce, path, remoteUnavailable } of endpoints) {
+  for (const { description, hearOnce, path } of endpoints) {
     routes.openapi(
       createRoute({
         description,
@@ -87,34 +140,21 @@ export function dictationRoutes({
           body: ShortOggBody,
         },
         responses: {
-          200: json(
-            z.object({ text: z.string() }).openapi("DictationWords"),
-            "Its words; empty when nothing was heard"
-          ),
+          200: json(DictationWords, "Its words; empty when nothing was heard"),
           ...shortOggRefusals,
           502: json(ApiError, "Some of its words are missing: say it again"),
           503: json(ApiError, "Not now, nothing billed: say it again"),
-          ...(remoteUnavailable
-            ? {
-                503: json(ApiError, "Not now, nothing charged: say it again"),
-              }
-            : {}),
         },
       }),
       async (c) => {
-        const since = performance.now();
-        const bytes = new Uint8Array(await c.req.arrayBuffer());
-        const seconds = shortOggSecondsOf(bytes);
-        const isPreview = c.req.header("x-preview") === "1";
-        const said: Said =
-          seconds === null
-            ? invalidShortOgg
-            : await hearOnce(bytes, seconds, since, {
-                isPreview,
-                signal: c.req.raw.signal,
-              });
+        const said = await handleDictation(
+          hearOnce,
+          new Uint8Array(await c.req.arrayBuffer()),
+          c.req.header("x-preview") === "1",
+          c.req.raw.signal
+        );
         if ("text" in said) {
-          return c.json({ text: said.text }, 200, NOT_KEPT);
+          return c.json({ text: said.text }, HTTP_OK, NOT_KEPT);
         }
         return c.json(said, STATUS[said.error], NOT_KEPT);
       }

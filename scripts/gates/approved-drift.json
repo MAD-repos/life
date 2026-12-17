@@ -1220,7 +1220,7 @@
       "[\"/apple-health\",\"/search\",\"/health/heartbeat\",\"/events\",\"/diagnostics\",\"/dictation/transcript\",\"/live-words/token\",\"/switches\"]"
     ],
     "key": "const:UNSEARCHED",
-    "ruling": "Owner 2026-12-17: \"I want 3 options for in app composer dicftation\", including \"remote (open router microsoft MAI) streaming if possible\" (#3393). /dictation/composer and /dictation/composer/remote skip the search reindex because neither stores any searchable content (only transient dictation transcription with Cache-Control: no-store)."
+    "ruling": "Owner 2026-12-13: retire live field transcription and its setting (/live-words/token removed, /dictation/composer added). Owner 2026-12-17: \"I want 3 options for in app composer dicftation\", including \"remote (open router microsoft MAI) streaming if possible\", confirmed \"yes I did OK microsoft openrouter\" (#3393). /dictation/composer and /dictation/composer/remote skip the search reindex because neither stores any searchable content (only transient dictation transcription with Cache-Control: no-store)."
   },
   {
     "after": null,
