@@ -129,7 +129,9 @@ describe("release-phone-spacing", () => {
     expect(result.read("waiting")).toContain("main moved under 10 min ago");
     expect(Number(result.read("due.since"))).toBe(dueSince);
   });
+});
 
+describe("release-phone-build", () => {
   it.concurrent("release-phone-notes-dash-list: a what's-new list starting with a dash still builds the phone", async () => {
     // regression case: release-phone-notes-dash-list
     const result = await release({
