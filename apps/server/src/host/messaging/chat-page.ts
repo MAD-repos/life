@@ -478,7 +478,9 @@ const isFullCardRequired = (card: Card): boolean =>
   Boolean(
     card.draft?.files?.length ||
       card.multiSelect ||
-      card.options.some((o) => o.adds || o.runs || o.ends || o.looks)
+      card.options.some(
+        (o) => o.adds || o.runs || o.ends || o.looks || o.signsIn
+      )
   );
 
 const draftTranslationsOf = ({ draft }: Card): string[] | undefined =>

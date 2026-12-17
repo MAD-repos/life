@@ -37,6 +37,8 @@ export interface OwnerAnswerOption {
   /** What the option is to his app (`optionRoleOf`), set on the way out. */
   role?: OptionRole;
   runs?: true;
+  /** A sign-in card's one option his phone's sign-in form answers (`signInByHisWord`), never a tap of his. */
+  signsIn?: true;
   takes: "note" | "person" | "person or name" | null;
 }
 

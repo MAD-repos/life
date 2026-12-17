@@ -1,0 +1,27 @@
+{
+  "name": "Sign in from a card's own form",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/sign_in.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/sign_in_done.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [
+    "dec_000000000001"
+  ]
+}

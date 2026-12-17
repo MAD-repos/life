@@ -299,6 +299,62 @@
     "clips": [],
     "context": "A made-up reason to ask.",
     "deadline": "2026-11-18T10:00:00.000Z",
+    "draft": null,
+    "group": "agent question",
+    "isPlan": false,
+    "kind": "agent question",
+    "likelyPeople": [],
+    "links": [],
+    "onMatters": [],
+    "onSilence": null,
+    "ask": "Sign in for the invoice",
+    "changed": null,
+    "doneSeen": null,
+    "doneSeenBy": "tap",
+    "edits": null,
+    "gathered": null,
+    "needs": [
+      {
+        "account": "work",
+        "kind": "signin",
+        "url": "https://accounts.example.com/login",
+        "line": "Sign in to accounts.example.com as work"
+      }
+    ],
+    "notSent": null,
+    "options": [
+      {
+        "id": "sign-in",
+        "label": "Sign in",
+        "signsIn": true,
+        "takes": null
+      },
+      {
+        "id": "no",
+        "label": "No",
+        "takes": null
+      }
+    ],
+    "plan": null,
+    "recommended": "sign-in",
+    "replaces": null,
+    "revised": null,
+    "revision": null,
+    "openingPart": "now",
+    "pushId": "push-dec_000000000006",
+    "question": "Sign in to get the invoice?",
+    "ref": "dec_000000000006",
+    "title": "Sign in"
+  },
+  {
+    "about": [],
+    "agent": null,
+    "asker": "planner",
+    "at": "2026-11-18T10:00:00.000Z",
+    "cardVersion": "0000000000000007",
+    "clips": [],
+    "context": "A made-up reason to ask.",
+    "deadline": "2026-11-18T10:00:00.000Z",
     "draft": {
       "channel": "whatsapp",
       "text": "Can you come Saturday?",
@@ -339,9 +395,9 @@
     "revised": null,
     "revision": null,
     "openingPart": "now",
-    "pushId": "push-dec_000000000006",
+    "pushId": "push-dec_000000000007",
     "question": "Do it?",
-    "ref": "dec_000000000006",
+    "ref": "dec_000000000007",
     "title": "Edit by hand"
   },
   {
@@ -349,7 +405,7 @@
     "agent": null,
     "asker": "planner",
     "at": "2026-11-18T10:00:00.000Z",
-    "cardVersion": "0000000000000007",
+    "cardVersion": "0000000000000008",
     "clips": [],
     "context": "A made-up reason to ask.",
     "deadline": "2026-11-18T10:00:00.000Z",
@@ -397,9 +453,9 @@
       "words": "Shorter, please"
     },
     "openingPart": "now",
-    "pushId": "push-dec_000000000007",
+    "pushId": "push-dec_000000000008",
     "question": "Do it?",
-    "ref": "dec_000000000007",
+    "ref": "dec_000000000008",
     "title": "Being redone"
   },
   {
@@ -407,7 +463,7 @@
     "agent": null,
     "asker": "planner",
     "at": "2026-11-18T10:00:00.000Z",
-    "cardVersion": "0000000000000008",
+    "cardVersion": "0000000000000009",
     "clips": [],
     "context": "A made-up reason to ask.",
     "deadline": "2026-11-18T10:00:00.000Z",
@@ -454,9 +510,9 @@
     },
     "revision": null,
     "openingPart": "now",
-    "pushId": "push-dec_000000000008",
+    "pushId": "push-dec_000000000009",
     "question": "Do it?",
-    "ref": "dec_000000000008",
+    "ref": "dec_000000000009",
     "title": "Changed"
   }
 ]

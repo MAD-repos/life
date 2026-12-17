@@ -1,7 +1,9 @@
 @testable import LifeActions
 @testable import LifeThreadState
 @testable import LifeWire
+import LifeTransport
 import Foundation
+import UserNotifications
 import Testing
 
 import Wire
@@ -112,4 +114,60 @@ private func failed(_ send: String) throws -> ActionFailure? {
     #expect(revised.change(sent: nil) == .init(words: "In Thai, please", state: .changed))
     // His words on their way win over what Life last said.
     #expect(revised.change(sent: "Warmer") == .init(words: "Warmer", state: .redoing))
+}
+
+/// A sign-in card as the server sends it: its Sign in carries `signsIn` (its form answers it, never a tap), and its
+/// need draws the site and the account.
+@Test func aSignInCardsSignInIsItsFormAlone() throws {
+    let card = try signInCard()
+    let need = try #require(card.needs?.first { $0.kind == .signin })
+    #expect(card.isSignIn)
+    #expect(need.signInSite == "accounts.example.com")
+    #expect(need.signInAccount == "work")
+    #expect(need.rows.map(\.text) == ["accounts.example.com", "work"])
+}
+
+/// A sign-in card takes no words of his by any door (a password typed as words would be an ordinary answer): the card's
+/// own words answer, the notification's Reply… (absent from its category and its expanded actions, refused when
+/// tapped), and Sign in as a notification's one tap (neither listed nor answered). Its Later stays.
+@Test func aSignInCardTakesNoWordsByAnyDoor() throws {
+    let card = try signInCard()
+    let note = OwnerRequestNotification.of(card, card: "{}")
+    let signIn = try #require(card.options.first { $0.signsIn == true })
+    // The card's words: none taken, none offered.
+    #expect(!card.takesOwnWords)
+    #expect(card.answer(words: "hunter2") == nil)
+    #expect(card.answer(words: "hunter2", option: signIn.id) == nil)
+    // The notification: its own category, Later alone; no Reply…, no Sign in.
+    #expect(note.category == OwnerRequestNotification.signInCategory)
+    let actions = OwnerRequestNotification.actions(card).map(\.identifier)
+    #expect(!actions.contains(OwnerRequestNotification.reply))
+    #expect(!actions.contains("option:\(signIn.id)"))
+    #expect(actions.contains(OwnerRequestNotification.later))
+    #expect(OwnerRequestNotification.answer(OwnerRequestNotification.reply, typed: "hunter2", to: card) == nil)
+    #expect(OwnerRequestNotification.answer("option:\(signIn.id)", typed: nil, to: card) == nil)
+    #expect(!OwnerRequestNotification.isOneTap(signIn, of: card))
+    #expect(OwnerRequestNotification.answer(OwnerRequestNotification.later, typed: nil, to: card) != nil)
+}
+
+/// A site on a port of its own keeps it: the form names the origin Life signs in on.
+@Test func aSignInSiteKeepsItsPort() throws {
+    let need = try decoded(
+        RequestForOwner.Need.self,
+        #"{"kind":"signin","url":"https://accounts.example.com:8443/login","account":"work","line":"x"}"#)
+    #expect(need.signInSite == "accounts.example.com:8443")
+    let plain = try decoded(RequestForOwner.Need.self, #"{"kind":"signin","url":"http://a.example.com/","line":"x"}"#)
+    #expect(plain.signInSite == nil)
+}
+
+private func signInCard() throws -> RequestForOwner {
+    let cards = try decoded([RequestForOwner].self, wireText("life/ask_request_parts.json"))
+    return try #require(cards.first { $0.options.contains { $0.signsIn == true } })
+}
+
+/// The Mac's answer to his sign-in form decodes as the site showed it; an outcome this app doesn't know is `unknown`.
+@Test func aSignInAnswerReadsWhatTheSiteShowed() throws {
+    let read = { (json: String) in try JSONDecoder().decode(SiteSignIn.Answer.self, from: Data(json.utf8)) }
+    #expect(try read(#"{"outcome":"codeNeeded","why":"a code"}"#) == .init(outcome: .codeNeeded, why: "a code"))
+    #expect(try read(#"{"outcome":"newKind","why":"?"}"#).outcome == .unknown)
 }

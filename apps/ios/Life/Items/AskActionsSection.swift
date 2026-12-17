@@ -32,6 +32,8 @@ struct AskActionsSection: View {
     @State private var laterPick = Date()
     /// On a multi-select card, the options he ticked (the recommended one at first).
     @State private var ticked: Set<String>?
+    /// Sign in on a sign-in card: its own form open under the answers (`SignInForm`), never an answer by tap.
+    @State private var isSigningIn = false
 
     private var isSend: Bool { requestForOwner?.options.first { $0.id == tapped }?.outgoing == true }
     /// His tap acts once outside Life (sends, adds an event, starts a run): a failure that may have done it is never
@@ -140,7 +142,9 @@ struct AskActionsSection: View {
     @ViewBuilder private func pills(_ requestForOwner: RequestForOwner) -> some View {
         let look = AskLook(requestForOwner: requestForOwner)
         if requestForOwner.isMultiSelect { toggles(requestForOwner, look: look) }
-        let options = requestForOwner.isMultiSelect ? look.answers.filter { $0.plainNo == true } : look.answers
+        // His sign-in form open: its own Sign in stands in for the card's.
+        let options = (requestForOwner.isMultiSelect ? look.answers.filter { $0.plainNo == true } : look.answers)
+            .filter { !(isSigningIn && ask.isAnswerable && $0.signsIn == true) }
         let multi =
             requestForOwner.isMultiSelect ? [AnswerPills.Answer(id: AppPillID.donePicks, label: GlanceCopy.done)] : []
         let hasGuess = look.guess != nil
@@ -205,6 +209,10 @@ struct AskActionsSection: View {
                     let all = ticked(requestForOwner)
                     return answerPicks(requestForOwner.options.map(\.id).filter(all.contains))
                 }
+                // A sign-in card's Sign in opens its form: only the site, signed in, answers it.
+                if requestForOwner.options.contains(where: { $0.id == id && $0.signsIn == true }) {
+                    return isSigningIn.toggle()
+                }
                 answer(id)
             },
             laterChoices: LaterChoice.choices(
@@ -212,6 +220,10 @@ struct AskActionsSection: View {
                 canWaitForChange: requestForOwner.matter != nil && requestForOwner.deadline == nil),
             pickLater: pickLater
         )
+        if isSigningIn, ask.isAnswerable, let need = requestForOwner.needs?.first(where: { $0.kind == .signin }) {
+            SignInForm(requestForOwner: requestForOwner, need: need)
+                .appears(Motion.fade)
+        }
         if isPickingLater {
             HStack(spacing: Metrics.Spacing.s) {
                 DatePicker(UICopy.pickTime, selection: $laterPick, in: life.now()...)

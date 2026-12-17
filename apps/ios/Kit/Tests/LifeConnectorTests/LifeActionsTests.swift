@@ -239,6 +239,12 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func webAddressProof(_: WebAddressProof.Proof?, for _: PairingTarget)
         -> WebAddressProof.Answer
     { .later }
+    func signIn(_: SiteSignIn.Form, for _: PairingTarget) async throws -> SiteSignIn.Answer {
+        SiteSignIn.Answer(outcome: .codeNeeded, why: "the site asked a code")
+    }
+    func enterSignInCode(_: SiteSignIn.Code, for _: PairingTarget) async throws -> SiteSignIn.Answer {
+        SiteSignIn.Answer(outcome: .signedIn, why: "signed in")
+    }
 
     func answerRequestForOwner(
         _ answer: AnswerRequest, answerKey: String, for _: PairingTarget,

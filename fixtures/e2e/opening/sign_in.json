@@ -1,0 +1,160 @@
+{
+  "base": "e2e/opening.json",
+  "earlier": null,
+  "version": "opening-1",
+  "items": [
+    {
+      "at": "2026-11-18T10:00:00.000Z",
+      "requestForOwner": {
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T10:00:00.000Z",
+        "cardVersion": "0000000000000000",
+        "clips": [],
+        "context": "A made-up reason to ask.",
+        "deadline": "2026-11-18T10:00:00.000Z",
+        "draft": null,
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [],
+        "links": [],
+        "onMatters": [],
+        "onSilence": null,
+        "ask": "Sign in for the invoice",
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": null,
+        "gathered": null,
+        "needs": [
+          {
+            "account": "work",
+            "kind": "signin",
+            "url": "https://accounts.example.com/login",
+            "line": "Sign in to accounts.example.com as work"
+          }
+        ],
+        "notSent": null,
+        "options": [
+          {
+            "id": "sign-in",
+            "label": "Sign in",
+            "signsIn": true,
+            "takes": null
+          },
+          {
+            "id": "no",
+            "label": "No",
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "recommended": "sign-in",
+        "replaces": null,
+        "revised": null,
+        "revision": null,
+        "openingPart": "now",
+        "pushId": "push-dec_000000000001",
+        "question": "Sign in to get the invoice?",
+        "ref": "dec_000000000001",
+        "title": "Sign in"
+      },
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000001",
+      "state": "needs_you"
+    },
+    {
+      "at": "2026-11-26T07:00:00.000Z",
+      "requestForOwner": {
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T10:00:00.000Z",
+        "clips": [],
+        "context": "Confirm your new card",
+        "deadline": "2026-11-22T12:00:00.000Z",
+        "draft": null,
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [],
+        "links": [],
+        "onMatters": [
+          {
+            "id": "mat_card",
+            "name": "New card",
+            "icon": "bank"
+          }
+        ],
+        "onSilence": "wait",
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": null,
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "book",
+            "label": "Done",
+            "takes": null,
+            "outgoing": true
+          },
+          {
+            "id": "other",
+            "label": "Not now",
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "recommended": "book",
+        "replaces": null,
+        "pushId": "push-dec_000000000019",
+        "question": "Call the bank to confirm your new card?",
+        "ref": "dec_000000000019",
+        "title": "Call the bank",
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
+      },
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000019",
+      "state": "needs_you"
+    }
+  ],
+  "opening": {
+    "asks": [],
+    "greeting": "Hi",
+    "parts": [
+      {
+        "part": "now",
+        "refs": [
+          "dec_000000000034",
+          "dec_000000000001",
+          "dec_000000000035",
+          "dec_000000000023",
+          "dec_000000000019"
+        ],
+        "says": "Here's what's waiting on you right now:"
+      },
+      {
+        "part": "questions",
+        "refs": [
+          "dec_000000000041",
+          "dec_000000000042",
+          "dec_000000000043",
+          "dec_000000000044"
+        ],
+        "says": "When you have a moment, I have a few questions:"
+      }
+    ]
+  },
+  "without": ["dec_000000000030"]
+}

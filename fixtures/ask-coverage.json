@@ -251,18 +251,6 @@
       "lacks": ["view"],
       "reason": "the Kit reads the streamed words and blocks, not an answer line; awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
-    },
-    {
-      "kind": "need kind: signin",
-      "lacks": ["view"],
-      "reason": "server first, asked only once Life can sign in (canSignInNow); the phone's sign-in form lands with the answer route",
-      "issue": 3395
-    },
-    {
-      "kind": "option flag: signsIn",
-      "lacks": ["fixture", "decode", "view"],
-      "reason": "server first, asked only once Life can sign in (canSignInNow); the phone's sign-in form lands with the answer route",
-      "issue": 3395
     }
   ]
 }

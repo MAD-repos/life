@@ -22,8 +22,8 @@ import type { Send, SignedInPage } from "./signed-in-page";
 // on every path.
 //
 // Privacy: his account, password and one-use code go to the sign-in card's exact HTTPS origin alone, then the requests
-// the browser makes there for the card's task (SECURITY.md, "What leaves the Mac"). Off: no sign-in card is asked while
-// `canSignInNow` is false, and he can answer any card with another option.
+// the browser makes there for the card's task (SECURITY.md, "What leaves the Mac"). Off: nothing goes unless he submits a
+// card's sign-in form himself; he can answer any card with another option, and with no Chrome (`canSignInNow`) none is asked.
 
 /** What a sign-in came to: what the page showed after it, never Life's guess of success. */
 type SiteSignInOutcome = "codeNeeded" | "failed" | "signedIn" | "unknown";

@@ -214,6 +214,15 @@ public struct MCPClient: Sendable {
         return WebAddressProof.Answer(data)
     }
 
+    /// One step of his card's sign-in form (`POST /sign-in`, then `POST /sign-in/code`), at 120 s: the Mac starts a clean
+    /// browser and waits on the site. A refusal comes back in Life's own words.
+    func signIn(_ body: some Encodable, path: String, for target: PairingTarget) async throws -> SiteSignIn.Answer {
+        let data = try await files(
+            method: "POST", path: path, body: try JSONEncoder().encode(body), type: "application/json", timeout: 120,
+            for: target)
+        return try JSONDecoder.json().decode(SiteSignIn.Answer.self, from: data)
+    }
+
     /// One exchange with Life's file door, with the pairing's bearer, again once with a fresh one after a 401.
     private func files(
         method: String, path: String, query: [URLQueryItem] = [], body: Data?, type: String?,
@@ -237,6 +246,11 @@ public struct MCPClient: Sendable {
             case 401:
                 guard attempt == 0 else { throw MCPError.notPaired }
                 bearer = try await session.refreshed(rejecting: bearer, of: pairing)
+            // His sign-in form's refusals are Life's own words (`sign-in-routes.ts`): never his password or code.
+            case let status where path.hasPrefix("sign-in") && [400, 403, 409, 413].contains(status):
+                throw MCPError.failed(String(decoding: data.prefix(400), as: UTF8.self))
+            case 404 where path.hasPrefix("sign-in"):
+                throw MCPError.failed("Life on your computer can’t sign in to websites yet: update it.")
             case 413: throw MCPError.failed("Too large: Life takes files up to 25 MB.")
             case 404: throw MCPError.failed("Life no longer has this file.")
             case 410: throw MCPError.gone

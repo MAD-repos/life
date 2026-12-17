@@ -140,6 +140,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   button, and every `text` need carries a copy button by default (`copy: false` only to hide it; 9 Dec 2026). These cards are clear Liquid Glass; a copy button is a round glass button whose tap shows "Copied" just above
   it (his ask of 6 Dec 2026). Life's "seen it done" is one line above the answers. While Life is looking, one busy answer stands in their
   place.
+- A sign-in card (a `signin` need) shows the site's host and the account as rows. Its Sign in opens the card's own
+  form in place under its answers (`SignInForm`): account and password, filled by AutoFill, then a code field if the
+  site asks one; the site's words show under it after a refused try. Signed in, Life answers the card itself. Its Sign in
+  is never a notification's one tap (his ruling D1 of 17 Dec 2026).
 - A phrase shown to someone fills the screen while the field and the top controls fade.
 - Once paired, the phone has two tabs, Life and Messaging (no tab bar during onboarding). On an iPhone they are two
   small glass icons under the field, the chosen one in a pill, Messaging's with its unread count; they hide while he
