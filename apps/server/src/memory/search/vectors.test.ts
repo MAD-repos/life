@@ -3,9 +3,9 @@ import { beforeEach, expect, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import {
-  bytesOf,
   EMBEDDER_MODEL,
   embedderAt,
+  float16BytesOf,
   float16VectorOf,
   nearestGroups,
   textHashOf,
@@ -119,14 +119,22 @@ test("failed embeddings publish no rows and can resume with the same hash", asyn
   ).toBe(1);
 });
 
-test("legacy vectors retain hashes through normalized partition conversion and pruning", async () => {
+test("partitioned float16 vectors rank across partitions and prune removed hashes", async () => {
   mkdirSync(dirname(VECTORS), { recursive: true });
   const db = new Database(VECTORS);
-  db.run("create table vectors (hash text primary key, vector blob not null)");
-  const insert = db.prepare("insert into vectors values (?, ?)");
+  db.run(
+    "create table vectors (hash text primary key, vector blob not null, partition integer not null)"
+  );
+  db.run("pragma user_version = 2");
+  const insert = db.prepare("insert into vectors values (?, ?, ?)");
+  const unit = float16BytesOf([0.6, 0.8]);
   db.transaction(() => {
     for (let i = 0; i < 4100; i += 1) {
-      insert.run(textHashOf(EMBEDDER_MODEL, `text ${i}`), bytesOf([3, 4]));
+      insert.run(
+        textHashOf(EMBEDDER_MODEL, `text ${i}`),
+        unit,
+        Math.floor(i / 4096)
+      );
     }
   })();
   db.close();
@@ -139,27 +147,15 @@ test("legacy vectors retain hashes through normalized partition conversion and p
     { embed: () => Promise.resolve([[1, 0]]), model: EMBEDDER_MODEL },
     searched([{ at: "2026-01-01", text: "added" }])
   );
-  const reshaped = new Database(VECTORS);
+  const afterAdd = new Database(VECTORS);
   expect(
-    reshaped
+    afterAdd
       .query<{ n: number }, []>(
         "select count(*) n from vectors where partition = 1"
       )
       .get()?.n
   ).toBe(5);
-  expect(
-    reshaped.query<{ user_version: number }, []>("pragma user_version").get()
-      ?.user_version
-  ).toBe(2);
-  expect(
-    reshaped
-      .query<{ n: number }, []>(
-        "select length(vector) as n from vectors limit 1"
-      )
-      .get()?.n
-  ).toBe(4);
-  reshaped.close();
-  expect(readNearest([3, 4], () => items)).toEqual(["a", "b"]);
+  afterAdd.close();
   await embedNew(
     { embed: () => Promise.resolve([]), model: EMBEDDER_MODEL },
     searched([{ at: "2026-01-01", text: "text 4099" }], true)
@@ -196,10 +192,11 @@ test("an embedded backlog loads only the newly arrived text, once for duplicate 
   db.run(
     "create table vectors (hash text primary key, vector blob not null, partition integer not null)"
   );
+  db.run("pragma user_version = 2");
   const insert = db.prepare("insert into vectors values (?, ?, 0)");
   db.transaction(() => {
     for (let i = 0; i < 5000; i += 1) {
-      insert.run(`known${i}`, bytesOf([1, 0]));
+      insert.run(`known${i}`, float16BytesOf([1, 0]));
     }
   })();
   db.close();

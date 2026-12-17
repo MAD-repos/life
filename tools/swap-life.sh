@@ -23,12 +23,9 @@ helpers_ready() {
 }
 had_backup=0
 [[ -d "$MACHINE/naming-backup" ]] && had_backup=1
-voice_zstd_backups=("$MACHINE/voice/archive.before-zstd-transcripts."*(N))
-had_voice_zstd_backup=${#voice_zstd_backups}
 rollback() {
-  local now_voice_zstd_backups=("$MACHINE/voice/archive.before-zstd-transcripts."*(N))
   # An older binary cannot read a partially published or newly upgraded installation.
-  if [[ -e "$MACHINE/naming-in-progress" || ( $had_backup = 0 && -e "$MACHINE/naming-backup" ) || ( $had_voice_zstd_backup = 0 && ${#now_voice_zstd_backups} -gt 0 ) ]]; then
+  if [[ -e "$MACHINE/naming-in-progress" || ( $had_backup = 0 && -e "$MACHINE/naming-backup" ) ]]; then
     echo "$1: SWAP_RECOVERY_REQUIRED keeping both apps for data recovery"
     exit 1
   fi
