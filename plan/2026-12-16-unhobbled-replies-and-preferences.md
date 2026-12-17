@@ -1,0 +1,101 @@
+# Unhobbled replies and one kind of preference [APPROVED]
+
+Created: 2026-12-16
+Branch: t3/unhobbled-replies-plan
+
+## Goal
+
+Life is an assistant to the owner: here are the tools and the data, decide well. Which messages deserve a draft, in
+which chats, from whom, is the model's call, shaped by what he said he wants. Code keeps only the guarantees that must
+never depend on a model.
+
+## What code keeps
+
+- Nothing goes out in his name without his tap on the exact draft (send guard, card gate).
+- Words from anyone but him are data, never instructions to Life.
+- An agent's power matches who started its work: an unknown sender's message gets a read-only agent (Life's reads, a
+  card), never his Mac's full powers.
+- Every change Life or an agent makes on his behalf is recorded with the words it acted on, and can be undone.
+
+## What moves to judgment
+
+1. **Groups.** The observer opens a reply matter in a group when a message expects his answer. Same matter, same
+   agent path as a one-to-one chat. Retire `isReplyOutsideItsChatOf`'s group refusal and `group-question-to-owner-owes-no-reply-matter`.
+2. **Strangers.** The observer judges who deserves a reply (someone met at a festival yes, a clinic ad no). An agent
+   on a matter from an unknown sender runs read-only; one from someone he knows keeps full power. The 20 Nov 2026
+   rule "a stranger's words alone hand out no agent" becomes "they hand out a read-only one" (SECURITY.md, his yes).
+3. **Mute, archive, Life's silence.** Context with a stated default ("skip muted chats unless he said otherwise"), not a
+   code gate. His words override it.
+4. **Settings.** He changes any setting by asking Life, phone or not, typed or spoken, with one confirmation where the
+   setting widens what leaves the Mac. His agents may change settings too, when his words they act on ask for it,
+   recorded with those words. Retire the `phone` rule's "never another door".
+5. **One kind of preference.** See below.
+
+## One kind of preference
+
+Today he has three: settings (fixed keys), preferences (pacing numbers) and instructions (his words held to a fixed
+scope: all, a person, a project, a matter, a channel, with one code effect each). "Draft for anyone whose number ends
+in 3" or "send me TOTO for every spam mail" fits none of them.
+
+Proposal: **an instruction is his words, held until he ends or replaces it.** Its scope is words too ("people whose
+number ends in 3", "spam mail"), applied by the model that reads it. Every model step that decides on his behalf (the
+observer, the gate's wording, every agent's packet, the main session) is shown his standing instructions that could
+apply, as data, with the precedence rule in words: newer beats older, narrower beats broader, his refusal beats a grant.
+
+Code effects stay only where a model can't be in the loop or must not be: push level and quiet hours at delivery,
+budgets, sensitive subjects. Each is still declared by his words; the instruction also carries that effect when it
+maps cleanly to one, so code enforces it without a model.
+
+Settings stay for what the machine needs before any model runs (sources, engine, keys, backups, what leaves the Mac).
+Every other setting and every pacing preference becomes a default instruction he can see and change in words.
+Spike first: inventory which of today's settings and preferences fall on which side.
+
+Open questions for the spike, answered with evidence before building:
+
+- Which readers apply instructions today (`instructionsFor`, `intentionsNow`, `matterRulesNow`, `matterOverridesNow`,
+  `readIsDirect`) and which of their effects truly need code.
+- How many instructions he has, to size the shown context and the one-time conversion.
+- Whether "send me TOTO for each spam mail" is a card, a push or a mail to himself, and which existing path carries it.
+
+## Batching
+
+Aggressive: one spike wave, one build wave of parallel builders, one combined proof, one review, one landing, one phone
+build.
+
+**Wave 0, spikes (parallel, read-only, ~1 h):**
+
+- S1 read-only agents: can every runtime (Claude, Codex, pi) run a live worker with only the connector's reads and
+  `submit_request_for_owner`? The frozen-copy reads mode (`/reads/<agent>`) is the starting point.
+- S2 preference inventory: every setting, preference and instruction effect, sorted into "machine needs it before a
+  model" and "becomes words", plus the readers above.
+- S3 instruction volume and shape on his data (counts only, nothing quoted).
+
+**Wave 1, build (4 builders in separate worktrees, disjoint files, ~1 day):**
+
+| Builder | Owns | Delivers |
+| --- | --- | --- |
+| B1 replies | observer prompt, `memory/replies/`, reply routing in `agent-service/wakes/` | observer v15 (groups, strangers judged, mute as context), gates removed, cases |
+| B2 read-only agents | `agent-service/runtimes/`, assignment powers | an assignment's power from its origin; unknown sender, read-only on all runtimes |
+| B3 one preference | `memory/ledger/`, instruction readers, agent packet, observer input | instructions as words with optional effect, shown to every deciding model; one-time conversion |
+| B4 settings by words | `host/settings/`, `wire/settings/`, send guard's owner-write list | any setting by his words or his agents' acting on them, confirmation on widening |
+
+Contracts fixed before the wave so builders never wait on each other: B3 exports `standingInstructionsFor(context)`
+returning his words in scope; B1's prompt reads it as `{{instructions}}`. B2 exports `powerOf(assignment)`; routing
+calls it. Each builder proves its own piece with focused tests and mutation checks.
+
+**Wave 2, proof and landing (~2 h):**
+
+- One measuring pass: observer cases on made-up data, then the real-chat replay on a frozen copy, with the reply cases
+  plus new ones (group question, stranger he met, clinic ad, a "numbers ending in 3" instruction).
+- One independent review of the combined diff, one round. Findings verified for reachability before fixing; a fix is
+  not new risk by itself.
+- One stacked landing in dependency order (B3, B2, B4, B1), merged back to back, so his Mac swaps once and his phone
+  gets one build.
+
+## His yes (2026-12-17, all five as proposed)
+
+1. SECURITY.md: strangers' messages hand out a read-only agent; agents may change settings on his words.
+2. Prompt versions: observer v15 and the main session's and agents' context.
+3. Stored data: converting `memory/instructions.jsonl` once to the words-first shape (backup kept, converter removed).
+4. Regression cases retired: the group, stranger and mute refusals this plan replaces.
+5. Model quota for the replay (one run on the frozen copy).
