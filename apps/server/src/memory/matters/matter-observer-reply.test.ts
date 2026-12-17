@@ -12,6 +12,8 @@ import { defaultObserverReaders } from "./matter-observer-readers";
 
 const AT = "2026-12-02T10:00:00.000Z";
 const CHAT = "!synthChatKai";
+/** Repeats that make a line longer than a quote may be. */
+const PAST_A_QUOTE = 30;
 const itemOf = (n: number): MatterBatchItem => ({
   at: AT,
   channel: "line",
@@ -258,7 +260,7 @@ describe("reply matter writers and key", () => {
 
 describe("an answer's form", () => {
   test("observer-long-quote-kept: a quote longer than a source may hold is cut, never the matter refused", async () => {
-    const text = `Kai: ${"could you send the papers before Friday? ".repeat(12)}`;
+    const text = `Kai: ${"could you send the papers before Friday? ".repeat(PAST_A_QUOTE)}`;
     const action = {
       action: "open",
       evidence: "strong",
@@ -300,7 +302,10 @@ describe("an answer's form", () => {
                 impact: "low",
                 matterKey: `reply:${CHAT}`,
                 sources: [
-                  { ...sourceOf(1), quote: "invented words ".repeat(30) },
+                  {
+                    ...sourceOf(1),
+                    quote: "invented words ".repeat(PAST_A_QUOTE),
+                  },
                 ],
                 title: "Reply to Kai",
               },

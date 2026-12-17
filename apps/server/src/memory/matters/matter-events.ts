@@ -3,15 +3,14 @@ import type {
   MatterClosureProof,
   MatterNow,
   MatterNowStep,
-  RawRef,
 } from "../../records/matter-event";
 import { MatterEvent } from "../../records/matter-event";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import type { Deletions, HoldsDeleted } from "../corrections/deletions";
 import { isCut, isGone, NO_DELETIONS } from "../corrections/deletions";
 import { readLedger } from "../ledger/read-ledger";
-import { isDerivedRefOf, parseRef } from "../refs/refs";
-import { isReplyMatterKeyOf } from "../replies/reply-matter";
+import { isDerivedRefOf } from "../refs/refs";
+import { withWritersOf } from "../replies/reply-matter";
 import { MATTER_LOG } from "../store/memory-paths";
 import { citedOfEvent, wordsOfEvent } from "./matter-support";
 
@@ -491,43 +490,6 @@ function applyOneEvent(
       : apply(m, e, d);
   return { ...next, lastEventAt: e.at, revision: m.revision + 1 };
 }
-
-/** The messages event `e` cites as a reading of Life's: what a matter was opened, revised, reopened or set closing on. */
-const readingRefsOf = (e: MatterEvent): RawRef[] => {
-  if (e.by !== "model") {
-    return [];
-  }
-  if (e.kind === "opened") {
-    return [e.primary];
-  }
-  return e.kind === "revised" || e.kind === "reopened" || e.kind === "closing"
-    ? e.refs
-    : [];
-};
-
-/** Who wrote the message `r` names, as a reply matter keeps it (`MatterNow.writers`). */
-const writerOfRef = (r: RawRef): NonNullable<MatterNow["writers"]>[number] => {
-  const read = parseRef(r.ref);
-  return {
-    ...(r.by && { by: r.by }),
-    ...("source" in read && read.kind === "message" && { source: read.source }),
-  };
-};
-
-/** `m` with who wrote the messages `e` cites, when it is a reply matter (`MatterNow.writers`). Pure. */
-const withWritersOf = (m: MatterNow, e: MatterEvent): MatterNow => {
-  const cited = isReplyMatterKeyOf(m.matterKey) ? readingRefsOf(e) : [];
-  if (cited.length === 0) {
-    return m;
-  }
-  const writers = [...(m.writers ?? [])];
-  for (const w of cited.map(writerOfRef)) {
-    if (writers.every((x) => x.by !== w.by || x.source !== w.source)) {
-      writers.push(w);
-    }
-  }
-  return { ...m, writers };
-};
 
 /** `events` (in log order) folded into `fold`, in place, and returned. The combining rule: his event on a field beats every later event of Life's (a model's, code's) on it until his next one on it (his hand-back gives control back), and his ending corrects Life's; Life's events rest on raw evidence (an opening's primary too), a close or closing on Life's needs a record newer than it by `instants`, the record's own instant; a merged matter is never reopened; an event that changes nothing valid is refused. Resumable: the matter index (`matter-index.ts`) folds only new lines. */
 export function foldMatterEvents(

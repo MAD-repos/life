@@ -466,10 +466,7 @@ export interface MatterNow
   unknowns?: string[];
   waits?: Record<string, MatterWatch & { since: string }>;
   watch?: MatterWatch & { since: string };
-  /**
-   * Who wrote the messages Life's readings of a reply matter cited, each once, as their refs keep it (`RawRef.by`; none
-   * when Life couldn't read it) with where (`source`). A later reading never takes one out. Kept by the fold alone.
-   */
+  /** Who wrote the messages Life's readings of a reply matter cited (`RawRef.by`, none when unreadable) and where; only the fold adds, none is taken out. */
   writers?: { by?: string; source?: SourceName }[];
 }
 

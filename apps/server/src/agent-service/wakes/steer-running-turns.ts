@@ -125,7 +125,7 @@ function siblingWakesOf(
  * `told` without what a full-power turn may not be told: each one's assignment would run at `reads` on its events
  * (`readAssignmentPower`), so it waits for its own read-only turn. A `reads` turn is told everything.
  */
-async function withoutStrangersOf<
+async function leaveOutStrangers<
   T extends { events: readonly SelectedEvent[]; s: AssignmentRow },
 >(db: AgentService["db"], turn: number, told: readonly T[]): Promise<T[]> {
   if (activeTurnCredentialOf(db, turn)?.power === "reads") {
@@ -158,7 +158,7 @@ const isSteerableTurn = (db: AgentService["db"], id: number) => {
  *   consumes them, and his words among them refuse its next `finish_assignment` or card once (`refusalOf`);
  * - what is due now on its agent's other assignments (`assignmentWakeOf`, never a retry), as facts naming each: not
  *   handed, so that assignment's own turn still acts on them, and kept on the turn (`steeredFacts`) so each goes once.
- * A full-power turn is never told what an unknown sender's message brings (`withoutStrangersOf`).
+ * A full-power turn is never told what an unknown sender's message brings (`leaveOutStrangers`).
  * Refused, all of it waits for the next wake.
  */
 export async function steerRunningTurns(agentService: AgentService) {
@@ -214,7 +214,7 @@ async function steerTurn(
     return;
   }
   const fresh = ownEventsOf(db, own, isHeld).filter((e) => !isHandedBefore(e));
-  const news = await withoutStrangersOf(
+  const news = await leaveOutStrangers(
     db,
     t.id,
     fresh.filter((e) => !isHisOwn(e)).map((e) => ({ events: [e], s: own }))
@@ -223,7 +223,7 @@ async function steerTurn(
   const told = new Set(news.flatMap((x) => x.events));
   const events = fresh.filter((e) => isHisOwn(e) || told.has(e));
   active.steeredFacts ??= new Set<string>();
-  const siblings = await withoutStrangersOf(
+  const siblings = await leaveOutStrangers(
     db,
     t.id,
     siblingWakesOf(

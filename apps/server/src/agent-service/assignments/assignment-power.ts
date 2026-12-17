@@ -25,23 +25,6 @@ import type { AgentPower } from "../runtimes/contract";
 // unknown sender's words alone started runs read-only (`reads`) on every runtime, as does a reply matter any unknown
 // sender wrote in. Read per turn, never stored.
 
-/**
- * What assignment `s`'s turn may do: `full` when he opened it, or its matter passes the trust boundary
- * (`isMatterAuthorizedForUnattendedWork`); `reads` otherwise, a matter not read (none, or its index unavailable) included.
- */
-export const powerOf = (
-  s: Pick<AssignmentRow, "opened_by">,
-  matter:
-    | Parameters<typeof isMatterAuthorizedForUnattendedWork>[0]
-    | null
-    | undefined,
-  people: Pick<People, "isKnownToHim" | "isKnownWriter">
-): AgentPower =>
-  s.opened_by === "owner" ||
-  (matter && isMatterAuthorizedForUnattendedWork(matter, people))
-    ? "full"
-    : "reads";
-
 /** The message event `e` tells of, as a ref: the one that came, or the one that woke its matter; none otherwise. */
 const messageRefOfEvent = (
   e: Pick<SelectedEvent, "name" | "payload">
@@ -72,6 +55,23 @@ const isFromKnownWriter = (
       people.isKnownWriter(by, "source" in read ? read.source : undefined))
   );
 };
+
+/**
+ * What assignment `s`'s turn may do: `full` when he opened it, or its matter passes the trust boundary
+ * (`isMatterAuthorizedForUnattendedWork`); `reads` otherwise, a matter not read (none, or its index unavailable) included.
+ */
+export const powerOf = (
+  s: Pick<AssignmentRow, "opened_by">,
+  matter:
+    | Parameters<typeof isMatterAuthorizedForUnattendedWork>[0]
+    | null
+    | undefined,
+  people: Pick<People, "isKnownToHim" | "isKnownWriter">
+): AgentPower =>
+  s.opened_by === "owner" ||
+  (matter && isMatterAuthorizedForUnattendedWork(matter, people))
+    ? "full"
+    : "reads";
 
 /**
  * `powerOf` assignment `s`, its matter and the people read now; `reads` for no assignment or a read that fails. On an

@@ -1459,7 +1459,7 @@
     "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
   },
   {
-    "after": ["2", "20"],
+    "after": ["2", "21"],
     "before": ["10"],
     "key": "const:INDEX_VERSION",
     "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"

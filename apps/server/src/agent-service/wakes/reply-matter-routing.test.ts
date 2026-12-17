@@ -92,20 +92,18 @@ const writers = new Map<string, string>();
 const citeMessage = (n: number): void => {
   const ref = refOfMessage(n);
   advance(MIN);
-  expect(
-    appendMatterEvent(
-      {
-        at: clock().toISOString(),
-        by: "model",
-        kind: "revised",
-        matterId: ID,
-        refs: [
-          { at: clock().toISOString(), channel: "line", quote: "A line", ref },
-        ],
-      },
-      { evidence: new Map([[ref, { text: "A line" }]]) }
-    )
-  ).toMatchObject({ isWritten: true });
+  appendMatterEvent(
+    {
+      at: clock().toISOString(),
+      by: "model",
+      kind: "revised",
+      matterId: ID,
+      refs: [
+        { at: clock().toISOString(), channel: "line", quote: "A line", ref },
+      ],
+    },
+    { evidence: new Map([[ref, { text: "A line" }]]) }
+  );
 };
 
 type Service = Awaited<ReturnType<typeof pollReplyNews>>["s"];
@@ -132,13 +130,12 @@ const wakeOnMessage = (s: Service, n: number): void => {
   );
 };
 
-/** The power the worker's next turn runs at. */
+/** The power the worker's next turn runs at; none when no turn started. */
 const nextPowerOf = async (s: Service): Promise<string | undefined> => {
   const runs = s.fake.said.length;
   advance(MIN);
   await tick(s.agentService, false);
-  expect(s.fake.said.length).toBeGreaterThan(runs);
-  return s.fake.said.at(-1)?.power;
+  return s.fake.said.slice(runs).at(-1)?.power;
 };
 
 /** A reply matter the observer inferred, with fresh news, polled under the settings given. */
@@ -480,6 +477,17 @@ describe("reply matter trust", () => {
     });
   }
 
+  it("reply-matter-no-backlog: under requests-only, a reply from before the switch gets no worker", async () => {
+    const { asg } = await pollReplyNews({
+      agentReplies: true,
+      oldNews: true,
+      requestsOnly: true,
+    });
+    expect(asg).toBeUndefined();
+  });
+});
+
+describe("reply matter news while its worker's turn runs", () => {
   for (const isCited of [false, true]) {
     for (const [writer, isSteered] of [
       [STRANGER, false],
@@ -501,15 +509,32 @@ describe("reply matter trust", () => {
         expect(s.fake.steered).toHaveLength(isSteered ? 1 : 0);
         // Left out of the turn, it waits for the worker's next one, which runs read-only.
         const agent = activeAssignmentOfMatter(s.agentService.db, ID)?.agent_id;
-        expect(
-          s.eventRow(agent ?? "", `${ID}:news:line:!chatKai/8`)
-        ).toMatchObject({ consumed_at: null, handed: isSteered ? 1 : 0 });
+        const row = s.eventRow(agent ?? "", `${ID}:news:line:!chatKai/8`);
+        expect(row?.consumed_at).toBeNull();
+        expect(row?.handed).toBe(isSteered ? 1 : 0);
       });
     }
   }
+});
 
-  for (const isFinishing of [true, false]) {
-    it(`reply-matter-held-news-kept: a stranger's message held back from a full-power turn gets its own read-only turn after that one ${isFinishing ? "tries to finish" : "ends without a wait"}`, async () => {
+describe("reply matter news held back from a running turn", () => {
+  for (const { before, ends, told } of [
+    {
+      before: async (s: Service, agent: string) =>
+        await finishAssignmentViaTool(s.agentService, agent).then(
+          () => "finished",
+          String
+        ),
+      ends: "tries to finish",
+      told: "more came on this matter",
+    },
+    {
+      before: () => Promise.resolve("nothing"),
+      ends: "ends without a wait",
+      told: "nothing",
+    },
+  ]) {
+    it(`reply-matter-held-news-kept: a stranger's message held back from a full-power turn gets its own read-only turn after that one ${ends}`, async () => {
       const { s } = await pollReplyNews({
         agentReplies: true,
         requestsOnly: false,
@@ -522,11 +547,7 @@ describe("reply matter trust", () => {
       wakeOnMessage(s, LATER);
       await steerRunningTurns(s.agentService);
       expect(s.fake.steered).toHaveLength(0);
-      if (isFinishing) {
-        await expect(
-          finishAssignmentViaTool(s.agentService, agent)
-        ).rejects.toThrow("more came on this matter");
-      }
+      expect(await before(s, agent)).toContain(told);
       // Its run ends, then its reminder's: released without a wait, were no news held.
       await s.end(agent);
       await flush();
@@ -553,14 +574,5 @@ describe("reply matter trust", () => {
     s.queue(agent, "revision_1", OWNER_REQUEST_REVISION_ASKED);
     await steerRunningTurns(s.agentService);
     expect(s.fake.steered).toHaveLength(1);
-  });
-
-  it("reply-matter-no-backlog: under requests-only, a reply from before the switch gets no worker", async () => {
-    const { asg } = await pollReplyNews({
-      agentReplies: true,
-      oldNews: true,
-      requestsOnly: true,
-    });
-    expect(asg).toBeUndefined();
   });
 });

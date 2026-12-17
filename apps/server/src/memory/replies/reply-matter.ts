@@ -1,9 +1,11 @@
 import type {
+  MatterEvent,
   MatterNow,
   MatterWatch,
   RawRef,
 } from "../../records/matter-event";
 import { matterKeyOf } from "../../records/matter-event";
+import { parseRef } from "../refs/refs";
 
 // Reply matters: someone wrote to him in a chat and he owes an answer (glossary "reply matter").
 
@@ -161,4 +163,38 @@ export const replyRejectionOf = (
   )
     ? "reply_outside_its_chat"
     : undefined;
+};
+
+/** The messages event `e` cites as a reading of Life's: what a matter was opened, revised, reopened or set closing on. */
+const readingRefsOf = (e: MatterEvent): RawRef[] => {
+  if (e.by !== "model") {
+    return [];
+  }
+  if (e.kind === "opened") {
+    return [e.primary];
+  }
+  return e.kind === "revised" || e.kind === "reopened" || e.kind === "closing"
+    ? e.refs
+    : [];
+};
+
+/** Who wrote the message `r` names, as a reply matter keeps it (`MatterNow.writers`). */
+const writerOfRef = (r: RawRef): NonNullable<MatterNow["writers"]>[number] => {
+  const read = parseRef(r.ref);
+  return {
+    ...(r.by && { by: r.by }),
+    ...("source" in read && read.kind === "message" && { source: read.source }),
+  };
+};
+
+/** `m` with who wrote the messages `e` cites, when it is a reply matter (`MatterNow.writers`). Pure. */
+export const withWritersOf = (m: MatterNow, e: MatterEvent): MatterNow => {
+  const cited = isReplyMatterKeyOf(m.matterKey) ? readingRefsOf(e) : [];
+  if (cited.length === 0) {
+    return m;
+  }
+  const all = [...(m.writers ?? []), ...cited.map(writerOfRef)];
+  const firstOf = (w: (typeof all)[number]) =>
+    all.find((x) => x.by === w.by && x.source === w.source);
+  return { ...m, writers: all.filter((w) => firstOf(w) === w) };
 };
