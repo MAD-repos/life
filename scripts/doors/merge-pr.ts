@@ -228,10 +228,21 @@ export const isStrictPath = (file: string): boolean => {
   return last !== undefined && !last.isExclusion;
 };
 
+const acceptedReviewShapeOf = (head: string, isStrict: boolean): string =>
+  [
+    "    Accepted shape (use either Proof: or ### Proof, never both):",
+    "    ## Focused review",
+    `    Reviewed head: ${shortSha(head)}`,
+    "    Result: clear",
+    ...(isStrict ? ["    Reviewer: <independent reviewer>"] : []),
+    "    Proof: <shown outcome>",
+  ].join("\n");
+
 /** Strict work needs one named reviewer other than the agent that built it. */
 const reviewerProblemsOf = (
   section: { text: string }[],
-  files: string[]
+  files: string[],
+  shape: string
 ): string[] => {
   const strict = files.filter(isStrictPath);
   if (strict.length === 0) {
@@ -254,7 +265,7 @@ const reviewerProblemsOf = (
       ? `found "${reviewer}"${named}`
       : `found ${reviewers.length}`;
   return [
-    `Strict paths (${shown}${more}) need one Reviewer: line naming an independent reviewer, never the builder itself (${found})`,
+    `Strict paths (${shown}${more}) need one Reviewer: line naming an independent reviewer, never the builder itself (${found})\n${shape}`,
   ];
 };
 
@@ -275,25 +286,28 @@ export const reviewEvidenceOf = (
     .filter((sha): sha is string => sha !== undefined);
   const proof = proofOf(body, lines, section);
   const status = reviewStatusOf(body);
+  const shape = acceptedReviewShapeOf(head, files.some(isStrictPath));
   return {
     problems: [
       ...(status === "review: clear"
         ? []
-        : [`Main needs a clear ## Focused review (found: ${status})`]),
+        : [
+            `Main needs a clear ## Focused review (found: ${status})\n${shape}`,
+          ]),
       ...(reviewed.length === 1 &&
       head.toLowerCase().startsWith(reviewed[0] ?? "-")
         ? []
         : [
-            `Focused review must name one Reviewed head matching ${shortSha(head)}; review the current head`,
+            `Focused review must name one Reviewed head matching ${shortSha(head)}; review the current head\n${shape}`,
           ]),
       ...(proof
         .split(LINE_BREAK)
         .some((line) => line.trim() !== "" && !FENCE_DELIMITER.test(line))
         ? []
         : [
-            "Focused review needs its proof: a Proof: line or ### Proof section showing the outcome",
+            `Focused review needs its proof: a Proof: line or ### Proof section showing the outcome (a Proof: line immediately followed by a ### Proof heading yields an empty proof)\n${shape}`,
           ]),
-      ...reviewerProblemsOf(section, files),
+      ...reviewerProblemsOf(section, files, shape),
     ],
     proof,
   };

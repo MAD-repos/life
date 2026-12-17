@@ -554,6 +554,47 @@ describe("door-measure hung check timeout", (): void => {
   );
 });
 
+describe("door-measure hung fetch timeout", (): void => {
+  it(
+    "bounds a hung git fetch and releases measure.lock",
+    async (): Promise<void> => {
+      const dir = await mkdtemp(join(tmpdir(), "door-fetch-timeout-"));
+      try {
+        const repoDir = join(dir, "repo");
+        const bareOrigin = join(dir, "origin.git");
+        const hangPack = join(dir, "hang-upload-pack.sh");
+        await mkdir(repoDir, { recursive: true });
+        await mkdir(bareOrigin, { recursive: true });
+        const { commonDir } = await createSyntheticRepo(repoDir);
+        runGitIn(bareOrigin, ["init", "--bare", "--template=", "-q"]);
+        await writeExecutable(hangPack, "#!/bin/sh\nexec sleep 5\n");
+        runGitIn(repoDir, ["remote", "add", "origin", bareOrigin]);
+        runGitIn(repoDir, ["config", "remote.origin.uploadpack", hangPack]);
+        const missingSha = "a".repeat(SHA_HEX_LEN);
+        const logPath = join(commonDir, "life-door/fetch-timeout.jsonl");
+        const lockPath = join(commonDir, "life-door/measure.lock");
+        const record = requireErrorRecord(
+          await runDoorMeasure({
+            commonDir,
+            fetchTimeoutMs: SHORT_CHECK_TIMEOUT_MS,
+            logPath,
+            now: createCounterClock(),
+            pr: E2E_PR_NUMBER,
+            sha: missingSha,
+          })
+        );
+        expect(record.pr).toBe(E2E_PR_NUMBER);
+        expect(record.sha).toBe(missingSha);
+        expect(record.error).toContain("timed out");
+        expect(held(lockPath)).toBeNull();
+      } finally {
+        await rm(dir, { force: true, recursive: true });
+      }
+    },
+    E2E_TIMEOUT_MS
+  );
+});
+
 describe("door-measure errors and queue bound", (): void => {
   it("writes error lines on throwing steps and on queue timeout", async (): Promise<void> => {
     const dir = await mkdtemp(join(tmpdir(), "door-err-"));

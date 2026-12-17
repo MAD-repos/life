@@ -217,8 +217,25 @@ test("closing keywords refuse guarded epics, count as parent refs, and retiring 
 
 const LONG_PROOF_CHARS = 2000;
 const PR_NUMBER = 7;
-const EMPTY_PROOF =
-  "Focused review needs its proof: a Proof: line or ### Proof section showing the outcome";
+const SHORT_SHA_LEN = 12;
+const SHAPE_HEADER_LINES = 2;
+const SHORT_HEAD = HEAD.slice(0, SHORT_SHA_LEN);
+const ACCEPTED_SHAPE = [
+  "    Accepted shape (use either Proof: or ### Proof, never both):",
+  "    ## Focused review",
+  `    Reviewed head: ${SHORT_HEAD}`,
+  "    Result: clear",
+  "    Proof: <shown outcome>",
+].join("\n");
+const ACCEPTED_STRICT_SHAPE = [
+  "    Accepted shape (use either Proof: or ### Proof, never both):",
+  "    ## Focused review",
+  `    Reviewed head: ${SHORT_HEAD}`,
+  "    Result: clear",
+  "    Reviewer: <independent reviewer>",
+  "    Proof: <shown outcome>",
+].join("\n");
+const EMPTY_PROOF = `Focused review needs its proof: a Proof: line or ### Proof section showing the outcome (a Proof: line immediately followed by a ### Proof heading yields an empty proof)\n${ACCEPTED_SHAPE}`;
 const media = (name: string, alt = name): string =>
   `![${alt}](${["https://example.test", name].join("/")})`;
 const reviewOf = (proof: string): string =>
@@ -305,6 +322,7 @@ describe("reviewed landing proof: refusals and squash", () => {
       "",
       "Proof:",
       "Proof:   \n\n",
+      "Proof:\n### Proof\nshown",
       "### Proof\n\n",
       "### Proof\n\n### Notes\n\nsomething else",
       "Proof:\nResult: clear",
@@ -336,7 +354,57 @@ describe("reviewed landing proof: refusals and squash", () => {
 
   it("still requires the exact reviewed head", () => {
     const body = reviewOf("Proof: shown").replace(HEAD, BASE);
-    expect(reviewEvidenceOf(body, HEAD).problems).toHaveLength(1);
+    expect(reviewEvidenceOf(body, HEAD).problems).toStrictEqual([
+      `Focused review must name one Reviewed head matching ${SHORT_HEAD}; review the current head\n${ACCEPTED_SHAPE}`,
+    ]);
+  });
+});
+
+describe("reviewed landing proof: accepted shape", () => {
+  it("shows the exact accepted shape on every focused-review refusal and the example passes as written", () => {
+    const notClear = reviewEvidenceOf(
+      reviewOf("Proof: shown").replace("Result: clear", "Result: pending"),
+      HEAD
+    ).problems;
+    expect(notClear).toStrictEqual([
+      `Main needs a clear ## Focused review (found: not clear)\n${ACCEPTED_SHAPE}`,
+    ]);
+    const headMismatch = reviewEvidenceOf(
+      reviewOf("Proof: shown").replace(HEAD, BASE),
+      HEAD
+    ).problems;
+    expect(headMismatch).toStrictEqual([
+      `Focused review must name one Reviewed head matching ${SHORT_HEAD}; review the current head\n${ACCEPTED_SHAPE}`,
+    ]);
+    const missingProof = reviewEvidenceOf(
+      reviewOf("Proof:\n### Proof\nThe check passed."),
+      HEAD
+    ).problems;
+    expect(missingProof).toStrictEqual([EMPTY_PROOF]);
+    const missingReviewer = reviewEvidenceOf(
+      reviewOf("Proof: shown"),
+      HEAD,
+      STRICT_FILES
+    ).problems;
+    expect(missingReviewer).toStrictEqual([
+      `Strict paths (${STRICT_FILES[0]}) need one Reviewer: line naming an independent reviewer, never the builder itself (found 0)\n${ACCEPTED_STRICT_SHAPE}`,
+    ]);
+    const extractBlock = (message: string): string =>
+      message
+        .split("\n")
+        .slice(SHAPE_HEADER_LINES)
+        .map((line: string): string => line.trimStart())
+        .join("\n");
+    expect(
+      reviewEvidenceOf(extractBlock(notClear[0] ?? ""), HEAD).problems
+    ).toStrictEqual([]);
+    expect(
+      reviewEvidenceOf(
+        extractBlock(missingReviewer[0] ?? ""),
+        HEAD,
+        STRICT_FILES
+      ).problems
+    ).toStrictEqual([]);
   });
 });
 

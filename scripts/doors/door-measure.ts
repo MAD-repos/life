@@ -65,36 +65,6 @@ interface DoorMeasurementError {
 
 type DoorMeasurementRecord = DoorMeasurement | DoorMeasurementError;
 
-interface MeasureRunOptions {
-  base?: string;
-  commonDir?: string;
-  logPath?: string;
-  now?: () => number;
-  pr: "direct" | number;
-  queueTimeoutMs?: number;
-  sha: string;
-  sleep?: (ms: number) => Promise<void>;
-  timeouts?: Partial<MeasureTimeouts>;
-}
-
-interface ShaChecksResult {
-  biomeAtSha: BiomeShaEval;
-  changed: string[];
-  dupesAtSha: CommandRun;
-  gateTestsAtSha: GateTestsRun;
-  namingAtSha: CommandRun;
-  selectedGateTests: string[];
-}
-
-interface MeasureContext {
-  commonDir: string;
-  doorDir: string;
-  lockStampPath: string;
-  now: () => number;
-  timeouts: MeasureTimeouts;
-  worktree: string;
-}
-
 interface ParentRecheckResult {
   biomeCheck: CheckMeasurement;
   gateTestsCheck: CheckMeasurement;
@@ -112,6 +82,7 @@ const SINGLE_WORKER = 1;
 const LOAD_DECIMALS = 100;
 // 10 min accommodates ~15 burst landings (typical 15-40 s each) or 2 worst-case timed-out runs without polling forever.
 const DEFAULT_QUEUE_TIMEOUT_MS = 600_000;
+const DEFAULT_FETCH_TIMEOUT_MS = 60_000;
 const LOCK_POLL_MS = 100;
 const NAMING_CMD = ["python3", "tools/life-naming.py", "--check-all"];
 const DUPES_CMD = ["bun", "run", "check:dupes"];
@@ -224,13 +195,27 @@ const isWorktreeHealthy = async (
   return resolve(gitDir.stdout.toString().trim()).startsWith(expectedPrefix);
 };
 
-const ensureCommitPresent = (commonDir: string, sha: string): void => {
+const ensureCommitPresent = (
+  commonDir: string,
+  sha: string,
+  now: () => number,
+  timeoutMs: number
+): void => {
   if (
     git(commonDir, ["cat-file", "-e", `${sha}^{commit}`]).exitCode === ZERO_EXIT
   ) {
     return;
   }
-  git(commonDir, ["fetch", "--quiet", "origin", sha]);
+  const started = now();
+  const fetched = execSyncResult(
+    ["git", "-C", commonDir, "fetch", "--quiet", "origin", sha],
+    { timeout: timeoutMs }
+  );
+  const elapsed = Math.round(now() - started);
+  const rawCode: unknown = fetched.code;
+  if (isProcessTimedOutOf(rawCode, elapsed, timeoutMs)) {
+    throw new Error(`git fetch origin ${sha} timed out after ${timeoutMs}ms`);
+  }
   if (
     git(commonDir, ["cat-file", "-e", `${sha}^{commit}`]).exitCode !== ZERO_EXIT
   ) {
@@ -248,13 +233,22 @@ const checkoutCommit = (worktree: string, sha: string): void => {
   git(worktree, ["clean", "-fd", "-e", "node_modules"]);
 };
 
+interface MeasureContext {
+  commonDir: string;
+  doorDir: string;
+  fetchTimeoutMs: number;
+  lockStampPath: string;
+  now: () => number;
+  timeouts: MeasureTimeouts;
+  worktree: string;
+}
+
 const ensureDoorWorktree = async (
-  commonDir: string,
-  worktree: string,
-  lockStampPath: string,
+  ctx: MeasureContext,
   sha: string
 ): Promise<void> => {
-  ensureCommitPresent(commonDir, sha);
+  const { commonDir, fetchTimeoutMs, lockStampPath, now, worktree } = ctx;
+  ensureCommitPresent(commonDir, sha, now, fetchTimeoutMs);
   if (await isWorktreeHealthy(commonDir, worktree)) {
     checkoutCommit(worktree, sha);
     return;
@@ -335,16 +329,15 @@ const readParentSha = (worktree: string, sha: string): string | undefined => {
 };
 
 const resolveComparisonSha = (
-  commonDir: string,
-  worktree: string,
+  ctx: MeasureContext,
   resolvedSha: string,
   base: string | undefined
 ): string | undefined => {
   if (base === undefined) {
-    return readParentSha(worktree, resolvedSha);
+    return readParentSha(ctx.worktree, resolvedSha);
   }
-  ensureCommitPresent(commonDir, base);
-  return gitOut(commonDir, [
+  ensureCommitPresent(ctx.commonDir, base, ctx.now, ctx.fetchTimeoutMs);
+  return gitOut(ctx.commonDir, [
     "rev-parse",
     "--verify",
     `${base}^{commit}`,
@@ -375,6 +368,15 @@ const readCommitChangedPaths = (
   }
   return root.stdout.toString().split("\0").filter(Boolean);
 };
+
+interface ShaChecksResult {
+  biomeAtSha: BiomeShaEval;
+  changed: string[];
+  dupesAtSha: CommandRun;
+  gateTestsAtSha: GateTestsRun;
+  namingAtSha: CommandRun;
+  selectedGateTests: string[];
+}
 
 const runChecksAtSha = async (
   ctx: MeasureContext,
@@ -616,12 +618,7 @@ const measureCommitInWorktree = async (
     ctx.now,
     ctx.timeouts.installMs
   );
-  const parentSha = resolveComparisonSha(
-    ctx.commonDir,
-    ctx.worktree,
-    resolvedSha,
-    base
-  );
+  const parentSha = resolveComparisonSha(ctx, resolvedSha, base);
   const shaChecks = await runChecksAtSha(ctx, resolvedSha, parentSha);
   const { hasBiomeParent, hasParentCheck } = parentRecheckFlagsOf(
     shaChecks,
@@ -650,6 +647,7 @@ const executeLockedMeasure = async (input: {
   base?: string;
   commonDir: string;
   doorDir: string;
+  fetchTimeoutMs: number;
   logPath: string;
   now: () => number;
   pr: "direct" | number;
@@ -662,6 +660,7 @@ const executeLockedMeasure = async (input: {
   const ctx: MeasureContext = {
     commonDir: input.commonDir,
     doorDir: input.doorDir,
+    fetchTimeoutMs: input.fetchTimeoutMs,
     lockStampPath: join(input.doorDir, "bun-lock.sha256"),
     now: input.now,
     timeouts: input.timeouts,
@@ -669,18 +668,14 @@ const executeLockedMeasure = async (input: {
   };
   let recordedSha = input.sha;
   try {
+    ensureCommitPresent(ctx.commonDir, input.sha, ctx.now, ctx.fetchTimeoutMs);
     const resolvedSha = gitOut(ctx.commonDir, [
       "rev-parse",
       "--verify",
       `${input.sha}^{commit}`,
     ]).toLowerCase();
     recordedSha = resolvedSha;
-    await ensureDoorWorktree(
-      ctx.commonDir,
-      ctx.worktree,
-      ctx.lockStampPath,
-      resolvedSha
-    );
+    await ensureDoorWorktree(ctx, resolvedSha);
     const measurement = await measureCommitInWorktree(
       ctx,
       input.pr,
@@ -696,6 +691,19 @@ const executeLockedMeasure = async (input: {
     return errRecord;
   }
 };
+
+interface MeasureRunOptions {
+  base?: string;
+  commonDir?: string;
+  fetchTimeoutMs?: number;
+  logPath?: string;
+  now?: () => number;
+  pr: "direct" | number;
+  queueTimeoutMs?: number;
+  sha: string;
+  sleep?: (ms: number) => Promise<void>;
+  timeouts?: Partial<MeasureTimeouts>;
+}
 
 const runDoorMeasure = async (
   opts: MeasureRunOptions
@@ -732,6 +740,7 @@ const runDoorMeasure = async (
       base: opts.base,
       commonDir,
       doorDir,
+      fetchTimeoutMs: opts.fetchTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS,
       logPath,
       now,
       pr: opts.pr,
