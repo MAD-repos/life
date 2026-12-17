@@ -123,7 +123,9 @@ it("direct-wakes-at-once: a direct person's message wakes its agent at once; oth
   });
   // At once, as an event (never ranked as his answer).
   expect(due()).toMatchObject({ cause: "event", in: 0, rank: 2 });
+  // Amending keeps the control unless the amendment drops it (#3367): stopping is `effect: "none"`.
   appendOwnerInstruction({
+    effect: "none",
     replaces: direct.id,
     said: "slow down on Kit",
     scope: "person:test-kit",
