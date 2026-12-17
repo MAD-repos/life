@@ -1,7 +1,11 @@
-import { expect, test as it } from "bun:test";
+import { describe, expect, test as it } from "bun:test";
+import { chmod, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // tools/release-targets.zsh, release-main.sh's pure parts. One zsh call per group, each with a time limit (#1790).
 const ZSH_LIMIT_MS = 60_000;
+const EXECUTABLE = 0o755;
 const zsh = (script: string, stdin: string, ...args: string[]) =>
   Bun.spawnSync(
     [
@@ -81,4 +85,28 @@ it("the PR numbers come from squash and merge subjects only", () => {
       "A fix (#12)\nMerge pull request #34 from made-up/branch\nA plain commit\nMentions (#56) mid-subject\n"
     ).split("\n")
   ).toStrictEqual(["12", "34", ""]);
+});
+
+// Regression case: phone-notes-without-user (17 Dec 2026): the stripped environment hid the sign-in, and the log hid why.
+describe("a phone build's news", (): void => {
+  it("phone-notes-without-user: Claude gets the user's name and no secret, and its words are kept for the log", async (): Promise<void> => {
+    const dir = await mkdtemp(join(tmpdir(), "notes-"));
+    const said = join(dir, "said");
+    await writeFile(
+      join(dir, "claude"),
+      '#!/bin/sh\n[ -n "$USER" ] && [ -z "$MADE_UP_SECRET" ] || { echo "OAuth session expired"; exit 1; }\necho "Here:"\necho "- A clearer look"\n'
+    );
+    await chmod(join(dir, "claude"), EXECUTABLE);
+    const notes = (user: string): string =>
+      zsh(
+        `export PATH="$1:$PATH" MADE_UP_SECRET=x USER="$3"; plain_notes "$2" || print failed`,
+        "#1 A made-up change",
+        dir,
+        said,
+        user
+      );
+    expect(notes("sam")).toBe("- A clearer look\n");
+    expect(notes("")).toBe("failed\n");
+    expect(await readFile(said, "utf8")).toContain("OAuth session expired");
+  });
 });
