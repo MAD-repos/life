@@ -423,11 +423,11 @@ export const openAssignmentOfMatter = (db: Database, matter: string) =>
     )
     .get(matter);
 
-/** Active worker registered agents (runtime profiles, oldest first): excludes the standing `main` system role. */
+/** Active worker registered agents (runtime profiles, oldest first): none that holds a standing role. */
 export const standingAgents = (db: Database): StandingAgent[] =>
   db
     .query<StandingAgent, [number]>(
-      "select id, name, role, runtime from agent where status = 'active' and (role is null or role != 'main') order by created_at limit ?"
+      "select id, name, role, runtime from agent where status = 'active' and role is null order by created_at limit ?"
     )
     .all(MAX_ACTIVE);
 

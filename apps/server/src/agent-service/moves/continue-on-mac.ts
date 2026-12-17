@@ -20,6 +20,7 @@ import {
   TERMINAL_ENTRYPOINT,
   TERMINAL_SESSIONS,
 } from "../../host/agents/open-session-records";
+import { isReadsOnlyRole } from "../../records/registered-agent";
 import { sessionAgentFor } from "../assignments/session-agent";
 import type { PendingContinueOnMac } from "../runtimes/contract";
 import { isSessionHolder } from "../runtimes/host-sessions";
@@ -212,6 +213,10 @@ export async function continueOnMac(
   }
   if (!["active", "stopped"].includes(a.status)) {
     return { error: `${a.id} is ${a.status}` };
+  }
+  if (isReadsOnlyRole(a.role)) {
+    // Opened by hand it would hold a full session's tools.
+    return { error: "the Siri session only answers Siri" };
   }
   if (a.role === "main") {
     // Ask Life is its agent tool server: it sits in his app's sidebar (`listInApp`), and his hold there is taken back once he left it.

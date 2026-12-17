@@ -421,6 +421,12 @@ const readAgentStageSystem = async (
       ? rulesOf(context.worker, isOwnLife)
       : readMainBrief();
   }
+  if (stage === "siri-session") {
+    const { readSiriBrief } = await import(
+      "@life/server/src/agent-service/assignments/role-agents"
+    );
+    return readSiriBrief();
+  }
   if (stage === "first-turn" || stage === "spending-stop") {
     return readAssignmentMessage(stage);
   }

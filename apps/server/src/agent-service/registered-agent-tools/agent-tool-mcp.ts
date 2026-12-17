@@ -240,7 +240,11 @@ export function registeredAgentToolServer(
 ) {
   const server = lifeServerOf(
     "registered-agent-tools",
-    new McpServer({ name: "agent_service", version: "1" })
+    // Declared here, not by the first tool: a role with none (the Siri session's) still answers an empty list.
+    new McpServer(
+      { name: "agent_service", version: "1" },
+      { capabilities: { tools: {} } }
+    )
   );
   // A turn of read-only power gets the reader's tools alone, whatever its runtime let through (`AgentPower`).
   const role = agentToolRoleOf(agentOf(agentService.db, id), grant?.power);

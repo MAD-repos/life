@@ -149,3 +149,13 @@ extension SettingsView {
     /// Whether `section` holds a Mac step that needs him: its root row says "On your Mac".
     public func needsMac(_ section: String) -> Bool { macSteps(in: section).contains { $0.status.needsHim } }
 }
+
+/// `change_todo_item`'s arguments for a to-do he adds: `said`, the words he confirmed.
+public struct TodoItemAdded: Encodable, Sendable, Equatable {
+    public let kind = "add"
+    public let title: String
+    public let due: String?
+    public let said: String
+
+    public init(title: String, due: String?, said: String) { (self.title, self.due, self.said) = (title, due, said) }
+}

@@ -181,12 +181,18 @@ export type QuietLine = z.infer<typeof QuietLine>;
 
 /** A registered agent's status: `active` (a turn running or waiting), `stopped` (restarts on his word only), or done with. */
 
-/** Whether an agent in `role` takes no subject but its own (no move to it, no re-point): the main session. */
-export const hasFixedSubject = (role: AgentRole | null) => role === "main";
+/** Whether an agent in `role` takes no subject but its own (no move to it, no re-point): the main and Siri sessions. */
+export const hasFixedSubject = (role: AgentRole | null) => role !== null;
 
-/** Whether an agent in `role` is woken only by his words (the main session): never by the clock, so it holds no wait. */
-export const isWokenOnlyByHisWords = (role: AgentRole | null) =>
-  role === "main";
+/** Whether an agent in `role` is woken only by his words (the main and Siri sessions): never by the clock, so it holds no wait. */
+export const isWokenOnlyByHisWords = (role: AgentRole | null) => role !== null;
+
+/**
+ * Whether an agent in `role` never runs in full, whoever opened its work: the Siri session, whose words a model of
+ * Apple's wrote. Its turns run at `reads`, and its tool servers take a live turn's credential alone.
+ */
+export const isReadsOnlyRole = (role: AgentRole | null | undefined) =>
+  role === "siri";
 
 /** Who opened an assignment: he did (`owner`: his word, his Start), or the agent service did itself (`agent_service`, automatic assignment). */
 export type OpenedBy = "owner" | "agent_service";

@@ -87,14 +87,21 @@ export const wasAwaitingAnswer = (
   );
 };
 
-/** Retained asks that reached a turn, including failures. Keep screen data so callers can strip the automatic title. */
+/** The screen tab an ask Siri handed over is stored with (`openSiriEntry`): its words went through Apple's model. */
+export const SIRI_TAB = "siri";
+
+/** SQL: whether a `thread_entry` row is an ask Siri handed over. */
+export const IS_SIRI_ASK =
+  "coalesce(json_extract(screen, '$.tab'), '') = 'siri'";
+
+/** Retained asks that reached a turn, including failures, but for Siri's: its words are no evidence for an act. Keep screen data so callers can strip the automatic title. */
 export const recentOwnerAsksBefore = (
   db: Database,
   entry: number
 ): OwnerAskRow[] =>
   db
     .query<OwnerAskRow, [number]>(
-      "select id, words, screen from thread_entry where id < ? and deleted_at is null and turn_id is not null and words != '' order by id desc limit 10"
+      `select id, words, screen from thread_entry where id < ? and deleted_at is null and turn_id is not null and words != '' and not ${IS_SIRI_ASK} order by id desc limit 10`
     )
     .all(entry);
 

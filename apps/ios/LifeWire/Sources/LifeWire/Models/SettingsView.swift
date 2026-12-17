@@ -413,6 +413,7 @@ public struct PhoneSettingValues: Equatable, Sendable {
         static let pendantStorageWarning = "phone.pendantStorageWarning"
         static let noPendant = "phone.noPendant"
         static let androidSyncOn = "phone.androidSyncOn"
+        static let siri = "phone.siri"
     }
 
     public static let keys = PhoneSettingValues().byKey.map(\.key)
@@ -453,6 +454,9 @@ extension SettingsView {
             pendantStorageWarning: value(Key.pendantStorageWarning)?.number,
             hasNoPendant: value(Key.noPendant)?.isOn)
     }
+
+    /// Whether Siri may ask Life and tell it things (`phone.siri`, off by default), as Life holds it now.
+    public var isSiriOn: Bool { setting(PhoneSettingValues.Key.siri)?.value.isOn == true }
 
     /// Whether Life holds any of the phone's own settings (an older Life holds none).
     public var holdsPhoneSettings: Bool { PhoneSettingValues().byKey.contains { setting($0.key) != nil } }

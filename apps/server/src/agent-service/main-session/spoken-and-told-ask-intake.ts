@@ -326,7 +326,7 @@ const startThreadPushRetries = (db: AgentService["db"]): void => {
 };
 
 /** Sends a thread notification push for `entryId`; failed outcome pushes (`answered`/`failed`) queue for bounded retry. */
-const sendThreadPush = async (
+export const sendThreadPush = async (
   db: AgentService["db"],
   kind: "thread.answered" | "thread.failed" | "thread.heard",
   entryId: number | undefined
