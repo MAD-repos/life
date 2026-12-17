@@ -465,7 +465,7 @@
         "recommended": "is-them",
         "replaces": null,
         "pushId": "push-dec_000000000041",
-        "question": "Who is this?",
+        "question": "Is this Clara Hart?",
         "ref": "dec_000000000041",
         "title": "Name a voice",
         "voiceGuesses": [
@@ -722,7 +722,7 @@
         "recommended": "is-them",
         "replaces": null,
         "pushId": "push-dec_000000000044",
-        "question": "Who is this?",
+        "question": "Is this Mira Moreau?",
         "ref": "dec_000000000044",
         "title": "Name a voice",
         "voiceGuesses": [
