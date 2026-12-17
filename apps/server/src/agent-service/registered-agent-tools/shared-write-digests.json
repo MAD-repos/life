@@ -20,8 +20,8 @@
     "agentTool": "6036a5caa44f3e21"
   },
   "change_setting": {
-    "connector": "8ae3b6b4cb94aeab",
-    "agentTool": "76d0e39a3298cd11"
+    "connector": "72bba2d4d1eb32c3",
+    "agentTool": "a7dbe53603fd884c"
   },
   "change_todo_item": {
     "connector": "2e1826c58bd6e3c0",
@@ -40,8 +40,8 @@
     "agentTool": "797092050011dcea"
   },
   "apply_owner_instruction": {
-    "connector": "7b3b9b79a3757ab3",
-    "agentTool": "6b52e85464791504"
+    "connector": "a2687adfabb9edf0",
+    "agentTool": "93a65b7662e3c81d"
   },
   "submit_request_for_owner": {
     "connector": "bcc1deda808f6636",
