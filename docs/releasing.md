@@ -83,7 +83,7 @@ as a repair.
    map: each cause's worker owns its files, and a shared file has one owner. It starts every cause at once, at most
    eight isolated workers routed through the model router by tier (mechanical, real debugging, genuinely hard).
    Mechanical fixes land on their own proof, unreviewed: the recheck proves them. The coordinator checks any fix
-   touching tests or behaviour for a bent expectation; strict paths also get a strict review by a separate reviewer, never the coordinator or the worker. If the run was still running, it repairs its
+   touching tests or behaviour for a bent expectation; strict paths also get a strict review by a separate reviewer, never the coordinator or the worker; one reviewer may cover several fixes in one pass. If the run was still running, it repairs its
    later failures in the same batch. It lands focused, proved fixes through main's review door, then reports once with
    `tools/promote.sh report <batch> <thread> repaired|unrepaired '<causes>'`. Each cause lists its landed commits and
    workers. An identical repeated report is a no-op. A fix counts only when its landed commits are on main.
