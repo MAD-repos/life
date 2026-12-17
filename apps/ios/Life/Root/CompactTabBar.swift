@@ -22,6 +22,7 @@ struct CompactTabBar: View {
     var body: some View {
         HStack(spacing: Metrics.Spacing.zero) {
             item(.life, title: GlanceCopy.life, image: "tab.life")
+                .accessibilityIdentifier(AID.lifeTab)
             let messaging = selection == .messaging ? "tab.messaging" : "tab.messaging.outline"
             item(.messaging, title: GlanceCopy.messaging, image: messaging)
                 .accessibilityValue(unreadChats > 0 ? "\(unreadChats) unread" : "")

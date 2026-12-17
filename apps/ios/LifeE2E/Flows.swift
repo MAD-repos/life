@@ -657,7 +657,8 @@ import XCTest
         // Pulled down it springs back; a swipe up takes it off.
         toast.swipeDown()
         XCTAssertTrue(toast.exists, "still there after a pull down")
-        toast.swipeUp()
+        let grip = toast.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        grip.press(forDuration: 0.05, thenDragTo: grip.withOffset(CGVector(dx: 0, dy: -100)))
         vanishes(toast, "the toast, put away")
         tap(AID.messagingTab)
         tap(AID.lifeTab)
