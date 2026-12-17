@@ -42,7 +42,7 @@ import type {
   RequestInputs,
 } from "./owner-request-context";
 import {
-  closingStepsForVersion,
+  closingStepsLookupOf,
   ctxOf,
   keptBy,
   NO_SAID,
@@ -264,6 +264,7 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
   /** The asks about who someone is: a guessed person, a Contacts card or a name Life cannot place, a same person, an at organization. */
   person: (c) => {
     const { people } = c;
+    const mattersById = new Map(c.matters.map((m) => [m.id, m]));
     const byGuess = keptBy(c, (l) => guessedOf(l, people));
     const guessed = [
       ...new Map(people.inferred.map((p) => [p.id, p])).values(),
@@ -272,7 +273,7 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
       const lines = byGuess.get(ref) ?? [];
       // Asked only while an open matter rides on it (his choice of 5 Dec 2026); else Life goes by its guess unasked.
       const [matterId] = ridesOn(c, lines, [ref]).matterIds;
-      const matter = c.matters.find((m) => m.id === matterId);
+      const matter = matterId ? mattersById.get(matterId) : undefined;
       // One ask per person: a guess folded into another is asked through the one it folds into.
       if (!(matter && people.isGuess(ref) && people.refOf(ref) === ref)) {
         return [];
@@ -389,6 +390,10 @@ export const requestsForOwnerOf = (
   const c = ctxOf(inputs);
   const matterOf = matterFinderOf(inputs.matters);
   const byId = new Map(inputs.matters.map((m) => [m.id, m]));
+  const closingStepsOf = closingStepsLookupOf(
+    inputs.matters,
+    inputs.ownerSteps
+  );
   const cardMatterOf = (m?: MatterId): RequestMatterSummary | undefined =>
     m && { id: m.id, important: m.important || undefined, name: m.name };
   const found = inboxOrderOf(
@@ -406,16 +411,12 @@ export const requestsForOwnerOf = (
         );
         const resolvedMatter =
           cardMatterOf(matterOf([check.subject ?? check.ref], pick)) ?? null;
-        const closingSteps = closingStepsForVersion(
-          {
-            group: check.group,
-            matter: pick ?? resolvedMatter?.id,
-            options: check.options,
-            subject: check.subject,
-          },
-          inputs.matters,
-          inputs.ownerSteps
-        );
+        const closingSteps = closingStepsOf({
+          group: check.group,
+          matter: pick ?? resolvedMatter?.id,
+          options: check.options,
+          subject: check.subject,
+        });
         const shown = shownCardOf({ ...check, context });
         return rankedRequestOf(shown, {
           cardVersion: cardVersionOf(shown, {
@@ -474,9 +475,14 @@ export function requestsWithoutMatterByPartyOf<
   C extends CheckParties & Pick<RequestForOwner, "matter">,
 >(list: readonly C[], canon: (ref: string) => string) {
   const by = new Map<string, C[]>();
-  for (const c of list.filter((x) => !x.matter)) {
-    for (const ref of new Set(partiesOf(c).map(canon))) {
-      by.set(ref, [...(by.get(ref) ?? []), c]);
+  for (const c of list) {
+    for (const ref of new Set(c.matter ? [] : partiesOf(c).map(canon))) {
+      let bucket = by.get(ref);
+      if (!bucket) {
+        bucket = [];
+        by.set(ref, bucket);
+      }
+      bucket.push(c);
     }
   }
   return by;
@@ -491,20 +497,19 @@ export type InboxRequestForOwner = RequestForOwner & {
 const LOCKED_READ_MS = 5000;
 let lockedSeq = 0;
 
-// Stamp-keyed live inbox cache: retaining >1 entry pins stale full request lists behind opaque Promises.
-const inboxCache = new BoundedCache<
-  string,
-  {
-    list: Promise<InboxRequestForOwner[]>;
-    lockedAt?: number;
-    lockedKey?: string;
-    waitingKey: string;
-  }
->(1);
+// Both views use the same base. Retire both together on lock transitions, even if file stamps did not move.
+type InboxLists = BoundedCache<string, Promise<InboxRequestForOwner[]>>;
+const inboxViews = (
+  lockedAt?: number
+): { full: InboxLists; lockedAt?: number; matters: InboxLists } => ({
+  full: new BoundedCache<string, Promise<InboxRequestForOwner[]>>(1),
+  lockedAt,
+  matters: new BoundedCache<string, Promise<InboxRequestForOwner[]>>(1),
+});
+let views = inboxViews();
 
 const ownerRequestsKeyOf = (
   held: HeldRead | null,
-  voices: RequestInputs["voices"],
   requestsForOwner: readonly SubmittedRequestForOwner[],
   holders: RequestHoldersById,
   fixes: readonly Fix[],
@@ -522,80 +527,85 @@ const ownerRequestsKeyOf = (
       d.draft?.text ?? "",
     ]),
     held && [held.stamp, holders],
-    voices,
   ]);
 
-/** What waits on his word now, over scoped projections (`voices`, `base`, `contacts`, `inbox`), and its deterministic `key` (while locked, refreshed every `LOCKED_READ_MS` under a monotonic `#lock-` key). */
+/** Matter counts need neither speaker confirmations nor network avatars. Full readers always get both. */
 export async function ownerRequestsAndKeyNow(
   held: HeldRead | null,
   budget?: MonthBudget,
-  clockOpts?: { isLocked?: () => boolean; nowMs?: () => number }
+  options?: {
+    forMatters?: boolean;
+    isLocked?: () => boolean;
+    nowMs?: () => number;
+  }
 ) {
+  const voices =
+    options?.forMatters === true
+      ? undefined
+      : await readVoicesScoped(await readNamingQueue());
   const today = dayNow();
   const fixes = fixesNow(budget, today);
-  const voices = await readVoicesScoped(await readNamingQueue());
   const requestsForOwner = readOpenSubmittedRequests();
   const holders = held?.cardHolders?.(requestsForOwner) ?? {};
   const contactStores = readContactStores();
   const key = ownerRequestsKeyOf(
     held,
-    voices,
     requestsForOwner,
     holders,
     fixes,
     contactStores
   );
-  const isLockedNow = (clockOpts?.isLocked ?? isLocked)();
-  const now = (clockOpts?.nowMs ?? realTime)();
-  const hit = inboxCache.get(key);
-  const needsForceRefresh = isLockedNow
-    ? !hit || hit.lockedAt === undefined || now - hit.lockedAt >= LOCKED_READ_MS
-    : hit?.lockedAt !== undefined;
-  const base = await readBaseScoped(today, needsForceRefresh);
+  const isWriting = (options?.isLocked ?? isLocked)();
+  const now = (options?.nowMs ?? realTime)();
+  const needsRefresh = isWriting
+    ? views.lockedAt === undefined || now - views.lockedAt >= LOCKED_READ_MS
+    : views.lockedAt !== undefined;
+  if (needsRefresh) {
+    views = inboxViews(isWriting ? now : undefined);
+    lockedSeq += 1;
+  }
+  // Capture before awaiting. A slow pre-lock build can only populate its retired view.
+  const generation = lockedSeq;
+  const { full, matters } = views;
+  const cache = voices ? full : matters;
+  const base = await readBaseScoped(today, needsRefresh);
   const waiting = waitingIdsOf(base.storedMatters, clock());
   const waitingKey = [...waiting].sort().join(",");
   const baseKey = waitingKey ? `${key}#${waitingKey}` : key;
-  if (
-    hit &&
-    hit.waitingKey === waitingKey &&
-    (isLockedNow
-      ? hit.lockedAt !== undefined &&
-        hit.lockedKey !== undefined &&
-        now - hit.lockedAt < LOCKED_READ_MS
-      : hit.lockedAt === undefined)
-  ) {
-    return {
-      requestsForOwner: await hit.list,
-      key: isLockedNow ? (hit.lockedKey as string) : baseKey,
-    };
-  }
-  const list = readOpenOwnerRequests(
-    base,
-    waiting,
-    held,
-    voices,
-    requestsForOwner.map((d) => ({ ...d, ...holders[d.id] })),
-    fixes,
-    contactStores
-  );
-  if (isLockedNow) {
-    lockedSeq += 1;
-    const lockedKey = `${baseKey}#lock-${lockedSeq}`;
-    inboxCache.set(key, { list, lockedAt: now, lockedKey, waitingKey });
-    list.catch(() => {
-      if (inboxCache.get(key)?.list === list) {
-        inboxCache.delete(key);
+  const viewKey = voices ? JSON.stringify([baseKey, voices]) : baseKey;
+  let list = cache.get(viewKey);
+  if (!list) {
+    const task = readOpenOwnerRequests(
+      base,
+      waiting,
+      held,
+      voices ?? [],
+      requestsForOwner.map((d) => ({ ...d, ...holders[d.id] })),
+      fixes,
+      contactStores,
+      options?.forMatters
+    );
+    cache.set(viewKey, task);
+    task.catch(() => {
+      if (cache.get(viewKey) === task) {
+        cache.delete(viewKey);
       }
     });
-    return { requestsForOwner: await list, key: lockedKey };
+    list = task;
   }
-  inboxCache.set(key, { list, waitingKey });
-  list.catch(() => {
-    if (inboxCache.get(key)?.list === list) {
-      inboxCache.delete(key);
-    }
-  });
-  return { requestsForOwner: await list, key: baseKey };
+  const cards = await list;
+  // Only a completed full read can warm counts. A pending enrichment must never block them.
+  if (voices && full.get(viewKey) === list && !matters.get(baseKey)) {
+    matters.set(
+      baseKey,
+      Promise.resolve(cards.filter((c) => c.group !== "voice"))
+    );
+  }
+  return {
+    generation,
+    key: isWriting ? `${viewKey}#lock-${generation}` : viewKey,
+    requestsForOwner: cards,
+  };
 }
 
 /** What waits on his word now (`ownerRequestsAndKeyNow`), without its key. */
@@ -611,7 +621,8 @@ async function readOpenOwnerRequests(
   voices: RequestInputs["voices"],
   requestsForOwner: RequestInputs["requestsForOwner"],
   fixes: readonly Fix[],
-  contactStores: readonly string[]
+  contactStores: readonly string[],
+  isCountingMatters = false
 ): Promise<InboxRequestForOwner[]> {
   const {
     ask,
@@ -634,6 +645,7 @@ async function readOpenOwnerRequests(
     where,
   } = base;
   const key = secretIn("pushIdKey");
+  const mattersById = new Map(matters.map((v) => [v.id, v]));
   const openRequests = requestsForOwnerOf({
     ...ask,
     atOrganizations: readContactsScoped(people, contactStores),
@@ -667,7 +679,7 @@ async function readOpenOwnerRequests(
     ownerSteps,
     paged,
     payerOf: (id) => {
-      const matter = matters.find((v) => v.id === id);
+      const matter = mattersById.get(id);
       const project = matter && projectOf(people.truth)(matter);
       return project && `project:${project.id}`;
     },
@@ -679,11 +691,9 @@ async function readOpenOwnerRequests(
     voices,
     where,
   });
+  const picked = withIconPicks(openRequests, readIconPicks());
   return inboxRequestsForOwnerOf(
-    await withNetworkIdentities(
-      withIconPicks(openRequests, readIconPicks()),
-      people
-    ),
+    isCountingMatters ? picked : await withNetworkIdentities(picked, people),
     key
   );
 }

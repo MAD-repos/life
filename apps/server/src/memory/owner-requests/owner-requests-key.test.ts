@@ -1,7 +1,8 @@
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 // biome-ignore lint/performance/noNamespaceImport: test instruments fs reads for key-completeness verification
 import * as fs from "node:fs";
 import { rmSync } from "node:fs";
+import { rm, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { clock, DAY } from "../../core/clock";
 import { writeJson } from "../../core/files";
@@ -9,14 +10,21 @@ import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voices from "../../sources/voice-server/voice-server-speakers";
+// biome-ignore lint/performance/noNamespaceImport: spy on the number of inbox builds
+import * as iconPicks from "../ledger/icon-picks";
 import { projectSituationPath } from "../pages/situation-parts";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as who from "../people/read-people";
+import {
+  closingStepsForVersion,
+  closingStepsLookupOf,
+} from "./owner-request-context";
 import { ownerRequestsAndKeyNow } from "./owner-request-model";
 import { CHECKS_READ, POLL_SLICE_INPUTS } from "./owner-request-poll-slices";
 import { submitOwnerRequest } from "./submit-owner-request";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 
+const held: Parameters<typeof ownerRequestsAndKeyNow>[0] = null;
 test("h2-requests-locked-reuse: locked poll reuses within 5s, refreshes past 5s with new #lock- key, and settles unlocked on release", async () => {
   const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
   const peopleSpy = spyOn(who, "readPeople");
@@ -24,19 +32,19 @@ test("h2-requests-locked-reuse: locked poll reuses within 5s, refreshes past 5s 
   let now = 10_000;
   const clockOpts = { isLocked: () => locked, nowMs: () => now };
   try {
-    const first = await ownerRequestsAndKeyNow(null, undefined, clockOpts);
+    const first = await ownerRequestsAndKeyNow(held, undefined, clockOpts);
     expect(first.key).toContain("#lock-");
     peopleSpy.mockClear();
 
     // Within 5 s while still locked: reuse cached list and key without re-reading.
     now = 12_000;
-    const reused = await ownerRequestsAndKeyNow(null, undefined, clockOpts);
+    const reused = await ownerRequestsAndKeyNow(held, undefined, clockOpts);
     expect(reused.key).toBe(first.key);
     expect(peopleSpy).not.toHaveBeenCalled();
 
     // At >= 5 s while still locked: refresh and mint a new #lock- key.
     now = 16_000;
-    const refreshed = await ownerRequestsAndKeyNow(null, undefined, clockOpts);
+    const refreshed = await ownerRequestsAndKeyNow(held, undefined, clockOpts);
     expect(refreshed.key).toContain("#lock-");
     expect(refreshed.key).not.toBe(first.key);
     expect(peopleSpy).toHaveBeenCalledTimes(1);
@@ -44,12 +52,12 @@ test("h2-requests-locked-reuse: locked poll reuses within 5s, refreshes past 5s 
     // Lock released: refresh once and return the deterministic unlocked key, then reuse it.
     locked = false;
     peopleSpy.mockClear();
-    const unlocked = await ownerRequestsAndKeyNow(null, undefined, clockOpts);
+    const unlocked = await ownerRequestsAndKeyNow(held, undefined, clockOpts);
     expect(unlocked.key).not.toContain("#lock-");
     expect(peopleSpy).toHaveBeenCalledTimes(1);
 
     peopleSpy.mockClear();
-    const steady = await ownerRequestsAndKeyNow(null, undefined, clockOpts);
+    const steady = await ownerRequestsAndKeyNow(held, undefined, clockOpts);
     expect(steady.key).toBe(unlocked.key);
     expect(peopleSpy).not.toHaveBeenCalled();
   } finally {
@@ -63,7 +71,7 @@ test("scoped poll slices: a card-only change refreshes inbox without re-running 
   const peopleSpy = spyOn(who, "readPeople");
   try {
     rmSync(OWNER_REQUESTS, { force: true });
-    await ownerRequestsAndKeyNow(null);
+    await ownerRequestsAndKeyNow(held);
     peopleSpy.mockClear();
     await submitOwnerRequest("planner", {
       context: "Card-only change.",
@@ -77,7 +85,7 @@ test("scoped poll slices: a card-only change refreshes inbox without re-running 
       question: "Proceed?",
       title: "Scoped card",
     });
-    const res = await ownerRequestsAndKeyNow(null);
+    const res = await ownerRequestsAndKeyNow(held);
     expect(res.requestsForOwner.some((c) => c.title === "Scoped card")).toBe(
       true
     );
@@ -95,12 +103,12 @@ test("the owner request key moves when a project's situation is written", async 
   const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
   const path = projectSituationPath("test-key-project");
   try {
-    const { key } = await ownerRequestsAndKeyNow(null);
+    const { key } = await ownerRequestsAndKeyNow(held);
     writeJson(path, { lines: [] });
-    const written = (await ownerRequestsAndKeyNow(null)).key;
+    const written = (await ownerRequestsAndKeyNow(held)).key;
     expect(written).not.toBe(key);
     writeJson(path, { lines: [{ cites: ["obs_a"], text: "Moved on." }] });
-    expect((await ownerRequestsAndKeyNow(null)).key).not.toBe(written);
+    expect((await ownerRequestsAndKeyNow(held)).key).not.toBe(written);
   } finally {
     rmSync(path, { force: true });
     queue.mockRestore();
@@ -112,9 +120,9 @@ test("the owner request key moves when a project's situation is written", async 
 test("preferences-inbox-rereads: the owner request key moves when he changes a preference", async () => {
   const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
   try {
-    const { key } = await ownerRequestsAndKeyNow(null);
+    const { key } = await ownerRequestsAndKeyNow(held);
     setSettings({ preferences: { askWithinDays: 7 } });
-    expect((await ownerRequestsAndKeyNow(null)).key).not.toBe(key);
+    expect((await ownerRequestsAndKeyNow(held)).key).not.toBe(key);
   } finally {
     setSettings({ preferences: null });
     queue.mockRestore();
@@ -148,7 +156,7 @@ test("poll key completeness: every data/state path read by ownerRequestsAndKeyNo
   try {
     // Force a cold read by toggling a harmless preference so base + inbox both execute.
     setSettings({ preferences: { askWithinDays: 9 } });
-    await ownerRequestsAndKeyNow(null);
+    await ownerRequestsAndKeyNow(held);
   } finally {
     setSettings({ preferences: null });
     readSpy.mockRestore();
@@ -207,4 +215,235 @@ test("poll key completeness: every data/state path read by ownerRequestsAndKeyNo
         : `state/${relative(LIFE_STATE_DIR, p)}`
     )
   ).toEqual([]);
+});
+
+describe("matter read isolation", () => {
+  test("a cold matter read bypasses a stalled naming queue and the full inbox still refreshes", async () => {
+    const wait = Promise.withResolvers<[]>();
+    const queue = spyOn(voices, "readNamingQueue").mockReturnValue(
+      wait.promise
+    );
+    const iconSpy = spyOn(iconPicks, "readIconPicks");
+    try {
+      setSettings({ preferences: { askWithinDays: 11 } });
+      const full = ownerRequestsAndKeyNow(held);
+      const rows = await ownerRequestsAndKeyNow(held, undefined, {
+        forMatters: true,
+      });
+      expect(queue).toHaveBeenCalledTimes(1);
+      expect(rows.requestsForOwner.some((c) => c.group === "voice")).toBe(
+        false
+      );
+      setSettings({ preferences: { askWithinDays: 12 } });
+      wait.resolve([]);
+      const answer = await full;
+      expect((await ownerRequestsAndKeyNow(held)).key).toBe(answer.key);
+      iconSpy.mockClear();
+      const reduced = await ownerRequestsAndKeyNow(held, undefined, {
+        forMatters: true,
+      });
+      expect(reduced.key).not.toBe(rows.key);
+      const counts = (
+        view: typeof rows
+      ): Pick<
+        (typeof rows.requestsForOwner)[number],
+        "group" | "matter" | "ridesOn" | "deadline" | "cardVersion"
+      >[] =>
+        view.requestsForOwner.map(
+          ({ group, matter, ridesOn, deadline, cardVersion }) => ({
+            group,
+            matter,
+            ridesOn,
+            deadline,
+            cardVersion,
+          })
+        );
+      expect(counts(reduced)).toStrictEqual(counts(answer));
+      await ownerRequestsAndKeyNow(held);
+      expect(iconSpy).not.toHaveBeenCalled();
+    } finally {
+      wait.resolve([]);
+      setSettings({ preferences: null });
+      iconSpy.mockRestore();
+      queue.mockRestore();
+    }
+  });
+});
+describe("lock transitions", () => {
+  const pollTime = 20_000;
+  test.each([true, false])(
+    "both views refresh together even with unchanged stamps, matters first %p",
+    async (forMatters) => {
+      const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
+      const people = spyOn(who, "readPeople");
+      const read = (
+        isMatterView: boolean,
+        isWriting: boolean
+      ): ReturnType<typeof ownerRequestsAndKeyNow> =>
+        ownerRequestsAndKeyNow(held, undefined, {
+          forMatters: isMatterView,
+          isLocked: () => isWriting,
+          nowMs: () => pollTime,
+        });
+      try {
+        const before = await read(forMatters, false);
+        const locked = await read(!forMatters, true);
+        people.mockClear();
+        const after = await read(forMatters, false);
+        expect(after.key).toBe(before.key);
+        expect(after.generation).toBeGreaterThan(locked.generation);
+        expect(after.requestsForOwner).not.toBe(before.requestsForOwner);
+        expect(people).toHaveBeenCalledTimes(1);
+      } finally {
+        people.mockRestore();
+        queue.mockRestore();
+      }
+    }
+  );
+});
+describe("inbox recovery", () => {
+  test("a slow pre-lock build cannot replace the refreshed inbox and a failed build retries", async () => {
+    const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
+    const real = who.readPeople;
+    const wait = Promise.withResolvers<void>();
+    const people = spyOn(who, "readPeople").mockImplementationOnce(async () => {
+      await wait.promise;
+      return real();
+    });
+    const icons = spyOn(iconPicks, "readIconPicks");
+    const file = join(OWNER_DATA_DIR, "memory", "closeness.jsonl");
+    const read = (
+      isWriting: boolean
+    ): ReturnType<typeof ownerRequestsAndKeyNow> =>
+      ownerRequestsAndKeyNow(held, undefined, {
+        forMatters: true,
+        isLocked: () => isWriting,
+      });
+    try {
+      await writeFile(file, "");
+      const old = read(false);
+      expect(people).toHaveBeenCalledTimes(1);
+      await read(true);
+      const fresh = await read(false);
+      wait.resolve();
+      await old;
+      expect((await read(false)).requestsForOwner).toBe(fresh.requestsForOwner);
+      icons.mockImplementationOnce(() => {
+        throw new Error("failed read");
+      });
+      await expect(read(true)).rejects.toThrow("failed read");
+      expect((await read(true)).requestsForOwner).toStrictEqual(
+        fresh.requestsForOwner
+      );
+      icons.mockImplementationOnce(() => {
+        throw new Error("failed full read");
+      });
+      await expect(ownerRequestsAndKeyNow(held)).rejects.toThrow(
+        "failed full read"
+      );
+      expect(
+        (await ownerRequestsAndKeyNow(held)).requestsForOwner
+      ).toStrictEqual(fresh.requestsForOwner);
+    } finally {
+      wait.resolve();
+      await rm(file, { force: true });
+      icons.mockRestore();
+      people.mockRestore();
+      queue.mockRestore();
+    }
+  });
+});
+describe("inbox coalescing", () => {
+  const laterPollTime = 50_000;
+  test("concurrent locked polls coalesce into one base build, one inbox build, and one #lock- key", async () => {
+    const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
+    const peopleSpy = spyOn(who, "readPeople");
+    const iconSpy = spyOn(iconPicks, "readIconPicks");
+    try {
+      setSettings({ preferences: { askWithinDays: 12 } });
+      const opts = { isLocked: () => true, nowMs: () => laterPollTime };
+      const [a, b] = await Promise.all([
+        ownerRequestsAndKeyNow(held, undefined, opts),
+        ownerRequestsAndKeyNow(held, undefined, opts),
+      ]);
+      expect(a.key).toContain("#lock-");
+      expect(a.key).toBe(b.key);
+      expect(peopleSpy).toHaveBeenCalledTimes(1);
+      expect(iconSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      setSettings({ preferences: null });
+      iconSpy.mockRestore();
+      peopleSpy.mockRestore();
+      queue.mockRestore();
+    }
+  });
+});
+const matters = [
+  {
+    id: "matter_000000000001",
+    lifecycle: "open" as const,
+    status: "moving" as const,
+    steps: [{ ref: "obs_000000000001" }, { ref: "obs_000000000002" }],
+  },
+  {
+    id: "matter_000000000002",
+    lifecycle: "closed" as const,
+    status: "done" as const,
+    steps: [{ ref: "obs_000000000003" }],
+  },
+];
+const ownerSteps = [
+  { steps: [{ ref: "obs_000000000010" }] },
+  { steps: [{ ref: "obs_000000000011" }, { ref: "obs_000000000012" }] },
+];
+describe("closing targets", () => {
+  test("closingStepsLookupOf matches closingStepsForVersion across matter, ownerStep, agent question, and non-closing cards", () => {
+    const lookup = closingStepsLookupOf(matters, ownerSteps);
+    const cases = [
+      {
+        group: "your move" as const,
+        matter: "matter_000000000001",
+        options: [],
+        subject: "obs_000000000001",
+      },
+      {
+        group: "your move" as const,
+        options: [],
+        subject: "obs_000000000011",
+      },
+      {
+        group: "your move" as const,
+        matter: "matter_000000000002",
+        options: [],
+        subject: "obs_000000000003",
+      },
+      {
+        group: "agent question" as const,
+        options: [{ ends: "matter" as const }],
+        subject: "obs_000000000002",
+      },
+      {
+        group: "agent question" as const,
+        options: [{}],
+        subject: "obs_000000000002",
+      },
+      {
+        group: "name" as const,
+        options: [],
+      },
+    ];
+    expect(cases.map(lookup)).toStrictEqual([
+      ["obs_000000000001", "obs_000000000002"],
+      ["obs_000000000011", "obs_000000000012"],
+      [],
+      ["obs_000000000001", "obs_000000000002"],
+      undefined,
+      undefined,
+    ]);
+    for (const d of cases) {
+      expect(lookup(d)).toStrictEqual(
+        closingStepsForVersion(d, matters, ownerSteps)
+      );
+    }
+  });
 });

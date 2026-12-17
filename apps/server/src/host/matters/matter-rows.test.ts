@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as styleRead from "../../memory/communication-styles/record-style-wants";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -6,6 +6,8 @@ import * as matterList from "../../memory/matters/matter-list";
 import { nextStepNow } from "../../memory/matters/matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as personParts from "../../personal/person-parts";
+// biome-ignore lint/performance/noNamespaceImport: hold the unrelated speaker service offline
+import * as speakers from "../../sources/voice-server/voice-server-speakers";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as inbox from "../owner-requests/inbox";
 import {
@@ -77,6 +79,7 @@ test("a person's read and read_matters take their rows from one reader, read aga
   ).mockResolvedValue({
     requestsForOwner: [],
     key: "one reader",
+    generation: 1,
   });
   try {
     const first = await readMatterRowsNow();
@@ -87,17 +90,27 @@ test("a person's read and read_matters take their rows from one reader, read aga
     requestsForOwner.mockResolvedValue({
       requestsForOwner: [],
       key: "a new reader",
+      generation: 2,
     });
     expect((await readMatterRowsNow()).version).toBe(first.version);
     requestsForOwner.mockResolvedValue({
       requestsForOwner: [],
-      key: "a pick landed",
+      key: "a new reader",
+      generation: 3,
     });
     open.mockResolvedValue({
       matters: [{ id: "matter_000000000001" }],
     } as never);
     expect((await readMatterRowsNow()).version).not.toBe(first.version);
     expect(open).toHaveBeenCalledTimes(3);
+    requestsForOwner.mockResolvedValue({
+      requestsForOwner: [],
+      key: "a pick landed",
+      generation: 3,
+    });
+    await readMatterRowsNow();
+    const expectedReads = 4;
+    expect(open).toHaveBeenCalledTimes(expectedReads);
   } finally {
     open.mockRestore();
     requestsForOwner.mockRestore();
@@ -142,4 +155,25 @@ test("a known person read by a mail address no paged person has keeps their whol
     style.mockRestore();
     read.mockRestore();
   }
+});
+
+describe("matter row dependencies", () => {
+  test("matter-rows-without-voice: listing open matters never waits for the naming queue", async () => {
+    const queue = spyOn(speakers, "readNamingQueue").mockRejectedValue(
+      new Error("unexpected naming queue read")
+    );
+    try {
+      const rows = await readMatterRowsNow({ state: "open" });
+      expect(queue).not.toHaveBeenCalled();
+      queue.mockResolvedValue([]);
+      const full = await inbox.readOpenRequestsAndKey();
+      expect(queue).toHaveBeenCalledTimes(1);
+      const book = await matterList.openMatters({ state: "open" });
+      expect(rows.matters).toStrictEqual(
+        matterRowsNowOf(book.matters, full.requestsForOwner)
+      );
+    } finally {
+      queue.mockRestore();
+    }
+  });
 });

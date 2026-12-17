@@ -8,7 +8,7 @@ import type { MatterStepNow } from "../matters/matter-steps";
 import {
   isAwaitingHisWord,
   isOpenStep,
-  matterOfSteps,
+  matterFinderOf,
   matterPeopleOf,
 } from "../matters/matter-steps";
 import type { MatterView } from "../matters/matters";
@@ -235,7 +235,12 @@ export const keptBy = (c: Ctx, refsOf: (l: Line) => string[]) => {
   const by = new Map<string, Line[]>();
   for (const l of c.lines) {
     for (const ref of c.kept.has(l.id) ? refsOf(l) : []) {
-      by.set(ref, [...(by.get(ref) ?? []), l]);
+      let list = by.get(ref);
+      if (!list) {
+        list = [];
+        by.set(ref, list);
+      }
+      list.push(l);
     }
   }
   return by;
@@ -321,44 +326,63 @@ const openStepRefsOf = (v: Pick<ClosingMatter, "openSteps" | "steps">) =>
         .map((s) => s.ref)
   ).sort();
 
+interface ClosingCard {
+  group: RequestForOwner["group"];
+  matter?: string | null;
+  options: readonly { ends?: "matter" | "step" }[];
+  subject?: string | null;
+}
+
+/** Pre-indexed lookup for repeated `closingStepsForVersion` calls in `requestsForOwnerOf`. */
+export const closingStepsLookupOf = (
+  matters: readonly ClosingMatter[],
+  ownerSteps: readonly { steps: readonly { ref: string }[] }[] = []
+): ((d: ClosingCard) => string[] | undefined) => {
+  const byId = new Map(matters.map((m) => [m.id, m]));
+  const awaitingFinder = matterFinderOf(matters.filter(isAwaitingHisWord));
+  const ownerStepByRef = new Map<
+    string,
+    { steps: readonly { ref: string }[] }
+  >();
+  for (const o of ownerSteps) {
+    for (const s of o.steps) {
+      if (!ownerStepByRef.has(s.ref)) {
+        ownerStepByRef.set(s.ref, o);
+      }
+    }
+  }
+  return (d: ClosingCard): string[] | undefined => {
+    const isClosing =
+      d.group === "your move" ||
+      (d.group === "agent question" &&
+        d.options.some((o) => o.ends === "matter"));
+    if (!isClosing) {
+      return undefined;
+    }
+    const asked = d.matter ? byId.get(d.matter) : undefined;
+    const v =
+      asked && !isAwaitingHisWord(asked)
+        ? undefined
+        : (asked ??
+          (d.subject
+            ? awaitingFinder([d.subject], d.matter ?? undefined)
+            : undefined));
+    if (v) {
+      return openStepRefsOf(v);
+    }
+    const own = d.subject ? ownerStepByRef.get(d.subject) : undefined;
+    return own ? openStepRefsOf(own) : [];
+  };
+};
+
 /**
  * The sorted open step refs that closing `d` (`ends: "matter"` or `your move`) would act on, matching `closingOf` in
  * `host/owner-requests/answer-result.ts`. Undefined for cards that do not close steps/matters.
  */
 export function closingStepsForVersion(
-  d: {
-    group: RequestForOwner["group"];
-    matter?: string | null;
-    options: readonly { ends?: "matter" | "step" }[];
-    subject?: string | null;
-  },
+  d: ClosingCard,
   matters: readonly ClosingMatter[],
   ownerSteps: readonly { steps: readonly { ref: string }[] }[] = []
 ): string[] | undefined {
-  const closes =
-    d.group === "your move" ||
-    (d.group === "agent question" &&
-      d.options.some((o) => o.ends === "matter"));
-  if (!closes) {
-    return undefined;
-  }
-  const asked = d.matter ? matters.find((m) => m.id === d.matter) : undefined;
-  const v =
-    asked && !isAwaitingHisWord(asked)
-      ? undefined
-      : (asked ??
-        (d.subject
-          ? matterOfSteps(
-              matters.filter(isAwaitingHisWord),
-              [d.subject],
-              d.matter ?? undefined
-            )
-          : undefined));
-  if (v) {
-    return openStepRefsOf(v);
-  }
-  const own = d.subject
-    ? ownerSteps.find((o) => o.steps.some((s) => s.ref === d.subject))
-    : undefined;
-  return own ? openStepRefsOf(own) : [];
+  return closingStepsLookupOf(matters, ownerSteps)(d);
 }
