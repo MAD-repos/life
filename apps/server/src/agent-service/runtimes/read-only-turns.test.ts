@@ -136,7 +136,7 @@ describe("read-only turns on codex", () => {
     const p = codexThreadParamsOf(reads, true, false);
     expect(p.sandbox).toBe("read-only");
     expect(p.approvalPolicy).toBe("on-request");
-    const config = new Map(Object.entries(p.config ?? {}));
+    const config = new Map(Object.entries(p.config));
     const features = new Map(Object.entries(config.get("features") ?? {}));
     for (const feature of [
       "shell_tool",
@@ -161,7 +161,7 @@ describe("read-only turns on codex", () => {
   it("approves the tools of its own agent tool server alone, never the connector's reads nor a full turn's", () => {
     const serversOf = (a: Agent): Map<string, unknown> => {
       const config = new Map(
-        Object.entries(codexThreadParamsOf(a, true, false).config ?? {})
+        Object.entries(codexThreadParamsOf(a, true, false).config)
       );
       return new Map(Object.entries(config.get("mcp_servers") ?? {}));
     };
