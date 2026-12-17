@@ -16,6 +16,7 @@ import * as files from "../../core/files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as jsonl from "../../core/jsonl";
 import { OWNER_ASKER } from "../../core/life-names";
+import { logEvents, logFileOf } from "../../core/log";
 import { pushIdOf } from "../../core/push-id";
 import { cursorAt } from "../../memory/asks/draft";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
@@ -100,6 +101,23 @@ test("the first run pushes nothing and sees every open card; a new one pushes wi
   expect(push.mock.calls).toEqual([[alone(266)]]);
   await pushNewRequestsForOwner();
   expect(push).toHaveBeenCalledTimes(1);
+});
+
+// 17 Dec 2026: a slow card push could not be read from the logs: its accepted line now names its card and its time.
+describe("an accepted push's log line", () => {
+  test("names its card's id and how long the voice server took, never its words", async () => {
+    open = cards(1);
+    await pushNewRequestsForOwner();
+    open = cards(2);
+    await pushNewRequestsForOwner();
+    const accepted = logEvents(
+      logFileOf(clock().toISOString()),
+      "requestForOwner.push_accepted"
+    ).filter((l) => l.pushId === card(2).pushId);
+    expect(accepted).toMatchObject([{ pushId: card(2).pushId, ref: "dec_2" }]);
+    expect(typeof accepted[0]?.ms).toBe("number");
+    expect(JSON.stringify(accepted)).not.toContain("invoice");
+  });
 });
 
 test("migrated history keeps a whole inbox quiet and pushes a new request only once", async () => {

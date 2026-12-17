@@ -12,7 +12,10 @@ import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { notDone } from "../../core/refused";
 import type { StoredDraft } from "../../memory/asks/draft";
 import { isPending } from "../../memory/owner-requests/draft-contest";
-import { agentRequestOf } from "../../memory/owner-requests/owner-request-problems";
+import {
+  agentRequestOf,
+  askFieldsProblemOf,
+} from "../../memory/owner-requests/owner-request-problems";
 import type { OwnerRequestSubmission } from "../../memory/owner-requests/request-submission";
 import type { AgentChecks } from "../../memory/owner-requests/submit-owner-request";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
@@ -311,6 +314,7 @@ export async function submitAgentRequest(
     undefined,
     {
       acknowledgeRecentMail: isRecentMailAcknowledged,
+      alsoRefuses: askFieldsProblemOf,
       claim,
       checkAgent,
       prefer: matter,

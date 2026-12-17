@@ -1830,10 +1830,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:afda5e120b305784"],
+    "after": ["sha256:5626f8be85d7702f"],
     "before": ["sha256:ad19158e459a0daa"],
     "key": "tool:submit_request_for_owner",
-    "ruling": "Owner ruling 15 Dec 2026 (retire caretaker) + owner-approved friction-gate removal 16 Dec 2026 (submit cards in one call, replace mandatory preview digest with targeted recent-owner-mail warning, drop styleDigest echo)."
+    "ruling": "Owner ruling 15 Dec 2026 (retire caretaker) + owner-approved friction-gate removal 16 Dec 2026 (submit cards in one call, replace mandatory preview digest with targeted recent-owner-mail warning, drop styleDigest echo) + owner 17 Dec 2026, \"yes please fix the slow notification\" (its line lists a new card's required fields)."
   },
   {
     "after": null,
@@ -2036,5 +2036,11 @@
     "before": ["1"],
     "key": "refusal:Not done: `${def.key}` changes only on his phone: Settings → Messaging.",
     "ruling": "Owner-approved 17 Dec 2026 (plan/2026-12-16-unhobbled-replies-and-preferences.md, B4): retire the phone setting rule so any door carrying his words can change messaging settings."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${z.prettifyError(parsed.error)}${pageHintOf(request, parsed.error)}",
+    "ruling": "Owner 17 Dec 2026, \"yes please fix the slow notification\": a refused card names every problem in one refusal (`parseAsk`), its shape's errors followed by `Also:` and the rest."
   }
 ]

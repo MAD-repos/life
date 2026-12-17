@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { z } from "zod";
 import { apifyToken } from "../../apify/backend";
 import { clock, DAY, HOUR } from "../../core/clock";
 import { isOn } from "../../core/outputs";
@@ -16,8 +16,8 @@ import type { MatterStepNow } from "../matters/matter-steps";
 import { openStepsOf } from "../matters/matter-steps";
 import { matterSubjectOf } from "../matters/matter-subject";
 import { lifeRefsOf } from "../refs/refs";
-import type { Ask, Option } from "./request-submission";
-import { DROP_ICONS, isRedraftOf } from "./request-submission";
+import type { Ask } from "./request-submission";
+import { DROP_ICONS, isRedraftOf, Option } from "./request-submission";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import { isDroppedOf, isPlainNoOf } from "./submitted-request-state";
 
@@ -74,30 +74,106 @@ export function outgoingProblemOf(
   );
 }
 
-/** What breaks the card's rules beyond its shape, in words the agent can fix; false when nothing does. */
-export function requestSubmissionProblemOf(
+/** Why a card's `question` or `deadline` is refused, read from its raw fields so a refusal for its shape names them too: none when they pass or are absent. */
+export const timeAndQuestionProblemsOf = (
+  request: { deadline?: unknown; question?: unknown },
+  now: Date
+): string[] => {
+  const ahead =
+    typeof request.deadline === "string"
+      ? Date.parse(request.deadline) - now.getTime()
+      : Number.NaN;
+  return [
+    typeof request.question === "string" &&
+      !request.question.trim().endsWith("?") &&
+      "`question` must end in a ?",
+    (ahead < HOUR || ahead > 14 * DAY) &&
+      "the deadline must be 1 hour to 14 days ahead",
+  ].filter((p): p is string => typeof p === "string");
+};
+
+/** His own words, the last answer of every agent's card (the phone's), which no option repeats. */
+const TELL = /^tell the agent\b/i;
+/** An option that names the agent's own controls: those are his agent sheet's, and a pick of it only says the word. ponytail: English words only; a label in another language gets through. */
+const AGENT_CONTROL = /\b(stop|pause|restart|resume|kill)\b.*\bagent\b/i;
+/** A label after the first shares its row with two others: a third of the phone's row at its size. */
+const SHARED_ROW_CHARS = 14;
+
+/** How many options a card may have, and a multi-select card. */
+const MOST_OPTIONS = 3;
+const MOST_MULTI_SELECT_OPTIONS = 4;
+
+/** Why a card has more options than `most`, its limit: 2 or 3, 4 on a multi-select card. */
+const tooManyOptionsWordsOf = (most: number): string =>
+  `at most ${most} options: his own words, "Tell the agent…", are always the card's last answer (fetch("ask/options"))`;
+
+/** What the option rules read of a card: its options, whether he may tick several, and the recommended one. */
+type OptionsPart = Pick<
+  z.infer<typeof Ask>,
+  "multiSelect" | "options" | "recommended"
+>;
+
+/** The option rules that read nothing else of a card, for a card refused for its shape (`parseAsk`): ids or labels twice, too many, a label too long; none when they pass or its options are not readable. */
+export const optionProblemsOf = (
+  request: Record<string, unknown>
+): string[] => {
+  const parsed = z.array(Option).safeParse(request.options);
+  if (!parsed.success) {
+    return [];
+  }
+  const options = parsed.data;
+  return optionRulesProblemsOf({
+    multiSelect: request.multiSelect === true ? true : undefined,
+    options,
+    recommended:
+      typeof request.recommended === "string" ? request.recommended : undefined,
+  });
+};
+
+/** Every break of the rules that read only a card's options (`OptionsPart`): ids or labels twice, too many, his own words or the agent's controls as an option, a label too long, Life's icons; none when they pass. */
+function optionRulesProblemsOf(part: OptionsPart): string[] {
+  const { options } = part;
+  const ids = options.map((o) => o.id);
+  const labels = options.map((o) => o.label.trim().toLowerCase());
+  const most = part.multiSelect ? MOST_MULTI_SELECT_OPTIONS : MOST_OPTIONS;
+  return [
+    new Set(ids).size !== ids.length && "option ids repeat",
+    options.length > most && tooManyOptionsWordsOf(most),
+    new Set(labels).size !== labels.length && "option labels repeat",
+    options.some((o) => TELL.test(o.label.trim())) &&
+      'no option is "Tell the agent…": his own words are always the card\'s last answer (fetch("ask/options"))',
+    options.some((o) => AGENT_CONTROL.test(o.label.trim())) &&
+      "no option controls the agent (stop, pause, restart): that is his agent sheet's, and a pick of it only says the word",
+    labelLengthProblemOf(part),
+    options.some((o) => o.icon && isLifeActIcon(o.icon)) &&
+      'the icons send, add_to_calendar, done and agent are Life\'s: it draws them on the options it acts on (fetch("ask/options"))',
+    options.some((o) => o.ends && o.icon && !DROP_ICONS.includes(o.icon)) &&
+      'an `ends` option closes the step or matter: no icon (Life draws done), or `drop` or `no` (fetch("ask/options"))',
+    options.some((o) => o.icon && (o.outgoing || o.adds || o.looks)) &&
+      'an `outgoing`, `adds` or `looks` option has no `icon`: Life draws its own (fetch("ask/options"))',
+  ].filter((p): p is string => typeof p === "string" && p !== "");
+}
+
+/** Every break of the card's rules beyond its shape, in words the agent can fix, all at once (one refusal, one retry); none when nothing breaks. */
+export function requestSubmissionProblemsOf(
   ask: z.infer<typeof Ask>,
   now: Date
-) {
-  const ids = ask.options.map((o) => o.id);
-  const ahead = Date.parse(ask.deadline) - now.getTime();
+): string[] {
   const silence = ask.options.find((o) => o.id === ask.onSilence);
-  return (
-    (new Set(ids).size !== ids.length && "option ids repeat") ||
-    draftRulesProblemOf(ask) ||
-    silenceProblemOf(ask, silence) ||
-    lookProblemOf(ask, silence) ||
-    optionNeedProblemOf(ask, silence, "adds", "event", "is added") ||
-    eventProblemOf(ask) ||
-    optionNeedProblemOf(ask, silence, "runs", "apify", "runs") ||
-    apifyProblemOf(ask) ||
-    planProblemOf(ask) ||
-    (!ask.question.trim().endsWith("?") && "`question` must end in a ?") ||
-    ((ahead < HOUR || ahead > 14 * DAY) &&
-      "the deadline must be 1 hour to 14 days ahead") ||
-    answersProblemOf(ask) ||
-    loadProblemOf(ask)
-  );
+  return [
+    draftRulesProblemOf(ask),
+    silenceProblemOf(ask, silence),
+    lookProblemOf(ask, silence),
+    optionNeedProblemOf(ask, silence, "adds", "event", "is added"),
+    eventProblemOf(ask),
+    optionNeedProblemOf(ask, silence, "runs", "apify", "runs"),
+    apifyProblemOf(ask),
+    planProblemOf(ask),
+    ...timeAndQuestionProblemsOf(ask, now),
+    multiSelectProblemOf(ask),
+    ...optionRulesProblemsOf(ask),
+    loadProblemOf(ask),
+  ].filter((p): p is string => typeof p === "string" && p !== "");
 }
 
 /** A Markdown link's target, a quote line (someone else's words) and code: none of them his card's own words. */
@@ -136,40 +212,8 @@ function loadProblemOf(ask: z.infer<typeof Ask>) {
   );
 }
 
-/** His own words, the last answer of every agent's card (the phone's), which no option repeats. */
-const TELL = /^tell the agent\b/i;
-/** An option that names the agent's own controls: those are his agent sheet's, and a pick of it only says the word. ponytail: English words only; a label in another language gets through. */
-const AGENT_CONTROL = /\b(stop|pause|restart|resume|kill)\b.*\bagent\b/i;
-/** A label after the first shares its row with two others: a third of the phone's row at its size. */
-const SHARED_ROW_CHARS = 14;
-
-/** What breaks the one rule of a card's answers (`fetch("ask/options")`): 2 or 3 options (4 on a multi-select card), short labels, no label twice, none repeating his own words or controlling the agent, and no icon of Life's acts; false when nothing does. */
-function answersProblemOf(ask: z.infer<typeof Ask>) {
-  const labels = ask.options.map((o) => o.label.trim().toLowerCase());
-  const most = ask.multiSelect ? 4 : 3;
-  return (
-    multiSelectProblemOf(ask) ||
-    (ask.options.length > most &&
-      `at most ${most} options: his own words, "Tell the agent…", are always the card's last answer (fetch("ask/options"))`) ||
-    (new Set(labels).size !== labels.length && "option labels repeat") ||
-    (ask.options.some((o) => TELL.test(o.label.trim())) &&
-      'no option is "Tell the agent…": his own words are always the card\'s last answer (fetch("ask/options"))') ||
-    (ask.options.some((o) => AGENT_CONTROL.test(o.label.trim())) &&
-      "no option controls the agent (stop, pause, restart): that is his agent sheet's, and a pick of it only says the word") ||
-    labelLengthProblemOf(ask) ||
-    (ask.options.some((o) => o.icon && isLifeActIcon(o.icon)) &&
-      'the icons send, add_to_calendar, done and agent are Life\'s: it draws them on the options it acts on (fetch("ask/options"))') ||
-    (ask.options.some(
-      (o) => o.ends && o.icon && !DROP_ICONS.includes(o.icon)
-    ) &&
-      'an `ends` option closes the step or matter: no icon (Life draws done), or `drop` or `no` (fetch("ask/options"))') ||
-    (ask.options.some((o) => o.icon && (o.outgoing || o.adds || o.looks)) &&
-      'an `outgoing`, `adds` or `looks` option has no `icon`: Life draws its own (fetch("ask/options"))')
-  );
-}
-
 /** Labels that fit their pill: the recommended one (each, on a multi-select card's rows) at most five words, the others short enough to share a row. */
-function labelLengthProblemOf(ask: z.infer<typeof Ask>) {
+function labelLengthProblemOf(ask: OptionsPart) {
   const isWordy = (o: { label: string }) =>
     o.label.trim().split(WHITESPACE).length > 5;
   if (ask.multiSelect) {
@@ -358,7 +402,7 @@ const planProblemOf = (ask: z.infer<typeof Ask>) =>
     '`gathered` goes with `plan`, its steps (fetch("ask/plan"))');
 
 /** What breaks the rules of the fields every agent's card writes (`ask`, `recommended`; the agent tool server asks it); false when nothing does. */
-function askFieldsProblemOf(ask: {
+export function askFieldsProblemOf(ask: {
   ask?: string;
   options?: readonly { id: string }[];
   recommended?: string;
@@ -538,7 +582,7 @@ export function requestInstructionsOf(
 }
 
 /**
- * What refuses an agent's card at the agent tool server beyond `requestSubmissionProblemOf`, and the ids of his instructions in force on it
+ * What refuses an agent's card at the agent tool server beyond `requestSubmissionProblemsOf`, and the ids of his instructions in force on it
  * (`instructionsFor`: its matter, its draft's channel, chat and person), kept on its line: a field
  * every agent's card writes missing, a draft he refused, a subject asked again unanswered with no real change (`earlier`:
  * any agent's lapsed cards and the assignment's own withdrawn ones), and the stamp of its matter's sources (`sourceVersions`) its line keeps.

@@ -4,10 +4,11 @@
 // only checks that a push is ids only, keeps hourly limits per phone and per caller, and signs with the key in its env.
 //
 // APNs production first; a token production calls bad is tried once on sandbox (`apnsPusher`), so a development
-// build's token works through it too.
+// build's token works through it too; the host that accepted a token is tried first for it after.
 //
-// What it sees: the phone's push token, the push kind, its ids and its level. It keeps none of them, and logs only the
-// kind and the token's first 8 characters, never the token whole and never an id.
+// What it sees: the phone's push token, the push kind, its ids and its level. It keeps none of them but, in memory only,
+// which APNs host last accepted each token (`apnsPusher`, bounded, gone on restart), and logs only the kind, the token's
+// first 8 characters, the host that answered and its attempts, never the token whole and never an id.
 
 import { z } from "zod";
 import type { Pusher } from "./apns-request";
@@ -151,7 +152,9 @@ export function pushRelayOf(env: Env, pusher: Pusher = pusherIn(env)) {
     const about = `${push.kind} ${token.slice(0, 8)}`;
     try {
       const answer = await pusher(token, push);
-      console.log(`${about} ${answer.status}`);
+      console.log(
+        `${about} ${answer.status} ${answer.host ?? "?"} x${answer.attempts ?? 1}`
+      );
       return new Response(answer.body, {
         headers: answer.apnsId ? { "apns-id": answer.apnsId } : {},
         status: answer.status,
