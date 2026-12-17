@@ -184,10 +184,24 @@ describe("ota-server and the build being made", (): void => {
     const read = async (): Promise<PageStatus> =>
       (await req("/status.json")).json();
     expect(await read()).not.toHaveProperty("making");
-    const step = { startedAt: "a", step: "sign", stepAt: "b" };
+    const step = {
+      startedAt: new Date().toISOString(),
+      step: "sign",
+      stepAt: "b",
+    };
     const making = join(dir, "making.json");
     await Bun.write(making, JSON.stringify({ ...step, pid: process.pid }));
     expect((await read()).making).toMatchObject({ ...step, isRunning: true });
+    const old = new Date(Date.now() - 2 * HOUR_MINUTES * MINUTE_MS);
+    await Bun.write(
+      making,
+      JSON.stringify({
+        ...step,
+        pid: process.pid,
+        startedAt: old.toISOString(),
+      })
+    );
+    expect((await read()).making?.isRunning).toBe(false);
     const ended = Bun.spawn(["true"]);
     await ended.exited;
     await Bun.write(making, JSON.stringify({ ...step, pid: ended.pid }));

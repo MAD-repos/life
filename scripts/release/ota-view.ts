@@ -376,7 +376,7 @@ const makingViewOf = (
     return now - instantOf(making.stepAt) > FAILED_SHOWN_MS
       ? undefined
       : {
-          detail: `It stopped at "${name}", ${agoOf(making.stepAt, now)}. The build above still works.`,
+          detail: `It stopped at "${name}", ${agoOf(making.stepAt, now)}.`,
           done,
           of: steps.length,
           title: "The next build stopped",

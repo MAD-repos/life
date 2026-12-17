@@ -108,6 +108,8 @@ const TIMINGS_MS = {
   /** How often the server looks for a new build to announce. */
   announceEvery: 20_000,
   asked: 45_000,
+  /** No build outlives its job's hour (`tools/release-main.sh`): past it, its process id is some other program's. */
+  making: 3_900_000,
   /** How long one reading of the phone's build serves the page. */
   phoneCache: 15_000,
   /** An install's steps older than this are over, whatever the last one was. */
@@ -419,7 +421,9 @@ const readMaking = (config: OtaConfig): PageMaking | undefined => {
   return file === undefined
     ? undefined
     : {
-        isRunning: isRunning(file.pid),
+        isRunning:
+          Date.now() - Date.parse(file.startedAt) < TIMINGS_MS.making &&
+          isRunning(file.pid),
         startedAt: file.startedAt,
         step: file.step,
         stepAt: file.stepAt,
