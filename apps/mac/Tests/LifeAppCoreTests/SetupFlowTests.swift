@@ -524,12 +524,7 @@ func firstRunAndClosedSetupFailures() async throws {
 internal func refusedSourcesWriteIsShownAndHolds() async throws {
     let replay: Replay = try Replay()
     defer { replay.supervisor.stop() }
-    let file: URL = .init(filePath: #filePath).deletingLastPathComponent()
-        .appending(path: "../../../../fixtures/wire/life/read_integrations.json").standardized
-    let rows: [[String: Any]] = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]] ?? []
-    let notes: [String: Any] = try #require(rows.first { $0["id"] as? String == "source:notes" })
-    replay.integrations = try JSONDecoder.life().decode(
-        [Integration].self, from: JSONSerialization.data(withJSONObject: [notes]))
+    replay.integrations = [try fixtureIntegration("source:notes")]
     await replay.supervisor.refresh()
     replay.replies["settings"] = (0, "{\"sources\":[]}", "")
     for name in ["notes", "voice"] {
@@ -597,8 +592,7 @@ internal func maiVoiceSetupOpenRouter() async throws {
     #expect(setup.languageMode == .mai && setup.langsAnswer == "Use cloud transcription")
 }
 
-@MainActor
-@Test("codex-setup-install-cancel-retry: progress lines, cancel, retry and updateChecks reflection")
+@MainActor @Test("codex-setup-install-cancel-retry: progress lines, cancel, retry and updateChecks reflection")
 internal func codexInstallCancelAndRetry() async throws {
     let replay: Replay = try Replay(started: true)
     let (installGate, releaseInstall): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>
@@ -640,8 +634,7 @@ internal func codexInstallCancelAndRetry() async throws {
     #expect(setup.codexModels == ["gpt-6.1-sol", "gpt-6.3-astra"])
 }
 
-@MainActor
-@Test("claude-sign-in-cancel: a Claude sign-in keeps its page to open again, and Cancel frees the cards")
+@MainActor @Test("claude-sign-in-cancel: a Claude sign-in keeps its page to open again, and Cancel frees the cards")
 internal func claudeSignInCancel() async throws {
     let replay: Replay = try Replay(started: true)
     let (gate, release): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>.makeStream()
@@ -663,8 +656,7 @@ internal func claudeSignInCancel() async throws {
     #expect(setup.flows["ai"]?.why == "Cancelled." && !setup.isAIRunning && setup.aiAnswer == nil)
 }
 
-@MainActor
-@Test("codex-setup-update-remove-models: update, remove and compatible model selection")
+@MainActor @Test("codex-setup-update-remove-models: update, remove and compatible model selection")
 internal func codexUpdateRemoveAndModels() async throws {
     let replay: Replay = try Replay(started: true)
     let setup: Setup = replay.setup(step: .ai) { args, onLine in
