@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import project from "../../apps/ios/project.yml";
+import { withScratchDir } from "../shared/script-cli";
 import {
   earlierNotesOf,
   exportOptionsPlist,
@@ -16,6 +17,12 @@ import {
   verifyOtaFeed,
 } from "./install-phone-ota";
 import { otaHandlerOf } from "./ota-server";
+import {
+  checkOtaServerFolder,
+  readOtaServerCode,
+  servedNameOf,
+  swapServerFiles,
+} from "./ota-server-folder";
 
 it("otaTargetsOf defines the full Life app targets", () => {
   expect(otaTargetsOf("com.example.life").map((t) => t.bundleId)).toEqual([
@@ -253,7 +260,6 @@ it("otaHandlerOf serves only its routes, logs a whole download, and leaves HEAD 
 
 describe("install-phone-ota 13", () => {
   it("phone-ota-restores-previous-feed: a failed verify restores metadata and the previous IPA", async () => {
-    const { withScratchDir } = await import("../shared/script-cli");
     await withScratchDir("ota-publish-", async (dir) => {
       const publicDir = join(dir, "public");
       const write = async (folder: string, version: string) => {
@@ -378,5 +384,142 @@ describe("earlierNotesOf", () => {
       served.earlier
     );
     expect(earlierNotesOf(undefined)).toStrictEqual([]);
+  });
+});
+
+describe("the install page's server folder", () => {
+  it("holds every local file the server imports, and builds on its own (#3384's missing ota-view.ts)", async () => {
+    const code = await readOtaServerCode(import.meta.dir);
+    expect([...code.keys()]).toContain("ota-view.ts");
+    await withScratchDir("ota-folder-", async (dir) => {
+      await Promise.all(
+        [...code].map(([name, text]) =>
+          Bun.write(join(dir, servedNameOf(name)), text)
+        )
+      );
+      await checkOtaServerFolder(dir);
+    });
+  });
+
+  it("refuses a folder whose server imports a file it lacks", async () => {
+    await withScratchDir("ota-folder-", async (dir) => {
+      await Bun.write(
+        join(dir, "serve.ts"),
+        'import { x } from "./missing";\nconsole.log(x);\n'
+      );
+      await expect(checkOtaServerFolder(dir)).rejects.toThrow("does not build");
+    });
+  });
+
+  it("refuses a server import its folder cannot resolve", async () => {
+    await withScratchDir("ota-code-", async (dir) => {
+      await Bun.write(
+        join(dir, "ota-server.ts"),
+        'import { a } from "./ota-page";\nconsole.log(a);\n'
+      );
+      await Bun.write(
+        join(dir, "ota-page.ts"),
+        'import { b } from "@life/server/src/core/clock";\nexport const a = b;\n'
+      );
+      await expect(readOtaServerCode(dir)).rejects.toThrow("cannot resolve");
+    });
+  });
+});
+
+/** Swaps a new server with a new import into `dir`; each start answers in turn, and `events` records them. */
+const swapIn = (
+  dir: string,
+  starts: (boolean | Error)[],
+  events: string[]
+): Promise<void> =>
+  swapServerFiles(
+    [
+      { path: join(dir, "serve.ts"), text: "new server" },
+      { path: join(dir, "ota-view.ts"), text: "new import" },
+    ],
+    [join(dir, "serve.ts")],
+    {
+      restart: async () => {
+        const start = starts.shift() ?? false;
+        events.push(
+          `start ${await Bun.file(join(dir, "serve.ts"))
+            .text()
+            .catch(() => "none")}`
+        );
+        if (start instanceof Error) {
+          throw start;
+        }
+        return start;
+      },
+      stop: () => {
+        events.push("stop");
+        return Promise.resolve();
+      },
+    }
+  );
+
+describe("swapping the install page's server", () => {
+  it("a new server that answers stays", async () => {
+    await withScratchDir("ota-swap-", async (dir) => {
+      await Bun.write(join(dir, "serve.ts"), "old server");
+      const events: string[] = [];
+      await swapIn(dir, [true], events);
+      expect(events).toStrictEqual(["start new server"]);
+      expect(await Bun.file(join(dir, "ota-view.ts")).text()).toStrictEqual(
+        "new import"
+      );
+    });
+  });
+
+  it("a new server with a new import that never answers gives way to the old one, which restarts (no hold)", async () => {
+    await withScratchDir("ota-swap-", async (dir) => {
+      await Bun.write(join(dir, "serve.ts"), "old server");
+      const events: string[] = [];
+      const swapped = swapIn(dir, [false, true], events);
+      await expect(swapped).rejects.toThrow("the previous one is back");
+      await expect(swapped).rejects.not.toThrow("OTA_");
+      expect(events).toStrictEqual(["start new server", "start old server"]);
+      expect(await Bun.file(join(dir, "serve.ts")).text()).toStrictEqual(
+        "old server"
+      );
+      expect(await Bun.file(join(dir, "ota-view.ts")).exists()).toStrictEqual(
+        false
+      );
+    });
+  });
+});
+
+describe("swapping the install page's server back", () => {
+  it("a restart that throws still brings the old server back", async () => {
+    await withScratchDir("ota-swap-", async (dir) => {
+      await Bun.write(join(dir, "serve.ts"), "old server");
+      const events: string[] = [];
+      await expect(
+        swapIn(dir, [new Error("Bootstrap failed: 5"), true], events)
+      ).rejects.toThrow("the previous one is back");
+      expect(events).toStrictEqual(["start new server", "start old server"]);
+    });
+  });
+
+  it("holds the releases when the old server cannot come back either", async () => {
+    await withScratchDir("ota-swap-", async (dir) => {
+      await Bun.write(join(dir, "serve.ts"), "old server");
+      await expect(swapIn(dir, [false, false], [])).rejects.toThrow(
+        "OTA_RECOVERY_FAILED"
+      );
+    });
+  });
+
+  it("with no server before, a failed first one is stopped and holds", async () => {
+    await withScratchDir("ota-swap-", async (dir) => {
+      const events: string[] = [];
+      await expect(swapIn(dir, [false], events)).rejects.toThrow(
+        "OTA_RECOVERY_FAILED"
+      );
+      expect(events).toStrictEqual(["start new server", "stop"]);
+      expect(await Bun.file(join(dir, "serve.ts")).exists()).toStrictEqual(
+        false
+      );
+    });
   });
 });
