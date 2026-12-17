@@ -19,7 +19,6 @@ ROOT = Path(__file__).resolve().parents[2]
 LAND_CHECK = ("bun", "run", "check", "--unless-passed")
 DOOR = ("bun", str(ROOT / "scripts/doors/merge-pr.ts"))
 DOOR_MEASURE = ("bun", str(ROOT / "scripts/doors/door-measure.ts"))
-FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 VERIFIED_SQUASH = re.compile(r"\bVerified remote squash ([0-9a-f]{40})\b", re.IGNORECASE)
 
 
@@ -178,20 +177,8 @@ def new_attempt(target, **fields):
 
 
 def parse_landed_sha(output):
-    """Extract the verified squash SHA printed by merge-pr.ts (JSON response or reconciled confirmation)."""
-    text = output.strip()
-    if not text:
-        return None
-    for candidate in (text, *reversed(text.splitlines())):
-        try:
-            data = json.loads(candidate)
-        except ValueError:
-            continue
-        if isinstance(data, dict) and isinstance(data.get("sha"), str):
-            sha = data["sha"].strip().lower()
-            if FULL_SHA.match(sha):
-                return sha
-    match = VERIFIED_SQUASH.search(text)
+    """Extract the verified squash SHA from merge-pr.ts's stable verification line."""
+    match = VERIFIED_SQUASH.search(output)
     return match.group(1).lower() if match else None
 
 
@@ -199,7 +186,7 @@ def is_door_measure_off(common):
     return os.environ.get("LIFE_DOOR_MEASURE") == "0" or (common / "life-door" / "off").exists()
 
 
-def start_door_measure(target, sha):
+def start_door_measure(target, sha, base=None):
     """Spawn detached post-land measurement after the publication lock is released. Never blocks or fails a landing."""
     if not sha:
         return
@@ -213,9 +200,12 @@ def start_door_measure(target, sha):
             if not k.startswith("LIFE_CHECK_")
             and k not in ("HEAVY_HELD", "HEAVY_LANE", "LIFE_PUBLICATION_RECORD")
         }
+        cmd = [*DOOR_MEASURE, "--target", str(target), "--sha", sha, "--common-dir", str(common)]
+        if base:
+            cmd.extend(["--base", base])
         subprocess.Popen(
-            [*DOOR_MEASURE, "--target", str(target), "--sha", sha, "--common-dir", str(common)],
-            cwd=str(ROOT),
+            cmd,
+            cwd=str(common),
             env=env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
@@ -257,11 +247,13 @@ def publish(pr, path, lock, branch="main"):
         if merged.returncode != 0:
             raise subprocess.CalledProcessError(merged.returncode, merged.args)
         path.unlink()
+        if branch != "main":
+            return None
         landed_sha = parse_landed_sha(merged.stdout)
-        return (pr, landed_sha) if landed_sha else None
+        return (pr, landed_sha, None) if landed_sha else None
     direct(path, attempt, lock.fileno())
     path.unlink()
-    return ("direct", attempt["head"])
+    return ("direct", attempt["head"], attempt["base"])
 
 
 def mark(pr, branch, base, head, tree):

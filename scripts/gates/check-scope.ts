@@ -54,6 +54,7 @@ const RELEASE_FILES = new Set([
   "scripts/doors/publication.py",
   "scripts/doors/door-measure.ts",
   "scripts/doors/door-measure-checks.ts",
+  "scripts/doors/door-measure-biome.ts",
   "scripts/doors/promotion.ts",
   "scripts/doors/promotion-io.ts",
   "scripts/doors/promotion-approval.ts",
@@ -241,6 +242,9 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
   "scripts/doors/publication.py": publicationTests,
   "scripts/doors/door-measure.ts": ["./scripts/doors/door-measure.test.ts"],
   "scripts/doors/door-measure-checks.ts": [
+    "./scripts/doors/door-measure.test.ts",
+  ],
+  "scripts/doors/door-measure-biome.ts": [
     "./scripts/doors/door-measure.test.ts",
   ],
   "tools/push-main.sh": publicationTests,

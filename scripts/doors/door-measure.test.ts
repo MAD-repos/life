@@ -9,9 +9,10 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { held, releasePath, takeOwned } from "@life/server/src/core/lock";
 import { z } from "zod";
 import { execSyncResult } from "../shared/script-cli";
-import type { DoorMeasurement } from "./door-measure";
+import type { DoorMeasurement, DoorMeasurementError } from "./door-measure";
 import {
   parseTarget,
   pruneStaleWorktreeRegistration,
@@ -32,6 +33,9 @@ const LOAD_AVG_LENGTH = 3;
 const INITIAL_TICK = 100;
 const TICK_STEP = 10;
 const E2E_TIMEOUT_MS = 30_000;
+const SHORT_CHECK_TIMEOUT_MS = 150;
+const SHA_HEX_LEN = 40;
+const ONE_LINE = 1;
 
 const SYNTHETIC_GIT_ENV: Record<string, string> = Object.fromEntries([
   ["GIT_AUTHOR_EMAIL", "test@example.test"],
@@ -43,10 +47,31 @@ const SYNTHETIC_GIT_ENV: Record<string, string> = Object.fromEntries([
 ]);
 
 const LogLineSchema = z.object({
+  error: z.string().optional(),
   loadAvg: z.array(z.number()),
   pr: z.union([z.number(), z.literal("direct")]),
   sha: z.string(),
 });
+
+const requireMeasurement = (
+  record: DoorMeasurement | DoorMeasurementError | undefined
+): DoorMeasurement => {
+  if (record === undefined || !("checks" in record)) {
+    throw new Error(`Expected DoorMeasurement, got ${JSON.stringify(record)}`);
+  }
+  return record;
+};
+
+const requireErrorRecord = (
+  record: DoorMeasurement | DoorMeasurementError | undefined
+): DoorMeasurementError => {
+  if (record === undefined || !("error" in record)) {
+    throw new Error(
+      `Expected DoorMeasurementError, got ${JSON.stringify(record)}`
+    );
+  }
+  return record;
+};
 
 const runGitIn = (cwd: string, args: string[]): string => {
   const res = execSyncResult(["git", "-C", cwd, ...args], {
@@ -64,6 +89,14 @@ const writeExecutable = async (
 ): Promise<void> => {
   await writeFile(path, content, "utf8");
   await chmod(path, EXECUTABLE_MODE);
+};
+
+const createCounterClock = (): (() => number) => {
+  const state = { tick: INITIAL_TICK };
+  return (): number => {
+    state.tick += TICK_STEP;
+    return state.tick;
+  };
 };
 
 const writeSyntheticScripts = async (root: string): Promise<void> => {
@@ -86,8 +119,10 @@ const writeSyntheticScripts = async (root: string): Promise<void> => {
     "utf8"
   );
   const namingScript = [
-    "import json, pathlib, sys",
+    "import json, pathlib, sys, time",
     'text = pathlib.Path("naming.txt").read_text()',
+    'if "HANG" in text:',
+    "    time.sleep(5)",
     'if "FAIL" in text:',
     '    payload = {"investigate": ["naming.txt:1: bad token"]}',
     "    print(json.dumps(payload))",
@@ -126,6 +161,7 @@ const createSyntheticRepo = async (
 
   await writeFile(join(root, "naming.txt"), "FAIL\n", "utf8");
   await writeFile(join(root, "dupes.txt"), "FAIL\n", "utf8");
+  await writeFile(join(root, "early.yml"), "broken:\n", "utf8");
   const badFirst = commitAll(root, "introduce failures");
 
   await writeFile(join(root, "doc.md"), "still red\n", "utf8");
@@ -139,8 +175,11 @@ const createSyntheticRepo = async (
   return { badFirst, badSecond, cleanBase, commonDir };
 };
 
-const writeStubBiome = async (worktree: string): Promise<void> => {
-  const payload = JSON.stringify({
+const writeStubBiome = async (
+  worktree: string,
+  flagPath?: string
+): Promise<void> => {
+  const cleanJson = JSON.stringify({
     command: "check",
     diagnostics: [],
     summary: {
@@ -152,15 +191,61 @@ const writeStubBiome = async (worktree: string): Promise<void> => {
       warnings: 0,
     },
   });
+  const dirtyJson = JSON.stringify({
+    command: "check",
+    diagnostics: [
+      {
+        category: "format",
+        location: { path: flagPath ?? "early.yml", start: { line: 1 } },
+        message: "This key has no value.",
+        severity: "error",
+      },
+    ],
+    summary: {
+      changed: 0,
+      diagnosticsNotPrinted: 0,
+      errors: 1,
+      skipped: 0,
+      unchanged: 1,
+      warnings: 0,
+    },
+  });
+  const lines = [
+    "#!/bin/sh",
+    ...(flagPath === undefined
+      ? []
+      : [
+          'for a in "$@"; do',
+          `  if [ "$a" = "${flagPath}" ]; then`,
+          `    printf '%s\\n' '${dirtyJson}'`,
+          "    exit 1",
+          "  fi",
+          "done",
+        ]),
+    `printf '%s\\n' '${cleanJson}'`,
+  ];
   await mkdir(join(worktree, "node_modules/.bin"), { recursive: true });
   await writeExecutable(
     join(worktree, "node_modules/.bin/biome"),
-    `#!/bin/sh\nprintf '%s\\n' '${payload}'\n`
+    `${lines.join("\n")}\n`
   );
 };
 
+const prepareDoorWorktree = async (
+  dir: string,
+  commonDir: string,
+  sha: string,
+  flagPath?: string
+): Promise<string> => {
+  const worktree = join(commonDir, "life-door/worktree");
+  await mkdir(join(commonDir, "life-door"), { recursive: true });
+  runGitIn(dir, ["worktree", "add", "--quiet", "--detach", worktree, sha]);
+  await writeStubBiome(worktree, flagPath);
+  return worktree;
+};
+
 describe("door-measure classification", (): void => {
-  it("classifies pass, new failure, inherited failure and root failure", (): void => {
+  it("classifies pass and timeout outcomes", (): void => {
     expect(
       classifyCheckOutcomeOf({
         hasParent: true,
@@ -168,6 +253,24 @@ describe("door-measure classification", (): void => {
         wallMs: 12.4,
       })
     ).toStrictEqual({ result: "pass", wallMs: 12 });
+    expect(
+      classifyCheckOutcomeOf({
+        firstFailureLine: "timed out after 150ms",
+        hasParent: true,
+        isFailedAtSha: true,
+        isTimedOut: true,
+        wallMs: 152.2,
+      })
+    ).toStrictEqual({
+      firstFailureLine: "timed out after 150ms",
+      result: "timeout",
+      wallMs: 152,
+    });
+  });
+});
+
+describe("door-measure failure origins", (): void => {
+  it("classifies new, inherited and root failures", (): void => {
     expect(
       classifyCheckOutcomeOf({
         firstFailureLine: "unexpected: reconnect_messaging_network",
@@ -236,7 +339,6 @@ describe("door-measure parsing", (): void => {
     expect((): "direct" | number => parseTarget("abc")).toThrow(
       "Invalid target"
     );
-
     const suiteName = "scripts/gen/prompts-doc.test.ts";
     const xml = [
       "<testsuites>",
@@ -313,36 +415,18 @@ describe("door-measure scope and prune", (): void => {
   });
 });
 
-const createCounterClock = (): (() => number) => {
-  const state = { tick: INITIAL_TICK };
-  return (): number => {
-    state.tick += TICK_STEP;
-    return state.tick;
-  };
-};
-
 const runSyntheticMeasurePair = async (
   dir: string
 ): Promise<{
   badFirst: string;
   badSecond: string;
-  first: DoorMeasurement;
+  first: DoorMeasurement | DoorMeasurementError | undefined;
   lines: z.infer<typeof LogLineSchema>[];
-  second: DoorMeasurement;
+  second: DoorMeasurement | DoorMeasurementError | undefined;
 }> => {
   const { badFirst, badSecond, cleanBase, commonDir } =
     await createSyntheticRepo(dir);
-  const worktree = join(commonDir, "life-door/worktree");
-  await mkdir(join(commonDir, "life-door"), { recursive: true });
-  runGitIn(dir, [
-    "worktree",
-    "add",
-    "--quiet",
-    "--detach",
-    worktree,
-    cleanBase,
-  ]);
-  await writeStubBiome(worktree);
+  await prepareDoorWorktree(dir, commonDir, cleanBase);
   const now = createCounterClock();
   const logPath = join(commonDir, "life-door/test-measure.jsonl");
   const first = await runDoorMeasure({
@@ -350,7 +434,6 @@ const runSyntheticMeasurePair = async (
     logPath,
     now,
     pr: E2E_PR_NUMBER,
-    repoRoot: dir,
     sha: badFirst,
   });
   const second = await runDoorMeasure({
@@ -358,7 +441,6 @@ const runSyntheticMeasurePair = async (
     logPath,
     now,
     pr: "direct",
-    repoRoot: dir,
     sha: badSecond,
   });
   const lines = (await readFile(logPath, "utf8"))
@@ -376,17 +458,21 @@ describe("door-measure end-to-end new vs inherited", (): void => {
       try {
         const { badFirst, badSecond, first, lines, second } =
           await runSyntheticMeasurePair(dir);
-        expect(first.pr).toBe(E2E_PR_NUMBER);
-        expect(first.checks.naming.origin).toBe("new");
-        expect(first.checks.naming.firstFailureLine).toContain("bad token");
-        expect(first.checks.dupes.origin).toBe("new");
-        expect(first.checks.dupes.firstFailureLine).toContain(
+        const firstMeasure = requireMeasurement(first);
+        const secondMeasure = requireMeasurement(second);
+        expect(firstMeasure.pr).toBe(E2E_PR_NUMBER);
+        expect(firstMeasure.checks.naming.origin).toBe("new");
+        expect(firstMeasure.checks.naming.firstFailureLine).toContain(
+          "bad token"
+        );
+        expect(firstMeasure.checks.dupes.origin).toBe("new");
+        expect(firstMeasure.checks.dupes.firstFailureLine).toContain(
           "duplicate block"
         );
-        expect(first.checks.biome.result).toBe("pass");
-        expect(second.pr).toBe("direct");
-        expect(second.checks.naming.origin).toBe("inherited");
-        expect(second.checks.dupes.origin).toBe("inherited");
+        expect(firstMeasure.checks.biome.result).toBe("pass");
+        expect(secondMeasure.pr).toBe("direct");
+        expect(secondMeasure.checks.naming.origin).toBe("inherited");
+        expect(secondMeasure.checks.dupes.origin).toBe("inherited");
         expect(lines).toHaveLength(EXPECTED_LOG_LINES);
         expect(lines[0]?.sha).toBe(badFirst);
         expect(lines[1]?.sha).toBe(badSecond);
@@ -397,4 +483,157 @@ describe("door-measure end-to-end new vs inherited", (): void => {
     },
     E2E_TIMEOUT_MS
   );
+});
+
+describe("door-measure multi-commit direct push", (): void => {
+  it(
+    "measures a multi-commit direct push against its replaced base and keeps earlier files in scope",
+    async (): Promise<void> => {
+      const dir = await mkdtemp(join(tmpdir(), "door-direct-multi-"));
+      try {
+        const { badSecond, cleanBase, commonDir } =
+          await createSyntheticRepo(dir);
+        await prepareDoorWorktree(dir, commonDir, cleanBase, "early.yml");
+        const logPath = join(commonDir, "life-door/multi-direct.jsonl");
+        const record = requireMeasurement(
+          await runDoorMeasure({
+            base: cleanBase,
+            commonDir,
+            logPath,
+            now: createCounterClock(),
+            pr: "direct",
+            sha: badSecond,
+          })
+        );
+        expect(record.pr).toBe("direct");
+        expect(record.sha).toBe(badSecond);
+        expect(record.checks.naming.result).toBe("fail");
+        expect(record.checks.naming.origin).toBe("new");
+        expect(record.checks.dupes.result).toBe("fail");
+        expect(record.checks.dupes.origin).toBe("new");
+        expect(record.checks.biome.result).toBe("fail");
+        expect(record.checks.biome.origin).toBe("new");
+        expect(record.checks.biome.firstFailureLine).toContain("early.yml");
+      } finally {
+        await rm(dir, { force: true, recursive: true });
+      }
+    },
+    E2E_TIMEOUT_MS
+  );
+});
+
+describe("door-measure hung check timeout", (): void => {
+  it(
+    "records a hung check as timeout and releases measure.lock",
+    async (): Promise<void> => {
+      const dir = await mkdtemp(join(tmpdir(), "door-timeout-"));
+      try {
+        const { cleanBase, commonDir } = await createSyntheticRepo(dir);
+        await writeFile(join(dir, "naming.txt"), "HANG\n", "utf8");
+        const hungSha = commitAll(dir, "hung check");
+        await prepareDoorWorktree(dir, commonDir, cleanBase);
+        const logPath = join(commonDir, "life-door/timeout.jsonl");
+        const record = requireMeasurement(
+          await runDoorMeasure({
+            commonDir,
+            logPath,
+            now: createCounterClock(),
+            pr: E2E_PR_NUMBER,
+            sha: hungSha,
+            timeouts: { namingMs: SHORT_CHECK_TIMEOUT_MS },
+          })
+        );
+        expect(record.checks.naming.result).toBe("timeout");
+        expect(record.checks.naming.firstFailureLine).toContain("timed out");
+        expect(held(join(commonDir, "life-door/measure.lock"))).toBeNull();
+      } finally {
+        await rm(dir, { force: true, recursive: true });
+      }
+    },
+    E2E_TIMEOUT_MS
+  );
+});
+
+describe("door-measure errors and queue bound", (): void => {
+  it("writes error lines on throwing steps and on queue timeout", async (): Promise<void> => {
+    const dir = await mkdtemp(join(tmpdir(), "door-err-"));
+    try {
+      const { badFirst, commonDir } = await createSyntheticRepo(dir);
+      const logPath = join(commonDir, "life-door/errors.jsonl");
+      const lockPath = join(commonDir, "life-door/measure.lock");
+      const missingSha = "0".repeat(SHA_HEX_LEN);
+      const thrown = requireErrorRecord(
+        await runDoorMeasure({
+          commonDir,
+          logPath,
+          now: createCounterClock(),
+          pr: E2E_PR_NUMBER,
+          sha: missingSha,
+        })
+      );
+      expect(thrown.pr).toBe(E2E_PR_NUMBER);
+      expect(thrown.sha).toBe(missingSha);
+      expect(thrown.error.length).toBeGreaterThan(0);
+      expect(held(lockPath)).toBeNull();
+
+      const holder = takeOwned(lockPath);
+      expect(holder).toBeTruthy();
+      try {
+        const queued = requireErrorRecord(
+          await runDoorMeasure({
+            commonDir,
+            logPath,
+            now: createCounterClock(),
+            pr: "direct",
+            queueTimeoutMs: 0,
+            sha: badFirst,
+            sleep: async (): Promise<void> => undefined,
+          })
+        );
+        expect(queued.error).toBe("queue timeout");
+      } finally {
+        releasePath(lockPath, holder ?? undefined);
+      }
+
+      const logged = (await readFile(logPath, "utf8"))
+        .trim()
+        .split("\n")
+        .map((raw: string) => LogLineSchema.parse(JSON.parse(raw)));
+      expect(logged).toHaveLength(EXPECTED_LOG_LINES);
+      expect(logged[ONE_LINE]?.error).toBe("queue timeout");
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("door-measure off switch after lock", (): void => {
+  it("re-reads the off switch after taking measure.lock and skips logging", async (): Promise<void> => {
+    const dir = await mkdtemp(join(tmpdir(), "door-off-"));
+    try {
+      const { badFirst, commonDir } = await createSyntheticRepo(dir);
+      await mkdir(join(commonDir, "life-door"), { recursive: true });
+      const lockPath = join(commonDir, "life-door/measure.lock");
+      const offLog = join(commonDir, "life-door/off-after-lock.jsonl");
+      const queuedHolder = takeOwned(lockPath);
+      expect(queuedHolder).toBeTruthy();
+      const offResult = await runDoorMeasure({
+        commonDir,
+        logPath: offLog,
+        now: createCounterClock(),
+        pr: E2E_PR_NUMBER,
+        queueTimeoutMs: E2E_TIMEOUT_MS,
+        sha: badFirst,
+        sleep: async (): Promise<void> => {
+          await writeFile(join(commonDir, "life-door/off"), "", "utf8");
+          releasePath(lockPath, queuedHolder ?? undefined);
+        },
+      });
+      expect(offResult).toBeUndefined();
+      expect(await Bun.file(offLog).exists()).toBe(false);
+      expect(held(lockPath)).toBeNull();
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
 });

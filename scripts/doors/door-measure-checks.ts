@@ -1,10 +1,9 @@
-// Fixed static check evaluators for post-land door measurement: Biome (changed files + ceilings),
-// repo gate test selection and JUnit failure parsing, and structured first-failure-line extraction.
+// Fixed static check helpers for post-land door measurement: repo gate test selection,
+// JUnit failure parsing, wall-timeout detection, and structured first-failure-line extraction.
 
 import { access, readFile, rm } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { sliceWellFormedOf } from "@life/server/src/core/clip-words";
-import { z } from "zod";
 import {
   DESIGN_TESTS,
   isDesignFile,
@@ -14,22 +13,12 @@ import {
   SWIFT_DIR,
   WIRE_STATIC_TESTS,
 } from "../gates/check-scope";
-import type { GateFinding } from "../gates/findings-baseline";
-import {
-  baselineProblemsOf,
-  findingCountsOf,
-} from "../gates/findings-baseline";
-import {
-  assertCompleteBiomeReport,
-  scopedBiomeProblemsOf,
-  TS_BASELINES,
-} from "../gates/ts-static";
 import { execSyncResult } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
 
 type CheckName = "biome" | "dupes" | "gate-tests" | "naming";
 type FailureOrigin = "inherited" | "new";
-type CheckResult = "fail" | "pass";
+type CheckResult = "fail" | "pass" | "timeout";
 
 interface CheckMeasurement {
   firstFailureLine?: string;
@@ -38,10 +27,25 @@ interface CheckMeasurement {
   wallMs: number;
 }
 
+interface MeasureTimeouts {
+  biomeMs: number;
+  dupesMs: number;
+  gateTestsMs: number;
+  installMs: number;
+  namingMs: number;
+}
+
 interface CommandResult {
   code: number;
   stderr: string;
   stdout: string;
+}
+
+interface CommandRun {
+  isTimedOut: boolean;
+  result: CommandResult;
+  timeoutMs: number;
+  wallMs: number;
 }
 
 interface JunitFailure {
@@ -49,52 +53,23 @@ interface JunitFailure {
   line: string;
 }
 
-interface BiomeShaEval {
-  baselineAtSha: Record<string, number>;
-  ceilingProblemsAtSha: string[];
-  findingsAtSha: GateFinding[];
-  isGlobal: boolean;
-  wallMs: number;
-}
-
 interface GateTestsRun {
   code: number;
   failures: JunitFailure[];
+  isTimedOut: boolean;
   stderr: string;
   stdout: string;
+  timeoutMs: number;
   wallMs: number;
 }
 
-const OptionalCount = z.number().optional();
-const BiomeSummarySchema = z.object({
-  diagnosticsNotPrinted: OptionalCount,
-  errors: OptionalCount,
-  skipped: OptionalCount,
-  unchanged: OptionalCount,
-  warnings: OptionalCount,
-});
-
-const BiomeReportSchema = z.object({
-  command: z.string().optional(),
-  diagnostics: z.array(
-    z.object({
-      category: z.string(),
-      location: z
-        .object({
-          path: z.string().optional(),
-          start: z.object({ line: z.number() }).optional(),
-        })
-        .optional(),
-      message: z.string(),
-      severity: z.string(),
-    })
-  ),
-  error: z.boolean().optional(),
-  message: z.string().optional(),
-  summary: BiomeSummarySchema.optional(),
-});
-
-const BaselineSchema = z.record(z.string(), z.number());
+const DEFAULT_TIMEOUTS: MeasureTimeouts = {
+  biomeMs: 90_000,
+  dupesMs: 60_000,
+  gateTestsMs: 120_000,
+  installMs: 120_000,
+  namingMs: 90_000,
+};
 
 const ZERO_EXIT = 0;
 const SINGLE_WORKER = 1;
@@ -118,8 +93,6 @@ const SERVER_OR_PROMPTS =
   /^(?:apps\/(?:server|voice-server|push-relay|web-relay)\/|packages\/|prompts\/|patches\/|package\.json$|bun\.lock$|tsconfig\.json$|bunfig\.toml$)/u;
 const WIRE_SERVER_PATH =
   /^apps\/server\/src\/(?:wire|host\/http|host\/settings)\//u;
-const BIOME_GLOBAL_PATH =
-  /^(?:biome\.json$|rules\/biome\/|scripts\/gates\/biome-baseline\.json$)/u;
 const SCRIPT_PATH = /^(?:scripts\/|tools\/|\.githooks\/)/u;
 const GATE_TEST_TIMEOUT_MS = "30000";
 const JUNIT_SUITE =
@@ -163,6 +136,13 @@ const isPresent = async (path: string): Promise<boolean> => {
     return false;
   }
 };
+
+const isProcessTimedOutOf = (
+  rawCode: unknown,
+  wallMs: number,
+  timeoutMs: number
+): boolean =>
+  typeof rawCode !== "number" || (rawCode !== ZERO_EXIT && wallMs >= timeoutMs);
 
 const decodeXmlOf = (text: string): string =>
   text.replace(
@@ -222,14 +202,31 @@ const firstFailureLineOf = (stdout: string, stderr: string): string => {
   return "command exited non-zero without output";
 };
 
-/** Classifies a check outcome given its result at the landed commit and (when failed) at the first parent. Pure. */
+const timeoutOutcomeOf = (
+  timeoutMs: number,
+  wallMs: number
+): CheckMeasurement => ({
+  firstFailureLine: `timed out after ${timeoutMs}ms`,
+  result: "timeout",
+  wallMs: Math.round(wallMs),
+});
+
+/** Classifies a check outcome given its result at the landed commit and (when failed) at the base commit. Pure. */
 const classifyCheckOutcomeOf = (input: {
   firstFailureLine?: string;
   hasParent: boolean;
   isFailedAtSha: boolean;
   isParentPassed?: boolean;
+  isTimedOut?: boolean;
   wallMs: number;
 }): CheckMeasurement => {
+  if (input.isTimedOut === true) {
+    return {
+      firstFailureLine: input.firstFailureLine ?? "timed out",
+      result: "timeout",
+      wallMs: Math.round(input.wallMs),
+    };
+  }
   if (!input.isFailedAtSha) {
     return { result: "pass", wallMs: Math.round(input.wallMs) };
   }
@@ -382,14 +379,19 @@ const checkEnvOf = (worktree: string): Record<string, string | undefined> => {
 const runCommandInWorktree = (
   worktree: string,
   command: string[],
-  now: () => number
-): { result: CommandResult; wallMs: number } => {
+  now: () => number,
+  timeoutMs: number
+): CommandRun => {
   const started = now();
   const result = execSyncResult(command, {
     cwd: worktree,
     env: checkEnvOf(worktree),
+    timeout: timeoutMs,
   });
-  return { result, wallMs: now() - started };
+  const wallMs = now() - started;
+  const rawCode: unknown = result.code;
+  const isTimedOut = isProcessTimedOutOf(rawCode, wallMs, timeoutMs);
+  return { isTimedOut, result, timeoutMs, wallMs };
 };
 
 const existingPathsIn = async (
@@ -405,249 +407,25 @@ const existingPathsIn = async (
     )
   ).filter((path: string | undefined): path is string => path !== undefined);
 
-const readBiomeFindingsIn = (
-  worktree: string,
-  paths: readonly string[]
-): GateFinding[] => {
-  const args = [
-    join(worktree, "node_modules/.bin/biome"),
-    "check",
-    "--reporter=json",
-    "--max-diagnostics=none",
-    ...(paths.length > 0 ? ["--no-errors-on-unmatched", ...paths] : []),
-  ];
-  const res = execSyncResult(args, {
-    cwd: worktree,
-    env: checkEnvOf(worktree),
-  });
-  if (res.code !== 0 && res.code !== 1) {
-    throw new Error(
-      `biome exited ${res.code}: ${firstFailureLineOf(res.stdout, res.stderr)}`
-    );
-  }
-  const report = BiomeReportSchema.parse(JSON.parse(res.stdout));
-  if (report.error === true) {
-    throw new Error(report.message ?? "Biome returned an error report");
-  }
-  const findings: GateFinding[] = report.diagnostics
-    .filter((d): boolean => ["error", "fatal", "warning"].includes(d.severity))
-    .map((d): GateFinding => {
-      const rawPath = d.location?.path ?? "biome.json";
-      const normalized = rawPath.startsWith("/")
-        ? relative(worktree, rawPath)
-        : rawPath;
-      return {
-        key:
-          d.category === "plugin" ? `${normalized}:${d.message}` : d.category,
-        line: Math.max(1, d.location?.start?.line ?? 1),
-        message: `${d.category}: ${d.message}`,
-        path: normalized,
-      };
-    });
-  assertCompleteBiomeReport(report, findings, false);
-  return findings;
-};
-
-const readBiomeBaselineIn = async (
-  worktree: string
-): Promise<Record<string, number>> => {
-  const file = join(worktree, TS_BASELINES.biome);
-  if (!(await isPresent(file))) {
-    return {};
-  }
-  return BaselineSchema.parse(JSON.parse(await readFile(file, "utf8")));
-};
-
-const formatFirstBiomeFindingOf = (
-  findings: readonly GateFinding[],
-  failingKeys: ReadonlySet<string>,
-  fallback: string
-): string => {
-  const hit = findings.find((f: GateFinding): boolean =>
-    failingKeys.has(f.key)
-  );
-  return hit
-    ? clipLineOf(`${hit.path}:${hit.line}: ${hit.message}`)
-    : clipLineOf(fallback);
-};
-
-const failingKeysOf = (
-  baseline: Record<string, number>,
-  actual: Record<string, number>
-): Set<string> =>
-  new Set(
-    Object.entries(actual)
-      .filter(
-        ([key, count]: [string, number]): boolean =>
-          count > (baseline[key] ?? 0)
-      )
-      .map(([key]: [string, number]): string => key)
-  );
-
-const risingKeysOf = (
-  before: readonly GateFinding[],
-  after: readonly GateFinding[]
-): Set<string> =>
-  failingKeysOf(findingCountsOf([...before]), findingCountsOf([...after]));
-
-const evaluateBiomeAtSha = async (
-  worktree: string,
-  changed: readonly string[],
-  now: () => number
-): Promise<BiomeShaEval> => {
-  const started = now();
-  const isGlobal = changed.some((file: string): boolean =>
-    BIOME_GLOBAL_PATH.test(file)
-  );
-  const presentAtSha = await existingPathsIn(worktree, changed);
-  const findingsAtSha =
-    isGlobal || presentAtSha.length > 0
-      ? readBiomeFindingsIn(worktree, isGlobal ? [] : presentAtSha)
-      : [];
-  const baselineAtSha = await readBiomeBaselineIn(worktree);
-  const actualAtSha = findingCountsOf(findingsAtSha);
-  const ceilingProblemsAtSha = isGlobal
-    ? baselineProblemsOf(baselineAtSha, actualAtSha)
-    : Object.entries(actualAtSha).flatMap(
-        ([key, count]: [string, number]): string[] =>
-          count > (baselineAtSha[key] ?? 0)
-            ? [
-                `${key}: ${count} findings, ceiling ${baselineAtSha[key] ?? 0}; remove new findings`,
-              ]
-            : []
-      );
-  return {
-    baselineAtSha,
-    ceilingProblemsAtSha,
-    findingsAtSha,
-    isGlobal,
-    wallMs: now() - started,
-  };
-};
-
-const defaultBiomeOutcomeOf = (
-  biomeAtSha: BiomeShaEval,
-  hasParent: boolean
-): CheckMeasurement =>
-  biomeAtSha.ceilingProblemsAtSha.length > 0
-    ? classifyCheckOutcomeOf({
-        firstFailureLine: formatFirstBiomeFindingOf(
-          biomeAtSha.findingsAtSha,
-          failingKeysOf(
-            biomeAtSha.baselineAtSha,
-            findingCountsOf(biomeAtSha.findingsAtSha)
-          ),
-          biomeAtSha.ceilingProblemsAtSha[0] ?? "biome ceiling exceeded"
-        ),
-        hasParent,
-        isFailedAtSha: true,
-        wallMs: biomeAtSha.wallMs,
-      })
-    : { result: "pass", wallMs: Math.round(biomeAtSha.wallMs) };
-
-const finalizeScopedBiomeOf = (input: {
-  baselineAtParent: Record<string, number>;
-  findingsAtParent: GateFinding[];
-  shaEval: BiomeShaEval;
-  totalWall: number;
-}): CheckMeasurement => {
-  const { baselineAtParent, findingsAtParent, shaEval, totalWall } = input;
-  const deltaProblems = scopedBiomeProblemsOf(
-    findingsAtParent,
-    shaEval.findingsAtSha
-  );
-  if (deltaProblems.length > 0) {
-    const rising = risingKeysOf(findingsAtParent, shaEval.findingsAtSha);
-    const ceilingBreaking = failingKeysOf(
-      shaEval.baselineAtSha,
-      findingCountsOf(shaEval.findingsAtSha)
-    );
-    const priority = new Set(
-      [...rising].filter((key: string): boolean => ceilingBreaking.has(key))
-    );
-    return {
-      firstFailureLine: formatFirstBiomeFindingOf(
-        shaEval.findingsAtSha,
-        priority.size > 0 ? priority : rising,
-        deltaProblems[0] ?? "new biome finding"
-      ),
-      origin: "new",
-      result: "fail",
-      wallMs: totalWall,
-    };
-  }
-  if (shaEval.ceilingProblemsAtSha.length === 0) {
-    return { result: "pass", wallMs: totalWall };
-  }
-  const actualAtSha = findingCountsOf(shaEval.findingsAtSha);
-  const hasParentCeilingFailure =
-    failingKeysOf(baselineAtParent, findingCountsOf(findingsAtParent)).size > 0;
-  return classifyCheckOutcomeOf({
-    firstFailureLine: formatFirstBiomeFindingOf(
-      shaEval.findingsAtSha,
-      failingKeysOf(shaEval.baselineAtSha, actualAtSha),
-      shaEval.ceilingProblemsAtSha[0] ?? "biome ceiling exceeded"
-    ),
-    hasParent: true,
-    isFailedAtSha: true,
-    isParentPassed: !hasParentCeilingFailure,
-    wallMs: totalWall,
-  });
-};
-
-const finalizeBiomeAtParent = async (
-  worktree: string,
-  changed: readonly string[],
-  shaEval: BiomeShaEval,
-  now: () => number
-): Promise<CheckMeasurement> => {
-  const started = now();
-  const presentAtParent = await existingPathsIn(worktree, changed);
-  const findingsAtParent =
-    shaEval.isGlobal || presentAtParent.length > 0
-      ? readBiomeFindingsIn(worktree, shaEval.isGlobal ? [] : presentAtParent)
-      : [];
-  const totalWall = Math.round(shaEval.wallMs + (now() - started));
-  const baselineAtParent = await readBiomeBaselineIn(worktree);
-  if (!shaEval.isGlobal) {
-    return finalizeScopedBiomeOf({
-      baselineAtParent,
-      findingsAtParent,
-      shaEval,
-      totalWall,
-    });
-  }
-  if (shaEval.ceilingProblemsAtSha.length === 0) {
-    return { result: "pass", wallMs: totalWall };
-  }
-  const actualAtSha = findingCountsOf(shaEval.findingsAtSha);
-  const parentProblems = baselineProblemsOf(
-    baselineAtParent,
-    findingCountsOf(findingsAtParent)
-  );
-  return classifyCheckOutcomeOf({
-    firstFailureLine: formatFirstBiomeFindingOf(
-      shaEval.findingsAtSha,
-      failingKeysOf(shaEval.baselineAtSha, actualAtSha),
-      shaEval.ceilingProblemsAtSha[0] ?? "biome baseline exceeded"
-    ),
-    hasParent: true,
-    isFailedAtSha: true,
-    isParentPassed: parentProblems.length === 0,
-    wallMs: totalWall,
-  });
-};
-
 const runGateTestsAt = async (
   worktree: string,
   doorDir: string,
   testPaths: readonly string[],
   now: () => number,
+  timeoutMs: number,
   isIsolated = false
 ): Promise<GateTestsRun> => {
   const present = await existingPathsIn(worktree, testPaths);
   if (present.length === 0) {
-    return { code: 0, failures: [], stderr: "", stdout: "", wallMs: 0 };
+    return {
+      code: 0,
+      failures: [],
+      isTimedOut: false,
+      stderr: "",
+      stdout: "",
+      timeoutMs,
+      wallMs: 0,
+    };
   }
   const junitPath = join(doorDir, `gate-tests-${crypto.randomUUID()}.xml`);
   const preload = (await isPresent(
@@ -666,7 +444,12 @@ const runGateTestsAt = async (
     ...preload,
     ...present,
   ];
-  const { result, wallMs } = runCommandInWorktree(worktree, cmd, now);
+  const { isTimedOut, result, wallMs } = runCommandInWorktree(
+    worktree,
+    cmd,
+    now,
+    timeoutMs
+  );
   const xml = (await isPresent(junitPath))
     ? await readFile(junitPath, "utf8")
     : "";
@@ -674,60 +457,52 @@ const runGateTestsAt = async (
   return {
     code: result.code,
     failures: xml ? parseJunitFailures(xml) : [],
+    isTimedOut,
     stderr: result.stderr,
     stdout: result.stdout,
+    timeoutMs,
     wallMs,
   };
 };
 
-const recheckGateTestsAtParent = async (
+const recheckFailingTestFiles = async (
   worktree: string,
   doorDir: string,
-  selectedGateTests: readonly string[],
   gateTestsAtSha: GateTestsRun,
   now: () => number
 ): Promise<CheckMeasurement> => {
-  if (gateTestsAtSha.failures.length === 0) {
-    const parentRun = await runGateTestsAt(
-      worktree,
-      doorDir,
-      selectedGateTests,
-      now
-    );
-    return classifyCheckOutcomeOf({
-      firstFailureLine: firstFailureLineOf(
-        gateTestsAtSha.stdout,
-        gateTestsAtSha.stderr
-      ),
-      hasParent: true,
-      isFailedAtSha: true,
-      isParentPassed: parentRun.code === ZERO_EXIT,
-      wallMs: gateTestsAtSha.wallMs,
-    });
-  }
   const perFile = await mapPool(
     gateTestsAtSha.failures,
     SINGLE_WORKER,
     async (
       failure: JunitFailure
-    ): Promise<{ failure: JunitFailure; isParentPassed: boolean }> => {
-      const relPath = failure.file.startsWith("./")
+    ): Promise<{
+      failure: JunitFailure;
+      isParentPassed: boolean;
+      isTimedOut: boolean;
+    }> => {
+      const rel = failure.file.startsWith("./")
         ? failure.file
         : `./${failure.file}`;
-      const parentRun = await runGateTestsAt(
+      const run = await runGateTestsAt(
         worktree,
         doorDir,
-        [relPath],
+        [rel],
         now,
+        gateTestsAtSha.timeoutMs,
         true
       );
-      return { failure, isParentPassed: parentRun.code === ZERO_EXIT };
+      return {
+        failure,
+        isParentPassed: run.code === ZERO_EXIT && !run.isTimedOut,
+        isTimedOut: run.isTimedOut,
+      };
     }
   );
-  const firstNew = perFile.find(
-    (entry: { failure: JunitFailure; isParentPassed: boolean }): boolean =>
-      entry.isParentPassed
-  );
+  if (perFile.some((entry): boolean => entry.isTimedOut)) {
+    return timeoutOutcomeOf(gateTestsAtSha.timeoutMs, gateTestsAtSha.wallMs);
+  }
+  const firstNew = perFile.find((entry): boolean => entry.isParentPassed);
   return classifyCheckOutcomeOf({
     firstFailureLine:
       firstNew?.failure.line ?? gateTestsAtSha.failures[0]?.line,
@@ -738,25 +513,65 @@ const recheckGateTestsAtParent = async (
   });
 };
 
+const recheckGateTestsAtParent = async (
+  worktree: string,
+  doorDir: string,
+  selectedGateTests: readonly string[],
+  gateTestsAtSha: GateTestsRun,
+  now: () => number
+): Promise<CheckMeasurement> => {
+  if (gateTestsAtSha.failures.length > 0) {
+    return await recheckFailingTestFiles(
+      worktree,
+      doorDir,
+      gateTestsAtSha,
+      now
+    );
+  }
+  const parentRun = await runGateTestsAt(
+    worktree,
+    doorDir,
+    selectedGateTests,
+    now,
+    gateTestsAtSha.timeoutMs
+  );
+  if (parentRun.isTimedOut) {
+    return timeoutOutcomeOf(gateTestsAtSha.timeoutMs, gateTestsAtSha.wallMs);
+  }
+  return classifyCheckOutcomeOf({
+    firstFailureLine: firstFailureLineOf(
+      gateTestsAtSha.stdout,
+      gateTestsAtSha.stderr
+    ),
+    hasParent: true,
+    isFailedAtSha: true,
+    isParentPassed: parentRun.code === ZERO_EXIT,
+    wallMs: gateTestsAtSha.wallMs,
+  });
+};
+
 export type {
-  BiomeShaEval,
   CheckMeasurement,
   CheckName,
   CommandResult,
+  CommandRun,
   FailureOrigin,
   GateTestsRun,
+  MeasureTimeouts,
 };
 export {
   checkEnvOf,
   classifyCheckOutcomeOf,
-  defaultBiomeOutcomeOf,
-  evaluateBiomeAtSha,
-  finalizeBiomeAtParent,
+  clipLineOf,
+  DEFAULT_TIMEOUTS,
+  existingPathsIn,
   firstFailureLineOf,
   isPresent,
+  isProcessTimedOutOf,
   parseJunitFailures,
   recheckGateTestsAtParent,
   runCommandInWorktree,
   runGateTestsAt,
   selectGateTestPathsOf,
+  timeoutOutcomeOf,
 };

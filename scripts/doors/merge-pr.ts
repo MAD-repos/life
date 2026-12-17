@@ -510,10 +510,12 @@ export const mergeAndVerifyPullRequest = (
   if (errs.length > 0) {
     return failMerge(t, m, errs, { exitCode: 1, isReconciled, squashSha });
   }
+  const verified = `Verified remote squash ${squashSha} on origin/${t.baseRefName} for ${t.label}\n`;
+  const sep = m.stdout.endsWith("\n") ? "" : "\n";
   const stdout =
     m.code === 0 && m.stdout.length > 0
-      ? m.stdout
-      : `Verified remote squash ${squashSha} on origin/${t.baseRefName} for ${t.label}\n`;
+      ? `${m.stdout}${sep}${verified}`
+      : verified;
   return { exitCode: 0, isReconciled, squashSha, stderr: "", stdout };
 };
 
