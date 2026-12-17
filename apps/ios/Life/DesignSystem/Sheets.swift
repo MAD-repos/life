@@ -109,3 +109,32 @@ private struct FittedSheet: ViewModifier {
             .presentationBackground(Palette.sheet)
     }
 }
+
+/// A sheet's round Close in the bars' clear glass (`Glass.bar`): the system draws its own frosted, with no way to change it
+/// (owner, 17 Dec 2026).
+private struct BarButton: View {
+    private static let mark: CGFloat = 24
+
+    fileprivate let glyph: Glyph.Mark
+    fileprivate let label: String
+    fileprivate let action: () -> Void
+
+    fileprivate var body: some View {
+        Button(action: action) {
+            Glyph(glyph, size: Self.mark)
+                .foregroundStyle(Palette.fg)
+                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                .glassEffect(.bar.interactive(), in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityShowsLargeContentViewer {
+            Label {
+                Text(label)
+            } icon: {
+                Glyph(glyph)
+            }
+        }
+    }
+}

@@ -153,11 +153,11 @@ const checks: Record<string, () => void> = {
     // Search and Close: Life's own in the bars' glass, the system's kept for the Duo's rail. Back stays the system's.
     const problems = barGlassProblemsOf([
       [
-        "Life/DesignSystem/BarButton",
+        "Life/DesignSystem/Sheets",
         ".glassEffect(.bar.interactive(), in: .circle)",
         FROSTED_GLASS,
       ],
-      ["Life/DesignSystem/BarSearchField", ".barGlass(in:", FROSTED_GLASS],
+      ["Life/Messaging/BarSearchField", ".barGlass(in:", FROSTED_GLASS],
       ["Life/Messaging/MessagingTab", "BarSearchField(", SYSTEM_SEARCH],
       ["Life/DesignSystem/Sheets", "BarButton(glyph: .close", SYSTEM_GLASS],
       // The Duo's rail: the system's own Close, read inside the door's sheets too.

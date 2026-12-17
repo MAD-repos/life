@@ -292,8 +292,6 @@ test("gates-ii-ratchets: Swift rules count literal sleeps and block radii withou
 // catalog-gallery.test.ts.
 const APPLE_PRIMITIVES = [
   "ActionPill",
-  "BarButton",
-  "BarSearchField",
   "Caps",
   "CheckLine",
   "CheckLines",
