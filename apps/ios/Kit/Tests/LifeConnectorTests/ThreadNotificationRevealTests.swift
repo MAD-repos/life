@@ -177,11 +177,11 @@ private func threadNotificationRead(answer: String = "null", error: String = "nu
 }
 
 @Test internal func notificationWordingFollowsResolvedStateAndPairing() throws {
-    let suite = "wording-\(UUID())"
-    let defaults = try #require(UserDefaults(suiteName: suite))
+    let suite: String = "wording-\(UUID())"
+    let defaults: UserDefaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    let origin = try #require(URL(string: "https://example.test"))
-    let preview = try #require(
+    let origin: URL = try #require(URL(string: "https://example.test"))
+    let preview: ThreadNotification = try #require(
         ThreadNotification.of(kind: "thread.heard", read: try threadNotificationRead(answer: #""Ready {original}""#)))
     func words(_ client: String, at url: URL) -> NotificationWording? {
         NotificationWording.read(kind: preview.kind, origin: url, client: client, defaults: defaults)
@@ -190,11 +190,11 @@ private func threadNotificationRead(answer: String = "null", error: String = "nu
     NotificationWording.save(
         .record(["answer": .record(["body": .string("Done! {original}")])]),
         origin: origin, client: "a", defaults: defaults)
-    let custom = try #require(words("a", at: origin))
+    let custom: NotificationWording = try #require(words("a", at: origin))
     #expect(custom.title(of: preview.title) == preview.title)
     #expect(custom.body(of: preview.body) == "Done! Ready {original}")
     #expect(words("b", at: origin) == nil)
-    let other = try #require(URL(string: "https://other.test"))
+    let other: URL = try #require(URL(string: "https://other.test"))
     #expect(words("a", at: other) == nil)
     NotificationWording.save(.record([:]), origin: origin, client: "a", defaults: defaults)
     #expect(words("a", at: origin) == nil)
