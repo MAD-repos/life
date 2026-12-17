@@ -21,7 +21,7 @@ const statusJob = z.object({
   steps: z
     .array(
       z.object({
-        "continue-on-error": z.literal(true),
+        "continue-on-error": z.string().includes("env.STATE == 'pending'"),
         env: z.record(z.string(), z.string()),
         run: z.string(),
         uses: z.never().optional(),
@@ -117,7 +117,8 @@ describe("branch dispatch reporting", () => {
       expect(job.if).toContain("github.ref_type == 'branch'");
       const [step] = job.steps;
       expect(step?.run).toContain("/statuses/$GITHUB_SHA");
-      expect(step?.run).toContain("/actions/runs/$GITHUB_RUN_ID");
+      expect(step?.run).toContain("$runs/$GITHUB_RUN_ID");
+      expect(step?.run).toContain("cancelled, superseded");
       expect(step?.env.CONTEXT).toContain("Life CI / ");
       expect(step?.env.CONTEXT).toContain("inputs.group");
       expect(step?.env.CONTEXT).toContain("(filtered)");
@@ -125,6 +126,9 @@ describe("branch dispatch reporting", () => {
     expect(pending.env.STATE).toBe("pending");
     expect(result.needs).toStrictEqual(["pending", "plan", "check"]);
     expect(result.if).toContain("always()");
+    expect(result.env.STATE).toContain(
+      "contains(needs.*.result, 'cancelled') && 'error'"
+    );
     expect(result.env.STATE).toContain(
       "needs.plan.result == 'success' && needs.check.result == 'success' && 'success' || 'failure'"
     );

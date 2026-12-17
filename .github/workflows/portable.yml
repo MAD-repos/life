@@ -329,7 +329,7 @@ jobs:
           path: .build/hosted-proof/${{ matrix.group }}
           key: ${{ matrix.proofKey }}
 
-  # No checkout or branch code in either writer. Reporting must not change the check verdict.
+  # No checkout or branch code in either writer. A lost start notice must not prevent the final report.
   pending:
     name: Report dispatch start
     if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
@@ -341,14 +341,30 @@ jobs:
       STATE: pending
     steps: &report
       - name: Post commit status
-        continue-on-error: true
+        continue-on-error: ${{ env.STATE == 'pending' }}
         env:
           GH_TOKEN: ${{ github.token }}
           CONTEXT: Life CI / ${{ inputs.group || 'all' }}${{ inputs.filter != '' && ' (filtered)' || '' }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" --silent \
-            -f state="$STATE" -f context="$CONTEXT" \
-            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          set -o pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          runs="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs"
+          description="$STATE"
+          if [[ "$STATE" == error ]]; then description="cancelled, superseded"; fi
+          for delay in 0 2 5; do
+            sleep "$delay"
+            # Recheck on retries too. An older dispatch must yield to a newer one on this commit.
+            newer=$(gh api --paginate --slurp "$repo/commits/$GITHUB_SHA/statuses?per_page=100" |
+              jq -r --arg context "$CONTEXT" --arg prefix "$runs/" --argjson id "$GITHUB_RUN_ID" '
+                any(.[][]; .context == $context and
+                  ((.target_url // "") | startswith($prefix) and (ltrimstr($prefix) | tonumber? > $id)))') || continue
+            if [[ "$newer" == true ]]; then exit 0; fi
+            if gh api "$repo/statuses/$GITHUB_SHA" --silent \
+              -f state="$STATE" -f context="$CONTEXT" -f description="$description" \
+              -f target_url="$runs/$GITHUB_RUN_ID"; then exit 0; fi
+          done
+          echo "::error::Could not report $STATE for $CONTEXT on $GITHUB_SHA after three attempts"
+          exit 1
 
   result:
     name: Report dispatch result
@@ -359,5 +375,5 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     env:
-      STATE: ${{ needs.plan.result == 'success' && needs.check.result == 'success' && 'success' || 'failure' }}
+      STATE: ${{ contains(needs.*.result, 'cancelled') && 'error' || needs.plan.result == 'success' && needs.check.result == 'success' && 'success' || 'failure' }}
     steps: *report
