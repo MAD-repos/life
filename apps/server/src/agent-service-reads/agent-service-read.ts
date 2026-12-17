@@ -389,6 +389,18 @@ export const readCursor = (db: Database, name: string): string | null =>
 export const handedCountOf = (e: string) =>
   `(select count(*) from turn_input i join turn t on t.id = i.turn_id where i.source = 'event' and i.ref = ${eventRefOf(e)} and t.assignment_id = ${e}.assignment_id)`;
 
+/** Whether any of `rowids` is still queued (`consumed_at is null and dropped_at is null`) and never handed to a turn. */
+export const hasUnhandedEvent = (
+  db: Database,
+  rowids: readonly number[]
+): boolean =>
+  rowids.length > 0 &&
+  db
+    .query(
+      `select 1 from event where rowid in (select value from json_each(?)) and consumed_at is null and dropped_at is null and ${handedCountOf("event")} = 0`
+    )
+    .get(JSON.stringify(rowids)) !== null;
+
 /** The standing intention assignment `id` was opened on (its `ins_…` anchor), or undefined: its matter is its `matter_id`. */
 export const intentionOf = (db: Database, id: string): string | undefined =>
   db
