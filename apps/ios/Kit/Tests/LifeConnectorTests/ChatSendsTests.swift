@@ -316,12 +316,13 @@ private typealias Flag = Box<Bool>
 
 /// Life's draft of `bubbles` for Ben's chat, as a chat page reads it.
 private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> ChatPage.Draft {
-    let text = try wireText("life/read_messaging_chat_page_draft.json")
-    var page = try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
-    var draft = try #require(page["draft"] as? [String: Any])
+    let text: String = try wireText("life/read_messaging_chat_page_draft.json")
+    var page: [String: Any] = try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+    var draft: [String: Any] = try #require(page["draft"] as? [String: Any])
     (draft["bubbles"], draft["requestForOwner"]) = (bubbles, ref)
     page["draft"] = draft
-    let decoded = try JSONDecoder.wire.decode(ChatPage.self, from: JSONSerialization.data(withJSONObject: page))
+    let decoded: ChatPage = try JSONDecoder.wire.decode(
+        ChatPage.self, from: JSONSerialization.data(withJSONObject: page))
     return try #require(decoded.draft)
 }
 
