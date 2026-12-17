@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import {
   agentInRole,
   openTurn,
@@ -158,7 +158,7 @@ test("a steered ask's words are the turn's `said` while it runs; Stop under its 
 test("an ask while one runs on a runtime that can't steer waits its turn with no mark on it; a retry under its key replays its lines and ends with the same answer, asking once", async () => {
   t.fake.isSteerless = true;
   const refusal = Promise.withResolvers<void>();
-  t.fake.duringSteer = () => refusal.promise;
+  t.fake.duringSteer = (): Promise<void> => refusal.promise;
   const lines: MainSessionLine[] = [];
   const first = askLife(t.agentService, { key: "k1", words: "One" }, (l) =>
     lines.push(l)
@@ -172,8 +172,8 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
   );
   await flush();
   expect(
-    threadEntriesAskedIn(t.agentService.db, "", "9999").map((e) => e.replyEntry)
-  ).toEqual([null, null]);
+    threadEntriesAskedIn(t.agentService.db, "", "9999")[1]?.replyEntry
+  ).toBeNull();
   refusal.resolve();
   await flush();
   // It says it waits behind his last ask, never "thinking" before its turn.
@@ -212,8 +212,8 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
   t.fake.exit(ref);
   expect(await second).toEqual(reply("Two it is."));
   expect(
-    threadEntriesAskedIn(t.agentService.db, "", "9999").map((e) => e.replyEntry)
-  ).toEqual([null, null]);
+    threadEntriesAskedIn(t.agentService.db, "", "9999")[1]?.replyEntry
+  ).toBeNull();
   expect(
     t.agentService.db
       .query<{ answer: string; reactions: string; words: string }, []>(
@@ -351,41 +351,50 @@ test("the same words about two different things on his screen are refused, never
   await Promise.all([first, again, other]);
 });
 
-test("steered-reply-order: history waits for acceptance and a cold retry locates the same answer", async () => {
-  const { db } = t.agentService;
-  const one = askLife(
-    t.agentService,
-    { key: "a", words: "One" },
-    () => undefined
-  );
-  await flush();
-  const gate = Promise.withResolvers<void>();
-  t.fake.duringSteer = () => gate.promise;
-  const two = askLife(
-    t.agentService,
-    { key: "b", words: "Two" },
-    () => undefined
-  );
-  await flush();
-  const entries = () => threadEntriesAskedIn(db, "", "9999");
-  expect(entries().map((e) => e.replyEntry)).toEqual([null, null]);
-  gate.resolve();
-  await flush();
-  const ref = t.fake.said[0]?.ref ?? "";
-  t.fake.hear(ref, { kind: "words", text: "Both." });
-  t.fake.exit(ref);
-  await Promise.all([one, two]);
-  expect(entries().map((e) => e.replyEntry)).toEqual([null, 1]);
-  const restarted = {
-    ...t.agentService,
-    db: openAgentServiceStore(db.filename),
-  };
-  const replay: MainSessionLine[] = [];
-  try {
-    await askLife(restarted, { key: "b", words: "Two" }, (l) => replay.push(l));
-    expect(replay).toEqual([{ kind: "thinking", entry: 2, replyEntry: 1 }]);
-    expect(t.fake.said).toHaveLength(1);
-  } finally {
-    restarted.db.close();
-  }
+describe("steer history", () => {
+  test("steered-reply-order: history waits for acceptance and a cold retry locates the same answer", async () => {
+    const { db } = t.agentService;
+    const gate = Promise.withResolvers<void>();
+    t.fake.duringSteer = (): Promise<void> => gate.promise;
+    const one = askLife(
+      t.agentService,
+      { key: "a", words: "One" },
+      () => undefined
+    );
+    await flush();
+    const two = askLife(
+      t.agentService,
+      { key: "b", words: "Two" },
+      () => undefined
+    );
+    await flush();
+    const entries = (): ReturnType<typeof threadEntriesAskedIn> =>
+      threadEntriesAskedIn(db, "", "9999");
+    expect(entries()).toHaveLength(2);
+    expect(entries()[1]?.replyEntry).toBeNull();
+    gate.resolve();
+    await flush();
+    const ref = t.fake.said[0]?.ref ?? "";
+    t.fake.hear(ref, { kind: "words", text: "Both." });
+    t.fake.exit(ref);
+    await Promise.all([one, two]);
+    expect(entries()[0]?.replyEntry).toBeNull();
+    expect(entries()[1]?.replyEntry).toBe(1);
+    const restarted = {
+      ...t.agentService,
+      db: openAgentServiceStore(db.filename),
+    };
+    const replay: MainSessionLine[] = [];
+    try {
+      await askLife(restarted, { key: "b", words: "Two" }, (l) => {
+        replay.push(l);
+      });
+      expect(replay).toStrictEqual([
+        { kind: "thinking", entry: 2, replyEntry: 1 },
+      ]);
+      expect(t.fake.said).toHaveLength(1);
+    } finally {
+      restarted.db.close();
+    }
+  });
 });

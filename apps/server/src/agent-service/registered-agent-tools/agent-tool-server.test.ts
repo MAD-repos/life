@@ -591,8 +591,10 @@ test("the agent tool server serves the connector's reads beside an agent's tools
   const id = agent();
   const windows: number[] = [];
   const server = {
-    timeout: (_req: Request, seconds: number) => windows.push(seconds),
-  } as unknown as Bun.Server<undefined>;
+    timeout(_req: Request, seconds: number): void {
+      windows.push(seconds);
+    },
+  };
   const list = (
     key = agentToolConnectionOf(id).key,
     rpc: object = { method: "tools/list" }

@@ -15,6 +15,12 @@ interface OwnerAskRow {
   words: string;
 }
 
+// A live link is provisional until the runtime accepts a steer. Only the live stream can confirm it then.
+const REPLY_ENTRY = `case when answered_at is not null and follows is null then
+  (select min(root.id) from thread_entry root where root.turn_id = thread_entry.turn_id
+   and root.id < thread_entry.id and root.follows is null and root.deleted_at is null)
+  end as replyEntry`;
+
 /** A thread entry as the thread reads it. */
 export interface ThreadEntryRow {
   answer: string | null;
@@ -29,12 +35,6 @@ export interface ThreadEntryRow {
   replyEntry: number | null;
   words: string | null;
 }
-
-// A live link is provisional until the runtime accepts a steer. Only the live stream can confirm it then.
-const REPLY_ENTRY = `case when answered_at is not null and follows is null then
-  (select min(root.id) from thread_entry root where root.turn_id = thread_entry.turn_id
-   and root.id < thread_entry.id and root.follows is null and root.deleted_at is null)
-  end as replyEntry`;
 
 /** A thread page's maximum rows; callers continue explicitly by entry id. */
 export const THREAD_PAGE = 200;

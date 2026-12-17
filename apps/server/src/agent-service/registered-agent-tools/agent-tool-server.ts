@@ -86,7 +86,7 @@ const admissionOf = () => {
 async function mainSessionFetch(
   agentService: AgentService,
   req: Request,
-  server?: Bun.Server<undefined>
+  server?: Pick<Bun.Server<undefined>, "timeout">
 ) {
   const refused = await admissionOf()(req);
   if (refused) {
@@ -293,7 +293,10 @@ export function agentToolRequestHandler(
     },
     spending: (req, id, grant) => spendingFetch(agentService, id, req, grant),
   };
-  return async (req: Request, server?: Bun.Server<undefined>) => {
+  return async (
+    req: Request,
+    server?: Pick<Bun.Server<undefined>, "timeout">
+  ) => {
     const url = new URL(req.url);
     if (url.pathname === MAIN_SESSION_PATH) {
       return await mainSessionFetch(agentService, req, server);

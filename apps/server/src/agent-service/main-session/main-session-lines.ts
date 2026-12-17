@@ -268,6 +268,15 @@ const HANDOFFS = new Map<string, [string, string]>([
   ["lookup", ["Asking", "for details"]],
 ]);
 
+const directoryActivity = (args: Record<string, unknown>): [string, string] => {
+  if (args.kind !== "project") {
+    return ["Updating", "your directory"];
+  }
+  return args.action === "add"
+    ? ["Creating", "a project"]
+    : ["Updating", "a project"];
+};
+
 const activityOf = (
   name: string,
   args: Record<string, unknown>
@@ -287,12 +296,7 @@ const activityOf = (
         args.state === "open" ? "open matters" : "active matters",
       ];
     case "change_directory_entry":
-      if (args.kind === "project") {
-        return args.action === "add"
-          ? ["Creating", "a project"]
-          : ["Updating", "a project"];
-      }
-      return ["Updating", "your directory"];
+      return directoryActivity(args);
     case "create_matter":
       return ["Creating", "a new matter"];
     case "read_chat_history":

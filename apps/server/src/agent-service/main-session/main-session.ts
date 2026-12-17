@@ -662,6 +662,23 @@ export async function stopMainSession(
   return undefined;
 }
 
+/** A cold replay has no live prefix. Recover the shared answer before returning a settled steer. */
+const hearStoredSteer = (
+  db: AgentService["db"],
+  key: string | undefined,
+  stored: MainSessionAnswer,
+  hear: (line: MainSessionLine) => void
+): void => {
+  if (key === undefined || stored.kind !== "reply") {
+    return;
+  }
+  const turn = askEntryOf(db, key)?.turn_id;
+  const root = turn && firstThreadEntryOfTurn(db, turn)?.id;
+  if (root && root !== stored.entry) {
+    hear({ entry: stored.entry, kind: "thinking", replyEntry: root });
+  }
+};
+
 /**
  * His words to the main session (`ask.words`), its lines heard by `hear` as they come; its answer. Each ask is one
  * thread entry. A retry under the same key (one of the last `ASKS_KEPT` that reached the session) replays the lines so
@@ -708,13 +725,7 @@ export function askLife(
     if (ask.spoken !== undefined && stored.kind === "error" && stored.entry) {
       endEntryWith(agentService.db, stored.entry, stored.what, true);
     }
-    if (key && stored.kind === "reply") {
-      const turn = askEntryOf(agentService.db, key)?.turn_id;
-      const root = turn && firstThreadEntryOfTurn(agentService.db, turn)?.id;
-      if (root && root !== stored.entry) {
-        hear({ entry: stored.entry, kind: "thinking", replyEntry: root });
-      }
-    }
+    hearStoredSteer(agentService.db, key, stored, hear);
     return Promise.resolve(stored);
   }
   let isAsked = false;
