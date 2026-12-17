@@ -1,10 +1,10 @@
-# Keep Ask Life working and keep the owner informed [PAUSED]
+# Keep Ask Life working and keep the owner informed [IN PROGRESS]
 
 Created: 2026-12-17
 Updated: 2026-12-17
-Branch: t3/ask-life-continuity-plan
+Branch: t3/life-ask-native-continuity-p0-p2
 
-Revised after two independent reviews. Implementation awaits the owner's go-ahead. This continues the [native agent baseline](2026-12-17-native-agent-baseline.md) after #3435. Compare at the current effort and address conversation continuity before broader context work.
+Revised after two independent reviews. The owner approved P0 and P2 together on 17 Dec 2026 ("go"), with the prompt changes, worker result notifications and delivery into the original conversation they need. Existing authority stays as it is. P1, P3 and P4 wait for the owner's evaluation of the result. This continues the [native agent baseline](2026-12-17-native-agent-baseline.md) after #3435. Compare at the current effort and address conversation continuity before broader context work.
 
 **Success means the owner can give Life a difficult task, leave, return, steer it and get a verified outcome without chasing an agent.** Use T3 with Codex as the reference for interactive work. Life adds reliable memory, durable follow-up and a phone experience that can survive a disconnected conversation.
 
@@ -27,13 +27,13 @@ The flight answer arrives while the comparison is still running. The owner can s
 
 ## P0. Keep the conversation usable throughout the work
 
-The [five-minute limit](../apps/server/src/agent-service/main-session/main-turn-limit.ts) was meant to free the next ask. Deleting it alone can leave a refused steer waiting on `running.ended` indefinitely. Prove the following together before removing it. Let the agent choose direct work, native helpers, durable assignments or a combination. Never force delegation by duration, in code or in a prompt.
+The [five-minute limit](../apps/server/src/agent-service/main-session/main-turn-end.ts) was meant to free the next ask. Deleting it alone can leave a refused steer waiting on `running.ended` indefinitely. Prove the following together before removing it. Let the agent choose direct work, native helpers, durable assignments or a combination. Never force delegation by duration, in code or in a prompt.
 
 Run **every P0 proof twice** with synthetic data. First set `agentService.requestedWorkSince` before the owner's ask, matching requests-only operation. Assert the setting is active. Then repeat with it off. Include stale work from before the boundary and verify it stays dormant in requests-only mode.
 
 ### Answer while working
 
-Keep one main session, one dispatcher and [steering](2026-12-17-steered-replies.md) by default. An accepted correction reaches the active turn and any affected outstanding work. The agent judges meaning. Give it a way to publish a checked answer to a particular follow-up immediately, linked to that entry and available on replay. Preserve the shared turn's one final answer. The current [steer prompt](../prompts/main-session-steer.v1.md) already asks for an early answer. Verify what actually reaches the phone.
+Keep one main session, one dispatcher and [steering](2026-12-17-steered-replies.md) by default. An accepted correction reaches the active turn and any affected outstanding work. The agent judges meaning. Give it a way to publish a checked answer to a particular follow-up immediately, linked to that entry and available on replay. Preserve the shared turn's one final answer. The current [steer prompt](../prompts/main-session-steer.v2.md) already asks for an early answer. Verify what actually reaches the phone.
 
 Keep a refused steer visible, separately addressable and stoppable. Deliver it once at the next opportunity. Never retry a possibly accepted request. While a tool blocks the model, distinguish received from actually read. Keep Stop available. Measure refusals and time to the first useful answer before introducing a second answerer.
 
@@ -63,7 +63,7 @@ Under [requests-only admission](../apps/server/src/agent-service-reads/requested
 
 - **Phone disconnect.** Work continues. Reattach by ask key. Reuse [public progress and replay](2026-12-16-ask-life-progress.md). Show the last confirmed activity and distinguish working, waiting, disconnected and interrupted. A heartbeat proves connectivity only. Test stream idle handling separately from a long healthy tool, silent provider failure and the question wait that becomes a late reply.
 - **Helper restart.** Preserve durable assignments and their return path. For a lost main turn, settle the turn and entry together as interrupted. Show confirmed outcomes, unresolved effects and what is still running. Offer **Continue** in the original conversation. The tap is a fresh owner instruction. Resume the native session where safe, reconcile uncertain actions before retrying and reuse existing assignments. Never automatically replay a possibly dispatched ask. Test crashes before and after each effect and after a handoff, including a lost in-memory question waiter.
-- **Stop.** Move the [timer's escalation](../apps/server/src/agent-service/main-session/main-turn-limit.ts) to explicit Stop. Cancel, then force a runtime stop if cancellation hangs. Prevent late publication for stopped work. Distinguish stopping the main turn from cancelling an outstanding assignment and show what remains. Test Stop racing completion and a runtime ignoring cancellation.
+- **Stop.** Move the [timer's escalation](../apps/server/src/agent-service/main-session/main-turn-end.ts) to explicit Stop. Cancel, then force a runtime stop if cancellation hangs. Prevent late publication for stopped work. Distinguish stopping the main turn from cancelling an outstanding assignment and show what remains. Test Stop racing completion and a runtime ignoring cancellation.
 
 Change [turn recovery](../apps/server/src/agent-service/agent-turns/recover-agent-turns.ts) for main asks only. Keep compaction's separate caller limit, bounded startup and lost-process detection. Check an unbegun turn, a dead process and productive work well past five minutes. Show when a Mac swap is waiting on active work and verify it proceeds on settlement. A release must never silently kill a healthy ask.
 
@@ -93,6 +93,13 @@ Compare matched synthetic tasks in T3 and Life on the same Codex model at medium
 
 Once requested work passes, use existing Attention, Matter and wake mechanisms to assess which incoming changes merit investigation, further effort, silence or interruption. Test competing priorities and cases where nothing should happen. Leave live activation to a separate owner decision.
 
+## What was decided while building P0 and P2
+
+- **Ask separately was not needed.** The active turn answers a follow-up on its own entry (`answer_follow_up`). On the real Codex CLI, an accepted steer is read as soon as the running tool call returns, with the investigation still open. One blocking call still delays it. Evaluate that wait in use before adding a lookup agent.
+- **No new table or conversion.** A handed result and the results an assignment waits for are cursor rows in the agent service's store.
+- **A resumed Codex thread keeps its old brief** (probed on 0.178), so a changed brief starts a fresh session told the conversation so far. So does a deletion, because a native history cannot forget.
+- **A Mac release waits for an ask however long it works.** It used to stop counting a turn after an hour.
+
 ## Next action
 
-Keep implementation paused pending owner approval after independent review. Once authorized, reproduce the baseline with synthetic fixtures and prove the busy conversation and result return paths before removing the cutoff. Before implementing new worker result wakes, direct thread delivery or a lookup role, obtain the owner's explicit approval for those capabilities and any new schema or authority rules. Record the dated decision in the [agent service rules](../.claude/rules/agent-service.md), including requests-only admission, and [security documentation](../SECURITY.md) in the same change. Seek separate approval for prompt versions or stored-data conversions if needed. Preserve pending work and reconcile side effects on rollback.
+Review, land P0 and P2, then stop. The owner evaluates the experience before P1, P3 or P4.
