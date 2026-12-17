@@ -107,9 +107,14 @@ def direct(path, attempt, fd):
     push(path, attempt, fd)
 
 
+PR_FIELDS = "state,isCrossRepository,baseRefName,headRefName,headRefOid,isDraft,reviewDecision,labels,mergeable"
+
+
 def admit(pr, attempt, target="main"):
-    data = json.loads(read("gh", "pr", "view", pr, "--json",
-                           "state,isCrossRepository,baseRefName,headRefName,headRefOid,isDraft,reviewDecision,labels,mergeable"))
+    return admit_snapshot(json.loads(read("gh", "pr", "view", pr, "--json", PR_FIELDS)), attempt, target)
+
+
+def admit_snapshot(data, attempt, target):
     branch = data["headRefName"]
     head, base = attempt["head"], attempt["base"]
     require(data["state"] == "OPEN" and not data["isCrossRepository"]
@@ -126,6 +131,41 @@ def admit(pr, attempt, target="main"):
     require(data.get("mergeable") == "MERGEABLE" and merge.returncode == 0,
             f"Branch is behind origin/{target} with conflicts or unconfirmed mergeability. Resolve or refresh and retry.")
     return merge.stdout.splitlines()[0]
+
+
+def only_life_pending(checks):
+    pending = False
+    for check in checks:
+        if check.get("__typename") == "StatusContext":
+            if check["state"] == "SUCCESS":
+                continue
+            if check["state"] != "PENDING" or not check["context"].startswith("Life CI / "):
+                return False
+        elif check.get("__typename") == "CheckRun":
+            if check["status"] == "COMPLETED" and check["conclusion"] in ("SUCCESS", "SKIPPED", "NEUTRAL"):
+                continue
+            if check["status"] not in ("IN_PROGRESS", "QUEUED", "WAITING", "PENDING", "REQUESTED") or check.get("workflowName") != "Life CI":
+                return False
+        else:
+            return False
+        pending = True
+    return pending
+
+
+def advise(pr, head, base, reviewed_body):
+    """Optional standalone guidance only. The publication path never calls this or waits on CI."""
+    if is_paused("admissions") or files_of("main")[1].exists():
+        return
+    fields = PR_FIELDS + ",baseRefOid,body,statusCheckRollup"
+    data = json.loads(subprocess.check_output(["gh", "pr", "view", pr, "--json", fields], text=True, timeout=5))
+    if (data["baseRefOid"] != base or data["headRefOid"] != head or data["body"] != reviewed_body
+            or data["mergeable"] != "MERGEABLE" or not only_life_pending(data["statusCheckRollup"])):
+        return
+    local = snapshot()
+    require(local["head"] == head, "Local head changed.")
+    admit_snapshot(data, dict(**local, base=base), "main")
+    print(f"Review and proof clear for {head[:12]}. Ready to land on main. Pending Life CI is optional. "
+          f"Run tools/merge-pr.sh {pr} now. A known new failure still blocks landing.")
 
 
 def check_candidate(attempt, env):
@@ -357,7 +397,10 @@ def reconcile(branch):
 def main(mode, *args):
     if mode == "mark":
         return mark(*args)
+    if mode == "advise":
+        return advise(*args, sys.stdin.read())
     if mode == "merge" and "--check-only" in args:
+        os.environ["LIFE_STANDALONE_CHECK"] = "1"
         os.execvp("bun", [*DOOR, *args])
     if mode == "reconcile":
         require(len(args) == 1 and args[0] in TARGETS, "Usage: publication.py reconcile main|production")

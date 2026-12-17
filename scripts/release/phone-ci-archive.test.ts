@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { execOk } from "@life/server/src/core/proc";
 import workflow from "../../.github/workflows/phone-build.yml";
 import project from "../../apps/ios/project.yml";
+import { laneEnv, memoryShims } from "../gates/heavy-job-fixture";
 import { withScratchDir } from "../shared/script-cli";
+import { testWorkspace } from "../shared/test-workspace";
 import { otaTargetsOf, parseCliArgs } from "./install-phone-ota";
 import { phoneArchiveCommand } from "./phone-archive";
 import {
@@ -178,4 +180,61 @@ describe("phone build when GitHub fails", () => {
     expect(source).not.toContain("secrets.");
     expect(source).not.toContain("environment:");
   });
+});
+
+describe("phone release scheduling", () => {
+  it.each(["success", "failure", "lost"])(
+    "restores local exclusion after %s",
+    async (result) => {
+      using state = testWorkspace();
+      memoryShims(state.path);
+      const driver = join(state.path, "driver.ts");
+      await Bun.write(
+        driver,
+        `
+      import {archiveWithFallback, compileRemotely} from ${JSON.stringify(join(import.meta.dir, "phone-ci-archive"))};
+      import {existsSync,unlinkSync} from "node:fs";
+      const dir = process.env.LIFE_TOOLS_STATE + "/check.lock.release";
+      const remote = () => existsSync(dir + "/remote." + process.env.HEAVY_RELEASE_OWNER);
+      const outcome = await archiveWithFallback(
+        () => compileRemotely(async () => {
+          console.log("remote",remote());
+          if (process.env.RESULT === "lost") unlinkSync(dir+"/pid");
+          if (process.env.RESULT !== "success") throw Error("failed");
+          return "download";
+        }),
+        async () => "fallback"
+      );
+      console.log(outcome,remote());
+    `
+      );
+      const child = Bun.spawn(
+        ["bash", "tools/heavy.sh", process.execPath, driver],
+        {
+          env: {
+            ...laneEnv(state.path, "release"),
+            PATH: `${state.path}/bin:${process.env.PATH ?? ""}`,
+            RESULT: result,
+          },
+          stderr: "pipe",
+          stdout: "pipe",
+          timeout: 15_000,
+        }
+      );
+      const output = await new Response(child.stdout).text();
+      const errors = await new Response(child.stderr).text();
+      expect(output, errors).toContain("remote true");
+      expect(await child.exited, errors).toBe(result === "lost" ? 1 : 0);
+      expect(errors.includes("Release lock lost")).toBe(result === "lost");
+      expect(output.includes("fallback")).toBe(result === "failure");
+      expect(output.includes("download false")).toBe(result === "success");
+      expect(output).not.toContain("fallback true");
+      expect(
+        await Bun.file(
+          join(state.path, "check.lock.release", `remote.${child.pid}`)
+        ).exists()
+      ).toBe(result === "lost"); // Never remove files after losing the lock.
+    },
+    30_000
+  );
 });

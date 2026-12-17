@@ -18,15 +18,16 @@ import { inHeavyLane } from "../gates/heavy-lane";
 import { parseScriptArgs, startScriptProcess } from "../shared/script-cli";
 import {
   APP_ID,
-  boot,
+  bootAsync,
+  bootStatus,
   buildApp,
+  checkSimulatorCapacity,
   createSimulator,
   install,
   launchForeground,
   openUrl,
-  remove,
+  removeDemoSimulator,
   screenshot,
-  shutdown,
 } from "./simulator";
 
 // The demo's stress test, `bun run e2e:demo [scenario]`: a made-up Life (`scripts/e2e/demo.ts`) runs as a second Life on this
@@ -145,6 +146,7 @@ const SCENARIOS: Record<string, Step[]> = {
 
 // A simulator job: in the sim lane.
 await inHeavyLane("sim");
+await checkSimulatorCapacity();
 const {
   positionals: [name = "found-to-closed"],
 } = parseScriptArgs({
@@ -188,6 +190,7 @@ const device = (args: string[], timeout = 120_000) =>
 const shown = () => device(["snapshot"]);
 const services: Bun.Subprocess[] = [];
 let sim = "";
+let ownsBoot = false;
 
 async function setUp() {
   if (await fetch(`http://127.0.0.1:${PORT}/`).catch(() => null)) {
@@ -225,7 +228,9 @@ for (const s of openAssignmentsOf(db, id)) writeWait(db, s.id, { events: filters
   );
   sim = await createSimulator(session);
   const app = await buildApp(sim, join(root, "dd"));
-  await boot(sim);
+  await bootAsync(sim);
+  ownsBoot = true;
+  await bootStatus(sim);
   await install(sim, app);
   await device(
     ["open", APP_ID, "--platform", "ios", "--device", session],
@@ -341,8 +346,7 @@ async function stopAll() {
   await exec(["pkill", "-f", door]);
   await exec(["agent-device", "close", "--session", session]);
   if (sim) {
-    await shutdown(sim);
-    await remove(sim);
+    await removeDemoSimulator(sim, ownsBoot);
   }
   removeClaudeTranscriptsOf(env.LIFE_STATE_DIR);
   rmSync(demo, { force: true, recursive: true });
@@ -398,7 +402,7 @@ try {
   failed = true;
   say(`FAIL set up: ${(error as Error).message}`);
   // What the phone showed when it stopped, when there is a phone.
-  if (sim) {
+  if (ownsBoot) {
     await screenshot(sim, "primary", join(shots, "00-set-up.png")).catch(
       () => undefined
     );

@@ -1,4 +1,5 @@
 """Disposable worktrees and a file-only origin. No GitHub credentials or network."""
+import io
 import json
 import os
 from pathlib import Path
@@ -155,6 +156,73 @@ class Admission(Fixture):
             with self.assertRaises(subprocess.CalledProcessError):
                 turn.main("direct")
         self.assertEqual(turn.fetch_main(), self.base)
+
+    def test_standalone_advice_requires_review_and_head_proof(self):
+        self.base = self.commit("[]", "scripts/gates/retiring.json")
+        turn.git("push", "-q", "origin", "HEAD:main")
+        head = self.commit("ready")
+        turn.git("push", "-q", "origin", "HEAD:refs/pull/7/head")
+        gh = Path(".git/gh").resolve()
+        gh.write_text("#!/bin/sh\ncase $1 in\npr) cat .git/pr.json;;\nrepo) echo test/repo;;\napi) echo README.md;;\n*) exit 1;;\nesac\n")
+        gh.chmod(0o755)
+        env = dict(os.environ, LIFE_CODE_DIR=str(Path.cwd()), PATH=str(gh.parent) + os.pathsep + os.environ["PATH"])
+        body = f"## Focused review\nReviewed head: {head}\nResult: clear\nProof: Synthetic request returned the expected answer."
+        pending = dict(__typename="StatusContext", state="PENDING", context="Life CI / apple")
+
+        def check(proof, status):
+            Path(".git/pr.json").write_text(json.dumps(dict(
+                number=7, state="OPEN", isCrossRepository=False, baseRefName="main", baseRefOid=self.base,
+                headRefName="topic", headRefOid=head, body=proof, mergeable="MERGEABLE", isDraft=False,
+                labels=[], statusCheckRollup=[dict(pending, state=status)])))
+            return subprocess.run([sys.executable, turn.__file__, "merge", "7", "--check-only"],
+                                  env=env, capture_output=True, text=True, timeout=30)
+
+        clear = check(body, "PENDING")
+        self.assertIn("Ready to land on main", clear.stdout, clear.stderr)
+        self.assertNotIn("Ready to land", check(body, "FAILURE").stdout)
+        missing = check("", "PENDING")
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertNotIn("Ready to land", missing.stdout)
+        self.assertEqual(turn.fetch_main(), self.base)
+
+    def test_pending_ci_advice_only_for_admitted_main_head(self):
+        pending = dict(__typename="StatusContext", state="PENDING", context="Life CI / apple")
+        data = dict(state="OPEN", isCrossRepository=False, baseRefName="main", baseRefOid=self.base,
+                    headRefName="topic", headRefOid=self.ready, body="reviewed", mergeable="MERGEABLE",
+                    isDraft=False, reviewDecision="", labels=[], statusCheckRollup=[pending])
+        original = subprocess.check_output
+
+        def advice(**change):
+            def fake(args, **opts):
+                if args[0] == "gh":
+                    self.assertEqual(opts["timeout"], 5)
+                    return json.dumps({**data, **change})
+                return original(args, **opts)
+            with patch.object(subprocess, "check_output", fake), patch("sys.stdout", new_callable=io.StringIO) as out:
+                try:
+                    turn.advise("7", self.ready, self.base, "reviewed")
+                except SystemExit as error:
+                    self.assertIsInstance(error.code, str)
+                return out.getvalue()
+
+        self.assertIn("Ready to land on main", advice())
+        self.assertIn("Pending Life CI is optional", advice(statusCheckRollup=[
+            dict(__typename="CheckRun", workflowName="Life CI", status="IN_PROGRESS"),
+            dict(__typename="CheckRun", status="COMPLETED", conclusion="SUCCESS")]))
+        for check in [dict(pending, state="FAILURE"), dict(pending, context="Other"),
+                      dict(__typename="CheckRun", status="COMPLETED", conclusion="FAILURE"),
+                      dict(__typename="CheckRun", workflowName="Other", status="QUEUED"), {}]:
+            self.assertEqual(advice(statusCheckRollup=[pending, check]), "")
+        for change in [dict(state="CLOSED"), dict(isCrossRepository=True), dict(isDraft=True),
+                       dict(mergeable="CONFLICTING"), dict(reviewDecision="CHANGES_REQUESTED"),
+                       dict(reviewDecision="REVIEW_REQUIRED"), dict(labels=[dict(name="Hold")]),
+                       dict(headRefName="other"), dict(headRefOid=self.base), dict(baseRefName="production"),
+                       dict(body="changed"), dict(baseRefOid=self.ready), dict(statusCheckRollup=[])]:
+            self.assertEqual(advice(**change), "")
+        with self.assertRaisesRegex(SystemExit, "No change"):
+            turn.admit_snapshot(data, dict(head=self.ready, base=self.ready), "main")
+        Path(turn.common_dir() / "life-admissions-paused").touch()
+        self.assertEqual(advice(), "")
 
     def test_refuse_forks_drafts_and_holds(self):
         for change in [{"isCrossRepository": True}, {"isDraft": True},

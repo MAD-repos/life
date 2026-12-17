@@ -184,6 +184,43 @@ const finishRun = async (gh: Gh, run: string): Promise<void> => {
   }
 };
 
+// A failed handoff must never be treated as a GitHub error that permits a local build.
+class ReleaseLaneError extends Error {}
+
+const RESUME_LIMIT = 15 * MIN;
+const releasePhase = async (phase: "remote" | "local"): Promise<void> => {
+  try {
+    await execOk(
+      [
+        "bash",
+        join(import.meta.dir, "../../tools/heavy.sh"),
+        `--release-${phase}`,
+      ],
+      { timeout: RESUME_LIMIT }
+    );
+  } catch (error) {
+    throw new ReleaseLaneError(
+      `Cannot enter ${phase} release phase: ${String(error)}`
+    );
+  }
+};
+
+/** Only the scheduler's direct release child can lend capacity to the default queue. */
+const compileRemotely = async (run: () => Promise<string>): Promise<string> => {
+  if (
+    process.env.HEAVY_RELEASE_OWNER !== String(process.ppid) ||
+    process.env.HEAVY_LANE !== "release"
+  ) {
+    return await run();
+  }
+  await releasePhase("remote");
+  try {
+    return await run();
+  } finally {
+    await releasePhase("local");
+  }
+};
+
 /** The build number from GitHub, or from this Mac when GitHub could not deliver one. */
 const archiveWithFallback = async (
   onGitHub: () => Promise<string>,
@@ -192,6 +229,9 @@ const archiveWithFallback = async (
   try {
     return await onGitHub();
   } catch (error) {
+    if (error instanceof ReleaseLaneError) {
+      throw error;
+    }
     process.stdout.write(`Compiling on this Mac instead: ${String(error)}\n`);
     return await onMac();
   }
@@ -212,19 +252,22 @@ const archivePhoneOnGitHub = async (opts: {
   onStep: (step: "download" | "sign") => Promise<unknown>;
 }): Promise<string> => {
   const { archivePath, commit, declared, gh, onStep } = opts;
-  const run = runIdOf(
-    await gh([
-      "workflow",
-      "run",
-      WORKFLOW,
-      "--ref",
-      "main",
-      "--raw-field",
-      `commit=${commit}`,
-    ])
-  );
-  process.stdout.write(`GitHub run ${run}\n`);
-  await timedStep("compile on GitHub", () => finishRun(gh, run));
+  const run = await compileRemotely(async () => {
+    const id = runIdOf(
+      await gh([
+        "workflow",
+        "run",
+        WORKFLOW,
+        "--ref",
+        "main",
+        "--raw-field",
+        `commit=${commit}`,
+      ])
+    );
+    process.stdout.write(`GitHub run ${id}\n`);
+    await timedStep("compile on GitHub", () => finishRun(gh, id));
+    return id;
+  });
   return await withScratchDir("life-phone-archive-", async (dir) => {
     await onStep("download");
     await timedStep("download", () =>
@@ -257,6 +300,7 @@ const archivePhoneOnGitHub = async (opts: {
 export {
   archivePhoneOnGitHub,
   archiveWithFallback,
+  compileRemotely,
   declaredEntitlements,
   finishRun,
   ghIn,

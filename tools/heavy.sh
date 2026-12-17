@@ -15,7 +15,12 @@
 # The locks are shared by every session's builders, and by any repo on the Mac: run this script by its absolute path.
 # A job already inside a slot (HEAVY_HELD) runs at once: waiting would deadlock on its own parent's lock (28 Nov: a
 # build-and-swap wrapped in heavy.sh waited 35 minutes on the release lock it held, and every push queued behind it).
-[ -n "${HEAVY_HELD:-}" ] && exec "$@"
+if [ -n "${HEAVY_HELD:-}" ]; then
+  case "${1:-}" in
+    --release-remote|--release-local) ;;
+    *) exec "$@" ;;
+  esac
+fi
 # Delegate to the main checkout's heavy.sh when running from a worktree (skipped in isolated test states) so worktrees inherit fixes.
 if [ -z "${HEAVY_DELEGATED:-}" ] && [ -z "${LIFE_TOOLS_STATE:-}" ]; then
   self_dir=$(cd "$(dirname "$0")" && pwd -P)
@@ -127,7 +132,11 @@ release_lock() {
 # Older copies may still hold the two retired slots. Never take them or remove their locks.
 legacy_slots=("$D/check.lock.2" "$D/check.lock.3")
 is_land_or_release_active() {
-  slot_active "$D/check.lock.release" && return 0
+  if slot_active "$D/check.lock.release"; then
+    local owner
+    owner=$(cat "$D/check.lock.release/pid" 2>/dev/null)
+    [ -n "$owner" ] && [ -f "$D/check.lock.release/remote.$owner" ] || return 0
+  fi
   slot_active "$D/check.lock.land" && return 0
   local lf
   for lf in "$D"/land.waiting.*; do
@@ -142,6 +151,34 @@ default_blocked() {
 waited=0
 # How often a waiting job looks again; its test (scripts/gates/heavy-lane-wait.test.ts) shortens it.
 POLL=${LIFE_HEAVY_POLL:-2}
+# Only the OTA child of the owning release may lend the default slot. Keep mutual
+# exclusion between releases. Closing admission before draining pairs with the
+# default worker's second check after it takes its slot.
+if [ "${1:-}" = --release-remote ] || [ "${1:-}" = --release-local ]; then
+  release="$D/check.lock.release"
+  owns_release() {
+    [ "${HEAVY_LANE:-}" = release ] && [ -n "${HEAVY_RELEASE_OWNER:-}" ] &&
+      [ "$(cat "$release/pid" 2>/dev/null)" = "$HEAVY_RELEASE_OWNER" ] && kill -0 "$HEAVY_RELEASE_OWNER" 2>/dev/null
+  }
+  owns_release || { echo "Release lock lost" >&2; exit 1; }
+  if [ "$1" = --release-remote ]; then
+    touch "$release/remote.$HEAVY_RELEASE_OWNER" || exit 1
+    exit 0
+  fi
+  rm -f "$release/remote.$HEAVY_RELEASE_OWNER" || exit 1
+  while owns_release; do
+    read_memory_guard
+    if ! is_memory_blocked && ! slot_active "$D/check.lock" &&
+       ! slot_active "${legacy_slots[0]}" && ! slot_active "${legacy_slots[1]}" && owns_release; then
+      exit 0
+    fi
+    [ "$waited" -eq 1 ] || echo "[heavy] resuming release after default jobs and memory pressure clear" >&2
+    waited=1
+    sleep "$POLL"
+  done
+  echo "Release lock lost during resume" >&2
+  exit 1
+fi
 if [ -n "${HEAVY_LANE:-}" ]; then
   poll=$POLL; [ "$HEAVY_LANE" = "light" ] && [ -z "${LIFE_HEAVY_POLL:-}" ] && poll=1
   lw=""
@@ -219,6 +256,7 @@ started_at=$(date +%s)
 # A job inside a heavy slot runs nested commands here without re-queuing. Plain `git push` (lane=push) only serializes
 # pushes and leaves HEAVY_HELD unset so pre-push's `bun run check` still queues in default or light (and re-delegates).
 lane="${HEAVY_LANE:-default}"
+if [ "$lane" = release ]; then export HEAVY_RELEASE_OWNER=$$; fi
 if [ "$lane" = "push" ]; then
   unset HEAVY_HELD HEAVY_LANE HEAVY_DELEGATED
 else

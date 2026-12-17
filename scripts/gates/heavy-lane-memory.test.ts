@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { testWorkspace } from "../shared/test-workspace";
 import {
   finishJob,
+  laneEnv,
   memoryShims,
   queuedJob,
   readUntil,
@@ -83,3 +84,86 @@ describe("heavy lane memory and release guards", (): void => {
     MEMORY_TEST_TIMEOUT_MS
   );
 });
+
+it(
+  "remote phone work lends only the default slot and drains it before resuming",
+  async () => {
+    using state = testWorkspace();
+    memoryShims(state.path);
+    const release = queuedJob(state.path, "release");
+    const jobs = [release];
+    try {
+      await readUntil(release.stdout, "READY");
+      const env = {
+        ...laneEnv(state.path, "release"),
+        HEAVY_HELD: "1",
+        HEAVY_RELEASE_OWNER: String(release.pid),
+        LIFE_HEAVY_POLL: "0.1",
+        PATH: `${state.path}/bin:${process.env.PATH ?? ""}`,
+      };
+      const remote = ["bash", "tools/heavy.sh", "--release-remote"];
+      expect(
+        Bun.spawnSync(remote, { env: { ...env, HEAVY_RELEASE_OWNER: "0" } })
+          .exitCode
+      ).toBe(1);
+      expect(Bun.spawnSync(remote, { env }).exitCode).toBe(0);
+      const other = queuedJob(state.path, "release");
+      const worker = queuedJob(state.path);
+      jobs.push(other, worker);
+      await readUntil(other.stderr, "waiting (lane=release");
+      await readUntil(worker.stdout, "READY");
+      const resume = Bun.spawn(["bash", "tools/heavy.sh", "--release-local"], {
+        env,
+        stderr: "pipe",
+        timeout: MEMORY_TEST_TIMEOUT_MS,
+      });
+      await readUntil(resume.stderr, "resuming release");
+      const next = queuedJob(state.path);
+      jobs.push(next);
+      await finishJob(worker);
+      expect(await resume.exited).toBe(0);
+      await readUntil(next.stderr, "waiting (lane=default");
+      await finishJob(release);
+      await readUntil(other.stdout, "READY");
+      await finishJob(other);
+      await finishJob(next);
+    } finally {
+      for (const job of jobs) {
+        job.kill();
+      }
+      await Promise.all(jobs.map((job) => job.exited));
+    }
+  },
+  MEMORY_TEST_TIMEOUT_MS
+);
+
+it(
+  "waits for memory before local fallback even with no default worker",
+  async () => {
+    using state = testWorkspace();
+    memoryShims(state.path, LOW_FREE_PERCENT);
+    const release = queuedJob(state.path, "release");
+    try {
+      await readUntil(release.stdout, "READY");
+      const resume = Bun.spawn(["bash", "tools/heavy.sh", "--release-local"], {
+        env: {
+          ...laneEnv(state.path, "release"),
+          HEAVY_HELD: "1",
+          HEAVY_RELEASE_OWNER: String(release.pid),
+          LIFE_HEAVY_POLL: "0.1",
+          PATH: `${state.path}/bin:${process.env.PATH ?? ""}`,
+        },
+        stderr: "pipe",
+        timeout: MEMORY_TEST_TIMEOUT_MS,
+      });
+      await readUntil(resume.stderr, "resuming release");
+      memoryShims(state.path);
+      expect(await resume.exited).toBe(0);
+      await finishJob(release);
+    } finally {
+      release.kill();
+      await release.exited;
+    }
+  },
+  MEMORY_TEST_TIMEOUT_MS
+);

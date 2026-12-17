@@ -1,5 +1,13 @@
 import { describe, expect, test as it } from "bun:test";
-import { phoneTestSimulator } from "./simulator";
+import { execOk } from "@life/server/src/core/proc";
+import { memoryShims } from "../gates/heavy-job-fixture";
+import { testWorkspace } from "../shared/test-workspace";
+import {
+  bootAsync,
+  checkSimulatorCapacity,
+  phoneTestSimulator,
+  removeDemoSimulator,
+} from "./simulator";
 
 const interactive = {
   deviceTypeIdentifier: "test-phone-type",
@@ -58,4 +66,73 @@ describe("phone test simulator isolation", () => {
       expect(busy.commands).toStrictEqual([["list", "devices", "-j"]]);
     }
   );
+});
+
+describe("simulator pressure", () => {
+  const capacity = (states: string[], free = 10, swap = 20_000) => {
+    const commands: string[] = [];
+    const devices = states.map((state, i) => ({
+      ...interactive,
+      state,
+      udid: String(i),
+    }));
+    const run = async (args: string[]): Promise<string> => {
+      if (args[0] === "bash") {
+        commands.push("guard");
+        using state = testWorkspace();
+        memoryShims(state.path, free, swap);
+        return await execOk(args, {
+          env: {
+            ...process.env,
+            PATH: `${state.path}/bin:${process.env.PATH ?? ""}`,
+          },
+        });
+      }
+      commands.push(args[2] ?? "");
+      return JSON.stringify({ devices: { runtime: devices } });
+    };
+    return { commands, run };
+  };
+
+  it("allows the third device at both memory boundaries", async () => {
+    const { commands, run } = capacity(["Shutdown", "Booted", "Booting"]);
+    await bootAsync("0", run);
+    expect(commands).toStrictEqual(["list", "guard", "boot"]);
+  });
+  it("defers a fourth boot including a device still starting", async () => {
+    const { commands, run } = capacity([
+      "Shutdown",
+      "Booted",
+      "Booted",
+      "Booting",
+    ]);
+    await expect(bootAsync("0", run)).rejects.toThrow("limit 3");
+    await expect(checkSimulatorCapacity(undefined, run)).rejects.toThrow(
+      "limit 3"
+    );
+    expect(commands).toStrictEqual(["list", "list"]);
+  });
+  it.each([
+    [9, 0],
+    [60, 20_001],
+  ])("refuses pressure at %i%% free and %i MB swap", async (free, swap) => {
+    const { commands, run } = capacity(["Shutdown"], free, swap);
+    await expect(bootAsync("0", run)).rejects.toThrow(
+      "Simulator boot deferred"
+    );
+    expect(commands).toStrictEqual(["list", "guard"]);
+  });
+  it("cleans up an owned device even at capacity", async () => {
+    const { run, commands } = capacity(["Booted", "Booted", "Booting"]);
+    await removeDemoSimulator("0", true, run);
+    expect(commands).toStrictEqual(["shutdown", "delete"]);
+  });
+  it("does not adopt or shut down a runner that became busy during the build", async () => {
+    const { run, commands } = capacity(["Booted"]);
+    await expect(bootAsync("0", run)).rejects.toThrow("busy");
+    await removeDemoSimulator("0", false, run);
+    await expect(bootAsync("missing", run)).rejects.toThrow("missing");
+    await expect(bootAsync("0", () => Promise.resolve("{}"))).rejects.toThrow();
+    expect(commands).toStrictEqual(["list", "list", "list"]);
+  });
 });
