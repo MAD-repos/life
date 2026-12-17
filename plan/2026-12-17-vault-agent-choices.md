@@ -1,4 +1,4 @@
-# Let agents choose an authorized way to finish [DONE]
+# Let agents choose an authorized way to complete [DONE]
 
 Created: 2026-12-17
 Updated: 2026-12-17
