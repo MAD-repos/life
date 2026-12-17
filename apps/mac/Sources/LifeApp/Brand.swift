@@ -32,11 +32,7 @@ enum Brand {
 
     /// A light page inside Life's dark window (the invite's mail): the light theme's own tokens.
     enum Light {
-        static let bg = Color(nsColor: colour(0xf3f4f5))
         static let fg = Color(nsColor: colour(0x0d0e11))
-        static let muted = Color(nsColor: colour(0x57544f))
-        /// `--ai`: Life blue, the invite's button.
-        static let ai = Color(nsColor: colour(0x33468f))
     }
 
     /// A small control.
@@ -52,7 +48,6 @@ enum Brand {
         static let leadLift: CGFloat = -6
         static let headingLift: CGFloat = -4
         static let none: CGFloat = 0
-        static let hairlineGap: CGFloat = 1
         static let optical: CGFloat = 2
         static let tight: CGFloat = 3
         static let xs: CGFloat = 4
@@ -125,7 +120,6 @@ enum Brand {
     enum Radius {
         static let small: CGFloat = 6
         static let menuRow: CGFloat = 7
-        static let field: CGFloat = 8
         static let compact: CGFloat = 9
     }
 
@@ -189,7 +183,6 @@ enum Brand {
         static let body: CGFloat = 15
         static let line: CGFloat = 13.5
         static let heading: CGFloat = 13
-        static let meta: CGFloat = 11.5
     }
 
     /// SF Pro for legible reading/UI text (`< 24 pt`); DM Sans (`assets/fonts`, the helper's resources, `ATSApplicationFontsPath`) for large
@@ -228,17 +221,17 @@ enum Brand {
     /// The same L with the dot: a drawn image can't be a template (the dot would take the bar's colour too), so the L is
     /// painted in the bar's text colour here, black or white by its appearance.
     static let lifeLMarked: NSImage = {
-        let size = Brand.lifeL.size
+        let size: NSSize = Self.lifeL.size
         return NSImage(size: size, flipped: false) { _ in
-            let appearance = NSAppearance.currentDrawing()
-            Brand.lifeL.draw(in: NSRect(origin: .zero, size: size))
-            Brand.menuMarkColour(appearance).setFill()
+            let appearance: NSAppearance = .currentDrawing()
+            Self.lifeL.draw(in: NSRect(origin: .zero, size: size))
+            Self.menuMarkColour(appearance).setFill()
             NSRect(origin: .zero, size: size).fill(using: .sourceAtop)
-            NSColor(Brand.flag).setFill()
+            NSColor(Self.flag).setFill()
             NSBezierPath(
                 ovalIn: NSRect(
-                    x: size.width - Brand.Size.flagDot, y: size.height - Brand.Size.flagDot,
-                    width: Brand.Size.flagDot, height: Brand.Size.flagDot)
+                    x: size.width - Self.Size.flagDot, y: size.height - Self.Size.flagDot,
+                    width: Self.Size.flagDot, height: Self.Size.flagDot)
             ).fill()
             return true
         }

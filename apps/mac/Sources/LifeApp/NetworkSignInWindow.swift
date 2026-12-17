@@ -81,13 +81,13 @@ enum NetworkSignInWindow {
                 signIn.stop()
                 // Synchronously dismantle NSHostingView/MacSignInWebView so WKWebView and its non-persistent data store tear down on close.
                 win?.contentView = nil
-                self.flow = nil
-                self.window = nil
-                if let obs = self.closeObserver {
+                flow = nil
+                window = nil
+                if let obs = closeObserver {
                     NotificationCenter.default.removeObserver(obs)
-                    self.closeObserver = nil
+                    closeObserver = nil
                 }
-                self.stopFloating()
+                stopFloating()
                 Task {
                     await supervisor.refreshIntegrations()
                     if succeeded {

@@ -1,4 +1,3 @@
-import AppKit
 import LifeAppCore
 import LifeAppWire
 import SwiftUI
@@ -7,8 +6,6 @@ import SwiftUI
 /// reopened from `Pair an app…`, the QR and pairing code for a phone or any app he connects.
 struct PairStep: View {
     let setup: Setup
-    /// The connector address's copy confirmation, back to "Copy" after `Brand.Motion.copiedFor`.
-    @State private var copied = false
 
     private var mode: Setup.PairMode { setup.pairMode }
 
@@ -44,23 +41,12 @@ struct PairStep: View {
                 HStack(spacing: Brand.Spacing.row) {
                     Text(url).font(Brand.mono(Brand.TextSize.body)).foregroundStyle(Brand.fg)
                         .textSelection(.enabled)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: Brand.Spacing.row)
-                    Chip(words: copied ? "Copied" : "Copy") { copy(url) }
+                    CopyChip(text: url)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func copy(_ url: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(url, forType: .string)
-        copied = true
-        Task {
-            do { try await Task.sleep(for: Brand.Motion.copiedFor) } catch { return }
-            copied = false
         }
     }
 
@@ -86,31 +72,7 @@ struct PairStep: View {
                     .frame(maxWidth: .infinity)
                     .padding(.top, Brand.Spacing.pairingTop)
             } else {
-                if let qr = setup.qr {
-                    QRCode(image: qr).frame(maxWidth: .infinity)
-                } else if setup.loadingCode {
-                    HStack(spacing: Brand.Spacing.row) {
-                        Spinner()
-                        Text("Preparing pairing code…").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(
-                            Brand.muted)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, Brand.Spacing.xxl)
-                } else {
-                    VStack(spacing: Brand.Spacing.row) {
-                        if let why = setup.pairingWhy {
-                            Text(why).font(Brand.sans(Brand.TextSize.heading)).foregroundStyle(Brand.flag)
-                                .multilineTextAlignment(.center)
-                                .fixedSize(horizontal: false, vertical: true)
-                        } else if setup.codeExpired {
-                            Text("Code expired after 5 minutes.").font(Brand.sans(Brand.TextSize.heading))
-                                .foregroundStyle(Brand.muted)
-                        }
-                        Chip(words: setup.codeExpired ? "Show a new code" : "Show the code") { setup.showCode() }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, Brand.Spacing.pageVertical)
-                }
+                code
                 if mode == .firstPhone, setup.qr != nil {
                     HStack(spacing: Brand.Spacing.row) {
                         Spinner()
@@ -128,6 +90,35 @@ struct PairStep: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The QR while a code shows, a spinner while one comes, else why there's none and the chip that shows one.
+    @ViewBuilder private var code: some View {
+        if let qr = setup.qr {
+            QRCode(image: qr).frame(maxWidth: .infinity)
+        } else if setup.loadingCode {
+            HStack(spacing: Brand.Spacing.row) {
+                Spinner()
+                Text("Preparing pairing code…").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(
+                    Brand.muted)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Brand.Spacing.xxl)
+        } else {
+            VStack(spacing: Brand.Spacing.row) {
+                if let why = setup.pairingWhy {
+                    Text(why).font(Brand.sans(Brand.TextSize.heading)).foregroundStyle(Brand.flag)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if setup.codeExpired {
+                    Text("Code expired after 5 minutes.").font(Brand.sans(Brand.TextSize.heading))
+                        .foregroundStyle(Brand.muted)
+                }
+                Chip(words: setup.codeExpired ? "Show a new code" : "Show the code") { setup.showCode() }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Brand.Spacing.pageVertical)
+        }
     }
 }
 
