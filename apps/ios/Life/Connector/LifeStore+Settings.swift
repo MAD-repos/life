@@ -52,7 +52,7 @@ extension LifeStore {
     }
 
     /// His tap on "Get a pairing code": mints a fresh 5-minute one-use code for another app.
-    func mintPairingCode() async -> (code: MintedPairingCode?, failure: String?) {
+    internal func mintPairingCode() async -> (code: MintedPairingCode?, failure: String?) {
         if let why = whyOutOfReach { return (nil, why) }
         do {
             return (try await api.mintPairingCode(), nil)

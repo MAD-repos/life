@@ -77,7 +77,7 @@ public struct TypeStep: Equatable {
     /// Code inside a context's sentence, a context's code block, and a line of the live log.
     public static let codeInline = TypeStep(size: 13.5, weight: 450, style: .footnote, isMono: true)
     /// A one-use pairing code shown large so it can be read at a glance or copied.
-    public static let pairingCode = TypeStep(
+    public static let pairingCode: TypeStep = .init(
         size: profileName.size, weight: profileName.weight, style: .title2, isMono: true)
 
     /// Maps our numeric CSS weight (450 / 600 / 650) cleanly to Apple's `UIFont.Weight` scale for SF Pro.

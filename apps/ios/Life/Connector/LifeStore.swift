@@ -529,11 +529,11 @@ final class LifeStore {
         Task { await proveWebAddress() }
     }
 
-    func reconnectMessagingNetwork(_ request: NetworkReconnectRequest) async throws -> NetworkReconnectReply {
+    internal func reconnectMessagingNetwork(_ request: NetworkReconnectRequest) async throws -> NetworkReconnectReply {
         try await api.reconnectMessagingNetwork(request)
     }
 
-    func refreshAfterNetworkReconnect() async {
+    internal func refreshAfterNetworkReconnect() async {
         async let refreshedIntegrations: Void = refreshIntegrations()
         async let refreshedSettings: Void = refreshSettings()
         async let refreshedChats: Void = messaging.list.refresh()

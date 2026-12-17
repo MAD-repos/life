@@ -7,8 +7,8 @@ import SwiftUI
 /// web address yet, says assistants can't reach Life yet.
 struct ConnectorAddress: View {
     let address: URL?
-    @Environment(LifeStore.self) private var life
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(LifeStore.self) private var life: LifeStore
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize: DynamicTypeSize
     @State private var minted: MintedPairingCode?
     @State private var isMinting: Bool = false
     @State private var failure: String?
@@ -94,7 +94,7 @@ struct ConnectorAddress: View {
         isMinting = true
         failure = nil
         Task {
-            let result = await life.mintPairingCode()
+            let result: (code: MintedPairingCode?, failure: String?) = await life.mintPairingCode()
             if let code = result.code { minted = code }
             failure = result.failure
             isMinting = false

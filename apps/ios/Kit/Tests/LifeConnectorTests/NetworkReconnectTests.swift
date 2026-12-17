@@ -6,8 +6,8 @@ import Synchronization
 import Testing
 
 @Suite("NetworkReconnect")
-struct NetworkReconnectTests {
-    @Test func decodesServerWireFixtures() throws {
+internal struct NetworkReconnectTests {
+    @Test internal func decodesServerWireFixtures() throws {
         let stepReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
             wireText("life/reconnect_messaging_network_step.json")
         )
@@ -43,7 +43,7 @@ struct NetworkReconnectTests {
         #expect(doneReply == .done(network: "whatsapp"))
     }
 
-    @Test @MainActor func drivesPhoneCodeFlowThroughWaitingToDone() async throws {
+    @Test @MainActor internal func drivesPhoneCodeFlowThroughWaitingToDone() async throws {
         let stepReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
             wireText("life/reconnect_messaging_network_step.json")
         )
@@ -57,12 +57,12 @@ struct NetworkReconnectTests {
             wireText("life/reconnect_messaging_network_done.json")
         )
 
-        let seen = Mutex<[NetworkReconnectRequest]>([])
-        let queue = Mutex<[NetworkReconnectReply]>([
+        let seen: Mutex<[NetworkReconnectRequest]> = .init([])
+        let queue: Mutex<[NetworkReconnectReply]> = .init([
             stepReply, displayReply, waitingReply, doneReply,
         ])
-        let doneCalls = Mutex<Int>(0)
-        let store = NetworkReconnectStore(
+        let doneCalls: Mutex<Int> = .init(0)
+        let store: NetworkReconnectStore = .init(
             network: "whatsapp",
             onDone: { doneCalls.withLock { $0 += 1 } },
             call: { request in
@@ -93,9 +93,9 @@ struct NetworkReconnectTests {
         #expect(requests[3].type == "display_and_wait")
     }
 
-    @Test @MainActor func treatsAlreadySignedInRefusalAsDone() async {
-        let doneCalls = Mutex<Int>(0)
-        let store = NetworkReconnectStore(
+    @Test @MainActor internal func treatsAlreadySignedInRefusalAsDone() async {
+        let doneCalls: Mutex<Int> = .init(0)
+        let store: NetworkReconnectStore = .init(
             network: "whatsapp",
             onDone: { doneCalls.withLock { $0 += 1 } },
             call: { _ in throw MCPError.refused(#"Not done: WhatsApp doesn't need signing in now."#) }
@@ -105,23 +105,23 @@ struct NetworkReconnectTests {
         #expect(doneCalls.withLock { $0 } == 1)
     }
 
-    @Test @MainActor func surfacesRefusalWordsWithoutNotDonePrefix() async {
-        let store = NetworkReconnectStore(network: "instagram") { _ in
+    @Test @MainActor internal func surfacesRefusalWordsWithoutNotDonePrefix() async {
+        let store: NetworkReconnectStore = .init(network: "instagram") { _ in
             throw MCPError.refused("Not done: Instagram signs in through a browser on your computer.")
         }
         await store.run(.start("instagram"))
         #expect(store.phase == .failed("Instagram signs in through a browser on your computer."))
     }
 
-    @Test @MainActor func retriesOnceOnStreamDropWhileWaiting() async throws {
+    @Test @MainActor internal func retriesOnceOnStreamDropWhileWaiting() async throws {
         let displayReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
             wireText("life/reconnect_messaging_network_display.json")
         )
         let doneReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
             wireText("life/reconnect_messaging_network_done.json")
         )
-        let attempt = Mutex<Int>(0)
-        let store = NetworkReconnectStore(network: "whatsapp") { _ in
+        let attempt: Mutex<Int> = .init(0)
+        let store: NetworkReconnectStore = .init(network: "whatsapp") { _ in
             let count: Int = attempt.withLock { value -> Int in
                 value += 1
                 return value
