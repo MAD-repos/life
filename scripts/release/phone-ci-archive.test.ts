@@ -130,6 +130,7 @@ describe("phone build on GitHub", () => {
           commit: "159d71e2f8",
           declared: new Map(),
           gh,
+          onStep: () => Promise.resolve(),
         })
       ).rejects.toThrow("GitHub compiled abcdef0, not 159d71e2f8");
     });

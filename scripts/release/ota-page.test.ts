@@ -1,18 +1,21 @@
 import { describe, expect, it } from "bun:test";
 import { runInNewContext } from "node:vm";
+import { otaLandingHtml, versionInPage } from "./ota-page";
 import type {
   InstallView,
   PageBuild,
+  PageMaking,
   PageStatus,
   PhoneReport,
-} from "./ota-page";
+} from "./ota-view";
 import {
   agoOf,
   buildLabelOf,
   changesSinceOf,
+  improvementsOf,
   installViewOf,
-  otaLandingHtml,
-} from "./ota-page";
+  makingViewOf,
+} from "./ota-view";
 
 const NOW = Date.parse("2026-12-16T12:00:00Z");
 const MINUTE_MS = 60_000;
@@ -229,7 +232,102 @@ describe("installViewOf: after the download", () => {
   });
 });
 
+describe("the next build on its way", () => {
+  const making = (part: Partial<PageMaking>): PageMaking => ({
+    isRunning: true,
+    startedAt: ago(HOURS),
+    step: "github",
+    stepAt: ago(1),
+    ...part,
+  });
+  it("names the step its job reported, and nothing without a job", () => {
+    expect(makingViewOf(statusWith({}), NOW)).toBeUndefined();
+    expect(makingViewOf(statusWith({ making: making({}) }), NOW)).toMatchObject(
+      {
+        detail: "Next build · 3 min so far",
+        done: 0,
+        title: "Compiling on GitHub",
+      }
+    );
+    const signing = statusWith({
+      latest: { ...latest, tookMs: SENT * MINUTE_MS },
+      making: making({ step: "sign" }),
+    });
+    expect(makingViewOf(signing, NOW)).toMatchObject({
+      detail: "Next build · 3 min so far · last one took 5 min",
+      done: 2,
+      title: "Signing on your Mac",
+    });
+    expect(
+      makingViewOf(statusWith({ making: making({ step: "mac" }) }), NOW)
+    ).toMatchObject({ done: 0, title: "Compiling on your Mac" });
+  });
+
+  it("says a job that died stopped, then forgets it", () => {
+    const stopped = (minutes: number): PageStatus =>
+      statusWith({
+        making: making({ isRunning: false, stepAt: ago(minutes) }),
+      });
+    expect(makingViewOf(stopped(1), NOW)).toMatchObject({
+      title: "The next build stopped",
+      tone: "flag",
+    });
+    expect(makingViewOf(stopped(MINUTES_PER_HOUR + 1), NOW)).toBeUndefined();
+  });
+});
+
+describe("improvementsOf: what is new for his iPhone", () => {
+  it("gathers every build his iPhone missed, each line once, polish only when alone", () => {
+    const build: PageBuild = {
+      ...latest,
+      earlier: [
+        { build: "20261216.1000", notes: "- Two\n- One\n- Fixes and polish" },
+        { build: "20261216.0900", notes: "- Already there" },
+      ],
+      notes: "- One",
+    };
+    expect(improvementsOf(build, "20261216.0900")).toStrictEqual([
+      "One",
+      "Two",
+    ]);
+    expect(improvementsOf(build, latest.build)).toStrictEqual(["One"]);
+    expect(improvementsOf(build, "")).toStrictEqual(["One"]);
+    expect(
+      improvementsOf({ ...latest, notes: "- Fixes and polish" }, "")
+    ).toStrictEqual(["Fixes and polish"]);
+  });
+});
+
 describe("the page", () => {
+  it("carries a version that changes with the page", () => {
+    const version = versionInPage(otaLandingHtml({ title: "Life" }));
+    expect(version).not.toBe("");
+    expect(versionInPage(otaLandingHtml({ title: "Other" }))).not.toBe(version);
+  });
+
+  it("embeds the next build's view too", () => {
+    const script = otaLandingHtml({ title: "Life" }).split("<script>")[1] ?? "";
+    const inPage: typeof makingViewOf = runInNewContext(
+      `${script.split("const $ =")[0]}\n;improvementsOf(${JSON.stringify(latest)}, ""); makingViewOf`,
+      {}
+    );
+    expect(
+      inPage(
+        {
+          making: {
+            isRunning: true,
+            startedAt: ago(1),
+            step: "publish",
+            stepAt: ago(0),
+          },
+        },
+        NOW
+      )?.title
+    ).toBe("Putting it on this page");
+  });
+});
+
+describe("the page's script", () => {
   it("embeds the tested view as written and runs", () => {
     const html = otaLandingHtml({ title: "Life" });
     const script = html.split("<script>")[1]?.split("</script>")[0] ?? "";

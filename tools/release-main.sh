@@ -239,8 +239,8 @@ release_phone() {
       typeset +x -m '*' >/dev/null; export HOME PATH
       cd /tmp && timeout -k 30 120 claude -p --model haiku "Rewrite these merged pull request titles as a short list of what's new in an iPhone app, for someone who isn't technical: plain words, no jargon, no numbers, one line each starting with '- ', only the changes a user could notice (or '- Fixes and polish' if none). Output only the list.
 
-$titles" </dev/null 2>/dev/null | grep '^- ')
-    [[ -n $news ]] || news=$titles
+$titles" </dev/null 2>$ST/phone.notes-error | grep '^- ') || say "phone notes: the plain words failed, the titles stand in: $(tail -1 $ST/phone.notes-error)"
+    [[ -n $news ]] || news=$(print -r -- $titles | sed -E 's/^#[0-9]+ /- /')
     # An hour holds a GitHub attempt that failed late (up to 24 min) and then this Mac's own build (up to 30).
     out=$(child "$t" timeout -k 30 3600 bun run install:phone --delivery ota --compile-on github --notes="$news" 2>&1 | mask)
     phone_rc=$?

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import project from "../../apps/ios/project.yml";
 import {
+  earlierNotesOf,
   exportOptionsPlist,
   otaInstallLink,
   otaManifestPlist,
@@ -354,5 +355,28 @@ describe("phone delivery output", () => {
     expect(out).toContain("Install page: https://phone.example.invalid/");
     expect(error).toContain("test diagnostic");
     expect(code).toBe(adapterFailureCode);
+  });
+});
+
+describe("earlierNotesOf", () => {
+  it("keeps the served build's notes ahead of the older ones", () => {
+    const served = {
+      build: "2",
+      builtAt: "",
+      bytes: 1,
+      changes: [],
+      commit: "a",
+      earlier: [{ build: "1", notes: "- First" }],
+      installUrl: "",
+      notes: "- Second",
+    };
+    expect(earlierNotesOf(served)).toStrictEqual([
+      { build: "2", notes: "- Second" },
+      { build: "1", notes: "- First" },
+    ]);
+    expect(earlierNotesOf({ ...served, notes: undefined })).toStrictEqual(
+      served.earlier
+    );
+    expect(earlierNotesOf(undefined)).toStrictEqual([]);
   });
 });

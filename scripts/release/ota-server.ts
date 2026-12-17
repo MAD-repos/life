@@ -1,17 +1,24 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { chmod, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { PageBuild, PageStatus, PhoneReport } from "./ota-page";
+import process from "node:process";
 import {
-  changesSinceOf,
   otaLandingHtml,
   SERVICE_WORKER,
+  versionInPage,
   webManifestOf,
 } from "./ota-page";
 import type { PushSubscriptionJson, VapidKeys } from "./ota-push";
 import { isPushSubscription, newVapidKeys, pushRequestOf } from "./ota-push";
+import type {
+  PageBuild,
+  PageMaking,
+  PageStatus,
+  PhoneReport,
+} from "./ota-view";
+import { changesSinceOf } from "./ota-view";
 
-// The install page's server (`install-phone-ota.ts` copies this file, `ota-page.ts` and `ota-push.ts` beside its
+// The install page's server (`install-phone-ota.ts` copies this file, `ota-page.ts`, `ota-view.ts` and `ota-push.ts` beside its
 // `config.json` and runs it under launchd, behind `tailscale serve`): the page and its Home Screen parts, the manifest,
 // the build's .ipa, and `status.json`, what the page shows. It sees what an iPhone does with an install: the manifest
 // read once he taps Install (`asked`), the .ipa sent (`downloading`), then all of it (`downloaded`); the build his phone
@@ -393,6 +400,31 @@ const notFound = (): Response =>
 
 const readLatest = (config: OtaConfig): PageBuild | null =>
   readJson<PageBuild | null>(join(config.publicDir, "build.json"), null);
+/** What `install-phone-ota.ts` writes as each step of a build begins, and removes once the build is served. */
+interface MakingFile extends Omit<PageMaking, "isRunning"> {
+  pid: number;
+}
+const isRunning = (pid: number): boolean => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+const readMaking = (config: OtaConfig): PageMaking | undefined => {
+  const file = readJson<MakingFile | undefined>(
+    join(config.publicDir, "..", "making.json"),
+    undefined
+  );
+  return file === undefined
+    ? undefined
+    : {
+        isRunning: isRunning(file.pid),
+        startedAt: file.startedAt,
+        step: file.step,
+        stepAt: file.stepAt,
+      };
+};
 const parseEvent = (line: string): OtaEvent => {
   const event: OtaEvent = JSON.parse(line);
   return event;
@@ -568,7 +600,12 @@ const statusResponseOf = async (server: OtaServer): Promise<Response> => {
   );
   const reported = await phoneNowOf(server);
   return Response.json(
-    reported === undefined ? status : { ...status, phone: reported },
+    {
+      ...status,
+      making: readMaking(server.config),
+      page: versionInPage(server.page),
+      phone: reported,
+    },
     { headers: NO_STORE }
   );
 };

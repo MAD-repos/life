@@ -1,355 +1,11 @@
 // The install page (copied beside the page's server, `ota-server.ts`): one screen that says where his iPhone stands
-// against the newest build and carries an install from tap to the app's own first report. Its state is `installViewOf`,
-// pure and tested; the page's script embeds it as written and only draws what it returns. Life's look: black and
+// against the newest build and carries an install from tap to the app's own first report. Its state comes from
+// `ota-view.ts`; the page's script embeds that as written and only draws what it returns. Life's look: black and
 // cream, DM Sans for display, quiet fills, no borders (`assets/brand/tokens.css`, the `life-design` skill).
 
-type InstallTone = "busy" | "flag" | "ok" | "quiet";
+import { EMBEDDED_SCRIPT } from "./ota-view";
 
-interface InstallAction {
-  href: string;
-  label: string;
-  primary: boolean;
-}
-
-/** A build his phone reported running (its heartbeat) and when. */
-interface PhoneReport {
-  build: string;
-  seenAt: string;
-}
-
-interface PageChange {
-  at: string;
-  sha: string;
-  subject: string;
-}
-
-interface PageBuild {
-  build: string;
-  builtAt: string;
-  bytes: number;
-  changes: PageChange[];
-  commit: string;
-  installUrl: string;
-  notes?: string;
-}
-
-interface PageStatus {
-  lastDownload?: { at: string; build: string; commit?: string } | null;
-  latest?: PageBuild | null;
-  /** The build his phone last reported running (its heartbeat), "none" before any; absent when the voice server could not be read. */
-  phone?: PhoneReport | "none";
-  progress?: {
-    at: string;
-    kind: "asked" | "cut" | "downloaded" | "downloading";
-    sent?: number;
-    total?: number;
-  } | null;
-}
-
-/** What the page shows about the install, all of it decided here. */
-interface InstallView {
-  /** The button: an install link, or none while one runs. */
-  action?: InstallAction;
-  detail: string;
-  /** The button's fill, 0 to 1, while the .ipa goes; none when nothing goes. */
-  fill?: number;
-  /** Whether the page should look again soon (an install under way). */
-  isLive: boolean;
-  title: string;
-  tone: InstallTone;
-}
-
-// Everything below up to `agoOf` runs in the page too: PAGE_SCRIPT embeds these constants and functions as written,
-// so each stays plain, self-contained JavaScript once its types are stripped.
-const BUILD_NUMBER =
-  /^(?<year>\d{4})(?<month>\d{2})(?<day>\d{2})\.(?<hour>\d{2})(?<minute>\d{2})$/u;
-const SECOND_MS = 1000;
-const NO_START_MS = 45_000;
-const OPEN_NUDGE_MS = 180_000;
-const FOLLOW_MS = 1_800_000;
-const PERCENT = 100;
-const MEGABYTE = 1_048_576;
-const SECONDS_PER_MINUTE = 60;
-const SECONDS_PER_HOUR = 3600;
-const SECONDS_PER_DAY = 86_400;
-const ASKING_DETAIL = "Tap Install on the alert if your iPhone shows one.";
-
-/** When a build was made (`YYYYMMDD.HHMM`, UTC), in ms; 0 for any other build. */
-const buildInstantOf = (build: string): number => {
-  const groups = BUILD_NUMBER.exec(build)?.groups;
-  if (!groups) {
-    return 0;
-  }
-  const { year, month, day, hour, minute } = groups;
-  return Date.parse(`${year}-${month}-${day}T${hour}:${minute}:00Z`);
-};
-
-/** A build number (`YYYYMMDD.HHMM`, UTC: `core/clock.ts`'s `buildNumber`) as when it was made, in the reader's
- * own time and words ("16 Dec, 19:32"); any other build as written. */
-const buildLabelOf = (build: string): string => {
-  const at = buildInstantOf(build);
-  if (at === 0 || Number.isNaN(at)) {
-    return build;
-  }
-  return new Date(at).toLocaleString("en-GB", {
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    month: "short",
-  });
-};
-
-/** "3 changes", "1 change" or "" for the listed changes made after `build` (none when its time is unknown). */
-const changesSinceOf = (latest: PageBuild, build: string): string => {
-  const since = buildInstantOf(build);
-  const count =
-    since === 0
-      ? 0
-      : latest.changes.filter((c) => Date.parse(c.at) > since).length;
-  if (count === 0) {
-    return "";
-  }
-  return `${count} change${count === 1 ? "" : "s"}`;
-};
-
-/** An event's instant in ms, 0 for none. */
-const instantOf = (iso: string | undefined): number =>
-  iso === undefined || iso === "" ? 0 : Date.parse(iso);
-
-const installActionOf = (
-  latest: PageBuild,
-  label: string,
-  isPrimary: boolean
-): InstallAction => ({ href: latest.installUrl, label, primary: isPrimary });
-
-const quietViewOf = (
-  title: string,
-  detail: string,
-  tone: InstallTone = "quiet"
-): InstallView => ({ detail, isLive: false, title, tone });
-
-const busyViewOf = (
-  title: string,
-  detail: string,
-  fill?: number
-): InstallView => ({ detail, fill, isLive: true, title, tone: "busy" });
-
-const megabytesOf = (bytes: number): string => (bytes / MEGABYTE).toFixed(1);
-
-/** The .ipa on its way, with its share once its size is known. */
-const downloadingViewOf = (sent: number, total: number): InstallView => {
-  const share = total > 0 ? sent / total : 0;
-  return busyViewOf(
-    `Downloading ${Math.floor(share * PERCENT)}%`,
-    total > 0
-      ? `${megabytesOf(sent)} of ${megabytesOf(total)} MB`
-      : "Your iPhone is fetching the app",
-    share
-  );
-};
-
-/** The server's last step of an install followed now, if one is. */
-const eventViewOf = (
-  status: PageStatus,
-  latest: PageBuild,
-  tappedAt: number,
-  now: number
-): InstallView | undefined => {
-  const event = status.progress;
-  if (!event || instantOf(event.at) < now - FOLLOW_MS) {
-    return undefined;
-  }
-  if (event.kind === "downloading") {
-    return downloadingViewOf(event.sent ?? 0, event.total ?? 0);
-  }
-  if (event.kind === "asked") {
-    return busyViewOf("Starting the download", ASKING_DETAIL, 0);
-  }
-  if (event.kind !== "cut" || instantOf(event.at) < tappedAt) {
-    return undefined;
-  }
-  return {
-    ...quietViewOf(
-      "Download stopped",
-      "The download stopped before the end. Nothing changed on your iPhone.",
-      "flag"
-    ),
-    action: installActionOf(latest, "Try again", true),
-  };
-};
-
-/** After a recent download of the newest build: installed once his phone reports it, else waiting on iOS or him. */
-const downloadedViewOf = (
-  status: PageStatus,
-  latest: PageBuild,
-  now: number
-): InstallView | undefined => {
-  const downloaded = status.lastDownload;
-  if (
-    downloaded?.build !== latest.build ||
-    now - instantOf(downloaded.at) >= FOLLOW_MS
-  ) {
-    return undefined;
-  }
-  const { phone } = status;
-  if (
-    typeof phone === "object" &&
-    phone.build === latest.build &&
-    instantOf(phone.seenAt) >= instantOf(downloaded.at)
-  ) {
-    return {
-      ...quietViewOf("Installed", "Your iPhone reported the new build.", "ok"),
-      action: installActionOf(latest, "Reinstall", false),
-    };
-  }
-  const isLate = now - instantOf(downloaded.at) > OPEN_NUDGE_MS;
-  return busyViewOf(
-    isLate ? "Open Life to finish" : "Installing",
-    isLate
-      ? "Open Life once so it can report the new build."
-      : "iOS is putting the new build in place."
-  );
-};
-
-/** Where his phone stands when no install is under way. */
-const phoneViewOf = (
-  latest: PageBuild,
-  phone: PageStatus["phone"]
-): InstallView => {
-  if (phone === undefined) {
-    return {
-      ...quietViewOf(
-        "Ready to install",
-        "Your iPhone's current build is unknown right now."
-      ),
-      action: installActionOf(latest, "Install", true),
-    };
-  }
-  if (phone === "none") {
-    return {
-      ...quietViewOf("Not installed", "Life hasn't heard from this iPhone."),
-      action: installActionOf(latest, "Install Life", true),
-    };
-  }
-  if (phone.build === latest.build) {
-    return {
-      ...quietViewOf("Up to date", "Your iPhone runs the newest build.", "ok"),
-      action: installActionOf(latest, "Reinstall", false),
-    };
-  }
-  if (phone.build > latest.build) {
-    return {
-      ...quietViewOf(
-        "Ahead of this page",
-        "Your iPhone runs a newer build than this page offers."
-      ),
-      action: installActionOf(latest, "Install this build", false),
-    };
-  }
-  const changes = changesSinceOf(latest, phone.build);
-  return {
-    ...quietViewOf(
-      "Update ready",
-      changes === ""
-        ? "Newer than your iPhone's build."
-        : `${changes} since your iPhone's build.`
-    ),
-    action: installActionOf(latest, "Update", true),
-  };
-};
-
-/**
- * Where his phone stands, from the server's status (none when unreachable), when he last tapped Install (0 for never)
- * and the time now. An install is followed from his tap or the server's own events: asked, downloading, downloaded;
- * then installed once his phone reports the new build after the download, or a nudge to open Life when it has not yet.
- */
-const installViewOf = (
-  status: PageStatus | undefined,
-  tappedAt: number,
-  now: number
-): InstallView => {
-  if (status === undefined) {
-    return {
-      ...quietViewOf(
-        "Can't reach your Mac",
-        "This page comes from your Mac over Tailscale. Check that both are online.",
-        "flag"
-      ),
-      action: { href: "/", label: "Try again", primary: true },
-    };
-  }
-  const { latest } = status;
-  if (!latest) {
-    return quietViewOf(
-      "No build yet",
-      "A build appears here as soon as main changes the app."
-    );
-  }
-  const isAsking = tappedAt !== 0 && now - tappedAt < NO_START_MS;
-  return (
-    eventViewOf(status, latest, tappedAt, now) ??
-    downloadedViewOf(status, latest, now) ??
-    (isAsking
-      ? busyViewOf("Asking your iPhone", ASKING_DETAIL, 0)
-      : phoneViewOf(latest, status.phone))
-  );
-};
-
-/** "3 min ago", "2 h ago", "4 d ago", "just now". */
-const agoOf = (iso: string, now: number): string => {
-  const seconds = Math.max(0, Math.round((now - Date.parse(iso)) / SECOND_MS));
-  if (seconds < SECONDS_PER_MINUTE) {
-    return "just now";
-  }
-  if (seconds < SECONDS_PER_HOUR) {
-    return `${Math.round(seconds / SECONDS_PER_MINUTE)} min ago`;
-  }
-  if (seconds < SECONDS_PER_DAY) {
-    return `${Math.round(seconds / SECONDS_PER_HOUR)} h ago`;
-  }
-  return `${Math.round(seconds / SECONDS_PER_DAY)} d ago`;
-};
-
-/** What the page's script holds of the above, in order: the constants, then the functions, as written. */
-const EMBEDDED_CONSTANTS: [string, number | string][] = [
-  ["ASKING_DETAIL", ASKING_DETAIL],
-  ["FOLLOW_MS", FOLLOW_MS],
-  ["MEGABYTE", MEGABYTE],
-  ["NO_START_MS", NO_START_MS],
-  ["OPEN_NUDGE_MS", OPEN_NUDGE_MS],
-  ["PERCENT", PERCENT],
-  ["SECOND_MS", SECOND_MS],
-  ["SECONDS_PER_DAY", SECONDS_PER_DAY],
-  ["SECONDS_PER_HOUR", SECONDS_PER_HOUR],
-  ["SECONDS_PER_MINUTE", SECONDS_PER_MINUTE],
-];
-const EMBEDDED_FUNCTIONS: [string, (...args: never[]) => unknown][] = [
-  ["agoOf", agoOf],
-  ["buildInstantOf", buildInstantOf],
-  ["buildLabelOf", buildLabelOf],
-  ["busyViewOf", busyViewOf],
-  ["changesSinceOf", changesSinceOf],
-  ["downloadedViewOf", downloadedViewOf],
-  ["downloadingViewOf", downloadingViewOf],
-  ["eventViewOf", eventViewOf],
-  ["installActionOf", installActionOf],
-  ["installViewOf", installViewOf],
-  ["instantOf", instantOf],
-  ["megabytesOf", megabytesOf],
-  ["phoneViewOf", phoneViewOf],
-  ["quietViewOf", quietViewOf],
-];
-const EMBEDDED_SCRIPT = [
-  `const BUILD_NUMBER = ${BUILD_NUMBER.toString()};`,
-  ...EMBEDDED_CONSTANTS.map(
-    ([name, value]: [string, number | string]): string =>
-      `const ${name} = ${JSON.stringify(value)};`
-  ),
-  ...EMBEDDED_FUNCTIONS.map(
-    ([name, fn]: [string, (...args: never[]) => unknown]): string =>
-      `const ${name} = ${fn.toString()};`
-  ),
-].join("\n");
+const PAGE_VERSION = /const PAGE = "(?<version>[^"]+)"/u;
 
 const PAGE_STYLE = `
 @font-face { font-family: "DM Sans"; src: url("/assets/DMSans.ttf") format("truetype"); font-weight: 200 800; font-display: swap; }
@@ -386,6 +42,13 @@ header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 .meter span { display: block; height: 100%; width: 0; background: var(--fg); border-radius: 999px; transition: width 0.4s ease; }
 .meter.wait span { width: 30%; animation: wait 1.4s ease-in-out infinite alternate; opacity: 0.5; }
 @keyframes wait { from { transform: translateX(-10%); } to { transform: translateX(240%); } }
+.next { background: var(--wash); border-radius: 18px; padding: 14px 16px 16px; }
+.next p { margin: 0; font-weight: 600; } .next small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.next[data-tone="flag"] p { color: var(--flag); } .next[data-tone="flag"] small { color: var(--muted); }
+.steps { display: flex; gap: 4px; margin-top: 12px; }
+.steps i { flex: 1; height: 6px; border-radius: 999px; background: var(--tint); }
+.steps i.done { background: var(--fg); } .steps i.now { background: var(--fg); animation: now 1.6s ease-in-out infinite alternate; }
+@keyframes now { from { opacity: 0.25; } to { opacity: 0.75; } }
 .facts { display: grid; gap: 2px; }
 .fact { display: flex; justify-content: space-between; gap: 12px; padding: 12px 16px; background: var(--wash); font-size: 15px; }
 .fact:first-child { border-radius: 18px 18px 4px 4px; } .fact:last-child { border-radius: 4px 4px 18px 18px; }
@@ -401,14 +64,18 @@ header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 .pill[hidden] { display: none; }
 h2 { font: 600 17px var(--text); margin: 0 0 12px; }
 h3 { font: 600 13px var(--text); color: var(--muted); margin: 20px 0 10px; }
-.notes { margin: 0 0 10px; font-size: 15px; }
+ul.better { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+ul.better li { position: relative; padding-left: 18px; font-size: 16px; }
+ul.better li::before { content: ""; position: absolute; left: 2px; top: 0.6em; width: 6px; height: 6px; border-radius: 50%; background: var(--ai); }
+details { margin-top: 18px; } summary { color: var(--muted); font: 600 13px/44px var(--text); cursor: pointer; }
+.fresh { margin: 0; color: var(--muted); font-size: 12px; text-align: center; }
 ul.changes { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
 ul.changes li { font-size: 15px; }
 ul.changes small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 ul.older li { color: var(--muted); }
 .more { margin-top: 12px; }
 [hidden] { display: none !important; }
-@media (prefers-reduced-motion: reduce) { .meter span { transition: none; } .meter.wait span { animation: none; width: 100%; opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .meter span { transition: none; } .meter.wait span { animation: none; width: 100%; opacity: 0.3; } .steps i.now { animation: none; opacity: 0.5; } }
 `;
 
 const TICK_SVG =
@@ -418,6 +85,7 @@ const TICK_SVG =
  * rest calmly, and keeps his notifications switch. */
 const PAGE_SCRIPT = `
 ${EMBEDDED_SCRIPT}
+const PAGE = "__PAGE__";
 const $ = (id) => document.getElementById(id);
 const TICK = ${JSON.stringify(TICK_SVG)};
 let status;
@@ -425,6 +93,8 @@ let reached = true;
 let tappedAt = 0;
 let timer = 0;
 let showAll = false;
+let checkedAt = 0;
+let isChecking = true;
 const make = (tag, text, cls) => { const el = document.createElement(tag); if (text !== undefined) el.textContent = text; if (cls) el.className = cls; return el; };
 function fact(label, value, note) {
   const row = make("div", undefined, "fact");
@@ -462,16 +132,28 @@ function draw() {
   if (latest) facts.append(fact("Newest", buildLabelOf(latest.build), "build " + latest.build + " · " + (latest.bytes / 1048576).toFixed(1) + " MB"));
   facts.hidden = !facts.children.length;
   $("notify").hidden = !reached;
+  const next = reached && status ? makingViewOf(status, now) : undefined;
+  $("next").hidden = !next;
+  if (next) {
+    $("next").dataset.tone = next.tone;
+    $("nextTitle").textContent = next.title;
+    $("nextDetail").textContent = next.detail;
+    $("steps").hidden = next.tone !== "busy";
+    const bars = Array.from({ length: next.of }, (_, i) => i < next.done ? "done" : i === next.done ? "now" : "");
+    if ($("steps").dataset.at !== bars.join()) { $("steps").dataset.at = bars.join(); $("steps").replaceChildren(...bars.map((cls) => make("i", undefined, cls))); }
+  }
+  $("fresh").textContent = isChecking ? "Checking" : reached ? "Checked " + agoOf(new Date(checkedAt).toISOString(), now) : checkedAt ? "Last reached your Mac " + agoOf(new Date(checkedAt).toISOString(), now) : "Not reached yet";
   $("whatsNew").hidden = !latest;
   if (latest) {
-    $("notes").hidden = !latest.notes;
-    $("notes").textContent = latest.notes || "";
+    const better = improvementsOf(latest, phone ? phone.build : "");
+    $("better").replaceChildren(...better.map((line) => make("li", line)));
+    $("better").hidden = !better.length;
     const since = phone && phone.build !== latest.build ? buildInstantOf(phone.build) : 0;
     const all = showAll ? latest.changes : latest.changes.slice(0, 8);
     const item = (c) => { const li = make("li", c.subject); li.append(make("small", agoOf(c.at, now))); return li; };
     const fresh = since ? all.filter((c) => Date.parse(c.at) > since) : all;
     const older = since ? all.filter((c) => Date.parse(c.at) <= since) : [];
-    $("newTitle").textContent = since && fresh.length ? "New since your iPhone's build" : "What's new";
+    $("newTitle").textContent = since && better.length ? "New since your iPhone's build" : "What's new";
     $("changes").replaceChildren(...fresh.map(item));
     $("changes").hidden = !fresh.length;
     $("olderTitle").hidden = !older.length;
@@ -482,23 +164,45 @@ function draw() {
   }
   return view.isLive;
 }
+// A newer page from the Mac replaces this one, once per version and never during an install.
+function renew(isLive) {
+  const next = status && status.page;
+  if (isLive || !reached || !next || next === PAGE || sessionStorage.getItem("page") === next) return;
+  sessionStorage.setItem("page", next);
+  location.reload();
+}
+let asked = 0;
 async function refresh() {
   clearTimeout(timer);
+  asked += 1;
+  const mine = asked;
+  isChecking = true;
+  if (Date.now() - checkedAt > 60000) draw();
   const controller = new AbortController();
   const limit = setTimeout(() => controller.abort(), 10000);
   try {
     const res = await fetch("/status.json", { cache: "no-store", signal: controller.signal });
     if (!res.ok) throw new Error(String(res.status));
-    status = await res.json();
+    const answer = await res.json();
+    if (mine !== asked) return;
+    status = answer;
     reached = true;
-  } catch { reached = false; }
+    checkedAt = Date.now();
+  } catch { if (mine !== asked) return; reached = false; }
   finally { clearTimeout(limit); }
+  isChecking = false;
   const live = draw();
-  timer = setTimeout(refresh, live ? 1500 : reached ? 30000 : 5000);
+  renew(live);
+  const isMaking = reached && status.making && status.making.isRunning;
+  timer = setTimeout(refresh, live ? 1500 : isMaking || !reached ? 4000 : 15000);
 }
 $("install").addEventListener("click", () => { tappedAt = Date.now(); draw(); setTimeout(refresh, 800); });
 $("more").addEventListener("click", () => { showAll = true; draw(); });
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
+// iOS freezes a Home Screen copy in the background: every way back asks the Mac again at once.
+const isVisible = () => document.visibilityState === "visible";
+document.addEventListener("visibilitychange", () => { if (isVisible()) refresh(); });
+addEventListener("pageshow", (event) => { if (event.persisted) refresh(); });
+addEventListener("online", refresh);
 
 // Notifications: only the Home Screen copy can ask (iOS); the switch subscribes this phone with the Mac's key.
 const isStandalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
@@ -558,10 +262,20 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").the
 refresh();
 `;
 
+const PAGE_VERSION_MARK = "__PAGE__";
+const HASH_RADIX = 36;
+/** Names one exact page, so an open copy knows when the Mac serves another. */
+const pageVersionOf = (html: string): string =>
+  Bun.hash(html).toString(HASH_RADIX);
+
+/** The version a page carries (`status.json` names the served one). */
+const versionInPage = (html: string): string =>
+  PAGE_VERSION.exec(html)?.groups?.version ?? "";
+
 /** The page shell; everything in it comes from `status.json` and the script above. */
 const otaLandingHtml = (opts: { title: string }): string => {
   const title = Bun.escapeHTML(opts.title);
-  return `<!doctype html>
+  const html = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -581,7 +295,7 @@ const otaLandingHtml = (opts: { title: string }): string => {
   <main>
     <header>
       <img src="/assets/icon-180.png" alt="">
-      <div><h1>${title}</h1><p>Builds from your Mac</p></div>
+      <div><h1>${title}</h1><p>Builds for your iPhone</p></div>
     </header>
     <section class="stage" id="stage" data-tone="quiet" aria-live="polite">
       <p class="title" id="title">Checking</p>
@@ -589,24 +303,33 @@ const otaLandingHtml = (opts: { title: string }): string => {
       <div class="meter" id="meter" hidden><span></span></div>
       <a class="button" id="install" hidden>Install</a>
     </section>
+    <section class="next" id="next" aria-live="polite" hidden>
+      <p><span id="nextTitle"></span><small id="nextDetail"></small></p>
+      <div class="steps" id="steps"></div>
+    </section>
     <section class="facts" id="facts" hidden></section>
     <section id="whatsNew" hidden>
       <h2 id="newTitle">What's new</h2>
-      <p class="notes" id="notes" hidden></p>
-      <ul class="changes" id="changes"></ul>
-      <h3 id="olderTitle" hidden>Already on your iPhone</h3>
-      <ul class="changes older" id="older" hidden></ul>
-      <button class="pill quiet more" id="more" hidden></button>
+      <ul class="better" id="better"></ul>
+      <details>
+        <summary>Every change, as merged</summary>
+        <ul class="changes" id="changes"></ul>
+        <h3 id="olderTitle" hidden>Already on your iPhone</h3>
+        <ul class="changes older" id="older" hidden></ul>
+        <button class="pill quiet more" id="more" hidden></button>
+      </details>
     </section>
     <section class="notify" id="notify">
       <p><span id="notifyTitle">Get notified of new builds</span><small id="notifyNote"></small></p>
       <div><button class="pill quiet" id="notifyTest" hidden>Test</button> <button class="pill" id="notifyOn" hidden>Turn on</button></div>
     </section>
+    <p class="fresh" id="fresh">Checking</p>
   </main>
   <script>${PAGE_SCRIPT}</script>
 </body>
 </html>
 `;
+  return html.replace(PAGE_VERSION_MARK, pageVersionOf(html));
 };
 
 /** The Home Screen copy's manifest: its own name, Life's icon, black. */
@@ -650,14 +373,4 @@ self.addEventListener("notificationclick", (event) => {
 });
 `;
 
-export type { InstallView, PageBuild, PageStatus, PhoneReport };
-export {
-  agoOf,
-  buildInstantOf,
-  buildLabelOf,
-  changesSinceOf,
-  installViewOf,
-  otaLandingHtml,
-  SERVICE_WORKER,
-  webManifestOf,
-};
+export { otaLandingHtml, SERVICE_WORKER, versionInPage, webManifestOf };

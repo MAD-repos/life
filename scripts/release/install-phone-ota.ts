@@ -26,6 +26,7 @@ import {
   SIGNING_CERT,
   VOICE_SUPPORT_DIR,
 } from "./ota-signing";
+import type { MakingStep, PastNotes } from "./ota-view";
 import { archivePhone } from "./phone-archive";
 import {
   archivePhoneOnGitHub,
@@ -283,7 +284,7 @@ async function waitHealthy(
 }
 
 /** The page's own files, copied beside its server: code under these names, and the icon and font it shows. */
-const OTA_CODE = ["ota-page.ts", "ota-push.ts"];
+const OTA_CODE = ["ota-page.ts", "ota-push.ts", "ota-view.ts"];
 const OTA_ASSETS: Record<string, string> = {
   "DMSans.ttf": join(ROOT, "assets/fonts/DMSans.ttf"),
   "icon-180.png": join(ROOT, "assets/brand/app-icon-180.png"),
@@ -486,6 +487,21 @@ export const verifyOtaFeed = async (
   }
 };
 
+const KEPT_NOTES = 30;
+const readServedBuild = async (path: string): Promise<OtaBuild | undefined> =>
+  (await Bun.file(path).exists()) ? await Bun.file(path).json() : undefined;
+
+/** The served build's notes, then those it kept: what an iPhone several builds behind has missed. */
+const earlierNotesOf = (served: OtaBuild | undefined): PastNotes[] =>
+  served === undefined
+    ? []
+    : [
+        ...(served.notes === undefined || served.notes === ""
+          ? []
+          : [{ build: served.build, notes: served.notes }]),
+        ...(served.earlier ?? []),
+      ].slice(0, KEPT_NOTES);
+
 async function main() {
   await inHeavyLane("release");
 
@@ -523,12 +539,26 @@ async function main() {
 
   await rm(exportDir, { force: true, recursive: true });
 
+  const startedAt = clock().toISOString();
+  const makingPath = join(otaDir, "making.json");
+  const onStep = (step: MakingStep): Promise<number> =>
+    Bun.write(
+      makingPath,
+      JSON.stringify({
+        pid: process.pid,
+        startedAt,
+        step,
+        stepAt: clock().toISOString(),
+      })
+    );
+
   const declared = await declaredEntitlements(otaTargetsOf(baseBundleId), {
     baseBundleId,
     teamId,
   });
   const archiveLocally = async (): Promise<string> => {
     const localBuild = buildNumber();
+    await onStep("mac");
     await archivePhone({
       archivePath,
       build: localBuild,
@@ -543,11 +573,13 @@ async function main() {
     if (dirty || opts.configuration !== "Release") {
       throw new Error("GitHub compiles only a committed Release build");
     }
+    await onStep("github");
     return await archivePhoneOnGitHub({
       archivePath,
       commit: gitOut(ROOT, ["rev-parse", "HEAD"]),
       declared,
       gh: ghIn(ROOT),
+      onStep,
     });
   };
   const build = opts.compileOnGitHub
@@ -559,6 +591,7 @@ async function main() {
     );
   }
 
+  await onStep("sign");
   await Bun.write(exportPlist, exportOptionsPlist({ profiles, teamId }));
   await timedStep("export ipa", () =>
     execOk(
@@ -598,6 +631,10 @@ async function main() {
   const manifestUrl = `${baseUrl}/manifest.plist?v=${build}`;
   const installUrl = otaInstallLink(manifestUrl);
 
+  await onStep("publish");
+  const earlier = earlierNotesOf(
+    await readServedBuild(join(publicDir, "build.json"))
+  );
   // The build lists main's last 40 merges; the page splits them at his iPhone's build.
   let ipaBytes = 0;
   await publishOtaFeed(
@@ -631,8 +668,10 @@ async function main() {
           ])
         ),
         commit,
+        earlier,
         installUrl,
         notes: opts.notes,
+        tookMs: clock().getTime() - Date.parse(startedAt),
       };
       await Bun.write(join(staged, "build.json"), JSON.stringify(latest));
     },
@@ -676,6 +715,7 @@ async function main() {
       }
     }
   );
+  await rm(makingPath, { force: true });
   console.log(
     `\n${APP.title} ${build} (${commit}, ${(ipaBytes / (1024 * 1024)).toFixed(1)} MB)`
   );
@@ -687,4 +727,4 @@ if (import.meta.main) {
   await main();
 }
 
-export { publishOtaFeed };
+export { earlierNotesOf, publishOtaFeed };
