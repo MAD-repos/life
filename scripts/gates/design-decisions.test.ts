@@ -717,6 +717,17 @@ for (const [id, check] of Object.entries(checks)) {
   test(id, check);
 }
 
+describe("dictation", () => {
+  test("the dictation waveform fades at both edges without dimming the center", () => {
+    const stream = app("Dictation/DictationStream");
+    expect(stream).toContain("min(rect.minX, size.width - rect.maxX)");
+    expect(stream).toContain(
+      "min(Self.fade, max(1, (size.width - Self.bar) / 2))"
+    );
+    expect(stream).toContain("min(max(edge / fadeWidth, 0), 1)");
+  });
+});
+
 describe("composer", () => {
   test("the photo picker belongs to one sheet and partial imports require a second choice", () => {
     const door = app("Root/OutsideThread");
