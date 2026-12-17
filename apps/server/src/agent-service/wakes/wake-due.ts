@@ -131,8 +131,9 @@ function dueOf(
 /**
  * Whether a due wake's inferred matter refuses unattended work (read here, at dispatch):
  * - A reply matter's worker runs only on his standing ask: a wake queued before he turned Draft my replies off is not
- *   delivered (`isUnaskedReplyOf`). Asked reply matters from unknown senders are admitted here and constrained to
- *   read-only power at dispatch by B2's `powerOf(assignment, matter)`.
+ *   delivered (`isUnaskedReplyOf`). Asked reply matters from unknown senders are admitted here and run read-only:
+ *   the turn's power is `readAssignmentPower`'s, set on its credential as it is claimed (`runAgentTurn`) and read by
+ *   `dispatchWake` below.
  * - Other inferred matters still check the trust boundary (`isMatterAuthorizedForUnattendedWork`) unless opened by the
  *   owner, woken by an explicit owner ask/answer, or matched by an explicitly authorized wait filter.
  */
@@ -365,8 +366,6 @@ async function dispatchWake(
   if (signal.aborted) {
     throw new PrePromptCancelled("cancelled");
   }
-  // TODO(B2): call powerOf(s, matter) from agent-service/assignments/ once B2 lands so unknown-sender reply matters
-  // run read-only (`power: "reads"`) and never reuse a full-power session.
   const agent = sessionAgentFor(db, a, {
     assignmentId: s.id,
     cause,

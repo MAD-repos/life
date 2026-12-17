@@ -334,7 +334,7 @@ it("reply-matter-owner-opened-stays: his own assignment on a reply matter is nev
 });
 
 describe("reply matter trust", () => {
-  it("reply-matter-stranger-routes-and-dispatches: a stranger's reply matter gets a worker and dispatches (B2 constrains power)", async () => {
+  it("reply-matter-stranger-dispatches-read-only: an unknown sender's reply matter gets a worker that runs with power reads", async () => {
     const { asg, s } = await pollReplyNews({
       agentReplies: true,
       people: [],
@@ -346,6 +346,21 @@ describe("reply matter trust", () => {
     advance(MIN);
     await tick(s.agentService, false);
     expect(s.fake.said.length).toBeGreaterThan(runs);
+    expect(s.fake.said.at(-1)?.power).toBe("reads");
+  });
+
+  it("reply-matter-known-dispatches-full: a known person's reply matter gets a worker that runs with power full", async () => {
+    const { asg, s } = await pollReplyNews({
+      agentReplies: true,
+      requestsOnly: false,
+      stepKind: "to_do",
+    });
+    expect(asg).toBeDefined();
+    const runs = s.fake.said.length;
+    advance(MIN);
+    await tick(s.agentService, false);
+    expect(s.fake.said.length).toBeGreaterThan(runs);
+    expect(s.fake.said.at(-1)?.power).toBe("full");
   });
 
   it("reply-matter-no-backlog: under requests-only, a reply from before the switch gets no worker", async () => {

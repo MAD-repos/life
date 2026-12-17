@@ -189,7 +189,7 @@ const isAuthorizedForClaim = (
   const wakeAt = Date.parse(w.source?.at ?? w.until ?? w.at);
   if (isReplyMatterOf(matter)) {
     // His standing ask ("Draft my replies") covers new messages since requests-only began, not a backlog.
-    // Unknown senders are judged by the observer and constrained to read-only power at dispatch (B2 `powerOf`).
+    // Unknown senders are judged by the observer and run read-only (`readAssignmentPower`, set on the turn as it is claimed).
     return isAskedReplyOf(matter) && (cutoff === undefined || wakeAt >= cutoff);
   }
   const isAllowed = people
@@ -212,7 +212,8 @@ const isAuthorizedForClaim = (
 
 /**
  * Subject-based claim for an unleased eligible Matter wake: verifies the Matter is open, not owner-held, not parked,
- * passes the SECURITY.md:82 trust boundary (`isMatterAuthorizedForUnattendedWork`), and honors `requestedWorkSince`
+ * passes the trust boundary (SECURITY.md, "Agents": `isMatterAuthorizedForUnattendedWork`; a reply matter he asked for by
+ * Draft my replies instead, read-only for an unknown sender), and honors `requestedWorkSince`
  * before claiming a standing worker profile (`selectWorkerOf`). Never spawns ad-hoc agents.
  */
 const claimUnassignedMatter = (
