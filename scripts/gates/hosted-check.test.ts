@@ -1,15 +1,23 @@
 import { describe, expect, test as it } from "bun:test";
+import { chmod } from "node:fs/promises";
+import { join } from "node:path";
 import { YAML } from "bun";
 import { z } from "zod";
+import { testWorkspace } from "../shared/test-workspace";
 import { checkCommands } from "./check-commands";
+import type { HostedStep } from "./hosted-check";
 import {
   hostedGroups,
   hostedSteps,
   partitionAppleSteps,
+  runApplePhases,
   scopedHostedSteps,
 } from "./hosted-check";
 import { ALL_HOSTED_MATRIX } from "./hosted-plan";
 import { phoneBuildCommand, swiftGateStepsOf } from "./swift-check-steps";
+
+const EXECUTABLE_MODE = 0o755;
+const expr = (body: string): string => `$\u007b{ ${body} }}`;
 
 const unsafeConfig =
   /secrets\.|environment:|self-hosted|pull_request_target|persist-credentials: true/u;
@@ -29,15 +37,40 @@ const statusJob = z.object({
     )
     .length(1),
 });
+const stepSchema = z.object({
+  env: z.record(z.string(), z.string()).optional(),
+  id: z.string().optional(),
+  if: z.string().optional(),
+  name: z.string().optional(),
+  run: z.string().optional(),
+  uses: z.string().optional(),
+  with: z.record(z.string(), z.unknown()).optional(),
+});
 const workflowSchema = z.object({
   jobs: z.object({
     pending: statusJob,
+    prune: z.object({
+      if: z.string(),
+      needs: z.string(),
+      permissions: z.strictObject({ actions: z.literal("write") }),
+      "runs-on": z.literal("ubuntu-24.04"),
+      steps: z
+        .array(
+          z.object({
+            env: z.record(z.string(), z.string()),
+            run: z.string(),
+            uses: z.never().optional(),
+          })
+        )
+        .length(1),
+    }),
     result: statusJob.extend({ needs: z.array(z.string()) }),
     check: z.object({
       permissions: z.never().optional(),
       if: z.string(),
       needs: z.string(),
-      steps: z.array(z.object({ run: z.string().optional() })),
+      outputs: z.record(z.string(), z.string()),
+      steps: z.array(stepSchema),
       strategy: z.object({
         matrix: z.object({
           include: z.string(),
@@ -49,7 +82,7 @@ const workflowSchema = z.object({
       if: z.string(),
       outputs: z.record(z.string(), z.string()),
       "runs-on": z.string(),
-      steps: z.array(z.object({ run: z.string().optional() })),
+      steps: z.array(stepSchema),
     }),
   }),
   on: z.unknown(),
@@ -145,7 +178,12 @@ describe("base comparison", () => {
     expect(jobs.baseline.steps[0]?.with?.ref).toContain(
       "github.job == 'baseline' && needs.plan.outputs.base"
     );
-    for (const name of ["Write group proof marker", "Save group proof cache"]) {
+    for (const name of [
+      "Prepare Swift build cache",
+      "Save Swift build cache",
+      "Write group proof marker",
+      "Save group proof cache",
+    ]) {
       expect(
         jobs.baseline.steps.find((step) => step.name === name)?.if
       ).toContain("github.job == 'check'");
@@ -158,6 +196,65 @@ describe("base comparison", () => {
       contents: "read",
       actions: "read",
     });
+  });
+});
+
+const runPhaseCase = async (
+  steps: readonly HostedStep[],
+  failing: ReadonlySet<string>
+): Promise<{
+  failed: string[];
+  isBuildsOk: boolean;
+  output: string;
+  ran: string[];
+}> => {
+  using dir = testWorkspace();
+  const out = join(dir.path, "github-output");
+  const failed: string[] = [];
+  const ran: string[] = [];
+  const { isBuildsOk } = await runApplePhases(steps, failed, {
+    githubOutput: out,
+    runStep: (step: HostedStep): Promise<number> => {
+      ran.push(step.name);
+      return Promise.resolve(failing.has(step.name) ? 1 : 0);
+    },
+  });
+  return { failed, isBuildsOk, output: await Bun.file(out).text(), ran };
+};
+
+describe("apple build-cache output", () => {
+  it("emits builds_ok=true when builds pass despite red lints or periphery", async () => {
+    const apple = hostedSteps("apple", "darwin");
+    const redLint = await runPhaseCase(
+      apple,
+      new Set(["swiftlint", "swift ast"])
+    );
+    expect(redLint.isBuildsOk).toBe(true);
+    expect(redLint.output).toBe("builds_ok=true\n");
+    expect(redLint.failed.sort(compare)).toStrictEqual([
+      "swift ast",
+      "swiftlint",
+    ]);
+    expect(redLint.ran).toContain("periphery");
+
+    const redPeriphery = await runPhaseCase(apple, new Set(["periphery"]));
+    expect(redPeriphery.isBuildsOk).toBe(true);
+    expect(redPeriphery.output).toBe("builds_ok=true\n");
+    expect(redPeriphery.failed).toStrictEqual(["periphery"]);
+  });
+
+  it("emits builds_ok=false when a build fails or no build runs", async () => {
+    const apple = hostedSteps("apple", "darwin");
+    const redBuild = await runPhaseCase(apple, new Set(["xcodebuild"]));
+    expect(redBuild.isBuildsOk).toBe(false);
+    expect(redBuild.output).toBe("builds_ok=false\n");
+    expect(redBuild.failed).toStrictEqual(["xcodebuild"]);
+    expect(redBuild.ran).not.toContain("periphery");
+
+    const lintOnly = apple.filter((step) => step.name === "swiftlint");
+    const noBuilds = await runPhaseCase(lintOnly, new Set());
+    expect(noBuilds.isBuildsOk).toBe(false);
+    expect(noBuilds.output).toBe("builds_ok=false\n");
   });
 });
 describe("branch dispatch reporting", () => {
@@ -183,25 +280,263 @@ describe("branch dispatch reporting", () => {
       "needs.check.result == 'failure' && 'failure' || contains(needs.*.result, 'cancelled') && 'error'"
     );
     expect(result.env.STATE).toContain(
-      "needs.plan.result == 'success' && needs.check.result == 'success' && 'success' || 'failure'"
+      "needs.plan.result == 'success' && (needs.check.result == 'success' || (needs.check.result == 'skipped' && needs.plan.outputs.has_jobs == 'false')) && 'success' || 'failure'"
     );
   });
 });
 
-describe("hosted workflow", () => {
-  it("looks up the planned Apple key and only saves successful unfiltered proof", async () => {
+const runPruneStep = async (
+  pruneRun: string,
+  options: {
+    caches: unknown[];
+    deleteExit?: Record<string, { code: number; stderr?: string }>;
+    savedKey: string;
+  }
+): Promise<{ code: number; deleted: string[] }> => {
+  using dir = testWorkspace();
+  const binDir = join(dir.path, "bin");
+  const logPath = join(dir.path, "deleted.log");
+  const cachesPath = join(dir.path, "caches.json");
+  const deleteConfigPath = join(dir.path, "delete-config.json");
+  await Bun.write(cachesPath, JSON.stringify(options.caches));
+  await Bun.write(deleteConfigPath, JSON.stringify(options.deleteExit ?? {}));
+  const ghStub = join(binDir, "gh");
+  await Bun.write(
+    ghStub,
+    `#!/usr/bin/env bash
+set -euo pipefail
+if [[ "$1" == "cache" && "$2" == "list" ]]; then
+  cat "${cachesPath}"
+  exit 0
+fi
+if [[ "$1" == "cache" && "$2" == "delete" ]]; then
+  id="$3"
+  echo "$id" >> "${logPath}"
+  code=$(jq -r --arg id "$id" '.[$id].code // 0' "${deleteConfigPath}")
+  err=$(jq -r --arg id "$id" '.[$id].stderr // ""' "${deleteConfigPath}")
+  if [[ -n "$err" ]]; then echo "$err" >&2; fi
+  exit "$code"
+fi
+echo "unexpected gh args: $*" >&2
+exit 99
+`
+  );
+  await chmod(ghStub, EXECUTABLE_MODE);
+  const env: Record<string, string | undefined> = {
+    ...Bun.env,
+    ...Object.fromEntries([
+      ["GITHUB_REPOSITORY", "eric-edouard/life"],
+      ["PATH", `${binDir}:${Bun.env.PATH ?? ""}`],
+      ["SAVED_KEY", options.savedKey],
+    ]),
+  };
+  const proc = Bun.spawn(["bash", "-ec", pruneRun], {
+    cwd: dir.path,
+    env,
+    stderr: "pipe",
+    stdout: "pipe",
+  });
+  const code = await proc.exited;
+  const logFile = Bun.file(logPath);
+  const deleted = (await logFile.exists())
+    ? (await logFile.text()).trim().split("\n").filter(Boolean)
+    : [];
+  return { code, deleted };
+};
+
+const NEWEST_KEY = "swift-build-v2-xcode-27.2-hash-aaaa";
+const NEWEST_ID = 30;
+const SECOND_NEWEST_ID = 25;
+const SAMPLE_CACHES = [
+  {
+    createdAt: "2026-12-17T08:00:00Z",
+    id: 10,
+    key: "swift-build-v2-xcode-27.2-hash-0001",
+    ref: "refs/heads/main",
+  },
+  {
+    createdAt: "2026-12-17T10:00:00Z",
+    id: 20,
+    key: "swift-build-v2-xcode-27.2-hash-0003",
+    ref: "refs/heads/main",
+  },
+  {
+    createdAt: "2026-12-17T10:00:00Z",
+    id: 21,
+    key: "swift-build-v2-xcode-27.2-hash-0004",
+    ref: "refs/heads/main",
+  },
+  {
+    createdAt: "2026-12-17T12:00:00Z",
+    id: NEWEST_ID,
+    key: NEWEST_KEY,
+    ref: "refs/heads/main",
+  },
+  {
+    createdAt: "2026-12-17T09:00:00Z",
+    id: 15,
+    key: "swift-build-v2-xcode-27.2-hash-0002",
+    ref: "refs/heads/main",
+  },
+  {
+    createdAt: "2026-12-17T07:00:00Z",
+    id: 5,
+    key: "swift-build-v2-xcode-27.2-hash-0000",
+    ref: "refs/heads/main",
+  },
+  {
+    createdAt: "2026-12-17T11:00:00Z",
+    id: SECOND_NEWEST_ID,
+    key: "swift-build-v2-xcode-27.2-hash-0005",
+    ref: "refs/heads/main",
+  },
+  {
+    createdAt: "2026-12-17T06:00:00Z",
+    id: 99,
+    key: "swift-deps-xcode-27.2-hash",
+    ref: "refs/heads/main",
+  },
+  {
+    createdAt: "2026-12-17T06:00:00Z",
+    id: 98,
+    key: "swift-build-v2-xcode-27.2-hash-branch",
+    ref: "refs/heads/t3/other",
+  },
+];
+
+describe("hosted workflow caching and pruning", () => {
+  it("looks up proof caches on non-promotion branch dispatches and saves builds on builds_ok", async () => {
     const source = await Bun.file(".github/workflows/portable.yml").text();
-    expect(source).toContain("{{ steps.digests.outputs.apple_key }}");
-    expect(source).toContain("steps.proof-apple.outputs.cache-hit");
+    const workflow = workflowSchema.parse(YAML.parse(source));
+
+    for (const id of ["proof-voice", "proof-application", "proof-apple"]) {
+      const step = workflow.jobs.plan.steps.find((s) => s.id === id);
+      expect(step?.if).toContain("github.event_name == 'workflow_dispatch'");
+      expect(step?.if).toContain("github.ref_type == 'branch'");
+      expect(step?.if).toContain("inputs.title == ''");
+      expect(step?.if).toContain("inputs.filter == ''");
+      expect(step?.if).toContain(
+        "!startsWith(github.ref, 'refs/heads/promote/')"
+      );
+    }
+
+    const prepare = workflow.jobs.check.steps.find(
+      (s) => s.id === "prepare-swift-cache"
+    );
+    const saveBuild = workflow.jobs.check.steps.find(
+      (s) => s.id === "save-swift-cache"
+    );
+    expect(prepare?.if).toContain("!cancelled()");
+    expect(prepare?.if).not.toContain("success()");
+    expect(prepare?.if).toContain(
+      "steps.run-checks.outputs.builds_ok == 'true'"
+    );
+    expect(saveBuild?.if).toContain("!cancelled()");
+    expect(saveBuild?.if).not.toContain("success()");
+    expect(saveBuild?.if).toContain(
+      "steps.prepare-swift-cache.outcome == 'success'"
+    );
+    expect(saveBuild?.with?.key).toBe(
+      expr("steps.prepare-swift-cache.outputs.cache_key")
+    );
+    // Non-Apple matrix legs emit empty string so the runner skips overwriting Apple's saved key.
+    const outputExpr = workflow.jobs.check.outputs.saved_swift_build_key;
+    expect(outputExpr).toBe(
+      expr(
+        "steps.save-swift-cache.outcome == 'success' && steps.prepare-swift-cache.outputs.cache_key || ''"
+      )
+    );
+    const evalLegOutput = (outcome: string, cacheKey: string): string =>
+      outcome === "success" && cacheKey !== "" ? cacheKey : "";
+    const mergeMatrixOutput = (
+      legs: readonly { cacheKey: string; outcome: string }[]
+    ): string => {
+      let merged = "";
+      for (const leg of legs) {
+        const value = evalLegOutput(leg.outcome, leg.cacheKey);
+        if (value !== "") {
+          merged = value;
+        }
+      }
+      return merged;
+    };
+    const appleLeg = { cacheKey: NEWEST_KEY, outcome: "success" };
+    const linuxLeg = { cacheKey: "", outcome: "skipped" };
+    expect(mergeMatrixOutput([appleLeg, linuxLeg])).toBe(NEWEST_KEY);
+    expect(mergeMatrixOutput([linuxLeg, appleLeg])).toBe(NEWEST_KEY);
+    expect(
+      mergeMatrixOutput([
+        { cacheKey: NEWEST_KEY, outcome: "failure" },
+        linuxLeg,
+      ])
+    ).toBe("");
+    expect(workflow.jobs.prune.needs).toBe("check");
+    expect(workflow.jobs.prune.if).toContain("!cancelled()");
+    expect(workflow.jobs.prune.if).toContain("github.ref == 'refs/heads/main'");
+    expect(workflow.jobs.prune.steps[0]?.env.GH_TOKEN).toBe(
+      expr("github.token")
+    );
+    expect(workflow.jobs.prune.steps[0]?.env.SAVED_KEY).toBe(
+      expr("needs.check.outputs.saved_swift_build_key")
+    );
     const save = source.slice(source.indexOf("- name: Save group proof cache"));
     expect(save).toContain("if: success() && inputs.filter == ''");
     expect(save).toContain("{{ matrix.proofKey }}");
     expect(source).not.toContain("brew install xcodegen");
     expect(source).toContain("bun scripts/gates/swift-cache-mtimes.ts restore");
     expect(source).toContain("bun scripts/gates/swift-cache-mtimes.ts save");
-    expect(source).toContain("github.ref == 'refs/heads/main'");
   });
 
+  it("prune step keeps the newest 2 main swift-build-v2 caches, skips if saved key is absent, and tolerates 404", async () => {
+    const source = await Bun.file(".github/workflows/portable.yml").text();
+    const pruneRun =
+      workflowSchema.parse(YAML.parse(source)).jobs.prune.steps[0]?.run ?? "";
+
+    const pruned = await runPruneStep(pruneRun, {
+      caches: SAMPLE_CACHES,
+      savedKey: NEWEST_KEY,
+    });
+    expect(pruned.code).toBe(0);
+    expect(pruned.deleted).toStrictEqual(["21", "20", "15", "10", "5"]);
+
+    const absent = await runPruneStep(pruneRun, {
+      caches: SAMPLE_CACHES,
+      savedKey: "swift-build-v2-xcode-27.2-hash-missing",
+    });
+    expect(absent.code).toBe(0);
+    expect(absent.deleted).toStrictEqual([]);
+
+    const onlyTwo = await runPruneStep(pruneRun, {
+      caches: SAMPLE_CACHES.filter(
+        (c) => c.id === NEWEST_ID || c.id === SECOND_NEWEST_ID
+      ),
+      savedKey: NEWEST_KEY,
+    });
+    expect(onlyTwo.code).toBe(0);
+    expect(onlyTwo.deleted).toStrictEqual([]);
+
+    const with404 = await runPruneStep(pruneRun, {
+      caches: SAMPLE_CACHES,
+      deleteExit: {
+        "20": { code: 1, stderr: "HTTP 404: Could not find any caches" },
+      },
+      savedKey: NEWEST_KEY,
+    });
+    expect(with404.code).toBe(0);
+    expect(with404.deleted).toStrictEqual(["21", "20", "15", "10", "5"]);
+
+    const with403 = await runPruneStep(pruneRun, {
+      caches: SAMPLE_CACHES,
+      deleteExit: {
+        "20": { code: 1, stderr: "HTTP 403: Resource not accessible" },
+      },
+      savedKey: NEWEST_KEY,
+    });
+    expect(with403.code).toBe(1);
+  });
+});
+
+describe("hosted workflow", () => {
   it("runs planned synthetic groups read-only on dispatch and main's Swift refresh, never on PRs, without credentials", async () => {
     const source = await Bun.file(".github/workflows/portable.yml").text();
     const workflow = workflowSchema.parse(YAML.parse(source));

@@ -28,9 +28,43 @@ interface HostedPlanInput {
   changedFiles?: string[];
   dispatchGroup?: string;
   eventName: string;
+  filter?: string;
   proofKeys?: Partial<Record<HostedGroup, string>>;
+  ref?: string;
   skipGroups?: readonly string[];
+  title?: string;
 }
+
+const BRANCH_REF_PREFIX = "refs/heads/";
+const PROMOTE_REF_PREFIX = "refs/heads/promote/";
+const PROMOTE_BRANCH_PREFIX = "promote/";
+
+/** Promotion dispatches (titled or on promote/* refs) always verify in full. */
+const isPromotionDispatch = (ref?: string, title?: string): boolean => {
+  const normalizedRef = ref?.trim() ?? "";
+  return (
+    (title ?? "") !== "" ||
+    normalizedRef.startsWith(PROMOTE_REF_PREFIX) ||
+    normalizedRef.startsWith(PROMOTE_BRANCH_PREFIX)
+  );
+};
+
+/** Proof reuse on workflow_dispatch is restricted to unfiltered, non-promotion branch dispatches. */
+const canReuseDispatchProof = ({
+  filter,
+  ref,
+  title,
+}: {
+  filter?: string;
+  ref?: string;
+  title?: string;
+}): boolean => {
+  if ((filter ?? "") !== "" || isPromotionDispatch(ref, title)) {
+    return false;
+  }
+  const normalizedRef = ref?.trim() ?? "";
+  return normalizedRef.startsWith(BRANCH_REF_PREFIX);
+};
 
 const ALL_HOSTED_MATRIX: readonly HostedMatrixEntry[] = [
   {
@@ -124,20 +158,30 @@ const planHostedMatrix = ({
   proofKeys,
   dispatchGroup,
   eventName,
+  filter,
+  ref,
   skipGroups = [],
+  title,
 }: HostedPlanInput): HostedMatrixEntry[] => {
   if (eventName === "workflow_dispatch") {
     const requested = dispatchGroup?.trim() || "all";
-    if (requested === "all") {
-      return withProofKeys(ALL_HOSTED_MATRIX, proofKeys);
-    }
-    const matched = ALL_HOSTED_MATRIX.filter(
-      (entry: HostedMatrixEntry): boolean => entry.group === requested
-    );
-    if (matched.length === 0) {
+    const selected =
+      requested === "all"
+        ? ALL_HOSTED_MATRIX
+        : ALL_HOSTED_MATRIX.filter(
+            (entry: HostedMatrixEntry): boolean => entry.group === requested
+          );
+    if (selected.length === 0) {
       throw new Error(`Unknown dispatch group: ${requested}`);
     }
-    return withProofKeys(matched, proofKeys);
+    const skipSet = canReuseDispatchProof({ filter, ref, title })
+      ? new Set(skipGroups.filter(Boolean))
+      : new Set<string>();
+    const planned = selected.filter(
+      (entry: HostedMatrixEntry): boolean =>
+        entry.group === "static" || !skipSet.has(entry.group)
+    );
+    return withProofKeys(planned, proofKeys);
   }
 
   // A push to main only refreshes main's Swift build cache. Nobody waits on it; promotion verifies in full.
@@ -159,7 +203,10 @@ const planHostedMatrix = ({
     return withProofKeys(ALL_HOSTED_MATRIX, proofKeys);
   }
 
-  const skipSet = new Set(skipGroups.filter(Boolean));
+  const skipSet =
+    (filter ?? "") === ""
+      ? new Set(skipGroups.filter(Boolean))
+      : new Set<string>();
   return withProofKeys(planPullRequestMatrix(files, skipSet), proofKeys);
 };
 
@@ -204,15 +251,39 @@ const CLI_OPTIONS = {
   options: {
     base: { type: "string" },
     event: { type: "string" },
+    filter: { type: "string" },
     "github-output": { type: "string" },
     group: { type: "string" },
     head: { type: "string" },
     mode: { type: "string" },
+    ref: { type: "string" },
     "skip-groups": { type: "string" },
+    title: { type: "string" },
   },
   usage:
-    "Usage: bun scripts/gates/hosted-plan.ts --event <name> [--mode digests|matrix] [--group <group>] [--base <sha>] [--head <sha>] [--skip-groups <csv>] [--github-output <path>]",
+    "Usage: bun scripts/gates/hosted-plan.ts --event <name> [--mode digests|matrix] [--group <group>] [--ref <ref>] [--title <title>] [--filter <path>] [--base <sha>] [--head <sha>] [--skip-groups <csv>] [--github-output <path>]",
 } as const;
+
+const reusedGroupsOf = (
+  input: HostedPlanInput,
+  matrix: readonly HostedMatrixEntry[]
+): string[] => {
+  const isReusable =
+    input.eventName === "pull_request" ||
+    (input.eventName === "workflow_dispatch" &&
+      canReuseDispatchProof({
+        filter: input.filter,
+        ref: input.ref,
+        title: input.title,
+      }));
+  if (!isReusable) {
+    return [];
+  }
+  const plannedGroups = new Set<string>(matrix.map((entry) => entry.group));
+  return (input.skipGroups ?? []).filter(
+    (group: string): boolean => group !== "static" && !plannedGroups.has(group)
+  );
+};
 
 const runCli = async (): Promise<void> => {
   const { values } = parseScriptArgs(CLI_OPTIONS);
@@ -248,23 +319,28 @@ const runCli = async (): Promise<void> => {
     .split(",")
     .map((item: string): string => item.trim())
     .filter(Boolean);
-  const matrix = planHostedMatrix({
+  const planInput: HostedPlanInput = {
     changedFiles,
-    proofKeys: keys,
     dispatchGroup: values.group,
     eventName,
+    filter: values.filter,
+    proofKeys: keys,
+    ref: values.ref,
     skipGroups,
-  });
+    title: values.title,
+  };
+  const matrix = planHostedMatrix(planInput);
   if (outputPath) {
     await appendFile(
       outputPath,
       `matrix=${JSON.stringify(matrix)}\nhas_jobs=${matrix.length > 0 ? "true" : "false"}\n`
     );
   }
+  const reusedGroups = reusedGroupsOf(planInput, matrix);
   const reusedNote =
-    skipGroups.length > 0 ? ` (reused: ${skipGroups.join(", ")})` : "";
+    reusedGroups.length > 0 ? ` (reused: ${reusedGroups.join(", ")})` : "";
   process.stdout.write(
-    `Planned hosted groups (${eventName}): ${matrix.map((entry) => entry.group).join(", ")}${reusedNote}\n`
+    `Planned hosted groups (${eventName}): ${matrix.map((entry) => entry.group).join(", ") || "none"}${reusedNote}\n`
   );
 };
 
@@ -273,4 +349,10 @@ if (import.meta.main) {
 }
 
 export type { HostedGroup, HostedMatrixEntry, HostedPlanInput };
-export { ALL_HOSTED_MATRIX, planHostedMatrix, proofKeysOf };
+export {
+  ALL_HOSTED_MATRIX,
+  canReuseDispatchProof,
+  isPromotionDispatch,
+  planHostedMatrix,
+  proofKeysOf,
+};
