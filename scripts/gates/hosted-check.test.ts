@@ -107,6 +107,58 @@ describe("hosted check commands", () => {
   });
 });
 
+describe("base comparison", () => {
+  it("runs only failed groups at the base without saving proof or granting write access", async () => {
+    const source = await Bun.file(".github/workflows/portable.yml").text();
+    const { jobs } = z
+      .object({
+        jobs: z.object({
+          failed: z.object({
+            if: z.string(),
+            steps: z.array(z.object({ run: z.string() })),
+          }),
+          baseline: z.object({
+            needs: z.array(z.string()),
+            "continue-on-error": z.boolean(),
+            strategy: z.unknown(),
+            steps: z.array(
+              z.object({
+                name: z.string().optional(),
+                if: z.string().optional(),
+                with: z.record(z.string(), z.unknown()).optional(),
+              })
+            ),
+          }),
+          compare: z.object({ permissions: z.unknown() }),
+        }),
+      })
+      .parse(YAML.parse(source));
+    expect(jobs.failed.if).toContain("needs.check.result == 'failure'");
+    expect(jobs.failed.steps[0]?.run).toContain(
+      'select(.conclusion == "failure")'
+    );
+    expect(jobs.baseline.needs).toStrictEqual(["plan", "failed"]);
+    expect(jobs.baseline["continue-on-error"]).toBe(true);
+    expect(JSON.stringify(jobs.baseline.strategy)).toContain(
+      "fromJSON(needs.failed.outputs.matrix)"
+    );
+    expect(jobs.baseline.steps[0]?.with?.ref).toContain(
+      "github.job == 'baseline' && needs.plan.outputs.base"
+    );
+    for (const name of ["Write group proof marker", "Save group proof cache"]) {
+      expect(
+        jobs.baseline.steps.find((step) => step.name === name)?.if
+      ).toContain("github.job == 'check'");
+    }
+    expect(source).toContain(
+      'gh api --allow-escape-sequences "$api/jobs/$job/logs" > "$job.log"'
+    );
+    expect(jobs.compare.permissions).toStrictEqual({
+      contents: "read",
+      actions: "read",
+    });
+  });
+});
 describe("branch dispatch reporting", () => {
   it("isolates status writes from branch code and reports the checked head even on failure", async () => {
     const source = await Bun.file(".github/workflows/portable.yml").text();
