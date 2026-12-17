@@ -343,35 +343,36 @@ private struct EntryView: View {
                     StepsLine(verb: live.step?.verb, what: live.step?.what ?? "", stage: live.stage)
                         .appears(Motion.fade)
                 }
-            } else if entry.answer != nil {
-                // Other changes' lines are on the receipt for the iOS UI thread to draw (plan 2026-12-17-write-receipts).
-                if let receipt = entry.memoryReceipt, !receipt.words.isEmpty {
-                    SavedMemoryRow(words: receipt.words)
+            } else {
+                if let receipt = entry.memoryReceipt, !receipt.isEmpty {
+                    WriteReceiptRow(receipt: receipt)
                 }
-                AnswerView(parts: thread.parts(of: entry), actions: actions, arrives: wasLive && !wasStreamed)
-                    // A long press selects his words in place; his reaction is in the selection's menu.
-                    .selectionMenu { _ in
-                        [
-                            UIMenu(
-                                title: "React", options: .displayInline,
-                                children: Self.reactions.map { e in
-                                    UIAction(title: e) { _ in react(e) }
-                                })
-                        ]
+                if entry.answer != nil {
+                    AnswerView(parts: thread.parts(of: entry), actions: actions, arrives: wasLive && !wasStreamed)
+                        // A long press selects his words in place; his reaction is in the selection's menu.
+                        .selectionMenu { _ in
+                            [
+                                UIMenu(
+                                    title: "React", options: .displayInline,
+                                    children: Self.reactions.map { e in
+                                        UIAction(title: e) { _ in react(e) }
+                                    })
+                            ]
+                        }
+                    if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) { ReactionMark(reaction: mine) }
+                    // Running work counts down each minute; settled or waiting Matters render their grounded current state.
+                    if hasRunningHanded {
+                        TimelineView(.everyMinute) { _ in handedRows }
+                    } else if !handedItems.isEmpty {
+                        handedRows
                     }
-                if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) { ReactionMark(reaction: mine) }
-                // Running work counts down each minute; settled or waiting Matters render their grounded current state.
-                if hasRunningHanded {
-                    TimelineView(.everyMinute) { _ in handedRows }
-                } else if !handedItems.isEmpty {
-                    handedRows
+                } else if entry.phase == .failed {
+                    Text(entry.failure).font(.threadSecondary).foregroundStyle(Palette.muted)
+                } else if entry.phase == .stopped {
+                    Text(GlanceCopy.stopped).font(.threadCaption).foregroundStyle(Palette.muted)
+                } else if let progress = entry.progress, thread.activityID == entry.id {
+                    StepsLine(verb: progress.verb, what: progress.what).frame(maxWidth: .infinity)
                 }
-            } else if entry.phase == .failed {
-                Text(entry.failure).font(.threadSecondary).foregroundStyle(Palette.muted)
-            } else if entry.phase == .stopped {
-                Text(GlanceCopy.stopped).font(.threadCaption).foregroundStyle(Palette.muted)
-            } else if let progress = entry.progress, thread.activityID == entry.id {
-                StepsLine(verb: progress.verb, what: progress.what).frame(maxWidth: .infinity)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

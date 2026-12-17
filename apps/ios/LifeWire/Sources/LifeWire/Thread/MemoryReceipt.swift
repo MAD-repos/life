@@ -5,6 +5,7 @@ public struct MemoryReceipt: Codable, Equatable, Sendable {
     public let words: [String]
     /// Every other confirmed change, as its writer said it (`Added project "…"`, `Dropped a matter`).
     public let changes: [String]
+    public var isEmpty: Bool { words.isEmpty && changes.isEmpty }
 
     public init(words: [String], changes: [String] = []) {
         (self.words, self.changes) = (words, changes)
