@@ -3,7 +3,7 @@ import { FIXTURE_NOW, release } from "./release-main-fixture";
 
 /** The tick's waits, in seconds: a quiet main, and the most any due work waits under a stream of landings. */
 const QUIET_S = 600;
-const STARVE_S = 2700;
+const STARVE_S = 900;
 const MAC_HOLD_S = 900;
 /** Just past the least time between two phone builds. */
 const PAST_PHONE_SPACING_S = 901;
@@ -38,7 +38,7 @@ describe("release-eligibility", () => {
   });
 });
 
-describe("release-cadence", () => {
+describe("release-mac-hold", () => {
   it.concurrent("release-mac-busy-retries: an open agent turn holds the Mac swap without marking it failed", async () => {
     // regression case: release-mac-busy-retries
     const result = await release({ diverged: false, macBusy: true });
@@ -69,7 +69,9 @@ describe("release-cadence", () => {
     });
     expect(again.calls).toMatch(SWAP_RAN);
   });
+});
 
+describe("release-cadence", () => {
   it.concurrent("release-batches-quiet-main: a landing under 10 min old waits", async () => {
     const now = FIXTURE_NOW;
     const result = await release({
@@ -81,7 +83,20 @@ describe("release-cadence", () => {
     expect(Number(result.read("due.since"))).toBeGreaterThanOrEqual(now);
   });
 
-  it.concurrent("release-never-starves: work due for 45 min is released while main keeps moving", async () => {
+  it.concurrent("release-never-starves: work due just under 15 min still waits while main keeps moving", async () => {
+    const now = FIXTURE_NOW;
+    const justUnder = now - STARVE_S + 1;
+    const held = await release({
+      diverged: false,
+      seenAt: now,
+      dueSince: justUnder,
+    });
+    expect(held.deployed).toBe(false);
+    expect(held.read("waiting")).toContain("main moved under 10 min ago");
+    expect(Number(held.read("due.since"))).toBe(justUnder);
+  });
+
+  it.concurrent("release-never-starves: work due for 15 min is released while main keeps moving", async () => {
     // regression case: release-never-starves
     const now = FIXTURE_NOW;
     const result = await release({
@@ -115,7 +130,7 @@ describe("release-phone-spacing", () => {
     expect(result.read("phone.released")).toBe(result.head);
   });
 
-  it.concurrent("release-phone-skips-quiet: while main keeps moving the phone is built alone, and the rest keeps its 45 min clock", async () => {
+  it.concurrent("release-phone-skips-quiet: while main keeps moving the phone is built alone, and the rest keeps its 15 min clock", async () => {
     const dueSince = FIXTURE_NOW - QUIET_S;
     const result = await release({
       diverged: false,
