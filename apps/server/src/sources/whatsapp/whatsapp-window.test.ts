@@ -161,13 +161,16 @@ test("the read's plan has no correlated subquery and searches its pairs by index
 
 test("a before page in a big group ranks only the rows above its lower bound, and still fills when versions crowd", () => {
   const { add, db } = archive();
-  for (let i = 0; i < 10_000; i += 1) {
-    add(GROUP, `M${String(i).padStart(5, "0")}`, i, `message ${i}`);
-  }
-  // Just below the cursor, one message edited 100 times: its versions fill the first probe's 3 × limit rows.
-  for (let v = 0; v < 100; v += 1) {
-    add(GROUP, "M09989", 9989, `edit ${v}`);
-  }
+  // One transaction: 10,100 autocommit inserts each sync the file, and a slow runner's disk timed the test out.
+  db.transaction(() => {
+    for (let i = 0; i < 10_000; i += 1) {
+      add(GROUP, `M${String(i).padStart(5, "0")}`, i, `message ${i}`);
+    }
+    // Just below the cursor, one message edited 100 times: its versions fill the first probe's 3 × limit rows.
+    for (let v = 0; v < 100; v += 1) {
+      add(GROUP, "M09989", 9989, `edit ${v}`);
+    }
+  })();
   const before = { at: at(9990), id: "M09990" };
   const steps = plan(
     db,
