@@ -1,0 +1,18 @@
+{
+  "name": "A cited conversation takes over a clip left paused",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/person_ask.json",
+        "fetch": "e2e/recording_fetch.txt"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "voice": { "clip": "e2e/turn_clip_long.json" },
+  "text": "Sam said it [this morning](life:00000000-0000-4000-8000-000000000003:0@2026-10-14T10:00:00.000Z).\n\nIt was in [the plumber talk](life:00000000-0000-4000-8000-000000000001)."
+}
