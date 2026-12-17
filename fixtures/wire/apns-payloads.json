@@ -5,8 +5,8 @@
         "body": "Added to your calendar",
         "title": "Life"
       },
-      "category": "life.calendar",
       "mutable-content": 1,
+      "category": "life.calendar",
       "sound": "default"
     },
     "kind": "calendar.added",
@@ -18,6 +18,7 @@
         "body": "Open Life to see what matched.",
         "title": "Life alert"
       },
+      "mutable-content": 1,
       "sound": "default"
     },
     "kind": "exactAlert.matched",
@@ -29,8 +30,8 @@
         "body": "Tap to see what it asks.",
         "title": "Life needs your answer"
       },
-      "category": "life.requestForOwner",
       "mutable-content": 1,
+      "category": "life.requestForOwner",
       "thread-id": "life-requests-for-owner",
       "sound": "default"
     },
@@ -49,8 +50,8 @@
         "body": "Tap to read the answer.",
         "title": "Life answered you"
       },
-      "category": "life.thread",
       "mutable-content": 1,
+      "category": "life.thread",
       "thread-id": "life-thread",
       "sound": "default"
     },
@@ -63,8 +64,8 @@
         "body": "Tap to see why.",
         "title": "Life couldn't do what you asked"
       },
-      "category": "life.thread",
       "mutable-content": 1,
+      "category": "life.thread",
       "thread-id": "life-thread",
       "sound": "default"
     },
@@ -77,8 +78,8 @@
         "body": "On it.",
         "title": "Life heard you"
       },
-      "category": "life.thread",
       "mutable-content": 1,
+      "category": "life.thread",
       "thread-id": "life-thread",
       "sound": "default"
     },
@@ -97,7 +98,9 @@
         "body": "Your Pendant has audio waiting to sync.",
         "title": "Open Life"
       },
+      "mutable-content": 1,
       "sound": "default"
-    }
+    },
+    "kind": "voice.waiting"
   }
 }
