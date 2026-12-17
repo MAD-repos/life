@@ -1,12 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { execOk } from "@life/server/src/core/proc";
 import workflow from "../../.github/workflows/phone-build.yml";
 import project from "../../apps/ios/project.yml";
 import { withScratchDir } from "../shared/script-cli";
 import { otaTargetsOf, parseCliArgs } from "./install-phone-ota";
 import { phoneArchiveCommand } from "./phone-archive";
 import {
+  archivePhoneOnGitHub,
   archiveWithFallback,
   declaredEntitlements,
   finishRun,
@@ -101,18 +103,58 @@ describe("phone build on GitHub", () => {
     }
   });
 
+  it("a downloaded app of another commit is refused before it is signed", async () => {
+    await withScratchDir("life-wrong-", async (dir: string): Promise<void> => {
+      const packed = join(dir, "packed");
+      await Bun.write(
+        join(
+          packed,
+          "Life.xcarchive",
+          "Products",
+          "Applications",
+          "Life.app",
+          "build-stamp.txt"
+        ),
+        "abcdef0\n"
+      );
+      const gh = async (args: string[]): Promise<string> => {
+        if (args[1] === "download") {
+          const tar = join(args.at(-1) ?? "", "phone-archive.tar.gz");
+          await execOk(["tar", "-czf", tar, "-C", packed, "Life.xcarchive"]);
+        }
+        return "https://x.test/actions/runs/12";
+      };
+      await expect(
+        archivePhoneOnGitHub({
+          archivePath: join(dir, "out/Life.xcarchive"),
+          commit: "159d71e2f8",
+          declared: new Map(),
+          gh,
+        })
+      ).rejects.toThrow("GitHub compiled abcdef0, not 159d71e2f8");
+    });
+  });
+});
+
+describe("phone build when GitHub fails", () => {
   // Regression case: phone-build-github-fails
   it("the Mac compiles when GitHub fails, and only then", async () => {
-    const onMac = async (): Promise<string> => await Promise.resolve("mac");
+    let macBuilds = 0;
+    const onMac = async (): Promise<string> => {
+      macBuilds += 1;
+      return await Promise.resolve("mac");
+    };
     expect(
       await archiveWithFallback(() => Promise.resolve("github"), onMac)
     ).toBe("github");
+    expect(macBuilds).toBe(0);
     expect(
       await archiveWithFallback(
         () => Promise.reject(new Error("timed out")),
         onMac
       )
     ).toBe("mac");
+    expect(macBuilds).toBe(1);
   });
 
   it("a run that fails or times out is cancelled, and stays a failure", async () => {

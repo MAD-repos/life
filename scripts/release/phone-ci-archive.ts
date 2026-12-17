@@ -197,18 +197,19 @@ const archiveWithFallback = async (
   }
 };
 
+const ghIn =
+  (repo: string): Gh =>
+  (args: string[], timeout: number = GH_LIMIT): Promise<string> =>
+    execOk(["gh", ...args], { cwd: repo, timeout });
+
 /** Compiles `commit` on GitHub and leaves its archive, signed ad hoc, at `archivePath`. Returns its build number. */
 const archivePhoneOnGitHub = async (opts: {
   archivePath: string;
   commit: string;
   declared: Map<string, string>;
-  repo: string;
+  gh: Gh;
 }): Promise<string> => {
-  const { archivePath, commit, declared, repo } = opts;
-  const gh: Gh = (
-    args: string[],
-    timeout: number = GH_LIMIT
-  ): Promise<string> => execOk(["gh", ...args], { cwd: repo, timeout });
+  const { archivePath, commit, declared, gh } = opts;
   const run = runIdOf(
     await gh([
       "workflow",
@@ -254,6 +255,7 @@ export {
   archiveWithFallback,
   declaredEntitlements,
   finishRun,
+  ghIn,
   isStampOf,
   runIdOf,
   signAdHoc,
