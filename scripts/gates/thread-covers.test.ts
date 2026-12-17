@@ -17,8 +17,6 @@ const PRESENTS =
 const LAYERS = /\.(overlay|safeAreaInset|safeAreaBar)\s*[({]/;
 const COMPACT_TABS = /CompactTabsSlot\(\)/;
 const TAB_VIEW = /\bTabView\b/;
-const TOAST_ABOVE_TABS =
-  /VStack\(spacing: Metrics\.Spacing\.zero\) \{\s*ConnectionToast\(\)\s*TabView\(/;
 const NOTICES = /\bNotices\(\)/;
 const TOAST = /\bConnectionToast\(\)/;
 /** A line that only closes, continues or binds: no child of the block. */
@@ -89,10 +87,11 @@ test("the views holding the thread layer only its fixed frame", () => {
       .filter((line) => LAYERS.test(line))
       .map((line) => `${file}: ${line.trim()}`)
   );
-  // The compact tabs (drawn once, in each tab's kept room), the thread's Liquid Glass top bar, the ask field (on each
-  // pushed page, then on the thread), and his sent words' flight.
+  // The compact tabs (drawn once, in each tab's kept room), the connection toast (the owner's exception, 17 Dec 2026),
+  // the thread's Liquid Glass top bar, the ask field (on each pushed page, then on the thread), and his sent words' flight.
   expect(layered).toEqual([
     "Root/RootView.swift: .overlay(alignment: .bottom) { CompactTabs() }",
+    "Root/RootView.swift: .overlay(alignment: .top) { ConnectionToast() }",
     "Root/RootView.swift: .overlay(alignment: .topLeading) { SendFlightCopy(flight: sendFlight) }",
     "Root/RootView.swift: .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { topControls }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }",
@@ -144,13 +143,11 @@ test("the thread's notices are drawn only in the thread", () => {
   expect(users).toEqual(["Thread/ThreadView.swift"]);
 });
 
-test("Life out of reach and back online are one toast above the tab view, never a layer over it (flow L6 sees both)", () => {
+test("Life out of reach and back online are one toast, drawn only by RootView (flow L6 sees both)", () => {
   const users = files.filter((file) =>
     code(file).some((line) => TOAST.test(line))
   );
   expect(users).toEqual(["Root/RootView.swift"]);
-  // Laid out above the tab view in one stack, so the tab view gets the room that is left: no overlay, no bar.
-  expect(code("Root/RootView.swift").join("\n")).toMatch(TOAST_ABOVE_TABS);
 });
 
 /** The direct children of the block opened by the first line equal to `start` after the line equal to `after`. */

@@ -8,8 +8,9 @@ import SwiftUI
 /// for a few seconds, "Back online", with how many of his waiting answers went ("Back online · 1 sent") or that the
 /// waiting ones were dropped ("Back · caught up"), then goes.
 ///
-/// Above the tab view, which gives it the room (`RootView`), so it never covers the thread's newest turns, a chat's,
-/// or their top bars. A sheet covers it, so a sheet keeps its own inline mark (`MessagingOutOfReach`).
+/// Floating at the top over the tab view, just under the top bars (`RootView`; the owner's exception to nothing over the
+/// thread, 17 Dec 2026).
+/// A sheet covers it, so a sheet keeps its own inline mark (`MessagingOutOfReach`).
 struct ConnectionToast: View {
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -27,6 +28,8 @@ struct ConnectionToast: View {
             }
         }
         .frame(maxWidth: .infinity)
+        // Under the top bars (their 44 pt controls), so it never covers Back or a bar's buttons.
+        .padding(.top, Metrics.tapTarget + Metrics.Spacing.s)
         .motion(Motion.standard, value: life.isOutOfReach)
         .motion(Motion.standard, value: isBackShown)
         .onChange(of: life.isOutOfReach) { wasOut, isOut in

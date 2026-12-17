@@ -185,8 +185,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   page, or Messaging's list when the read names no chat. Out of reach, the skeleton shows the out-of-reach notice and
   reads again once Life answers; a read that fails, or 15 s with no answer, ends on Messaging's list with "Couldn't open
   that draft: <reason>". Messages themselves never notify: the real apps do.
-- Out of reach, one connection toast says so for the whole app: a small glass capsule at the top of the screen, above
-  both tabs and every page pushed on them, never over the thread's or a chat's words ("You're offline" when the phone
+- Out of reach, one connection toast says so for the whole app: a small glass capsule floating just under the top bars,
+  over both tabs and every page pushed on them, the thread included ("You're offline" when the phone
   has no network, "Your computer isn't answering" when it has one but Life doesn't answer, with "since 5:00 PM"). A tap
   shows what that means where he is: on the Life tab what waits ("2 waiting to go", "Nothing is lost"), on Messaging
   that chat changes wait for the computer. Once Life answers it reads "Back online" (with "· 1 sent" when his waiting
