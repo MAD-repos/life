@@ -1,5 +1,10 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/server";
+import { writeJson } from "../../../core/files";
+import { LIFE_STATE_DIR } from "../../../core/paths";
+import { pushIdOf } from "../../../core/push-id";
 import { CONNECTOR_WRITES } from "../../../core/write-allowlists";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { CONNECTOR_TOOLS } from "../mcp";
@@ -209,4 +214,45 @@ test("every argument key his phone's app sends is in its tool's input (strict in
       : [`${name}: no such tool`];
   });
   expect(missing).toEqual([]);
+});
+
+describe("exact alert pushId fetch resolution", (): void => {
+  test("fetch resolves an exact alert pushId to its messageRef for direct notification routing", async (): Promise<void> => {
+    const storePath: string = join(
+      LIFE_STATE_DIR,
+      "watch",
+      "exact-alerts.json"
+    );
+    const alertId = "alrt_0123456789ab";
+    writeJson(storePath, {
+      alerts: [
+        {
+          at: "2026-12-17T08:00:00.000Z",
+          channel: "gmail",
+          eventId: "gmail:m_alert_1",
+          id: alertId,
+          instructionId: "ins_1",
+          silent: false,
+        },
+      ],
+      cursor: undefined,
+      seen: {},
+      unsent: [],
+    });
+    try {
+      const { json } = await rpc(await token(), "tools/call", {
+        arguments: { id: pushIdOf(alertId) },
+        name: "fetch",
+      });
+      const text: string = json.result?.content?.[0]?.text ?? "";
+      expect(JSON.parse(text)).toMatchObject({
+        channel: "gmail",
+        eventId: "gmail:m_alert_1",
+        id: alertId,
+        messageRef: "msg:gmail|gmail:m_alert_1",
+      });
+    } finally {
+      await rm(storePath, { force: true });
+    }
+  });
 });

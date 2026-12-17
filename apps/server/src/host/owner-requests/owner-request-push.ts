@@ -1,7 +1,7 @@
 import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { Push, PushLevel } from "@life/push-relay/push";
-import { clock, daysBefore, HOUR } from "../../core/clock";
+import { clock, DAY, daysBefore, HOUR } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -50,12 +50,16 @@ import { readInboxRequestsForOwner } from "./inbox";
 export const SEEN = join(WATCH, "seen-requests-for-owner.json");
 /** A card not open for this many days is forgotten, so one that returns is new again. */
 const FORGET_DAYS = 30;
+/** A card removal still unsent this long after it left is dropped: a foreground sync cleans up older notifications. */
+const UNSENT_REMOVAL_FOR_MS: number = DAY;
 
 interface Seen {
   /** The `pushId`s open at the last whole look (`whole`): one gone since is removed from his phone. */
   open?: string[];
   /** Each card's `pushId` and its subject's (`subjectIdOf`), and the last day it was seen open. */
   seen: Record<string, string>;
+  /** Removal `pushId`s whose push the voice server did not take, keyed by first failure instant (idempotent retry, bounded to a day). */
+  unsentRemovals?: Record<string, string>;
 }
 
 type Open = Pick<
@@ -133,6 +137,104 @@ export function pushLevelOf(
   return interrupt ? "time-sensitive" : "passive";
 }
 
+const seenStateOf = (
+  seen: Seen["seen"],
+  looked: string[] | undefined,
+  unsentRemovals: Record<string, string>
+): Seen => ({
+  ...(looked === undefined ? {} : { open: looked }),
+  seen,
+  ...(Object.keys(unsentRemovals).length > 0 ? { unsentRemovals } : {}),
+});
+
+/** Deduplicated removal timestamps to send on a whole look: fresh removals plus still-fresh failed ones. */
+const pendingRemovalsOf = (
+  before: Seen | undefined,
+  looked: string[] | undefined,
+  isWhole: boolean,
+  now: Date
+): Map<string, string> => {
+  const prior: [string, string][] = Object.entries(
+    before?.unsentRemovals ?? {}
+  );
+  if (!isWhole) {
+    return new Map<string, string>(prior);
+  }
+  const lookedSet: Set<string> = new Set(looked ?? []);
+  const nowMs: number = now.getTime();
+  const nowIso: string = now.toISOString();
+  const map: Map<string, string> = new Map(
+    prior.filter(
+      ([id, at]: [string, string]): boolean =>
+        !lookedSet.has(id) && nowMs - Date.parse(at) < UNSENT_REMOVAL_FOR_MS
+    )
+  );
+  const freshRemoved: string[] =
+    before === undefined
+      ? []
+      : (before.open ?? []).filter((id: string): boolean => !lookedSet.has(id));
+  for (const id of freshRemoved) {
+    if (!map.has(id)) {
+      map.set(id, nowIso);
+    }
+  }
+  return map;
+};
+
+/** Sends pending removals and clears any that succeeded from `SEEN`. */
+const settlePendingRemovals = async (
+  removalTimestamps: Map<string, string>,
+  next: Seen,
+  seen: Seen["seen"],
+  looked: string[] | undefined,
+  nowIso: string
+): Promise<void> => {
+  const toRemove: string[] = [...removalTimestamps.keys()];
+  if (toRemove.length === 0) {
+    return;
+  }
+  const failedRemovals: string[] = await notifyRemovals(toRemove, notifyPhone);
+  const remaining: Record<string, string> = Object.fromEntries(
+    failedRemovals.map((id: string): [string, string] => [
+      id,
+      removalTimestamps.get(id) ?? nowIso,
+    ])
+  );
+  const settled: Seen = seenStateOf(seen, looked, remaining);
+  if (!isDeepStrictEqual(next, settled)) {
+    writeJson(SEEN, settled);
+  }
+};
+
+const cardPushesOf = (
+  fresh: readonly Open[],
+  notify: (draft: Open["draft"]) => "off" | "on" | "quiet",
+  projects: ReadonlyMap<string, string>,
+  now: Date,
+  urgentWithinHours: number
+): CardPush[] =>
+  fresh.flatMap((c): CardPush[] => {
+    const chat: "off" | "on" | "quiet" = notify(c.draft);
+    return chat === "off"
+      ? []
+      : [
+          {
+            kind: "requestForOwner.new" as const,
+            level: pushLevelOf(
+              { deadline: c.deadline, notify: chat },
+              requestInstructionsOf({
+                draft: c.draft,
+                matter: c.matter?.id,
+                project: projects.get(c.ref),
+              }),
+              now,
+              urgentWithinHours
+            ),
+            pushId: c.pushId,
+          },
+        ];
+  });
+
 /**
  * Pushes what is new among `open` (in his inbox's order) since the last look, then remembers it; the first run (no
  * state) pushes nothing. A `whole` look holds every open card, and what was open at the last one and is not now is
@@ -160,18 +262,33 @@ async function pushNew(
     ]),
   ]);
   const looked = whole ? open.map((c) => c.pushId) : before?.open;
-  const next: Seen = { ...(looked ? { open: looked } : {}), seen };
-  // Written before the push, so one that fails is not repeated every look: the inbox still tells him.
+  const removalTimestamps: Map<string, string> = pendingRemovalsOf(
+    before,
+    looked,
+    whole,
+    now
+  );
+  const next: Seen = seenStateOf(
+    seen,
+    looked,
+    Object.fromEntries(removalTimestamps)
+  );
+  // Written before the push, so a new card push that fails is not repeated every look while failed removals persist across crashes.
   if (!isDeepStrictEqual(before, next)) {
     writeJson(SEEN, next);
   }
   if (!before) {
     return;
   }
-  const removed = whole
-    ? (before.open ?? []).filter((id) => !looked?.includes(id))
-    : [];
-  await notifyRemovals(removed, notifyPhone);
+  if (whole) {
+    await settlePendingRemovals(
+      removalTimestamps,
+      next,
+      seen,
+      looked,
+      now.toISOString()
+    );
+  }
   const fresh = open.filter(
     (c) =>
       c.group === "agent question" &&
@@ -179,28 +296,9 @@ async function pushNew(
       !silent.has(c.ref)
   );
   const notify = fresh.length > 0 ? await notifyOf(now) : () => "on" as const;
-  const pushes: CardPush[] = fresh.flatMap((c) => {
-    const chat = notify(c.draft);
-    return chat === "off"
-      ? []
-      : [
-          {
-            kind: "requestForOwner.new" as const,
-            level: pushLevelOf(
-              { deadline: c.deadline, notify: chat },
-              requestInstructionsOf({
-                draft: c.draft,
-                matter: c.matter?.id,
-                project: projects.get(c.ref),
-              }),
-              now,
-              urgentWithinHours
-            ),
-            pushId: c.pushId,
-          },
-        ];
-  });
-  await pushInOrder(pushes);
+  await pushInOrder(
+    cardPushesOf(fresh, notify, projects, now, urgentWithinHours)
+  );
 }
 
 /**

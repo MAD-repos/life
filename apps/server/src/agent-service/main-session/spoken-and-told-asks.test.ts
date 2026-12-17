@@ -1,11 +1,18 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import {
+  afterEach,
+  describe,
+  expect,
+  setSystemTime,
+  spyOn,
+  test,
+} from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { PUSH_ID } from "@life/push-relay/push";
 import {
   agentInRole,
   agentOf,
 } from "../../agent-service-reads/agent-service-read";
-import { clock, HOUR } from "../../core/clock";
+import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as lifeLog from "../../core/log";
@@ -182,7 +189,7 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
       readSpokenAndForwardedOwnerAsksCursor(d.s.agentService.db).waiting
     ).toEqual([]);
     expect(d.s.fake.said).toHaveLength(1);
-    // Receipt and outcome use distinct opaque push IDs so APNs never collapses the answer into the receipt.
+    // Receipt and outcome share one opaque push ID so APNs replaces "Heard" with the answer on iPhone and Watch.
     expect(pushes.mock.calls).toEqual([
       [{ kind: "thread.heard", pushId }],
       [{ kind: "thread.answered", pushId }],
@@ -190,7 +197,7 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
     const ids = pushes.mock.calls.map(([p]) =>
       "pushId" in p ? p.pushId : null
     );
-    expect(ids[1]).not.toBe(ids[0]);
+    expect(ids[1]).toBe(ids[0]);
     // No agent was woken for it.
     expect(defaultWorkerOf(d.s.agentService.db)).toBeUndefined();
   } finally {
@@ -558,6 +565,107 @@ describe("press-only failure asks reach spoken intake without conversation or to
       ]);
     } finally {
       pushes.mockRestore();
+    }
+  });
+});
+
+const FIVE_SECONDS_MS = 5000;
+const ONE_SECOND_MS = 1000;
+const FIVE_MINUTES = 5;
+const TEN_MINUTES = 10;
+const EXPECTED_THREE_PUSHES = 3;
+
+const pushIdFromCall = (
+  call: { kind: string; pushId?: string } | undefined
+): string | undefined => call?.pushId;
+
+describe("spoken-ask answered replacement and retry", (): void => {
+  test("answered spoken ask reuses heard pushId and retries failed push with backoff", async (): Promise<void> => {
+    const d = agentServiceOf();
+    const start: Date = clock();
+    let isOutcomeAccepted = false;
+    const pushes = spyOn(push, "notifyPhone").mockImplementation(
+      (p): Promise<boolean> =>
+        Promise.resolve(p.kind === "thread.heard" ? true : isOutcomeAccepted)
+    );
+    try {
+      spoken("check my train");
+      await d.receive();
+      const answeredRef: string = await d.toldMain(1);
+      d.s.fake.hear(answeredRef, { kind: "words", text: "Leaves at 18:42." });
+      d.s.fake.exit(answeredRef, true);
+      await settle();
+
+      const answeredCalls = pushes.mock.calls.map(([p]) => p);
+      expect(answeredCalls.map((p): string => p.kind)).toStrictEqual([
+        "thread.heard",
+        "thread.answered",
+      ]);
+      expect(pushIdFromCall(answeredCalls[1])).toBe(
+        pushIdFromCall(answeredCalls[0])
+      );
+
+      // Immediate next tick (5 s later) respects backoff: does not hammer the relay.
+      setSystemTime(new Date(start.getTime() + FIVE_SECONDS_MS));
+      await d.receive();
+      expect(pushes).toHaveBeenCalledTimes(2);
+
+      // After 1 minute, retry fires and delivers once accepted, then stops.
+      isOutcomeAccepted = true;
+      setSystemTime(new Date(clock().getTime() + MIN + ONE_SECOND_MS));
+      await d.receive();
+      expect(pushes).toHaveBeenCalledTimes(EXPECTED_THREE_PUSHES);
+      expect(pushes.mock.calls[2]?.[0]).toStrictEqual(answeredCalls[1]);
+
+      setSystemTime(new Date(clock().getTime() + FIVE_MINUTES * MIN));
+      await d.receive();
+      expect(pushes).toHaveBeenCalledTimes(EXPECTED_THREE_PUSHES);
+    } finally {
+      pushes.mockRestore();
+      setSystemTime();
+    }
+  });
+});
+
+describe("spoken-ask failed replacement and retry", (): void => {
+  test("failed spoken ask reuses heard pushId, retries while fresh, and drops after a day", async (): Promise<void> => {
+    const d = agentServiceOf();
+    let isOutcomeAccepted = false;
+    const pushes = spyOn(push, "notifyPhone").mockImplementation(
+      (p): Promise<boolean> =>
+        Promise.resolve(p.kind === "thread.heard" ? true : isOutcomeAccepted)
+    );
+    try {
+      const failedAt: Date = new Date(clock().getTime() + TEN_MINUTES * MIN);
+      setSystemTime(failedAt);
+      const failedId: string = spoken("do something that fails");
+      await d.receive();
+      const failedRef: string = await d.toldMain(1);
+      d.s.fake.exit(failedRef, false);
+      await settle();
+      expect(d.entryOf(failedId)?.error).toBeTruthy();
+
+      const failedCalls = pushes.mock.calls.map(([p]) => p);
+      expect(failedCalls.map((p): string => p.kind)).toStrictEqual([
+        "thread.heard",
+        "thread.failed",
+      ]);
+      expect(pushIdFromCall(failedCalls[1])).toBe(
+        pushIdFromCall(failedCalls[0])
+      );
+
+      // Retries after 1 min, fails again, then expires after 24h without pushing stale errors.
+      setSystemTime(new Date(clock().getTime() + MIN + ONE_SECOND_MS));
+      await d.receive();
+      expect(pushes).toHaveBeenCalledTimes(EXPECTED_THREE_PUSHES);
+
+      isOutcomeAccepted = true;
+      setSystemTime(new Date(failedAt.getTime() + DAY + MIN));
+      await d.receive();
+      expect(pushes).toHaveBeenCalledTimes(EXPECTED_THREE_PUSHES);
+    } finally {
+      pushes.mockRestore();
+      setSystemTime();
     }
   });
 });

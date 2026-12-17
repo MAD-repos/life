@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
+import { messageRefOf } from "../../../memory/corrections/deletions";
 import { PERSON_PICTURES, pictureFileOf } from "../../../memory/identity/party";
 import { readPersonalGuide } from "../../../memory/ledger/instructions";
 import { readPlacesVisited } from "../../../memory/people/places";
@@ -12,7 +13,7 @@ import { area } from "../../../memory/reads/read-area-page";
 import { DAY_SECTIONS, day } from "../../../memory/reads/read-day";
 import { offersOf } from "../../../memory/reads/read-person-page";
 import { readChatsPage } from "../../../memory/reads/words";
-import { deepLinkOf } from "../../../memory/refs/refs";
+import { chatRefOf, deepLinkOf } from "../../../memory/refs/refs";
 import { personalParts } from "../../../personal/person-parts";
 import { situationDescriptionSuffix } from "../../../personal/personal-add-ons";
 import { isoDateTime } from "../../../records/fields";
@@ -21,6 +22,7 @@ import {
   readExactAlerts,
 } from "../../matters/exact-alerts";
 import { readPeopleAndOrganizations } from "../../matters/matter-rows";
+import { messagingNow } from "../../messaging/chat-marks";
 import { readPublishedMeeting } from "../../outputs/appointments-calendar";
 import { searchInWorker } from "../../search/search-in-worker";
 import type { LifeServer } from "../mcp-tool";
@@ -59,8 +61,19 @@ const readExactAlertFetch = (
     return undefined;
   }
   const alert = readExactAlertById(id);
-  if (alert) {
-    return { ...alert };
+  if (alert !== undefined) {
+    const messageRef: string = messageRefOf(alert.channel, alert.eventId);
+    const messaging =
+      alert.chat === undefined ? undefined : messagingNow(alert.channel);
+    const chatRef: string | undefined =
+      alert.chat !== undefined && messaging !== undefined
+        ? chatRefOf(alert.channel, messaging.readChatKeyOf()(alert.chat))
+        : undefined;
+    return {
+      ...alert,
+      ...(chatRef === undefined ? {} : { chatRef }),
+      messageRef,
+    };
   }
   return id.startsWith("alrt_") ? { error: "alert not found", id } : undefined;
 };

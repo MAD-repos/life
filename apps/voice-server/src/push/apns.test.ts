@@ -628,3 +628,108 @@ describe("apns push kind logging", () => {
     );
   });
 });
+
+const HTTP_GONE = 410;
+const HTTP_OK = 200;
+const INITIAL_CLOCK_MS = 1_000_000;
+const COALESCE_WINDOW_MS = 60_000;
+const UPLOAD_LAG_S = 360;
+const OPEN_LAG_S = 600;
+
+describe("thread notification replacement", (): void => {
+  it("thread.heard, thread.answered, and thread.failed share one apns-collapse-id and thread-id so outcomes replace heard", (): void => {
+    const heard: ReturnType<typeof apnsRequestOf> = apnsRequestOf(
+      { kind: "thread.heard", pushId: PUSH_ID },
+      TOPIC
+    );
+    const answered: ReturnType<typeof apnsRequestOf> = apnsRequestOf(
+      { kind: "thread.answered", pushId: PUSH_ID },
+      TOPIC
+    );
+    const failed: ReturnType<typeof apnsRequestOf> = apnsRequestOf(
+      { kind: "thread.failed", pushId: PUSH_ID },
+      TOPIC
+    );
+    expect(heard.headers["apns-collapse-id"]).toBe(PUSH_ID);
+    expect(answered.headers["apns-collapse-id"]).toBe(PUSH_ID);
+    expect(failed.headers["apns-collapse-id"]).toBe(PUSH_ID);
+    expect(JSON.parse(heard.body).aps["thread-id"]).toBe("life-thread");
+    expect(JSON.parse(answered.body).aps["thread-id"]).toBe("life-thread");
+    expect(JSON.parse(failed.body).aps["thread-id"]).toBe("life-thread");
+  });
+});
+
+describe("dropped token feed signal", (): void => {
+  it("changes feed reports pushTokenRegistered true while stored and false once APNs drops a dead token", async (): Promise<void> => {
+    const deadPusher: Pusher = pusher(HTTP_GONE, '{"reason":"Unregistered"}');
+    const app: ReturnType<typeof appWith> = appWith(deadPusher);
+    const isPushTokenRegistered = async (): Promise<boolean> => {
+      const res: Response = await app.request("/changes?since=0", {
+        headers: new Headers([["Authorization", `Bearer ${OWNER_TOKEN}`]]),
+      });
+      const parsed: unknown = await res.json();
+      return (
+        typeof parsed === "object" &&
+        Boolean(parsed) &&
+        parsed !== null &&
+        "pushTokenRegistered" in parsed &&
+        parsed.pushTokenRegistered === true
+      );
+    };
+    expect(await isPushTokenRegistered()).toBe(false);
+    storePushToken(env.db, PUSH_TOKEN);
+    expect(await isPushTokenRegistered()).toBe(true);
+    await phoneNotice(env.db, deadPusher)({ kind: "voice.ready" });
+    expect(await isPushTokenRegistered()).toBe(false);
+  });
+});
+
+describe("background nudge coalescing", (): void => {
+  it("background voice.ready nudges coalesce bursts while voice.waiting alerts fire immediately", async (): Promise<void> => {
+    storePushToken(env.db, PUSH_TOKEN);
+    let clockMs: number = INITIAL_CLOCK_MS;
+    let scheduled: { fn: () => void; ms: number } | undefined;
+    const delivered: Push[] = [];
+    const fakePusher: Pusher = (_token, push) => {
+      delivered.push(push);
+      return Promise.resolve({ body: "", status: HTTP_OK });
+    };
+    const nudge: ReturnType<typeof phoneNudger> = phoneNudger(
+      env.db,
+      fakePusher,
+      {
+        coalesceMs: COALESCE_WINDOW_MS,
+        now: (): number => clockMs,
+        schedule: (fn, ms): (() => void) => {
+          scheduled = { fn, ms };
+          return (): void => {
+            scheduled = undefined;
+          };
+        },
+      }
+    );
+    await Promise.all([
+      nudge("transcript", { job: "j1" }),
+      nudge("transcript", { job: "j2" }),
+      nudge("summary", { conversation: "c1" }),
+      nudge("upload", { behindSeconds: UPLOAD_LAG_S }),
+      nudge("check_in"),
+      nudge("resumed"),
+    ]);
+    expect(delivered).toStrictEqual([{ kind: "voice.ready" }]);
+    expect(scheduled).toBeDefined();
+    await nudge("open", { behindSeconds: OPEN_LAG_S });
+    expect(delivered).toStrictEqual([
+      { kind: "voice.ready" },
+      { kind: "voice.waiting" },
+    ]);
+    clockMs += COALESCE_WINDOW_MS;
+    scheduled?.fn();
+    await Promise.resolve();
+    expect(delivered).toStrictEqual([
+      { kind: "voice.ready" },
+      { kind: "voice.waiting" },
+      { kind: "voice.ready" },
+    ]);
+  });
+});

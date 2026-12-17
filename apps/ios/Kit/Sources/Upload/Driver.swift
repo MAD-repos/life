@@ -53,11 +53,14 @@ public struct Driver: Sendable {
     let event: AppEvent
     /// The defaults suite the push token is kept in (`PushToken`): a test's own; nil is the app's standard one.
     let tokenSuite: String?
+    /// Invoked when the server reports `pushTokenRegistered == false` so the phone re-registers with APNs.
+    let onPushTokenNeeded: (@Sendable () -> Void)?
     private let wall: @Sendable () -> Double
 
     public init(
         library: LibraryStore, client: ServerClient, capture: Capture?, event: @escaping AppEvent = { _, _ in },
         tokenSuite: String? = nil,
+        onPushTokenNeeded: (@Sendable () -> Void)? = nil,
         wall: @escaping @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime }
     ) {
         self.library = library
@@ -65,6 +68,7 @@ public struct Driver: Sendable {
         self.capture = capture
         self.event = event
         self.tokenSuite = tokenSuite
+        self.onPushTokenNeeded = onPushTokenNeeded
         self.wall = wall
     }
 
@@ -153,15 +157,22 @@ public struct Driver: Sendable {
     }
 
     private func pull(wait: Int, meter: inout BackgroundBudgetMeter) async throws -> Bool {
-        let start = try await library.feedCursor()
-        var cursor = start
-        var more = true
-        var hold = wait
+        let start: String? = try await library.feedCursor()
+        var cursor: String? = start
+        var more: Bool = true
+        var hold: Int = wait
         while more, meter.admit() {
-            let data = try await client.feed(since: cursor, wait: hold)
+            let data: Data = try await client.feed(since: cursor, wait: hold)
             // A fragment the server withdrew (a quiet range touched it) moves the uploader's cursor back.
-            let page = try await library.apply(feed: data) { try await uploader?.withdrawn($0) }
+            let page: (cursor: String, more: Bool) = try await library.apply(feed: data) {
+                try await uploader?.withdrawn($0)
+            }
             (cursor, more, hold) = (page.cursor, page.more, 0)
+        }
+        if !more, try await !library.feed().pushTokenRegistered {
+            let defaults: UserDefaults = tokenSuite.flatMap(UserDefaults.init(suiteName:)) ?? .standard
+            PushToken.markUnsent(in: defaults)
+            onPushTokenNeeded?()
         }
         return cursor != start
     }

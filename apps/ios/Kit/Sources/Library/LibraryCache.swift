@@ -101,7 +101,7 @@ extension LibraryStore {
         var singles: Data?
         if !more {
             var state = try feedState().flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
-            for key in ["mac", "held", "switches", "vocabulary"] where page[key] != nil {
+            for key in ["mac", "held", "pushTokenRegistered", "switches", "vocabulary"] where page[key] != nil {
                 state[key] = page[key]
             }
             state["pulledAt"] = now.formatted(.wire)

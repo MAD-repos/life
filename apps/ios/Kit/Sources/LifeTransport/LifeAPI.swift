@@ -52,6 +52,9 @@ public protocol LifeAPI: Sendable {
     ) async throws -> String
     /// His Remove (`isOn` false) or Undo (`isOn` true) of one, from `target`.
     func removeOrRestoreLifeAppointment(_ id: String, isOn: Bool, for target: PairingTarget) async throws -> String
+    /// One appointment Life holds on `target`, by appointment id or push id (`read_life_calendar_appointment`).
+    func readAppointment(_ key: AppointmentKey, for target: PairingTarget, timeout: TimeInterval?) async throws
+        -> String
     /// Set the next actor on `target` to the owner when `isHis`, otherwise Life (`correct_memory`, `matter-holder`).
     func holdMatter(_ id: String, isHis: Bool, for target: PairingTarget) async throws -> String
     /// Mark the matter done or dropped on `target`, ending all open steps (`correct_memory`, `outdated`).
@@ -116,6 +119,14 @@ extension LifeAPI {
         case .value(let read, _): return read
         case .unchanged: return try ThreadRead.parsed(#"{"items":[]}"#)
         }
+    }
+
+    /// Default for test doubles: reports appointment read unavailable.
+    public func readAppointment(_: AppointmentKey, for _: PairingTarget, timeout _: TimeInterval?) async throws
+        -> String
+    {
+        await Task.yield()
+        throw MCPError.failed("Appointment read is unavailable.")
     }
 }
 

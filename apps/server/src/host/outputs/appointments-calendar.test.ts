@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { appendJsonl } from "../../core/jsonl";
 import { recentEvents } from "../../core/log";
@@ -674,4 +674,53 @@ test("his `calendarReminderMinutes` sets the popup on Life's events, 0 none; the
   } finally {
     setSettings({ preferences: null });
   }
+});
+
+const HALF_HOUR_MS = 1_800_000;
+const FULL_HOUR_MS = 3_600_000;
+const FULL_DAY_MS = 86_400_000;
+const EXPECTED_THREE_CALLS = 3;
+
+describe("appointment push bounded retry", (): void => {
+  test("a failed calendar.added push retries on the next sync until accepted, drops after a day, and skips removed appointments", async (): Promise<void> => {
+    const first = appointment({
+      end: "2031-03-12 10:00",
+      id: "apt_0000000000aa",
+      start: "2031-03-12 09:00",
+    });
+    await writeNightAppointments([first]);
+    pushed.mockResolvedValueOnce(false);
+    expect(await syncAppointments(NOW)).toMatchObject({ created: 1 });
+    expect(pushed).toHaveBeenCalledTimes(1);
+
+    // Next sync 30 minutes later: appointment already exists (created: 0), yet its failed push retries and clears.
+    pushed.mockResolvedValueOnce(true);
+    const later30m: Date = new Date(NOW.getTime() + HALF_HOUR_MS);
+    expect(await syncAppointments(later30m)).toMatchObject({ created: 0 });
+    expect(pushed).toHaveBeenCalledTimes(2);
+    expect(pushed.mock.calls[1]?.[0]).toStrictEqual({
+      kind: "calendar.added",
+      level: "passive",
+      pushId: pushIdOf("apt_0000000000aa"),
+    });
+
+    // Once accepted, subsequent syncs never push it again.
+    await syncAppointments(new Date(NOW.getTime() + FULL_HOUR_MS));
+    expect(pushed).toHaveBeenCalledTimes(2);
+
+    // A second appointment whose push stays failing expires after a day.
+    const stale = appointment({
+      end: "2031-03-15 11:00",
+      id: "apt_0000000000bb",
+      start: "2031-03-15 10:00",
+    });
+    await writeNightAppointments([first, stale]);
+    pushed.mockResolvedValue(false);
+    await syncAppointments(NOW);
+    expect(pushed).toHaveBeenCalledTimes(EXPECTED_THREE_CALLS);
+
+    pushed.mockResolvedValue(true);
+    await syncAppointments(new Date(NOW.getTime() + FULL_DAY_MS));
+    expect(pushed).toHaveBeenCalledTimes(EXPECTED_THREE_CALLS);
+  });
 });

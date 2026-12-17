@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { clock } from "../../core/clock";
+import { clock, DAY } from "../../core/clock";
+import { readJson, writeJson } from "../../core/files";
 import { digest } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
 import { oneAtATimeAcross } from "../../core/lock";
@@ -61,6 +62,13 @@ import { googleCalendar } from "./google-calendar";
 // same appointment coming back is written again.
 
 const OUTPUT = { lifeOutput: "appointments" } as const;
+/** Appointments whose `calendar.added` push failed: retried at the next sync, bounded to a day. */
+export const UNSENT_APPOINTMENT_PUSHES = join(
+  LIFE_STATE_DIR,
+  "watch",
+  "unsent-appointment-pushes.json"
+);
+const UNSENT_PUSH_FOR_MS = DAY;
 
 /** Whether he agreed it in new lines, and its meeting link: kept on its event too (`lifeAgreed`, `lifeLink`, `lifeUnit`), past the window the arrival is read in. */
 const agreedOf = (a: Planned) =>
@@ -263,14 +271,59 @@ async function readUnlistedAppointments(
 }
 
 /** The push for an appointment's first event: its kind and an opaque id; the phone reads the event from the connector and writes the words. */
-async function pushAdded(d: AppointmentDraft) {
+const isAddedPushSent = (of: string): Promise<boolean> =>
   // Quiet: it tells him, never interrupts (Life's own work waits in the list, his yes of 25 Nov 2026).
-  await notifyPhone({
+  notifyPhone({
     kind: "calendar.added",
     level: "passive",
-    pushId: pushIdOf(d.of),
+    pushId: pushIdOf(of),
   });
-}
+
+/** Delivers newly added and still-fresh unsent appointment pushes, keeping any failed ones for the next sync (bounded to a day). */
+const deliverAddedPushes = async (
+  newlyAdded: readonly string[],
+  now: Date
+): Promise<void> => {
+  const before: Record<string, string> | undefined = readJson<
+    Record<string, string>
+  >(UNSENT_APPOINTMENT_PUSHES);
+  const nowMs: number = now.getTime();
+  const nowIso: string = now.toISOString();
+  const latest: Map<string, AppointmentEvent> =
+    readAppointmentEvents().byAppointment;
+  const pending: Map<string, string> = new Map();
+  const priorEntries: [string, string][] = Object.entries(before ?? {});
+  for (const [id, at] of priorEntries) {
+    if (
+      nowMs - Date.parse(at) < UNSENT_PUSH_FOR_MS &&
+      latest.get(id)?.op === "created"
+    ) {
+      pending.set(id, at);
+    }
+  }
+  for (const id of newlyAdded) {
+    if (!pending.has(id)) {
+      pending.set(id, nowIso);
+    }
+  }
+  if (pending.size === 0) {
+    if (before !== undefined && Object.keys(before).length > 0) {
+      writeJson(UNSENT_APPOINTMENT_PUSHES, {});
+    }
+    return;
+  }
+  const preState: Record<string, string> = Object.fromEntries(pending);
+  writeJson(UNSENT_APPOINTMENT_PUSHES, preState);
+  const stillUnsent: Record<string, string> = {};
+  for (const [id, at] of pending) {
+    // biome-ignore lint/performance/noAwaitInLoops: deliver appointment pushes in order
+    const isDelivered: boolean = await isAddedPushSent(id);
+    if (!isDelivered) {
+      stillUnsent[id] = at;
+    }
+  }
+  writeJson(UNSENT_APPOINTMENT_PUSHES, stillUnsent);
+};
 
 const recordUpdatedOccurrence = (
   d: AppointmentDraft,
@@ -410,6 +463,7 @@ async function sync(now: Date) {
     await cal.update(id, fieldsOf(d), props(d));
     recordUpdatedOccurrence(d, id, now);
   }
+  const newlyAdded: string[] = [];
   for (const d of create) {
     // biome-ignore lint/performance/noAwaitInLoops: one call at a time, Google's rate limit
     const event = await cal.create(fieldsOf(d), props(d));
@@ -425,9 +479,10 @@ async function sync(now: Date) {
       now
     );
     if (!events.created.has(d.of)) {
-      await pushAdded(d);
+      newlyAdded.push(d.of);
     }
   }
+  await deliverAddedPushes(newlyAdded, now);
   return {
     appointments: list.length,
     created: create.length,

@@ -2,6 +2,7 @@ import "./only-in-tests";
 import { afterEach, beforeEach, setSystemTime, spyOn } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { setSettings, settings } from "../core/settings";
+import { UNSENT_APPOINTMENT_PUSHES } from "../host/outputs/appointments-calendar";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as google from "../host/outputs/google-calendar";
 import { readStoredAppointments } from "../memory/appointments/appointments";
@@ -149,11 +150,16 @@ export const writeNightAppointments = (list: Appointment[]) =>
       schemaVersion: 1,
     })
   );
-const clean = () => {
-  rmSync(APPOINTMENT_EVENTS, { force: true });
-  rmSync(readReplyPath(ARRIVAL_AT), { force: true });
-  rmSync(readReplyPath(LATER_AT), { force: true });
-  rmSync(APPOINTMENTS, { force: true });
+const clean = (): void => {
+  for (const file of [
+    APPOINTMENT_EVENTS,
+    UNSENT_APPOINTMENT_PUSHES,
+    readReplyPath(ARRIVAL_AT),
+    readReplyPath(LATER_AT),
+    APPOINTMENTS,
+  ]) {
+    rmSync(file, { force: true });
+  }
 };
 export function useAppointmentCalendar() {
   beforeEach(() => {
