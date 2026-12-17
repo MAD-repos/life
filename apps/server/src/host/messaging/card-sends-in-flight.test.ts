@@ -274,7 +274,8 @@ describe("draft-send-in-place on the wire", () => {
   });
 });
 
-// The answer's own send: `answer-result.ts` notes each `confirmed` part and ends the note once the send line is written.
+// The answer's own send: `answer-result.ts` notes each part as the network takes it (`handed`, with its id where the path
+// knows it then) or confirms it, and ends the note once the send line is written.
 
 /** A made-up two-option card into Ben's chat, asked as an agent would; its id. */
 const askBen = async (): Promise<string> => {
@@ -307,7 +308,7 @@ const versionOf = async (id: string): Promise<string> => {
 };
 
 describe("card-sends-in-flight from the answer", () => {
-  it("card-sends-in-flight-from-the-answer: each confirmed part is noted while the send runs, gone once the send line is written; the card's draft is what is sent", async () => {
+  it("card-sends-in-flight-from-the-answer: each part is noted as soon as it is handed, before its confirm, while the send runs; gone once the send line is written; the card's draft is what is sent", async () => {
     setSystemTime(new Date("2026-06-01T09:00:00.000Z"));
     onTestFinished((): void => {
       setSystemTime();
@@ -322,10 +323,15 @@ describe("card-sends-in-flight from the answer", () => {
     const id = await askBen();
     const seen: unknown[] = [];
     sends.mockImplementation((_draft, _txn, { onStep }): Promise<string[]> => {
-      onStep?.("handed");
+      // Regression `draft-shown-twice`: his message lands on the page as soon as the network took it, while the
+      // bridge's confirm can take seconds more; it names its card from the handing, so his phone never shows it twice.
+      onStep?.("handed", { eventId: "$ev1" });
+      seen.push(structuredClone(cardSendsInFlight().get(id)));
       onStep?.("confirmed", { eventId: "$ev1", of: 2, part: 1 });
       seen.push(structuredClone(cardSendsInFlight().get(id)));
+      // A path that knows the id only once confirmed: noted then.
       onStep?.("handed");
+      seen.push(structuredClone(cardSendsInFlight().get(id)));
       onStep?.("confirmed", { eventId: "$ev2", of: 2, part: 2 });
       seen.push(structuredClone(cardSendsInFlight().get(id)));
       return Promise.resolve(["$ev1", "$ev2"]);
@@ -340,6 +346,8 @@ describe("card-sends-in-flight from the answer", () => {
       }
     );
     expect(seen).toMatchObject([
+      { ...WHERE, ids: ["$ev1"] },
+      { ...WHERE, ids: ["$ev1"] },
       { ...WHERE, ids: ["$ev1"] },
       { ...WHERE, ids: ["$ev1", "$ev2"] },
     ]);

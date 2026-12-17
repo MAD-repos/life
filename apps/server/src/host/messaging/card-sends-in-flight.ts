@@ -1,10 +1,11 @@
 import { clock } from "../../core/clock";
 import type { StoredDraft } from "../../memory/asks/draft";
 
-// A card's send in flight (glossary): the parts of a multi-part draft his answer has already sent, by card id, kept in
-// this process's memory only until the card's send line is written. A chat page tags each part's message with its card
-// (`sentByCard`) as soon as that part is confirmed, so his phone hands the draft's bubbles over one at a time; the send
-// line tags them all once it lands. Each part noted moves its card for `chat.changed`, so his open page reads it again.
+// A card's send in flight (glossary): the messages of a draft his answer has already sent, by card id, kept in this
+// process's memory only until the card's send line is written. A chat page tags each message with its card
+// (`sentByCard`) as soon as the network took it (or, where its id comes only then, it is confirmed), so his phone hands
+// each draft bubble over the moment its message can show, never drawing it twice; the send line tags them all once it
+// lands. Each part noted moves its card for `chat.changed`, so his open page reads it again.
 // Display only: nothing here is stored or changes what is sent.
 
 /** One card's send in flight: its draft's chat, the ids of the parts confirmed so far, in order, and when the last was. */
@@ -17,7 +18,7 @@ interface SendInFlight {
 
 const inFlight = new Map<string, SendInFlight>();
 
-/** Notes that card `card`'s draft part with `ids` was confirmed sent. */
+/** Notes that card `card`'s draft part with `ids` was taken by its network (handed or confirmed); an id noted twice counts once. */
 export const noteCardPartSent = (
   card: string,
   draft: Pick<StoredDraft, "channel" | "chat">,
@@ -30,7 +31,7 @@ export const noteCardPartSent = (
     at: clock().toISOString(),
     channel: draft.channel,
     chat: draft.chat,
-    ids: [...(inFlight.get(card)?.ids ?? []), ...ids],
+    ids: [...new Set([...(inFlight.get(card)?.ids ?? []), ...ids])],
   });
 };
 

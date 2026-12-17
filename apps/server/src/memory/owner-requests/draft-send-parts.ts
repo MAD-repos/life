@@ -175,7 +175,8 @@ function stopOf(thrown: unknown, ids: string[], of: number, sent: number) {
  * Sends `draft`'s bubbles in order through `path`, each once (its own id `bubbleTxnOf`; the files' `bytes` with the
  * first), the one loop: before each after the first, the later of `BUBBLE_GAP_MS` and the archive's freshen (capped at
  * `FRESHEN_MS`), the path still open, then `check` with the ids sent so far (throws `not sent:` when someone wrote).
- * `onStep` hears `handed` and each bubble's `confirmed` (its ids, and its `part` of `of`). A failure after `k`
+ * `onStep` hears `handed` (with the ids taken, where the path knows them then) and each bubble's `confirmed` (its ids,
+ * and its `part` of `of`). A failure after `k`
  * bubbles stops the rest: the error is `laterPartFailed`'s, with `stopped` and the check's `wrote`. Returns every id
  * sent, in order.
  */
@@ -216,7 +217,8 @@ export async function sendBubbles(
       const got = await path.send(
         outgoingOf(part, i === 0 ? bytes : []),
         bubbleTxnOf(txn, i, of),
-        () => onStep?.(STEP.handed)
+        (handed) =>
+          onStep?.(STEP.handed, handed?.length ? sentIdsOf(handed) : undefined)
       );
       ids.push(...got);
       onStep?.(STEP.confirmed, {

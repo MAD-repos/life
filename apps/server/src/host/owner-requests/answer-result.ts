@@ -619,9 +619,14 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
     item,
     recordedAs,
   } = await answerRequestForOwner(open, a, "connector", {
-    // Each part confirmed names its card on its chat page at once (`card-sends-in-flight.ts`), until the send line does.
+    // Each part handed or confirmed names its card on its chat page at once (`card-sends-in-flight.ts`), until the
+    // send line does.
     onStep: (step, detail) => {
-      if (step === STEP.confirmed && known?.draft && detail) {
+      if (
+        (step === STEP.handed || step === STEP.confirmed) &&
+        known?.draft &&
+        detail
+      ) {
         noteCardPartSent(ref, known.draft, eventIdsOf(detail));
       }
       report({ at: at(), step, ...detail });

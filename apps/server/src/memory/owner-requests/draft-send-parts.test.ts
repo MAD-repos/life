@@ -56,3 +56,36 @@ test("an edit card goes as one edit of his message, its id the send's; a chat th
     "this chat allows no editing"
   );
 });
+
+test("draft-shown-twice: a bubble's id goes with its handed step, before the path's wait for the confirm", async () => {
+  const steps: [string, unknown][] = [];
+  const path = {
+    send: (
+      _d: unknown,
+      _txn: string,
+      onHanded?: (ids?: readonly string[]) => void
+    ) => {
+      onHanded?.(["line:!mai/8"]);
+      return Promise.resolve(["line:!mai/8"]);
+    },
+  } as unknown as SendPath;
+  await sendBubbles(
+    {
+      channel: "line",
+      chat: "!mai",
+      text: "On my way",
+      to: "Mai",
+    } as StoredDraft,
+    "dec_2",
+    {
+      bytes: [],
+      check: () => Promise.resolve(),
+      onStep: (s, detail) => steps.push([s, detail]),
+      path,
+    }
+  );
+  expect(steps).toEqual([
+    ["handed", { eventId: "line:!mai/8" }],
+    ["confirmed", { eventId: "line:!mai/8" }],
+  ]);
+});

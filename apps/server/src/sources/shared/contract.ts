@@ -166,11 +166,11 @@ export interface SendPath {
   people?: (chat: string) => number | undefined;
   /** What of this draft its chat can't take (what `takes` says no to, by `takesProblemOf`, then its own limits: a file of this kind or size…), asked again just before the send; none when it takes all. */
   refusal: (draft: Outgoing) => Promise<string | undefined>;
-  /** Sends once per `txn`; the sent messages' ids once confirmed, in order, at least one (Life's own event ids where it knows them; a draft whose files go as several messages has one each). `onHanded` is called once, when the network or the app has taken its first part, before the wait to see it. Throws `not sent: …` (nothing went) or `may have gone: …`. */
+  /** Sends once per `txn`; the sent messages' ids once confirmed, in order, at least one (Life's own event ids where it knows them; a draft whose files go as several messages has one each). `onHanded` is called as the network or the app takes each message, before the wait to see it, with that message's id (Life's own, as the send returns them) where the path knows it already, so a chat page names it with its card the moment it can land. Throws `not sent: …` (nothing went) or `may have gone: …`. */
   send: (
     draft: Outgoing,
     txn: string,
-    onHanded?: () => void
+    onHanded?: (ids?: readonly string[]) => void
   ) => Promise<string[]>;
   /** What a chat takes besides text: the one source of `refusal`'s reply, reaction, mention and file rules, and what `read_chat_history` tells an agent. Synchronous: one local read, never a network call. */
   takes: (chat: string) => ChatTakes;

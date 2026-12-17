@@ -83,7 +83,7 @@ async function sendEvent(
   ctx: { target?: string; users: string[] },
   txn: string,
   at: SendAt,
-  onHanded?: () => void
+  onHanded?: (event: string) => void
 ) {
   if (!at.token) {
     throw notSent("the homeserver holds no account of his");
@@ -110,7 +110,7 @@ async function sendEvent(
     // biome-ignore lint/performance/noAwaitInLoops: a draft's parts go one at a time, in order
     const event = await putEvent(bridge, id, part, content, {
       at,
-      onHanded: i === 0 ? onHanded : undefined,
+      onHanded,
       txn: i === 0 ? txn : `${txn}.f${i}`,
     }).catch((e: Error) => {
       throw i === 0 ? e : laterPartFailed(e, events, parts.length);
@@ -120,7 +120,7 @@ async function sendEvent(
   return events;
 }
 
-/** Puts one event of a draft (`part`, as `content`) once per `txn`, tells `onHanded` once the homeserver took it, and waits for the bridge to confirm it: its event id. */
+/** Puts one event of a draft (`part`, as `content`) once per `txn`, tells `onHanded` its event once the homeserver took it, and waits for the bridge to confirm it: its event id. */
 /** A send's call failed: refused, nothing went (`not sent:`); else it may have gone. */
 const throwSendFailure = (e: Error): never => {
   throw REFUSED.test(e.message)
@@ -133,7 +133,11 @@ async function putEvent(
   room: string,
   part: Outgoing,
   content: ReturnType<typeof contentOf>,
-  { at, onHanded, txn }: { at: SendAt; onHanded?: () => void; txn: string }
+  {
+    at,
+    onHanded,
+    txn,
+  }: { at: SendAt; onHanded?: (event: string) => void; txn: string }
 ) {
   const sent = await matrixCall(
     `${at.homeserver}/_matrix/client/v3/rooms/${room}/send/${part.reaction ? "m.reaction" : "m.room.message"}/${encodeURIComponent(txn)}`,
@@ -141,7 +145,7 @@ async function putEvent(
     { body: JSON.stringify(content), method: "PUT" }
   ).catch(throwSendFailure);
   const event = String(sent.event_id);
-  onHanded?.();
+  onHanded?.(event);
   const confirmed = () =>
     withBridgeDb(
       bridge,
@@ -495,7 +499,11 @@ export function matrixSend(
       // Life's own ids, as `unsend` takes them back, a half-sent draft's too (a reaction's stay the network's).
       const ids = (es: string[]) =>
         d.reaction ? es : es.map((e) => idOf(d.chat, e, w.bridges, w.synapse));
-      const sent = sendEvent(bridge, room, d, named, txn, w, onHanded);
+      // Each event names its card on his chat page as soon as the homeserver took it: the room shows it from then on,
+      // while the bridge's confirmation can take seconds more.
+      const sent = sendEvent(bridge, room, d, named, txn, w, (e) =>
+        onHanded?.(ids([e]))
+      );
       return sent.then(ids, (e: Error & { sentIds?: string[] }) => {
         throw Object.assign(e, e.sentIds && { sentIds: ids(e.sentIds) });
       });
