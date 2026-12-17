@@ -7,7 +7,7 @@ import SwiftUI
 // Siri's tools came with iOS 27.3's SDK: a build on an older Xcode (GitHub's runners) leaves them out.
 #if canImport(AppIntents, _version: 301.2.12.2)
     /// Someone he is close to, as Siri may name and show them (`SiriLife.people`): a name, how close, the last exchange.
-    /// Siri's model reads every property, so nothing else of theirs is one. Never added to Spotlight.
+    /// Siri's model reads every property, so nothing else of theirs is one, and a list of them holds names alone. Never added to Spotlight.
     @available(iOS 27.3, *)
     struct LifePersonEntity: AppEntity {
         static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Person in Life")
@@ -23,10 +23,10 @@ import SwiftUI
         let party: Party
         let face: CGImage?
 
-        init(_ row: PersonRow, face: CGImage?) {
-            (id, party, self.face) = (row.id, row.party, face)
-            name = row.party.name
-            standing = row.standing()
+        init(_ person: SiriPerson, face: CGImage?) {
+            (id, party, self.face) = (person.party.ref, person.party, face)
+            name = person.party.name
+            standing = person.standing
         }
 
         var displayRepresentation: DisplayRepresentation {
@@ -39,19 +39,24 @@ import SwiftUI
     struct LifePersonQuery: EnumerableEntityQuery {
         @Dependency private var life: LifeStore
 
-        func allEntities() async throws -> [LifePersonEntity] { await people { _ in true } }
+        /// Siri picks whom he named from these.
+        func allEntities() async throws -> [LifePersonEntity] {
+            await SiriLife(api: life.api).people().map { LifePersonEntity($0, face: nil) }
+        }
 
-        func entities(for ids: [String]) async throws -> [LifePersonEntity] { await people { ids.contains($0.id) } }
+        func entities(for ids: [String]) async throws -> [LifePersonEntity] {
+            if ids.count == 1 { return await [shown(ids[0])].compactMap(\.self) }
+            return try await allEntities().filter { ids.contains($0.id) }
+        }
 
+        /// The one person he asks to see, with their picture.
         @MainActor
-        private func people(where isWanted: (PersonRow) -> Bool) async -> [LifePersonEntity] {
-            let rows = await SiriLife(api: life.api).people().filter(isWanted)
+        func shown(_ ref: String) async -> LifePersonEntity? {
+            guard let person = await SiriLife(api: life.api).person(ref) else { return nil }
             let pictures = life.parties.pictures
-            // One person is about to be shown; a whole list only names them.
-            if rows.count == 1 { await pictures.want(rows.compactMap(\.party.picture?.id)) }
-            return rows.map { row in
-                LifePersonEntity(row, face: (row.party.picture?.id).flatMap { pictures.images[$0] })
-            }
+            guard let id = person.party.picture?.id else { return LifePersonEntity(person, face: nil) }
+            await pictures.want([id])
+            return LifePersonEntity(person, face: pictures.images[id])
         }
     }
 

@@ -18,6 +18,7 @@ import { selectWorkerOf } from "../../memory/matters/held-matters";
 import { briefText } from "../../models/prompt-parts";
 import { startBlockOf } from "../runtimes/runtime-fallback";
 import type { AgentService } from "../store/agent-service-writes";
+import { runAgentServiceTransaction } from "../store/agent-service-writes";
 import { insertAgent, openAssignment, register } from "./assignment-writes";
 
 // The agent service's standing roles (the main and Siri sessions): the one place its agent is found, or registered by the
@@ -25,6 +26,9 @@ import { insertAgent, openAssignment, register } from "./assignment-writes";
 
 /** A worker's brief when the agent service registers one itself (`prompts/worker-brief.v1.md`): his words come in its events. */
 export const readWorkerBrief = () => briefText("worker-brief.v1");
+
+/** The Siri session's brief (`prompts/siri-session.v1.md`), its whole standing rules: it reads, and answers in words Siri speaks. */
+export const readSiriBrief = () => briefText("siri-session.v1");
 
 /** The agent of `role` that holds its work now: active or stopped; none once it ended. */
 export function standingAgentOf(db: AgentService["db"], role: AgentRole) {
@@ -149,9 +153,9 @@ export async function standingPlaceOf(
   const blocked = await roleStartBlockOf(agentService, role, () =>
     clock().toISOString()
   );
-  const place = db.transaction(() =>
+  const place = runAgentServiceTransaction(db, () =>
     roleAssignmentOf(agentService, role, brief, blocked)
-  )();
+  );
   if ("why" in place) {
     return place;
   }

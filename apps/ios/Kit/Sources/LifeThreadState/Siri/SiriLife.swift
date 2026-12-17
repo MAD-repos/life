@@ -2,6 +2,13 @@ import Foundation
 import LifeTransport
 import LifeWire
 
+/// Someone he is close to, as Siri may know them: `standing` only for the one person he asks to see.
+public struct SiriPerson: Equatable, Sendable {
+    public let party: Party
+    /// "Close · last exchange Tue 17 Nov".
+    public let standing: String?
+}
+
 /// Life as Siri reaches it on this phone (a trial, the owner's yes of 17 Dec 2026): a question, two things to keep, and
 /// the people he is close to. Every line it returns is one Siri may read aloud.
 /// Privacy: Apple's software handles what goes in and out, its private cloud included. Only while `phone.siri` is on.
@@ -99,8 +106,16 @@ public struct SiriLife: Sendable {
 
     // MARK: People
 
-    /// The people he is close to, in Life's order; none while Siri is off or the Mac can't say.
-    public func people() async -> [PersonRow] {
+    /// The people he is close to, by name alone, in Life's order: Siri reads this whole list to find whom he named.
+    /// None while Siri is off or the Mac can't say.
+    public func people() async -> [SiriPerson] { await rows().map { SiriPerson(party: $0.party, standing: nil) } }
+
+    /// The one person he asks to see, with how close they are and their last exchange.
+    public func person(_ ref: String) async -> SiriPerson? {
+        await rows().first { $0.id == ref }.map { SiriPerson(party: $0.party, standing: $0.standing()) }
+    }
+
+    private func rows() async -> [PersonRow] {
         guard await whyOff() == nil, case .value(let list, _)? = try? await api.readPeople(ifNot: nil) else {
             return []
         }

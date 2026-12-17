@@ -11,6 +11,7 @@ import type {
   TurnRules,
   WriteCaller,
 } from "../../host/http/tools/shared-write";
+import { isReadsOnlyRole } from "../../records/registered-agent";
 import type { AgentPower } from "../runtimes/contract";
 
 // One tool of the agent tool server (`agent-tool-mcp.ts` registers each): its definition, the roles whose agent tool server lists it, and its
@@ -88,3 +89,7 @@ export const capabilitiesOfRole: Record<AgentToolRole, CallerCapabilities> = {
 export const agentToolCapabilitiesOf = (
   a: AgentRow | null
 ): CallerCapabilities => capabilitiesOfRole[agentToolRoleOf(a)];
+
+/** Whether agent `a` runs only on a live turn's credential, never its manual key (`isReadsOnlyRole`). */
+export const isReadsOnlyAgent = (a: Pick<AgentRow, "role">): boolean =>
+  isReadsOnlyRole(a.role);

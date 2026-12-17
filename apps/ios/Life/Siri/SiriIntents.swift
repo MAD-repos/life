@@ -21,7 +21,7 @@ import UIKit
         static let title: LocalizedStringResource = "Ask Life"
         // periphery:ignore - read by the system (AppIntent)
         static let description = IntentDescription(
-            "Asks Life a question about the person's own life: their plans, people, messages, promises and past. It only reads."
+            "Asks Life a question about the person’s own life: their plans, people, messages, promises and past. It only reads."
         )
         // periphery:ignore - read by the system (AppIntent)
         static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
@@ -29,7 +29,7 @@ import UIKit
         static var parameterSummary: some ParameterSummary { Summary("Ask Life \(\.$question)") }
 
         @Parameter(
-            title: "Question", description: "The person's question, in their own words and language, unchanged.",
+            title: "Question", description: "The person’s question, in their own words and language, unchanged.",
             requestValueDialog: "What do you want to ask Life?")
         var question: String
 
@@ -55,7 +55,7 @@ import UIKit
         static var parameterSummary: some ParameterSummary { Summary("Tell Life to remember \(\.$words)") }
 
         @Parameter(
-            title: "Words", description: "What to remember, in the person's own words and language, unchanged.",
+            title: "Words", description: "What to remember, in the person’s own words and language, unchanged.",
             requestValueDialog: "What should Life remember?")
         var words: String
 
@@ -76,7 +76,7 @@ import UIKit
         static let title: LocalizedStringResource = "Add a Reminder in Life"
         // periphery:ignore - read by the system (AppIntent)
         static let description = IntentDescription(
-            "Adds one reminder to the person's to-do list in Life. It can't change or remove one.")
+            "Adds one reminder to the person’s to-do list in Life. It can’t change or remove one.")
         // periphery:ignore - read by the system (AppIntent)
         static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
         static var supportedModes: IntentModes { .background }
@@ -85,7 +85,7 @@ import UIKit
         }
 
         @Parameter(
-            title: "About", description: "What to be reminded of, in the person's own words and language.",
+            title: "About", description: "What to be reminded of, in the person’s own words and language.",
             requestValueDialog: "What should Life remind you about?")
         var about: String
         @Parameter(
@@ -124,7 +124,10 @@ import UIKit
         @Parameter(title: "Person", description: "The person to show.")
         var person: LifePersonEntity
 
-        func perform() async throws -> some IntentResult & ReturnsValue<LifePersonEntity> { .result(value: person) }
+        /// Picked from Siri's list, they are a name alone: the card needs the rest.
+        func perform() async throws -> some IntentResult & ReturnsValue<LifePersonEntity> {
+            .result(value: await LifePersonQuery().shown(person.id) ?? person)
+        }
     }
 
     /// "Open Marta in Life", and a tap on their card: their page in the app.
@@ -133,7 +136,7 @@ import UIKit
     struct OpenLifePersonIntent: OpenIntent {
         static let title: LocalizedStringResource = "Open a Person in Life"
         // periphery:ignore - read by the system (AppIntent)
-        static let description = IntentDescription("Opens the person's page in the Life app.")
+        static let description = IntentDescription("Opens the person’s page in the Life app.")
         // periphery:ignore - read by the system (AppIntent)
         static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
 

@@ -22,7 +22,7 @@ import {
 } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { rulesOf } from "./agent-packet";
-import { readWorkerBrief } from "./role-agents";
+import { readSiriBrief, readWorkerBrief } from "./role-agents";
 
 /** Whose standing-instructions reading a session gets: the main session's (the Siri session answers him too), else an agent's. Pure. */
 const standingStepOf = (role: AgentRole | null): "agent" | "main" =>
@@ -206,7 +206,8 @@ export function sessionAgentFor(
     // The turn's power, read as it was claimed (`readAssignmentPower`); a session he runs himself (no agent service turn: his Mac,
     // a main session's warm-up or compaction) is his own.
     power: powerOfSession(a, grant),
-    rules: rulesOf(profile, isOwnLife()),
+    // The Siri session's brief is all it holds: no agent tool contract, for it has no agent tool.
+    rules: a.role === "siri" ? readSiriBrief() : rulesOf(profile, isOwnLife()),
     ...(subjectKey ? { subjectKey } : {}),
     title: `${AGENT_TITLE}${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (profile.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,
   };

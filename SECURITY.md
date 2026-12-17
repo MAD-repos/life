@@ -263,7 +263,7 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   whole recordings. A missing local service never enables this. Choose local speech or turn transcription off to stop sends.
   A previous voice note transcript is reused even when it lacks word times. See [Voice security](docs/voice/SECURITY.md).
 - To Siri, only while `phone.siri` is on (Settings → General → Siri, off by default; his yes of 17 Dec 2026, for a trial): the question he asks, Life's
-  spoken answer, the words he tells Life, and the names, closeness and last exchange of the people marked Close or Regular that he asks to see. Apple's software handles them and may send them to its
+  spoken answer, the words he tells Life, the names of up to 100 people marked Close or Regular each time Siri looks for someone, and, for the one person he asks to see, how close they are, their last exchange and their picture. Apple's software handles them and may send them to its
   Private Cloud Compute (the phone's `Life/Siri/`). Nothing is added to Spotlight. Turn it off there and the Mac refuses Siri's
   questions at once.
 - Phone field dictation defaults to Apple on-device Speech (`phone.dictation`: `apple`, `SpeechAnalyzer` after stop with no live streaming). No audio leaves the iPhone for the Mac or Apple's servers, and there is no network speech fallback. Apple's system `AssetInventory` may download the locale's on-device speech model asset from Apple once when not yet installed; no user audio is sent. While recording, raw 16 kHz PCM is persisted to a local recovery file on the iPhone (`lifelog/dictation-recovery/`, excluded from iCloud backup) until transcribed words land in the draft or the user discards it.

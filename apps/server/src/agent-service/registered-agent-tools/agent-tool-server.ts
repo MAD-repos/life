@@ -26,7 +26,6 @@ import {
 } from "../../host/connector/connector-http";
 import { localAdmission } from "../../host/connector/local-key";
 import type { LifeServer } from "../../host/http/mcp-tool";
-import { isReadsOnlyRole } from "../../records/registered-agent";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import { isAskOf, MainSessionAsk } from "../../wire/main-session-wire";
 import {
@@ -219,7 +218,7 @@ function authenticateAgentRequest(
     return { grant, ok: true };
   }
   // A reads-only role has no session of his own making: its manual key opens nothing.
-  if (isReadsOnlyRole(a.role)) {
+  if (isReadsOnlyAgent(a)) {
     return { ok: false };
   }
   return same(given, keyOf(id)) ? { ok: true } : { ok: false };

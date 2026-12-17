@@ -172,6 +172,22 @@ struct SiriLifeTests {
         #expect(SiriLife.shown(of: many).map(\.party.name) == (0..<100).map { "p\($0)" })
     }
 
+    @Test("Siri's list is names alone; only the one person he asks to see comes with how close and when")
+    func namesTheList() async throws {
+        let life = life()
+        life.peopleRead = {
+            #"{"people":[{"ref":"person:ana","name":"Ana","kind":"person","level":"inner"},"#
+                + #"{"ref":"person:bo","name":"Bo","kind":"person","level":"faded"}]}"#
+        }
+        let siri = SiriLife(api: life)
+        #expect(await siri.people().map(\.party.name) == ["Ana"])
+        #expect(await siri.people().allSatisfy { $0.standing == nil })
+        #expect(await siri.person("person:ana")?.standing == "Close")
+        #expect(await siri.person("person:bo") == nil)
+        life.settingsRead = { try Self.settings(false) }
+        #expect(await siri.person("person:ana") == nil)
+    }
+
     // MARK: The reminder
 
     @Test("A day, or a day and a time, as he would write them; none is fine")

@@ -56,7 +56,8 @@ records and the phone would play aloud, the answer is kept in the thread and Sir
 earphones, or with no recording, it is spoken.
 
 **The person card.** `PersonEntity` is offered through `EnumerableEntityQuery`, from the phone's people marked Close or
-Regular only, at most 100. No Spotlight index. The card shows photo, name, how close and the last exchange, and opens
+Regular only, at most 100. Siri gets that list as names alone; how close and the
+last exchange go only for the one person shown. No Spotlight index. The card shows photo, name, how close and the last exchange, and opens
 the page in Life. It has no buttons.
 
 **The four pendant App Shortcuts stay as they are.** While an app has Siri tools, Siri ignores its App Shortcuts. They

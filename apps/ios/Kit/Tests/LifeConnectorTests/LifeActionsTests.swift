@@ -40,9 +40,10 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         return try await decodeWire(
             try wireText("life/read_people_and_organization_pictures.json"), as: PersonPictures.self)
     }
+    /// What `read_people_and_organizations` answers (the fixture by default).
+    var peopleRead: @Sendable () throws -> String = { try wireText("life/read_people_and_organizations.json") }
     func readPeople(ifNot _: String?) async throws -> VersionedReadResponse<PeopleList> {
-        try await VersionedReadResponse.decoded(
-            try wireText("life/read_people_and_organizations.json"), parse: PeopleList.parsed)
+        try await VersionedReadResponse.decoded(try peopleRead(), parse: PeopleList.parsed)
     }
     func readIntegrations() async throws -> VersionedReadResponse<IntegrationList> {
         try await VersionedReadResponse.decoded("[]", parse: IntegrationList.parsed)

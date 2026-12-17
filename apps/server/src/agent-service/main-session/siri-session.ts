@@ -11,8 +11,7 @@ import type {
   MainSessionAsk,
 } from "../../wire/main-session-wire";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
-import { readSiriBrief } from "../assignments/agent-packet";
-import { standingPlaceOf } from "../assignments/role-agents";
+import { readSiriBrief, standingPlaceOf } from "../assignments/role-agents";
 import { sessionAgentFor } from "../assignments/session-agent";
 import { PrePromptCancelled } from "../runtimes/contract";
 import {
