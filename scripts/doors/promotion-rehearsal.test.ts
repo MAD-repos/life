@@ -312,6 +312,21 @@ const readTrigger = (path: string): string => {
   return read.stdout.trim();
 };
 
+/** Frees any step still blocked opening a pipe (only after a failure), so no stray process outlives the test. */
+const releaseTriggers = (dir: string): void => {
+  // Opening a pipe read-write never blocks, and unblocks whichever side waits in open().
+  execSyncResult(
+    [
+      "/bin/sh",
+      "-c",
+      'for f in "$1"/*; do [ -p "$f" ] && : 3<>"$f"; done; exit 0',
+      "sh",
+      dir,
+    ],
+    { timeout: TRIGGER_MAX_MS }
+  );
+};
+
 const pullTrigger = (path: string): void => {
   const wrote = execSyncResult(
     ["/bin/sh", "-c", 'printf go >"$1"', "sh", path],
@@ -323,7 +338,7 @@ const pullTrigger = (path: string): void => {
 };
 
 // A step that records which call kicked it, then signals. Proving "no kick" runs a kicking call after the one under
-// test: the wrong kick would have been forked first, so the kick log must hold only the later call's tag.
+// test: a wrong kick is forked earlier, so it would almost always log first; the kick log must hold only the later tag.
 const KICK_LOG_STEP = [
   "#!/bin/zsh",
   'print -r -- "$KICK_TAG" >>"$LIFE_PROMOTION_STATE/kicks"',
@@ -375,6 +390,7 @@ const makePromoteShellFixture = async (
     rootDir,
     stateDir,
     [Symbol.asyncDispose]: async (): Promise<void> => {
+      releaseTriggers(stateDir);
       await rm(base, { force: true, recursive: true });
     },
   };
@@ -384,7 +400,18 @@ const runPromote = (
   env: Record<string, string>,
   ...args: string[]
 ): { code: number; stderr: string; stdout: string } =>
-  execSyncResult(["/bin/zsh", PROMOTE_SH, ...args], { env });
+  // Bounded: a kick that stopped detaching would block on the step's pipe, and must fail rather than hang.
+  execSyncResult(["/bin/zsh", PROMOTE_SH, ...args], {
+    env,
+    timeout: TRIGGER_MAX_MS,
+  });
+
+/** The fixture's env with the tag the kick-logging step records. */
+const kickTagged = (
+  env: Record<string, string>,
+  tag: string
+): Record<string, string> =>
+  Object.fromEntries([...Object.entries(env), ["KICK_TAG", tag]]);
 
 const REPORT_ARGS = ["report", "batch-1", "thread-1", "repaired", "[]"];
 
@@ -436,7 +463,7 @@ describe("promote.sh report kick: no kick on failure or claim", () => {
     );
     const startedPath = makeTrigger(join(failing.stateDir, "step-started"));
     const failed = runPromote(
-      { ...failing.env, KICK_TAG: "under-test" },
+      kickTagged(failing.env, "under-test"),
       ...REPORT_ARGS
     );
     expect(failed.code).toBe(REPORT_FAIL_EXIT);
@@ -445,7 +472,7 @@ describe("promote.sh report kick: no kick on failure or claim", () => {
       false
     );
     expect(
-      runPromote({ ...failing.env, KICK_TAG: "later" }, ...REPORT_ARGS).code
+      runPromote(kickTagged(failing.env, "later"), ...REPORT_ARGS).code
     ).toBe(0);
     expect(readTrigger(startedPath)).toBe("started");
     expect(
@@ -460,7 +487,7 @@ describe("promote.sh report kick: no kick on failure or claim", () => {
     );
     const startedPath = makeTrigger(join(claim.stateDir, "step-started"));
     const claimed = runPromote(
-      { ...claim.env, KICK_TAG: "under-test" },
+      kickTagged(claim.env, "under-test"),
       "claim",
       "batch-1",
       "thread-1"
@@ -468,7 +495,7 @@ describe("promote.sh report kick: no kick on failure or claim", () => {
     expect(claimed.code).toBe(0);
     expect(claimed.stdout.trim()).toBe("claim-ok");
     expect(
-      runPromote({ ...claim.env, KICK_TAG: "later" }, ...REPORT_ARGS).code
+      runPromote(kickTagged(claim.env, "later"), ...REPORT_ARGS).code
     ).toBe(0);
     expect(readTrigger(startedPath)).toBe("started");
     expect((await readFile(join(claim.stateDir, "kicks"), "utf8")).trim()).toBe(
