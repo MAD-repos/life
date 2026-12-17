@@ -1,4 +1,4 @@
-# Three Composer Dictation Options [IMPLEMENTING]
+# Three Composer Dictation Options [DONE]
 
 Created: 2026-12-17
 Updated: 2026-12-17
@@ -79,4 +79,4 @@ Support three explicit `phone.dictation` choices in Settings → General → Dic
 - [x] Voice server priority lease & remote MAI route · M3
 - [x] Host settings, gating & voice env wiring · M4
 - [x] iOS 3-mode dictation, streaming, animation & crash-safe recovery · M5
-- [ ] Docs, fixtures, full checks & independent PR review · M6
+- [x] Docs, fixtures, full checks & independent PR review · M6
