@@ -119,7 +119,7 @@ break (#3356, needs Xcode).
 - [x] Apple timeout 30 min · C2 (#3379, f21c1bd343)
 - [x] Repair causes logged · C3 (#3379, f21c1bd343)
 - [x] Wording and review rule · C4 (#3382; agent-config fd54228, d9da3b3, 0375357)
-- [ ] Repair loop and door errors · C5
+- [x] Repair loop and door errors · C5 (#3396, 28cb1a7817)
 - [ ] Approval reuses independent reviews · C6
 - [ ] Refusing-mode decision from the measure log · C1R
 
@@ -135,3 +135,5 @@ break (#3356, needs Xcode).
 Builders per change in separate worktrees per change in separate worktrees; strict PRs get a separate Reviewer.
 
 Follow-ups from #3382 review (P3, not blocking): bound the door measure's `git fetch origin <sha>` (core/git.ts has no timeout); a TS test for merge-pr's `Verified remote squash` line on the lost-response path.
+- Main's inherited dupes and real-time-in-tests failures, first caught by the door measure: fixed in #3398 (a1f2ffd8c8).
+- Next after C6 lands: the kicked step only runs `endRound`; pin and dispatch still wait for the next tick (~5 min). Let `endRound`'s recheck branch start the batch in the same step (strict, serialize after #3397 since both touch promotion.ts).
