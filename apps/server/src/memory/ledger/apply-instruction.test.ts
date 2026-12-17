@@ -211,9 +211,16 @@ describe("alert edits", () => {
       replaces: original.id,
     });
     expect(edited.effect).toStrictEqual(original.effect);
+    const reworded = appendOwnerInstruction({
+      said,
+      scope: "packages",
+      text: "Watch for deliveries",
+      replaces: edited.id,
+    });
+    expect(reworded.effect).toStrictEqual(original.effect);
     const restored = appendOwnerInstruction({
       ...args,
-      replaces: edited.id,
+      replaces: reworded.id,
       restore: original.id,
     });
     expect(restored.effect).toStrictEqual(original.effect);

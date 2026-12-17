@@ -858,7 +858,7 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:800ca292a1ee3b88"],
+    "after": ["sha256:9582ccd177025fe9"],
     "before": ["sha256:d317b64fa64b8c2f"],
     "key": "tool:read_instructions",
     "ruling": "Owner approved editable Preferences on 17 Dec 2026 (plan/2026-12-17-editable-preferences.md). Amend and consolidate current wording, restore against the latest revision and preserve enforced controls."
@@ -870,7 +870,7 @@
     "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf."
   },
   {
-    "after": ["sha256:55c0775687b1b834"],
+    "after": ["sha256:ee56557674a713ab"],
     "before": ["sha256:733d26b1dbb9681b"],
     "key": "tool:apply_owner_instruction",
     "ruling": "Owner approved editable Preferences on 17 Dec 2026 (plan/2026-12-17-editable-preferences.md). Amend and consolidate current wording, restore against the latest revision and preserve enforced controls."

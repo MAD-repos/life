@@ -126,7 +126,7 @@ export const InstructionRequest = z
   .object({
     about: About.optional(),
     alert: ExactAlertSpec.optional(),
-    effect: z.enum(EFFECTS).optional(),
+    effect: z.enum([...EFFECTS, "none"]).optional(),
     /** An instruction it corrects: that one stops; nothing else it does not address changes. */
     replaces: InstructionId.optional(),
     alsoReplaces: z.array(InstructionId).min(1).optional(),
@@ -149,10 +149,12 @@ export const InstructionRequest = z
   )
   .refine(
     (r) =>
-      (r.about === undefined && r.effect === undefined) ||
-      (r.effect !== undefined &&
-        (r.about !== undefined || EFFECT_SUBJECT.test(r.scope))),
-    "`effect` needs the one subject it holds on: `about` (`all`, `person:<id>`, `project:<id>`, `matter:<id>`, `channel:<key>`), and `about` needs an `effect`"
+      r.effect === "none"
+        ? r.replaces !== undefined && r.about === undefined
+        : (r.about === undefined && r.effect === undefined) ||
+          (r.effect !== undefined &&
+            (r.about !== undefined || EFFECT_SUBJECT.test(r.scope))),
+    "`effect` needs the one subject it holds on: `about` (`all`, `person:<id>`, `project:<id>`, `matter:<id>`, `channel:<key>`), and `about` needs an `effect`. To clear a control use `none` with `replaces` alone"
   );
 
 export const OwnerInstruction = z
@@ -475,7 +477,7 @@ const USE: Record<StandingStep, string> = {
 const standingLineOf = (i: OwnerInstruction, step: StandingStep) => {
   const until = i.until ? ` Until ${i.until}.` : "";
   const enforced = i.effect
-    ? ` Code also enforces: ${EFFECT_LABELS[i.effect.kind]} (${i.effect.about}).`
+    ? ` Code also enforces: ${EFFECT_LABELS[i.effect.kind]} (${i.effect.about}) [${i.effect.kind}].`
     : "";
   // Only words hold it back in a session: the code effect only keeps it off his lock screen.
   const unsaid =

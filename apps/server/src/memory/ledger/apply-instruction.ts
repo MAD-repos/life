@@ -115,6 +115,30 @@ const revisionSourceOf: (
   return previous;
 };
 
+type RevisedControl = (
+  r: Request,
+  source?: OwnerInstruction
+) => OwnerInstruction["effect"];
+
+const revisedControlOf: RevisedControl = (
+  r: Request,
+  source?: OwnerInstruction
+): OwnerInstruction["effect"] => {
+  if (r.effect === undefined) {
+    return source?.effect;
+  }
+  if (r.effect === "none") {
+    return undefined;
+  }
+  const supplied = r.restore === undefined ? r.alert : undefined;
+  const spec =
+    r.effect === "alert" ? (supplied ?? source?.effect?.spec) : undefined;
+  if (r.effect === "alert" && !spec && r.until !== "now") {
+    throw notDone("An alert needs a matching filter. Ask Life to set it up.");
+  }
+  return { about: r.about ?? r.scope, kind: r.effect, ...(spec && { spec }) };
+};
+
 /** What an instruction does to matters: a rule's (`RuleMatterOps`). */
 export type InstructionMatterOps = Parameters<typeof applyRuleToOpenMatters>[1];
 
@@ -140,29 +164,24 @@ export async function applyInstruction(
 export function appendOwnerInstruction(r: z.input<typeof InstructionRequest>) {
   const request = InstructionRequest.parse(r);
   return withInstructionLock(() => {
-    const { about, alert, effect, until, restore, ...parsed } = request;
+    const { until, restore, scope, text, via, said, replaces, alsoReplaces } =
+      request;
     const now = clock();
     const at = now.toISOString();
     const source = revisionSourceOf(request, now);
+    const effect = revisedControlOf(request, source);
     const end = until ?? (restore === undefined ? source?.until : undefined);
-    const supplied = restore === undefined ? alert : undefined;
-    const spec =
-      effect === "alert" ? (supplied ?? source?.effect?.spec) : undefined;
-    if (effect === "alert" && !spec && end !== "now") {
-      throw notDone("An alert needs a matching filter. Ask Life to set it up.");
-    }
     const line: OwnerInstruction = {
-      ...parsed,
       at,
       id: newId("ins"),
       schemaVersion: 2,
-      ...(effect !== undefined && {
-        effect: {
-          about: about ?? parsed.scope,
-          kind: effect,
-          ...(spec === undefined ? {} : { spec }),
-        },
-      }),
+      scope,
+      text,
+      said,
+      ...(via && { via }),
+      ...(replaces && { replaces }),
+      ...(alsoReplaces && { alsoReplaces }),
+      ...(effect && { effect }),
       ...(end !== undefined &&
         end !== "never" && { until: end === "now" ? at : end }),
     };

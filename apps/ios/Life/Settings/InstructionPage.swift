@@ -92,7 +92,7 @@ struct PreferenceEditor: View {
                 DictationField(prompt: "Applies to everyone unless specified", text: $scope, axis: .vertical)
             }
             if let view = life.instructions.value,
-                fixed != nil || line?.effect != nil || scope.isEmpty || scope == "everything" || scope == "all"
+                fixed != nil || line?.effect != nil || Instruction.isGlobalScope(scope)
             {
                 let choices = view.effectChoices(selected: effect, shown: .max).labels
                 RowMenu(
@@ -144,7 +144,8 @@ struct PreferenceEditor: View {
         let request = InstructionRequest(
             scope: fixed?.scope ?? (subject.isEmpty ? "everything" : subject),
             about: line?.about ?? fixed?.scope ?? "all", text: words, said: words,
-            effect: selected, until: until?.end(from: life.now()), replaces: line?.id)
+            effect: selected ?? (line?.effect == nil ? nil : "none"), until: until?.end(from: life.now()),
+            replaces: line?.id)
         perform { await life.applyOwnerInstruction(request) }
     }
 

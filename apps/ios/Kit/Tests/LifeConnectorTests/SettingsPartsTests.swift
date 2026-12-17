@@ -57,6 +57,12 @@ import Wire
     let ended = InstructionRequest(
         scope: "all", about: nil, text: "t", said: "t", effect: nil, until: .now, replaces: "i1")
     #expect(ended.until == "now")
+    #expect(Instruction.isGlobalScope(" Everything "))
+    #expect(Instruction.isGlobalScope("ALL"))
+    #expect(!Instruction.isGlobalScope("All deliveries"))
+    let cleared = InstructionRequest(
+        scope: "all", about: "all", text: "t", said: "t", effect: "none", until: nil, replaces: "i1")
+    #expect(cleared.effect == "none" && cleared.about == nil)
     let day = Date(timeIntervalSince1970: 0)
     #expect(
         InstructionRequest(scope: "all", about: nil, text: "t", said: "t", effect: nil, until: .at(day), replaces: nil)

@@ -108,6 +108,21 @@ it("his tap records a line through the connector, an agent's token is refused, a
   expect(groups[0].lines[0].overriddenFor).toBeUndefined();
 });
 
+const writePreference: (text: string, extra?: object) => Promise<string> =
+  async (text: string, extra: object = {}): Promise<string> => {
+    const reply = await call(await his(), "apply_owner_instruction", {
+      said: text,
+      scope: "everything",
+      text,
+      via: "tap",
+      ...extra,
+    });
+    if (reply.isError) {
+      throw new Error(reply.text);
+    }
+    return JSON.parse(reply.text).line.id;
+  };
+
 it("the read lists his default on Everything; a pick replaces the line, the default's ends it with no model asked", async () => {
   interface Row {
     choices: { effect: string | null; label: string }[];
@@ -123,21 +138,28 @@ it("the read lists his default on Everything; a pick replaces the line, the defa
       r.choices.filter((c) => c.effect === null).map((c) => c.label),
     ])
   ).toEqual([["loudness", null, ["Normal"]]]);
-  await call(await his(), "apply_owner_instruction", {
-    effect: "quiet",
-    said: "Keep quiet",
+  await writePreference("Keep quiet", {
     scope: "all",
-    text: "Keep quiet",
-    via: "tap",
+    effect: "quiet",
+    until: "2099-12-01T22:00:00Z",
   });
   const [quiet] = await rows();
   expect(quiet?.effect).toBe("quiet");
+  await writePreference("Interrupt me", {
+    scope: "all",
+    effect: "interrupt",
+    replaces: quiet?.line,
+    until: "never",
+  });
+  const [interrupt] = await rows();
+  expect(interrupt?.effect).toBe("interrupt");
+  expect(instructionsNow(new Date("2100-01-01"))[0]?.id).toBe(interrupt?.line);
   // Normal: the line ends now; ending one runs no model (`applyInstruction`'s matcher is never asked).
   let asked = 0;
   await applyInstruction(
     {
-      effect: "quiet",
-      replaces: quiet?.line,
+      effect: "interrupt",
+      replaces: interrupt?.line,
       said: "Normal",
       scope: "all",
       text: "Normal",
@@ -413,20 +435,32 @@ it("instruction-tap-requires-phone: an external owner token cannot claim a scree
   ).toBe(false);
 });
 
-const writePreference: (text: string, extra?: object) => Promise<string> =
-  async (text: string, extra: object = {}): Promise<string> => {
-    const reply = await call(await his(), "apply_owner_instruction", {
-      said: text,
-      scope: "everything",
-      text,
-      via: "tap",
-      ...extra,
+describe("preference controls", () => {
+  it("rewording preserves a scoped control until explicitly cleared", async () => {
+    const id = await writePreference("No drafts for the shop", {
+      effect: "no-drafts",
+      about: "person:shop",
+      scope: "the shop",
     });
-    if (reply.isError) {
-      throw new Error(reply.text);
-    }
-    return JSON.parse(reply.text).line.id;
-  };
+    const replaces = await writePreference("Never draft replies for the shop", {
+      replaces: id,
+      scope: "the shop",
+    });
+    expect(instructionsNow()[0]?.effect).toStrictEqual({
+      about: "person:shop",
+      kind: "no-drafts",
+    });
+    expect(standingInstructionsFor({ step: "main" }).block).toContain(
+      "[no-drafts]"
+    );
+    await writePreference("Use a formal tone", {
+      effect: "none",
+      replaces,
+      scope: "the shop",
+    });
+    expect(instructionsNow()[0]?.effect).toBeUndefined();
+  });
+});
 describe("editable preferences", () => {
   it("amend and consolidate through the phone without stacking versions", async () => {
     const brief = await writePreference("Keep it short.");

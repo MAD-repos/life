@@ -86,7 +86,7 @@ public struct DefaultRow: Decodable, Hashable, Sendable, Identifiable {
         guard let label = choices.first(where: { $0.effect == picked })?.label else { return nil }
         if let picked {
             return .init(
-                scope: "all", about: "all", text: label, said: label, effect: picked, until: nil, replaces: line)
+                scope: "all", about: "all", text: label, said: label, effect: picked, until: .never, replaces: line)
         }
         guard let line, let effect else { return nil }
         return .init(scope: "all", about: "all", text: label, said: label, effect: effect, until: .now, replaces: line)
@@ -131,9 +131,13 @@ public struct Instruction: Decodable, Hashable, Sendable, Identifiable {
             until: until.flatMap { $0 > now ? .at($0) : nil }, replaces: restoreTarget, restore: id)
     }
 
+    public static func isGlobalScope(_ scope: String) -> Bool {
+        ["", "all", "everything"].contains(scope.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
+
     public var context: String? {
         if effect != nil { return isAll ? label : "\(from) · \(label)" }
-        return ["all", "everything"].contains(scope.lowercased()) ? nil : scope
+        return Self.isGlobalScope(scope) ? nil : scope
     }
 
     /// The subject a line is held to: its code effect's, else everything (his words reach where a model judges).
@@ -190,6 +194,6 @@ public struct InstructionRequest: Encodable, Sendable {
         (self.scope, self.text, self.said, self.effect, self.until, self.replaces) =
             (scope, text, said, effect, end, replaces)
         self.restore = restore
-        self.about = effect == nil ? nil : about
+        self.about = effect == nil || effect == "none" ? nil : about
     }
 }
