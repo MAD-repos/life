@@ -191,8 +191,10 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   2026): his account and password, and a one-use code he types, sent by Life's sign-in browser (Chrome in a fresh profile
   with none of Life's environment, driven over a pipe, never a port) to that card's exact HTTPS origin alone. Right before
   it types, the top frame must be on that origin and the focused element the field Life marked; the browser refuses, at
-  the network, anything but a GET to another origin and, while signing in, any page load of another origin (a form's
-  `action`, a redirect, plain http, a frame), so a form that sends elsewhere fails and the card stays open. Then the
+  the network and for every target (the page, a popup, a frame, a worker), any HTTP request but a GET to another origin
+  and, while signing in, any page load of another origin (a form's `action`, a redirect, plain http, a frame, a popup),
+  so a form that sends elsewhere fails and the card stays open. A WebSocket is outside that guard; only the site's own
+  scripts open one, and those could as well forward his login from the site's own server. Then the
   requests that browser makes on that site for the card's task. Never stored, logged or shown to a model; his card is
   answered only once the site shows him signed in; his Undo closes that browser. Off: no sign-in card is asked while `canSignInNow` is false, and he can always pick another option.
 - To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps

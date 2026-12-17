@@ -157,12 +157,19 @@ const enterCodeByHisWord = async ({
   running.add(ref);
   try {
     // A card he answered another way, or that closed, since the password step takes no code: its browser closes.
-    await readOpenRequestForOwner(ref).catch(
+    const card = await readOpenRequestForOwner(ref).catch(
       async (error: unknown): Promise<never> => {
         await closeSignInSession(ref);
         throw error;
       }
     );
+    // A card changed since his form showed it spends no code of his: its browser closes, he opens it again.
+    if (card.cardVersion !== held.cardVersion) {
+      await closeSignInSession(ref);
+      throw notDone(
+        "the card changed since his form showed it: open it again."
+      );
+    }
     const result = await held.session.enterCode(code);
     if (result.outcome === "signedIn") {
       sessions.set(ref, { ...held, state: "signedIn" });

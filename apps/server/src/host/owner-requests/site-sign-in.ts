@@ -11,9 +11,11 @@ import { CHROME } from "../../core/platform";
 // A card's site sign-in (the Vault plan, "Sign-in"; his rulings D1 and D2 of 17 Dec 2026): Chrome in a fresh profile of
 // its own, driven over a pipe (`--remote-debugging-pipe`), never a port, so no other process on the Mac can attach. It
 // opens the card's exact HTTPS origin and fills his account and password there alone: right before it types, the top
-// frame must be on that origin and the focused element the field Life marked. The browser itself refuses, at the network,
-// anything but a GET to another origin, and any page load of another origin while signing in (a form's `action`, a
-// redirect, a downgrade to http, a frame), so what he typed reaches no other site. Then it submits and reads what the
+// frame must be on that origin and the focused element the field Life marked. The browser itself refuses, at the network
+// and for every target (the page, a popup, a frame, a worker), any HTTP request but a GET to another origin, and any page
+// load of another origin while signing in (a form's `action`, a redirect, a downgrade to http, a frame, a popup), so a
+// form's fields reach no other site. A WebSocket is outside that guard: only the site's own scripts open one, and those
+// could as well forward his login from the site's own server. Then it submits and reads what the
 // page shows next: signed in, refused, a code asked, or unknown. The password crosses only the pipe: never a script's
 // text, a log, an error or a record. Chrome gets none of Life's environment; it is stopped before its profile is deleted,
 // on every path.
@@ -64,7 +66,7 @@ type Listen = (
 
 /** Where the browser stands on the card's origin: what it refused to send elsewhere, and the main page's last status. */
 interface Guard {
-  /** A host the browser refused to send to, or load while signing in: the first one. */
+  /** Since the last submit, the first host a form or the page itself was refused on (a form's `action`, a navigation); never a refused beacon or third-party frame. */
   blockedHost?: string;
   /** While true, a page of another origin is refused too, not only what isn't a GET. */
   isSigningIn: boolean;
@@ -134,6 +136,7 @@ const Targets = z.object({
 const Attached = z.object({ sessionId: z.string() });
 const Navigated = z.object({ errorText: z.string().optional() });
 const Paused = z.object({
+  frameId: z.string().optional(),
   request: z.object({ method: z.string(), url: z.string() }),
   requestId: z.string(),
   resourceType: z.string(),
@@ -238,10 +241,14 @@ const pipeOf = (
     const raw = parsedOf(frame);
     const event = Event.safeParse(raw);
     if (event.success) {
-      listeners.get(event.data.method)?.(
-        event.data.params,
-        event.data.sessionId
-      );
+      try {
+        listeners.get(event.data.method)?.(
+          event.data.params,
+          event.data.sessionId
+        );
+      } catch {
+        // A listener never throws into the pipe's handler.
+      }
       return;
     }
     const m = Message.safeParse(raw);
@@ -369,6 +376,7 @@ const typeInto = async (
 /** Marks the document, then presses Enter in the focused field: the page submits its own form. */
 const pressEnter = async (b: Browser): Promise<void> => {
   b.guard.status = undefined;
+  b.guard.blockedHost = undefined;
   await b.send("Runtime.evaluate", { expression: MARK_BEFORE }, b.session);
   const key = {
     code: "Enter",
@@ -448,6 +456,10 @@ const attach = async (
   return { frameId: page.targetId, sessionId };
 };
 
+/** The exact origin of `url`, or undefined when it is no URL: a request Life can't read is refused. */
+const originOrNoneOf = (url: string): string | undefined =>
+  URL.canParse(url) ? new URL(url).origin : undefined;
+
 /** Whether the browser may send `request` from the card's `origin`: anything there; elsewhere a GET, and no page while signing in. */
 const isAllowedOf = (
   request: z.infer<typeof Paused>,
@@ -460,12 +472,34 @@ const isAllowedOf = (
   ) {
     return true;
   }
-  if (originOf(request.request.url) === origin) {
+  const at = originOrNoneOf(request.request.url);
+  if (at === origin) {
     return true;
   }
   const isGet = ["GET", "HEAD"].includes(request.request.method);
-  return isGet && !(guard.isSigningIn && request.resourceType === "Document");
+  return (
+    at !== undefined &&
+    isGet &&
+    !(guard.isSigningIn && request.resourceType === "Document")
+  );
 };
+
+/**
+ * Whether a refused `request` is the sign-in itself going elsewhere: a form sent to another origin, or the page (its main
+ * frame, `frameId`) moving there. A beacon or a third-party frame refused stays refused but says nothing of the sign-in.
+ */
+const isSignInRefusalOf = (
+  request: z.infer<typeof Paused>,
+  frameId: string
+): boolean =>
+  request.resourceType === "Document" &&
+  (request.request.method !== "GET" || request.frameId === frameId);
+
+/** The host a refused request named, in words. */
+const hostWordsOf = (url: string): string =>
+  URL.canParse(url) && new URL(url).host !== ""
+    ? new URL(url).host
+    : "another site";
 
 /** Turns on the origin guard and the main page's status for `b`'s page: every request is paused, checked, then let go or refused. */
 const guardOrigin = async (
@@ -474,6 +508,7 @@ const guardOrigin = async (
   origin: string,
   frameId: string
 ): Promise<void> => {
+  // On the browser, not the page: popups, frames and workers' requests are paused too.
   listen("Fetch.requestPaused", (params: unknown, sessionId?: string): void => {
     const paused = Paused.safeParse(params);
     if (!paused.success) {
@@ -481,8 +516,8 @@ const guardOrigin = async (
     }
     const { requestId } = paused.data;
     const isAllowed = isAllowedOf(paused.data, origin, b.guard);
-    if (!isAllowed) {
-      b.guard.blockedHost ??= new URL(paused.data.request.url).host;
+    if (!isAllowed && isSignInRefusalOf(paused.data, frameId)) {
+      b.guard.blockedHost ??= hostWordsOf(paused.data.request.url);
     }
     b.send(
       isAllowed ? "Fetch.continueRequest" : "Fetch.failRequest",
@@ -497,11 +532,9 @@ const guardOrigin = async (
     }
   });
   await b.send("Network.enable", {}, b.session);
-  await b.send(
-    "Fetch.enable",
-    { patterns: [{ requestStage: "Request", urlPattern: "*" }] },
-    b.session
-  );
+  await b.send("Fetch.enable", {
+    patterns: [{ requestStage: "Request", urlPattern: "*" }],
+  });
 };
 
 /** Whether `path` is there to run. */
@@ -535,9 +568,6 @@ const spawnChrome = (
       `--user-data-dir=${profile}`,
       "--no-first-run",
       "--no-default-browser-check",
-      // Every frame in the page's own process, so the origin guard sees its requests too.
-      "--disable-site-isolation-trials",
-      "--disable-features=IsolateOrigins,site-per-process",
       ...chromeArgs,
       "about:blank",
     ],
