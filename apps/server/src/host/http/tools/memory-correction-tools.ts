@@ -58,9 +58,14 @@ export const CORRECT_MEMORY = sharedWrite({
       a.said === undefined ? undefined : caller.hisWords(a.said),
       caller.report
     );
+    // A correction that wrote nothing (an unchanged holder) leaves no receipt.
+    if (Array.isArray(done) && done.length === 0) {
+      return { done };
+    }
     caller.acted({
       kind: "done",
-      ...(typeof matter === "string" ? { matter } : {}),
+      what: correctionReceiptOf(correction),
+      ...(typeof matter === "string" ? { matter, ref: matter } : {}),
     });
     return { done };
   },
@@ -76,6 +81,36 @@ export const CORRECT_MEMORY = sharedWrite({
   ],
 });
 
+/** The receipt's line of a correction that wrote: what it did, as he reads it. */
+export function correctionReceiptOf(c: Record<string, unknown>) {
+  const onMatter = typeof c.matter === "string";
+  switch (c.kind) {
+    case "outdated":
+      if (!onMatter) {
+        return "Marked a fact as no longer true";
+      }
+      return c.outcome === "dropped"
+        ? "Dropped a matter"
+        : "Closed a matter as done";
+    case "wrong":
+      return "Corrected a fact";
+    case "matter-reopened":
+      return "Reopened a matter";
+    case "matter-holder":
+      return c.holder === "owner"
+        ? "Marked a matter as yours to handle"
+        : "Handed a matter back to Life";
+    case "matter-later":
+      return "Put a matter off";
+    case "deferred":
+      return "Put a card off";
+    case "owner-request-dismissed":
+      return "Dismissed a question";
+    default:
+      return "Corrected your memory";
+  }
+}
+
 export const DELETE_FROM_MEMORY = sharedWrite({
   access: "write",
   allowedAgentRoles: ["main"],
@@ -83,12 +118,12 @@ export const DELETE_FROM_MEMORY = sharedWrite({
   isHisOnly: true,
   name: "delete_from_memory",
   run: async (request, caller) => {
-    const done = await deleteFromMemoryAndTodoItems({
-      ...request,
-      said: caller.hisWords(request.said),
-    });
-    caller.acted({ kind: "done" });
-    return done;
+    // Only a deletion that stands leaves a receipt (a preview, or a `confirm` of another set, deletes nothing), kept
+    // even when his list app then refuses removing its to-do items.
+    return await deleteFromMemoryAndTodoItems(
+      { ...request, said: caller.hisWords(request.said) },
+      () => caller.acted({ kind: "done", what: "Deleted from your memory" })
+    );
   },
   says: [
     "Delete from his memory, only what he asked: a preview first (no `confirm`: nothing is written; it says what would be lost and the `confirm` to repeat), then the same set with its `confirm` (another set is previewed again). `refs` go whole, `cuts` take words inside one line, `about` finds by search (previewed only). `withSources` when his word covers the apps' stores too. A person, project or area: `change_directory_entry`.",

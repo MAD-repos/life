@@ -608,7 +608,16 @@ test("an answer carries its turn's acts: an agent told (handed work, Life's eyes
       })
     );
     expect(marked.answer).toEqual(
-      reply("**On it**.", { acts: [{ kind: "done", matter: matter.id }] })
+      reply("**On it**.", {
+        acts: [
+          {
+            kind: "done",
+            matter: matter.id,
+            ref: matter.id,
+            what: "Closed a matter as done",
+          },
+        ],
+      })
     );
   } finally {
     book.mockRestore();
@@ -714,7 +723,13 @@ test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an a
   expect(
     answer.kind === "reply" &&
       answer.acts.filter((a) => a.kind === "done" && a.savedWords !== undefined)
-  ).toStrictEqual(saved.map((savedWords) => ({ kind: "done", savedWords })));
+  ).toStrictEqual(
+    saved.map((savedWords) => ({
+      kind: "done",
+      savedWords,
+      what: "Saved to memory",
+    }))
+  );
   expect(results.dir).toContain("unknown area nowhere");
   // No other agent has them.
   const other = register(t.agentService, {

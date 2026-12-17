@@ -93,8 +93,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
 
 /// What the main session did on a turn, as its door recorded it (`MainSessionAct`, `records/main-session-wire.ts`).
 public enum MainSessionAct: Equatable, Sendable {
-    /// Only a confirmed memory append carries the words that were kept.
-    case done(matter: String?, savedWords: String? = nil)
+    /// A confirmed change: a memory append carries the words that were kept; `what` is its writer's own line of it.
+    case done(matter: String?, savedWords: String? = nil, what: String? = nil)
     /// His word about an agent, or his words to it.
     case agent(name: String, told: String)
     /// A request asked as his own.
@@ -106,7 +106,9 @@ public enum MainSessionAct: Equatable, Sendable {
 
     public init?(_ o: [String: Any]) {
         switch o["kind"] as? String {
-        case "done": self = .done(matter: o["matter"] as? String, savedWords: o["savedWords"] as? String)
+        case "done":
+            self = .done(
+                matter: o["matter"] as? String, savedWords: o["savedWords"] as? String, what: o["what"] as? String)
         case "agent":
             guard let name = o["agent"] as? String, let told = o["told"] as? String else { return nil }
             self = .agent(name: name, told: told)

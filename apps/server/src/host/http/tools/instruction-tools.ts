@@ -61,7 +61,14 @@ export const APPLY_OWNER_INSTRUCTION = sharedWrite({
       { ...r, said: caller.hisWords(said) },
       matterOpsOf(hostObserverReaders())
     );
-    caller.acted({ kind: "done" });
+    const closed = done.closed.length;
+    caller.acted({
+      kind: "done",
+      what:
+        closed > 0
+          ? `Updated your instructions and closed ${closed} matter${closed === 1 ? "" : "s"}`
+          : "Updated your instructions",
+    });
     return done;
   },
   says: [
@@ -88,7 +95,11 @@ export const SAVE_OWNER_WORDS_TO_MEMORY = sharedWrite({
   name: "save_owner_words_to_memory",
   run: ({ asked, said }, caller) => {
     const saved = recordToldLife(caller.hisWords(said, "quote"), asked);
-    caller.acted({ kind: "done", savedWords: saved.said });
+    caller.acted({
+      kind: "done",
+      savedWords: saved.said,
+      what: "Saved to memory",
+    });
     return Promise.resolve("Kept: Life reads it at the night's run.");
   },
   says: 'Keep what the owner tells Life, only when he asked it to remember ("remember that…", an interview he asked for): `said`, his own words, verbatim, never a summary, and `asked`, the question he answered, if any. Life reads it with the rest of his day, at the night\'s run.',

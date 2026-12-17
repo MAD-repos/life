@@ -71,6 +71,22 @@ export const STORE_STEPS: readonly StoreStep[] = [
         .query("select 1 from cursor where name = 'complaints' limit 1")
         .get() !== null,
   },
+  {
+    // Old entries truly lack acts: no backfill.
+    change: (db) => {
+      db.run(
+        "alter table thread_entry add column acts text not null default '[]'"
+      );
+    },
+    id: "thread-entry-acts",
+    isBefore: (db) =>
+      hasTable(db, "thread_entry") &&
+      db
+        .query(
+          "select 1 from pragma_table_info('thread_entry') where name = 'acts'"
+        )
+        .get() === null,
+  },
 ];
 
 const MIN_STORE_VERSION = 1;

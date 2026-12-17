@@ -1,5 +1,6 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { BoundedCache } from "../../core/cached";
 import { DAY, iso } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { readAppended, readAppendedMatching } from "../../core/jsonl";
@@ -205,10 +206,11 @@ const answeredStartsOf = (reply: unknown) => {
     : undefined;
 };
 type ReplyIndex = Record<AskedRead, Map<string, Held[]>>;
-const indexes = new Map<
+const MAX_REPLY_INDEXES = 4;
+const indexes = new BoundedCache<
   string,
   { index: ReplyIndex; lengths: number[]; parts: ModelAnalysisResult[][] }
->();
+>(MAX_REPLY_INDEXES);
 
 /**
  * The stored exchanges of each read by their first message's key, from the lines made by the read's current prompt
@@ -247,11 +249,16 @@ export function readReplyIndex(where = READ_REPLIES) {
       }
     }
   }
-  indexes.set(where, {
-    index,
-    lengths: parts.map((p) => p.length),
-    parts,
-  });
+  // Explicit weight 1 keeps the live directory cached even past 64 MiB while bounding trial/test dirs to MAX_REPLY_INDEXES.
+  indexes.set(
+    where,
+    {
+      index,
+      lengths: parts.map((p) => p.length),
+      parts,
+    },
+    1
+  );
   return index;
 }
 

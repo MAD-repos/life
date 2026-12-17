@@ -59,19 +59,25 @@
     "body": {
       "items": [
         {
-          "state": "done",
           "title": "Asked the landlord for the deposit back",
           "when": "2026-11-02"
         },
         {
-          "ref": "life:msg:whatsapp|1",
-          "title": "The landlord agreed to return it in full",
-          "when": "2026-11-05T14:30"
+          "detail": "The bank refused the account number",
+          "state": "failure",
+          "title": "First transfer bounced",
+          "when": "2026-11-05"
         },
         {
-          "detail": "He said within a week",
+          "ref": "life:msg:whatsapp|1",
+          "state": "success",
+          "title": "The landlord confirmed the right account",
+          "when": "2026-11-06T14:30"
+        },
+        {
           "state": "waiting",
-          "title": "The deposit transfer",
+          "stretch": "expected",
+          "title": "The deposit arrives",
           "when": "2026-11-12"
         }
       ]

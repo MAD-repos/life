@@ -85,7 +85,12 @@ const execSyncResult = (
     stdin?: string;
     timeout?: number;
   } = {}
-): { code: number; stderr: string; stdout: string } => {
+): {
+  code: number;
+  killed?: NodeJS.Signals | number;
+  stderr: string;
+  stdout: string;
+} => {
   const proc = Bun.spawnSync(cmd, {
     cwd: o.cwd,
     env: o.env,
@@ -97,6 +102,7 @@ const execSyncResult = (
   });
   return {
     code: proc.exitCode,
+    ...(proc.signalCode ? { killed: proc.signalCode } : {}),
     stderr: proc.stderr.toString(),
     stdout: proc.stdout.toString(),
   };

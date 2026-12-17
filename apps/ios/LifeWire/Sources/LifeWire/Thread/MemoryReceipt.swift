@@ -1,14 +1,36 @@
-/// The nonempty list of memory writes confirmed by one reply.
+/// What one reply confirmed: the words kept to memory and the writers' lines of every other change, in write order.
+/// Durable on Life's side (`receiptOf`, `wire/main-session-wire.ts`); none when the reply confirmed nothing.
 public struct MemoryReceipt: Codable, Equatable, Sendable {
     /// The saved lines in write order.
     public let words: [String]
+    /// Every other confirmed change, as its writer said it (`Added project "…"`, `Dropped a matter`).
+    public let changes: [String]
+
+    public init(words: [String], changes: [String] = []) {
+        (self.words, self.changes) = (words, changes)
+    }
 
     /// Unrelated acts and empty replies produce no receipt.
     public init?(acts: [MainSessionAct]) {
-        words = acts.compactMap { act in
-            guard case let .done(_, line?) = act, !line.isEmpty else { return nil }
-            return line
+        var words: [String] = []
+        var changes: [String] = []
+        for case let .done(_, saved, what) in acts {
+            if let saved, !saved.isEmpty {
+                words.append(saved)
+            } else if let what, !what.isEmpty {
+                changes.append(what)
+            }
         }
-        if words.isEmpty { return nil }
+        if words.isEmpty && changes.isEmpty { return nil }
+        (self.words, self.changes) = (words, changes)
+    }
+
+    private enum CodingKeys: String, CodingKey { case words, changes }
+
+    /// A receipt cached before `changes` existed reads with none.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        words = try c.decodeIfPresent([String].self, forKey: .words) ?? []
+        changes = try c.decodeIfPresent([String].self, forKey: .changes) ?? []
     }
 }

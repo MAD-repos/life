@@ -37,6 +37,9 @@ export class BoundedCache<K, V> {
   get weight() {
     return this.retained;
   }
+  peek(key: K): V | undefined {
+    return this.entries.get(key)?.value;
+  }
   get(key: K): V | undefined {
     const entry = this.entries.get(key);
     if (!entry) {
@@ -122,6 +125,9 @@ export function cached<T>(
     ) {
       entry.at = now - ms + retryNullAfter;
     }
+    if (memo.peek(key) === entry) {
+      memo.set(key, entry, retainedBytesOf(resolved));
+    }
     return resolved;
   });
   const entry: {
@@ -130,7 +136,8 @@ export function cached<T>(
     settled?: { value: unknown };
     value: Promise<unknown>;
   } = { at: now, revision, value };
-  memo.set(key, entry);
+  // Promise wrappers are non-serializable; record nominal weight while in flight and re-weigh on settlement.
+  memo.set(key, entry, 64);
   return value;
 }
 
