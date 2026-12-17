@@ -1,6 +1,10 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
+import { dirname } from "node:path";
+import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { appendJsonl } from "../../core/jsonl";
+import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { readTasks } from "../../memory/ledger/read-ledger";
 import { CORRECTIONS, LEDGER } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
@@ -668,6 +672,96 @@ describe("press without a wake", (): void => {
         expect(asks[0]?.ask.after.confidence).toBe(isOwner ? "high" : "low");
       } finally {
         server.close();
+        await rm(LEDGER, { force: true });
+      }
+    });
+  }
+});
+
+const splitRequestFixture = (
+  isMidTurn: boolean
+): {
+  first: string;
+  next: string;
+  server: ReturnType<typeof voiceServer>;
+  store: ReturnType<typeof seedStore>;
+} => {
+  const at = "2026-10-19T10:00:00.000Z";
+  const first = "What time is it?";
+  const next = "Check my train.";
+  const text = `${first} ${next}`;
+  const server = voiceServer({
+    "/transcription-jobs/job-1/transcript": () => ({
+      turns: isMidTurn
+        ? [{ captureTiming: { at, text, words: uniformWords(text) }, text }]
+        : [{ text: first }, { text: next }],
+    }),
+  });
+  const ends = "2026-10-19T10:00:02.450Z";
+  const turns = [
+    {
+      ...fed(0, at, NONE, NONE, "c1", true),
+      endAt: isMidTurn ? ends : "2026-10-19T10:00:01.300Z",
+    },
+  ];
+  if (!isMidTurn) {
+    turns.push({
+      ...fed(1, "2026-10-19T10:00:01.500Z", NONE, NONE, "c1", true),
+      endAt: ends,
+    });
+  }
+  const store = seedStore("c1", "job-1", "pendant-1", ends, turns);
+  return { first, next, server, store };
+};
+
+describe("repeat presses on a continuous stretch with two requests", (): void => {
+  for (const isMidTurn of [true, false]) {
+    test(`only the latest request determines whether the press is a repeat, mid-turn split: ${isMidTurn}`, async (): Promise<void> => {
+      const { first, next, server, store } = splitRequestFixture(isMidTurn);
+      const press = async (id: string, seconds: string): Promise<void> => {
+        const pressedAt = `2026-10-19T10:00:${seconds}Z`;
+        await hearPress(
+          store,
+          { id, pressedAt, sourceId: "pendant-1" },
+          Date.parse(pressedAt)
+        );
+      };
+      await mkdir(dirname(AGENT_SERVICE_STORE), { recursive: true });
+      const db = new Database(AGENT_SERVICE_STORE, { create: true });
+      try {
+        db.run(SCHEMA);
+        await press("first", "01.350");
+        await press("second", "03.000");
+        const asks = readTasks().map((t) => t.ask);
+        expect(asks.map((a) => a.instruction.quote)).toStrictEqual([
+          first,
+          next,
+        ]);
+        for (const ask of asks) {
+          db.run("insert into thread_entry (ask_key, asked_at) values (?, ?)", [
+            ask.id,
+            ask.at,
+          ]);
+        }
+        db.run("update thread_entry set answered_at = ? where ask_key = ?", [
+          "2026-10-19T10:00:07Z",
+          asks[0]?.id ?? "",
+        ]);
+        await press("waiting", "30.000");
+        await press("still-waiting", "38.000");
+        expect(readTasks()).toHaveLength(2);
+        db.run("update thread_entry set answered_at = ? where ask_key = ?", [
+          "2026-10-19T10:00:42Z",
+          asks[1]?.id ?? "",
+        ]);
+        await press("independent", "48.000");
+        expect(readTasks().map((t) => t.ask.after.noFreshSpeech)).toStrictEqual(
+          [undefined, undefined, true]
+        );
+      } finally {
+        db.close();
+        server.close();
+        await rm(AGENT_SERVICE_STORE, { force: true });
         await rm(LEDGER, { force: true });
       }
     });

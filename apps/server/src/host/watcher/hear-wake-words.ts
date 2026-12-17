@@ -27,7 +27,11 @@ import {
   whose,
   writeMarks,
 } from "../../sources/voice-server/voice-turns";
-import { ask, readAskForRef } from "../owner-requests/asks";
+import {
+  ask,
+  readAskForRef,
+  readLatestSpokenAsk,
+} from "../owner-requests/asks";
 import type { Pending } from "./hearing-queue";
 
 // Hears "hey Life" in his recorded speech: his turns that follow are a span. Every span is recorded in the store as a
@@ -650,23 +654,34 @@ const submitOwnerPress = (
   return { heard: true, marked };
 };
 
-/** An older turn can explain a follow-up press, never authorize one. Only the normal
- * wake path may register its words. Wait while that exact turn is queued (including
- * speaker identification), then require a durable ask before retiring the press. */
+/** Rebuild the eligible identities, never new instructions. A continuous
+ * stretch can contain several press requests, even inside one timed turn. */
 const settleLatePress = (
   store: Store,
   press: PressEvent,
   conversation: string,
-  first: BoundedTurn | undefined,
+  span: readonly BoundedTurn[],
   pending: Pending | undefined,
   now: number
 ): { heard: boolean; marked: boolean } => {
-  if (first && !first.trimmedStart && first.who !== "other") {
-    const registered = readAskForRef(first.ref);
-    if (
-      registered?.after.conversation === conversation &&
-      registered.timing?.ended
-    ) {
+  const [first] = span;
+  const last = span.at(-1);
+  if (first && last && first.who !== "other") {
+    const cuts = store.db
+      .query<{ id: string }, [string, string, string]>(
+        `select id from button_presses where source_id = ?1 and handled_at is not null
+       and julianday(pressed_at) >= julianday(?2) and julianday(pressed_at) < julianday(?3)`
+      )
+      .all(press.sourceId, first.at, press.pressedAt);
+    const registered = readLatestSpokenAsk(
+      [
+        ...span.filter((turn) => !turn.trimmedStart).map((turn) => turn.ref),
+        ...cuts.map(({ id }) => `press:${id}`),
+      ],
+      conversation,
+      last
+    );
+    if (registered) {
       // A saved request can have come from either route. Sync may deliver
       // the press after the answer, so check the state at the original press.
       const isRecent =
@@ -682,7 +697,7 @@ const settleLatePress = (
         markPressHandled(store, press.id, new Date(now).toISOString(), press);
         return { heard: true, marked: false };
       }
-    } else if (hasPossibleWake(first)) {
+    } else if (!first.trimmedStart && hasPossibleWake(first)) {
       const queued = pending?.get(conversation);
       if (queued && Date.parse(queued.from) <= Date.parse(first.at)) {
         return { heard: false, marked: false };
@@ -755,8 +770,8 @@ export const hearPress = async (
     const start = tail ? prevPressMs : Number.NEGATIVE_INFINITY;
     const context = tail ? bounded : slices(start);
     const last = tail ? endIdx : findPressTailIndex(context, pressedMs, start);
-    const [first] = last < 0 ? [] : pressSpanOf(context, last, start);
-    return settleLatePress(store, press, conversation, first, pending, now);
+    const span = last < 0 ? [] : pressSpanOf(context, last, start);
+    return settleLatePress(store, press, conversation, span, pending, now);
   }
   const span = freshPressSpan(
     conversation,

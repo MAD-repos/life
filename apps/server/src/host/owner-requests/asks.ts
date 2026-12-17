@@ -1,7 +1,10 @@
 import { clock, iso } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { AGENT_WORD } from "../../core/life-names";
-import { readLedgerAskById } from "../../memory/ledger/ledger-store";
+import {
+  readLedgerAskById,
+  readLedgerAsksByIds,
+} from "../../memory/ledger/ledger-store";
 import { parseLedgerEntry, readTasks } from "../../memory/ledger/read-ledger";
 import { feedPage, fileSource, parseCursor } from "../../memory/reads/changes";
 import { LEDGER } from "../../memory/store/memory-paths";
@@ -26,6 +29,29 @@ const askIdOf = (ref: string): string => entryId(ref, "ask", "");
 /** The same turn reference is the identity shared by a spoken wake and a press. */
 export const readAskForRef = (ref: string): LedgerEntry | undefined =>
   readLedgerAskById(askIdOf(ref));
+
+/** The most recent request covering the last words before this press. A
+ * wake saves feed turn ends, while a press saves the end of its last word. */
+export const readLatestSpokenAsk = (
+  refs: readonly string[],
+  conversation: string,
+  tail: { boundedEndMs: number; end: string }
+): LedgerEntry | undefined => {
+  const candidates = readLedgerAsksByIds(refs.map(askIdOf));
+  return candidates
+    .flatMap((entry) => {
+      if (entry.after.conversation !== conversation || !entry.timing?.ended) {
+        return [];
+      }
+      const end = Date.parse(entry.timing.ended);
+      const required =
+        entry.after.trigger === "press"
+          ? tail.boundedEndMs
+          : Date.parse(tail.end);
+      return end >= required ? [{ end, entry }] : [];
+    })
+    .toSorted((a, b) => b.end - a.end)[0]?.entry;
+};
 
 /**
  * Records one ask: his words, where they are (`ref`: the wake turn, the session) and `after` (`agent`, `confidence`;

@@ -143,6 +143,18 @@ export function readLedgerForTodoPrefix(
   }, indexPath);
 }
 
+/** One indexed read for the turn and press identities in a bounded speech span. */
+export const readLedgerAsksByIds = (ids: readonly string[]): LedgerEntry[] =>
+  withMemoryStore((db) => {
+    syncLedgerInDb(db);
+    return db
+      .query<{ line: string }, [string]>(
+        "select raw_json as line from ledger_lines where kind = 'ask' and id in (select value from json_each(?)) order by seq desc"
+      )
+      .all(JSON.stringify(ids))
+      .map((row) => LedgerEntry.parse(JSON.parse(row.line)));
+  });
+
 /** Narrow ledger query for a single ask by `id`. */
 export function readLedgerAskById(
   id: string,
