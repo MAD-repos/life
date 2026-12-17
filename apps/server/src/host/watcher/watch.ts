@@ -50,7 +50,7 @@ import {
   recordTranscriptUnavailablePress,
   speechIn,
 } from "./hear-wake-words";
-import type { Speech } from "./hearing-queue";
+import type { Pending, Speech } from "./hearing-queue";
 import { fold, hearings, holdFor, resumed, TRIES } from "./hearing-queue";
 import { supervisedJob } from "./job-status";
 import { startTodoListRead } from "./todo-list-read";
@@ -272,7 +272,8 @@ export const drainPendingPresses = async (
   store: Parameters<typeof hearPress>[0],
   pendingPresses: Map<string, { press: StoredPress; tries: number }>,
   incoming: readonly StoredPress[],
-  owed: Date | null
+  owed: Date | null,
+  pending?: Pending
 ): Promise<Date | null> => {
   let nextOwed = owed;
   for (const press of incoming) {
@@ -288,7 +289,12 @@ export const drainPendingPresses = async (
     if (head) {
       const [pressId, entry] = head;
       try {
-        const res = await hearPress(store, entry.press);
+        const res = await hearPress(
+          store,
+          entry.press,
+          clock().getTime(),
+          pending
+        );
         if (res.marked) {
           nextOwed = earliest(nextOwed, new Date(entry.press.pressedAt));
         }
@@ -351,19 +357,17 @@ async function listen(
       const nextMore = page.more;
       more = nextMore;
       owed = earliest(owed, page.touched);
+      // A press and its wake can arrive on the same page. Expose both before settling either.
+      fold(pending, page.owner, clock().getTime());
       const afterPresses = await drainPendingPresses(
         store,
         pendingPresses,
         page.presses,
-        owed
+        owed,
+        pending
       );
       owed = afterPresses;
-      for (const h of hearings(
-        pending,
-        page.owner,
-        clock().getTime(),
-        speech
-      )) {
+      for (const h of hearings(pending, [], clock().getTime(), speech)) {
         // Heard again after the next wait: words not fetched (never read as silence), or a wake still waiting for
         // its speaker. `again` is the tries it carries, null when done or lost.
         // biome-ignore lint/performance/noAwaitInLoops: one conversation at a time

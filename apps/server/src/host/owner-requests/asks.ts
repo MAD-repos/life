@@ -21,6 +21,12 @@ import { entryId } from "../acts/change-todo-item";
 // of Life keeps no state of an ask past that line (his word, 2 Nov 2026); the agents' updates and replies before it stay
 // as history (`TASK_LINES`).
 
+const askIdOf = (ref: string): string => entryId(ref, "ask", "");
+
+/** The same turn reference is the identity shared by a spoken wake and a press. */
+export const readAskForRef = (ref: string): LedgerEntry | undefined =>
+  readLedgerAskById(askIdOf(ref));
+
 /**
  * Records one ask: his words, where they are (`ref`: the wake turn, the session) and `after` (`agent`, `confidence`;
  * for speech `conversation` and `turns`). The same ref asks once.
@@ -37,7 +43,7 @@ export function ask(
     after,
     at: iso(now),
     // The title part of the recipe stays, empty, so every stored id is the one this makes.
-    id: entryId(instruction.ref, "ask", ""),
+    id: askIdOf(instruction.ref),
     // Clipped so it stays far under what a client may carry; `fetch` has the rest.
     instruction: { ...instruction, quote: clip(instruction.quote, 50_000) },
     kind: "ask",

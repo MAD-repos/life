@@ -25,7 +25,8 @@ import {
   whose,
   writeMarks,
 } from "../../sources/voice-server/voice-turns";
-import { ask } from "../owner-requests/asks";
+import { ask, readAskForRef } from "../owner-requests/asks";
+import type { Pending } from "./hearing-queue";
 
 // Hears "hey Life" in his recorded speech: his turns that follow are a span. Every span is recorded in the store as a
 // mark (`writeMarks`): Life keeps what he says to it. Every span is also an ask of the agent service (`ask`), which routes it to
@@ -623,6 +624,47 @@ const settleMissingTailPress = (
   return recordNoFreshSpeechPress(store, press, now);
 };
 
+/** An older turn can explain a follow-up press, never authorize one. Only the normal
+ * wake path may register its words. Wait while that exact turn is queued (including
+ * speaker identification), then require a durable ask before retiring the press. */
+const settleLatePress = (
+  store: Store,
+  press: PressEvent,
+  conversation: string,
+  first: BoundedTurn,
+  pending: Pending | undefined,
+  now: number
+): { heard: boolean; marked: boolean } => {
+  if (!first.trimmedStart && wakeOf(first)) {
+    const registered = readAskForRef(first.ref);
+    if (registered?.after.conversation === conversation) {
+      // A press well after registration needs its own result, even in a quiet room.
+      if (Date.parse(press.pressedAt) - Date.parse(registered.at) <= GAP_MS) {
+        markPressHandled(store, press.id, new Date(now).toISOString(), press);
+        return { heard: true, marked: false };
+      }
+    } else {
+      const queued = pending?.get(conversation);
+      if (queued && Date.parse(queued.from) <= Date.parse(first.at)) {
+        return { heard: false, marked: false };
+      }
+    }
+  }
+  return recordNoFreshSpeechPress(store, press, now);
+};
+
+const previousPressMsOf = (store: Store, press: PressEvent): number => {
+  const prevPressAt = previousHandledPressAt(
+    store,
+    press.sourceId,
+    press.pressedAt,
+    press.id
+  );
+  return typeof prevPressAt === "string"
+    ? Date.parse(prevPressAt)
+    : Number.NEGATIVE_INFINITY;
+};
+
 /**
  * Hears one settled short button press: extracts the trailing coherent verified owner request
  * on `press.sourceId` ending at/just before `pressedAt` (including continuations and corrections
@@ -631,7 +673,8 @@ const settleMissingTailPress = (
 export const hearPress = async (
   store: Store,
   press: PressEvent,
-  now = clock().getTime()
+  now = clock().getTime(),
+  pending?: Pending
 ): Promise<{ heard: boolean; marked: boolean }> => {
   const pressedMs = Date.parse(press.pressedAt);
   const conversation = latestConversationForPress(
@@ -642,16 +685,7 @@ export const hearPress = async (
   if (typeof conversation !== "string") {
     return recordNoFreshSpeechPress(store, press, now);
   }
-  const prevPressAt = previousHandledPressAt(
-    store,
-    press.sourceId,
-    press.pressedAt,
-    press.id
-  );
-  const prevPressMs =
-    typeof prevPressAt === "string"
-      ? Date.parse(prevPressAt)
-      : Number.NEGATIVE_INFINITY;
+  const prevPressMs = previousPressMsOf(store, press);
   const bounded = await boundedTurnsForPress(
     store,
     conversation,
@@ -672,18 +706,22 @@ export const hearPress = async (
   }
   const endIdx = findPressTailIndex(bounded, pressedMs, prevPressMs);
   const tail = endIdx >= 0 ? bounded[endIdx] : undefined;
-  if (!tail || pressedMs - tail.boundedEndMs > GAP_MS) {
+  if (!tail) {
     return settleMissingTailPress(store, press, pressedMs, prevPressMs, now);
   }
-  if (tail.who !== "me") {
-    return submitNonOwnerPress(store, press, conversation, tail, now);
+  const span =
+    tail.who === "me" ? ownerPressSpanOf(bounded, endIdx, prevPressMs) : [tail];
+  if (pressedMs - tail.boundedEndMs > GAP_MS) {
+    return settleLatePress(
+      store,
+      press,
+      conversation,
+      span[0] ?? tail,
+      pending,
+      now
+    );
   }
-  return submitOwnerPress(
-    store,
-    press,
-    conversation,
-    ownerPressSpanOf(bounded, endIdx, prevPressMs),
-    tail,
-    now
-  );
+  return tail.who === "me"
+    ? submitOwnerPress(store, press, conversation, span, tail, now)
+    : submitNonOwnerPress(store, press, conversation, tail, now);
 };

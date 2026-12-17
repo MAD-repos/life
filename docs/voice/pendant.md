@@ -233,6 +233,12 @@ intake then trims any words spoken after the press (`captureTiming.words`), dedu
 spoken "Hey Life" wake, and runs the same main-session spoken-ask path (never typed-ask authority and never the cut
 `POST /quick-transcriptions` shortcut). The firmware's `double` event (raw 3) does nothing.
 
+The iPhone immediately acknowledges a live short press locally when alerts are allowed. This confirms only the press.
+A press alone can submit speech ending up to 15 seconds earlier. Beyond that, the same source’s last uninterrupted
+request can still match a pending “Hey Life” or one registered within 15 seconds before the press. The watcher waits
+for that wake’s ledger entry and leaves its receipt and outcome alone. It never submits older speech. An unmatched
+empty press gets a single status with the press time, even if sync was delayed.
+
 ⚠️ LED brightness: revived in Settings (`phone.pendantLight`: Dim 10, Low 35, Medium 65, Bright 100; Limitless only, no
 Off; applied when the Pendant is connected or on next connect unless it matches the last level sent,
 `CaptureStore.wantedLight`). The BLE command exists (takes 0–100) and Omi sends it, but hardware firmware behavior

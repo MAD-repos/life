@@ -15,6 +15,12 @@ import { ASK_TOLD } from "../../events/events";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { parseLedgerEntry } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
+import {
+  dayNow,
+  localDate,
+  localTime,
+  time,
+} from "../../memory/time/zone-store";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";
@@ -33,6 +39,7 @@ import {
 import { recordThreadEntryProgress } from "../store/thread-writes";
 import { askLife, isAsking } from "./main-session";
 import {
+  answerEntry,
   askEntryOf,
   endEntryWith,
   openEntry,
@@ -132,10 +139,6 @@ export const SPOKEN_ASK_FRESH = HOUR;
 export const NOT_SURE =
   "Life wasn't sure you were talking to it: say it again.";
 
-/** What he sees when a short button press had no fresh verified speech before it. */
-export const NO_FRESH_SPEECH =
-  "You pressed the Pendant, but Life didn't hear any fresh speech to act on.";
-
 /** What he sees when another speaker was talking right before a short button press. */
 export const BYSTANDER_SPEECH =
   "Life heard someone else right before you pressed the button: say it again if you meant that for Life.";
@@ -175,7 +178,6 @@ const sendThreadPush = async (
 const SPOKEN_REJECTIONS: readonly [string, string][] = [
   ["transcriptUnavailable", TRANSCRIPT_UNAVAILABLE],
   ["ambiguousTiming", AMBIGUOUS_TIMING],
-  ["noFreshSpeech", NO_FRESH_SPEECH],
   ["bystanderSpeech", BYSTANDER_SPEECH],
 ];
 
@@ -251,12 +253,25 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
     return;
   }
   const before = askEntryOf(db, a.id);
-  const why = spokenRejectionOf(a);
-  if (why) {
+  const isEmptyPress =
+    a.after.noFreshSpeech === true &&
+    a.after.ambiguousTiming !== true &&
+    a.after.transcriptUnavailable !== true;
+  const why = isEmptyPress ? undefined : spokenRejectionOf(a);
+  if (isEmptyPress || why !== undefined) {
     const id =
       before?.id ?? openEntry(db, { key: a.id, words: a.instruction?.quote });
-    endEntryWith(db, id, why, true);
-    sendThreadPush("thread.failed", id);
+    if (why === undefined) {
+      const at = a.instruction?.at ?? a.at;
+      const when = localDate(at) === dayNow() ? time(at) : localTime(at);
+      answerEntry(db, id, {
+        refs: [],
+        text: `I couldn’t find a new request just before your Pendant press at ${when}.`,
+      });
+    } else {
+      endEntryWith(db, id, why, true);
+    }
+    sendThreadPush(isEmptyPress ? "thread.answered" : "thread.failed", id);
     return;
   }
   // Not waited for: a turn of minutes never holds the tick.

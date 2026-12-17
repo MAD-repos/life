@@ -558,6 +558,57 @@ describe("hearPress: wake and duplicate press dedup", (): void => {
   });
 });
 
+// late-press-wake: the owner pressed while waiting for the normal wake to register.
+describe("late press on a spoken wake", (): void => {
+  for (const wakeFirst of [false, true]) {
+    test(`one request across both routes and replay (wake first: ${wakeFirst})`, async (): Promise<void> => {
+      const { server, store } = seedWakeAndDupPressFixture();
+      const press = pressAt("p-late", "2026-10-19T10:00:21.582Z");
+      const now = Date.parse("2026-10-19T10:00:48Z");
+      const pending = new Map([["c1", { at: now, from: iso(0), tries: 0 }]]);
+      try {
+        if (wakeFirst) {
+          await hear(store, "c1", "", now);
+        }
+        const result = await hearPress(store, press, now, pending);
+        expect(result.heard).toBe(wakeFirst);
+        expect(readTasks()).toHaveLength(Number(wakeFirst));
+        await hear(store, "c1", "", now);
+        expect((await hearPress(store, press, now)).heard).toBe(true);
+        await hear(store, "c1", "", now);
+        await hearPress(store, press, now);
+        const tasks = readTasks();
+        expect(tasks).toHaveLength(1);
+        expect(tasks[0]?.ask.instruction.quote).toBe(
+          "Hey Life, what time is it?"
+        );
+        expect(tasks[0]?.ask.after.trigger).toBeUndefined();
+      } finally {
+        server.close();
+        await rm(LEDGER, { force: true });
+      }
+    });
+  }
+
+  test("a completed earlier wake and unrelated speech cannot swallow new presses", async (): Promise<void> => {
+    const { server, store } = seedWakeAndDupPressFixture();
+    try {
+      await hear(store, "c1", "", AT);
+      const now = Date.parse("2026-10-19T10:01:29Z");
+      await hearPress(store, pressAt("p-empty", "2026-10-19T10:00:50Z"), now);
+      await hearPress(store, pressAt("p-new", "2026-10-19T10:01:23Z"), now);
+      expect(readTasks().map((t) => t.ask.after.noFreshSpeech)).toStrictEqual([
+        undefined,
+        true,
+        true,
+      ]);
+    } finally {
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
+  });
+});
+
 const seedTruthfulPressFixture = () => {
   const server = voiceServer({
     "/transcription-jobs/job-1/transcript": () => ({
