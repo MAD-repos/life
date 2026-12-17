@@ -10,8 +10,6 @@ import type { Unit } from "../../records/unit";
 import { OWNER } from "../identity/read-truth";
 import type { InstructionSubject } from "../ledger/instructions";
 import type { People } from "../people/read-people";
-import { localDate } from "../time/zone-store";
-import { readUnitDays } from "../units/read-units";
 import type { MatterBatchItem } from "./matter-candidates";
 import { touchOf } from "./matter-candidates";
 import { POLICY_LOOKBACK_DAYS } from "./matter-due";
@@ -90,37 +88,6 @@ export const matterChatOfNow = (
   units: readonly Unit[],
   refOf: (ref: string) => string
 ) => chatOfSources(m.people, sourcesOfMatter(m), units, refOf);
-
-/** Each of `matters`' chat keys for `MatterNow` rows, from the units of each matter's newest source's day. */
-export function readChatsOfMatters(
-  matters: readonly Pick<MatterNow, "id" | "people" | "primary" | "sources">[],
-  refOf: (ref: string) => string = (r) => r
-) {
-  const items = matters.map((m) => ({
-    id: m.id,
-    people: m.people,
-    sources: sourcesOfMatter(m),
-  }));
-  const days = items.flatMap((m) =>
-    m.sources.length > 0
-      ? [
-          localDate(
-            m.sources
-              .map((s) => s.at)
-              .toSorted()
-              .at(-1) ?? ""
-          ),
-        ]
-      : []
-  );
-  const units = readUnitDays([...new Set(days)]);
-  return new Map(
-    items.flatMap((m) => {
-      const chat = chatOfSources(m.people, m.sources, units, refOf)?.chat;
-      return chat ? [[m.id, [chat]] as const] : [];
-    })
-  );
-}
 
 /** Maps an item channel string to a known `SourceName` (or `"memory"` fallback) for `readsOf`. */
 export const sourceOfChannel = (channel: string): SourceName | "memory" =>

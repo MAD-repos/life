@@ -26,12 +26,10 @@ struct LiveSettingRow: View {
         guard shown != (pending ?? setting.value) else { return }
         if let instruction {
             guard let request = instruction(value) else { return }
-            door.record(request, context: .defaultMode) {
-                (pending, failure) = (shown, nil)
-                Task {
-                    failure = await life.applyOwnerInstruction(request)
-                    pending = nil
-                }
+            (pending, failure) = (shown, nil)
+            Task {
+                failure = await life.applyOwnerInstruction(request)
+                pending = nil
             }
         } else {
             door.change(setting, to: value) { confirmed in

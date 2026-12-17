@@ -169,14 +169,13 @@ test("a delivered card's push: time-sensitive within 3 hours of its deadline, el
   });
   const quiet = {
     at: "2026-12-01T09:00:00.000Z",
-    effect: "quiet",
-    scope: "all",
+    effect: { about: "all", kind: "quiet" },
   } as const;
   const interrupt = {
-    ...quiet,
     at: "2026-12-02T09:00:00.000Z",
-    effect: "interrupt",
+    effect: { about: "all", kind: "interrupt" },
   } as const;
+  const onVisa = { about: "matter:visa", kind: "interrupt" } as const;
   expect(pushLevelOf(at(2), [quiet], now)).toBe("time-sensitive");
   expect(pushLevelOf(at(5), [], now)).toBe("active");
   // A passed deadline is urgent no more (card-past-deadline): the card stays his, its asker already took its silence.
@@ -186,13 +185,13 @@ test("a delivered card's push: time-sensitive within 3 hours of its deadline, el
   // holds over an older, narrower `interrupt`.
   expect(pushLevelOf(at(5), [quiet, interrupt], now)).toBe("time-sensitive");
   expect(
-    pushLevelOf(at(5), [quiet, { ...interrupt, scope: "matter:visa" }], now)
+    pushLevelOf(at(5), [quiet, { ...interrupt, effect: onVisa }], now)
   ).toBe("time-sensitive");
   expect(
     pushLevelOf(
       at(5),
       [
-        { ...interrupt, at: quiet.at, scope: "matter:visa" },
+        { at: quiet.at, effect: onVisa },
         { ...quiet, at: interrupt.at },
       ],
       now
@@ -622,8 +621,7 @@ test("pushLevelOf: a deadline within his hours beats a quiet chat, a quiet chat 
   const soon = { deadline: new Date(now.getTime() + 3_600_000).toISOString() };
   const interrupt = {
     at: now.toISOString(),
-    effect: "interrupt",
-    scope: "matter:visa",
+    effect: { about: "matter:visa", kind: "interrupt" },
   } as const;
   expect(pushLevelOf({ ...soon, notify: "quiet" }, [], now)).toBe(
     "time-sensitive"

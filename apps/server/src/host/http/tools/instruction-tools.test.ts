@@ -107,7 +107,7 @@ it("his tap records a line through the connector, an agent's token is refused, a
   expect(groups[0].lines[0].overriddenFor).toBeUndefined();
 });
 
-it("the read lists his two defaults on Everything; a pick replaces the line, the default's ends it with no model asked", async () => {
+it("the read lists his default on Everything; a pick replaces the line, the default's ends it with no model asked", async () => {
   interface Row {
     choices: { effect: string | null; label: string }[];
     effect: string | null;
@@ -121,10 +121,7 @@ it("the read lists his two defaults on Everything; a pick replaces the line, the
       r.effect,
       r.choices.filter((c) => c.effect === null).map((c) => c.label),
     ])
-  ).toEqual([
-    ["mode", null, ["Handle it"]],
-    ["loudness", null, ["Normal"]],
-  ]);
+  ).toEqual([["loudness", null, ["Normal"]]]);
   await call(await his(), "apply_owner_instruction", {
     effect: "quiet",
     said: "Keep quiet",
@@ -132,7 +129,7 @@ it("the read lists his two defaults on Everything; a pick replaces the line, the
     text: "Keep quiet",
     via: "tap",
   });
-  const [, quiet] = await rows();
+  const [quiet] = await rows();
   expect(quiet?.effect).toBe("quiet");
   // Normal: the line ends now; ending one runs no model (`applyInstruction`'s matcher is never asked).
   let asked = 0;
@@ -154,7 +151,7 @@ it("the read lists his two defaults on Everything; a pick replaces the line, the
       },
     }
   );
-  expect([(await rows())[1]?.effect, (await rows())[1]?.line, asked]).toEqual([
+  expect([(await rows())[0]?.effect, (await rows())[0]?.line, asked]).toEqual([
     null,
     undefined,
     0,
@@ -198,7 +195,7 @@ it("a later narrower line overrides a broader one for its scope, and History kee
     "Always"
   );
   expect(replaced.json.line).toMatchObject({
-    effect: "interrupt",
+    effect: { about: "person:test-ana", kind: "interrupt" },
     replaces: ana.json.line.id,
     scope: "person:test-ana",
   });
@@ -289,30 +286,29 @@ it("case instruction-delete-by-ref: an instruction is deleted by its id, a previ
   expect(JSON.parse(again.text).refs[0].kind).toBe("instruction");
 });
 
-it("case instruction-delete-by-ref: deleting a rule leaves the matters it closed closed, and its suppress lines stand together", async () => {
+it("case instruction-delete-by-ref: deleting a rule leaves the matters it closed closed, and its lines in words stand together", async () => {
   seedMatterEvents([matterOf("Order tea from the supplier")]);
   const rule = await applyInstruction(
     {
-      effect: "suppress",
       said: "Ignore supplier orders",
-      scope: "all",
+      scope: "supplier orders",
       text: "Supplier orders",
     },
     { ...matterOpsOf(), match: (_r, live) => Promise.resolve([...live]) }
   );
   await applyInstruction(
     {
-      effect: "suppress",
       said: "Ignore the gym",
-      scope: "all",
+      scope: "the gym",
       text: "The gym",
     },
     matterOpsOf()
   );
   const { groups } = await read();
-  expect(groups[0].lines.map((l: { deciding: boolean }) => l.deciding)).toEqual(
-    [true, true]
-  );
+  // Words alone stand together: no code decides between them, every model reads both.
+  expect(
+    groups[0].lines.map((l: { deciding?: boolean }) => l.deciding)
+  ).toEqual([undefined, undefined]);
   const preview = await cli(
     "delete",
     rule.line.id,

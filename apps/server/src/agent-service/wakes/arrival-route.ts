@@ -28,7 +28,6 @@ import {
 import { cursorAt } from "../../memory/asks/draft";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { sourceRefOf } from "../../memory/corrections/deletions";
-import { instructionsNow } from "../../memory/ledger/instructions";
 import type { GateMatter } from "../../memory/matters/matter-delivery";
 import {
   deliveredHoldsOf,
@@ -43,7 +42,6 @@ import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
-import { isOutOf } from "../../memory/matters/matter-list";
 import {
   isMatterAuthorizedForUnattendedWork,
   matterChatOfNow,
@@ -411,7 +409,7 @@ const isFreshObserverNews = (m: GateMatter): boolean => {
   return holds.shown === undefined || hasChangedSinceShown(m);
 };
 
-/** Loads open matters with fresh observer news (independent of phone-interruption presentation gates), separating those under his `out` mode (`isOutOf`). */
+/** Loads open matters with fresh observer news (independent of phone-interruption presentation gates). */
 function loadArrivalNews(
   o: {
     matterFile?: string;
@@ -434,12 +432,7 @@ function loadArrivalNews(
   const offerable = (
     o.storedMatters ?? readGateMatters(deletionsNow(), refOf, file)
   ).filter(isFreshObserverNews);
-  const isOut = isOutOf(
-    instructionsNow(now),
-    new Map(offerable.map((m) => [m.id, m]))
-  );
   const start = initiativeSince();
-  const out: MatterNow[] = [];
   const items: { facts: ArrivalFacts; matter: MatterNow }[] = [];
   for (const m of offerable) {
     const facts = matterArrivalFactsOf(m, unitList, refOf);
@@ -449,22 +442,11 @@ function loadArrivalNews(
     ) {
       continue;
     }
-    if (
-      isOut({
-        chats: facts?.chat ? [facts.chat] : [],
-        id: m.id,
-        owedTo: [],
-        projects: m.projects,
-        waitingOn: [],
-        with: m.people,
-      })
-    ) {
-      out.push(m);
-    } else if (facts) {
+    if (facts) {
       items.push({ facts, matter: m });
     }
   }
-  return { items, out };
+  return items;
 }
 
 /** Builds facts-only `matter.woke` news wakes for eligible fresh observer news without dropping quiet work or assuming an owner reply settles every question. */
@@ -549,12 +531,9 @@ export async function pollMatterWakes(
   const people = await readPeopleNow();
   const news = loadArrivalNews(o, since, now, people.refOf);
   const items = isRequestsOnly
-    ? news.items.filter((x) => isAskedReplyOf(x.matter))
-    : news.items;
-  const out = isRequestsOnly
-    ? news.out.filter((m) => isAskedReplyOf(m))
-    : news.out;
-  const shown = [...out];
+    ? news.filter((x) => isAskedReplyOf(x.matter))
+    : news;
+  const shown: MatterNow[] = [];
   if (items.length > 0) {
     shown.push(
       ...routeArrivalNews(agentService, items, o.sources, now, {

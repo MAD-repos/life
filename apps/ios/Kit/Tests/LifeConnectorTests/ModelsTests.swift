@@ -637,7 +637,6 @@ private func asks(
           "requestsForOwner": [],
           "lifecycle": "open",
           "control": "life",
-          "mode": "prepare",
           "watch": {"expects": "Reply with quote", "who": "the shop", "until": "2026-12-05T09:00:00Z"},
           "work": {"agent": "agt_1", "lease": "parked", "lastResult": "Asked for a quote"},
           "sources": [{"at": "2026-12-03T09:30:00Z", "channel": "whatsapp", "quote": "We will send a quote Friday", "ref": "msg:wa|1"}],
@@ -648,7 +647,6 @@ private func asks(
     let waiting = try decoded(Matter.self, json)
     #expect(waiting.watch?.expects == "Reply with quote")
     #expect(waiting.watch?.until != nil)
-    #expect(waiting.mode.line == "Life prepares, you decide")
     #expect(waiting.worker?.id == "agt_1" && waiting.work.lease == .parked)
     #expect(waiting.whoMovesNext == .waitingOnSomeone("the shop"))
     #expect(waiting.canChangeResponsibility)
@@ -675,7 +673,7 @@ private func asks(
 @Test internal func closedMatterProofDecodesKnownAndToleratesUnknowns() throws {
     let base: String = #"""
         {"id":"matter_1","name":"Watch repair","status":"done","steps":[],"agents":[],"requestsForOwner":[],
-        "lifecycle":"closed","control":"life","mode":"prepare","work":{"lease":"idle"},"told":[],
+        "lifecycle":"closed","control":"life","work":{"lease":"idle"},"told":[],
         "closed":{"at":"2026-12-04T10:00:00Z","ending":"done","proof":"PROOF","refs":[{"at":"2026-12-04T09:58:00Z","ref":"msg:wa|2"}]}}
         """#
     let cases: [(String, Matter.Closed.Proof)] = [
@@ -693,7 +691,7 @@ private func asks(
 /// Life's wire read of one matter carries the v2 fields.
 @Test func theWireMatterReadsItsWatchAndWork() throws {
     let matter = try decoded(Matter.self, wireText("life/read_matter.json"))
-    #expect(matter.lifecycle == .open && matter.control == .life && matter.mode == .handle)
+    #expect(matter.lifecycle == .open && matter.control == .life)
     #expect(matter.watch?.expects == "The shop's quote")
     #expect(matter.work.agent == nil && matter.work.lease == .idle)
 }

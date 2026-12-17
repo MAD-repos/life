@@ -11,7 +11,7 @@ import {
 } from "../../records/matter-event";
 import type { ProjectShown } from "../../records/project";
 import { sourceRefOf } from "../corrections/deletions";
-import { matterPolicyHash, matterRulesNow } from "../ledger/instructions";
+import { policyHashOf, standingInstructionsFor } from "../ledger/instructions";
 import { begin, readsOf } from "../runs/run";
 import type { MatterBatchItem, openIndexOfMatters } from "./matter-candidates";
 import {
@@ -34,7 +34,7 @@ import type { ObserverReaders, ShownStep } from "./matter-observer-readers";
 import { defaultObserverReaders, runRead } from "./matter-observer-readers";
 import type { ObserverReadResult } from "./matter-reread";
 import { ReadRequest } from "./matter-reread";
-import { matterSubjectOf, sourceOfChannel } from "./matter-subject";
+import { sourceOfChannel } from "./matter-subject";
 import type { FreshRead } from "./matter-support";
 import type { MatterEventDraft } from "./matter-writer";
 import { projectMatterDrafts } from "./matter-writer";
@@ -185,10 +185,11 @@ const roundPayloadOf = (
   openIndex: ReturnType<typeof openIndexOfMatters>,
   projects: readonly ProjectShown[],
   reads: readonly ObserverReadResult[],
-  rules: ReturnType<typeof matterRulesNow>,
+  instructions: string,
   at: string,
   round: number
 ) => ({
+  instructions,
   items,
   matters,
   now: at,
@@ -202,11 +203,6 @@ const roundPayloadOf = (
   readsRemaining: MAX_READS - reads.length,
   round,
   roundsRemaining: MAX_OBSERVER_ROUNDS - round,
-  rules: rules.map((r) => ({
-    effect: r.effect,
-    scope: r.scope,
-    text: r.text,
-  })),
 });
 
 async function runObserverRounds(params: {
@@ -221,7 +217,8 @@ async function runObserverRounds(params: {
   readInRun: Map<string, FreshRead>;
   readers: ObserverReaders;
   roundNotes: RoundNotes;
-  rules: ReturnType<typeof matterRulesNow>;
+  /** His standing instructions as the observer reads them (`standingInstructionsFor`), the payload's `instructions`. */
+  instructions: string;
 }) {
   const reads: ObserverReadResult[] = [];
   let finalTurn: z.infer<typeof ObserverTurn> | undefined;
@@ -235,7 +232,7 @@ async function runObserverRounds(params: {
       params.openIndex,
       params.projects,
       reads,
-      params.rules,
+      params.instructions,
       params.at,
       round
     );
@@ -294,7 +291,8 @@ export async function observeMatter(
   const now = opts.now ?? clock();
   const at = now.toISOString();
   const lookup = input.lookup ?? input.matters;
-  const rules = matterRulesNow(now);
+  const standing = standingInstructionsFor({ step: "observer" }, now);
+  const policyHash = policyHashOf(standing.lines);
   const readers = opts.readers ?? defaultObserverReaders(now);
   const readInRun = new Map<string, FreshRead>();
   seedFreshReads(input.items, readInRun);
@@ -343,7 +341,7 @@ export async function observeMatter(
       readers,
       readInRun,
       roundNotes,
-      rules,
+      instructions: standing.block,
     });
   } finally {
     step?.end({ ok: outcome.parseFailed ? 0 : 1, rounds: outcome.rounds });
@@ -373,7 +371,7 @@ export async function observeMatter(
     items: input.items,
     lookup,
     nowMs: now.getTime(),
-    policyHashOf: (m) => matterPolicyHash(matterSubjectOf(m), rules),
+    policyHashOf: () => policyHash,
     readInRun,
     roundNotes,
   };

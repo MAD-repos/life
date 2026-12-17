@@ -254,11 +254,10 @@ it("matter-deletion-preserves-later-rejections: deleting an older closure ref pr
   const s = storedMatter();
   const line: OwnerInstruction = {
     at: AT,
-    effect: "suppress",
     id: "ins_0000000000b3",
     said: "Ignore roof jobs",
-    schemaVersion: 1,
-    scope: "all",
+    schemaVersion: 2,
+    scope: "roof jobs",
     text: "Ignore roof jobs",
   };
   s.write({ action: "reject_close", kind: "control", rejectedRefs: [CLOSE] });

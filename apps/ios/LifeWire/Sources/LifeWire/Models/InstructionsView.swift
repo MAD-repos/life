@@ -32,13 +32,13 @@ public struct InstructionsView: Decodable, Sendable, Equatable, ParsedRead, Name
         (groups.flatMap(\.lines) + (history ?? [])).first { $0.id == id }
     }
 
-    /// How Life handles one subject: the lines on `own` (its scope first: `matter:<id>`, `channel:<key>`), then the
-    /// broader ones in force that reach it (`reaching`, `all` always), each still deciding.
+    /// How Life handles one subject: the lines whose code effect is about `own` (`matter:<id>`, `channel:<key>`), then
+    /// the broader ones in force that reach it (`reaching`, `all` and his words alone always), each still deciding.
     public func handling(own: Set<String>, reaching: Set<String>) -> (own: [Instruction], broader: [Instruction]) {
         let lines = groups.flatMap(\.lines).filter { $0.replacedBy == nil }
         return (
-            lines.filter { own.contains($0.scope) },
-            lines.filter { ($0.isAll || reaching.contains($0.scope)) && $0.deciding != false }
+            lines.filter { own.contains($0.subject) },
+            lines.filter { ($0.isAll || reaching.contains($0.subject)) && $0.deciding != false }
         )
     }
 
@@ -49,12 +49,9 @@ public struct InstructionsView: Decodable, Sendable, Equatable, ParsedRead, Name
         let index = labels.firstIndex { $0 == selected } ?? 0
         return (labels, index < shown ? min(shown, labels.count) : labels.count)
     }
-
-    /// The `mode` row's choices (`DefaultRow`), the pills a matter's "How much Life does" shows.
-    public var modes: DefaultRow? { defaults?.first { $0.family == "mode" } }
 }
 
-/// One of his two defaults on Everything (`mode`, `loudness`): Life's words, its choices (one `effect` nil, its
+/// His default on Everything (`loudness`): Life's words, its choices (one `effect` nil, its
 /// default: no line) and his pick now, drawn as a settings row of pills and written with `apply_owner_instruction`.
 public struct DefaultRow: Decodable, Hashable, Sendable, Identifiable {
     public struct Choice: Decodable, Hashable, Sendable {
@@ -88,32 +85,13 @@ public struct DefaultRow: Decodable, Hashable, Sendable, Identifiable {
         let picked = value.text
         guard let label = choices.first(where: { $0.effect == picked })?.label else { return nil }
         if let picked {
-            return .init(scope: "all", text: label, said: label, effect: picked, until: nil, replaces: line)
+            return .init(
+                scope: "all", about: "all", text: label, said: label, effect: picked, until: nil, replaces: line)
         }
         guard let line, let effect else { return nil }
-        return .init(scope: "all", text: label, said: label, effect: effect, until: .now, replaces: line)
+        return .init(scope: "all", about: "all", text: label, said: label, effect: effect, until: .now, replaces: line)
     }
 
-    /// A choice's effect written out on a narrower scope: the default's (`effect` nil on Everything, where no line is
-    /// the default) is the family's own word there, `handle` for a mode.
-    private func effectOn(_ choice: Choice) -> String? { choice.effect ?? (family == "mode" ? "handle" : nil) }
-
-    /// His pick on a narrower scope (a matter's): the line holding it there, the newest with one of this row's effects,
-    /// and the pill that shows: `effective` (Life's mode there now, which a later broader line can hold over his own),
-    /// else that line's, else his pick on Everything.
-    public func pick(on own: [Instruction], effective: String? = nil) -> (line: Instruction?, label: String) {
-        let line = own.last { line in choices.contains { effectOn($0) == line.effect } }
-        let shown = effective ?? line?.effect ?? self.effect
-        let label = choices.first { $0.effect == shown || effectOn($0) == shown }?.label
-        return (line, label ?? "")
-    }
-
-    /// His pick of `label` on `scope`: always a line with its effect written out (a matter has no default of its own),
-    /// replacing the line holding his pick there.
-    public func pick(_ label: String, on scope: String, replacing line: Instruction?) -> InstructionRequest? {
-        guard let effect = choices.first(where: { $0.label == label }).flatMap(effectOn) else { return nil }
-        return .init(scope: scope, text: label, said: label, effect: effect, until: nil, replaces: line?.id)
-    }
 }
 
 /// One of his instructions.
@@ -124,8 +102,11 @@ public struct Instruction: Decodable, Hashable, Sendable, Identifiable {
     }
 
     public let id: String
-    /// `all`, or `person:<id>`, `project:<id>`, `matter:<id>`, `channel:<key>`.
+    /// Where it holds, in his words.
     public let scope: String
+    /// What its code effect holds on: `all`, or `person:<id>`, `project:<id>`, `matter:<id>`, `channel:<key>`; none for
+    /// his words alone, which every deciding model reads wherever their scope reaches.
+    public let about: String?
     /// What the scope reads as; none on `all`.
     public let name: String?
     /// Its effect as he reads it; with no `effect`, "Life follows this".
@@ -141,13 +122,16 @@ public struct Instruction: Decodable, Hashable, Sendable, Identifiable {
     public let overriddenFor: [Scope]?
     public let replacedBy: String?
 
-    public var isAll: Bool { scope == "all" }
+    /// The subject a line is held to: its code effect's, else everything (his words reach where a model judges).
+    public var subject: String { about ?? "all" }
+    public var isAll: Bool { subject == "all" }
     /// Where a broader line comes from, as he reads it: Everything, its scope's name, a network's, else "that chat".
     public var from: String {
+        guard let about else { return scope }
         if isAll { return "Everything" }
         if let name { return name }
-        guard scope.hasPrefix("channel:") else { return scope }
-        let channel = String(scope.dropFirst("channel:".count))
+        guard about.hasPrefix("channel:") else { return about }
+        let channel = String(about.dropFirst("channel:".count))
         return NetworkName.isNetwork(channel) ? NetworkName.name(channel) : "that chat"
     }
     /// A line's effect label when it has none (`NO_EFFECT_LABEL`, `memory/instructions.ts`).
@@ -161,6 +145,8 @@ public struct Instruction: Decodable, Hashable, Sendable, Identifiable {
 /// `apply_owner_instruction`'s arguments for his tap: `said` is his typed words (or the line's own), `via` `tap`.
 public struct InstructionRequest: Encodable, Sendable {
     public let scope: String
+    /// What a code `effect` holds on, when `scope` is his words; none: `scope` itself.
+    public let about: String?
     public let text: String
     public let said: String
     public let effect: String?
@@ -169,16 +155,16 @@ public struct InstructionRequest: Encodable, Sendable {
     public let replaces: String?
     public let via = "tap"
 
-    /// These effects close matching open matters as soon as the rule is recorded. Ending a rule closes nothing.
-    public var closesOpenMatters: Bool { until != "now" && (effect == "out" || effect == "suppress") }
-
     /// When a line ends: at a day he picked, or now by Life's clock.
     public enum End: Sendable, Equatable {
         case at(Date)
         case now
     }
 
-    public init(scope: String, text: String, said: String, effect: String?, until: End?, replaces: String?) {
+    public init(
+        scope: String, about: String?, text: String, said: String, effect: String?, until: End?,
+        replaces: String?
+    ) {
         let end: String? =
             switch until {
             case .at(let date): date.ISO8601Format()
@@ -187,5 +173,6 @@ public struct InstructionRequest: Encodable, Sendable {
             }
         (self.scope, self.text, self.said, self.effect, self.until, self.replaces) =
             (scope, text, said, effect, end, replaces)
+        self.about = effect == nil ? nil : about
     }
 }

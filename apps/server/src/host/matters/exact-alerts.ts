@@ -111,17 +111,17 @@ const buildExactAlertRecord = (params: {
       ...(resolvedSender !== undefined && resolvedSender.length > 0
         ? [resolvedSender]
         : []),
-      ...(rule.alert.filter.person !== undefined &&
-      rule.alert.filter.person.length > 0
-        ? [rule.alert.filter.person]
+      ...(rule.effect.spec.filter.person !== undefined &&
+      rule.effect.spec.filter.person.length > 0
+        ? [rule.effect.spec.filter.person]
         : []),
     ],
   };
   const isSensitive =
-    rule.alert.sensitive === true ||
-    rule.alert.delivery === "silent" ||
+    rule.effect.spec.sensitive === true ||
+    rule.effect.spec.delivery === "silent" ||
     instructionsOn(allInstructions, subject).some(
-      (i) => i.effect === "sensitive"
+      (i) => i.effect.kind === "sensitive"
     );
   const record: ExactAlertRecord = {
     at: message.at,
@@ -283,7 +283,7 @@ const pollExactAlerts = async (
   }
   const people = opts.people ?? (await readPeople());
   const compiled = rules.flatMap((rule) => {
-    const isMatch = matcherOf(rule.alert.filter, people);
+    const isMatch = matcherOf(rule.effect.spec.filter, people);
     return isMatch ? [{ isMatch, rule }] : [];
   });
   if (compiled.length === 0) {

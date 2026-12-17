@@ -201,12 +201,9 @@ struct MatterFullScreenView: View {
             }
         }
 
-        // 7b. How Life handles it: his rules on it, the broader ones reaching it, and his mode here.
+        // 7b. How Life handles it: his rules on it and the broader ones reaching it.
         HowLifeHandles(
-            title: "How Life handles this matter", subject: matter.instructionSubject, name: matter.row.name,
-            matter: matter.canChangeResponsibility ? matter.row.id : nil,
-            mode: matter.mode == .unknown ? nil : matter.mode.rawValue,
-            modeChanged: reread)
+            title: "How Life handles this matter", subject: matter.instructionSubject, name: matter.row.name)
 
         // 8. Durable Conversation (his words told on this matter)
         if !matter.told.isEmpty {
@@ -348,5 +345,5 @@ private func matterDetail(of matter: Matter, formatted: (Date) -> String) -> Str
     if matter.row.status == .stuck, !matter.requestsForOwner.isEmpty, matter.control == .life {
         return "Life can continue once you answer."
     }
-    return matter.canChangeResponsibility && matter.control == .life ? matter.mode.line : nil
+    return nil
 }

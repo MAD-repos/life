@@ -146,8 +146,7 @@ export const CATALOG: Record<string, Entry> = {
   },
   "first-turn": {
     frame: "brief",
-    input:
-      "Parts on: who gave it (`owner`) and his mode on the matter (`out`, `prepare`, `tell`).",
+    input: "Parts on: who gave it (`owner`).",
     subgroup: "Briefs",
     when: "An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`).",
   },
@@ -254,7 +253,7 @@ export const CATALOG: Record<string, Entry> = {
   },
   "memory-matter-observer": {
     input:
-      "Input: the `items`, the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's `rules`, rounds left (`roundsRemaining`).",
+      "Input: the `items`, the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`).",
     subgroup: "Arrivals",
     when: "On each arrival chunk, in rounds; and in the night's matter sweep (`sweepMatters`).",
   },

@@ -332,16 +332,14 @@ describe("matterBookOf", () => {
     const lowered = matterBookOf([high], baseRecords(), "2026-12-02", [
       {
         at: "2026-12-02T00:00:00Z",
-        effect: "low-impact",
-        scope: `matter:${high.id}`,
+        effect: { about: `matter:${high.id}`, kind: "low-impact" },
       },
     ]);
     expect(lowered[0]?.important).toBe(false);
     const raised = matterBookOf([med], baseRecords(), "2026-12-02", [
       {
         at: "2026-12-02T00:00:00Z",
-        effect: "high-impact",
-        scope: `matter:${med.id}`,
+        effect: { about: `matter:${med.id}`, kind: "high-impact" },
       },
     ]);
     expect(raised[0]?.important).toBe(true);

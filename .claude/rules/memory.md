@@ -32,7 +32,7 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `histories/*` | `personal/histories.ts:write` | always |
 | `icon-picks.jsonl` | `memory/ledger/pick-icons.ts:pickIcons` | single synchronous append calls |
 | `imported.jsonl` | `memory/intake/record-imported.ts:recordImported` | always |
-| `instructions.jsonl` | `memory/ledger/apply-instruction.ts:appendOwnerInstruction` | single synchronous append calls |
+| `instructions.jsonl` | `memory/ledger/apply-instruction.ts:appendOwnerInstruction`, `memory/ledger/convert-instructions-v2.ts:convertInstructionsToV2` | single synchronous append calls |
 | `ledger.jsonl` | `host/acts/change-todo-item.ts:attempt`, `host/acts/change-todo-item.ts:changeTodoItem`, `host/acts/change-todo-item.ts:setAutoAdd`, `host/owner-requests/asks.ts:ask`, `host/watcher/todo-list-read.ts:readTodoList` | single synchronous append calls |
 | `matter-log.jsonl` | `memory/matters/matter-writer.ts:appendMatterEvents` | single synchronous append calls |
 | `observations/*` | `memory/observations/record-reading.ts:recordReading` | always |
@@ -61,8 +61,10 @@ What each writer is for, and a line is never rewritten:
 - `ledger.jsonl`: `changeTodoItem`, `setAutoAdd`, `ask`, the sync pass (`inbound`). The `read_memory_changes` cursor
   counts its lines: a line never moves.
 - `instructions.jsonl`: `appendOwnerInstruction` (`memory/ledger/apply-instruction.ts`; a correction `replaces` a line), called only by
-  `applyInstruction` (`memory/ledger/apply-instruction.ts`, every door's one way in), read only by
-  `instructionsFor` and `inForceOf`, and whole by the action log (`readActionLog`, each line with his words).
+  `applyInstruction` (`memory/ledger/apply-instruction.ts`, every door's one way in), read by the code effects'
+  readers (`instructionsFor`, `instructionsNow`), as words by every deciding model (`standingInstructionsFor`), and
+  whole by the action log (`readActionLog`, each line with his words). Its v1 → v2 conversion
+  (`convertInstructionsToV2`, his yes of 17 Dec 2026) runs once, whole, under the lock with a backup, then is deleted.
 - `publications.jsonl`: `recordPublication`, from `publishUnits`.
 - `icon-picks.jsonl`: `pickIcons` (`memory/ledger/pick-icons.ts`; matters' and asks' icons, steps' lines).
 - `matter-versions.jsonl`: retired history, never read or written; `init` makes none. Old corrections' version keys

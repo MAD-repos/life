@@ -7,9 +7,9 @@ import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
 import { deletionsNow } from "../corrections/corrections";
 import {
+  instructionsNow,
   matterOverridesNow,
-  matterPolicyHash,
-  matterRulesNow,
+  policyHashOf,
 } from "../ledger/instructions";
 import { readPeople } from "../people/read-people";
 import { MATTER_LOG } from "../store/memory-paths";
@@ -32,7 +32,7 @@ import { observeMatter } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
 import { defaultObserverReaders } from "./matter-observer-readers";
 import { isActiveWithinQuietDays } from "./matter-steps";
-import { isPolicyStale, matterSubjectOf } from "./matter-subject";
+import { isPolicyStale } from "./matter-subject";
 import type { MatterEventDraft } from "./matter-writer";
 import { appendMatterEvents } from "./matter-writer";
 
@@ -268,9 +268,8 @@ export async function sweepMatters(
   const file = opts.file ?? MATTER_LOG;
   const refOf = opts.refOf ?? (await readPeople()).refOf;
   const d = deletionsNow();
-  const rules = matterRulesNow(now);
-  const policyHashFor = (m: MatterNow) =>
-    matterPolicyHash(matterSubjectOf(m), rules);
+  const policyHash = policyHashOf(instructionsNow(now));
+  const policyHashFor = () => policyHash;
   const prefs = { ...readPreferences(), overrides: matterOverridesNow(now) };
   const candidates = opts.only
     ? opts.only.flatMap((id) => {

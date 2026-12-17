@@ -187,7 +187,7 @@ function referenceActionLog(
       at: i.at,
       ref: i.id,
       what: clip(
-        `${i.effect ?? "rule"} on ${i.scope}${i.via === "tap" ? ", tapped on his screen" : ""}: ${i.text}`,
+        `${i.effect?.kind ?? "rule"} on ${i.scope}${i.via === "tap" ? ", tapped on his screen" : ""}: ${i.text}`,
         MAX_WHAT
       ),
     }));
@@ -408,18 +408,18 @@ it("paginated readActionLog matches the whole-history oracle across all 7 source
       at: "2026-12-01T00:02:00.000Z",
       id: hexId("ins", 1),
       said: "keep it short",
-      schemaVersion: 1,
-      scope: "all",
+      schemaVersion: 2,
+      scope: "everything",
       text: "Short",
     },
     {
       at: tie,
-      effect: "quiet",
+      effect: { about: "all", kind: "quiet" },
       id: hexId("ins", 2),
       replaces: hexId("ins", 1),
       said: "be quiet",
-      schemaVersion: 1,
-      scope: "all",
+      schemaVersion: 2,
+      scope: "everything",
       text: "Quiet",
       via: "tap",
     },
@@ -427,8 +427,8 @@ it("paginated readActionLog matches the whole-history oracle across all 7 source
       at: tie,
       id: hexId("ins", 3),
       said: "second rule at tie",
-      schemaVersion: 1,
-      scope: "all",
+      schemaVersion: 2,
+      scope: "everything",
       text: "Second",
     },
   ]);
@@ -671,8 +671,8 @@ it("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keeps 
           at: isoAt(baseMs, t + 1),
           id: hexId("ins", i + 1),
           said: `rule ${i}`,
-          schemaVersion: 1,
-          scope: "all",
+          schemaVersion: 2,
+          scope: "everything",
           text: `Rule ${i}`,
         });
         ownerChangeRows.push({

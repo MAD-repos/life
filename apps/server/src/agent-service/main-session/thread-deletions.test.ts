@@ -10,7 +10,7 @@ import { readCorrections } from "../../memory/corrections/corrections";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import {
   INSTRUCTIONS,
-  instructionsFor,
+  instructionsNow,
 } from "../../memory/ledger/instructions";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
@@ -151,7 +151,7 @@ test("the agent tool server: the preview lists the entries and instructions hold
       "Sorting the photos"
     );
     // The instruction quoting them is gone at read, its file never rewritten.
-    expect(instructionsFor({}).map((i) => i.id)).toEqual([other.id]);
+    expect(instructionsNow().map((i) => i.id)).toEqual([other.id]);
 
     // The tick blanks them in place, once; the unrelated one stands.
     expect(blankDeletedThreadEntries(agentService)).toBe(3);

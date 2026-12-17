@@ -858,10 +858,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:e7b169a32f082856"],
+    "after": ["sha256:ab5fd385cd03ebfa"],
     "before": ["sha256:d317b64fa64b8c2f"],
     "key": "tool:read_instructions",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold"
   },
   {
     "after": null,
@@ -870,10 +870,10 @@
     "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf."
   },
   {
-    "after": ["sha256:eb3525c005417311"],
+    "after": ["sha256:2039f90875d54493"],
     "before": ["sha256:733d26b1dbb9681b"],
     "key": "tool:apply_owner_instruction",
-    "ruling": "Owner naming audit follow-up D03, 2026-12-13. Name automatic assignment in instruction help."
+    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold"
   },
   {
     "after": ["sha256:31f345ce44056f02"],
@@ -1433,16 +1433,18 @@
     "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
   },
   {
-    "after": ["sha256:49587a2ebd41f982"],
+    "after": [
+      "[\"alert\",\"quiet\",\"interrupt\",\"batch\",\"later\",\"drafts\",\"no-drafts\",\"sensitive\",\"budget\",\"offer\",\"private\",\"high-impact\",\"low-impact\",\"direct\",\"no-direct\"]"
+    ],
     "before": ["sha256:b3ca5d806b1ed3e2"],
     "key": "const:EFFECTS",
-    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold"
   },
   {
-    "after": ["sha256:caf43d6473705a1f"],
+    "after": ["sha256:400ded55c7345abe"],
     "before": ["sha256:f99f52206ec952f0"],
     "key": "const:EFFECT_LABELS",
-    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold"
   },
   {
     "after": null,
@@ -1520,12 +1522,6 @@
     "after": null,
     "before": ["sha256:91a19fa9093db4bb"],
     "key": "prompt:prompts/desk-gate.v3.md",
-    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
-  },
-  {
-    "after": ["sha256:8819406d1b1e9438"],
-    "before": ["sha256:5f249cf877ab464a"],
-    "key": "prompt:prompts/first-turn.v5.md",
     "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
   },
   {
@@ -2002,5 +1998,37 @@
     "before": ["2"],
     "key": "const:CATALOG",
     "ruling": "Owner's overnight batch of 16 Dec 2026, relayed by the overseer thread (not his verbatim words): \"Timeline block in Life's chat answers: one reusable block Life can use whenever it shows a chronology (a matter's history, a day's events, any sequence)\"; intended by #3299 (timeline block in Life's chat answers): the catalog's version rises to 3 with the timeline block, so a phone that draws it says so."
+  },
+  {
+    "after": ["[\"alert\",\"sensitive\"]"],
+    "before": [
+      "[\"suppress\",\"catch\",\"style\",\"sensitive\",\"intention\"]"
+    ],
+    "key": "const:ADDITIVE",
+    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold"
+  },
+  {
+    "after": ["\"memory-rule-matches.v2\""],
+    "before": ["\"memory-rule-matches.v1\""],
+    "key": "const:RULE_MATCHES_PROMPT",
+    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold"
+  },
+  {
+    "after": ["\"life:read\""],
+    "before": ["\"/^(all|(person|project|matter|channel):\\\\S+)$/\""],
+    "key": "const:SCOPE",
+    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold"
+  },
+  {
+    "after": ["sha256:86d893e258fd36a7"],
+    "before": ["sha256:5f249cf877ab464a"],
+    "key": "prompt:prompts/first-turn.v6.md",
+    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold"
+  },
+  {
+    "after": null,
+    "before": ["sha256:7d10e95c8c66c3ee"],
+    "key": "prompt:prompts/memory-rule-matches.v1.md",
+    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold"
   }
 ]

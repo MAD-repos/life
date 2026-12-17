@@ -142,7 +142,6 @@ public struct Matter: Decodable, Sendable, Equatable {
     public let closed: Closed?
     /// Who moves it next, and what Life may do on it unasked.
     public let control: Control
-    public let mode: Mode
     /// What it waits for, from whom, until when; nil when it waits for nothing.
     public let watch: Watch?
     /// Its worker as the agent service leases it.
@@ -173,23 +172,6 @@ public struct Matter: Decodable, Sendable, Equatable {
     public enum Control: String, UnknownTolerant, Sendable {
         case life, owner
         case unknown
-    }
-
-    /// `MatterMode`: what Life may do on it unasked.
-    public enum Mode: String, UnknownTolerant, Sendable {
-        case out, tell, prepare, handle
-        case unknown
-
-        /// The line under who moves next, while Life does.
-        public var line: String? {
-            switch self {
-            case .handle: "Life acts on it for you"
-            case .prepare: "Life prepares, you decide"
-            case .tell: "Life only tells you"
-            case .out: "Life stays out of it"
-            case .unknown: nil
-            }
-        }
     }
 
     /// How it ended, who proved it (`MatterClosureProof`), and the raw records it rests on.
@@ -282,7 +264,7 @@ public struct Matter: Decodable, Sendable, Equatable {
     public var worker: RegisteredAgent? { work.agent.flatMap { id in agents.first { $0.id == id } } }
 
     private enum Key: String, CodingKey {
-        case situation, steps, agents, requestsForOwner, told, lifecycle, closed, control, mode, watch, work
+        case situation, steps, agents, requestsForOwner, told, lifecycle, closed, control, watch, work
         case deadline, sources, unknowns
     }
 
@@ -298,7 +280,6 @@ public struct Matter: Decodable, Sendable, Equatable {
         lifecycle = try container.decodeIfPresent(Lifecycle.self, forKey: .lifecycle) ?? .open
         closed = try container.decodeIfPresent(Closed.self, forKey: .closed)
         control = try container.decodeIfPresent(Control.self, forKey: .control) ?? .life
-        mode = try container.decodeIfPresent(Mode.self, forKey: .mode) ?? .unknown
         watch = try container.decodeIfPresent(Watch.self, forKey: .watch)
         work =
             try container.decodeIfPresent(Work.self, forKey: .work) ?? Work(agent: nil, lease: .idle, lastResult: nil)

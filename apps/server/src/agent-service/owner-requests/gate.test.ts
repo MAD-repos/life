@@ -218,13 +218,13 @@ test("a batch instruction's next moment, in his zone", () => {
 });
 
 test("an earlier batch on a matter and a later one on everything both stand: the card waits for the later moment", () => {
-  const line = (scope: string, text: string, day: number) => ({
+  const line = (about: string, text: string, day: number) => ({
     at: `2026-11-0${day}T00:00:00.000Z`,
-    effect: "batch" as const,
+    effect: { about, kind: "batch" as const },
     id: `ins_00000000000${day}`,
     said: "made up",
-    schemaVersion: 1 as const,
-    scope,
+    schemaVersion: 2 as const,
+    scope: about,
     text,
   });
   const both = effectsOf(

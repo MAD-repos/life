@@ -40,10 +40,14 @@ const openMatterIn = (title: string) => {
 
 const said = "Do nothing about the supplier's orders";
 
-test("case instruction-out-reaches-open-matters-from-every-door: an `out` line is kept and closes the open matter it covers", async () => {
+test("case instruction-out-reaches-open-matters-from-every-door: words dropping a topic are kept and close the open matter they cover", async () => {
   const { file, id } = openMatterIn("Order tea from the supplier");
   const done = await applyInstruction(
-    { effect: "out", said, scope: "all", text: "Supplier orders: nothing" },
+    {
+      said,
+      scope: "the supplier's orders",
+      text: "Supplier orders: nothing",
+    },
     {
       ...matterOpsOf(undefined, file),
       match: (_r, live) => Promise.resolve([...live]),
@@ -57,7 +61,7 @@ test("case instruction-out-reaches-open-matters-from-every-door: an `out` line i
   ).toBe("dropped");
 });
 
-test("no model runs on save for an effect that closes nothing, nor for a line already ended", async () => {
+test("no model runs on save for a code effect, nor for a line already ended", async () => {
   const { file, id } = openMatterIn("Restock cups");
   let calls = 0;
   const never = () => {
@@ -77,10 +81,9 @@ test("no model runs on save for an effect that closes nothing, nor for a line al
   expect([tapped.closed, tapped.line.via]).toEqual([[], "tap"]);
   const ended = await applyInstruction(
     {
-      effect: "out",
       replaces: tapped.line.id,
       said,
-      scope: "all",
+      scope: "the supplier's orders",
       text: "Supplier orders: nothing",
       until: "2020-01-01T00:00:00.000Z",
     },

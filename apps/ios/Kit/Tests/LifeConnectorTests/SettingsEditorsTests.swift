@@ -55,18 +55,16 @@ import Testing
     #expect(!setting.needsConfirm(to: .number(40)))
 }
 
-/// Regression case: settings-destructive-instruction-effects.
-@Test func instructionsConfirmEffectsThatCloseOpenMatters() {
-    for effect in [nil, "out", "suppress", "do", "watch", "quiet"] as [String?] {
-        let request = InstructionRequest(
-            scope: "all", text: "A rule", said: "A rule", effect: effect,
-            until: nil, replaces: nil)
-        #expect(request.closesOpenMatters == (effect == "out" || effect == "suppress"))
-        let ended = InstructionRequest(
-            scope: "all", text: "A rule", said: "A rule", effect: effect,
-            until: .now, replaces: "rule_1")
-        #expect(!ended.closesOpenMatters)
-    }
+/// A code effect is held to its subject key (`about`); his words alone carry none.
+@Test func anInstructionRequestSendsAboutOnlyWithACodeEffect() {
+    let quiet = InstructionRequest(
+        scope: "Ana's chats", about: "person:test-ana", text: "Quiet", said: "Quiet", effect: "quiet", until: nil,
+        replaces: nil)
+    #expect(quiet.about == "person:test-ana")
+    let words = InstructionRequest(
+        scope: "Ana's chats", about: "person:test-ana", text: "Draft only", said: "Draft only", effect: nil,
+        until: nil, replaces: nil)
+    #expect(words.about == nil)
 }
 
 /// Regression case: settings-page-removals-confirm.

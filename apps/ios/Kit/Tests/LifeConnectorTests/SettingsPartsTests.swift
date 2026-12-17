@@ -54,11 +54,13 @@ import Wire
 
 /// #2829: ending a line sends "now", for Life's clock; a day he picked goes as its instant.
 @Test func anEndedLineEndsOnLifesClock() throws {
-    let ended = InstructionRequest(scope: "all", text: "t", said: "t", effect: nil, until: .now, replaces: "i1")
+    let ended = InstructionRequest(
+        scope: "all", about: nil, text: "t", said: "t", effect: nil, until: .now, replaces: "i1")
     #expect(ended.until == "now")
     let day = Date(timeIntervalSince1970: 0)
     #expect(
-        InstructionRequest(scope: "all", text: "t", said: "t", effect: nil, until: .at(day), replaces: nil).until
+        InstructionRequest(scope: "all", about: nil, text: "t", said: "t", effect: nil, until: .at(day), replaces: nil)
+            .until
             == day.ISO8601Format())
 }
 
@@ -77,40 +79,25 @@ import Wire
 @Test func howLifeHandlesASubjectListsItsOwnLinesThenTheBroaderOnes() throws {
     let view = try InstructionsView.parsed(wireText("life/read_instructions.json"))
     let person = try #require(view.groups.flatMap(\.lines).first { !$0.isAll })
-    let chat = view.handling(own: ["channel:k1"], reaching: [person.scope])
+    let chat = view.handling(own: ["channel:k1"], reaching: [person.subject])
     #expect(chat.own.isEmpty)
     #expect(chat.broader.contains(person) && chat.broader.contains { $0.isAll })
-    #expect(view.handling(own: [person.scope], reaching: []).own == [person])
-    #expect(view.modes?.family == "mode")
+    #expect(view.handling(own: [person.subject], reaching: []).own == [person])
 }
 
-/// A matter's mode pill always writes its effect out on `matter:<id>` ("Handle it" as `handle`, since a matter has no
-/// default of its own), replacing the newest mode line there; with none, the pill shown is his pick on Everything.
-@Test func aMattersModePickWritesItsEffectAndReplacesItsNewestLine() throws {
-    let modes = try #require(try InstructionsView.parsed(wireText("life/read_instructions.json")).modes)
-    let handle = try #require(modes.choices.first { $0.effect == nil }?.label)
-    let prepare = try #require(modes.choices.first { $0.effect == "prepare" }?.label)
-    #expect(modes.pick(on: []) == (nil, modes.choices.first { $0.effect == modes.effect }?.label ?? ""))
-    let written = try #require(modes.pick(handle, on: "matter:m1", replacing: nil))
-    #expect(written.effect == "handle" && written.scope == "matter:m1" && written.until == nil)
-    let older = try line(id: "i1", scope: "matter:m1", effect: "tell")
-    let newer = try line(id: "i2", scope: "matter:m1", effect: "handle")
-    let shown = modes.pick(on: [older, newer])
-    #expect(shown.line?.id == "i2" && shown.label == handle)
-    #expect(modes.pick(prepare, on: "matter:m1", replacing: shown.line)?.replaces == "i2")
-    // With no line of its own, the pill is the matter's mode as Life holds it (a broader line's), not Everything's.
-    #expect(modes.pick(on: [], effective: "tell").label == modes.choices.first { $0.effect == "tell" }?.label)
-    #expect(modes.pick(on: [], effective: "handle").label == handle)
-    // A later broader line holding over his own: the pill shows Life's mode, and a pick still replaces his line.
-    let held = modes.pick(on: [older, newer], effective: "tell")
-    #expect(held.line?.id == "i2" && held.label == modes.choices.first { $0.effect == "tell" }?.label)
+/// A line of his words alone (no code effect) reaches everything: its scope is words a model reads, never a key.
+@Test func aLineOfWordsAloneReachesEverythingAndReadsAsItsScope() throws {
+    let json =
+        #"{"id":"i9","scope":"the shop's supplier orders","label":"x","text":"Draft, never send","said":"t","at":"2026-11-18T10:00:00Z"}"#
+    let words = try JSONDecoder.wire.decode(Instruction.self, from: Data(json.utf8))
+    #expect(words.isAll && words.subject == "all" && words.from == "the shop's supplier orders")
 }
 
 /// A broader line says where it comes from: Everything, its scope's name, a network by name, else "that chat".
 @Test func aBroaderLineNamesWhereItComesFrom() throws {
-    #expect(try line(id: "a", scope: "all", effect: "tell").from == "Everything")
-    #expect(try line(id: "b", scope: "channel:whatsapp", effect: "tell").from == "WhatsApp")
-    #expect(try line(id: "c", scope: "channel:33600000001@s.whatsapp.net", effect: "tell").from == "that chat")
+    #expect(try line(id: "a", scope: "all", effect: "quiet").from == "Everything")
+    #expect(try line(id: "b", scope: "channel:whatsapp", effect: "quiet").from == "WhatsApp")
+    #expect(try line(id: "c", scope: "channel:33600000001@s.whatsapp.net", effect: "quiet").from == "that chat")
 }
 
 /// A matter is held against its people, its project and its sources' channels; a chat against its channel, its network
@@ -137,7 +124,7 @@ import Wire
 /// An instruction line as `read_instructions` gives one.
 private func line(id: String, scope: String, effect: String) throws -> Instruction {
     let json =
-        #"{"id":"\#(id)","scope":"\#(scope)","label":"x","effect":"\#(effect)","text":"t","said":"t","at":"2026-11-18T10:00:00Z"}"#
+        #"{"id":"\#(id)","scope":"\#(scope)","about":"\#(scope)","label":"x","effect":"\#(effect)","text":"t","said":"t","at":"2026-11-18T10:00:00Z"}"#
     return try JSONDecoder.wire.decode(Instruction.self, from: Data(json.utf8))
 }
 

@@ -9,7 +9,7 @@ import { isLifeActIcon } from "../../wire/answer-icon";
 import type { StoredDraft } from "../asks/draft";
 import { accessOf, eventOf, NEED_KINDS, payeeNamesOf } from "../asks/needs";
 import { isBankTextNeed } from "../asks/payment-text";
-import { effectOf, instructionsFor, modeOf } from "../ledger/instructions";
+import { effectOf, instructionsFor } from "../ledger/instructions";
 import { sourceVersionsOfMatter } from "../matters/matter-delivery";
 import { readMatterById, readMergedInto } from "../matters/matter-index-reads";
 import type { MatterStepNow } from "../matters/matter-steps";
@@ -504,26 +504,6 @@ const draftsProblemOf = (
   "he asked Life to draft no replies here: ask what you need without a `draft`, or leave the reply to him";
 
 /**
- * What refuses a card where his mode on it (`modeOf`) says Life does less: under `out` any card he did not ask for
- * (`isAsked`: his Start, his words), under `tell` a draft; false otherwise.
- */
-const modeProblemOf = (
-  ask: Pick<z.infer<typeof Ask>, "draft">,
-  inForce: Parameters<typeof modeOf>[0],
-  isAsked: boolean
-) => {
-  const mode = modeOf(inForce);
-  return (
-    (mode === "out" &&
-      !isAsked &&
-      "his mode here is out: Life does nothing unasked, so `finish_assignment` without a card") ||
-    (mode === "tell" &&
-      ask.draft !== undefined &&
-      "his mode here is tell: tell him what he asked, without a `draft`")
-  );
-};
-
-/**
  * His instructions in force on a card, the one reader the card agent tool server, the gate and the push share: its matter as every
  * reader sees it (`subjectOfMatter`: its people, projects and channels), its draft's chat, channel and person, its
  * agent's project when known, and everything's.
@@ -567,7 +547,7 @@ export function agentRequestOf(
   ask: Parameters<typeof askFieldsProblemOf>[0] &
     Pick<z.infer<typeof Ask>, "changed" | "draft" | "subject">,
   earlier: Parameters<typeof repeatProblemOf>[1],
-  on: { isAsked?: boolean; matter?: string; chat?: string }
+  on: { matter?: string; chat?: string }
 ) {
   const matter = on.matter
     ? readMatterById(readMergedInto()(on.matter))
@@ -581,7 +561,6 @@ export function agentRequestOf(
     problem:
       askFieldsProblemOf(ask) ||
       draftsProblemOf(ask, inForce) ||
-      modeProblemOf(ask, inForce, Boolean(on.isAsked)) ||
       repeatProblemOf(ask, earlier, on.matter, matter ?? undefined),
     sourceVersions: matter ? sourceVersionsOfMatter(matter) : undefined,
   };

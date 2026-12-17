@@ -21,7 +21,6 @@ import {
   readMatterWithEvents,
   readOpenMatters,
 } from "./matter-index-reads";
-import { matterSubjectOf } from "./matter-subject";
 import type { MatterEventDraft } from "./matter-writer";
 import { appendMatterEvents } from "./matter-writer";
 import type { IsMoveEndBack, MoveEnded } from "./move-ended";
@@ -425,7 +424,7 @@ export function restoreMatter(
   return done.matter ?? now;
 }
 
-/** What an instruction change does to the open matters of `file`: applies dismissals without running historical catch-up scans. */
+/** What an instruction change does to the open matters of `file`: applies dismissals. */
 export const matterOpsOf = (
   _readers?: unknown,
   file = MATTER_LOG
@@ -433,6 +432,4 @@ export const matterOpsOf = (
   dismiss: (id, by) =>
     recordMatterControl(id, { by, kind: "dismiss" }, { file })?.now,
   readOpen: () => readOpenMatters(deletionsNow(), file).filter(isOpenMatter),
-  startCatchUp: () => Promise.resolve(),
-  subjectOf: matterSubjectOf,
 });

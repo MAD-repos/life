@@ -317,7 +317,7 @@ function* instructionActsGen(
         at: i.at,
         ref: i.id,
         what: clip(
-          `${i.effect ?? "rule"} on ${i.scope}${i.via === "tap" ? ", tapped on his screen" : ""}: ${i.text}`,
+          `${i.effect?.kind ?? "rule"} on ${i.scope}${i.via === "tap" ? ", tapped on his screen" : ""}: ${i.text}`,
           MAX_WHAT
         ),
       };

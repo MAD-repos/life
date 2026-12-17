@@ -27,8 +27,7 @@ import type { AgentService } from "../store/agent-service-writes";
 import { recordShownStepInputs } from "../store/turn-writes";
 import { firstTurnOf } from "./first-turns";
 
-// What a packet holds beside its own matter: the standing intention an assignment is anchored on
-// (`openIntentions`) and the resumed wake record (`resumedRecordOf`, with the steps it shows handed to its turn, `handStepsTo`).
+// What a packet holds beside its own matter: the instruction an older assignment is anchored on and the resumed wake record (`resumedRecordOf`, with the steps it shows handed to its turn, `handStepsTo`).
 
 /** A matter's record on a wake (`matterRecordOf`): its newest steps since the last turn, each step's text, and its working document, at most. */
 const RECORD_STEPS = 8;
@@ -54,15 +53,13 @@ const matterWorkingDocBlockOf = (
   return `Working document:\n${body}`;
 };
 
-/** The standing intention steps `steps` are, when they are one instruction's id (`openIntentions`): his words, as its subject reads. */
+/** The instruction an assignment's `steps` name, when they are one instruction's id: his words, as its subject reads. */
 export function intentionLineOf(
   intention: string | undefined
 ): string | undefined {
   const i =
     intention !== undefined && intention.length > 0
-      ? instructionsNow().find(
-          (x) => x.effect === "intention" && x.id === intention
-        )
+      ? instructionsNow().find((x) => x.id === intention)
       : undefined;
   if (i === undefined) {
     return undefined;

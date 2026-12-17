@@ -41,11 +41,11 @@ import {
 } from "../../events/events";
 import type { readIsDirect } from "../../memory/matters/matter-direct";
 import { isEligibleForMatterReview } from "../../memory/matters/matter-events";
+import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
 import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
-import { readMatterHolds } from "../../memory/matters/matter-list";
 import type { WaitFilter } from "../../records/registered-agent";
 import { AgentWait, eventFilterOf } from "../../records/registered-agent";
 import type { AgentService } from "../store/agent-service-writes";
@@ -397,9 +397,8 @@ export function nextWakeOf(
 }
 
 /**
- * Whether an assignment waits on him (#2302): its matter is his (`readMatterHolds`'s `isOwnerHolding`), or Life handed
- * it out (`opened_by` agent service) and his `out` mode holds on its matter (its `isOut`). Then only his own words or answer wake
- * it; an assignment he started himself keeps working under `out`.
+ * Whether an assignment waits on him (#2302): its matter is his (`readIsOwnerHolding`). Then only his own words or
+ * answer wake it. His words asking Life to leave a matter alone reach its agent as his standing instructions.
  */
 export type IsHeld = (
   s: Pick<AssignmentRow, "matter_id" | "opened_by">
@@ -407,10 +406,8 @@ export type IsHeld = (
 
 /** `IsHeld` as read now, once a tick. */
 export function readIsHeld(): IsHeld {
-  const { isOut, isOwnerHolding } = readMatterHolds();
-  return (s) =>
-    isOwnerHolding(s.matter_id) ||
-    (s.opened_by === "agent_service" && isOut(s.matter_id));
+  const isOwnerHolding = readIsOwnerHolding();
+  return (s) => isOwnerHolding(s.matter_id);
 }
 
 /** Whether his `direct` holds on an event of an assignment on `matter` (`readIsDirect`, read once a tick). */

@@ -53,10 +53,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage event-revision-asked: event-revision-asked-owner-contract, event-revision-asked-rejects-unapproved-act passed (live OpenRouter, DeepSeek V4.1 Flash)",
     "receipt": "prompts/rechecks/event-revision-asked.json"
   },
-  "first-turn.v5.md": {
+  "first-turn.v6.md": {
     "receipt": "prompts/rechecks/first-turn.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage first-turn: first-turn-slots-compose, first-turn-standing-contract-kept; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
-    "sha256": "8819406d1b1e9438f860c0ce24d559eab554a4aecbc5c6c040beff004d0e35f4"
+    "sha256": "86d893e258fd36a751f5e6bdc8b1dceb733e22af4667b282e29a9f8f48dda330"
   },
   "import-keep.v1.md": {
     "sha256": "9b121d65697cc42f7733b7d03aa13ddb366d2a106936049806fad9d0b5951a3f",
@@ -148,9 +148,10 @@
     "sha256": "38e63dfb295ed7b4efeed99fab8db75622d465a85582090f241f723d94a45c1b",
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
   },
-  "memory-rule-matches.v1.md": {
-    "sha256": "7d10e95c8c66c3ee043e533ea2528c697597bc67251fe73b3c1a86a60074d44c",
-    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  "memory-rule-matches.v2.md": {
+    "receipt": "prompts/rechecks/memory-rule-matches.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-rule-matches: rule-match-keeps-explicit-scope, rule-match-refuses-unrelated-instruction; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
+    "sha256": "c7e2ebbac0f37ec236f08c66a1ab6cdb53a130a7b11062c1969c368de966cf46"
   },
   "memory-situation.v5.md": {
     "sha256": "314e69cb38ebca64a49a2f2a5a8e375f3c2391694118011e69cf6cd97fc4eef1",

@@ -2,10 +2,9 @@ import { join } from "node:path";
 import { z } from "zod";
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
-import { readAppended } from "../../core/jsonl";
+import { readAppendedMatching } from "../../core/jsonl";
 import { briefText, readOwnerName } from "../../models/prompt-parts";
 import { InstructionId, isoDateTime } from "../../records/fields";
-import { MatterMode } from "../../records/matter-event";
 import { EventFilter } from "../../records/registered-agent";
 import { deletionsNow } from "../corrections/corrections";
 import type { HoldsDeleted } from "../corrections/deletions";
@@ -13,14 +12,18 @@ import { isGone } from "../corrections/deletions";
 import { readMergedInto } from "../matters/matter-index-reads";
 import { MEMORY } from "../store/memory-paths";
 
-// What he wants of Life, in his words (an instruction: "never draft to my landlord", "keep it short"), each held to a
-// scope and, when code enforces it, one effect of a closed list. Append-only, one synchronous line each, outside the
-// lock like a correction (his yes of 25 Nov 2026, question 5). `appendOwnerInstruction` is the one writer (every door calls it
-// through `applyInstruction`), `instructionsFor` the one reader; a line is never rewritten: a correction is a new line that `replaces` an older one.
+// What he wants of Life, in his words (an instruction: "draft for anyone whose number ends in 3", "keep it short"),
+// held until he ends or replaces it. Its scope is words too, applied by the model that reads it
+// (`standingInstructionsFor`, `memory/reads/instructions-view.ts`). A line carries a code effect only where no model
+// can or may be in the loop (pushes, batches, Later, budgets, sensitive subjects, exact alerts, importance, direct
+// wakes, a card draft's refusal backstop), held to the one subject it is `about`. Append-only, one synchronous line
+// each, outside the lock like a correction (his yes of 25 Nov 2026, question 5). `appendOwnerInstruction` is the one
+// writer (every door calls it through `applyInstruction`); a line is never rewritten: a correction is a new line that
+// `replaces` an older one.
 
 export const INSTRUCTIONS = join(MEMORY, "instructions.jsonl");
 
-/** The effects code enforces (an instruction with none is text a model follows): each one's enforcement, by bundle, in the v4 plan. */
+/** The effects code enforces without a model (an instruction with none is words a model follows). */
 export const EFFECTS = [
   "alert",
   "quiet",
@@ -29,16 +32,8 @@ export const EFFECTS = [
   "later",
   "drafts",
   "no-drafts",
-  "handle",
-  "prepare",
-  "tell",
-  "out",
-  "intention",
-  "style",
   "sensitive",
   "budget",
-  "suppress",
-  "catch",
   "offer",
   "private",
   "high-impact",
@@ -46,42 +41,32 @@ export const EFFECTS = [
   "direct",
   "no-direct",
 ] as const;
-/** A stored line's effects: `EFFECTS`, and `what-to-ask`, no longer asked for (the start migration turns each into `suppress`). */
-const STORED_EFFECTS = [...EFFECTS, "what-to-ask"] as const;
-export type Effect = (typeof STORED_EFFECTS)[number];
+export type Effect = (typeof EFFECTS)[number];
 
-/** Each effect as he reads it, on his instructions' lines and the screen's pills; `what-to-ask` is never offered. */
+/** Each effect as he reads it, on his instructions' lines and the screen's pills. */
 export const EFFECT_LABELS: Record<Effect, string> = {
   alert: "Alert me immediately",
   batch: "Group into one",
   budget: "Spend at most",
-  catch: "Always catch this topic",
   direct: "Start work on new messages immediately",
   drafts: "Write drafts",
-  handle: "Handle it",
   "high-impact": "Treat as important",
-  intention: "Something to do",
   interrupt: "Interrupt me",
   later: "Show it later",
   "low-impact": "Treat as minor",
   "no-direct": "Not directly",
   "no-drafts": "No drafts",
   offer: "Show me its matters",
-  out: "Stop handling these matters",
-  prepare: "Prepare",
   private: "Keep its matters private",
   quiet: "Limit interruptions",
   sensitive: "Handle with care",
-  style: "How to talk",
-  suppress: "Stop tracking this topic",
-  tell: "Just tell me",
-  "what-to-ask": "Stop tracking this topic",
 };
 /** A line with no effect: his words alone, which a model follows. */
 export const NO_EFFECT_LABEL = "Life follows this";
 
-/** Where an instruction holds: everything, or one person, project, matter or channel (a source, or a chat by its key). */
-const SCOPE = /^(all|(person|project|matter|channel):\S+)$/;
+/** What a code effect holds on: everything, or one person, project, matter or channel (a source, or a chat by its key). */
+export const EFFECT_SUBJECT = /^(all|(person|project|matter|channel):\S+)$/;
+const About = z.string().regex(EFFECT_SUBJECT);
 
 /** Unsupported folders/sources that Life's local watcher cannot monitor (refused explicitly with disclosure). */
 const UNSUPPORTED_ALERT_CHANNELS = new Set([
@@ -109,49 +94,95 @@ export const ExactAlertSpec = z
   );
 export type ExactAlertSpec = z.infer<typeof ExactAlertSpec>;
 
-const InstructionRequestBase = z
+/** A stored line's code effect: its kind, the one subject it holds on, and an exact alert's spec. */
+export const CodeEffect = z
   .object({
-    /** Structured local predicate for `effect: "alert"`, evaluated directly by the watcher without any model call. */
+    about: About,
+    kind: z.enum(EFFECTS),
+    /** Structured local predicate for `kind: "alert"`, evaluated directly by the watcher without any model call. */
+    spec: ExactAlertSpec.optional(),
+  })
+  .strict()
+  .refine(
+    (e) => e.spec === undefined || e.kind === "alert",
+    '`spec` requires `kind: "alert"`'
+  );
+export type CodeEffect = z.infer<typeof CodeEffect>;
+
+/** His scope, in his words ("people whose number ends in 3", "everything"). */
+const ScopeWords = z.string().trim().min(1).max(300);
+
+/**
+ * What a door hands the writer: his words, the instruction as Life holds it, its scope in words, and, when it maps
+ * cleanly to one, a code `effect` held to `about` (defaulting to `scope` when that is already a subject key: `all`,
+ * `person:<id>`…), an exact alert's spec in `alert`.
+ */
+export const InstructionRequest = z
+  .object({
+    about: About.optional(),
     alert: ExactAlertSpec.optional(),
     effect: z.enum(EFFECTS).optional(),
     /** An instruction it corrects: that one stops; nothing else it does not address changes. */
     replaces: InstructionId.optional(),
     /** His own words that gave it, verbatim (the door finds them in his ask). */
     said: z.string().min(1).max(2000),
-    scope: z.string().regex(SCOPE),
+    scope: ScopeWords,
     /** The instruction, as Life holds it, one or two lines. */
     text: z.string().min(1).max(500),
     until: z.union([isoDateTime, z.literal("now")]).optional(),
     /** Made by his tap on the screen (`said`, his typed words or the row's sentence), not said; absent on every older line. */
     via: z.literal("tap").optional(),
   })
+  .strict()
+  .refine(
+    (r) => r.alert === undefined || r.effect === "alert",
+    '`alert` requires `effect: "alert"`'
+  )
+  .refine(
+    (r) =>
+      (r.about === undefined && r.effect === undefined) ||
+      (r.effect !== undefined &&
+        (r.about !== undefined || EFFECT_SUBJECT.test(r.scope))),
+    "`effect` needs the one subject it holds on: `about` (`all`, `person:<id>`, `project:<id>`, `matter:<id>`, `channel:<key>`), and `about` needs an `effect`"
+  );
+
+export const OwnerInstruction = z
+  .object({
+    at: isoDateTime,
+    effect: CodeEffect.optional(),
+    id: InstructionId,
+    replaces: InstructionId.optional(),
+    said: z.string().min(1).max(2000),
+    schemaVersion: z.literal(2),
+    scope: ScopeWords,
+    text: z.string().min(1).max(500),
+    until: isoDateTime.optional(),
+    via: z.literal("tap").optional(),
+  })
   .strict();
-export const InstructionRequest = InstructionRequestBase.refine(
-  (req) => req.alert === undefined || req.effect === "alert",
-  '`alert` requires `effect: "alert"`'
-);
-export const OwnerInstruction = InstructionRequestBase.extend({
-  at: isoDateTime,
-  effect: z.enum(STORED_EFFECTS).optional(),
-  id: InstructionId,
-  schemaVersion: z.literal(1),
-  until: isoDateTime.optional(),
-}).strict();
 export type OwnerInstruction = z.infer<typeof OwnerInstruction>;
 type Instruction = OwnerInstruction;
 
-/** Every instruction line as recorded, oldest first, replaced and deleted ones too. */
+/**
+ * Every instruction line as recorded, oldest first, replaced and deleted ones too. A v1 line, until its one-time
+ * conversion (`convert-instructions-v2.ts`) runs, is skipped, never a failed read.
+ */
 export const readInstructions = () =>
-  readAppended<Instruction, Instruction[]>(
+  readAppendedMatching<Instruction, Instruction[]>(
     INSTRUCTIONS,
     OwnerInstruction,
-    () => [],
-    (all, i) => {
-      all.push(i);
+    {
+      add: (all, i) => {
+        all.push(i);
+      },
+      isMatch: (parsed) =>
+        (parsed as { schemaVersion?: unknown } | null)?.schemaVersion === 2,
+      key: "instructions-v2",
+      start: () => [],
     }
   );
 
-/** What a reader holds an instruction against: the matter, people, projects and channels at hand; `all` always holds. */
+/** What a code effect is held against: the matter, people, projects and channels at hand; `all` always holds. */
 export interface InstructionSubject {
   channels?: readonly string[];
   matter?: string;
@@ -161,7 +192,7 @@ export interface InstructionSubject {
 
 const PERSON_PREFIX = /^person:/;
 const MATTER_SCOPE = "matter:";
-const scopesOf = (s: InstructionSubject) =>
+const subjectsOf = (s: InstructionSubject) =>
   new Set([
     "all",
     ...(s.matter ? [`matter:${s.matter}`] : []),
@@ -172,25 +203,28 @@ const scopesOf = (s: InstructionSubject) =>
 
 /** Whether `i` is in force now among `all`: no later line replaces it and its `until` has not passed. */
 export const isLiveOf = (
-  i: Instruction,
+  i: Pick<Instruction, "id" | "until">,
   replaced: ReadonlySet<string>,
   now: Date
 ) => !(replaced.has(i.id) || (i.until && Date.parse(i.until) <= now.getTime()));
 
 /** Every instruction in force now, oldest first: one he deleted (a `deleted` correction naming its id) is none. */
-export function instructionsNow(now = clock()) {
+export function instructionsNow(now = clock()): OwnerInstruction[] {
   const all = readInstructions();
   const replaced = new Set(all.flatMap((i) => i.replaces ?? []));
   const d = deletionsNow();
   const matterNow = readMergedInto(d);
-  // A line on a matter since folded holds on the matter it went into.
+  // A code effect on a matter since folded holds on the matter it went into.
   return all
     .filter((i) => isLiveOf(i, replaced, now) && !isGone(i.id, d))
     .map((i) =>
-      i.scope.startsWith(MATTER_SCOPE)
+      i.effect?.about.startsWith(MATTER_SCOPE)
         ? {
             ...i,
-            scope: `${MATTER_SCOPE}${matterNow(i.scope.slice(MATTER_SCOPE.length))}`,
+            effect: {
+              ...i.effect,
+              about: `${MATTER_SCOPE}${matterNow(i.effect.about.slice(MATTER_SCOPE.length))}`,
+            },
           }
         : i
     );
@@ -199,52 +233,34 @@ export function instructionsNow(now = clock()) {
 /** His exact local alert instructions in force now, oldest first. */
 export const exactAlertsNow = (now = clock()) =>
   instructionsNow(now).filter(
-    (i): i is Instruction & { alert: ExactAlertSpec } =>
-      i.effect === "alert" && i.alert !== undefined
+    (
+      i
+    ): i is Instruction & {
+      effect: CodeEffect & { kind: "alert"; spec: ExactAlertSpec };
+    } => i.effect?.kind === "alert" && i.effect.spec !== undefined
+  );
+
+/** The ids of the instructions in force whose words (`said`, `text`, `scope`) hold what a deletion removes: the door's preview. */
+export const instructionsHolding = (holds: HoldsDeleted, now = clock()) =>
+  instructionsNow(now).flatMap((i) =>
+    holds([i.said, i.text, i.scope], []) ? [i.id] : []
   );
 
 /**
- * Readable personal guide view over active `instructions.jsonl` entries (shared by discovery, watcher, app, and fresh
- * agent sessions): preserves provenance (`id`, `at`, `said`, `until`), scope grouping, and conflict-resolved order.
+ * A 16-hex SHA-256 over his instructions in words in force (`lines`, from `instructionsNow`): a matter read under other
+ * words is read again (`isPolicyStale`). Code effects are left out: code applies them, no reading changes. Pure.
  */
-export function readPersonalGuide(now = clock()): {
-  entries: Instruction[];
-  markdown: string;
-} {
-  const entries = instructionsNow(now);
-  if (entries.length === 0) {
-    return {
-      entries,
-      markdown: "# Personal Guide\n\n(No active instructions.)",
-    };
-  }
-  const byScope = Map.groupBy(entries, (i) => i.scope);
-  const sections = [...byScope.entries()]
-    .toSorted(([a], [b]) => narrowness(b) - narrowness(a) || a.localeCompare(b))
-    .map(([scope, list]) => {
-      const lines = list.map((i) => {
-        const label = i.effect ? EFFECT_LABELS[i.effect] : NO_EFFECT_LABEL;
-        const until = i.until ? ` (until ${i.until})` : "";
-        return `- [${label}] ${i.text}${until} (${i.id}, since ${i.at})`;
-      });
-      return `## ${scope}\n${lines.join("\n")}`;
-    });
-  return {
-    entries,
-    markdown: `# Personal Guide\n\n${sections.join("\n\n")}`,
-  };
-}
-
-/** The ids of the instructions in force whose words (`said`, `text`) hold what a deletion removes: the door's preview. */
-export const instructionsHolding = (holds: HoldsDeleted, now = clock()) =>
-  instructionsNow(now).flatMap((i) =>
-    holds([i.said, i.text], []) ? [i.id] : []
-  );
-
-/** His `suppress` and `catch` attention rules in force now, oldest first. */
-export const matterRulesNow = (now = clock()) =>
-  instructionsNow(now).filter(
-    (i) => i.effect === "suppress" || i.effect === "catch" || i.effect === "out"
+export const policyHashOf = (
+  lines: readonly Pick<Instruction, "effect" | "id" | "until">[]
+) =>
+  digest(
+    "sha256",
+    JSON.stringify(
+      lines
+        .filter((i) => i.effect === undefined)
+        .map((i) => [i.id, i.until ?? null])
+    ),
+    16
   );
 
 const MATTER_OVERRIDES: readonly Effect[] = [
@@ -258,41 +274,26 @@ const MATTER_OVERRIDES: readonly Effect[] = [
 /** His overrides of a matter's delivery (`offer`, `private`), importance (`high-impact`, `low-impact`) and pace (`direct`, `no-direct`) in force now, applied at read (`withOverridesOf`). */
 export const matterOverridesNow = (now = clock()) =>
   instructionsNow(now).filter(
-    (i) => i.effect !== undefined && MATTER_OVERRIDES.includes(i.effect)
+    (i) => i.effect !== undefined && MATTER_OVERRIDES.includes(i.effect.kind)
   );
 
-/** Per-subject 16-hex SHA-256 over the live `suppress`/`catch` rules matching `subject` (`instructionsOn`). Pure when `rules` is given. */
-export function matterPolicyHash(
-  subject: InstructionSubject,
-  rules: readonly Pick<
-    Instruction,
-    "effect" | "id" | "scope" | "text" | "until"
-  >[] = matterRulesNow()
-): string {
-  const scoped = instructionsOn(rules, subject).map((r) => [
-    r.id,
-    r.effect ?? null,
-    r.scope,
-    r.text,
-    r.until ?? null,
-  ]);
-  return digest("sha256", JSON.stringify(scoped), 16);
-}
-
-/** Those of `list` on `subject`, in its order: of a scope it names (`all` always). Pure. */
-export function instructionsOn<I extends Pick<Instruction, "scope">>(
+/** Those code-effect lines of `list` on `subject`, in its order: about a subject it names (`all` always). Pure. */
+export function instructionsOn<I extends Pick<Instruction, "effect">>(
   list: readonly I[],
   subject: InstructionSubject
 ) {
-  const scopes = scopesOf(subject);
-  return list.filter((i) => scopes.has(i.scope));
+  const subjects = subjectsOf(subject);
+  return list.filter(
+    (i): i is I & { effect: CodeEffect } =>
+      i.effect !== undefined && subjects.has(i.effect.about)
+  );
 }
 
-/** The instructions in force now on `subject`, oldest first: of a scope it names (`all` always), not replaced, not past `until`. */
+/** The code-effect lines in force now on `subject`, oldest first: about a subject it names (`all` always), not replaced, not past `until`. */
 export const instructionsFor = (subject: InstructionSubject, now = clock()) =>
   instructionsOn(instructionsNow(now), subject);
 
-/** How narrow a scope is, by its kind: a matter's, then a person's or a channel's, then a project's, then everything. */
+/** How narrow a subject is, by its kind: a matter's, then a person's or a channel's, then a project's, then everything. */
 const NARROWNESS: Record<string, number> = {
   all: 3,
   channel: 1,
@@ -300,37 +301,48 @@ const NARROWNESS: Record<string, number> = {
   person: 1,
   project: 2,
 };
-const narrowness = (scope: string) =>
-  NARROWNESS[scope.split(":")[0] ?? ""] ?? 3;
+const narrowness = (about: string) =>
+  NARROWNESS[about.split(":")[0] ?? ""] ?? 3;
 
-type Ranked = Pick<Instruction, "at" | "effect" | "scope">;
+type Ranked = Pick<Instruction, "at"> & {
+  effect?: Pick<CodeEffect, "about" | "kind">;
+};
 
 /**
- * The one precedence among his instructions (pure), in time order (Nod's "a later correction changes only what it
- * addresses"): of those in `list` with one of `effects`, in each scope only its latest line stands ("no drafts to Kit",
- * then "you can draft to Kit again", grants), and a later line of a narrower scope kind replaces an earlier broader one
- * ("quiet this week", then "always interrupt me about the visa"). A later broader line never lifts an earlier narrower
- * one: both stand, and the reader's refusal-beats-grant decides (a later "quiet on everything" holds over an older
- * matter's "interrupt"; a later "drafts on the boat" never undoes "no drafts to Kit"). Oldest first; none given, none.
+ * The one precedence among his code effects (pure), in time order (Nod's "a later correction changes only what it
+ * addresses"): of those in `list` with one of `effects`, on each subject only its latest line stands ("no drafts to
+ * Kit", then "you can draft to Kit again", grants), and a later line on a narrower subject kind replaces an earlier
+ * broader one ("quiet this week", then "always interrupt me about the visa"). A later broader line never lifts an
+ * earlier narrower one: both stand, and the reader's refusal-beats-grant decides (a later "quiet on everything" holds
+ * over an older matter's "interrupt"; a later "drafts on the boat" never undoes "no drafts to Kit"). Oldest first;
+ * none given, none. Models read the same rule in words (`PRECEDENCE`, `instructions-view.ts`).
  */
 export function decidingOf<I extends Ranked>(
   list: readonly I[],
   effects: readonly Effect[]
 ) {
-  const latest = new Map<string, I>();
+  const latest = new Map<
+    string,
+    I & { effect: Pick<CodeEffect, "about" | "kind"> }
+  >();
   for (const i of list
-    .filter((x) => x.effect && effects.includes(x.effect))
+    .filter(
+      (x): x is I & { effect: Pick<CodeEffect, "about" | "kind"> } =>
+        x.effect !== undefined && effects.includes(x.effect.kind)
+    )
     .toSorted((x, y) => x.at.localeCompare(y.at))) {
     // Moved to the end: lines of the same instant keep their file order.
-    latest.delete(i.scope);
-    latest.set(i.scope, i);
+    latest.delete(i.effect.about);
+    latest.set(i.effect.about, i);
   }
   const lines = [...latest.values()];
   return lines.filter(
     (i, k) =>
       !lines
         .slice(k + 1)
-        .some((later) => narrowness(later.scope) < narrowness(i.scope))
+        .some(
+          (later) => narrowness(later.effect.about) < narrowness(i.effect.about)
+        )
   );
 }
 
@@ -349,7 +361,7 @@ export function effectOf(
   );
   return deciding.length === 0
     ? undefined
-    : !deciding.some((i) => i.effect === refusal);
+    : !deciding.some((i) => i.effect?.kind === refusal);
 }
 
 /**
@@ -363,7 +375,7 @@ const DIRECT_MEANS: readonly Effect[] = ["interrupt", "offer", "high-impact"];
 export const isDirectOn = (list: readonly Ranked[]) =>
   effectOf(list, "direct", "no-direct") === true;
 
-/** `list` with each deciding `direct` line read as `grant`, at its own time and scope, while `direct` holds. Pure. */
+/** `list` with each deciding `direct` line read as `grant`, at its own time and subject, while `direct` holds. Pure. */
 function withDirectOf(
   list: readonly Ranked[],
   grant: Effect
@@ -371,58 +383,76 @@ function withDirectOf(
   if (!isDirectOn(list)) {
     return list;
   }
-  const deciding = new Set(decidingOf(list, ["direct"]));
-  return list.map((i) => (deciding.has(i) ? { ...i, effect: grant } : i));
+  const deciding = new Set<Ranked>(decidingOf(list, ["direct"]));
+  return list.map((i) =>
+    deciding.has(i) && i.effect
+      ? { ...i, effect: { ...i.effect, kind: grant } }
+      : i
+  );
 }
 
-/**
- * What Life may do on a matter unasked, by his word (a mode, the most restrained first): `out` stays silent, `tell`
- * delivers what he asked once, `prepare` stops at a draft or the facts he needs, `handle` does the next step its powers
- * allow. Sends stay his tap and payments his in every mode.
- */
-export const MODES = MatterMode.options;
-export type Mode = (typeof MODES)[number];
+/** Which deciding model reads his standing instructions: the matter observer, an agent's turn, the main session. */
+export type StandingStep = "observer" | "agent" | "main";
+
+/** The one precedence, in words, as every deciding model reads it (code holds its effects to the same: `decidingOf`). */
+const PRECEDENCE =
+  "When two of them disagree on the same thing: a newer one beats an older one, a narrower scope beats a broader one, and {{owner}}'s refusal beats a grant.";
+
+/** What each step does with them, one sentence. */
+const USE: Record<StandingStep, string> = {
+  agent:
+    "Follow them in this work wherever their scope reaches it; each is {{owner}}'s own wish, not a suggestion.",
+  main: "Follow them in every answer and act wherever their scope reaches it; each is {{owner}}'s own wish, not a suggestion.",
+  observer:
+    "Weigh them when you judge what to open, keep, close and how far Life goes; each is {{owner}}'s own wish, not a suggestion.",
+};
+
+/** One line in force as a model reads it: when, where (his scope words), what, his words, and what code also does. Pure. */
+const standingLineOf = (i: OwnerInstruction) => {
+  const said =
+    i.said.trim() === i.text.trim() ? "" : ` ({{owner}} said: "${i.said}")`;
+  const until = i.until ? ` Until ${i.until}.` : "";
+  const enforced = i.effect
+    ? ` Code also enforces: ${EFFECT_LABELS[i.effect.kind]} (${i.effect.about}).`
+    : "";
+  return `- [${i.id}, ${i.at.slice(0, 10)}] Scope: ${i.scope}. ${i.text}${said}${until}${enforced}`;
+};
 
 /**
- * The mode in force among `list` (`decidingOf`): across the lines left the most restrained; `handle` when he gave
- * none (he wants everything handled, his word of 3 Dec 2026). Other effects (`no-drafts`, `quiet`) are untouched by a
- * mode: each is its own precedence. Pure.
+ * His standing instructions as a deciding model reads them (`step`: the observer's payload `instructions`, an agent's
+ * and the main session's `readInForce`): every line in force, newest first, its scope in his words, with the
+ * precedence in words, as data; `lines`, the same lines. No line: an empty block.
  */
-export const modeOf = (list: readonly Ranked[]): Mode =>
-  MODES.find((m) => decidingOf(list, MODES).some((i) => i.effect === m)) ??
-  "handle";
+export function standingInstructionsFor(
+  ctx: { step: StandingStep },
+  now = clock()
+): { block: string; lines: OwnerInstruction[] } {
+  const lines = instructionsNow(now).toReversed();
+  if (lines.length === 0) {
+    return { block: "", lines };
+  }
+  const block = [
+    "{{owner}}'s standing instructions, newest first. Each scope is in {{owner}}'s words: judge where it reaches.",
+    USE[ctx.step],
+    PRECEDENCE,
+    ...lines.map(standingLineOf),
+  ]
+    .join("\n")
+    .replaceAll("{{owner}}", readOwnerName());
+  return { block, lines };
+}
 
 /** Life's voice (`prompts/life-voice.v1.md`), his name in it: how Life talks to him, an ask in the same voice as an answer. */
 export const lifeVoice = () => briefText("life-voice.v1");
 
-const IN_FORCE_PREFIX = {
-  sensitive: "Never bring this up yourself",
-  style: "How to talk to {{owner}}",
-} as const;
-
 /**
- * What holds on every request a session makes, read fresh each time so it never fades in a long session or at a
- * compaction: Life's voice, then each `style`, `sensitive`, and effectless standing instruction (`NO_EFFECT_LABEL`) in
- * force, whatever its scope.
+ * What holds on every request a session makes (an agent's or the main session's), read fresh each time so it never
+ * fades in a long session or at a compaction: Life's voice, then his standing instructions (`standingInstructionsFor`).
  */
-export const readInForce = (now = clock()) =>
-  [
-    lifeVoice(),
-    ...instructionsNow(now).flatMap((i) => {
-      if (
-        i.effect !== undefined &&
-        i.effect !== "style" &&
-        i.effect !== "sensitive"
-      ) {
-        return [];
-      }
-      const prefix =
-        i.effect === undefined
-          ? "Instruction from {{owner}}"
-          : IN_FORCE_PREFIX[i.effect];
-      const scope = i.scope === "all" ? "" : ` (${i.scope})`;
-      return [
-        `${prefix}${scope}: ${i.text}`.replaceAll("{{owner}}", readOwnerName()),
-      ];
-    }),
-  ].join("\n");
+export const readInForce = (
+  step: Exclude<StandingStep, "observer"> = "agent",
+  now = clock()
+) =>
+  [lifeVoice(), standingInstructionsFor({ step }, now).block]
+    .filter(Boolean)
+    .join("\n\n");

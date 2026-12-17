@@ -229,11 +229,7 @@ export async function submitAgentRequest(
       all
         .map((d) => ({ ...d, state: askerStateOf(d, clock()) }))
         .filter((d) => d.state === "lapsed" || own.has(d.id) || isDroppedOf(d)),
-      {
-        isAsked: home.opened_by === "owner",
-        matter,
-        chat,
-      }
+      { matter, chat }
     );
     if (problem) {
       throw new Error(`Not done: ${problem}.`);

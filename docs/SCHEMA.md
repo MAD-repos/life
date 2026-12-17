@@ -455,11 +455,17 @@ never his.
 ## instructions.jsonl
 
 What he wants of Life, append-only, one synchronous line each outside the lock (`appendOwnerInstruction`, `memory/ledger/apply-instruction.ts`,
-called only by `applyInstruction`): `{schemaVersion: 1, id: "ins_…", at, scope, text, said, effect?, until?, replaces?, via?}`;
-`via: "tap"` when he set it on his screen (`said` his typed words or the row's sentence; older lines lack it). `scope` is `all`, `person:<id>`,
-`project:<id>`, `matter:<id>` or `channel:<source or chat key>`; `effect` one of the closed list code enforces; `said` his
-words verbatim. A line is never rewritten: a correction is a new line that `replaces` an older one, and `until` ends one.
-Read only by `instructionsFor` (and `inForceOf`), and whole by `read_instructions` (`readInstructionsView`). One he deletes
+called only by `applyInstruction`): `{schemaVersion: 2, id: "ins_…", at, scope, text, said, effect?, until?, replaces?, via?}`;
+`via: "tap"` when he set it on his screen (`said` his typed words or the row's sentence; older lines lack it). `scope` is
+where it holds, in words (1–300 characters: "everything", "the shop's supplier orders"), read by the model deciding;
+`text` the instruction as Life holds it; `said` his words verbatim. `effect`, only when code enforces it:
+`{kind, about, spec?}`, `kind` one of push level (`quiet`, `interrupt`), `batch`, `later`, `budget`, `sensitive`, an
+exact `alert` (`spec`), impact, `offer`/`private`, `drafts`/`no-drafts` and `direct`/`no-direct`; `about` the one
+subject it holds on (`all`, `person:<id>`, `project:<id>`, `matter:<id>` or `channel:<source or chat key>`). Every other
+wish (how far to go, what to track, how to talk) is words alone. v1 lines (a scope key, a longer effect list) are
+converted once (`convertInstructionsToV2`). A line is never rewritten: a correction is a new line that `replaces` an older one, and `until` ends one.
+Read by `instructionsFor` and `instructionsNow` (code effects), as words by `standingInstructionsFor` (every live line,
+newest first, to the observer, agents and the main session), and whole by `read_instructions` (`readInstructionsView`). One he deletes
 is a `deleted` correction naming its `ins_…`.
 
 ## corrections.jsonl

@@ -43,7 +43,11 @@ const LOCKED_TABLES: Record<string, string> = {
   "host/watcher/style-refresh.ts:depsNow": "deps.locked(() => deps.make(w))",
 };
 /** Writers that may do more than append on a `single-line` file: each with its reason. */
-const NOT_APPENDS: Record<string, string> = {};
+const NOT_APPENDS: Record<string, string> = {
+  // His yes of 17 Dec 2026: v1 → v2 once, whole, under the lock, with a backup; deleted once run on his data.
+  "memory/ledger/convert-instructions-v2.ts:convertInstructionsToV2":
+    "one-time v2 conversion under the lock",
+};
 /** The modules that may hold the deletion door (`deleteFromMemory`): the CLI, the connector's door and the main session. */
 const DELETION_DOOR_IMPORTERS = ["host/acts/deletion-door.ts"];
 
