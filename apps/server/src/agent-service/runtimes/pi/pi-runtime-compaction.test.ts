@@ -15,6 +15,7 @@ import {
   PI_CLI,
   piProviderOf,
   piRuntime,
+  readLifeProvider,
   sessionConfigOf,
 } from "./pi-runtime";
 
@@ -79,7 +80,7 @@ it("a rate limit, a quota or a server error is never read as a context overflow;
   );
 });
 
-it("every registered agent works in 300k of context; a smaller model keeps its own window", () => {
+it("every worker works in 300k of context; a smaller model keeps its own window", () => {
   expect(AGENT_CONTEXT_TOKENS).toBe(300_000);
   expect(agentWindowOf(1_000_000)).toBe(300_000);
   expect(agentWindowOf(200_000)).toBe(200_000);
@@ -88,6 +89,27 @@ it("every registered agent works in 300k of context; a smaller model keeps its o
   expect(model).toMatchObject({
     contextWindow: 300_000,
     maxTokens: outputTokensOf(300_000),
+  });
+});
+
+it("the main session on pi keeps its model's own window and pi's own compaction, at either speed; a worker's is capped", async () => {
+  const windowOf = async (a: Parameters<typeof readLifeProvider>[0]) => {
+    const { models } = await readLifeProvider(a, (speed) =>
+      Promise.resolve({ ...piRouteOf(speed), contextTokens: 1_000_000 })
+    );
+    const [model] = models ?? [];
+    return model && "contextWindow" in model ? model.contextWindow : undefined;
+  };
+  expect(await windowOf({ isMainSession: true })).toBe(1_000_000);
+  expect(await windowOf({ isMainSession: true, routeSpeed: "fast" })).toBe(
+    1_000_000
+  );
+  expect(await windowOf({})).toBe(300_000);
+  expect(await windowOf({ routeSpeed: "fast" })).toBe(300_000);
+  // pi's defaults, as its own docs give them.
+  expect(compactionOf(1_000_000)).toEqual({
+    keepRecentTokens: 20_000,
+    reserveTokens: 16_384,
   });
 });
 

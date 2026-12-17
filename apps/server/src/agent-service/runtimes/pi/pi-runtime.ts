@@ -237,11 +237,14 @@ export interface PiPlace {
 export const outputTokensOf = (window: number) =>
   Math.min(MAX_TOKENS, Math.floor(window / (window < 65_536 ? 4 : 2)));
 
-/** Build a `PiProvider` from a resolved OpenRouter route. */
+/** Build a `PiProvider` from a resolved OpenRouter route: a worker on an agent's window (`agentWindowOf`), the main session on its model's own. */
 export const piProviderOf = (
-  route: ReturnType<typeof piRouteOf>
+  route: ReturnType<typeof piRouteOf>,
+  isMainSession = false
 ): PiProvider => {
-  const window = agentWindowOf(route.contextTokens);
+  const window = isMainSession
+    ? route.contextTokens
+    : agentWindowOf(route.contextTokens);
   return {
     api: "openai-completions",
     baseUrl: route.baseUrl,
@@ -261,10 +264,12 @@ export const piProviderOf = (
   };
 };
 
-/** Async provider builder that reads current `openrouter` settings and resolves live ZDR hosts at spawn time. */
-const readLifeProvider = async (
-  speed: RouteSpeed = "cheap"
-): Promise<PiProvider> => piProviderOf(await readPiRoute(speed));
+/** Agent `a`'s provider: reads current `openrouter` settings and resolves live ZDR hosts at spawn time. */
+export const readLifeProvider = async (
+  a: Pick<Agent, "isMainSession" | "routeSpeed">,
+  readRoute: (speed: RouteSpeed) => ReturnType<typeof readPiRoute> = readPiRoute
+): Promise<PiProvider> =>
+  piProviderOf(await readRoute(a.routeSpeed ?? "cheap"), a.isMainSession);
 
 /** Refuses pi's `model` unless it asks its router for hosts that keep nothing (`routingOf`'s `zdr`, `data_collection: deny`): no pi run starts without it (#2065). */
 function refuseKeepingData(model: NonNullable<PiProvider["models"]>[number]) {
@@ -288,8 +293,8 @@ const reserveOf = (window: number) =>
   Math.min(PI_RESERVE_TOKENS, Math.floor(window / 2));
 
 /**
- * pi's compaction on an agent's window of `window` tokens (`agentWindowOf`): one point, the window less its reserve,
- * which pi checks inside a turn and at its end (the owner's word of 4 Dec 2026, his 300k, replacing his 400k of 22 Nov);
+ * pi's compaction on a session's window of `window` tokens (a worker's `agentWindowOf`, the owner's word of 4 Dec 2026;
+ * the main session's its model's own, where this is pi's default): one point, the window less its reserve, which pi checks inside a turn and at its end;
  * an eighth of the window kept whole, never pi's 20k, which would leave nothing to summarize (as Nod's `modelContext`).
  */
 export const compactionOf = (window: number) => ({
@@ -463,7 +468,7 @@ export function piRowOf(isOwn = isOwnLife(), place?: PiPlace): PiRow {
         ? place.fastProvider
         : place.provider;
     }
-    return await readLifeProvider(a.routeSpeed ?? "cheap");
+    return await readLifeProvider(a);
   };
   /** What agent `a`'s run on session `ref` needs (the session file to resume, its provider, model and effort), or why it can't run. */
   const runOf = async (
