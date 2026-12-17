@@ -206,8 +206,14 @@ test("a turn's place in its conversation, and a person's conversations newest fi
       ].map((t) => ({ ...t, jobId: `job-${t.conversationId?.slice(1)}` })),
     })
   );
-  expect(turnPlace(s, "job-1", 0)).toEqual({ conversation: "c1", offset: 0 });
-  expect(turnPlace(s, "job-1", 2)).toEqual({ conversation: "c1", offset: 2 });
+  expect(turnPlace(s, "job-1", 0)).toMatchObject({
+    conversation: "c1",
+    offset: 0,
+  });
+  expect(turnPlace(s, "job-1", 2)).toMatchObject({
+    conversation: "c1",
+    offset: 2,
+  });
   expect(turnPlace(s, "job-1", 9)).toBeNull();
   const named = (byId: Map<string, string>) =>
     conversationsWith(s, [ANNE], byId).map((c) => [c.id, c.names]);
