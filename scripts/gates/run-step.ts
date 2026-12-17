@@ -544,7 +544,11 @@ export function startStep(
   });
   // The output's end is under the limit too: a process the step left behind can hold its pipe open for good.
   const ended = Promise.all([proc.exited, ...parts.map((p) => p.drained)]).then(
-    ([code]) => ({ code, output: output() })
+    ([code]) => ({
+      code,
+      output: output(),
+      ...(proc.signalCode ? { killed: proc.signalCode } : {}),
+    })
   );
   const result = Promise.race([ended, stuck]).finally(() => {
     isOver = true;

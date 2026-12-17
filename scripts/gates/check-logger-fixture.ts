@@ -18,6 +18,13 @@ const fakeBun = `#!/bin/sh
 case "$MODE:$*" in
   fast-fail:scripts/gates/scrub-check.ts*) echo fixture-output >&2; exit 7 ;;
   preflight:run" "check:biome*) exit 5 ;;
+  exit-code:run" "check:biome*) exit 143 ;;
+  interrupted*:run" "check:biome*)
+    echo '$ bun scripts/gates/ts-static.ts biome' >&2
+    echo 'error: script "check:biome" was terminated by signal SIGTERM (Polite quit request)' >&2
+    [ "$MODE" = interrupted-finding ] && echo "fixture finding"
+    kill -TERM $$ ;;
+  interrupted-mixed:x" "--bun" "tsc*) echo "type error"; exit 1 ;;
   multiword:test*what-leaves.test.ts*) exit 10 ;;
 esac
 `;
@@ -25,6 +32,7 @@ esac
 type Logger = "fixture" | "missing" | "broken";
 
 interface Scenario {
+  isPromotion?: boolean;
   logger?: Logger;
   mode: string;
   v2Logger?: Logger;
@@ -104,6 +112,11 @@ const installFixtureTools = async (
   ]);
   await Promise.all([
     writeFile(join(bin, "bun"), fakeBun, { mode: 0o700 }),
+    writeFile(
+      join(bin, "python3"),
+      '#!/bin/sh\ncase "$MODE" in interrupted*) kill -TERM $$ ;; esac\nexit 0\n',
+      { mode: 0o700 }
+    ),
     writeFile(join(bin, "git"), fakeGit, { mode: 0o700 }),
     // Confirming a flake normally comments on GitHub. This fixture stays offline.
     writeFile(join(bin, "gh"), "#!/bin/sh\nexit 0\n", { mode: 0o700 }),
@@ -144,7 +157,12 @@ const runCheck = async (scenario: Scenario): Promise<CheckResult> => {
     ]);
     const program = process.execPath;
     const { code: exit, stderr } = await exec(
-      [program, "--no-env-file", check],
+      [
+        program,
+        "--no-env-file",
+        check,
+        ...(scenario.isPromotion ? ["--promotion"] : []),
+      ],
       {
         cwd,
         env: Object.fromEntries([

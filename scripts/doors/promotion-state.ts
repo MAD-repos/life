@@ -72,6 +72,7 @@ interface Approval extends LaunchTrack {
 interface HostedRun {
   /** Infrastructure failures of the current candidate (never a repair attempt, never a model call). */
   infra?: number;
+  localRetried?: boolean;
   /** The newest hosted run already on the branch before this dispatch: the dispatch's own run is newer. */
   priorRun?: number;
   /** Failed promotion pushes while production stayed at the base (infrastructure, bounded). */
