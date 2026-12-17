@@ -162,8 +162,10 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   `change_local_chat_state`, a write of Life-only state (`changeLocalChatState`, `host/messaging/chat-marks.ts`), his token or the main
   session through the agent tool server on his words (`bun life chat-marks` too), never a network; each mark one line in the action log
   naming the app that set it or his words
-- `act_in_chat` (his chat acts, above), `reconnect_messaging_network` (his decision of 17 Dec 2026: restarts sign-in for an already-added messaging bridge that needs signing in, through `reconnectMessagingNetwork`, `host/messaging/network-sign-in.ts`; non-secret phone-code, QR and remembered-form PIN steps only; never installs bridges or accepts app keys, browser cookies or passwords; never swaps a working login) and `change_setting`'s `messaging.readReceipts` and `messaging.typing` (his receipts and typing
-  switches, the gate's `phone` rule), his phone's app only (the `phone` claim)
+- `act_in_chat` (his chat acts, above), `reconnect_messaging_network` (his decision of 17 Dec 2026: restarts sign-in for an already-added messaging bridge that needs signing in, through `reconnectMessagingNetwork`, `host/messaging/network-sign-in.ts`; non-secret phone-code, QR and remembered-form PIN steps only; never installs bridges or accepts app keys, browser cookies or passwords; never swaps a working login), `change_setting`'s `messaging.readReceipts` and `messaging.typing` (his receipts and typing
+  switches, the gate's `phone` rule), and `mint_pairing_code` (his yes of 17 Dec 2026: mints one fresh 5-minute, one-use
+  ordinary-app pairing code via `mintPairingCode` in `host/http/oauth.ts`, never phone authority, never an agent or another
+  paired app), his phone's app only (the `phone` claim)
 - `open_mac_setup_step` (his token, or the main session through the agent tool server on his words): opens one Mac step's pane on his Mac
   (`openMacSetupStep`, `host/setup/mac-steps.ts`) and changes nothing itself; `revoke_paired_app` (his token after his "Are you
   sure?" tap, or the main session on his typed words): one paired app's tokens end at once (`revokePairedApp`,
@@ -190,7 +192,7 @@ own files and reads, and runs setup's commands and nothing else (`isSetupCommand
 ## Life signs its own tokens
 
 `oauth.ts` is the one source of the issuer's address and the owner's subject; an app is approved by a pairing code from
-the Mac. The voice server signs nothing for Life.
+the Mac (or, for an ordinary app alone, minted by his phone's app via `mint_pairing_code`, never granting phone authority). The voice server signs nothing for Life.
 
 ## The ledger is the truth
 

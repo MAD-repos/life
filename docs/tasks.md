@@ -272,7 +272,9 @@ permission. Each tool's description says what it is for, within 600 characters (
   (restarting sign-in for an already-added signed-out bridge via `reconnectMessagingNetwork`, `host/messaging/network-sign-in.ts`:
   non-secret phone pairing code, QR, one-time login code, or LINE's remembered Mac form PIN; never installs bridges or takes app keys,
   cookies or passwords), `change_setting`'s
-  `messaging` part (his receipts and typing switches, per network, off by default) and a typed card, asked through
+  `messaging` part (his receipts and typing switches, per network, off by default), `mint_pairing_code` (`mintPairingCode`,
+  `host/http/oauth.ts`: mints a fresh 5-minute one-use ordinary-app pairing code, never phone authority, annotated destructive),
+  and a typed card, asked through
   `submit_request_for_owner`'s `typed` part and answered through `answer_request_for_owner`. `fetch("chat:<source>|<chat>")` (a `life:`
   link in Life's words) opens the chat as agents read it (`read_chat_history`), never a Messaging read.
 - Settings' writes outside the gate, owner's token only (or the main session at its agent tool server on his words): `open_mac_setup_step`
@@ -308,7 +310,7 @@ permission. Each tool's description says what it is for, within 600 characters (
   tool, for a client that can't send `events/poll` (a Claude app's mod, ChatGPT).
 - **Auth:** every request needs a JWT for this resource with `life:read`, from Life's own issuer, the only one
   (`apps/server/src/host/http/oauth.ts`, at `<origin>/auth`: an app is approved with a pairing code
-  from Life's menu, "Pair an app"; PKCE, one-use codes, refresh tokens replaced on use and kept 90 days (a used one serves one more time within a minute, for an answer that never arrived), its key in
+  from Life's menu, "Pair an app", or minted for an ordinary app on his phone via `mint_pairing_code`; PKCE, one-use codes, refresh tokens replaced on use and kept 90 days (a used one serves one more time within a minute, for an answer that never arrived), its key in
   `LIFE_STATE_DIR/oauth`), checked by `ownerTokens` (`apps/server/src/host/http/auth.ts`).
 - **Logging:** a refused token (not a missing one, never its body), the SDK's own rejections (`onerror`) and invalid
   arguments (`tool()` validates them itself) are logged as `mcp.call` with `error`. Nothing reads a response back.

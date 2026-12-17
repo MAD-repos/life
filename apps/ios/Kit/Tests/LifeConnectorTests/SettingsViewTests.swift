@@ -336,3 +336,18 @@ import Testing
         onboarding.finishFirstMove(accepted: true)
             == .carryOut(.init(phone: initialPhone, shouldSendNoPendant: false)))
 }
+
+@Test func mintedPairingCodeDecodesFromWireFixtureAndFormatsExpiry() throws {
+    let minted = try MintedPairingCode.parsed(try wireText("life/mint_pairing_code.json"))
+    #expect(minted.code == "ABC234")
+    #expect(minted.expiresAt == Date(timeIntervalSince1970: 1_794_996_000))
+    let fiveMinutesEarlier = minted.expiresAt.addingTimeInterval(-300)
+    #expect(minted.remainingSeconds(at: fiveMinutesEarlier) == 300)
+    #expect(minted.isExpired(at: fiveMinutesEarlier) == false)
+    #expect(minted.countdownText(at: fiveMinutesEarlier) == "5:00")
+    let fortyTwoSecondsLeft = minted.expiresAt.addingTimeInterval(-42)
+    #expect(minted.countdownText(at: fortyTwoSecondsLeft) == "0:42")
+    #expect(minted.isExpired(at: minted.expiresAt) == true)
+    #expect(minted.countdownText(at: minted.expiresAt) == nil)
+    #expect(minted.remainingSeconds(at: minted.expiresAt.addingTimeInterval(10)) == 0)
+}

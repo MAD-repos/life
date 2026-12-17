@@ -101,6 +101,17 @@ export function pair(
 }
 
 /**
+ * Mints a fresh ordinary-app pairing code (6 letters and digits, 5 minutes, one use, never phone authority) with its
+ * expiry instant, for the owner's phone (`mint_pairing_code`).
+ */
+export const mintPairingCode = (
+  now: number = clock().getTime()
+): { code: string; expiresAt: string } => {
+  const code = pair(undefined, now);
+  return { code, expiresAt: new Date(now + PAIRING_MS).toISOString() };
+};
+
+/**
  * Checks `code` against `s.pairing`: returns `pairing` when live and matching, or `next` with `tries` incremented on a
  * wrong code (empty when absent, expired, or out of tries). Pure; callers run it inside `withState`.
  */

@@ -218,6 +218,6 @@ A completed Ask Life reply rereads settings even when it is a replay. Forget dis
 
 Before a rule closes matching open matters, the phone asks for destructive confirmation. This includes defaults and restored rules that stop tracking a topic or close matching open matters. Removing items or named values from structured settings asks before Save.
 
-Settings → Devices and pairing opens with "Connect an assistant": the address Claude, ChatGPT or any MCP app adds (the connector's `/mcp` on Life's web address) with a copy button, and where its pairing code comes from (Pair an app, a step on the computer that the phone can open). With no web address yet it says assistants can't reach Life. The phone shows no pairing code itself: the code is made on the computer.
+Settings → Devices and pairing opens with "Connect an assistant": the address Claude, ChatGPT or any MCP app adds (the connector's `/mcp` on Life's web address) with a copy button, and a "Get a pairing code" button (`mint_pairing_code`, his phone's token only) that mints a fresh one-use 5-minute code for an ordinary app right on the phone, shown large with Copy and its expiry, disabled while out of reach. With no web address yet it says assistants can't reach Life.
 
 Turning Agent service, Backup or Connector off pauses the service and keeps its configuration. Turning it back on restores the same settings and connector origin. Open at login follows the next successful status read without restarting the app.

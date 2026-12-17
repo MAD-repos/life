@@ -1,10 +1,48 @@
 import { z } from "zod";
 import { notDone } from "../../../core/refused";
 import { revokePairedApp } from "../../connector/oauth-store";
+import type { Caller } from "../../connector/tool-call";
+import { recordOwnerChange } from "../../settings/owner-changes";
+import type { ConnectorTool, LifeServer } from "../mcp-tool";
+import { connectorTool } from "../mcp-tool";
+import { mintPairingCode } from "../oauth";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
-// His revoke of one of his paired apps (`revokePairedApp`), his token only (his yes of 9 Dec 2026); the main session has
-// it at its agent tool server, on his words.
+// Pairing writes: revoking a paired app (`revokePairedApp`, his token or the main session on his typed words; his yes
+// of 9 Dec 2026) and minting a fresh ordinary-app pairing code from his phone alone (`mintPairingCode`, his yes of
+// 17 Dec 2026).
+
+/** His tap on his phone's Life app: mints a fresh one-use pairing code for another app (never phone authority). */
+export const MINT_PAIRING_CODE = connectorTool({
+  access: "write",
+  input: z.object({}),
+  isHisOnly: true,
+  name: "mint_pairing_code",
+  run: (
+    _args: Record<string, never>,
+    caller: Caller<LifeServer>
+  ): Promise<{ code: string; expiresAt: string }> => {
+    if (caller.isHisPhone !== true) {
+      throw notDone("only his phone's Life app may mint a pairing code.");
+    }
+    const minted = mintPairingCode();
+    recordOwnerChange({
+      act: "paired-app",
+      allowedBy: "his tap in his app",
+      from: "tap",
+      ref: "pairing-code",
+      what: "minted a pairing code",
+    });
+    return Promise.resolve(minted);
+  },
+  says: [
+    "Mints a pairing code, from his phone's app only.",
+    "His phone's Life app only, on his tap (never an agent or another paired app). Mints a fresh six-character pairing code valid for 5 minutes and one use to approve an ordinary app such as Claude, ChatGPT or an MCP client; replaces any live code and never grants phone authority. Returns `{code, expiresAt}`.",
+  ],
+  surfaces: ["connector"],
+});
+
+export const PAIRING_TOOLS: readonly ConnectorTool[] = [MINT_PAIRING_CODE];
 
 /** His revoke of one paired app: its tokens end at once. */
 export const REVOKE_PAIRED_APP = sharedWrite({

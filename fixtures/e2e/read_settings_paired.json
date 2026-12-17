@@ -1,4 +1,5 @@
 {
+  "connectorAddress": "https://life.example.test/mcp",
   "macSteps": [
     {
       "label": "Pair an app",

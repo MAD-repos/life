@@ -67,7 +67,7 @@ const TOOL_DOMAINS: Record<string, readonly string[]> = {
     "adapt_message_to_chat_language",
   ],
   "money-tools.ts": ["read_payments", "read_model_spending"],
-  "pairing-tools.ts": ["revoke_paired_app"],
+  "pairing-tools.ts": ["mint_pairing_code", "revoke_paired_app"],
   "setting-tools.ts": [
     "change_setting",
     "open_mac_setup_step",

@@ -57,6 +57,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func applyOwnerInstruction(_: InstructionRequest) -> String { "{}" }
     func openMacSetupStep(_: String) -> String { "{}" }
     func revokePairedApp(_: String, confirmed _: Bool) -> String { "{}" }
+    func mintPairingCode() throws -> MintedPairingCode {
+        try MintedPairingCode.parsed(try wireText("life/mint_pairing_code.json"))
+    }
     func changeDesign(_: DesignChange) -> String { "{}" }
     func changeDirectoryEntry(_: DirectoryEntryChange) -> String { "{}" }
     func readRegisteredAgents(ifNot _: String?) async throws -> VersionedReadResponse<RegisteredAgents> {
