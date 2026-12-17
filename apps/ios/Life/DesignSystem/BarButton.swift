@@ -1,7 +1,7 @@
 import LifeUI
 import SwiftUI
 
-/// A round button of a bar or a sheet's head (Back, Close) in the bars' clear glass (`Glass.bar`): the system draws its
+/// A round button of a sheet's head (Close) in the bars' clear glass (`Glass.bar`): the system draws its
 /// own frosted, with no way to change it (owner, 17 Dec 2026).
 internal struct BarButton: View {
     private static let mark: CGFloat = 24

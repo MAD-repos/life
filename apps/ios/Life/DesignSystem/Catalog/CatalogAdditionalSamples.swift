@@ -106,11 +106,7 @@ import LifeWire
                     SheetRouter { Color.clear.toolbar { CloseItem {} } }.frame(height: Metrics.CatalogFrame.toolbar)
                 },
                 Sample("BarButton") {
-                    BarButton(glyph: .back, label: GlanceCopy.back) {}
                     BarButton(glyph: .close, label: GlanceCopy.close) {}
-                },
-                Sample("ClearBack") {
-                    SheetRouter { Color.clear.modifier(ClearBack()) }.frame(height: Metrics.CatalogFrame.toolbar)
                 },
                 Sample("BarSearchField") {
                     BarSearchField(prompt: "Search chats and messages", words: .constant("")).allowsHitTesting(false)

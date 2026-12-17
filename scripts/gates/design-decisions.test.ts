@@ -150,14 +150,13 @@ const checks: Record<string, () => void> = {
     }
   },
   "clear-nav-glass": () => {
-    // Search, Back and Close: Life's own in the bars' glass, the system's kept for the Duo's rail (swiping back: NP1).
+    // Search and Close: Life's own in the bars' glass, the system's kept for the Duo's rail. Back stays the system's.
     const problems = barGlassProblemsOf([
       [
         "Life/DesignSystem/BarButton",
         ".glassEffect(.bar.interactive(), in: .circle)",
         FROSTED_GLASS,
       ],
-      ["Life/DesignSystem/ClearBack", "SwipeBack()"],
       ["Life/DesignSystem/BarSearchField", ".barGlass(in:", FROSTED_GLASS],
       ["Life/Messaging/MessagingTab", "BarSearchField(", SYSTEM_SEARCH],
       ["Life/DesignSystem/Sheets", "BarButton(glyph: .close", SYSTEM_GLASS],
@@ -165,9 +164,6 @@ const checks: Record<string, () => void> = {
       ["Life/DesignSystem/Sheets", "Button(role: .close, action: close)"],
       ["Life/Root/RootView", DOOR_THEN_RAIL],
       ["Life/Onboarding/PairOtherOptionsSheet", "SheetHeader(title:"],
-      ["Life/Root/OutsideThread", "ClearBack()"],
-      ["Life/Settings/SettingsScreen", "ClearBack()"],
-      ["Life/Messaging/ForwardSheet", "ClearBack()"],
     ]);
     if (problems.length > 0) {
       throw new Error(problems.join("\n"));

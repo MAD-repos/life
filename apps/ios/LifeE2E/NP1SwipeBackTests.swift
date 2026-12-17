@@ -1,6 +1,6 @@
 import XCTest
 
-/// NP1: a page that draws its own Back still closes by a swipe right, from the screen's edge or from anywhere on it
+/// NP1: a pushed page closes by a swipe right, from the screen's edge or from anywhere on it
 /// (`native-push-pages`), on both tabs; its Back closes it too.
 @MainActor internal final class NP1SwipeBackTests: FlowTest {
     /// Where a swipe starts across the screen: its edge, its middle.
@@ -44,7 +44,7 @@ import XCTest
         }
     }
 
-    /// Pages that push plainly, with no row to zoom back into: the system refuses their swipe once its Back is hidden (`SwipeBack`).
+    /// Pages that push plainly, with no row to zoom back into: the system refuses their swipe if its Back is hidden.
     internal func testASettingsPageClosesByASwipe() {
         launch("SE1", open: "life://open?screen=settings")
         for start in Self.starts {

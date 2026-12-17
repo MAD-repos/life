@@ -49,9 +49,7 @@ struct ForwardSheet: View {
                 ForwardStep(
                     message: presentation.message,
                     into: into,
-                    name: chats.first { $0.into == into }?.row.name ?? NetworkName.name(into.source), close: close
-                )
-                .modifier(ClearBack())
+                    name: chats.first { $0.into == into }?.row.name ?? NetworkName.name(into.source), close: close)
             }
         }
         .presentationDragIndicator(.visible)
