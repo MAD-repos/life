@@ -12,9 +12,9 @@ struct SignInField: View {
     var body: some View {
         Group {
             if isSecret {
-                SecureField(prompt, text: $text)
+                SecureField(prompt, text: $text, prompt: Text(prompt).foregroundStyle(Palette.muted))
             } else {
-                TextField(prompt, text: $text)
+                TextField(prompt, text: $text, prompt: Text(prompt).foregroundStyle(Palette.muted))
                     .keyboardType(content == .oneTimeCode ? .asciiCapable : .emailAddress)
             }
         }
@@ -24,6 +24,6 @@ struct SignInField: View {
         .font(.body15).foregroundStyle(Palette.fg).tint(Palette.fg)
         .padding(.horizontal, Metrics.gutter)
         .frame(minHeight: Metrics.askDisc)
-        .pillFill(Surface.page.fill)
+        .pillFill(Palette.tint)
     }
 }

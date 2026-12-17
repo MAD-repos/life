@@ -380,6 +380,17 @@ import LifeTransport
                     "access_token": "e2e-access-\(name)", "refresh_token": "e2e-refresh-\(name)", "expires_in": 3600,
                 ])
             case "/mcp": return tool(held: held, step: step, steps: Array(steps), log: log)
+            // His card's sign-in form: the password asks a code, the code signs him in and the card settles (the
+            // scenario's next step). Only the field names are logged, never a value.
+            case "/sign-in", "/sign-in/code":
+                let body = request.httpBody ?? request.httpBodyStream.map(Self.read) ?? Data()
+                let fields = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+                log(["signIn": url.path(), "fields": fields.keys.sorted()])
+                guard url.path() == "/sign-in/code" else {
+                    return Self.json(["outcome": "codeNeeded", "why": "The site asked for a code."])
+                }
+                try? String(step + 1).write(to: held.dir.appending(path: "step"), atomically: true, encoding: .utf8)
+                return Self.json(["outcome": "signedIn", "why": "Signed in."])
             case "/files":
                 log(["blocked_upload": url.path(), "method": request.httpMethod ?? ""])
                 return Self.json(["error": "uploads are blocked in inert E2E mode"], status: E2EReplay.forbiddenStatus)

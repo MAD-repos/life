@@ -118,7 +118,7 @@ struct SignInForm: View {
 
     /// Back to the login for another try, with the words that say why.
     private func back(said words: String?) {
-        (step, said, focus) = (.login, words, .login)
+        (step, said, focus, code) = (.login, words, .login, "")
     }
 
     /// One step, then what the site showed: signed in, a code to enter (again, with the site's words), or back to the

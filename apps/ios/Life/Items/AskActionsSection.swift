@@ -142,7 +142,9 @@ struct AskActionsSection: View {
     @ViewBuilder private func pills(_ requestForOwner: RequestForOwner) -> some View {
         let look = AskLook(requestForOwner: requestForOwner)
         if requestForOwner.isMultiSelect { toggles(requestForOwner, look: look) }
-        let options = requestForOwner.isMultiSelect ? look.answers.filter { $0.plainNo == true } : look.answers
+        // His sign-in form open: its own Sign in stands in for the card's.
+        let options = (requestForOwner.isMultiSelect ? look.answers.filter { $0.plainNo == true } : look.answers)
+            .filter { !(isSigningIn && ask.isAnswerable && $0.signsIn == true) }
         let multi =
             requestForOwner.isMultiSelect ? [AnswerPills.Answer(id: AppPillID.donePicks, label: GlanceCopy.done)] : []
         let hasGuess = look.guess != nil
