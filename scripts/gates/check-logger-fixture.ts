@@ -161,7 +161,7 @@ const runCheck = async (scenario: Scenario): Promise<CheckResult> => {
         program,
         "--no-env-file",
         check,
-        ...(scenario.isPromotion ? ["--promotion"] : []),
+        ...(scenario.isPromotion === true ? ["--promotion"] : []),
       ],
       {
         cwd,
