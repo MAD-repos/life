@@ -102,7 +102,7 @@
         "apps/server/src/memory/ledger/rule-matches.ts:110",
         "apps/server/src/host/http/tools/instruction-tools.ts:46",
         "apps/server/src/host/commands/instructions-command.ts:29",
-        "apps/ios/Life/Settings/InstructionPage.swift:127",
+        "apps/ios/Life/Settings/PreferenceEditor.swift:127",
         "apps/ios/Life/Settings/InstructionsHistoryPage.swift:16"
       ],
       "tests": [

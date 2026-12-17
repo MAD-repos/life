@@ -88,7 +88,7 @@ struct PreferenceEditor: View {
                     until = $0
                 }
             }
-            if fixed == nil && line?.effect == nil && effect == Instruction.noEffect {
+            if fixed == nil, line?.effect == nil, effect == Instruction.noEffect {
                 DictationField(prompt: "Applies to everyone unless specified", text: $scope, axis: .vertical)
             }
             if let view = life.instructions.value,
