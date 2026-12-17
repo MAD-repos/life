@@ -41,9 +41,13 @@ struct SoundJourneyView: View {
                     }
                     .foregroundStyle(isLit ? Palette.bg : holding == .unknown ? Palette.faint : Palette.fg)
                 }
-            // What it holds takes its name's line, so the list below never moves as sound comes and goes.
-            Text(holding.words ?? place.name).font(.lineStrong).foregroundStyle(Palette.fg).monospacedDigit()
-                .contentTransition(.numericText()).fixedSize()
+            // What it holds takes its name's line and its width, so nothing moves as sound comes and goes.
+            ZStack {
+                Text(place.name).hidden()
+                Text(holding.words ?? place.name).foregroundStyle(Palette.fg).monospacedDigit()
+                    .contentTransition(.numericText())
+            }
+            .font(.lineStrong).fixedSize()
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(place.name).accessibilityValue(holding.words ?? "")

@@ -77,12 +77,18 @@ private struct LineView: View {
     /// Its voice's own in this passage, for a voice without a name.
     let hue: Color
     @State private var isOpen = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Longer than this is folded: a monologue never pushes the rest away.
     private static let foldsPast = 280
     private static let foldedLines = 5
 
     private var isFolded: Bool { line.text.count > Self.foldsPast && !isOpen }
+
+    /// How far More's tap area runs past its word, above and below, so the script keeps its rhythm.
+    private var reach: CGFloat {
+        max(0, (Metrics.tapTarget - TypeStep.lineStrong.uiFont(at: typeSize).lineHeight) / 2)
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: Metrics.Spacing.row) {
@@ -93,7 +99,7 @@ private struct LineView: View {
                 if isFolded {
                     Button("More") { Motion.animate(Motion.rise) { isOpen = true } }
                         .buttonStyle(.plain).font(.lineStrong).foregroundStyle(Palette.muted)
-                        .frame(minHeight: Metrics.tapTarget, alignment: .top).contentShape(.rect)
+                        .frame(minHeight: Metrics.tapTarget).contentShape(.rect).padding(.vertical, -reach)
                 }
             }
             .padding(.top, Metrics.Spacing.xs)

@@ -1,4 +1,4 @@
-# The Pendant's page shows what it hears, live [DRAFTING]
+# The Pendant's page shows what it hears, live [DONE]
 
 Created: 2026-12-17
 Updated: 2026-12-17
@@ -86,11 +86,17 @@ simpler snapshot replaced the held request.
 17 Dec: a voice with no name is a coloured face without a label. TV folds into one line as a follow-up, once it is told
 from people reliably.
 
+## Proof
+
+17 Dec, simulator, the real page paired to a real voice server on a made-up archive: queued, words, identifying, guess,
+named, each within one read, with the line being read unmoved. Server stopped: the words stay, the path says the
+computer is not answering, and it recovers alone. Page closed or covered by a system alert: no reads.
+
 ## Milestones
 
 - [x] Inventory · P01
 - [x] Design shown to the owner, on his real speech · P02
 - [x] Server route · P03
 - [x] Phone reads it · P04
-- [ ] Proof and review · P05
-- [ ] Landed · P06
+- [x] Proof and review · P05
+- [x] Landed · P06
