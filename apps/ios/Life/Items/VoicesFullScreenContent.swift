@@ -29,7 +29,8 @@ struct VoicesFullScreenContent: View {
             if let ownerRequest = current {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                        Text("Who is this?")
+                        // Its own question: "Yes" answers the name in it.
+                        Text(ownerRequest.question.isEmpty ? "Who is this?" : ownerRequest.question)
                             .font(.header)
                             .foregroundStyle(Palette.fg)
                         Text(heard(ownerRequest))

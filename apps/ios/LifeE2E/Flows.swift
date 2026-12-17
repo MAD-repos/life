@@ -772,9 +772,13 @@ import XCTest
     func testNamingAVoice() {
         launch("V1")
         tap(AID.voicesRow)
+        // "Yes" answers the name asked: the question holds Life's guess.
+        appears(element(AID.voicesAnswer("is-them")), "Yes")
+        appears(app.staticTexts["Is this Clara Hart?"], "who Yes names")
         tap(AID.voicesAnswer("media"))
         // The next voice has no guess: its first answer is "Say who it is".
         appears(element(AID.voicesAnswer("else")), "the next voice")
+        appears(app.staticTexts["Who is this?"], "the question without a guess")
         tapAtRest(element(AID.voicesAnswer("not-relevant")))
         appears(element(AID.askFailure("dec_000000000042")), "the reason it did not go")
     }
