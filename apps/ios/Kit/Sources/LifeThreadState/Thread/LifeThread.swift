@@ -175,8 +175,7 @@ public final class LifeThread {
         epoch += 1
         (
             pending, wire, reacted, live, stopped, retried, changes, known, rowIDs, exchangeReveal, pinnedEntryID,
-            opening,
-            latestLandedAnswer, keptRead
+            opening, latestLandedAnswer, keptRead
         ) = ([], [], [:], [:], [], [], [], [:], [:], nil, nil, OpeningScreen(), nil, nil)
         scroll = ThreadScroll()
         cache?.clear()
