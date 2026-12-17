@@ -34,6 +34,9 @@ const STATIC_LET_SETUPINTERVIEWTAB_PATTERN =
 const CATALOG_PATTERN = /const CATALOG = (?<capture1>\d+)/u;
 const STATIC_LET_CATALOG_PATTERN = /static let catalog = (?<capture1>\d+)/u;
 
+const TIMELINE_STATES = /state: z\s*\.enum\(\[(?<capture1>[^\]]*)\]/u;
+const TIMELINE_STRETCHES = /stretch: z\s*\.enum\(\[(?<capture1>[^\]]*)\]/u;
+
 const SWIFT_PARITY_TEST =
   "apps/ios/Kit/Tests/LifeConnectorTests/LifesEnumsTests.swift";
 const SERVER_READ = /"(?<file>[^"\n]+\.ts)"/gu;
@@ -422,6 +425,17 @@ describe("swift-enum-parity: computed wire 16", (): void => {
   });
 });
 
+describe("swift-enum-parity: computed wire 17", (): void => {
+  it("swift-enum-parity: computed wire 17", (): void => {
+    expect(quoted("wire/answer-blocks.ts", TIMELINE_STATES)).toStrictEqual(
+      client("LifeBlock.Timeline.State")
+    );
+    expect(quoted("wire/answer-blocks.ts", TIMELINE_STRETCHES)).toStrictEqual(
+      client("LifeBlock.Timeline.Stretch")
+    );
+  });
+});
+
 describe("swift case reader distinguishes nested scopes, raw strings and switch bodies", (): void => {
   it("swift case reader distinguishes nested scopes, raw strings and switch bodies", (): void => {
     const cases = swiftEnumCasesOf(
@@ -440,7 +454,7 @@ describe("swift parity assertions cannot change without updating the bun port", 
     );
     expect(new Bun.CryptoHasher("sha256").update(source).digest("hex")).toBe(
       // biome-ignore lint/security/noSecrets: fingerprint of the checked-in Swift test, not a credential
-      "66c7f29ad08f2a1b6c78057a8da2f864222d99f4cac5f99e8b9ca719fb289730"
+      "abf005b74b9db28893d7ed1499943d71e1c2b7231aeeacf96abb13150561378b"
     );
   });
 });

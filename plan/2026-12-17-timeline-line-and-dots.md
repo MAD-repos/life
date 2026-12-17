@@ -1,4 +1,4 @@
-# The timeline block as a line with dots [REVIEWING]
+# The timeline block as a line with dots [IMPLEMENTING]
 
 Created: 2026-12-17
 Updated: 2026-12-17
@@ -31,8 +31,9 @@ Decisions:
   from a date. Code checks the enums and refuses anything else.
 - A phone on catalog 3 drops the block (`since: 4`). No compatibility path: pre-release. An old stored answer's `done`
   reads as no state on the phone.
-- No prompt file changes, so no prompt version bump: the guide is rendered into the main session's brief, and the two
-  stages' recheck receipts are re-run, as #3299 did.
+- No prompt file changes, so no prompt version bump. The guide reaches the model through the answer blocks tool
+  (`agent-tool-mcp.ts`), not the main session's brief, which names the kinds only: the two stages' rendered prompts are
+  the same as before, and their receipts are re-run because they digest `answer-blocks.ts`.
 
 ## The drawing (`TimelineBlock`)
 
@@ -42,20 +43,22 @@ Decisions:
 - Dots: default `muted`, success `ok`, failure `flag`, all filled; waiting an open ring in `fg`; cancelled a small `faint` one,
   its title struck through. Shape tells open from settled without colour; with Differentiate Without Colour, success
   and failure carry a check and a cross.
-- Segments run dot to dot, drawn from the dots' own positions: solid, dashed (`expected`), dotted (`unclear`).
+- Segments run dot to dot, drawn from the dots' own positions, quieter than the dots: solid, dashed (`expected`),
+  dotted (`unclear`).
 - VoiceOver says the date, title, state, detail and stretch. Nothing moves on its own.
 
 ## Checks
 
 - `answer-blocks` tests: each state and stretch passes, `done`, unknown values and unknown fields are refused, catalog 3
   drops the block. The main session's ref-dropping test keeps `state` and `stretch` on the row.
+- The plan review's case: two events on one day with no times; the second dot sits on its title, with no empty line.
 - Phone parse test: states and stretches read, the stretch stays with its event after the sort.
 - TL1 on the simulator, and TL2 with failure, waiting, expected and unclear, in light and dark; a tapped ref still opens.
 - Block case `B-block-timeline`, plus one whose evidence has a failed step and a planned one.
 
 ## Milestones
 
-- [ ] Server shape, guide and tests · T01
-- [ ] Phone parse, drawing and catalog samples · T02
-- [ ] TL1, TL2 and screenshots, light and dark · T03
+- [x] Server shape, guide and tests · T01
+- [x] Phone parse, drawing and catalog samples · T02
+- [x] TL1, TL2 and screenshots, light and dark · T03
 - [ ] Review, landing and report · T04
