@@ -13,7 +13,7 @@ Cut the wall time of the hosted Mac `apple` job in `.github/workflows/portable.y
 - [ ] Item 1: Safe diff scoping on non-promotion branch dispatches + full input-class tests · M02
 - [ ] Item 2: Warm-cache `xcodebuild` invalidation fixes + isolated branch-local cache benchmark & rebuild checks · M03
 - [ ] Item 3: Slow Swift tests (`UploadTests`, `QuietCoreTests`) and `CaptureTests` determinism + live measurement · M04
-- [ ] Item 5: Promotion-first Mac runner slot gate (`hosted-mac-slot.ts` + `portable.yml` wiring) · M04b
+- [ ] Item 5: Promotion-first Mac runner slot partition (native bounded `concurrency` groups with `queue: max` across `portable.yml`, `phone-build.yml`, `release.yml` + aggregate capacity test) · M04b
 - [ ] PR #1 (Items 1–3 + 5 measured winners) cleared by fresh Claude Opus strict review and landed via `tools/merge-pr.sh` · M05
 - [ ] Post-landing live proof on fresh throwaway branches off new `main` (warm full, Mac-only, iOS-only) · M06
 - [ ] Item 4: Setup/cache trimming (only if still worthwhile after M06; PR #2 with Opus review if shipped) · M07
@@ -31,7 +31,7 @@ Cut the wall time of the hosted Mac `apple` job in `.github/workflows/portable.y
 
 ## Affected files and callers
 
-- `.github/workflows/portable.yml` — `run-name`, `plan` (`base`, `digests`, `proof-*` + full-proof fallback lookups, `plan` outputs), `check` and `baseline` `Run synthetic checks` scoping args with pre-PR base compatibility, macOS `IgnoreFileSystemDeviceInodeChanges` defaults, optional setup/cache trimming.
+- `.github/workflows/portable.yml`, `.github/workflows/phone-build.yml`, `.github/workflows/release.yml` — `run-name`, `plan` (`base`, `digests`, `proof-*` + full-proof fallback lookups, `plan` outputs), `check` and `baseline` `Run synthetic checks` scoping args with pre-PR base compatibility, macOS `IgnoreFileSystemDeviceInodeChanges` defaults, job-level `concurrency` with `queue: max` across all macOS jobs (`mac-slot-branch-{0,1}`, `mac-slot-main`, `mac-slot-release`, `mac-slot-promote`), optional setup/cache trimming.
 - `scripts/gates/hosted-plan.ts` & `hosted-plan.test.ts` — pure `isScopedBranchDispatch` and `scopeBaseOf` helpers; strictly namespaced scoped proof keys (`-scoped-...`) + read-only full-proof fallback key output so unchanged groups hit `main`'s full proof while no scoped run can ever save a full proof key.
 - `scripts/gates/hosted-check.ts` & `hosted-check.test.ts` — accept `--head <sha>` alongside `--base <sha>` so `baseline` (checked out at `base`) computes the exact same `base...head` diff and passes `--changed=<head>` to Bun tests; emit a normalized `scope <group> <signature>` line covering both step names and effective command/test-root selection.
 - `scripts/gates/hosted-failures.ts` & `hosted-failures.test.ts` — parse and require identical `scope <group> <signature>` lines between `head` and `base` whenever either is scoped; fail closed (`new:`) on any mismatch or missing scope line on an older pre-PR base.
@@ -125,41 +125,41 @@ Cut the wall time of the hosted Mac `apple` job in `.github/workflows/portable.y
   - **GitHub Actions itself** cancels queued `xcode-27` jobs after ~15–20 minutes (`runner_name: ""`, `steps: []`, `conclusion: cancelled`, annotation: `"The job was not acquired by Runner of type hosted even after multiple attempts"`).
   - Neither `portable.yml`'s per-ref concurrency group (`synthetic-${{ github.ref }}`) nor `timeout-minutes: 30` (which starts only after runner acquisition) causes these cancellations.
   - The account shares **5 concurrent hosted macOS runner slots** across `portable.yml` (`apple` -> `xcode-27`), `phone-build.yml` (`archive` -> `xcode-27`), and `release.yml` (`macos-15`/`macos-26`). When branch dispatches from 4+ threads + `main` refresh / `Phone build` fill all 5 slots, `promote/*` sits in GitHub's acquisition queue until GitHub cancels it at ~15m.
-- **Smallest fix (zero loosened gates, zero new/paid runners, zero changes to downstream job names or `hosted-proof.ts`):**
-  - Grant `plan` strictly read-only `permissions: { contents: read, actions: read }` (identical to `compare` and `production.yml`; tightened in `hosted-check.test.ts` schema so no write permission can be added) and bump `plan` `timeout-minutes` from `5` to `25`.
-  - Add one step **`Wait for Mac runner slot`** in `plan` right after `Plan hosted check groups`, running ONLY when:
-    `!startsWith(github.ref, 'refs/heads/promote/') && contains(steps.plan.outputs.matrix, '"group":"apple"')`.
-    - **`promote/*` runs bypass completely** (zero wait, zero API calls).
-    - Linux-only runs (`static`/`voice`/`application` without `apple`) bypass completely.
-  - Implement `scripts/gates/hosted-mac-slot.ts` (zero external npm dependencies; pure `summarizeActiveMacUsage` + `decideMacSlot` + thin GitHub API poller using read-only `GH_TOKEN`):
-    - Fetches active (`in_progress` + `queued`) workflow runs in the repo (excluding `currentRunId`), inspecting `/jobs` (prioritizing `promote/*` and `release.yml`, capped at 25 runs per poll to stay far below the 1,000 req/hr token budget):
-      1. **`hasActivePromotion`**: true if any active `promote/*` (`head_branch` starting with `promote/`) `portable.yml` run has no jobs yet (just queued), has a `queued`/`in_progress` `Plan checks` job (about to queue `apple`), or has a `queued`/`in_progress` macOS job (`xcode-*` or `macos-*`); OR if any active `release.yml` run has a `queued`/`in_progress` macOS job. Once a promotion's macOS job is `completed` (and `Plan checks` is `completed`), `hasActivePromotion` becomes `false` even while its Linux jobs finish.
-      2. **`activeMacJobs`**: count of `queued` or `in_progress` jobs on other runs whose `labels` contain `xcode-*` or `macos-*` (covers `portable.yml` `apple`/`baseline`, `phone-build.yml`, and `release.yml`).
-      3. **Priority-tiered waiters** (other runs whose `Plan checks` or `failed` job currently has step `"Wait for Mac runner slot"` with `status == "in_progress"`):
-         - `waitingMainRuns` / `olderWaitingMainRuns` (`head_branch === "main"` and `run.id < currentRunId`)
-         - `olderWaitingBranchRuns` (non-`main`, non-`promote/*` and `run.id < currentRunId`)
-    - **Admission rule (`decideMacSlot`):**
-      - `promote/*` (`ref` starts with `refs/heads/promote/`): **IMMEDIATE PROCEED** (also bypassed in workflow `if:`).
-      - If `hasActivePromotion`: **WAIT** (promotion always gets a Mac slot first!).
-      - `refs/heads/main`: `effectiveDemand = activeMacJobs + olderWaitingMainRuns`; proceeds when `effectiveDemand < 4` (keeps >= 1 of 5 slots free for `promote/*`, and jumps ahead of waiting branch runs into slot 4).
-      - Non-promotion branches (including `baseline`): `effectiveDemand = activeMacJobs + waitingMainRuns + olderWaitingBranchRuns`; proceeds when `effectiveDemand < 3` (keeps >= 2 of 5 slots free for `promote/*` + `main`/`Phone build`, and yields to waiting `main` runs).
-      - Poll interval: `15s` (jittered `12–18s`), bounded `maxWaitMs = 15 * 60 * 1000` (fails open after max wait so `plan` never hits its `25m` timeout), and fails open after 3 consecutive transient API/rate-limit errors (so a GitHub API blip never wedges CI).
-  - Also protect `baseline` (`xcode-27` on failure): in `failed` (already `ubuntu-24.04` with `permissions: { actions: read }` — add `contents: read` for sparse single-file checkout of `scripts/gates/hosted-mac-slot.ts` with `fetch-depth: 1`, `persist-credentials: false`, `sparse-checkout-cone-mode: false` + `oven-sh/setup-bun`), bump `timeout-minutes` to `20`, and run `Wait for Mac runner slot` ONLY when `!startsWith(github.ref, 'refs/heads/promote/') && contains(steps.select.outputs.matrix, '"group":"apple"')` (0s overhead on Linux failures; zero duplicated shell logic).
-  - **Input classes & unit tests (`scripts/gates/hosted-mac-slot.test.ts` + `hosted-check.test.ts`):**
-    1. `promote/*` ref -> immediate proceed (bypassed in workflow `if:` and in `decideMacSlot`).
-    2. Branch dispatch, 0 active Mac jobs, no promotion -> immediate proceed (`effectiveDemand = 0 < 3`).
-    3. Branch dispatch, 2 active Mac jobs (e.g. 1 branch + 1 `Phone build`), no promotion -> immediate proceed (`2 < 3`, leaves 2 slots free).
-    4. Branch dispatch, 3 active Mac jobs (e.g. 2 branches + 1 `Phone build`) -> waits (`3 >= 3`), reserving 2 slots for `promote/*` + `main`.
-    5. Branch dispatch, 0 active Mac jobs, queued `promote/v0.10.3` with empty `/jobs` OR `Plan checks` `in_progress` -> waits (`hasActivePromotion = true`).
-    6. Branch dispatch, active `promote/v0.10.3` (or `release.yml`) whose macOS job is `in_progress` -> waits.
-    7. Branch dispatch, active `promote/v0.10.3` whose `Plan checks` and macOS job are `completed` (only Linux still running) -> proceeds (`hasActivePromotion = false`).
-    8. `refs/heads/main` refresh, 3 active Mac jobs + 2 waiting branch runs, no promotion -> proceeds (`effectiveDemand = 3 < 4`; lower-priority branch waiters do NOT block `main` from slot 4).
-    9. `refs/heads/main` refresh, 4 active Mac jobs OR active promotion OR 3 active + 1 older waiting `main` run -> waits.
-    10. Branch dispatch yields to waiting `main` run (`2 active + 1 waiting main = 3 >= 3` -> branch waits even if branch `run_id < main run_id`).
-    11. FIFO fairness among branches: two waiting branch runs (`run_id` 100 and 200) when 2 Mac jobs are active -> run 100 sees `olderWaitingBranchRuns = 0` (`2 < 3`, proceeds), run 200 sees `olderWaitingBranchRuns = 1` (`3 >= 3`, waits).
-    12. Self-exclusion: current run's own jobs/wait step never count against itself.
-    13. Transient API failures (3 consecutive) and `maxWaitMs` expiry -> fail open with warning, never hang.
-    14. Workflow wiring (`hosted-check.test.ts`): `plan` and `failed` have strictly read-only `{ contents: "read", actions: "read" }`, `Wait for Mac runner slot` step skips `promote/*` and non-`apple` matrices, and `failed` sparse-checks out only `scripts/gates/hosted-mac-slot.ts` when `apple` failed.
+- **Smallest fix — native job-level `concurrency` with `queue: max` (zero polling scripts, zero API calls, zero extra permissions, zero race windows, zero loosened gates):**
+  - Partition all hosted macOS runner consumers across every workflow in `.github/workflows/` into **5 repository-scoped job-level concurrency groups**, all with `queue: max` (FIFO queue up to 100 pending jobs; GitHub enforces admission atomically before requesting a runner, so waiting jobs never hit the 15m runner-acquisition timeout):
+    1. `mac-slot-branch-0` (`queue: max`) — non-promotion branch `portable.yml` `check` & `baseline` `apple` jobs (bucket 0) -> **1 slot**
+    2. `mac-slot-branch-1` (`queue: max`) — non-promotion branch `portable.yml` `check` & `baseline` `apple` jobs (bucket 1) -> **1 slot**
+    3. `mac-slot-main` (`queue: max`) — `portable.yml` `refs/heads/main` & `refs/heads/production` `apple` jobs + `phone-build.yml` (`archive`) -> **1 slot** (neither has a manual environment approval gate, so neither can stall on a human)
+    4. `mac-slot-release` (`queue: max`) — `release.yml` (`release`) -> **1 slot** (isolated from `phone-build.yml` and `main` so a pending `release-tags` manual approval only serializes against other releases and never blocks `phone-build.yml`, `main`, or branches)
+    5. `mac-slot-promote` (`queue: max`) — `portable.yml` `refs/heads/promote/*` `apple` jobs -> **1 dedicated slot (slot 5 of 5)**
+  - **Aggregate capacity invariant:** Non-promotion macOS jobs across the entire repository can occupy at most **4 of 5** slots (`branch-0` + `branch-1` + `main/phone` + `release` = 4). **Slot 5 (`mac-slot-promote`) is permanently reserved for `promote/*`**, enforced atomically by GitHub Actions.
+  - **Preserving Linux parallelism and per-ref cancellation:**
+    - `hosted-plan.ts` adds `concurrencyGroup: string` to each matrix row via pure `macConcurrencyGroupOf({ ref, runner, runId })`:
+      - Non-macOS runners (`!isMacRunner(runner)`): `""` (empty)
+      - `refs/heads/promote/*` on macOS: `"mac-slot-promote"`
+      - `refs/heads/main` or `refs/heads/production` on macOS: `"mac-slot-main"`
+      - Any other ref (feature branches, tags, empty/unknown — fail-closed) on macOS: `mac-slot-branch-${bucket}` where `bucket = Number(BigInt(runId) % 2n)` (default `0` if missing/non-numeric).
+    - In `.github/workflows/portable.yml`, both `check` and `baseline` add job-level:
+      ```yaml
+      concurrency:
+        group: ${{ matrix.concurrencyGroup || format('unbounded-{0}-{1}-{2}', github.run_id, github.job, matrix.group) }}
+        queue: max
+      ```
+      - Every Linux matrix job gets a unique `unbounded-...` group -> **zero Linux serialization**.
+      - `failed` (`jq` filter) preserves `matrix.concurrencyGroup`, so `baseline` on a failed non-promotion `apple` job stays inside the exact same `mac-slot-branch-{0,1}` bucket (after `check` has already completed).
+      - Workflow-level `concurrency: { group: synthetic-${{ github.ref }}, cancel-in-progress: ${{ github.ref != 'refs/heads/main' }} }` stays untouched -> per-branch cancellation on re-dispatch and `main` refresh coalescing both stay intact.
+    - In `.github/workflows/phone-build.yml`: keep workflow-level `phone-build-${{ inputs.commit }}` and add job-level `concurrency: { group: mac-slot-main, queue: max }` on `archive`.
+    - In `.github/workflows/release.yml`: add job-level `concurrency: { group: mac-slot-release, queue: max }` on `release`.
+    - `plan` and `failed` keep their exact existing permissions and steps; `result` stays unchanged.
+  - **Live syntax verification:** Because local `actionlint 1.7.12` predates GitHub's `concurrency.queue` key, verify `queue: max` acceptance live on GitHub Actions via a branch dispatch before merging PR #1.
+  - **Input classes & unit tests (`scripts/gates/hosted-plan.test.ts` + `scripts/gates/hosted-check.test.ts`):**
+    1. `macConcurrencyGroupOf` on `promote/*` + `xcode-27` -> `"mac-slot-promote"`.
+    2. `macConcurrencyGroupOf` on `refs/heads/main` and `refs/heads/production` + `xcode-27` -> `"mac-slot-main"`.
+    3. `macConcurrencyGroupOf` on non-promotion branch (`refs/heads/t3/feat`) + `xcode-27` with even/odd `runId` -> `"mac-slot-branch-0"` / `"mac-slot-branch-1"`.
+    4. `macConcurrencyGroupOf` on unknown/empty/tag ref or non-numeric `runId` + `xcode-27` -> fail-closed into `"mac-slot-branch-0"` (never escapes the 4-slot non-promotion cap).
+    5. `macConcurrencyGroupOf` on Linux (`ubuntu-24.04`) for any ref -> `""` (unbounded Linux parallelism).
+    6. `planMatrix` propagates `concurrencyGroup` on every row and `failed`'s `jq` selector preserves it for `baseline`.
+    7. **Repository-wide aggregate capacity invariant test (`hosted-check.test.ts`):** parses EVERY `.github/workflows/*.yml` file, identifies every job targeting a macOS runner (`xcode-*`, `macos-*`, or matrix including macOS), asserts every one has job-level `concurrency` with `queue: "max"` and no `cancel-in-progress: true`, asserts the union of all non-promotion macOS concurrency groups has cardinality **<= 4** (leaving >= 1 of 5 slots permanently free for `mac-slot-promote`), asserts `mac-slot-promote` is disjoint from every non-promotion group, and asserts workflow-level per-ref cancellation in `portable.yml` and `phone-build.yml` is preserved.
 
 ## Live measurement & verification plan
 
@@ -187,3 +187,4 @@ Cut the wall time of the hosted Mac `apple` job in `.github/workflows/portable.y
   2. Strict proof key isolation: namespace EVERY scoped save with `-scoped-` (even when all 9 Apple steps run), never equal to a full proof key; keep read-only full-proof fallback lookup.
   3. Complete input-class matrix covering retained `pull_request`, unknown events, mixed Swift targets, `voice-quiet`-only, non-Swift `apple` dispatch, and scoped/full cache hit/miss matrix outcomes.
 - Round 2 (`codex/gpt-6.3-astra`) confirmed blockers 2–4 resolved and caught Biome stripping quotes from `"head":` in blocker 1's grep; switched to behavioral `bun scripts/gates/hosted-check.ts --help 2>&1 | grep -q -- '--head'` (supported by `parseScriptArgs` on both old and new scripts) with explicit tests against both.
+- Section 5 Round 1 (`codex/gpt-6.3-astra`, `Plan: reshape`) flagged non-atomic polling races, unenforced `phone-build`/`release` reservation + 15m fail-open, API rate-limit amplification, and `hosted-check.test.ts` friction, and proposed native job-level `concurrency` with `queue: max`. Replaced the polling design with 5 repository-scoped `queue: max` concurrency groups (`branch-0`, `branch-1`, `main`+`phone-build`, `release`, `promote`) guaranteeing 4/5 max non-promotion slots and slot 5 permanently free for `promote/*`, with a repo-wide aggregate capacity test.
