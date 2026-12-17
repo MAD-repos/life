@@ -90,6 +90,8 @@ import LifeTransport
             tokens.clear()
             DeviceToken.app.clear()
             guard removeCaches else { return }
+            // A clean start plays clips at 1×, as a fresh install does.
+            UserDefaults.standard.removeObject(forKey: SpeedPill.key)
             let support = URL.applicationSupportDirectory.appending(path: "lifelog")
             for name in ["life-reads", "life-thread"] {
                 try? FileManager.default.removeItem(at: support.appending(path: name))
