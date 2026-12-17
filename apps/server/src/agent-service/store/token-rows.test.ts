@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { tokensSince } from "../../agent-service-reads/agent-service-turn-reads";
@@ -9,6 +9,8 @@ import {
   readAgentSection,
   tokenRowsOf,
 } from "../../host/agents/registered-agents";
+// biome-ignore lint/performance/noNamespaceImport: a test holds the voice server's queue
+import * as speakers from "../../sources/voice-server/voice-server-speakers";
 import { seeding } from "../test-support/test-agent-service";
 import { openAgentServiceStore } from "./agent-service-writes";
 
@@ -22,10 +24,10 @@ afterAll(() => {
   setSettings({ agentService: null });
 });
 
-const turn = (agent_id: string, ended_at: string, i: number, c = 0, o = 0) => ({
-  agent_id,
-  assignment_id: agent_id,
-  ended_at,
+const turn = (agentId: string, endedAt: string, i: number, c = 0, o = 0) => ({
+  agent_id: agentId,
+  assignment_id: agentId,
+  ended_at: endedAt,
   tokens_cached: c,
   tokens_in: i,
   tokens_out: o,
@@ -124,4 +126,18 @@ test("automatic assignment rows: how many started, how many have an answered car
       relation: "never began: it did not begin",
     },
   ]);
+});
+
+test("needs-you-without-voice: the number of matters that need him never waits for the naming queue", async () => {
+  openAgentServiceStore().close();
+  const queue = spyOn(speakers, "readNamingQueue").mockReturnValue(
+    Promise.withResolvers<never>().promise
+  );
+  try {
+    const { needsYou } = await readAgentSection("2026-09-10T00:00:00.000Z");
+    expect(needsYou).toBe(0);
+    expect(queue).not.toHaveBeenCalled();
+  } finally {
+    queue.mockRestore();
+  }
 });

@@ -11,6 +11,7 @@ import { Supersession } from "../../records/supersession";
 import { Unit } from "../../records/unit";
 import { action, madeBy, unit } from "../../test-data/record-fixtures";
 import { OWNER } from "../identity/read-truth";
+import { readLedger } from "../ledger/read-ledger";
 import { readPeople } from "../people/read-people";
 import {
   CORRECTIONS,
@@ -23,6 +24,7 @@ import {
   SUPERSESSIONS,
   UNITS,
 } from "../store/memory-paths";
+import { oneMatter } from "./matter-list";
 import { appendMatterEvent } from "./matter-writer";
 import {
   liveMatterBook,
@@ -502,5 +504,34 @@ describe("matters-indexed-book-parity", () => {
       plumberStepRefs: ["obs_000000000010"],
       threadBooksMatch: true,
     });
+  });
+
+  it("one-matter-scoped-parity: a matter read over its own lines is the one read over the whole book, by its id, a step's or a linked instruction's", async () => {
+    const people = await readPeople();
+    const whole = await readMatterBook(people, TODAY);
+    const instructions = readLedger().flatMap((l) =>
+      l.instruction?.ref ? [l.id, l.instruction.ref] : []
+    );
+    const ids = new Set([
+      ...whole.flatMap((m) => [m.id, ...m.steps.map((s) => s.ref)]),
+      ...instructions,
+      "matter_00000000ffff",
+      "obs_00000000ffff",
+    ]);
+    const reads = await Promise.all(
+      [...ids].map(async (id) => {
+        const found = await readThreadBook(id, people, TODAY);
+        return {
+          id,
+          scoped:
+            found && (await oneMatter([id], { book: found.book, people })),
+          whole: await oneMatter([id], { book: whole, people }),
+        };
+      })
+    );
+    expect(reads.filter((r) => r.whole).length).toBeGreaterThan(whole.length);
+    for (const r of reads) {
+      expect(r.scoped, r.id).toStrictEqual(r.whole);
+    }
   });
 });

@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { describe, expect, it, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtempDisposable, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -266,6 +266,22 @@ test("search posts the words and the range with the device token and returns the
       },
     ]);
   } finally {
+    server.close();
+  }
+});
+
+test("voice-search-fails-fast: a stalled voice server holds a search no longer than its bound, 5 s unless told", async () => {
+  const stall = Promise.withResolvers<unknown>();
+  const server = voiceServer({ "/search": () => stall.promise });
+  const timeout = spyOn(AbortSignal, "timeout");
+  try {
+    await expect(searchVoice("vitre", {}, 1, 0.05)).rejects.toThrow();
+    timeout.mockReturnValue(AbortSignal.abort());
+    await expect(searchVoice("vitre", {}, 1)).rejects.toThrow();
+    expect(timeout.mock.calls).toEqual([[50], [5000]]);
+  } finally {
+    timeout.mockRestore();
+    stall.resolve({ hits: [] });
     server.close();
   }
 });

@@ -545,6 +545,8 @@ export async function ownerRequestsAndKeyNow(
   held: HeldRead | null,
   budget?: MonthBudget,
   options?: {
+    /** How long the first naming queue may hold this read (`readNamingQueue`); left out: until it is read. */
+    coldNamingWaitMs?: number;
     forMatters?: boolean;
     isLocked?: () => boolean;
     nowMs?: () => number;
@@ -553,7 +555,9 @@ export async function ownerRequestsAndKeyNow(
   const voices =
     options?.forMatters === true
       ? undefined
-      : await readVoicesScoped(await readNamingQueue());
+      : await readVoicesScoped(
+          await readNamingQueue(undefined, options?.coldNamingWaitMs)
+        );
   const today = dayNow();
   const fixes = fixesNow(budget, today);
   const requestsForOwner = readOpenSubmittedRequests();
@@ -616,8 +620,9 @@ export async function ownerRequestsAndKeyNow(
 /** What waits on his word now (`ownerRequestsAndKeyNow`), without its key. */
 export const readRequestsForOwner = async (
   held: HeldRead | null,
-  budget?: MonthBudget
-) => (await ownerRequestsAndKeyNow(held, budget)).requestsForOwner;
+  budget?: MonthBudget,
+  options?: Parameters<typeof ownerRequestsAndKeyNow>[2]
+) => (await ownerRequestsAndKeyNow(held, budget, options)).requestsForOwner;
 
 async function readOpenOwnerRequests(
   base: BaseProjection,

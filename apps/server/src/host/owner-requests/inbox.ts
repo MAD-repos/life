@@ -79,10 +79,16 @@ function readHeld(): HeldRead | null {
 }
 
 /** Every open check now (`readRequestsForOwner`), of every kind, excluding agent payment cards whose cited evidence fails live provenance. */
-export const readOpenRequests = async () =>
-  (await readRequestsForOwner(readHeld(), monthBudgetOf())).filter(
+export const readOpenRequests = async (o: { coldNamingWaitMs?: number } = {}) =>
+  (await readRequestsForOwner(readHeld(), monthBudgetOf(), o)).filter(
     isSafePaymentCard
   );
+
+/**
+ * How long a screen waits for the voice server's first naming queue (`readNamingQueue`): then it shows the rest, and a
+ * later read the voices. For reads that only show: one that answers a card or names a voice waits for the whole queue.
+ */
+export const SHOWN_NAMING_WAIT_MS = 3000;
 
 /** Whether a card's payment needs (if an agent supplied any) still pass live non-deleted provenance. */
 export const isSafePaymentCard = (
@@ -96,12 +102,12 @@ export const readInboxRequestsForOwner = async () =>
 
 /** Every open check now with the key it was read from (`ownerRequestsAndKeyNow`): for the connector's versioned reads, withholding unsafe payment cards and folding withheld refs into the key. */
 export const readOpenRequestsAndKey = async (
-  isCountingMatters = false
+  o: { coldNamingWaitMs?: number; forMatters?: boolean } = {}
 ): ReturnType<typeof ownerRequestsAndKeyNow> => {
   const { generation, key, requestsForOwner } = await ownerRequestsAndKeyNow(
     readHeld(),
     monthBudgetOf(),
-    { forMatters: isCountingMatters }
+    o
   );
   const safe: typeof requestsForOwner = [];
   const withheld: string[] = [];
@@ -174,7 +180,9 @@ export async function readPendingOwnerRequests(
   o: { after?: string; his?: boolean; ifNot?: string; pushId?: string } = {}
 ) {
   const shown = requestsForReaderOf(
-    (await readOpenRequestsAndKey()).requestsForOwner
+    (
+      await readOpenRequestsAndKey({ coldNamingWaitMs: SHOWN_NAMING_WAIT_MS })
+    ).requestsForOwner
       .filter(isInboxRequestForOwner)
       .map(requestWithEventZones),
     o.his

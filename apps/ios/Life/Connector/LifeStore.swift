@@ -166,6 +166,7 @@ final class LifeStore {
             cache: threadCache,
             generation: parties.generation,
             now: now)
+        thread.traceAsk = { appEvent("life.ask", $0) }
         self.cache = cache
         cards = ThreadRequests(cache: cache, readStore: ReadStore(generation: parties.generation))
         self.now = now

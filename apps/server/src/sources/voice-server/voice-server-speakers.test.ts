@@ -193,3 +193,41 @@ describe("voice-queue-progress", () => {
     expect(seen.flat()).toStrictEqual([]);
   });
 });
+
+test("cold-naming-queue-wait: a read that only shows gives up on the first queue and shows it once read; every other read waits for it", async () => {
+  // A recording asked alone has its own cache, so its first read is cold whatever ran before.
+  const jobs = new Set(["00000000-0000-4000-8000-0000000000c1"]);
+  const voice = { conversationId: "c1", jobId: "job-9", speakerLabel: "A" };
+  const listed = [{ ...item, id: "job-9:A", voices: [voice] }];
+  holdQueue();
+  let isRead = false;
+  const whole = readNamingQueue(jobs).then((q) => {
+    isRead = true;
+    return ids(q);
+  });
+  expect(await readNamingQueue(jobs, 20)).toEqual([]);
+  expect(await readNamingQueue(jobs, 20)).toEqual([]);
+  // The read that answers a card or names a voice is still waiting, behind the one read of the voice server.
+  expect([isRead, held.length]).toEqual([false, 1]);
+  await answerGet(listed);
+  expect(await whole).toEqual(["job-9:A"]);
+  expect(ids(await readNamingQueue(jobs, 20))).toEqual(["job-9:A"]);
+  await answerGet(listed);
+});
+
+test("cold-naming-queue-answered: an answer sent while the given-up read goes on is not undone when it lands", async () => {
+  const jobs = new Set(["00000000-0000-4000-8000-0000000000c2"]);
+  const voice = { conversationId: "c1", jobId: "job-8", speakerLabel: "A" };
+  holdQueue();
+  expect(await readNamingQueue(jobs, 20)).toEqual([]);
+  await answerNamingQueue([voice], { kind: "stranger" });
+  await answerGet([{ ...item, id: "job-8:A", voices: [voice] }]);
+  // Until a read behind the old one starts, and it finds the voice gone.
+  const seen: string[][] = [];
+  await until(async () => {
+    seen.push(ids(await readNamingQueue(jobs, 5)));
+    return held.length > 0;
+  });
+  expect(seen.flat()).toEqual([]);
+  await answerGet([]);
+});
