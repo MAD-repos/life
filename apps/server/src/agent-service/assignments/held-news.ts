@@ -1,9 +1,12 @@
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { hasUnhandedEvent } from "../../agent-service-reads/agent-service-read";
-import { requestedWakeOf } from "../../agent-service-reads/requested-work";
+import {
+  readIsHeld,
+  requestedWakeOf,
+  wakingEventsOf,
+} from "../../agent-service-reads/requested-work";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
 import type { AgentService } from "../store/agent-service-writes";
-import { readIsHeld, wakingEventsOf } from "../wakes/wake-rule";
 import { isUnaskedReplyAssignmentOf } from "./reply-assignment";
 
 /**

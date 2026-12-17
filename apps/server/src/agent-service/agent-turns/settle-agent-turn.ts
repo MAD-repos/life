@@ -16,6 +16,7 @@ import {
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { isReadsSession } from "../../agent-service-reads/agent-service-turn-reads";
+import { HIS_WORDS } from "../../agent-service-reads/requested-work";
 import { clock } from "../../core/clock";
 import { commitPaths } from "../../core/git";
 import { log } from "../../core/log";
@@ -46,12 +47,7 @@ import {
   recordTurnUsage,
   setTurnReminded,
 } from "../store/turn-writes";
-import {
-  defaultWaitOf,
-  failuresOf,
-  HIS_WORDS,
-  MAX_HANDED,
-} from "../wakes/wake-rule";
+import { defaultWaitOf, failuresOf, MAX_HANDED } from "../wakes/wake-rule";
 import {
   activeTurnOf,
   drivenTurnOf,

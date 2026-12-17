@@ -20,6 +20,7 @@ import {
   assignmentForTurn,
   canResumeWork,
   isRequestedRuntime,
+  readIsHeld,
 } from "../../agent-service-reads/requested-work";
 import { clock, HOUR } from "../../core/clock";
 import { log } from "../../core/log";
@@ -58,12 +59,7 @@ import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { unreadLinesOf } from "./agent-service-polls";
 import type { WakeCause } from "./wake-rule";
-import {
-  assignmentWakeOf,
-  eventsDataOf,
-  readIsHeld,
-  STARTS_PER_TICK,
-} from "./wake-rule";
+import { assignmentWakeOf, eventsDataOf, STARTS_PER_TICK } from "./wake-rule";
 
 // The due wakes (the agent service spec, section 6): which turns the wake rule (`assignmentWakeOf`) says are due now, and what
 // each one starts: a fresh session's packet, or the message that wakes a resumed one.

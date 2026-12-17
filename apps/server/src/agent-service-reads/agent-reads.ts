@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { ownerWorkSince } from "../core/settings";
 import { CALL_ENDED, MESSAGE_RECEIVED } from "../events/events";
 import type { StandingAgent } from "../memory/matters/held-matters";
+import { readMergedInto } from "../memory/matters/matter-index-reads";
 import { agentForMatterOf } from "../memory/matters/matter-list";
 import type { People } from "../memory/people/read-people";
 import type { AgentRow, TurnRow } from "./agent-service-read";
@@ -11,11 +11,59 @@ import {
   openAssignmentsOf,
   standingAgents,
 } from "./agent-service-read";
-import { requestedWakeOf } from "./requested-work";
+import { moveOn } from "./move-read";
+import {
+  isClosedSubject,
+  readIsHeld,
+  requestedWakeOf,
+  wakingEventsOf,
+} from "./requested-work";
 
 // The agent service store's reads behind an agent as read now (`host/agents/agents-now.ts`), the agents on a matter
 // (`host/agents/registered-agents.ts`), the action log's acts and his Undo of an answer. Raw rows only;
 // the shaping stays with their callers.
+
+/** Unhanded event rowids grouped by open assignment for agent `id`. */
+const unhandedRowidsByAssignment = (
+  db: Database,
+  id: string
+): Map<string, Set<number>> => {
+  const unhanded = db
+    .query<{ assignmentId: string; rowid: number }, [string]>(
+      `select e.assignment_id as assignmentId, e.rowid from event e join assignment s on s.id = e.assignment_id where s.agent_id = ? and s.closed_at is null and ${handedCountOf("e")} = 0 and e.consumed_at is null and e.dropped_at is null`
+    )
+    .all(id);
+  const byAssignment = new Map<string, Set<number>>();
+  for (const row of unhanded) {
+    const ids = byAssignment.get(row.assignmentId) ?? new Set<number>();
+    ids.add(row.rowid);
+    byAssignment.set(row.assignmentId, ids);
+  }
+  return byAssignment;
+};
+
+/** Deliverable unhanded timestamps on open assignment `s`, matching `assignmentWakeOf`. */
+const waitingInstantsOf = (
+  db: Database,
+  s: ReturnType<typeof openAssignmentsOf>[number],
+  rowids: ReadonlySet<number>,
+  matterNow?: (id: string) => string,
+  isHeld?: ReturnType<typeof readIsHeld>
+): { at: number; iso: string }[] => {
+  const m = moveOn(db, s);
+  if ((m && !m.moved_at) || isClosedSubject(s, matterNow)) {
+    return [];
+  }
+  const visible = wakingEventsOf(
+    requestedWakeOf(db, s).events,
+    isHeld ? isHeld(s) : false
+  );
+  return visible.flatMap((e) =>
+    rowids.has(e.rowid)
+      ? [{ at: Date.parse(e.receivedAt), iso: e.receivedAt }]
+      : []
+  );
+};
 
 /** The payloads of the newest `limit` messages and ended calls the agent service queued for assignment `id`, newest first. */
 export const newestChatEventPayloadsOf = (
@@ -74,23 +122,28 @@ export const failedInARowOf = (db: Database, id: string) => {
   return i === -1 ? outcomes.length : i;
 };
 
-/** When agent `id`'s oldest event not yet handed to a turn came, on any of its open assignments. */
+/** When agent `id`'s oldest deliverable event not yet handed to a turn came, on any of its open assignments. */
 export const waitingSinceOf = (db: Database, id: string): string | null => {
-  const visible =
-    ownerWorkSince() === undefined
-      ? ""
-      : JSON.stringify(
-          openAssignmentsOf(db, id).flatMap((s) =>
-            requestedWakeOf(db, s).events.map((e) => e.rowid)
-          )
-        );
-  return (
-    db
-      .query<{ at: string | null }, [string, string]>(
-        `select min(e.received_at) as at from event e join assignment s on s.id = e.assignment_id where s.agent_id = ? and s.closed_at is null and ${handedCountOf("e")} = 0 and e.consumed_at is null and e.dropped_at is null and (?2 = '' or e.rowid in (select value from json_each(nullif(?2,''))))`
-      )
-      .get(id, visible)?.at ?? null
-  );
+  const byAssignment = unhandedRowidsByAssignment(db, id);
+  let oldest: { at: number; iso: string } | undefined;
+  if (byAssignment.size > 0) {
+    const assignments = openAssignmentsOf(db, id).filter((s) =>
+      byAssignment.has(s.id)
+    );
+    const hasMatters = assignments.some((s) => Boolean(s.matter_id));
+    const matterNow = hasMatters ? readMergedInto() : undefined;
+    const isHeld = hasMatters ? readIsHeld() : undefined;
+    const instants = assignments.flatMap((s) => {
+      const rowids = byAssignment.get(s.id);
+      return rowids ? waitingInstantsOf(db, s, rowids, matterNow, isHeld) : [];
+    });
+    for (const item of instants) {
+      if (oldest === undefined || item.at < oldest.at) {
+        oldest = item;
+      }
+    }
+  }
+  return oldest?.iso ?? null;
 };
 
 /** How the agent's session opened (the rules then in effect, if recorded, and when), while it has not ended. */

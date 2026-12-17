@@ -45,7 +45,7 @@ export interface HealthFacts {
   sessionOpenSince: string | null;
   status: string;
   /** Its oldest event not yet handed to a turn. */
-  waitingSince: string | null;
+  waitingSince: string | null | undefined;
 }
 
 /** A time as he reads it: its hour today, else its day too. */
