@@ -1,4 +1,4 @@
-import { afterEach, expect, test as it, spyOn } from "bun:test";
+import { afterEach, describe, expect, test as it, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
 import {
   deletionsNow,
@@ -9,6 +9,7 @@ import { applyInstruction } from "../../../memory/ledger/apply-instruction";
 import {
   INSTRUCTIONS,
   instructionsNow,
+  standingInstructionsFor,
 } from "../../../memory/ledger/instructions";
 import { matterOpsOf } from "../../../memory/matters/matter-controls";
 import { readUnmergedMatters } from "../../../memory/matters/matter-index-reads";
@@ -410,4 +411,91 @@ it("instruction-tap-requires-phone: an external owner token cannot claim a scree
   expect(
     (await call(await his(), "apply_owner_instruction", request)).isError
   ).toBe(false);
+});
+
+const writePreference: (text: string, extra?: object) => Promise<string> =
+  async (text: string, extra: object = {}): Promise<string> => {
+    const reply = await call(await his(), "apply_owner_instruction", {
+      said: text,
+      scope: "everything",
+      text,
+      via: "tap",
+      ...extra,
+    });
+    if (reply.isError) {
+      throw new Error(reply.text);
+    }
+    return JSON.parse(reply.text).line.id;
+  };
+describe("editable preferences", () => {
+  it("amend and consolidate through the phone without stacking versions", async () => {
+    const brief = await writePreference("Keep it short.");
+    const travel = await writePreference("Quote fares in euros.");
+    const detail = await writePreference("Explain strategy thoroughly.", {
+      scope: "strategy",
+    });
+    const revised = await writePreference("Be concise.", {
+      replaces: brief,
+      said: "Use fewer words.",
+    });
+    const combined = "Be concise except when explaining strategy.";
+    const merged = await writePreference(combined, {
+      replaces: revised,
+      alsoReplaces: [detail],
+      said: "Keep both exceptions together.",
+    });
+    const view = await read({ history: true });
+    expect(view.groups[0].lines.map((l: { id: string }) => l.id)).toStrictEqual(
+      [travel, merged]
+    );
+    expect(
+      view.history.map((l: { restoreTarget: string }) => l.restoreTarget)
+    ).toStrictEqual([merged, merged, merged]);
+    expect(
+      view.history.find((l: { id: string }) => l.id === revised).said
+    ).toBe("Use fewer words.");
+    for (const step of ["main", "observer", "agent"] as const) {
+      const { block } = standingInstructionsFor({ step });
+      expect(block).toContain(combined);
+      expect(block).toContain("Quote fares in euros.");
+      expect(block).not.toContain("Keep both exceptions together.");
+      expect(block).not.toContain("Explain strategy thoroughly.");
+    }
+    expect(standingInstructionsFor({ step: "main" }).block).toContain(
+      "alsoReplaces"
+    );
+  });
+});
+
+describe("preference history", () => {
+  it("restores against the last seen revision even after an end", async () => {
+    const phone = await his();
+    const brief = await writePreference("Keep it short.");
+    const travel = await writePreference("Quote fares in euros.");
+    const merged = await writePreference("Be concise.", { replaces: brief });
+    const restore = { replaces: merged, restore: brief };
+    const restored = await writePreference("Keep it short.", restore);
+    const stale = await call(phone, "apply_owner_instruction", {
+      ...restore,
+      said: "Keep it short.",
+      scope: "everything",
+      text: "Keep it short.",
+      via: "tap",
+    });
+    expect(stale.isError).toBe(true);
+    expect(instructionsNow().map((i) => i.id)).toStrictEqual([
+      travel,
+      restored,
+    ]);
+    const ended = await writePreference("Keep it short.", {
+      replaces: restored,
+      until: "now",
+    });
+    expect(instructionsNow().map((i) => i.id)).toStrictEqual([travel]);
+    const revived = await writePreference("Keep it short.", {
+      replaces: ended,
+      restore: brief,
+    });
+    expect(instructionsNow().map((i) => i.id)).toStrictEqual([travel, revived]);
+  });
 });

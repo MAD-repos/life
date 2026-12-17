@@ -219,6 +219,10 @@ Next: [`brand.md`](brand.md) for how it looks.
 
 ### Editing Settings on the phone
 
+Settings → Preferences shows the current wording as a single page of editable paragraphs. Tap a paragraph to amend it or dictate a change. The plus adds a distinct preference. More holds the scope, original words, applicable controls and end date. You can also end a preference or delete it there. History shows earlier wording and asks before replacing the current version. An expired preference restored without an end date stays active.
+
+Ask Life can amend a preference, combine related wording or end it. An exception can live in the same paragraph as the general preference. Independent requests stay separate. An edit that races another change leaves the draft visible and asks for a refresh.
+
 Structured settings open as fields, lists or named values. Save writes the whole value once; Life validates it before keeping it. Mail alerts take the sender and recipient together. Unknown voice settings show Unavailable until the voice server answers. Completed setup steps can be opened again on the computer.
 
 A completed Ask Life reply rereads settings even when it is a replay. Forget disconnects the chosen connection without deleting recordings. Replacing an unreachable pendant asks again before the phone forgets it.

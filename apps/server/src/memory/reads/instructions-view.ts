@@ -14,6 +14,7 @@ import {
   EFFECT_LABELS,
   EFFECTS,
   effectOf,
+  instructionHistoryOf,
   instructionsNow,
   instructionsOn,
   NO_EFFECT_LABEL,
@@ -274,6 +275,7 @@ export async function readInstructionsView(
   const matterNow = readMergedInto(d);
   const all = readInstructions().map((i) => onMattersNow(i, matterNow));
   const inForce = new Set(live.map((i) => i.id));
+  const successor = instructionHistoryOf(all, d);
   const history = all
     .filter((i) => !(inForce.has(i.id) || isGone(i.id, d)) && isFound(i))
     .reverse();
@@ -282,10 +284,7 @@ export async function readInstructionsView(
     defaults,
     effects: EFFECT_CHOICES,
     groups,
-    history: items.map((i) => {
-      const by = all.find((n) => n.replaces === i.id && !isGone(n.id, d));
-      return { ...shown(i), ...(by ? { replacedBy: by.id } : {}) };
-    }),
+    history: items.map((i) => Object.assign(shown(i), successor(i.id))),
     ...(next === undefined ? {} : { next }),
   };
 }

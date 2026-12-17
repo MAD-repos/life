@@ -2,11 +2,21 @@ import type { z } from "zod";
 import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
+import { notDone } from "../../core/refused";
+import { deletionsNow } from "../corrections/corrections";
+import { isGone } from "../corrections/deletions";
+import { readMergedInto } from "../matters/matter-index-reads";
 import {
   INSTRUCTIONS,
   InstructionRequest,
+  instructionHistoryOf,
+  instructionsNow,
   isLiveOf,
   OwnerInstruction,
+  onMattersNow,
+  predecessorsOf,
+  readInstructions,
+  withInstructionLock,
 } from "./instructions";
 import { applyRuleToOpenMatters } from "./rule-matches";
 
@@ -14,6 +24,96 @@ import { applyRuleToOpenMatters } from "./rule-matches";
 // `apply_owner_instruction`, `bun life instructions`): the line kept, then what it does to the open work at once. Its own file:
 // `instructions.ts` importing the rule's readers would close an import cycle. What it does to matters is passed in
 // (`matterOpsOf`): matters sit above the ledger.
+
+type Request = z.output<typeof InstructionRequest>;
+const STALE =
+  "This preference changed. Refresh Preferences and check the current wording.";
+
+const restoredSourceOf: (
+  request: Request,
+  live: OwnerInstruction[]
+) => OwnerInstruction = (
+  request: Request,
+  live: OwnerInstruction[]
+): OwnerInstruction => {
+  const { restore, replaces, alsoReplaces, effect } = request;
+  if (restore === undefined || replaces === undefined) {
+    throw notDone(STALE);
+  }
+  const all = readInstructions();
+  const d = deletionsNow();
+  const saved = all.find((i) => i.id === restore);
+  if (
+    saved === undefined ||
+    isGone(restore, d) ||
+    live.some((i) => i.id === restore) ||
+    alsoReplaces !== undefined ||
+    instructionHistoryOf(all, d)(restore).restoreTarget !== replaces
+  ) {
+    throw notDone(STALE);
+  }
+  const source = onMattersNow(saved, readMergedInto(d));
+  if (
+    source.text !== request.text ||
+    source.scope !== request.scope ||
+    source.effect?.kind !== effect ||
+    source.effect?.about !==
+      (effect === undefined ? undefined : (request.about ?? request.scope))
+  ) {
+    throw notDone("Restore the saved preference before editing it.");
+  }
+  return source;
+};
+
+const revisionSourceOf: (
+  request: Request,
+  now: Date
+) => OwnerInstruction | undefined = (
+  request: Request,
+  now: Date
+): OwnerInstruction | undefined => {
+  const { replaces, alsoReplaces, restore, effect } = request;
+  if (
+    replaces === undefined &&
+    alsoReplaces === undefined &&
+    restore === undefined
+  ) {
+    return undefined;
+  }
+  if (replaces === undefined) {
+    throw notDone("Name the preference to change in replaces.");
+  }
+  const targets = predecessorsOf(request);
+  if (new Set(targets).size !== targets.length) {
+    throw notDone("Name each preference once.");
+  }
+  const live = instructionsNow(now);
+  if (restore !== undefined) {
+    return restoredSourceOf(request, live);
+  }
+  const previous = live.find((i) => i.id === replaces);
+  if (previous === undefined) {
+    throw notDone(STALE);
+  }
+  if (alsoReplaces !== undefined) {
+    for (const id of targets) {
+      const old = live.find((i) => i.id === id);
+      if (old === undefined) {
+        throw notDone(STALE);
+      }
+      if (
+        effect !== undefined ||
+        old.effect !== undefined ||
+        old.until !== previous.until
+      ) {
+        throw notDone(
+          "Only combine written preferences with the same expiry. Change controls separately."
+        );
+      }
+    }
+  }
+  return previous;
+};
 
 /** What an instruction does to matters: a rule's (`RuleMatterOps`). */
 export type InstructionMatterOps = Parameters<typeof applyRuleToOpenMatters>[1];
@@ -32,32 +132,41 @@ export async function applyInstruction(
   if (!isLiveOf(line, new Set(), clock())) {
     return { closed: [], line };
   }
-  const closed = await applyRuleToOpenMatters(line, apply);
+  const closed = await applyRuleToOpenMatters(line, apply, true);
   return { closed, line };
 }
 
-/**
- * Appends his instruction `r`, stamped now; `until: "now"` stamps that same instant on Life's clock. A code effect is
- * held to `about`, or to `scope` when that is already a subject key.
- */
+/** Validate and append against one snapshot. Omitting the end preserves it on edits. */
 export function appendOwnerInstruction(r: z.input<typeof InstructionRequest>) {
-  const { about, alert, effect, until, ...parsed } =
-    InstructionRequest.parse(r);
-  const at = clock().toISOString();
-  const line: OwnerInstruction = {
-    ...parsed,
-    at,
-    id: newId("ins"),
-    schemaVersion: 2,
-    ...(effect !== undefined && {
-      effect: {
-        about: about ?? parsed.scope,
-        kind: effect,
-        ...(alert === undefined ? {} : { spec: alert }),
-      },
-    }),
-    ...(until !== undefined && { until: until === "now" ? at : until }),
-  };
-  appendJsonl(INSTRUCTIONS, OwnerInstruction, [line]);
-  return line;
+  const request = InstructionRequest.parse(r);
+  return withInstructionLock(() => {
+    const { about, alert, effect, until, restore, ...parsed } = request;
+    const now = clock();
+    const at = now.toISOString();
+    const source = revisionSourceOf(request, now);
+    const end = until ?? (restore === undefined ? source?.until : undefined);
+    const supplied = restore === undefined ? alert : undefined;
+    const spec =
+      effect === "alert" ? (supplied ?? source?.effect?.spec) : undefined;
+    if (effect === "alert" && !spec && end !== "now") {
+      throw notDone("An alert needs a matching filter. Ask Life to set it up.");
+    }
+    const line: OwnerInstruction = {
+      ...parsed,
+      at,
+      id: newId("ins"),
+      schemaVersion: 2,
+      ...(effect !== undefined && {
+        effect: {
+          about: about ?? parsed.scope,
+          kind: effect,
+          ...(spec === undefined ? {} : { spec }),
+        },
+      }),
+      ...(end !== undefined &&
+        end !== "never" && { until: end === "now" ? at : end }),
+    };
+    appendJsonl(INSTRUCTIONS, OwnerInstruction, [line]);
+    return line;
+  });
 }

@@ -146,3 +146,14 @@ private func line(id: String, scope: String, effect: String) throws -> Instructi
     let text = String(decoding: try encoder.encode(DesignChange.resetAll), as: UTF8.self)
     #expect(text == #"{"kind":"resetAll"}"#)
 }
+
+@Test func restoringAPreferenceReplacesTheLatestRevisionAndKeepsItsControl() throws {
+    let view = try InstructionsView.parsed(wireText("life/read_instructions.json"))
+    let prior = try #require(view.history?.first)
+    let request = try #require(prior.restoration(at: Date(timeIntervalSince1970: 0)))
+    #expect(request.restore == prior.id)
+    #expect(request.replaces == view.groups.last?.lines.first?.id)
+    #expect(request.scope == prior.scope && request.effect == prior.effect && request.about == prior.about)
+    #expect(request.text == prior.text && request.via == "tap")
+    #expect(view.groups.first?.lines.first?.restoration(at: Date(timeIntervalSince1970: 0)) == nil)
+}

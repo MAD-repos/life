@@ -29,6 +29,7 @@ enum AID {
     static func pairedAppRevoke(_ client: String) -> String { "settings.pairedApp.revoke.\(client)" }
     internal static let pairingCodeMint: String = "settings.pairingCode.mint"
     internal static let pairingCodeValue: String = "settings.pairingCode.value"
+    static let preferences = "settings.preferences"
     static let instructionsHistory = "settings.instructions.history"
     static let instructionsAdd = "settings.instructions.add"
 

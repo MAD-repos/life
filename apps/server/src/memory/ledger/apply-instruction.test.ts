@@ -1,13 +1,14 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { MatterNow } from "../../records/matter-event";
 import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
-import { matterOpsOf } from "../matters/matter-controls";
+import { matterOpsOf, reopenMatter } from "../matters/matter-controls";
 import { readUnmergedMatters } from "../matters/matter-index-reads";
-import { applyInstruction } from "./apply-instruction";
+import { appendOwnerInstruction, applyInstruction } from "./apply-instruction";
 import { INSTRUCTIONS, instructionsNow } from "./instructions";
 
 // The one way an instruction comes in: kept, then applied to the open work at once. Made-up shops and suppliers.
@@ -94,4 +95,128 @@ test("no model runs on save for a code effect, nor for a line already ended", as
   expect(
     readUnmergedMatters(NO_DELETIONS, file).find((m) => m.id === id)?.lifecycle
   ).toBe("open");
+});
+
+describe("preference amendments", () => {
+  test("amending a preference while its match is pending leaves open work untouched", async () => {
+    const { file } = openMatterIn("Restock cups");
+    const rule = { said, scope: "supplier orders", text: said };
+    const result = await applyInstruction(rule, {
+      ...matterOpsOf(undefined, file),
+      match: async (
+        _: unknown,
+        live: readonly MatterNow[]
+      ): Promise<MatterNow[]> => {
+        const [current] = instructionsNow();
+        if (current === undefined) {
+          throw new Error("Missing preference");
+        }
+        await applyInstruction(
+          { ...rule, replaces: current.id, until: "now" },
+          matterOpsOf(undefined, file)
+        );
+        return [...live];
+      },
+    });
+    expect(result.closed).toStrictEqual([]);
+    expect(instructionsNow()).toStrictEqual([]);
+    expect(readUnmergedMatters(NO_DELETIONS, file)[0]?.lifecycle).toBe("open");
+  });
+});
+
+describe("reopen", () => {
+  test("reopening a matter survives a rewrite and consolidation of its preference", async () => {
+    const { file, id } = openMatterIn("Supplier order");
+    const rule = { said, scope: "supplier orders", text: said };
+    const ops = {
+      ...matterOpsOf(undefined, file),
+      match: (_: unknown, live: readonly MatterNow[]) =>
+        Promise.resolve([...live]),
+    };
+    const original = await applyInstruction(rule, ops);
+    expect(original.closed.map((m) => m.id)).toStrictEqual([id]);
+    expect(reopenMatter(id, { file })?.rejectedClosures).toContain(
+      original.line.id
+    );
+    const revised = await applyInstruction(
+      {
+        ...rule,
+        text: "Leave supplier orders alone",
+        replaces: original.line.id,
+      },
+      ops
+    );
+    expect(revised.closed).toStrictEqual([]);
+    const other = appendOwnerInstruction({
+      ...rule,
+      text: "Use the short shop name",
+    });
+    const merged = await applyInstruction(
+      { ...rule, replaces: other.id, alsoReplaces: [revised.line.id] },
+      ops
+    );
+    expect(merged.closed).toStrictEqual([]);
+    expect(readUnmergedMatters(NO_DELETIONS, file)[0]?.lifecycle).toBe("open");
+  });
+});
+
+describe("consolidation", () => {
+  test("a stale or repeated target refuses the whole edit, and consolidation cannot consume a control or change lifetimes", () => {
+    const rule = { said, scope: "everything", text: "Brief answers" };
+    const prose = appendOwnerInstruction(rule);
+    const timed = appendOwnerInstruction({
+      ...rule,
+      text: "Longer explanations",
+      until: "2099-12-01T22:00:00Z",
+    });
+    const control = appendOwnerInstruction({
+      ...rule,
+      about: "all",
+      effect: "quiet",
+    });
+    const edit = { ...rule, replaces: prose.id };
+    for (const id of [prose.id, timed.id, control.id, "ins_000000000999"]) {
+      expect(() =>
+        appendOwnerInstruction({ ...edit, alsoReplaces: [id] })
+      ).toThrow();
+    }
+    expect(instructionsNow()).toStrictEqual([prose, timed, control]);
+    const updated = appendOwnerInstruction({ ...rule, replaces: timed.id });
+    expect(updated.until).toBe(timed.until);
+    expect(() =>
+      appendOwnerInstruction({ ...rule, replaces: timed.id })
+    ).toThrow("changed");
+    expect(
+      appendOwnerInstruction({ ...rule, replaces: updated.id, until: "never" })
+        .until
+    ).toBeUndefined();
+  });
+});
+
+describe("alert edits", () => {
+  test("editing and restoring an exact alert keeps its server-side filter", () => {
+    const args = {
+      said,
+      scope: "all",
+      effect: "alert" as const,
+      text: "Package arrivals",
+    };
+    const original = appendOwnerInstruction({
+      ...args,
+      alert: { filter: { person: "person:shop" } },
+    });
+    const edited = appendOwnerInstruction({
+      ...args,
+      text: "Packages",
+      replaces: original.id,
+    });
+    expect(edited.effect).toStrictEqual(original.effect);
+    const restored = appendOwnerInstruction({
+      ...args,
+      replaces: edited.id,
+      restore: original.id,
+    });
+    expect(restored.effect).toStrictEqual(original.effect);
+    expect(() => appendOwnerInstruction(args)).toThrow("filter");
+  });
 });

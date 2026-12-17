@@ -76,7 +76,7 @@
   "IncidentCards": "Pendant/IncidentCards.swift",
   "InfoButton": "Settings/InfoButton.swift",
   "InstructionLine": "Settings/InstructionLine.swift",
-  "InstructionPage": "Settings/InstructionPage.swift",
+  "PreferenceEditor": "Settings/InstructionPage.swift",
   "InstructionsHistoryPage": "Settings/InstructionsHistoryPage.swift",
   "InstructionsPage": "Settings/InstructionsPage.swift",
   "ItemDisc": "Thread/ItemDisc.swift",

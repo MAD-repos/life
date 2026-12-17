@@ -197,6 +197,29 @@ import XCTest
     }
 }
 
+@MainActor final class SE3EditPreferencesTests: FlowTest {
+    func testAmendParagraph() {
+        launch("SE3", open: "life://open?screen=settings")
+        appears(element(AID.settingsSection("general")), "Settings")
+        for _ in 0..<6 where !element(AID.preferences).isHittable { app.swipeUp() }
+        tap(AID.preferences)
+        let paragraph = text("Keep answers brief")
+        appears(paragraph, "the current preference")
+        XCTAssertFalse(text("Only a few words").exists)
+        paragraph.tap()
+        let field = text("What should Life do?")
+        appears(field, "editable paragraph")
+        field.tap()
+        field.typeText(" Except for strategy.")
+        app.buttons["Save"].firstMatch.tap()
+        poll("one amendment to the opened preference") {
+            let writes = self.calls().filter { $0["tool"] as? String == "apply_owner_instruction" }
+            return writes.count == 1 && writes[0]["replaces"] as? String == "ins_000000000022"
+                && (writes[0]["text"] as? String)?.contains("strategy") == true
+        }
+    }
+}
+
 /// SE2: a link to a setting opens its section on a cold cache once the first read lands (#2827); its Mac step's "On
 /// your Mac" is one `open_mac_setup_step`; a paired app's Revoke, after "Are you sure?", is one `revoke_paired_app`.
 @MainActor final class SE2SettingsMacStepAndPairedAppTests: FlowTest {

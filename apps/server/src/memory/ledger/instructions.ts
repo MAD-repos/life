@@ -3,14 +3,15 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { readAppendedMatching } from "../../core/jsonl";
+import { withSyncLock } from "../../core/lock";
 import { briefText, readOwnerName } from "../../models/prompt-parts";
 import { InstructionId, isoDateTime } from "../../records/fields";
 import { EventFilter } from "../../records/registered-agent";
 import { deletionsNow } from "../corrections/corrections";
-import type { HoldsDeleted } from "../corrections/deletions";
+import type { Deletions, HoldsDeleted } from "../corrections/deletions";
 import { isGone } from "../corrections/deletions";
 import { readMergedInto } from "../matters/matter-index-reads";
-import { MEMORY } from "../store/memory-paths";
+import { MEMORY, OUT } from "../store/memory-paths";
 
 // What he wants of Life, in his words (an instruction: "draft for anyone whose number ends in 3", "keep it short"),
 // held until he ends or replaces it. Its scope is words too, applied by the model that reads it
@@ -111,7 +112,7 @@ export type CodeEffect = z.infer<typeof CodeEffect>;
 
 const MOST_SCOPE = 300;
 const MOST_SAID = 2000;
-const MOST_TEXT = 500;
+const MOST_TEXT = 2000;
 
 /** His scope, in his words ("people whose number ends in 3", "everything"). */
 const ScopeWords = z.string().trim().min(1).max(MOST_SCOPE);
@@ -128,12 +129,16 @@ export const InstructionRequest = z
     effect: z.enum(EFFECTS).optional(),
     /** An instruction it corrects: that one stops; nothing else it does not address changes. */
     replaces: InstructionId.optional(),
+    alsoReplaces: z.array(InstructionId).min(1).optional(),
+    restore: InstructionId.optional(),
     /** His own words that gave it, verbatim (the door finds them in his ask). */
     said: z.string().min(1).max(MOST_SAID),
     scope: ScopeWords,
-    /** The instruction, as Life holds it, one or two lines. */
+    /** The complete current wording. */
     text: z.string().min(1).max(MOST_TEXT),
-    until: z.union([isoDateTime, z.literal("now")]).optional(),
+    until: z
+      .union([isoDateTime, z.literal("now"), z.literal("never")])
+      .optional(),
     /** Made by his tap on the screen (`said`, his typed words or the row's sentence), not said; absent on every older line. */
     via: z.literal("tap").optional(),
   })
@@ -156,6 +161,7 @@ export const OwnerInstruction = z
     effect: CodeEffect.optional(),
     id: InstructionId,
     replaces: InstructionId.optional(),
+    alsoReplaces: z.array(InstructionId).min(1).optional(),
     said: z.string().min(1).max(MOST_SAID),
     schemaVersion: z.literal(2),
     scope: ScopeWords,
@@ -229,10 +235,58 @@ export const onMattersNow = (
   }),
 });
 
+/** Serialize the short check and append across the phone, session and CLI. Never hold across a model call. */
+export const withInstructionLock: <T>(run: () => T) => T = <T>(
+  run: () => T
+): T => withSyncLock(join(OUT, "instructions.lock"), run);
+
+type Replacements = Pick<OwnerInstruction, "replaces" | "alsoReplaces">;
+export const predecessorsOf: (i: Replacements) => string[] = (
+  i: Replacements
+): string[] => [...(i.replaces ? [i.replaces] : []), ...(i.alsoReplaces ?? [])];
+
+/** A history entry can only replace the latest version the owner saw, including an ended one.
+ * A fork or deletion breaks the chain rather than guessing which version to overwrite. */
+interface Revision {
+  replacedBy?: string;
+  restoreTarget?: string;
+}
+type HistoryLookup = (id: string) => Revision;
+export const instructionHistoryOf: (
+  all: readonly OwnerInstruction[],
+  d: Deletions
+) => HistoryLookup = (
+  all: readonly OwnerInstruction[],
+  d: Deletions
+): HistoryLookup => {
+  const next = new Map<string, string | undefined>();
+  for (const i of all) {
+    for (const id of predecessorsOf(i)) {
+      next.set(id, next.has(id) || isGone(i.id, d) ? undefined : i.id);
+    }
+  }
+  return (id: string): Revision => {
+    const seen = new Set<string>();
+    let tip: string | undefined = id;
+    while (tip !== undefined && next.has(tip)) {
+      if (seen.has(tip)) {
+        return {};
+      }
+      seen.add(tip);
+      tip = next.get(tip);
+    }
+    const by = next.get(id);
+    return {
+      ...(by === undefined ? {} : { replacedBy: by }),
+      ...(tip === undefined ? {} : { restoreTarget: tip }),
+    };
+  };
+};
+
 /** Every instruction in force now, oldest first: one he deleted (a `deleted` correction naming its id) is none. */
 export function instructionsNow(now = clock()): OwnerInstruction[] {
   const all = readInstructions();
-  const replaced = new Set(all.flatMap((i) => i.replaces ?? []));
+  const replaced = new Set(all.flatMap(predecessorsOf));
   const d = deletionsNow();
   const matterNow = readMergedInto(d);
   return all
@@ -412,15 +466,13 @@ const PRECEDENCE =
 const USE: Record<StandingStep, string> = {
   agent:
     "Follow them in this work wherever their scope reaches it; each is {{owner}}'s own wish, not a suggestion.",
-  main: "Follow them in every answer and act wherever their scope reaches it; each is {{owner}}'s own wish, not a suggestion.",
+  main: "Follow them in every answer and act wherever they apply. When {{owner}} changes a preference, amend the current wording with apply_owner_instruction (replaces, alsoReplaces for a consolidation). Preserve unrelated details and exceptions. Add only a genuinely new preference.",
   observer:
     "Weigh them when you judge what to open, keep, close and how far Life goes; each is {{owner}}'s own wish, not a suggestion.",
 };
 
-/** One line in force as a model reads it: when, where (his scope words), what, his words, and what code also does. Pure. */
+/** One line in force as a model reads it: when, where (his scope words), current wording and what code also does. Pure. */
 const standingLineOf = (i: OwnerInstruction, step: StandingStep) => {
-  const said =
-    i.said.trim() === i.text.trim() ? "" : ` ({{owner}} said: "${i.said}")`;
   const until = i.until ? ` Until ${i.until}.` : "";
   const enforced = i.effect
     ? ` Code also enforces: ${EFFECT_LABELS[i.effect.kind]} (${i.effect.about}).`
@@ -430,7 +482,7 @@ const standingLineOf = (i: OwnerInstruction, step: StandingStep) => {
     step !== "observer" && i.effect?.kind === "sensitive"
       ? "Never bring this up yourself: "
       : "";
-  return `- [${i.id}, ${i.at.slice(0, 10)}] Scope: ${i.scope}. ${unsaid}${i.text}${said}${until}${enforced}`;
+  return `- [${i.id}, ${i.at.slice(0, 10)}] Scope: ${i.scope}. ${unsaid}${i.text}${until}${enforced}`;
 };
 
 /**

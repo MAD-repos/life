@@ -10,40 +10,32 @@ struct InstructionLine: View {
         Group {
             if let open {
                 Button(action: open) {
-                    HStack(alignment: .top, spacing: Metrics.Spacing.m) {
-                        words
-                        RowValue()
-                    }
-                    .contentShape(.rect)
+                    words.frame(minHeight: Metrics.tapTarget).contentShape(.rect)
                 }
                 .buttonStyle(SpringPressStyle(pressedScale: 0.96))
+                .accessibilityHint("Edit preference")
             } else {
                 words
             }
         }
-        .opacity(line.replacedBy == nil && line.deciding != false ? 1 : Metrics.Opacity.dim)
+        .opacity(line.deciding == false ? Metrics.Opacity.dim : 1)
     }
 
     private var words: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            let effect = Text(line.label).foregroundStyle(line.effect == nil ? Palette.ai : Palette.fg)
-            (line.name.map { Text("\($0): \(effect)") } ?? effect).font(.rowTitle)
-            Text("“\(line.said)”").font(.body15).foregroundStyle(Palette.fg).fixedSize(
-                horizontal: false, vertical: true)
-            Text(meta).font(.line).foregroundStyle(Palette.muted)
+            if let context = line.context {
+                Text(context).font(.lineStrong).foregroundStyle(Palette.muted)
+            }
+            Text(line.text).font(.body15).foregroundStyle(Palette.fg)
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            if let until = line.until {
+                Text("Until \(until.formatted())").font(.line).foregroundStyle(Palette.muted)
+            }
             if let over = line.overriddenFor, !over.isEmpty {
                 Text("Overridden for \(over.map { $0.name ?? $0.scope }.formatted(.list(type: .and)))")
                     .font(.heading).foregroundStyle(Palette.ai)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var meta: String {
-        [
-            "Said \(line.at.formatted(.dateTime.day().month()))",
-            line.until.map { "until \($0.formatted(.dateTime.day().month()))" },
-        ]
-        .compactMap(\.self).joined(separator: ", ")
     }
 }

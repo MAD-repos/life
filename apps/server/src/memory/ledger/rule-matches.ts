@@ -8,6 +8,12 @@ import { readPeople } from "../people/read-people";
 import { begin, readsOf } from "../runs/run";
 import { clip } from "../units/units";
 import type { OwnerInstruction } from "./instructions";
+import {
+  instructionsNow,
+  predecessorsOf,
+  readInstructions,
+  withInstructionLock,
+} from "./instructions";
 
 // His words apply at once to the work already open (plan step 4, 3 Dec 2026): an instruction telling Life to drop a
 // topic ("close and don't ask me about X") closes every open matter it covers the moment it is recorded, each closure
@@ -116,23 +122,54 @@ export async function applyRuleToOpenMatters(
     match?: typeof matchesOfRule;
     /** People as folded now (`readPeople`), so a rule on a person reaches a matter that names an older ref of them. */
     refOf?: (ref: string) => string;
-  }
+  },
+  isPersisted = false
 ) {
   if (line.effect !== undefined) {
     return [];
   }
   const fold = refOf ?? (await readPeople()).refOf;
+  // Undo belongs to the preference even after its wording changes or it joins another.
+  const lineage = new Set([line.id]);
+  if (isPersisted && line.replaces) {
+    for (const i of readInstructions().toReversed()) {
+      if (lineage.has(i.id)) {
+        for (const id of predecessorsOf(i)) {
+          lineage.add(id);
+        }
+      }
+    }
+  }
+  const isEligible: (m: MatterNow) => boolean = (m: MatterNow): boolean =>
+    m.rejectedClosures?.every((id) => !lineage.has(id)) ?? true;
   const live = readOpen()
     .map((m) => ({ ...m, people: [...new Set(m.people.map((p) => fold(p)))] }))
-    .filter((m) => !m.rejectedClosures?.includes(line.id));
+    .filter(isEligible);
   let matched: readonly MatterNow[] = [];
   try {
     matched = await match(line, live);
   } catch (e) {
     log("run.error", { ...errorOf(e), rule: line.id, step: "rule-matches" });
   }
-  return matched.flatMap((m) => {
-    const next = dismiss(m.id, line.id);
-    return next ? [{ id: next.id, title: titleOfMatter(next) }] : [];
-  });
+  if (matched.length === 0) {
+    return [];
+  }
+  type Closed = { id: string; title: string }[];
+  const close: () => Closed = (): Closed => {
+    if (isPersisted && instructionsNow().every((i) => i.id !== line.id)) {
+      return [];
+    }
+    const open = new Set(
+      readOpen()
+        .filter(isEligible)
+        .map((m) => m.id)
+    );
+    return matched
+      .filter((m) => open.has(m.id))
+      .flatMap((m) => {
+        const next = dismiss(m.id, line.id);
+        return next ? [{ id: next.id, title: titleOfMatter(next) }] : [];
+      });
+  };
+  return isPersisted ? withInstructionLock(close) : close();
 }
