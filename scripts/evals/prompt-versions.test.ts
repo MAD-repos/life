@@ -12,6 +12,7 @@ import {
   jsonDigest,
   planStageCalls,
   readPromptVersions,
+  readStageSystem,
   receiptCodeDigest,
   receiptCodeFilesOf,
   receiptProblemsOf,
@@ -383,6 +384,26 @@ test("the actual case runner's injected replay cannot emit an accepted live rece
   expect(receipt.mode).toBe("replay");
   expect(receipt.realCalls).toBe(0);
   expect(receipt.outcomes.every((outcome) => outcome.passed)).toBe(true);
+});
+
+describe("registered worker composition", () => {
+  test("only own-Life cases include recovery guidance", async (): Promise<void> => {
+    const stage = "agent-service-brief";
+    const { cases } = STAGES[stage];
+    const variants = await Promise.all(
+      cases.map(async (item): Promise<boolean> => {
+        const system = await readStageSystem(
+          stage,
+          "agent-service-brief.v5.md",
+          item
+        );
+        const isOwnLife = item.ownLife ?? false;
+        expect(system.includes("password recovery")).toBe(isOwnLife);
+        return isOwnLife;
+      })
+    );
+    expect(new Set(variants).size).toBe(2);
+  });
 });
 
 // A newly versioned prompt must replay even when its earlier fixture had only case IDs.

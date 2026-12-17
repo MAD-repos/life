@@ -569,6 +569,76 @@
           font-size: 13px;
         }
       }
+      .rule {
+        width: 100%;
+        min-height: 48px;
+        display: block;
+        font: inherit;
+        color: var(--fg);
+        background: var(--wash);
+        padding: 14px;
+        border: 0;
+        border-radius: 14px;
+        margin-top: 8px;
+        resize: none;
+      }
+      .row > svg:first-child {
+        width: 23px;
+      }
+      .choices {
+        display: flex;
+        padding: 4px;
+        background: var(--wash);
+        border-radius: 99px;
+      }
+      .choices button {
+        background: transparent;
+        padding: 8px;
+        min-height: 44px;
+      }
+      .choices [aria-pressed="true"] {
+        background: var(--fg);
+        color: var(--on);
+      }
+      .date {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .date input {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        opacity: 0;
+        cursor: pointer;
+      }
+      .date input::-webkit-calendar-picker-indicator {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
+      }
+      .date:has(:focus-visible),
+      .rule:focus-visible {
+        outline: 2px solid var(--ai);
+      }
+      blockquote {
+        margin: 20px 0;
+        padding-left: 14px;
+        box-shadow: inset 3px 0 var(--muted);
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+      .value,
+      .inner p {
+        overflow-wrap: anywhere;
+      }
+      .block + .label {
+        margin-top: 20px;
+      }
     </style>
   </head>
   <body>
@@ -622,9 +692,10 @@
       const phone = document.querySelector("#phone"),
         panel = document.querySelector("#panel"),
         mobile = document.querySelector("#mobile");
-      // Demo controls change fixtures only. There are no text inputs, storage or account calls.
+      // Demo controls change fixtures only. Permission notes stay in this page. Credentials are inert samples.
       const scenes = {
         login: ["Sign in", "key"],
+        evidence: ["Already available", "file"],
         manual: ["New login", "edit"],
         provider: ["1Password", "op"],
         code: ["Verification code", "code"],
@@ -638,12 +709,15 @@
         previous,
         proposed,
         suspended,
-        selectedScope,
+        draft,
+        repeat,
+        hasReceipt = false,
+        confirmed = null,
         activity = "",
         dark = false,
         saved = true,
         connected = true,
-        recurring = false,
+        recurring = null,
         keep = false,
         filled = false,
         reveal = false,
@@ -695,8 +769,30 @@
         '<span class="site">' +
         icon("lock", 14) +
         "finch.example</span></div>";
-      const nav = "Office Mac";
-      const scope = () => (proposed ? "Flight receipts · 30 days" : "This task only");
+      const nav = "On Office Mac";
+      // The fixture only has a receipt reader. The demo never interprets typed words as authority.
+      const today = () => {
+        const d = new Date();
+        return [
+          d.getFullYear(),
+          String(d.getMonth() + 1).padStart(2, "0"),
+          String(d.getDate()).padStart(2, "0"),
+        ].join("-");
+      };
+      const escaped = (value) => {
+        const el = document.createElement("span");
+        el.textContent = value;
+        return el.innerHTML;
+      };
+      const valid = (rule) => rule && rule.until >= today() && rule.purpose.trim().length > 0;
+      const until = (rule) =>
+        new Date(rule.until + "T12:00:00").toLocaleDateString("en-GB", { dateStyle: "medium" });
+      const scope = () =>
+        valid(proposed)
+          ? "Read receipts through " + until(proposed)
+          : view === "item"
+            ? "Ask each time"
+            : "This task only";
       const account = "travel@example.com";
       const other = () => btn("choose", "Other login", "secondary");
       const decline = () => btn("deny", "Decline", "secondary");
@@ -705,9 +801,13 @@
         btn(action, title, "primary", disabled ? "disabled" : "") +
         (second ? '<div class="pair">' + second + "</div>" : "") +
         "</div>";
-      const request = () => (saved ? "saved" : connected ? "provider" : "entry");
+      const request = () => (saved || connected ? "choose" : "entry");
       const mainTitle = () =>
-        intro + lead("Sign in to Finch Air", "I’ll get the receipt for your flight to Lisbon.");
+        intro +
+        lead(
+          view === "choose" ? "Which login for Finch Air?" : "Sign in to Finch Air",
+          "I’ll get the receipt for your flight to Lisbon.",
+        );
       const context = () =>
         scene === "sudo"
           ? "Restart the print service on Office Mac."
@@ -716,7 +816,10 @@
         clearTimeout(timer);
         if (id === "provider") connected = true;
         scene = id;
+        if (!valid(recurring)) recurring = null;
         proposed = recurring;
+        confirmed = null;
+        hasReceipt = id === "evidence";
         previous = "";
         keep = false;
         filled = false;
@@ -728,6 +831,10 @@
         codeReady = false;
         pendingSave = false;
         view = id === "login" ? request() : id === "manual" ? "entry" : id;
+        if (id === "evidence") {
+          end = "I found the receipt attached to your booking email. No sign-in needed.";
+          view = "thread";
+        }
         render();
       }
       function controls() {
@@ -779,7 +886,7 @@
                 "scene-" + key,
                 (glyph === "op" ? op : icon(glyph, 19)) +
                   "<span>" +
-                  (key === "login" && saved ? "Saved login" : title) +
+                  title +
                   "</span>" +
                   icon("next", 15),
                 "scenario",
@@ -804,6 +911,10 @@
         };
       }
       function explain() {
+        if (hasReceipt && scene === "evidence")
+          return "The verified document was already available. No account access or new approval was needed.";
+        if (view === "scope" || view === "review")
+          return "Describe the goal in your own words. Only the exact action you confirm can run. If it cannot be limited that way, use a single approval.";
         if (view === "thread" && end)
           return "The task gets the outcome only. A refusal ends the request. No fallback account or automatic retry.";
         if (view === "error")
@@ -835,38 +946,75 @@
           case "scope":
             return (
               intro +
-              lead("When can Life sign in?", "Only for " + account + " at finch.example.") +
-              block(
-                [false, true]
-                  .map((on) =>
-                    btn(
-                      on ? "repeat" : "once",
-                      icon(on ? "file" : "time") +
-                        '<span class="value"><b>' +
-                        (on ? "Flight receipts" : "This task only") +
-                        "</b><small>" +
-                        (on ? "For 30 days, for receipts only." : "Ask again next time.") +
-                        "</small></span>" +
-                        (selectedScope === on ? icon("check") : ""),
-                      selectedScope === on ? "row chosen" : "row",
-                      'aria-pressed="' + (selectedScope === on) + '"',
-                    ),
-                  )
-                  .join(""),
+              lead("When can Life sign in?", "As " + account) +
+              '<div class="choices group" role="group" aria-label="Access">' +
+              btn(
+                "single",
+                previous === "item" ? "Ask each time" : "Just once",
+                "secondary",
+                'aria-pressed="' + !repeat + '"',
               ) +
-              actions("confirmScope", previous === "item" ? "Save access" : "Done") +
-              hint("Booking or changing a flight still needs approval.")
+              btn("repeat", "Recurring", "secondary", 'aria-pressed="' + repeat + '"') +
+              "</div>" +
+              (!repeat
+                ? hint(
+                    previous === "item"
+                      ? "Life will ask before signing in again."
+                      : valid(recurring)
+                        ? "This sign-in is for this task only. Existing access stays active until you revoke it in Vault."
+                        : "Life will sign in only for this task.",
+                  ) + actions("once", previous === "item" ? "Save" : "Continue")
+                : '<label class="label" for="purpose">What should Life do?</label>' +
+                  '<textarea id="purpose" class="rule" maxlength="240" rows="2" autocomplete="off" spellcheck="false" placeholder="Get my flight receipts for expenses">' +
+                  escaped(draft.purpose) +
+                  "</textarea>" +
+                  '<label class="label" for="until">Allow through</label><div class="rule date"><span id="dateText">' +
+                  (draft.until ? until(draft) : "Choose a date") +
+                  "</span>" +
+                  icon("time", 18) +
+                  '<input id="until" type="date" min="' +
+                  today() +
+                  '" value="' +
+                  draft.until +
+                  '"></div>' +
+                  actions("review", "Review access", "", !valid(draft)))
+            );
+          case "review":
+            return (
+              intro +
+              lead("Allow this access?") +
+              '<blockquote dir="auto">' +
+              escaped(draft.purpose) +
+              "</blockquote>" +
+              label("Example proposal for this receipt") +
+              block(
+                '<div class="row">' +
+                  icon("file") +
+                  '<span class="value"><b>Read flight receipts only</b><small>' +
+                  account +
+                  "</small><small>Each time you ask</small><small>Through " +
+                  until(draft) +
+                  "</small></span></div>",
+              ) +
+              note("This example can only read receipts. If that doesn’t fit, use one approval.") +
+              actions(
+                "confirmScope",
+                previous === "item" ? "Allow access" : "Sign in & allow",
+                btn("scopeEdit", "Edit", "secondary") +
+                  btn("once", previous === "item" ? "Ask each time" : "Use once", "secondary"),
+                !valid(draft),
+              )
             );
           case "choose":
             return (
-              intro +
-              lead("Choose a login") +
+              mainTitle() +
               block(
                 (saved ? row("local", "key", account, "Saved in Life") : "") +
-                  (connected ? row("provider", "op", "Use 1Password", "Choose an account there") : "") +
+                  (connected ? row("op", "op", "Use 1Password", "Choose an account there") : "") +
                   row("entry", "edit", "Enter login", "Type or use AutoFill"),
               ) +
-              actions("back", "Back")
+              btn("deny", "Decline", "secondary group") +
+              note("Only the login you choose will be used.")
             );
           case "provider":
             return (
@@ -888,7 +1036,9 @@
                   account +
                   "</b><small>Personal · Finch Air</small></span></div>",
               ) +
-              hint("Life will use this login once. The approval in 1Password expires after 30 days.") +
+              hint(
+                "Life will ask again for a new task. 1Password may remember your approval for up to 30 days.",
+              ) +
               actions("grant", "Allow access", btn("entry", "Enter login", "secondary") + decline())
             );
           case "entry":
@@ -967,7 +1117,9 @@
                       "item",
                       "key",
                       "Finch Air",
-                      account + " · " + (recurring ? "30 days" : "Ask each time"),
+                      account +
+                        " · " +
+                        (valid(recurring) ? "Through " + until(recurring) : "Ask each time"),
                     ),
                   )
                 : hint("No saved logins. You can save one when you sign in.")) +
@@ -989,7 +1141,10 @@
               intro +
               lead("Finch Air", account) +
               block(row("scope", "time", "Access", scope())) +
-              (recurring ? btn("revoke", "Stop using", "link") : "") +
+              (valid(recurring)
+                ? hint("Your words · " + escaped(recurring.purpose)) +
+                  btn("revoke", "Stop using", "link")
+                : "") +
               btn("delete", "Delete from Life", "link bad") +
               hint("Deleting this login won’t sign you out of Finch Air.")
             );
@@ -1044,7 +1199,7 @@
               (end || progress || "I need your help to continue.") +
               "</p>" +
               (end
-                ? end.startsWith("I found")
+                ? hasReceipt
                   ? block(row("receipt", "file", "Lisbon flight receipt", "Finch Air · PDF"))
                   : ""
                 : progress
@@ -1056,7 +1211,7 @@
                         icon("jump", 16),
                       "link",
                     )) +
-              (recurring && saved && end.startsWith("I found")
+              (valid(recurring) && saved && hasReceipt
                 ? btn("nextReceipt", icon("file", 16) + "Try another receipt", "link")
                 : "") +
               btn("again", icon("reload", 16) + "Replay request", "link")
@@ -1105,6 +1260,7 @@
       function finish() {
         clearTimeout(timer);
         progress = "";
+        hasReceipt = scene !== "sudo";
         end =
           scene === "sudo"
             ? "Printing is running again. The queue is moving."
@@ -1124,9 +1280,11 @@
             go("code");
             return;
           }
+          if (valid(confirmed)) recurring = proposed = confirmed;
+          confirmed = null;
           if (pendingSave) {
             saved = true;
-            recurring = proposed = false;
+            recurring = proposed = null;
           }
           progress = "";
           go("success");
@@ -1141,7 +1299,7 @@
             break;
           case "saved":
             saved = !saved;
-            recurring = false;
+            recurring = null;
             return reset("login");
           case "connected":
             connected = !connected;
@@ -1149,9 +1307,11 @@
           case "reset":
             activity = "";
             saved = connected = true;
-            recurring = false;
+            recurring = null;
             return reset("login");
           case "nextReceipt":
+            if (!saved || !valid(recurring)) return reset("login");
+            hasReceipt = false;
             scene = "login";
             end = "";
             previous = "";
@@ -1160,33 +1320,46 @@
           case "again":
             return reset(scene);
           case "entry":
+            previous = "";
             filled = false;
             reveal = false;
             keep = false;
             return go("entry");
           case "local":
+            previous = "";
             return go("saved");
           case "choose":
             previous = view;
             return go("choose");
+          case "repeat":
+          case "single":
+            repeat = a === "repeat";
+            break;
           case "scope":
             previous = view;
-            selectedScope = proposed;
+            repeat = !!valid(proposed);
+            draft = valid(proposed) ? { ...proposed } : { purpose: "", until: "" };
+            return go("scope");
+          case "scopeEdit":
             return go("scope");
           case "once":
-          case "repeat":
-            selectedScope = a === "repeat";
-            break;
-          case "confirmScope":
-            proposed = selectedScope;
-            if (previous === "item") recurring = proposed;
+            proposed = null;
+            if (previous === "item") recurring = null;
             return go(previous);
+          case "confirmScope":
+            if (!valid(draft)) return go("scope");
+            if (previous === "item") {
+              recurring = proposed = { ...draft };
+              return go("item");
+            }
+            confirmed = { ...draft };
+            return run("Signing in…");
           case "revoke":
-            proposed = recurring = false;
+            proposed = recurring = null;
             break;
           case "erase":
             saved = false;
-            recurring = false;
+            recurring = null;
             return go("vault");
           case "switchOp":
             connected = !connected;
@@ -1211,7 +1384,6 @@
             filled = reveal = false;
             return run("Signing in…", true);
           case "login":
-            recurring = proposed;
             return run("Signing in…");
           case "grant":
             return run("Signing in…");
@@ -1227,6 +1399,8 @@
             return finish();
           case "deny":
           case "stop":
+            confirmed = null;
+            hasReceipt = false;
             end =
               a === "stop"
                 ? "I stopped. The sign-in status is still unknown."
@@ -1238,8 +1412,18 @@
           case "back":
             if (view === "thread")
               return progress ? go("progress") : end ? reset(scene) : go(suspended || request());
-            if (view === "choose" || view === "scope") return go(previous);
-            if (view === "op") return go("provider");
+            if (view === "review") return go("scope");
+            if (view === "scope") return go(previous);
+            if (view === "choose" && previous) {
+              const last = previous;
+              previous = "";
+              return go(last);
+            }
+            if (view === "saved") {
+              previous = "";
+              return go("choose");
+            }
+            if (view === "op") return go(scene === "provider" ? "provider" : "choose");
             if (view === "delete") return go("item");
             if (["connect", "disconnect", "item"].includes(view)) return go("vault");
             if (view === "receipt") return go("thread");
@@ -1254,6 +1438,15 @@
         }
         render();
       }
+      phone.addEventListener("input", (e) => {
+        if (view !== "scope") return;
+        if (e.target.id === "purpose") draft.purpose = e.target.value;
+        if (e.target.id === "until") {
+          draft.until = e.target.value;
+          document.getElementById("dateText").textContent = draft.until ? until(draft) : "Choose a date";
+        }
+        phone.querySelector('[data-act="review"]').disabled = !valid(draft);
+      });
       document.addEventListener("click", (e) => {
         const b = e.target.closest("button[data-act]");
         if (b && !b.disabled) handle(b.dataset.act);
@@ -1263,7 +1456,7 @@
         const flags = Number(e.target.value);
         saved = !!(flags & 1);
         connected = !!(flags & 2);
-        recurring = false;
+        recurring = null;
         reset("login");
       };
       reset("login");

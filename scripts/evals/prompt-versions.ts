@@ -30,6 +30,7 @@ export interface StageCase {
   checks?: { path: string; equals?: unknown; includes?: string }[];
   id: string;
   input?: unknown;
+  ownLife?: boolean;
   preview?: {
     ask: string;
     context: string;
@@ -399,7 +400,8 @@ const readAssignmentMessage = async (
   return spendingStopMessageOf(usd, stop, step).line;
 };
 const readAgentStageSystem = async (
-  stage: string
+  stage: string,
+  isOwnLife = false
 ): Promise<string | undefined> => {
   if (stage === "spending-stop-waiting") {
     const { spendingStopWaitingMessage } = await import(
@@ -416,7 +418,7 @@ const readAgentStageSystem = async (
       "@life/server/src/agent-service/assignments/agent-packet"
     );
     return stage === "agent-service-brief"
-      ? rulesOf(context.worker, false)
+      ? rulesOf(context.worker, isOwnLife)
       : readMainBrief();
   }
   if (stage === "first-turn" || stage === "spending-stop") {
@@ -452,7 +454,7 @@ export async function readStageSystem(
   const { briefText, promptText } = await import(
     "@life/server/src/models/prompt-parts"
   );
-  const agentText = await readAgentStageSystem(stage);
+  const agentText = await readAgentStageSystem(stage, item.ownLife);
   if (agentText !== undefined) {
     return agentText;
   }

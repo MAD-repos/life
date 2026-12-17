@@ -49,7 +49,7 @@ import {
 // hold (`rulesOf`): its brief, then the agent tool contract.
 
 /**
- * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v4.md`): the
+ * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v5.md`): the
  * agent tool contract, his one gate (what waits on his yes), Life's voice for its cards, where it may write and how it
  * waits; on his own Life, the send guard (`send-guard.ts`); while he connected Apify
  * (his word of 22 Nov 2026), how to use it.
@@ -60,7 +60,7 @@ function contractOf(id: string, isOwn: boolean) {
     ...(!isOwn && isSecondLifeReading() ? ["secondLifeReading"] : []),
     ...(apifyToken() === undefined ? [] : ["apify"]),
   ];
-  return briefText("agent-service-brief.v4", on, {
+  return briefText("agent-service-brief.v5", on, {
     id,
     lifeVoice: lifeVoice(),
     recipientRule: RECIPIENT_RULE,

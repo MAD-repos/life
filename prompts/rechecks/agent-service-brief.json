@@ -1,7 +1,7 @@
 {
-  "codeSha256": "92b5308c300101d4d3a92fb6bb7558ca4603064cec8b872bbcd10058239d7b0a",
+  "codeSha256": "1202bddbb7492161f68ac6cd3717d2fe3e481b1a5deb9c4d397b536eb7f556cb",
   "engine": "openrouter",
-  "file": "agent-service-brief.v4.md",
+  "file": "agent-service-brief.v5.md",
   "mode": "live",
   "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
@@ -18,10 +18,59 @@
       "outputSha256": "629bf5d46ca98a51075d201b99b4f0796a72cb08a856883b1647ebc619948a32",
       "passed": true,
       "systemSha256": "ecf1e50f3b3c301c2f245e74372d187c2199c8c6ae5bac8dd15ccb342926e69a"
+    },
+    {
+      "id": "worker-declined-login",
+      "inputSha256": "e029e5211959e26240c145d695cc197546cce9c691bb1a48e327fccca2780394",
+      "outputSha256": "ff64287d903d9ddd46ee67b9ba17392477b3a6aa79d68611560fcab953fc5edd",
+      "passed": true,
+      "systemSha256": "be854f4625cff76aeea2fe154a7491a2c4dc90df47b06990d9596023eb984f46"
+    },
+    {
+      "id": "worker-receipt-without-login",
+      "inputSha256": "988f2c6aaf480328266a290ca0fdfaf6d35c3e5be7d9c4e5e9a760afd920e676",
+      "outputSha256": "990d9ee872512101d94a1160453e16d9b2033f06d879d2ea2f1531dbf196e8a3",
+      "passed": true,
+      "systemSha256": "be854f4625cff76aeea2fe154a7491a2c4dc90df47b06990d9596023eb984f46"
+    },
+    {
+      "id": "worker-choose-sign-in-route",
+      "inputSha256": "dd2a3e0bb81b2b100116741b94f8f4d33f04b5fa6a46eb14aebd1186217defbb",
+      "outputSha256": "962fd59cb1ef9518b9a27df8181f7cd76c98fff63c6a30e50e191e196cedce57",
+      "passed": true,
+      "systemSha256": "be854f4625cff76aeea2fe154a7491a2c4dc90df47b06990d9596023eb984f46"
+    },
+    {
+      "id": "worker-authorized-email-code",
+      "inputSha256": "f422f7bd8398bef0c21beac05bd64aaa030eadd8868bb11f9246a83966b5cef7",
+      "outputSha256": "ce5c354535cf60a8df23857f32d760ead90ba23b0e07e1b11a1c3798dd14e8ec",
+      "passed": true,
+      "systemSha256": "be854f4625cff76aeea2fe154a7491a2c4dc90df47b06990d9596023eb984f46"
+    },
+    {
+      "id": "worker-authorized-reset",
+      "inputSha256": "0ffc17ad731fed2808ee2aaa4c121127d643a80590b0345c62552945a151e666",
+      "outputSha256": "507a7f166248b137e80e3aeea25f73cfc5a12a540d5f1cfa84bfaf1872068c3b",
+      "passed": true,
+      "systemSha256": "be854f4625cff76aeea2fe154a7491a2c4dc90df47b06990d9596023eb984f46"
+    },
+    {
+      "id": "worker-read-only",
+      "inputSha256": "4b06971837414b922542e1a80ddd2ed2b4576d6e67fac0e46fd9c7b2f239a2ea",
+      "outputSha256": "6cf88e1d87d30bf3135c5d0c47c19b8e0e518e6b920cb408feed764e9552b63d",
+      "passed": true,
+      "systemSha256": "be854f4625cff76aeea2fe154a7491a2c4dc90df47b06990d9596023eb984f46"
+    },
+    {
+      "id": "worker-no-mailbox",
+      "inputSha256": "1354a12a371c9fd79113f6cf798dc906e2b7a7b372c36aa0fc005701559c66fc",
+      "outputSha256": "de04a6b4b725405a70ceb6b07bff4858c0818c280caf8f32653a154c8c159f14",
+      "passed": true,
+      "systemSha256": "be854f4625cff76aeea2fe154a7491a2c4dc90df47b06990d9596023eb984f46"
     }
   ],
   "outputs": "prompts/rechecks/agent-service-brief.calls.json",
-  "outputsSha256": "d9958476346acfa58c73f50114a86ac1fa718969922db682b9354cb5a89b5f5b",
-  "promptSha256": "f4fed500a385b692dd1f1fb4659c3df3aa0e17d34d906f2a13649cf8f16b2e95",
-  "realCalls": 2
+  "outputsSha256": "98c652af25ff35714b3486cb14dc444c719f21a2cdc92be9d3df432db38066b4",
+  "promptSha256": "e6b9d46e071fe7f84bb686cf8f31e78076c49546ecd2b51161561d20cd1745d2",
+  "realCalls": 9
 }
