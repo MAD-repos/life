@@ -31,7 +31,7 @@ struct AttachmentPhotos: View {
                 if reading != nil {
                     Spinner(size: .small)
                 } else {
-                    Button("Add") { loadSelection() }
+                    Button(GlanceCopy.add) { loadSelection() }
                         .disabled(selection.isEmpty)
                         .accessibilityIdentifier("photos.add")
                 }
@@ -47,7 +47,7 @@ struct AttachmentPhotos: View {
         PhotosPicker(
             selection: $selection, maxSelectionCount: limit, selectionBehavior: .continuousAndOrdered,
             matching: .images
-        ) { Text("Photos") }
+        ) { Text(PhoneCopy.photos) }
         .photosPickerStyle(.inline)
         .photosPickerDisabledCapabilities(.selectionActions)
         .photosPickerAccessoryVisibility(.hidden, edges: .bottom)

@@ -58,7 +58,7 @@ struct AskComposer<Plus: View>: View {
                         }
                         Text(
                             dictation.preview.isEmpty
-                                ? (dictation.phase == .writing ? "Writing…" : "Listening…") : dictation.preview
+                                ? (dictation.phase == .writing ? PhoneCopy.writing : "Listening…") : dictation.preview
                         )
                         .foregroundStyle(dictation.preview.isEmpty ? Palette.muted : Palette.fg)
                         .lineLimit(4).truncationMode(.head)
