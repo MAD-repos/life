@@ -1,7 +1,11 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
+import { dirname } from "node:path";
+import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { SECOND } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
+import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { readTasks } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { apply } from "../../sources/voice-server/voice-server-feed";
@@ -677,11 +681,30 @@ describe("press attribution while the speaker is unknown", (): void => {
 });
 
 describe("independent presses", (): void => {
-  test("a completed earlier wake and unrelated speech cannot swallow new presses", async (): Promise<void> => {
+  test("follow-up uses the answer time at the press and leaves later independent presses visible", async (): Promise<void> => {
     const { server, store } = seedWakeAndDupPressFixture();
+    await mkdir(dirname(AGENT_SERVICE_STORE), { recursive: true });
+    const db = new Database(AGENT_SERVICE_STORE, { create: true });
     try {
-      await hear(store, "c1", "", AT);
+      await hear(store, "c1", "", Date.parse("2026-10-19T10:00:11Z"));
       const now = Date.parse("2026-10-19T10:01:29Z");
+      db.run(SCHEMA);
+      const key = readTasks()[0]?.ask.id ?? "";
+      const follow = pressAt("waiting", "2026-10-19T10:00:28Z");
+      await hearPress(store, follow, now);
+      expect(readTasks()).toHaveLength(1);
+      db.run("insert into thread_entry (ask_key, asked_at) values (?, ?)", [
+        key,
+        iso(0),
+      ]);
+      await hearPress(store, pressAt("running", "2026-10-19T10:00:33Z"), now);
+      expect(readTasks()).toHaveLength(1);
+      db.run("update thread_entry set answered_at = ? where ask_key = ?", [
+        "2026-10-19T10:00:42Z",
+        key,
+      ]);
+      await hearPress(store, pressAt("delayed", "2026-10-19T10:00:39Z"), now);
+      expect(readTasks()).toHaveLength(1);
       await hearPress(store, pressAt("p-empty", "2026-10-19T10:00:50Z"), now);
       await hearPress(store, pressAt("p-new", "2026-10-19T10:01:23Z"), now);
       expect(readTasks().map((t) => t.ask.after.noFreshSpeech)).toStrictEqual([
@@ -690,6 +713,8 @@ describe("independent presses", (): void => {
         true,
       ]);
     } finally {
+      db.close();
+      await rm(AGENT_SERVICE_STORE, { force: true });
       server.close();
       await rm(LEDGER, { force: true });
     }

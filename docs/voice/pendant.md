@@ -236,10 +236,12 @@ spoken "Hey Life" wake, and runs the same main-session spoken-ask path (never ty
 The iPhone immediately acknowledges a live short press locally when alerts are allowed. This confirms only the press.
 A press alone can submit speech ending up to 15 seconds earlier. If a wake already covers part of that speech,
 the press keeps the remaining uninterrupted turns together, including corrections. The boundary is the wake’s last
-spoken turn, even if Life saved it during the next request. With more than 15 seconds of silence, the same source’s last uninterrupted
-request can still match a pending “Hey Life” or one registered within 15 seconds before the press. The watcher waits
-for that wake’s ledger entry and leaves its receipt and outcome alone. It never submits older speech. An unmatched
-empty press gets a single status with the press time, even if sync was delayed.
+spoken turn, even if Life saved it during the next request. Within the two-minute lookback, a repeat press with no
+new speech follows the same device’s last uninterrupted request, whether it began with “Hey Life” or a press, while
+it awaits an answer or for 15 seconds after registration. Life checks completion at the instant of the press, even if
+the answer arrived during sync. A pending wake waits for speaker identification. Presses on one device wait for
+earlier presses to finish so a retry cannot lose words between presses. This never submits older speech. An unmatched
+empty press gets one status with the original press time.
 
 ⚠️ LED brightness: revived in Settings (`phone.pendantLight`: Dim 10, Low 35, Medium 65, Bright 100; Limitless only, no
 Off; applied when the Pendant is connected or on next connect unless it matches the last level sent,

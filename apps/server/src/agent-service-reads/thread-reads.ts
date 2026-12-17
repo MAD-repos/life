@@ -50,6 +50,23 @@ export const threadEntriesAskedIn = (
   return rows.reverse();
 };
 
+/** Whether this spoken ask was still awaiting an answer at the press. Missing entries
+ * have not yet made it from the ask ledger into the main session. */
+export const wasAwaitingAnswer = (
+  db: Database,
+  key: string,
+  at: string
+): boolean => {
+  const entry = db
+    .query<{ answered: string | null; deleted: string | null }, [string]>(
+      "select answered_at as answered, deleted_at as deleted from thread_entry where ask_key = ?"
+    )
+    .get(key);
+  return [entry?.answered, entry?.deleted].every(
+    (end) => typeof end !== "string" || Date.parse(end) > Date.parse(at)
+  );
+};
+
 /** Retained asks that reached a turn, including failures. Keep screen data so callers can strip the automatic title. */
 export const recentOwnerAsksBefore = (
   db: Database,

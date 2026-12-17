@@ -1,3 +1,5 @@
+import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
+import { wasAwaitingAnswer } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { deletionsNow } from "../../memory/corrections/corrections";
@@ -659,15 +661,28 @@ const settleLatePress = (
   pending: Pending | undefined,
   now: number
 ): { heard: boolean; marked: boolean } => {
-  if (first && !first.trimmedStart && hasPossibleWake(first)) {
+  if (first && !first.trimmedStart && first.who !== "other") {
     const registered = readAskForRef(first.ref);
-    if (registered?.after.conversation === conversation) {
-      // A press well after registration needs its own result, even in a quiet room.
-      if (Date.parse(press.pressedAt) - Date.parse(registered.at) <= GAP_MS) {
+    if (
+      registered?.after.conversation === conversation &&
+      registered.timing?.ended
+    ) {
+      // A saved request can have come from either route. Sync may deliver
+      // the press after the answer, so check the state at the original press.
+      const isRecent =
+        Date.parse(press.pressedAt) - Date.parse(registered.at) <= GAP_MS;
+      const waiting = isRecent
+        ? undefined
+        : readAgentServiceStore(
+            (db) => wasAwaitingAnswer(db, registered.id, press.pressedAt),
+            true,
+            true
+          );
+      if (isRecent || (waiting?.state === "ok" && waiting.value)) {
         markPressHandled(store, press.id, new Date(now).toISOString(), press);
         return { heard: true, marked: false };
       }
-    } else {
+    } else if (hasPossibleWake(first)) {
       const queued = pending?.get(conversation);
       if (queued && Date.parse(queued.from) <= Date.parse(first.at)) {
         return { heard: false, marked: false };
