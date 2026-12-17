@@ -192,7 +192,7 @@ describe("ota-server and the build being made", (): void => {
     const making = join(dir, "making.json");
     await Bun.write(making, JSON.stringify({ ...step, pid: process.pid }));
     expect((await read()).making).toMatchObject({ ...step, isRunning: true });
-    const old = new Date(Date.now() - 2 * HOUR_MINUTES * MINUTE_MS);
+    const old = new Date("2000-01-01T00:00:00Z");
     await Bun.write(
       making,
       JSON.stringify({
