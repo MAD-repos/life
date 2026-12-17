@@ -44,7 +44,7 @@ import XCTest
         }
     }
 
-    /// Pages that push plainly, with no row to zoom back into: the system's own edge swipe alone closes them.
+    /// Pages that push plainly, with no row to zoom back into: the system refuses their swipe once its Back is hidden (`SwipeBack`).
     internal func testASettingsPageClosesByASwipe() {
         launch("SE1", open: "life://open?screen=settings")
         for start in Self.starts {
