@@ -191,6 +191,7 @@ past the archive's last change, so the feed starts them over from the beginning 
 ### Reading the archive
 
 Open it read-only, never write it: `sqlite3 -readonly "$HOME/Library/Application Support/Life/voice/archive.sqlite"`.
+`transcripts.raw` and `transcripts.parsed` are stored as zstd-compressed JSON BLOBs (decompressed transparently by `@voice/db`).
 The server's scripts take the same path: `DATABASE_PATH=<that path> bun run --cwd apps/voice-server check:archive` (the
 archive's invariants) or `diagnostics:recent [days] [--json]` (crashes and errors); both open it read-only.
 

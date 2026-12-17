@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm/sqlite-core";
 import {
   boolean,
+  compressedJson,
   createdAt,
   instant,
   json,
@@ -226,10 +227,10 @@ export const transcripts = sqliteTable(
       .primaryKey()
       .references(() => transcriptionJobs.id),
     languageCode: text("language_code").notNull(),
-    parsed: json("parsed").$type<ParsedTranscript>().notNull(),
+    parsed: compressedJson<ParsedTranscript>("parsed").notNull(),
     // Bump when parseTranscript changes so stored rows can be re-parsed from raw.
     parserVersion: integer("parser_version").notNull(),
-    raw: json("raw").notNull(),
+    raw: compressedJson("raw").notNull(),
     // When Scribe's words of the whole block replaced the speech service's, turn by turn: the owner's
     // one-off of 29 Oct 2026 (docs/decisions.md), its step since removed; null otherwise.
     scribeWordsAt: instant("scribe_words_at"),
