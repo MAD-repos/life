@@ -224,7 +224,8 @@ export function wordless(
     gatheringSeconds: held.gathering,
     gaveUpSeconds: held.gaveUp,
     queuedSeconds: held.queued,
-    waitingSince: held.oldest ? new Date(held.oldest).toISOString() : null,
+    waitingSince:
+      held.oldest === null ? null : new Date(held.oldest).toISOString(),
     writingSeconds: held.writing,
   };
 }

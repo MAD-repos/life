@@ -468,7 +468,9 @@ it("GET /turns/latest: a named voice, one matched by sound, and speech waiting f
         settingsHash: LIVE,
       })
       .run();
-    await expectWire("latest-turns", await send("GET", "/turns/latest"));
+    const latest = await send("GET", "/turns/latest");
+    await expectWire("latest-turns", latest);
+    expect(latest).toMatchObject({ wordless: { queuedSeconds: 42 } });
   } finally {
     setSystemTime();
   }

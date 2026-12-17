@@ -29,8 +29,10 @@ export function heldSpeech(db: Db, since: number) {
     queued: number;
     writing: number;
   }
-  const [held] = db.all<Row>(heldSpeechSql(since)) as [Row];
-  return held;
+  const [held] = db.all<Row>(heldSpeechSql(since));
+  return (
+    held ?? { gathering: 0, gaveUp: 0, oldest: null, queued: 0, writing: 0 }
+  );
 }
 
 export function jobAudioCounts(db: Db) {
