@@ -141,3 +141,7 @@ calls it. Each builder proves its own piece with focused tests and mutation chec
 - B4 (#3328) for the review round: a worker's `said` on `change_setting` is passed through trimmed, unchecked. It
   should be the owner's words from its assignment (`assignment.said`), as the main session's are checked against his
   turn. iOS Kit not compiled yet: build it once in wave 2.
+- B2 (#3332): `powerOf(assignment, matter, people)` (third arg added); `readAssignmentPower(assignment)` for callers.
+  B1's rebase uses `readAssignmentPower` at `dispatchWake` and fixes `arrival-route.ts:236`'s stale citation. Review
+  must check: Codex reads turns run without the send guard (sandbox + two servers instead); Claude's reads hook as
+  allowlist. Two order-dependent agent-turns tests fail on main too.
