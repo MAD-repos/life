@@ -27,6 +27,8 @@ enum AID {
     static func macStep(_ id: String) -> String { "settings.macStep.\(id)" }
     static func reconnectNetwork(_ source: String) -> String { "settings.messaging.reconnect.\(source)" }
     static func pairedAppRevoke(_ client: String) -> String { "settings.pairedApp.revoke.\(client)" }
+    static let pairingCodeMint: String = "settings.pairingCode.mint"
+    static let pairingCodeValue: String = "settings.pairingCode.value"
     static let instructionsHistory = "settings.instructions.history"
     static let instructionsAdd = "settings.instructions.add"
 

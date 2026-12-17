@@ -36,6 +36,8 @@ public protocol LifeAPI: Sendable {
     func openMacSetupStep(_ step: String) async throws -> String
     /// His revoke of a paired app, after "Are you sure?" (`revoke_paired_app`).
     func revokePairedApp(_ client: String, confirmed: Bool) async throws -> String
+    /// A fresh one-use pairing code for another app, from his phone alone (`mint_pairing_code`).
+    func mintPairingCode() async throws -> MintedPairingCode
     /// A thread basic set, or the last change undone (`change_design`).
     func changeDesign(_ change: DesignChange) async throws -> String
     /// One change of his own entry, his goals or what Life may keep (`change_directory_entry`).
@@ -206,6 +208,9 @@ public struct MCPLifeAPI: LifeAPI {
             let confirmed: Bool
         }
         return try await self.client.call("revoke_paired_app", Revoke(client: client, confirmed: confirmed))
+    }
+    public func mintPairingCode() async throws -> MintedPairingCode {
+        try await decodeWire(try await client.call("mint_pairing_code", [String: String]()), as: MintedPairingCode.self)
     }
     public func changeDesign(_ change: DesignChange) async throws -> String {
         try await client.call("change_design", ["change": change])

@@ -83,6 +83,7 @@ const APPLE_CLIENT_TOOLS = [
   "correct_memory",
   "delete_from_memory",
   "fetch",
+  "mint_pairing_code",
   "open_mac_setup_step",
   "read_chat_list",
   "read_design_catalog",

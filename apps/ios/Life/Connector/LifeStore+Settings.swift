@@ -51,6 +51,16 @@ extension LifeStore {
         await write({ try await $0.revokePairedApp(client, confirmed: true) }) { await self.refreshSettings() }
     }
 
+    /// His tap on "Get a pairing code": mints a fresh 5-minute one-use code for another app.
+    func mintPairingCode() async -> (code: MintedPairingCode?, failure: String?) {
+        if let why = whyOutOfReach { return (nil, why) }
+        do {
+            return (try await api.mintPairingCode(), nil)
+        } catch {
+            return (nil, MCPError.of(error).reason)
+        }
+    }
+
     /// A thread basic set, all reset in one step, or the last change undone; the thread draws the catalog read after.
     func changeDesign(_ change: DesignChange) async -> String? {
         await write({ try await $0.changeDesign(change) }) { await self.refreshDesignCatalog() }

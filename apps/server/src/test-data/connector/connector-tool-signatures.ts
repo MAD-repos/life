@@ -15,6 +15,7 @@ change_todo_item(due,kind,list,notes,obs,priority,prompt,recurrence,said,section
 correct_memory(aliases,correction,id,jobId,kind,label,name,newName,personId,title,to,turnIndex)
 delete_from_memory(about,confirm,cuts,refs,said,withSources)
 fetch(at,fromTurn,id,limit,until)
+mint_pairing_code()
 open_mac_setup_step(said,step)
 read_action_log(before,limit)
 read_area_page_by_area_or_project(name)

@@ -151,6 +151,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_request_for_own
         "answer_request_for_owner",
         "change_registered_agent",
         "delete_from_memory",
+        "mint_pairing_code",
         "reconnect_messaging_network",
         "revoke_paired_app",
       ].includes(name),

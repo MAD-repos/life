@@ -47,6 +47,7 @@ export const CONNECTOR_WRITES = [
   "change_todo_item",
   "correct_memory",
   "delete_from_memory",
+  "mint_pairing_code",
   "open_mac_setup_step",
   "apply_owner_instruction",
   "reconnect_messaging_network",

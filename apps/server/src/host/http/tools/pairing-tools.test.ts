@@ -1,6 +1,9 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { Command } from "commander";
+import { z } from "zod";
+import { MIN } from "../../../core/clock";
 import { rowsOf } from "../../../core/jsonl";
 import { SECRETS, writeSecret } from "../../../core/secret";
 import {
@@ -20,9 +23,10 @@ import {
   addPairedAppsSubcommands,
   buildAgentsCommand,
 } from "../../commands/grants-command";
-import { readPairedApps } from "../../connector/oauth-store";
+import { readOAuthState, readPairedApps } from "../../connector/oauth-store";
 import { designBasics } from "../../design/design-basics";
 import { OWNER_CHANGES } from "../../settings/owner-changes";
+import { createIssuer, provePairing } from "../oauth";
 
 // Settings' writes outside the gate through the connector (his token only) and the terminal: a paired app revoked, a
 // Mac step opened (refused here for a step off the list: no pane opens in a test), a design basic set. Made-up apps.
@@ -225,9 +229,12 @@ test("agents-cli-terminal-via: bun life agents change records session/terminal a
   }
 });
 
+const externalToken = (clientId: string): Promise<string> =>
+  token({ agent: undefined, ...Object.fromEntries([["client_id", clientId]]) });
+
 test("settings-non-phone-cannot-confirm: external owner tokens cannot spoof revocation, design or Mac-step taps", async () => {
   pairTwo();
-  const external = await token({ agent: undefined, client_id: "phone" });
+  const external = await externalToken("phone");
   for (const [name, args] of [
     ["revoke_paired_app", { client: "old-phone", confirmed: true }],
     [
@@ -242,4 +249,128 @@ test("settings-non-phone-cannot-confirm: external owner tokens cannot spoof revo
     expect((await call(external, name, args)).isError).toBe(true);
   }
   expect(readPairedApps().some((app) => app.client === "old-phone")).toBe(true);
+});
+
+const PAIRING_CODE = /^[A-HJ-NP-Z2-9]{6}$/u;
+const PAIRING_MINUTES = 5;
+const PAIRING_TTL_MS: number = PAIRING_MINUTES * MIN;
+const PKCE_LEN = 43;
+const REDIRECT_STATUS = 302;
+const RETRY_STATUS = 200;
+const MintedCode: z.ZodObject<{ code: z.ZodString; expiresAt: z.ZodString }> =
+  z.object({ code: z.string(), expiresAt: z.string() });
+const OAUTH_ORIGIN = "https://life.example.test";
+const OAUTH_RESOURCE: string = `${OAUTH_ORIGIN}/mcp`;
+const ASSISTANT_REDIRECT = "https://claude.ai/api/mcp/auth_callback";
+
+const registerAssistant = async (
+  issuer: ReturnType<typeof createIssuer>
+): Promise<string> => {
+  const body = Object.fromEntries([
+    ["client_name", "Test Assistant"],
+    ["redirect_uris", [ASSISTANT_REDIRECT]],
+  ]);
+  const res = await issuer.app.request(
+    new Request(`${OAUTH_ORIGIN}/auth/oauth2/register`, {
+      body: JSON.stringify(body),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    })
+  );
+  return z.string().parse(Reflect.get(await res.json(), "client_id"));
+};
+
+const approveWithCode = (
+  issuer: ReturnType<typeof createIssuer>,
+  clientId: string,
+  code: string
+): Promise<Response> => {
+  const challenge = createHash("sha256")
+    .update("v".repeat(PKCE_LEN))
+    .digest("base64url");
+  const form = new FormData();
+  form.set("client_id", clientId);
+  form.set("code_challenge", challenge);
+  form.set("code_challenge_method", "S256");
+  form.set("pairing", code);
+  form.set("redirect_uri", ASSISTANT_REDIRECT);
+  form.set("resource", OAUTH_RESOURCE);
+  form.set("response_type", "code");
+  return Promise.resolve(
+    issuer.app.request(
+      new Request(`${OAUTH_ORIGIN}/auth/oauth2/authorize`, {
+        body: form,
+        method: "POST",
+      })
+    )
+  );
+};
+
+describe("mint_pairing_code authorization", () => {
+  test("mint-pairing-code-phone-only: only the owner's phone token mints a code and never grants phone authority", async (): Promise<void> => {
+    pairTwo();
+    const deniedTokens = [
+      await token(),
+      await externalToken("chat-app"),
+      await externalToken("phone"),
+    ];
+    for (const denied of deniedTokens) {
+      // biome-ignore lint/performance/noAwaitInLoops: each refused call must leave pairing state untouched
+      expect((await call(denied, "mint_pairing_code", {})).isError).toBe(true);
+    }
+    expect(readOAuthState().pairing).toBeUndefined();
+
+    const before = Date.now();
+    const minted = await call(await his(), "mint_pairing_code", {});
+    const after = Date.now();
+    expect(minted.isError).toBe(false);
+    const body = MintedCode.parse(JSON.parse(minted.text));
+    expect(body.code).toMatch(PAIRING_CODE);
+    const expiresMs = Date.parse(body.expiresAt);
+    expect(expiresMs).toBeGreaterThanOrEqual(before + PAIRING_TTL_MS);
+    expect(expiresMs).toBeLessThanOrEqual(after + PAIRING_TTL_MS);
+    expectWire("mint_pairing_code", { ...body, code: "ABC234" }, true);
+    expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
+      act: "paired-app",
+      allowedBy: "his tap in his app",
+      from: "tap",
+      ref: "pairing-code",
+      what: "minted a pairing code",
+    });
+    expect(
+      provePairing(body.code, ["endpoint-1"], before, "A".repeat(PKCE_LEN))
+    ).toBe(false);
+    expect(readOAuthState().pairing?.phoneProofHash).toBeUndefined();
+  });
+});
+
+describe("mint_pairing_code lifetime", () => {
+  test("mint-pairing-code-one-use-and-expiry: minted code approves an ordinary app once and expires after 5 minutes", async (): Promise<void> => {
+    pairTwo();
+    const before = Date.now();
+    const firstMinted = MintedCode.parse(
+      JSON.parse((await call(await his(), "mint_pairing_code", {})).text)
+    );
+    let clockMs = before;
+    const issuer = createIssuer(OAUTH_ORIGIN, OAUTH_RESOURCE, {
+      now: (): number => clockMs,
+    });
+    const clientId = await registerAssistant(issuer);
+
+    const first = await approveWithCode(issuer, clientId, firstMinted.code);
+    expect(first.status).toBe(REDIRECT_STATUS);
+    expect(readOAuthState().clients[clientId]?.phone).toBeUndefined();
+
+    const reuse = await approveWithCode(issuer, clientId, firstMinted.code);
+    expect(reuse.status).toBe(RETRY_STATUS);
+    expect(await reuse.text()).toContain("did not match, or it expired");
+
+    const secondMinted = MintedCode.parse(
+      JSON.parse((await call(await his(), "mint_pairing_code", {})).text)
+    );
+    clockMs = Date.parse(secondMinted.expiresAt) + 1;
+    const late = await approveWithCode(issuer, clientId, secondMinted.code);
+    expect(late.status).toBe(RETRY_STATUS);
+    expect(await late.text()).toContain("did not match, or it expired");
+  });
 });

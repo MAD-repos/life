@@ -27,12 +27,12 @@ pointed at Life.app's settings:
 1. Run `LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state" bun life connect --public`, or without
    `--public` if you will only use Claude Code. The first time, Tailscale may ask you to allow Funnel for this Mac;
    follow its link, then run it again.
-2. Copy the address it prints, ending in `/mcp`. Your iPhone shows it too, with a copy button: Settings, then
-   Devices and pairing, "Connect an assistant".
+2. Copy the address it prints, ending in `/mcp`. Your iPhone shows it too, with a copy button and **Get a pairing code**:
+   Settings, then Devices and pairing, "Connect an assistant".
 
 Life's menu, **Pair an app…**, shows the same address (**Connector address**, ending in `/mcp`) with a **Copy**
-button. When your assistant asks for a pairing code, type the six characters under the QR code in the same
-window. A code lasts 5 minutes and works once.
+button. When your assistant asks for a pairing code, type the six characters from **Get a pairing code** on your iPhone
+or under the QR code in **Pair an app…** on your Mac. A code lasts 5 minutes and works once.
 
 ## Claude.ai and the Claude apps
 
