@@ -142,8 +142,7 @@ export const filterInputOf = (
       app: fold.sources.find((s) => s.name === e.source)?.label ?? e.source,
       isGroup: e.summary.isGroup,
       people: e.summary.members.length,
-      knownAs:
-        person !== undefined ? fold.people.partyOf(person).kind : "unknown",
+      knownAs: person === null ? "unknown" : fold.people.partyOf(person).kind,
       messages: shown.toReversed().map((m) => {
         const other = m.senderName ?? (e.summary.isGroup ? m.sender : name);
         return {
@@ -216,9 +215,13 @@ export function filterReadingsOf(
 /** The job's state across passes, and its pass. */
 export function chatFilterReader(deps: ChatFilterDeps = depsNow()) {
   const failed = new Map<string, { at: number; count: number }>();
-  const job = { isRunning: false, pausedUntil: 0 };
+  let isRunning = false;
+  let pausedUntil = 0;
+  const setRunning = (is: boolean) => {
+    isRunning = is;
+  };
   const pauseFrom = (t: number) => {
-    job.pausedUntil = t + PAUSE;
+    pausedUntil = t + PAUSE;
   };
 
   /** The chats to ask about now: those kept out with news first, then newest first. */
@@ -339,7 +342,7 @@ export function chatFilterReader(deps: ChatFilterDeps = depsNow()) {
     const on = fold.filtering.filters.filter((f) => f.on);
     await letGo(fold, now);
     const due = dueOf(fold, on, now);
-    if (due.length === 0 || now.getTime() < job.pausedUntil) {
+    if (due.length === 0 || now.getTime() < pausedUntil) {
       return;
     }
     try {
@@ -357,14 +360,14 @@ export function chatFilterReader(deps: ChatFilterDeps = depsNow()) {
   }
 
   return async function readChatFilters() {
-    if (job.isRunning) {
+    if (isRunning) {
       return;
     }
-    job.isRunning = true;
+    setRunning(true);
     try {
       await pass();
     } finally {
-      job.isRunning = false;
+      setRunning(false);
     }
   };
 }
