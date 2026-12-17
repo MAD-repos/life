@@ -15,3 +15,4 @@ export {
 } from "./backup";
 export { runCommand } from "./export";
 export { type Restic, resticFor } from "./restic";
+export { type AudioTiering, audioTiering } from "./tiering";

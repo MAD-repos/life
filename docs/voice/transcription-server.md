@@ -178,6 +178,15 @@ See `docs/voice/providers.md` for standalone setup.
   the last snapshot and the last error; never the repository or the password (readers see `/status`).
 - To restore: `restic restore latest --target <dir>`, then `voice-server import <dir>/…/restic-staging` into an
   empty install (`apps/voice-quiet/README.md`, "Restoring a backup").
+- Once a night after 04:00 in the owner's time zone (`tiering.ts`), the server tiers older audio locally:
+  - 0–30 days (tier 0): raw packs and 24 kbps speech blocks stay untouched.
+  - 30–90 days (tier 1): settled completed blocks are transcoded with `ffmpeg` (`FFMPEG_BINARY`, PATH, or Homebrew) to
+    16 kbps mono 16 kHz Opus VOIP VBR without silence trimming, duration-checked against the original before replacing
+    the object and digest. When restic is configured, raw packs older than 30 days are snapshotted under
+    `--tag cold-packs --tag voice --tag complete` (excluded from Sunday's `daily` forget pass), verified in the repo,
+    recorded with `cold_snapshot_id` and `pruned_at`, and then deleted locally; `GET /backup` still reports them held
+    so the phone does not re-upload them.
+  - ≥ 90 days (tier 2): settled completed blocks are transcoded to 12 kbps mono 16 kHz Opus VOIP VBR.
 
 ### A restore from a daily copy
 

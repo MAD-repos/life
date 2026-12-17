@@ -114,8 +114,12 @@ export async function readBackupState(
   audio: AudioStore,
   file: RawFile
 ) {
-  if (!backupHeld(db, file.key)) {
+  const held = backupHeld(db, file.key);
+  if (!held) {
     return false;
+  }
+  if (held.prunedAt !== null && held.coldSnapshotId !== null) {
+    return true;
   }
   try {
     return await audio.matches(file.key, file.sha256);
@@ -182,8 +186,11 @@ export async function readBackup(db: Db, audio: AudioStore, sourceId: string) {
     (row) => row.kind === "pack" || row.kind === "source_db"
   );
   // Sequential reads bound disk pressure independently of library size.
+  // Packs already verified in a permanent cold restic snapshot stay reported as held.
   const verified = await Array.fromAsync(candidates, (row) =>
-    audio.matches(row.key, row.sha256, true)
+    row.kind === "pack" && row.prunedAt !== null && row.coldSnapshotId !== null
+      ? Promise.resolve(true)
+      : audio.matches(row.key, row.sha256, true)
   );
   const rows = candidates.filter((_, index) => verified[index]);
   // The newest date: retention keeps one snapshot per date.

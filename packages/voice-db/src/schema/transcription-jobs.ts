@@ -102,6 +102,9 @@ export const transcriptionJobs = sqliteTable(
     // Sends that bought nothing and went again (the backoff, and which send a webhook answers).
     attempts: integer("attempts").notNull().default(0),
     audioSha256: text("audio_sha256").notNull(),
+    // Audio bitrate tier (tiering.ts): 0 original (24 kbps), 1 warm >= 30 d (16 kbps VOIP),
+    // 2 cold >= 90 d (12 kbps VOIP).
+    audioTier: integer("audio_tier").notNull().default(0),
     billableSeconds: real("billable_seconds").notNull(),
     // The capture range of the job's map, so a time finds its jobs. Its end is the job's last
     // instant of speech, where latency starts (`latency`).
@@ -167,6 +170,12 @@ export const transcriptionJobs = sqliteTable(
     index("transcription_jobs_source_last").on(t.sourceId, t.lastPage),
     index("transcription_jobs_admitted").on(t.admittedAt),
     index("transcription_jobs_audio_object").on(t.objectKey),
+    // Nightly audio tiering (tiering.ts): completed jobs with local audio still below cold tier 2.
+    index("transcription_jobs_tier_due")
+      .on(t.audioTier, t.completedAt)
+      .where(
+        sql`${t.state} = 'completed' and ${t.objectKey} is not null and ${t.audioTier} < 2`
+      ),
   ]
 );
 

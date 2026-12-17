@@ -4,8 +4,8 @@
 import type { Pusher } from "@life/push-relay/apns-request";
 import type { Db } from "@voice/db";
 import { z } from "zod";
-import type { HealthWatch, Restic } from "./backup/index";
-import { healthWatch, resticFor } from "./backup/index";
+import type { AudioTiering, HealthWatch, Restic } from "./backup/index";
+import { audioTiering, healthWatch, resticFor } from "./backup/index";
 import type { Rolling } from "./intelligence/index";
 import { rollingVoices } from "./intelligence/index";
 import type { MacModel, MacSocket } from "./mac/index";
@@ -74,6 +74,8 @@ export function services(
     health = healthWatch(db, config),
     // The daily restic snapshot, when RESTIC_* is set.
     restic = resticFor(db, config, ARCHIVE_COPY_WORKER_URL),
+    // Nightly tiered audio storage: transcode blocks >=30d/90d and prune cold restic-verified packs.
+    tiering = audioTiering(db, config, audio, restic),
     // Silero's worker, one per process: a thin phone's pages are labeled there one call at a time.
     vad = vadWorker(VAD_WORKER_URL),
     // A thin phone's raw pages, labeled and cut into speech fragments here.
@@ -97,6 +99,7 @@ export function services(
     rolling?: Rolling;
     search?: Search | null;
     speakerUpkeep?: VoiceUpkeep;
+    tiering?: AudioTiering;
     worker?: JobWorker;
   } = {}
 ) {
@@ -152,6 +155,7 @@ export function services(
     search,
     speakerUpkeep,
     states,
+    tiering,
     worker,
   };
 }
@@ -189,6 +193,8 @@ const Env = z.object({
   // sha256 hex of the owner's device token (`bun run mint-token`); the token itself is only in
   // the iPhone's Keychain.
   DEVICE_TOKEN_HASH: Hex64,
+  // Optional path to ffmpeg for nightly tiered audio transcoding (falls back to PATH / Homebrew).
+  FFMPEG_BINARY: z.string().min(1).optional(),
   // The local speech helper stays available for transcription when recognition is off.
   IDENTITY_RECOGNITION: z.enum(["on", "off"]).optional(),
   IDENTITY_SECRET: z.string().min(16).optional(),

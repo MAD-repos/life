@@ -32,3 +32,14 @@ if (args[0] === "backup") {
   );
   process.exit(there("partial") ? 3 : 0);
 }
+if (args[0] === "snapshots") {
+  const output = there("missing-snapshot")
+    ? "[]"
+    : JSON.stringify([
+        {
+          id: "5f2d0e1c9a000000000000000000000000000000000000000000000000000000",
+          tags: ["cold-packs", "voice", "complete"],
+        },
+      ]);
+  process.stdout.write(`${output}\n`);
+}

@@ -59,9 +59,11 @@ export {
   backupHeld,
   backupsForSource,
   deleteBackupRows,
+  dueColdPacks,
   insertBackup,
   latestResticSnapshot,
   latestSourceSnapshot,
+  markPacksColdPruned,
   packCounts,
   recordResticSnapshot,
   resticKeptOn,
@@ -328,6 +330,13 @@ export {
   runningSummaries,
 } from "./status-reads";
 export { loadSwitches, type Switches, setSwitches, switches } from "./switches";
+export {
+  AUDIO_TIER_COLD,
+  type DueAudioTierJob,
+  dueAudioTierJobs,
+  markJobAudioTierOnly,
+  updateJobAudioTier,
+} from "./tiering";
 export { recorded, saveTimeline } from "./timeline-spans";
 export { updateTitle } from "./titles";
 export { jobTurns, storedTranscript, turnsIn } from "./transcript-rows";
