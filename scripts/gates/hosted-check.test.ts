@@ -1,5 +1,5 @@
 import { describe, expect, test as it } from "bun:test";
-import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { git } from "@life/server/src/core/git";
 import { YAML } from "bun";
@@ -16,7 +16,11 @@ import {
   scopeSignatureOf,
   selectSteps,
 } from "./hosted-check";
-import { ALL_HOSTED_MATRIX } from "./hosted-plan";
+import {
+  ALL_HOSTED_MATRIX,
+  MAC_PROMOTE_SLOT_GROUP,
+  macConcurrencyGroupOf,
+} from "./hosted-plan";
 import { phoneBuildCommand, swiftGateStepsOf } from "./swift-check-steps";
 
 const EXECUTABLE_MODE = 0o755;
@@ -767,5 +771,117 @@ parseScriptArgs({ allowPositionals: true, options: { base: { type: "string" } } 
     expect(runChecks?.run).toContain(
       '--base "$SCOPE_BASE" --head "$SCOPE_HEAD"'
     );
+  });
+
+  it("bounds non-promotion macOS jobs across every workflow to at most 4 of 5 slots", async () => {
+    const workflowDir = ".github/workflows";
+    const files = (await readdir(workflowDir))
+      .filter((name) => name.endsWith(".yml") || name.endsWith(".yaml"))
+      .sort(compare);
+    const concurrencySchema = z.object({
+      "cancel-in-progress": z.union([z.boolean(), z.string()]).optional(),
+      group: z.string().min(1),
+      queue: z.literal("max"),
+    });
+    const genericWorkflowSchema = z.object({
+      concurrency: z
+        .object({
+          "cancel-in-progress": z.union([z.boolean(), z.string()]).optional(),
+          group: z.string(),
+        })
+        .optional(),
+      jobs: z.record(
+        z.string(),
+        z.object({
+          concurrency: concurrencySchema.optional(),
+          "runs-on": z.string(),
+        })
+      ),
+    });
+
+    const parsedWorkflows = new Map<
+      string,
+      z.infer<typeof genericWorkflowSchema>
+    >();
+    const nonPromoteMacGroups = new Set<string>();
+    const boundedMacJobs: string[] = [];
+    const matrixFallbacks: { group: string; jobId: string }[] = [];
+    const staticLiteralGroups: string[] = [];
+
+    for (const file of files) {
+      const source = await Bun.file(join(workflowDir, file)).text();
+      const parsed = genericWorkflowSchema.parse(YAML.parse(source));
+      parsedWorkflows.set(file, parsed);
+
+      for (const [jobId, job] of Object.entries(parsed.jobs)) {
+        const runsOn = job["runs-on"];
+        const isMatrixMac =
+          file === "portable.yml" &&
+          runsOn === expr("matrix.runner") &&
+          ALL_HOSTED_MATRIX.some((entry) => entry.runner.startsWith("xcode-"));
+        const isStaticMac =
+          runsOn.includes("xcode-") || runsOn.includes("macos-");
+        if (!(isMatrixMac || isStaticMac)) {
+          continue;
+        }
+        boundedMacJobs.push(`${file}:${jobId}`);
+        expect(job.concurrency?.queue).toBe("max");
+        expect(job.concurrency?.["cancel-in-progress"]).not.toBe(true);
+
+        const group = job.concurrency?.group ?? "";
+        if (isMatrixMac) {
+          matrixFallbacks.push({ group, jobId });
+          for (const ref of [
+            "refs/heads/main",
+            "refs/heads/production",
+            "refs/heads/t3/feature",
+            "refs/tags/v0.10.0",
+            "",
+            undefined,
+          ]) {
+            for (const runId of ["100", "101", ""]) {
+              nonPromoteMacGroups.add(
+                macConcurrencyGroupOf({ ref, runId, runner: "xcode-27" })
+              );
+            }
+          }
+        } else {
+          staticLiteralGroups.push(group);
+          nonPromoteMacGroups.add(group);
+        }
+      }
+    }
+
+    const portable = parsedWorkflows.get("portable.yml");
+    expect(portable?.concurrency?.group).toBe(
+      `synthetic-${expr("github.ref")}`
+    );
+    expect(portable?.concurrency?.["cancel-in-progress"]).toBe(
+      expr("github.ref != 'refs/heads/main'")
+    );
+    expect(parsedWorkflows.get("phone-build.yml")?.concurrency?.group).toBe(
+      `phone-build-${expr("inputs.commit")}`
+    );
+
+    // Literal job identifiers: github.job is null during concurrency evaluation.
+    expect(matrixFallbacks).toHaveLength(2);
+    for (const { group, jobId } of matrixFallbacks) {
+      expect(group).toContain(`unbounded-{0}-${jobId}-{1}`);
+      expect(group).not.toContain("github.job");
+    }
+    expect(staticLiteralGroups).toHaveLength(2);
+    for (const group of staticLiteralGroups) {
+      expect(group).not.toContain("${{");
+    }
+
+    expect(boundedMacJobs.sort(compare)).toStrictEqual([
+      "phone-build.yml:archive",
+      "portable.yml:baseline",
+      "portable.yml:check",
+      "release.yml:release",
+    ]);
+    // Account cap is 5 hosted macOS slots; repository non-promotion cap is <= 4 so slot 5 stays open for promote/*.
+    expect(nonPromoteMacGroups.size).toBeLessThanOrEqual(4);
+    expect(nonPromoteMacGroups.has(MAC_PROMOTE_SLOT_GROUP)).toBe(false);
   });
 });

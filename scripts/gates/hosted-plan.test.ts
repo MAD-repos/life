@@ -1,11 +1,17 @@
 import { describe, expect, test as it } from "bun:test";
 import { join } from "node:path";
+import { z } from "zod";
 import { testWorkspace } from "../shared/test-workspace";
 import {
   ALL_HOSTED_MATRIX,
   canReuseDispatchProof,
+  isMacRunner,
   isPromotionDispatch,
   isScopedBranchDispatch,
+  MAC_BRANCH_SLOT_GROUPS,
+  MAC_MAIN_SLOT_GROUP,
+  MAC_PROMOTE_SLOT_GROUP,
+  macConcurrencyGroupOf,
   planHostedMatrix,
   proofKeyPlanOf,
   proofKeysOf,
@@ -573,5 +579,129 @@ describe("branch dispatch scoping and proof isolation", () => {
     expect(missMatrix).toHaveLength(1);
     expect(missMatrix[0]?.proofKey).toBe(macOnly.save.apple);
     expect(missMatrix[0]?.proofKey).not.toBe(fullPush.save.apple);
+  });
+});
+
+describe("hosted macOS runner concurrency slot allocation", () => {
+  it("partitions Mac runners into bounded groups while keeping Linux unbounded", () => {
+    expect(isMacRunner("xcode-27")).toBe(true);
+    expect(isMacRunner("macos-15")).toBe(true);
+    expect(isMacRunner("ubuntu-24.04")).toBe(false);
+
+    // Promote refs always get their dedicated slot, independent of runId.
+    expect(
+      macConcurrencyGroupOf({
+        ref: "refs/heads/promote/v0.10.3",
+        runId: "50111744443",
+        runner: "xcode-27",
+      })
+    ).toBe(MAC_PROMOTE_SLOT_GROUP);
+    expect(
+      macConcurrencyGroupOf({
+        ref: "promote/v0.10.3",
+        runId: "50121256638",
+        runner: "xcode-27",
+      })
+    ).toBe(MAC_PROMOTE_SLOT_GROUP);
+
+    // main and production share the single main slot.
+    expect(
+      macConcurrencyGroupOf({
+        ref: "refs/heads/main",
+        runId: "50130772923",
+        runner: "xcode-27",
+      })
+    ).toBe(MAC_MAIN_SLOT_GROUP);
+    expect(
+      macConcurrencyGroupOf({
+        ref: "refs/heads/production",
+        runId: "50130772924",
+        runner: "xcode-27",
+      })
+    ).toBe(MAC_MAIN_SLOT_GROUP);
+
+    // Feature branches shard across the two branch buckets by runId parity.
+    expect(
+      macConcurrencyGroupOf({
+        ref: "refs/heads/t3/feature",
+        runId: "50130772924",
+        runner: "xcode-27",
+      })
+    ).toBe(MAC_BRANCH_SLOT_GROUPS[0]);
+    expect(
+      macConcurrencyGroupOf({
+        ref: "refs/heads/t3/feature",
+        runId: "50130772925",
+        runner: "xcode-27",
+      })
+    ).toBe(MAC_BRANCH_SLOT_GROUPS[1]);
+
+    // Unknown, empty, tag, or non-numeric runId fail closed into branch bucket 0.
+    for (const ref of ["refs/tags/v0.10.0", "", undefined]) {
+      expect(
+        macConcurrencyGroupOf({
+          ref,
+          runId: "not-a-number",
+          runner: "xcode-27",
+        })
+      ).toBe(MAC_BRANCH_SLOT_GROUPS[0]);
+    }
+
+    // Linux runners stay unbounded regardless of ref.
+    for (const ref of [
+      "refs/heads/promote/v0.10.3",
+      "refs/heads/main",
+      "refs/heads/t3/feature",
+    ]) {
+      expect(
+        macConcurrencyGroupOf({
+          ref,
+          runId: "50130772925",
+          runner: "ubuntu-24.04",
+        })
+      ).toBe("");
+    }
+  });
+
+  it("propagates concurrencyGroup only on Mac rows in planned matrices and CLI output", async () => {
+    const branchAll = planHostedMatrix({
+      dispatchGroup: "all",
+      eventName: "workflow_dispatch",
+      ref: "refs/heads/t3/feature",
+      runId: "101",
+    });
+    expect(
+      branchAll.find((entry) => entry.group === "apple")?.concurrencyGroup
+    ).toBe("mac-slot-branch-1");
+    for (const group of ["static", "voice", "application"]) {
+      expect(
+        branchAll.find((entry) => entry.group === group)?.concurrencyGroup
+      ).toBeUndefined();
+    }
+
+    const cli = await runPlanCli([
+      "--event",
+      "workflow_dispatch",
+      "--group",
+      "apple",
+      "--ref",
+      "refs/heads/promote/v0.10.3",
+      "--run-id",
+      "50131693607",
+    ]);
+    expect(cli.code).toBe(0);
+    const matrixLine = cli.output
+      .split("\n")
+      .find((line) => line.startsWith("matrix="));
+    expect(matrixLine).toBeDefined();
+    const parsed = z
+      .array(
+        z.object({
+          concurrencyGroup: z.string().optional(),
+          group: z.string(),
+        })
+      )
+      .parse(JSON.parse((matrixLine ?? "").slice("matrix=".length)));
+    expect(parsed[0]?.concurrencyGroup).toBe(MAC_PROMOTE_SLOT_GROUP);
   });
 });

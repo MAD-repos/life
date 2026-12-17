@@ -19,6 +19,9 @@ concurrency:
 jobs:
   archive:
     name: Archive the iPhone app, unsigned
+    concurrency:
+      group: mac-slot-main
+      queue: max
     runs-on: xcode-27
     timeout-minutes: 30
     env:
