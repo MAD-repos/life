@@ -201,7 +201,7 @@ private func threadNotificationRead(answer: String = "null", error: String = "nu
 }
 
 // Regression case empty-opening-clocks: a tapped notice reveals a day that began with two empty visits.
-@Test internal func revealingHistoryKeepsOnlyClocksBetweenVisibleExchanges() throws {
+@Test internal func revealingHistorySkipsEmptyVisitsEvenBetweenExchanges() throws {
     let minute: TimeInterval = 60
     let calendar: Calendar = .init(identifier: .gregorian)
     let start: Date = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_795_111_200)) + 60 * minute
@@ -213,7 +213,9 @@ private func threadNotificationRead(answer: String = "null", error: String = "nu
     }
     let first: ThreadEntry = .init(id: UUID(), at: start + 15 * minute, words: "", key: "", phase: .answered)
     let next: ThreadEntry = .init(id: UUID(), at: start + 35 * minute, words: "Next", key: "", phase: .answered)
-    let entries: [ThreadEntry] = [first, next]
+    let duringVisit: ThreadEntry = .init(
+        id: UUID(), at: start + 40 * minute + 10, words: "During visit", key: "", phase: .answered)
+    let entries: [ThreadEntry] = [first, next, duringVisit]
     var tapped: OpeningScreen = opening
     tapped.reveal(first.at, calendar: calendar)
     var earlier: OpeningScreen = try JSONDecoder().decode(OpeningScreen.self, from: JSONEncoder().encode(opening))
@@ -225,7 +227,7 @@ private func threadNotificationRead(answer: String = "null", error: String = "nu
             if case .mark(.clock(let date)) = line { return date }
             return nil
         }
-        #expect(clocks == [start + 30 * minute, start + 50 * minute])
+        #expect(clocks == [start + 40 * minute, start + 50 * minute])
         #expect(timeline.firstShown == first.id)
         #expect(
             timeline.lines.first

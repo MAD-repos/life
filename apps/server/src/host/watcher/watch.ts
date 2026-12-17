@@ -32,7 +32,6 @@ import type { SourceEvent } from "../../records/source";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
 import type { StoredPress } from "../../sources/voice-server/voice-server-feed";
 import {
-  markPressHandled,
   poll,
   unhandledPresses,
 } from "../../sources/voice-server/voice-server-feed";
@@ -268,9 +267,36 @@ export async function watch(
   }
 }
 
+interface PendingPress {
+  press: StoredPress;
+  tries: number;
+}
+
+const tryHearPress = async (
+  store: Parameters<typeof hearPress>[0],
+  entry: PendingPress,
+  pending?: Pending
+): Promise<{ heard: boolean; marked: boolean }> => {
+  try {
+    return await hearPress(store, entry.press, clock().getTime(), pending);
+  } catch (error: unknown) {
+    entry.tries += 1;
+    const isLost = entry.tries >= TRIES;
+    log("run.error", {
+      ...errorOf(error),
+      lost: isLost,
+      step: "watch.hear_press",
+    });
+    if (isLost) {
+      recordTranscriptUnavailablePress(store, entry.press);
+    }
+    return { heard: isLost, marked: false };
+  }
+};
+
 export const drainPendingPresses = async (
   store: Parameters<typeof hearPress>[0],
-  pendingPresses: Map<string, { press: StoredPress; tries: number }>,
+  pendingPresses: Map<string, PendingPress>,
   incoming: readonly StoredPress[],
   owed: Date | null,
   pending?: Pending
@@ -281,47 +307,32 @@ export const drainPendingPresses = async (
       pendingPresses.set(press.id, { press, tries: 0 });
     }
   }
-  const finished: string[] = [];
-  const hearEachPress = async (
-    entries: [string, { press: StoredPress; tries: number }][]
-  ): Promise<void> => {
-    const [head, ...tail] = entries;
-    if (head) {
-      const [pressId, entry] = head;
-      try {
-        const res = await hearPress(
-          store,
-          entry.press,
-          clock().getTime(),
-          pending
-        );
-        if (res.marked) {
-          nextOwed = earliest(nextOwed, new Date(entry.press.pressedAt));
-        }
-        if (res.heard) {
-          finished.push(pressId);
-        }
-      } catch (error: unknown) {
-        const isLost = entry.tries + 1 >= TRIES;
-        entry.tries += 1;
-        log("run.error", {
-          ...errorOf(error),
-          lost: isLost,
-          step: "watch.hear_press",
-        });
-        if (isLost) {
-          recordTranscriptUnavailablePress(store, entry.press);
-          finished.push(pressId);
-        }
-      }
-      await hearEachPress(tail);
+  // Each press trims speech at the previous handled press. Wait for its
+  // durable mark before advancing the same device, even after a failed write.
+  const heldSources = new Set<string>();
+  const entries = [...pendingPresses.values()].sort(
+    (a, b) => Date.parse(a.press.pressedAt) - Date.parse(b.press.pressedAt)
+  );
+  const hearNext = async (index: number): Promise<void> => {
+    const entry = entries[index];
+    if (!entry) {
+      return;
     }
+    const { press } = entry;
+    if (!heldSources.has(press.sourceId)) {
+      const result = await tryHearPress(store, entry, pending);
+      if (result.marked) {
+        nextOwed = earliest(nextOwed, new Date(press.pressedAt));
+      }
+      if (result.heard) {
+        pendingPresses.delete(press.id);
+      } else {
+        heldSources.add(press.sourceId);
+      }
+    }
+    await hearNext(index + 1);
   };
-  await hearEachPress([...pendingPresses.entries()]);
-  for (const pressId of finished) {
-    markPressHandled(store, pressId);
-    pendingPresses.delete(pressId);
-  }
+  await hearNext(0);
   return nextOwed;
 };
 
@@ -332,7 +343,7 @@ async function listen(
 ): Promise<{ state: "restarting" }> {
   const store = openStore();
   const pending = resumed(store, clock().getTime());
-  const pendingPresses = new Map<string, { press: StoredPress; tries: number }>(
+  const pendingPresses = new Map<string, PendingPress>(
     unhandledPresses(store).map((press) => [press.id, { press, tries: 0 }])
   );
   const speech: Speech = (conversation, from) =>
@@ -409,7 +420,7 @@ async function listen(
     let failure: ReturnType<typeof errorOf> | undefined;
     // biome-ignore lint/performance/noAwaitInLoops: each pass resumes the preceding voice cursor
     const outcome = await pollJob.run();
-    if (outcome?.ok) {
+    if (outcome?.ok === true) {
       result = outcome.value;
     } else {
       failure = errorOf(outcome?.error ?? new Error("poll already running"));

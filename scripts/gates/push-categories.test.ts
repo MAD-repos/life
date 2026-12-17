@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -86,4 +86,30 @@ test("every push notification category is registered in IncidentNotifier and ric
     id.startsWith("life.requestForOwner")
   );
   expect(projectCats).toEqual(expectedRich);
+});
+
+const PRESS_RECEIPT =
+  /func pressTriggered\(_ press: ShortPress\) \{\s*capture\.notifier\.receivedPress\(at: press\.at\.date\)/u;
+
+describe("local press notification", (): void => {
+  test("the live Pendant press schedules a local receipt before sync, even without an uploader", (): void => {
+    const app = read("apps/ios/Life/Root/LifeApp.swift");
+    const sync = read("apps/ios/Life/Sync/SyncStore.swift");
+    const notifier = read("apps/ios/Life/Pendant/IncidentNotifier.swift");
+    expect(app).toContain(
+      "capture.onShortPress = { [sync] press in sync.pressTriggered(press) }"
+    );
+    expect(sync).toMatch(PRESS_RECEIPT);
+    const receipt = notifier.slice(
+      notifier.indexOf("func receivedPress("),
+      notifier.indexOf("private func add(")
+    );
+    expect(receipt).toContain("PhoneCopy.IncidentNotification.pressTitle");
+    expect(receipt).toContain(
+      "PhoneCopy.IncidentNotification.pressReceived(date.formatted"
+    );
+    expect(receipt).toContain(
+      'await add(UNNotificationRequest(identifier: "pendantPress", content: content, trigger: nil))'
+    );
+  });
 });
