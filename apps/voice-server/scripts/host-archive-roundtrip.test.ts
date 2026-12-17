@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sha256Hex } from "@life/server/src/core/hash";
@@ -7,6 +7,30 @@ import { execOk, untilAnswers } from "@life/server/src/core/proc";
 import { buildServer } from "./build-server";
 
 const TOKEN = "host-test-token";
+// What the export holds once the Omi's block has closed: the archive, the pages batch and the block
+// its one speech fragment became (the fragment's own file is deleted when the block closes).
+const EXPORTED = [
+  /^archive\.sqlite$/u,
+  /^audio\/blocks\/omi-pendant\/\d+-[0-9a-f]{64}\.ogg$/u,
+  /^audio\/pages\/omi-pendant\/0-[0-9a-f]{64}\.bin$/u,
+];
+const BLOCK = /^blocks\//u;
+const FRAGMENT = /^fragments\//u;
+const PART = /\.part$/u;
+const CLOSE_WAIT_MS = 20_000;
+const CLOSE_POLL_MS = 100;
+const byPath = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
+
+// The files under `dir`, as paths relative to it with `/`, sorted.
+const filesIn = async (dir: string): Promise<string[]> =>
+  (await readdir(dir, { recursive: true, withFileTypes: true }))
+    .filter((entry) => entry.isFile())
+    .map((entry) =>
+      join(entry.parentPath, entry.name)
+        .slice(dir.length + 1)
+        .replaceAll("\\", "/")
+    )
+    .sort(byPath);
 
 test("the standalone host migrates, labels Omi audio and restores the resulting archive", async () => {
   const dir = await mkdtemp(join(tmpdir(), "voice-host-"));
@@ -71,6 +95,20 @@ test("the standalone host migrates, labels Omi audio and restores the resulting 
         100
       );
       expect(labeled).toBe("2026-10-12T10:01:13.480Z");
+      // The cutter closes the block in its own pass: it writes the block, admits its job, then deletes
+      // the fragment. An export during that pass would hold both (`exportArchive` copies every file).
+      const audio = await untilAnswers(
+        async () => {
+          const files = await filesIn(join(dir, "audio"));
+          const isClosed =
+            files.some((f) => BLOCK.test(f)) &&
+            files.every((f) => !(FRAGMENT.test(f) || PART.test(f)));
+          return isClosed ? files : undefined;
+        },
+        "the block's close",
+        CLOSE_WAIT_MS,
+        CLOSE_POLL_MS
+      );
       // Its export runs beside it, and goes back into a new install.
       const run = (args: string[], at: string): Promise<string> =>
         execOk([binary, ...args], {
@@ -83,10 +121,21 @@ test("the standalone host migrates, labels Omi audio and restores the resulting 
       expect(JSON.parse(exported)).toMatchObject({
         ok: true,
       });
+      const manifest = await Bun.file(
+        join(dir, "export", "manifest.json")
+      ).json();
+      const exportedFiles = Object.keys(manifest.files).sort(byPath);
+      expect(exportedFiles).toHaveLength(EXPORTED.length);
+      for (const [index, pattern] of EXPORTED.entries()) {
+        expect(exportedFiles[index]).toMatch(pattern);
+      }
+      // Exactly the server's audio, which nothing changed meanwhile.
+      expect(exportedFiles.filter((f) => f.startsWith("audio/"))).toStrictEqual(
+        audio.map((f) => `audio/${f}`)
+      );
       const imported = await run(["import", join(dir, "export")], "copy");
-      // The archive, the pages and the speech fragment cut from them.
       expect(JSON.parse(imported)).toMatchObject({
-        files: 3,
+        files: EXPORTED.length,
         ok: true,
       });
     } finally {
