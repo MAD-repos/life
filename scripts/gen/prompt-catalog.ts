@@ -15,7 +15,7 @@ export const GROUPS = [
     ],
   },
   { group: "Agents", subgroups: ["Briefs", "Cards"] },
-  { group: "Messaging", subgroups: ["Replies"] },
+  { group: "Messaging", subgroups: ["Replies", "Chat filters"] },
 ] as const;
 
 export type Subgroup = (typeof GROUPS)[number]["subgroups"][number];
@@ -310,6 +310,12 @@ export const CATALOG: Record<string, Entry> = {
       "Input: the `files` (`id`, `name`, `type`, `pages`), each image attached (a scanned PDF: its first pages).",
     subgroup: "Files and photos",
     when: "By day on arrival (`describeFilesOnArrival`), at night for recent files (`gather`), and in an Instagram import.",
+  },
+  "messaging-chat-filters": {
+    input:
+      "Input: his chat filters that are on, in his words, and up to 15 chats: name, app, how many people, who Life knows them as, and the last 12 messages, oldest first.",
+    subgroup: "Chat filters",
+    when: "Each minute in the watcher while a chat filter is on, for chats with news or not yet asked about a filter (`host/watcher/chat-filter-reader.ts`), at most 20 calls an hour.",
   },
   "messaging-translate": {
     input:

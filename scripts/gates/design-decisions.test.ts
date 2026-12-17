@@ -197,21 +197,25 @@ const checks: Record<string, () => void> = {
     }
     expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
   },
-  "floating-connection-toast": () => {
-    // One toast for the whole app, floating at the top over the tab view, never a turn in the thread nor an inline
-    // mark atop a Messaging screen; a sheet, which covers it, repeats the notice inline.
-    const toast = app("Root/ConnectionToast");
+  "stacking-toasts": () => {
+    // Toasts float at the top over the tab view in clear glass, each swiped away. Life out of reach is one of them,
+    // never a turn in the thread nor an inline mark atop a Messaging screen; a sheet, which covers it, repeats it inline.
+    const connection = app("Root/ConnectionToast");
     for (const part of [
       "OutOfReachNotice.of(isOffline: life.isOffline)",
-      ".accessibilityIdentifier(AID.noticeOutOfReach)",
-      ".accessibilityIdentifier(AID.noticeBack)",
-      ".glassEffect(",
+      "accessibilityID: AID.noticeOutOfReach",
+      "accessibilityID: AID.noticeBack",
+      "stay: .seconds(4)",
     ]) {
-      expect(toast).toContain(part);
+      expect(connection).toContain(part);
     }
-    expect(app("Root/RootView")).toContain(
-      ".overlay(alignment: .top) { ConnectionToast() }"
-    );
+    const toast = app("Toasts/ToastView");
+    expect(toast).toContain(".glassEffect(.bar");
+    expect(toast).toContain(".simultaneousGesture(swipe)");
+    expect(app("Toasts/ToastHost")).toContain("GlassEffectContainer(");
+    const rootView = app("Root/RootView");
+    expect(rootView).toContain(".overlay(alignment: .top) { ToastHost() }");
+    expect(rootView).toContain(".connectionToast()");
     expect(app("Items/Notices")).not.toContain("isOutOfReach");
     for (const screen of ["ChatListScreen", "ChatPage", "ChatSearchResults"]) {
       expect(app(`Messaging/${screen}`)).not.toContain("MessagingOutOfReach()");

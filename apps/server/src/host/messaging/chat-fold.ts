@@ -38,6 +38,8 @@ import type { SyncState } from "./chat-changes";
 import { readSyncState } from "./chat-changes";
 import type { Card, VisibleCards } from "./chat-draft-visibility";
 import { cardsStampOf, readVisibleCards } from "./chat-draft-visibility";
+import { chatFiltersOf } from "./chat-filter-change";
+import { filteringOf, readFilterReadings } from "./chat-filters";
 import type { MessagingOf } from "./chat-marks";
 import {
   chatOf,
@@ -565,12 +567,12 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
     const sources = deps.sources();
     const byName = new Map(sources.map((s) => [s.name as string, s]));
     const messagingOf = readOnceEach((name) => byName.get(name)?.messaging);
+    const marksFile = readChatMarks(now, messagingOf);
     const {
-      archiveKinds = [],
       chats: marks,
       people: notifyPeople,
       sources: notifySources,
-    } = readChatMarks(now, messagingOf);
+    } = marksFile;
     const through = readChatReadThrough(messagingOf);
     const d = deps.deletions();
     const names = JSON.stringify(sources.map((s) => s.name));
@@ -647,11 +649,23 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
         syncSeq: sync.seq,
       };
     }
+    const readings = readFilterReadings(messagingOf).chats;
+    const filtering = filteringOf({
+      deletions: d,
+      entries: fold.entries.values(),
+      filters: chatFiltersOf(marksFile),
+      marks,
+      messagingOf,
+      now,
+      readings,
+    });
     const stampParts: unknown[] = [
       names,
       [...fold.cursors].map(([name, c]) => [name, c.at]),
       through.seq,
-      archiveKinds,
+      filtering.filters,
+      [...filtering.caught],
+      [...filtering.toRead],
       marks,
       notifyPeople,
       notifySources,
@@ -671,12 +685,12 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       stampParts.push([card, sent.ids]);
     }
     return {
-      /** The kinds of chat he has archived in Life automatically (`chat-marks.json`). */
-      archiveKinds,
       cards: fold.cards,
       deletions: d,
       entries: fold.entries,
       fileTexts: deps.fileTexts,
+      /** His chat filters, what they keep out of his list now and why (`filteringOf`), with the readings behind it. */
+      filtering: { ...filtering, readings },
       handlePictures,
       marks,
       messagingOf,

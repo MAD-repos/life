@@ -468,6 +468,10 @@ import LifeTransport
         private func settingWrite(
             _ tool: String, _ arguments: [String: Any], held: Held, steps: [E2EScenario.Step]
         ) -> (text: String, isError: Bool)? {
+            if tool == "change_local_chat_state", let kept = E2EChatFilters.write(arguments) {
+                if let refusal = steps.reversed().compactMap({ $0.refuses?[tool] }).first { return (refusal, true) }
+                return (Self.text(kept), false)
+            }
             let messaging = tool == "change_setting" ? Self.signalChanges(arguments) : nil
             let scopes =
                 tool == "change_local_chat_state" && arguments.keys.contains("notify") ? Self.scopes(arguments) : nil
@@ -526,6 +530,17 @@ import LifeTransport
             }
             list["networkReach"] = reach
             return String(decoding: (try? JSONSerialization.data(withJSONObject: list)) ?? Data(), as: UTF8.self)
+        }
+
+        /// A chat list read as his chat filters leave it (`E2EChatFilters`), while the step says what they catch.
+        private static func filtered(_ read: String, by arguments: [String: Any], caught: String?) -> String {
+            guard let caught, let list = object(read) else { return read }
+            let chats = object(caught)?["chats"] as? [[String: Any]] ?? []
+            return text(E2EChatFilters.applied(to: list, caught: chats, filter: arguments["filter"] as? String))
+        }
+
+        private static func text(_ object: [String: Any]) -> String {
+            (try? JSONSerialization.data(withJSONObject: object)).flatMap { String(bytes: $0, encoding: .utf8) } ?? "{}"
         }
 
         private static func object(_ text: String) -> [String: Any]? {
@@ -708,7 +723,11 @@ import LifeTransport
                     return ended("Blocked in inert E2E mode.", isError: true)
                 }
                 let read = path.map { fixture($0, in: held) } ?? "{}"
-                let text = tool == "read_chat_list" ? Self.kept(in: read) : read
+                let caught = steps.reversed().compactMap { $0.reads?["read_chat_list.filter"] }.first
+                let text =
+                    tool == "read_chat_list"
+                    ? Self.kept(in: Self.filtered(read, by: arguments, caught: caught.map { fixture($0, in: held) }))
+                    : read
                 if tool == "apply_owner_instruction" {
                     log([
                         "tool": tool, "replaces": arguments["replaces"] as? String ?? "",

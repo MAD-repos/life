@@ -50,7 +50,7 @@ import { activeWaitsOfMatter } from "../../records/matter-event";
 import type { EventFilter } from "../../records/registered-agent";
 import { hasMessageKeys } from "../../records/registered-agent";
 import { matterRowsNowOf } from "../matters/matter-rows";
-import { readOpenRequests } from "../owner-requests/inbox";
+import { readOpenRequestsAndKey } from "../owner-requests/inbox";
 import type { Health } from "./agent-health";
 import { agentServiceHealthOf, STANDING_ROLES } from "./agent-health";
 import { healthRowsOf, peopleRowsOf } from "./agent-service-health";
@@ -592,7 +592,7 @@ async function readHealth(
       nextStep: nextStepNow(v, facts.requestsForOwner),
       status: v.status,
     })),
-    await readOpenRequests()
+    (await readOpenRequestsAndKey({ forMatters: true })).requestsForOwner
   ).filter((row) => row.needsYou).length;
   const coveredByWatchOrHold = new Set(
     readOpenMatters()

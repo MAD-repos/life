@@ -1,8 +1,8 @@
 {
-  "archiveKinds": ["business"],
   "archivedCount": 1,
   "chats": [
     {
+      "caught": [],
       "draft": null,
       "isGroup": true,
       "last": {
@@ -54,6 +54,15 @@
     }
   ],
   "earlier": null,
+  "filters": [
+    {
+      "id": "cf_ads",
+      "on": true,
+      "words": "Ads and sales",
+      "caught": 0,
+      "toRead": 2
+    }
+  ],
   "networkReach": [
     {
       "label": "WhatsApp",
@@ -92,5 +101,5 @@
     "translateInto": "en"
   },
   "unreadChats": 1,
-  "version": "v_e7a4843dff60"
+  "version": "v_783d34471c7a"
 }

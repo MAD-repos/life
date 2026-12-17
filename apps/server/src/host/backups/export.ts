@@ -23,6 +23,7 @@ import { pathInside } from "../../core/path-inside";
 import {
   CHAT_CHANGES,
   CHAT_CHANGES_WRITTEN,
+  CHAT_FILTER_READINGS,
   CHAT_LEASES,
   IMESSAGE_CLI_DIR,
   LIFE_CODE_DIR,
@@ -53,7 +54,7 @@ export const FORMAT = 1;
 export const pathIn = (dir: string, p: string) => slashed(relative(dir, p));
 
 /**
- * In Life's state but never exported: rebuilt (every store memory derives, `DERIVED_STORES`, the chat files' cache, `chat-sync`'s changes and their stamp, open-chat leases, `imessage-cli`), the watcher's store (copied whole on its own) and the
+ * In Life's state but never exported: rebuilt (every store memory derives, `DERIVED_STORES`, the chat files' cache, `chat-sync`'s changes and their stamp, what his chat filters made of each chat, open-chat leases, `imessage-cli`), the watcher's store (copied whole on its own) and the
  * secrets.
  */
 const KEPT_OUT = [
@@ -63,6 +64,7 @@ const KEPT_OUT = [
   SIGN_IN_FILES,
   CHAT_CHANGES,
   CHAT_CHANGES_WRITTEN,
+  CHAT_FILTER_READINGS,
   CHAT_LEASES,
   IMESSAGE_CLI_DIR,
   ...Object.values(SECRETS),

@@ -148,6 +148,15 @@ test("the read's plan has no correlated subquery and searches its pairs by index
   const steps = plan(db, whatsappReadSqlOf(db), at(50));
   expect(steps.join("\n")).not.toContain("CORRELATED");
   expect(steps.some((s) => s.includes("messages_by_id"))).toBe(true);
+  const bounded = plan(
+    db,
+    whatsappReadSqlOf(db, { hasBefore: true, hasChats: false }),
+    at(50),
+    at(60)
+  );
+  expect(bounded.some((s) => s.includes("at>?") && s.includes("at<?"))).toBe(
+    true
+  );
 });
 
 test("a before page in a big group ranks only the rows above its lower bound, and still fills when versions crowd", () => {

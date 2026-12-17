@@ -53,6 +53,8 @@ public final class MessagingStore {
     public static let maxClosedChats = 8
     @ObservationIgnored private var pages: [ChatPageTarget: ChatPageStore] = [:]
     @ObservationIgnored private var chatSends: [ChatPageTarget: ChatSends] = [:]
+    /// What each chat filter keeps out, by its id, as its Settings page asked.
+    @ObservationIgnored private var filtered: [String: ChatListStore] = [:]
     @ObservationIgnored private var poll: Task<Void, Never>?
     @ObservationIgnored private var prefetch: Task<Void, Never>?
     @ObservationIgnored private var badge: Task<Void, Never>?
@@ -87,7 +89,29 @@ public final class MessagingStore {
         archived.isUnpairedToSend = { [weak self] in self?.isUnpairedToSend == true }
         list.isPolling = { [weak self] in self?.poll != nil }
         list.didRead = { [weak self] in self?.prefetchPages() }
-        list.didChangeArchiveKinds = { [weak self] in await self?.archived.refresh(isAfterChange: true) }
+        list.didChangeFilters = { [weak self] in
+            guard let self else { return }
+            for store in [archived] + Array(filtered.values) { await store.refresh(isAfterChange: true) }
+        }
+    }
+
+    /// The chats one chat filter keeps out of his list, each on its own row with why.
+    public func caught(by filterId: String) -> ChatListStore {
+        if let store = filtered[filterId] { return store }
+        let store = ChatListStore(
+            isArchived: true, rows: .chat, api: api, reads: reads, calendar: calendar, sleep: sleep,
+            marks: list.marksStore, filterId: filterId)
+        store.isOutOfReach = { [weak self] in self?.isOutOfReach() == true }
+        filtered[filterId] = store
+        return store
+    }
+
+    /// "Keep in my list" on a chat a filter caught: unarchived in Life, which no filter undoes; then his list is read again.
+    @discardableResult
+    public func keepInList(_ row: ChatRow, from filterId: String) async -> Bool {
+        guard await caught(by: filterId).mark(row, .unarchive) else { return false }
+        await list.refresh(isAfterChange: true)
+        return true
     }
 
     /// The top six newest pages, read one at a time off the tap path; no read marks or receipts.
@@ -396,6 +420,8 @@ public final class MessagingStore {
         }
         pages.values.forEach { $0.empty() }
         pages = [:]
+        filtered.values.forEach { $0.empty() }
+        filtered = [:]
         recentChats = []
         chatSends = [:]
         search.empty()

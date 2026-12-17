@@ -154,10 +154,14 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   rest, and "Archived (N)" last; search finds chats and messages (newest first). Settings → Messaging's "Show chats
   by" shows one row per chat or one per person, and per network its draft notifications (On, Quiet, Off) and, where
   the network carries them, "Send read receipts" and "Show when you're typing" (both off until he turns them on). Above
-  the networks, "Archive automatically" has one switch, "Business chats" (off until he turns it on): his 1:1 chats with
-  an organization move to "Archived (N)" in Life only, out of the badge, and any chat he unarchives stays in his list.
-  Chats archived this way can still get drafted replies while Draft my replies is on (only a chat he archived himself
-  stops them). Pin, Mute, Archive, Read, Unread, Hide in Life and Show in Life again are marks
+  the networks, "Keep out of my list" holds his chat filters: what he doesn't want to see, in his own words, with how many
+  chats each keeps out. A fresh install has one, "Ads, promotions and marketing", on. "Add a filter" takes any words
+  ("football groups"). A filter's page has its words, "Use this filter", Remove, and each chat it keeps out with the reason and "Keep in my
+  list", which lists that chat for good, whatever a filter says. His provider's fast model reads each chat against the
+  words, about a minute after a message; a chat kept out moves to "Archived (N)" in Life only, out of the badge, and is
+  listed again when it gets a message that is something else, or when Life can't read it within 15 minutes. With every
+  filter off nothing is read. Chats kept out can still get drafted replies while Draft my replies is on (only a chat he
+  archived himself stops them). Pin, Mute, Archive, Read, Unread, Hide in Life and Show in Life again are marks
   in Life only, from swipes and menus; opening a chat at its newest marks it read (and sends a read receipt only where
   he switched them on). A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
   with Copy and "Open in <app>"; its head opens the chat's info sheet (faces, name and network, the network's trouble,
@@ -193,7 +197,12 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   page, or Messaging's list when the read names no chat. Out of reach, the skeleton shows the out-of-reach notice and
   reads again once Life answers; a read that fails, or 15 s with no answer, ends on Messaging's list with "Couldn't open
   that draft: <reason>". Messages themselves never notify: the real apps do.
-- Out of reach, one connection toast says so for the whole app: a small glass capsule floating just under the top bars,
+- Toasts are small capsules of the bars' clear glass floating at the top, just under the top bars, over both tabs and
+  every page pushed on them; the screen never moves for one. Its glass forms as it settles into place, with a light tap of the haptics (the success tap
+  for good news), and dissolves as it lifts off. Several stack, newest on top, three at most (older ones wait for room). A new one
+  about the same thing changes the words in place. A swipe up or sideways puts one away; one about something still true
+  then stays quiet until that ends. News goes by itself, its time stopped while a finger holds it or its second line is open.
+- Out of reach, one toast says so for the whole app,
   over both tabs and every page pushed on them, the thread included ("You're offline" when the phone
   has no network, "Your computer isn't answering" when it has one but Life doesn't answer, with "since 5:00 PM"). A tap
   shows what that means where he is: on the Life tab what waits ("2 waiting to go", "Nothing is lost"), on Messaging

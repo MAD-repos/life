@@ -13,6 +13,7 @@ Logs are in `derived/log/YYYY-MM-DD.jsonl`; their `email.sent` lines are what ke
 (`docs/operations.md`); `scripts/gates/derived-stores.test.ts` fails on a store under `memory/` listed in neither it
 nor the state above, and on one this file does not name:
 
+- `chat-filter-readings.json`: what a model made of each chat against his chat filters (`host/messaging/chat-filters.ts`); gone, every chat is listed and read again.
 - `memory/index.sqlite` (and its `-wal`/`-shm`): the unified cursor-maintained memory & search index, a projection
   (`memory/store/projection.ts`, `memory/index/memory-store.ts`, `memory/search/index-writer.ts`) holding raw mirrors,
   `unit_quotes`, `ledger_lines`, `owner_request_lines`/`owner_request_cards`/`owner_request_refs` and projected search tables;

@@ -78,9 +78,11 @@ public protocol LifeAPI: Sendable {
     func clearChatFileCache()
 
     /// His chats as Messaging lists them (`read_chat_list`), as `ChatList`: archived ones or the others, one row per person
-    /// (`merged`), only these networks (`sources`, nil: all), before `earlier`; `ifNot` the version held.
-    func readChatList(archived: Bool, before: String?, ifNot: String?, merged: Bool, sources: [String]?)
-        async throws -> VersionedReadResponse<ChatList>
+    /// (`merged`), only these networks (`sources`, nil: all), only what one chat filter keeps out
+    /// (`filter`, its id), before `earlier`; `ifNot` the version held.
+    func readChatList(
+        archived: Bool, before: String?, filter: String?, ifNot: String?, merged: Bool, sources: [String]?
+    ) async throws -> VersionedReadResponse<ChatList>
     /// One chat page (`read_messaging_chat_page`), as `ChatPage`: the newest, or before or after a cursor, or around a message.
     func readMessagingChatPage(
         _ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?
@@ -314,14 +316,14 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func readChatList(
-        archived: Bool, before: String?, ifNot: String?, merged: Bool, sources: [String]?
+        archived: Bool, before: String?, filter: String?, ifNot: String?, merged: Bool, sources: [String]?
     ) async throws -> VersionedReadResponse<ChatList> {
         try await VersionedReadResponse.decoded(
             try await client.call(
                 "read_chat_list",
                 ChatListArguments(
-                    archived: archived ? true : nil, before: before, ifNot: ifNot, merged: merged ? true : nil,
-                    sources: sources)), parse: ChatList.parsed)
+                    archived: archived ? true : nil, before: before, filter: filter, ifNot: ifNot,
+                    merged: merged ? true : nil, sources: sources)), parse: ChatList.parsed)
     }
 
     public func readMessagingChatPage(
@@ -408,6 +410,7 @@ public struct MCPLifeAPI: LifeAPI {
 private struct ChatListArguments: Encodable {
     let archived: Bool?
     let before: String?
+    let filter: String?
     let ifNot: String?
     let merged: Bool?
     let sources: [String]?

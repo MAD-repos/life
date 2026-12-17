@@ -22,6 +22,7 @@ const JOB_TIMEOUTS: Record<string, number | undefined> = {
   "voice.start": 2 * HOUR,
   "watch.poll": POLL_GRACE_MINUTES * MIN,
   "watch.style-refresh": HOUR / 2,
+  "watch.chat-filters": HOUR / 2,
   "watch.describe": HOUR / 2,
   "watch.embed": HOUR / 2,
   "chat-sync.sync": 2 * MIN,

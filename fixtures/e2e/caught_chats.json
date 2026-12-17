@@ -1,0 +1,166 @@
+{
+  "chats": [
+    {
+      "caught": [
+        {
+          "filter": "cf_ads",
+          "why": "A shop sending weekly offers, nothing about an order"
+        }
+      ],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:33600000021@s.whatsapp.net/1",
+        "kind": "text",
+        "preview": "Weekend offer: 30% off all pots",
+        "senderName": "Bloom Garden Store"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:33600000021@s.whatsapp.net/1"
+      },
+      "marks": {
+        "archived": true,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Bloom Garden Store",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": null,
+      "ref": "chat:whatsapp|33600000021@s.whatsapp.net",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": {
+        "label": "Open WhatsApp",
+        "url": "whatsapp://"
+      }
+    },
+    {
+      "caught": [
+        {
+          "filter": "cf_ads",
+          "why": "Only membership promotions, and no reply of yours"
+        }
+      ],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-08T10:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:telegram|telegram:21000021/1",
+        "kind": "text",
+        "preview": "Last day to join at half price",
+        "senderName": "Fit Club Deals"
+      },
+      "lastIncoming": {
+        "at": "2026-12-08T10:00:00.000Z",
+        "id": "msg:telegram|telegram:21000021/1"
+      },
+      "marks": {
+        "archived": true,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Fit Club Deals",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": null,
+      "ref": "chat:telegram|21000021",
+      "source": "telegram",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": {
+        "label": "Open Telegram",
+        "url": "telegram://"
+      }
+    },
+    {
+      "caught": [
+        {
+          "filter": "cf_ads",
+          "why": "An unknown number advertising a discount"
+        }
+      ],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-07T10:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:33600000022@s.whatsapp.net/1",
+        "kind": "text",
+        "preview": "You have won a discount code",
+        "senderName": "+33 6 00 00 00 22"
+      },
+      "lastIncoming": {
+        "at": "2026-12-07T10:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:33600000022@s.whatsapp.net/1"
+      },
+      "marks": {
+        "archived": true,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "+33 6 00 00 00 22",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": null,
+      "ref": "chat:whatsapp|33600000022@s.whatsapp.net",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": {
+        "label": "Open WhatsApp",
+        "url": "whatsapp://"
+      }
+    }
+  ]
+}

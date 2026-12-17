@@ -79,9 +79,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/memory/owner-requests/answer-owner-request.ts": {
     "async:liftLaterOf": 1,
   },
-  "apps/server/src/todo-list/backend.ts": {
-    "async:sectionsOf": 1,
-  },
 };
 /**
  * Each memory ledger's one named reader: its single `rowsOf` call is the read every other module goes through, so it is

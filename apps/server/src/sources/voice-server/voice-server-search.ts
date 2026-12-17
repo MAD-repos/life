@@ -17,13 +17,20 @@ export const Hits = z.object({
   ),
 });
 
+/** How long `search` waits for the voice server: past it, it answers with the other sources and says so. */
+const SEARCH_TIMEOUT_S = 5;
+
 /** The voice server's search of the exact spoken words, best first. `from` is inclusive, `to` exclusive (ISO instants). */
 export async function searchVoice(
   query: string,
   range: { from?: string; to?: string },
-  limit: number
+  limit: number,
+  timeoutS = SEARCH_TIMEOUT_S
 ) {
   return Hits.parse(
-    await call("/search", { body: { dateRange: range, limit, query } })
+    await call("/search", {
+      body: { dateRange: range, limit, query },
+      timeoutS,
+    })
   ).hits;
 }

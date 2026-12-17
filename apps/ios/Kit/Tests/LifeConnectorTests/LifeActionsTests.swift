@@ -131,10 +131,11 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
             .replacingOccurrences(of: #""state": "unknown""#, with: #""state": "ready""#)
             .replacingOccurrences(of: "\"sendsFromHere\": false", with: "\"sendsFromHere\": true")
     }
-    func readChatList(archived: Bool, before: String?, ifNot: String?, merged: Bool, sources: [String]?)
-        async throws -> VersionedReadResponse<ChatList>
-    {
-        let ask = ChatListAsk(archived: archived, before: before, ifNot: ifNot, merged: merged, sources: sources)
+    func readChatList(
+        archived: Bool, before: String?, filter: String?, ifNot: String?, merged: Bool, sources: [String]?
+    ) async throws -> VersionedReadResponse<ChatList> {
+        let ask = ChatListAsk(
+            archived: archived, before: before, filter: filter, ifNot: ifNot, merged: merged, sources: sources)
         listAsks.withLock { $0.append(ask) }
 
         return try await VersionedReadResponse.decoded(try await listed(ask), parse: ChatList.parsed)
@@ -180,8 +181,8 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
             scopes = chats.map(\.chat.description)
         case .person(let person): scopes = [person]
         case .source(let source): scopes = [source]
-        case .archiveKinds(let kinds):
-            let kept: [String: Any] = ["scope": "list", "archiveKinds": kinds.map(\.rawValue)]
+        case .filter(let filter):
+            let kept: [String: Any] = ["scope": "list", "filters": keptFilters(after: filter)]
             return String(decoding: try JSONSerialization.data(withJSONObject: ["marks": [kept]]), as: UTF8.self)
         }
         let kept = scopes.map { scope -> [String: Any] in
@@ -281,9 +282,21 @@ struct ChatPageAsk: Sendable, Equatable {
 }
 
 /// One `read_chat_list` as asked.
+/// His filters as Life answers them after `change` to its one default.
+func keptFilters(after change: ChatFilterChange) -> [[String: Any]] {
+    let ads: [String: Any] = ["id": "cf_ads", "on": true, "words": "Ads, promotions and marketing"]
+    return switch change {
+    case .add(let words): [ads, ["id": "cf_new", "on": true, "words": words]]
+    case .reword(_, let words): [["id": "cf_ads", "on": true, "words": words]]
+    case .turn(_, let on): [ads.merging(["on": on]) { $1 }]
+    case .remove: []
+    }
+}
+
 struct ChatListAsk: Sendable, Equatable {
     var archived = false
     var before: String?
+    var filter: String?
     var ifNot: String?
     var merged = false
     var sources: [String]?

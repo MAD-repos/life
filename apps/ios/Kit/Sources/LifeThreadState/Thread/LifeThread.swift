@@ -110,6 +110,10 @@ public final class LifeThread {
     public private(set) var live: [UUID: LiveAnswer] = [:]
     /// Every completed local ask, including one recovered by key. Unrelated history never triggers this.
     @ObservationIgnored public var completedReply: () -> Void = {}
+    /// One ask ended, with what the phone saw of it (`AskTrace.fields`): the app's `life.ask` event. Once for each ask's key.
+    @ObservationIgnored public var traceAsk: ([String: String]) -> Void = { _ in }
+    /// The asks under way, by key: Ask again keeps the row and takes a new key.
+    @ObservationIgnored private var traces: [String: AskTrace] = [:]
 
     /// The app is active with a network path. Foreground and network changes resume paused asks.
     public var canReconnect: Bool = true
@@ -177,6 +181,7 @@ public final class LifeThread {
     public func startOver() {
         restored = true
         epoch += 1
+        for key in traces.keys { endTrace(key, .reset) }
         (
             pending, wire, reacted, live, stopped, retried, changes, known, rowIDs, exchangeReveal, pinnedEntryID,
             opening, latestLandedAnswer, keptRead
@@ -287,6 +292,13 @@ public final class LifeThread {
             else { continue }
             rowIDs[record.id] = ask.id
             live[ask.id] = nil
+            // Life answered an ask of an earlier launch before this one tried it.
+            if traces[ask.key] == nil { traces[ask.key] = AskTrace(began: now(), isRestored: true) }
+            if record.error != nil {
+                endTrace(ask.key, .failed, reason: .adopted)
+            } else {
+                endTrace(ask.key, record.replyEntry == nil ? .replied : .steered)
+            }
             pending.removeAll { $0.id == ask.id }
             if record.answer != nil, record.replyEntry == nil {
                 latestLandedAnswer = ask.id
@@ -387,6 +399,7 @@ public final class LifeThread {
             key: UUID().uuidString, phase: .sending, tap: tap ? true : nil, matter: matter, screen: screen)
         scroll.go(.follow(entry.id))
         pending.append(entry)
+        traces[entry.key] = AskTrace(began: entry.at)
         save()
         let pairing = currentPairing
         Task { await deliver(entry.id, screen: screen, in: pairing) }
@@ -443,6 +456,7 @@ public final class LifeThread {
         let pairing = currentPairing
         (pending[at].entry, pending[at].replyEntry) = (nil, nil)
         (pending[at].phase, pending[at].key, pending[at].why) = (.sending, UUID().uuidString, nil)
+        traces[pending[at].key] = AskTrace(began: now())
         scroll.go(.follow(id))
         save()
         Task { await deliver(id, screen: screen, in: pairing) }
@@ -457,6 +471,7 @@ public final class LifeThread {
         } else {
             live[running.id] = nil
             update(running.id) { $0.phase = .stopped }
+            endTrace(running.key, .stopped)
             save()
         }
         guard pairing == currentPairing else { return }
@@ -485,6 +500,7 @@ public final class LifeThread {
     private func reconnect(_ id: UUID, screen: MainSessionScreen, in pairing: (Int, Int), delay: Int) {
         guard let marker = live[id] else { return }
         marker.connection = .reconnecting
+        if let key = pending.first(where: { $0.id == id })?.key { traces[key]?.reconnected() }
         Task { [weak self, attempt = marker.attempt] in
             try? await Task.sleep(for: .seconds(delay))
             guard let self, isCurrentAttempt(id, marker: marker, attempt: attempt, in: pairing) else { return }
@@ -500,6 +516,8 @@ public final class LifeThread {
         else { return }
         defer { flying.remove(id) }
         update(id) { $0.phase = .sending }
+        if traces[e.key] == nil { traces[e.key] = AskTrace(began: now(), isRestored: true) }
+        traces[e.key]?.tried()
         let answer: LiveAnswer = live[id] ?? LiveAnswer()
         if live[id] == nil { live[id] = answer }
         answer.attempt += 1
@@ -519,6 +537,7 @@ public final class LifeThread {
                 if answer.connection != nil, position >= answer.lineCount { answer.connection = nil }
                 guard position > answer.lineCount else { continue }
                 answer.lineCount = position
+                traces[e.key]?.saw(line, at: now())
                 apply(line, to: answer, id: id)
             }
         }
@@ -571,7 +590,30 @@ public final class LifeThread {
         case .failure(let failure): update(id) { ($0.phase, $0.why, $0.code) = (.failed, failure.reason, nil) }
         }
         if !pending.contains(where: { $0.id == id && $0.phase == .sending }) { live[id] = nil }
+        endTrace(ofDelivered: id, outcome)
         save()
+    }
+
+    /// Ends the trace of an ask its call settled; one still sending or waiting goes on.
+    private func endTrace(ofDelivered id: UUID, _ result: Result<MainSessionResult, MCPError>) {
+        guard let ask = pending.first(where: { $0.id == id }) else { return }
+        switch ask.phase {
+        case .answered: endTrace(ask.key, ask.replyEntry == nil ? .replied : .steered)
+        case .stopped: endTrace(ask.key, .stopped)
+        case .failed:
+            switch result {
+            case .failure(let error): endTrace(ask.key, .failed, reason: .call(error))
+            case .success(.error(_, _, let code)): endTrace(ask.key, .failed, reason: .code(code))
+            case .success: endTrace(ask.key, .failed)
+            }
+        case .sending, .waiting: break
+        }
+    }
+
+    /// The one place an ask's trace ends: it leaves the book first, so a key is told once.
+    private func endTrace(_ key: String, _ outcome: AskTrace.Outcome, reason: AskTrace.Reason? = nil) {
+        guard let trace = traces.removeValue(forKey: key) else { return }
+        traceAsk(trace.fields(key: key, outcome, reason: reason, at: now()))
     }
 
     private func apply(_ line: MainSessionLine, to answer: LiveAnswer, id: UUID) {

@@ -332,9 +332,12 @@ const refresh = (
  * The voices the voice server asks him to name (`GET /naming-queue`), for the inbox: the last list read, at once, with a read
  * started behind it (the voice server can take seconds to rebuild it), so a changed queue shows on the next read; the first read
  * waits. While the voice server fails the last list stands (none before any), so the inbox never fails or waits on it.
+ * With `coldWaitMs` the first read waits no longer than that, then gives none: for a read that only shows, since its
+ * caller can't tell a queue still being read from an empty one. The read goes on and its list shows on the next.
  */
 export const readNamingQueue = async (
-  jobs?: Set<string>
+  jobs?: Set<string>,
+  coldWaitMs?: number
 ): Promise<NamingQueueItem[]> => {
   const key =
     jobs && JSON.stringify([...jobs].sort((a, b) => a.localeCompare(b)));
@@ -343,7 +346,14 @@ export const readNamingQueue = async (
   }
   const cache = jobs ? recent : inbox;
   const next = refresh(cache, jobs).catch(() => cache.kept ?? inbox.kept ?? []);
-  return cache.kept ?? (await next);
+  if (cache.kept || coldWaitMs === undefined) {
+    return cache.kept ?? (await next);
+  }
+  const waited = Promise.withResolvers<NamingQueueItem[]>();
+  const timer = setTimeout(() => waited.resolve([]), coldWaitMs);
+  return await Promise.race([next, waited.promise]).finally(() =>
+    clearTimeout(timer)
+  );
 };
 
 /** The voice server's people a queue item's voice may be, its best guess first: the card offers them, his answer assigns to one. */

@@ -1,0 +1,67 @@
+import LifeNavigation
+import LifeUI
+import SwiftUI
+
+/// What one toast says: a mark, a few words, and more on a tap.
+struct Toast: Equatable {
+    /// What a toast is about; a new one about the same takes the old one's place.
+    nonisolated enum Subject: Hashable, Sendable {
+        /// Life out of reach, then back (`ConnectionToast`).
+        case connection
+        #if DEBUG
+            /// The component gallery's.
+            case sample(Int)
+        #endif
+    }
+
+    let mark: Glyph.Mark
+    /// The mark in `ok` green: something went through.
+    var isDone = false
+    let title: String
+    /// Beside the title, quieter: since when, how many.
+    var detail: String?
+    /// Under the title once he taps the toast; nil: a tap does nothing.
+    var more: String?
+    var accessibilityID = ""
+
+    /// The title and its detail, as VoiceOver says them.
+    var spoken: String { [title, detail].compactMap(\.self).joined(separator: " · ") }
+}
+
+/// The app's toasts: any screen posts one, `ToastHost` alone draws them.
+@Observable final class Toasts {
+    typealias Stack = ToastStack<Toast.Subject, Toast>
+
+    /// A toast as it landed, counted so the same words twice are two.
+    struct Arrival: Equatable {
+        let count: Int
+        let toast: Toast
+    }
+
+    private(set) var stack = Stack()
+    /// The last toast to land: felt as a tap, said by VoiceOver.
+    private(set) var arrival: Arrival?
+
+    func post(_ toast: Toast, about subject: Toast.Subject, stay: Stack.Stay) {
+        let said = stack.content(about: subject)
+        Motion.animate(Motion.toast) { stack.post(toast, about: subject, stay: stay) }
+        // News said again lands again; a standing toast whose details change does not.
+        guard stack.holds(subject), stay != .untilWithdrawn || toast.title != said?.title else { return }
+        arrival = Arrival(count: (arrival?.count ?? 0) + 1, toast: toast)
+    }
+
+    /// What the toast says is over.
+    func withdraw(_ subject: Toast.Subject) {
+        Motion.animate(Motion.toast) { stack.withdraw(subject) }
+    }
+
+    /// The time of `entry`, as it was posted then, is up.
+    func expire(_ entry: Stack.Entry) {
+        Motion.animate(Motion.toast) { stack.expire(posting: entry.posting) }
+    }
+
+    /// He put it away.
+    func dismiss(_ subject: Toast.Subject) {
+        Motion.animate(Motion.toast) { stack.dismiss(subject) }
+    }
+}
