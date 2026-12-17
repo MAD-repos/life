@@ -90,6 +90,7 @@ interface PromotionState {
   repair?: Repair;
   rerun?: boolean;
   run?: number;
+  title?: string;
   /** When a publication write first stayed uncertain, and whether the owner was mailed about it. */
   uncertain?: { isMailed: boolean; key: string; since: number };
   /** When GitHub first failed to answer for the dispatched run or its jobs (bounded, then infrastructure). */
@@ -97,6 +98,8 @@ interface PromotionState {
   /** An escalation mail the mail command has not accepted yet: retried on every step until it is. */
   unsentMail?: { subject: string; text: string };
   updatedAt?: string;
+  /** The patch version this candidate promotes as, and its run's title ("Promote v0.9.1 · 12 changes"). */
+  version?: string;
 }
 
 /**

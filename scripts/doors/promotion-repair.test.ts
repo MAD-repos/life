@@ -15,6 +15,7 @@ import {
   failRecheck,
   fakeSha,
   finishRun,
+  git,
   ioOf,
   landReviewed,
   promoteNextBatch,
@@ -495,5 +496,41 @@ describe("promotion rehearsal: idle main", () => {
     await step(r, true);
     expect(r.agents).toHaveLength(agents);
     expect(r.runs).toHaveLength(runs);
+  });
+});
+
+describe("promotion rehearsal: versions", () => {
+  it("names each promotion by its next patch, titles its run and tags production once per promotion", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "feature.md", "feature");
+    const first = await promoteNextBatch(r);
+    expect(r.runs.at(-1)?.branch).toBe("promote/v0.0.1");
+    expect(r.runs.at(-1)?.title).toBe("Promote v0.0.1 · 1 change");
+    const tags = (): string =>
+      git(r.origin, "tag", "--points-at", tip(r, "production"));
+    expect(tags()).toBe("v0.0.1");
+    expect(first.phase).toBe("idle");
+    // An idle step never re-tags a tagged tip; the next promotion is the next patch.
+    await step(r);
+    expect(git(r.origin, "tag", "--list", "v*")).toBe("v0.0.1");
+    await landReviewed(r, "second.md", "second");
+    await landReviewed(r, "third.md", "third");
+    await promoteNextBatch(r);
+    expect(r.runs.at(-1)?.title).toBe("Promote v0.0.2 · 2 changes");
+    expect(tags()).toBe("v0.0.2");
+  });
+
+  it("retries an approver launch that failed outright on the next step, not after the approval wait", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "scripts/gates/check.ts", "export {};\n");
+    r.agentFailures = 1;
+    advance(r);
+    await step(r);
+    expect(r.agents).toHaveLength(0);
+    advance(r, 1);
+    await step(r);
+    expect(
+      r.agents.filter((a: string): boolean => a.startsWith("Approve"))
+    ).toHaveLength(1);
   });
 });

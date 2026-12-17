@@ -78,6 +78,8 @@ interface Run {
   headSha: string;
   id: number;
   status: string;
+  /** The title the promoter dispatched it under. */
+  title?: string;
 }
 
 type Rehearsal = AsyncDisposable &
@@ -179,6 +181,9 @@ const writeGh = (r: Rehearsal, verb: string, rest: string[]): GhResult => {
       headSha: tip(r, branch),
       id: FIRST_RUN_ID + r.runs.length,
       status: "in_progress",
+      title: rest
+        .find((a: string): boolean => a.startsWith("title="))
+        ?.slice("title=".length),
     });
   } else {
     const run = r.runs.find((x: Run): boolean => x.id === Number(rest[1]));

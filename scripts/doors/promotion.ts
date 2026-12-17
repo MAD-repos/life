@@ -34,6 +34,7 @@ import {
   PROMOTION_GROUPS,
   readJobs,
   readRun,
+  startRunOn,
   verifyRunOf,
   writeRunEvidence,
 } from "./promotion-run";
@@ -46,6 +47,11 @@ import {
   save,
   shortOf,
 } from "./promotion-state";
+import {
+  nextVersionOf,
+  promotionTitleOf,
+  tagProduction,
+} from "./promotion-version";
 
 const MINUTE = 60_000;
 const DEFAULT_INTERVAL_MINUTES = 30;
@@ -183,8 +189,9 @@ const finishPromotion = async (
   const base = state.base ?? "";
   const head = state.candidate ?? "";
   await io.log(
-    `promoted ${shortOf(base)}..${shortOf(head)} (run ${state.run})`
+    `promoted ${shortOf(base)}..${shortOf(head)} as v${state.version} (run ${state.run})`
   );
+  await tagProduction(io, head, state.version);
   return save(io, {
     lastGreen: head,
     lastPromoted: {
@@ -323,8 +330,10 @@ const requestApproval = async (
   const candidate = state.candidate ?? "";
   const current =
     state.approval?.candidate === candidate ? state.approval : undefined;
+  // A launch that failed outright (no thread) retries on the next step; a live approver gets its wait.
   if (
     current !== undefined &&
+    current.thread?.startsWith("failed") !== true &&
     io.now() - current.launchedAt < APPROVAL_WAIT_MS
   ) {
     return state;
@@ -391,35 +400,13 @@ const dispatchHostedRun = async (
       "infra"
     );
   }
-  const made = io.gh([
-    "api",
-    "-X",
-    "POST",
-    `repos/${io.repository}/git/refs`,
-    "-f",
-    `ref=refs/heads/${state.branch}`,
-    "-f",
-    `sha=${candidate}`,
-  ]);
-  const isDispatched =
-    made.code === 0 &&
-    io.gh([
-      "workflow",
-      "run",
-      "portable.yml",
-      "--ref",
-      state.branch ?? "",
-      "-f",
-      "group=all",
-    ]).code === 0;
-  if (!isDispatched) {
-    return fail(
-      io,
-      state,
-      "could not start the hosted run",
-      made.stderr.trim(),
-      "infra"
-    );
+  const started = startRunOn(io, {
+    branch: state.branch ?? "",
+    candidate,
+    title: state.title,
+  });
+  if (started !== "") {
+    return fail(io, state, "could not start the hosted run", started, "infra");
   }
   await io.log(`dispatched ${state.branch} for ${shortOf(candidate)}`);
   return save(io, {
@@ -488,11 +475,17 @@ const pinCandidate = async (
       `untraced on main: ${untraced.map((c: { sha: string }): string => c.sha.slice(0, SHORT_SHA)).join(", ")}`
     );
   }
+  const version = nextVersionOf(io);
   return save(io, {
     ...state,
     base: tips.production,
-    branch: `promote/${tips.main.slice(0, SHORT_SHA)}`,
+    branch: `promote/v${version}`,
     candidate: tips.main,
+    title: promotionTitleOf(
+      version,
+      rangeCommits(io, tips.production, tips.main).length
+    ),
+    version,
     lastStart: io.now(),
     phase: "approval",
     rerun: false,
@@ -519,6 +512,10 @@ const startBatch = async (
           ...state,
           note: `fold needs a reviewed PR: ${sync.out.trim()}`,
         });
+  }
+  // Only a verified promotion gets a version: a hotfix pushed past the promoter stays untagged.
+  if (state.lastPromoted?.head === tips.production) {
+    await tagProduction(io, tips.production);
   }
   if (tips.main === tips.production) {
     return save(io, {
