@@ -289,6 +289,26 @@ const cliFixture = async (
   return { notes, run, verify };
 };
 
+describe("release rerun boundaries", () => {
+  it("rejects a production rewind with no later tag to mask the ancestry check", async () => {
+    using dir = testWorkspace();
+    const { notes, run, verify } = await cliFixture(dir.path);
+    run("tag", "-a", "v0.10.0", "-m", notes);
+    expect(verify().code).toBe(0);
+    run("update-ref", "refs/remotes/origin/production", "HEAD^");
+    expect(verify().stderr).toContain("git merge-base:");
+  });
+  it("keeps a patch reserved when its commit is only on main", async () => {
+    using dir = testWorkspace();
+    const { notes, run, verify } = await cliFixture(dir.path);
+    run("tag", "-a", "v0.10.0", "-m", notes);
+    run("commit", "--allow-empty", "-m", "Main only");
+    run("tag", "v0.10.1");
+    run("checkout", "--detach", "v0.10.0");
+    expect(verify().stderr).toContain("newer minor release tag");
+  });
+});
+
 describe("release verification CLI", () => {
   it("verifies the approved tag on rerun after production advances, without allowing stale cuts", async () => {
     using dir = testWorkspace();
