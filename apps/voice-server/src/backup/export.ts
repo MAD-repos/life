@@ -25,6 +25,7 @@ import {
   archivedAudioDigests,
   assertEmptyArchive,
   keyPath,
+  readReferencedAudioKeys,
   rowsIn,
   settleArchive,
 } from "../store/index";
@@ -115,18 +116,61 @@ const verifyResumedExport = async (
   await verifyAudio(join(folder, ARCHIVE), join(folder, AUDIO), prior.files);
 };
 
+// At most this many snapshots of the archive per export (see `exportArchive`).
+const SNAPSHOTS = 3;
+
+// How many audio keys the copied archive refers to that the export doesn't hold.
+const missingAudioOf = async (folder: string): Promise<number> => {
+  const keys = [...readReferencedAudioKeys(join(folder, ARCHIVE))];
+  const absent: string[] = [];
+  for (const key of keys) {
+    // biome-ignore lint/performance/noAwaitInLoops: one stat at a time, however many keys
+    if (!(await Bun.file(keyPath(join(folder, AUDIO), key)).exists())) {
+      absent.push(key);
+    }
+  }
+  return absent.length;
+};
+
+// Takes a fresh snapshot and copy (`retake`) while the export still misses audio its archive
+// refers to, up to SNAPSHOTS in all and only while each finds fewer missing (see `exportArchive`).
+// Returns how many are still missing.
+const retakeWhileMissing = async (
+  folder: string,
+  retake: () => Promise<void>,
+  missingFirst: number
+): Promise<number> => {
+  let missingAudio = missingFirst;
+  for (let taken = 1; missingAudio > 0 && taken < SNAPSHOTS; taken += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: each snapshot follows the last copy
+    await retake();
+    const after = await missingAudioOf(folder);
+    const isProgress = after < missingAudio;
+    missingAudio = after;
+    if (!isProgress) {
+      break;
+    }
+  }
+  return missingAudio;
+};
+
 // Writes the export into `folder` (made if missing, refused unless empty), safe while the server
-// runs. The archive is copied first, then the audio: a fragment joined meanwhile is missing (the
-// cutter withdraws it and the phone sends it again), never a job's audio. Left out: `.part` files
-// being written, and `archive/`, the daily snapshots (backup.ts), which archive.sqlite supersedes.
-// Daily restic exports reuse hashes only while the source file size and mtime are unchanged.
+// runs. The archive is snapshotted first, then every file under AUDIO_DIR copied (none is ever left
+// out: a block whose job came after the snapshot still holds its speech). A file the snapshot refers
+// to that is gone meanwhile (a fragment its block replaced) makes a fresh snapshot, which refers to
+// the block instead, and the new files are copied; up to SNAPSHOTS, and only while each one finds
+// fewer missing. What is still missing then (lost from AUDIO_DIR itself) is counted in the answer.
+// Left out: `.part` files being written, and `archive/`, the daily snapshots (backup.ts), which
+// archive.sqlite supersedes. Daily restic exports reuse hashes only while the source file size and
+// mtime are unchanged. `afterSnapshot` runs between a snapshot and its copy (tests).
 export async function exportArchive(
   db: Db,
   audioDir: string | undefined,
   folder: string,
   archiveWorkerUrl: string,
   hashCachePath?: string,
-  resume = false
+  resume = false,
+  afterSnapshot: () => Promise<void> | void = () => undefined
 ) {
   if (!resume && (await readdir(folder).catch(() => [])).length > 0) {
     throw new Error(`${folder} is not empty`);
@@ -143,27 +187,53 @@ export async function exportArchive(
         prior.files?.[ARCHIVE]
       ) {
         await verifyResumedExport(folder, prior, prior.files[ARCHIVE]);
-        return totals(prior);
+        return {
+          ...totals(prior),
+          missingAudio: await missingAudioOf(folder),
+        };
       }
       await rm(join(folder, "manifest.json"), { force: true });
     }
     // Consistent while the server writes; its keyword index is rebuilt where it is restored.
     const archive = join(folder, ARCHIVE);
-    if (!(resume && (await Bun.file(archive).exists()))) {
+    const snapshot = async (): Promise<void> => {
       const part = `${archive}.part`;
       await rm(part, { force: true });
       await copyArchive(db, part, archiveWorkerUrl);
       await rename(part, archive);
-    }
-    for await (const key of audioDir ? filesUnder(audioDir) : []) {
-      if (key.startsWith("archive/")) {
-        continue;
+      await afterSnapshot();
+    };
+    const copyAudio = async (): Promise<void> => {
+      if (audioDir === undefined) {
+        return;
       }
-      await copyKept(
-        join(audioDir as string, key),
-        join(folder, AUDIO, key)
-      ).catch((error) => (missing(error) ? undefined : Promise.reject(error)));
+      const keys = filesUnder(audioDir);
+      for await (const key of keys) {
+        if (key.startsWith("archive/")) {
+          continue;
+        }
+        await copyKept(join(audioDir, key), join(folder, AUDIO, key)).catch(
+          (error) => (missing(error) ? undefined : Promise.reject(error))
+        );
+      }
+    };
+    if (!(resume && (await Bun.file(archive).exists()))) {
+      await snapshot();
     }
+    await copyAudio();
+    const missingFirst = await missingAudioOf(folder);
+    // Without an audio folder a fresh snapshot can't find what's missing.
+    const missingAudio =
+      audioDir === undefined
+        ? missingFirst
+        : await retakeWhileMissing(
+            folder,
+            async () => {
+              await snapshot();
+              await copyAudio();
+            },
+            missingFirst
+          );
     const hashes = await exportHashes(hashCachePath);
     const files: Manifest["files"] = {};
     for await (const path of filesUnder(folder)) {
@@ -188,7 +258,7 @@ export async function exportArchive(
       `${JSON.stringify(manifest, null, 2)}\n`
     );
     await hashes.commit();
-    return totals(manifest);
+    return { ...totals(manifest), missingAudio };
   } catch (error) {
     if (!resume) {
       await emptied(folder);

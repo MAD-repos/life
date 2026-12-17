@@ -22,6 +22,7 @@ import type { Db } from "@voice/db";
 import {
   latestResticSnapshot,
   recordResticSnapshot,
+  reportError,
   resticKeptOn,
 } from "../store/index";
 
@@ -40,6 +41,18 @@ const TRIES = 3;
 const SUNDAY = [resticForgetArgs("voice"), RESTIC_CHECK_ARGS];
 // The Mac's day (YYYY-MM-DD), as Sunday is: a day's snapshot and its tries follow the owner's clock.
 const localDate = (at: Date) => at.toLocaleDateString("sv-SE");
+
+// Audio the archive refers to that AUDIO_DIR no longer holds: the snapshot still goes, and the
+// daily triage reads why.
+const reportMissingAudio = (db: Db, missingAudio: number): void => {
+  if (missingAudio > 0) {
+    reportError(
+      db,
+      "restic backup",
+      new Error(`${missingAudio} audio files the archive refers to are missing`)
+    );
+  }
+};
 
 export function resticFor(
   db: Db,
@@ -112,7 +125,7 @@ export function resticFor(
       await rm(staging, { force: true, recursive: true });
       await writeFile(`${staging}.date`, date);
     }
-    await exportArchive(
+    const exported = await exportArchive(
       db,
       AUDIO_DIR,
       staging,
@@ -120,6 +133,7 @@ export function resticFor(
       join(dirname(DATABASE_PATH), "restic-hash-cache.json"),
       true
     );
+    reportMissingAudio(db, exported.missingAudio);
     // The staging is new each day (new inodes and ctimes, the same mtimes): only content that
     // changed is read again. Exit 3 is incomplete: never marked taken and never triggers forget --prune.
     const backup = await exec(

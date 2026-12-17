@@ -8,6 +8,7 @@ export {
   lastArchiveCheck,
   readArchiveCounts,
   readLiveRanges,
+  readReferencedAudioKeys,
   rowsIn,
   settleArchive,
 } from "./archive";

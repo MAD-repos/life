@@ -50,6 +50,27 @@ export const archivedAudioDigests = function* archivedAudioDigests(
   }
 };
 
+// Every audio key the archive `file` refers to: packs and source snapshots, jobs' audio (blocks and
+// older uploads), speech fragments waiting for their block, and thin phones' page batches.
+export const readReferencedAudioKeys = (file: string): Set<string> => {
+  const db = openReadOnly(file);
+  try {
+    return new Set(
+      db
+        .query<{ key: string }, []>(
+          `select key from backup_files where kind in ('pack','source_db')
+           union select object_key from transcription_jobs where object_key is not null
+           union select object_key from speech_fragments where object_key is not null
+           union select object_key from raw_pages`
+        )
+        .all()
+        .map((r) => r.key)
+    );
+  } finally {
+    db.close(true);
+  }
+};
+
 export function rowsIn(file: string) {
   const db = openReadOnly(file);
   try {
