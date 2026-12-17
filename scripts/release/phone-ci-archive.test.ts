@@ -15,6 +15,8 @@ import {
   signedBundlesOf,
 } from "./phone-ci-archive";
 
+const FULL_SHA = 40;
+
 const archive = {
   archivePath: "/out/Life.xcarchive",
   build: "20261217.1005",
@@ -91,7 +93,7 @@ describe("phone build on GitHub", () => {
 
   // Regression case: phone-build-wrong-commit
   it("only an app stamped with the requested commit is accepted", () => {
-    const commit = "159d71e2f8".padEnd(40, "0");
+    const commit = `159d71e2f8${"0".repeat(FULL_SHA - "159d71e2f8".length)}`;
     expect(isStampOf("159d71e2f8", commit)).toBe(true);
     expect(isStampOf("159d71e", commit)).toBe(true);
     for (const stamp of ["", "159d", "159d71e2f8+", "nogit", "309c19f860"]) {
@@ -101,7 +103,7 @@ describe("phone build on GitHub", () => {
 
   // Regression case: phone-build-github-fails
   it("the Mac compiles when GitHub fails, and only then", async () => {
-    const onMac = (): Promise<string> => Promise.resolve("mac");
+    const onMac = async (): Promise<string> => await Promise.resolve("mac");
     expect(
       await archiveWithFallback(() => Promise.resolve("github"), onMac)
     ).toBe("github");
