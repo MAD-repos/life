@@ -1,5 +1,5 @@
 name: Life CI
-run-name: "${{ inputs.filter != '' && format('Life CI [filtered: {0}]', inputs.filter) || (inputs.title != '' && inputs.title || (github.event_name == 'pull_request' && format('Life CI [scoped:{0}]', github.event.pull_request.base.sha) || 'Life CI')) }}"
+run-name: "${{ inputs.filter != '' && format('Life CI [filtered: {0}]', inputs.filter) || (inputs.title != '' && inputs.title || (github.event_name == 'pull_request' && format('Life CI [scoped:{0}]', github.event.pull_request.base.sha) || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != 'main' && github.ref_name != 'production' && !startsWith(github.ref_name, 'promote/') && 'Life CI [scoped-branch]' || 'Life CI'))) }}"
 # Builders land on main without waiting on CI. The promoter (tools/promote.sh) dispatches all groups on a temporary
 # promote/* branch at the exact main commit before production moves. A push to main only refreshes the Swift build cache,
 # which GitHub shares from the default branch, when Swift inputs change. Dispatch any group or filter for a focused run.
@@ -52,6 +52,7 @@ jobs:
       base: ${{ steps.base.outputs.sha }}
       has_jobs: ${{ steps.plan.outputs.has_jobs }}
       matrix: ${{ steps.plan.outputs.matrix }}
+      scope_base: ${{ steps.digests.outputs.scope_base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,7 +60,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - id: base
-        if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != 'main' && github.ref_name != 'production' && !startsWith(github.ref_name, 'promote/') && !inputs.filter
+        if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != 'main' && github.ref_name != 'production' && !startsWith(github.ref_name, 'promote/') && inputs.title == '' && inputs.filter == ''
         run: |
           base=$(git merge-base origin/main "$GITHUB_SHA") || exit 0
           echo "sha=$base" >> "$GITHUB_OUTPUT"
@@ -76,32 +77,64 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
       - id: digests
         name: Compute group input digests
+        env:
+          DISPATCH_FILTER: ${{ inputs.filter }}
+          DISPATCH_TITLE: ${{ inputs.title }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RAW_BASE: ${{ github.event.pull_request.base.sha || steps.base.outputs.sha }}
         run: |
           bun scripts/gates/hosted-plan.ts \
             --mode digests \
-            --event "${{ github.event_name }}" \
-            --base "${{ github.event.pull_request.base.sha }}" \
-            --head "${{ github.event.pull_request.head.sha || github.sha }}" \
+            --event "$GITHUB_EVENT_NAME" \
+            --ref="$GITHUB_REF" \
+            --title="$DISPATCH_TITLE" \
+            --filter="$DISPATCH_FILTER" \
+            --base="$RAW_BASE" \
+            --head="$HEAD_SHA" \
             --github-output "$GITHUB_OUTPUT"
+      - id: proof-voice-full
+        name: Check full voice proof cache
+        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.title == '' && inputs.filter == '' && !startsWith(github.ref, 'refs/heads/promote/'))) && steps.digests.outputs.voice_full_key != '' && (github.event_name != 'workflow_dispatch' || inputs.group == '' || inputs.group == 'all' || inputs.group == 'voice')
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/hosted-proof/voice
+          key: ${{ steps.digests.outputs.voice_full_key }}
+          lookup-only: true
       - id: proof-voice
         name: Check voice proof cache
-        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.title == '' && inputs.filter == '' && !startsWith(github.ref, 'refs/heads/promote/'))) && steps.digests.outputs.voice_key != '' && (github.event_name != 'workflow_dispatch' || inputs.group == '' || inputs.group == 'all' || inputs.group == 'voice')
+        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.title == '' && inputs.filter == '' && !startsWith(github.ref, 'refs/heads/promote/'))) && steps.proof-voice-full.outputs.cache-hit != 'true' && steps.digests.outputs.voice_key != '' && (github.event_name != 'workflow_dispatch' || inputs.group == '' || inputs.group == 'all' || inputs.group == 'voice')
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/hosted-proof/voice
           key: ${{ steps.digests.outputs.voice_key }}
           lookup-only: true
+      - id: proof-application-full
+        name: Check full application proof cache
+        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.title == '' && inputs.filter == '' && !startsWith(github.ref, 'refs/heads/promote/'))) && steps.digests.outputs.application_full_key != '' && (github.event_name != 'workflow_dispatch' || inputs.group == '' || inputs.group == 'all' || inputs.group == 'application')
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/hosted-proof/application
+          key: ${{ steps.digests.outputs.application_full_key }}
+          lookup-only: true
       - id: proof-application
         name: Check application proof cache
-        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.title == '' && inputs.filter == '' && !startsWith(github.ref, 'refs/heads/promote/'))) && steps.digests.outputs.application_key != '' && (github.event_name != 'workflow_dispatch' || inputs.group == '' || inputs.group == 'all' || inputs.group == 'application')
+        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.title == '' && inputs.filter == '' && !startsWith(github.ref, 'refs/heads/promote/'))) && steps.proof-application-full.outputs.cache-hit != 'true' && steps.digests.outputs.application_key != '' && (github.event_name != 'workflow_dispatch' || inputs.group == '' || inputs.group == 'all' || inputs.group == 'application')
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/hosted-proof/application
           key: ${{ steps.digests.outputs.application_key }}
           lookup-only: true
+      - id: proof-apple-full
+        name: Check full apple proof cache
+        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.title == '' && inputs.filter == '' && !startsWith(github.ref, 'refs/heads/promote/'))) && steps.digests.outputs.apple_full_key != '' && (github.event_name != 'workflow_dispatch' || inputs.group == '' || inputs.group == 'all' || inputs.group == 'apple')
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/hosted-proof/apple
+          key: ${{ steps.digests.outputs.apple_full_key }}
+          lookup-only: true
       - id: proof-apple
         name: Check apple proof cache
-        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.title == '' && inputs.filter == '' && !startsWith(github.ref, 'refs/heads/promote/'))) && steps.digests.outputs.apple_key != '' && (github.event_name != 'workflow_dispatch' || inputs.group == '' || inputs.group == 'all' || inputs.group == 'apple')
+        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.title == '' && inputs.filter == '' && !startsWith(github.ref, 'refs/heads/promote/'))) && steps.proof-apple-full.outputs.cache-hit != 'true' && steps.digests.outputs.apple_key != '' && (github.event_name != 'workflow_dispatch' || inputs.group == '' || inputs.group == 'all' || inputs.group == 'apple')
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/hosted-proof/apple
@@ -113,11 +146,13 @@ jobs:
           DISPATCH_FILTER: ${{ inputs.filter }}
           DISPATCH_GROUP: ${{ inputs.group }}
           DISPATCH_TITLE: ${{ inputs.title }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RAW_BASE: ${{ github.event.pull_request.base.sha || steps.base.outputs.sha }}
         run: |
           SKIP=()
-          if [[ "${{ steps.proof-voice.outputs.cache-hit }}" == "true" ]]; then SKIP+=(voice); fi
-          if [[ "${{ steps.proof-application.outputs.cache-hit }}" == "true" ]]; then SKIP+=(application); fi
-          if [[ "${{ steps.proof-apple.outputs.cache-hit }}" == "true" ]]; then SKIP+=(apple); fi
+          if [[ "${{ steps.proof-voice-full.outputs.cache-hit }}" == "true" || "${{ steps.proof-voice.outputs.cache-hit }}" == "true" ]]; then SKIP+=(voice); fi
+          if [[ "${{ steps.proof-application-full.outputs.cache-hit }}" == "true" || "${{ steps.proof-application.outputs.cache-hit }}" == "true" ]]; then SKIP+=(application); fi
+          if [[ "${{ steps.proof-apple-full.outputs.cache-hit }}" == "true" || "${{ steps.proof-apple.outputs.cache-hit }}" == "true" ]]; then SKIP+=(apple); fi
           SKIP_CSV="$(IFS=,; echo "${SKIP[*]}")"
           bun scripts/gates/hosted-plan.ts \
             --event "$GITHUB_EVENT_NAME" \
@@ -125,8 +160,8 @@ jobs:
             --group="$DISPATCH_GROUP" \
             --title="$DISPATCH_TITLE" \
             --filter="$DISPATCH_FILTER" \
-            --base "${{ github.event.pull_request.base.sha }}" \
-            --head "${{ github.event.pull_request.head.sha || github.sha }}" \
+            --base="$RAW_BASE" \
+            --head="$HEAD_SHA" \
             --skip-groups="$SKIP_CSV" \
             --github-output "$GITHUB_OUTPUT"
 
@@ -190,6 +225,8 @@ jobs:
         run: |
           test -d /Applications/Xcode_27.2.app/Contents/Developer
           echo 'DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer' >> "$GITHUB_ENV"
+          defaults write com.apple.dt.XCBuild IgnoreFileSystemDeviceInodeChanges -bool YES
+          defaults write org.swift.swift-build IgnoreFileSystemDeviceInodeChanges -bool YES
       - name: Cache Homebrew downloads
         if: runner.os == 'macOS' && matrix.group == 'application'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -297,7 +334,9 @@ jobs:
         env:
           COMPARE_BASE: ${{ needs.plan.outputs.base }}
           GROUP: ${{ matrix.group }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          JOB_NAME: ${{ github.job }}
+          SCOPE_BASE: ${{ needs.plan.outputs.scope_base }}
+          SCOPE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
           TEST_FILTER: ${{ inputs.filter }}
         run: |
           if [[ "$RUNNER_OS" = macOS ]]; then xcodebuild -version && swift format --version; fi
@@ -306,8 +345,14 @@ jobs:
           EXTRA_ARGS=(--github-output "$GITHUB_OUTPUT")
           if [[ -n "$TEST_FILTER" ]]; then
             EXTRA_ARGS+=(--filter "$TEST_FILTER")
-          elif [[ "${{ github.event_name }}" == "pull_request" && -n "$PR_BASE_SHA" ]]; then
-            EXTRA_ARGS+=(--base "$PR_BASE_SHA")
+          elif [[ -n "$SCOPE_BASE" ]]; then
+            if [[ "$JOB_NAME" == "baseline" ]]; then
+              if bun scripts/gates/hosted-check.ts --help 2>&1 | grep -q -- '--head'; then
+                EXTRA_ARGS+=(--base "$SCOPE_BASE" --head "$SCOPE_HEAD")
+              fi
+            else
+              EXTRA_ARGS+=(--base "$SCOPE_BASE" --head "$SCOPE_HEAD")
+            fi
           fi
           if [[ -n "$COMPARE_BASE" ]]; then
             echo "checked $GROUP $(git rev-parse HEAD)"

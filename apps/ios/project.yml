@@ -119,7 +119,8 @@ targetTemplates:
         basedOnDependencyAnalysis: false
         script: |
           dirty=$(git -C "$SRCROOT" diff --quiet HEAD || echo +)
-          echo "$(git -C "$SRCROOT" rev-parse --short HEAD 2>/dev/null || echo nogit)$dirty" > "$SCRIPT_OUTPUT_FILE_0"
+          stamp="$(git -C "$SRCROOT" rev-parse --short HEAD 2>/dev/null || echo nogit)$dirty"
+          [ -f "$SCRIPT_OUTPUT_FILE_0" ] && [ "$(cat "$SCRIPT_OUTPUT_FILE_0")" = "$stamp" ] || printf '%s\n' "$stamp" > "$SCRIPT_OUTPUT_FILE_0"
     settings:
       base:
         ENABLE_USER_SCRIPT_SANDBOXING: NO

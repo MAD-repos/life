@@ -38,6 +38,10 @@ interface HostedPlanInput {
 const BRANCH_REF_PREFIX = "refs/heads/";
 const PROMOTE_REF_PREFIX = "refs/heads/promote/";
 const PROMOTE_BRANCH_PREFIX = "promote/";
+const PROTECTED_BRANCH_REFS = new Set([
+  "refs/heads/main",
+  "refs/heads/production",
+]);
 
 /** Promotion dispatches (titled or on promote/* refs) always verify in full. */
 const isPromotionDispatch = (ref?: string, title?: string): boolean => {
@@ -64,6 +68,49 @@ const canReuseDispatchProof = ({
   }
   const normalizedRef = ref?.trim() ?? "";
   return normalizedRef.startsWith(BRANCH_REF_PREFIX);
+};
+
+/** Diff scoping on workflow_dispatch applies only to unfiltered, non-promotion, non-main/production branch dispatches. */
+const isScopedBranchDispatch = ({
+  filter,
+  ref,
+  title,
+}: {
+  filter?: string;
+  ref?: string;
+  title?: string;
+}): boolean =>
+  canReuseDispatchProof({ filter, ref, title }) &&
+  !PROTECTED_BRANCH_REFS.has(ref?.trim() ?? "");
+
+/** Effective diff base for scoping; empty string means run full checks. */
+const scopeBaseOf = ({
+  base,
+  eventName,
+  filter,
+  ref,
+  title,
+}: {
+  base?: string;
+  eventName: string;
+  filter?: string;
+  ref?: string;
+  title?: string;
+}): string => {
+  const trimmedBase = base?.trim() ?? "";
+  if (!trimmedBase) {
+    return "";
+  }
+  if (eventName === "pull_request") {
+    return trimmedBase;
+  }
+  if (
+    eventName === "workflow_dispatch" &&
+    isScopedBranchDispatch({ filter, ref, title })
+  ) {
+    return trimmedBase;
+  }
+  return "";
 };
 
 const ALL_HOSTED_MATRIX: readonly HostedMatrixEntry[] = [
@@ -216,36 +263,97 @@ const BASE_PREFIX_LENGTH = 8;
 const APPLE_BASELINE =
   /^scripts\/gates\/(?:swiftlint|swift-ast|periphery)-baseline\.json$/u;
 
-// Other groups can use --changed=<base>.
-const proofKeysOf = async (
+interface ProofKeyPlan {
+  full: Partial<Record<HostedGroup, string>>;
+  save: Partial<Record<HostedGroup, string>>;
+}
+
+interface ProofKeyOptions {
+  filter?: string;
+  ref?: string;
+  title?: string;
+}
+
+const fullProofKeysForDigests = async (
+  digests: Record<HostedGroup, string>
+): Promise<Partial<Record<HostedGroup, string>>> => {
+  const fullSteps = await scopedHostedSteps("apple", "", [], "darwin");
+  const fullAppleScope = sha256Hex(
+    JSON.stringify(fullSteps.map((step) => step.name))
+  );
+  return {
+    apple: `hosted-proof-v2-apple-${digests.apple}-${fullAppleScope}`,
+    application: `hosted-proof-v1-application-${digests.application}-full`,
+    voice: `hosted-proof-v1-voice-${digests.voice}-full`,
+  };
+};
+
+// Scoped runs namespace every saved proof key under `-scoped-` (or `pr-`) so a scoped run can never
+// write a key that a later full run could reuse as full proof; `full` carries read-only fallback lookup keys.
+const proofKeyPlanOf = async (
   digests: Record<HostedGroup, string> | undefined,
   eventName: string,
   base: string,
-  changedFiles?: string[]
-): Promise<Partial<Record<HostedGroup, string>>> => {
+  changedFiles?: string[],
+  options?: ProofKeyOptions
+): Promise<ProofKeyPlan> => {
   const isPr = eventName === "pull_request";
   if (
     !digests ||
     (isPr && (!(base && changedFiles) || changedFiles.length === 0))
   ) {
-    return {};
+    return { full: {}, save: {} };
   }
-  const scope = isPr ? `pr-${base.slice(0, BASE_PREFIX_LENGTH)}` : "full";
+  const effectiveBase = scopeBaseOf({
+    base,
+    eventName,
+    filter: options?.filter,
+    ref: options?.ref,
+    title: options?.title,
+  });
+  const files = changedFiles?.filter(Boolean) ?? [];
+  const isScoped = effectiveBase !== "" && files.length > 0;
+  const fullKeys = await fullProofKeysForDigests(digests);
+  if (!isScoped) {
+    return { full: {}, save: fullKeys };
+  }
+  const hasAppleBaseline = files.some((path) => APPLE_BASELINE.test(path));
   const steps = await scopedHostedSteps(
     "apple",
-    isPr ? base : "",
-    changedFiles ?? [],
+    effectiveBase,
+    files,
     "darwin"
   );
   const appleScope = sha256Hex(JSON.stringify(steps.map((step) => step.name)));
+  const scopePrefix = isPr ? "pr" : "scoped";
+  const scopeTag = `${scopePrefix}-${effectiveBase.slice(0, BASE_PREFIX_LENGTH)}`;
   return {
-    ...(isPr && changedFiles?.some((path) => APPLE_BASELINE.test(path)) === true
-      ? {}
-      : { apple: `hosted-proof-v2-apple-${digests.apple}-${appleScope}` }),
-    application: `hosted-proof-v1-application-${digests.application}-${scope}`,
-    voice: `hosted-proof-v1-voice-${digests.voice}-${scope}`,
+    full: {
+      ...(hasAppleBaseline ? {} : { apple: fullKeys.apple }),
+      application: fullKeys.application,
+      voice: fullKeys.voice,
+    },
+    save: {
+      ...(hasAppleBaseline
+        ? {}
+        : {
+            apple: `hosted-proof-v2-apple-${digests.apple}-scoped-${appleScope}`,
+          }),
+      application: `hosted-proof-v1-application-${digests.application}-${scopeTag}`,
+      voice: `hosted-proof-v1-voice-${digests.voice}-${scopeTag}`,
+    },
   };
 };
+
+// Other groups can use --changed=<base>.
+const proofKeysOf = async (
+  digests: Record<HostedGroup, string> | undefined,
+  eventName: string,
+  base: string,
+  changedFiles?: string[],
+  options?: ProofKeyOptions
+): Promise<Partial<Record<HostedGroup, string>>> =>
+  (await proofKeyPlanOf(digests, eventName, base, changedFiles, options)).save;
 
 const CLI_OPTIONS = {
   options: {
@@ -294,22 +402,42 @@ const runCli = async (): Promise<void> => {
   const base = values.base?.trim() ?? "";
   const head = values.head?.trim() || "HEAD";
   const outputPath = values["github-output"]?.trim() ?? "";
-  const changedFiles =
-    eventName === "pull_request" && base
-      ? readChangedPaths(".", `${base}...${head}`)
-      : undefined;
-  const keys = await proofKeysOf(
+  const effectiveScopeBase = scopeBaseOf({
+    base,
+    eventName,
+    filter: values.filter,
+    ref: values.ref,
+    title: values.title,
+  });
+  const changedFiles = effectiveScopeBase
+    ? readChangedPaths(".", `${effectiveScopeBase}...${head}`)
+    : undefined;
+  const keyPlan = await proofKeyPlanOf(
     readHostedGroupDigests(".", head),
     eventName,
-    base,
-    changedFiles
+    effectiveScopeBase,
+    changedFiles,
+    {
+      filter: values.filter,
+      ref: values.ref,
+      title: values.title,
+    }
   );
+  const keys = keyPlan.save;
 
   if (values.mode?.trim() === "digests") {
     if (outputPath) {
       await appendFile(
         outputPath,
-        `voice_key=${keys.voice ?? ""}\napplication_key=${keys.application ?? ""}\napple_key=${keys.apple ?? ""}\n`
+        [
+          `scope_base=${effectiveScopeBase}`,
+          `voice_key=${keys.voice ?? ""}`,
+          `voice_full_key=${keyPlan.full.voice ?? ""}`,
+          `application_key=${keys.application ?? ""}`,
+          `application_full_key=${keyPlan.full.application ?? ""}`,
+          `apple_key=${keys.apple ?? ""}`,
+          `apple_full_key=${keyPlan.full.apple ?? ""}`,
+        ].join("\n") + "\n"
       );
     }
     return;
@@ -348,11 +476,20 @@ if (import.meta.main) {
   await runCli();
 }
 
-export type { HostedGroup, HostedMatrixEntry, HostedPlanInput };
+export type {
+  HostedGroup,
+  HostedMatrixEntry,
+  HostedPlanInput,
+  ProofKeyOptions,
+  ProofKeyPlan,
+};
 export {
   ALL_HOSTED_MATRIX,
   canReuseDispatchProof,
   isPromotionDispatch,
+  isScopedBranchDispatch,
   planHostedMatrix,
+  proofKeyPlanOf,
   proofKeysOf,
+  scopeBaseOf,
 };

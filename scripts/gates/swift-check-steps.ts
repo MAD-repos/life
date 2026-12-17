@@ -49,7 +49,7 @@ export const phoneBuildCommand = (): string[] => {
   return [
     "sh",
     "-c",
-    `cd '${resolve("apps/ios")}' && ([ -f Life.xcodeproj/project.pbxproj ] || rm -f '${xcodegenCache}') && xcodegen generate --quiet --use-cache --cache-path '${xcodegenCache}' && xcodebuild -project Life.xcodeproj -scheme Life -destination 'generic/platform=iOS Simulator' -derivedDataPath '${resolve(".build/DerivedData")}' -clonedSourcePackagesDirPath '${sourcePackages}' -jobs 8 -skipPackagePluginValidation -quiet build-for-testing CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=YES`,
+    `cd '${resolve("apps/ios")}' && ([ -f Life.xcodeproj/project.pbxproj ] || rm -f '${xcodegenCache}') && xcodegen generate --quiet --use-cache --cache-path '${xcodegenCache}' && xcodebuild -project Life.xcodeproj -scheme Life -destination 'generic/platform=iOS Simulator' -derivedDataPath '${resolve(".build/DerivedData")}' -clonedSourcePackagesDirPath '${sourcePackages}' -jobs 8 -skipPackagePluginValidation -skipPackageUpdates -onlyUsePackageVersionsFromResolvedFile -quiet build-for-testing CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=YES`,
   ];
 };
 

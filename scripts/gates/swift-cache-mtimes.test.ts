@@ -92,6 +92,96 @@ describe("swift-cache-mtimes", () => {
       expect(await mtimeSecondsOf(modified)).toBe(NOW_EPOCH);
     });
   });
+
+  it("restores nanosecond mtimes and asset-catalog directory mtimes only when the subtree is unchanged", async () => {
+    await withScratchDir("life-swift-mtimes-assets-", async (dir) => {
+      runGitOk(dir, ["init", "-q"]);
+      runGitOk(dir, ["config", "user.name", "Test"]);
+      runGitOk(dir, ["config", "user.email", "test@example.com"]);
+      const assetDir = join(dir, "apps/ios/Life/Marks.xcassets");
+      const setDir = join(assetDir, "Logo.imageset");
+      const contentsFile = join(setDir, "Contents.json");
+      await mkdir(setDir, { recursive: true });
+      await writeFile(contentsFile, '{"images":[]}\n');
+      runGitOk(dir, [
+        "add",
+        "apps/ios/Life/Marks.xcassets/Logo.imageset/Contents.json",
+      ]);
+
+      const origFileNs = (await stat(contentsFile, { bigint: true })).mtimeNs;
+      await utimes(setDir, OLD_EPOCH, OLD_EPOCH);
+      await utimes(assetDir, OLD_EPOCH, OLD_EPOCH);
+
+      const saved = await saveSwiftCacheMtimes(dir);
+      expect(saved.saved).toBe(1);
+      expect(saved.dirsSaved).toBe(2);
+
+      // Simulate checkout resetting mtimes to NOW.
+      await utimes(contentsFile, NOW_EPOCH, NOW_EPOCH);
+      await utimes(setDir, NOW_EPOCH, NOW_EPOCH);
+      await utimes(assetDir, NOW_EPOCH, NOW_EPOCH);
+
+      const cleanRestore = await restoreSwiftCacheMtimes(dir);
+      expect(cleanRestore).toStrictEqual({
+        dirsRestored: 2,
+        restored: 1,
+        skipped: 0,
+      });
+      if (process.platform === "darwin") {
+        expect((await stat(contentsFile, { bigint: true })).mtimeNs).toBe(
+          origFileNs
+        );
+      }
+      expect(await mtimeSecondsOf(setDir)).toBe(OLD_EPOCH);
+      expect(await mtimeSecondsOf(assetDir)).toBe(OLD_EPOCH);
+
+      // Modifying a file inside the asset catalog leaves the directory dirty.
+      await writeFile(contentsFile, '{"images":[{"scale":"2x"}]}\n');
+      await utimes(setDir, NOW_EPOCH, NOW_EPOCH);
+      await utimes(assetDir, NOW_EPOCH, NOW_EPOCH);
+      const dirtyRestore = await restoreSwiftCacheMtimes(dir);
+      expect(dirtyRestore).toStrictEqual({ restored: 0, skipped: 1 });
+      expect(await mtimeSecondsOf(setDir)).toBe(NOW_EPOCH);
+      expect(await mtimeSecondsOf(assetDir)).toBe(NOW_EPOCH);
+
+      // Adding an untracked file inside the asset catalog also leaves the directory dirty.
+      await writeFile(contentsFile, '{"images":[]}\n');
+      await writeFile(join(setDir, "extra.png"), "png");
+      await utimes(setDir, NOW_EPOCH, NOW_EPOCH);
+      await utimes(assetDir, NOW_EPOCH, NOW_EPOCH);
+      const addedRestore = await restoreSwiftCacheMtimes(dir);
+      expect(addedRestore).toStrictEqual({ restored: 1, skipped: 0 });
+      expect(await mtimeSecondsOf(setDir)).toBe(NOW_EPOCH);
+      expect(await mtimeSecondsOf(assetDir)).toBe(NOW_EPOCH);
+    });
+  });
+
+  it("remains backward-compatible with v1 manifests during cache rollout", async () => {
+    await withScratchDir("life-swift-mtimes-v1-", async (dir) => {
+      const { unchanged } = await seedSwiftRepo(dir);
+      await mkdir(join(dir, ".build"), { recursive: true });
+      const { sha256Hex } = await import("@life/server/src/core/hash");
+      const sha = sha256Hex(await Bun.file(unchanged).bytes());
+      await writeFile(
+        join(dir, ".build/swift-cache-mtimes.json"),
+        JSON.stringify({
+          files: {
+            "apps/ios/LifeWire/Sources/Wire/A.swift": {
+              mtimeMs: OLD_EPOCH * MS_PER_SECOND,
+              sha256: sha,
+            },
+          },
+          version: 1,
+        })
+      );
+      await utimes(unchanged, NOW_EPOCH, NOW_EPOCH);
+      expect(await restoreSwiftCacheMtimes(dir)).toStrictEqual({
+        restored: 1,
+        skipped: 0,
+      });
+      expect(await mtimeSecondsOf(unchanged)).toBe(OLD_EPOCH);
+    });
+  });
 });
 
 describe("swift-cache-mtimes missing manifests", () => {

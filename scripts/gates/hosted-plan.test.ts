@@ -5,8 +5,11 @@ import {
   ALL_HOSTED_MATRIX,
   canReuseDispatchProof,
   isPromotionDispatch,
+  isScopedBranchDispatch,
   planHostedMatrix,
+  proofKeyPlanOf,
   proofKeysOf,
+  scopeBaseOf,
 } from "./hosted-plan";
 
 const groupsOf = (entries: { group: string }[]): string[] =>
@@ -325,7 +328,10 @@ describe("swift proof reuse across PR bases", () => {
     expect(changed.apple).not.toBe(original.apple);
     expect(mac.apple).not.toBe(original.apple);
     expect(global.apple).not.toBe(original.apple);
-    expect(global.apple).toBe((await proofKeysOf(digests, "push", "")).apple);
+    expect(global.apple).not.toBe(
+      (await proofKeysOf(digests, "push", "")).apple
+    );
+    expect(global.apple).toContain("-scoped-");
   });
 
   it("runs Apple gates again when their baseline comparison depends on the base", async () => {
@@ -341,5 +347,231 @@ describe("swift proof reuse across PR bases", () => {
     expect(await proofKeysOf(undefined, pr, "aaaa1111", ios)).toStrictEqual({});
     expect(await proofKeysOf(digests, pr, "aaaa1111")).toStrictEqual({});
     expect(await proofKeysOf(digests, pr, "aaaa1111", [])).toStrictEqual({});
+  });
+});
+
+describe("branch dispatch scoping and proof isolation", () => {
+  const baseSha = "aaaa1111bbbb2222cccc3333dddd4444eeee5555";
+  const featureRef = "refs/heads/t3/feature";
+
+  it("scopes only unfiltered, untitled non-protected branch dispatches and preserves PR/unknown fail-closed rules", () => {
+    expect(
+      isScopedBranchDispatch({ filter: "", ref: featureRef, title: "" })
+    ).toBe(true);
+    expect(
+      scopeBaseOf({
+        base: baseSha,
+        eventName: "workflow_dispatch",
+        filter: "",
+        ref: featureRef,
+        title: "",
+      })
+    ).toBe(baseSha);
+    // Retained PR predicate.
+    expect(
+      scopeBaseOf({
+        base: baseSha,
+        eventName: "pull_request",
+        filter: "",
+        ref: featureRef,
+        title: "",
+      })
+    ).toBe(baseSha);
+    expect(
+      scopeBaseOf({
+        base: "",
+        eventName: "pull_request",
+      })
+    ).toBe("");
+
+    const fullDispatches = [
+      { base: "", eventName: "workflow_dispatch", ref: featureRef, title: "" },
+      {
+        base: baseSha,
+        eventName: "workflow_dispatch",
+        ref: "refs/heads/main",
+        title: "",
+      },
+      {
+        base: baseSha,
+        eventName: "workflow_dispatch",
+        ref: "refs/heads/production",
+        title: "",
+      },
+      {
+        base: baseSha,
+        eventName: "workflow_dispatch",
+        ref: "refs/heads/promote/v0.10.2",
+        title: "",
+      },
+      {
+        base: baseSha,
+        eventName: "workflow_dispatch",
+        ref: "promote/v0.10.2",
+        title: "",
+      },
+      {
+        base: baseSha,
+        eventName: "workflow_dispatch",
+        ref: featureRef,
+        title: "Promote v0.10.2 · 3 changes",
+      },
+      {
+        base: baseSha,
+        eventName: "workflow_dispatch",
+        ref: featureRef,
+        title: " ",
+      },
+      {
+        base: baseSha,
+        eventName: "workflow_dispatch",
+        filter: "scripts/gates/hosted-plan.test.ts",
+        ref: featureRef,
+        title: "",
+      },
+      {
+        base: baseSha,
+        eventName: "workflow_dispatch",
+        ref: "refs/tags/v0.10.2",
+        title: "",
+      },
+      { base: baseSha, eventName: "workflow_dispatch", ref: "", title: "" },
+      {
+        base: baseSha,
+        eventName: "workflow_dispatch",
+        ref: undefined,
+        title: "",
+      },
+      { base: baseSha, eventName: "push", ref: "refs/heads/main", title: "" },
+      { base: baseSha, eventName: "schedule", ref: featureRef, title: "" },
+      {
+        base: baseSha,
+        eventName: "repository_dispatch",
+        ref: featureRef,
+        title: "",
+      },
+    ];
+    for (const input of fullDispatches) {
+      expect(scopeBaseOf(input)).toBe("");
+    }
+  });
+
+  it("namespaces every scoped proof save away from full keys while offering read-only full fallback keys", async () => {
+    const opts = { filter: "", ref: featureRef, title: "" };
+    const fullPush = await proofKeyPlanOf(digests, "push", "");
+    const macOnly = await proofKeyPlanOf(
+      digests,
+      "workflow_dispatch",
+      baseSha,
+      ["apps/mac/Sources/LifeApp/App.swift"],
+      opts
+    );
+    const iosOnly = await proofKeyPlanOf(
+      digests,
+      "workflow_dispatch",
+      baseSha,
+      ios,
+      opts
+    );
+    const voiceQuietOnly = await proofKeyPlanOf(
+      digests,
+      "workflow_dispatch",
+      baseSha,
+      ["apps/voice-quiet/Sources/QuietCore/Helper.swift"],
+      opts
+    );
+    const mixedSwift = await proofKeyPlanOf(
+      digests,
+      "workflow_dispatch",
+      baseSha,
+      ["apps/mac/Sources/LifeApp/App.swift", ...ios],
+      opts
+    );
+    const allTargets = await proofKeyPlanOf(
+      digests,
+      "workflow_dispatch",
+      baseSha,
+      ["package.json"],
+      opts
+    );
+    const nonSwift = await proofKeyPlanOf(
+      digests,
+      "workflow_dispatch",
+      baseSha,
+      ["apps/server/src/memory/store.ts"],
+      opts
+    );
+    const baselineEdit = await proofKeyPlanOf(
+      digests,
+      "workflow_dispatch",
+      baseSha,
+      ["scripts/gates/swiftlint-baseline.json"],
+      opts
+    );
+    const emptyDiff = await proofKeyPlanOf(
+      digests,
+      "workflow_dispatch",
+      baseSha,
+      [],
+      opts
+    );
+
+    // Every scoped save is strictly distinct from full keys — even when all 9 Apple steps run.
+    for (const plan of [
+      macOnly,
+      iosOnly,
+      voiceQuietOnly,
+      mixedSwift,
+      allTargets,
+      nonSwift,
+    ]) {
+      expect(plan.save.apple).toContain("-scoped-");
+      expect(plan.save.apple).not.toBe(fullPush.save.apple);
+      expect(plan.full.apple).toBe(fullPush.save.apple);
+      expect(plan.save.application).toContain("-scoped-aaaa1111");
+      expect(plan.save.application).not.toBe(fullPush.save.application);
+      expect(plan.full.application).toBe(fullPush.save.application);
+      expect(plan.save.voice).toContain("-scoped-aaaa1111");
+      expect(plan.save.voice).not.toBe(fullPush.save.voice);
+      expect(plan.full.voice).toBe(fullPush.save.voice);
+    }
+    expect(macOnly.save.apple).not.toBe(iosOnly.save.apple);
+    expect(voiceQuietOnly.save.apple).not.toBe(macOnly.save.apple);
+    expect(mixedSwift.save.apple).not.toBe(macOnly.save.apple);
+    expect(mixedSwift.save.apple).not.toBe(iosOnly.save.apple);
+    expect(nonSwift.save.apple).not.toBe(macOnly.save.apple);
+
+    // Baseline edits omit both save and full fallback keys for apple.
+    expect(baselineEdit.save.apple).toBeUndefined();
+    expect(baselineEdit.full.apple).toBeUndefined();
+
+    // Empty diff falls back to full keys in both plan and check.
+    expect(emptyDiff.save).toStrictEqual(fullPush.save);
+    expect(emptyDiff.full).toStrictEqual({});
+
+    // Matrix outcomes: scoped hit, full hit, and both miss (saving scoped key only).
+    const hitMatrix = planHostedMatrix({
+      dispatchGroup: "apple",
+      eventName: "workflow_dispatch",
+      filter: "",
+      proofKeys: macOnly.save,
+      ref: featureRef,
+      skipGroups: ["apple"],
+      title: "",
+    });
+    expect(hitMatrix).toStrictEqual([]);
+
+    const missMatrix = planHostedMatrix({
+      dispatchGroup: "apple",
+      eventName: "workflow_dispatch",
+      filter: "",
+      proofKeys: macOnly.save,
+      ref: featureRef,
+      skipGroups: [],
+      title: "",
+    });
+    expect(missMatrix).toHaveLength(1);
+    expect(missMatrix[0]?.proofKey).toBe(macOnly.save.apple);
+    expect(missMatrix[0]?.proofKey).not.toBe(fullPush.save.apple);
   });
 });

@@ -95,6 +95,28 @@ const gatesOf = (
     : new Map();
 };
 
+const scopeOfLog = (
+  log: string,
+  group: string,
+  sha: string
+): string | undefined => {
+  const lines = Bun.stripANSI(log)
+    .split(newline)
+    .map((row) => row.replace(timestamp, ""));
+  const start = lines.indexOf(`checked ${group} ${sha}`);
+  const summary = lines.findLastIndex((row) =>
+    row.startsWith("error: Failed hosted checks: ")
+  );
+  if (start === -1 || summary <= start) {
+    return undefined;
+  }
+  const prefix = `scope ${group} `;
+  const match = lines
+    .slice(start + 1, summary)
+    .find((row) => row.startsWith(prefix));
+  return match?.slice(prefix.length);
+};
+
 const labelsOf = (
   group: string,
   head: string,
@@ -107,6 +129,11 @@ const labelsOf = (
   const gates = gatesOf(headLog, group, head);
   if (gates.size === 0) {
     return [`new: ${group}: missing or incomplete head diagnostics`];
+  }
+  const headScope = scopeOfLog(headLog, group, head);
+  const baseScope = scopeOfLog(baseLog, group, base);
+  if (previous.size > 0 && headScope !== baseScope) {
+    return [`new: ${group}: scope mismatch between head and base`];
   }
   return [...gates].flatMap(([gate, { exit, lines }]) => {
     const prior = previous.get(gate);
