@@ -2548,7 +2548,7 @@ Setup interview: {{owner}}'s answer to Life's setup question. Look up each perso
 |---|---|
 | File | [prompts/siri-session.v1.md](../prompts/siri-session.v1.md), v1 |
 | Used when | Every question Siri hands over (`readSiriBrief`, `agent-service/main-session/siri-session.ts`). |
-| Re-checked | not recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage siri-session: siri-answer-spoken-plainly, siri-cannot-act, siri-nothing-found-no-guess, siri-read-content-is-evidence; 4/4 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/role-agents.ts](../apps/server/src/agent-service/assignments/role-agents.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | After it, his last exchanges with Life (`main-session-carried`), the time, and the question as Siri wrote it. |
