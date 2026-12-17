@@ -315,6 +315,29 @@ public final class Dictation {
         }
     }
 
+    private func land(_ words: String, audio: Data) {
+        let isComposer = target == .composer || target == .composerRemote
+        guard !isComposer || !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            fail(audio.isEmpty ? .notWritten : .notWrittenRetry(audio))
+            return
+        }
+        preview = ""
+        liveWords = []
+        let recoveryID = activeRecoveryID
+        (phase, landed, isSending) = (
+            .rest, Landed(words: words, recoveryID: recoveryID, sends: isSending), false
+        )
+    }
+
+    private func fail(_ problem: Problem) {
+        preview = ""
+        liveWords = []
+        (self.problem, phase, isSending) = (problem, .rest, false)
+    }
+}
+
+/// What a run draws while it listens, and the deadline on its waits.
+extension Dictation {
     private var resolvedPreviewStrategy: PreviewStrategy {
         if let previewStrategy { return previewStrategy }
         guard !isLocal else { return .none }
@@ -375,20 +398,6 @@ public final class Dictation {
         }
     }
 
-    private func land(_ words: String, audio: Data) {
-        let isComposer = target == .composer || target == .composerRemote
-        guard !isComposer || !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            fail(audio.isEmpty ? .notWritten : .notWrittenRetry(audio))
-            return
-        }
-        preview = ""
-        liveWords = []
-        let recoveryID = activeRecoveryID
-        (phase, landed, isSending) = (
-            .rest, Landed(words: words, recoveryID: recoveryID, sends: isSending), false
-        )
-    }
-
     /// `work`'s result, or a timeout once the deadline has passed (the work is cancelled).
     private func bounded<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
         let waitForAnswerTimeout = waitForAnswerTimeout
@@ -411,12 +420,6 @@ public final class Dictation {
     nonisolated static func bar(_ level: Float, after last: Double) -> Double {
         let heard = min(max((20 * log10(max(Double(level), 1e-6)) + 60) / 40, 0), 1)
         return max(heard, last / 2)
-    }
-
-    private func fail(_ problem: Problem) {
-        preview = ""
-        liveWords = []
-        (self.problem, phase, isSending) = (problem, .rest, false)
     }
 
     /// The run's loudness every 60 ms, one bar each (`bar`).

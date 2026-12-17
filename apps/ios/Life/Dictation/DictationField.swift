@@ -56,13 +56,14 @@ struct DictationField: View {
                 .frame(minHeight: Metrics.tapTarget)
                 DictationKeys(
                     dictation: dictation, hasWords: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                    send: send, start: { run.start(text: text, focused: focused) })
+                    send: send
+                ) { run.start(text: text, focused: focused) }
             }
         }
         .modifier(
             Dictating(
-                run: run, text: $text, listens: listens, focused: focused, resetKey: "", target: .field,
-                send: { _ in send?() }))
+                run: run, text: $text, listens: listens, focused: focused, resetKey: "", target: .field
+            ) { _ in send?() })
     }
 
     @ViewBuilder private var field: some View {
@@ -177,7 +178,7 @@ struct DictationField: View {
 extension FieldDictationRun {
     /// Ask Life's composer (`AskComposer`) draws the same pieces as the plain field, in its own layout.
     func problemLine(_ problem: Dictation.Problem, fix: @escaping () -> Void) -> some View {
-        ProblemLine(problem: problem, fix: fix, discard: { self.cancel() })
+        ProblemLine(problem: problem, fix: fix) { self.cancel() }
     }
 
     var stream: some View { DictationStream(dictation: dictation) }
