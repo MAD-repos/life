@@ -287,7 +287,9 @@ test("gates-ii-ratchets: Swift rules count literal sleeps and block radii withou
   ).toEqual({ blockRadius: 1, sleep: 1 });
 });
 
-// Closed primitive inventory: feature organisms belong to their feature folder; every addition needs an explicit decision.
+// The design system's parts, one file each. A part is shared by several screens; a piece one screen uses belongs in its
+// feature folder. Adding one is the builder's call, made here in the diff; its gallery sample is checked by
+// catalog-gallery.test.ts.
 const APPLE_PRIMITIVES = [
   "ActionPill",
   "Caps",
@@ -340,7 +342,9 @@ const viewShapeErrors = (files: Record<string, string>) =>
       file.includes("/DesignSystem/") &&
       !APPLE_PRIMITIVES.includes(basename(file, ".swift"))
     ) {
-      errors.push(`${file}: feature in primitives`);
+      errors.push(
+        `${file}: feature in primitives (move it to its feature folder, or list it in APPLE_PRIMITIVES if several screens share it)`
+      );
     }
     return errors;
   });
@@ -367,7 +371,7 @@ test("Apple feature files own one view and the design system owns only recorded 
     })
   ).toEqual([
     "Life/Bad.swift: multiple views",
-    "Life/DesignSystem/MatterScreen.swift: feature in primitives",
+    "Life/DesignSystem/MatterScreen.swift: feature in primitives (move it to its feature folder, or list it in APPLE_PRIMITIVES if several screens share it)",
   ]);
   expect(
     viewShapeErrors({
