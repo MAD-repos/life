@@ -1,6 +1,6 @@
 // The promotion rehearsal's repair cases: autofix, one coordinator per batch, rounds, attribution, launches, infrastructure.
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
-import { readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { stepPromotion } from "./promotion";
 import { loggerOf, promotionLogPathOf } from "./promotion-io";
@@ -672,6 +672,31 @@ describe("promotion rehearsal: repair cause log", () => {
     expect(logged.map((item): unknown => item.entry)).toStrictEqual(
       expectedCauseLogEntriesOf({ batch, diverged, fix, missing, prior })
     );
+  });
+});
+
+describe("promotion rehearsal: repair cause log never blocks a report", () => {
+  it("records the report when the cause log cannot be written", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "bad.md", "bad");
+    const batch = (await failNextBatch(r)).repair?.batch ?? "";
+    await claimRepair(r.common, batch, "thread-1", r.clock);
+    const fix = await landReviewed(r, "bad.md", "fixed");
+    const logPath = promotionLogPathOf(r.common);
+    await rm(logPath, { force: true });
+    await mkdir(logPath, { recursive: true });
+    await reportRepair(r.common, {
+      batch,
+      by: "thread-1",
+      causes: JSON.stringify([
+        { id: "server-test", landed: [fix], status: "fixed" },
+      ]),
+      outcome: "repaired",
+    });
+    const causeIds = (await readState(r.common)).repair?.causes.map(
+      (cause): string => cause.id
+    );
+    expect(causeIds).toStrictEqual(["server-test"]);
   });
 });
 

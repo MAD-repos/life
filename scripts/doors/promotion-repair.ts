@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
+import { execSyncResult } from "../shared/script-cli";
 import type { Io } from "./promotion-io";
 import { commandOf, loggerOf } from "./promotion-io";
 import type { JobRecord } from "./promotion-run";
@@ -507,6 +508,8 @@ const mergeCauses = (
   return causes;
 };
 
+const FETCH_TIMEOUT_MS = 20_000;
+
 const gitInCommon = (
   common: string,
   args: string[]
@@ -574,12 +577,19 @@ const ensureReportedCommitsFetched = (
   );
   if (hasMissing) {
     // A fix just squashed onto origin/main may not be in common's object store yet; ignore offline/remote errors.
-    gitInCommon(common, [
-      "fetch",
-      "--quiet",
-      "origin",
-      "+refs/heads/main:refs/remotes/origin/main",
-    ]);
+    // Bounded: a stalled fetch must never hold the promoter's lock (the sha then logs as `unknown`).
+    execSyncResult(
+      [
+        "git",
+        "--git-dir",
+        common,
+        "fetch",
+        "--quiet",
+        "origin",
+        "+refs/heads/main:refs/remotes/origin/main",
+      ],
+      { timeout: FETCH_TIMEOUT_MS }
+    );
   }
 };
 
@@ -672,11 +682,16 @@ const reportRepair = async (
     },
     clock().getTime()
   );
-  await logReportedCauses(common, state, {
-    by: report.by,
-    causes: parsed.data,
-    outcome: report.outcome,
-  });
+  // Best-effort: the report is already written; a logging failure never fails or blocks it.
+  try {
+    await logReportedCauses(common, state, {
+      by: report.by,
+      causes: parsed.data,
+      outcome: report.outcome,
+    });
+  } catch (error) {
+    process.stderr.write(`repair cause log skipped: ${String(error)}\n`);
+  }
 };
 
 export type { FailureKind };
