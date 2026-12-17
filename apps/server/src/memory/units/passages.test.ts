@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -602,6 +602,173 @@ test("passage deletion filtering ignores thread refs, catches reaction onId and 
     const afterBare = readPassageCandidates("compass", {}, false, path, true);
     expect(afterBare.count).toBe(0);
     expect(afterBare.hashes).toEqual([]);
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
+  }
+});
+
+test("stale-passage cache invalidates when passages.sqlite is rewritten with unchanged deletions", () => {
+  const day = "2026-11-15";
+  const at = (m: number) => iso(dayStart(day).getTime() + m * MIN);
+  const path = pathOf();
+  const initial: SourceEvent[] = [
+    {
+      at: at(1),
+      chat: "c1",
+      fromMe: false,
+      id: "m1",
+      sender: "ana",
+      source: "whatsapp",
+      text: "copper lantern signal",
+    },
+    {
+      at: at(60),
+      chat: "c1",
+      fromMe: false,
+      id: "m2",
+      sender: "ana",
+      source: "whatsapp",
+      text: "silver harbor beacon",
+    },
+  ];
+  writePassages(
+    initial,
+    { from: day, to: day },
+    [],
+    { whatsapp: readerOf(initial) },
+    path
+  );
+  try {
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: "2026-11-15T12:00:00.000Z",
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: ["msg:whatsapp|m1"],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    // Warm cache: m1 is excluded, m2 is present.
+    const warmed = readPassageCandidates("beacon", {}, false, path, true);
+    expect(warmed.count).toBe(1);
+    expect(warmed.hashes.map((h) => h.id)).toEqual(["whatsapp|m2"]);
+
+    // Republish passages.sqlite at the same path with unchanged deletions: m2 now holds deleted id m1,
+    // and m3 is a brand-new unaffected passage.
+    const replaced: SourceEvent[] = [
+      {
+        at: at(1),
+        chat: "c1",
+        fromMe: false,
+        id: "m2",
+        sender: "ana",
+        source: "whatsapp",
+        text: "silver harbor beacon",
+      },
+      {
+        at: at(2),
+        chat: "c1",
+        fromMe: false,
+        id: "m1",
+        sender: "ana",
+        source: "whatsapp",
+        text: "deleted secret word",
+      },
+      {
+        at: at(120),
+        chat: "c1",
+        fromMe: false,
+        id: "m3",
+        sender: "ana",
+        source: "whatsapp",
+        text: "fresh harbor beacon",
+      },
+    ];
+    writePassages(
+      replaced,
+      { from: day, to: day },
+      [],
+      { whatsapp: readerOf(replaced) },
+      path
+    );
+    const afterWrite = readPassageCandidates("secret", {}, false, path, true);
+    expect(afterWrite.count).toBe(0);
+    // whatsapp|m2 now contains deleted m1 so its pre-deletion hash must be excluded; whatsapp|m3 stays.
+    expect(afterWrite.hashes.map((h) => h.id)).toEqual(["whatsapp|m3"]);
+    expect(readPassageCandidates("beacon", {}, false, path, true).count).toBe(
+      2
+    );
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
+  }
+});
+
+test("accumulated deletions past 256 refs still filter in SQL without parsing unaffected rows", () => {
+  const day = "2026-11-16";
+  const at = (m: number) => iso(dayStart(day).getTime() + m * MIN);
+  const path = pathOf();
+  const events: SourceEvent[] = Array.from({ length: 40 }, (_, i) => ({
+    at: at(i * 40),
+    chat: `c${i}`,
+    fromMe: false,
+    id: `keep_${i}`,
+    sender: "ana",
+    source: "whatsapp",
+    text: `ordinary message ${i}`,
+  }));
+  writePassages(
+    events,
+    { from: day, to: day },
+    [],
+    { whatsapp: readerOf(events) },
+    path
+  );
+  try {
+    const manyRefs = Array.from(
+      { length: 300 },
+      (_, i) => `msg:whatsapp|absent_${i}`
+    );
+    manyRefs.push("msg:whatsapp|keep_5");
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: "2026-11-16T12:00:00.000Z",
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: manyRefs,
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    // Prime deletions cache so JSON.parse count measures only passage-events parsing.
+    readPassageCandidates("ordinary", {}, false, path, false);
+    // Force a fresh stale-passage lookup by using a new path copy or counting after warm:
+    // Instead, count JSON.parse calls on a fresh path with the same 301 deletions already loaded.
+    const path2 = pathOf();
+    writePassages(
+      events,
+      { from: day, to: day },
+      [],
+      { whatsapp: readerOf(events) },
+      path2
+    );
+    const parseSpy = spyOn(JSON, "parse");
+    try {
+      const found = readPassageCandidates("ordinary", {}, false, path2, true);
+      expect(found.count).toBe(39);
+      expect(found.hashes).toHaveLength(39);
+      expect(found.hashes.some((h) => h.id === "whatsapp|keep_5")).toBe(false);
+      // Only the 1 affected row (keep_5) should have its events JSON parsed, never all 40 rows.
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      parseSpy.mockRestore();
+    }
   } finally {
     rmSync(CORRECTIONS, { force: true });
   }

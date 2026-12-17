@@ -126,8 +126,6 @@ interface StalePassages {
   staleIds: ReadonlySet<string>;
 }
 
-const NEEDLE_BATCH = 32;
-const NEEDLE_SQL_MAX = 256;
 const stalePassageCache = new BoundedCache<string, StalePassages>(32);
 
 const stampKeyOf = (stamp: FileStamp | undefined) =>
@@ -252,7 +250,7 @@ function readStalePassages(
     seen.add(row.id);
     recordStaleRow(row, d, staleIds, changedNormalized);
   };
-  if (needles === null || needles.length > NEEDLE_SQL_MAX) {
+  if (needles === null) {
     const rows = db
       .query<PassageEventRow, [string]>(
         "select id, unit, source, text, events from passages where source in (select value from json_each(?))"
@@ -273,35 +271,29 @@ function readStalePassages(
         bySource.set(item.source, list);
       }
     }
-    const scanBatch = (
+    const scanNeedles = (
       sourceSql: string,
       sourceArg: string,
-      batch: readonly string[]
+      list: readonly string[]
     ) => {
-      const checks = batch.map(() => "instr(events, ?) > 0").join(" or ");
       const rows = db
-        .query<PassageEventRow, string[]>(
-          `select id, unit, source, text, events from passages where ${sourceSql} and (${checks})`
+        .query<PassageEventRow, [string, string]>(
+          `select id, unit, source, text, events from passages where ${sourceSql} and exists (select 1 from json_each(?) n where instr(events, n.value) > 0)`
         )
-        .iterate(sourceArg, ...batch);
+        .iterate(sourceArg, JSON.stringify(list));
       for (const row of rows) {
         visit(row);
       }
     };
     for (const [source, list] of bySource) {
-      for (let i = 0; i < list.length; i += NEEDLE_BATCH) {
-        scanBatch("source = ?", source, list.slice(i, i + NEEDLE_BATCH));
-      }
+      scanNeedles("source = ?", source, list);
     }
     if (unscoped.length > 0) {
-      const sourcesJson = JSON.stringify(sources);
-      for (let i = 0; i < unscoped.length; i += NEEDLE_BATCH) {
-        scanBatch(
-          "source in (select value from json_each(?))",
-          sourcesJson,
-          unscoped.slice(i, i + NEEDLE_BATCH)
-        );
-      }
+      scanNeedles(
+        "source in (select value from json_each(?))",
+        JSON.stringify(sources),
+        unscoped
+      );
     }
   }
   const result: StalePassages = { changedNormalized, staleIds };
