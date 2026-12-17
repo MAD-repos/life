@@ -45,6 +45,7 @@ import { claudeSdkRuntime } from "./claude-sdk-runtime";
 import { continueInClaudeApp, transcriptOf } from "./claude-sessions";
 
 const agent: Agent = {
+  power: "full",
   agentToolConnection: agentToolConnectionOf("agt_0123456789ab"),
   effort: "low",
   folder: tmpdir(),

@@ -18,11 +18,13 @@ export const isReadingThisLife = () => isOwnLife() || isSecondLifeReading();
 
 /**
  * Whether an agent tool server's agent has the connector's reads beside it on every runtime (`hostReadsOf`, `pi-runtime.ts`), so a
- * tool page it is pointed to opens: his main session's (`isMain`), or a frozen copy's agents, on a Life whose agent tool server
- * serves them (`isReadingThisLife`).
+ * tool page it is pointed to opens: on his own Life, his main session's or a read-only turn's (`isLimited`: its tool
+ * servers are all it has), or a frozen copy's agents, on a Life whose agent tool server serves them (`isReadingThisLife`).
  */
-export const isReadingViaAgentTools = (isMain: boolean, isOwn = isOwnLife()) =>
-  (isOwn && isMain) || (!isOwn && isSecondLifeReading());
+export const isReadingViaAgentTools = (
+  isLimited: boolean,
+  isOwn = isOwnLife()
+) => (isOwn && isLimited) || (!isOwn && isSecondLifeReading());
 
 /** Where agent `a`'s session reads the connector, with its agent tool server's key: beside its agent tool server, at `/reads/`. */
 export const connectorReadsOf = (a: Agent) => ({
@@ -33,11 +35,11 @@ export const connectorReadsOf = (a: Agent) => ({
 });
 
 /**
- * Whether agent `a`'s session on Claude or Codex reads the connector beside its agent tool server (`connectorReadsOf`): his main session (his
- * other agents there carry his own connector), and a frozen copy's agents (`isSecondLifeReading`). On pi, every agent
- * of his own Life reads it too (`pi-runtime.ts`).
+ * Whether agent `a`'s session on Claude or Codex reads the connector beside its agent tool server (`connectorReadsOf`): his main
+ * session and a read-only turn (`power` `reads`; his other agents carry his own connector), and a frozen copy's agents
+ * (`isSecondLifeReading`). On pi, every agent of his own Life reads it too (`pi-runtime.ts`).
  */
 export const hostReadsOf = (a: Agent, isOwn: boolean) =>
-  isReadingViaAgentTools(a.isMainSession === true, isOwn)
+  isReadingViaAgentTools(a.isMainSession === true || a.power === "reads", isOwn)
     ? connectorReadsOf(a)
     : undefined;

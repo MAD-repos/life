@@ -410,6 +410,8 @@ export function sessionRuntime(
       a.folder,
       a.rules,
       a.isMainSession,
+      // A process opened at one power never runs a turn of another: its tools were fixed as it opened.
+      a.power,
       a.routeSpeed,
       a.agentToolConnection.url,
     ]);

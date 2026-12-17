@@ -53,11 +53,15 @@ function roleLineOf(roles: readonly AgentToolRole[]) {
 
 /**
  * The connector's reads agent `id` gets beside its agent tool server (`/reads/<agt_…>`): `buildServer("reads")`, with the tool
- * pages of the shared writes its role holds, which its agent tool server points to (`sharedWithAgentTools`).
+ * pages of the shared writes its role holds (its turn's, `grant`), which its agent tool server points to (`sharedWithAgentTools`).
  */
-export function readsServerOf(agentService: AgentService, id: string) {
+export function readsServerOf(
+  agentService: AgentService,
+  id: string,
+  grant?: TurnCredentialGrant
+) {
   const server = buildServer("reads");
-  const role = agentToolRoleOf(agentOf(agentService.db, id));
+  const role = agentToolRoleOf(agentOf(agentService.db, id), grant?.power);
   const allowed = SHARED_WRITES.filter(
     (w) => w.allowedAgentRoles.includes(role) && w.isOffered?.() !== false
   );
@@ -216,7 +220,7 @@ const agentToolInputOf = (name: string, input: z.ZodObject): z.ZodObject => {
 };
 
 /**
- * Agent `id`'s tool server: the tools of its role (`agentToolRoleOf`), registered as the connector's are (`tool()`), each refused
+ * Agent `id`'s tool server: the tools of its role (`agentToolRoleOf`, its turn's power from `grant`), registered as the connector's are (`tool()`), each refused
  * unless the agent is active (`read_agent_turn_context` aside), and each acting on the assignment its call is on
  * (`assignmentOfCall`): its agent service turn's, or, outside one, the one named.
  */
@@ -229,7 +233,8 @@ export function registeredAgentToolServer(
     "registered-agent-tools",
     new McpServer({ name: "agent_service", version: "1" })
   );
-  const role = agentToolRoleOf(agentOf(agentService.db, id));
+  // A turn of read-only power gets the reader's tools alone, whatever its runtime let through (`AgentPower`).
+  const role = agentToolRoleOf(agentOf(agentService.db, id), grant?.power);
   const agentTool = ({
     allowedAgentRoles,
     run,
@@ -264,7 +269,7 @@ export function registeredAgentToolServer(
           : done;
       },
     });
-  const hasReads = isReadingViaAgentTools(role === "main");
+  const hasReads = isReadingViaAgentTools(role === "main" || role === "reader");
   /**
    * A write the connector shares (`SharedWrite`), a `write` as every tool here but a read: its role line, then the
    * connector's line and its tool page (opened from the reads beside the agent tool server, `readsServerOf`), or, to an agent

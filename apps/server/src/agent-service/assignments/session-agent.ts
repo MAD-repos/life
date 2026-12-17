@@ -116,7 +116,8 @@ export function sessionSpeedOf(
 
 /**
  * Builds the runtime `SessionAgent` for `a`: its agent tool server, working folder, title, model/effort, sticky routing
- * speed (`sessionSpeedOf`), standing rules (`rulesOf`, including `main`), and `readInForce`, read fresh.
+ * speed (`sessionSpeedOf`), standing rules (`rulesOf`, including `main`), `readInForce`, read fresh, and the power its
+ * turn's credential carries (`AgentPower`).
  */
 export function sessionAgentFor(
   db: AgentService["db"],
@@ -172,6 +173,9 @@ export function sessionAgentFor(
     folder: a.folder,
     id: a.id,
     inForce: readInForce(standingStepOf(a.role)),
+    // The turn's power, read as it was claimed (`readAssignmentPower`); a session he runs himself (no agent service turn: his Mac,
+    // a main session's warm-up or compaction) is his own.
+    power: a.role === "main" ? "full" : (grant?.power ?? "full"),
     rules: rulesOf(profile, isOwnLife()),
     ...(subjectKey ? { subjectKey } : {}),
     title: `${AGENT_TITLE}${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (profile.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,

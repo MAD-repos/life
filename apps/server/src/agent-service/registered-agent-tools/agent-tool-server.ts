@@ -267,7 +267,7 @@ export function agentToolRequestHandler(
       const started = performance.now();
       try {
         const res = await servedOnce(
-          readsServerOf(agentService, id),
+          readsServerOf(agentService, id, grant),
           req,
           `reads:${id}`,
           {

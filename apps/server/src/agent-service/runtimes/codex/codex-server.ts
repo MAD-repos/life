@@ -449,3 +449,28 @@ const startWithLease = async (
     throw error;
   }
 };
+
+/** Which server a thread runs on: Ask Life's dedicated one, the main session's, read-only turns' or the workers'. */
+export type ServerKind = "asks" | "main" | "reader" | "worker";
+
+/**
+ * Whether a server of `kind` runs as his own (his hooks and environment, every approval accepted): on his own Life
+ * (`isOwn`), any but the readers', whose every approval is declined.
+ */
+export const isOwnServerOf = (kind: ServerKind, isOwn: boolean): boolean =>
+  isOwn && kind !== "reader";
+
+/** The server of a thread: a read-only turn's first, then Ask Life's dedicated one, the main session's, the workers'. */
+export const serverKindOf = (
+  isMain: boolean,
+  isDedicated: boolean,
+  isReader: boolean
+): ServerKind => {
+  if (isReader) {
+    return "reader";
+  }
+  if (isDedicated) {
+    return "asks";
+  }
+  return isMain ? "main" : "worker";
+};

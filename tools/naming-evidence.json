@@ -72,6 +72,12 @@
     },
     "sha256": "0dfdd7403578b94059b084619d0baf69a8260c097232413bb10abb3492f59580"
   },
+  "apps/server/src/agent-service/runtimes/read-only-turns.test.ts": {
+    "contracts": {
+      "n4-decision-payload": "provider-verdict"
+    },
+    "sha256": "7496276caad60da88d99c9df8ee3b7fda941026d84efd7e0566d0c61c9b2a9e9"
+  },
   "apps/server/src/agent-service/runtimes/send-guard.test.ts": {
     "contracts": {
       "desk-family": "refusal-or-source-comparison"

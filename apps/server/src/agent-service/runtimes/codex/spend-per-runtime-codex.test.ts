@@ -22,6 +22,7 @@ import { codexAppRuntime } from "./codex-app-runtime";
 // turn's tokens counted once though Codex reports the thread's running totals.
 
 const agent: Agent = {
+  power: "full",
   agentToolConnection: agentToolConnectionOf("agt_0123456789ab"),
   effort: "low",
   folder: tmpdir(),

@@ -17,6 +17,7 @@ import { claudeSdkRuntime } from "./claude-sdk-runtime";
 // made-up SDK) and one a restart cut (its transcript read) each record what it spent on the turn's row.
 
 const agent: Agent = {
+  power: "full",
   agentToolConnection: agentToolConnectionOf("agt_0123456789ab"),
   effort: "low",
   folder: tmpdir(),

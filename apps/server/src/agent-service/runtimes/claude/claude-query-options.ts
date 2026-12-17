@@ -11,10 +11,11 @@ import { exec } from "../../../core/proc";
 import { settings } from "../../../core/settings";
 import { TRACE_HEADER } from "../../../core/trace";
 import { readClaudeAuthStatus } from "../../../models/runtime-auth";
-import { hostReadsOf, isSecondLifeReading } from "../connector-reads";
+import { hostReadsOf } from "../connector-reads";
 import type { Agent } from "../contract";
 import {
   AGENT_CONTEXT_TOKENS,
+  isFullSession,
   READS_SERVER,
   SILENT_MODEL_MS,
 } from "../contract";
@@ -135,11 +136,11 @@ function readVersionBlock(program: string, timeout: number) {
 }
 
 /**
- * The `PreToolUse` hook enforcing Life's send guard (for `isOwn`) or the second-Life tool prefix allowlist (for
- * `!isOwn`). Runs under `bypassPermissions` and fails closed on any unexpected error.
+ * The `PreToolUse` hook enforcing Life's send guard (`isFull`: one of his own sessions in full, `isFullSession`) or, for
+ * any other session (a second Life's, a read-only turn's), the tool prefix allowlist. Fails closed on any unexpected error.
  */
 export function sendGuardHookOf(
-  isOwn: boolean,
+  isFull: boolean,
   facts: SendFacts | (() => SendFacts),
   allowedPrefixes?: string[]
 ): HookCallback {
@@ -149,7 +150,7 @@ export function sendGuardHookOf(
       if (input.hook_event_name !== "PreToolUse") {
         return {};
       }
-      if (!isOwn) {
+      if (!isFull) {
         const name = input.tool_name;
         const isAllowed = (allowedPrefixes ?? []).some(
           (p) => name.startsWith(p) && BARE_TOOL.test(name.slice(p.length))
@@ -219,9 +220,10 @@ async function readClaudeSessionEnv(
 ): Promise<Record<string, string | undefined>> {
   const proxy = isOwn ? undefined : replayProxyOf();
   const login = settings().agentService?.claudeLogin;
+  const isFull = isFullSession(a, isOwn);
   return {
     ...cliEnv(),
-    ...(isOwn ? await loginEnvLess(CLAUDE_ENGINE_KEYS) : {}),
+    ...(isFull ? await loginEnvLess(CLAUDE_ENGINE_KEYS) : {}),
     // The agent service's login (`agentService.claudeLogin`), as `readClaudeBlock` checked it.
     ...(login ? { CLAUDE_CONFIG_DIR: login.configDir } : {}),
     // An agent's session compacts past `AGENT_CONTEXT_TOKENS`, in a turn and idle between wakes (Claude Code's own: near
@@ -233,7 +235,7 @@ async function readClaudeSessionEnv(
     ...(isOwn && a.isMainSession
       ? { CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" }
       : {}),
-    ...(isOwn
+    ...(isFull
       ? {}
       : {
           CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
@@ -245,7 +247,7 @@ async function readClaudeSessionEnv(
 }
 
 const hooksOf = (
-  isOwn: boolean,
+  isFull: boolean,
   hook: HookCallback,
   turnHooks: { post: HookCallback; pre: HookCallback } | undefined,
   windowOf: (() => Promise<number | undefined>) | undefined
@@ -256,7 +258,7 @@ const hooksOf = (
       matcher: OUTSIDE_MATCHER,
     },
     ...(turnHooks ? [{ hooks: [turnHooks.post], matcher: ".*" }] : []),
-    ...(isOwn ? [{ hooks: [agentActHook], matcher: ".*" }] : []),
+    ...(isFull ? [{ hooks: [agentActHook], matcher: ".*" }] : []),
   ],
   PreToolUse: [
     { hooks: [hook], matcher: SEND_GUARD_HOOK.matcher },
@@ -298,16 +300,18 @@ export async function readClaudeQueryOptions(
     windowOf,
   } = opts;
   const reads = hostReadsOf(a, isOwn);
-  const allowedPrefixes = isOwn
+  // Which Life (`isOwn`) chooses its login, proxy and home; what power (`isFull`) chooses its tools.
+  const isFull = isFullSession(a, isOwn);
+  const allowedPrefixes = isFull
     ? undefined
     : [
-        "mcp__agent_service__",
-        ...(isSecondLifeReading() ? [`mcp__${READS_SERVER}__`] : []),
+        `mcp__${AGENT_SERVICE_ID}__`,
+        ...(reads ? [`mcp__${READS_SERVER}__`] : []),
       ];
-  const facts: SendFacts | (() => SendFacts) = isOwn
+  const facts: SendFacts | (() => SendFacts) = isFull
     ? (readFacts ?? readSendFacts())
     : { ownAddresses: [] };
-  const hook = sendGuardHookOf(isOwn, facts, allowedPrefixes);
+  const hook = sendGuardHookOf(isFull, facts, allowedPrefixes);
   const mcpServers = isDynamicMcp ? {} : claudeMcpServersOf(a, reads);
   pruneResults(CLAUDE_RESULTS, clock().getTime());
   return {
@@ -320,7 +324,7 @@ export async function readClaudeQueryOptions(
         ? { "disable-slash-commands": null }
         : {}),
     },
-    hooks: hooksOf(isOwn, hook, turnHooks, windowOf),
+    hooks: hooksOf(isFull, hook, turnHooks, windowOf),
     includePartialMessages: true,
     mcpServers,
     mcpServersDelivery: "initialize",
@@ -341,7 +345,7 @@ export async function readClaudeQueryOptions(
           },
         }
       : {}),
-    ...(isOwn
+    ...(isFull
       ? {
           allowDangerouslySkipPermissions: true,
           permissionMode: "bypassPermissions" as const,
@@ -357,8 +361,8 @@ export async function readClaudeQueryOptions(
         }
       : {
           allowedTools: [
-            "mcp__agent_service",
-            ...(isSecondLifeReading() ? [`mcp__${READS_SERVER}`] : []),
+            `mcp__${AGENT_SERVICE_ID}`,
+            ...(reads ? [`mcp__${READS_SERVER}`] : []),
           ],
           permissionMode: "default" as const,
           settingSources: [],

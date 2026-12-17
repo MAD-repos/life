@@ -183,6 +183,7 @@ test("durable turn-input membership settles exact handed events after restart wh
   );
   const selected = selectQueuedEvents(agentService.db, s.id);
   const turn = claimAgentTurn(agentService.db, {
+    power: "full",
     agent: a,
     assignmentId: s.id,
     cause: "event",
@@ -227,6 +228,7 @@ test("durable turn-input membership settles exact handed events after restart wh
   // A cut turn leaves its event unsettled for retry.
   const selected2 = selectQueuedEvents(restarted.db, s.id);
   const turn2 = claimAgentTurn(restarted.db, {
+    power: "full",
     agent: a,
     assignmentId: s.id,
     cause: "event",

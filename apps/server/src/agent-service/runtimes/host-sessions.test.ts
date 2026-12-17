@@ -57,12 +57,14 @@ test("guardEnv points LIFE_SEND_GUARD at an existing script and includes facts",
   expect(JSON.parse(env.LIFE_SEND_FACTS)).toHaveProperty("ownAddresses");
 });
 
-test("on Claude and Codex the main session and a frozen copy's agents read the connector alongside their registered agent tools, by its key; his other agents and a demo's none", () => {
+test("on Claude and Codex the main session, a read-only turn and a frozen copy's agents read the connector alongside their registered agent tools, by its key; his other agents and a demo's none", () => {
   const agentToolConnection = { key: "k", url: "http://127.0.0.1:1/mcp/agt_1" };
   const reads = { key: "k", url: "http://127.0.0.1:1/reads/agt_1" };
-  const own = { ...a, agentToolConnection };
+  const own = { ...a, agentToolConnection, power: "full" as const };
   expect(hostReadsOf({ ...own, isMainSession: true }, true)).toEqual(reads);
   expect(hostReadsOf(own, true)).toBeUndefined();
+  // A read-only turn of his own Life reads the connector beside its tool server: its tool servers are all it has.
+  expect(hostReadsOf({ ...own, power: "reads" }, true)).toStrictEqual(reads);
   expect(hostReadsOf(own, false)).toBeUndefined();
   process.env.LIFE_NOW = "2026-11-10T09:00:00Z";
   try {

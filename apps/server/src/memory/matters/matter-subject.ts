@@ -147,9 +147,10 @@ export function relevantMattersOf(
 }
 
 /**
- * Trust boundary (SECURITY.md:82; `isOneOfHis`): an inferred Matter may only trigger unattended tool use if it
+ * Trust boundary (SECURITY.md, "Agents"; `isOneOfHis`): an inferred Matter may only trigger unattended tool use if it
  * involves someone `isKnownToHim` knows, was opened by his own ask/agent (`origin !== "inferred"`), or has an open
- * step he authored himself (a to-do item or a source authored by `person:me` / `ask_…`).
+ * step he authored himself (a to-do item or a source authored by `person:me` / `ask_…`). It also decides an agent's
+ * power on such a matter (`powerOf`): full when it passes, read-only otherwise.
  * An explicitly authorized wait (`wait_match`) bypasses this check because the owner or an authorized step registered it.
  */
 export const isMatterAuthorizedForUnattendedWork = (

@@ -127,7 +127,7 @@ export function fakeRuntime() {
         return Promise.resolve();
       },
       readExchanges: (ref: string) => Promise.resolve(exchanges.get(ref) ?? []),
-      async send(_agent, ref, message) {
+      async send(agent, ref, message) {
         const s = sessions.get(ref);
         if (s?.running) {
           throw new SessionLive(`session ${ref} is running`);
@@ -136,7 +136,7 @@ export function fakeRuntime() {
           throw new Error(`cannot run ${ref}`);
         }
         s.running = true;
-        fake.said.push({ message, ref });
+        fake.said.push({ message, power: agent.power, ref });
         await fake.duringSend?.();
         return run(ref);
       },
@@ -149,6 +149,7 @@ export function fakeRuntime() {
         sessions.set(ref, { running: true });
         fake.said.push({
           message: brief,
+          power: agent.power,
           ref,
           rules: agent.rules,
           title: agent.title,
@@ -205,6 +206,8 @@ export function fakeRuntime() {
     /** Every message given to a session, in order: `start`'s brief, each `send` and each `talk` (with the rules it holds). */
     said: [] as {
       message: string;
+      /** The power of the turn it was given in (`Agent.power`). */
+      power?: string;
       ref: string;
       rules?: string;
       title?: string;

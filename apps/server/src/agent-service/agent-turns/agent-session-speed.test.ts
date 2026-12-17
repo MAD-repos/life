@@ -133,7 +133,12 @@ describe("managed turn ownership", () => {
     if (!a) {
       throw new Error("Missing agent");
     }
-    const claim = { agentId: id, assignmentId: "assignment", turnId: 1 };
+    const claim = {
+      agentId: id,
+      assignmentId: "assignment",
+      power: "full" as const,
+      turnId: 1,
+    };
     const start = { ...claim, session: a.session };
     const first = issueTurnCredential(db, claim);
     const second = issueTurnCredential(other, claim);

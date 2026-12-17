@@ -13,6 +13,7 @@ import { KEEP_WARM_MS, sessionRuntime, turnSlot } from "./session-runtime";
 
 const noSession: string | null = null;
 const agent: Agent = {
+  power: "full",
   agentToolConnection: { key: "k", url: "http://127.0.0.1:1" },
   effort: null,
   folder: "/tmp",

@@ -500,6 +500,7 @@ it("exact event selection & settlement: late same-instant events and replacement
 
   // Replacement row test: a withdrawn event re-inserted with the same event_id after selection is untouched.
   const turn = claimAgentTurn(agentService.db, {
+    power: "full",
     agent: agentOf(agentService.db, id) as NonNullable<
       ReturnType<typeof agentOf>
     >,

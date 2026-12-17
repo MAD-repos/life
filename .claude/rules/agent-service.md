@@ -124,9 +124,10 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - The night, the watcher, the connector and recorded content never start an agent.
 - Life gives an agent a brief, the agent tool server and the send guard, nothing else (on pi also the connector's reads through the agent tool server,
   `pi-subagent.ts`, `web_search`). The rest is its runtime's permissions and his rules.
-- An agent of his own Life is one of his sessions in full (`readLoginEnv`, `permissionMode: "bypassPermissions"` on Claude, `approvalPolicy: "never"` + `sandbox: "danger-full-access"` on Codex), held back only
+- An agent's power follows who started its work, read at each turn (`powerOf`, `assignments/assignment-power.ts`; never stored): `full` on work he opened or a matter `isMatterAuthorizedForUnattendedWork` passes, `reads` otherwise (his ruling of 17 Dec 2026, "a stranger's words alone hand out a read-only agent"). A `reads` turn gets its two tool servers alone on every runtime (Claude `tools: []` + strict MCP + allowlist hook; Codex `read-only` sandbox, `READER_CODEX`, the `reader` server in `readerCodexHome`; pi `--tools` of `mcp__` entries), the agent tool server's `reader` role, and always a fresh session; a full turn never resumes a session `reads` work opened (`isFullPowerSession`, `wake-due.ts`). Branch tool shape on `isFullSession(a, isOwn)`, which Life on `isOwn`.
+- A full-power agent of his own Life is one of his sessions in full (`readLoginEnv`, `permissionMode: "bypassPermissions"` on Claude, `approvalPolicy: "never"` + `sandbox: "danger-full-access"` on Codex), held back only
   by the send guard (`agent-service/runtimes/send-guard.ts`, `claude-query-options.ts`'s `hooks.PreToolUse`, `codex-app-runtime.ts`'s startup `-c hooks=...` + `readCodexHooksTrust`, `pi-extension.ts`): no send outside a card's draft,
-  none of his connector's writes (`CONNECTOR_WRITES`) but at the `agent_service` agent tool server. No agent starts without it.
+  none of his connector's writes (`CONNECTOR_WRITES`) but at the `agent_service` agent tool server. No full-power agent starts without it; a `reads` turn has its tool servers' allowlist in its place.
   A `bun life` command that writes as him (like `ask`) gets its own refusal there, beside its connector twin.
 - The wake rule (when an assignment wakes and why, what holds it, the wait contract) is one file of rules over the
   agent service's store and the settle preference (it reads them, never writes), `agent-service/wakes/wake-rule.ts`, its own fallow zone

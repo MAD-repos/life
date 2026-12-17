@@ -75,7 +75,7 @@ export function workToolsOf(
   return [
     registeredAgentTool({
       access: "write",
-      allowedAgentRoles: ["worker"],
+      allowedAgentRoles: ["reader", "worker"],
       input: AgentWaitAsk.extend(QuietLine.shape),
       name: "set_assignment_wake_conditions",
       run: async ({ doing, eta, ...w }, s) => {
@@ -102,7 +102,7 @@ export function workToolsOf(
     }),
     registeredAgentTool({
       access: "write",
-      allowedAgentRoles: ["worker"],
+      allowedAgentRoles: ["reader", "worker"],
       input: z.object({ outcome: z.string().min(1).max(300) }),
       name: "finish_assignment",
       run: async ({ outcome }, s) => {
@@ -114,7 +114,7 @@ export function workToolsOf(
     }),
     registeredAgentTool({
       access: "write",
-      allowedAgentRoles: ["worker"],
+      allowedAgentRoles: ["reader", "worker"],
       input: QuietLine.extend({
         expectedRevision: z.int().min(0).optional(),
         opId: z.string().trim().min(1).max(120).optional(),
@@ -192,7 +192,7 @@ export function workToolsOf(
     }),
     registeredAgentTool({
       access: "read",
-      allowedAgentRoles: ["worker"],
+      allowedAgentRoles: ["reader", "worker"],
       input: z.object({}),
       isData: false,
       name: "read_agent_turn_context",

@@ -273,6 +273,7 @@ const aClaimable = (): {
   ]);
   const claim = (): ReturnType<typeof claimAgentTurn> =>
     claimAgentTurn(agentService.db, {
+      power: "full",
       agent: a,
       assignmentId: s.id,
       cause: "event",

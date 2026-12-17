@@ -23,6 +23,7 @@ import { errorOf } from "../../core/log-line";
 import { pathInside } from "../../core/path-inside";
 import { settings } from "../../core/settings";
 import type { TurnOutcome } from "../../records/registered-agent";
+import { readAssignmentPower } from "../assignments/assignment-power";
 import { stopOpenRun } from "../assignments/assignment-writes";
 import { sessionAgentFor } from "../assignments/session-agent";
 import type { Run, RunEnd, Usage } from "../runtimes/contract";
@@ -402,9 +403,11 @@ async function tryRemind(
   }
   try {
     if (decision.isRestarted) {
+      const held = assignmentOf(db, t.assignment_id);
       issueTurnCredential(db, {
         agentId: t.agent_id,
         assignmentId: t.assignment_id,
+        power: await readAssignmentPower(held),
         subjectId: t.matter_id,
         turnId: t.id,
       });

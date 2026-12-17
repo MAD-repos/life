@@ -64,6 +64,7 @@ test("atomic claim + link and SessionLive rollback: clears thread_entry.turn_id 
   }
   const entryA = openEntry(agentService.db, { key: "ask-a", words: "First" });
   const turn1 = claimAgentTurn(agentService.db, {
+    power: "full",
     agent: a,
     assignmentId: s.id,
     cause: MAIN_ASK,
@@ -78,6 +79,7 @@ test("atomic claim + link and SessionLive rollback: clears thread_entry.turn_id 
 
   const entryB = openEntry(agentService.db, { key: "ask-b", words: "Second" });
   const turn2 = claimAgentTurn(agentService.db, {
+    power: "full",
     agent: a,
     assignmentId: s.id,
     cause: MAIN_ASK,
@@ -264,6 +266,7 @@ test("sessionRuntime.talk aborts during open when signal fires and never prompts
   const ac = new AbortController();
   const talking = rt.talk(
     {
+      power: "full",
       agentToolConnection: { key: "k", url: "http://127.0.0.1" },
       effort: null,
       folder: "/tmp",
@@ -337,6 +340,7 @@ test("agent-service-rollback-untells-cards: an ask whose turn is rolled back hid
   advance(10 * MIN);
   const entryA = openEntry(agentService.db, { key: "ask-a", words: "Ask A" });
   const turn = claimAgentTurn(agentService.db, {
+    power: "full",
     agent: a,
     assignmentId: s.id,
     cause: MAIN_ASK,

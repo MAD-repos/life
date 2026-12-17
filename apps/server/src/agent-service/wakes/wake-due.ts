@@ -36,6 +36,7 @@ import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
 import { readAgentTurnContext } from "../assignments/agent-packet";
+import { isFullPowerSession } from "../assignments/assignment-power";
 import { resumedRecordOf } from "../assignments/packet-records";
 import { sessionAgentFor } from "../assignments/session-agent";
 import {
@@ -51,6 +52,7 @@ import {
   blockOf,
   runtimeFor,
 } from "../runtimes/runtime-fallback";
+import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { unreadLinesOf } from "./agent-service-polls";
 import { isUnaskedReplyOf } from "./arrival-route";
@@ -127,7 +129,7 @@ function dueOf(
 
 /**
  * Whether a due wake's inferred matter refuses unattended work (read here, at dispatch):
- * - Trust boundary (SECURITY.md:82, `isOneOfHis`): an inferred Matter from a stranger cannot independently trigger
+ * - Trust boundary (SECURITY.md, "Agents", `isOneOfHis`): an inferred Matter from a stranger cannot independently trigger
  *   unattended tool use unless opened by the owner, woken by an explicit owner ask/answer, or matched by an explicitly
  *   authorized wait filter.
  * - A reply matter's worker runs only on his standing ask: a wake queued before he turned Draft my replies off, or
@@ -321,8 +323,14 @@ async function dispatchWake(
       ? lastSweptEnd(db, s.id, turn)
       : undefined;
   const { session } = a;
+  // A `reads` turn always starts a fresh session, and a full one never resumes a session `reads` work opened.
+  const power = activeTurnCredentialOf(db, turn)?.power ?? "reads";
   const isFresh =
-    !session || state === "gone" || !canResumeWork(db, s, session, turn);
+    !session ||
+    state === "gone" ||
+    power === "reads" ||
+    !canResumeWork(db, s, session, turn) ||
+    !(await isFullPowerSession(db, session, turn));
   const moved = [
     ...(requestedWorkSince() === undefined
       ? await movedLinesOf(agentService, move, s, a)
