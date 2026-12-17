@@ -34,6 +34,7 @@ type ReadLine = typeof readLine;
 const normalized = (row: string, sha: string, lookup: ReadLine): string =>
   row
     .replaceAll(`${Bun.env.GITHUB_WORKSPACE ?? process.cwd()}/`, "")
+    .replaceAll("/Users/runner/work/life/life/", "")
     .replace(duration, "")
     .replace(frame, "| ")
     .replace(
