@@ -307,11 +307,14 @@ const autofixIn =
     }
   };
 
+const promotionLogPathOf = (common: string): string =>
+  join(common, "life-promotion.log");
+
 const loggerOf =
   (common: string) =>
   async (line: string): Promise<void> => {
     const stamped = `${clock().toISOString()} ${line}`;
-    await appendFile(join(common, "life-promotion.log"), `${stamped}\n`);
+    await appendFile(promotionLogPathOf(common), `${stamped}\n`);
     process.stdout.write(`${stamped}\n`);
   };
 
@@ -399,4 +402,4 @@ const realIo = (): Io => {
 };
 
 export type { AgentRole, Io };
-export { commandOf, realIo };
+export { commandOf, loggerOf, promotionLogPathOf, realIo };
