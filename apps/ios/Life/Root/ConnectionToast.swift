@@ -18,27 +18,29 @@ private struct ConnectionToast: ViewModifier {
     @Environment(LifeStore.self) private var life
     @Environment(Toasts.self) private var toasts
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    /// Life answers again after the toast said it couldn't: "Back" stands for a few seconds.
-    @State private var isBack = false
+    /// The pairing the toast said was out of reach, until "Back" was said too. Kept through the moment Life answers
+    /// again, so the same toast turns from one into the other.
+    @State private var outOfReachPairing: Int?
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: life.isOutOfReach) { wasOut, isOut in
-                isBack = wasOut && !isOut
+            .onChange(of: life.isOutOfReach, initial: true) { _, isOut in
+                guard isOut else { return }
+                outOfReachPairing = life.cards.pairing
                 // A count from an earlier time back never stands for this one.
-                if isOut { life.cards.caughtUp = nil }
+                life.cards.caughtUp = nil
             }
             // Another Life, or none: nothing said of the last one stays, nor that he put it away.
-            .onChange(of: life.cards.pairing) {
-                isBack = false
+            .onChange(of: life.cards.pairing) { _, pairing in
+                outOfReachPairing = life.isOutOfReach ? pairing : nil
                 toasts.withdraw(.connection)
                 say(posted)
             }
             .onChange(of: posted, initial: true) { _, posted in say(posted) }
-            // "Back" was said.
-            .onChange(of: toasts.stack.holds(.connection)) { _, isHeld in
-                guard !isHeld, isBackShown else { return }
-                isBack = false
+            // "Back" was said. Asked of the stack now: a "Back" just posted is still being said.
+            .onChange(of: toasts.stack.holds(.connection)) {
+                guard !toasts.stack.holds(.connection), isBackShown else { return }
+                outOfReachPairing = nil
                 life.cards.caughtUp = nil
             }
             .onDisappear { toasts.withdraw(.connection) }
@@ -66,7 +68,8 @@ private struct ConnectionToast: ViewModifier {
     /// Back in reach, said once his waiting answers have gone (their count, `caughtUp`, comes after the flush that
     /// follows reach), or at once when none waited.
     private var isBackShown: Bool {
-        isBack && (life.cards.caughtUp != nil || life.cards.queued.entries.isEmpty)
+        !life.isOutOfReach && outOfReachPairing == life.cards.pairing
+            && (life.cards.caughtUp != nil || life.cards.queued.entries.isEmpty)
     }
 
     private var back: Toast {

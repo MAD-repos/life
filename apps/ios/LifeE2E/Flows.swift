@@ -666,6 +666,19 @@ import XCTest
         appears(element(AID.noticeBack), "Back online")
     }
 
+    /// "Back online" takes the outage's place, waits while a finger rests on it, and goes once let go.
+    func testBackWaitsWhileHeld() {
+        launch("O3")
+        step(1)
+        appears(element(AID.noticeOutOfReach), "Your computer isn't answering")
+        step(2)
+        let back = element(AID.noticeBack)
+        appears(back, "Back online")
+        back.press(forDuration: 6)
+        XCTAssertTrue(back.exists, "still there after a hold longer than its time")
+        vanishes(back, "the toast, let go", within: 10)
+    }
+
     private func inThread(_ id: String) -> XCUIElement {
         app.scrollViews.descendants(matching: .any).matching(identifier: id).firstMatch
     }

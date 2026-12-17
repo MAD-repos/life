@@ -26,7 +26,12 @@ const OPENS = /{/g;
 const CLOSES = /}/g;
 const INTERVIEW_VISIBILITY =
   /case \.interview\(let words\):\s*if isLatest && onboarding\.next == \.setupInterview \{\s*lifeSays\(words\)\s*\.onScrollVisibilityChange/;
-const HOLD_THE_THREAD = ["Root/RootView.swift", "Thread/ThreadView.swift"];
+// The views around the thread: each layer they draw is listed below.
+const HOLD_THE_THREAD = [
+  "Root/RootView.swift",
+  "Root/ConnectionToast.swift",
+  "Thread/ThreadView.swift",
+];
 
 // The app's files, and the card UI it draws from `LifeUI/` (named from the app's folder).
 const files = [
@@ -90,6 +95,7 @@ test("the views holding the thread layer only its fixed frame", () => {
   );
   // The compact tabs (drawn once, in each tab's kept room), the toasts (the owner's exception, 17 Dec 2026),
   // the thread's Liquid Glass top bar and the ask field (on each pushed page, then on the thread).
+  // ConnectionToast wraps the tabs to post its toast and draws none of its own.
   expect(layered).toEqual([
     "Root/RootView.swift: .overlay(alignment: .bottom) { CompactTabs() }",
     "Root/RootView.swift: .overlay(alignment: .top) { ToastHost() }",

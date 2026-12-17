@@ -211,7 +211,7 @@ const checks: Record<string, () => void> = {
     }
     const toast = app("Toasts/ToastView");
     expect(toast).toContain(".glassEffect(.bar");
-    expect(toast).toContain(".gesture(swipe)");
+    expect(toast).toContain(".simultaneousGesture(swipe)");
     expect(app("Toasts/ToastHost")).toContain("GlassEffectContainer(");
     const rootView = app("Root/RootView");
     expect(rootView).toContain(".overlay(alignment: .top) { ToastHost() }");

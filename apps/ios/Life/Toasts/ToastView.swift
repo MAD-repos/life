@@ -33,7 +33,7 @@ struct ToastView: View {
             .glassEffectTransition(.materialize)
             .contentShape(.rect(cornerRadius: Metrics.tapTarget / 2))
             .onTapGesture { toggle() }
-            .gesture(swipe)
+            .simultaneousGesture(swipe)
             .offset(offset)
             .padding(.horizontal, Metrics.gutter)
             .onChange(of: isHeld) { if !isHeld { settle() } }
@@ -85,8 +85,9 @@ struct ToastView: View {
         if let detail = toast.detail { Text(detail).font(.line).foregroundStyle(Palette.muted) }
     }
 
+    /// From the first touch, so a finger resting on a toast holds it too.
     private var swipe: some Gesture {
-        DragGesture(minimumDistance: Metrics.Spacing.s, coordinateSpace: .global)
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .updating($isHeld) { _, isHeld, _ in isHeld = true }
             .onChanged { offset = ToastSwipe.offset(of: $0.translation) }
             .onEnded { letGo($0) }
