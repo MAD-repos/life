@@ -558,6 +558,144 @@ describe("hearPress: wake and duplicate press dedup", (): void => {
   });
 });
 
+// late-press-wake: the owner pressed while waiting for the normal wake to register.
+describe("late press on a spoken wake", (): void => {
+  for (const wakeFirst of [false, true]) {
+    test(`one request across both routes and replay (wake first: ${wakeFirst})`, async (): Promise<void> => {
+      const { server, store } = seedWakeAndDupPressFixture();
+      const press = pressAt("p-late", "2026-10-19T10:00:21.582Z");
+      const again = pressAt("p-again", "2026-10-19T10:00:26.000Z");
+      const now = Date.parse("2026-10-19T10:00:48Z");
+      const pending = new Map([["c1", { at: now, from: iso(0), tries: 0 }]]);
+      try {
+        if (wakeFirst) {
+          await hear(store, "c1", "", now);
+        }
+        const result = await hearPress(store, press, now, pending);
+        expect(result.heard).toBe(wakeFirst);
+        expect((await hearPress(store, again, now, pending)).heard).toBe(
+          wakeFirst
+        );
+        expect(readTasks()).toHaveLength(Number(wakeFirst));
+        await hear(store, "c1", "", now);
+        expect((await hearPress(store, press, now)).heard).toBe(true);
+        expect((await hearPress(store, again, now)).heard).toBe(true);
+        await hear(store, "c1", "", now);
+        await hearPress(store, press, now);
+        const tasks = readTasks();
+        expect(tasks).toHaveLength(1);
+        expect(tasks[0]?.ask.instruction.quote).toBe(
+          "Hey Life, what time is it?"
+        );
+        expect(tasks[0]?.ask.after.trigger).toBeUndefined();
+      } finally {
+        server.close();
+        await rm(LEDGER, { force: true });
+      }
+    });
+  }
+
+  test("a second press follows the wake already submitted by a fresh press", async (): Promise<void> => {
+    const { server, store } = seedWakeAndDupPressFixture();
+    const now = Date.parse("2026-10-19T10:00:48Z");
+    try {
+      await hearPress(store, pressAt("early", "2026-10-19T10:00:05Z"), now);
+      await hearPress(store, pressAt("late", "2026-10-19T10:00:22Z"), now);
+      await hear(store, "c1", "", now);
+      expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
+        "Hey Life, what time is it?",
+      ]);
+    } finally {
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
+  });
+});
+
+describe("press attribution while the speaker is unknown", (): void => {
+  for (const [pressedAt, wakeFirst, named, mixed = false] of [
+    ["2026-10-19T10:00:08Z", false, false, true],
+    ["2026-10-19T10:00:22.600Z", false, false, true],
+    ["2026-10-19T10:00:08Z", true, false],
+    ["2026-10-19T10:00:08Z", false, false],
+    ["2026-10-19T10:00:22.600Z", false, false],
+    ["2026-10-19T10:00:22.600Z", false, true],
+  ] as const) {
+    test(`one low confidence split wake at ${pressedAt}, wake first ${wakeFirst}, named later ${named}, mixed ${mixed}`, async (): Promise<void> => {
+      const question = mixed
+        ? "Hey Live. What time is it?"
+        : "What time is it?";
+      const greeting = named ? "Hey Live." : "Hey Life.";
+      const server = voiceServer({
+        "/transcription-jobs/job-1/transcript": () => ({
+          turns: [{ text: greeting }, { text: question }],
+        }),
+      });
+      const turns = [
+        { ...fed(0, iso(0), NONE, NONE, "c1", false), endAt: iso(1) },
+        {
+          ...fed(1, iso(2), NONE, NONE, "c1", false),
+          endAt: "2026-10-19T10:00:04.000Z",
+        },
+      ];
+      const store = seedHearPress(
+        "2026-10-19T10:00:05.000Z",
+        SMALL_LAST_PAGE,
+        turns
+      );
+      const press = pressAt("split", pressedAt);
+      const now = Date.parse("2026-10-19T10:00:25Z");
+      const pending = new Map([["c1", { at: now, from: iso(0), tries: 0 }]]);
+      try {
+        expect((await hearPress(store, press, now, pending)).heard).toBe(false);
+        expect(readTasks()).toHaveLength(0);
+        if (named) {
+          for (const t of turns) {
+            t.speaker.isOwner = true;
+          }
+          apply(store, pageFixture({ turns }), "2026-10-19T10:00:35Z");
+        }
+        const settled = Date.parse("2026-10-19T10:01:05Z");
+        if (wakeFirst) {
+          await hear(store, "c1", "", settled);
+        }
+        await hearPress(store, press, settled, pending);
+        await hear(store, "c1", "", settled);
+        expect((await hearPress(store, press, settled)).heard).toBe(true);
+        expect(readTasks().map((t) => t.ask.after.confidence)).toStrictEqual([
+          "low",
+        ]);
+        expect(readTasks()[0]?.ask.instruction.quote).toBe(
+          `${greeting} ${question}`
+        );
+      } finally {
+        server.close();
+        await rm(LEDGER, { force: true });
+      }
+    });
+  }
+});
+
+describe("independent presses", (): void => {
+  test("a completed earlier wake and unrelated speech cannot swallow new presses", async (): Promise<void> => {
+    const { server, store } = seedWakeAndDupPressFixture();
+    try {
+      await hear(store, "c1", "", AT);
+      const now = Date.parse("2026-10-19T10:01:29Z");
+      await hearPress(store, pressAt("p-empty", "2026-10-19T10:00:50Z"), now);
+      await hearPress(store, pressAt("p-new", "2026-10-19T10:01:23Z"), now);
+      expect(readTasks().map((t) => t.ask.after.noFreshSpeech)).toStrictEqual([
+        undefined,
+        true,
+        true,
+      ]);
+    } finally {
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
+  });
+});
+
 const seedTruthfulPressFixture = () => {
   const server = voiceServer({
     "/transcription-jobs/job-1/transcript": () => ({

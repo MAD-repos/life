@@ -126,6 +126,7 @@ final class SyncStore {
     /// Live short button press: persists the press for accelerated upload/server notification, opens a short
     /// arrival window so trailing pages bypass `audioGap`, and triggers an immediate run.
     func pressTriggered(_ press: ShortPress) {
+        capture.notifier.receivedPress(at: press.at.date)
         pressWindowUntil = max(pressWindowUntil, Date.now.addingTimeInterval(4.5))
         if let uploader = setUp()?.uploader {
             Task {

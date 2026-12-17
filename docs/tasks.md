@@ -339,9 +339,9 @@ reads the rest of its settings. How the report and the alerts go out:
 - A crash of any `bun life` command (thrown, or a promise nobody awaited) is a `run.error` line of step `crash`; the
   daily triage reads them.
 - Every send goes out once per key (`sendReport` skips one whose keys are all in the last 8 days of `email.sent`).
-- Each new voice ask: a push to his phone, `thread.heard`, which its outcome replaces under the same `pushId`
-  (`thread.answered` or `thread.failed`; `notifyPhone`, through the voice server), so a missing one tells him at once
-  it was not heard. Never his words. Voice asks come only from the voice server, so without it there is none to push.
+- A registered voice ask gets a `thread.heard` receipt and a separate `thread.answered` or `thread.failed` outcome
+  with distinct opaque push IDs. A [Pendant press](voice/pendant.md) gets local feedback first. An empty press gets
+  only a timed status from Life, without starting an agent. The push payload never carries his words. Voice asks come only from the voice server, so without it there is none to push.
 - Each agent's card the gate delivers: its own push, `requestForOwner.new` with its `pushId` (`pushNewRequestsForOwner`, `host/owner-requests/owner-request-push.ts`);
   Life's own requests wait in the inbox and push nothing. Each kind's level is his `notifications` setting (off sends
   nothing), and no push carries a badge: the app counts its own inbox. The first run pushes nothing. Never a title,

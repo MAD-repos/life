@@ -13,6 +13,7 @@ import { setSettings } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
 import { ask, asksFor } from "../../host/owner-requests/asks";
 import { LEDGER } from "../../memory/store/memory-paths";
+import { time } from "../../memory/time/zone-store";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as push from "../../sources/voice-server/voice-server-push";
 import { defaultWorkerOf, readWorkerBrief } from "../assignments/role-agents";
@@ -32,7 +33,6 @@ import { askLife, CUT_BY_RESTART } from "./main-session";
 import { COULD_NOT_START } from "./main-turn-limit";
 import {
   AMBIGUOUS_TIMING,
-  NO_FRESH_SPEECH,
   NOT_SURE,
   receiveSpokenAndForwardedOwnerAsks,
   TOO_OLD,
@@ -518,15 +518,18 @@ const pressAsk = (ref: string, after: Record<string, unknown>, now: number) =>
   ).id;
 
 describe("press-only failure asks reach spoken intake without conversation or to", (): void => {
-  test("silent, ambiguous, and transcript-unavailable presses create visible failed thread entries and pushes without starting a model turn", async (): Promise<void> => {
+  test("delayed-empty-press: silence gets a timed answer, ambiguous and unavailable speech still fail without a model turn", async (): Promise<void> => {
     const d = agentServiceOf();
     const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
     const now = clock().getTime();
     try {
+      const delay = 180_000;
+      const pressedAt = now - delay;
+      const when = time(new Date(pressedAt).toISOString());
       const silentId = pressAsk(
         "press:p-silent",
         { confidence: "none", noFreshSpeech: true },
-        now
+        pressedAt
       );
       const ambigId = pressAsk(
         "press:p-ambig",
@@ -540,11 +543,16 @@ describe("press-only failure asks reach spoken intake without conversation or to
       );
       await d.receive();
       expect(d.s.fake.said).toHaveLength(0);
-      expect(d.entryOf(silentId)?.error).toBe(NO_FRESH_SPEECH);
+      await d.receive();
+      expect(d.entryOf(silentId)?.error).toBeNull();
+      expect(d.entryOf(silentId)).toMatchObject({
+        answer: `I couldn’t find a new request just before your Pendant press at ${when}.`,
+        words: "",
+      });
       expect(d.entryOf(ambigId)?.error).toBe(AMBIGUOUS_TIMING);
       expect(d.entryOf(unavailId)?.error).toBe(TRANSCRIPT_UNAVAILABLE);
       expect(pushes.mock.calls.map(([p]) => p.kind)).toStrictEqual([
-        "thread.failed",
+        "thread.answered",
         "thread.failed",
         "thread.failed",
       ]);

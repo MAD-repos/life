@@ -25,7 +25,8 @@ import {
   whose,
   writeMarks,
 } from "../../sources/voice-server/voice-turns";
-import { ask } from "../owner-requests/asks";
+import { ask, readAskForRef } from "../owner-requests/asks";
+import type { Pending } from "./hearing-queue";
 
 // Hears "hey Life" in his recorded speech: his turns that follow are a span. Every span is recorded in the store as a
 // mark (`writeMarks`): Life keeps what he says to it. Every span is also an ask of the agent service (`ask`), which routes it to
@@ -406,13 +407,12 @@ const latestConversationForPress = (
     .get(searchFrom, searchTo, sourceId)?.conversation;
 };
 
-const boundedTurnsForPress = async (
+const readPressSlices = async (
   store: Store,
   conversation: string,
   sourceId: string,
-  pressedMs: number,
-  prevPressMs: number
-): Promise<BoundedTurn[]> => {
+  pressedMs: number
+): Promise<(after: number) => BoundedTurn[]> => {
   const sourceJobs = findSourceJobsOf(store, sourceId);
   const all = turnsBetween(store, conversation).filter((t) =>
     sourceJobs.has(t.jobId)
@@ -431,32 +431,33 @@ const boundedTurnsForPress = async (
   // Read deletions AFTER the async transcript fetch so a cut written while the
   // request was in flight can never be bypassed by an earlier deletion snapshot.
   const deletions = deletionsNow();
-  return all.map((t, index) => {
-    const startMs = Date.parse(t.at);
-    const endMs = Date.parse(t.end ?? t.at);
-    const ref = turnRef(t.jobId, t.turnIndex, t.at);
-    const slice = boundedTurnText(
-      words.get(t.jobId)?.[t.turnIndex],
-      startMs,
-      endMs,
-      pressedMs,
-      ref,
-      deletions,
-      prevPressMs
-    );
-    return {
-      ambiguous: slice.ambiguous,
-      at: t.at,
-      boundedEndMs: slice.endMs,
-      end: t.end ?? t.at,
-      index,
-      ref,
-      seen: t.seen ?? t.at,
-      text: slice.text,
-      trimmedStart: slice.trimmedStart,
-      who: whose(t),
-    };
-  });
+  return (after: number): BoundedTurn[] =>
+    all.map((t, index) => {
+      const startMs = Date.parse(t.at);
+      const endMs = Date.parse(t.end ?? t.at);
+      const ref = turnRef(t.jobId, t.turnIndex, t.at);
+      const slice = boundedTurnText(
+        words.get(t.jobId)?.[t.turnIndex],
+        startMs,
+        endMs,
+        pressedMs,
+        ref,
+        deletions,
+        after
+      );
+      return {
+        ambiguous: slice.ambiguous,
+        at: t.at,
+        boundedEndMs: slice.endMs,
+        end: t.end ?? t.at,
+        index,
+        ref,
+        seen: t.seen ?? t.at,
+        text: slice.text,
+        trimmedStart: slice.trimmedStart,
+        who: whose(t),
+      };
+    });
 };
 
 const findPressTailIndex = (
@@ -478,7 +479,11 @@ const findPressTailIndex = (
   return -1;
 };
 
-const ownerPressSpanOf = (
+/** A possible wake can be matched while awaiting attribution. Only wakeOf sets confidence. */
+const hasPossibleWake = (turn: Turn): boolean =>
+  turn.who !== "other" && wakeWords(turn).length > 0;
+
+const pressSpanOf = (
   bounded: readonly BoundedTurn[],
   endIdx: number,
   prevPressMs: number
@@ -489,7 +494,7 @@ const ownerPressSpanOf = (
     const curr = bounded[startIdx];
     if (
       !(prev && curr) ||
-      prev.who !== "me" ||
+      prev.who !== curr.who ||
       prev.text === "" ||
       prev.boundedEndMs <= prevPressMs ||
       curr.trimmedStart ||
@@ -499,14 +504,42 @@ const ownerPressSpanOf = (
     }
     startIdx -= 1;
   }
-  for (let i = endIdx; i >= startIdx; i -= 1) {
-    const t = bounded[i];
-    if (t && wakeOf(t)) {
-      startIdx = i;
-      break;
-    }
+  const span = bounded.slice(startIdx, endIdx + 1);
+  // Match spansIn first. A mishearing is only a fallback while awaiting a name.
+  const wake = span.findLastIndex((t) => wakeOf(t) !== undefined);
+  const start = wake === -1 ? span.findLastIndex(hasPossibleWake) : wake;
+  return start === -1 ? span : span.slice(start);
+};
+
+/** Keep a registered wake's key only when it already covers the press.
+ * Uninterrupted turns beyond its last spoken turn belong to the new press,
+ * even when transcription registered the wake in the middle of those words. */
+const freshPressSpan = (
+  conversation: string,
+  span: BoundedTurn[]
+): BoundedTurn[] => {
+  const [first] = span;
+  if (!first || first.trimmedStart || !wakeOf(first)) {
+    return span;
   }
-  return bounded.slice(startIdx, endIdx + 1);
+  const registered = readAskForRef(first.ref);
+  if (
+    registered?.after.conversation !== conversation ||
+    !registered.timing?.ended
+  ) {
+    return span;
+  }
+  // A press may have ended mid-turn. On retry the rest of that turn
+  // has a later feed end, but its start still belongs to the saved ask.
+  const ended = Date.parse(registered.timing.ended);
+  const uncovered = span.findIndex(
+    (t) =>
+      t !== first &&
+      (registered.after.trigger === "press"
+        ? Date.parse(t.at) >= ended && t.boundedEndMs > ended
+        : Date.parse(t.end) > ended)
+  );
+  return uncovered === -1 ? span : span.slice(uncovered);
 };
 
 const latestSeenOf = (
@@ -526,6 +559,7 @@ const submitNonOwnerPress = (
   store: Store,
   press: PressEvent,
   conversation: string,
+  span: readonly BoundedTurn[],
   tail: BoundedTurn,
   now: number
 ): { heard: boolean; marked: boolean } => {
@@ -533,19 +567,27 @@ const submitNonOwnerPress = (
     if (now - Date.parse(tail.seen) < NAMING_MS) {
       return { heard: false, marked: false };
     }
+    const first = span[0] ?? tail;
     ask(
-      { at: tail.at, quote: tail.text, ref: tail.ref },
+      {
+        at: first.at,
+        quote: span.map((t) => t.text).join(" "),
+        ref: first.trimmedStart ? `press:${press.id}` : first.ref,
+      },
       {
         agent: AGENT_SERVICE_ID,
         confidence: "low",
         conversation,
         trigger: "press",
-        turns: [tail.index],
+        turns: span.map((t) => t.index),
       },
       "watch",
       "pendant press with unattributed speaker",
       now,
-      { arrived: tail.seen, ended: new Date(tail.boundedEndMs).toISOString() }
+      {
+        arrived: latestSeenOf(span, first.seen),
+        ended: new Date(tail.boundedEndMs).toISOString(),
+      }
     );
     markPressHandled(store, press.id, new Date(now).toISOString(), press);
     return { heard: true, marked: false };
@@ -606,21 +648,45 @@ const submitOwnerPress = (
   return { heard: true, marked };
 };
 
-const settleMissingTailPress = (
+/** An older turn can explain a follow-up press, never authorize one. Only the normal
+ * wake path may register its words. Wait while that exact turn is queued (including
+ * speaker identification), then require a durable ask before retiring the press. */
+const settleLatePress = (
   store: Store,
   press: PressEvent,
-  pressedMs: number,
-  prevPressMs: number,
+  conversation: string,
+  first: BoundedTurn | undefined,
+  pending: Pending | undefined,
   now: number
 ): { heard: boolean; marked: boolean } => {
-  if (
-    Number.isFinite(prevPressMs) &&
-    pressedMs - prevPressMs <= DUPLICATE_PRESS_WINDOW_MS
-  ) {
-    markPressHandled(store, press.id, new Date(now).toISOString(), press);
-    return { heard: true, marked: false };
+  if (first && !first.trimmedStart && hasPossibleWake(first)) {
+    const registered = readAskForRef(first.ref);
+    if (registered?.after.conversation === conversation) {
+      // A press well after registration needs its own result, even in a quiet room.
+      if (Date.parse(press.pressedAt) - Date.parse(registered.at) <= GAP_MS) {
+        markPressHandled(store, press.id, new Date(now).toISOString(), press);
+        return { heard: true, marked: false };
+      }
+    } else {
+      const queued = pending?.get(conversation);
+      if (queued && Date.parse(queued.from) <= Date.parse(first.at)) {
+        return { heard: false, marked: false };
+      }
+    }
   }
   return recordNoFreshSpeechPress(store, press, now);
+};
+
+const previousPressMsOf = (store: Store, press: PressEvent): number => {
+  const prevPressAt = previousHandledPressAt(
+    store,
+    press.sourceId,
+    press.pressedAt,
+    press.id
+  );
+  return typeof prevPressAt === "string"
+    ? Date.parse(prevPressAt)
+    : Number.NEGATIVE_INFINITY;
 };
 
 /**
@@ -631,7 +697,8 @@ const settleMissingTailPress = (
 export const hearPress = async (
   store: Store,
   press: PressEvent,
-  now = clock().getTime()
+  now = clock().getTime(),
+  pending?: Pending
 ): Promise<{ heard: boolean; marked: boolean }> => {
   const pressedMs = Date.parse(press.pressedAt);
   const conversation = latestConversationForPress(
@@ -642,23 +709,14 @@ export const hearPress = async (
   if (typeof conversation !== "string") {
     return recordNoFreshSpeechPress(store, press, now);
   }
-  const prevPressAt = previousHandledPressAt(
-    store,
-    press.sourceId,
-    press.pressedAt,
-    press.id
-  );
-  const prevPressMs =
-    typeof prevPressAt === "string"
-      ? Date.parse(prevPressAt)
-      : Number.NEGATIVE_INFINITY;
-  const bounded = await boundedTurnsForPress(
+  const prevPressMs = previousPressMsOf(store, press);
+  const slices = await readPressSlices(
     store,
     conversation,
     press.sourceId,
-    pressedMs,
-    prevPressMs
+    pressedMs
   );
+  const bounded = slices(prevPressMs);
   // Reject untimed speech straddling the press before picking any earlier actionable turn,
   // so an ambiguous correction/cancellation never submits an earlier instruction.
   if (bounded.some((t) => t.ambiguous)) {
@@ -673,17 +731,23 @@ export const hearPress = async (
   const endIdx = findPressTailIndex(bounded, pressedMs, prevPressMs);
   const tail = endIdx >= 0 ? bounded[endIdx] : undefined;
   if (!tail || pressedMs - tail.boundedEndMs > GAP_MS) {
-    return settleMissingTailPress(store, press, pressedMs, prevPressMs, now);
+    if (!tail && pressedMs - prevPressMs <= DUPLICATE_PRESS_WINDOW_MS) {
+      markPressHandled(store, press.id, new Date(now).toISOString(), press);
+      return { heard: true, marked: false };
+    }
+    // A previous press may already have consumed the wake. Only reconciliation
+    // sees across that boundary. Submission below always uses the trimmed slice.
+    const start = tail ? prevPressMs : Number.NEGATIVE_INFINITY;
+    const context = tail ? bounded : slices(start);
+    const last = tail ? endIdx : findPressTailIndex(context, pressedMs, start);
+    const [first] = last < 0 ? [] : pressSpanOf(context, last, start);
+    return settleLatePress(store, press, conversation, first, pending, now);
   }
-  if (tail.who !== "me") {
-    return submitNonOwnerPress(store, press, conversation, tail, now);
-  }
-  return submitOwnerPress(
-    store,
-    press,
+  const span = freshPressSpan(
     conversation,
-    ownerPressSpanOf(bounded, endIdx, prevPressMs),
-    tail,
-    now
+    pressSpanOf(bounded, endIdx, prevPressMs)
   );
+  return tail.who === "me"
+    ? submitOwnerPress(store, press, conversation, span, tail, now)
+    : submitNonOwnerPress(store, press, conversation, span, tail, now);
 };

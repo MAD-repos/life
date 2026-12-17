@@ -1,5 +1,5 @@
 import Foundation
-import LifeThreadState
+@testable import LifeThreadState
 import LifeWire
 import Testing
 
@@ -198,4 +198,39 @@ private func threadNotificationRead(answer: String = "null", error: String = "nu
     #expect(words("a", at: other) == nil)
     NotificationWording.save(.record([:]), origin: origin, client: "a", defaults: defaults)
     #expect(words("a", at: origin) == nil)
+}
+
+// Regression case empty-opening-clocks: a tapped notice reveals a day that began with two empty visits.
+@Test internal func revealingHistoryKeepsOnlyClocksBetweenVisibleExchanges() throws {
+    let minute: TimeInterval = 60
+    let calendar: Calendar = .init(identifier: .gregorian)
+    let start: Date = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_795_111_200)) + 60 * minute
+    var opening: OpeningScreen = .init()
+    for offset in [0, 10, 20, 30, 40, 50] {
+        let date: Date = start + Double(offset) * minute
+        opening.came(at: date)
+        opening.left(at: date + minute)
+    }
+    let first: ThreadEntry = .init(id: UUID(), at: start + 15 * minute, words: "", key: "", phase: .answered)
+    let next: ThreadEntry = .init(id: UUID(), at: start + 35 * minute, words: "Next", key: "", phase: .answered)
+    let entries: [ThreadEntry] = [first, next]
+    var tapped: OpeningScreen = opening
+    tapped.reveal(first.at, calendar: calendar)
+    var earlier: OpeningScreen = try JSONDecoder().decode(OpeningScreen.self, from: JSONEncoder().encode(opening))
+    earlier.showEarlier(of: entries.map { ($0.at, $0.timeZone) }, calendar: calendar)
+    for screen in [tapped, earlier] {
+        let timeline: ThreadTimeline = .init(
+            entries: entries, lateReplies: { _ in [] }, opening: screen, calendar: calendar)
+        let clocks: [Date] = timeline.lines.compactMap { line -> Date? in
+            if case .mark(.clock(let date)) = line { return date }
+            return nil
+        }
+        #expect(clocks == [start + 30 * minute, start + 50 * minute])
+        #expect(timeline.firstShown == first.id)
+        #expect(
+            timeline.lines.first
+                == .turn(
+                    .init(entry: first, origin: nil), day: .day(first.at, zone: nil), isDayApart: false, isApart: false)
+        )
+    }
 }

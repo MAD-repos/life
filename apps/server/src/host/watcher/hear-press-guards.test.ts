@@ -13,7 +13,7 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
-import { boundedTurnText, hearPress } from "./hear-wake-words";
+import { boundedTurnText, hear, hearPress } from "./hear-wake-words";
 import { drainPendingPresses } from "./watch";
 
 const NOW = Date.parse("2026-10-19T10:05:00.000Z");
@@ -450,6 +450,205 @@ describe("watch drainPendingPresses: terminal failure visibility", (): void => {
       expect(tasks).toHaveLength(1);
       expect(tasks[0]?.ask.after.trigger).toBe("press");
       expect(tasks[0]?.ask.after.transcriptUnavailable).toBe(true);
+    } finally {
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
+  });
+});
+
+const EDIT_TURN = 3;
+const registerThenContinue = async (
+  isOwner: boolean,
+  [end, start, finish, , correction, covered]: readonly [
+    string,
+    string,
+    string,
+    string,
+    boolean,
+    boolean?,
+  ]
+): Promise<ReturnType<typeof seedStore>> => {
+  const speech = (
+    index: number,
+    from: string,
+    to: string
+  ): ReturnType<typeof fed> => ({
+    ...fed(index, `2026-10-19T10:${from}.000Z`, NONE, NONE, "c1", isOwner),
+    endAt: `2026-10-19T10:${to}.000Z`,
+  });
+  const previous = speech(1, "00:12", end);
+  const initial = [speech(0, "00:00", "00:04")];
+  if (covered) {
+    initial.push(previous);
+  }
+  const store = seedStore(
+    "c1",
+    "job-1",
+    "pendant-1",
+    "2026-10-19T10:00:25.000Z",
+    initial
+  );
+
+  await hear(store, "c1", "", Date.parse("2026-10-19T10:01:10Z"));
+  apply(
+    store,
+    pageFixture({
+      jobs: [jobRow("job-1", "pendant-1", "2026-10-19T10:01:35.000Z")],
+      turns: [
+        ...(covered ? [] : [previous]),
+        speech(2, start, finish),
+        ...(correction ? [speech(EDIT_TURN, "01:16", "01:20")] : []),
+      ],
+    }),
+    "2026-10-19T10:01:35.000Z"
+  );
+  return store;
+};
+
+describe("hearPress after a registered wake", (): void => {
+  for (const owner of [true, false]) {
+    for (const sequence of [
+      ["01:25", "01:28", "01:32", "01:34", false],
+      ["01:11", "01:13", "01:17", "01:19", false],
+      ["01:00", "01:08", "01:12", "01:27", true],
+      ["00:20", "00:28", "00:32", "00:34", false, true],
+    ] as const) {
+      const [, , , pressed, correction, covered] = sequence;
+      test(`new speech gets its own request at ${pressed}, owner: ${owner}`, async (): Promise<void> => {
+        const wake = "Hey Life, check my train.";
+        const context = "Other talk.";
+        const next = "Remind me to call the bank.";
+        const edit = "Actually make it tomorrow.";
+        const server = voiceServer({
+          "/transcription-jobs/job-1/transcript": () => ({
+            turns: [
+              { text: wake },
+              { text: context },
+              { text: next },
+              { text: edit },
+            ],
+          }),
+        });
+        try {
+          const store = await registerThenContinue(owner, sequence);
+          const press = {
+            id: "new",
+            sourceId: "pendant-1",
+            pressedAt: `2026-10-19T10:${pressed}Z`,
+          };
+          await hearPress(store, press, Date.parse("2026-10-19T10:02:20Z"));
+          await hear(store, "c1", "", Date.parse("2026-10-19T10:02:21Z"));
+          const asks = readTasks().map((t) => t.ask);
+          expect(asks.map((a) => a.instruction.quote)).toStrictEqual([
+            covered ? `${wake} ${context}` : wake,
+            // No pause or speaker change separates the uncovered context from the request.
+            [
+              ...(covered ? [] : [context]),
+              next,
+              ...(correction ? [edit] : []),
+            ].join(" "),
+          ]);
+          expect(asks[1]?.after.confidence).toBe(owner ? "high" : "low");
+        } finally {
+          server.close();
+          await rm(LEDGER, { force: true });
+        }
+      });
+    }
+  }
+});
+
+describe("retry after writing a press ask", (): void => {
+  for (const isOwner of [true, false]) {
+    test(`a mid-turn press survives an interrupted handled mark, owner: ${isOwner}`, async (): Promise<void> => {
+      const wake = "Hey Life, check my train.";
+      const text = "Find a seat near the window.";
+      const at = "2026-10-19T10:00:02.000Z";
+      const server = voiceServer({
+        "/transcription-jobs/job-1/transcript": () => ({
+          turns: [
+            { text: wake },
+            { captureTiming: { at, text, words: uniformWords(text) }, text },
+          ],
+        }),
+      });
+      const store = seedStore(
+        "c1",
+        "job-1",
+        "pendant-1",
+        "2026-10-19T10:00:05.000Z",
+        [
+          {
+            ...fed(0, "2026-10-19T10:00:00.000Z", NONE, NONE, "c1", isOwner),
+            endAt: "2026-10-19T10:00:01.000Z",
+          },
+          {
+            ...fed(1, at, NONE, NONE, "c1", isOwner),
+            endAt: "2026-10-19T10:00:04.100Z",
+          },
+        ]
+      );
+      const press = {
+        id: "interrupted",
+        pressedAt: "2026-10-19T10:00:03.000Z",
+        readyAt: "2026-10-19T10:00:05.000Z",
+        sourceId: "pendant-1",
+      };
+      const pending = new Map<string, { press: StoredPress; tries: number }>();
+      try {
+        store.db.run(`create temp trigger interrupt_mark before insert on button_presses
+          begin select raise(abort, 'interrupted mark'); end`);
+        await drainPendingPresses(store, pending, [press], NONE);
+        expect(pending.get(press.id)?.tries).toBe(1);
+        expect(readTasks()).toHaveLength(1);
+        store.db.run("drop trigger interrupt_mark");
+        await drainPendingPresses(store, pending, [], NONE);
+        expect(pending.size).toBe(0);
+        expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
+          `${wake} Find a seat`,
+        ]);
+      } finally {
+        server.close();
+        await rm(LEDGER, { force: true });
+      }
+    });
+  }
+});
+
+describe("press without a wake", (): void => {
+  test("an unidentified press keeps the instruction and correction together at low confidence", async (): Promise<void> => {
+    const request = "Remind me to call the bank.";
+    const edit = "Actually make it tomorrow.";
+    const server = voiceServer({
+      "/transcription-jobs/job-1/transcript": () => ({
+        turns: [{ text: request }, { text: edit }],
+      }),
+    });
+    const store = seedStore(
+      "c1",
+      "job-1",
+      "pendant-1",
+      "2026-10-19T10:00:05.000Z",
+      [
+        fed(0, "2026-10-19T10:00:00.000Z", NONE, NONE),
+        fed(1, "2026-10-19T10:00:03.000Z", NONE, NONE),
+      ]
+    );
+    try {
+      await hearPress(
+        store,
+        {
+          id: "edit",
+          pressedAt: "2026-10-19T10:00:04.000Z",
+          sourceId: "pendant-1",
+        },
+        NOW
+      );
+      const asks = readTasks();
+      expect(asks).toHaveLength(1);
+      expect(asks[0]?.ask.instruction.quote).toBe(`${request} ${edit}`);
+      expect(asks[0]?.ask.after.confidence).toBe("low");
     } finally {
       server.close();
       await rm(LEDGER, { force: true });

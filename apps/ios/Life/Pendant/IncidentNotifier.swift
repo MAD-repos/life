@@ -177,6 +177,17 @@ final class IncidentNotifier: NSObject {
         if delivered { center.removeDeliveredNotifications(withIdentifiers: [id]) }
     }
 
+    /// A local receipt only. Never wait for sync or imply that a request was heard.
+    internal func receivedPress(at date: Date) {
+        let content: UNMutableNotificationContent = .init()
+        content.title = PhoneCopy.IncidentNotification.pressTitle
+        content.body = PhoneCopy.IncidentNotification.pressReceived(date.formatted(date: .omitted, time: .shortened))
+        content.userInfo["route"] = NotificationRoute.pendantRoute
+        Task {
+            await add(UNNotificationRequest(identifier: "pendantPress", content: content, trigger: nil))
+        }
+    }
+
     /// Whether it was posted.
     @discardableResult
     private func add(_ request: UNNotificationRequest) async -> Bool {

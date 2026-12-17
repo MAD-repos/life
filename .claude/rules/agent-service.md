@@ -197,7 +197,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 
 ## Every spoken ask ends with something he sees
 
-his thread entry, one push that Life heard (replaced by its outcome, no words), then the answer or why
+his thread entry, a receipt and a separate outcome push (opaque IDs only), then the answer or why
 not. One over an hour old (`SPOKEN_ASK_FRESH`) or already received never runs (`askLife`, `spoken-and-told-asks.test.ts`).
 
 ## Sessions on his Mac
