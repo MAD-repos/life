@@ -34,7 +34,7 @@ Moved from the root `AGENTS.md`. `apps/server/src/models/prompt-parts.test.ts` c
   then reaches his provider inside the photo lines like the rest of the line. Real-time arrivals (mail, chat, voice)
   go through the single-stage Attention observer (`memory/matters/matter-observer.ts`) on his
   chosen provider.
-  Messaging's two calls run on it too: a chat's style (`memory-chat-style`) and a draft's translation (`messaging-translate`); each sees words only, no tools.
+  Messaging's calls run on it too: a chat's style (`memory-chat-style`), a draft's translation (`messaging-translate`) and his chat filters (`messaging-chat-filters`, the fast model, at most 20 calls an hour behind `spendGuard`); each sees words only, no tools.
 
 - Translation and style keep their existing model calls.
 

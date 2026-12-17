@@ -6,7 +6,7 @@ import LifeWire
 import Foundation
 import Observation
 
-/// The chat list (`read_chat_list`), or the archived one: its pages in list order, merged and deduped, the next asked
+/// The chat list (`read_chat_list`), the archived one, or what one chat filter keeps out (`filterId`): its pages in list order, merged and deduped, the next asked
 /// as he scrolls; its filter and row shape; others' typing from the held poll; the tab badge's and "Archived (N)"'s
 /// counts, always the server's (never counted from the rows loaded).
 @MainActor @Observable
@@ -19,6 +19,8 @@ public final class ChatListStore {
     }
 
     public let isArchived: Bool
+    /// Only the chats this chat filter keeps out of his list; nil: every chat.
+    public let filterId: String?
     /// Page one's read: the networks, the counts, the version, and what the list shows (`shown`).
     public private(set) var read = ReadState<ChatList>()
     /// Every page's rows in list order, each chat once.
@@ -53,16 +55,16 @@ public final class ChatListStore {
     /// His signals switches here (`ChatMarkKey.signal`), shown until the list's next read once each run settled
     /// (`settleSettings`).
     var signalled: [ChatMarkKey: Bool] = [:]
-    /// His "Archive automatically" switches here, shown until the list's next read once each run settled
+    /// His chat filters turned on or off here, by id, shown until the list's next read once each run settled
     /// (`settleSettings`).
-    var kindsArchived: [ChatKind: Bool] = [:]
+    var filtersTurned: [String: Bool] = [:]
     /// Whether Life is out of reach now (`MessagingStore.isOutOfReach`): every mark asks it before any call.
     @ObservationIgnored var isOutOfReach: () -> Bool = { false }
     @ObservationIgnored var isUnpairedToSend: () -> Bool = { false }
     @ObservationIgnored var isPolling: () -> Bool = { false }
     @ObservationIgnored var didRead: () -> Void = {}
-    /// His "Archive automatically" was recorded: the other list (the archived one) is read again too.
-    @ObservationIgnored var didChangeArchiveKinds: () async -> Void = {}
+    /// A change of his chat filters was recorded: the other lists (the archived one, a filter's) are read again too.
+    @ObservationIgnored var didChangeFilters: (() async -> Void)?
     @ObservationIgnored let api: any LifeAPI
     @ObservationIgnored let actions: LifeActions
     /// His calendar, in his zone: a week's mute ends at this hour 7 days on.
@@ -78,8 +80,9 @@ public final class ChatListStore {
     init(
         isArchived: Bool, rows: MessagingRows, api: any LifeAPI, reads: LatestRead, calendar: Calendar,
         sleep: @escaping @Sendable (Duration) async throws -> Void, cache: ReadCache? = nil,
-        marks: ChatMarksStore? = nil
+        marks: ChatMarksStore? = nil, filterId: String? = nil
     ) {
+        self.filterId = filterId
         self.cache = cache
         shape = Shape(rows: rows)
         (self.isArchived, self.api, self.reads, self.calendar, self.sleep) = (isArchived, api, reads, calendar, sleep)
@@ -151,10 +154,10 @@ public final class ChatListStore {
         guard
             let (answer, asked) = await reads.answer(
                 slot,
-                { [api, isArchived] in
+                { [api, isArchived, filterId] in
                     try await api.readChatList(
-                        archived: isArchived, before: nil, ifNot: ifNot, merged: shape.rows == .person,
-                        sources: shape.sources)
+                        archived: isArchived, before: nil, filter: filterId, ifNot: ifNot,
+                        merged: shape.rows == .person, sources: shape.sources)
                 }), shape == self.shape
         else { return }
         switch answer {
@@ -202,10 +205,10 @@ public final class ChatListStore {
         guard
             let (answer, _) = await reads.answer(
                 "\(slot) \(cursor)",
-                { [api, isArchived] in
+                { [api, isArchived, filterId] in
                     try await api.readChatList(
-                        archived: isArchived, before: cursor, ifNot: nil, merged: shape.rows == .person,
-                        sources: shape.sources)
+                        archived: isArchived, before: cursor, filter: filterId, ifNot: nil,
+                        merged: shape.rows == .person, sources: shape.sources)
                 }), shape == self.shape
         else { return }
         guard case .success(.value(let list, _)) = answer else {
@@ -261,14 +264,14 @@ public final class ChatListStore {
         (read, rows, pages, cursorsAsked, chatsReadHere, typing, isReadingEarlier, marked) = (
             ReadState(), [], [], [], [], [:], false, [:]
         )
-        (notified, signalled, kindsArchived, reading) = ([:], [:], [:], nil)
+        (notified, signalled, filtersTurned, reading) = ([:], [:], [:], nil)
     }
 
     private var cacheKey: String {
         "chat-list-\(isArchived)-\(shape.rows.rawValue)-\((shape.sources ?? []).sorted().joined(separator: ","))"
     }
 
-    private var slot: String { isArchived ? "archived chats" : "chats" }
+    private var slot: String { filterId.map { "chats of \($0)" } ?? (isArchived ? "archived chats" : "chats") }
 
     /// The pages' rows, each once, as his marks show them before Life's next read: a row he archived (or, here, brought
     /// back) leaves, and one he pinned goes on top.

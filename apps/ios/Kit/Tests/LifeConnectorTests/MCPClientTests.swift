@@ -339,7 +339,7 @@ private func header(_ seen: Seen, _ name: String) -> String? {
     let api = MCPLifeAPI(client: mcp)
     let text = try await api.pollChatChanges(cursor: "c1", wait: .seconds(50))
     #expect(text.events.count == 4)
-    _ = try await api.readChatList(archived: false, before: nil, ifNot: nil, merged: true, sources: nil)
+    _ = try await api.readChatList(archived: false, before: nil, filter: nil, ifNot: nil, merged: true, sources: nil)
     let requests = seen.withLock { $0 }
     // The poll's 401, then its retry with the fresh token, then the read: one request path for both methods.
     #expect(requests.count == 3)

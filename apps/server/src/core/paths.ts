@@ -83,6 +83,8 @@ export const AGENT_SERVICE_PARKED = agentServicePath("parked.json");
 export const CHAT_CHANGES = stateFile("chat-changes.sqlite");
 /** Rewritten by `chat-sync` after each commit to `CHAT_CHANGES`: the held poll's signal (a watch never hears SQLite's WAL). No content. */
 export const CHAT_CHANGES_WRITTEN = stateFile("chat-changes.stamp");
+/** What a model made of each chat against his chat filters (`host/messaging/chat-filters.ts`); rebuildable, never exported. */
+export const CHAT_FILTER_READINGS = stateFile("chat-filter-readings.json");
 /** The chats his phone has open now: `{<chat ref>: <until ms>}`, a 60 s lease each `read_messaging_chat_page {watch: true}` takes (`host/messaging/chat-leases.ts`, the gateway its one writer), read by `chat-sync` for iMessage typing. Rebuildable. */
 export const CHAT_LEASES = stateFile("chat-leases.json");
 /** Agents' acts beyond reading, one line each (`core/agent-acts.ts`). */

@@ -1,8 +1,8 @@
 {
-  "archiveKinds": [],
   "archivedCount": 0,
   "chats": [
     {
+      "caught": [],
       "draft": null,
       "isGroup": false,
       "last": {
@@ -88,6 +88,7 @@
       "open": null
     },
     {
+      "caught": [],
       "draft": null,
       "isGroup": true,
       "last": {
@@ -139,6 +140,15 @@
     }
   ],
   "earlier": null,
+  "filters": [
+    {
+      "id": "cf_ads",
+      "on": true,
+      "words": "Ads, promotions and marketing",
+      "caught": 0,
+      "toRead": 3
+    }
+  ],
   "networkReach": [
     {
       "label": "WhatsApp",
@@ -177,5 +187,5 @@
     "translateInto": "en"
   },
   "unreadChats": 1,
-  "version": "v_e4b63d6d0429"
+  "version": "v_fbecd2b46c5a"
 }

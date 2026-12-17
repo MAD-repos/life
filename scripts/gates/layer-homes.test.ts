@@ -391,6 +391,7 @@ const STORED_IN: Record<string, string> = {
   "appointment-event.ts": "memory/appointment-events.jsonl",
   "appointment.ts": "memory/appointments.json",
   "areas.ts": "truth/areas.yaml",
+  "chat-filter-reading.ts": "state/chat-filter-readings.json",
   "chat-mark.ts": "state/chat-marks.json",
   "chat-read-through.ts": "state/chat-read-through.json",
   "chats.ts": "truth/chats.yaml",

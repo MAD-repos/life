@@ -68,7 +68,7 @@ struct SettingsScreen: View {
                 }.navigationTitle(GlanceCopy.instructions)
             case .history: InstructionsHistoryPage()
             case .textAndSpacing: TextAndSpacingPage()
-            case .profile, .agent, .reconnectNetwork: settingsDetailPage(page)
+            case .profile, .agent, .reconnectNetwork, .chatFilter: settingsDetailPage(page)
             #if DEBUG
                 case .captureDump: EmptyView()  // drawn with no Close, by the destination
             #endif
@@ -223,6 +223,7 @@ struct SettingsScreen: View {
     case .profile(let part): ProfilePage(part: part)
     case .agent(let id): AgentPage(id: id)
     case .reconnectNetwork(let source, let label): NetworkReconnectPage(source: source, label: label)
+    case .chatFilter(let id): ChatFilterPage(id: id)
     default: EmptyView()
     }
 }

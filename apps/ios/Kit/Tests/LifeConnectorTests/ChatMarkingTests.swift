@@ -389,7 +389,7 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
         case .chats(let chats): "chats \(chats.map(\.chat))"
         case .person(let person): "person \(person)"
         case .source(let source): "source \(source)"
-        case .archiveKinds(let kinds): "list \(kinds)"
+        case .filter(let filter): "list \(filter)"
         }
     }
     #expect(
@@ -599,73 +599,138 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
     #expect(both.chats.first?.readReceiptSources == ["telegram", "whatsapp"])
 }
 
-/// The list fixture (his, or the archived one) with `kinds` archived automatically.
-private func archivingKinds(_ kinds: [String], archived: Bool = false) throws -> String {
+/// A list fixture with his filters as `change` leaves them, `caught` by the first and its one chat kept out by it.
+private func filtered(_ change: ChatFilterChange?, caught: Int = 0, archived: Bool = false) throws -> String {
     var list = try #require(
         try JSONSerialization.jsonObject(
             with: Data(wireText(archived ? "life/read_chat_list_archived.json" : "life/read_chat_list.json").utf8))
             as? [String: Any])
-    list["archiveKinds"] = kinds
+    let kept = keptFilters(after: change ?? .turn(id: "cf_ads", on: true))
+    list["filters"] = kept.map { $0.merging(["caught": caught, "toRead": 0]) { $1 } }
+    if caught > 0, archived, var chats = list["chats"] as? [[String: Any]] {
+        chats[0]["caught"] = [["filter": "cf_ads", "why": "A shop sending its weekly offers"]]
+        list["chats"] = chats
+    }
     return String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
 }
 
-/// Case `chat-kind-archive`: "Archive automatically"'s switch records one `change_local_chat_state {archiveKinds}`, the
-/// list's scope alone, on and off alike; it shows at once, ticks once Life's answer names the kind as kept, reads both
-/// lists again (the rule moves chats between them), goes back with "Not saved" if Life refuses or answers without it,
-/// and calls nothing out of reach.
-@Test @MainActor func archiveAutomaticallyByKind() async throws {
+/// Case `chat-filter-change`: turning a filter off records one `change_local_chat_state {filter}`, the list's scope alone;
+/// it shows at once, ticks once Life's answer holds it, reads the other lists again, goes back with "Not saved" if Life
+/// refuses or answers without it, and calls nothing out of reach.
+@Test @MainActor func turnAChatFilter() async throws {
     let life = FakeLife()
     let store = messaging(life)
     await store.list.refresh()
-    let key = ChatMarkKey.archiveKind(.business)
-    #expect(!store.list.isArchivedAutomatically(.business))
+    let key = ChatMarkKey.filter("cf_ads")
+    let off = ChatFilterChange.turn(id: "cf_ads", on: false)
+    func isOn() throws -> Bool { store.list.isOn(try #require(store.list.read.value?.filters.first)) }
+    #expect(try isOn())
+    _ = store.caught(by: "cf_ads")
 
-    life.listed = { try archivingKinds(["business"], archived: $0.archived) }
+    life.listed = { try filtered(off, archived: $0.archived) }
     let asked = life.listAsks.withLock { $0.count }
-    #expect(await store.list.archiveAutomatically(.business, isOn: true))
-    #expect(store.list.isArchivedAutomatically(.business) && store.list.isSaved(key))
-    #expect(life.listAsks.withLock { Array($0.dropFirst(asked)).map(\.archived) } == [false, true])
+    #expect(await store.list.changeFilter(off))
+    #expect(try !isOn() && store.list.isSaved(key))
+    #expect(life.listAsks.withLock { Array($0.dropFirst(asked)).map(\.filter) } == [nil, nil, "cf_ads"])
     let sent = try JSONSerialization.jsonObject(
         with: JSONEncoder().encode(try #require(life.markChanges.withLock { $0.last })))
-    #expect((sent as? [String: [String]]) == ["archiveKinds": ["business"]])
-
-    life.listed = { try archivingKinds([], archived: $0.archived) }
-    #expect(await store.list.archiveAutomatically(.business, isOn: false))
-    #expect(!store.list.isArchivedAutomatically(.business))
-    #expect(life.markChanges.withLock { $0.map(\.scope) } == [.archiveKinds([.business]), .archiveKinds([])])
+    let filter = try #require((sent as? [String: [String: Any]])?["filter"])
+    #expect(filter.count == 2 && filter["id"] as? String == "cf_ads" && filter["on"] as? Bool == false)
 
     // Refused: back off, "Not saved" with Life's reason.
+    let on = ChatFilterChange.turn(id: "cf_ads", on: true)
     life.marksChanged = { _ in throw MCPError.refused("No") }
-    #expect(await store.list.archiveAutomatically(.business, isOn: true) == false)
-    #expect(!store.list.isArchivedAutomatically(.business))
+    #expect(await store.list.changeFilter(on) == false)
+    #expect(try !isOn())
     guard case .failed(let failure, _) = store.list.markRuns[key] else {
         Issue.record("a refused switch shows nothing")
         return
     }
     #expect(ChatListStore.notSaved(failure) == "Not saved: No")
 
-    // Answered without the kind: unconfirmed, never a tick.
+    // Answered without the filters: unconfirmed, never a tick.
     life.marksChanged = { _ in "{}" }
-    #expect(await store.list.archiveAutomatically(.business, isOn: true) == false)
-    #expect(!store.list.isSaved(key) && !store.list.isArchivedAutomatically(.business))
+    #expect(await store.list.changeFilter(on) == false)
+    #expect(try !store.list.isSaved(key) && !isOn())
 
     store.isOutOfReach = { true }
-    #expect(await store.list.archiveAutomatically(.business, isOn: true) == false)
-    #expect(life.markChanges.withLock { $0.count } == 4)
+    #expect(await store.list.changeFilter(on) == false)
+    #expect(life.markChanges.withLock { $0.count } == 3)
 }
 
-/// Case `chat-kind-archive`: a switch Life answered as kept that the list's next read contradicts is "Not saved".
-@Test @MainActor func archiveAutomaticallyContradictedByTheNextRead() async {
+/// Case `chat-filter-change`: adding, rewording and removing each send only their own fields, and count as saved only while
+/// Life's answer holds them.
+@Test @MainActor func addRewordAndRemoveAChatFilter() async throws {
     let life = FakeLife()
     let store = messaging(life)
     await store.list.refresh()
-    // Life answers kept, but its read still says none.
-    #expect(await store.list.archiveAutomatically(.business, isOn: true))
-    let key = ChatMarkKey.archiveKind(.business)
-    #expect(!store.list.isSaved(key) && !store.list.isArchivedAutomatically(.business))
-    guard case .failed(let failure, _) = store.list.markRuns[key] else {
+    let changes: [(ChatFilterChange, String)] = [
+        (.add(words: "Football groups"), #"{"filter":{"words":"Football groups"}}"#),
+        (.reword(id: "cf_ads", words: "Sales"), #"{"filter":{"id":"cf_ads","words":"Sales"}}"#),
+        (.remove(id: "cf_ads"), #"{"filter":{"id":"cf_ads","remove":true}}"#),
+    ]
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    for (change, body) in changes {
+        #expect(await store.list.changeFilter(change))
+        let sent = try encoder.encode(try #require(life.markChanges.withLock { $0.last }))
+        #expect(String(bytes: sent, encoding: .utf8) == body)
+    }
+    // Life answers another set than the one asked.
+    life.marksChanged = { _ in
+        let marks = [["scope": "list", "filters": keptFilters(after: .turn(id: "cf_ads", on: true))]]
+        return try #require(String(bytes: JSONSerialization.data(withJSONObject: ["marks": marks]), encoding: .utf8))
+    }
+    for (change, _) in changes { #expect(await store.list.changeFilter(change) == false) }
+}
+
+/// Case `chat-filter-change`: a switch Life answered as kept that the list's next read contradicts is "Not saved".
+@Test @MainActor func chatFilterContradictedByTheNextRead() async throws {
+    let life = FakeLife()
+    let store = messaging(life)
+    await store.list.refresh()
+    // Life answers kept, but its read still says on.
+    #expect(await store.list.changeFilter(.turn(id: "cf_ads", on: false)))
+    #expect(!store.list.isSaved(.filter("cf_ads")))
+    #expect(store.list.isOn(try #require(store.list.read.value?.filters.first)))
+    guard case .failed(let failure, _) = store.list.markRuns[.filter("cf_ads")] else {
         Issue.record("a contradicted switch shows nothing")
         return
     }
     #expect(failure.reason == ChatListStore.notKept)
+}
+
+/// Case `chat-filter-keep`: a filter's page reads only what it keeps out, each chat with why; "Keep in my list" unarchives
+/// that chat in Life, takes its row away at once and reads his list again.
+@Test @MainActor func keepACaughtChat() async throws {
+    let life = FakeLife()
+    life.listed = { try filtered(nil, caught: 1, archived: $0.archived) }
+    let store = messaging(life)
+    await store.list.refresh()
+    let caught = store.caught(by: "cf_ads")
+    await caught.refresh()
+    #expect(life.listAsks.withLock { $0.last } == ChatListAsk(archived: true, filter: "cf_ads"))
+    let row = try #require(caught.rows.first)
+    #expect(row.caught == [ChatFilterMatch(filter: "cf_ads", why: "A shop sending its weekly offers")])
+
+    life.marksChanged = { _ in throw MCPError.refused("No") }
+    #expect(await store.keepInList(row, from: "cf_ads") == false)
+    #expect(caught.rows.map(\.target) == [row.target])
+
+    life.marksChanged = { _ in
+        life.listed = { ask in
+            guard ask.filter != nil else { return try filtered(nil) }
+            var none = try #require(
+                try JSONSerialization.jsonObject(with: Data(filtered(nil, archived: true).utf8)) as? [String: Any])
+            none["chats"] = [Any]()
+            return try #require(String(bytes: JSONSerialization.data(withJSONObject: none), encoding: .utf8))
+        }
+        return try wireText("life/change_local_chat_state.json")
+    }
+    #expect(await store.keepInList(row, from: "cf_ads"))
+    #expect(caught.rows.isEmpty && store.list.read.value?.filters.first?.caught == 0)
+    #expect(
+        life.markChanges.withLock { $0.last }
+            == ChatMarksChange(.chats([ChatMarksChange.Chat(try #require(row.ref))]), archived: false))
+    #expect(try #require(life.listAsks.withLock { $0.last }).filter == nil)
 }

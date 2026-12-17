@@ -3,11 +3,12 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Embedder } from "../../core/embedder";
 import {
-  bytesOf,
   EMBEDDER_MODEL,
   EMBEDDER_URL,
   embedAll,
   embedderAt,
+  float16BytesOf,
+  float16VectorOf,
   nearestGroups,
   textHashOf,
   vectorOf,
@@ -44,8 +45,14 @@ export async function embedQuery(
 }
 
 const PARTITION_ROWS = 4096;
+/** Stored `vectors` blob format in `pragma user_version`: 2 = partitioned normalized float16. */
+const VECTOR_FORMAT = 2;
 const SCHEMA =
   "create table if not exists vectors (hash text primary key, vector blob not null, partition integer not null)";
+
+const userVersionOf = (db: Database): number =>
+  db.query<{ user_version: number }, []>("pragma user_version").get()
+    ?.user_version ?? 0;
 
 const normalizedOf = (vector: readonly number[]) => {
   const length = Math.hypot(...vector);
@@ -60,18 +67,35 @@ const normalizedOf = (vector: readonly number[]) => {
 
 /** Existing hashes survive the derived cache's reshape; each conversion holds at most one partition. */
 function prepareVectors(db: Database) {
+  const existed =
+    db
+      .query<{ name: string }, []>(
+        "select name from sqlite_master where type = 'table' and name = 'vectors'"
+      )
+      .get() !== null;
   db.run(SCHEMA);
-  const columns = db
-    .query<{ name: string }, []>("pragma table_info(vectors)")
-    .all();
-  if (columns.some((c) => c.name === "partition")) {
+  if (!existed) {
+    db.run(
+      "create index if not exists vectors_partition on vectors(partition)"
+    );
+    db.run(`pragma user_version = ${VECTOR_FORMAT}`);
+    return;
+  }
+  if (userVersionOf(db) >= VECTOR_FORMAT) {
     db.run(
       "create index if not exists vectors_partition on vectors(partition)"
     );
     return;
   }
+  const hasPartition = db
+    .query<{ name: string }, []>("pragma table_info(vectors)")
+    .all()
+    .some((c) => c.name === "partition");
+  let converted = false;
   db.transaction(() => {
-    db.run("alter table vectors add column partition integer");
+    if (!hasPartition) {
+      db.run("alter table vectors add column partition integer");
+    }
     let after = 0;
     const write = db.prepare(
       "update vectors set vector = ?, partition = ? where rowid = ?"
@@ -91,17 +115,23 @@ function prepareVectors(db: Database) {
       if (rows.length === 0) {
         break;
       }
+      converted = true;
       for (const row of rows) {
         write.run(
-          bytesOf(normalizedOf([...vectorOf(row.vector)])),
+          float16BytesOf(normalizedOf([...vectorOf(row.vector)])),
           Math.floor((row.rowid - 1) / PARTITION_ROWS),
           row.rowid
         );
         after = row.rowid;
       }
     }
+    db.run(`pragma user_version = ${VECTOR_FORMAT}`);
   })();
   db.run("create index if not exists vectors_partition on vectors(partition)");
+  if (converted) {
+    // Reclaim the ~50% freed pages on disk after float32 -> float16 conversion.
+    db.run("vacuum");
+  }
 }
 
 /** How many texts it embeds before writing them. */
@@ -179,7 +209,7 @@ export async function embedNew(
       for (const [i, [hash]] of missing.entries()) {
         insert.run(
           hash,
-          bytesOf(normalizedOf(vectors[i] ?? [])),
+          float16BytesOf(normalizedOf(vectors[i] ?? [])),
           Math.floor((next + i - 1) / PARTITION_ROWS)
         );
       }
@@ -205,12 +235,13 @@ const POINT_LOOKUP_MAX = 30_000;
 
 function* matchedRows(
   rows: Iterable<{ hash: string; vector: Uint8Array }>,
-  idsOf: ReadonlyMap<string, [number, string][]>
+  idsOf: ReadonlyMap<string, [number, string][]>,
+  decode: (bytes: Uint8Array) => ArrayLike<number>
 ) {
   for (const row of rows) {
     const ids = idsOf.get(row.hash);
     if (ids) {
-      yield [ids, vectorOf(row.vector)] as const;
+      yield [ids, decode(row.vector)] as const;
     }
   }
 }
@@ -219,13 +250,15 @@ function* scanVectorRows(
   db: Database,
   idsOf: ReadonlyMap<string, [number, string][]>
 ) {
+  const decode =
+    userVersionOf(db) >= VECTOR_FORMAT ? float16VectorOf : vectorOf;
   if (idsOf.size <= POINT_LOOKUP_MAX) {
     const found = db
       .query<{ hash: string; vector: Uint8Array }, [string]>(
         "select hash, vector from vectors where hash in (select value from json_each(?)) order by rowid"
       )
       .iterate(JSON.stringify([...idsOf.keys()]));
-    yield* matchedRows(found, idsOf);
+    yield* matchedRows(found, idsOf, decode);
     return;
   }
   const hasPartitions = db
@@ -249,7 +282,7 @@ function* scanVectorRows(
     const args = hasPartitions
       ? [index]
       : [index * PARTITION_ROWS, (index + 1) * PARTITION_ROWS];
-    yield* matchedRows(query.all(...args), idsOf);
+    yield* matchedRows(query.all(...args), idsOf, decode);
   }
 }
 

@@ -1027,11 +1027,11 @@
   {
     "after": [
       "\"/&&|\\\\|\\\\||[;|\\\\n()`]|(?<!>)&(?!>)/\"",
-      "[\"agent-service\",\"archive\",\"gateway\",\"memory\",\"watch\"]"
+      "[\"agent-service\",\"archive\",\"chat-sync\",\"gateway\",\"memory\",\"watch\"]"
     ],
     "before": ["[\"archive\",\"desk\",\"gateway\",\"memory\",\"watch\"]"],
     "key": "const:COMMANDS",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13) and owner approval (2026-12-17) to track life chat-sync separately as life.chat-sync."
   },
   {
     "after": ["\"agent_service\""],
@@ -1979,19 +1979,19 @@
     "after": null,
     "before": ["1"],
     "key": "refusal:Not done: name exactly one of chats, person or source.",
-    "ruling": "Owner, 17 Dec 2026, asked \"#3320: keep or revert? These are the three behaviour changes behind the chat filters\", answered \"2 keep\"; intended by #3316 (archive business chats automatically): the refusal now also names archiveKinds, the fourth scope."
+    "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the refusal now also names filter, the fourth scope."
   },
   {
-    "after": ["sha256:f3771a92e8db45f0"],
+    "after": ["sha256:8252778c59ff5302"],
     "before": ["sha256:ed8480cdf7deb057"],
     "key": "tool:change_local_chat_state",
-    "ruling": "Owner, 17 Dec 2026, asked \"#3320: keep or revert? These are the three behaviour changes behind the chat filters\", answered \"2 keep\"; intended by #3316 (archive business chats automatically): the tool takes archiveKinds alone, and an unarchived chat stays listed."
+    "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the tool takes one change of his chat filters (`filter`) in place of archiveKinds."
   },
   {
-    "after": ["sha256:11c88d6dd9338848"],
+    "after": ["sha256:7749c92c4b5261b9"],
     "before": ["sha256:eb25e5d692fde9a7"],
     "key": "tool:read_chat_list",
-    "ruling": "Owner, 17 Dec 2026, asked \"#3320: keep or revert? These are the three behaviour changes behind the chat filters\", answered \"2 keep\"; intended by #3316 (archive business chats automatically): the list answer carries archiveKinds."
+    "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the list answer carries his chat filters and why each caught chat is out, in place of archiveKinds, and `filter` lists what one keeps out."
   },
   {
     "after": ["4"],

@@ -1,0 +1,20 @@
+{
+  "name": "Settings → Messaging: his chat filters, what each one caught, and a chat taken back",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_settings": "design/read_settings.json",
+        "read_instructions": "wire/life/read_instructions.json",
+        "read_life_conversation": "wire/life/read_life_conversation.json",
+        "read_chat_list": "wire/life/read_chat_list_merged.json",
+        "read_chat_list.filter": "e2e/caught_chats.json",
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": []
+}
