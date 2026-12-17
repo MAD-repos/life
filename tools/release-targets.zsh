@@ -26,3 +26,13 @@ touches() {
 # pr_numbers: the PR numbers in the merge subjects on stdin, at most 30. A squash ends its subject with "(#n)", a merge
 # starts it with "Merge pull request #n".
 pr_numbers() { grep -oE '\(#[0-9]+\)$|^Merge pull request #[0-9]+' | grep -oE '[0-9]+' | head -30 }
+
+# Pull request titles (stdin) as a phone build's news in plain words; `$1` keeps all Claude said, for the log. Its own
+# environment: without USER, Claude can't find its sign-in in the Keychain and answers "OAuth session expired".
+plain_notes() (
+  typeset +x -m '*' >/dev/null; export HOME PATH USER LOGNAME
+  titles=$(cat)
+  cd /tmp && timeout -k 30 120 claude -p --model haiku "Rewrite these merged pull request titles as a short list of what's new in an iPhone app, for someone who isn't technical: plain words, no jargon, no numbers, one line each starting with '- ', only the changes a user could notice (or '- Fixes and polish' if none). Output only the list.
+
+$titles" </dev/null 2>&1 | tee $1 | grep '^- '
+)
