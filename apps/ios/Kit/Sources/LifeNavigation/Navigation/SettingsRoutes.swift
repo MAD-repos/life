@@ -36,6 +36,8 @@ public enum SettingsPath: Hashable, Sendable {
     case profile(ProfilePart)
     /// A registered agent's page, by its id.
     case agent(String)
+    /// Reconnect a signed-out messaging bridge from this phone.
+    case reconnectNetwork(source: String, label: String)
     #if DEBUG
         /// The capture dump, from Diagnostics.
         case captureDump

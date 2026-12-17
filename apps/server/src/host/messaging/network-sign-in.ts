@@ -1,22 +1,27 @@
 import { z } from "zod";
 import { clock, MIN } from "../../core/clock";
 import { notDone, Refused } from "../../core/refused";
+import { refuseOutwardInCopy } from "../../core/replay";
 import type { MatrixLoginStep as LoginStep } from "../../sources/matrix/matrix-service";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS, networkNamed } from "../../sources/shared/networks";
 
 const {
+  hasRememberedForm,
   isBridgeAdded,
+  pinFromInstructions,
   readLogins,
   REFUSED,
   rememberForm,
   signInOf,
   startLogin,
   submitLoginStep,
+  submitRememberedForm,
 } = matrixService;
 
 import { pendingAppKeys } from "./app-keys";
+import { canReconnectFromPhone } from "./bridge-check";
 import {
   afterLinked,
   ensureBridgeAdded,
@@ -33,6 +38,19 @@ import {
 /** An id the bridge gave, sent back in its URL's path: one segment, never `.` or `..`. */
 const StepId = z.string().regex(/^(?!\.{1,2}$)[\w.:-]{1,200}$/u);
 
+/** The valid messaging bridge names, in NETWORKS order. */
+const NETWORK_NAMES = NETWORKS.map(
+  (
+    n
+  ):
+    | "whatsapp"
+    | "telegram"
+    | "line"
+    | "instagram"
+    | "messenger"
+    | "linkedin" => n.name
+) as [Network["name"]];
+
 export const NetworkSignIn = z
   .object({
     answers: z
@@ -45,19 +63,7 @@ export const NetworkSignIn = z
       "Optional login flow override (must match the network's `loginFlow` or `fallbackLoginFlow`)"
     ),
     loginId: StepId.optional().describe("The `loginId` of the step answered"),
-    network: z.enum(
-      NETWORKS.map(
-        (
-          n
-        ):
-          | "whatsapp"
-          | "telegram"
-          | "line"
-          | "instagram"
-          | "messenger"
-          | "linkedin" => n.name
-      ) as [Network["name"]]
-    ),
+    network: z.enum(NETWORK_NAMES),
     stepId: StepId.optional().describe("The `stepId` of the step answered"),
     type: z
       .enum(["app_keys", "cookies", "display_and_wait", "user_input"])
@@ -66,6 +72,38 @@ export const NetworkSignIn = z
   })
   .strict();
 type NetworkSignIn = z.infer<typeof NetworkSignIn>;
+
+/**
+ * The phone's bridge reconnect input (`reconnect_messaging_network`): same step protocol as local sign-in, restricted
+ * to non-cookie, non-app-key steps (`display_and_wait` and non-secret `user_input` such as a phone number or one-time
+ * login code).
+ */
+export const PhoneNetworkReconnect = z
+  .object({
+    answers: z
+      .record(z.string(), z.string())
+      .optional()
+      .describe(
+        "Non-secret step values by field id (for example a phone number or one-time login code); none for `display_and_wait`"
+      ),
+    flow: StepId.optional().describe(
+      "Optional login flow (`phone` or `qr`, matching the network's supported flows)"
+    ),
+    loginId: StepId.optional().describe("The `loginId` of the step answered"),
+    network: z
+      .enum(NETWORK_NAMES)
+      .describe("The messaging network to reconnect"),
+    stepId: StepId.optional().describe("The `stepId` of the step answered"),
+    type: z
+      .enum(["display_and_wait", "user_input"])
+      .optional()
+      .describe("The `type` of the step answered"),
+  })
+  .strict();
+export type PhoneNetworkReconnect = z.infer<typeof PhoneNetworkReconnect>;
+
+export const PHONE_RECONNECT_REFUSAL =
+  "Not done: reconnecting a messaging network comes only from his phone's Life app.";
 
 /** One step as the Mac app draws it: only what it draws, never the bridge's whole answer. */
 const stepOf = (s: LoginStep, fallbackFlow?: string) => ({
@@ -184,11 +222,12 @@ const answerOf = (n: Network, step: LoginStep, fallbackFlow?: string) =>
     : { status: "step", step: stepOf(step, fallbackFlow) };
 
 /** A display step: its wait, started once, held for `HOLD.ms`; `waiting` while he has not scanned/confirmed yet. */
-async function heldWait(
+async function heldWait<A>(
   n: Network,
-  step: { login_id: string; step_id: string },
-  report: (step: Record<string, unknown>) => void
-) {
+  step: Pick<LoginStep, "login_id" | "step_id">,
+  report: (step: { step: "waiting" }) => void,
+  format: (n: Network, next: LoginStep, fallbackFlow?: string) => A
+): Promise<A | { loginId: string; status: "waiting"; stepId: string }> {
   const now = clock().getTime();
   for (const [k, w] of waits) {
     if (now - w.at > WAIT_KEPT) {
@@ -202,7 +241,7 @@ async function heldWait(
     ? undefined
     : await readLogins(n.name).catch(() => undefined);
   if (logins && !signInOf(logins)) {
-    return answerOf(n, { ...step, type: "complete" });
+    return format(n, { ...step, type: "complete" });
   }
   if (w?.stepId !== step.step_id) {
     const next = linkedOf(
@@ -236,7 +275,7 @@ async function heldWait(
     if ("e" in settled) {
       throw settled.e;
     }
-    return answerOf(
+    return format(
       n,
       settled.s,
       settled.s.display_and_wait?.type === "qr"
@@ -295,6 +334,15 @@ export interface SignInDeps {
   saveAppKeys?: typeof saveAppKeys;
 }
 
+/** Bridge step identifier in the bridgev2 wire shape. */
+const loginStepKey = (
+  loginId: string,
+  stepId: string
+): Pick<LoginStep, "login_id" | "step_id"> => ({
+  login_id: loginId,
+  step_id: stepId,
+});
+
 /**
  * Local host sign-in (`POST /network/sign-in`): `{network, flow?}` adds the bridge if needed, asks for `app_keys` if
  * pending, then starts its `loginFlow` (only while he must sign it in); with `loginId`, `stepId`, `type` and `answers`,
@@ -347,9 +395,9 @@ export async function signInToNetwork(
       fallbackFor(n, chosen)
     );
   }
-  const step = { login_id: a.loginId, step_id: a.stepId };
+  const step = loginStepKey(a.loginId, a.stepId);
   if (a.type === "display_and_wait") {
-    return heldWait(n, step, report);
+    return heldWait(n, step, report, answerOf);
   }
   const next = await linkedOf(
     n,
@@ -359,3 +407,280 @@ export async function signInToNetwork(
   rememberForm(n, a.stepId, a.answers ?? {}, next);
   return answerOf(n, next);
 }
+
+/** Field types and ids that carry a secret credential: never accepted or requested over the phone connector. */
+const SECRET_FIELD = /^(?:password|passcode|token|secret)$/iu;
+
+/** Default phone flow prefers `phone` (pairing code works on the same phone where the messenger runs), else `loginFlow`. */
+const phoneFlowOf = (n: Network, requested?: string): string => {
+  if (requested !== undefined) {
+    return flowOf(n, requested);
+  }
+  return n.fallbackLoginFlow === "phone" ? n.fallbackLoginFlow : n.loginFlow;
+};
+
+/** The other supported flow to offer on the phone when a network has both (`phone` <-> `qr`). */
+const alternateFlowFor = (n: Network, chosen: string): string | undefined => {
+  if (n.fallbackLoginFlow === undefined) {
+    return undefined;
+  }
+  return chosen === n.loginFlow ? n.fallbackLoginFlow : n.loginFlow;
+};
+
+/** Display payload for the phone, promoting a trailing numeric PIN in instructions (LINE) into a copyable `code`. */
+const phoneDisplayOf = (
+  step: LoginStep
+): { data?: string; type?: string } | undefined => {
+  const rawDisplay = step.display_and_wait;
+  const hasData = rawDisplay?.data !== undefined && rawDisplay.data !== "";
+  const extractedPin =
+    hasData || step.instructions === undefined
+      ? undefined
+      : pinFromInstructions(step.instructions);
+  if (extractedPin !== undefined) {
+    return { data: extractedPin, type: "code" };
+  }
+  if (rawDisplay === undefined) {
+    return undefined;
+  }
+  return {
+    ...(rawDisplay.data === undefined ? {} : { data: rawDisplay.data }),
+    ...(rawDisplay.type === undefined ? {} : { type: rawDisplay.type }),
+  };
+};
+
+/** Answer shape returned by `reconnectMessagingNetwork`. */
+export type PhoneReconnectAnswer =
+  | { network: Network["name"]; status: "done" }
+  | { loginId: string; status: "waiting"; stepId: string }
+  | {
+      status: "step";
+      step: {
+        display?: { data?: string; type?: string };
+        fallbackFlow?: string;
+        fields?: {
+          description?: string;
+          id: string;
+          name: string;
+          type?: string;
+        }[];
+        instructions?: string;
+        loginId: string;
+        stepId: string;
+        type: "display_and_wait" | "user_input";
+      };
+    };
+
+/** One non-secret input field in the phone wire shape. */
+interface PhoneInputField {
+  description?: string;
+  id: string;
+  name: string;
+  type?: string;
+}
+
+/** Builds one phone input field without object spread inside `.map`. */
+const phoneFieldOf = (f: {
+  description?: string;
+  id: string;
+  name?: string;
+  type?: string;
+}): PhoneInputField => {
+  const out: PhoneInputField = { id: f.id, name: f.name ?? f.id };
+  if (f.description !== undefined) {
+    out.description = f.description;
+  }
+  if (f.type !== undefined) {
+    out.type = f.type;
+  }
+  return out;
+};
+
+/** Non-secret user_input step for the phone; refuses password/token fields so secrets never cross the connector. */
+const phoneUserInputOf = (
+  n: Network,
+  step: LoginStep,
+  fallbackFlow?: string
+): PhoneReconnectAnswer => {
+  const fields = step.user_input?.fields ?? [];
+  const hasSecret = fields.some(
+    (f) => SECRET_FIELD.test(f.type ?? "") || SECRET_FIELD.test(f.id)
+  );
+  if (hasSecret) {
+    throw notDone(
+      `${n.label} needs a password step. Finish signing in on your computer.`
+    );
+  }
+  return {
+    status: "step" as const,
+    step: {
+      ...(fallbackFlow === undefined ? {} : { fallbackFlow }),
+      fields: fields.map(phoneFieldOf),
+      ...(step.instructions === undefined
+        ? {}
+        : { instructions: step.instructions }),
+      loginId: step.login_id,
+      stepId: step.step_id,
+      type: "user_input" as const,
+    },
+  };
+};
+
+/**
+ * Formats one bridge step for the phone connector: never exposes cookies or secret password/token fields, and
+ * normalizes a trailing PIN in bridge instructions (LINE) into a copyable `code` display.
+ */
+const phoneAnswerOf = (
+  n: Network,
+  step: LoginStep,
+  fallbackFlow?: string
+): PhoneReconnectAnswer => {
+  if (step.type === "complete") {
+    return { network: n.name, status: "done" as const };
+  }
+  if (step.type === "cookies") {
+    throw notDone(`${n.label} signs in through a browser on your computer.`);
+  }
+  if (step.type === "user_input") {
+    return phoneUserInputOf(n, step, fallbackFlow);
+  }
+  const display = phoneDisplayOf(step);
+  return {
+    status: "step" as const,
+    step: {
+      ...(display === undefined ? {} : { display }),
+      ...(fallbackFlow === undefined ? {} : { fallbackFlow }),
+      ...(step.instructions === undefined
+        ? {}
+        : { instructions: step.instructions }),
+      loginId: step.login_id,
+      stepId: step.step_id,
+      type: "display_and_wait" as const,
+    },
+  };
+};
+
+/** Optional dependency hooks for phone reconnect tests. */
+export interface PhoneReconnectDeps {
+  hasRememberedForm?: typeof hasRememberedForm;
+  pendingAppKeys?: typeof pendingAppKeys;
+  submitRememberedForm?: typeof submitRememberedForm;
+}
+
+/** Submits a network's remembered Mac form on loopback when `first` is `n.remembersForm`, else returns `first`. */
+const resolveRememberedStep = async (
+  n: Network,
+  first: LoginStep,
+  submitSaved: typeof submitRememberedForm
+): Promise<LoginStep> => {
+  if (n.remembersForm === undefined || first.step_id !== n.remembersForm) {
+    return first;
+  }
+  const submitted = await submitSaved(n, first).catch((error: unknown) => {
+    throw refusalOf(error, n);
+  });
+  if (submitted.outcome === "step") {
+    if (submitted.step.type === "complete") {
+      afterLinked(n);
+    }
+    return submitted.step;
+  }
+  if (submitted.outcome === "transient") {
+    throw notDone(`${n.label} couldn't be reached right now. Try again.`);
+  }
+  if (submitted.outcome === "refused") {
+    throw notDone(
+      `${n.label} didn't accept the saved sign-in. Sign in on your computer.`
+    );
+  }
+  throw notDone(`${n.label} needs you to sign in on your computer.`);
+};
+
+/** Starts a fresh phone reconnect flow after verifying app keys and signed-out state. */
+const startPhoneReconnect = async (
+  n: Network,
+  requestedFlow: string | undefined,
+  deps: PhoneReconnectDeps
+): Promise<PhoneReconnectAnswer> => {
+  const pendingOf = deps.pendingAppKeys ?? pendingAppKeys;
+  const submitSaved = deps.submitRememberedForm ?? submitRememberedForm;
+  const pending = await pendingOf(n).catch(() => []);
+  if (pending.length > 0) {
+    throw notDone(`${n.label} needs its setup keys on your computer first.`);
+  }
+  const chosen = phoneFlowOf(n, requestedFlow);
+  await gate(n);
+  const started = await linkedOf(n, startLogin(n.name, chosen));
+  const step = await resolveRememberedStep(n, started, submitSaved);
+  return phoneAnswerOf(n, step, alternateFlowFor(n, chosen));
+};
+
+/** Advances one non-secret `user_input` or `display_and_wait` step during a phone bridge reconnect. */
+const advancePhoneReconnect = async (
+  n: Network,
+  a: PhoneNetworkReconnect,
+  report: (step: { step: "waiting" }) => void
+): Promise<PhoneReconnectAnswer> => {
+  if (
+    a.loginId === undefined ||
+    a.stepId === undefined ||
+    a.type === undefined
+  ) {
+    throw notDone("a step needs its `loginId`, `stepId` and `type`.");
+  }
+  const step = loginStepKey(a.loginId, a.stepId);
+  if (a.type === "display_and_wait") {
+    return await heldWait(n, step, report, phoneAnswerOf);
+  }
+  const answers = a.answers ?? {};
+  if (Object.keys(answers).some((k) => SECRET_FIELD.test(k))) {
+    throw notDone(
+      `${n.label} needs a password step. Finish signing in on your computer.`
+    );
+  }
+  const next = await linkedOf(
+    n,
+    submitLoginStep(n.name, { ...step, type: a.type }, answers)
+  );
+  return phoneAnswerOf(n, next);
+};
+
+/**
+ * Phone-only bridge reconnect (`reconnect_messaging_network`, his decision of 17 Dec 2026): restarts sign-in for an
+ * already-added bridge that needs signing in, from his phone's Life app alone (`isHisPhone`). Never installs bridges,
+ * never accepts app keys, browser cookies or passwords over the connector, and never swaps a working login.
+ */
+export const reconnectMessagingNetwork = async (
+  a: PhoneNetworkReconnect,
+  by: { isHisPhone: boolean },
+  report: (step: { step: "waiting" }) => void = noop,
+  deps: PhoneReconnectDeps = {}
+): Promise<PhoneReconnectAnswer> => {
+  if (!by.isHisPhone) {
+    throw new Refused("not_done", PHONE_RECONNECT_REFUSAL);
+  }
+  refuseOutwardInCopy("reconnecting a messaging network");
+  refuseBridges();
+  const n = networkNamed(a.network);
+  if (!isBridgeAdded(n.name)) {
+    throw notDone(
+      `${n.label} isn't set up on your computer yet. Set it up in Life on your computer.`
+    );
+  }
+  const hasSaved = deps.hasRememberedForm ?? hasRememberedForm;
+  if (!canReconnectFromPhone(n, hasSaved)) {
+    throw notDone(
+      n.remembersForm === undefined
+        ? `${n.label} signs in through a browser on your computer.`
+        : `${n.label} needs you to sign in on your computer.`
+    );
+  }
+  const hasStepFields =
+    a.loginId !== undefined ||
+    a.stepId !== undefined ||
+    a.type !== undefined ||
+    a.answers !== undefined;
+  return hasStepFields
+    ? await advancePhoneReconnect(n, a, report)
+    : await startPhoneReconnect(n, a.flow, deps);
+};

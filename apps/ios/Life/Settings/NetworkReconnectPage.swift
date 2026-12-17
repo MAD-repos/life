@@ -1,0 +1,199 @@
+import LifeMessaging
+import LifeUI
+import LifeWire
+import SwiftUI
+
+/// Reconnects a signed-out messaging bridge from Settings → Messaging (`reconnect_messaging_network`).
+struct NetworkReconnectPage: View {
+    let source: String
+    let label: String
+
+    @Environment(LifeStore.self) private var life: LifeStore
+    @Environment(\.dismiss) private var dismiss: DismissAction
+    @Environment(\.openURL) private var openURL: OpenURLAction
+    @State private var store: NetworkReconnectStore?
+    @State private var values: [String: String] = [:]
+
+    var body: some View {
+        SettingsScroll(spacing: Metrics.Spacing.xl) {
+            MessagingOutOfReach()
+            header
+            stage
+                .motion(Motion.standard, value: store?.phase)
+        }
+        .navigationTitle("Reconnect \(label)")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            let reconnect = NetworkReconnectStore(
+                network: source,
+                onDone: { [life] in await life.refreshAfterNetworkReconnect() },
+                call: { [life] request in try await life.reconnectMessagingNetwork(request) }
+            )
+            store = reconnect
+            if !life.isOutOfReach {
+                reconnect.start()
+            }
+        }
+        .onChange(of: store?.phase) { _, phase in
+            if case .step = phase { values = [:] }
+        }
+        .onDisappear {
+            store?.stop()
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: Metrics.Spacing.s) {
+            NetworkMark(network: source)
+            Text(label).font(.rowTitle).foregroundStyle(Palette.fg)
+        }
+    }
+
+    @ViewBuilder private var stage: some View {
+        switch store?.phase ?? .idle {
+        case .idle:
+            if life.isOutOfReach {
+                SettingsNote(text: "Connect to your computer to reconnect \(label).")
+            } else {
+                startingRow
+            }
+        case .starting:
+            startingRow
+        case .step(let step):
+            inputStage(step, isSending: false)
+        case .sending(let step):
+            inputStage(step, isSending: true)
+        case .waiting(let step):
+            waitingStage(step)
+        case .done:
+            doneStage
+        case .failed(let why):
+            failedStage(why)
+        }
+    }
+
+    private var startingRow: some View {
+        HStack(spacing: Metrics.Spacing.s) {
+            Spinner()
+            Text("Starting \(label) sign-in…").font(.body15).foregroundStyle(Palette.muted)
+        }
+    }
+
+    private var doneStage: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            HStack(spacing: Metrics.Spacing.s) {
+                Glyph(.tick, size: Metrics.Chat.badge).foregroundStyle(Palette.ok)
+                Text("\(label) connected").font(.rowTitle).foregroundStyle(Palette.fg)
+            }
+            Button(GlanceCopy.done) { dismiss() }
+                .buttonStyle(.pill(.done))
+        }
+    }
+
+    private func inputStage(_ step: NetworkReconnectStep, isSending: Bool) -> some View {
+        let isFilled: Bool = step.fields.allSatisfy { field in
+            !(values[field.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            if let instructions = step.instructions, !instructions.isEmpty {
+                Text(instructions).font(.body15).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(step.fields) { field in
+                fieldRow(field, isSending: isSending)
+            }
+            Button(PhoneCopy.continueAction) {
+                let submitted: [String: String] = values
+                values = [:]
+                store?.submit(submitted)
+            }
+            .buttonStyle(.pill(.filled, isBusy: isSending))
+            .disabled(!isFilled || isSending || life.isOutOfReach)
+            fallbackButton(step.fallbackFlow, isDisabled: isSending || life.isOutOfReach)
+        }
+    }
+
+    private func fieldRow(_ field: NetworkReconnectStep.Field, isSending: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            Caps(field.name)
+            Field(
+                prompt: field.name,
+                text: Binding(get: { values[field.id] ?? "" }, set: { values[field.id] = $0 }),
+                surface: .sheet
+            )
+            .disabled(isSending || life.isOutOfReach)
+            if let desc = field.description, !desc.isEmpty {
+                Text(desc).font(.line).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func waitingStage(_ step: NetworkReconnectStep) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            if let reconnect = store, let instructions = reconnect.waitingInstructions(for: step), !instructions.isEmpty
+            {
+                Text(instructions).font(.body15).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let display = step.display, let data = display.data, !data.isEmpty {
+                waitingDisplay(display, data: data)
+            }
+            HStack(spacing: Metrics.Spacing.s) {
+                Spinner(size: .small)
+                Text("Waiting for \(label)…").font(.line).foregroundStyle(Palette.muted)
+            }
+            fallbackButton(step.fallbackFlow, isDisabled: life.isOutOfReach)
+        }
+    }
+
+    @ViewBuilder private func waitingDisplay(_ display: NetworkReconnectStep.Display, data: String) -> some View {
+        if display.type == .qrCode {
+            HStack {
+                Spacer(minLength: 0)
+                QRImage(text: data)
+                    .frame(width: Metrics.payCode, height: Metrics.payCode)
+                    .accessibilityLabel("\(label) sign-in QR code")
+                Spacer(minLength: 0)
+            }
+        } else {
+            HStack(spacing: Metrics.Spacing.s) {
+                Text(data)
+                    .font(.header)
+                    .foregroundStyle(Palette.fg)
+                    .textSelection(.enabled)
+                Spacer(minLength: 0)
+                CopyButton(text: data, label: "Copy sign-in code")
+            }
+            .padding(.horizontal, Metrics.Spacing.l)
+            .padding(.vertical, Metrics.Spacing.m)
+            .frame(maxWidth: .infinity)
+            .cardGlass()
+            if let url = store?.appOpenURL {
+                Button("Open \(label)") { openURL(url) }
+                    .buttonStyle(.pill(.quiet, size: .row))
+            }
+        }
+    }
+
+    @ViewBuilder private func fallbackButton(_ flow: String?, isDisabled: Bool) -> some View {
+        if let flow, let reconnect = store {
+            Button(reconnect.alternateFlowLabel(for: flow)) {
+                values = [:]
+                reconnect.start(flow: flow)
+            }
+            .buttonStyle(.pill(.quiet, size: .compact))
+            .disabled(isDisabled)
+        }
+    }
+
+    private func failedStage(_ why: String) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            Text(why).font(.body15).foregroundStyle(Palette.flag)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(PhoneCopy.tryAgain) { store?.start() }
+                .buttonStyle(.pill(.filled))
+                .disabled(life.isOutOfReach)
+        }
+    }
+}

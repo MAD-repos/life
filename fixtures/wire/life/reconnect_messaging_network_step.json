@@ -1,0 +1,18 @@
+{
+  "status": "step",
+  "step": {
+    "fallbackFlow": "qr",
+    "fields": [
+      {
+        "description": "Include the country code, for example +33612345678.",
+        "id": "phone",
+        "name": "Phone number",
+        "type": "phone_number"
+      }
+    ],
+    "instructions": "Enter your phone number in international format.",
+    "loginId": "WA1",
+    "stepId": "phone-input",
+    "type": "user_input"
+  }
+}

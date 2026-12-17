@@ -38,6 +38,10 @@ import {
   chatOf,
 } from "../../messaging/chat-marks";
 import { chatPageReader } from "../../messaging/chat-page";
+import {
+  PhoneNetworkReconnect,
+  reconnectMessagingNetwork,
+} from "../../messaging/network-sign-in";
 import type { TranslateDeps } from "../../messaging/translate-text";
 import {
   adaptMessageToChatLanguage,
@@ -158,7 +162,8 @@ export function messagingToolsOf(
   key?: string,
   model: ModelReads = { translate: translateDepsNow },
   readFold = chatFoldReader(deps),
-  readList = chatListReader(readFold)
+  readList = chatListReader(readFold),
+  reconnect = reconnectMessagingNetwork
 ) {
   const readPage = chatPageReader(readFold);
   let searchHeads:
@@ -403,6 +408,20 @@ export function messagingToolsOf(
       says: [
         "His chat acts, from his phone's app only.",
         "His phone's Life app only, on his tap; no words leave. `act`: `unreact` (`message`, `key`: his own reaction removed), `unsend` (`message`, `confirmed: true`: his own message deleted for everyone, within the chat's window), `read` (`message`: read in Life through it at once, then his read receipt when he turned receipts on for that network), `typing` (`typing` true or false, when he turned typing on). Answers `{done: true}`, `{done: false, skipped}`, `{done: false, unsure}` or `{refused}`.",
+      ],
+      surfaces: ["connector"],
+    }),
+    connectorTool({
+      access: "write",
+      input: PhoneNetworkReconnect,
+      isHisOnly: true,
+      isOffered,
+      name: "reconnect_messaging_network",
+      run: (a, caller) =>
+        reconnect(a, { isHisPhone: caller.isHisPhone === true }, caller.report),
+      says: [
+        "Reconnect a signed-out bridge, phone only.",
+        'His phone\'s Life app only, on his tap (refused to agents and other apps). Restarts sign-in for an already-added bridge that needs signing in (`network`, optional `flow`: `phone` or `qr`), then advances one `user_input` (non-secret fields only, such as phone number or one-time code) or `display_and_wait` step (`loginId`, `stepId`, `type`, `answers`). Never installs bridges or accepts app keys, browser cookies or passwords. Answers `{status: "step", step}`, `{status: "waiting", loginId, stepId}` or `{status: "done", network}`.',
       ],
       surfaces: ["connector"],
     }),

@@ -66,8 +66,7 @@ struct SettingsScreen: View {
                 InstructionPage(id: id, fixed: scope, saved: scope == nil ? nil : { dismiss() })
             case .history: InstructionsHistoryPage()
             case .textAndSpacing: TextAndSpacingPage()
-            case .profile(let part): ProfilePage(part: part)
-            case .agent(let id): AgentPage(id: id)
+            case .profile, .agent, .reconnectNetwork: settingsDetailPage(page)
             #if DEBUG
                 case .captureDump: EmptyView()  // drawn with no Close, by the destination
             #endif
@@ -199,6 +198,15 @@ struct SettingsScreen: View {
         "profile": "person.crop.circle", "devicesAndPairing": "iphone", "mac": "laptopcomputer",
         "developer": "hammer",
     ]
+}
+
+@ViewBuilder private func settingsDetailPage(_ page: SettingsPath) -> some View {
+    switch page {
+    case .profile(let part): ProfilePage(part: part)
+    case .agent(let id): AgentPage(id: id)
+    case .reconnectNetwork(let source, let label): NetworkReconnectPage(source: source, label: label)
+    default: EmptyView()
+    }
 }
 
 /// A page's scroll: the gutter, the reading width, the soft edge.

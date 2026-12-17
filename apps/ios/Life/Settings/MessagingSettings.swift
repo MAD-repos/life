@@ -1,4 +1,5 @@
 import LifeMessaging
+import LifeNavigation
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -23,7 +24,11 @@ struct MessagingSettings: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) { networks }
             .motion(Motion.standard, value: list.read.value?.networkReach.map(\.source))
             // Settings may open before Messaging: its networks are the list's, read here once if none is held.
-            .task { if list.read.value == nil { await list.refresh() } }
+            .task {
+                async let chats: Void = list.read.value == nil ? list.refresh() : ()
+                async let integrations: Void = life.refreshIntegrations()
+                _ = await (chats, integrations)
+            }
     }
 
     @ViewBuilder private var networks: some View {
@@ -51,52 +56,6 @@ struct MessagingSettings: View {
         }
     }
 
-    /// A network's card: its draft notifications and the signals it takes, each with its tick once Life saved it and,
-    /// under it, why Life refused it. Out of reach the last read shows, off, the card faded as one.
-    private func network(_ network: ListedReach) -> some View {
-        let notify = list.notify(of: .source(network.source), read: network.notify) ?? .on
-        let notifyKey = ChatMarkKey.notify(.source(network.source))
-        let signals = ChatSignal.allCases.filter { network.takes[$0] }
-        return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            HStack(spacing: Metrics.Spacing.xs) {
-                NetworkMark(network: network.source)
-                Caps(network.label)
-                Text(network.reach.availability).font(.line).foregroundStyle(Palette.muted)
-            }
-            .padding(.horizontal, Metrics.Spacing.l)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            SettingsBlock {
-                SettingValueRow(
-                    title: "Draft notifications", choices: ChatNotify.levels.map(\.title), selection: notify.title,
-                    isTicked: list.isSaved(notifyKey), note: notify.note, refusal: refusal(notifyKey)
-                ) { title in
-                    guard let picked = ChatNotify.levels.first(where: { $0.title == title }), picked != notify else {
-                        return
-                    }
-                    Task { await list.notify(picked, for: .source(network.source)) }
-                }
-                ForEach(signals, id: \.self) { signal in
-                    let key = ChatMarkKey.signal(network.source, signal)
-                    SettingSwitchRow(
-                        title: signal.title, isOn: list.isOn(signal, in: network), isTicked: list.isSaved(key),
-                        refusal: refusal(key)
-                    ) { isOn in
-                        Task { await list.changeSignal(signal, on: isOn, source: network.source) }
-                    }
-                }
-                if signals.isEmpty {
-                    SettingsNote(text: "\(network.label) has no read receipt or typing settings for Life").padding(
-                        .bottom, Metrics.Spacing.m
-                    )
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .disabled(life.isOutOfReach)
-            .accessibilityHint(life.isOutOfReach ? OutOfReachNotice.of(isOffline: life.isOffline).messagingWords : "")
-        }
-    }
-
     /// "Archive automatically": a switch per kind of chat, its tick once Life saved it and, under it, why Life refused
     /// it. Out of reach the last read shows, off, the card faded as one.
     private var archiveAutomatically: some View {
@@ -119,6 +78,74 @@ struct MessagingSettings: View {
             }
             .disabled(life.isOutOfReach)
             .accessibilityHint(life.isOutOfReach ? OutOfReachNotice.of(isOffline: life.isOffline).messagingWords : "")
+        }
+    }
+
+    /// A network's card: its reconnect row (when signed out and phone-reconnectable), draft notifications and the
+    /// signals it takes, each with its tick once Life saved it and, under it, why Life refused it. Out of reach the
+    /// last read shows, off, the card faded as one.
+    private func network(_ network: ListedReach) -> some View {
+        let notify: ChatNotify = list.notify(of: .source(network.source), read: network.notify) ?? .on
+        let notifyKey = ChatMarkKey.notify(.source(network.source))
+        let signals: [ChatSignal] = ChatSignal.allCases.filter { network.takes[$0] }
+        let canReconnect: Bool =
+            life.integrations.value?.integration("network:\(network.source)")?.canReconnectFromPhone == true
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            networkHeader(network, isFlagged: network.reach.state == .signedOut || canReconnect)
+            SettingsBlock {
+                if canReconnect { reconnectRow(for: network) }
+                SettingValueRow(
+                    title: "Draft notifications", choices: ChatNotify.levels.map(\.title), selection: notify.title,
+                    isTicked: list.isSaved(notifyKey), note: notify.note, refusal: refusal(notifyKey)
+                ) { title in
+                    guard let picked = ChatNotify.levels.first(where: { $0.title == title }), picked != notify else {
+                        return
+                    }
+                    Task { await list.notify(picked, for: .source(network.source)) }
+                }
+                signalRows(for: network, signals: signals)
+            }
+            .disabled(life.isOutOfReach)
+            .accessibilityHint(life.isOutOfReach ? OutOfReachNotice.of(isOffline: life.isOffline).messagingWords : "")
+        }
+    }
+
+    private func networkHeader(_ network: ListedReach, isFlagged: Bool) -> some View {
+        HStack(spacing: Metrics.Spacing.xs) {
+            NetworkMark(network: network.source)
+            Caps(network.label)
+            Text(network.reach.availability).font(.line).foregroundStyle(isFlagged ? Palette.flag : Palette.muted)
+        }
+        .padding(.horizontal, Metrics.Spacing.l)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func reconnectRow(for network: ListedReach) -> some View {
+        NavigationLink(value: SettingsPath.reconnectNetwork(source: network.source, label: network.label)) {
+            Row(title: "Reconnect \(network.label)", detail: "Sign back in from this phone", isInList: true) {
+                RowValue(text: PhoneCopy.reconnect)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(AID.reconnectNetwork(network.source))
+    }
+
+    @ViewBuilder private func signalRows(for network: ListedReach, signals: [ChatSignal]) -> some View {
+        ForEach(signals, id: \.self) { signal in
+            let key = ChatMarkKey.signal(network.source, signal)
+            SettingSwitchRow(
+                title: signal.title, isOn: list.isOn(signal, in: network), isTicked: list.isSaved(key),
+                refusal: refusal(key)
+            ) { isOn in
+                Task { await list.changeSignal(signal, on: isOn, source: network.source) }
+            }
+        }
+        if signals.isEmpty {
+            SettingsNote(text: "\(network.label) has no read receipt or typing settings for Life").padding(
+                .bottom, Metrics.Spacing.m
+            )
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

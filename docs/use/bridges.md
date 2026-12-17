@@ -38,7 +38,7 @@ Messenger, LinkedIn: password autofill and passkeys don't work there, so sign in
 session is never written to disk). The first sign-in downloads the Matrix server first and says so ("First time:
 downloading the messaging server, a few minutes…", from the integration's `isHomeserverMissing`); the window waits 30
 minutes for a step, past the install's own limits. When a bridge signs you out, the phone card tells you to sign back in in Life on
-your Mac. LINE is the exception: Life keeps the email and password you signed in with (a private file on your Mac, never sent anywhere but LINE), signs back in by
+your Mac — or, for an already-added WhatsApp, Telegram (once its keys are set), or LINE (with its saved Mac form) bridge, you can reconnect straight from your iPhone in Settings → Messaging (`reconnect_messaging_network`, owner phone token only: phone-number link code or QR for WhatsApp/Telegram, or the remembered-form PIN for LINE). Browser-cookie networks (Instagram, Messenger, LinkedIn) and password/key steps stay on your Mac. LINE is the exception: Life keeps the email and password you signed in with (a private file on your Mac, never sent anywhere but LINE), signs back in by
 itself, and the card shows the PIN to enter in LINE on your phone; a new one at most every 3 hours while you don't. If
 LINE refuses the password, Life forgets it and the card asks you to sign in on your Mac again. A network that is already signed in
 can't be signed in again through this flow.

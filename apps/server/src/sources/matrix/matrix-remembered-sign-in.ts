@@ -26,6 +26,10 @@ const readForms = () => readJson<Forms>(SECRETS.networkForms) ?? {};
 const writeForms = (forms: Forms) =>
   writeSecret("networkForms", JSON.stringify(forms));
 
+/** Whether Life holds a saved sign-in form for `name` (LINE's email and password, on this Mac alone). */
+export const hasRememberedForm = (name: string): boolean =>
+  readForms()[name] !== undefined;
+
 /** The sign-in the watcher started, by network: its PIN until it expires, and when it may start another. */
 type Started = Record<
   string,
@@ -72,6 +76,11 @@ export const readPin = (name: string) => {
 
 /** A PIN as the bridge's instructions end with it ("…enter this PIN on your mobile device: 123456"). */
 const PIN = /(\d{4,8})\s*$/;
+
+/** Extracts a trailing numeric PIN from bridge instructions when present. */
+export const pinFromInstructions = (
+  instructions?: string
+): string | undefined => PIN.exec(instructions ?? "")?.[1];
 /** The LINE bridge polls for his confirmation about 2 minutes (its 120 s poll); the PIN leaves the card when it ends. */
 const PIN_LASTS = 3 * MIN;
 /** A login error the LINE bridge reports without LINE's own reason: a failed call (offline, a 5xx), never a refusal. */
@@ -83,6 +92,35 @@ const RETRY_EVERY = 3 * HOUR;
 const FAILED_CALL_RETRY = 10 * MIN;
 
 let isStarting = false;
+
+/**
+ * Submits a network's remembered form on loopback when `first` is `n.remembersForm` and a form is saved; forgets the
+ * form if the network refuses it (same rule as `signBackIn`). Keeps secrets inside this module: callers never see them.
+ */
+export const submitRememberedForm = async (
+  n: Network,
+  first: LoginStep
+): Promise<
+  | { outcome: "none" | "refused" | "transient" }
+  | { outcome: "step"; step: LoginStep }
+> => {
+  const form = n.remembersForm === undefined ? undefined : readForms()[n.name];
+  if (form === undefined || first.step_id !== n.remembersForm) {
+    return { outcome: "none" };
+  }
+  const now = clock().getTime();
+  setStarted(n.name, { retryAt: now + 10 * MIN });
+  const next = await submitLoginStep(n.name, first, form);
+  if (next.step_id === n.remembersForm) {
+    if (FAILED_CALL.test(next.instructions ?? "")) {
+      setStarted(n.name, { retryAt: now + FAILED_CALL_RETRY });
+      return { outcome: "transient" };
+    }
+    forgetForm(n.name);
+    return { outcome: "refused" };
+  }
+  return { outcome: "step", step: next };
+};
 
 /**
  * The watcher's minute, its one caller: each network with a remembered form whose bridge signed him out gets a sign-in
