@@ -253,60 +253,73 @@ const noteOutcomePushResult = (
   saveUnsentThreadPushes(db, [...without, next]);
 };
 
+/** Puts `next` in place of entry `entryId`'s unsent push, or drops it: the list read again here, so a push noted meanwhile is kept. */
+const replaceUnsentThreadPush = (
+  db: AgentService["db"],
+  entryId: number,
+  next?: UnsentThreadPush
+): void =>
+  saveUnsentThreadPushes(
+    db,
+    readUnsentThreadPushes(db).flatMap((item) => {
+      if (item.entryId !== entryId) {
+        return [item];
+      }
+      return next ? [next] : [];
+    })
+  );
+
+/** Sends one due push again: off the list once delivered, else its next try further out. */
 const retryOneThreadPush = async (
-  item: UnsentThreadPush,
-  nowMs: number
-): Promise<UnsentThreadPush | undefined> => {
+  db: AgentService["db"],
+  item: UnsentThreadPush
+): Promise<void> => {
   const isDelivered: boolean = await notifyPhone({
     kind: item.kind,
     pushId: threadPushIdOf(item.entryId),
   });
-  if (isDelivered) {
-    return undefined;
-  }
   const attempts: number = item.attempts + 1;
-  return {
-    ...item,
-    attempts,
-    nextAt: new Date(nowMs + retryBackoffMs(attempts)).toISOString(),
-  };
+  const nextAt: string = new Date(
+    clock().getTime() + retryBackoffMs(attempts)
+  ).toISOString();
+  replaceUnsentThreadPush(
+    db,
+    item.entryId,
+    isDelivered ? undefined : { ...item, attempts, nextAt }
+  );
 };
 
 /** Retries failed spoken-ask outcome pushes (`thread.answered`, `thread.failed`), bounded by backoff and a day. */
 const retryUnsentThreadPushes = async (
-  db: AgentService["db"],
-  now: Date = clock()
+  db: AgentService["db"]
 ): Promise<void> => {
-  const before: UnsentThreadPush[] = readUnsentThreadPushes(db);
-  if (before.length === 0) {
-    return;
-  }
-  const nowMs: number = now.getTime();
-  const kept: UnsentThreadPush[] = [];
-  let hasChanged = false;
-  for (const item of before) {
+  for (const item of readUnsentThreadPushes(db)) {
+    const nowMs: number = clock().getTime();
     const isFresh: boolean =
       nowMs - Date.parse(item.at) < UNSENT_THREAD_PUSH_FOR_MS;
-    const isPresent: boolean = Boolean(threadEntryOf(db, item.entryId));
-    if (!(isFresh && isPresent)) {
-      hasChanged = true;
-    } else if (Date.parse(item.nextAt) > nowMs) {
-      kept.push(item);
-    } else {
-      hasChanged = true;
+    if (!(isFresh && threadEntryOf(db, item.entryId))) {
+      replaceUnsentThreadPush(db, item.entryId);
+    } else if (Date.parse(item.nextAt) <= nowMs) {
       // biome-ignore lint/performance/noAwaitInLoops: bounded per-entry retries in order
-      const remaining: UnsentThreadPush | undefined = await retryOneThreadPush(
-        item,
-        nowMs
-      );
-      if (remaining !== undefined) {
-        kept.push(remaining);
-      }
+      await retryOneThreadPush(db, item);
     }
   }
-  if (hasChanged) {
-    saveUnsentThreadPushes(db, kept);
+};
+
+/** The stores whose retries are running: a slow phone push never starts a second run over the same list. */
+const retryingThreadPushes = new WeakSet<AgentService["db"]>();
+
+/** Starts the retries beside the tick, never waited for: an unreachable relay must not hold his new asks. */
+const startThreadPushRetries = (db: AgentService["db"]): void => {
+  if (retryingThreadPushes.has(db)) {
+    return;
   }
+  retryingThreadPushes.add(db);
+  retryUnsentThreadPushes(db)
+    .catch((error: unknown) =>
+      log("agent-service.asks", { ...errorOf(error), ok: false, what: "push" })
+    )
+    .finally(() => retryingThreadPushes.delete(db));
 };
 
 /** Sends a thread notification push for `entryId`; failed outcome pushes (`answered`/`failed`) queue for bounded retry. */
@@ -459,7 +472,7 @@ export async function receiveSpokenAndForwardedOwnerAsks(
   agentService: AgentService
 ) {
   const { db } = agentService;
-  await retryUnsentThreadPushes(db);
+  startThreadPushRetries(db);
   const cursor = readSpokenAndForwardedOwnerAsksCursor(db);
   // Its page's lines only (`readLines`): a tick parses no more of the ledger than it reads.
   const rows = Array.from(

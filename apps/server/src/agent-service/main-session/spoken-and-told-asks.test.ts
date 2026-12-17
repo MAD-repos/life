@@ -608,17 +608,20 @@ describe("spoken-ask answered replacement and retry", (): void => {
       // Immediate next tick (5 s later) respects backoff: does not hammer the relay.
       setSystemTime(new Date(start.getTime() + FIVE_SECONDS_MS));
       await d.receive();
+      await settle();
       expect(pushes).toHaveBeenCalledTimes(2);
 
       // After 1 minute, retry fires and delivers once accepted, then stops.
       isOutcomeAccepted = true;
       setSystemTime(new Date(clock().getTime() + MIN + ONE_SECOND_MS));
       await d.receive();
+      await settle();
       expect(pushes).toHaveBeenCalledTimes(EXPECTED_THREE_PUSHES);
       expect(pushes.mock.calls[2]?.[0]).toStrictEqual(answeredCalls[1]);
 
       setSystemTime(new Date(clock().getTime() + FIVE_MINUTES * MIN));
       await d.receive();
+      await settle();
       expect(pushes).toHaveBeenCalledTimes(EXPECTED_THREE_PUSHES);
     } finally {
       pushes.mockRestore();
@@ -657,13 +660,76 @@ describe("spoken-ask failed replacement and retry", (): void => {
       // Retries after 1 min, fails again, then expires after 24h without pushing stale errors.
       setSystemTime(new Date(clock().getTime() + MIN + ONE_SECOND_MS));
       await d.receive();
+      await settle();
       expect(pushes).toHaveBeenCalledTimes(EXPECTED_THREE_PUSHES);
 
       isOutcomeAccepted = true;
       setSystemTime(new Date(failedAt.getTime() + DAY + MIN));
       await d.receive();
+      await settle();
       expect(pushes).toHaveBeenCalledTimes(EXPECTED_THREE_PUSHES);
     } finally {
+      pushes.mockRestore();
+      setSystemTime();
+    }
+  });
+});
+
+describe("spoken-ask retry beside new asks", (): void => {
+  test("a retry held by a slow relay delays no new ask, runs once, and keeps an outcome that fails meanwhile", async (): Promise<void> => {
+    const d = agentServiceOf();
+    const held = Promise.withResolvers<boolean>();
+    let isRetrying = false;
+    let isAccepted = false;
+    const pushes = spyOn(push, "notifyPhone").mockImplementation(
+      (p): Promise<boolean> => {
+        if (isRetrying) {
+          isRetrying = false;
+          return held.promise;
+        }
+        return Promise.resolve(p.kind === "thread.heard" || isAccepted);
+      }
+    );
+    const outcomes = () =>
+      pushes.mock.calls.flatMap(([p]) =>
+        p.kind === "thread.answered" ? [p.pushId] : []
+      );
+    const answer = async (n: number, text: string): Promise<void> => {
+      const ref: string = await d.toldMain(n);
+      d.s.fake.hear(ref, { kind: "words", text });
+      d.s.fake.exit(ref, true);
+      await settle();
+    };
+    try {
+      spoken("check my train");
+      await d.receive();
+      await answer(1, "Leaves at 18:42.");
+      const [first] = outcomes();
+
+      // The first answer's retry hangs; a new ask is still taken, and its own answer's push fails meanwhile.
+      setSystemTime(new Date(clock().getTime() + MIN + ONE_SECOND_MS));
+      isRetrying = true;
+      spoken("check my bus");
+      await d.receive();
+      await answer(2, "Leaves at 19:10.");
+      const second = outcomes().at(-1);
+      expect(second).not.toBe(first);
+      expect(outcomes()).toStrictEqual([first, first, second]);
+
+      // Still held: another tick starts no second run.
+      setSystemTime(new Date(clock().getTime() + MIN + ONE_SECOND_MS));
+      await d.receive();
+      expect(outcomes()).toHaveLength(EXPECTED_THREE_PUSHES);
+
+      // The first lands; the second is still on the list and goes next.
+      isAccepted = true;
+      held.resolve(true);
+      await settle();
+      await d.receive();
+      await settle();
+      expect(outcomes()).toStrictEqual([first, first, second, second]);
+    } finally {
+      held.resolve(true);
       pushes.mockRestore();
       setSystemTime();
     }

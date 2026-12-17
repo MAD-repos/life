@@ -464,25 +464,29 @@ async function sync(now: Date) {
     recordUpdatedOccurrence(d, id, now);
   }
   const newlyAdded: string[] = [];
-  for (const d of create) {
-    // biome-ignore lint/performance/noAwaitInLoops: one call at a time, Google's rate limit
-    const event = await cal.create(fieldsOf(d), props(d));
-    appendEvent(
-      "created",
-      {
-        ...d,
-        appointment: d.of,
-        calendar: appointments.calendar,
-        event,
-        occurrence: occurrenceFrom(d),
-      },
-      now
-    );
-    if (!events.created.has(d.of)) {
-      newlyAdded.push(d.of);
+  try {
+    for (const d of create) {
+      // biome-ignore lint/performance/noAwaitInLoops: one call at a time, Google's rate limit
+      const event = await cal.create(fieldsOf(d), props(d));
+      appendEvent(
+        "created",
+        {
+          ...d,
+          appointment: d.of,
+          calendar: appointments.calendar,
+          event,
+          occurrence: occurrenceFrom(d),
+        },
+        now
+      );
+      if (!events.created.has(d.of)) {
+        newlyAdded.push(d.of);
+      }
     }
+  } finally {
+    // A create Google refuses never loses the push of one it took before it.
+    await deliverAddedPushes(newlyAdded, now);
   }
-  await deliverAddedPushes(newlyAdded, now);
   return {
     appointments: list.length,
     created: create.length,
