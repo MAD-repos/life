@@ -613,7 +613,7 @@ Everything is in the CLI (`bun life memory …`), and the connector's tools are 
 - `search <words> [--from d --to d]`: opens with the situations of the people it names, else his own (when no
   day bounds it), then the other situations' lines citing an episode it shows; then episodes, observations (each says who spoke when not the
   owner: "by" a sender, "heard as" a voice), units (a section says when it is cut at 12), the voice server's exact spoken words
-  (the best 20, each with a conversation id and a turn), chat passages (the best 10), note versions and messages to AI assistants, then mail (no newsletters nor Life's own,
+  (the best 20, each with its first turn's ref, which opens and plays that moment, and its conversation's id), chat passages (the best 10), note versions and messages to AI assistants, then mail (no newsletters nor Life's own,
   the best 5 thread-days). These sections read collected passages of any age, never raw source scans. `--from`/`--to` bound every section. Each
   section ranks by meaning and by words (holding them all), fused (`fuse`); by words alone, said in its first line,
   when Life reads no voice source (the embedder is voice's, `EMBEDDER_URL`) or the embedder is down. The watcher embeds what is new right after a reindex that

@@ -6,7 +6,7 @@ import { redact } from "../../core/redact";
 import { readOwnerName } from "../../models/prompt-parts";
 import { searchVoice } from "../../sources/voice-server/voice-server-search";
 import { readStore, withStore } from "../../sources/voice-server/voice-store";
-import { turnPlace } from "../../sources/voice-server/voice-turns";
+import { turnPlace, turnRef } from "../../sources/voice-server/voice-turns";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { isCut, isDeleted, isGone } from "../corrections/deletions";
@@ -244,7 +244,11 @@ export const shownVoiceHitsOf = <
     return true;
   });
 
-/** The voice section of `search`: the voice server's best passages for the words, each with its place in its conversation. */
+/**
+ * The voice section of `search`: the voice server's best passages for the words, each under its first turn's ref, which
+ * opens and plays that moment, then its conversation's id, which plays it whole. Never a turn's bare number: a model
+ * joined it to the conversation's id, a link that opens nothing.
+ */
 async function voiceHits(words: string, ranges: InstantRange[]) {
   if (!listening()) {
     return ["(no voice source)"];
@@ -269,7 +273,11 @@ async function voiceHits(words: string, ranges: InstantRange[]) {
         hits.map((h) => {
           const at = h.capturedFrom ? `${localTime(h.capturedFrom)}` : "?";
           const p = turnPlace(store, h.jobId, h.firstTurn);
-          return `- ${p?.conversation ?? h.conversationId} ${at} turn ${p?.offset ?? 0}: ${focus(redact(h.text), words, VOICE_MAX).replace(/\s*\n\s*/g, " / ")}`;
+          const conversation = p?.conversation ?? h.conversationId;
+          const cited = p
+            ? `${turnRef(h.jobId, h.firstTurn, p.at)} ${at} in ${conversation}`
+            : `${conversation} ${at}`;
+          return `- ${cited}: ${focus(redact(h.text), words, VOICE_MAX).replace(/\s*\n\s*/g, " / ")}`;
         }),
       readStore
     );
@@ -436,7 +444,7 @@ export async function search(
       rankedIds(near.units, candidates.units.held)
     ),
     "",
-    `Voice (exact spoken words, the best ${VOICE_LIMIT}: narrow with \`from\`/\`to\` for others; conversation id, time, turn: \`fetch <id> --from-turn <turn>\`):`,
+    `Voice (exact spoken words, the best ${VOICE_LIMIT}: narrow with \`from\`/\`to\` for others; each: the moment's ref, its time, its conversation's id. \`fetch\` opens either; a link to the ref plays that moment, a link to the id the whole conversation):`,
     ...voiceLines,
     "",
     "Chats and notes (the best passages: a chat's messages close in time, a note's version, or one photo with its place, scenes, words and description; each heading says where to read more):",
