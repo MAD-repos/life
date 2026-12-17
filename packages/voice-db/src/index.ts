@@ -3,6 +3,7 @@
 // body never awaits (apps/server/AGENTS.md).
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
+import { backUpDb } from "@life/server/src/core/sqlite";
 import type { SQL } from "drizzle-orm";
 import { count } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
@@ -83,20 +84,16 @@ export function holdArchive(file: string) {
 // own name beside every module (apps/server/scripts/build-server.ts).
 export const MIGRATIONS = join(import.meta.dir, "migrations");
 
-const TRANSCRIPT_ZSTD_VERSION = 1;
 const CONVERT_BATCH = 50;
+const PRE_ZSTD_BACKUP_PREFIX = "archive.before-zstd-transcripts.";
 
 // Converts legacy plain-text JSON `transcripts.raw` / `transcripts.parsed` rows to zstd BLOBs
-// once in place, reclaims freed pages, and rebuilds FTS5 (`search_text` follows `search_passages`
-// by rowid, which `VACUUM` can reassign). Fresh archives see zero text rows and stamp `user_version`.
+// in place, taking one atomic `backUpDb` snapshot first for file-backed archives, then reclaims
+// freed pages with `VACUUM` and rebuilds FTS5 (`search_text` follows `search_passages` by rowid).
+// Checks column storage types directly (no `user_version` skip) so rows from any old export or
+// rollback are always converted. Retire this converter once the live archive is converted.
 function compressUncompressedTranscripts(db: ReturnType<typeof connect>) {
   const client = db.$client;
-  const version =
-    client.query<{ user_version: number }, []>("pragma user_version").get()
-      ?.user_version ?? 0;
-  if (version >= TRANSCRIPT_ZSTD_VERSION) {
-    return;
-  }
   const select = client.query<
     {
       job_id: string;
@@ -113,10 +110,20 @@ function compressUncompressedTranscripts(db: ReturnType<typeof connect>) {
     "update transcripts set raw = ?, parsed = ? where job_id = ?"
   );
   let converted = 0;
+  let backedUp = false;
   for (;;) {
     const rows = select.all(CONVERT_BATCH);
     if (rows.length === 0) {
       break;
+    }
+    if (!backedUp) {
+      const file =
+        client.query<{ file: string }, []>("pragma database_list").get()
+          ?.file ?? "";
+      if (file.length > 0) {
+        backUpDb(file, PRE_ZSTD_BACKUP_PREFIX);
+      }
+      backedUp = true;
     }
     client.run("begin immediate");
     try {
@@ -140,7 +147,6 @@ function compressUncompressedTranscripts(db: ReturnType<typeof connect>) {
     client.run("vacuum");
     client.run("insert into search_text(search_text) values ('rebuild')");
   }
-  client.run(`pragma user_version = ${TRANSCRIPT_ZSTD_VERSION}`);
 }
 
 export const migrateDb = (db: ReturnType<typeof connect>) => {

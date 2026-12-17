@@ -158,7 +158,7 @@ against. What the server owns and what the phone copies: `docs/voice/sync.md`.
 - A transaction is a synchronous function (Drizzle's bun-sqlite commits when it returns): never `async`, no `await`,
   every query through its `tx`, and no audio store, network or Mac call inside (they run before or after). Nothing runs
   while it does, so a check and its write in one transaction need no lock (`cutter.ts` `holderOf`).
-- Raw SQL: bind instants as epoch ms, never a `Date` (bun:sqlite refuses it). Raw reads give ms, JSON text and 0/1;
+- Raw SQL: bind instants as epoch ms, never a `Date` (bun:sqlite refuses it). Raw reads give ms, JSON text (`transcripts.raw` and `transcripts.parsed` are zstd-compressed JSON BLOBs) and 0/1;
   prefer a Drizzle select, and read one raw row as `db.all(…)[0]` (raw `db.get` returns bare values).
 - `search_text` (FTS5) follows `search_passages` by rowid: never `VACUUM` without rebuilding it after.
   Exports and daily backups omit rebuildable search passages and indexing receipts (`archive-copy-worker.ts`);

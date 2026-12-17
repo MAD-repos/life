@@ -1,5 +1,6 @@
+import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
@@ -137,7 +138,13 @@ test("migrateDb converts legacy plain-text JSON transcripts in place, shrinks th
     const db = connect(file);
     try {
       migrateDb(db);
-      // Simulate a pre-zstd archive (user_version 0, plain TEXT JSON rows + FTS5 search row).
+      // Fresh archive with zero text rows creates no pre-conversion backup file.
+      expect(
+        readdirSync(dir).filter((name) =>
+          name.startsWith("archive.before-zstd-transcripts.")
+        )
+      ).toEqual([]);
+      // Simulate a pre-zstd archive (plain TEXT JSON rows + FTS5 search row).
       const conversationId = "00000000-0000-4000-8000-000000000099";
       db.insert(conversations)
         .values({
@@ -178,7 +185,6 @@ test("migrateDb converts legacy plain-text JSON transcripts in place, shrinks th
         seedJob(db, jobId);
         insertLegacy.run(jobId, parsedJson, rawJson);
       }
-      db.$client.run("pragma user_version = 0");
       db.$client.run("pragma wal_checkpoint(truncate)");
     } finally {
       db.$client.close(true);
@@ -191,6 +197,24 @@ test("migrateDb converts legacy plain-text JSON transcripts in place, shrinks th
       migrateDb(reopened);
       reopened.$client.run("pragma wal_checkpoint(truncate)");
 
+      const backups = readdirSync(dir).filter((name) =>
+        name.startsWith("archive.before-zstd-transcripts.")
+      );
+      expect(backups).toHaveLength(1);
+      const backupDb = new Database(join(dir, backups[0] ?? ""), {
+        readonly: true,
+      });
+      try {
+        const backupTextRows = backupDb
+          .query<{ n: number }, []>(
+            "select count(*) as n from transcripts where typeof(raw) = 'text' and typeof(parsed) = 'text'"
+          )
+          .get()?.n;
+        expect(backupTextRows).toBe(75);
+      } finally {
+        backupDb.close(true);
+      }
+
       const remainingText = reopened.$client
         .query<{ n: number }, []>(
           "select count(*) as n from transcripts where typeof(raw) = 'text' or typeof(parsed) = 'text'"
@@ -198,10 +222,13 @@ test("migrateDb converts legacy plain-text JSON transcripts in place, shrinks th
         .get()?.n;
       expect(remainingText).toBe(0);
 
-      const version = reopened.$client
-        .query<{ user_version: number }, []>("pragma user_version")
-        .get()?.user_version;
-      expect(version).toBe(1);
+      // A second migrateDb is a no-op and does not create another backup.
+      migrateDb(reopened);
+      expect(
+        readdirSync(dir).filter((name) =>
+          name.startsWith("archive.before-zstd-transcripts.")
+        )
+      ).toHaveLength(1);
 
       const first = reopened
         .select({ parsed: transcripts.parsed, raw: transcripts.raw })
@@ -241,7 +268,7 @@ test("migrateDb converts legacy plain-text JSON transcripts in place, shrinks th
   }
 });
 
-test("migrateDb resumes cleanly when some transcripts are already compressed", () => {
+test("migrateDb converts a plain-text transcript row added to an already-converted archive", () => {
   const db = connect(":memory:");
   try {
     migrateDb(db);
@@ -258,6 +285,7 @@ test("migrateDb resumes cleanly when some transcripts are already compressed", (
         raw: SAMPLE_RAW,
       })
       .run();
+    // Simulate a plain-text row landing in an already-converted archive (no user_version reset).
     db.$client
       .query(
         `insert into transcripts (job_id, language_code, parsed, parser_version, raw, created_at)
@@ -268,7 +296,6 @@ test("migrateDb resumes cleanly when some transcripts are already compressed", (
         JSON.stringify(SAMPLE_PARSED),
         JSON.stringify(SAMPLE_RAW)
       );
-    db.$client.run("pragma user_version = 0");
 
     migrateDb(db);
 
