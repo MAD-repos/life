@@ -195,6 +195,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   the marks are off: rows
   don't swipe and every menu entry, Mute's included, is greyed, while the chats he holds stay at full contrast to read
   and open; a network signed out on his Mac keeps its Life-only marks.
+- Settings → Notifications → Notification wording lets the owner change each push title and body independently.
+  Include `{original}` to keep the usual text inside a custom line. Remove a field to restore its default.
+  The paired iPhone applies the wording after reading settings. A request uses it only when its preview is unavailable,
+  so the actual question and any draft stay intact. If iOS skips the extension, the generic Apple alert still appears.
 - When his Mac stops answering the phone's syncs for 2 minutes while the phone has a network, one notification says
   so ("Your computer isn't answering"), and its next answer replaces it with "Your computer is back" (his ask of 8 Dec 2026). The
   phone watches because a Mac that is down can't speak; it judges only when it runs, so without the Pendant waking it,

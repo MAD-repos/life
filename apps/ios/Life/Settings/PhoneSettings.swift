@@ -30,6 +30,11 @@ import SwiftUI
     static func apply(
         _ view: SettingsView, life: LifeStore, sync: SyncStore, capture: CaptureStore, onboarding: OnboardingStore
     ) {
+        if let origin = life.pairedOrigin, let client = life.pairedClientID {
+            NotificationWording.save(
+                view.notificationWording,
+                origin: origin, client: client, defaults: AppGroup.defaults)
+        }
         targets = (life, capture, onboarding)
         let outcome: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
             holdsPhoneSettings: view.holdsPhoneSettings,

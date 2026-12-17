@@ -78,6 +78,14 @@ export const OPENROUTER_MODEL_PATTERN =
 export const OpenRouterSpeed = z.enum(["balanced", "cheapest", "fastest"]);
 export type OpenRouterSpeed = z.infer<typeof OpenRouterSpeed>;
 
+const notificationWords = z.string().trim().min(1).max(240).optional();
+const notificationFields = z
+  .strictObject({
+    body: notificationWords,
+    title: notificationWords,
+  })
+  .optional();
+
 export const Settings = z
   .object({
     /** Who mails him his agents' reports: the night judges them; the arrival reader skips them, message by message. */
@@ -284,6 +292,17 @@ export const Settings = z
         dictation: z.enum(["apple", "host"]).optional(),
         /** How Messaging lists his chats: one row per chat, or one per person, their 1:1 chats merged. */
         messagingRows: z.enum(["chat", "person"]).optional(),
+        notificationWording: z
+          .strictObject({
+            answer: notificationFields,
+            calendar: notificationFields,
+            exactAlert: notificationFields,
+            failure: notificationFields,
+            heard: notificationFields,
+            requestPreviewUnavailable: notificationFields,
+            voiceWaiting: notificationFields,
+          })
+          .optional(),
         /** Hides the pendant's controls and warnings. */
         noPendant: z.boolean().optional(),
         /** Battery percent under which the phone warns once; 0: never. */

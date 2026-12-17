@@ -282,6 +282,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   pendantKind: "paired pendant device kind",
   pendantPeripheral: "paired Bluetooth peripheral id",
   pendantSnapshot: "widget cache of pendant status",
+  notificationWording:
+    "paired cache of phone.notificationWording for the push extension",
   phoneSettingsMoved: "one-time settings migration marker",
   phoneSettingsMovedKeys: "per-key settings migration markers",
   playbackEvictedAt: "last playback-cache eviction time",

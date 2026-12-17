@@ -10,6 +10,7 @@ public struct ThreadNotification: Sendable, Equatable {
     private static let previewLimit: Int = 180
     private static let askSnippetLimit: Int = 110
 
+    public let kind: String
     public let entryId: Int
     public let title: String
     public let body: String
@@ -28,22 +29,27 @@ public struct ThreadNotification: Sendable, Equatable {
             let clean: String = plainPreview(of: answer)
             let preview: String =
                 clean.isEmpty ? handedSummary(of: entry) ?? "Tap to read the answer." : clipped(clean, to: previewLimit)
-            return Self(entryId: entry.id, title: "Life", body: preview)
+            return Self(kind: "thread.answered", entryId: entry.id, title: "Life", body: preview)
         }
         let failedTitle: String = "Life couldn’t do what you asked"
         if let error = entry.error?.wordsOrNil {
-            return Self(entryId: entry.id, title: failedTitle, body: clipped(error, to: previewLimit))
+            return Self(
+                kind: "thread.failed", entryId: entry.id, title: failedTitle, body: clipped(error, to: previewLimit))
         }
-        if kind == "thread.failed" { return Self(entryId: entry.id, title: failedTitle, body: "Tap to see why.") }
+        if kind == "thread.failed" {
+            return Self(kind: "thread.failed", entryId: entry.id, title: failedTitle, body: "Tap to see why.")
+        }
         if let progress = entry.progress {
             return Self(
-                entryId: entry.id, title: "Life heard you",
+                kind: "thread.heard", entryId: entry.id, title: "Life heard you",
                 body: clipped("\(progress.verb) \(progress.what)", to: previewLimit))
         }
         if let words = entry.words?.wordsOrNil {
-            return Self(entryId: entry.id, title: "Life heard you", body: "“\(clipped(words, to: askSnippetLimit))”")
+            return Self(
+                kind: "thread.heard", entryId: entry.id, title: "Life heard you",
+                body: "“\(clipped(words, to: askSnippetLimit))”")
         }
-        return Self(entryId: entry.id, title: "Life heard you", body: "On it.")
+        return Self(kind: "thread.heard", entryId: entry.id, title: "Life heard you", body: "On it.")
     }
 
     /// Strips fenced blocks and lightweight Markdown markers for crisp lock-screen display.
