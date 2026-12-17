@@ -787,7 +787,7 @@ test("observations-sync-one-transaction: a bad extracted.jsonl line leaves the o
   rmSync(dir, { force: true, recursive: true });
 });
 
-test("syncUnitsInDb diffs atomic day-file rewrites so only added, changed, or removed units dirty the index", () => {
+test("unit sync diffs rewritten day files", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-units-diff-"));
   const unitsDir = join(dir, "units");
   const idx = join(dir, "index.sqlite");
