@@ -26,6 +26,10 @@ first, one change at a time across processes (`oneAtATimeAcross`). Its doors:
 - `bun life change-directory-entry '<json>'`, run by his own sessions on his words, never by another registered agent (a
   CLI and send-guard refusal via `OWNER_WRITES`).
 
+It removes a goal, or a project nothing in `truth/` names and no open matter is filed under. His words are kept in
+the commit and `owner-changes.jsonl`, never told-life: a directory change is no fact for the night to act on. The
+main session's `said` is a verbatim quote (`hisWordsIn` `quote`), and each write leaves its write receipt (glossary).
+
 Models return JSON that zod validates; every quote is checked against its source (`memory/units/quote-check.ts`).
 
 ## Life acts in one place

@@ -176,7 +176,16 @@ export function workToolsOf(
       name: "create_matter",
       run: async (o, s, turn, caller) => {
         const opened = await createMatter(agentService, s, turn, o);
-        caller.acted({ kind: "done", matter: opened.id });
+        if (opened.state === "opened") {
+          caller.acted({
+            kind: "done",
+            matter: opened.id,
+            ref: opened.id,
+            what: o.name
+              ? `Opened matter "${o.name.trim()}"`
+              : "Opened a matter",
+          });
+        }
         return opened;
       },
       says: "Open one Matter per ask. Main session: pass `said` (owner’s exact words). Worker: pass `ask` (ask.told event id). For short confirmations, give `name` (title) and `goal` (outcome) from context. Optional `projects` (slugs) and `people` (person:<id>). No truth edits or agent launch.",

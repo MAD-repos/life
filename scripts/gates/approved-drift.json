@@ -2042,5 +2042,11 @@
     "before": ["1"],
     "key": "refusal:Not done: ${z.prettifyError(parsed.error)}${pageHintOf(request, parsed.error)}",
     "ruling": "Owner 17 Dec 2026, \"yes please fix the slow notification\": a refused card names every problem in one refusal (`parseAsk`), its shape's errors followed by `Also:` and the rest."
+  },
+  {
+    "after": ["sha256:91c8bbc4acd5fad3"],
+    "before": ["sha256:6ffbcb425c659bfa"],
+    "key": "tool:change_directory_entry",
+    "ruling": "Owner 17 Dec 2026, \"go\" on plan/2026-12-17-write-receipts.md: the directory writer removes a project nothing names and no open matter is filed under, so an unwanted project has a proper way out."
   }
 ]

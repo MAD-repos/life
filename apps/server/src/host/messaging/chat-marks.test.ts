@@ -556,3 +556,12 @@ describe("chat-kind-archive: unarchived beats the kind", (): void => {
     expect(now.chats[BEN]).toStrictEqual({ archived: true });
   });
 });
+
+test("a change that leaves every mark as it was says so: no write receipt for it", async () => {
+  expect((await change({ chats: [{ chat: MAI }], pinned: 1 })).changed).toBe(
+    true
+  );
+  expect((await change({ chats: [{ chat: MAI }], pinned: 1 })).changed).toBe(
+    false
+  );
+});

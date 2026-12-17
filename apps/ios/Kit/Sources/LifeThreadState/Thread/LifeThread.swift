@@ -268,7 +268,7 @@ public final class LifeThread {
     /// Replace the read window, keep older entries and adopt any answered pending asks.
     public func adopt(_ read: [ThreadWireEntry], asked: Date? = nil) {
         let from = (asked ?? now()).addingTimeInterval(-Self.window)
-        // A refresh replaces the answer. Carry its receipts only across the same phone ask.
+        // A refresh replaces the answer. Life's stored receipt wins; else carry this phone's across the same ask.
         var receipts: [String: MemoryReceipt] = [:]
         for item in wire { if let key = item.askKey, let receipt = item.memoryReceipt { receipts[key] = receipt } }
         for item in pending where item.phase == .answered {
@@ -276,7 +276,7 @@ public final class LifeThread {
         }
         let refreshed: [ThreadWireEntry] = read.map { record in
             var item: ThreadWireEntry = record
-            item.memoryReceipt = item.askKey.flatMap { receipts[$0] }
+            item.memoryReceipt = record.memoryReceipt ?? item.askKey.flatMap { receipts[$0] }
             return item
         }
         wire = (wire.filter { w in w.at < from && !read.contains { r in r.id == w.id } } + refreshed)

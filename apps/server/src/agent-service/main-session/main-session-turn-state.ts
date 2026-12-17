@@ -11,6 +11,7 @@ import type {
 } from "../../wire/main-session-wire";
 import { hisOwnWordsOf } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
+import { keepThreadEntryAct } from "../store/thread-writes";
 import { askEntryOf, react, screenOf } from "./thread-entries";
 
 // A running turn of his words on the main session (`main-session.ts`), as its agent tool server's acts read it: his words
@@ -198,13 +199,21 @@ export function isSpokenWords(
   );
 }
 
-/** What the main session did on its turn `turn`, by one of its agent tool server's acts, in order. */
+/** What the main session did on its turn `turn`, by one of its agent tool server's acts, in order, kept on its thread entry. */
 export function keepAct(
   agentService: AgentService,
   turn: number,
   act: MainSessionAct
 ) {
-  turnsIn(agentService.db).get(turn)?.acts.push(act);
+  const state = turnsIn(agentService.db).get(turn);
+  state?.acts.push(act);
+  // Durable at once: a write that landed keeps its receipt if the turn then fails, stops or restarts,
+  // and one that lands after the turn ended (his Stop mid-write) still reaches its root entry.
+  const entry =
+    state?.entry ?? firstThreadEntryOfTurn(agentService.db, turn)?.id;
+  if (entry !== undefined) {
+    keepThreadEntryAct(agentService.db, entry, act);
+  }
 }
 
 /** Puts Life's reaction `r` on his words of entry `entry` (replacing its earlier one), and tells his phone when the turn is running. */
