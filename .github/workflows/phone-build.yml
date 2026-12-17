@@ -1,5 +1,5 @@
 name: Phone build
-run-name: "Phone build ${{ inputs.commit || github.sha }}"
+run-name: "Phone build ${{ inputs.commit }}"
 # Compiles the iPhone app unsigned. The artifact is public like the repo, and this job holds no secret: the owner's Mac
 # downloads it, signs it and serves it (scripts/release/phone-ci-archive.ts).
 on:
@@ -9,14 +9,12 @@ on:
         description: The full sha on main to compile
         required: true
         type: string
-  push:
-    branches: [ phone/ci-build ] # temporary: timing only, removed before landing
 
 permissions:
   contents: read
 
 concurrency:
-  group: phone-build-${{ inputs.commit || github.sha }}
+  group: phone-build-${{ inputs.commit }}
 
 jobs:
   archive:
@@ -28,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.commit || github.sha }}
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
