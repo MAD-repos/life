@@ -10,6 +10,7 @@ import type {
 import { sourcesOfMatter } from "../../records/matter-event";
 import { sourceRefOf } from "../corrections/deletions";
 import { isDerivedRefOf } from "../refs/refs";
+import { isReplyMatterKeyOf } from "../replies/reply-matter";
 import { messageSenderOf } from "../units/message-by-id";
 import { locate, unsupportedNumbersOf } from "../units/quote-check";
 import { writtenLinesOfMatter } from "./matter-document";
@@ -205,8 +206,12 @@ export function unsupportedEventOf(
         ...m.steps.map((s) => s.text ?? ""),
       ]
     : [];
+  // A reply key names its chat, often by a phone number; that it is the cited message's chat is checked on its own
+  // (`replyRejectionOf`). Case `reply-key-phone-number-written`.
+  const replyKey =
+    "matterKey" in e && isReplyMatterKeyOf(e.matterKey) ? e.matterKey : null;
   const numbers = unsupportedNumbersOf(
-    wordsOfEvent(e),
+    wordsOfEvent(e).filter((w) => w !== replyKey),
     [...known, e.at.slice(0, 4)],
     [...evidence.values()].flatMap((r) => r.text ?? [])
   );

@@ -1,6 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import type { MatterNow, RawRef } from "../../records/matter-event";
+import { mkdtempSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type {
+  MatterNow,
+  MatterWatch,
+  RawRef,
+} from "../../records/matter-event";
 import { matterNowFixture } from "../../test-data/test-matters";
+import { screenChunk } from "./matter-arrival";
 import type { MatterBatchItem } from "./matter-candidates";
 import { observeMatter } from "./matter-observer";
 import type { BuildOutcome } from "./matter-observer-actions";
@@ -14,6 +23,12 @@ const AT = "2026-12-02T10:00:00.000Z";
 const CHAT = "!synthChatKai";
 /** Repeats that make a line longer than a quote may be. */
 const PAST_A_QUOTE = 30;
+/** The watch of a reply matter on `chat`: it ends when he answers there. */
+const answerWatchOf = (chat: string): MatterWatch => ({
+  ends: false,
+  expects: "Avery answers Kai",
+  triggers: [{ chat, from_me: true }],
+});
 const itemOf = (n: number): MatterBatchItem => ({
   at: AT,
   channel: "line",
@@ -50,10 +65,7 @@ const openReply = (
       primary: sourceOf(n).ref,
       sources: [sourceOf(n), ...(over.extra ? [over.extra] : [])],
       title: "Reply to Kai",
-      watch: {
-        expects: "Avery answers Kai",
-        triggers: [{ chat: CHAT, from_me: true }],
-      },
+      watch: answerWatchOf(CHAT),
     }),
     {
       at: AT,
@@ -343,4 +355,41 @@ describe("reply matter observer context", () => {
       items: [{ chatState: { muted: true } }],
     });
   });
+});
+
+describe("a reply matter reaches the log", () => {
+  for (const chat of ["33600000112@s.whatsapp.net", "95000000000112@lid"]) {
+    test(`reply-key-phone-number-written: the number in a chat's key (${chat}) is never taken for a number its message doesn't hold`, async () => {
+      const dir = mkdtempSync(join(tmpdir(), "life-reply-written-"));
+      const item: MatterBatchItem = {
+        ...itemOf(1),
+        channel: "whatsapp",
+        chat,
+        ref: `msg:whatsapp|whatsapp:${chat}/1`,
+      };
+      const open = (title: string) => ({
+        action: "open",
+        evidence: "strong",
+        goal: "Avery answers Kai about tomorrow",
+        impact: "low",
+        matterKey: `reply:${chat}`,
+        sources: [{ ...sourceOf(1), ref: item.ref }],
+        title,
+        watch: answerWatchOf(chat),
+      });
+      const write = async (title: string) =>
+        await screenChunk([item], join(dir, "matter-log.jsonl"), (r) => r, {
+          now: new Date(AT),
+          observerAsk: () => Promise.resolve({ actions: [open(title)] }),
+          readers: defaultObserverReaders(new Date(AT), () => []),
+        });
+      try {
+        // A number Life made up is still refused.
+        expect((await write("Pay Kai 48,210 baht")).applied).toBe(0);
+        expect((await write("Reply to Kai")).applied).toBe(1);
+      } finally {
+        await rm(dir, { force: true, recursive: true });
+      }
+    });
+  }
 });
