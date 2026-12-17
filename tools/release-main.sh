@@ -1,9 +1,9 @@
 #!/bin/zsh
 # release-main.sh [tick|status|hold <reason>|resume|install <mail-to>]: the owner's own Mac, iPhone and relays follow main, with no one at
 # the keys. Its checkout ($REPO) stays on the main branch. Production (tools/promote.sh) is only for public releases.
-# tick (its LaunchAgent, every 2 min): once origin/main has rested 10 min, or work has waited 45 min under a steady stream
-# of landings, release what its new commits touch, one target
-# at a time: the Mac app (build-and-swap.sh, a BUILD_BAD retried once), the phone (OTA, at most one per 15 min, without waiting for main to rest), the push
+# tick (its LaunchAgent, every 2 min): the phone at once, at most every 15 min; the others once origin/main has rested
+# 10 min, or work has waited 45 min under a steady stream of landings. It releases what main's new commits touch, one target
+# at a time: the Mac app (build-and-swap.sh, a BUILD_BAD retried once), the phone (OTA), the push
 # relay and the web relay (fly; the web relay since the owner's yes of 10 Dec 2026). Each target keeps the last sha it released and the last that failed: a
 # failed sha is never retried and mails him once. Skipped on battery under 20 %, low memory or high swap, or beside a release.
 # hold is the kill switch: nothing releases until resume; the job holds itself when even a rollback failed. A failure
@@ -114,7 +114,7 @@ prs() { git log --first-parent --format='%s' $1..$HEAD | pr_numbers |
   while read n; do gh pr view $n --json title,state -q "select(.state==\"MERGED\") | \"#$n \" + .title" 2>/dev/null; done | grep -v '^#[0-9]* Land train' }
 # The targets whose files changed since their last release (release-targets.zsh); one with nothing to do moves to HEAD
 # silently. Held before any check or build: the Mac for 15 min after open agent turns held its swap, the phone for 15 min
-# after its last build.
+# after its last build began, even a failed one.
 DUE=(); HELD=(); NOW=$(date +%s)
 for t in $RELEASE_TARGETS; do
   # A target added after install (the web relay, 10 Dec 2026) starts from HEAD: its next change releases it.
@@ -232,6 +232,8 @@ release_mac() {
     fi
 }
 release_phone() {
+    # The 15 minutes count from a build's start, whether it succeeds: a broken main never rebuilds at each landing.
+    date +%s >$ST/phone.at
     titles=$(prs $from)
     news=$(
       typeset +x -m '*' >/dev/null; export HOME PATH
@@ -243,7 +245,7 @@ $titles" </dev/null 2>/dev/null | grep '^- ')
     phone_rc=$?
     link=$(print -r -- $out | sed -n 's/^Install page: //p')
     if (( phone_rc == 0 )) && [[ -n $link ]]; then
-      print $HEAD >$ST/phone.released; rm -f $ST/phone.rollbacks $ST/phone.rollback-alert; date +%s >$ST/phone.at
+      print $HEAD >$ST/phone.released; rm -f $ST/phone.rollbacks $ST/phone.rollback-alert
       version=$(print -r -- $out | grep -E '^Life ' | tail -1)
       say "phone released ${HEAD:0:9}: $version $link"
       mail "New Life for your iPhone" "A new phone build is ready ($version).

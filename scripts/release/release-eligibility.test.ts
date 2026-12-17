@@ -132,6 +132,18 @@ describe("release-phone-spacing", () => {
 });
 
 describe("release-phone-build", () => {
+  it.concurrent("release-phone-failed-spacing: a failed phone build holds the next one for 15 min too", async () => {
+    // regression case: release-phone-failed-spacing
+    const result = await release({
+      diverged: false,
+      phoneAt: 1,
+      phoneFails: true,
+    });
+    expect(result.read("phone.failed")).toBe(result.head);
+    expect(result.read("phone.released")).not.toBe(result.head);
+    expect(Number(result.read("phone.at"))).toBe(FIXTURE_NOW);
+  });
+
   it.concurrent("release-phone-notes-dash-list: a what's-new list starting with a dash still builds the phone", async () => {
     // regression case: release-phone-notes-dash-list
     const result = await release({
