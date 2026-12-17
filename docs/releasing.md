@@ -73,7 +73,7 @@ as a repair.
 
 1. **Deterministic fixes first.** The promoter runs `biome check --write` and `swift format` on the files the batch
    changed, at main's tip, without credentials. If they change anything, it lands that diff through main's door and
-   rechecks at once, with no model involved. This happens once per batch lineage.
+   rechecks the verified main squash immediately. This happens once per batch lineage.
    **Evidence.** For what remains, the promoter writes the evidence locally beside `life-promotion.json`: the failure,
    each failed job's own log and the changed files.
 2. **One coordinator.** It launches ONE coordinator per batch through the private launcher (`LIFE_PROMOTION_AGENT`,
@@ -89,8 +89,11 @@ as a repair.
    later failures in the same batch. It lands focused, proved fixes through main's review door, then reports once with
    `tools/promote.sh report <batch> <thread> repaired|unrepaired '<causes>'`. Each cause lists its landed commits and
    workers. An identical repeated report is a no-op. A fix counts only when its landed commits are on main.
-5. **Recheck.** The next step pins main at once for ONE combined recheck that includes later work. Only that exact
-   verified snapshot reaches production.
+5. **Recheck.** Report all main commits needed for this batch, including fixes others landed. Track unrelated
+   failures separately. The same step that accepts the fixes pins the earliest first-parent main snapshot containing
+   them all. Intervening changes come along. Later landings wait for the next batch. A restart keeps that snapshot.
+   The promoter immediately requests any required approval for that exact commit or starts its full hosted run.
+   If production moves, the promoter folds it into main and verifies afresh. Identical trees need no batch.
 
 Attempts are counted per cause. A cause reported unfixed, a fix that never reached main, or a fixed cause that recurs
 counts as a failed attempt on that cause. Unrelated failures from later work are new causes. Two failed attempts on
@@ -151,8 +154,9 @@ GitHub release (`scripts/release/release.ts`).
 
 A public release is a minor bump (`vX.Y.0`) triggered when the owner says "release" to any agent; his "release" is the
 request. That agent runs `tools/promote.sh release` (optionally passing an explicit higher `vX.Y.0` tag). From a clean,
-full checkout of the `production` tip with all tags fetched, it refuses while a promotion batch is in flight
-(`life-promotion.json` `phase !== "idle"`) or unless that commit is a promoted commit (carries a patch tag `vX.Y.Z` with
+full checkout of the `production` tip with all tags fetched, it can release while a newer batch is being checked
+or repaired. A pending production write must settle first. The tag push takes the production lock and rechecks
+the tip. If it moved during the audit, start again. The command requires a promoted commit (carries a patch tag `vX.Y.Z` with
 `Z >= 1`, or is the `v0.9.0` baseline) and picks the next minor version after the highest numeric tag
 (`v0.9.3` → `v0.10.0`). Every numeric tag reserves a version, while only a published stable GitHub release advances the
 notes baseline. (`bun scripts/release/release-notes.ts prepare` prints the same header and gathered changes without

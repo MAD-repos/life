@@ -168,6 +168,11 @@ const runFormatters = (
   return commandOf(["git", "diff"], dir).stdout;
 };
 
+const VERIFIED_MAIN =
+  /^Verified remote squash (?<sha>[0-9a-f]{40}) on origin\/main /mu;
+const squashOf = (output: string): string =>
+  VERIFIED_MAIN.exec(output)?.groups?.sha ?? "";
+
 const ENV_GITHUB_TOKENS = new Set(["GH_TOKEN", "GITHUB_TOKEN"]);
 
 /** Opens the autofix PR, or reuses the one a crashed earlier attempt left on the same branch, with this head's body. */
@@ -269,7 +274,8 @@ const landFormatterDiff = (dir: string, candidate: string): string => {
       )
     )
   );
-  return merged.code === 0 ? head : "";
+  // Publication squashes the PR. Its topic head never lands on main.
+  return merged.code === 0 ? squashOf(merged.stdout) : "";
 };
 
 /**
@@ -411,4 +417,4 @@ const realIo = (): Io => {
 };
 
 export type { AgentRole, Io };
-export { commandOf, loggerOf, promotionLogPathOf, realIo };
+export { commandOf, loggerOf, promotionLogPathOf, realIo, squashOf };

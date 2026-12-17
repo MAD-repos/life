@@ -95,6 +95,8 @@ interface PromotionState extends HostedRun {
   lastStart?: number;
   note?: string;
   phase: Phase;
+  /** Exact main snapshot awaiting version selection and approval after a repair. */
+  recheck?: string;
   repair?: Repair;
   title?: string;
   /** When a publication write first stayed uncertain, and whether the owner was mailed about it. */

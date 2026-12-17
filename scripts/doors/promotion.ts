@@ -12,13 +12,13 @@ import { join } from "node:path";
 import process from "node:process";
 import policy from "../../.work-on-code.json" with { type: "json" };
 import { parseScriptArgs } from "../shared/script-cli";
-import { untracedOf } from "./merge-trace";
 import {
   approvalBriefOf,
   approve,
   isApproved,
   tokenHashOf,
 } from "./promotion-approval";
+import { pinCandidate } from "./promotion-candidate";
 import type { Io } from "./promotion-io";
 import { commandOf, realIo } from "./promotion-io";
 import type { FailureKind } from "./promotion-repair";
@@ -44,18 +44,8 @@ import {
   writeRunEvidence,
 } from "./promotion-run";
 import type { PromotionState } from "./promotion-state";
-import {
-  evidenceDirOf,
-  readState,
-  SHORT_SHA,
-  save,
-  shortOf,
-} from "./promotion-state";
-import {
-  hasVersionTag,
-  nextVersionOf,
-  promotionTitleOf,
-} from "./promotion-version";
+import { evidenceDirOf, readState, save, shortOf } from "./promotion-state";
+import { hasVersionTag } from "./promotion-version";
 
 const MINUTE = 60_000;
 const DEFAULT_INTERVAL_MINUTES = 30;
@@ -125,26 +115,6 @@ const fetchBoth = (io: Io): Tips => {
     production: io.git(["rev-parse", "refs/remotes/origin/production"]),
   };
 };
-
-const rangeCommits = (
-  io: Io,
-  base: string,
-  head: string
-): { body: string; parents: number; sha: string; subject: string }[] =>
-  io
-    .git(["log", "--format=%H%x1f%P%x1f%s%x1f%b%x1e", `${base}..${head}`])
-    .split("\x1e")
-    .map((r: string): string => r.trim())
-    .filter(Boolean)
-    .map((r: string) => {
-      const [sha = "", parents = "", subject = "", body = ""] = r.split("\x1f");
-      return {
-        body,
-        parents: parents.split(" ").filter(Boolean).length,
-        sha,
-        subject,
-      };
-    });
 
 const fail = (
   io: Io,
@@ -457,42 +427,6 @@ const isBatchDue = (
   );
 };
 
-/** Pins main as the candidate, listing (never blocking on) commits no door traced. */
-const pinCandidate = async (
-  io: Io,
-  state: PromotionState,
-  tips: Tips
-): Promise<PromotionState> => {
-  const pushed = io.pushed();
-  const untraced = untracedOf(
-    rangeCommits(io, tips.production, tips.main),
-    (sha: string): boolean => pushed.has(sha)
-  );
-  // Listed, never blocking (as merge-trace.ts): a GitHub merge-button merge can't be repaired, and the full
-  // verification and the verifier approval below cover the whole range either way.
-  if (untraced.length > 0) {
-    await io.log(
-      `untraced on main: ${untraced.map((c: { sha: string }): string => c.sha.slice(0, SHORT_SHA)).join(", ")}`
-    );
-  }
-  const version = nextVersionOf(io);
-  return save(io, {
-    ...state,
-    base: tips.production,
-    branch: `promote/v${version}`,
-    candidate: tips.main,
-    title: promotionTitleOf(
-      version,
-      rangeCommits(io, tips.production, tips.main).length
-    ),
-    version,
-    lastStart: io.now(),
-    phase: "approval",
-    rerun: false,
-    run: undefined,
-  });
-};
-
 /** Starts a batch from idle or failed: fold production into main first, then pin main when a batch is due. */
 const startBatch = async (
   io: Io,
@@ -521,17 +455,34 @@ const startBatch = async (
   ) {
     return state;
   }
-  if (tips.main === tips.production) {
+  const main = state.recheck ?? tips.main;
+  if (
+    state.recheck !== undefined &&
+    (state.base !== tips.production ||
+      !io.gitOk(["merge-base", "--is-ancestor", main, tips.main]) ||
+      !io.gitOk(["merge-base", "--is-ancestor", tips.production, main]))
+  ) {
     return save(io, {
-      ...state,
+      phase: "idle",
+      lastPromoted: state.lastPromoted,
+      note: "recheck base moved",
+    });
+  }
+  if (io.gitOk(["diff", "--quiet", tips.production, main, "--"])) {
+    return save(io, {
+      lastPromoted: state.lastPromoted,
+      lastGreen: main,
       note: "nothing to promote",
       phase: "idle",
     });
   }
-  if (!isBatchDue(io, state, tips, isNow)) {
+  if (!(state.recheck !== undefined || isBatchDue(io, state, tips, isNow))) {
     return state;
   }
-  return approveOrDispatch(io, await pinCandidate(io, state, tips));
+  return approveOrDispatch(
+    io,
+    await pinCandidate(io, state, { ...tips, main })
+  );
 };
 
 /** GitHub not answering for a dispatched run or its jobs: wait a bounded time, then count it as infrastructure. */
@@ -648,15 +599,13 @@ const stepOf = (
   tips: Tips,
   isNow: boolean
 ): Promise<PromotionState> => {
-  const startRecheck = (recheck: PromotionState): Promise<PromotionState> =>
-    startBatch(io, recheck, tips, isNow);
   switch (state.phase) {
     case "publishing":
       return resumePublishing(io, state, tips);
     case "idle":
       return startBatch(io, state, tips, isNow);
     case "repairing":
-      return stepRepair(io, state, tips.main, startRecheck);
+      return stepRepair(io, state, tips.main);
     case "approval":
       return approveOrDispatch(io, state);
     case "hosted":
@@ -724,7 +673,21 @@ const stepPromotion = async (
     state.uncertain === undefined
       ? state
       : await save(io, { ...state, uncertain: undefined });
-  return stepOf(io, settled, fetchBoth(io), options.isNow === true);
+  const tips = fetchBoth(io);
+  if (settled.phase === "repairing" && settled.base !== tips.production) {
+    return save(io, {
+      phase: "idle",
+      lastPromoted: settled.lastPromoted,
+      note: "production moved during repair",
+    });
+  }
+  const next = await stepOf(io, settled, tips, options.isNow === true);
+  // A formatter may have landed during this step. Refresh both refs before using its squash.
+  return settled.phase !== "idle" &&
+    next.phase === "idle" &&
+    next.recheck !== undefined
+    ? startBatch(io, next, fetchBoth(io), true)
+    : next;
 };
 
 const readCommon = (): string =>

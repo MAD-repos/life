@@ -53,7 +53,16 @@ const PendingReleaseSchema = z.strictObject({
   version: z.string().min(1),
 });
 const ReleasePauseMarkerSchema = z.object({ version: z.string().min(1) });
-const PromotionPhaseSchema = z.object({ phase: z.string() });
+const PromotionPhaseSchema = z.object({
+  phase: z.enum([
+    "idle",
+    "approval",
+    "hosted",
+    "local",
+    "repairing",
+    "escalated",
+  ]),
+});
 
 type PendingRelease = z.infer<typeof PendingReleaseSchema>;
 type PauseStatus = "already-paused" | "paused";
@@ -116,27 +125,22 @@ const promotionPausedPathOf = (common: string): string =>
 const releasePauseMarkerPathOf = (common: string): string =>
   join(releaseDirOf(common), RELEASE_PAUSE_MARKER);
 
-const assertCleanTree = (cwd: string): void => {
+const assertReleaseReady = async (io: ReleaseIo): Promise<void> => {
+  const { cwd, common } = io;
   if (gitOut(cwd, ["status", "--porcelain"]) !== "") {
     throw new Error("Release requires a clean working tree");
   }
-};
 
-const assertPromotionIdle = async (common: string): Promise<void> => {
+  if (
+    await Bun.file(join(common, "life-publication-production.json")).exists()
+  ) {
+    throw new Error("Production write needs reconciliation before release");
+  }
   const file = Bun.file(join(common, PROMOTION_STATE_FILE));
-  if (!(await file.exists())) {
-    return;
-  }
-  let raw: unknown;
-  try {
-    raw = JSON.parse(await file.text());
-  } catch (error: unknown) {
-    throw new Error("a promotion is running, try again after it lands", {
-      cause: error,
-    });
-  }
-  const parsed = PromotionPhaseSchema.safeParse(raw);
-  if (!parsed.success || parsed.data.phase !== "idle") {
+  if (
+    (await file.exists()) &&
+    !PromotionPhaseSchema.safeParse(await file.json()).success
+  ) {
     throw new Error("a promotion is running, try again after it lands");
   }
 };
@@ -387,8 +391,7 @@ const startRelease = async (
   io: ReleaseIo,
   tag?: string
 ): Promise<StartResult> => {
-  assertCleanTree(io.cwd);
-  await assertPromotionIdle(io.common);
+  await assertReleaseReady(io);
   if (!io.hasLauncher()) {
     throw new Error(
       "No agent launcher configured (set LIFE_PROMOTION_AGENT first)"
@@ -612,8 +615,7 @@ const completeRelease = async (
   io: ReleaseIo,
   input: CompleteInput
 ): Promise<CompleteResult> => {
-  assertCleanTree(io.cwd);
-  await assertPromotionIdle(io.common);
+  await assertReleaseReady(io);
   const pending = verifyPendingAuthorization(
     await readPending(io.common),
     input

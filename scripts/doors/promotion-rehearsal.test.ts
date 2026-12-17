@@ -576,20 +576,21 @@ describe("promotion rehearsal: immediate combined recheck", () => {
   it("pins and dispatches the combined recheck in one step after a repaired report", async () => {
     await using r = await rehearsalOf();
     const { fix, runsBefore } = await reportFixedBatch(r);
-    const later = await landReviewed(r, "feature.md", "unrelated feature");
+    const later = await landReviewed(r, "feature.md", "later broken feature");
     const recheck = await step(r, true);
+    expect(tip(r, "main")).toBe(later);
     expect(recheck.phase).toBe("hosted");
-    expect(recheck.candidate).toBe(later);
+    expect(recheck.candidate).toBe(fix);
     expect(recheck.repair?.rounds).toBe(1);
     expect(hasPendingReport(recheck)).toBe(false);
     expect(recheck.repair?.claimedBy).toBeUndefined();
     expect(r.runs).toHaveLength(runsBefore + 1);
-    expect(r.runs.at(-1)?.headSha).toBe(later);
+    expect(r.runs.at(-1)?.headSha).toBe(fix);
     finishRun(r, "success");
     const promoted = await step(r);
     expect(promoted.phase).toBe("idle");
     expect(promoted.repair).toBeUndefined();
-    expect(tip(r, "production")).toBe(later);
+    expect(tip(r, "production")).toBe(fix);
     expect(
       git(r.origin, "merge-base", "--is-ancestor", fix, tip(r, "production"))
     ).toBe("");
@@ -604,6 +605,7 @@ describe("promotion rehearsal: immediate combined recheck approval", () => {
       "scripts/gates/check.ts",
       "export {};\n"
     );
+    await landReviewed(r, "later.md", "later");
     const held = await step(r, true);
     expect(held.phase).toBe("approval");
     expect(held.note).toBe("awaiting approval");
@@ -677,6 +679,7 @@ describe("promotion rehearsal: immediate combined recheck failures", () => {
     expect(persisted.lastStart).toBeUndefined();
     expect(persisted.repair?.rounds).toBe(1);
     expect(hasPendingReport(persisted)).toBe(false);
+    await landReviewed(r, "restart.md", "later");
     const recovered = await step(r);
     expect(recovered.phase).toBe("hosted");
     expect(recovered.candidate).toBe(fix);
@@ -699,4 +702,99 @@ describe("promotion rehearsal: immediate combined recheck unrepaired", () => {
     expect(r.runs).toHaveLength(runsBefore);
     expect(repairs(r)).toHaveLength(2);
   });
+});
+
+describe("promotion rehearsal: first complete snapshot", () => {
+  it("includes intervening changes in main order and leaves later work for the next batch", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "bad.md", "bad");
+    await failNextBatch(r);
+    const first = await landReviewed(r, "first.md", "one");
+    await landReviewed(r, "new.md", "new failure");
+    const last = await landReviewed(r, "last.md", "two");
+    await landReviewed(r, "later.md", "later failure");
+    await coordinate(r, "thread-1", "repaired", [
+      { id: "two", landed: [last], status: "fixed" },
+      { id: "one", landed: [first], status: "fixed" },
+    ]);
+    expect((await step(r)).candidate).toBe(last);
+    finishRun(r, "failure", "Server & script tests (Linux)");
+    expect((await step(r)).phase).toBe("repairing");
+    expect(repairs(r)).toHaveLength(2);
+  });
+
+  it("discards a reported repair when production moved and folds the emergency fix first", async () => {
+    await using r = await rehearsalOf();
+    const { runsBefore } = await reportFixedBatch(r);
+    const emergency = await landHotfix(r);
+    expect((await step(r)).repair).toBeUndefined();
+    await step(r, true);
+    expect(r.runs).toHaveLength(runsBefore);
+    expect(git(r.origin, "merge-base", emergency, tip(r, "main"))).toBe(
+      emergency
+    );
+  });
+
+  it("does not start an empty batch after a production-only fold", async () => {
+    await using r = await rehearsalOf();
+    await landHotfix(r);
+    await step(r, true);
+    expect((await step(r, true)).note).toBe("nothing to promote");
+    expect(r.runs).toHaveLength(0);
+  });
+});
+
+describe("release publication lock", () => {
+  it(
+    "holds the production publication lock through release-notes and rejects a concurrent writer",
+    async () => {
+      await using fixture = await makePromoteShellFixture(
+        [
+          "#!/bin/sh",
+          'if [ "$2" = complete ]; then',
+          '  python3 - "$LOCK" <<PY',
+          "import fcntl, sys",
+          "with open(sys.argv[1], 'a') as f:",
+          "    try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)",
+          "    except BlockingIOError: sys.exit(0)",
+          "    sys.exit(42)",
+          "PY",
+          "fi",
+        ].join("\n")
+      );
+      const repo = join(fixture.rootDir, "..", "repo");
+      const lock = join(repo, ".git", "life-publication-production.lock");
+      const notes = join(fixture.rootDir, "notes");
+      await writeFile(notes, "Changes");
+      await mkdir(join(repo, "tools"));
+      await writeFile(join(repo, "tools/promote.sh"), "#!/bin/zsh");
+      git(repo, "add", "tools/promote.sh");
+      git(repo, "commit", "-qm", "seed");
+      git(repo, "branch", "production");
+      git(repo, "remote", "add", "origin", repo);
+      const env = { ...fixture.env, ...Object.fromEntries([["LOCK", lock]]) };
+      const args = ["zsh", PROMOTE_SH, "release-notes", "v0.10.0", notes];
+      const free = execSyncResult(args, { env });
+      expect(free.stderr).toBe("");
+      expect(free.code).toBe(0);
+      const held = execSyncResult(
+        [
+          "python3",
+          "-c",
+          [
+            "import fcntl, subprocess, sys",
+            "with open(sys.argv[1], 'a') as f:",
+            "    fcntl.flock(f, fcntl.LOCK_EX)",
+            "    sys.exit(subprocess.call(sys.argv[2:]))",
+          ].join("\n"),
+          lock,
+          ...args,
+        ],
+        { env }
+      );
+      expect(held.code).not.toBe(0);
+      expect(held.stderr).toContain("Production write in progress");
+    },
+    CASE_TIMEOUT_MS
+  );
 });

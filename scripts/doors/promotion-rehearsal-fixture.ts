@@ -533,7 +533,7 @@ const promoteNextBatch = async (r: Rehearsal): Promise<PromotionState> => {
 /** An emergency PR squash onto production (GitHub, server side). */
 const landHotfix = async (r: Rehearsal): Promise<string> => {
   git(r.writer, "fetch", "-q", "origin");
-  git(r.writer, "checkout", "-q", "--detach", "origin/production");
+  git(r.writer, "checkout", "-q", "--force", "--detach", "origin/production");
   await writeFile(join(r.writer, "hotfix.md"), "hotfix");
   git(r.writer, "add", "hotfix.md");
   const tree = git(r.writer, "write-tree");
