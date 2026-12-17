@@ -285,6 +285,12 @@ export const instructionHistoryOf: (
   };
 };
 
+/** `i` on the matters it names as they are now, after the deletions `d` (`onMattersNow` with `readMergedInto`). */
+export const readOnMattersNow = (
+  i: OwnerInstruction,
+  d: Deletions
+): OwnerInstruction => onMattersNow(i, readMergedInto(d));
+
 /** Every instruction in force now, oldest first: one he deleted (a `deleted` correction naming its id) is none. */
 export function instructionsNow(now = clock()): OwnerInstruction[] {
   const all = readInstructions();

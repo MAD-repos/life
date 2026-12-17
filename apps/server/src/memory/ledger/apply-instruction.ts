@@ -5,7 +5,6 @@ import { appendJsonl } from "../../core/jsonl";
 import { notDone } from "../../core/refused";
 import { deletionsNow } from "../corrections/corrections";
 import { isGone } from "../corrections/deletions";
-import { readMergedInto } from "../matters/matter-index-reads";
 import {
   INSTRUCTIONS,
   InstructionRequest,
@@ -13,9 +12,9 @@ import {
   instructionsNow,
   isLiveOf,
   OwnerInstruction,
-  onMattersNow,
   predecessorsOf,
   readInstructions,
+  readOnMattersNow,
   withInstructionLock,
 } from "./instructions";
 import { applyRuleToOpenMatters } from "./rule-matches";
@@ -52,7 +51,7 @@ const restoredSourceOf: (
   ) {
     throw notDone(STALE);
   }
-  const source = onMattersNow(saved, readMergedInto(d));
+  const source = readOnMattersNow(saved, d);
   if (
     source.text !== request.text ||
     source.scope !== request.scope ||
