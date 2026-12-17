@@ -1,6 +1,10 @@
 import { describe, expect, test as it } from "bun:test";
+import { join } from "node:path";
+import { testWorkspace } from "../shared/test-workspace";
 import {
   ALL_HOSTED_MATRIX,
+  canReuseDispatchProof,
+  isPromotionDispatch,
   planHostedMatrix,
   proofKeysOf,
 } from "./hosted-plan";
@@ -50,6 +54,139 @@ describe("hosted CI push and dispatch planning", () => {
         eventName: "workflow_dispatch",
       })
     ).toThrow("Unknown dispatch group");
+  });
+});
+
+const runPlanCli = async (
+  args: string[]
+): Promise<{ code: number; output: string; stdout: string }> => {
+  using dir = testWorkspace();
+  const outPath = join(dir.path, "github-output");
+  const proc = Bun.spawn(
+    [
+      "bun",
+      "scripts/gates/hosted-plan.ts",
+      ...args,
+      "--github-output",
+      outPath,
+    ],
+    { stderr: "pipe", stdout: "pipe" }
+  );
+  const [stdout, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    proc.exited,
+  ]);
+  return { code, output: await Bun.file(outPath).text(), stdout };
+};
+
+describe("hosted CI dispatch proof reuse", () => {
+  it("reuses proven digests on unfiltered non-promotion branch dispatches and keeps static", () => {
+    const branch = "refs/heads/t3/feature";
+    expect(
+      groupsOf(
+        planHostedMatrix({
+          dispatchGroup: "all",
+          eventName: "workflow_dispatch",
+          filter: "",
+          ref: branch,
+          skipGroups: ["apple", "voice", "static"],
+          title: "",
+        })
+      )
+    ).toStrictEqual(["static", "application"]);
+    expect(
+      planHostedMatrix({
+        dispatchGroup: "apple",
+        eventName: "workflow_dispatch",
+        filter: "",
+        ref: branch,
+        skipGroups: ["apple"],
+        title: "",
+      })
+    ).toStrictEqual([]);
+    expect(
+      groupsOf(
+        planHostedMatrix({
+          dispatchGroup: "all",
+          eventName: "workflow_dispatch",
+          filter: "",
+          ref: "refs/heads/main",
+          skipGroups: ["apple"],
+          title: "",
+        })
+      )
+    ).toStrictEqual(["static", "voice", "application"]);
+  });
+
+  it("never skips groups for promotion, filtered, tag, or missing-ref dispatches", () => {
+    const allSkip = ["voice", "application", "apple"];
+    const fullCases = [
+      {
+        ref: "refs/heads/t3/feature",
+        title: "Promote v0.10.1 · 26 changes",
+      },
+      { ref: "refs/heads/t3/feature", title: " " },
+      { ref: "refs/heads/promote/v0.10.1", title: "" },
+      { ref: "promote/fc85b69b878b", title: "" },
+      {
+        filter: "scripts/gates/hosted-plan.test.ts",
+        ref: "refs/heads/t3/feature",
+        title: "",
+      },
+      { ref: "refs/tags/v0.10.0", title: "" },
+      { ref: "", title: "" },
+      { ref: undefined, title: "" },
+    ];
+    for (const input of fullCases) {
+      expect(canReuseDispatchProof(input)).toBe(false);
+      expect(
+        groupsOf(
+          planHostedMatrix({
+            dispatchGroup: "all",
+            eventName: "workflow_dispatch",
+            skipGroups: allSkip,
+            ...input,
+          })
+        )
+      ).toStrictEqual(allGroups);
+    }
+    expect(isPromotionDispatch("refs/heads/promote/v0.10.1", "")).toBe(true);
+    expect(
+      isPromotionDispatch("refs/heads/t3/feature", "Promote v0.10.1 · 1 change")
+    ).toBe(true);
+    expect(isPromotionDispatch("refs/heads/t3/feature", "")).toBe(false);
+  });
+
+  it("cli writes has_jobs=false on skipped branch dispatch and keeps promotion runs full", async () => {
+    const skipped = await runPlanCli([
+      "--event",
+      "workflow_dispatch",
+      "--group=apple",
+      "--ref=refs/heads/t3/feature",
+      "--title=",
+      "--filter=",
+      "--skip-groups=apple",
+    ]);
+    expect(skipped.code).toBe(0);
+    expect(skipped.output.trim().split("\n")).toStrictEqual([
+      "matrix=[]",
+      "has_jobs=false",
+    ]);
+    expect(skipped.stdout).toContain("reused: apple");
+
+    const promoted = await runPlanCli([
+      "--event",
+      "workflow_dispatch",
+      "--group=apple",
+      "--ref=refs/heads/t3/feature",
+      "--title=--dash-title",
+      "--filter=",
+      "--skip-groups=apple",
+    ]);
+    expect(promoted.code).toBe(0);
+    expect(promoted.output).toContain("has_jobs=true\n");
+    expect(promoted.output).toContain('"group":"apple"');
+    expect(promoted.stdout).not.toContain("reused:");
   });
 });
 
