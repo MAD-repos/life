@@ -40,7 +40,8 @@ public struct SiriLife: Sendable {
         ) { group in
             group.addTask { [api] in
                 do {
-                    return MainSessionResult(try await api.askLife(.siri(words), answerKey: key) { _ in })
+                    return MainSessionResult(
+                        try await api.askLife(.siri(words), answerKey: key) { _ in /* Siri says only the answer. */ })
                 } catch {
                     switch MCPError.of(error) {
                     // Life may have the question: it answers in the thread.
