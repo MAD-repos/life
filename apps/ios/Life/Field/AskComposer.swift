@@ -102,12 +102,7 @@ struct AskComposer<Plus: View>: View {
             if isActive {
                 Motion.animate(Motion.keyboard) { isDictationShown = true }
             } else {
-                // Let Dictating insert the final words before exposing the editor. Otherwise it
-                // briefly lays out empty and pulls the controls up through the last line.
-                Task { @MainActor in
-                    guard dictation.phase == .rest else { return }
-                    isDictationShown = false
-                }
+                hideDictationAfterFinalWords()
             }
         }
         .onChange(of: focused.wrappedValue) { _, isFocused in
@@ -152,6 +147,15 @@ struct AskComposer<Plus: View>: View {
 
     private var isStacked: Bool {
         Composer.isStacked(isDictating: isDictationShown, isFocused: isFocusShown, text: text)
+    }
+
+    /// Lets Dictating insert the final words before exposing the editor. Otherwise it briefly lays out empty and pulls
+    /// the controls up through the last line.
+    private func hideDictationAfterFinalWords() {
+        Task { @MainActor in
+            guard run.dictation.phase == .rest else { return }
+            isDictationShown = false
+        }
     }
 }
 
