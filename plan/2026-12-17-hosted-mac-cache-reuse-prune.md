@@ -1,8 +1,9 @@
-# Hosted Mac cache save, proof reuse, and pruning [IMPLEMENTING]
+# Hosted Mac cache save, proof reuse, and pruning [REVIEWING]
 
 Created: 2026-12-17
 Updated: 2026-12-17
 Branch: t3/hosted-cache-reuse-prune
+PRs: https://github.com/eric-edouard/life/pull/3445
 
 Fix three hosted CI caching defects in `.github/workflows/portable.yml`, `scripts/gates/hosted-check.ts`, and `scripts/gates/hosted-plan.ts`:
 
@@ -17,7 +18,7 @@ Keep `mapPool(builds, 1, ...)` build parallelism untouched (#3264), add no build
 - [x] Plan reviewed and cleared · M01
 - [x] Build-cache save on `builds_ok`, dispatch proof reuse, and cache prune implemented · M02
 - [x] Unit tests, workflow script tests, and `actionlint` green · M03
-- [ ] Live proof on a throwaway branch (second dispatch skips `apple`; red-lint save logic verified) · M04
+- [x] Live proof on a throwaway branch (second dispatch skips `apple`; red-lint save logic verified) · M04
 - [ ] PR opened, independent Claude Opus strict review cleared, landed via `tools/merge-pr.sh` · M05
 
 ## Affected files and callers
@@ -106,3 +107,11 @@ Keep `mapPool(builds, 1, ...)` build parallelism untouched (#3264), add no build
 - Live proof on a throwaway branch:
   - Push throwaway branch, dispatch `portable.yml` `-f group=apple` twice on unchanged digest -> verify first run runs & saves proof, second run skips `apple` (`check` skipped, `result` posts `success`).
   - Red-lint save logic verified via `runApplePhases` test + `actionlint` + workflow condition assertions (since `refs/heads/main` guard prevents saving build cache from a throwaway branch).
+
+## Outcome
+
+- Local checks: `actionlint .github/workflows/portable.yml` (0 warnings), 49/49 unit tests in `hosted-plan.test.ts`, `hosted-check.test.ts`, `hosted-digest.test.ts`, and `script-helpers.test.ts`, `tsc --noEmit` (clean), and `bun run check:biome` (within ceiling, 0 blocking).
+- Live throwaway branch (`t3/hosted-cache-proof-rehearsal`, deleted after verification):
+  - Run #1 (`50091816953`, `group=apple`): `Plan checks` 25s -> `iOS & macOS Swift checks (macOS)` 6m45s (success, saved `hosted-proof-v2-apple-*`), `Prune Swift build caches` skipped, `Report dispatch result` 5s (success).
+  - Run #2 (`50095493251`, `group=apple`, unchanged digest): `Plan checks` logged `Planned hosted groups (workflow_dispatch): none (reused: apple)`, `check` skipped in 0s, `Prune Swift build caches` skipped in 0s, `Report dispatch result` posted `Life CI / apple: success` in 5s (55s wall time, 0s Mac time).
+- Pre-change Mac job times on `xcode-27` (stale 12:45 cache): 7m07s–11m06s (median 8m41s; 17 Dec audit ~8m45s). Live Run #1 ran in 6m45s; Run #2 skipped Mac completely (0s).
