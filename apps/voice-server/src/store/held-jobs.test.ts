@@ -1,3 +1,4 @@
+import type { Statement } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import type { Db } from "@voice/db";
@@ -15,27 +16,53 @@ import { expireVoiceSamples, voicedIn } from "./assignments";
 import { readPendingJobExcerpts } from "./jobs";
 import { sampledLiveJobs } from "./recognition";
 
+type Span = readonly [number, number];
+
 const AT = Date.parse("2026-10-01T02:00:00Z");
 const TURN_MS = 1;
+const HELD = 1;
+const LOOSE = 0;
+// Live: an outer range holding a nested one, and a later one; then a retired one.
+const OUTER_START = 0;
+const OUTER_END = 100;
+const NESTED_START = 10;
+const NESTED_END = 20;
+const LATER_START = 200;
+const LATER_END = 300;
+const RETIRED_START = 400;
+const RETIRED_END = 500;
+const OUTER: Span = [OUTER_START, OUTER_END];
+const NESTED: Span = [NESTED_START, NESTED_END];
+const LATER: Span = [LATER_START, LATER_END];
+const RETIRED: Span = [RETIRED_START, RETIRED_END];
+// Each job's turn starts, and whether a live conversation holds the job.
+const CASES: readonly (readonly [number[], number])[] = [
+  [[NESTED_END + 1], HELD], // after the nested one ends, inside the outer one
+  [[NESTED_START + 1], HELD], // inside both
+  [[OUTER_START], HELD], // a conversation's first instant
+  [[OUTER_END], LOOSE], // the outer one's end
+  [[OUTER_END + 1, LATER_START + 1], HELD], // a gap, then a turn held
+  [[RETIRED_START + 1], LOOSE], // only a retired conversation
+  [[OUTER_START - 1, RETIRED_END + 1], LOOSE], // before and after everything
+];
+// The archive check, then the excerpts, upkeep, expiry and feed reads.
+const HELD_READS = 5;
+const PLACEHOLDER = /\?/gu;
+const TURN_READ = /\bturns\b|conversation_jobs/u;
 
-// A live (or retired) conversation over [from, to) ms after AT.
-function addConversation(
-  db: Db,
-  [from, to]: [number, number],
-  retired = false
-): void {
+const addConversation = (db: Db, [from, to]: Span, isRetired = false): void => {
   db.insert(conversations)
     .values({
       captureEndedAt: new Date(AT + to),
       captureStartedAt: new Date(AT + from),
       id: randomUUID(),
-      ...(retired && { retiredAt: new Date(AT) }),
+      ...(isRetired && { retiredAt: new Date(AT) }),
     })
     .run();
-}
+};
 
 // A job whose turns start at these offsets from AT.
-function addJob(db: Db, starts: number[]): string {
+const addJob = (db: Db, starts: number[]): string => {
   const id = seedTranscript(db, []);
   db.insert(turns)
     .values(
@@ -52,34 +79,49 @@ function addJob(db: Db, starts: number[]): string {
     )
     .run();
   return id;
-}
+};
 
-function heldByView(db: Db, id: string): number | undefined {
-  return db.all<{ held: number }>(
+// A made-up person the owner named in `jobId`.
+const addNamedPerson = (db: Db, jobId: string): string => {
+  const personId = randomUUID();
+  db.insert(people).values({ id: personId, name: "Ada Example" }).run();
+  db.insert(speakerAssignments)
+    .values({
+      jobId,
+      personId,
+      source: "owner",
+      speakerLabel: "speaker_0",
+      status: "person",
+      updatedAt: new Date(AT),
+    })
+    .run();
+  return personId;
+};
+
+const heldByView = (db: Db, id: string): number | undefined =>
+  db.all<{ held: number }>(
     sql`select exists (select 1 from conversation_jobs where job_id = ${id}) as held`
   )[0]?.held;
-}
 
-function heldByFragment(db: Db, id: string): number | undefined {
+const heldByFragment = (db: Db, id: string): number | undefined => {
   const job = sql`${id}`;
   return db.all<{ held: number }>(sql`select ${isJobHeldSql(job)} as held`)[0]
     ?.held;
-}
+};
 
-function planOf(db: Db, query: string, params: unknown[] = []): string {
-  return db.$client
+const planOf = (db: Db, query: string): string =>
+  db.$client
     .prepare(`explain query plan ${query}`)
-    .all(...params.map(String))
+    .all(...Array.from(query.matchAll(PLACEHOLDER), () => "0"))
     .map((row) => JSON.stringify(row))
     .join(" | ");
-}
 
 // The SQL texts `read` prepares on `db`.
-function statementsOf(db: Db, read: () => unknown): string[] {
+const statementsOf = (db: Db, read: () => unknown): string[] => {
   const { $client: client } = db;
   const prepare = client.prepare.bind(client);
   const seen: string[] = [];
-  client.prepare = (query: string) => {
+  client.prepare = (query: string): Statement => {
     seen.push(query);
     return prepare(query);
   };
@@ -89,81 +131,54 @@ function statementsOf(db: Db, read: () => unknown): string[] {
     client.prepare = prepare;
   }
   return seen;
-}
+};
 
-describe("isJobHeldSql", () => {
-  test("voice-held-jobs-match-view: it holds exactly the jobs conversation_jobs holds", () => {
+// The plans of the reads that ask which jobs a live conversation holds.
+const heldReadPlans = (db: Db): string[] => {
+  const jobId = addJob(db, [NESTED_END + 1]);
+  const personId = addNamedPerson(db, jobId);
+  const reads = [
+    ...statementsOf(db, () => readPendingJobExcerpts(db)),
+    ...statementsOf(db, () => sampledLiveJobs(db)),
+    ...statementsOf(db, () => expireVoiceSamples(db)),
+    // The feed after a person's rename.
+    ...statementsOf(db, () => voicedIn(db, [], [personId])),
+  ].filter((query) => TURN_READ.test(query));
+  return [
+    db
+      .all<{ detail: string }>(sql`explain query plan ${STRANDED_NAMES_SQL}`)
+      .map((row) => row.detail)
+      .join(" | "),
+    ...reads.map((query) => planOf(db, query)),
+  ];
+};
+
+describe("which jobs a live conversation holds", () => {
+  test("voice-held-jobs-match-view: the view's jobs, exactly", () => {
     const env = testDb();
     try {
       const { db } = env;
-      // [0, 100) holding a nested [10, 20); [200, 300); a retired [400, 500).
-      addConversation(db, [0, 100]);
-      addConversation(db, [10, 20]);
-      addConversation(db, [200, 300]);
-      addConversation(db, [400, 500], true);
-      const cases: [number[], number][] = [
-        [[50], 1], // after the nested one ends, inside the outer one
-        [[15], 1], // inside both
-        [[0], 1], // a conversation's first instant
-        [[100], 0], // the outer one's end
-        [[150, 250], 1], // a gap, then a turn held
-        [[450], 0], // only a retired conversation
-        [[-5, 600], 0], // before and after everything
-      ];
-      const jobs = cases.map(([starts]) => addJob(db, starts));
-      expect(jobs.map((id) => heldByFragment(db, id))).toStrictEqual(
-        jobs.map((id) => heldByView(db, id))
-      );
-      expect(jobs.map((id) => heldByFragment(db, id))).toStrictEqual(
-        cases.map(([, held]) => held)
-      );
+      for (const span of [OUTER, NESTED, LATER]) {
+        addConversation(db, span);
+      }
+      addConversation(db, RETIRED, true);
+      const jobs = CASES.map(([starts]) => addJob(db, starts));
+      const held = jobs.map((id) => heldByFragment(db, id));
+      expect(held).toStrictEqual(jobs.map((id) => heldByView(db, id)));
+      expect(held).toStrictEqual(CASES.map(([, isHeld]) => isHeld));
     } finally {
       env.drop();
     }
   });
 
-  // `turns_start_at` is how SQLite builds the whole `conversation_jobs` view: every turn of the archive,
-  // each row read from disk for its job id. A read about some jobs seeks their turns by the job instead.
-  test("voice-held-jobs-plan: the tick's, the hourly check's, the nightly and the feed's reads never build the whole view", () => {
+  // `turns_start_at` is how SQLite builds the whole `conversation_jobs` view: every turn of the
+  // archive, each row read from disk for its job id. A read about some jobs seeks their turns.
+  test("voice-held-jobs-plan: the tick, hourly, nightly and feed reads seek by job", () => {
     const env = testDb();
     try {
-      const { db } = env;
-      addConversation(db, [0, 100]);
-      const jobId = addJob(db, [50]);
-      const personId = randomUUID();
-      db.insert(people).values({ id: personId, name: "Ada Example" }).run();
-      db.insert(speakerAssignments)
-        .values({
-          jobId,
-          personId,
-          source: "owner",
-          speakerLabel: "speaker_0",
-          status: "person",
-          updatedAt: new Date(AT),
-        })
-        .run();
-      const stranded = db.all<{ detail: string }>(
-        sql`explain query plan ${STRANDED_NAMES_SQL}`
-      );
-      const reads = [
-        ...statementsOf(db, () => readPendingJobExcerpts(db)),
-        ...statementsOf(db, () => sampledLiveJobs(db)),
-        ...statementsOf(db, () => expireVoiceSamples(db)),
-        // The feed after a person's rename.
-        ...statementsOf(db, () => voicedIn(db, [], [personId])),
-      ].filter((query) => /\bturns\b|conversation_jobs/.test(query));
-      // Each of the four reads checks jobs through turns.
-      expect(reads).toHaveLength(4);
-      const plans = [
-        stranded.map((row) => row.detail).join(" | "),
-        ...reads.map((query) =>
-          planOf(
-            db,
-            query,
-            Array.from(query.matchAll(/\?/g), () => 0)
-          )
-        ),
-      ];
+      addConversation(env.db, OUTER);
+      const plans = heldReadPlans(env.db);
+      expect(plans).toHaveLength(HELD_READS);
       for (const plan of plans) {
         expect(plan).not.toContain("turns_start_at");
         expect(plan).toContain("sqlite_autoindex_turns_1 (job_id=?)");
