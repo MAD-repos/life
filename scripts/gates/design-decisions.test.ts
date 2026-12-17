@@ -118,7 +118,7 @@ const checks: Record<string, () => void> = {
     const problems = barGlassProblemsOf([
       [
         "LifeUI/Glass",
-        "public static var bar: Glass { .clear.tint(Palette.bg.opacity(Metrics.Opacity.notSent)) }",
+        "public static var bar: Glass { .clear.tint(Palette.bg.opacity(Metrics.Opacity.barTint)) }",
         OLD_BAR_RECIPE,
       ],
       [

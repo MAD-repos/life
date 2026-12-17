@@ -8,7 +8,7 @@ extension Glass {
     /// no frost, so over the black page only the lens edge shows and content scrolling under it refracts (owner,
     /// 16 Dec 2026). The page tint dims what passes under it so the field's words stay legible; its opacity is the
     /// one knob.
-    public static var bar: Glass { .clear.tint(Palette.bg.opacity(Metrics.Opacity.notSent)) }
+    public static var bar: Glass { .clear.tint(Palette.bg.opacity(Metrics.Opacity.barTint)) }
 }
 
 extension View {
