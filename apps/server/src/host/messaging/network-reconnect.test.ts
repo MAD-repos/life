@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { readSettings, setSettings } from "../../core/settings";
@@ -20,6 +20,7 @@ import {
 const PHONE = { isHisPhone: true };
 const NOT_PHONE = { isHisPhone: false };
 const WIDE_HOLD_MS = 60_000;
+const FAKE_BRIDGE_PORT = 29_999; // Never opened: `fetch` is the fake bridge.
 const NETWORKS_WITH_BRIDGE = [
   "whatsapp",
   "telegram",
@@ -216,24 +217,30 @@ const withFakeBridge = async (
   let state = "LOGGED_OUT";
   let isTwoFactor = false;
   let release: (() => void) | undefined;
-  const bridge = Bun.serve({
-    fetch: async (req: Request): Promise<Response> => {
-      const path = new URL(req.url).pathname.replace(
-        "/_matrix/provision/v3/",
-        ""
+  const answer = async (
+    ...args: Parameters<typeof fetch>
+  ): Promise<Response> => {
+    const req = new Request(...args);
+    const url = new URL(req.url);
+    if (url.host !== `127.0.0.1:${FAKE_BRIDGE_PORT}`) {
+      return Response.json(
+        { error: `unexpected ${url.host}` },
+        { status: 404 }
       );
-      seen.push({ body: await req.text(), path });
-      return await fakeBridgeResponse(path, state, isTwoFactor, (done) => {
-        release = done;
-      });
-    },
-    hostname: "127.0.0.1",
-    port: 0,
-  });
+    }
+    const path = url.pathname.replace("/_matrix/provision/v3/", "");
+    seen.push({ body: await req.text(), path });
+    return await fakeBridgeResponse(path, state, isTwoFactor, (done) => {
+      release = done;
+    });
+  };
+  const bridge = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(answer, { preconnect: fetch.preconnect })
+  );
   const { sources } = readSettings();
   const prevHold = { ...HOLD };
   HOLD.ms = WIDE_HOLD_MS;
-  const kept = await writeFakeConfigs(bridge.port ?? 0);
+  const kept = await writeFakeConfigs(FAKE_BRIDGE_PORT);
   try {
     await fn({
       releaseWait: (): void => {
@@ -248,7 +255,7 @@ const withFakeBridge = async (
       },
     });
   } finally {
-    await bridge.stop(true);
+    bridge.mockRestore();
     await restoreFakeConfigs(kept);
     setSettings({ sources });
     Object.assign(HOLD, prevHold);

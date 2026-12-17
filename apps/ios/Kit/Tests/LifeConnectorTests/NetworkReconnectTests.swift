@@ -77,8 +77,8 @@ internal struct NetworkReconnectTests {
             return
         }
         #expect(step.loginId == "WA1")
-        #expect(store.alternateFlowLabel(for: "qr") == "Use QR code instead")
-        #expect(store.appOpenURL?.absoluteString == "whatsapp://")
+        #expect(NetworkReconnectWords.alternateFlowLabel(for: "qr") == "Use QR code instead")
+        #expect(NetworkReconnectWords.appURL(of: "whatsapp")?.absoluteString == "whatsapp://")
 
         await store.run(.answering(step, of: "whatsapp", with: ["phone": "+33600000001"]))
         #expect(store.phase == .done)

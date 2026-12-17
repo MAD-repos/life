@@ -107,6 +107,7 @@ public protocol LifeAPI: Sendable {
 }
 
 extension LifeAPI {
+    public func clearChatFileCache() {}
     /// Default for test doubles: falls back to the ordinary thread read.
     public func readLifeConversation(pushId _: String, for _: PairingTarget, timeout _: TimeInterval?) async throws
         -> ThreadRead
@@ -255,21 +256,15 @@ public struct MCPLifeAPI: LifeAPI {
             for: target)
     }
 
-    public func holdMatter(
-        _ id: String, isHis: Bool, for target: PairingTarget
-    ) async throws -> String {
+    public func holdMatter(_ id: String, isHis: Bool, for target: PairingTarget) async throws -> String {
         let correction = ["kind": "matter-holder", "matter": id, "holder": isHis ? "owner" : "life"]
-        return try await client.call(
-            "correct_memory", MatterCorrection(correction: correction), for: target)
+        return try await client.call("correct_memory", MatterCorrection(correction: correction), for: target)
     }
 
-    public func closeMatter(
-        _ id: String, isDropped: Bool, for target: PairingTarget
-    ) async throws -> String {
+    public func closeMatter(_ id: String, isDropped: Bool, for target: PairingTarget) async throws -> String {
         var correction = ["kind": "outdated", "matter": id]
         if isDropped { correction["outcome"] = "dropped" }
-        return try await client.call(
-            "correct_memory", MatterCorrection(correction: correction), for: target)
+        return try await client.call("correct_memory", MatterCorrection(correction: correction), for: target)
     }
 
     @preconcurrency
@@ -351,8 +346,7 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func reconnectMessagingNetwork(_ request: NetworkReconnectRequest) async throws -> NetworkReconnectReply {
-        let text = try await client.call(
-            "reconnect_messaging_network", request, timeout: 40, onProgress: { _ in })
+        let text = try await client.call("reconnect_messaging_network", request, timeout: 40, onProgress: { _ in })
         return try NetworkReconnectReply.parsed(text)
     }
 
@@ -435,8 +429,4 @@ public struct MatterHolderAnswer: Decodable, Sendable {
     public static func isWritten(_ text: String) -> Bool {
         (try? JSONDecoder.json().decode(Self.self, from: Data(text.utf8)))?.done.isEmpty == false
     }
-}
-
-extension LifeAPI {
-    public func clearChatFileCache() {}
 }

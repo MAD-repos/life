@@ -131,8 +131,7 @@ internal struct NetworkReconnectPage: View {
 
     private func waitingStage(_ step: NetworkReconnectStep) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            if let reconnect = store, let instructions = reconnect.waitingInstructions(for: step), !instructions.isEmpty
-            {
+            if let instructions = NetworkReconnectWords.instructions(for: step, of: source), !instructions.isEmpty {
                 Text(instructions).font(.body15).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -169,7 +168,7 @@ internal struct NetworkReconnectPage: View {
             .padding(.vertical, Metrics.Spacing.m)
             .frame(maxWidth: .infinity)
             .cardGlass()
-            if let url = store?.appOpenURL {
+            if let url = NetworkReconnectWords.appURL(of: source) {
                 Button("Open \(label)") { openURL(url) }
                     .buttonStyle(.pill(.quiet, size: .row))
             }
@@ -178,7 +177,7 @@ internal struct NetworkReconnectPage: View {
 
     @ViewBuilder private func fallbackButton(_ flow: String?, isDisabled: Bool) -> some View {
         if let flow, let reconnect = store {
-            Button(reconnect.alternateFlowLabel(for: flow)) {
+            Button(NetworkReconnectWords.alternateFlowLabel(for: flow)) {
                 values = [:]
                 reconnect.start(flow: flow)
             }

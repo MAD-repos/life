@@ -278,20 +278,16 @@ interface ReleaseWorkflowRun {
   url: string;
 }
 
-const ReleaseRunsSchema = z.object({
-  // biome-ignore lint/style/useNamingConvention: GitHub Actions API response fields.
-  workflow_runs: z.array(
-    z.object({
-      conclusion: z.string().nullable().optional(),
-      event: z.string(),
-      // biome-ignore lint/style/useNamingConvention: GitHub Actions API response field.
-      head_branch: z.string().nullable().optional(),
-      // biome-ignore lint/style/useNamingConvention: GitHub Actions API response field.
-      html_url: z.string().optional(),
-      status: z.string(),
-    })
-  ),
-});
+// GitHub's answer, narrowed by `jq` to the fields read here.
+const ReleaseRunsSchema = z.array(
+  z.object({
+    branch: z.string().nullish(),
+    conclusion: z.string().nullish(),
+    event: z.string(),
+    status: z.string(),
+    url: z.string().nullish(),
+  })
+);
 
 const readReleaseRunFromGitHub = (
   cwd: string,
@@ -303,6 +299,8 @@ const readReleaseRunFromGitHub = (
       "gh",
       "api",
       `repos/{owner}/{repo}/actions/workflows/release.yml/runs?event=push&branch=${version}&per_page=10`,
+      "--jq",
+      "[.workflow_runs[] | {branch: .head_branch, conclusion, event, status, url: .html_url}]",
     ],
     { cwd, env }
   );
@@ -313,15 +311,15 @@ const readReleaseRunFromGitHub = (
   if (!parsed.success) {
     throw new Error("Cannot parse release workflow runs from GitHub");
   }
-  const match = parsed.data.workflow_runs.find(
-    (run): boolean => run.event === "push" && run.head_branch === version
+  const match = parsed.data.find(
+    (run): boolean => run.event === "push" && run.branch === version
   );
   return match === undefined
     ? undefined
     : {
         conclusion: match.conclusion ?? "",
         status: match.status,
-        url: match.html_url ?? "",
+        url: match.url ?? "",
       };
 };
 

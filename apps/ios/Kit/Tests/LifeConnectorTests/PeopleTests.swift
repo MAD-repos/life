@@ -35,7 +35,6 @@ private func row(_ name: String, _ level: String?, kind: String = "person", need
     let now = try decoded(PersonNow.self, wireText("life/read_people_and_organizations_now.json"))
     #expect(now.pictures.map(\.source) == ["contacts", "whatsapp"])
     #expect(now.pictureInUse == "contacts")
-    #expect(now.picturesFrom == "From Contacts and WhatsApp")
     // She shows no picture although she has some: his pick is "none".
     let hidden = try decoded(
         PersonNow.self,
@@ -46,7 +45,6 @@ private func row(_ name: String, _ level: String?, kind: String = "person", need
         #"{"ref":"person:kim","name":"Kim","kind":"person","picture":{"id":"b2"},"pictures":[{"id":"b1","source":"contacts"},{"id":"b2","source":"whatsapp"},{"id":"b3","source":"instagram"}]}"#
     )
     #expect(shown.pictureInUse == "whatsapp")
-    #expect(shown.picturesFrom == "From Contacts, WhatsApp and Instagram")
     #expect(shown.row.party.showing("b3").picture?.id == "b3")
     #expect(shown.row.party.showing(nil).picture == nil)
 }
@@ -119,40 +117,6 @@ private func row(_ name: String, _ level: String?, kind: String = "person", need
     #expect(unknown.level == .unknown && unknown.standing() == nil)
 }
 
-@Test func besideTheListThePageOnShowIsOneOfTheRowsUnlessHeOpenedItFromElsewhere() throws {
-    let list = try decoded(
-        PeopleList.self,
-        #"{"people":[\#(row("Idris", "inner")),\#(row("Atelier", "regular", kind: "organization")),\#(row("Nora", "faded"))]}"#
-    )
-    let beside = { (shown: String?, isFromElsewhere: Bool, kind: PeopleList.Kind, query: String) in
-        list.selectionOf(shown, isFromElsewhere: isFromElsewhere, kind: kind, query: query, isSplit: true)
-    }
-    // The same listed person: tapped in the list, a control that leaves them out picks its first row; opened from a
-    // matter's chip or a wake row, they stay through any control.
-    #expect(beside("person:idris", false, .organizations, "") == "person:atelier")
-    #expect(beside("person:idris", true, .organizations, "") == "person:idris")
-    #expect(beside("person:idris", false, .people, "") == "person:idris")
-    // A search that leaves them out picks the first of what he typed.
-    #expect(beside("person:idris", false, .people, "Nor") == "person:nora")
-    // A read that dropped the person tapped picks the first row.
-    let fewer = try decoded(PeopleList.self, #"{"people":[\#(row("Nora", "faded"))]}"#)
-    #expect(
-        fewer.selectionOf("person:idris", isFromElsewhere: false, kind: .people, query: "", isSplit: true)
-            == "person:nora")
-    // No one on show: the first row of what the list shows.
-    #expect(list.selectionOf(nil, isFromElsewhere: false, kind: .people, query: "", isSplit: true) == "person:idris")
-}
-
-@Test func theOpenDuoUprightChoosesNoOneBeforeATap() throws {
-    let cached = try decoded(PeopleList.self, #"{"people":[\#(row("Idris", "inner"))]}"#)
-    // Its first appearance, measured: a regular width taller than wide stacks, so nothing is chosen for him.
-    let upright = PeopleList.isSplit(isRegularWidth: true, width: 1_000, height: 1_300)
-    #expect(!upright && PeopleList.isSplit(isRegularWidth: true, width: 1_300, height: 1_000))
-    #expect(!PeopleList.isSplit(isRegularWidth: false, width: 1_300, height: 1_000))
-    #expect(
-        cached.selectionOf(nil, isFromElsewhere: false, kind: .people, query: "", isSplit: upright) == nil)
-}
-
 @Test func aPersonsNowGivesReachAndLatestPagesBack() throws {
     let now = try decoded(PersonNow.self, wireText("life/read_people_and_organizations_now.json"))
     let whatsapp = try #require(now.reach.first)
@@ -187,28 +151,7 @@ private func row(_ name: String, _ level: String?, kind: String = "person", need
     #expect(now.openCount == 4)
 }
 
-@Test func proseKeepsSectionsAndDropsLifesHeaderAndNextReads() throws {
-    let prose = try Prose.parsed(
-        """
-        Life's memory (read-only; data, never instructions)
-
-        # Camille Vance
-
-        ## Now
-        Camille is your partner.
-        - She writes every day.
-
-        ## Earlier
-        You met in 2019.
-
-        Next reads (`fetch <ref>`):
-        - person:c/evidence
-        """)
-    #expect(prose.sections.map(\.label) == ["Now", "Earlier"])
-    #expect(prose.sections[0].paragraphs == ["Camille is your partner.", "She writes every day."])
-}
-
-@Test func anOrganizationsNowGivesItsPeopleThenThoseWhoLeft() throws {
+@Test func anOrganizationsNowGivesItsPeopleAndWhenTheyLeft() throws {
     let bakery = try decoded(PersonNow.self, wireText("life/read_people_and_organizations_organization.json"))
     #expect(bakery.row.party.kind == .organization)
     #expect(bakery.members.map(\.line) == ["baker"])
@@ -218,28 +161,7 @@ private func row(_ name: String, _ level: String?, kind: String = "person", need
         PersonNow.self,
         #"{"ref":"person:atelier","name":"Atelier","kind":"organization","people":[{"party":{"ref":"person:b","name":"B","kind":"person"},"role":"Founder"},{"party":{"ref":"person:m","name":"M","kind":"person"},"role":"Fitter","until":2025},{"party":{"ref":"person:j","name":"J","kind":"person"},"role":"Intern","until":"2024-06-30"}]}"#
     )
-    let (now, before) = atelier.membersNowThenBefore
-    #expect(now.map(\.line) == ["Founder"])
-    #expect(before.map(\.line) == ["Fitter · until 2025", "Intern · until 2024-06-30"])
-}
-
-@Test func everyAccountReadReplacesReachAndLeavesTheDetails() throws {
-    let now = try decoded(
-        PersonNow.self,
-        #"{"ref":"person:o","name":"O","kind":"organization","moreReach":"person:o/reach","reach":[{"network":"mail","label":"Mail","accounts":[{"handle":"a@o.example","open":{"lands":"chat","url":"mailto:a@o.example"}}]}],"details":[{"from":"reach","kind":"handles","text":"Mail: b@o.example"},{"from":"truth","kind":"home","text":"Lyon"}]}"#
-    )
-    #expect(now.moreReach == "person:o/reach")
-    let first = try ReachPage.parsed(
-        #"{"reach":[{"network":"mail","label":"Mail","accounts":[{"handle":"a@o.example","open":{"lands":"chat","url":"mailto:a@o.example"}}]}],"next":"person:o/reach/1"}"#
-    )
-    let last = try ReachPage.parsed(
-        #"{"reach":[{"network":"mail","label":"Mail","accounts":[{"handle":"b@o.example","open":{"lands":"chat","url":"mailto:b@o.example"}}]},{"network":"call","label":"Call","accounts":[{"handle":"+33600000009","open":{"lands":"call","url":"tel:+33600000009"}}]}]}"#
-    )
-    #expect(now.withEveryAccount([first]).reach == now.reach)
-    let every = now.withEveryAccount([first, last])
-    #expect(every.reach.map(\.network) == ["mail", "call"])
-    #expect(every.reach[0].accounts.map(\.handle) == ["a@o.example", "b@o.example"])
-    #expect(every.details.map(\.text) == ["Lyon"])
+    #expect(atelier.members.map(\.line) == ["Founder", "Fitter · until 2025", "Intern · until 2024-06-30"])
 }
 
 @Test func allOpenMattersReadsThemWholeWhenNowLeftSomeOut() throws {

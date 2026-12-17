@@ -7,29 +7,6 @@ import Foundation
 import Observation
 import Wire
 
-extension ChatMessage {
-    public struct Look: Sendable, Equatable {
-        public enum Body: Sendable, Equatable {
-            /// Its kind's bubble.
-            case bubble
-            /// Its sender deleted it for everyone (D12): its text kept, muted and small, under "deleted".
-            case deletedByOthers
-            /// His hide in Life, drawn only while "Show hidden messages" is on: dimmed, under "Hidden in Life".
-            case hidden
-        }
-
-        public let body: Body
-        public let isEdited: Bool
-    }
-
-    /// Return nil when the page should hide the message.
-    public func look(showsHidden: Bool) -> Look? {
-        if hidden { return showsHidden ? Look(body: .hidden, isEdited: false) : nil }
-        if deleted != nil { return Look(body: .deletedByOthers, isEdited: false) }
-        return Look(body: .bubble, isEdited: edited != nil)
-    }
-}
-
 /// Chat or merged conversation. Keep only the newest page on close. Sends belong to ChatSends.
 @MainActor @Observable
 public final class ChatPageStore {

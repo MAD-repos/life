@@ -110,13 +110,12 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
     public let sessionOpenSince: Date?
     /// Whether it does its job, in plain words (`agentHealthOf`); nil from an older Life.
     public let health: AgentHealth?
-    public let spending: AgentSpending?
     public let name, model, effort: String?
     public let runtimeSwitch: RuntimeSwitch?
 
     private enum CodingKeys: String, CodingKey {
         case id, title, status, runtime, link, notes, outcome, notStarted, role, matter, wait, statusSince, wakesOn,
-            amber, sessionOpenIn, sessionOpenSince, health, spending, name, model, effort
+            amber, sessionOpenIn, sessionOpenSince, health, name, model, effort
         case runtimeSwitch = "switch"
     }
 

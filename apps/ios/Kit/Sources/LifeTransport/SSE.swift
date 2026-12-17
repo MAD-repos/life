@@ -27,8 +27,4 @@ public struct SSEParser: Sendable {
         }
         return nil
     }
-
-    public mutating func feed(_ bytes: some Sequence<UInt8>) -> [String] {
-        bytes.compactMap { feed($0) }
-    }
 }

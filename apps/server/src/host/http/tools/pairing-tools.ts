@@ -12,7 +12,10 @@ import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 // of 9 Dec 2026) and minting a fresh ordinary-app pairing code from his phone alone (`mintPairingCode`, his yes of
 // 17 Dec 2026).
 
-/** His tap on his phone's Life app: mints a fresh one-use pairing code for another app (never phone authority). */
+/**
+ * His tap on his phone's Life app, never an agent's or another paired app's: mints a fresh one-use code, good for 5
+ * minutes, that approves an ordinary app; it replaces any live code and never grants phone authority.
+ */
 export const MINT_PAIRING_CODE = connectorTool({
   access: "write",
   input: z.object({}),
@@ -35,10 +38,7 @@ export const MINT_PAIRING_CODE = connectorTool({
     });
     return Promise.resolve(minted);
   },
-  says: [
-    "Mints a pairing code, from his phone's app only.",
-    "His phone's Life app only, on his tap (never an agent or another paired app). Mints a fresh six-character pairing code valid for 5 minutes and one use to approve an ordinary app such as Claude, ChatGPT or an MCP client; replaces any live code and never grants phone authority. Returns `{code, expiresAt}`.",
-  ],
+  says: "Mints a pairing code on his phone.",
   surfaces: ["connector"],
 });
 

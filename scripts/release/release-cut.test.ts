@@ -406,6 +406,7 @@ describe("outstanding remote tag guard", () => {
   );
 });
 
+/** A `gh` answering as GitHub does, its `--jq` filter run for real. */
 const writeFakeGh = async (
   dir: string,
   releases: string,
@@ -414,7 +415,7 @@ const writeFakeGh = async (
   const fakeGh = join(dir, "gh");
   await writeFile(
     fakeGh,
-    `#!/bin/sh\ncase "$*" in\n  *releases*) printf '${releases}' ;;\n  *workflows/release.yml/runs*) printf '${runsJson}' ;;\n  *) exit 1 ;;\nesac\n`
+    `#!/bin/sh\ncase "$*" in\n  *releases*) printf '${releases}' ;;\n  *workflows/release.yml/runs*) printf '${runsJson}' | jq "$4" ;;\n  *) exit 1 ;;\nesac\n`
   );
   await chmod(fakeGh, OWNER_EXECUTABLE);
   return Object.fromEntries([["PATH", `${dir}:/usr/bin:/bin`]]);

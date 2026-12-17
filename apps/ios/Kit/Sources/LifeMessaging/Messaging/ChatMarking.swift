@@ -6,34 +6,6 @@ import LifeWire
 import Foundation
 import Wire
 
-/// Swipe and menu actions are disabled offline and never queued.
-public struct ChatRowActs: Equatable, Sendable {
-    public enum Act: Hashable, Sendable {
-        case tap(ChatMarkTap)
-        /// Mute's choices, a menu of their own.
-        case mute
-    }
-
-    /// The swipe from the leading edge: Read or Unread. Empty: the row doesn't swipe that way.
-    public let leadingSwipe: [Act]
-    /// From the trailing edge: Archive nearest the edge (and on full swipe), then Mute and Pin; read as Pin, Mute, Archive.
-    public let trailingSwipe: [Act]
-    /// The long press: read, pin, mute, archive.
-    public let menu: [Act]
-    /// Whether the menu's entries act; off out of reach, Mute's menu with them.
-    public let isEnabled: Bool
-
-    public static func of(marks: ChatMarks, isUnread: Bool, isMuted: Bool, isActable: Bool) -> ChatRowActs {
-        let read: Act = .tap(isUnread ? .read : .unread)
-        let archive: Act = .tap(marks.archived ? .unarchive : .archive)
-        let mute: Act = isMuted ? .tap(.unmute) : .mute
-        let pin: Act = .tap(marks.pinned == nil ? .pin : .unpin)
-        return ChatRowActs(
-            leadingSwipe: isActable ? [read] : [], trailingSwipe: isActable ? [archive, mute, pin] : [],
-            menu: [read, pin, mute, archive], isEnabled: isActable)
-    }
-}
-
 /// What one tap runs under in `ChatListStore.markRuns`: a second tap while it runs is ignored.
 public enum ChatMarkKey: Hashable, Sendable {
     case row(ChatPageTarget)
@@ -43,49 +15,6 @@ public enum ChatMarkKey: Hashable, Sendable {
     case signal(String, ChatSignal)
     /// An "Archive automatically" switch, by the kind of chat it archives.
     case archiveKind(ChatKind)
-}
-
-/// Notification precedence is chat, person, then network.
-public enum NotifyScope: Hashable, Sendable {
-    case person(String)
-    case source(String)
-
-    var marksScope: ChatMarksChange.Scope {
-        switch self {
-        case .person(let person): .person(person)
-        case .source(let source): .source(source)
-        }
-    }
-}
-
-extension ChatRow {
-    /// Its chats, newest first, each through its own newest: a merged row's members, else its own.
-    var chats: [ChatMarksChange.Chat] {
-        if let merged {
-            return merged.sorted { $0.last.at > $1.last.at }.map {
-                ChatMarksChange.Chat($0.ref, readInLifeThrough: $0.last.id)
-            }
-        }
-        return ref.map { [ChatMarksChange.Chat($0, readInLifeThrough: last.id)] } ?? []
-    }
-
-    /// Each chat in a merged row uses its own receipt setting.
-    public var readReceiptSources: [String] { receipts.map(\.chat.source) }
-
-    var receipts: [ChatAct] {
-        if let merged { return merged.compactMap(\.receipt) }
-        let own = ref.flatMap {
-            ChatAct.read(lastIncoming?.id, in: $0, isOn: signals?.readReceipts, isTaken: takes?.readReceipts)
-        }
-        return own.map { [$0] } ?? []
-    }
-}
-
-extension ChatRow.Member {
-    /// Its read receipt on its newest message from someone else, where he and the chat allow one.
-    var receipt: ChatAct? {
-        ChatAct.read(lastIncoming?.id, in: ref, isOn: signals?.readReceipts, isTaken: takes?.readReceipts)
-    }
 }
 
 /// His marks use one `change_local_chat_state` for the row's chats; Read uses each enabled receipt act instead of marking
@@ -135,8 +64,7 @@ extension ChatListStore {
     /// once Life recorded it.
     func mark(
         _ target: ChatPageTarget, chats: [ChatMarksChange.Chat], shown was: ChatMarks, _ mark: ChatMarkTap,
-        receipts: [ChatAct] = [],
-        alsoShow: (ChatMarks) -> (() -> Void) = { _ in {} }
+        receipts: [ChatAct] = [], alsoShow: (ChatMarks) -> (() -> Void) = { _ in {} }
     ) async -> Bool {
         guard !chats.isEmpty else { return false }
         var shown = was

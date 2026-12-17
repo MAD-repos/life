@@ -99,25 +99,6 @@ public struct PeopleList: Decodable, Sendable, Equatable, VersionedRead {
     /// How many rows of `kind` the list holds: the control's count.
     public func count(of kind: Kind) -> Int { people.filter { kind.holds($0.party.kind) }.count }
 
-    /// Whether the person on show stands beside the list: a regular width that is not taller than wide. Upright, the
-    /// open Duo stacks as folded (decision 93): the list full screen, a tap pushes the page.
-    public static func isSplit(isRegularWidth: Bool, width: Double, height: Double) -> Bool {
-        isRegularWidth && width >= height
-    }
-
-    /// Who stands beside the list once the list, its control, his search or the pose changed: stacked (`isSplit`
-    /// false), `shown` as it is; beside it, `shown` while the rows on show hold them or while he opened them from
-    /// elsewhere (`isFromElsewhere`: a matter's chip, an agent's wake row); else the first row, so a control, a search or
-    /// a read that drops them never leaves a page with no row chosen.
-    public func selectionOf(_ shown: String?, isFromElsewhere: Bool, kind: Kind, query: String, isSplit: Bool)
-        -> String?
-    {
-        guard isSplit else { return shown }
-        let rows = sections(kind: kind, query: query).flatMap(\.rows)
-        if let shown, isFromElsewhere || rows.contains(where: { $0.id == shown }) { return shown }
-        return rows.first?.id
-    }
-
     /// A name's index letter: its first letter without accents, capital; "#" for a name that starts otherwise.
     public static func letter(of name: String) -> String {
         guard let first = name.first, first.isLetter else { return "#" }
@@ -256,29 +237,6 @@ public struct PersonNow: Decodable, Sendable, Equatable {
     /// His pick that shows no picture (`PictureFrom`'s `none`).
     public static let noPicture = "none"
 
-    /// Where the pictures come from, said under them: "From Contacts, WhatsApp and Instagram".
-    public var picturesFrom: String {
-        let names = pictures.map { NetworkName.name($0.source) }
-        guard let last = names.last else { return "" }
-        let first = names.dropLast().joined(separator: ", ")
-        return "From " + (first.isEmpty ? last : first + " and " + last)
-    }
-
-    /// Reach with every account once the `reach` part's pages are read, in order, to its end (`pages`; none: `now`'s
-    /// own), and the details less the accounts `now` had put there for want of room.
-    public func withEveryAccount(_ pages: [ReachPage]?) -> (reach: [Reach], details: [Detail]) {
-        guard let pages, !pages.isEmpty, pages.last?.next == nil else { return (reach, details) }
-        var merged: [Reach] = []
-        for app in pages.flatMap(\.reach) {
-            if let at = merged.firstIndex(where: { $0.network == app.network }) {
-                merged[at].accounts += app.accounts
-            } else {
-                merged.append(app)
-            }
-        }
-        return (merged, details.filter { $0.from != "reach" })
-    }
-
     /// How many matters are open with them, those Life left out included.
     public var openCount: Int { open.count + (more["open"] ?? 0) }
 
@@ -295,11 +253,6 @@ public struct PersonNow: Decodable, Sendable, Equatable {
     /// How many of an organization's people, and of its domains, `now` had no room for (none read them on the phone).
     public var membersLeftOut: Int { more["people"] ?? 0 }
     public var domainsLeftOut: Int { more["domains"] ?? 0 }
-
-    /// An organization's people now, then those who left (`until`), each in his directory's order.
-    public var membersNowThenBefore: (now: [Member], before: [Member]) {
-        (members.filter { $0.until == nil }, members.filter { $0.until != nil })
-    }
 
     /// Their first name, as a page's labels say it ("Open with Camille").
     public var firstName: String { row.party.name.split(separator: " ").first.map(String.init) ?? row.party.name }
@@ -388,41 +341,6 @@ public struct LatestPage: Decodable, Sendable, Equatable, ParsedRead, NamesParti
     public func earlier(of subject: String) -> String? { nextBefore.map { "\(subject)/latest/before/\($0)" } }
 }
 
-/// A prose part of a read (`page`, `persona`, `story`, `evidence`) as the page shows it: its sections, each its label
-/// and paragraphs; Life's header, the title and the next reads left out.
-public struct Prose: Sendable, Equatable, ParsedRead, NamesParties {
-    public struct Section: Sendable, Equatable, Identifiable {
-        public let label: String?
-        public let paragraphs: [String]
-        public var id: String { label ?? "" }
-    }
-
-    public let sections: [Section]
-    public var parties: [Party] { [] }
-
-    public static func parsed(_ text: String) throws -> Prose {
-        var sections: [Section] = []
-        var label: String?
-        var paragraphs: [String] = []
-        func close() {
-            if label != nil || !paragraphs.isEmpty { sections.append(Section(label: label, paragraphs: paragraphs)) }
-            paragraphs = []
-        }
-        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("Next reads") { break }
-            if line.hasPrefix(LifeLinkRead.heading) { continue }
-            if line.hasPrefix("## ") {
-                close()
-                label = String(line.dropFirst(3))
-            } else if !line.isEmpty, !line.hasPrefix("# ") {
-                paragraphs.append(line.hasPrefix("- ") ? String(line.dropFirst(2)) : line)
-            }
-        }
-        close()
-        return Prose(sections: sections)
-    }
-}
 extension PeopleList: NamesParties {
     public var parties: [Party] { people.map(\.party) }
 }

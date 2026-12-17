@@ -411,6 +411,8 @@ export function messagingToolsOf(
       ],
       surfaces: ["connector"],
     }),
+    // His phone's Life app only, on his tap: sign-in again for an added bridge, one non-secret step at a time. Never
+    // installs a bridge or takes app keys, browser cookies or passwords (`PhoneNetworkReconnect`).
     connectorTool({
       access: "write",
       input: PhoneNetworkReconnect,
@@ -419,10 +421,7 @@ export function messagingToolsOf(
       name: "reconnect_messaging_network",
       run: (a, caller) =>
         reconnect(a, { isHisPhone: caller.isHisPhone === true }, caller.report),
-      says: [
-        "Reconnect a signed-out bridge, phone only.",
-        'His phone\'s Life app only, on his tap (refused to agents and other apps). Restarts sign-in for an already-added bridge that needs signing in (`network`, optional `flow`: `phone` or `qr`), then advances one `user_input` (non-secret fields only, such as phone number or one-time code) or `display_and_wait` step (`loginId`, `stepId`, `type`, `answers`). Never installs bridges or accepts app keys, browser cookies or passwords. Answers `{status: "step", step}`, `{status: "waiting", loginId, stepId}` or `{status: "done", network}`.',
-      ],
+      says: "Reconnects a bridge on his phone.",
       surfaces: ["connector"],
     }),
   ];

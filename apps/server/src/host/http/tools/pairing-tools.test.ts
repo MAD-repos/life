@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { Command } from "commander";
 import { z } from "zod";
-import { MIN } from "../../../core/clock";
+import { clock, MIN } from "../../../core/clock";
 import { rowsOf } from "../../../core/jsonl";
 import { SECRETS, writeSecret } from "../../../core/secret";
 import {
@@ -314,15 +314,19 @@ describe("mint_pairing_code authorization", () => {
       await externalToken("chat-app"),
       await externalToken("phone"),
     ];
-    for (const denied of deniedTokens) {
-      // biome-ignore lint/performance/noAwaitInLoops: each refused call must leave pairing state untouched
-      expect((await call(denied, "mint_pairing_code", {})).isError).toBe(true);
-    }
+    const refused = await Promise.all(
+      deniedTokens.map((denied) => call(denied, "mint_pairing_code", {}))
+    );
+    expect(refused.map((r): boolean => r.isError)).toStrictEqual([
+      true,
+      true,
+      true,
+    ]);
     expect(readOAuthState().pairing).toBeUndefined();
 
-    const before = Date.now();
+    const before = clock().getTime();
     const minted = await call(await his(), "mint_pairing_code", {});
-    const after = Date.now();
+    const after = clock().getTime();
     expect(minted.isError).toBe(false);
     const body = MintedCode.parse(JSON.parse(minted.text));
     expect(body.code).toMatch(PAIRING_CODE);
@@ -347,7 +351,7 @@ describe("mint_pairing_code authorization", () => {
 describe("mint_pairing_code lifetime", () => {
   test("mint-pairing-code-one-use-and-expiry: minted code approves an ordinary app once and expires after 5 minutes", async (): Promise<void> => {
     pairTwo();
-    const before = Date.now();
+    const before = clock().getTime();
     const firstMinted = MintedCode.parse(
       JSON.parse((await call(await his(), "mint_pairing_code", {})).text)
     );

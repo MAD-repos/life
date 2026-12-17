@@ -175,8 +175,7 @@ public struct MCPClient: Sendable {
     /// Keeps a photo's or file's bytes on Life's Mac (`POST /files`, the raw bytes), bound to `target`: Life's id for them.
     func uploadFile(_ data: Data, type: String, for target: PairingTarget) async throws -> String {
         // A photo takes longer than a read to go over a slow link.
-        let data = try await files(
-            method: "POST", path: "files", body: data, type: type, timeout: 60, for: target)
+        let data = try await files(method: "POST", path: "files", body: data, type: type, timeout: 60, for: target)
         struct Kept: Decodable { let id: String }
         guard let kept = try? JSONDecoder.json().decode(Kept.self, from: data) else {
             throw MCPError.failed("Life’s answer holds no file.")
@@ -191,8 +190,7 @@ public struct MCPClient: Sendable {
 
     /// The bytes of the `index`th file of card `card`'s draft (`GET /files/<card>/<index>`), while the card is his.
     func readCardFile(_ card: String, index: Int, for target: PairingTarget) async throws -> Data {
-        try await files(
-            method: "GET", path: "files/\(card)/\(index)", body: nil, type: nil, for: target)
+        try await files(method: "GET", path: "files/\(card)/\(index)", body: nil, type: nil, for: target)
     }
 
     /// A chat file's bytes in one form (`GET /chat-files/<token>?form=`), at 60 s: a first `playable` may transcode

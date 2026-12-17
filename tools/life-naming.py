@@ -97,7 +97,7 @@ DOORS_ORDINARY_PROSE = re.compile(
     r"\b(?:its|his|three|two|all|the|terminal['’]s|memory['’]s)\s+(?:three\s+)?doors\b", re.I
 )
 SPENDING_PATH = re.compile(
-    r"spending|money-tools|spends(?:\.test)?\.ts|run-log|source-use|ModelSpending|DailyModelCost|ModelCostBy|"
+    r"spending|money-tools|spends(?:\.test)?\.ts|run-log|source-use|"
     r"agent-tools\.ts|fixtures/(?:wire/life|design)/read_(?:model_spending|matter|registered_agents)|"
     r"^docs/(?:SCHEMA|glossary|operations)\.md$"
 )

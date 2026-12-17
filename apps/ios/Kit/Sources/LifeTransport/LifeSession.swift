@@ -46,9 +46,7 @@ public actor LifeSession {
     }
 
     private func credentials(of pairing: LifeEndpoint? = nil) throws -> LifeCredentials {
-        guard let held = store.load(), pairing.map({ $0 == held.endpoint }) != false else {
-            throw MCPError.notPaired
-        }
+        guard let held = store.load(), pairing.map({ $0 == held.endpoint }) != false else { throw MCPError.notPaired }
         return held
     }
 
