@@ -129,8 +129,8 @@
   },
   "memory-matter-observer.v15.md": {
     "receipt": "prompts/rechecks/memory-matter-observer.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: namesake-relative, paid-invoice-closes, casual-question-reply-owed, banter-owes-nothing, promo-owes-nothing, group-talk-not-addressed, group-question-to-owner-reply-owed, stranger-met-at-festival-reply-owed, stranger-skin-clinic-ad-owes-nothing, muted-chat-default-owes-nothing, muted-chat-instruction-overrides, instruction-phone-ending-in-3-reply-owed; 12/12 passed (live OpenRouter, DeepSeek V4.1 Flash)",
-    "sha256": "ddf5be6a26427ea8b89ed757a2f9bcba246595dadbf5bf5936638f152185c632"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: namesake-relative, paid-invoice-closes, casual-question-reply-owed, banter-owes-nothing, promo-owes-nothing, group-talk-not-addressed, group-question-to-owner-reply-owed, stranger-met-at-festival-reply-owed, stranger-skin-clinic-ad-owes-nothing, muted-chat-default-owes-nothing, muted-chat-instruction-overrides, instruction-phone-ending-in-3-reply-owed, open-matter-question-also-owes-a-reply; 13/13 passed (live OpenRouter, DeepSeek V4.1 Flash)",
+    "sha256": "e4bc790b3f542b8fc8e93db09f2edab7224e2e830f55c34d3bed67b297a78619"
   },
   "memory-mentions.v2.md": {
     "sha256": "c7536abd868692334212602d7d25a797865fb5634d8cd50e3319de12926a041d",

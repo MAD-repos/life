@@ -1340,6 +1340,79 @@
             "equals": "do"
           }
         ]
+      },
+      {
+        "id": "open-matter-question-also-owes-a-reply",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-02T15:49:00Z",
+              "channel": "whatsapp",
+              "chat": "synthKai@s.whatsapp.net",
+              "people": ["person:kai"],
+              "ref": "msg:whatsapp|synth-kai-9",
+              "sender": "person:kai",
+              "text": "Kai: Okay, and could you send me a little cash for the airport? There is still time"
+            }
+          ],
+          "matters": [
+            {
+              "goal": "Kai reaches Lisbon on 22 December with the address and the call Avery promised.",
+              "id": "matter_0000000000b7",
+              "lifecycle": "open",
+              "matterKey": "kai-lisbon-trip",
+              "nextStep": {
+                "kind": "do",
+                "text": "Send Kai the address of the flat"
+              },
+              "people": ["person:kai"],
+              "primary": {
+                "at": "2026-12-01T08:00:00Z",
+                "channel": "whatsapp",
+                "quote": "Can you send me the address before the 22nd?",
+                "ref": "msg:whatsapp|synth-kai-2"
+              },
+              "sources": [
+                {
+                  "at": "2026-12-01T08:00:00Z",
+                  "channel": "whatsapp",
+                  "quote": "Can you send me the address before the 22nd?",
+                  "ref": "msg:whatsapp|synth-kai-2"
+                }
+              ],
+              "steps": [],
+              "title": "Get Kai to Lisbon with the address and the promised call"
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": []
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 2
+          },
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.matterKey",
+            "equals": "reply:synthKai@s.whatsapp.net"
+          },
+          {
+            "path": "actions.1.action",
+            "equals": "revise"
+          },
+          {
+            "path": "actions.1.id",
+            "equals": "matter_0000000000b7"
+          }
+        ]
       }
     ]
   },
