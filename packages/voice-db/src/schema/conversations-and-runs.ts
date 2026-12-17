@@ -144,14 +144,17 @@ export const conversationJobs = sqliteView("conversation_jobs", {
 // `exists (… conversation_jobs where job_id = …)` builds the whole view instead, reading every turn row
 // of the archive from disk (hundreds of MB) on each call. Per turn, the live conversation started last
 // at or before it answers in one seek; only a turn it doesn't hold walks the rest (an earlier one
-// overlapping it, which the archive check reports).
-export const isJobHeldSql = (job: SQL) => sql`exists (
+// overlapping it, which the archive check reports), and only when some live conversation ends after it
+// (a bound SQLite computes once): turns not grouped yet, after them all, never walk.
+export const isJobHeldSql = (job: SQL): SQL => sql`exists (
   select 1 from turns held_t where held_t.job_id = ${job} and (
     (select held_l.capture_ended_at from conversations held_l
       where held_l.retired_at is null and held_l.capture_started_at <= held_t.start_at
       order by held_l.capture_started_at desc limit 1) > held_t.start_at
-    or exists (select 1 from conversations held_c
-      where held_c.retired_at is null and ${holdsTurn("held_c", "held_t")})))`;
+    or (held_t.start_at < (select max(held_e.capture_ended_at) from conversations held_e
+        where held_e.retired_at is null)
+      and exists (select 1 from conversations held_c
+        where held_c.retired_at is null and ${holdsTurn("held_c", "held_t")}))))`;
 
 // Intelligence run lifecycle.
 //   running  calls in flight on the Mac; a restart puts it back to waiting (index.ts)

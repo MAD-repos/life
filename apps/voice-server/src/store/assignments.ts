@@ -252,19 +252,22 @@ export function voicedIn(db: Db, jobIds: string[], personIds: string[]) {
   if (jobIds.length === 0 && personIds.length === 0) {
     return [];
   }
+  // The people's jobs as ids first: matched against a subquery, SQLite builds the whole view instead
+  // of seeking each job's turns.
   const named = db
-    .select({ jobId: speakerAssignments.jobId })
+    .selectDistinct({ jobId: speakerAssignments.jobId })
     .from(speakerAssignments)
-    .where(inArray(speakerAssignments.personId, personIds));
+    .where(inArray(speakerAssignments.personId, personIds))
+    .all()
+    .map((r) => r.jobId);
+  const ids = [...new Set([...jobIds, ...named])];
+  if (ids.length === 0) {
+    return [];
+  }
   const rows = db
     .selectDistinct({ id: conversationJobs.conversationId })
     .from(conversationJobs)
-    .where(
-      or(
-        inArray(conversationJobs.jobId, jobIds),
-        inArray(conversationJobs.jobId, named)
-      )
-    )
+    .where(inArray(conversationJobs.jobId, ids))
     .all();
   return rows.map((r) => r.id);
 }
