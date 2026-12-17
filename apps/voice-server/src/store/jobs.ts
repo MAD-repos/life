@@ -40,6 +40,7 @@ import { captureRange } from "../shared/index";
 import type { AudioStore } from "./audio-store";
 import { logChange } from "./change-log";
 import { reportError } from "./error-reporting";
+import { isJobHeldSql } from "./held-jobs";
 
 // One send of a job: the row as it was read, `requestSentAt` set when it left: to the speech
 // service at its claim, to MAI at its POST. A queued job picked for MAI is one not sent yet.
@@ -754,7 +755,7 @@ export const readPendingJobExcerpts = (db: Db, limit = 50) =>
       and(
         isNull(transcripts.excerptsAt),
         isNotNull(transcriptionJobs.objectKey),
-        sql`exists (select 1 from conversation_jobs c where c.job_id = ${transcripts.jobId})`
+        isJobHeldSql(sql`${transcripts.jobId}`)
       )
     )
     .orderBy(
