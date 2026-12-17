@@ -58,6 +58,8 @@ Replace the proposed routine comparison against a supervisor with ordinary use. 
 
 ## P4. Initiative
 
+The owner clarified one condition for good judgment. Deliver active instructions, priorities and decision-critical context before the agent chooses what to read, including on resumption. A reference alone is insufficient. Keep the scope and expiry visible and distinguish owner direction from evidence. Leave methods to the agent and detailed reference material on demand.
+
 The next engineering problem is allocating intelligence across continuous data and many Matters. Agents judge what to investigate, how much effort to invest and when to interrupt, given consequences, evidence, uncertainty and time. A stalled case can deserve more investigation before another notification. Use existing event, attention and wake mechanisms. No change to the user's activation choices.
 
 ## Implementation record
@@ -101,3 +103,5 @@ P0 through P2 passed independent verification on main at `84823bb73e`. The owner
 Ask Life v14 and the worker brief v7 describe how agents can improve their tools within existing authority. Four new cases cover installing a utility, a new service requiring approval, reuse and a restricted turn. All 23 live model cases on fabricated inputs passed across the main session, answer opening and worker brief. These measure replies. TypeScript and scoped lint passed. An optional file length check flagged an unchanged host file already above its cap.
 
 On a fresh installation the first skill could disappear with the private session. Full Ask Life now links the native skills directory from the start. In disposable homes, Codex CLI 0.178.0 installed a synthetic skill and command. After removal of the first session home, both a fresh full main process and a native Codex process discovered the skill and ran the command by path. The reader home had no skill link. The managed upgrade probe passed with credential rotation and a separate personal MCP server. The probe exercised the runtime directly. No live owner task, device test or change to personal tools.
+
+A synthetic warm Ask Life test changed a delivery priority between turns on the same thread. The second Codex request carried the new instruction without a lookup and omitted the old one from the new input. This checks delivery. The model still judges relevance and chooses its response.

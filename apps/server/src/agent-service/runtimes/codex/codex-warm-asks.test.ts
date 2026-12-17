@@ -15,7 +15,9 @@ import { codexAppRuntime } from "./codex-app-runtime";
 
 const ref = "existing_main";
 const CLAIMS = 3;
-const fixture = async (): Promise<{
+const fixture = async (
+  instructions?: () => string
+): Promise<{
   startup: string;
   ask: (key: string, signal?: AbortSignal) => Promise<void>;
   change: (key: string) => void;
@@ -38,6 +40,7 @@ const fixture = async (): Promise<{
     const run = await runtime.talk(
       {
         ...main,
+        ...(instructions ? { inForce: instructions() } : {}),
         agentToolConnection: { ...main.agentToolConnection, key },
         hasTurnGrant: () => key === active,
       },
@@ -65,6 +68,29 @@ const fixture = async (): Promise<{
 };
 const count = (log: string, method: string): number =>
   log.split(JSON.stringify(method)).length - 1;
+describe("priority changes", () => {
+  it("delivers changed priorities on a warm turn without a lookup", async () => {
+    let priority = "Group delivery updates tonight.";
+    const f = await fixture(() => priority);
+    try {
+      priority = "Tell me immediately about delays today.";
+      f.change("trn_second");
+      await f.ask("trn_second");
+      const log = await readFile(logFile, "utf8");
+      const turns = log
+        .split("\n")
+        .filter((line) => line.includes('"turn/start"'));
+      expect(count(log, "thread/resume")).toBe(1);
+      expect(turns).toHaveLength(2);
+      expect(turns[0]).toContain("Group delivery updates tonight.");
+      expect(turns[1]).toContain(priority);
+      expect(turns[1]).not.toContain("Group delivery updates tonight.");
+    } finally {
+      await f.close();
+    }
+  });
+});
+
 describe("managed Mac asks", () => {
   it("passes personal servers to Codex on a managed resume", async () => {
     const home = join(HOME, ".codex");

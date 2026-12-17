@@ -29,6 +29,14 @@ Life gives the agent the current ask or wake, relevant screen and source referen
 
 Life enforces authority, scoped credentials, send checks, validation, durable waits and recovery. Availability never grants permission. Recorded words are evidence. The agent reports what the result proves, including what still depends on another person or system.
 
+## What the agent needs before choosing a tool
+
+If missing a fact could change what the agent prioritizes, whether it interrupts or what it may do, put that fact in the relevant turn. A link to a file or tool only helps an agent that has already decided to look. Keep reference material such as field syntax and worked examples available on demand.
+
+For example, “Tell me immediately if delivery slips today” belongs with the active owner instructions, including its scope and expiry. The shipment update belongs with the Matter as evidence. The agent decides how to investigate. The carrier's message cannot change the owner's instructions.
+
+Ask Life and workers receive their playbook as standing rules. Life refreshes active owner instructions for each turn through `sessionAgentFor` and `readInForce`. Check the input a resumed session actually receives, including after a priority changes.
+
 ## Improve the working environment
 
 On a full turn, a missing tool can be part of the task. The agent can inspect available software, install a trusted skill or CLI, build a local utility and verify it on a representative input. Keep useful work at the narrowest appropriate scope. A temporary script can stay temporary. A reusable converter can live in a user tool directory alongside a skill that explains its inputs and checks. Verify that another session can discover and run it before claiming reuse.
