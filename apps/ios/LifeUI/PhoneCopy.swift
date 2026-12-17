@@ -92,6 +92,10 @@ nonisolated public enum PhoneCopy {
     public static let notOnYourComputer: String = "Not on your computer"
     /// Replace the paired pendant.
     public static let replace: String = "Replace"
+    /// Reconnect a signed-out messaging bridge from this phone.
+    public static let reconnect: String = "Reconnect"
+    /// Continue a multi-step flow.
+    public static let continueAction: String = "Continue"
 
     /// How long a mute lasts, as its choice says it.
     public static func mute(_ mute: ChatMarkTap.Mute) -> String {

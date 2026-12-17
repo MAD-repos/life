@@ -99,6 +99,7 @@ const APPLE_CLIENT_TOOLS = [
   "read_registered_agents",
   "read_settings",
   "read_voice_note_transcript",
+  "reconnect_messaging_network",
   "remove_or_restore_life_appointment",
   "revoke_paired_app",
   "search_chat_messages",

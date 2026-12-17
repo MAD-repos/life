@@ -6,9 +6,6 @@ import { indexChatsOnce } from "../../../memory/search/chat-search-index";
 import { NO_MESSAGE_ACTS } from "../../../sources/shared/chat-takes";
 import type { ChatTakes, SendPath } from "../../../sources/shared/contract";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
-
-const CARD_VERSION_HEX = /^[0-9a-f]{16}$/;
-
 import { fakeMessaging } from "../../../test-data/messaging-fake";
 import type { cards } from "../../../test-data/messaging-tools-test-harness";
 import {
@@ -29,7 +26,10 @@ import {
   wa,
 } from "../../../test-data/messaging-tools-test-harness";
 import type { ChatReadDeps, MessagingSource } from "../../messaging/chat-fold";
+import { PHONE_RECONNECT_REFUSAL } from "../../messaging/network-sign-in";
 import { notHis } from "../mcp-tool";
+
+const CARD_VERSION_HEX = /^[0-9a-f]{16}$/;
 
 useMessagingToolsSetup();
 
@@ -650,6 +650,26 @@ describe("chat-page-draft-mentions", () => {
       requestForOwner: "dec_00000000000c",
     });
     expect(page.draft?.mentions).toStrictEqual([{ name: "Ben" }]);
+  });
+});
+
+describe("reconnect_messaging_network auth", () => {
+  test("refuses agents and non-phone owner apps through mcp", async (): Promise<void> => {
+    const agent = await callTool(
+      "reconnect_messaging_network",
+      { network: "whatsapp" },
+      AGENT
+    );
+    expect(agent.isError).toBe(true);
+    expect(agent.content[0].text).toBe(notHis().message);
+
+    const nonPhone = await callTool(
+      "reconnect_messaging_network",
+      { network: "whatsapp" },
+      HIS_APP
+    );
+    expect(nonPhone.isError).toBe(true);
+    expect(nonPhone.content[0].text).toBe(PHONE_RECONNECT_REFUSAL);
   });
 });
 

@@ -8,12 +8,26 @@ import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
 import { needsAppKeys } from "./app-keys";
 
+/** Whether a network's bridge can be reconnected from his phone without browser cookies or entering a password there. */
+export const canReconnectFromPhone = (
+  n: Network,
+  hasSavedForm: (name: string) => boolean = matrixService.hasRememberedForm
+): boolean => {
+  if (n.loginFlow === "qr" || n.fallbackLoginFlow === "phone") {
+    return true;
+  }
+  return n.remembersForm !== undefined && hasSavedForm(n.name);
+};
+
 /**
  * One network's bridge, as last checked: what it found, the command that fixes it, whether it waits on his keys or a
- * sign-in (`needsSignIn`), and whether he is signed in (its bridge has an active login); none when the check itself failed.
+ * sign-in (`needsSignIn`), whether it can reconnect from his phone (`canReconnectFromPhone`), and whether he is signed
+ * in (its bridge has an active login); none when the check itself failed.
  */
 interface BridgeCheck {
+  canReconnectFromPhone?: true;
   command?: string;
+  isAdded?: true;
   needsKeys?: true;
   needsSignIn?: true;
   neverLinked?: true;
@@ -54,6 +68,7 @@ async function readLiveBridgeCheck(n: Network): Promise<BridgeCheck> {
   if (!matrixService.isBridgeLinked(n.name) && (await needsAppKeys(n))) {
     return {
       command: `bun life bridge link ${n.name}`,
+      isAdded: true,
       needsKeys: true,
       needsSignIn: true,
       ok: false,
@@ -68,15 +83,20 @@ async function readLiveBridgeCheck(n: Network): Promise<BridgeCheck> {
     const why = matrixService.bridgeBlockOf(n.name, logins);
     return why
       ? {
+          ...(needsSignIn && canReconnectFromPhone(n)
+            ? { canReconnectFromPhone: true as const }
+            : {}),
+          isAdded: true,
           ...(needsSignIn ? { needsSignIn: true as const } : {}),
           ...(signIn === "never-linked" ? { neverLinked: true as const } : {}),
           ok: false,
           signedIn: logins.length > 0 && !needsSignIn,
           text: why,
         }
-      : { ok: true, signedIn: true, text: "bridge running" };
+      : { isAdded: true, ok: true, signedIn: true, text: "bridge running" };
   } catch (e) {
     return {
+      isAdded: true,
       ok: false,
       signedIn: matrixService.isBridgeLinked(n.name),
       text: `${n.name} bridge not answering: ${(e as Error).message}`,

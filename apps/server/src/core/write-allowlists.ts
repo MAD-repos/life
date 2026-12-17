@@ -49,6 +49,7 @@ export const CONNECTOR_WRITES = [
   "delete_from_memory",
   "open_mac_setup_step",
   "apply_owner_instruction",
+  "reconnect_messaging_network",
   "submit_request_for_owner",
   "revoke_paired_app",
   "save_owner_words_to_memory",

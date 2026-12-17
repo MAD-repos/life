@@ -505,9 +505,30 @@ test("whatsapp-never-linked-not-broken: a readByItsApp network with an unlinked 
       { state: { message: "logged out", state_event: "LOGGED_OUT" } },
     ]);
     expect(await readBridgeCheck(wa)).toMatchObject({
+      canReconnectFromPhone: true,
+      isAdded: true,
       needsSignIn: true,
       ok: false,
     });
+    const waIntegration = networkIntegrationsOf(
+      reads({
+        bridges: new Map([
+          [
+            "whatsapp",
+            {
+              canReconnectFromPhone: true,
+              isAdded: true,
+              needsSignIn: true,
+              ok: false,
+              signedIn: false,
+              text: "whatsapp bridge LOGGED_OUT: logged out",
+            },
+          ],
+        ]),
+      })
+    ).find((i) => i.id === "network:whatsapp");
+    expect(waIntegration?.canReconnectFromPhone).toBe(true);
+    expect(waIntegration?.needsSignIn).toBe(true);
   } finally {
     addedSpy.mockRestore();
     linkedSpy.mockRestore();

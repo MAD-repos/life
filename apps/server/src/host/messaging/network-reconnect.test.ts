@@ -1,0 +1,536 @@
+import { describe, expect, test } from "bun:test";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { readSettings, setSettings } from "../../core/settings";
+import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
+import type { MatrixLoginStep } from "../../sources/matrix/matrix-service";
+import { expectWire } from "../../test-data/connector/wire-fixture";
+import {
+  HOLD,
+  PHONE_RECONNECT_REFUSAL,
+  PhoneNetworkReconnect,
+  reconnectMessagingNetwork,
+} from "./network-sign-in";
+
+// Phone bridge reconnect (`reconnect_messaging_network`, `host/messaging/network-sign-in.ts`): fake bridges only.
+// Verifies owner-phone-only auth, WhatsApp phone link code + QR flows, Telegram phone code + 2FA password refusal,
+// LINE remembered-form PIN flow, cookie-network refusals, already-connected refusal, missing-bridge/app-keys refusals,
+// and server-produced wire fixtures that Kit decodes.
+
+const PHONE = { isHisPhone: true };
+const NOT_PHONE = { isHisPhone: false };
+const WIDE_HOLD_MS = 60_000;
+const NETWORKS_WITH_BRIDGE = [
+  "whatsapp",
+  "telegram",
+  "line",
+  "instagram",
+] as const;
+
+const noop = (): void => undefined;
+
+const jsonReply = (raw: string): Response =>
+  new Response(raw, { headers: { "content-type": "application/json" } });
+
+const PHONE_INPUT_JSON = JSON.stringify({
+  instructions: "Enter your phone number in international format.",
+  ...Object.fromEntries([
+    ["login_id", "WA1"],
+    ["step_id", "phone-input"],
+    ["type", "user_input"],
+    [
+      "user_input",
+      {
+        fields: [
+          {
+            description: "Include the country code, for example +33612345678.",
+            id: "phone",
+            name: "Phone number",
+            type: "phone_number",
+          },
+        ],
+      },
+    ],
+  ]),
+});
+
+const TWO_FACTOR_JSON = JSON.stringify({
+  instructions: "Enter your Telegram two-step verification password.",
+  ...Object.fromEntries([
+    ["login_id", "WA1"],
+    ["step_id", "tg-2fa"],
+    ["type", "user_input"],
+    [
+      "user_input",
+      { fields: [{ id: "password", name: "Password", type: "password" }] },
+    ],
+  ]),
+});
+
+const PAIR_CODE_JSON = JSON.stringify({
+  instructions:
+    "Enter this code in WhatsApp under Settings → Linked Devices → Link with phone number instead.",
+  ...Object.fromEntries([
+    ["display_and_wait", { data: "ABCD-EFGH", type: "code" }],
+    ["login_id", "WA1"],
+    ["step_id", "pair-code"],
+    ["type", "display_and_wait"],
+  ]),
+});
+
+const DONE_JSON = JSON.stringify({
+  complete: Object.fromEntries([["user_login_id", "wa-user-1"]]),
+  ...Object.fromEntries([
+    ["login_id", "WA1"],
+    ["step_id", "done"],
+    ["type", "complete"],
+  ]),
+});
+
+const QR_ONE_JSON = JSON.stringify({
+  instructions: "Scan the QR code.",
+  ...Object.fromEntries([
+    ["display_and_wait", { data: "2@fake-qr-payload-1", type: "qr" }],
+    ["login_id", "QR1"],
+    ["step_id", "qr1"],
+    ["type", "display_and_wait"],
+  ]),
+});
+
+const QR_TWO_JSON = JSON.stringify({
+  instructions: "Scan the refreshed QR code.",
+  ...Object.fromEntries([
+    ["display_and_wait", { data: "2@fake-qr-payload-2", type: "qr" }],
+    ["login_id", "QR1"],
+    ["step_id", "qr2"],
+    ["type", "display_and_wait"],
+  ]),
+});
+
+const LINE_FORM_JSON = JSON.stringify({
+  instructions: "Sign in with your LINE email.",
+  ...Object.fromEntries([
+    ["login_id", "LINE1"],
+    ["step_id", "dev.highest.matrix.line.enter_creds"],
+    ["type", "user_input"],
+    [
+      "user_input",
+      {
+        fields: [
+          { id: "email", name: "Email", type: "email" },
+          { id: "password", name: "Password", type: "password" },
+        ],
+      },
+    ],
+  ]),
+});
+
+const LINE_PIN_STEP: MatrixLoginStep = JSON.parse(
+  JSON.stringify({
+    instructions: "Open LINE and enter this PIN on your phone: 482913",
+    ...Object.fromEntries([
+      ["display_and_wait", { type: "nothing" }],
+      ["login_id", "LINE1"],
+      ["step_id", "pin-step"],
+      ["type", "display_and_wait"],
+    ]),
+  })
+);
+
+interface FakeBridgeContext {
+  releaseWait: () => void;
+  seen: { body: string; path: string }[];
+  setState: (next: string) => void;
+  setTelegramTwoFactor: (isEnabled: boolean) => void;
+}
+
+const staticReplies: Record<string, string> = {
+  "login/start/dev.highest.matrix.line.email_login": LINE_FORM_JSON,
+  "login/start/phone": PHONE_INPUT_JSON,
+  "login/start/qr": QR_ONE_JSON,
+  "login/step/QR1/qr1/display_and_wait": QR_TWO_JSON,
+};
+
+const fakeBridgeResponse = (
+  path: string,
+  state: string,
+  isTwoFactor: boolean,
+  onWait: (done: () => void) => void
+): Promise<Response> | Response => {
+  if (path === "whoami") {
+    return jsonReply(
+      JSON.stringify({
+        logins: [{ state: Object.fromEntries([["state_event", state]]) }],
+      })
+    );
+  }
+  const fixed = staticReplies[path];
+  if (fixed !== undefined) {
+    return jsonReply(fixed);
+  }
+  if (path === "login/step/WA1/phone-input/user_input") {
+    return jsonReply(isTwoFactor ? TWO_FACTOR_JSON : PAIR_CODE_JSON);
+  }
+  if (path === "login/step/WA1/pair-code/display_and_wait") {
+    return new Promise<void>((done: () => void) => {
+      onWait(done);
+    }).then(() => jsonReply(DONE_JSON));
+  }
+  return Response.json({ error: `unexpected path ${path}` }, { status: 404 });
+};
+
+const writeFakeConfigs = async (
+  port: number
+): Promise<Map<string, string | undefined>> => {
+  const kept = new Map<string, string | undefined>();
+  await Promise.all(
+    NETWORKS_WITH_BRIDGE.map(async (name): Promise<void> => {
+      const dir = join(BRIDGES, name);
+      const cfg = join(dir, "config.yaml");
+      kept.set(cfg, await readFile(cfg, "utf8").catch(() => undefined));
+      await mkdir(dir, { recursive: true });
+      await writeFile(
+        cfg,
+        `appservice:\n  port: ${port}\nprovisioning:\n  shared_secret: s3cret\n`
+      );
+    })
+  );
+  return kept;
+};
+
+const restoreFakeConfigs = async (
+  kept: Map<string, string | undefined>
+): Promise<void> => {
+  await Promise.all(
+    [...kept.entries()].map(
+      ([cfg, prev]): Promise<void> =>
+        prev === undefined ? rm(cfg, { force: true }) : writeFile(cfg, prev)
+    )
+  );
+};
+
+const withFakeBridge = async (
+  fn: (ctx: FakeBridgeContext) => Promise<void>
+): Promise<void> => {
+  const seen: { body: string; path: string }[] = [];
+  let state = "LOGGED_OUT";
+  let isTwoFactor = false;
+  let release: (() => void) | undefined;
+  const bridge = Bun.serve({
+    fetch: async (req: Request): Promise<Response> => {
+      const path = new URL(req.url).pathname.replace(
+        "/_matrix/provision/v3/",
+        ""
+      );
+      seen.push({ body: await req.text(), path });
+      return await fakeBridgeResponse(path, state, isTwoFactor, (done) => {
+        release = done;
+      });
+    },
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+  const { sources } = readSettings();
+  const prevHold = { ...HOLD };
+  HOLD.ms = WIDE_HOLD_MS;
+  const kept = await writeFakeConfigs(bridge.port ?? 0);
+  try {
+    await fn({
+      releaseWait: (): void => {
+        release?.();
+      },
+      seen,
+      setState: (next: string): void => {
+        state = next;
+      },
+      setTelegramTwoFactor: (isEnabled: boolean): void => {
+        isTwoFactor = isEnabled;
+      },
+    });
+  } finally {
+    await bridge.stop(true);
+    await restoreFakeConfigs(kept);
+    setSettings({ sources });
+    Object.assign(HOLD, prevHold);
+  }
+};
+
+describe("phone bridge reconnect schema and auth", () => {
+  test("schema rejects cookies, app_keys and path traversal before any call", (): void => {
+    expect(
+      PhoneNetworkReconnect.safeParse({
+        loginId: "L1",
+        network: "whatsapp",
+        stepId: "s1",
+        type: "cookies",
+      }).success
+    ).toBe(false);
+    expect(
+      PhoneNetworkReconnect.safeParse({
+        loginId: "app_keys",
+        network: "telegram",
+        stepId: "app_keys",
+        type: "app_keys",
+      }).success
+    ).toBe(false);
+    expect(
+      PhoneNetworkReconnect.safeParse({
+        loginId: "../escape",
+        network: "whatsapp",
+        stepId: "s1",
+        type: "user_input",
+      }).success
+    ).toBe(false);
+  });
+
+  test("non-phone callers are refused before touching any bridge", async (): Promise<void> => {
+    await withFakeBridge(async ({ seen }): Promise<void> => {
+      await expect(
+        reconnectMessagingNetwork({ network: "whatsapp" }, NOT_PHONE)
+      ).rejects.toThrow(PHONE_RECONNECT_REFUSAL);
+      expect(seen).toHaveLength(0);
+    });
+  });
+});
+
+describe("phone bridge reconnect: whatsapp phone code", () => {
+  test("whatsapp starts with phone input and returns a copyable code step", async (): Promise<void> => {
+    await withFakeBridge(async ({ seen }): Promise<void> => {
+      const first = await reconnectMessagingNetwork(
+        { network: "whatsapp" },
+        PHONE
+      );
+      expect(seen.at(-1)?.path).toBe("login/start/phone");
+      expect(first).toStrictEqual({
+        status: "step",
+        step: {
+          fallbackFlow: "qr",
+          fields: [
+            {
+              description:
+                "Include the country code, for example +33612345678.",
+              id: "phone",
+              name: "Phone number",
+              type: "phone_number",
+            },
+          ],
+          instructions: "Enter your phone number in international format.",
+          loginId: "WA1",
+          stepId: "phone-input",
+          type: "user_input",
+        },
+      });
+      expectWire("reconnect_messaging_network_step", first);
+
+      const code = await reconnectMessagingNetwork(
+        {
+          answers: { phone: "+33600000001" },
+          loginId: "WA1",
+          network: "whatsapp",
+          stepId: "phone-input",
+          type: "user_input",
+        },
+        PHONE
+      );
+      expect(code).toStrictEqual({
+        status: "step",
+        step: {
+          display: { data: "ABCD-EFGH", type: "code" },
+          instructions:
+            "Enter this code in WhatsApp under Settings → Linked Devices → Link with phone number instead.",
+          loginId: "WA1",
+          stepId: "pair-code",
+          type: "display_and_wait",
+        },
+      });
+      expectWire("reconnect_messaging_network_display", code);
+    });
+  });
+});
+
+describe("phone bridge reconnect: wait and qr", () => {
+  test("whatsapp display_and_wait holds across polls and completes once linked", async (): Promise<void> => {
+    await withFakeBridge(async ({ releaseWait }): Promise<void> => {
+      const waitStep = {
+        loginId: "WA1",
+        network: "whatsapp" as const,
+        stepId: "pair-code",
+        type: "display_and_wait" as const,
+      };
+      HOLD.ms = 0;
+      const waiting = await reconnectMessagingNetwork(waitStep, PHONE);
+      expect(waiting).toStrictEqual({
+        loginId: "WA1",
+        status: "waiting",
+        stepId: "pair-code",
+      });
+      expectWire("reconnect_messaging_network_waiting", waiting);
+
+      HOLD.ms = WIDE_HOLD_MS;
+      releaseWait();
+      const done = await reconnectMessagingNetwork(waitStep, PHONE);
+      expect(done).toStrictEqual({
+        network: "whatsapp",
+        status: "done",
+      });
+      expectWire("reconnect_messaging_network_done", done);
+    });
+  });
+});
+
+describe("phone bridge reconnect: qr refresh", () => {
+  test("whatsapp qr flow exposes phone fallback and preserves fallbackFlow on refresh", async (): Promise<void> => {
+    await withFakeBridge(async (): Promise<void> => {
+      const qr = await reconnectMessagingNetwork(
+        { flow: "qr", network: "whatsapp" },
+        PHONE
+      );
+      expect(qr).toStrictEqual({
+        status: "step",
+        step: {
+          display: { data: "2@fake-qr-payload-1", type: "qr" },
+          fallbackFlow: "phone",
+          instructions: "Scan the QR code.",
+          loginId: "QR1",
+          stepId: "qr1",
+          type: "display_and_wait",
+        },
+      });
+      const refreshed = await reconnectMessagingNetwork(
+        {
+          loginId: "QR1",
+          network: "whatsapp",
+          stepId: "qr1",
+          type: "display_and_wait",
+        },
+        PHONE
+      );
+      expect(refreshed).toMatchObject({
+        status: "step",
+        step: {
+          display: { data: "2@fake-qr-payload-2", type: "qr" },
+          fallbackFlow: "phone",
+          stepId: "qr2",
+          type: "display_and_wait",
+        },
+      });
+    });
+  });
+});
+
+describe("phone bridge reconnect: line remembered form", () => {
+  test("line uses remembered form on loopback for a copyable pin and refuses when missing or rejected", async (): Promise<void> => {
+    await withFakeBridge(async (): Promise<void> => {
+      await expect(
+        reconnectMessagingNetwork({ network: "line" }, PHONE, noop, {
+          hasRememberedForm: () => false,
+        })
+      ).rejects.toThrow(
+        "Not done: LINE needs you to sign in on your computer."
+      );
+
+      const pinStep = await reconnectMessagingNetwork(
+        { network: "line" },
+        PHONE,
+        noop,
+        {
+          hasRememberedForm: () => true,
+          submitRememberedForm: () =>
+            Promise.resolve({ outcome: "step", step: LINE_PIN_STEP }),
+        }
+      );
+      expect(pinStep).toStrictEqual({
+        status: "step",
+        step: {
+          display: { data: "482913", type: "code" },
+          instructions: "Open LINE and enter this PIN on your phone: 482913",
+          loginId: "LINE1",
+          stepId: "pin-step",
+          type: "display_and_wait",
+        },
+      });
+
+      await expect(
+        reconnectMessagingNetwork({ network: "line" }, PHONE, noop, {
+          hasRememberedForm: () => true,
+          submitRememberedForm: () => Promise.resolve({ outcome: "refused" }),
+        })
+      ).rejects.toThrow(
+        "Not done: LINE didn't accept the saved sign-in. Sign in on your computer."
+      );
+    });
+  });
+});
+
+describe("phone bridge reconnect refusals: gates", () => {
+  test("connected bridge, cookie networks, missing bridge, and pending app keys are refused", async (): Promise<void> => {
+    await withFakeBridge(async ({ setState }): Promise<void> => {
+      setState("CONNECTED");
+      await expect(
+        reconnectMessagingNetwork({ network: "whatsapp" }, PHONE)
+      ).rejects.toThrow("Not done: WhatsApp doesn't need signing in now.");
+      setState("LOGGED_OUT");
+
+      await expect(
+        reconnectMessagingNetwork({ network: "instagram" }, PHONE)
+      ).rejects.toThrow(
+        "Not done: Instagram signs in through a browser on your computer."
+      );
+
+      await expect(
+        reconnectMessagingNetwork({ network: "messenger" }, PHONE)
+      ).rejects.toThrow(
+        "Not done: Messenger isn't set up on your computer yet. Set it up in Life on your computer."
+      );
+
+      await expect(
+        reconnectMessagingNetwork({ network: "telegram" }, PHONE, noop, {
+          pendingAppKeys: () =>
+            Promise.resolve([{ isNumber: true, path: "network.api_id" }]),
+        })
+      ).rejects.toThrow(
+        "Not done: Telegram needs its setup keys on your computer first."
+      );
+    });
+  });
+});
+
+describe("phone bridge reconnect refusals: secrets", () => {
+  test("password steps and secret answer fields are refused on the phone", async (): Promise<void> => {
+    await withFakeBridge(async ({ setTelegramTwoFactor }): Promise<void> => {
+      setTelegramTwoFactor(true);
+      await expect(
+        reconnectMessagingNetwork(
+          {
+            answers: { phone: "+33600000001" },
+            loginId: "WA1",
+            network: "telegram",
+            stepId: "phone-input",
+            type: "user_input",
+          },
+          PHONE,
+          noop,
+          { pendingAppKeys: () => Promise.resolve([]) }
+        )
+      ).rejects.toThrow(
+        "Not done: Telegram needs a password step. Finish signing in on your computer."
+      );
+      setTelegramTwoFactor(false);
+
+      await expect(
+        reconnectMessagingNetwork(
+          {
+            answers: { password: "made-up-secret-value" },
+            loginId: "WA1",
+            network: "telegram",
+            stepId: "tg-2fa",
+            type: "user_input",
+          },
+          PHONE
+        )
+      ).rejects.toThrow(
+        "Not done: Telegram needs a password step. Finish signing in on your computer."
+      );
+    });
+  });
+});

@@ -162,7 +162,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   `change_local_chat_state`, a write of Life-only state (`changeLocalChatState`, `host/messaging/chat-marks.ts`), his token or the main
   session through the agent tool server on his words (`bun life chat-marks` too), never a network; each mark one line in the action log
   naming the app that set it or his words
-- `act_in_chat` (his chat acts, above) and `change_setting`'s `messaging.readReceipts` and `messaging.typing` (his receipts and typing
+- `act_in_chat` (his chat acts, above), `reconnect_messaging_network` (his decision of 17 Dec 2026: restarts sign-in for an already-added messaging bridge that needs signing in, through `reconnectMessagingNetwork`, `host/messaging/network-sign-in.ts`; non-secret phone-code, QR and remembered-form PIN steps only; never installs bridges or accepts app keys, browser cookies or passwords; never swaps a working login) and `change_setting`'s `messaging.readReceipts` and `messaging.typing` (his receipts and typing
   switches, the gate's `phone` rule), his phone's app only (the `phone` claim)
 - `open_mac_setup_step` (his token, or the main session through the agent tool server on his words): opens one Mac step's pane on his Mac
   (`openMacSetupStep`, `host/setup/mac-steps.ts`) and changes nothing itself; `revoke_paired_app` (his token after his "Are you
@@ -171,8 +171,8 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   (`designCatalogAt().change`). All three his yes of 9 Dec 2026, each also `bun life` (`settings mac-step`, `pair revoke`)
 - An instruction claiming `via: "tap"` requires the verified phone claim; his required `said` still names the words of the tap.
 - Connector settings, design and Mac-step writes require his words unless a verified phone token proves a tap; only that token may confirm. Connector paired-app revocation requires the verified phone confirmation.
-- **Keys and sign-ins are Mac steps only**: never taken from Ask Life's words, a connector argument or a phone field;
-  they are entered on the Mac, where setup's helper verbs keep them.
+- **Keys, passwords and browser sign-ins are Mac steps only**: never taken from Ask Life's words, a connector argument or a phone field;
+  they are entered on the Mac, where setup's helper verbs keep them (only `reconnect_messaging_network`, above, restarts a non-secret bridge sign-in from his phone's app).
 
 Its message poll first hears voice notes with no line (`hearVoiceNotes`): reading, not an act.
 

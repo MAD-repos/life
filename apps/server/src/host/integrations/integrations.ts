@@ -11,7 +11,6 @@ import {
   readGoogleConsentRevision,
 } from "../../core/gog";
 import { isOwnLife, systemZone } from "../../core/platform";
-
 import { settings } from "../../core/settings";
 import { localDate } from "../../memory/time/zone-store";
 import {
@@ -281,6 +280,8 @@ export interface Integration {
   backfill?: string;
   /** On a messaging integration: whether its bridge holds an active linked session (for WhatsApp, optional sending). */
   bridgeLinked?: boolean;
+  /** On a messaging integration: true when its added bridge needs signing in and can reconnect from his phone (`reconnect_messaging_network`). */
+  canReconnectFromPhone?: true;
   group: "ai" | "voice" | "sources" | "messaging";
   /** What a source holds, as one line: "48,000 messages since 2014". */
   holds?: string;
@@ -303,25 +304,21 @@ export interface Integration {
 }
 
 /** One integration built from its terms and facts, its state decided once (`integrationHealthOf`). */
-export function integrationOf(o: {
-  backfill?: string;
-  bridgeLinked?: boolean;
-  facts: IntegrationFacts;
-  group: Integration["group"];
-  holds?: string;
-  howFarBack?: HowFarBack;
-  icon: string;
-  id: string;
-  isHiddenInSetup?: boolean;
-  isHomeserverMissing?: true;
-  name: string;
-  needsSignIn?: true;
-  terms: IntegrationTerms;
-}): Integration {
+export function integrationOf(
+  o: Omit<
+    Integration,
+    "isHiddenInSetup" | "privacy" | "requirements" | "state" | "value" | "why"
+  > & {
+    facts: IntegrationFacts;
+    isHiddenInSetup?: boolean;
+    terms: IntegrationTerms;
+  }
+): Integration {
   const h = integrationHealthOf(o.facts);
   return {
     ...(o.backfill ? { backfill: o.backfill } : {}),
     ...(o.bridgeLinked === undefined ? {} : { bridgeLinked: o.bridgeLinked }),
+    ...(o.canReconnectFromPhone ? { canReconnectFromPhone: true } : {}),
     group: o.group,
     ...(o.holds ? { holds: o.holds } : {}),
     ...(o.howFarBack ? { howFarBack: o.howFarBack } : {}),
@@ -580,17 +577,18 @@ export const networkIntegrationsOf = (
   NETWORKS.flatMap((n: Network) =>
     SOURCES.filter((d) => d.bridge === n && appHere(d)).map((d) => ({ d, n }))
   ).map(({ d, n }) => {
-    const bridge = reads.bridges.get(n.name);
+    const b = reads.bridges.get(n.name);
     return integrationOf({
       ...linesFor(d),
-      bridgeLinked: bridge?.signedIn === true,
+      bridgeLinked: b?.signedIn === true,
+      ...(b?.canReconnectFromPhone && { canReconnectFromPhone: true }),
       facts: integrationFactsOf(d, reads),
       group: "messaging",
       icon: n.name,
       id: `network:${n.name}`,
       isHomeserverMissing: reads.isHomeserverMissing,
       name: n.label,
-      ...(bridge?.needsSignIn ? { needsSignIn: true as const } : {}),
+      ...(b?.needsSignIn && { needsSignIn: true }),
       terms: d.integration as IntegrationTerms,
     });
   });

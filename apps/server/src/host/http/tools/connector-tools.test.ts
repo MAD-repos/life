@@ -68,6 +68,7 @@ test("tools/list gives the connector's tools in their families' order, then the 
     "read_voice_note_transcript",
     "search_chat_messages",
     "act_in_chat",
+    "reconnect_messaging_network",
     "read_events_since_cursor",
     "submit_request_for_owner",
     "change_registered_agent",
@@ -177,6 +178,12 @@ const PHONE_KEYS: Record<string, string[]> = {
   read_settings: [],
   read_life_conversation: ["before", "ifNot", "pushId"],
   read_voice_note_transcript: ["message"],
+  ...Object.fromEntries([
+    [
+      "reconnect_messaging_network",
+      ["network", "flow", "loginId", "stepId", "type", "answers"],
+    ],
+  ]),
   apply_owner_instruction: [
     "scope",
     "text",

@@ -89,6 +89,8 @@ public protocol LifeAPI: Sendable {
     func pollChatChanges(cursor: String?, wait: Duration) async throws -> ChatChangedPoll
     /// Perform one chat action without message content (`act_in_chat`).
     func actInChat(_ act: ChatAct) async throws -> String
+    /// Restart or advance one messaging bridge sign-in step from this phone (`reconnect_messaging_network`).
+    func reconnectMessagingNetwork(_ request: NetworkReconnectRequest) async throws -> NetworkReconnectReply
     /// A chat voice note's words with their times (`read_voice_note_transcript`), as `VoiceNoteWords`.
     func readVoiceNoteTranscript(message: MessageRef) async throws -> VoiceNoteWords
     /// His `text` in `into` (BCP 47) as he writes in `chat` (`adapt_message_to_chat_language`, his provider), as `TranslatedText`.
@@ -341,6 +343,12 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func actInChat(_ act: ChatAct) async throws -> String {
         try await client.call("act_in_chat", act)
+    }
+
+    public func reconnectMessagingNetwork(_ request: NetworkReconnectRequest) async throws -> NetworkReconnectReply {
+        let text = try await client.call(
+            "reconnect_messaging_network", request, timeout: 40, onProgress: { _ in })
+        return try NetworkReconnectReply.parsed(text)
     }
 
     public func readVoiceNoteTranscript(message: MessageRef) async throws -> VoiceNoteWords {

@@ -27,9 +27,12 @@ import {
 import { pastedValues } from "./matrix-pasted-request";
 import {
   forgetForm,
+  hasRememberedForm,
+  pinFromInstructions,
   readPin,
   rememberForm,
   signBackIn,
+  submitRememberedForm,
 } from "./matrix-remembered-sign-in";
 
 // Public facade for the local Matrix homeserver & bridge sign-in/lifecycle service (`sources/matrix/matrix-service.ts`).
@@ -56,12 +59,14 @@ export const matrixService = {
   cookieValues,
   forgetForm,
   HOMESERVER_URL,
+  hasRememberedForm,
   hasStates,
   isBridgeAdded,
   isBridgeLinked,
   memberNamesOf,
   OWNER,
   pastedValues,
+  pinFromInstructions,
   REFUSED,
   readBlock,
   readInvitedRooms,
@@ -75,5 +80,6 @@ export const matrixService = {
   signInOf,
   startLogin,
   submitLoginStep,
+  submitRememberedForm,
   unlinkBridge,
 } as const;

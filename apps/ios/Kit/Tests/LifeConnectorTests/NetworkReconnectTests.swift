@@ -1,0 +1,139 @@
+import Foundation
+import LifeMessaging
+import LifeTransport
+import LifeWire
+import Synchronization
+import Testing
+
+@Suite("NetworkReconnect")
+struct NetworkReconnectTests {
+    @Test func decodesServerWireFixtures() throws {
+        let stepReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+            wireText("life/reconnect_messaging_network_step.json")
+        )
+        guard case .step(let inputStep) = stepReply else {
+            Issue.record("Expected step reply")
+            return
+        }
+        #expect(inputStep.type == .userInput)
+        #expect(inputStep.loginId == "WA1")
+        #expect(inputStep.stepId == "phone-input")
+        #expect(inputStep.fallbackFlow == "qr")
+        #expect(inputStep.fields.first?.id == "phone")
+
+        let displayReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+            wireText("life/reconnect_messaging_network_display.json")
+        )
+        guard case .step(let displayStep) = displayReply else {
+            Issue.record("Expected display step reply")
+            return
+        }
+        #expect(displayStep.type == .displayAndWait)
+        #expect(displayStep.display?.type == .code)
+        #expect(displayStep.display?.data == "ABCD-EFGH")
+
+        let waitingReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+            wireText("life/reconnect_messaging_network_waiting.json")
+        )
+        #expect(waitingReply == .waiting(loginId: "WA1", stepId: "pair-code"))
+
+        let doneReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+            wireText("life/reconnect_messaging_network_done.json")
+        )
+        #expect(doneReply == .done(network: "whatsapp"))
+    }
+
+    @Test @MainActor func drivesPhoneCodeFlowThroughWaitingToDone() async throws {
+        let stepReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+            wireText("life/reconnect_messaging_network_step.json")
+        )
+        let displayReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+            wireText("life/reconnect_messaging_network_display.json")
+        )
+        let waitingReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+            wireText("life/reconnect_messaging_network_waiting.json")
+        )
+        let doneReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+            wireText("life/reconnect_messaging_network_done.json")
+        )
+
+        let seen = Mutex<[NetworkReconnectRequest]>([])
+        let queue = Mutex<[NetworkReconnectReply]>([
+            stepReply, displayReply, waitingReply, doneReply,
+        ])
+        let doneCalls = Mutex<Int>(0)
+        let store = NetworkReconnectStore(
+            network: "whatsapp",
+            onDone: { doneCalls.withLock { $0 += 1 } },
+            call: { request in
+                seen.withLock { $0.append(request) }
+                return queue.withLock { $0.removeFirst() }
+            }
+        )
+
+        await store.run(.start("whatsapp"))
+        guard case .step(let step) = store.phase else {
+            Issue.record("Expected .step phase, got \(store.phase)")
+            return
+        }
+        #expect(step.loginId == "WA1")
+        #expect(store.alternateFlowLabel(for: "qr") == "Use QR code instead")
+        #expect(store.appOpenURL?.absoluteString == "whatsapp://")
+
+        await store.run(.answering(step, of: "whatsapp", with: ["phone": "+33600000001"]))
+        #expect(store.phase == .done)
+        #expect(doneCalls.withLock { $0 } == 1)
+
+        let requests: [NetworkReconnectRequest] = seen.withLock { $0 }
+        #expect(requests.count == 4)
+        #expect(requests[0] == .start("whatsapp"))
+        #expect(requests[1].type == "user_input")
+        #expect(requests[1].answers == ["phone": "+33600000001"])
+        #expect(requests[2].type == "display_and_wait")
+        #expect(requests[3].type == "display_and_wait")
+    }
+
+    @Test @MainActor func treatsAlreadySignedInRefusalAsDone() async {
+        let doneCalls = Mutex<Int>(0)
+        let store = NetworkReconnectStore(
+            network: "whatsapp",
+            onDone: { doneCalls.withLock { $0 += 1 } },
+            call: { _ in throw MCPError.refused(#"Not done: WhatsApp doesn't need signing in now."#) }
+        )
+        await store.run(.start("whatsapp"))
+        #expect(store.phase == .done)
+        #expect(doneCalls.withLock { $0 } == 1)
+    }
+
+    @Test @MainActor func surfacesRefusalWordsWithoutNotDonePrefix() async {
+        let store = NetworkReconnectStore(network: "instagram") { _ in
+            throw MCPError.refused("Not done: Instagram signs in through a browser on your computer.")
+        }
+        await store.run(.start("instagram"))
+        #expect(store.phase == .failed("Instagram signs in through a browser on your computer."))
+    }
+
+    @Test @MainActor func retriesOnceOnStreamDropWhileWaiting() async throws {
+        let displayReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+            wireText("life/reconnect_messaging_network_display.json")
+        )
+        let doneReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+            wireText("life/reconnect_messaging_network_done.json")
+        )
+        let attempt = Mutex<Int>(0)
+        let store = NetworkReconnectStore(network: "whatsapp") { _ in
+            let count: Int = attempt.withLock { value -> Int in
+                value += 1
+                return value
+            }
+            switch count {
+            case 1: return displayReply
+            case 2: throw MCPError.streamDropped
+            default: return doneReply
+            }
+        }
+        await store.run(.start("whatsapp", flow: "qr"))
+        #expect(store.phase == .done)
+        #expect(attempt.withLock { $0 } == 3)
+    }
+}
