@@ -630,13 +630,13 @@ export function datedProblemsOf(
   );
   const baseExRaw = read("base", EXEMPTIONS);
   const parsedBaseEx: Exemption[] | undefined =
-    baseExRaw !== undefined ? JSON.parse(baseExRaw) : undefined;
+    baseExRaw === undefined ? undefined : JSON.parse(baseExRaw);
   const baseExKeys = parsedBaseEx
     ? new Set(parsedBaseEx.map(exemptionKey))
     : undefined;
   const baseRetRaw = read("base", RETIRING);
   const baseRetList: RetiringEntry[] | undefined =
-    baseRetRaw !== undefined ? JSON.parse(baseRetRaw) : undefined;
+    baseRetRaw === undefined ? undefined : JSON.parse(baseRetRaw);
   const baseRetKeys = baseRetList
     ? new Set(baseRetList.map(retiringKey))
     : undefined;
