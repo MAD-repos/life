@@ -1,14 +1,16 @@
 // The same queue/card/projection builders, on one read-only connection for this worker's lifetime.
-// Each instance runs one job (`items` for GET /naming-queue, `projection` for GET /speakers/map)
+// Each instance runs one job (`items` for GET /naming-queue, `projection` for GET /speakers/map, `likeness` for
+// GET /turns/latest)
 // so a heavy 3D PCA map build never blocks the phone's naming queue.
 import { connect } from "@voice/db";
 import { closeArchive } from "../store/archive";
 import { readNamingSnapshot } from "../store/naming-rows";
 import { namingQueue } from "./naming-queue";
+import { readRecentLikeness } from "./sounds-like";
 
 interface WorkerInit {
   file: string;
-  kind: "items" | "projection";
+  kind: "items" | "likeness" | "projection";
 }
 
 declare const self: Worker;
@@ -22,9 +24,12 @@ self.onmessage = ({ data }: MessageEvent<WorkerInit | null>) => {
     ({ kind } = data);
   }
   // Revision and rows belong to one SQLite snapshot; naming writes can proceed through WAL.
-  const result = readNamingSnapshot(db, () =>
-    kind === "items" ? queue.items() : queue.projection()
-  );
+  const result = readNamingSnapshot(db, () => {
+    if (kind === "likeness") {
+      return readRecentLikeness(db);
+    }
+    return kind === "items" ? queue.items() : queue.projection();
+  });
   self.postMessage(result);
 };
 process.on("exit", () => closeArchive(db));

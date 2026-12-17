@@ -4,11 +4,16 @@ import Incidents
 import LifeUI
 import OwnerSettings
 import PendantProtocol
+import ServerAPI
 import SourceStore
 import SwiftUI
+import Upload
 
 struct PendantScreen: View {
     let capture: CaptureFacts
+    /// What the voice server heard last, `nil` until it answered (`PendantView`).
+    var latest: LatestTurns?
+    var journey: SoundJourney?
     let actions: PendantActions
 
     @Environment(\.dismiss) private var dismiss
@@ -16,6 +21,8 @@ struct PendantScreen: View {
     /// The recovery button tapped last, and what came of it (`RowState.tap`).
     @State private var recovering: Recovery?
     @State private var recovered = RowState.known
+    /// The row he reads at the top of the page, which stays put when new speech lands above it.
+    @State private var readRow: String?
 
     var body: some View {
         TimelineView(.explicit(capture.boundaries(after: .now))) { timeline in
@@ -24,24 +31,30 @@ struct PendantScreen: View {
             let reading = PendantReading(
                 status: capture.status, context: capture.context, recordingSince: capture.recordingSince,
                 lowBatteryPercent: settings.lowBattery ? settings.lowBatteryPercent : nil, now: now)
-            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Metrics.gutter) {
-                        status(reading)
-                        if reading.state != .noPendant { boxes }
+            ScrollView {
+                VStack(alignment: .leading, spacing: Metrics.gutter) {
+                    status(reading, now: now)
+                    if reading.state != .noPendant {
+                        boxes
+                        if let journey { SoundJourneyView(journey: journey) }
+                        if let latest {
+                            LatestTurnsView(latest: latest).padding(.top, Metrics.Spacing.m).appears(Motion.fade)
+                        }
                     }
-                    .padding(.horizontal, Metrics.gutter)
-                    .padding(.bottom, Metrics.Spacing.l)
-                    .readingWidth()
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .scrollEdgeEffectStyle(.soft, for: .vertical)
-                .refreshable { await actions.refresh() }
-                footer(reading)
+                .padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.l)
+                .readingWidth()
             }
-            .padding(.top, Metrics.Spacing.l)
+            .scrollPosition(id: $readRow, anchor: .top)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
+            .refreshable { await actions.refresh() }
+            .safeAreaBar(edge: .bottom) { if reading.state == .noPendant { pairButton } }
             .background(Palette.sheet)
             .toolbar {
+                if reading.state != .noPendant {
+                    ToolbarItem(placement: .topBarLeading) { more }
+                }
                 CloseItem { dismiss() }
             }
         }
@@ -55,7 +68,7 @@ struct PendantScreen: View {
 
     /// The pendant's page, like a profile (the lab's D): its light as a round face, its name, one line; pause at the
     /// end while it is fine; when it needs him, only the fix: why, and the answer that does it.
-    private func status(_ reading: PendantReading) -> some View {
+    private func status(_ reading: PendantReading, now: Date) -> some View {
         VStack(spacing: Metrics.Spacing.m) {
             let isOn = reading.state == .recording && !reading.isFlag
             Circle().fill(Palette.tint).frame(width: Metrics.Tile.light, height: Metrics.Tile.light)
@@ -75,6 +88,9 @@ struct PendantScreen: View {
             if let line = line(reading) {
                 Text(line).font(.line).foregroundStyle(reading.isFlag ? Palette.flag : Palette.muted)
                     .multilineTextAlignment(.center)
+            }
+            if reading.state != .noPendant, let battery = capture.battery(now: now) {
+                BatteryLine(battery: battery)
             }
             if reading.lowBattery != nil { Text("Charge it soon.").font(.bodyStrong).foregroundStyle(Palette.flag) }
             if reading.conditions.isEmpty, reading.state == .recording || reading.pausedAt != nil {
@@ -137,20 +153,18 @@ struct PendantScreen: View {
         }
     }
 
-    @ViewBuilder private func footer(_ reading: PendantReading) -> some View {
-        Group {
-            if reading.state == .noPendant {
-                Button("Pair a pendant") { door?.open(.pendantPair) }.buttonStyle(.pill(.filled))
-                    .accessibilityIdentifier("pendant.pair")
-            } else {
-                QuietChip("Replace this pendant", symbol: "arrow.left.arrow.right") { door?.open(.pendantReplace) }
-                    .frame(
-                        maxWidth: .infinity, minHeight: Metrics.tapTarget
-                    )
-                    .accessibilityIdentifier("pendant.replace")
-            }
+    private var pairButton: some View {
+        Button("Pair a pendant") { door?.open(.pendantPair) }.buttonStyle(.pill(.filled))
+            .accessibilityIdentifier("pendant.pair")
+            .padding(.horizontal, Metrics.gutter).padding(.bottom, Metrics.Spacing.l)
+    }
+
+    /// What he needs once in a long while, out of the way of the page.
+    private var more: some View {
+        Menu("More", systemImage: "ellipsis") {
+            Button("Replace this pendant", systemImage: "arrow.left.arrow.right") { door?.open(.pendantReplace) }
+                .accessibilityIdentifier("pendant.replace")
         }
-        .padding(.horizontal, Metrics.gutter)
-        .padding(.bottom, Metrics.Spacing.l)
+        .accessibilityIdentifier("pendant.more")
     }
 }

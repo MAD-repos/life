@@ -241,6 +241,10 @@ export function excerptSampler(
       lastError,
       lastOkAt,
     }),
+    // Whether this job's voices are being listened to now.
+    isListeningTo: (jobId: string) => busy.has(jobId),
+    // Whether voices are listened to at all.
+    isOn: () => speechServiceSet(config),
     // After a transcript is stored.
     job,
     // Held jobs with audio store audio not cut yet, least recently attempted first. A failed job

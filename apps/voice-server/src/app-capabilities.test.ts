@@ -77,7 +77,7 @@ test("voice-token-hash-boundary: each explicit capability is independently revok
           env.db,
           {
             intelligence: null,
-            queue: { items: () => [], map: () => null },
+            queue: { items: () => [], likeness: () => [], map: () => null },
             search: null,
           }
         )
@@ -97,7 +97,7 @@ test("voice-token-hash-boundary: each explicit capability is independently revok
     const app = createApp(
       services(testConfig("http://localhost:1", hashes), env.db, {
         intelligence: null,
-        queue: { items: () => [], map: () => null },
+        queue: { items: () => [], likeness: () => [], map: () => null },
         search: null,
       })
     );
@@ -135,7 +135,7 @@ test("voice-reader-route-contract: Life's real route matcher and the server's ri
         fixture.db,
         {
           intelligence: null,
-          queue: { items: () => [], map: () => null },
+          queue: { items: () => [], likeness: () => [], map: () => null },
           search: null,
         }
       )

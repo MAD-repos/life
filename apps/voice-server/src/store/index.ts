@@ -146,7 +146,7 @@ export {
   markExcerptAttempted,
   settleInterruptedSends,
 } from "./job-lifecycle";
-export { jobAudioCounts, jobPipeline } from "./job-status";
+export { heldSpeech, jobAudioCounts, jobPipeline } from "./job-status";
 export {
   type AdmissionPrice,
   admit,
@@ -339,7 +339,14 @@ export {
 } from "./tiering";
 export { recorded, saveTimeline } from "./timeline-spans";
 export { updateTitle } from "./titles";
-export { jobTurns, storedTranscript, turnsIn } from "./transcript-rows";
+export {
+  jobTurns,
+  listenedAtOf,
+  newestTurns,
+  RECENT_TURNS,
+  storedTranscript,
+  turnsIn,
+} from "./transcript-rows";
 export {
   deleteJobTurns,
   insertJobTurns,

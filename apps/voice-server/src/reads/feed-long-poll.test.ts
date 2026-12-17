@@ -10,7 +10,7 @@ test("a long poll answers as soon as something is written, and empty at its time
   const env = testDb();
   const s = services(testConfig("http://localhost:1"), env.db, {
     intelligence: null,
-    queue: { items: () => [], map: () => null },
+    queue: { items: () => [], likeness: () => [], map: () => null },
     search: null,
   });
   const app = createApp(s);

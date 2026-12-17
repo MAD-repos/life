@@ -6,6 +6,7 @@ export type { ApiEnv } from "./common";
 export { conversationRoutes } from "./conversations";
 export { dictationRoutes } from "./field-dictation";
 export { healthRoutes } from "./health";
+export { latestTurnRoutes } from "./latest-turns";
 export { pageRoutes } from "./pages";
 export { placeRoutes } from "./places";
 export { searchRoutes } from "./search";

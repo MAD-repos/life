@@ -19,6 +19,20 @@ export function jobPipeline(db: Db, since: number) {
   return t;
 }
 
+/** Speech held without words, in seconds, and since when the oldest (epoch ms); `gaveUp`: failed since `since`, never
+ * sent again, its pages its own. */
+export function heldSpeech(db: Db, since: number) {
+  interface Row {
+    gathering: number;
+    gaveUp: number;
+    oldest: number | null;
+    queued: number;
+    writing: number;
+  }
+  const [held] = db.all<Row>(heldSpeechSql(since)) as [Row];
+  return held;
+}
+
 export function jobAudioCounts(db: Db) {
   const [counts] = db.all<{ with: number | null; without: number | null }>(
     sql`select sum(object_key is not null) as "with", sum(object_key is null) as without
@@ -40,3 +54,18 @@ export const jobPipelineSql = (since: number) => sql`
   (select total(s.value ->> 1 - s.value ->> 0) from speech_fragments f, json_each(f.map, '$.segments') s
    where f.object_key is not null) as speechMs
  from queued, submitted`;
+
+export const heldSpeechSql = (since: number) => sql`
+ with waiting as (
+  select state, prepared_duration_seconds as seconds, created_at from transcription_jobs
+   where state in ('queued', 'submitted') and (${waitsForCredits()}) is not true
+ ), open as (
+  select f.created_at, (select total(s.value ->> 1 - s.value ->> 0) / 1000 from json_each(f.map, '$.segments') s) as seconds
+   from speech_fragments f where f.object_key is not null
+ )
+ select (select total(seconds) from open) as gathering,
+  (select total(seconds) from waiting where state = 'queued') as queued,
+  (select total(seconds) from waiting where state = 'submitted') as writing,
+  (select min(created_at) from (select created_at from waiting union all select created_at from open)) as oldest,
+  (select total(prepared_duration_seconds) from transcription_jobs
+   where state = 'failed' and updated_at >= ${since}) as gaveUp`;

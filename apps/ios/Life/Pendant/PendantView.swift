@@ -2,19 +2,29 @@ import Capture
 import Incidents
 import LifeUI
 import PendantProtocol
+import ServerAPI
 import SwiftUI
 import Upload
 
-/// The Pendant, full screen: what state it is in, what to do about it, its facts, and what is not on the Mac yet. Reads the
-/// stores; `PendantScreen` draws plain values so previews can show every state.
+/// The Pendant, full screen: what state it is in, what to do about it, where its sound is and what was heard last. Reads
+/// the stores and the voice server; `PendantScreen` draws plain values so previews can show every state.
 struct PendantView: View {
     @Environment(CaptureStore.self) private var capture
     @Environment(SyncStore.self) private var sync
     @Environment(\.scenePhase) private var scenePhase
+    /// The voice server's last answer, kept while a read fails.
+    @State private var latest: LatestTurns?
+    /// Whether it answers, and when the last read ended.
+    @State private var health = PullHealth()
+    @State private var readAt = Date.now
+
+    /// New words show within this; each read is one small answer, and only while the page is seen.
+    private static let readsEvery: Duration = .seconds(2)
 
     var body: some View {
         PendantScreen(
             capture: CaptureFacts(capture, macDictatingSince: sync.macDictatingSince, uploads: sync.uploads),
+            latest: latest, journey: journey,
             actions: PendantActions(capture: capture)
         )
         // On screen in the foreground: keep "Recording." backed by current evidence. A status every
@@ -23,7 +33,32 @@ struct PendantView: View {
             guard scenePhase == .active else { return }
             await capture.watchLive()
         }
+        .task(id: scenePhase == .active ? sync.server : nil) {
+            guard scenePhase == .active else { return }
+            await follow()
+        }
         .notesOpening(.pendant)
+    }
+
+    private var journey: SoundJourney {
+        SoundJourney(
+            held: whatIsNotOnTheMac(backlog: capture.shown.backlog, uploads: sync.uploads, now: readAt),
+            wordless: latest?.wordless, isPaired: sync.isPaired, isComputerAway: health.isEstablished, now: readAt)
+    }
+
+    /// Reads what was heard last until the page or the app goes away, or another server is paired.
+    private func follow() async {
+        while !Task.isCancelled, let client = sync.client {
+            do {
+                latest = try await client.latestTurns()
+                health.succeeded()
+            } catch {
+                guard !Task.isCancelled else { return }
+                health.failed(error)
+            }
+            readAt = .now
+            try? await Task.sleep(for: Self.readsEvery)
+        }
     }
 }
 

@@ -6,6 +6,13 @@ export {
 } from "./conversation-state";
 export { feed, parseCursor, SEQ, waitForChange } from "./feed";
 export { askForUploads, TICK_MS } from "./latency";
+export {
+  latestPassages,
+  listeningStates,
+  voiceStates,
+  wordless,
+  wordlessBlockers,
+} from "./latest-turns";
 export { spendingOf } from "./spending";
 export {
   BackupStatus,

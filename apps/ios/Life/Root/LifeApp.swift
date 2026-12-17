@@ -55,7 +55,9 @@ struct LifeApp: App {
     #if DEBUG
         /// The design system's catalog, one page of it (`-catalog values 600`: its page, then where to start), instead of the app.
         @ViewBuilder private var catalogOrRoot: some View {
-            if let at = CommandLine.arguments.firstIndex(of: "-catalog") {
+            if let demo = PendantDemo.selected {
+                PendantDemo(state: demo).stores(of: appDelegate)
+            } else if let at = CommandLine.arguments.firstIndex(of: "-catalog") {
                 let rest = CommandLine.arguments.dropFirst(at + 1)
                 if let page = rest.first, !page.hasPrefix("-") {
                     CatalogView(

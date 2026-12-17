@@ -444,3 +444,56 @@ test("a voice with no samples comes after the ones with names to offer", () => {
       .map((c) => c.id)
   ).toEqual([`${heard.jobId}/guest`, `${silent.jobId}/guest`]);
 });
+
+test("whom a new voice sounds like is worked out off the request, and follows a correction", async () => {
+  const person = (name: string) =>
+    env.db.insert(people).values({ name }).returning().get()?.id ?? "";
+  const known = seed();
+  assign(env.db, {
+    jobId: known.jobId,
+    speakerLabel: "guest",
+    target: { kind: "person", personId: person("Ana") },
+    turnIndex: null,
+  });
+  const at = clock().getTime() - 5 * 60_000;
+  const { id, jobId } = seedConversation(
+    env.db,
+    [{ end: 9, speakerId: "guest", start: 0, text: "Made-up words." }],
+    { at, ms: 60_000 }
+  );
+  keepServerSamples(env.db, jobId, [
+    {
+      conversationId: id,
+      durationSeconds: 9,
+      embedding: [1, 0],
+      jobId,
+      modelId: "test",
+      modelRevision: "r1",
+      speakerLabel: "guest",
+      turnIndex: 0,
+    },
+  ]);
+  const queue = cache();
+  const likeness = async (isDone: (people: string[]) => boolean) => {
+    for (let i = 0; i < 1000; i += 1) {
+      const found = queue.likeness().map((like) => like.personId);
+      if (isDone(found)) {
+        return found;
+      }
+      // biome-ignore lint/performance/noAwaitInLoops: await the worker's answer
+      await Bun.sleep(5);
+    }
+    throw new Error("The likeness worker did not answer");
+  };
+  // Nothing is known yet, so the first ask answers at once, empty.
+  expect(queue.likeness()).toEqual([]);
+  const [ana] = await likeness((found) => found.length > 0);
+  const bo = person("Bo");
+  assign(env.db, {
+    jobId: known.jobId,
+    speakerLabel: "guest",
+    target: { kind: "person", personId: bo },
+    turnIndex: null,
+  });
+  expect(await likeness((found) => found[0] !== ana)).toEqual([bo]);
+});

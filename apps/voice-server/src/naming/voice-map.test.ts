@@ -55,6 +55,7 @@ const app = () => {
       intelligence: null,
       queue: {
         items: () => queue.items(),
+        likeness: () => [],
         map: () => map,
       },
     })
@@ -286,6 +287,7 @@ test("map read keeps queue cards/order, ranks through speakers and separates mod
   const { owner, guest, cards, sampleId } = seedMap();
   const queue = {
     items: () => cards,
+    likeness: () => [],
     map: () => readVoiceMap(env.db, cards),
   };
   const server = createApp(
@@ -647,6 +649,7 @@ test("map names clips in place before the existing several answer, retaining eac
   );
   const queue = {
     items: () => cards,
+    likeness: () => [],
     map: () => readVoiceMap(env.db, cards),
   };
   const server = createApp(

@@ -2539,6 +2539,124 @@
         },
         "required": ["endedAt", "id", "source", "startedAt"]
       },
+      "LatestTurns": {
+        "type": "object",
+        "properties": {
+          "passages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "startAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "turns": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "speaker": {
+                        "type": "object",
+                        "properties": {
+                          "isOwner": {
+                            "type": "boolean"
+                          },
+                          "match": {
+                            "type": ["number", "null"],
+                            "description": "Likeness to that person's voice, 0 to 1, when sound decided; never a probability"
+                          },
+                          "name": {
+                            "type": ["string", "null"]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "guess",
+                              "named",
+                              "pending",
+                              "recognized",
+                              "too_short",
+                              "unmatched"
+                            ],
+                            "description": "named: the owner said. recognized: matched by sound. guess: sounds most like `name`, not enough to name. pending: not listened to yet. too_short: too little speech to tell. unmatched: no name for it"
+                          },
+                          "voice": {
+                            "type": "string",
+                            "description": "The same for every turn of one voice"
+                          }
+                        },
+                        "required": [
+                          "isOwner",
+                          "match",
+                          "name",
+                          "state",
+                          "voice"
+                        ]
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "turnIndex": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["speaker", "text", "turnIndex"]
+                  }
+                },
+                "voices": {
+                  "type": "string",
+                  "enum": ["done", "identifying", "off", "waiting"],
+                  "description": "How far the voices got: a passage's are listened to together"
+                }
+              },
+              "required": ["jobId", "startAt", "turns", "voices"]
+            },
+            "description": "Whole passages, newest first, their turns in the order spoken: about 40 turns, none over a day old. Hidden words are left out"
+          },
+          "wordless": {
+            "type": "object",
+            "properties": {
+              "blockedBy": {
+                "type": ["string", "null"],
+                "enum": ["mac_away", "transcription_off", null]
+              },
+              "gatheringSeconds": {
+                "type": "number"
+              },
+              "gaveUpSeconds": {
+                "type": "number",
+                "description": "Of the last day, speech whose words will never come"
+              },
+              "queuedSeconds": {
+                "type": "number"
+              },
+              "waitingSince": {
+                "type": ["string", "null"],
+                "format": "date-time",
+                "description": "When the oldest of it arrived"
+              },
+              "writingSeconds": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "blockedBy",
+              "gatheringSeconds",
+              "gaveUpSeconds",
+              "queuedSeconds",
+              "waitingSince",
+              "writingSeconds"
+            ],
+            "description": "Speech held without words yet"
+          }
+        },
+        "required": ["passages", "wordless"]
+      },
       "Conversation": {
         "type": "object",
         "properties": {
@@ -5683,6 +5801,24 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/QuietRange"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "device"
+      }
+    },
+    "/turns/latest": {
+      "get": {
+        "description": "What was heard last and how far it got, for the phone's Pendant page, read again every few seconds while it is on screen. A passing view of a bounded window: the feed (`GET /changes`) is the record.",
+        "responses": {
+          "200": {
+            "description": "The newest passages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatestTurns"
                 }
               }
             }
