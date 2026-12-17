@@ -23,6 +23,43 @@ const accessOf = (
   };
 };
 
+/**
+ * Agent `a`'s tool servers: the agent tool server, and Life's reads when it has them. On a read-only turn the first is
+ * approved whole: Codex asks before a tool marked as writing and the readers' server declines every ask, so without it
+ * such a turn could never finish, wait or save its notes. That server lists a reader's tools only.
+ */
+function mcpServersOf(
+  a: Agent,
+  reads: ReturnType<typeof hostReadsOf>
+): Record<string, unknown> {
+  const traceHeaders = a.agentToolConnection.traceId
+    ? { [TRACE_HEADER]: a.agentToolConnection.traceId }
+    : {};
+  return {
+    [AGENT_SERVICE_ID]: {
+      ...(a.power === "reads"
+        ? { default_tools_approval_mode: "approve" }
+        : {}),
+      http_headers: {
+        Authorization: `Bearer ${a.agentToolConnection.key}`,
+        ...traceHeaders,
+      },
+      url: a.agentToolConnection.url,
+    },
+    ...(reads
+      ? {
+          [READS_SERVER]: {
+            http_headers: {
+              Authorization: `Bearer ${reads.key}`,
+              ...traceHeaders,
+            },
+            url: reads.url,
+          },
+        }
+      : {}),
+  };
+}
+
 /** A second Life uses its own CODEX_HOME, without personal config, project docs, skills, extra features or web search. */
 export const SECOND_LIFE_CODEX = {
   features: Object.fromEntries(
@@ -56,12 +93,6 @@ export const MAIN_SESSION_CODEX = {
   skills: { bundled: { enabled: false }, include_instructions: false },
 };
 
-/**
- * A read-only turn's agent tool server alone: Codex asks before a tool marked as writing and the readers' server declines
- * every ask, so without it such a turn could never finish, wait or save its notes. That server lists a reader's tools only.
- */
-const APPROVED_TOOLS = { default_tools_approval_mode: "approve" };
-
 /** Agent `a`'s thread params on the shared server: its agent tool server, model, folder, rules, and its tools' agent. */
 export function codexThreadParamsOf(
   a: Agent,
@@ -72,30 +103,6 @@ export function codexThreadParamsOf(
   const reads = hostReadsOf(a, isOwn);
   const isFull = isFullSession(a, isOwn);
   const isSlim = isFull && a.isMainSession === true;
-  const traceHeaders = a.agentToolConnection.traceId
-    ? { [TRACE_HEADER]: a.agentToolConnection.traceId }
-    : {};
-  const mcpServers: Record<string, unknown> = {
-    [AGENT_SERVICE_ID]: {
-      ...(a.power === "reads" ? APPROVED_TOOLS : {}),
-      http_headers: {
-        Authorization: `Bearer ${a.agentToolConnection.key}`,
-        ...traceHeaders,
-      },
-      url: a.agentToolConnection.url,
-    },
-    ...(reads
-      ? {
-          [READS_SERVER]: {
-            http_headers: {
-              Authorization: `Bearer ${reads.key}`,
-              ...traceHeaders,
-            },
-            url: reads.url,
-          },
-        }
-      : {}),
-  };
   // `LIFE_AGENT_SERVICE_AGENT`: the resource sample sums every tool the thread runs under its agent (`agentPidsOf`).
   const agentEnv = { set: { LIFE_AGENT_SERVICE_AGENT: a.id } };
   const config: Record<string, unknown> = {
@@ -113,7 +120,7 @@ export function codexThreadParamsOf(
           shell_environment_policy: agentEnv,
         }),
     ...(isSlim ? MAIN_SESSION_CODEX : {}),
-    ...(hasExternalTools ? {} : { mcp_servers: mcpServers }),
+    ...(hasExternalTools ? {} : { mcp_servers: mcpServersOf(a, reads) }),
     // The thread compacts past an agent's window (Codex's own: near its model's, 500k on Sol).
     model_auto_compact_token_limit: AGENT_CONTEXT_TOKENS,
     // A thinking model shows an open reasoning item, so the silent-model timer never cuts it (`SILENT_CODEX_MS`).
