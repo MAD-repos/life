@@ -9,11 +9,11 @@ const listedTest = test.skipIf(!process.env.LIFE_LISTED);
 
 const system = "docs/design/system";
 const app = "apps/ios/Life";
-const lifeUI = "apps/ios/LifeUI";
+const lifeUi = "apps/ios/LifeUI";
 // Every phone target a person sees: the app, its card framework, the Watch, the widgets, the expanded notification.
 const phoneDirs = [
   app,
-  lifeUI,
+  lifeUi,
   ...["Watch", "Widgets", "NotificationContent", "Shared"].map(
     (dir) => `apps/ios/${dir}`
   ),
@@ -21,7 +21,7 @@ const phoneDirs = [
 const source = (file: string) =>
   readFileSync(join(LIFE_CODE_DIR, file), "utf8");
 const { uiCopy } = await import(join(LIFE_CODE_DIR, system, "ui-copy.js"));
-const swiftCopy = source(`${lifeUI}/UICopy.swift`);
+const swiftCopy = source(`${lifeUi}/UICopy.swift`);
 const swiftString = /static let (\w+) = "([^"]+)"/g;
 const shared = Object.entries(uiCopy).filter(
   (pair): pair is [string, string] => typeof pair[1] === "string"
@@ -86,7 +86,7 @@ test("the phone's words never name the Mac", () => {
     LIFE_CODE_DIR,
     [
       app,
-      lifeUI,
+      lifeUi,
       `${ios}/Kit/Sources`,
       `${ios}/LifeWire/Sources`,
       `${ios}/project.yml`,
