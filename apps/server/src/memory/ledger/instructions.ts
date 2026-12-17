@@ -4,6 +4,7 @@ import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { readAppendedMatching } from "../../core/jsonl";
 import { withSyncLock } from "../../core/lock";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { briefText, readOwnerName } from "../../models/prompt-parts";
 import { InstructionId, isoDateTime } from "../../records/fields";
 import { EventFilter } from "../../records/registered-agent";
@@ -11,7 +12,7 @@ import { deletionsNow } from "../corrections/corrections";
 import type { Deletions, HoldsDeleted } from "../corrections/deletions";
 import { isGone } from "../corrections/deletions";
 import { readMergedInto } from "../matters/matter-index-reads";
-import { MEMORY, OUT } from "../store/memory-paths";
+import { MEMORY } from "../store/memory-paths";
 
 // What he wants of Life, in his words (an instruction: "draft for anyone whose number ends in 3", "keep it short"),
 // held until he ends or replaces it. Its scope is words too, applied by the model that reads it
@@ -240,7 +241,7 @@ export const onMattersNow = (
 /** Serialize the short check and append across the phone, session and CLI. Never hold across a model call. */
 export const withInstructionLock: <T>(run: () => T) => T = <T>(
   run: () => T
-): T => withSyncLock(join(OUT, "instructions.lock"), run);
+): T => withSyncLock(join(LIFE_STATE_DIR, "instructions.lock"), run);
 
 type Replacements = Pick<OwnerInstruction, "replaces" | "alsoReplaces">;
 export const predecessorsOf: (i: Replacements) => string[] = (
