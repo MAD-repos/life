@@ -344,20 +344,15 @@ test("archiveHealth counts overlaps over 5,000 live conversations well within 50
   expect(elapsedMs).toBeLessThan(500);
 });
 
-test("voice-archive-stranded-names-plan: strandedNames uses a non-correlated list subquery", () => {
+test("voice-archive-stranded-names-plan: strandedNames checks each named job once, by its own turns", () => {
   const plan = env.db
     .all<{ detail: string }>(sql`explain query plan ${STRANDED_NAMES_SQL}`)
     .map((r) => r.detail)
     .join(" | ");
-  const bounded = (text: string) =>
-    text.includes("LIST SUBQUERY") &&
-    !text.includes("CORRELATED SCALAR SUBQUERY");
-  expect(bounded(plan)).toBe(true);
-  const correlated = env.db
-    .all<{ detail: string }>(
-      sql`explain query plan select count(*) from speaker_assignments a where exists (select 1 from turns t where t.job_id = a.job_id)`
-    )
-    .map((row) => row.detail)
-    .join(" | ");
-  expect(bounded(correlated)).toBe(false);
+  // Not a correlated check per assignment row (8.6 s on a month's archive), and not the whole
+  // `conversation_jobs` view (every turn row of the archive read for its job id).
+  expect(plan).toContain("LIST SUBQUERY");
+  expect(plan).toContain("MATERIALIZE named");
+  expect(plan).toContain("sqlite_autoindex_turns_1 (job_id=?)");
+  expect(plan).not.toContain("turns_start_at");
 });

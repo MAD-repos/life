@@ -8,6 +8,7 @@ import type {
 import {
   hasRawPages,
   holdsPages,
+  isJobHeldSql,
   transcriptionJobs as jobs,
   sources,
   speechFragments,
@@ -754,7 +755,7 @@ export const readPendingJobExcerpts = (db: Db, limit = 50) =>
       and(
         isNull(transcripts.excerptsAt),
         isNotNull(transcriptionJobs.objectKey),
-        sql`exists (select 1 from conversation_jobs c where c.job_id = ${transcripts.jobId})`
+        isJobHeldSql(sql`${transcripts.jobId}`)
       )
     )
     .orderBy(

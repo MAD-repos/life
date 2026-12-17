@@ -2,18 +2,22 @@ import type { Db } from "@voice/db";
 import {
   speakerAssignments as assignments,
   conversationJobs,
+  isJobHeldSql,
   transcripts,
 } from "@voice/db/schema";
 import { and, eq, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { assignmentSamples } from "./assignments";
 
+// Transcribed jobs with voice samples that a live conversation holds, each checked by its own turns.
 export function sampledLiveJobs(db: Db) {
   return db
-    .selectDistinct({ jobId: conversationJobs.jobId })
-    .from(conversationJobs)
-    .innerJoin(transcripts, eq(transcripts.jobId, conversationJobs.jobId))
+    .select({ jobId: transcripts.jobId })
+    .from(transcripts)
     .where(
-      sql`exists (select 1 from voice_samples s where s.job_id = ${conversationJobs.jobId})`
+      and(
+        sql`exists (select 1 from voice_samples s where s.job_id = ${transcripts.jobId})`,
+        isJobHeldSql(sql`${transcripts.jobId}`)
+      )
     )
     .all();
 }

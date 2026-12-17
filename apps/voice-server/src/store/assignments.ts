@@ -5,6 +5,7 @@ import {
   speakerAssignments as assignments,
   conversationJobs,
   conversations as conversationRows,
+  isJobHeldSql,
   people,
   speakerAssignments,
   turns as turnRows,
@@ -278,7 +279,7 @@ export function expireVoiceSamples(db: Db) {
     where not exists (select 1 from ${voiceProfiles} p where p.sample_id = s.id)
       and (
         (s.created_at < ${days(1)}
-          and not exists (select 1 from ${conversationJobs} j where j.job_id = s.job_id))
+          and not ${isJobHeldSql(sql`s.job_id`)})
         or exists (
           select 1 from ${assignments} a
           where a.job_id = s.job_id and a.speaker_label = s.speaker_label
