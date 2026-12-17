@@ -1,7 +1,6 @@
 import LifeNavigation
 import LifeWire
 import LifeUI
-import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -35,7 +34,7 @@ enum OutsideThread {
     /// iOS's Files picker: one folder, or any files, several at once.
     case filesPicker(types: [UTType], picked: (Result<[URL], any Error>) -> Void)
     /// iOS's photo library picker, several at once.
-    case photos(limit: Int, picked: ([PhotosPickerItem]) -> Void)
+    case photos(limit: Int, picked: ([AskAttachment]) -> Void)
     /// The camera, for one photo.
     case camera(picked: (UIImage) -> Void)
     /// One file, full page (his ask's or a card's), the system's Quick Look of it.
@@ -254,10 +253,6 @@ private struct ModalLevel: ViewModifier {
         if case .filesPicker(let types, let picked)? = top?.what { (types, picked) } else { nil }
     }
 
-    private var photos: (limit: Int, picked: ([PhotosPickerItem]) -> Void)? {
-        if case .photos(let limit, let picked)? = top?.what { (limit, picked) } else { nil }
-    }
-
     private var fullScreen: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
@@ -269,7 +264,7 @@ private struct ModalLevel: ViewModifier {
     private var sheet: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
-        case .pendant, .camera, .confirm, .filesPicker, .photos: return nil
+        case .pendant, .camera, .confirm, .filesPicker: return nil
         default: return top
         }
     }
@@ -280,7 +275,6 @@ private struct ModalLevel: ViewModifier {
 
     func body(content: Content) -> some View {
         let files = files
-        let photos = photos
         return
             content
             .fullScreenCover(
@@ -289,7 +283,17 @@ private struct ModalLevel: ViewModifier {
                 AnyView(sheetPage(shown.what).modifier(Self(level: level + 1)))
             }
             .sheet(item: Binding(get: { sheet }, set: { if $0 == nil { door.closeModal(from: level) } })) { shown in
-                AnyView(sheetPage(shown.what).modifier(Self(level: level + 1)))
+                if case .photos(let limit, let picked) = shown.what {
+                    AttachmentPhotos(limit: limit) { attachments in
+                        guard top?.id == shown.id else { return }
+                        door.closeModal(from: level)
+                        if !attachments.isEmpty { picked(attachments) }
+                    }
+                    .id(shown.id)
+                    .modifier(Self(level: level + 1))
+                } else {
+                    AnyView(sheetPage(shown.what).modifier(Self(level: level + 1)))
+                }
             }
             .alert(confirmation?.title ?? "", isPresented: isShown(confirmation != nil), presenting: confirmation) {
                 c in
@@ -305,17 +309,6 @@ private struct ModalLevel: ViewModifier {
             ) { result in
                 files?.picked(result)
             }
-            .photosPicker(
-                isPresented: isShown(photos != nil),
-                // A pick dismisses the picker without clearing its entry here: close it, or the next Photos opens nothing.
-                selection: Binding(
-                    get: { [] },
-                    set: {
-                        photos?.picked($0)
-                        door.closeModal(from: level)
-                    }),
-                maxSelectionCount: photos?.limit ?? 1, selectionBehavior: .ordered, matching: .images
-            )
     }
 
     @ViewBuilder private func sheetPage(_ what: OutsideThread) -> some View {

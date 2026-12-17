@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+const COMPLETE_PICK =
+  /if photos\.count == count \{\s+finish\(photos\)\s+\} else \{\s+partial = photos/u;
 const CHAT_HEIGHT =
   /\.defaultScrollAnchor\(\.bottom\)\s*\}\s*\.frame\(maxHeight: (?!\.infinity)/;
 const SCENE_LINK = /^\[.+\](?:\(.+\)|\[.+\])$/;
@@ -716,6 +718,25 @@ for (const [id, check] of Object.entries(checks)) {
 }
 
 describe("composer", () => {
+  test("the photo picker belongs to one sheet and partial imports require a second choice", () => {
+    const door = app("Root/OutsideThread");
+    const picker = app("Field/AttachmentPhotos");
+    expect(door).toContain("guard top?.id == shown.id");
+    expect(door).not.toContain(".photosPicker(");
+    expect(picker).toContain("selection: $selection, maxSelectionCount: limit");
+    expect(picker).toContain(".photosPickerStyle(.inline)");
+    expect(picker).toContain(".filesPicker(types: [.image])");
+    expect(picker).toContain("guard !Task.isCancelled else { return }");
+    expect(picker).toMatch(COMPLETE_PICK);
+    expect(picker).toContain('available") { finish(partial) }');
+  });
+
+  test("the app link has its own ground over scrolling translations", () => {
+    const header = app("Messaging/MessagingComponents");
+    const link = header.slice(header.indexOf("ChatOpenLink(open: open)"));
+    expect(link.split("}")[0]).toContain(".background(Palette.bg)");
+  });
+
   test("the rail is read before either tab appears", () => {
     const rootView = app("Root/RootView");
     expect(rootView).toContain("@Environment(\\.systemRailEdge)");

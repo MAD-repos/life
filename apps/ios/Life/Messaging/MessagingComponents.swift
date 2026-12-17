@@ -76,6 +76,7 @@ extension View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, Metrics.Spacing.l)
                     .padding(.top, Metrics.Spacing.s).padding(.bottom, Metrics.Spacing.xl)
+                    .background(Palette.bg)
             }
         }
     }

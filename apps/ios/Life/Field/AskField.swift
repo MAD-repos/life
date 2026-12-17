@@ -183,12 +183,8 @@ struct AskField: View {
                     life.cards.pairing, owner, life.pairedLife
                 )
                 door.open(
-                    .photos(limit: AskAttachment.most - attachments.count) { items in
-                        Task {
-                            add(
-                                await AskAttachment.photos(items), pairing: startPairing, owner: startOwner,
-                                target: target)
-                        }
+                    .photos(limit: AskAttachment.most - attachments.count) { photos in
+                        add(photos, pairing: startPairing, owner: startOwner, target: target)
                     })
             } label: {
                 Label {

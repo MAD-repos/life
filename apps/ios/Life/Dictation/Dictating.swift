@@ -79,8 +79,8 @@ struct Dictating: ViewModifier {
         let client: ServerClient = mode == .pairedHost ? (sync.client ?? .unpaired) : .unpaired
         let hostWords: Dictation.Words = { [target] in try await client.dictationWords($0, target: target) }
         run.dictation.route(
-            to: mode, target: target,
+            to: mode,
             apple: DictationDestination(begin: appleBegin, words: appleWords),
-            host: DictationDestination(begin: hostBegin, words: hostWords))
+            host: DictationDestination(begin: hostBegin, words: hostWords), target: target)
     }
 }

@@ -85,6 +85,9 @@ import LifeWire
                         // As a chat page draws it: the head in the bar, its link under it, 24 pt above the messages.
                         SheetRouter {
                             ScrollView {
+                                // Translated text scrolled behind the app link must be fully occluded.
+                                Text("Translated from Thai · Show original").font(.meta)
+                                    .offset(y: -Metrics.Spacing.xl)
                                 MessageBubble(tone: .theirs, look: isTyping ? whatsapp : .of("telegram")) {
                                     Text("We start at 10")
                                 }

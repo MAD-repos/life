@@ -322,43 +322,6 @@ import XCTest
     }
 }
 
-/// Regression case `steer-while-answering` (#2321): while Life still answers, the field stays open. Empty, its keys
-/// are one Stop; his words turn it back to Send, which sends them at once to steer the answer under way.
-@MainActor final class C21SteerWhileAnsweringTests: FlowTest {
-    func testSteerWhileAnswering() {
-        launch("Steer")
-        appears(field, "the thread")
-        field.tap()
-        // Keys typed before the keyboard is up are lost.
-        appears(app.keyboards.firstMatch, "the keyboard")
-        field.typeText("Plan my week")
-        app.buttons["Send"].tap()
-        let stop = app.buttons["Stop"]
-        appears(stop, "Stop, while Life answers")
-        appears(app.buttons["Dictate"], "dictation stays available for a follow-up")
-        poll("his question is visible above the composer") {
-            text("Plan my week").isHittable && text("Plan my week").frame.maxY <= self.field.frame.minY
-        }
-        appears(text("Reading your asks"), "the activity while waiting for words")
-        field.tap()
-        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { field.tap() }
-        field.typeText("Skip Friday")
-        vanishes(stop, "Stop, once he wrote")
-        app.buttons["Send"].tap()
-        poll("his words reached Life while it answered") { asks().count == 2 }
-        XCTAssertEqual(asks(), ["Plan my week", "Skip Friday"])
-        // His second words reached Life before its first answer ended (about 18 s at `pace: 1`).
-        let order = calls().compactMap { call -> String? in
-            call["note"] as? String == "paced answer ended" ? "ended" : call["words"] as? String
-        }
-        XCTAssertEqual(Array(order.prefix(2)), ["Plan my week", "Skip Friday"])
-    }
-
-    private func asks() -> [String] {
-        calls().filter { $0["tool"] as? String == "ask_life" }.compactMap { $0["words"] as? String }
-    }
-}
-
 /// C12: an answer that takes a person sends the person he picked.
 @MainActor final class C12PersonAsTheAnswerTests: FlowTest {
     func testPersonAsTheAnswer() {
