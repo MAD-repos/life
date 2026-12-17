@@ -1,4 +1,4 @@
-# Keep Ask Life working and keep the owner informed [REVIEWING]
+# Keep Ask Life working and keep the owner informed [PAUSED]
 
 Created: 2026-12-17
 Updated: 2026-12-17
