@@ -1,5 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { seedMatterEvents } from "../../test-data/test-matters";
+import { appendMatterEvent } from "../matters/matter-writer";
+import { MATTER_LOG } from "../store/memory-paths";
 import { appendOwnerInstruction } from "./apply-instruction";
 import type { Effect } from "./instructions";
 import {
@@ -7,6 +10,7 @@ import {
   effectOf,
   INSTRUCTIONS,
   instructionsFor,
+  instructionsNow,
   policyHashOf,
   readInForce,
   readInstructions,
@@ -195,6 +199,12 @@ test("case standing-instructions-shown-as-words: every deciding model reads ever
   const inForce = readInForce("agent");
   expect(inForce).toStartWith("Life's voice");
   expect(inForce).toContain("Draft replies for them");
+  // A sensitive line keeps its words where an agent could speak of it; no other line gains them.
+  expect(inForce.match(/Never bring this up yourself/gu)).toHaveLength(1);
+  expect(inForce).toContain(
+    "Scope: person:kit. Never bring this up yourself: The lawsuit"
+  );
+  expect(block).not.toContain("Never bring this up yourself");
   expect(readInForce("main")).toContain("in every answer and act");
 });
 
@@ -278,4 +288,41 @@ test("the policy hash changes with his words in force, never with a code effect"
   expect(
     policyHashOf([{ ...words, until: "2026-12-31T00:00:00.000Z" }])
   ).not.toBe(base);
+});
+
+test("case words-scope-follows-merged-matter: an instruction scoped in words to a matter follows it into the one it was merged into; another matter's stays", () => {
+  const ids = ["matter_00000000000a", "matter_00000000000b"] as const;
+  const other = "matter_00000000000c";
+  const seeds = [...ids, other].map((id, n) => ({
+    at: "2026-12-01T09:00:00Z",
+    id,
+    matterKey: `made-up-${n}`,
+    primary: { at: "2026-12-01T08:00:00Z", ref: `msg:mail|made-up-${n}` },
+  }));
+  const scopeOf = (id: string) =>
+    instructionsNow().find((i) => i.id === id)?.scope;
+  try {
+    seedMatterEvents(seeds, MATTER_LOG);
+    const merged = appendOwnerInstruction({
+      said,
+      scope: `matter:${ids[1]}`,
+      text: "Only drafts",
+    });
+    const kept = appendOwnerInstruction({
+      said,
+      scope: `matter:${other}`,
+      text: "Only drafts",
+    });
+    appendMatterEvent({
+      at: "2026-12-04T09:00:00.000Z",
+      by: "code",
+      into: ids[0],
+      kind: "merged_into",
+      matterId: ids[1],
+    });
+    expect(scopeOf(merged.id)).toBe(`matter:${ids[0]}`);
+    expect(scopeOf(kept.id)).toBe(`matter:${other}`);
+  } finally {
+    rmSync(MATTER_LOG, { force: true });
+  }
 });

@@ -6,6 +6,7 @@ import { holder, isOtherLife } from "../../core/lock";
 import { LOG_DIR, log, logDays, recentEvents } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { settings } from "../../core/settings";
+import { convertInstructionsAtStart } from "../../memory/ledger/convert-instructions-v2";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { readMatterBook } from "../../memory/matters/matters";
 import { readBirthdaysNear } from "../../memory/people/details";
@@ -213,6 +214,8 @@ async function runNightly(
       log("run.error", { ...errorOf(error), step: "codex.update" })
     );
   }
+  // One-time (17 Dec 2026): the night observes too, so never before his instructions read.
+  await convertInstructionsAtStart();
   const now = clock();
   // Each tick is a fresh process: the place to notice he moved (`readZoneHere`, never a TZ variable). The phone's
   // zone is read before the lock: a network read never holds memory.

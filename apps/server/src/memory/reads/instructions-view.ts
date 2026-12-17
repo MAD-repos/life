@@ -17,6 +17,7 @@ import {
   instructionsNow,
   instructionsOn,
   NO_EFFECT_LABEL,
+  onMattersNow,
   readInstructions,
 } from "../ledger/instructions";
 import { readMergedInto, readOpenMatters } from "../matters/matter-index-reads";
@@ -271,18 +272,7 @@ export async function readInstructionsView(
   }
   const d = deletionsNow();
   const matterNow = readMergedInto(d);
-  // A code effect on a matter since folded reads on the matter it went into, as `instructionsNow` reads it.
-  const all = readInstructions().map((i) =>
-    i.effect && kindOf(i.effect.about) === "matter"
-      ? {
-          ...i,
-          effect: {
-            ...i.effect,
-            about: `matter:${matterNow(idOf(i.effect.about))}`,
-          },
-        }
-      : i
-  );
+  const all = readInstructions().map((i) => onMattersNow(i, matterNow));
   const inForce = new Set(live.map((i) => i.id));
   const history = all
     .filter((i) => !(inForce.has(i.id) || isGone(i.id, d)) && isFound(i))

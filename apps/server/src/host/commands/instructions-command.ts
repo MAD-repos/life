@@ -172,7 +172,13 @@ export function buildInstructionsCommand(slot: ExitSlot): Command {
         if (Bun.env.LIFE_AGENT_SERVICE_AGENT) {
           throw notDone("only his own sessions convert his instructions.");
         }
-        return printJson(await convertInstructionsToV2({ dryRun: v.dryRun }));
+        const done = await convertInstructionsToV2({ dryRun: v.dryRun });
+        if (done === null) {
+          throw notDone(
+            "another run holds the memory lock; try again once it ends."
+          );
+        }
+        return printJson(done);
       }),
     { options: ["--dry-run"] }
   );

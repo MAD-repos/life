@@ -1,17 +1,19 @@
+import { readFileSync } from "node:fs";
 import { copyFile, mkdir, readFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
-import { clock } from "../../core/clock";
+import { clock, SECOND } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { notDone } from "../../core/refused";
+import { isAppState } from "../../core/platform";
 import { commitMemory } from "../store/commit-memory";
 import { locked } from "../store/memory-lock";
 import type { Effect } from "./instructions";
 import { EFFECTS, INSTRUCTIONS, OwnerInstruction } from "./instructions";
 
 // One-time conversion of `memory/instructions.jsonl` from v1 (a scope key, one effect of a long list) to v2 (scope in
-// words, a code effect only for what code enforces). His yes of 17 Dec 2026, with a backup kept. Run once on his data
-// by `bun life instructions convert-v2` from the live checkout, then this file and its command are deleted.
+// words, a code effect only for what code enforces). His yes of 17 Dec 2026, with a backup kept. Life's own start runs it
+// (`convertInstructionsAtStart`), or `bun life instructions convert-v2` by hand; then this file, its calls and its
+// command are deleted.
 // Same line count and order, ids, `at`, `said`, `replaces`, `until` and `via` as they were; a v2 line stays as is.
 
 /** v1's effects that are now words a model follows: what each meant, said before the line's own text. */
@@ -93,7 +95,9 @@ export const convertedFileOf = (text: string) => {
 
 /**
  * Converts the file under the memory lock: a backup first (`<state>/instructions-v1-backup/<stamp>.jsonl`), then the
- * whole file at once, then one commit in the data repo. `dryRun` reads and converts, writing nothing.
+ * whole file at once, then one commit in the data repo. `dryRun` reads and converts, writing nothing. Null,
+ * the file untouched, while another run holds the lock or when a line of his was appended meanwhile (outside the lock,
+ * `appendOwnerInstruction`): try again.
  */
 export const convertInstructionsToV2 = async (
   o: {
@@ -123,6 +127,9 @@ export const convertInstructionsToV2 = async (
     const stamp = (o.now ?? clock()).toISOString().replaceAll(":", "-");
     const backup = join(dir, `${stamp}.jsonl`);
     await copyFile(file, backup);
+    if (readFileSync(file, "utf8") !== before) {
+      return null;
+    }
     writeWhole(file, converted.text);
     if (o.commit !== false) {
       await commitMemory(
@@ -133,9 +140,31 @@ export const convertInstructionsToV2 = async (
     }
     return { backup, changed: converted.changed, lines: converted.lines };
   };
-  const result = await locked(run);
-  if (result === null) {
-    throw notDone("another run holds the memory lock; try again once it ends.");
+  return await locked(run);
+};
+
+/**
+ * The conversion at Life's start: whatever reads messages or acts by his instructions (the watcher, the night, the agent
+ * service) awaits it first, since v1 lines read as none. Nothing left to convert: nothing, no lock. It waits for a run
+ * holding the memory lock (another of the three converting, or a night); a failure throws, so its caller never starts
+ * on instructions it can't read. A checkout never converts the app's own data.
+ */
+export const convertInstructionsAtStart = async (
+  o: Parameters<typeof convertInstructionsToV2>[0] = {},
+  everyMs = 5 * SECOND
+) => {
+  const file = o.file ?? INSTRUCTIONS;
+  const isLeft = async () => {
+    const text = await readFile(file, "utf8").catch(() => "");
+    return convertedFileOf(text).changed > 0;
+  };
+  // biome-ignore lint/performance/noAwaitInLoops: one try at a time until the lock is free
+  while (await isLeft()) {
+    if (isAppState(LIFE_STATE_DIR)) {
+      throw new Error("his instructions are v1: only Life.app converts them");
+    }
+    if ((await convertInstructionsToV2(o)) === null) {
+      await Bun.sleep(everyMs);
+    }
   }
-  return result;
 };

@@ -9,7 +9,11 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { convertInstructionsToV2 } from "./convert-instructions-v2";
+import { locked } from "../store/memory-lock";
+import {
+  convertInstructionsAtStart,
+  convertInstructionsToV2,
+} from "./convert-instructions-v2";
 import {
   INSTRUCTIONS,
   OwnerInstruction,
@@ -227,5 +231,51 @@ describe("convertInstructionsToV2: before it runs", () => {
     } finally {
       await rm(INSTRUCTIONS, { force: true });
     }
+  });
+});
+
+describe("convertInstructionsAtStart: Life's start", () => {
+  test("case instructions-converted-at-start: three starts at once convert once, waiting for a run that holds the lock", async () => {
+    await withFile([...V1, V2], async ({ backupDir, file }) => {
+      const o = { backupDir, commit: false, file };
+      let letGo: () => void = () => undefined;
+      const night = locked(
+        () =>
+          new Promise<void>((done) => {
+            letGo = done;
+          })
+      );
+      const starts = Promise.all([
+        convertInstructionsAtStart(o, 1),
+        convertInstructionsAtStart(o, 1),
+        convertInstructionsAtStart(o, 1),
+      ]);
+      await Bun.sleep(20);
+      expect(await readFile(file, "utf8")).toContain('"schemaVersion":1');
+      letGo();
+      await night;
+      await starts;
+      expect(await readFile(file, "utf8")).not.toContain('"schemaVersion":1');
+      expect(await readdir(backupDir)).toHaveLength(1);
+    });
+  });
+
+  test("a line it can't read refuses the start and writes nothing", async () => {
+    const unread = { ...V1[0], effect: "teleport" };
+    await withFile([unread], async ({ backupDir, file, text }) => {
+      await expect(
+        convertInstructionsAtStart({ backupDir, commit: false, file }, 1)
+      ).rejects.toThrow("unknown effect teleport");
+      expect(await readFile(file, "utf8")).toBe(text);
+    });
+  });
+
+  test("nothing to convert: a start reads on without the lock", async () => {
+    await withFile([V2], async ({ backupDir, file, text }) => {
+      await locked(() =>
+        convertInstructionsAtStart({ backupDir, commit: false, file }, 1)
+      );
+      expect(await readFile(file, "utf8")).toBe(text);
+    });
   });
 });

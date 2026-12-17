@@ -64,7 +64,7 @@ What each writer is for, and a line is never rewritten:
   `applyInstruction` (`memory/ledger/apply-instruction.ts`, every door's one way in), read by the code effects'
   readers (`instructionsFor`, `instructionsNow`), as words by every deciding model (`standingInstructionsFor`), and
   whole by the action log (`readActionLog`, each line with his words). Its v1 → v2 conversion
-  (`convertInstructionsToV2`, his yes of 17 Dec 2026) runs once, whole, under the lock with a backup, then is deleted.
+  (`convertInstructionsToV2`, his yes of 17 Dec 2026) runs once at Life's start (`convertInstructionsAtStart`, before the watcher, the night and the agent service), whole, under the lock with a backup, then is deleted.
 - `publications.jsonl`: `recordPublication`, from `publishUnits`.
 - `icon-picks.jsonl`: `pickIcons` (`memory/ledger/pick-icons.ts`; matters' and asks' icons, steps' lines).
 - `matter-versions.jsonl`: retired history, never read or written; `init` makes none. Old corrections' version keys

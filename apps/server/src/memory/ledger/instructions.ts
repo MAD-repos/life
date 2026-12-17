@@ -192,6 +192,8 @@ export interface InstructionSubject {
 
 const PERSON_PREFIX = /^person:/;
 const MATTER_SCOPE = "matter:";
+/** A matter's id wherever his scope words name one ("matter:<id>", a converted line's). */
+const MATTER_ID = /\bmatter_[0-9a-f]{12}\b/gu;
 const subjectsOf = (s: InstructionSubject) =>
   new Set([
     "all",
@@ -208,26 +210,30 @@ export const isLiveOf = (
   now: Date
 ) => !(replaced.has(i.id) || (i.until && Date.parse(i.until) <= now.getTime()));
 
+/** `i` with each matter it names, by its scope words or its code effect, read as the one it was since folded into (`readMergedInto`). Pure. */
+export const onMattersNow = (
+  i: OwnerInstruction,
+  matterNow: (id: string) => string
+): OwnerInstruction => ({
+  ...i,
+  scope: i.scope.replace(MATTER_ID, (id) => matterNow(id)),
+  ...(i.effect?.about.startsWith(MATTER_SCOPE) && {
+    effect: {
+      ...i.effect,
+      about: `${MATTER_SCOPE}${matterNow(i.effect.about.slice(MATTER_SCOPE.length))}`,
+    },
+  }),
+});
+
 /** Every instruction in force now, oldest first: one he deleted (a `deleted` correction naming its id) is none. */
 export function instructionsNow(now = clock()): OwnerInstruction[] {
   const all = readInstructions();
   const replaced = new Set(all.flatMap((i) => i.replaces ?? []));
   const d = deletionsNow();
   const matterNow = readMergedInto(d);
-  // A code effect on a matter since folded holds on the matter it went into.
   return all
     .filter((i) => isLiveOf(i, replaced, now) && !isGone(i.id, d))
-    .map((i) =>
-      i.effect?.about.startsWith(MATTER_SCOPE)
-        ? {
-            ...i,
-            effect: {
-              ...i.effect,
-              about: `${MATTER_SCOPE}${matterNow(i.effect.about.slice(MATTER_SCOPE.length))}`,
-            },
-          }
-        : i
-    );
+    .map((i) => onMattersNow(i, matterNow));
 }
 
 /** His exact local alert instructions in force now, oldest first. */
@@ -408,14 +414,19 @@ const USE: Record<StandingStep, string> = {
 };
 
 /** One line in force as a model reads it: when, where (his scope words), what, his words, and what code also does. Pure. */
-const standingLineOf = (i: OwnerInstruction) => {
+const standingLineOf = (i: OwnerInstruction, step: StandingStep) => {
   const said =
     i.said.trim() === i.text.trim() ? "" : ` ({{owner}} said: "${i.said}")`;
   const until = i.until ? ` Until ${i.until}.` : "";
   const enforced = i.effect
     ? ` Code also enforces: ${EFFECT_LABELS[i.effect.kind]} (${i.effect.about}).`
     : "";
-  return `- [${i.id}, ${i.at.slice(0, 10)}] Scope: ${i.scope}. ${i.text}${said}${until}${enforced}`;
+  // Only words hold it back in a session: the code effect only keeps it off his lock screen.
+  const unsaid =
+    step !== "observer" && i.effect?.kind === "sensitive"
+      ? "Never bring this up yourself: "
+      : "";
+  return `- [${i.id}, ${i.at.slice(0, 10)}] Scope: ${i.scope}. ${unsaid}${i.text}${said}${until}${enforced}`;
 };
 
 /**
@@ -435,7 +446,7 @@ export function standingInstructionsFor(
     "{{owner}}'s standing instructions, newest first. Each scope is in {{owner}}'s words: judge where it reaches.",
     USE[ctx.step],
     PRECEDENCE,
-    ...lines.map(standingLineOf),
+    ...lines.map((i) => standingLineOf(i, ctx.step)),
   ]
     .join("\n")
     .replaceAll("{{owner}}", readOwnerName());
