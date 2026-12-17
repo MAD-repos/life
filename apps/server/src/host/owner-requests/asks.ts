@@ -39,6 +39,9 @@ export const readLatestSpokenAsk = (
   hasNewWords: boolean
 ): LedgerEntry | undefined => {
   const candidates = readLedgerAsksByIds(refs.map(askIdOf));
+  // The ledger returns newest first. A failed press has no speech timing
+  // and must not let a repeat fall back to an older, unrelated request.
+  const latestPress = candidates.find((line) => line.after.trigger === "press");
   return candidates
     .flatMap((entry) => {
       if (entry.after.conversation !== conversation || !entry.timing?.ended) {
@@ -50,7 +53,7 @@ export const readLatestSpokenAsk = (
       // span still applies. Never include the cut word in a new ask.
       const isCovered =
         entry.after.trigger === "press"
-          ? !hasNewWords || end >= tail.boundedEndMs
+          ? (!hasNewWords && entry === latestPress) || end >= tail.boundedEndMs
           : end >= Date.parse(tail.end);
       return isCovered ? [{ end, entry }] : [];
     })

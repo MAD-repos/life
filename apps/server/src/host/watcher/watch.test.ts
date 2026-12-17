@@ -42,7 +42,11 @@ import {
 import * as report from "../outputs/report";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as runningCode from "../processes/running-code";
-import { hear } from "./hear-wake-words";
+import {
+  hear,
+  hearPress,
+  recordTranscriptUnavailablePress,
+} from "./hear-wake-words";
 import type { Pending } from "./hearing-queue";
 import { hearings, holdFor, resumed } from "./hearing-queue";
 import {
@@ -589,4 +593,46 @@ describe("a spoken request is marked before its button press retires", (): void 
       }
     });
   }
+});
+
+describe("repeat presses after a lost transcript", (): void => {
+  test("a failed press prevents a repeat matching older words", async (): Promise<void> => {
+    const store = pressRetryStore();
+    const server = voiceServer({
+      "/transcription-jobs/job-1/transcript": () => ({
+        turns: [{ text: "Check my train." }, { text: "Book the hotel." }],
+      }),
+    });
+    const first = {
+      id: "train",
+      sourceId,
+      pressedAt: "2026-10-19T10:00:02.000Z",
+    };
+    const lost = {
+      id: "hotel",
+      sourceId,
+      pressedAt: "2026-10-19T10:00:04.000Z",
+    };
+    const repeat = {
+      id: "repeat",
+      sourceId,
+      pressedAt: "2026-10-19T10:00:10.000Z",
+    };
+    try {
+      await hearPress(store, first, Date.parse(first.pressedAt));
+      recordTranscriptUnavailablePress(store, lost, Date.parse(lost.pressedAt));
+      await hearPress(store, repeat, Date.parse(repeat.pressedAt));
+      const asks = readTasks().map((t) => t.ask);
+      expect(asks.map((a) => a.instruction.quote)).toStrictEqual([
+        "Check my train.",
+        "",
+        "",
+      ]);
+      expect(asks[1]?.after.transcriptUnavailable).toBe(true);
+      expect(asks[2]?.after.noFreshSpeech).toBe(true);
+    } finally {
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
+  });
 });
