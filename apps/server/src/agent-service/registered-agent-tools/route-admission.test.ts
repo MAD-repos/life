@@ -133,6 +133,8 @@ const HIS_DATA = [
   "/files/x",
   "/chat-files/x",
   "/web-address/proof",
+  "/sign-in",
+  "/sign-in/code",
 ];
 const NOT_FOUND = 404;
 

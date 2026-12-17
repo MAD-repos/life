@@ -35,6 +35,7 @@
     "design": "bun run --cwd apps/design dev",
     "e2e:demo": "bun scripts/e2e/e2e-demo.ts",
     "e2e:phone": "bun scripts/e2e/e2e-phone.ts",
+    "e2e:sign-in": "bun scripts/e2e/site-sign-in.ts",
     "events": "bun scripts/voice/events.ts",
     "fix": "bun x --bun ultracite fix && swift format --in-place --recursive apps/ios apps/voice-quiet apps/mac",
     "install:phone": "bun scripts/release/install-phone.ts",

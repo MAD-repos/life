@@ -128,7 +128,13 @@ export type RouteAdmission = "public" | "token" | "his-app";
 export const PUBLIC_PORT_ROUTES: Readonly<
   Record<RouteAdmission, readonly string[]>
 > = {
-  "his-app": ["/files/*", "/chat-files/*", "/web-address/proof"],
+  "his-app": [
+    "/files/*",
+    "/chat-files/*",
+    "/web-address/proof",
+    "/sign-in",
+    "/sign-in/code",
+  ],
   public: [
     "/voice/*",
     "/.well-known/*",

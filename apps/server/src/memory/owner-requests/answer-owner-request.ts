@@ -683,6 +683,7 @@ export async function answerRequestForOwner(
     end,
     endYourMove,
     freshen,
+    isSignedIn,
     look,
     onStep,
     run,
@@ -692,6 +693,8 @@ export async function answerRequestForOwner(
     answerKey?: string;
     end?: EndByHisWord;
     freshen?: Freshen;
+    /** Only from his card's own sign-in form, once the site showed him signed in (`signInByHisWord`). */
+    isSignedIn?: true;
     look?: LookForDone;
     run?: RunApifyByHisWord;
   } = {}
@@ -729,6 +732,7 @@ export async function answerRequestForOwner(
         answerKey,
         end,
         freshen,
+        ...(isSignedIn === true ? { isSignedIn } : {}),
         look,
         onStep,
         run,
