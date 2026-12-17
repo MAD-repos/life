@@ -27,7 +27,7 @@ struct DictationPreview: View {
 
     @ViewBuilder private var preview: some View {
         if let reveal {
-            if reduceMotion {
+            if reduceMotion || isWriting || words.isEmpty {
                 reveal.text
             } else {
                 TimelineView(PreviewFrames(start: reveal.start)) { frame in

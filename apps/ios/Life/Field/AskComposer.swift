@@ -60,7 +60,7 @@ struct AskComposer<Plus: View>: View {
                             DictationPreview(words: dictation.preview, isWriting: dictation.phase == .writing)
                                 .id(dictation.runStarted)
                         }
-                        .transition(.identity)
+                        .transition(.asymmetric(insertion: Motion.replaces, removal: .identity))
                     }
                 }
                 .padding(.vertical, Metrics.Spacing.xs)
