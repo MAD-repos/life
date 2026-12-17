@@ -924,7 +924,7 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:52fdbf80f376c707"],
+    "after": ["sha256:2baa74ac58777166"],
     "before": ["sha256:2433b13b82f6158c"],
     "key": "tool:forward_owner_ask_to_agent",
     "ruling": "Native agent baseline and prompt simplification approved 17 Dec 2026. Owner-approved naming switch, 2026-12-12 (D16–D20), isolated requested work, 2026-12-14 (D02), and friction-gate removal, 2026-12-16 (drop verbatim `said` requirement in tool description)."

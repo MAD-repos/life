@@ -52,9 +52,10 @@ export function mainSessionToolsOf(
         return told;
       },
       says: [
-        "The main session only: his ask (`said`) to one active registered agent (`agent`), which receives an `ask.told` event it reads with `read_forwarded_owner_ask`, `kind` the work it is (`redraft`, `reply`, `research`, `booking`, `lookup` or `other`), or `question`: his question about its work, reply returned as data within a minute (else none:",
-        "answer from `read_matter` or `read_assignment` if its assignment ID is verified; the reply follows in his thread). Pass `to` only with a verified open assignment ID from a handoff or question result (`read_matter` and `read_registered_agents` omit assignment IDs; never guess); in requests-only mode omit `to` for distinct new work.",
-        'Otherwise defaults to its own assignment, else the active one. Deduplicated per ask and destination. The receipt (`state: "handed"`) proves assignment only. Running and completion need separate evidence; report any work left unassigned.',
+        "Main only. Forward `said` to one active registered `agent` as `ask.told` (read via `read_forwarded_owner_ask`). Choose `kind` from redraft, reply, research, booking, lookup or other. For a question about its work use `question`. The reply returns as data within a minute or follows in the thread. Meanwhile `read_matter` or `read_assignment` can show progress.",
+        "Pass `to` only with a verified open assignment ID from a handoff or question result. `read_matter` and `read_registered_agents` omit assignment IDs. In requests-only mode omit `to` for distinct new work. Otherwise defaults to its own assignment, else the active one.",
+        'Deduplicated per ask and destination. `state: "handed"` proves assignment only. Running and completion need separate evidence. Report unassigned work.',
+        "An agent can wait for an event such as arrival (`stay.arrived`). `change_todo_item` reminds by date only.",
       ].join(" "),
     }),
     registeredAgentTool({

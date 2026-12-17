@@ -3,7 +3,7 @@
 Created: 2026-12-17
 Updated: 2026-12-17
 Branch: t3/life-agent-harness-value
-PRs: see the branch publication record
+PR: [#3417](https://github.com/eric-edouard/life/pull/3417)
 
 **Life starts with the best native agent experience available to the user.** Every addition should make the agent more capable, better informed or more useful. Every restriction needs a concrete reason. The person gets the outcome. The agent gets an environment that makes helping easy.
 
@@ -13,7 +13,8 @@ The owner approved P0 through P2 including necessary prompt version changes. **S
 
 - [x] Baseline · P0. Record the native baseline and responsibilities in the harness guide.
 - [x] Codex · P1. Audit differences from ordinary Codex, remove unjustified restrictions and prove isolation.
-- [x] Environment · P2. Simplify the standing instructions and make capabilities easy to discover. Verify behavior and publish through independent review.
+- [x] Environment · P2. Simplify the standing instructions and make capabilities easy to discover. Verify behavior.
+- [ ] Delivery · Publish P0 through P2 after independent review and the release hold.
 - [ ] Discussion · Stop before P3. Decide together how to evaluate real requests.
 
 ## P0. Start with the agent
@@ -56,12 +57,26 @@ Full Ask Life now loads personal and workspace instructions, skills and configur
 
 Keep a private home for the guard and rotating Life credentials. Exclude custom hooks and plugin loading that could introduce additional actions, account apps that could duplicate the owner connector, and separate Codex memory that could retain information outside Life's deletion rules. Native compaction, the existing idle thresholds and spend accounting stay. New authority still requires an owner decision.
 
-A local synthetic loopback with the installed Codex CLI exercised native instruction discovery, cold and resumed turns, two sets of scoped tool credentials and a personal MCP read on each turn. The guard refused both simulated sends. The five focused runtime suites passed 32 tests before the additional config fixture. This establishes adapter behavior, not performance or access to a real account.
+The managed upgrade probe exercises the installed CLI with synthetic homes. It checks native instruction discovery and calls a personal MCP tool alongside both Life endpoints on start, resume and warm reload. Each turn uses a different Life credential. The personal endpoint receives none. A separate local guard probe refused both simulated sends. A managed resume regression also checks the actual parameters sent by the app runtime.
+
+### Startup measurement
+
+Ten paired runs on macOS with Codex CLI 0.178.0, alternating which configuration ran first. Each run used a fresh app-server and disposable homes, two credentialed Life endpoints, and the same short text reply from a local model stub. The personal configuration added a loopback HTTP server and two stdio servers launched with Node and Bun. All three completed initialization. No account or real service was involved.
+
+Median milliseconds to first model request and to completion, respectively. Cold timing starts at app-server launch after hook discovery. Resume starts at thread setup after release. Warm starts at credential reload on the retained thread. Each includes the turn itself through the indicated milestone.
+
+| Path | Life alone | Life with personal tools |
+| --- | ---: | ---: |
+| Cold | 204.1 / 234.7 | 184.0 / 190.5 |
+| Resume | 150.4 / 156.6 | 156.0 / 161.9 |
+| Warm reload | 32.4 / 39.6 | 15.6 / 20.3 |
+
+The two stdio servers each initialized once per process across all three turns. The personal HTTP endpoint initialized on start and resume. Only the two Life endpoints initialized during warm reload. No additional cache or process manager is justified by this sample. Machine load varied substantially (cold completion with personal tools ranged from 164 to 808 ms). The lower medians do not establish a speedup. Remote service delays, heavy tools and phone latency remain unmeasured.
 
 ### Environment and proof
 
-P2 removed forced handoffs by length, project creation, fixed search order and closing suggestions. The main brief names the components the phone renders. The existing reads server supplies field rules and examples at `ask/answer_blocks`. This preserves access to the exact catalog without charging every conversation for every example. Registered tool descriptions distinguish handing work off from running it, and stopping work from withdrawing a delivered Matter card. The separate tool-contract work remains responsible for note-write errors and worker session invalidation.
+P2 removed forced handoffs by length, project creation, fixed search order and closing suggestions. The main brief names the components the phone renders. The existing reads server supplies field rules and examples at `ask/answer_blocks`. This preserves access to the exact catalog without charging every conversation for every example. The handoff tool explains arrival watches and date-only reminders. Registered tool descriptions distinguish handing work off from running it, and stopping work from withdrawing a delivered Matter card. The separate tool-contract work remains responsible for note-write errors and worker session invalidation.
 
-The main brief measured 4,538 characters in the fabricated evaluation, previously 12,211. The longest worker case went from 8,628 to 5,035. The first short-answer trial gave the correct time without the expected heading. Restore that phone convention while leaving source selection to the agent. All 15 live model cases then passed using fabricated inputs. They measure responses, not execution. The focused run passed 228 tests across 26 files. TypeScript and scoped lint passed. No live owner task, latency claim, activation or device test.
+The main brief measured 4,538 characters in the fabricated evaluation, previously 12,211. The longest worker case went from 8,628 to 5,035. The first short-answer trial gave the correct time without the expected heading. Restore that phone convention while leaving source selection to the agent. All 15 live model cases then passed using fabricated inputs. They measure responses, not execution. The focused run passed 229 tests across 26 files. TypeScript and scoped lint passed. No live owner task, latency claim, activation or device test.
 
 P0 through P2 are ready for publication review. The requested stop is before P3. Discuss the outcome standard and when to try it on real requests. Leave initiative and babysitting unchanged.

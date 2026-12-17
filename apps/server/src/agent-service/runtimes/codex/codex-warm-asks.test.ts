@@ -1,6 +1,7 @@
 import { describe, expect, it, spyOn } from "bun:test";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { HOME } from "../../../core/platform";
 import { untilAnswers } from "../../../core/proc";
 import {
   agent,
@@ -65,6 +66,28 @@ const fixture = async (): Promise<{
 const count = (log: string, method: string): number =>
   log.split(JSON.stringify(method)).length - 1;
 describe("managed Mac asks", () => {
+  it("passes personal servers to Codex on a managed resume", async () => {
+    const home = join(HOME, ".codex");
+    const file = join(home, "config.toml");
+    await mkdir(home, { recursive: true });
+    await writeFile(file, 'mcp_servers.personal.command = "test"', {
+      flag: "wx",
+    });
+    try {
+      const f = await fixture();
+      try {
+        const log = await readFile(logFile, "utf8");
+        const resume = log
+          .split("\n")
+          .find((line) => line.includes('"thread/resume"'));
+        expect(resume).toContain('"personal":{"command":"test"}');
+      } finally {
+        await f.close();
+      }
+    } finally {
+      await rm(file);
+    }
+  });
   it("keeps the existing thread subscribed and reloads only when it is alone", async () => {
     const f = await fixture();
     const marker = join(fakeDir, "other-loaded");
