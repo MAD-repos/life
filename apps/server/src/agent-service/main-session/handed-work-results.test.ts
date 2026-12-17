@@ -540,15 +540,15 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
   test("work he asked for directly, then made a part of a whole, is told to both", async () => {
     const c = opened(isRequestsOnly);
     const { alder, birch, t } = c;
-    const ALONE = "What does Birch charge?";
-    await asked(c, ALONE, async (main) => {
+    const Alone = "What does Birch charge?";
+    await asked(c, Alone, async (main) => {
       await said(t, main, "forward_owner_ask_to_agent", {
         agent: birch,
-        said: ALONE,
+        said: Alone,
       });
       await said(t, main, "forward_owner_ask_to_agent", {
         agent: alder,
-        said: ALONE,
+        said: Alone,
       });
     });
     await tick(t);

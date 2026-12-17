@@ -324,9 +324,9 @@ export function audioTiering(
       return transcode;
     }
     const ffmpeg = resolveFfmpegBinary(config.FFMPEG_BINARY);
-    return ffmpeg !== null
-      ? (input, bitrateKbps) => transcodeOpus(ffmpeg, input, bitrateKbps)
-      : null;
+    return ffmpeg === null
+      ? null
+      : (input, bitrateKbps) => transcodeOpus(ffmpeg, input, bitrateKbps);
   };
 
   async function runOnce(now = clock()): Promise<TieringResult> {
