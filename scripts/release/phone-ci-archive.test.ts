@@ -91,7 +91,7 @@ describe("phone build on GitHub", () => {
 
   // Regression case: phone-build-wrong-commit
   it("only an app stamped with the requested commit is accepted", () => {
-    const commit = "159d71e2f8f54d35d44cffe63aa7d5b76f77ea02";
+    const commit = "159d71e2f8".padEnd(40, "0");
     expect(isStampOf("159d71e2f8", commit)).toBe(true);
     expect(isStampOf("159d71e", commit)).toBe(true);
     for (const stamp of ["", "159d", "159d71e2f8+", "nogit", "309c19f860"]) {

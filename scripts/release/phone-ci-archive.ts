@@ -205,8 +205,10 @@ const archivePhoneOnGitHub = async (opts: {
   repo: string;
 }): Promise<string> => {
   const { archivePath, commit, declared, repo } = opts;
-  const gh: Gh = (args, timeout = GH_LIMIT) =>
-    execOk(["gh", ...args], { cwd: repo, timeout });
+  const gh: Gh = (
+    args: string[],
+    timeout: number = GH_LIMIT
+  ): Promise<string> => execOk(["gh", ...args], { cwd: repo, timeout });
   const run = runIdOf(
     await gh([
       "workflow",
