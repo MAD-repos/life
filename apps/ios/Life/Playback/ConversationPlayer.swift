@@ -85,7 +85,7 @@ internal struct ConversationPlayer: View {
     private func play(from index: Int) {
         guard spans.indices.contains(index), !isFetching else { return }
         let span = spans[index]
-        let holder = playback.playingID
+        let holder: String? = playback.playingID
         isFetching = true
         failed = false
         fetch = Task {

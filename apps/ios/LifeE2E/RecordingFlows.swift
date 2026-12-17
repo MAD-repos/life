@@ -4,8 +4,8 @@ import XCTest
 /// with the server's wire fixtures): a turn as a read-along whose speed he picks, then a conversation whole at that speed
 /// (an answer's prose unfolds one link at a time, so the conversation takes the turn's place).
 @MainActor internal final class VR1CitedRecordingPlaysTests: FlowTest {
-    private static let half = 0.5
-    private static let middle = CGVector(dx: half, dy: half)
+    private static let half: Double = 0.5
+    private static let middle: CGVector = .init(dx: half, dy: half)
 
     /// A link in a SwiftUI text has no activation point XCTest trusts; its frame's middle is on its words (one line).
     private static func tapMiddle(of link: XCUIElement) {
@@ -15,7 +15,7 @@ import XCTest
     internal func testACitedTurnAndConversationPlay() {
         launch("VR1")
         askLife()
-        let turn = app.links["this morning"]
+        let turn: XCUIElement = app.links["this morning"]
         appears(turn, "the cited turn's link")
         Self.tapMiddle(of: turn)
         poll("the turn's clip asked of the voice server") {
@@ -44,7 +44,7 @@ import XCTest
     internal func testAConversationTakesOverAClipLeftPaused() {
         launch("VR1")
         askLife()
-        let turn = app.links["this morning"]
+        let turn: XCUIElement = app.links["this morning"]
         appears(turn, "the cited turn's link")
         Self.tapMiddle(of: turn)
         appears(app.buttons["Play"].firstMatch, "the clip's Play")
@@ -54,11 +54,11 @@ import XCTest
         appears(app.buttons["Play"].firstMatch, "the clip paused")
 
         askLife()
-        let talks = app.links.matching(identifier: "the plumber talk")
+        let talks: XCUIElementQuery = app.links.matching(identifier: "the plumber talk")
         poll("the second answer") { talks.count > 1 }
         Self.tapMiddle(of: talks.element(boundBy: talks.count - 1))
         appears(app.staticTexts["The recording"], "the conversation's player")
-        let plays = app.buttons.matching(identifier: "Play")
+        let plays: XCUIElementQuery = app.buttons.matching(identifier: "Play")
         poll("both players") { plays.count > 1 }
         plays.element(boundBy: plays.count - 1).tap()
         appears(app.buttons["Pause"].firstMatch, "the conversation playing")
