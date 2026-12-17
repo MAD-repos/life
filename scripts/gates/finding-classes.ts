@@ -24,13 +24,11 @@ const SWIFTLINT_PREFIXES = ["ceiling/", "production/", "tests/"] as const;
 
 const FALLOW_LISTED_CATEGORIES = new Set([
   "shallow-directory",
-  "unused_catalog_entries",
   "unused_class_members",
   "unused_component_emits",
   "unused_component_inputs",
   "unused_component_outputs",
   "unused_component_props",
-  "unused_dependency_overrides",
   "unused_effect_layers",
   "unused_enum_members",
   "unused_exports",
@@ -378,11 +376,11 @@ const SWIFT_RULES: Record<string, RawClass> = {
   void_function_in_ternary: "listed",
 };
 
-/** Whole steps whose findings (and tool crashes) are listed rather than blocking. */
-export const LISTED_STEPS: ReadonlySet<string> = new Set([
-  "dupes",
-  "swift format",
-]);
+/**
+ * Whole steps whose findings (and tool crashes) are listed rather than blocking. Dupes is not one: its findings are
+ * listed per key inside `checkFindingBaseline`, so a raised dupes ceiling still fails.
+ */
+export const LISTED_STEPS: ReadonlySet<string> = new Set(["swift format"]);
 
 const resolveRaw = (raw: RawClass | undefined): FindingClass =>
   raw === "listed" ? "listed" : "blocks";
@@ -416,11 +414,12 @@ const swiftLintClassOf = (key: string): FindingClass => {
     return resolveRaw(direct);
   }
   for (const prefix of SWIFTLINT_PREFIXES) {
-    if (key.startsWith(prefix)) {
-      const stripped = SWIFT_RULES[key.slice(prefix.length)];
-      if (stripped !== undefined) {
-        return resolveRaw(stripped);
-      }
+    if (!key.startsWith(prefix)) {
+      continue;
+    }
+    const stripped = SWIFT_RULES[key.slice(prefix.length)];
+    if (stripped !== undefined) {
+      return resolveRaw(stripped);
     }
   }
   return "blocks";

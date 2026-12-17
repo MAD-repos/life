@@ -118,6 +118,13 @@ describe("classOf key parsing and defaults", () => {
     expect(classOf("fallow", "apps/x.ts:health/lines:fn")).toBe("listed");
     expect(classOf("fallow", "apps/x:shallow-directory")).toBe("listed");
     expect(classOf("fallow", "apps/x.ts:unused_exports:foo:")).toBe("listed");
+    // Dependency-manifest findings block, like unused and unlisted dependencies.
+    expect(classOf("fallow", "package.json:unused_catalog_entries:zod:")).toBe(
+      "blocks"
+    );
+    expect(
+      classOf("fallow", "package.json:unused_dependency_overrides:foo:")
+    ).toBe("blocks");
     expect(classOf("fallow", "apps/x.ts:unused_files::")).toBe("listed");
     expect(
       classOf("fallow", "apps/x.ts:policy_violations:send-door:send")
@@ -159,7 +166,7 @@ describe("classOf key parsing and defaults", () => {
     expect(toolOfBaseline("scripts/gates/periphery-baseline.json")).toBe(
       "periphery"
     );
-    expect(LISTED_STEPS.has("dupes")).toBe(true);
+    expect(LISTED_STEPS.has("dupes")).toBe(false);
     expect(LISTED_STEPS.has("swift format")).toBe(true);
     expect(LISTED_STEPS.has("biome")).toBe(false);
   });
