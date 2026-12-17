@@ -31,6 +31,7 @@ import {
   archivePhoneOnGitHub,
   archiveWithFallback,
   declaredEntitlements,
+  ghIn,
   verifyExportedEntitlements,
 } from "./phone-ci-archive";
 
@@ -546,7 +547,7 @@ async function main() {
       archivePath,
       commit: gitOut(ROOT, ["rev-parse", "HEAD"]),
       declared,
-      repo: ROOT,
+      gh: ghIn(ROOT),
     });
   };
   const build = opts.compileOnGitHub

@@ -152,7 +152,7 @@ describe("release-phone-build", () => {
       whatsNew: "- Faster replies",
     });
     expect(result.calls).toContain(
-      "install:phone --delivery ota --notes=- Faster replies"
+      "install:phone --delivery ota --compile-on github --notes=- Faster replies"
     );
     expect(result.read("phone.failed")).toBe("");
     expect(result.read("phone.released")).toBe(result.head);

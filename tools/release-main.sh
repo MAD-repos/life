@@ -241,7 +241,8 @@ release_phone() {
 
 $titles" </dev/null 2>/dev/null | grep '^- ')
     [[ -n $news ]] || news=$titles
-    out=$(child "$t" timeout -k 30 2700 bun run install:phone --delivery ota --notes="$news" 2>&1 | mask)
+    # An hour holds a GitHub attempt that failed late (up to 24 min) and then this Mac's own build (up to 30).
+    out=$(child "$t" timeout -k 30 3600 bun run install:phone --delivery ota --compile-on github --notes="$news" 2>&1 | mask)
     phone_rc=$?
     link=$(print -r -- $out | sed -n 's/^Install page: //p')
     if (( phone_rc == 0 )) && [[ -n $link ]]; then
