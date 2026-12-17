@@ -7,12 +7,14 @@ import AVFoundation
 @preconcurrency
 @MainActor
 public final class MicCapture {
+    /// Stream of audio tap buffers delivered from the input node.
     public typealias Buffers = AsyncThrowingStream<AVReadOnlyAudioPCMBuffer, any Error>
     /// About 2 s of tap buffers at 1024 frames (~21 ms at 48 kHz) waiting for the main actor.
     private static let queued: Int = 100
     /// `installAudioTap` buffer size (AVAudioEngine default-scale chunks).
     private static let tapBufferSize: AVAudioFrameCount = 1024
 
+    /// Encoded audio accumulator for this capture run.
     public let recording: DictationRecording
     private let engine = AVAudioEngine()
     private var feed: Task<Void, Never>?
@@ -20,6 +22,7 @@ public final class MicCapture {
     private var configChange: (any NSObjectProtocol)?
     private var failure: (any Error)?
 
+    /// Creates a microphone capture writing into `encoding` and optional crash-safe `journalURL`.
     public init(encoding: DictationRecording.Encoding = .oggOpus, journalURL: URL? = nil) throws {
         recording = try DictationRecording(encoding: encoding, journalURL: journalURL)
     }

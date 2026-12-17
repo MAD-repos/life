@@ -4432,9 +4432,9 @@
         "x-scope": "corrections"
       }
     },
-    "/dictation/composer": {
+    "/dictation/composer/remote": {
       "post": {
-        "description": "Life composer (Mac Parakeet Ultra). Uses local Parakeet Ultra with full voice-pipeline priority (X-Preview: 1 skips language check for fast streaming; finals check clip-level language). No cloud fallback. Device token only.",
+        "description": "Life composer (Remote Microsoft MAI via OpenRouter on Azure, zero data retention, data collection denied, no redirects). Authorized only when LIFE_REMOTE_DICTATION_GRANTED=1 and OPENROUTER_API_KEY are set, independent of Pendant cloud transcription. Shares MAI slots at interactive priority. X-Preview: 1 skips retry caching for streaming chunks. Device token only.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4488,7 +4488,7 @@
             }
           },
           "503": {
-            "description": "Not now, nothing billed: say it again",
+            "description": "Not now, nothing charged: say it again",
             "content": {
               "application/json": {
                 "schema": {
@@ -4501,9 +4501,9 @@
         "x-scope": "device"
       }
     },
-    "/dictation/composer/remote": {
+    "/dictation/composer": {
       "post": {
-        "description": "Life composer (Remote Microsoft MAI via OpenRouter on Azure, zero data retention, data collection denied, no redirects). Authorized only when LIFE_REMOTE_DICTATION_GRANTED=1 and OPENROUTER_API_KEY are set, independent of Pendant cloud transcription. Shares MAI slots at interactive priority. X-Preview: 1 skips retry caching for streaming chunks. Device token only.",
+        "description": "Life composer (Mac Parakeet Ultra). Uses local Parakeet Ultra with full voice-pipeline priority (X-Preview: 1 skips language check for fast streaming; finals check clip-level language). No cloud fallback. Device token only.",
         "requestBody": {
           "required": true,
           "content": {

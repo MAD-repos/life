@@ -34,21 +34,4 @@ public enum ComposerOwner: Equatable, Sendable {
         default: false
         }
     }
-
-    /// Stable destination identifier for crash-safe dictation recovery, isolating Ask Life, overlays, and each chat.
-    public var recoveryTargetKey: String {
-        switch self {
-        case .thread: "composer:thread"
-        case .ask(let id, ref: let ref): "composer:ask:\(ref ?? id.uuidString)"
-        case .settled(let id): "composer:settled:\(id.uuidString)"
-        case .matter(let id, _): "composer:matter:\(id.uuidString)"
-        case .profile(let id, _): "composer:profile:\(id.uuidString)"
-        case .naming(let id): "composer:naming:\(id)"
-        case .chat(let target):
-            switch target {
-            case .chat(let chat): "composer:chat:\(chat.description)"
-            case .person(let person): "composer:person:\(person)"
-            }
-        }
-    }
 }

@@ -3,12 +3,16 @@ import Foundation
 @testable import ServerAPI
 import Testing
 
+private let kPreviewLevel: Float = 0.1
+private let kAppleLevel: Float = 0.2
+private let kPreviewIntervalMs: Int = 5
+
 @MainActor @Test(arguments: [PhoneDictationMode.pairedHost, .remote])
 func composerPreviewsNeverBecomeDraftsOrSendInsteadOfTheFinal(_ mode: PhoneDictationMode) async throws {
     let source = DictationDestination(
         begin: { _ in
             DictationRun(
-                level: { 0.1 }, previewAudio: { Data([1]) }, incrementalPreviewAudio: { Data([1]) },
+                level: { kPreviewLevel }, previewAudio: { Data([1]) }, incrementalPreviewAudio: { Data([1]) },
                 finish: { Data([2]) })
         },
         words: { bytes in bytes == Data([1]) ? "part" : "the whole sentence" })
@@ -25,7 +29,7 @@ func composerPreviewsNeverBecomeDraftsOrSendInsteadOfTheFinal(_ mode: PhoneDicta
         host: mode == .pairedHost ? source : other,
         remote: mode == .remote ? source : other,
         target: target)
-    run.previewEvery = .milliseconds(5)
+    run.previewEvery = .milliseconds(kPreviewIntervalMs)
     run.start()
     try await until { run.preview == "part" }
     #expect(run.phase == .listening && run.landed == nil)
@@ -41,11 +45,11 @@ func composerPreviewsNeverBecomeDraftsOrSendInsteadOfTheFinal(_ mode: PhoneDicta
 }
 
 @MainActor @Test func appleOnDeviceNeverStreamsComposerPreviews() async throws {
-    var previewCalls = 0
+    var previewCalls: Int = 0
     let apple = DictationDestination(
         begin: { _ in
             DictationRun(
-                level: { 0.2 },
+                level: { kAppleLevel },
                 previewAudio: {
                     previewCalls += 1
                     return Data([1])
@@ -58,7 +62,7 @@ func composerPreviewsNeverBecomeDraftsOrSendInsteadOfTheFinal(_ mode: PhoneDicta
         words: { _ in "" })
     let run = Dictation(begin: unused.begin, words: unused.words) { false }
     run.route(to: .appleOnDevice, apple: apple, host: unused, remote: unused, target: .composer)
-    run.previewEvery = .milliseconds(5)
+    run.previewEvery = .milliseconds(kPreviewIntervalMs)
     run.start()
     try await until { run.phase == .listening }
     try await Task.sleep(for: .milliseconds(30))
@@ -74,7 +78,7 @@ func composerPreviewsNeverBecomeDraftsOrSendInsteadOfTheFinal(_ mode: PhoneDicta
         words: { $0 == Data([1]) ? "guess" : " " }, refused: { false })
     run.target = .composer
     run.previewStrategy = .accumulated
-    run.previewEvery = .milliseconds(5)
+    run.previewEvery = .milliseconds(kPreviewIntervalMs)
     run.start()
     try await until { run.preview == "guess" }
     run.send()

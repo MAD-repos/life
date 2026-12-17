@@ -19,7 +19,7 @@ public struct LiveWord: Equatable, Sendable {
     /// Merges an accumulated transcript `text` onto `shown`: words at indices already shown keep their original
     /// timestamp (so partial revisions never flicker or re-fade), and new trailing words stagger in from `now`.
     public static func merged(_ shown: [Self], with text: String, at now: Date) -> [Self] {
-        let next = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        let next: [String] = text.split(whereSeparator: \.isWhitespace).map(String.init)
         return next.indices.map { i in
             Self(
                 text: next[i],
@@ -29,9 +29,9 @@ public struct LiveWord: Equatable, Sendable {
 
     /// Appends a non-overlapping incremental chunk `chunk` onto `shown`, staggering only the newly arrived words.
     public static func appended(_ shown: [Self], chunk text: String, at now: Date) -> [Self] {
-        let incoming = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        let incoming: [String] = text.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !incoming.isEmpty else { return shown }
-        let added = incoming.indices.map { i in
+        let added: [Self] = incoming.indices.map { i in
             Self(text: incoming[i], at: now.addingTimeInterval(Double(i) * stagger))
         }
         return shown + added
