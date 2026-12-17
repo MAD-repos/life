@@ -34,6 +34,7 @@ import type { Unit } from "../../records/unit";
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { tick } from "../agent-service-cycle";
+import { isUnaskedReplyAssignmentOf } from "../assignments/reply-assignment";
 import {
   advance,
   ahead,
@@ -42,11 +43,7 @@ import {
   setup,
 } from "../test-support/test-agent-service";
 import { readPeopleOnce } from "./agent-service-polls";
-import {
-  isUnaskedReplyAssignmentOf,
-  pollMatterWakes,
-  routeMatterWakes,
-} from "./arrival-route";
+import { pollMatterWakes, routeMatterWakes } from "./arrival-route";
 import { steerRunningTurns } from "./steer-running-turns";
 
 // Draft my replies (`messaging.agentReplies`) is his standing ask for reply-owed matters (`reply:<chat>`): under

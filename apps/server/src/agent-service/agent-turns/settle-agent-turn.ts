@@ -25,6 +25,7 @@ import { settings } from "../../core/settings";
 import type { TurnOutcome } from "../../records/registered-agent";
 import { readAssignmentPower } from "../assignments/assignment-power";
 import { stopOpenRun } from "../assignments/assignment-writes";
+import { isHoldingNews } from "../assignments/held-news";
 import { sessionAgentFor } from "../assignments/session-agent";
 import type { Run, RunEnd, Usage } from "../runtimes/contract";
 import { SessionLive } from "../runtimes/contract";
@@ -41,7 +42,6 @@ import {
   recordTurnUsage,
   setTurnReminded,
 } from "../store/turn-writes";
-import { isHoldingNews } from "../wakes/held-news";
 import {
   defaultWaitOf,
   failuresOf,

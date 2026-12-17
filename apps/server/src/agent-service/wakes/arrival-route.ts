@@ -20,7 +20,6 @@ import {
 import type { ArrivalFacts } from "../../events/events";
 import type { MatterWake } from "../../host/matters/matter-waits";
 import { MATTER_WOKE, readMatterWakes } from "../../host/matters/matter-waits";
-import { messagingNow } from "../../host/messaging/chat-marks";
 import { cursorAt } from "../../memory/asks/draft";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { sourceRefOf } from "../../memory/corrections/deletions";
@@ -53,6 +52,10 @@ import { activeWaitsOfMatter } from "../../records/matter-event";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
+import {
+  isAskedReplyOf,
+  isUnaskedReplyAssignmentOf,
+} from "../assignments/reply-assignment";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   queue,
@@ -128,57 +131,6 @@ const isListeningFor = (
   );
 };
 
-const isReplyMatterOf = (m: Pick<MatterNow, "matterKey">): boolean =>
-  isReplyMatterKeyOf(m.matterKey);
-
-/**
- * Whether reply matter `m`'s chat exists on an enabled messaging source: fails closed when no chat channel, no
- * messaging reads for it, or no such chat is listed. Groups, strangers, mute, archive, and silence are observer
- * judgment (and read-only agent power for unknown senders), not routing code gates.
- */
-const isReplyChatDraftableOf = (m: MatterNow): boolean => {
-  const source = m.primary.channel;
-  const messaging = source ? messagingNow(source) : undefined;
-  if (!(source && messaging)) {
-    return false;
-  }
-  const key = messaging.readChatKeyOf()(
-    (m.matterKey ?? "").slice("reply:".length)
-  );
-  const [summary] = messaging.chatList(clock(), undefined, {
-    chats: [key],
-  });
-  return summary !== undefined;
-};
-
-/**
- * Whether a reply matter is his standing ask (his "Draft my replies", `isAgentRepliesOn`): claimable under his
- * requests-only mode too (`requestedWakeOf` admits its first wake). Off, or when its chat cannot be checked, a reply
- * matter gets no worker and wakes none.
- */
-const isAskedReplyOf = (matter: MatterNow): boolean =>
-  isReplyMatterOf(matter) &&
-  isAgentRepliesOn() &&
-  isReplyChatDraftableOf(matter);
-
-/** A reply matter he has not asked to be drafted (`isAskedReplyOf`). */
-export const isUnaskedReplyOf = (matter: MatterNow): boolean =>
-  isReplyMatterOf(matter) && !isAskedReplyOf(matter);
-
-/**
- * Whether assignment `s` works a reply matter he has not asked to be drafted (`isUnaskedReplyOf`), read now: what
- * dispatch and steering never hand it. His own assignments are never refused here.
- */
-export const isUnaskedReplyAssignmentOf = (
-  s: Pick<AssignmentRow, "matter_id" | "opened_by">
-): boolean => {
-  if (!s.matter_id || s.opened_by === "owner") {
-    return false;
-  }
-  const matter = readMatterById(readMergedInto()(s.matter_id));
-  return Boolean(matter && isUnaskedReplyOf(matter));
-};
-
 const isAuthorizedForClaim = (
   matter: MatterNow,
   w: MatterWake,
@@ -187,7 +139,7 @@ const isAuthorizedForClaim = (
   const since = requestedWorkSince();
   const cutoff = since === undefined ? undefined : Date.parse(since);
   const wakeAt = Date.parse(w.source?.at ?? w.until ?? w.at);
-  if (isReplyMatterOf(matter)) {
+  if (isReplyMatterKeyOf(matter.matterKey)) {
     // His standing ask ("Draft my replies") covers new messages since requests-only began, not a backlog.
     // Unknown senders are judged by the observer and run read-only (`readAssignmentPower`, set on the turn as it is claimed).
     return isAskedReplyOf(matter) && (cutoff === undefined || wakeAt >= cutoff);

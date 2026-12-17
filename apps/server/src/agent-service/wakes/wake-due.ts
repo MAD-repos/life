@@ -39,6 +39,7 @@ import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
 import { readAgentTurnContext } from "../assignments/agent-packet";
 import { resumedRecordOf } from "../assignments/packet-records";
+import { isUnaskedReplyOf } from "../assignments/reply-assignment";
 import { sessionAgentFor } from "../assignments/session-agent";
 import {
   hasPendingContinue,
@@ -56,7 +57,6 @@ import {
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { unreadLinesOf } from "./agent-service-polls";
-import { isUnaskedReplyOf } from "./arrival-route";
 import type { WakeCause } from "./wake-rule";
 import {
   assignmentWakeOf,

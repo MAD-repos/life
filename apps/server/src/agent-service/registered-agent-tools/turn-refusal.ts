@@ -17,10 +17,10 @@ import { notDone } from "../../core/refused";
 import type { TurnRules } from "../../host/http/tools/shared-write";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { drivenTurnOf, refusedStepAt } from "../agent-turns/active-turns";
+import { isHoldingNews } from "../assignments/held-news";
 import { hasUnreadQuestion } from "../main-session/main-questions";
 import type { AgentService } from "../store/agent-service-writes";
 import { markTurnEventInputsApplied } from "../store/turn-writes";
-import { isHoldingNews } from "../wakes/held-news";
 import { isHoldingHisWords } from "../wakes/wake-rule";
 import { agentToolCapabilitiesOf } from "./registered-agent-tool";
 

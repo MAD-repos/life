@@ -22,10 +22,10 @@ import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { activeTurnOf } from "../agent-turns/active-turns";
 import { handSteeredEventsTo } from "../agent-turns/settle-agent-turn";
 import { readAssignmentPower } from "../assignments/assignment-power";
+import { isUnaskedReplyAssignmentOf } from "../assignments/reply-assignment";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
-import { isUnaskedReplyAssignmentOf } from "./arrival-route";
 import type { IsDirect, IsHeld } from "./wake-rule";
 import {
   assignmentWakeOf,
