@@ -410,14 +410,18 @@ const assertLoopbackToken = (
   }
 };
 
-const assertNoAgentsSentinelLeak = (
+const assertInstructions = (
   loopback: LoopbackCapture,
-  label: string
+  label: string,
+  isExpected: boolean
 ): void => {
-  const isLeaked = loopback.bodies.some((body: string): boolean =>
+  const hasInstructions = loopback.bodies.some((body: string): boolean =>
     body.includes(OWNER_AGENTS_SENTINEL)
   );
-  if (isLeaked) {
+  if (isExpected && !hasInstructions) {
+    throw new Error(`${label}: missing owner AGENTS.md`);
+  }
+  if (!isExpected && hasInstructions) {
     throw new Error(`${label}: owner AGENTS.md leaked into isolated session`);
   }
 };
@@ -511,7 +515,7 @@ const startOriginLinkedTurn = async (
     SECOND_SYNTHETIC_TOKEN,
     "origin linked turn"
   );
-  assertNoAgentsSentinelLeak(ctx.loopback, "origin linked turn");
+  assertInstructions(ctx.loopback, "origin linked turn", true);
   return out;
 };
 
@@ -558,7 +562,7 @@ const runCandidateLinkedResumeTurn = async (
     SECOND_SYNTHETIC_TOKEN,
     "candidate linked turn"
   );
-  assertNoAgentsSentinelLeak(ctx.loopback, "candidate linked turn");
+  assertInstructions(ctx.loopback, "candidate linked turn", true);
   await assertLinkedMainHome(ctx.fixture);
   return reply2;
 };
@@ -674,7 +678,7 @@ const startCandidateSecondLifeTurn = async (
     OWNER_SYNTHETIC_TOKEN,
     "candidate second-Life turn"
   );
-  assertNoAgentsSentinelLeak(ctx.loopback, "candidate second-Life turn");
+  assertInstructions(ctx.loopback, "candidate second-Life turn", false);
   return out;
 };
 

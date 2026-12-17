@@ -20,3 +20,11 @@ How Life runs tool-using sessions, durable Matter state, waits, exact alerts, an
 - **Single Attention observer:** Pending arrivals go directly to `observeMatter` (no Stage 1 `matter-filter`, no `matter-catch` historical loop, no synthetic 14/30/90d private rechecks, no nightly `matter-situations` LLM step, no routine second card judge).
 - **Complete step waits & exact local alerts:** `MatterWatch` carries up to 20 triggers, portable `afterRef`/`effectiveAt`, and intervening-reply replay (`matter-waits.ts`). Exact local alerts (`effect: "alert"` in `instructions.jsonl`, `host/matters/exact-alerts.ts`) run locally without Matters or model calls, push opaque `alrt_<12 hex>` IDs only, and respect sensitive push suppression (`silent: true`).
 - **Clean store epoch (`STORE_VERSION = 9`):** Pre-v8 stores are safely refused (`NOT_MIGRATED`) at startup and never auto-migrated. Post-v8 schema changes advance through numbered steps in `apps/server/src/agent-service/store/store-step.ts`.
+
+## Start with the native agent
+
+Use the user's ordinary session as the baseline for full work (owner decision, 17 Dec 2026). Every departure needs a specific reason. Let the runtime handle planning, tools, helpers and conversation history. Keep host-specific features discoverable where they exist. A tool installed on one machine or exposed by another host is no promise of access here.
+
+Life gives the agent the current ask or wake, relevant screen and source references, memory, working notes, a way to ask for a decision and a way to resume. Explain what the person will see, what a tap does and what survives the turn. Keep rare details near the corresponding tool. A question can be answered in place. Background work, a project entry and a Matter have distinct effects. The agent chooses what the goal needs.
+
+Life enforces authority, scoped credentials, send checks, validation, durable waits and recovery. Availability never grants permission. Recorded words are evidence. The agent reports what the result proves, including what still depends on another person or system.

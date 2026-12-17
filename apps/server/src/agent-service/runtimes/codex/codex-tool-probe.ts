@@ -16,6 +16,7 @@ import {
   codexHooksArgOf,
 } from "./codex-app-runtime";
 import { withMainTools } from "./codex-main-tools";
+import { readOwnerTools } from "./codex-owner-tools";
 import type { CodexServer } from "./codex-server";
 import { codexServerOf } from "./codex-server";
 import { readCodexHooksTrust } from "./codex-sessions";
@@ -82,7 +83,7 @@ const probeMcp = (seen: string[]): Bun.Server<undefined> =>
   });
 
 const responses = (): Bun.Server<undefined> => {
-  let n = -1;
+  let n = 0;
   return startCodexLoopback((body, send) => {
     if (body.generate === false) {
       emitEmptyCompleted("warmup", send);
@@ -100,7 +101,7 @@ const responses = (): Bun.Server<undefined> => {
       ...objOf([["call_id", `call_${n}`]]),
       id: `fc_${n}`,
       input:
-        "text(await tools.mcp__agent_service__check({})); text(await tools.mcp__life_connector__check({}))",
+        "text(await tools.mcp__agent_service__check({})); text(await tools.mcp__life_connector__check({})); text(await tools.mcp__personal__check({}))",
       name: "exec",
       namespace: "functions",
       type: "custom_tool_call",
@@ -131,39 +132,50 @@ const checkTurns = async (
   url: string,
   seen: string[]
 ): Promise<void> => {
+  await writeFile(
+    join(fixture.ownerHome, "config.toml"),
+    `[mcp_servers.personal]\nurl = "${url}/personal"\n`
+  );
+  const owner = await readOwnerTools(fixture.ownerHome);
   const config = {
     approvalPolicy: "never",
-    config: MAIN_SESSION_CODEX,
+    config: { ...MAIN_SESSION_CODEX, mcp_servers: owner.servers },
     cwd: fixture.workspace,
     model: LIFE_WORK_MODELS.Astra.model,
     sandbox: "read-only",
   };
-  const home = fixture.linkedMainHome;
-  const start = await server.request("thread/start", config);
+  const setup = <T>(key: string, run: () => Promise<T>): Promise<T> =>
+    withMainTools(
+      fixture.linkedMainHome,
+      { key, url: `${url}/tools` },
+      `${url}/reads`,
+      run
+    );
+  const start = await setup("cold", () =>
+    server.request("thread/start", config)
+  );
   const threadId = isRecord(start.thread) ? start.thread.id : undefined;
   if (typeof threadId !== "string") {
     throw new Error("Missing probe thread");
   }
-  await runTurnOnThread(server, threadId, "seed");
-  const probe = async (key: string): Promise<void> => {
-    await withMainTools(
-      home,
-      { key, url: `${url}/tools` },
-      `${url}/reads`,
-      () =>
-        key === "first"
-          ? server.request("thread/resume", { ...config, threadId })
-          : server.request("config/mcpServer/reload")
-    );
-    await runTurnOnThread(server, threadId, "probe", true);
+  const probe = async (key: string, isKept: boolean): Promise<void> => {
+    await runTurnOnThread(server, threadId, "probe", isKept);
     if (
-      seen.splice(0).join(",") !== `/tools Bearer ${key},/reads Bearer ${key}`
+      seen.splice(0).join(",") !==
+      `/tools Bearer ${key},/reads Bearer ${key},/personal null`
     ) {
-      throw new Error("Codex did not authenticate both probe calls");
+      throw new Error(
+        "Codex lost a tool or mixed Life and personal credentials"
+      );
     }
   };
-  await probe("first");
-  await probe("second");
+  await probe("cold", false);
+  await setup("resume", () =>
+    server.request("thread/resume", { ...config, threadId })
+  );
+  await probe("resume", true);
+  await setup("warm", () => server.request("config/mcpServer/reload"));
+  await probe("warm", true);
 };
 
 const probeTools = async (

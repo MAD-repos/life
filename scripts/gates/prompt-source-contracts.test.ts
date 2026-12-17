@@ -342,9 +342,24 @@ const beforeClarifications = (stage: string, text: string): string => {
   return text;
 };
 
+// The rewrite supersedes Q4 wording. Pin the earlier conversion and exercise the successor.
+describe("answer guidance", () => {
+  it("retains the Q4 answer conversion and names the person in the shorter guidance", () => {
+    const prior = new Map(Object.entries(STAGES)).get("answer-first");
+    if (prior === undefined || prior.previousText === undefined) {
+      throw new Error("Missing Q4 answer guidance");
+    }
+    const old = prior.previousText;
+    expect(prior.frozen["answer-first.v1.md"]).toBe(sha256Hex(old));
+    expect(digestOf(named(approvedOwnerText(old)))).toBe("9ac76d8eaa32db2e");
+    const current = briefText("answer-first.v3", [], { owner: "Avery" });
+    expect(current).toContain("Avery's language");
+    expect(current).not.toContain("{{owner}}");
+  });
+});
 it("Q4 changes only approved owner references, retaining the frozen moved-text baseline", () => {
   for (const [stage, fixture] of Object.entries(STAGES)) {
-    if (fixture.previousText === undefined) {
+    if (fixture.previousText === undefined || stage === "answer-first") {
       continue;
     }
     const old = fixture.previousText;

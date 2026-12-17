@@ -409,9 +409,7 @@ test("the contract: his own Life's agent is told the Mac is its own; a second Li
     // No plan card (his yes of 25 Nov 2026): work first, ask only what is his; Life's voice on every card.
     expect(text).toContain("Ask Test only what is Test's");
     expect(text).toContain("a finish with no card sends nothing");
-    expect(text).toContain(
-      "write it in Life's voice: Life's voice, in every answer"
-    );
+    expect(text).toContain("Use Life's voice: Life's voice, in every answer");
     expect(text).toContain("name the matter before you act");
     expect(text).toContain("never with a Monitor");
     expect(text).toContain("Test is here, so answer and ask Test in the chat");
@@ -427,7 +425,7 @@ test("the contract: his own Life's agent is told the Mac is its own; a second Li
     expect(text).toContain(
       "Write a card's `context` in Markdown: why you ask, why this draft, what you tried"
     );
-    expect(text).toContain("a dead link refuses the card");
+    expect(text).toContain("A dead link refuses the card");
   }
 });
 

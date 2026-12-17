@@ -35,7 +35,7 @@ import {
   readerCodexHome,
   resolveCodexRuntimeProgram,
 } from "./codex-sessions";
-import { codexThreadParamsOf } from "./codex-thread-params";
+import { readCodexThreadParams } from "./codex-thread-params";
 import type { ActiveTurn, TokenBreakdown } from "./codex-turn-watch";
 import {
   codexTurnUsageOf,
@@ -342,7 +342,7 @@ const openOf =
       serverKindOf(isMain, isDedicated, isOwn && !isFullSession(a, isOwn))
     );
     const home = server.mainHome;
-    const threadParams = codexThreadParamsOf(
+    const threadParams = await readCodexThreadParams(
       a,
       isOwn,
       deps.windows ?? WINDOWS,

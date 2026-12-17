@@ -34,7 +34,7 @@ import { readPacketMatter } from "../../memory/matters/matter-list";
 import { RECIPIENT_RULE } from "../../memory/owner-requests/owner-request-pages";
 import { clip } from "../../memory/units/units";
 import { briefText } from "../../models/prompt-parts";
-import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
+import { BLOCKS } from "../../wire/answer-blocks";
 import { isSecondLifeReading } from "../runtimes/connector-reads";
 import type { AgentService } from "../store/agent-service-writes";
 import { eventsDataOf } from "../wakes/wake-rule";
@@ -49,7 +49,7 @@ import {
 // hold (`rulesOf`): its brief, then the agent tool contract.
 
 /**
- * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v5.md`): the
+ * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v6.md`): the
  * agent tool contract, his one gate (what waits on his yes), Life's voice for its cards, where it may write and how it
  * waits; on his own Life, the send guard (`send-guard.ts`); while he connected Apify
  * (his word of 22 Nov 2026), how to use it.
@@ -60,27 +60,25 @@ function contractOf(id: string, isOwn: boolean) {
     ...(!isOwn && isSecondLifeReading() ? ["secondLifeReading"] : []),
     ...(apifyToken() === undefined ? [] : ["apify"]),
   ];
-  return briefText("agent-service-brief.v5", on, {
+  return briefText("agent-service-brief.v6", on, {
     id,
     lifeVoice: lifeVoice(),
     recipientRule: RECIPIENT_RULE,
   });
 }
 
-/** The catalog as the main session writes it: each kind, its guide and an example (`BLOCKS`, the one source). */
-const BLOCK_GUIDE = Object.entries(BLOCKS)
-  .map(([kind, block]) => blockGuideOf(kind, block))
-  .join(", ");
+/** Field rules and examples are available on demand through the main session's reads server. */
+const BLOCK_GUIDE = Object.keys(BLOCKS).join(", ");
 
 /**
- * The main session's brief (`prompts/main-session.v12.md`): what it is, how it answers and acts, read at each call so his
- * name stays current. His words come in each message after it. Its `answerFirst` (`prompts/answer-first.v2.md`) is how
+ * The main session's brief (`prompts/main-session.v13.md`): what it is, how it answers and acts, read at each call so his
+ * name stays current. His words come in each message after it. Its `answerFirst` (`prompts/answer-first.v3.md`) is how
  * an answer opens; regression (4 Dec 2026): asked who his usual taxi was, the answer drafted the card first, then
  * retold the draft at length instead of naming her.
  */
 export const readMainBrief = () =>
-  briefText("main-session.v12", [], {
-    answerFirst: briefText("answer-first.v2"),
+  briefText("main-session.v13", [], {
+    answerFirst: briefText("answer-first.v3"),
     blockGuide: BLOCK_GUIDE,
     designHelper: JSON.stringify({
       argv: selfCommandOf(["design", "list"]),

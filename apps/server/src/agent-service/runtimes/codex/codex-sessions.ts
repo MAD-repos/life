@@ -5,7 +5,7 @@ import { cliEnv } from "../../../core/cli-env";
 import { MIN, realTime } from "../../../core/clock";
 import type { LinePage } from "../../../core/file-lines";
 import { readLinePage, readLinesReverse } from "../../../core/file-lines";
-import { firstFileOf, isMissing } from "../../../core/files";
+import { firstFileOf, isMissing, isThere } from "../../../core/files";
 import { HOME, MACHINE_DIR, WINDOWS } from "../../../core/platform";
 import { firstLine } from "../../../core/proc";
 import { codexExchangesOf } from "../../../core/session-exchanges";
@@ -267,21 +267,34 @@ export async function readCodexSessionState(
 }
 
 /** A separate config root for Ask Life. Link the existing login and rollout tree so refreshes and old sessions stay visible. */
-export const mainCodexHome: (
+const linkedCodexHome: (
   source?: string,
-  home?: string
+  home?: string,
+  isFullMain?: boolean
 ) => Promise<string> = async (
   source = join(HOME, ".codex"),
-  home = join(MACHINE_DIR, "codex-main")
+  home = join(MACHINE_DIR, "codex-main"),
+  isFullMain = false
 ): Promise<string> => {
   await mkdir(join(source, "sessions"), { mode: 0o700, recursive: true });
   await mkdir(home, { mode: 0o700, recursive: true });
   await Promise.all(
-    ["auth.json", "sessions"].map(async (name) => {
+    [
+      "auth.json",
+      "sessions",
+      ...(isFullMain ? ["AGENTS.md", "AGENTS.override.md", "skills"] : []),
+    ].map(async (name) => {
       const target = join(source, name);
+      if (name !== "auth.json" && !isThere(target)) {
+        return;
+      }
       const link = join(home, name);
       try {
-        await symlink(target, link, name === "sessions" ? "dir" : "file");
+        await symlink(
+          target,
+          link,
+          name === "sessions" || name === "skills" ? "dir" : "file"
+        );
       } catch (error) {
         if (
           !(
@@ -299,6 +312,13 @@ export const mainCodexHome: (
   return home;
 };
 
+/** Full main alone sees native instructions and skills. Never link config.toml. */
+export const mainCodexHome: (
+  source?: string,
+  home?: string
+) => Promise<string> = (source?: string, home?: string): Promise<string> =>
+  linkedCodexHome(source, home, true);
+
 /**
  * Read-only turns' config root (`AgentPower` `reads`): its login and rollout tree linked as Ask Life's are, and none of
  * his `~/.codex` config, so his MCP servers, plugins and instructions never merge into a reader thread.
@@ -306,7 +326,7 @@ export const mainCodexHome: (
 export const readerCodexHome = (
   source?: string,
   home = join(MACHINE_DIR, "codex-reader")
-): Promise<string> => mainCodexHome(source, home);
+): Promise<string> => linkedCodexHome(source, home);
 
 const requireResolvedCodex = async (
   resolveBinary: () => Promise<CodexResolveResult>

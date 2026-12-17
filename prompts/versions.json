@@ -1,12 +1,12 @@
 {
-  "agent-service-brief.v5.md": {
+  "agent-service-brief.v6.md": {
     "receipt": "prompts/rechecks/agent-service-brief.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 9/9 passed (live OpenRouter, DeepSeek V4.1 Flash), including optional recovery, refusal and read-only turns",
-    "sha256": "e6b9d46e071fe7f84bb686cf8f31e78076c49546ecd2b51161561d20cd1745d2"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 9/9 passed (live, fabricated inputs)",
+    "sha256": "c33967538b4e791b837c5ddd07839910b750d01c02f67b3f79265789c20c53d4"
   },
-  "answer-first.v2.md": {
-    "sha256": "9ac76d8eaa32db2e5a937e7148cb65885e7f5191c3ae81e9905dd7b4b676fdaa",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage answer-first: q4-answer-first-direct-answer, q4-answer-first-action-card; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
+  "answer-first.v3.md": {
+    "sha256": "2d91eb4ac1e5acc53469bb9e8fb4b81697b294b442b9ac7c3bf6e40ab5bcbf5e",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live, fabricated inputs)",
     "receipt": "prompts/rechecks/answer-first.json"
   },
   "ask-access-page.v3.md": {
@@ -74,10 +74,10 @@
     "sha256": "bc88c47af21fd7a6b5bd2fbbd246feb9d597b02e4f588010cec4442e5b842aed",
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
   },
-  "main-session.v12.md": {
+  "main-session.v13.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "8 live fabricated cases passed (openrouter/openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high)",
-    "sha256": "8b590f54f374e9c9016a03aa84957ef93902c1e0a6e4192923cbb0f58a6e822e"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 8/8 passed (live, fabricated inputs)",
+    "sha256": "c30471cf1442de19dfb6b9cbe69882d72143be41158432da59fe78c4778e55af"
   },
   "memory-appointments.v2.md": {
     "sha256": "6951bc1a514bf3d636304a03404b2064da082188ccf8e8be06c2bd1846716684",

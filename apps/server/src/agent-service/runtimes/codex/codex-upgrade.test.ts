@@ -89,7 +89,7 @@ const readReply = async (
     headers: { authorization: `Bearer ${token}` },
     body: JSON.stringify({
       input:
-        faults.leakAgentsSentinel === true
+        faults.leakAgentsSentinel === true || isThere(join(home, "AGENTS.md"))
           ? "LIFE_UPGRADE_OWNER_AGENTS_SENTINEL"
           : prompt,
     }),
