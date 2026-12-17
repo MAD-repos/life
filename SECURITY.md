@@ -73,8 +73,9 @@ that chat's messages, his and others', made on demand when a draft needs one, on
 calls, Settings → AI, as person styles). Translation is otherwise on his phone; nothing leaves.
 His chat filters (what he doesn't want in his chat list, in his words; one for ads is on from a fresh install, his yes of 17 Dec 2026)
 are judged by the same provider's fast model (`host/watcher/chat-filter-reader.ts`): for each chat active in the last 30 days that he neither
-archived, unarchived nor pinned, the filters' words, the chat's name, app and number of people, and its last 12 messages (who wrote them, up to 300
-characters each), without those he deleted or hid, through `redact`; at most 15 chats a call and 20 calls an hour, waiting at his
+archived, unarchived nor pinned, the filters' words, the chat's name, app, whether it is a group and its number of people, whether Life knows
+them as a person, an organization or not at all, and its last 12 messages (who wrote each, by name or else by the number or handle the app shows,
+when, its kind, and up to 300 characters), without those he deleted or hid, through `redact`; at most 15 chats a call and 20 calls an hour, waiting at his
 month's amount and the quota's reserve. The reply can only take a chat out of his list in Life or put it back: a message that tries to steer it
 changes no more than that, and he sees each reason. Off: turn every filter off (Settings → Messaging, "Keep out of my list");
 then nothing is read for this and nothing leaves.

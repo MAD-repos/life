@@ -194,7 +194,6 @@ export const recordFilterReadings = (
           now.getTime() - Date.parse(r.through.at) < FILTERED_FOR
       )
     );
-    writeJson(CHAT_FILTER_READINGS, { ...was, chats });
     const caught = flips.filter((f) => !f.before.length && f.now.length);
     const back = flips.filter((f) => f.before.length && !f.now.length);
     if (caught.length + back.length > 0) {
@@ -213,6 +212,8 @@ export const recordFilterReadings = (
       filters,
       "back in the chat list"
     );
+    // Last: cut short before it, the next pass finds the same flips again and loses none.
+    writeJson(CHAT_FILTER_READINGS, { ...was, chats });
     return Promise.resolve();
   });
 

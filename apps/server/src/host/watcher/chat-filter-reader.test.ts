@@ -247,6 +247,8 @@ describe("chat-filters: what a filter keeps out", () => {
     says = { Garage: [{ filter: "f1" }] };
     await job();
     expect(await refs({ merged: true })).toContain("person:garage");
+    // Counted as his filter's page lists it: by chat, whatever the list's rows.
+    expect((await list({ merged: true })).filters[0]?.caught).toBe(1);
     // Quiet for 40 days, the other chat was never shown.
     expect(askedNames().flat()).toHaveLength(3);
     im.add(GARAGE_IM, { at: at(), id: "g3" });
@@ -255,7 +257,7 @@ describe("chat-filters: what a filter keeps out", () => {
     expect(out.chats.map((c) => [c.person, c.caught.length])).toEqual([
       ["person:garage", 1],
     ]);
-    expect(out.filters[0]?.caught).toBe(1);
+    expect(out.filters[0]?.caught).toBe(2);
   });
 });
 

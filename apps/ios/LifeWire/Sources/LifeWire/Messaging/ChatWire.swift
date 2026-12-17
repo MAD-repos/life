@@ -234,7 +234,7 @@ public struct ChatFilterMatch: Decodable, Sendable, Equatable {
     public let why: String
 }
 
-/// A chat filter as the list gives it: how many rows it keeps out now, and how many chats it has still to be asked about.
+/// A chat filter as the list gives it: how many chats it keeps out now, and how many chats it has still to be asked about.
 public struct ListedChatFilter: Decodable, Sendable, Equatable {
     public let id: String
     public let on: Bool

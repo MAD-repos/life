@@ -152,7 +152,7 @@ export const HISTORICAL_STORED_LINES = [
     source: "5cb86cd05:records/stored-lines.test.ts",
   },
   {
-    line: '{"calls":["2026-12-17T10:00:00.000Z"],"chats":{"chat:whatsapp|33600000001@s.whatsapp.net":{"asked":{"cf_ads":"0123456789ab"},"at":"2026-12-17T10:00:00.000Z","matches":[{"filter":"cf_ads","why":"Only weekly offers"}],"messages":["msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/1"],"through":{"at":"2026-12-17T09:59:00.000Z","id":"msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/1"}}}}',
+    line: '{"calls":[],"chats":{}}',
     name: "FilterReadingsFile",
     reject: '{"chats":{}}',
     source: "#3316's replacement:records/chat-filter-reading.ts",

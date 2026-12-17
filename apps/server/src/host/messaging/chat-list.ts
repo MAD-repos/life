@@ -515,7 +515,7 @@ export type ChatListAnswer =
       chats: ReturnType<typeof listedRowOf>[];
       earlier: string | null;
       /**
-       * His chat filters (Settings → Messaging), each with how many rows it keeps out of his list now (`caught`) and how
+       * His chat filters (Settings → Messaging), each with how many chats it keeps out of his list now (`caught`) and how
        * many chats it has still to be asked about (`toRead`, 0 while off).
        */
       filters: (ChatFilter & { caught: number; toRead: number })[];
@@ -632,9 +632,10 @@ const listPageAnswerOf = (args: {
     !request.sources || request.sources.includes(r.source);
   const archived = rows.filter((r) => r.marks.archived && isAsked(r));
   const filter = request.filter ?? undefined;
-  const kept = (rowsOf: ChatRow[], id: string) =>
-    rowsOf.filter((r) => r.caught.some((c) => c.filter === id));
-  const out = filter === undefined ? archived : kept(archived, filter);
+  const out =
+    filter === undefined
+      ? archived
+      : archived.filter((r) => r.caught.some((c) => c.filter === filter));
   const isOut = request.archived === true || filter !== undefined;
   const listed = (isOut ? out : live.filter(isAsked))
     .map((r) => ({ key: keyOf(r), row: r }))
@@ -650,7 +651,9 @@ const listPageAnswerOf = (args: {
     earlier: earlierCursorOf(from, limit),
     filters: fold.filtering.filters.map((f) => ({
       ...f,
-      caught: kept(rows, f.id).length,
+      caught: [...fold.filtering.caught.values()].filter((matches) =>
+        matches.some((m) => m.filter === f.id)
+      ).length,
       toRead: fold.filtering.toRead.get(f.id) ?? 0,
     })),
     networkReach: listedReachesOf(fold),

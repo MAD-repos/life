@@ -3,7 +3,7 @@
 Created: 2026-12-17
 Updated: 2026-12-17
 Branch: t3/chat-list-ad-filters
-PRs: none yet (replaces the archive kinds of #3316)
+PRs: #3464 (replaces the archive kinds of #3316)
 
 ## Goal
 
