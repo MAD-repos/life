@@ -35,7 +35,9 @@ public struct SiriLife: Sendable {
     @preconcurrency
     public func ask(_ words: String, isHeard: @Sendable () async -> Bool) async -> String {
         let key = UUID().uuidString
-        let answer = await withTaskGroup(of: MainSessionResult?.self) { group in
+        let answer = await withTaskGroup(
+            of: MainSessionResult?.self, returning: MainSessionResult?.self
+        ) { group in
             group.addTask { [api] in
                 do {
                     return MainSessionResult(try await api.askLife(.siri(words), answerKey: key) { _ in })
