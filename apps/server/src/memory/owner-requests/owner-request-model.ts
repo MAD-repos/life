@@ -508,6 +508,17 @@ const inboxViews = (
 });
 let views = inboxViews();
 
+const didRefreshInboxViews = (isWriting: boolean, now: number): boolean => {
+  const shouldRefresh = isWriting
+    ? views.lockedAt === undefined || now - views.lockedAt >= LOCKED_READ_MS
+    : views.lockedAt !== undefined;
+  if (shouldRefresh) {
+    views = inboxViews(isWriting ? now : undefined);
+    lockedSeq += 1;
+  }
+  return shouldRefresh;
+};
+
 const ownerRequestsKeyOf = (
   held: HeldRead | null,
   requestsForOwner: readonly SubmittedRequestForOwner[],
@@ -557,18 +568,12 @@ export async function ownerRequestsAndKeyNow(
   );
   const isWriting = (options?.isLocked ?? isLocked)();
   const now = (options?.nowMs ?? realTime)();
-  const needsRefresh = isWriting
-    ? views.lockedAt === undefined || now - views.lockedAt >= LOCKED_READ_MS
-    : views.lockedAt !== undefined;
-  if (needsRefresh) {
-    views = inboxViews(isWriting ? now : undefined);
-    lockedSeq += 1;
-  }
+  const shouldRefresh = didRefreshInboxViews(isWriting, now);
   // Capture before awaiting. A slow pre-lock build can only populate its retired view.
   const generation = lockedSeq;
   const { full, matters } = views;
   const cache = voices ? full : matters;
-  const base = await readBaseScoped(today, needsRefresh);
+  const base = await readBaseScoped(today, shouldRefresh);
   const waiting = waitingIdsOf(base.storedMatters, clock());
   const waitingKey = [...waiting].sort().join(",");
   const baseKey = waitingKey ? `${key}#${waitingKey}` : key;
