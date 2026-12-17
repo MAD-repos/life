@@ -7,25 +7,6 @@ import Foundation
 import Synchronization
 import Testing
 
-private struct BlockingRead: ParsedRead, Equatable {
-    let value: String
-
-    /// Synchronization hooks used only by `staleDecodeNeverWritesToDiskCacheAfterPairingChanges`.
-    static let started = Mutex<AsyncStream<Void>.Continuation?>(nil)
-    static let gate = DispatchSemaphore(value: 0)
-
-    static func parsed(_ text: String) throws -> BlockingRead {
-        if text == "block-me" {
-            started.withLock {
-                $0?.yield()
-                $0?.finish()
-            }
-            gate.wait()
-        }
-        return BlockingRead(value: text)
-    }
-}
-
 @Test func theCacheKeepsEachReadsLastTextAndWhen() throws {
     let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "reads-\(UUID())"))
     #expect(cache.load("read_pending_owner_requests") == nil)
@@ -40,71 +21,139 @@ private struct BlockingRead: ParsedRead, Equatable {
     #expect(cache.load("read_pending_owner_requests") == nil)
 }
 
-/// `LifeStore.load`'s path: decoded under the pairing its read began in, then kept only on a value.
-@MainActor private func decodeAndKeep(
-    _ text: String, in cache: ReadCache, asked: Date, generation: PairingGeneration, pairing: Int
-) async throws -> BlockingRead? {
-    guard let value = try await generation.decoded(text, since: pairing, parse: BlockingRead.parsed) else { return nil }
-    cache.store(text, key: "read_life_conversation", asked: asked)
-    return value
+private func makeGate() -> (wait: @Sendable () async -> Void, open: @Sendable () -> Void) {
+    let pair: (stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation) =
+        AsyncStream<Void>.makeStream()
+    return (
+        wait: { for await _ in pair.stream { return } },
+        open: { pair.continuation.yield() }
+    )
 }
 
-@MainActor @Test func staleDecodeNeverWritesToDiskCacheAfterPairingChanges() async throws {
-    let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "reads-\(UUID())"))
+@MainActor @Test(.timeLimit(.minutes(1)))
+internal func staleDecodeNeverWritesToDiskCacheAfterPairingChanges() async throws {
+    let cache: ReadCache = .init(
+        directory: FileManager.default.temporaryDirectory.appending(path: "reads-\(UUID())"))
     defer { cache.clear() }
-    let generation = PairingGeneration()
-    let pairingA = generation.current
-    let t0 = Date(timeIntervalSince1970: 1_790_000_000)
+    let generation: PairingGeneration = .init()
+    let pairingA: Int = generation.current
+    let initialAt: Date = .init(timeIntervalSince1970: 1_790_000_000)
+
+    // `LifeStore.load`'s path: decoded under the pairing its read began in, then kept only on a value.
+    @MainActor func decodeAndKeep(
+        _ text: String, asked: Date, pairing: Int,
+        parse: @escaping @Sendable (String) async throws -> String
+    ) async throws -> String? {
+        guard let value = try await generation.decoded(text, since: pairing, parse: parse) else { return nil }
+        cache.store(text, key: "read_life_conversation", asked: asked)
+        return value
+    }
 
     // Same-generation decode writes and returns cleanly.
-    let ok = try await decodeAndKeep("fresh-a", in: cache, asked: t0, generation: generation, pairing: pairingA)
-    #expect(ok == BlockingRead(value: "fresh-a"))
+    let first: String? = try await decodeAndKeep("fresh-a", asked: initialAt, pairing: pairingA) { text in text }
+    #expect(first == "fresh-a")
     #expect(cache.load("read_life_conversation")?.text == "fresh-a")
 
     // Start a slow off-main-actor decode under pairing A, then switch to pairing B before decode finishes.
-    let (startedStream, startedCont) = AsyncStream<Void>.makeStream()
-    BlockingRead.started.withLock { $0 = startedCont }
-    let inFlightA = Task {
-        try await decodeAndKeep(
-            "block-me", in: cache, asked: t0.addingTimeInterval(1), generation: generation, pairing: pairingA)
+    let started: (wait: @Sendable () async -> Void, open: @Sendable () -> Void) = makeGate()
+    let release: (wait: @Sendable () async -> Void, open: @Sendable () -> Void) = makeGate()
+    let inFlightA: Task<String?, any Error> = Task {
+        try await decodeAndKeep("block-me", asked: initialAt.addingTimeInterval(1), pairing: pairingA) { text in
+            started.open()
+            await release.wait()
+            return text
+        }
     }
-    for await _ in startedStream { break }
-    var released = false
-    defer { if !released { BlockingRead.gate.signal() } }
+    defer {
+        release.open()
+        inFlightA.cancel()
+    }
+    await started.wait()
     // Switch to pairing B: clear cache, advance generation, and store B's fresh read.
     cache.clear()
     generation.next()
-    let pairingB = generation.current
-    let fromB = try await decodeAndKeep(
-        "fresh-b", in: cache, asked: t0.addingTimeInterval(2), generation: generation, pairing: pairingB)
-    #expect(fromB == BlockingRead(value: "fresh-b"))
+    let pairingB: Int = generation.current
+    let fromB: String? = try await decodeAndKeep(
+        "fresh-b", asked: initialAt.addingTimeInterval(2), pairing: pairingB
+    ) { text in text }
+    #expect(fromB == "fresh-b")
     // Release pairing A's off-main-actor decode: it must return nil and leave B's disk cache untouched.
-    released = true
-    BlockingRead.gate.signal()
-    let staleResult = try await inFlightA.value
+    release.open()
+    let staleResult: String? = try await inFlightA.value
     #expect(staleResult == nil)
     #expect(cache.load("read_life_conversation")?.text == "fresh-b")
 }
 
 /// Regression case `stale-decode-throws-nil`: a decode that fails after another pairing began is nil, never its error.
-@MainActor @Test func aStaleDecodesFailureIsNilNotThrown() async throws {
+@MainActor @Test(.timeLimit(.minutes(1)))
+internal func aStaleDecodesFailureIsNilNotThrown() async throws {
     struct Broken: Error {}
-    let generation = PairingGeneration()
-    let began = generation.current
-    let (started, startedCont) = AsyncStream<Void>.makeStream()
-    let gate = DispatchSemaphore(value: 0)
-    let decoding = Task {
+    let generation: PairingGeneration = .init()
+    let began: Int = generation.current
+    let started: (wait: @Sendable () async -> Void, open: @Sendable () -> Void) = makeGate()
+    let release: (wait: @Sendable () async -> Void, open: @Sendable () -> Void) = makeGate()
+    let decoding: Task<Int?, any Error> = Task {
         try await generation.decoded("x", since: began) { _ -> Int in
-            startedCont.yield()
-            startedCont.finish()
-            gate.wait()
+            started.open()
+            await release.wait()
             throw Broken()
         }
     }
-    for await _ in started { break }
+    defer {
+        release.open()
+        decoding.cancel()
+    }
+    await started.wait()
     generation.next()
-    gate.signal()
+    release.open()
     #expect(try await decoding.value == nil)
+}
+
+/// Regression case `stale-decode-cooperative-pool`: pausing more concurrent decodes than CPU cores never pins Swift's
+/// cooperative thread pool or starves a fresh decode on a small runner.
+@MainActor @Test(.timeLimit(.minutes(1)))
+internal func concurrentPausedStaleDecodesNeverStarveCooperativePool() async throws {
+    struct Broken: Error {}
+    let generation: PairingGeneration = .init()
+    let pairingA: Int = generation.current
+    let minCoreMultiplier: Int = 4
+    let oversubscribeFactor: Int = 2
+    let pausedCount: Int = max(ProcessInfo.processInfo.activeProcessorCount, minCoreMultiplier) * oversubscribeFactor
+    var startedGates: [(wait: @Sendable () async -> Void, open: @Sendable () -> Void)] = []
+    var releaseGates: [(wait: @Sendable () async -> Void, open: @Sendable () -> Void)] = []
+    var tasks: [Task<String?, any Error>] = []
+
+    for index in 0..<pausedCount {
+        let started: (wait: @Sendable () async -> Void, open: @Sendable () -> Void) = makeGate()
+        let release: (wait: @Sendable () async -> Void, open: @Sendable () -> Void) = makeGate()
+        let shouldThrow: Bool = index.isMultiple(of: oversubscribeFactor)
+        startedGates.append(started)
+        releaseGates.append(release)
+        let task: Task<String?, any Error> = Task {
+            try await generation.decoded("stale-\(index)", since: pairingA) { text in
+                started.open()
+                await release.wait()
+                if shouldThrow { throw Broken() }
+                return text
+            }
+        }
+        tasks.append(task)
+    }
+    defer {
+        for release in releaseGates { release.open() }
+        for task in tasks { task.cancel() }
+    }
+
+    for started in startedGates { await started.wait() }
+    generation.next()
+    let pairingB: Int = generation.current
+    let fresh: String? = try await generation.decoded("fresh", since: pairingB) { text in text }
+    #expect(fresh == "fresh")
+
+    for release in releaseGates { release.open() }
+    for task in tasks {
+        #expect(try await task.value == nil)
+    }
 }
 
 /// Regression case `messaging-phone-speed`: page one is encrypted, authenticated and bound to its pairing.

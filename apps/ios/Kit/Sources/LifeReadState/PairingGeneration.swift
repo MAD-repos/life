@@ -24,7 +24,7 @@ public final class PairingGeneration {
     /// `text` decoded off the main actor by `parse`, or nil when another pairing than `began` is current once it is
     /// decoded, its failure included: a caller that gets a value or an error is still in the pairing it began in.
     public func decoded<V: Sendable>(
-        _ text: String, since began: Int, parse: @escaping @Sendable (String) throws -> V
+        _ text: String, since began: Int, parse: @escaping @Sendable (String) async throws -> V
     ) async throws -> V? {
         let decoded: Result<V, any Error>
         do { decoded = .success(try await Self.decode(text, parse)) } catch { decoded = .failure(error) }
@@ -32,8 +32,8 @@ public final class PairingGeneration {
     }
 
     @concurrent nonisolated private static func decode<V: Sendable>(
-        _ text: String, _ parse: @Sendable (String) throws -> V
+        _ text: String, _ parse: @Sendable (String) async throws -> V
     ) async throws -> V {
-        try parse(text)
+        try await parse(text)
     }
 }
