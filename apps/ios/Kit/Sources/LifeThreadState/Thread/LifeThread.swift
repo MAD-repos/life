@@ -22,7 +22,7 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var key: String
     public var phase: Phase
     public var entry: Int?
-    /// A confirmed steer shares the response on this earlier entry.
+    /// A confirmed steer shares the response on this earlier entry, until Life answers it on its own.
     public var replyEntry: Int?
     /// Life's answer: Markdown, with its blocks fenced (`AnswerPart.parts`), every one checked by Life before it is sent.
     public var answer: String?
@@ -35,6 +35,10 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var matter: String?
     public var why: String?
     public var code: MainSessionErrorCode?
+    /// The interrupted entry these words take up (`LifeThread.continueAsk`).
+    public var continues: Int?
+    /// Interrupted while Life worked on it: Continue takes it up, and its words are never sent again.
+    public var isInterrupted: Bool { phase == .failed && code == .interrupted && entry != nil }
     /// Screen at submission, preserved for retries and the setup tab.
     public var screen: MainSessionScreen?
     public var failure: String {
@@ -44,7 +48,7 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
         switch code {
         case .agentServiceOff: return "Life’s agents are off, so nothing can answer yet."
         case .agentServiceUnreachable: return "Life’s agents did not answer. Try again in a moment."
-        case .unknown, nil: return why.flatMap { $0.isEmpty ? nil : $0 } ?? "I couldn’t answer that."
+        case .interrupted, .unknown, nil: return why.flatMap { $0.isEmpty ? nil : $0 } ?? "I couldn’t answer that."
         }
     }
     public var follows: Int?
@@ -318,7 +322,8 @@ public final class LifeThread {
             entry: w.id, replyEntry: w.replyEntry, answer: w.answer, memoryReceipt: w.memoryReceipt, refs: w.refs,
             lifeReaction: w.reactions.last { $0.by == "life" }?.with,
             ownerReaction: reacted[w.id] ?? Self.ownerReaction(w), why: w.error,
-            follows: w.follows, handed: w.handed, reactions: w.reactions, progress: w.progress)
+            code: w.canContinue == true ? .interrupted : nil, follows: w.follows, handed: w.handed,
+            reactions: w.reactions, progress: w.progress)
     }
 
     private static func ownerReaction(_ w: ThreadWireEntry) -> String? { w.reactions.last { $0.by == "owner" }?.with }
@@ -377,14 +382,16 @@ public final class LifeThread {
 
     /// Submit words or files and preserve the screen for retries.
     @discardableResult public func ask(
-        _ text: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false, matter: String? = nil
+        _ text: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false, matter: String? = nil,
+        continues: Int? = nil
     ) -> UUID? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !files.isEmpty else { return nil }
         let entry = ThreadEntry(
             id: UUID(), at: now(), timeZone: TimeZone.current.identifier, words: text,
             files: files.isEmpty ? nil : files,
-            key: UUID().uuidString, phase: .sending, tap: tap ? true : nil, matter: matter, screen: screen)
+            key: UUID().uuidString, phase: .sending, tap: tap ? true : nil, matter: matter, continues: continues,
+            screen: screen)
         scroll.go(.follow(entry.id))
         pending.append(entry)
         save()
@@ -430,8 +437,15 @@ public final class LifeThread {
         }
     }
 
-    /// A tap on his question when Life couldn't answer: the same words, as a new ask.
+    /// Takes up an ask that was interrupted while Life worked on it: new words naming it, so nothing it did runs twice.
+    public func continueAsk(_ id: UUID, screen: MainSessionScreen) {
+        guard let interrupted = entries.first(where: { $0.id == id }), interrupted.isInterrupted else { return }
+        ask("Continue", screen: screen, matter: interrupted.matter, continues: interrupted.entry)
+    }
+
+    /// A tap on his question when Life couldn't answer: the same words, as a new ask. Never an interrupted one.
     public func askAgain(_ id: UUID, screen: MainSessionScreen) {
+        guard entries.first(where: { $0.id == id })?.isInterrupted != true else { return }
         guard let at = pending.firstIndex(where: { $0.id == id && $0.phase == .failed }) else {
             guard let old = entries.first(where: { $0.id == id && $0.phase == .failed && $0.follows == nil }),
                 let number = old.entry
@@ -529,7 +543,7 @@ public final class LifeThread {
             let text = try await api.askLife(
                 .ask(
                     e.words, files: e.files ?? [], screen: e.screen ?? screen, tap: e.tap == true, wroteAt: e.at,
-                    phoneChanges: sent, matter: e.matter),
+                    phoneChanges: sent, matter: e.matter, continues: e.continues),
                 answerKey: e.key
             ) { feed.yield($0) }
             outcome = .success(MainSessionResult(text))
@@ -543,6 +557,8 @@ public final class LifeThread {
         let wasStopped = stopped.remove(id) != nil
         switch outcome {
         case let .success(.reply(number, text, refs, reaction, acts)):
+            // A follow-up answered on its own keeps its answer; one answered with the earlier ask shares that one.
+            if !text.isEmpty { update(id) { $0.replyEntry = nil } }
             if pending.first(where: { $0.id == id })?.replyEntry == nil {
                 latestLandedAnswer = id
                 completedReply()

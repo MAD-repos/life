@@ -205,3 +205,58 @@ internal func reconnectKeepsEarlierWordsAndSkipsTheReplay(_ failure: MCPError) a
     #expect(thread.activityID == next)
     #expect(thread.entries.count == 2)
 }
+
+/// Regression case `quick-question-during-long-work`: a follow-up answered while the earlier ask still runs keeps its
+/// own answer, and the earlier ask's work stays in its own place.
+@MainActor @Test func aFollowUpAnsweredEarlyKeepsItsOwnAnswerWhileTheWorkGoesOn() async throws {
+    let life = FakeLife()
+    let thread = LifeThread(api: life)
+    let (stream, hold) = AsyncStream<Void>.makeStream()
+    defer { hold.finish() }
+    life.asked = { progress in
+        progress(Data(#"{"kind":"thinking","entry":4}"#.utf8))
+        progress(Data(#"{"kind":"step","verb":"Comparing","what":"offers"}"#.utf8))
+        for await _ in stream { break }
+        return reply
+    }
+    let work = try #require(thread.ask("Compare the two offers", screen: MainSessionScreen()))
+    try await until { thread.live[work]?.step != nil }
+    life.asked = { progress in
+        progress(Data(#"{"kind":"thinking","entry":5,"replyEntry":4}"#.utf8))
+        return #"{"kind":"reply","entry":5,"text":"At 9:40.","refs":[],"acts":[]}"#
+    }
+    let question = try #require(thread.ask("When is my flight?", screen: MainSessionScreen()))
+    try await until { thread.entries.last?.phase == .answered }
+    #expect(thread.latestLandedAnswer == question)
+    #expect(thread.activityID == work)
+    #expect(thread.live[work]?.step?.what == "offers")
+    #expect(responses(thread).map(\.id) == [work, question])
+    #expect(responses(thread).map(\.answer) == [nil, "At 9:40."])
+    hold.finish()
+    try await until { thread.live[work] == nil }
+    #expect(responses(thread).map(\.answer) == ["Done.", "At 9:40."])
+}
+
+/// An ask interrupted while Life worked on it is taken up by Continue, live or from Life's record, never sent again.
+@MainActor @Test func anInterruptedAskIsContinuedAndNeverSentAgain() async throws {
+    let life = FakeLife()
+    let thread = LifeThread(api: life)
+    life.asked = { _ in #"{"kind":"error","entry":4,"what":"I couldn't finish that.","code":"interrupted"}"# }
+    let cut = try #require(thread.ask("Compare the two offers", screen: MainSessionScreen()))
+    try await until { thread.entries.first?.phase == .failed }
+    let first = try #require(life.askedRequests.withLock { $0.first })
+    #expect(thread.entries.first?.isInterrupted == true)
+    thread.askAgain(cut, screen: MainSessionScreen())
+    #expect(thread.entries.map(\.phase) == [.failed])
+    life.asked = { _ in reply }
+    thread.continueAsk(cut, screen: MainSessionScreen())
+    try await until { thread.entries.last?.phase == .answered }
+    let next = try #require(life.askedRequests.withLock { $0.last })
+    #expect(first.continues == nil && next.continues == 4 && next.words == "Continue")
+    #expect(thread.entries.count == 2)
+    let json =
+        #"{"id":9,"at":"2026-03-01T10:00:00Z","words":"Look","error":"Life restarted before it finished this.","canContinue":true,"handed":[],"refs":[],"reactions":[]}"#
+    let restored = LifeThread(api: life)
+    restored.adopt([try JSONDecoder.wire.decode(ThreadWireEntry.self, from: Data(json.utf8))])
+    #expect(restored.entries.first?.isInterrupted == true)
+}

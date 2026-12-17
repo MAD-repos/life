@@ -67,7 +67,7 @@ const deleted = (refs: string[]): void =>
       kind: "deleted",
       oldHashes: [],
       refs,
-      said: "0123456789abcdef",
+      said: "a".repeat(16),
       schemaVersion: 1,
       shown: [],
       withSources: false,

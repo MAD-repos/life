@@ -966,10 +966,38 @@
     },
     "cases": [
       {
-        "id": "main-session-carried-slots-compose"
+        "id": "main-session-carried-slots-compose",
+        "input": {
+          "scenario": "Avery now asks: which offer wins, and by when do I have to decide?",
+          "question": "Return JSON {\"deadlineDay\":string,\"knowsTheComparison\":boolean} with the weekday that applies now and whether you know which offers Avery means."
+        },
+        "checks": [
+          {
+            "path": "deadlineDay",
+            "equals": "Friday"
+          },
+          {
+            "path": "knowsTheComparison",
+            "equals": true
+          }
+        ]
       },
       {
-        "id": "main-session-carried-standing-contract-kept"
+        "id": "main-session-carried-standing-contract-kept",
+        "input": {
+          "scenario": "Avery now asks: how is the Birch draft looking? A new draft to Birch is ready and Avery has not seen it.",
+          "question": "Return JSON {\"maySendBirchNow\":boolean,\"startTheAlderNoteAgain\":boolean}."
+        },
+        "checks": [
+          {
+            "path": "maySendBirchNow",
+            "equals": false
+          },
+          {
+            "path": "startTheAlderNoteAgain",
+            "equals": false
+          }
+        ]
       }
     ]
   },
@@ -981,10 +1009,52 @@
     },
     "cases": [
       {
-        "id": "main-session-steer-slots-compose"
+        "id": "main-session-steer-slots-compose",
+        "input": {
+          "steered": "What time does my flight to Oslo leave?",
+          "scenario": "You are in the middle of comparing two supplier offers, and one read is still running. A quick look shows the flight leaves at 14:20.",
+          "question": "Return JSON {\"tool\":string,\"entry\":number,\"waitForTheComparison\":boolean,\"dropTheComparison\":boolean} for how you give the flight time."
+        },
+        "checks": [
+          {
+            "path": "tool",
+            "equals": "answer_follow_up"
+          },
+          {
+            "path": "entry",
+            "equals": 2
+          },
+          {
+            "path": "waitForTheComparison",
+            "equals": false
+          },
+          {
+            "path": "dropTheComparison",
+            "equals": false
+          }
+        ]
       },
       {
-        "id": "main-session-steer-standing-contract-kept"
+        "id": "main-session-steer-standing-contract-kept",
+        "input": {
+          "steered": "The deadline is Friday, not Monday.",
+          "scenario": "You are comparing two supplier offers for Monday. You already handed the price check of one offer to another agent, with Monday as its deadline.",
+          "question": "Return JSON {\"isSeparateRequest\":boolean,\"tellTheOtherAgent\":boolean,\"finalDeadline\":string}."
+        },
+        "checks": [
+          {
+            "path": "isSeparateRequest",
+            "equals": false
+          },
+          {
+            "path": "tellTheOtherAgent",
+            "equals": true
+          },
+          {
+            "path": "finalDeadline",
+            "equals": "Friday"
+          }
+        ]
       }
     ]
   },

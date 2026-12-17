@@ -63,7 +63,8 @@ const stored = (t: TestAgentService): ReturnType<typeof threadEntriesAskedIn> =>
 const asking = (
   t: TestAgentService,
   key: string,
-  words: string
+  words: string,
+  continues?: number
 ): {
   end: Promise<MainSessionAnswer>;
   leave: () => void;
@@ -73,8 +74,10 @@ const asking = (
   const left = new AbortController();
   const end = askLife(
     t.agentService,
-    { key, words },
-    (l) => lines.push(l),
+    { continues, key, words },
+    (l) => {
+      lines.push(l);
+    },
     left.signal
   );
   return { end, leave: () => left.abort(), lines };
@@ -289,11 +292,7 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
       s.running = false;
     }
     const first = all[0]?.id ?? 0;
-    askLife(
-      restarted,
-      { continues: first, key: "go", words: "Continue" },
-      () => undefined
-    );
+    asking({ ...t, agentService: restarted }, "go", "Continue", first);
     await flush();
     const said = t.fake.said.at(-1);
     expect(t.fake.said).toHaveLength(runs + 1);

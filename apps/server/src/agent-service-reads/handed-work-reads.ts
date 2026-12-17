@@ -82,7 +82,13 @@ export const undeliveredWork = (
     .flatMap(({ assignment, entry, record }) => {
       const { deliveredAt, reportsTo } = JSON.parse(record) as HandedRecord;
       return deliveredAt === undefined
-        ? [{ assignment, entry, ...(reportsTo ? { reportsTo } : {}) }]
+        ? [
+            {
+              assignment,
+              entry,
+              ...(reportsTo === undefined ? {} : { reportsTo }),
+            },
+          ]
         : [];
     });
 

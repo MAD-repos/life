@@ -120,7 +120,7 @@ export function deliverHandedWork(
     return { assignment: to, entry };
   }
   if (isCardStanding) {
-    return;
+    return undefined;
   }
   const reply = insertLateReplyEntry(db, {
     answer: result.text,
@@ -130,7 +130,7 @@ export function deliverHandedWork(
     refs: result.refs,
   });
   if (reply === null) {
-    return;
+    return undefined;
   }
   close();
   oweThreadPush(
@@ -151,7 +151,7 @@ export function takeHandedResult(
   const row = reportingWorkOf(db, from, to);
   const result = row?.record.result;
   if (!(row && result)) {
-    return;
+    return undefined;
   }
   if (result.readAt === null) {
     saveRecord(db, row.entry, from, {
@@ -212,15 +212,16 @@ export function moveHandedWork(
   saveCursor(db, handedRecordName(entry, from), null);
   openHandedRecord(db, entry, to, record);
   const waiter = record.reportsTo;
-  const awaited = waiter ? readAwaitedResults(db, waiter) : undefined;
-  if (waiter && awaited) {
+  const awaited =
+    waiter === undefined ? undefined : readAwaitedResults(db, waiter);
+  if (waiter !== undefined && awaited !== undefined) {
     saveCursor(
       db,
       awaitedResultsName(waiter),
       JSON.stringify({
         ...awaited,
         results: awaited.results.map((r) =>
-          r.from === from ? { ...r, from: to } : r
+          r.from === from ? { entry: r.entry, from: to } : r
         ),
       })
     );

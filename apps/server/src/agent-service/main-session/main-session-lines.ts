@@ -424,7 +424,7 @@ export function hearAnswer(
     };
     if (pending === 1) {
       const running = f(g);
-      if (running) {
+      if (running instanceof Promise) {
         out = running.finally(done);
       } else {
         done();

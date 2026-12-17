@@ -215,11 +215,14 @@ async function steerIntoTurn(
     running?.launched;
     running = currentAskOf.get(db)
   ) {
-    const opening = running.phase === "opening" && running.launched;
+    const opening = running.phase === "opening" ? running.launched : undefined;
+    const steer =
+      opening === undefined && running.ended !== undefined
+        ? running.steer
+        : undefined;
     // biome-ignore lint/performance/noAwaitInLoops: each try is on the turn the last wait found
-    const taken =
-      !opening && running.ended ? await running.steer?.(ask, entry) : undefined;
-    if (taken && running.ended) {
+    const taken = await steer?.(ask, entry);
+    if (taken !== undefined && running.ended !== undefined) {
       asked();
       say({ entry, kind: "thinking", replyEntry: running.entry });
       handle.phase = "running";
@@ -382,7 +385,7 @@ const steerOf =
       unlinkThreadEntryTurn(db, nextEntry);
       state.words.splice(state.words.indexOf(words), 1);
       state.followUps.delete(nextEntry);
-      return;
+      return undefined;
     }
     return followUp;
   };
@@ -625,7 +628,7 @@ export function storedAnswerOf(
 ): MainSessionAnswer | { entry: number; kind?: never } | undefined {
   const e = askEntryOf(db, key);
   if (!e) {
-    return;
+    return undefined;
   }
   if (
     e.words !== (ask.words ?? "") ||

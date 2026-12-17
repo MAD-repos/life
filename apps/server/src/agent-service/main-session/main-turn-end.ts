@@ -23,6 +23,14 @@ export const STOPPED = "You stopped this.";
 /** How long a cancelled run has to end before its session is stopped, then how long that has. */
 const STOP_WAIT = 10 * SECOND;
 
+/** Logs a runtime's refused cancel or stop: the wait after it goes on either way. */
+const notEnded = (what: "cancel" | "stop") => (error: unknown) =>
+  log("agent-service.turn", {
+    ok: false,
+    what: `main.${what}`,
+    why: error instanceof Error ? error.message : String(error),
+  });
+
 /**
  * How a main-session turn that ended `end` answers entry `entry`: its answer, and the write that stores it with the
  * turn's settlement. A reaction alone is an answer: an act done with nothing to add.
@@ -103,13 +111,13 @@ export async function endOfMainTurn(
     return { end: first, isEndedSettled: true };
   }
   if (first === "late") {
-    runtime.cancel(run.ref).catch(() => undefined);
+    runtime.cancel(run.ref).catch(notEnded("cancel"));
   }
   const within = () =>
     Promise.race([run.ended, Bun.sleep(stopWait).then(() => null)]);
   let end = await within();
   if (!end) {
-    runtime.stop(run.ref).catch(() => undefined);
+    runtime.stop(run.ref).catch(notEnded("stop"));
     end = await within();
   }
   return {

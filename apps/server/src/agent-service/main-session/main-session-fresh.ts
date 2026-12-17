@@ -43,10 +43,10 @@ const exchangeLineOf = (e: Exchange, isAnswered: boolean): string => {
       : {}),
     ...(isAnswered && answer.length > ANSWER_CHARS ? { answerCut: true } : {}),
     asked: e.words,
-    ...(changed?.length ? { changed } : {}),
-    ...(e.error ? { ended: e.error } : {}),
+    ...(changed !== undefined && changed.length > 0 ? { changed } : {}),
+    ...(e.error === null ? {} : { ended: e.error }),
     entry: e.id,
-    ...(e.files ? { files: e.files } : {}),
+    ...(e.files === undefined ? {} : { files: e.files }),
   });
 };
 

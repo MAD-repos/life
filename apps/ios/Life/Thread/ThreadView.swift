@@ -142,7 +142,8 @@ struct ThreadView: View {
                 if turn.hasQuestion {
                     ThreadTurnQuestion(
                         words: entry.words, files: entry.files ?? [],
-                        state: entry.phase == .waiting ? .waiting : entry.phase == .failed ? .failed : .sent,
+                        state: entry.phase == .waiting
+                            ? .waiting : entry.phase == .failed && !entry.isInterrupted ? .failed : .sent,
                         reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:))
                     ) { thread.askAgain(entry.id, screen: life.cards.threadScreen(onTop: door?.askPages ?? [])) }
                     .id(entry.id)
@@ -156,7 +157,7 @@ struct ThreadView: View {
                                 thread.scroll.go(.row(origin.id))
                             }
                         } else if let response = turn.response {
-                            EntryView(entry: response, thread: thread, actions: actions)
+                            EntryView(entry: response, thread: thread, isLatest: isLatest, actions: actions)
                                 .id(response.id.uuidString)
                         }
                     }, at: .follow(turn.id), target: target)
@@ -265,6 +266,7 @@ struct ThreadView: View {
 private struct EntryView: View {
     let entry: ThreadEntry
     let thread: LifeThread
+    let isLatest: Bool
     let actions: BlockActions
     private static let reactions = Reaction.rating.map(\.rawValue)
     @Environment(LifeStore.self) private var life
@@ -368,6 +370,14 @@ private struct EntryView: View {
                 }
             } else if entry.phase == .failed {
                 Text(entry.failure).font(.threadSecondary).foregroundStyle(Palette.muted)
+                if isLatest, entry.isInterrupted {
+                    Button {
+                        thread.continueAsk(entry.id, screen: life.cards.threadScreen(onTop: door?.askPages ?? []))
+                    } label: {
+                        TintPill(title: "Continue")
+                    }
+                    .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
+                }
             } else if entry.phase == .stopped {
                 Text(GlanceCopy.stopped).font(.threadCaption).foregroundStyle(Palette.muted)
             } else if let progress = entry.progress, thread.activityID == entry.id {
