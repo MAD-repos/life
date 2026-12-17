@@ -14,12 +14,10 @@ import { OWNER_CHANGES } from "../../settings/owner-changes";
 import { buildServer } from "../mcp";
 
 // His settings through the connector (`read_settings`, `change_setting`): his tap, his words, his "Are you sure?", and
-// paired agents carrying his verbatim words in `said`. The gate's own rules are `settings-gate.test.ts`'s.
+// a paired agent's refused, whatever words it claims. The gate's own rules are `settings-gate.test.ts`'s.
 
 const BEFORE = readSettings();
 const AGENT_CAP_USD = 50;
-const AGENT_CHANGES_COUNT = 3;
-const RESET_VALUE: unknown = JSON.parse("null");
 afterEach(async (): Promise<void> => {
   writeSettings(SETTINGS, BEFORE);
   await rm(OWNER_CHANGES, { force: true });
@@ -203,58 +201,23 @@ describe("paired agent setting refusals", (): void => {
   });
 });
 
-describe("paired agent setting writes", (): void => {
-  test("agent-setting-changes: allows paired agents carrying his verbatim words, recorded and undoable", async (): Promise<void> => {
-    const agent = await token();
-    const words =
-      "cap spend at 50, only interrupt for big items, and show typing on WhatsApp";
-    const changed = await call(agent, "change_setting", {
+describe("paired agent setting words", (): void => {
+  test("agent-setting-unchecked-words: a paired agent changes no setting on the words it claims; his own app does", async (): Promise<void> => {
+    const change = {
       changes: [
-        { key: "budget.monthlyUsd", value: AGENT_CAP_USD },
         { key: "preferences.minInterruptImpact", value: "high" },
         { key: "messaging.typing", value: { whatsapp: true } },
       ],
-      said: words,
-    });
-    expect(changed.isError).toBe(false);
-    expect(readSettings().budget?.monthlyUsd).toBe(AGENT_CAP_USD);
+      said: "only interrupt for big items, and show typing on WhatsApp",
+    };
+    const refused = await call(await token(), "change_setting", change);
+    expect(refused.isError).toBe(true);
+    expect(JSON.stringify(refused)).toContain("paired as an agent");
+    expect(readSettings()).toStrictEqual(BEFORE);
+    expect(rowsOf(OWNER_CHANGES, OwnerChange)).toStrictEqual([]);
+    const ownApp = await token({ agent: undefined, client_id: "phone" });
+    const taken = await call(ownApp, "change_setting", change);
+    expect(taken.isError).toBe(false);
     expect(readSettings().preferences?.minInterruptImpact).toBe("high");
-    expect(readSettings().messaging.typing).toStrictEqual({ whatsapp: true });
-    expect(
-      rowsOf(OWNER_CHANGES, OwnerChange).slice(-AGENT_CHANGES_COUNT)
-    ).toMatchObject([
-      {
-        act: "setting",
-        allowedBy: words,
-        from: "agent",
-        ref: "budget.monthlyUsd",
-        what: "budget.monthlyUsd set to 50 (was not set)",
-      },
-      {
-        act: "setting",
-        allowedBy: words,
-        from: "agent",
-        ref: "preferences.minInterruptImpact",
-        what: 'preferences.minInterruptImpact set to "high" (was "medium")',
-      },
-      {
-        act: "setting",
-        allowedBy: words,
-        from: "agent",
-        ref: "messaging.typing",
-        what: 'messaging.typing set to {"whatsapp":true} (was {})',
-      },
-    ]);
-
-    const undone = await call(agent, "change_setting", {
-      changes: [
-        { key: "preferences.minInterruptImpact", value: RESET_VALUE },
-        { key: "messaging.typing", value: RESET_VALUE },
-      ],
-      said: "put interrupt level and typing back to default",
-    });
-    expect(undone.isError).toBe(false);
-    expect(readSettings().preferences).toBeUndefined();
-    expect(readSettings().messaging.typing).toStrictEqual({});
   });
 });

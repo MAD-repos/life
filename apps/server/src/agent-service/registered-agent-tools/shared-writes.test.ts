@@ -192,7 +192,7 @@ describe("messaging switches and worker setting refusals", (): void => {
         },
         workerCaller
       )
-    ).rejects.toThrow('"Are you sure?"');
+    ).rejects.toThrow("typed words");
     expect(readMessagingSignals("whatsapp").readReceipts).toBe(false);
   });
 });
@@ -299,6 +299,42 @@ describe("a worker's words on change_setting", (): void => {
           callerForRole("worker")
         )
       ).rejects.toThrow("this assignment holds no words of his");
+    } finally {
+      writeSettings(SETTINGS, BEFORE_SETTINGS);
+      await rm(OWNER_CHANGES, { force: true });
+    }
+  });
+});
+
+describe("typed-only settings through a worker", (): void => {
+  test("worker-typed-only-setting: a worker never changes a typed-only setting, for it can't show he typed the words; an ordinary one it does", async (): Promise<void> => {
+    const worker = callerForRole(
+      "worker",
+      "Dictate on my phone and ask me 5 days ahead"
+    );
+    try {
+      await expect(
+        CHANGE_SETTING.run(
+          {
+            changes: [{ key: "phone.dictation", value: "apple" }],
+            said: "Dictate on my phone",
+          },
+          worker
+        )
+      ).rejects.toThrow("only on typed words");
+      expect(rowsOf(OWNER_CHANGES, OwnerChange)).toStrictEqual([]);
+      await CHANGE_SETTING.run(
+        {
+          changes: [
+            { key: "preferences.askWithinDays", value: ASK_AHEAD_TEST_DAYS },
+          ],
+          said: "ask me 5 days ahead",
+        },
+        worker
+      );
+      expect(readSettings().preferences?.askWithinDays).toBe(
+        ASK_AHEAD_TEST_DAYS
+      );
     } finally {
       writeSettings(SETTINGS, BEFORE_SETTINGS);
       await rm(OWNER_CHANGES, { force: true });

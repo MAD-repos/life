@@ -1,5 +1,4 @@
 import { Command } from "commander";
-import { notDone } from "../../core/refused";
 import { settings } from "../../core/settings";
 import {
   changeSetting,
@@ -11,9 +10,9 @@ import { openMacSetupStep } from "../setup/mac-steps";
 import type { ExitSlot } from "./cli-output";
 import { addSub, printJson, refusingCommand } from "./cli-output";
 
-// `bun life settings`: his settings from a shell, on his words (`--said`), including by registered agents acting on his
-// words (`mac-step` stays refused under `LIFE_AGENT_SERVICE_AGENT`, and agents may not use `--setup` or `--yes`).
-// Setup (Life.app's window, Windows' page) runs `set` with `--setup`. No verb prints settings.json as it stands.
+// `bun life settings`: his settings from a shell, run by his own sessions on his words (`--said`), never by a registered agent
+// (`host/cli.ts` refuses `set`, `reset` and `mac-step` under `LIFE_AGENT_SERVICE_AGENT`, and the send guard does in an agent's
+// shell). Setup (Life.app's window, Windows' page) runs `set` with `--setup`. No verb prints settings.json as it stands.
 
 /** The only settings written by Mac and Windows setup; no ordinary setting bypasses his words or confirmation. */
 
@@ -33,61 +32,6 @@ function pairsOf(positionals: string[]) {
         value: typedValueOf(positionals[i * 2 + 1] as string),
       }));
 }
-
-const EXIT_USAGE: number = 2;
-
-const isAgentShell = (): boolean => Boolean(Bun.env.LIFE_AGENT_SERVICE_AGENT);
-
-const applyWordedChanges = async (
-  changes: readonly { key: string; value: unknown }[],
-  said: string | undefined,
-  isConfirmed: boolean | undefined,
-  sub: Command
-): Promise<number> => {
-  const words = said?.trim();
-  if (!words) {
-    sub.outputHelp({ error: true });
-    return EXIT_USAGE;
-  }
-  const isAgent = isAgentShell();
-  if (isConfirmed && isAgent) {
-    throw notDone(
-      'registered agents may not confirm with --yes; ask for his "Are you sure?" first.'
-    );
-  }
-  const result = await changeSetting(
-    changes,
-    words,
-    isAgent ? "agent" : "terminal",
-    isConfirmed ? { by: "yes-flag" } : undefined
-  );
-  return printJson(result);
-};
-
-const runSetCommand = (
-  pairs: string[],
-  opts: { said?: string; setup?: boolean; yes?: boolean },
-  sub: Command
-): Promise<number> =>
-  refusingCommand(async () => {
-    const changes = pairsOf(pairs);
-    if (!changes) {
-      sub.outputHelp({ error: true });
-      return EXIT_USAGE;
-    }
-    if (opts.setup) {
-      if (isAgentShell()) {
-        throw notDone("registered agents may not use --setup.");
-      }
-      if (changes.some((change) => !SETUP_SETTINGS.has(change.key))) {
-        throw notDone("--setup may change only setup settings.");
-      }
-      return printJson(
-        await changeSetting(changes, "setup", "setup", { by: "tap" })
-      );
-    }
-    return applyWordedChanges(changes, opts.said, opts.yes, sub);
-  });
 
 /** Builds `bun life settings` (zero options on `settings` itself). */
 export function buildSettingsCommand(slot: ExitSlot): Command {
@@ -112,16 +56,60 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
   addSub(cmd, "mac-step <step>", slot, (step: string) =>
     refusingCommand(async () => printJson(await openMacSetupStep(step)))
   );
-  addSub(cmd, "set <pairs...>", slot, runSetCommand, {
-    options: ["--said <words>", "--setup", "--yes"],
-  });
+  addSub(
+    cmd,
+    "set <pairs...>",
+    slot,
+    (
+      pairs: string[],
+      opts: { said?: string; setup?: boolean; yes?: boolean },
+      sub: Command
+    ) =>
+      refusingCommand(async () => {
+        const changes = pairsOf(pairs);
+        if (!changes) {
+          sub.outputHelp({ error: true });
+          return 2;
+        }
+        if (opts.setup) {
+          if (changes.some((change) => !SETUP_SETTINGS.has(change.key))) {
+            throw new Error(
+              "Not done: --setup may change only setup settings."
+            );
+          }
+          return printJson(
+            await changeSetting(changes, "setup", "setup", { by: "tap" })
+          );
+        }
+        if (!opts.said) {
+          sub.outputHelp({ error: true });
+          return 2;
+        }
+        return printJson(
+          await changeSetting(
+            changes,
+            opts.said,
+            "terminal",
+            opts.yes ? { by: "yes-flag" } : undefined
+          )
+        );
+      }),
+    { options: ["--said <words>", "--setup", "--yes"] }
+  );
   addSub(
     cmd,
     "reset <key>",
     slot,
-    (key: string, opts: { said: string; yes?: boolean }, sub: Command) =>
-      refusingCommand(() =>
-        applyWordedChanges([{ key, value: null }], opts.said, opts.yes, sub)
+    (key: string, opts: { said: string; yes?: boolean }) =>
+      refusingCommand(async () =>
+        printJson(
+          await changeSetting(
+            [{ key, value: null }],
+            opts.said,
+            "terminal",
+            opts.yes ? { by: "yes-flag" } : undefined
+          )
+        )
       ),
     { options: ["--yes"], required: ["--said <words>"] }
   );

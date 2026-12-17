@@ -86,9 +86,25 @@ describe("retired phone setting rule", (): void => {
       await changeSetting(
         [{ key: "messaging.agentReplies", value: false }],
         "stop drafting replies",
-        "agent"
+        "typed"
       );
       expect(readSettings().messaging.agentReplies).toBe(false);
+    });
+  });
+});
+
+describe("typed-only settings through an agent", (): void => {
+  it("refuses an agent's change, even one that narrows what leaves", async (): Promise<void> => {
+    await withCleanSettings(async (): Promise<void> => {
+      // An agent can't show he typed it, even to narrow what leaves.
+      await expect(
+        changeSetting(
+          [{ key: "messaging.agentReplies", value: false }],
+          "stop drafting replies",
+          "agent"
+        )
+      ).rejects.toThrow("typed words");
+      expect(readSettings()).toStrictEqual(BEFORE);
     });
   });
 });

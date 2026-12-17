@@ -148,8 +148,8 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   them on Drop, unticks them on `matter-reopened`
 - `remove_or_restore_life_appointment` (his token: Remove, Undo); `change_setting` (any setting on `SETTING_DEFINITIONS`, through
   the gate's one writer, `changeSetting` (`host/settings/settings-gate.ts`), which refuses a key off the list, a `typed` one on
-  spoken words and a `confirm` or `leaves`-widening one without his "Are you sure?"; his token, the main session, or a
-  registered agent carrying his verbatim words in `said`, recorded in `owner-changes.jsonl` and undoable; his phone's own
+  spoken words or through an agent and a `confirm` or `leaves`-widening one without his "Are you sure?"; his token, the
+  main session, or a registered worker quoting the words he gave its assignment, never a paired agent app or an agent's shell, recorded in `owner-changes.jsonl` and undoable; his phone's own
   settings (`phone.*`) the same way, carried out by his phone from its next read). No phone setting gates a send
 - `ask_life` (his token, over the door's loopback, keeping nothing but the files he attached, uploaded first by `POST /files`; with `matter`, his words told by code to
   that matter's worker)

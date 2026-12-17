@@ -1600,10 +1600,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:43a2fa00a27c5eaa"],
+    "after": ["sha256:9e92ddc51226ab35"],
     "before": ["sha256:bfb161a0b209ba4f"],
     "key": "const:OWNER_WRITES",
-    "ruling": "Owner-approved 17 Dec 2026 (plan/2026-12-16-unhobbled-replies-and-preferences.md, B4): agents may change settings on his verbatim words, removing set/reset from OWNER_WRITES.settings while keeping mac-step (after 15 Dec 2026 agentPostRepos removal); B3's one-time instructions convert-v2 is his write too (B3's converter, his yes of 17 Dec 2026)."
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026); the one-time instructions convert-v2 is his write too, refused to agents (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3, his yes of 17 Dec 2026)"
   },
   {
     "after": null,

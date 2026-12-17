@@ -103,6 +103,14 @@ const REFUSED: [string, GuardedCall][] = [
     bash("bun life instructions add --scope all --text t --said t"),
   ],
   [
+    "his setting changed from a shell",
+    bash('bun life settings set preferences.askWithinDays 2 --said "ok"'),
+  ],
+  [
+    "his setting reset from a shell",
+    bash('bun life settings reset preferences.askWithinDays --said "ok"'),
+  ],
+  [
     "his instructions converted from a shell",
     bash("bun life instructions convert-v2 --dry-run"),
   ],

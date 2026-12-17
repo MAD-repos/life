@@ -1,10 +1,19 @@
-import { afterEach, expect, test as it, setSystemTime } from "bun:test";
+import {
+  afterEach,
+  expect,
+  test as it,
+  onTestFinished,
+  setSystemTime,
+} from "bun:test";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { queuedEvents } from "../../agent-service-reads/agent-service-read";
 import { activeAssignmentOfMatter } from "../../agent-service-reads/matter-wake-reads";
+import { requestedWakeOf } from "../../agent-service-reads/requested-work";
 import { clock, MIN } from "../../core/clock";
+import { setSettings, settings } from "../../core/settings";
 import { MATTER_HANDED_BACK } from "../../events/events";
 import type { MatterWake } from "../../host/matters/matter-waits";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
@@ -27,7 +36,11 @@ import {
   matterNowFixture,
   seedMatterEvents,
 } from "../../test-data/test-matters";
-import { insertAgent, openAssignment } from "../assignments/assignment-writes";
+import {
+  insertAgent,
+  openAssignment,
+  register,
+} from "../assignments/assignment-writes";
 import { readWorkerBrief } from "../assignments/role-agents";
 import type { AgentService } from "../store/agent-service-writes";
 import { queue } from "../store/agent-service-writes";
@@ -46,6 +59,7 @@ import {
   routeMatterWakes,
 } from "./arrival-route";
 import { pollHandBacks } from "./hand-back";
+import { wakeDue } from "./wake-due";
 
 /** Every agent of agent service `d`, oldest first: what a wake must never add to. */
 const agentIdsOf = (d: AgentService) =>
@@ -565,4 +579,61 @@ it("a wake on his own promise waits his `ownPromiseWaitHours`; 0 wakes at once",
   expect(isOwnPromiseWaitingOf([{ fromMe: false, id: "m1" }], f, at(1))).toBe(
     false
   );
+});
+
+it("claimed-matter-holds-no-said: work claimed on a matter he asked for never keeps its goal as his words, and still starts under requests-only", async () => {
+  const s = setup();
+  register(s.agentService, { brief: "Test brief", runtime: "fake" });
+  await wakeDue(s.agentService);
+  const at = clock().toISOString();
+  const before = settings();
+  onTestFinished(() => setSettings(before));
+  setSettings({
+    agentService: { ...before.agentService, requestedWorkSince: at },
+  });
+  const matterId = "matter_00000000b1c7";
+  appendMatterEvent({
+    at,
+    by: "owner",
+    goal: "Turn on drafted replies",
+    kind: "opened",
+    matterId,
+    origin: "ask",
+    people: [],
+    primary: { at, ref: "ask-life:made-up-claim" },
+    projects: [],
+    said: "sort the made-up thing",
+  });
+  appendMatterEvent({
+    at,
+    by: "code",
+    kind: "watch",
+    matterId,
+    watch: {
+      ends: false,
+      expects: "the made-up thing",
+      triggers: [],
+      until: at,
+    },
+  });
+  const wake: MatterWake = {
+    at,
+    eventId: `${matterId}:until:${at}`,
+    matter: matterId,
+    until: at,
+    why: "until",
+  };
+  await pollMatterWakes(s.agentService, readPeopleOnce(), {
+    storedMatters: [],
+    wakes: [wake],
+  });
+  const claimed = s.agentService.db
+    .query<AssignmentRow, [string]>(
+      "select * from assignment where matter_id = ?"
+    )
+    .get(matterId);
+  expect(claimed?.opened_by).toBe("owner");
+  expect(claimed?.said).toBeNull();
+  const started = claimed && requestedWakeOf(s.agentService.db, claimed).events;
+  expect(started?.map((e) => e.name)).toStrictEqual([MATTER_WOKE]);
 });

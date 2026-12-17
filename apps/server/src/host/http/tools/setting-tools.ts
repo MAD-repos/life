@@ -12,7 +12,8 @@ import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
 // His settings (`wire/settings/setting-definitions.ts`): read whole or by section (`read_settings`, the connector's and the main
 // session's), and changed through the gate's one writer (`change_setting`: his token, his tap on the screen included,
-// the main session, or an agent carrying his verbatim words in `said`).
+// the main session, or a registered worker quoting the words he gave its assignment). A paired agent app is refused: nothing
+// here can check the words it claims.
 
 export const READ_SETTINGS = connectorTool({
   access: "read",
@@ -46,8 +47,8 @@ export const READ_SETTINGS = connectorTool({
 
 /**
  * His settings changed through the gate (`changeSetting`): his tap in his app (no `said`; `confirmed` after its "Are you
- * sure?") or his verbatim words (`said`), from the connector, the main session, or a registered agent acting on his
- * words. A change of his phone's own (`phone.*`) is a `setting` act too: his phone reads them again and carries it out.
+ * sure?") or his verbatim words (`said`), from his own token, the main session, or a registered worker on the words he gave
+ * its assignment. A change of his phone's own (`phone.*`) is a `setting` act too: his phone reads them again and carries it out.
  */
 export const CHANGE_SETTING = sharedWrite({
   access: "reversible",
@@ -75,6 +76,7 @@ export const CHANGE_SETTING = sharedWrite({
         "His words of this ask, verbatim; required except for a verified phone tap"
       ),
   }),
+  isHisOnly: true,
   name: "change_setting",
   run: async ({ changes, confirmed, said }, caller) => {
     const authorization = writeAuthorizationOf(caller, said, confirmed);

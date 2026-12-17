@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, test as it, spyOn } from "bun:test";
 import { rm } from "node:fs/promises";
-import { rowsOf } from "../../core/jsonl";
-import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { Settings } from "../../core/settings";
 import {
   readPreferences,
@@ -9,7 +7,6 @@ import {
   SETTINGS,
   writeSettings,
 } from "../../core/settings";
-import { OwnerChange } from "../../records/owner-change";
 import { OWNER_CHANGES } from "../settings/owner-changes";
 import { runCommander } from "./cli-output";
 import { buildSettingsCommand } from "./settings-command";
@@ -80,7 +77,6 @@ const CLI_ALARM_MINUTES = 10;
 const CLI_PROMISE_HOURS = 12;
 const CLI_URGENT_HOURS = 6;
 const CLI_WAKE_SETTLE = 30;
-const CLI_WAKE_AGENT = 15;
 
 const withQuietCli = async <T>(
   agent: string | undefined,
@@ -180,99 +176,6 @@ describe("bun life settings pacing", (): void => {
         urgentWithinHours: CLI_URGENT_HOURS,
         wakeSettleSeconds: CLI_WAKE_SETTLE,
       });
-    });
-  });
-});
-
-describe("bun life settings for registered agents", (): void => {
-  it("settings-cli-agents-allowed: allows registered agents with --said to change, reset, and narrow settings", async (): Promise<void> => {
-    await withQuietCli(undefined, async (run): Promise<void> => {
-      expect(
-        await run([
-          "set",
-          "messaging.agentReplies",
-          "true",
-          "--said",
-          "draft my replies",
-          "--yes",
-        ])
-      ).toBe(CLI_OK);
-    });
-    await withQuietCli("agt_test", async (run): Promise<void> => {
-      expect(
-        await run([
-          "set",
-          "preferences.wakeSettleSeconds",
-          String(CLI_WAKE_AGENT),
-          "--said",
-          "set wake delay to 15 seconds",
-        ])
-      ).toBe(CLI_OK);
-      expect(readPreferences().wakeSettleSeconds).toBe(CLI_WAKE_AGENT);
-      expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
-        act: "setting",
-        allowedBy: "set wake delay to 15 seconds",
-        from: "agent",
-        ref: "preferences.wakeSettleSeconds",
-        what: "preferences.wakeSettleSeconds set to 15 (was 60)",
-      });
-      expect(
-        await run([
-          "reset",
-          "preferences.wakeSettleSeconds",
-          "--said",
-          "reset wake delay",
-        ])
-      ).toBe(CLI_OK);
-      expect(readPreferences().wakeSettleSeconds).toBe(
-        PREFERENCE_DEFAULTS.wakeSettleSeconds
-      );
-      expect(
-        await run([
-          "set",
-          "messaging.agentReplies",
-          "false",
-          "--said",
-          "stop drafting replies",
-        ])
-      ).toBe(CLI_OK);
-      expect(readSettings().messaging.agentReplies).toBe(false);
-    });
-  });
-});
-
-describe("bun life settings refused for registered agents", (): void => {
-  it("settings-cli-agents-refused: refuses blank --said, --setup, --yes, and unconfirmed leaves widening for agents", async (): Promise<void> => {
-    await withQuietCli("agt_test", async (run): Promise<void> => {
-      expect(
-        await run(["set", "preferences.askWithinDays", "2", "--said", "   "])
-      ).toBe(CLI_REFUSED);
-      expect(await run(["set", "engine", "openrouter", "--setup"])).toBe(
-        CLI_REFUSED
-      );
-      expect(
-        await run([
-          "set",
-          "messaging.agentReplies",
-          "true",
-          "--said",
-          "draft my replies",
-        ])
-      ).toBe(CLI_REFUSED);
-      expect(
-        await run([
-          "set",
-          "messaging.agentReplies",
-          "true",
-          "--said",
-          "draft my replies",
-          "--yes",
-        ])
-      ).toBe(CLI_REFUSED);
-      expect(await run(["reset", "mail", "--said", "stop mail", "--yes"])).toBe(
-        CLI_REFUSED
-      );
-      expect(readSettings().messaging.agentReplies).toBe(false);
     });
   });
 });

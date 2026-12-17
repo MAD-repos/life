@@ -241,7 +241,7 @@ async function syncVoiceAfterSettings(
 
 /**
  * His change to one or more settings, from `from`, allowed by `allowedBy` (his words, his tap, his answer). Refused,
- * changing nothing, when a key is not a setting, a value does not fit, a `typed` setting comes on spoken words, or a
+ * changing nothing, when a key is not a setting, a value does not fit, a `typed` setting comes on spoken words or through an agent, or a
  * change that needs his confirm comes without it, or the voice server refuses its part. The voice server is written
  * first (`writeVoice`), then settings.json's changes at once, in one whole write; then one owner change per key.
  * Returns each setting as it now stands, with its default.
@@ -263,7 +263,8 @@ export async function changeSetting(
   );
   checked.forEach(({ def, value }, i) => {
     const rules = changeRulesOf(def, before[i], value);
-    if (rules.has("typed") && from === "spoken") {
+    // An agent's words come from its assignment, which keeps no record of whether he typed or said them.
+    if (rules.has("typed") && (from === "spoken" || from === "agent")) {
       throw new Error(
         `Not done: \`${def.key}\` changes only on typed words or a tap; ask him to type it or change it in Settings.`
       );
