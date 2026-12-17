@@ -1,5 +1,5 @@
 name: Life CI
-run-name: "${{ inputs.filter != '' && format('Life CI [filtered: {0}]', inputs.filter) || (github.event_name == 'pull_request' && format('Life CI [scoped:{0}]', github.event.pull_request.base.sha) || 'Life CI') }}"
+run-name: "${{ inputs.filter != '' && format('Life CI [filtered: {0}]', inputs.filter) || (inputs.title != '' && inputs.title || (github.event_name == 'pull_request' && format('Life CI [scoped:{0}]', github.event.pull_request.base.sha) || 'Life CI')) }}"
 # Builders land on main without waiting on CI. The promoter (tools/promote.sh) dispatches all groups on a temporary
 # promote/* branch at the exact main commit before production moves. A push to main only refreshes the Swift build cache,
 # which GitHub shares from the default branch, when Swift inputs change. Dispatch any group or filter for a focused run.
@@ -27,6 +27,10 @@ on:
           - apple
       filter:
         description: Optional test file path for targeted branch runs (never counts as full proof)
+        default: ""
+        type: string
+      title:
+        description: The promoter's run title ("Promote v0.9.1 · 12 changes"); a filter always wins
         default: ""
         type: string
 

@@ -41,8 +41,9 @@ persisted step at a time, at most one batch every 30 minutes while main has unve
    independent reviewer's approval bound to C. It launches one approver (role `approve`) whose brief alone holds a
    one-time token (`tools/promote.sh approve <C> <reviewer> <token> <note>`), so a builder cannot approve its own change.
    The journal keeps only a receipt (the token's hash), the state only the receipt's hash, and a token approves once.
-   An approver that never answers is relaunched once, then escalates.
-4. Dispatches all four groups of `.github/workflows/portable.yml` on a temporary `promote/<C>` branch and verifies the
+   An approver that never answers is relaunched once, then escalates; a launch that failed outright retries next step.
+4. Dispatches all four groups of `.github/workflows/portable.yml` on a temporary `promote/v<version>` branch, its run
+   titled `Promote v<version> · <n> changes`, and verifies the
    run's workflow, event, branch, commit, repository and every job. A runner fault reruns the missing jobs once.
 5. Runs `bun scripts/gates/check.ts --promotion` on C in a separate checkout without GitHub or Git credentials: every
    full step except those the hosted groups proved on C. Private and live steps always run.
@@ -52,6 +53,13 @@ persisted step at a time, at most one batch every 30 minutes while main has unve
    agent pushes with his credentials, which GitHub's ruleset lets bypass any hook. A refused or lost
    push is reconciled against the remote. If production still sits at P, the push is retried (bounded). If an
    emergency fix moved production, the candidate is dropped so the next batch folds and verifies afresh.
+
+**Versions.** Every promotion is the next patch: the promoter tags the promoted commit `vX.Y.Z` (one patch past the
+newest version tag), and every step re-tags an untagged promoted tip, so a lost tag request lands next time; a hotfix
+pushed past the promoter gets no version. A tag
+never moves. A minor version `vX.Y.0` is a public release, cut only on the owner's word (`tools/promote.sh release`);
+`release.yml` fires on minor tags only. README's badge is `.github/workflows/production.yml`: green only when
+production's exact commit has a green promotion run.
 
 A healthy batch makes no model call except that approval. An infrastructure failure (a dispatch that fails, a run that
 never appears, a runner fault after its rerun) retries the same snapshot, twice at most, without a model, then mails.

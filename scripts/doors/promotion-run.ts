@@ -9,6 +9,8 @@ import { parseScriptArgs } from "../shared/script-cli";
 import { commandOf } from "./promotion-io";
 import { evidenceDirOf } from "./promotion-state";
 
+/** A promotion run's title names its version and size (promotion-version.ts); filtered and scoped runs never match. */
+const PROMOTION_TITLE = /^Promote v\d+\.\d+\.\d+ · \d+ changes?$/u;
 const PROMOTION_GROUPS = ["static", "voice", "application", "apple"] as const;
 const WORKFLOW = ".github/workflows/portable.yml";
 const RUNS_PAGE = 5;
@@ -162,6 +164,48 @@ const writeRunEvidence = async (
   );
 };
 
+/**
+ * Creates the promotion branch at the candidate and dispatches every group on it, titled for its version. Returns ""
+ * when started, else why not. A version's branch can outlive a failed attempt, so it is cleared first.
+ */
+const startRunOn = (
+  io: GhReader,
+  run: { branch: string; candidate: string; title?: string }
+): string => {
+  io.gh([
+    "api",
+    "-X",
+    "DELETE",
+    `repos/${io.repository}/git/refs/heads/${run.branch}`,
+  ]);
+  const made = io.gh([
+    "api",
+    "-X",
+    "POST",
+    `repos/${io.repository}/git/refs`,
+    "-f",
+    `ref=refs/heads/${run.branch}`,
+    "-f",
+    `sha=${run.candidate}`,
+  ]);
+  if (made.code !== 0) {
+    return made.stderr.trim() || "could not create the branch";
+  }
+  const dispatched = io.gh([
+    "workflow",
+    "run",
+    "portable.yml",
+    "--ref",
+    run.branch,
+    "-f",
+    "group=all",
+    ...(run.title === undefined ? [] : ["-f", `title=${run.title}`]),
+  ]);
+  return dispatched.code === 0
+    ? ""
+    : dispatched.stderr.trim() || "could not dispatch";
+};
+
 /** Jobs already failed for the code (not the runner): repair starts on the first, without waiting for the whole run. */
 const failedJobsOf = (jobs: JobRecord[]): JobRecord[] =>
   jobs.filter(
@@ -183,6 +227,7 @@ const identityProblemsOf = (
     run.repository.full_name === expected.repository ||
       `repository ${run.repository.full_name}`,
     run.display_title === "Life CI" ||
+      PROMOTION_TITLE.test(run.display_title) ||
       `title "${run.display_title}" (filtered or scoped)`,
   ].filter((v: string | boolean): v is string => typeof v === "string");
 
@@ -302,6 +347,7 @@ export {
   PROMOTION_GROUPS,
   readJobs,
   readRun,
+  startRunOn,
   verifyRunOf,
   writeRunEvidence,
 };

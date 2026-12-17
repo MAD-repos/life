@@ -1,0 +1,32 @@
+# Production's badge (README): green only when production's exact commit has a green promotion run, so it shows what
+# production promises, never main's Swift cache refreshes. A hotfix pushed past the promoter stays red until verified.
+name: Production
+
+on:
+  push:
+    branches: [ production ]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  verified:
+    name: Production is a verified promotion
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Find this commit's green promotion run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          runs=$(gh api "repos/$REPO/actions/workflows/portable.yml/runs?head_sha=$SHA&event=workflow_dispatch&status=success&per_page=100" \
+            --jq '[.workflow_runs[] | select((.head_branch | startswith("promote/")) and (.display_title == "Life CI" or (.display_title | test("^Promote v[0-9]+\\.[0-9]+\\.[0-9]+ · [0-9]+ changes?$")))) | .html_url]')
+          if [ "$(jq length <<<"$runs")" -eq 0 ]; then
+            echo "::error::production $SHA has no green promotion run"
+            exit 1
+          fi
+          echo "verified by $(jq -r '.[0]' <<<"$runs")"

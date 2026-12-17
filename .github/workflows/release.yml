@@ -6,7 +6,8 @@ name: Release Life.app
 on:
   push:
     tags:
-      - "v*"
+      # Only a minor version is a public release; every promotion's patch tag (vX.Y.Z) stays internal.
+      - "v*.*.0"
   workflow_dispatch:
     inputs:
       version:

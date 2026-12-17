@@ -13,10 +13,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/eric-edouard/life/actions/workflows/portable.yml"
+  <a href="https://github.com/eric-edouard/life/actions/workflows/production.yml"
     ><img
-      src="https://github.com/eric-edouard/life/actions/workflows/portable.yml/badge.svg?branch=main"
-      alt="Life CI"
+      src="https://github.com/eric-edouard/life/actions/workflows/production.yml/badge.svg?branch=production"
+      alt="Production: verified"
     ></a
   >
   <a href="#install"
