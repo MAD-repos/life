@@ -63,6 +63,54 @@ const ObserverNextStep = z.preprocess((val) => {
     : cleaned;
 }, NextStep);
 
+const MOST_QUOTE = 300;
+const MOST_LINE = 200;
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const cut = (v: unknown, most: number): unknown =>
+  typeof v === "string" ? v.trim().slice(0, most) : v;
+const cutField = (list: unknown, key: string, most: number): unknown =>
+  Array.isArray(list)
+    ? list.map((x: unknown) =>
+        isRecord(x) && key in x ? { ...x, [key]: cut(x[key], most) } : x
+      )
+    : list;
+
+/**
+ * An action whose only fault is its form, put right rather than refused: a refusal loses the matter. A long quote is
+ * cut (its start is still verbatim), long step and watch lines too; `primary` on a `revise` (it never changes) and a
+ * watch's `since` (code sets it) are dropped. Case `observer-long-quote-kept`.
+ */
+const withFormFixed = (raw: unknown): unknown => {
+  if (!isRecord(raw)) {
+    return raw;
+  }
+  const { primary, ...rest } = raw;
+  const { refs, sources, steps, watch } = raw;
+  return {
+    ...rest,
+    ...(primary !== undefined && raw.action !== "revise" ? { primary } : {}),
+    ...(refs === undefined
+      ? {}
+      : { refs: cutField(refs, "quote", MOST_QUOTE) }),
+    ...(sources === undefined
+      ? {}
+      : { sources: cutField(sources, "quote", MOST_QUOTE) }),
+    ...(steps === undefined
+      ? {}
+      : { steps: cutField(steps, "text", MOST_LINE) }),
+    ...(isRecord(watch) ? { watch: withWatchFixed(watch) } : {}),
+  };
+};
+
+const withWatchFixed = ({
+  since: _,
+  ...watch
+}: Record<string, unknown>): Record<string, unknown> =>
+  "expects" in watch
+    ? { ...watch, expects: cut(watch.expects, MOST_LINE) }
+    : watch;
+
 const ObserverStep = z.strictObject({
   due: isoDate.optional(),
   ending: MatterEnding.optional(),
@@ -94,45 +142,48 @@ const sharedFields = {
 };
 
 const refsField = z.array(RawRef).min(1).max(6);
-export const ObserverAction = z.discriminatedUnion("action", [
-  z.strictObject({
-    ...sharedFields,
-    action: z.literal("open"),
-    evidence: MatterEvidence,
-    goal: goalStr,
-    impact: MatterImpact,
-    matterKey: str(120),
-    primary: str(200).optional(),
-    sources: refsField,
-    title: str(160),
-  }),
-  z.strictObject({
-    ...sharedFields,
-    action: z.literal("revise"),
-    id: MatterId,
-    sources: refsField,
-  }),
-  z.strictObject({
-    action: z.literal("closing"),
-    ask: z.literal(true).optional(),
-    id: MatterId,
-    nextLook: isoDateTime.nullable().optional(),
-    refs: refsField,
-  }),
-  z.strictObject({
-    action: z.literal("close"),
-    ending: MatterEnding,
-    id: MatterId,
-    refs: refsField,
-  }),
-  z.strictObject({
-    ...sharedFields,
-    action: z.literal("reopen"),
-    id: MatterId,
-    materialChange: z.enum(["condition_changed", "new_option"]),
-    refs: refsField,
-  }),
-]);
+export const ObserverAction = z.preprocess(
+  withFormFixed,
+  z.discriminatedUnion("action", [
+    z.strictObject({
+      ...sharedFields,
+      action: z.literal("open"),
+      evidence: MatterEvidence,
+      goal: goalStr,
+      impact: MatterImpact,
+      matterKey: str(120),
+      primary: str(200).optional(),
+      sources: refsField,
+      title: str(160),
+    }),
+    z.strictObject({
+      ...sharedFields,
+      action: z.literal("revise"),
+      id: MatterId,
+      sources: refsField,
+    }),
+    z.strictObject({
+      action: z.literal("closing"),
+      ask: z.literal(true).optional(),
+      id: MatterId,
+      nextLook: isoDateTime.nullable().optional(),
+      refs: refsField,
+    }),
+    z.strictObject({
+      action: z.literal("close"),
+      ending: MatterEnding,
+      id: MatterId,
+      refs: refsField,
+    }),
+    z.strictObject({
+      ...sharedFields,
+      action: z.literal("reopen"),
+      id: MatterId,
+      materialChange: z.enum(["condition_changed", "new_option"]),
+      refs: refsField,
+    }),
+  ])
+);
 export type ObserverAction = z.infer<typeof ObserverAction>;
 type MutateAction = Extract<
   ObserverAction,

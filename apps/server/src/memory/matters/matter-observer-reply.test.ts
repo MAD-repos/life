@@ -256,6 +256,64 @@ describe("reply matter writers and key", () => {
   });
 });
 
+describe("an answer's form", () => {
+  test("observer-long-quote-kept: a quote longer than a source may hold is cut, never the matter refused", async () => {
+    const text = `Kai: ${"could you send the papers before Friday? ".repeat(12)}`;
+    const action = {
+      action: "open",
+      evidence: "strong",
+      goal: "Avery answers Kai about the papers",
+      impact: "low",
+      matterKey: `reply:${CHAT}`,
+      sources: [{ ...sourceOf(1), quote: text }],
+      title: "Reply to Kai",
+      watch: {
+        expects: "Avery answers Kai",
+        since: AT,
+        triggers: [{ chat: CHAT, from_me: true }],
+      },
+    };
+    const res = await observeMatter(
+      { items: [{ ...itemOf(1), text }], matters: [] },
+      {
+        ask: () => Promise.resolve({ actions: [action] }),
+        now: new Date(AT),
+        readers: defaultObserverReaders(new Date(AT), () => []),
+      }
+    );
+    expect(res.rejected).toEqual([]);
+    expect(res.applied).toHaveLength(1);
+    expect(text).toStartWith(res.applied[0]?.primary.quote ?? "nothing");
+  });
+
+  test("observer-unread-quote-refused: a long quote the message doesn't hold is still refused", async () => {
+    const res = await observeMatter(
+      { items: [itemOf(1)], matters: [] },
+      {
+        ask: () =>
+          Promise.resolve({
+            actions: [
+              {
+                action: "open",
+                evidence: "strong",
+                goal: "Avery answers Kai",
+                impact: "low",
+                matterKey: `reply:${CHAT}`,
+                sources: [
+                  { ...sourceOf(1), quote: "invented words ".repeat(30) },
+                ],
+                title: "Reply to Kai",
+              },
+            ],
+          }),
+        now: new Date(AT),
+        readers: defaultObserverReaders(new Date(AT), () => []),
+      }
+    );
+    expect(res.applied).toEqual([]);
+  });
+});
+
 describe("reply matter observer context", () => {
   test("reply-matter-observer-context: observeMatter passes standing instructions and enriches chatState from readers", async () => {
     let seen: unknown;
