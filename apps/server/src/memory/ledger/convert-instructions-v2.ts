@@ -151,20 +151,19 @@ export const convertInstructionsToV2 = async (
  */
 export const convertInstructionsAtStart = async (
   o: Parameters<typeof convertInstructionsToV2>[0] = {},
-  everyMs = 5 * SECOND
-) => {
+  pause: () => Promise<void> = () => Bun.sleep(5 * SECOND)
+): Promise<void> => {
   const file = o.file ?? INSTRUCTIONS;
-  const isLeft = async () => {
-    const text = await readFile(file, "utf8").catch(() => "");
-    return convertedFileOf(text).changed > 0;
-  };
-  // biome-ignore lint/performance/noAwaitInLoops: one try at a time until the lock is free
-  while (await isLeft()) {
-    if (isAppState(LIFE_STATE_DIR)) {
-      throw new Error("his instructions are v1: only Life.app converts them");
-    }
-    if ((await convertInstructionsToV2(o)) === null) {
-      await Bun.sleep(everyMs);
-    }
+  const text = await readFile(file, "utf8").catch(() => "");
+  if (convertedFileOf(text).changed === 0) {
+    return;
   }
+  if (isAppState(LIFE_STATE_DIR)) {
+    throw new Error("his instructions are v1: only Life.app converts them");
+  }
+  if ((await convertInstructionsToV2(o)) === null) {
+    await pause();
+  }
+  // Again until nothing is left: another run may have held the lock, or a line of his came meanwhile.
+  await convertInstructionsAtStart(o, pause);
 };

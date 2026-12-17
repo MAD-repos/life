@@ -245,12 +245,17 @@ describe("convertInstructionsAtStart: Life's start", () => {
             letGo = done;
           })
       );
+      const waiting = Promise.withResolvers<void>();
+      const pause = async () => {
+        waiting.resolve();
+        await night;
+      };
       const starts = Promise.all([
-        convertInstructionsAtStart(o, 1),
-        convertInstructionsAtStart(o, 1),
-        convertInstructionsAtStart(o, 1),
+        convertInstructionsAtStart(o, pause),
+        convertInstructionsAtStart(o, pause),
+        convertInstructionsAtStart(o, pause),
       ]);
-      await Bun.sleep(20);
+      await waiting.promise;
       expect(await readFile(file, "utf8")).toContain('"schemaVersion":1');
       letGo();
       await night;
@@ -264,7 +269,7 @@ describe("convertInstructionsAtStart: Life's start", () => {
     const unread = { ...V1[0], effect: "teleport" };
     await withFile([unread], async ({ backupDir, file, text }) => {
       await expect(
-        convertInstructionsAtStart({ backupDir, commit: false, file }, 1)
+        convertInstructionsAtStart({ backupDir, commit: false, file })
       ).rejects.toThrow("unknown effect teleport");
       expect(await readFile(file, "utf8")).toBe(text);
     });
@@ -273,7 +278,7 @@ describe("convertInstructionsAtStart: Life's start", () => {
   test("nothing to convert: a start reads on without the lock", async () => {
     await withFile([V2], async ({ backupDir, file, text }) => {
       await locked(() =>
-        convertInstructionsAtStart({ backupDir, commit: false, file }, 1)
+        convertInstructionsAtStart({ backupDir, commit: false, file })
       );
       expect(await readFile(file, "utf8")).toBe(text);
     });
