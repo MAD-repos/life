@@ -55,6 +55,12 @@ describe("promotion rehearsal: repair", () => {
     expect(failed.repair?.batch).toBe(failed.candidate);
     expect(repairs(r)).toHaveLength(1);
     expect(repairs(r)[0]).toContain("[coordinate]");
+    expect(repairs(r)[0]).toContain(
+      "Land each fix on focused proof, list hosted runs as pending, and never wait on them before landing."
+    );
+    expect(repairs(r)[0]).toContain(
+      "You own every failure you find on main while repairing, not only the listed causes"
+    );
     const evidence = failed.repair?.evidence ?? "";
     expect(await Bun.file(join(evidence, "failure.md")).exists()).toBe(true);
     expect(await Bun.file(join(evidence, "autofix.patch")).text()).toContain(

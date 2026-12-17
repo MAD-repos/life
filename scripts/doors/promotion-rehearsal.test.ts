@@ -1,7 +1,17 @@
 // The promotion rehearsal: pinned snapshots, folds, approvals, lost responses, untraced commits.
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
-import { readFile, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import process from "node:process";
+import { execSyncResult } from "../shared/script-cli";
 import { approve } from "./promotion-approval";
 import type { Rehearsal } from "./promotion-rehearsal-fixture";
 import {
@@ -274,5 +284,209 @@ describe("promotion rehearsal: untraced commits", () => {
     finishRun(r, "success");
     await step(r);
     expect(tip(r, "production")).toBe(raw);
+  });
+});
+
+const PROMOTE_SH = join(import.meta.dir, "../../tools/promote.sh");
+const EXEC_MODE = 0o755;
+const WAIT_POLL_MS = 50;
+const QUIET_WAIT_MS = 150;
+const WAIT_MAX_MS = 5000;
+const REPORT_FAIL_EXIT = 7;
+const ROOT_FALLBACK = ["$", "{LIFE_PROMOTION_ROOT:-unset}"].join("");
+
+const hasFileAppeared = async (
+  path: string,
+  deadline: number = Date.now() + WAIT_MAX_MS
+): Promise<boolean> => {
+  if (await Bun.file(path).exists()) {
+    return true;
+  }
+  if (Date.now() >= deadline) {
+    return false;
+  }
+  await Bun.sleep(WAIT_POLL_MS);
+  return hasFileAppeared(path, deadline);
+};
+
+interface PromoteShellFixture extends AsyncDisposable {
+  binDir: string;
+  env: Record<string, string>;
+  rootDir: string;
+  stateDir: string;
+}
+
+const makePromoteShellFixture = async (
+  bunScript: string,
+  trustedStepScript?: string
+): Promise<PromoteShellFixture> => {
+  const base = await mkdtemp(join(tmpdir(), "life-promote-kick-"));
+  const repoDir = join(base, "repo");
+  const stateDir = join(base, "state");
+  const binDir = join(base, "bin");
+  const homeDir = join(base, "home");
+  const rootDir = join(base, "untrusted-root");
+  await Promise.all([
+    mkdir(repoDir, { recursive: true }),
+    mkdir(stateDir, { recursive: true }),
+    mkdir(binDir, { recursive: true }),
+    mkdir(homeDir, { recursive: true }),
+    mkdir(rootDir, { recursive: true }),
+  ]);
+  git(repoDir, "init", "-q");
+  const fakeBun = join(binDir, "bun");
+  await writeFile(fakeBun, bunScript);
+  await chmod(fakeBun, EXEC_MODE);
+  if (trustedStepScript !== undefined) {
+    const trustedPromote = join(stateDir, "promote.sh");
+    await writeFile(trustedPromote, trustedStepScript);
+    await chmod(trustedPromote, EXEC_MODE);
+  }
+  return {
+    binDir,
+    env: Object.fromEntries([
+      ["HOME", homeDir],
+      ["LIFE_PROMOTION_ROOT", rootDir],
+      ["LIFE_PROMOTION_STATE", stateDir],
+      ["LIFE_RELEASE_REPO", repoDir],
+      ["PATH", `${binDir}:/usr/bin:/bin`],
+    ]),
+    rootDir,
+    stateDir,
+    [Symbol.asyncDispose]: async (): Promise<void> => {
+      await rm(base, { force: true, recursive: true });
+    },
+  };
+};
+
+const runPromote = (
+  env: Record<string, string>,
+  ...args: string[]
+): { code: number; stderr: string; stdout: string } =>
+  execSyncResult(["/bin/zsh", PROMOTE_SH, ...args], { env });
+
+const REPORT_ARGS = ["report", "batch-1", "thread-1", "repaired", "[]"];
+
+describe("promote.sh report kick", () => {
+  it("returns at once after report releases its lock and starts production's promote.sh now detached", async () => {
+    const bunScript = [
+      "#!/bin/sh",
+      '[ -d "$LIFE_PROMOTION_STATE/lock" ] || exit 42',
+      'echo "report-ok"',
+      "exit 0",
+    ].join("\n");
+    const stepScript = [
+      "#!/bin/zsh",
+      'lock_state=free; [[ -d "$LIFE_PROMOTION_STATE/lock" ]] && lock_state=held',
+      `print "args=$* lock=$lock_state root=${ROOT_FALLBACK}" >"$LIFE_PROMOTION_STATE/step-started"`,
+      'print "noisy-stdout"',
+      'print "noisy-stderr" >&2',
+      'repeat 100; do [[ -f "$LIFE_PROMOTION_STATE/release-step" ]] && break; sleep 0.05; done',
+      'print "done" >"$LIFE_PROMOTION_STATE/step-done"',
+    ].join("\n");
+    await using f = await makePromoteShellFixture(bunScript, stepScript);
+    const res = runPromote(f.env, ...REPORT_ARGS);
+    expect(res.code).toBe(0);
+    expect(res.stdout.trim()).toBe("report-ok");
+    expect(res.stderr).toBe("");
+    // Report returned before the gated detached step finished.
+    expect(await Bun.file(join(f.stateDir, "step-done")).exists()).toBe(false);
+    expect(await Bun.file(join(f.stateDir, "lock", "pid")).exists()).toBe(
+      false
+    );
+    const startedPath = join(f.stateDir, "step-started");
+    expect(await hasFileAppeared(startedPath)).toBe(true);
+    expect((await readFile(startedPath, "utf8")).trim()).toBe(
+      "args=now lock=free root=unset"
+    );
+    await writeFile(join(f.stateDir, "release-step"), "go");
+    expect(await hasFileAppeared(join(f.stateDir, "step-done"))).toBe(true);
+    expect(await readFile(join(f.stateDir, "agent.log"), "utf8")).toContain(
+      "noisy-stdout"
+    );
+  });
+});
+
+describe("promote.sh report kick: no kick on failure or claim", () => {
+  it("does not kick on a failing report and releases the lock", async () => {
+    const stepScript = [
+      "#!/bin/zsh",
+      'print "unexpected" >"$LIFE_PROMOTION_STATE/step-started"',
+    ].join("\n");
+    await using failing = await makePromoteShellFixture(
+      `#!/bin/sh\necho "report rejected" >&2\nexit ${REPORT_FAIL_EXIT}\n`,
+      stepScript
+    );
+    const failed = runPromote(failing.env, ...REPORT_ARGS);
+    expect(failed.code).toBe(REPORT_FAIL_EXIT);
+    expect(failed.stderr.trim()).toBe("report rejected");
+    expect(await Bun.file(join(failing.stateDir, "lock", "pid")).exists()).toBe(
+      false
+    );
+    await Bun.sleep(QUIET_WAIT_MS);
+    expect(
+      await Bun.file(join(failing.stateDir, "step-started")).exists()
+    ).toBe(false);
+  });
+
+  it("does not kick on claim and releases the lock", async () => {
+    const stepScript = [
+      "#!/bin/zsh",
+      'print "unexpected" >"$LIFE_PROMOTION_STATE/step-started"',
+    ].join("\n");
+    await using claim = await makePromoteShellFixture(
+      '#!/bin/sh\necho "claim-ok"\nexit 0\n',
+      stepScript
+    );
+    const claimed = runPromote(claim.env, "claim", "batch-1", "thread-1");
+    expect(claimed.code).toBe(0);
+    expect(claimed.stdout.trim()).toBe("claim-ok");
+    await Bun.sleep(QUIET_WAIT_MS);
+    expect(await Bun.file(join(claim.stateDir, "step-started")).exists()).toBe(
+      false
+    );
+  });
+});
+
+describe("promote.sh report kick: fallback and lock contention", () => {
+  it("never fails report when trusted promote.sh is missing, and now no-ops under a live lock", async () => {
+    await using missing = await makePromoteShellFixture(
+      '#!/bin/sh\necho "report-ok"\nexit 0\n'
+    );
+    const res = runPromote(missing.env, ...REPORT_ARGS);
+    expect(res.code).toBe(0);
+    expect(res.stdout.trim()).toBe("report-ok");
+    expect(res.stderr).toBe("");
+    expect(await Bun.file(join(missing.stateDir, "lock", "pid")).exists()).toBe(
+      false
+    );
+
+    const lockDir = join(missing.stateDir, "lock");
+    await mkdir(lockDir, { recursive: true });
+    await writeFile(join(lockDir, "pid"), `${process.pid}\n`);
+    const busy = runPromote(missing.env, "now");
+    expect(busy.code).toBe(0);
+    expect((await readFile(join(lockDir, "pid"), "utf8")).trim()).toBe(
+      String(process.pid)
+    );
+  });
+
+  it("still starts the detached step when agent.log is unwritable", async () => {
+    const stepScript = [
+      "#!/bin/zsh",
+      'print "ran-without-log" >"$LIFE_PROMOTION_STATE/step-started"',
+    ].join("\n");
+    await using badLog = await makePromoteShellFixture(
+      '#!/bin/sh\necho "report-ok"\nexit 0\n',
+      stepScript
+    );
+    await mkdir(join(badLog.stateDir, "agent.log"), { recursive: true });
+    const res = runPromote(badLog.env, ...REPORT_ARGS);
+    expect(res.code).toBe(0);
+    expect(res.stdout.trim()).toBe("report-ok");
+    expect(res.stderr).toBe("");
+    expect(await hasFileAppeared(join(badLog.stateDir, "step-started"))).toBe(
+      true
+    );
   });
 });

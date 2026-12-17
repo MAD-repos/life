@@ -20,14 +20,34 @@ TRUSTED=$ST/production
 [[ -x ${LIFE_PROMOTION_AGENT%% *} ]] || LIFE_PROMOTION_AGENT=
 export LIFE_RELEASE_REPO=$REPO LIFE_PROMOTION_AGENT
 # Steps, claims and reports change one state file: one at a time. A claim or report waits up to a minute for a step.
+release_lock() {
+  trap - EXIT
+  [[ $(<"$ST/lock/pid") == $$ ]] 2>/dev/null && rm -rf "$ST/lock"
+  return 0
+}
+
 take_lock() {
   local tries=${1:-1}
   repeat $tries; do
-    mkdir $ST/lock 2>/dev/null && { print $$ >$ST/lock/pid; trap 'rm -rf $ST/lock' EXIT; return 0 }
+    mkdir $ST/lock 2>/dev/null && { print $$ >$ST/lock/pid; trap 'release_lock' EXIT; return 0 }
     kill -0 $(cat $ST/lock/pid 2>/dev/null) 2>/dev/null || { rm -rf $ST/lock; continue }
     (( tries > 1 )) && sleep 2
   done
   return 1
+}
+
+# Start the next step detached through production's own promoter, after our lock is free. Never fails or alters the caller.
+kick_next_step() {
+  [[ -f "$ST/promote.sh" ]] || return 0
+  local log=$ST/agent.log
+  { : >>"$log"; } 2>/dev/null || log=/dev/null
+  (
+    cd "$ST" 2>/dev/null || true
+    unset LIFE_PROMOTION_ROOT
+    trap '' HUP
+    /bin/zsh "$ST/promote.sh" now </dev/null >>"$log" 2>&1 &!
+  ) </dev/null >/dev/null 2>&1 || true
+  return 0
 }
 
 trusted() {
@@ -62,8 +82,11 @@ pause|resume)
 approve|claim|report)
   # Answered by the promoter code that asked (LIFE_PROMOTION_ROOT, named in the agent's brief), else production's.
   take_lock 30 || { print "the promoter is busy; retry" >&2; exit 1 }
-  if [[ -n $LIFE_PROMOTION_ROOT ]]; then cd $LIFE_PROMOTION_ROOT; else ready && cd $TRUSTED; fi &&
-    bun scripts/doors/promotion.ts $1 "${@:2}" ;;
+  if [[ -n $LIFE_PROMOTION_ROOT ]]; then cd $LIFE_PROMOTION_ROOT; else ready && cd $TRUSTED; fi || exit $?
+  bun scripts/doors/promotion.ts $1 "${@:2}" || exit $?
+  # Start the next promoter step at once after a successful report, once our lock is free.
+  [[ $1 == report ]] && { release_lock; kick_next_step }
+  exit 0 ;;
 release)
   take_lock 30 || { print "the promoter is busy; retry" >&2; exit 1 }
   trusted || { print "could not refresh the production checkout" >&2; exit 1 }
@@ -78,7 +101,7 @@ release-notes)
   trap 'rm -f "$NOTES_COPY"' EXIT
   cp "$NOTES_FILE" "$NOTES_COPY" || exit 1
   take_lock 30 || { print "the promoter is busy; retry" >&2; exit 1 }
-  trap 'rm -rf "$ST/lock" "$NOTES_COPY"' EXIT
+  trap 'release_lock; rm -f "$NOTES_COPY"' EXIT
   trusted || { print "could not refresh the production checkout" >&2; exit 1 }
   git -C $TRUSTED fetch -q origin --tags || { print "could not fetch release tags" >&2; exit 1 }
   R=${LIFE_PROMOTION_ROOT:-$TRUSTED}

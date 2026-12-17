@@ -135,11 +135,14 @@ describe("post-merge squash success and base race", (): void => {
         tree: passedTree,
         updateRef: "refs/heads/production",
       });
-      expect(runNormal(target, squash).exitCode).toBe(0);
+      const normal = runNormal(target, squash);
+      expect(normal.exitCode).toBe(0);
+      expect(normal.stdout).toContain(`Verified remote squash ${squash}`);
       const lost = runLost(target, okJson(prMergedJson(squash)));
       expect(lost.putCalls).toBe(1);
       expect(lost.out.exitCode).toBe(0);
       expect(lost.out.isReconciled).toBe(true);
+      expect(lost.out.stdout).toContain(`Verified remote squash ${squash}`);
     });
   });
 
