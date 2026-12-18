@@ -275,6 +275,22 @@ export const unstoredVoidOf = (
 };
 
 /**
+ * Writes card `card`'s void worked out only when read (a look that never finished, a send whose turn never came), so
+ * the stored fold voids the old answer too and the line written next (his answer, his edit) is kept. In the
+ * owner-requests turn.
+ */
+export const storeReadTimeVoid = (
+  card: Pick<SubmittedRequestForOwner, "id" | "voided">
+) => {
+  const voidedNow = unstoredVoidOf(card, readAll().get(card.id)?.answer);
+  if (voidedNow?.doneSeen) {
+    appendJsonl(OWNER_REQUESTS, DoneSeen, [voidedNow.doneSeen]);
+  } else if (voidedNow?.notSent) {
+    appendJsonl(OWNER_REQUESTS, SendFailed, [voidedNow.notSent]);
+  }
+};
+
+/**
  * Records his answer to an open request: option ids, or none with his words. The first answer stands; a second is
  * refused, unless its send ended `not sent:` (then the card is open and the next answer is the first). When it is a
  * draft's outgoing option alone, through his app (`via` connector), Life sends the draft once (`deliver`) and records
@@ -362,14 +378,7 @@ export async function answerSubmittedRequest(
       schemaVersion: OWNER_REQUESTS_VERSION,
       via,
     };
-    // A void worked out only when read (a look that never finished, a send whose turn never came): write its outcome
-    // line, so the stored fold voids the old answer too and this one is kept.
-    const voidedNow = unstoredVoidOf(card, readAll().get(id)?.answer);
-    if (voidedNow?.doneSeen) {
-      appendJsonl(OWNER_REQUESTS, DoneSeen, [voidedNow.doneSeen]);
-    } else if (voidedNow?.notSent) {
-      appendJsonl(OWNER_REQUESTS, SendFailed, [voidedNow.notSent]);
-    }
+    storeReadTimeVoid(card);
     appendJsonl(OWNER_REQUESTS, Answered, [answered]);
     const after = readAll().get(id);
     if (!(after && isDeepStrictEqual(after.answer, answered))) {

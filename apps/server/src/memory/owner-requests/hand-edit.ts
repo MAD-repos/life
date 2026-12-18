@@ -1,34 +1,28 @@
 import { clock } from "../../core/clock";
-import { newId } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
 import { log } from "../../core/log";
 import { cardMoved, notDone } from "../../core/refused";
 import { mentionsAt } from "../../sources/shared/chat-takes";
 import { bubblesOf, StoredDraft } from "../asks/draft";
+import { storeReadTimeVoid } from "./answer-submitted-request";
 import { takeMattersHeAnswered } from "./answered-himself";
-import { sinceOf } from "./owner-request-send";
+import { deliveryOf } from "./owner-request-delivery";
 import type { RequestVersionClosure } from "./owner-request-version";
 import { STALE_WORDS } from "./owner-request-version";
 import { inOwnerRequestsTurn } from "./owner-requests-lock";
+import type { Delivered } from "./submitted-request-events";
 import {
-  askedCopyOf,
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
   SubmittedRequestEvent,
-  withdrawnOf,
 } from "./submitted-request-events";
 import { readAll } from "./submitted-request-state";
 import { agentQuestionVersionOf } from "./submitted-request-summary";
 import { readSubmittedRequestById } from "./submitted-requests";
 
-// His hand edit of a draft (plan step 6, "The matter and its seat"): his own text, or his dictation into the draft, becomes
-// the card's draft, every bubble he changed in one call. One write withdraws the card and asks its copy with his text,
-// for the same asker, so the agent keeps one card on the matter, the chat one draft, and the send reads only the stored
-// line: exactly what he sees.
-
-/** Why the card his edit replaced was withdrawn, as its asker reads it. */
-export const EDITED_BY_HAND =
-  "he edited the draft himself; his text is the new card";
+// His hand edit of a draft (plan 2026-12-18-unified-draft, decision 1): his own text, or his dictation into the draft,
+// becomes the card's draft, every bubble he changed in one call, on the same card: one draft everywhere it shows, and
+// the send reads only the stored line, exactly what he sees.
 
 /** Card `id`, open now, for his gesture on it; refused otherwise. */
 export function requireOpenSubmittedRequest(id: string, now: Date) {
@@ -94,13 +88,30 @@ function editedDraftOf(draft: StoredDraft, edits: readonly BubbleEdit[]) {
   });
 }
 
+/** Card `id` delivered with no push at `now`: his own words are never pushed. */
+const silentAt = (id: string, now: Date): Delivered => ({
+  at: now.toISOString(),
+  id,
+  kind: "delivered",
+  rules: ["hand edit"],
+  schemaVersion: OWNER_REQUESTS_VERSION,
+  silent: true,
+  verdict: "deliver",
+});
+
+/** The bubbles of `edited` in his own words: those not as Life last wrote them (`agent`), by index. */
+const bubblesByOwnerOf = (edited: StoredDraft, agent: StoredDraft) => {
+  const life = bubblesOf(agent).map((b) => b.trim());
+  return bubblesOf(edited).flatMap((b, i) => (b.trim() === life[i] ? [] : [i]));
+};
+
 /**
- * His edit of card `id`'s draft (`edit`: each bubble he changed, bubble 0 for a one-message draft), in one call: the
- * open card is withdrawn (`replacedBy`) and its copy asked with his words (`changed: ["edit:hand"]`, which no asker can
- * claim), its files and reply kept, in one append. The copy keeps the card's ask time and gains its send cursor
- * (`since: sinceOf`), so a message that already blocked it never blocks the copy. His edit makes the card's matter his
- * (`take`): Life starts nothing on it until he sends, asks or hands it back. The new card's id and its `cardVersion`,
- * as committed in the edit's own turn.
+ * His edit of card `id`'s draft (`edit`: each bubble he changed, bubble 0 for a one-message draft), in one call, on the
+ * same card: a `draft-edited` line with his words (its files, reply and destination kept), and a silent `delivered`
+ * when the gate had not delivered it, so it is never pushed with his own words, in one append. A void worked out only
+ * when read is stored first. Refused once an answer stands or its send began. His edit makes the card's matter his
+ * (`take`): Life starts nothing on it until he sends, asks or hands it back. The card's `cardVersion` as committed in
+ * the edit's own turn.
  */
 export async function editDraftByHand(
   id: string,
@@ -113,73 +124,51 @@ export async function editDraftByHand(
   onCommitted?: () => void
 ) {
   // Read, check and append in one turn across processes: no answer, send or replacement lands between his read card and his edit.
-  const { cardVersion, d, next } = await inOwnerRequestsTurn(() => {
-    const card = requireOpenSubmittedRequest(id, now);
+  const { cardVersion, card } = await inOwnerRequestsTurn(() => {
+    const read = requireOpenSubmittedRequest(id, now);
     if (
       version &&
-      agentQuestionVersionOf(card, version.closures) !== version.named
+      agentQuestionVersionOf(read, version.closures) !== version.named
     ) {
       throw cardMoved(STALE_WORDS);
     }
-    const { draft } = card;
+    const { draft } = read;
     if (!draft) {
       throw notDone(
         "only a draft's words can be edited by hand, each changed bubble once, into words."
       );
     }
-    const edited = editedDraftOf(draft, edit.bubbles);
-    const stored = readAll().get(id);
-    if (!stored) {
-      throw notDone(`no request ${id}.`);
-    }
-    if (card.answer || (card.sendStarted && !card.send)) {
+    if (read.answer || (read.sendStarted && !read.send)) {
       throw notDone(`${id}'s answer stands: its draft is no longer edited.`);
     }
-    const nextId = newId("dec");
-    const copy = SubmittedRequestEvent.parse({
-      ...askedCopyOf(stored),
-      // The card's own ask time; "someone wrote since" counts from its cursor (`sinceOf`), never from his edit.
-      at: stored.at,
-      changed: ["edit:hand"],
-      draft: edited,
-      id: nextId,
-      kind: "asked",
-      schemaVersion: OWNER_REQUESTS_VERSION,
-      since: sinceOf(card),
-    });
+    const edited = editedDraftOf(draft, edit.bubbles);
+    storeReadTimeVoid(read);
     appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
-      withdrawnOf(id, now, EDITED_BY_HAND, { replacedBy: nextId }),
-      copy,
-      // His own card is never gated, held or pushed: delivered, silent, at his edit (the instant the unread refusal reads).
       {
         at: now.toISOString(),
-        id: nextId,
-        kind: "delivered",
-        rules: ["hand edit"],
+        bubblesByOwner: bubblesByOwnerOf(edited, read.agentDraft ?? draft),
+        draft: edited,
+        id,
+        kind: "draft-edited",
         schemaVersion: OWNER_REQUESTS_VERSION,
-        silent: true,
-        verdict: "deliver",
       },
+      // Never pushed with his own words: delivered, silent, at his edit, unless the gate already delivered it.
+      ...(deliveryOf(read, now).state === "delivered"
+        ? []
+        : [silentAt(id, now)]),
     ]);
     // What he committed, read in the same turn: no later edit can stand in for it in his answer.
-    const committed = readAll().get(nextId);
+    const committed = readAll().get(id);
     onCommitted?.();
     return {
-      cardVersion: committed
-        ? agentQuestionVersionOf(committed, version?.closures)
-        : "",
-      d: card,
-      next: nextId,
+      card: read,
+      cardVersion:
+        committed === undefined
+          ? ""
+          : agentQuestionVersionOf(committed, version?.closures),
     };
   });
-  log("requestForOwner.withdrawn", { by: "owner", id });
-  log("requestForOwner.asked", {
-    agent: d.agent,
-    asker: d.asker,
-    draft: true,
-    id: next,
-    options: d.options.length,
-  });
-  takeMattersHeAnswered([d.matter], now);
-  return { cardVersion, id: next };
+  log("requestForOwner.draft_edited", { by: "owner", id });
+  takeMattersHeAnswered([card.matter], now);
+  return { cardVersion, id };
 }

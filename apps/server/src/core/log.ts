@@ -27,6 +27,7 @@ type LogKind =
   | "requestForOwner.answered"
   | "requestForOwner.asked"
   | "requestForOwner.withdrawn"
+  | "requestForOwner.draft_edited"
   | "agent-service.arrivals"
   | "agent-service.asks"
   | "agent-service.change"
