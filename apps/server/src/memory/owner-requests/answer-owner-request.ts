@@ -110,7 +110,7 @@ export type EndYourMove = () => Promise<unknown[]>;
 export type EndEnding = () => Promise<unknown[]>;
 
 /**
- * His "Show on my computer" on the Messages automation fix ask (host: `checkMessagesAutomation`):
+ * His "Check Messages again" (`run-check`) on the Messages automation fix ask (host: `checkMessagesAutomation`):
  * `messages-check` once the live test started, or Life's `done-seen` `not_found` (with `computerHandoff` and Life's
  * words) when Accessibility or Automation is off and the step was put in Life's menu bar on his computer.
  */
@@ -127,11 +127,12 @@ export type CheckMessagesAutomation = (ref?: string) => Promise<
 
 /**
  * His "Show on my computer" on a sign-in or setup fix ask (host: `showFixOnComputer`): puts the step in Life's menu bar
- * on his computer with acknowledgement back to the phone, leaving the card open until fixed.
+ * or tray on his computer with acknowledgement back to the phone, leaving the card open until fixed. Never starts a
+ * live Messages test; if live access is already complete on a stale Messages card, returns a ready notice instead.
  */
 export type ShowFixOnComputer = (c: RequestForOwner) => Promise<{
   at: string;
-  computerHandoff: ComputerHandoffSummary;
+  computerHandoff?: ComputerHandoffSummary;
   kind: "done-seen";
   line: string;
   state: "not_found";
@@ -668,18 +669,20 @@ const WRITERS: {
       ];
     },
     "run-check": async (c, _a, x) => {
+      if (
+        !(
+          c.ref.startsWith("fix:messages-automation/") &&
+          c.options.some((o) => o.id === "run-check")
+        )
+      ) {
+        throw notDone("this card does not run a live check.");
+      }
       if (x.checkMessagesAutomation === undefined) {
         throw notDone("only his own app checks his computer.");
       }
       return [await x.checkMessagesAutomation(c.ref)];
     },
     "show-on-computer": async (c, _a, x) => {
-      if (c.ref.startsWith("fix:messages-automation/")) {
-        if (x.checkMessagesAutomation === undefined) {
-          throw notDone("only his own app checks his computer.");
-        }
-        return [await x.checkMessagesAutomation(c.ref)];
-      }
       if (x.showFixOnComputer === undefined) {
         throw notDone("only his own app shows steps on his computer.");
       }

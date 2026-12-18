@@ -105,7 +105,10 @@ import {
   clearComputerHandoff,
   showFixOnComputer,
 } from "../setup/computer-handoffs";
-import { checkMessagesAutomation } from "../setup/mac-access";
+import {
+  checkMessagesAutomation,
+  showMessagesAutomationOnComputer,
+} from "../setup/mac-access";
 import { lookForDone } from "./done-seen";
 import { readOpenRequestForOwner } from "./inbox";
 import { runApifyByHisWord } from "./owner-request-apify-run";
@@ -753,11 +756,16 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
     answerKey,
     changeSetting: (changes, allowedBy) =>
       changeSetting(changes, allowedBy, "card", { by: "card" }),
-    // His tap alone runs the live test or places a step in Life's menu bar: never a model on his token.
+    // His tap alone runs the live test (`run-check`) or places a step in Life's desktop surface: never a model on his token.
     checkMessagesAutomation: call.isHisPhone
       ? checkMessagesAutomation
       : undefined,
-    showFixOnComputer: call.isHisPhone ? showFixOnComputer : undefined,
+    showFixOnComputer: call.isHisPhone
+      ? (c) =>
+          c.ref.startsWith("fix:messages-automation/")
+            ? showMessagesAutomationOnComputer(c.ref)
+            : showFixOnComputer(c)
+      : undefined,
     end,
     endEnding:
       isEndingDone && moveClosing.length > 0

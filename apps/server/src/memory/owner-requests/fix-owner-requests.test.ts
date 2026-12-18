@@ -196,7 +196,7 @@ test("his phone getting no pushes is a fix ask, first, gone once one reaches it"
   expect(fixesOf([], undefined, "2026-12")).toEqual([]);
 });
 
-test("imessage-automation-test-only-on-tap: a proof of another build asks the Messages fix with Show on my computer, which runs the check only on his answer", async () => {
+test("imessage-automation-test-only-on-tap: Show on my computer only places steps; Check Messages again (run-check) alone starts the live test and refuses other fix refs", async () => {
   const fixes = fixesOf([], undefined, "2026-12", undefined, "0.26.6 25B200");
   expect(fixes).toMatchObject([
     {
@@ -213,8 +213,8 @@ test("imessage-automation-test-only-on-tap: a proof of another build asks the Me
   if (!card) {
     throw new Error("no card");
   }
-  // Asked, nothing runs; his "Show on my computer" runs it, and only from his own app's answer.
   let checks = 0;
+  let shown = 0;
   const checkMessagesAutomation = () => {
     checks += 1;
     return Promise.resolve({
@@ -222,37 +222,103 @@ test("imessage-automation-test-only-on-tap: a proof of another build asks the Me
       kind: "messages-check" as const,
     });
   };
+  const showFixOnComputer = () => {
+    shown += 1;
+    return Promise.resolve({
+      at: "2026-12-05T16:31:28.000Z",
+      kind: "done-seen" as const,
+      line: "Access is ready. Tap Check Messages again to test.",
+      state: "not_found" as const,
+    });
+  };
   expect(checks).toBe(0);
+  // Missing-permissions card: Show on my computer only routes to showFixOnComputer (never starts the live test),
+  // and only from his phone.
   await expect(
     answerRequestForOwner(
       card,
       { cardVersion: card.cardVersion, options: ["show-on-computer"] },
       "session"
     )
-  ).rejects.toThrow("Not done: only his own app checks his computer.");
-  // His token from a model (claude.ai, ChatGPT), not his phone: host gives no check, so it is refused too.
+  ).rejects.toThrow("Not done: only his own app shows steps on his computer.");
   await expect(
     answerRequestForOwner(
       card,
       { cardVersion: card.cardVersion, options: ["show-on-computer"] },
       "connector"
     )
-  ).rejects.toThrow("Not done: only his own app checks his computer.");
-  const r = await answerRequestForOwner(
+  ).rejects.toThrow("Not done: only his own app shows steps on his computer.");
+  const shownResult = await answerRequestForOwner(
     card,
     { cardVersion: card.cardVersion, options: ["show-on-computer"] },
     "connector",
-    {
-      checkMessagesAutomation,
-    }
+    { checkMessagesAutomation, showFixOnComputer }
   );
-  // A line the phone decodes (`AnswerResult.Line`), never a sentence: fix-at-mac-answer-decodes holds the whole answer.
-  expect(r.done).toEqual([
-    { at: "2026-12-05T16:31:28.000Z", kind: "messages-check" },
+  expect(shownResult.done).toEqual([
+    {
+      at: "2026-12-05T16:31:28.000Z",
+      kind: "done-seen",
+      line: "Access is ready. Tap Check Messages again to test.",
+      state: "not_found",
+    },
   ]);
-  expect(checks).toBe(1);
+  expect(shown).toBe(1);
+  expect(checks).toBe(0);
+
+  // Sending `run-check` on a Messages card that does not currently offer `run-check` is refused with zero live checks.
+  await expect(
+    answerRequestForOwner(
+      card,
+      { cardVersion: card.cardVersion, options: ["run-check"] },
+      "connector",
+      { checkMessagesAutomation, showFixOnComputer }
+    )
+  ).rejects.toThrow("Not done");
+  expect(checks).toBe(0);
+
+  // Sending `run-check` on another fix ref (even if a caller forges the option on the card) is refused with zero live checks.
+  const [signInCard] = requestsForOwnerOf({
+    ...inputs([]),
+    fixes: fixesOf(
+      [{ label: "Messenger", name: "messenger", state: "signed-out" }],
+      undefined,
+      "2026-12"
+    ),
+  });
+  if (!signInCard) {
+    throw new Error("no sign-in card");
+  }
+  await expect(
+    answerRequestForOwner(
+      signInCard,
+      { cardVersion: signInCard.cardVersion, options: ["run-check"] },
+      "connector",
+      { checkMessagesAutomation, showFixOnComputer }
+    )
+  ).rejects.toThrow("Not done");
+  await expect(
+    answerRequestForOwner(
+      {
+        ...signInCard,
+        options: [
+          ...signInCard.options,
+          {
+            id: "run-check",
+            label: "Check Messages again",
+            looks: true,
+            takes: null,
+          },
+        ],
+      },
+      { cardVersion: signInCard.cardVersion, options: ["run-check"] },
+      "connector",
+      { checkMessagesAutomation, showFixOnComputer }
+    )
+  ).rejects.toThrow("this card does not run a live check.");
+  expect(checks).toBe(0);
+
   // When Accessibility + Automation are both granted, the Messages fix switches to "Check Messages again" (role run-check),
-  // still running the live check ONLY on his tap.
+  // running the live check ONLY on his tap from his phone.
   const readyFixes = fixesOf(
     [],
     undefined,
@@ -272,7 +338,7 @@ test("imessage-automation-test-only-on-tap: a proof of another build asks the Me
     ["run-check", "Check Messages again", "run-check"],
     ["later", "Later", "later"],
   ]);
-  expect(checks).toBe(1);
+  expect(checks).toBe(0);
   if (!readyCard) {
     throw new Error("no ready card");
   }
@@ -281,6 +347,13 @@ test("imessage-automation-test-only-on-tap: a proof of another build asks the Me
       readyCard,
       { cardVersion: readyCard.cardVersion, options: ["run-check"] },
       "session"
+    )
+  ).rejects.toThrow("Not done: only his own app checks his computer.");
+  await expect(
+    answerRequestForOwner(
+      readyCard,
+      { cardVersion: readyCard.cardVersion, options: ["run-check"] },
+      "connector"
     )
   ).rejects.toThrow("Not done: only his own app checks his computer.");
   const readyResult = await answerRequestForOwner(
@@ -292,7 +365,7 @@ test("imessage-automation-test-only-on-tap: a proof of another build asks the Me
   expect(readyResult.done).toEqual([
     { at: "2026-12-05T16:31:28.000Z", kind: "messages-check" },
   ]);
-  expect(checks).toBe(2);
+  expect(checks).toBe(1);
   // Proven on this build, or never proven: no fix.
   expect(fixesOf([], undefined, "2026-12")).toEqual([]);
 });

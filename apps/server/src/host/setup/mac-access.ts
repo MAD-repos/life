@@ -178,9 +178,59 @@ export const messagesAutomationDetailOf = (
 };
 
 /**
- * The fix ask's "Show on my computer" for Messages automation: if Accessibility or Automation is off, puts the
- * live steps on his computer (never opening permission prompts or System Settings by itself); once both are on,
- * starts the live test, never awaited to its end, and clears the handoff.
+ * His "Show on my computer" on the Messages automation fix ask: reads live access statuses and places the missing
+ * Accessibility or Automation step in Life's menu bar without opening prompts or starting a live test. If live access
+ * is already complete on a stale card, clears any handoff and asks him to tap "Check Messages again" (`run-check`).
+ */
+export async function showMessagesAutomationOnComputer(
+  ref = "fix:messages-automation",
+  read = readAccessNow,
+  place = placeComputerHandoff
+): Promise<{
+  at: string;
+  computerHandoff?: ReturnType<typeof handoffSummaryOf>;
+  kind: "done-seen";
+  line: string;
+  state: "not_found";
+}> {
+  const access = await read();
+  const at = clock().toISOString();
+  const steps = messagesAutomationStepsOf(access);
+  const next = steps.find((s) => s.status !== "done");
+  if (next !== undefined) {
+    const label = next.text;
+    const placed = await place({
+      action: { kind: "messages-automation" },
+      detail: messagesAutomationDetailOf(steps),
+      id: ref,
+      steps,
+      title: "Let Life react and reply in Messages again",
+    });
+    const computerHandoff = handoffSummaryOf(placed);
+    return {
+      at,
+      computerHandoff,
+      kind: "done-seen",
+      line:
+        computerHandoff.state === "shown"
+          ? `${computerHandoffShownLine()}: allow Life under ${label}, then tap again.`
+          : `Waiting for your computer: allow Life under ${label}, then tap again.`,
+      state: "not_found",
+    };
+  }
+  clearComputerHandoff(ref);
+  return {
+    at,
+    kind: "done-seen",
+    line: "Access is ready. Tap Check Messages again to test.",
+    state: "not_found",
+  };
+}
+
+/**
+ * The fix ask's "Check Messages again" (`run-check`) for Messages automation: if Accessibility or Automation is off,
+ * puts the live steps on his computer (never opening permission prompts or System Settings by itself); once both are
+ * on, starts the live test, never awaited to its end, and clears the handoff.
  */
 export async function checkMessagesAutomation(
   ref = "fix:messages-automation",
