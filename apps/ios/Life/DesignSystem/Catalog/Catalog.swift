@@ -420,7 +420,7 @@ import Wire
 
         var askSamples: [Sample] {
             [
-                Sample("DraftBlock", route: ("asks", 1)) {
+                Sample("DraftView", route: ("asks", 1)) {
                     ForEach(["whatsapp", "imessage", "mail"], id: \.self) { channel in
                         let ownerRequest = Self.draft(channel, isMail: channel == "mail")
                         ForEach(
@@ -428,7 +428,7 @@ import Wire
                             id: \.offset
                         ) {
                             _, phase in
-                            DraftBlock(requestForOwner: ownerRequest, delivery: phase)
+                            DraftView(requestForOwner: ownerRequest, context: .card, delivery: phase)
                         }
                     }
                     // A draft of three messages, each with its translation: waiting, then stopped after the first.
@@ -436,18 +436,48 @@ import Wire
                     ForEach(
                         Array([DraftDelivery.notSent, .partlySent(sent: 1, of: 3)].enumerated()), id: \.offset
                     ) { _, phase in
-                        DraftBlock(requestForOwner: bubbles, delivery: phase) {}
+                        DraftView(requestForOwner: bubbles, context: .card, delivery: phase, edit: Self.sampleTap)
                     }
+                    // The same draft in each place: the chat page, the matter page, the notification; then redrafting.
+                    ForEach([DraftView.Context.chat, .matter, .notification], id: \.self) { context in
+                        DraftView(requestForOwner: bubbles, context: context, edit: Self.sampleTap)
+                    }
+                    DraftView(requestForOwner: bubbles, context: .card, isRedrafting: true)
+                    // A draft with a photo: its thumbnail, at its final size while it loads.
+                    DraftView(requestForOwner: Self.photoDraft(), context: .card, edit: Self.sampleTap)
                     // A draft with a resolved @mention: waiting, then sent.
                     let mentioned: RequestForOwner = Self.mentionedDraft()
                     ForEach(Array([DraftDelivery.notSent, .sent].enumerated()), id: \.offset) { _, phase in
-                        DraftBlock(requestForOwner: mentioned, delivery: phase)
+                        DraftView(requestForOwner: mentioned, context: .card, delivery: phase)
                     }
                     // Drafts to copy: Life can't send into the chat, so each bubble (a mail's words) has its copy mark.
                     ForEach(["whatsapp", "mail"], id: \.self) { channel in
-                        DraftBlock(
+                        DraftView(
                             requestForOwner: Self.draft(
-                                channel, isMail: channel == "mail", hasBubbles: channel != "mail", isToCopy: true))
+                                channel, isMail: channel == "mail", hasBubbles: channel != "mail", isToCopy: true),
+                            context: .card)
+                    }
+                    // Words alone: a draft-ready push read without its card.
+                    DraftView(words: ["Yes, I'll be there", "By 10:15"], to: "", channel: nil)
+                },
+                Sample("DraftAnswerBar", route: ("asks", 1)) {
+                    let answers = DraftAnswers(options: Self.draftOptions)
+                    let destination = DraftDestination(name: "Lena", network: "WhatsApp")
+                    ForEach(
+                        Array(
+                            [
+                                DraftBarState.open(failure: nil), .open(failure: "Lena wrote since."), .redrafting,
+                                .busy(option: "take-over"), .later(until: Date(timeIntervalSinceNow: 3600 * 20)),
+                            ].enumerated()), id: \.offset
+                    ) { _, state in
+                        ForEach([DraftView.Context.chat, .card, .matter], id: \.self) { context in
+                            DraftAnswerBar(
+                                ref: "dec_catalog", context: context, answers: answers, destination: destination,
+                                state: state, canSend: true, isOutOfReach: false,
+                                quickEdits: context == .card ? ["Warmer", "Shorter"] : [], now: Date(),
+                                pick: { _ in Self.sampleTap() }, later: { _ in Self.sampleTap() },
+                                change: context == .card ? Self.sampleTap : nil, openChat: Self.sampleTap)
+                        }
                     }
                 },
                 Sample("EditChips", route: ("asks", 4)) {
@@ -606,6 +636,35 @@ import Wire
         }
 
         /// A made-up card carrying a draft to Lena (or Helene, for mail), as the connector sends it.
+        /// A sample's tap: the catalog answers nothing.
+        static func sampleTap() { _ = () }
+
+        /// A draft's answers as Life marks them: Send, I'll handle it (`take-over`), No reply needed (`closes`).
+        static let draftOptions: [RequestForOwner.Option] = {
+            let json =
+                #"[{"id":"send","label":"Send","outgoing":true},{"id":"take-over","label":"I'll handle it","role":"take-over"},"#
+                + #"{"id":"no-reply","label":"No reply needed","closes":{"action":"drop","matterOutcome":"no_matter","remainingSteps":0,"steps":[],"todoItems":[]}}]"#
+            do {
+                return try JSONDecoder.wire.decode([RequestForOwner.Option].self, from: Data(json.utf8))
+            } catch {
+                preconditionFailure("the catalog's own options do not decode: \(error)")
+            }
+        }()
+
+        /// A draft with a photo of its own (`GET /files/<card>/<n>`), drawn as its thumbnail.
+        private static func photoDraft() -> RequestForOwner {
+            let json: String =
+                #"{"ref":"dec_catalog_photo","group":"agent question","title":"Reply","question":"Send this?","#
+                + #""asker":"agent_service","options":[],"clips":[],"likelyPeople":[],"links":[],"#
+                + #""draft":{"to":"Lena","channel":"whatsapp","text":"Here's the view from the terrace","#
+                + #""files":[{"mime":"image/jpeg","name":"Photo","size":284000}]}}"#
+            do {
+                return try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(json.utf8))
+            } catch {
+                preconditionFailure("the catalog's own photo card does not decode: \(error)")
+            }
+        }
+
         private static func mentionedDraft() -> RequestForOwner {
             let who: String = #""sender":{"kind":"person","name":"Lena Moreau","ref":"person:inf_lena"}"#
             let recent: String = #"[{"at":"2026-11-25T09:00:00.000Z",\#(who),"text":"Are you still coming Sunday?"}]"#

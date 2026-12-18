@@ -18,6 +18,8 @@ struct AskActionsSection: View {
     /// While his change to the draft is redone, Send waits.
     let isRedoing: Bool
     let isEditingThisDraft: Bool
+    /// A draft's answers are its `DraftAnswerBar`'s: here only Undo.
+    var drawsAnswers = true
     @Binding var isConfirmingUndo: Bool
     let answer: (String) -> Void
     /// Done on a multi-select card: the options he ticked, sent together.
@@ -68,7 +70,7 @@ struct AskActionsSection: View {
     }
 
     var body: some View {
-        if !isConfirmed, let failure {
+        if drawsAnswers, !isConfirmed, let failure {
             Text(failure.line(sends: isSend, checking: requestForOwner?.draft?.channel))
                 .font(.line)
                 .foregroundStyle(Palette.flag)
@@ -83,7 +85,9 @@ struct AskActionsSection: View {
                 cancel: cancelQueued
             )
             .appears(Motion.fade)
-        } else if let requestForOwner, ask.isAnswerable || isConfirmed || picked != nil, !isEditingThisDraft {
+        } else if drawsAnswers, let requestForOwner, ask.isAnswerable || isConfirmed || picked != nil,
+            !isEditingThisDraft
+        {
             pills(requestForOwner)
                 .task(id: requestForOwner.ref) {
                     guard ask.isAnswerable,
