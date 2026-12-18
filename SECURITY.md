@@ -182,9 +182,10 @@ T3's capability check of the instance (`probeClaudeCapabilities`, at its start a
 same launch flag through Life's patch of the pin (`scripts/packaging/embedded-t3-patches/0002-claude-setting-sources.patch`,
 the owner's ruling of 18 Dec 2026): it loads no settings file, so no `apiKeyHelper` in one runs and no endpoint in one
 takes its account and usage reads. With it, T3's own reads of the settings `env` (the endpoint its status shows, the
-sessions' `CLAUDE_CODE_ENTRYPOINT`) skip the login folder's user settings file; at the pin they read no project or local
-file (they name no working folder), and still read the machine's managed settings (`managed-settings.json`, an
-administrator's), for that status and entrypoint only: nothing there runs or is sent. The real embedded T3 server and Claude Code, with made-up user and local settings
+sessions' `CLAUDE_CODE_ENTRYPOINT`) skip the login folder's user settings file; they still read the project and local
+`.claude/settings*.json` of the folder they are given (the check's, in Life's state; a turn's working folder, for the
+endpoint an error names) and the machine's managed settings (`managed-settings.json`, an administrator's), for that
+status, entrypoint and error only: nothing there runs or is sent. The real embedded T3 server and Claude Code, with made-up user and local settings
 holding both, ran neither, and without the patch ran the helper and sent the check to that endpoint
 (`t3-claude-probe.test.ts`, on a Mac with Claude Code and a built server).
 Claude Code still writes its session transcripts into that login folder, as his own sessions do.
