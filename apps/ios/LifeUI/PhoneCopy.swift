@@ -46,6 +46,28 @@ nonisolated public enum PhoneCopy {
     public static let replacesOlderDraft: String = "Replaces an older draft"
     /// His words in a sent draft.
     public static let yourOwnWords: String = "Your own words"
+    /// The chat page's quiet head over Life's draft.
+    public static let lifeDraftedThis: String = "Life drafted this"
+    /// The matter page's quiet head over Life's draft.
+    public static let lifesDraftNotSent: String = "Life’s draft · not sent"
+    /// A draft's head while someone wrote since and Life redrafts it.
+    public static let lifeIsRedrafting: String = "Life is redrafting…"
+    /// In place of Send while Life redrafts a draft: never tappable.
+    public static let updatingReply: String = "Updating reply…"
+    /// Under "I'll handle it": what it does.
+    public static let takeOverEffect: String = "Nothing is sent. Life stops drafting."
+    /// "No reply needed" in a draft's ••• menu, with what it does.
+    public static let noReplyNeededEffect: String = "Closes this. Nothing is sent."
+    /// Under Later: when it comes back.
+    public static func backAt(_ when: String) -> String { "Back \(when)" }
+    /// A send its network didn't confirm: inspect only, never a second Send.
+    public static func mayHaveGoneLine(_ network: String) -> String {
+        "It may have gone. \(network) didn’t confirm it."
+    }
+    /// Opens the draft's chat in its network's app, to check a send.
+    public static let openTheChat: String = "Open the chat ↗"
+    /// Copies a draft's words, to send them himself.
+    public static let copyTheText: String = "Copy the text"
     /// Translation attribution on a message.
     public static let translation: String = "Translation"
     /// A message hidden only in Life.

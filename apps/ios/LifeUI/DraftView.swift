@@ -3,33 +3,59 @@ import SwiftUI
 import Translation
 import UIKit
 
-/// The exact message he approves, as a strip of the chat it goes into (decision 82, `gen_drafts.py`): the chat's head,
-/// its last messages in the platform's bubble shapes in Life's greys, then the draft, dashed on a wash of the platform's
-/// colour until it goes, and under it where its send stands (`DraftDelivery`). Mail is a small mail sheet instead. Kit decides what
-/// each line is (`chatLines`, `textRuns`, `DraftDelivery`); a reply, a reaction, mentions or a file show only when the
-/// draft carries them, never by network. The look alone is the network's (`ChatLook`).
-public struct DraftBlock: View {
-    /// Which portion of the draft strip to draw: `.all` (default) draws the complete strip; `.context` and `.outgoing`
-    /// let iPhone Duo open landscape split the recipient + incoming messages (left pane) from the outgoing draft
-    /// bubbles and delivery line (right pane) without changing any bubble styling (SHARED-RULES §9).
-    public enum Section: Sendable {
-        case all
-        case context
-        case outgoing
+/// One draft, drawn the same wherever it shows (plan 2026-12-18-unified-draft, decision 8): the exact message he
+/// approves, as a strip of the chat it goes into (decision 82): a header, Life's note or check line, the draft's bubbles
+/// (or a mail's sheet), dashed on a wash of the platform's colour until it goes, then solid, and one line under it: where
+/// it goes ("Goes to Jonas on WhatsApp", right above the answer bar's Send) while it waits, else where its send stands.
+/// Pure value inputs, so the notification extension draws it too. `context` decides only the header and the recent
+/// strip: the card and the notification head it with the chat and its last messages; the chat page (the chat is right
+/// there) and the matter page head it with one quiet line. Kit decides what each line is (`chatLines`, `textRuns`,
+/// `DraftDelivery`, `DraftDestination`); the look alone is the network's (`ChatLook`).
+public struct DraftView: View {
+    /// Where the draft is drawn.
+    public enum Context: String, Sendable, CaseIterable {
+        case chat, card, matter, notification
     }
 
-    public let requestForOwner: RequestForOwner
+    /// Who it goes to as its head draws them.
+    public struct Recipient: Sendable, Equatable {
+        public let name: String
+        /// The network's name ("iMessage", never the app's).
+        public let network: String
+        /// Who Life holds the chat to be: their face; nil draws initials.
+        public let party: Party?
+        /// The network's own link to the chat.
+        public let openUrl: URL?
+
+        public init(name: String, network: String, party: Party? = nil, openUrl: URL? = nil) {
+            (self.name, self.network, self.party, self.openUrl) = (name, network, party, openUrl)
+        }
+    }
+
+    /// The card it is (its files open by it); empty for a draft of words alone.
+    public let card: String
     public let draft: RequestForOwner.Draft
-    /// Where the send stands: the outline goes once the app has it, and the line under the draft says each step. A
-    /// draft still waiting for his answer says nothing under it.
-    public var delivery = DraftDelivery.notSent
-    /// On paper of its own (the notification); in an ask it sits on the thing's `tile` with no box.
-    public var isBoxed = true
+    public let recipient: Recipient
+    public let context: Context
+    /// Where the send stands: the outline goes once the app has it, and the line under the draft says each step.
+    public var delivery: DraftDelivery
+    /// Life's quiet note over the draft ("Your own words", "Replaces an older draft").
+    public var note: String?
+    /// Life's check line, in its flag tone ("Guess: …"), under the draft.
+    public var check: String?
+    /// Someone wrote since: Life redrafts it, its words shimmer and the answer bar's Send waits.
+    public var isRedrafting: Bool
+    /// The answer bar's Edit (his hand edit): beside "Goes to …", or in the matter's header; nil draws none.
+    public var edit: (() -> Void)?
+    /// The image of each photo or video, or a loader of it; none draws each as its tile, waiting.
+    public var thumbnails: DraftThumbnails?
+    /// On the chat page, how many of its bubbles the page already shows as messages: those leave the draft.
+    public var landed: Int
+    /// On paper of its own (the notification); on a page it sits on the page with no box.
+    public var isBoxed: Bool
     /// The chat's own scroll, for a notification that cannot scroll; none on a page, which scrolls once, whole.
     public var maxChatHeight: CGFloat?
-    /// Which portion of the strip to show (`all` by default).
-    public var section: Section = .all
-    /// Opens the draft's chat page ("See full chat", the head): only the app hands it; the notification can push none.
+    /// Opens the draft's chat page ("See full chat", the head): only the app hands it.
     public var openChat: (() -> Void)?
 
     @Environment(\.calendar) private var calendar
@@ -37,20 +63,61 @@ public struct DraftBlock: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var zoomScope = UUID()
 
+    /// A draft from its parts: the chat page's (`ChatPage.DraftCard`) and any other.
+    public init(
+        card: String, draft: RequestForOwner.Draft, recipient: Recipient, context: Context,
+        delivery: DraftDelivery = .notSent, note: String? = nil, check: String? = nil, isRedrafting: Bool = false,
+        edit: (() -> Void)? = nil, thumbnails: DraftThumbnails? = nil, landed: Int = 0, isBoxed: Bool = false,
+        maxChatHeight: CGFloat? = nil, openChat: (() -> Void)? = nil
+    ) {
+        (self.card, self.draft, self.recipient, self.context) = (card, draft, recipient, context)
+        (self.delivery, self.note, self.check, self.isRedrafting) = (delivery, note, check, isRedrafting)
+        (self.edit, self.thumbnails, self.landed, self.isBoxed) = (edit, thumbnails, landed, isBoxed)
+        (self.maxChatHeight, self.openChat) = (maxChatHeight, openChat)
+    }
+
+    /// A card's draft, its head and note from the card; nil for a card with no draft.
     public init?(
-        requestForOwner: RequestForOwner, delivery: DraftDelivery = .notSent, isBoxed: Bool = true,
-        maxChatHeight: CGFloat? = nil, section: Section = .all, openChat: (() -> Void)? = nil
+        requestForOwner: RequestForOwner, context: Context, delivery: DraftDelivery = .notSent,
+        isRedrafting: Bool = false, edit: (() -> Void)? = nil, thumbnails: DraftThumbnails? = nil,
+        isBoxed: Bool = false, maxChatHeight: CGFloat? = nil, openChat: (() -> Void)? = nil
     ) {
         guard let draft = requestForOwner.draft else { return nil }
-        (self.maxChatHeight, self.section, self.openChat) = (maxChatHeight, section, openChat)
-        (self.requestForOwner, self.draft, self.delivery, self.isBoxed) = (
-            requestForOwner, draft, delivery, isBoxed
-        )
+        self.init(
+            card: requestForOwner.ref, draft: draft, recipient: .of(requestForOwner), context: context,
+            delivery: delivery, note: DraftView.note(of: requestForOwner),
+            isRedrafting: isRedrafting || requestForOwner.wroteSince != nil, edit: edit, thumbnails: thumbnails,
+            isBoxed: isBoxed, maxChatHeight: maxChatHeight, openChat: openChat)
+        self.isGuessed = requestForOwner.isRecipientGuessed
+    }
+
+    /// Words alone, for a draft-ready push read without its card: its bubbles, dashed, to whom, on which network.
+    public init(words: [String], to: String, channel: String?, context: Context = .notification) {
+        self.init(
+            card: "", draft: RequestForOwner.Draft(to: to, channel: channel, words: words),
+            recipient: Recipient(name: to, network: NetworkName.name(channel)), context: context)
+    }
+
+    /// The recipient is Life's guess: its head says so with a "~", its face is initials.
+    private var isGuessed = false
+
+    /// Life's note on a card's draft: his own words, or the older draft it replaces.
+    public static func note(of requestForOwner: RequestForOwner) -> String? {
+        if requestForOwner.handEditedAt != nil || requestForOwner.changed?.contains(.editHand) == true {
+            return PhoneCopy.yourOwnWords
+        }
+        return requestForOwner.replaces != nil ? PhoneCopy.replacesOlderDraft : nil
     }
 
     private var look: ChatLook { ChatLook.of(draft.channel) }
     private func isDrafted(bubble i: Int) -> Bool { delivery.isDrafted(bubble: i) }
     private var isDrafted: Bool { isDrafted(bubble: 0) }
+    private var destination: DraftDestination {
+        DraftDestination(draft: draft, name: shownName, network: draft.isMail ? nil : recipient.network)
+    }
+    private var shownName: String { isGuessed ? "~ " + recipient.name : recipient.name }
+    /// The chat page draws his side's column: the draft sits right, as his messages do.
+    private var isOnHisSide: Bool { context == .chat }
     /// Per-bubble translations paired with chat draft bubbles; mail drafts show a single translation block below.
     private var hasInlineChatTranslations: Bool { !draft.isMail && !draft.bubbleWords.isEmpty }
     /// The translations of its bubbles that have one, in order (shown below mail drafts).
@@ -61,20 +128,10 @@ public struct DraftBlock: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            if section != .outgoing {
-                ChatHead(requestForOwner: requestForOwner, draft: draft, look: look, openChat: openChat).padding(
-                    .bottom, Metrics.Spacing.s)
-            }
-            if section != .context {
-                if requestForOwner.replaces != nil {
-                    // ponytail: the plain muted line until the final design pass draws it.
-                    Text(PhoneCopy.replacesOlderDraft).font(.line).foregroundStyle(Palette.muted)
-                }
-                if requestForOwner.changed?.contains(.editHand) == true {
-                    // His hand edit: the words below are his, sent exactly so.
-                    Text(PhoneCopy.yourOwnWords).font(.line).foregroundStyle(Palette.muted)
-                }
+        VStack(alignment: isOnHisSide ? .trailing : .leading, spacing: Metrics.Spacing.xs) {
+            header
+            if let note {
+                Text(note).font(.line).foregroundStyle(Palette.muted)
             }
             if draft.isMail {
                 mail
@@ -88,31 +145,112 @@ public struct DraftBlock: View {
             } else {
                 chat
             }
-            if section != .context {
-                deliveryLine
-                if !hasInlineChatTranslations, !translations.isEmpty {
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                        Text(PhoneCopy.translation)
-                            .font(.metaStrong)
-                            .foregroundStyle(Palette.muted)
-                        // One paragraph per bubble, as they go.
-                        Text(translations.joined(separator: "\n\n"))
-                            .font(.body15)
-                            .foregroundStyle(Palette.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+            if !hasInlineChatTranslations, !translations.isEmpty { mailTranslation }
+            if let check {
+                Text(check).font(.line).foregroundStyle(Palette.flag)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Metrics.Spacing.m)
-                    .background(Palette.paper, in: .rect(cornerRadius: Metrics.Radius.control))
                     .padding(.top, Metrics.Spacing.s)
-                }
             }
+            under
         }
         .padding(isBoxed ? Metrics.Spacing.l : Metrics.Spacing.zero)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: isOnHisSide ? .trailing : .leading)
         .card(isBoxed ? Palette.paper : .clear)
         .motion(Motion.rise, value: delivery)
+        .motion(Motion.standard, value: isRedrafting)
         .accessibilityElement(children: .contain)
+    }
+
+    // MARK: Header (by context)
+
+    @ViewBuilder private var header: some View {
+        switch context {
+        case .card, .notification:
+            ChatHead(
+                draft: draft, name: shownName, recipient: recipient, isGuessed: isGuessed, look: look,
+                openChat: openChat
+            )
+            .padding(.bottom, Metrics.Spacing.s)
+        case .matter:
+            HStack(spacing: Metrics.Spacing.s) {
+                Text(isRedrafting ? PhoneCopy.lifeIsRedrafting : PhoneCopy.lifesDraftNotSent)
+                    .font(.metaStrong).foregroundStyle(Palette.muted)
+                Spacer(minLength: 0)
+                if delivery == .notSent, let edit { EditChip(edit: edit) }
+            }
+        case .chat:
+            Text(isRedrafting ? PhoneCopy.lifeIsRedrafting : PhoneCopy.lifeDraftedThis)
+                .font(.meta).foregroundStyle(Palette.muted)
+        }
+    }
+
+    /// The card and the notification show the chat's last messages above the draft; the chat page and the matter
+    /// page show none (the chat is right there, the matter is the minimal place).
+    private var showsRecent: Bool { context == .card || context == .notification }
+
+    // MARK: Under the draft: where it goes, or where its send stands
+
+    @ViewBuilder private var under: some View {
+        switch delivery {
+        case .notSent:
+            HStack(spacing: Metrics.Spacing.s) {
+                Text(destination.goesTo).font(.line).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if context != .matter, let edit { EditChip(edit: edit) }
+            }
+            .padding(.top, Metrics.Spacing.s)
+        case .handed:
+            Label {
+                Text(GlanceCopy.confirming)
+            } icon: {
+                Glyph(.clock, size: 12)
+            }.foregroundStyle(Palette.muted)
+                .modifier(DeliveryLineStyle())
+        case .sent:
+            VStack(spacing: Metrics.Spacing.xs) {
+                Text("✓ \(GlanceCopy.sent)").font(.bodyBold).foregroundStyle(Palette.ok)
+                Text(destination.sentTo).font(.line).foregroundStyle(Palette.muted)
+            }
+            .frame(maxWidth: .infinity).padding(.top, Metrics.Spacing.m).transition(.opacity)
+        case .partlySent(let sent, let of):
+            // The rest surely did not go: his Try again sends it.
+            Label {
+                Text("\(sent) of \(of) sent · The rest not sent")
+            } icon: {
+                Glyph(.alert, size: 12)
+            }.foregroundStyle(Palette.flag)
+                .modifier(DeliveryLineStyle())
+        case .mayHaveGone:
+            // Never sent again from here: he looks in the chat, or copies the words.
+            VStack(spacing: Metrics.Spacing.s) {
+                Text(PhoneCopy.mayHaveGoneLine(recipient.network)).font(.line).foregroundStyle(Palette.flag)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                if let url = recipient.openUrl {
+                    OpenInAppLink(PhoneCopy.openTheChat, url: url)
+                }
+                CopyButton(text: draft.bubbleWords.joined(separator: "\n\n"), label: PhoneCopy.copyTheText)
+            }
+            .frame(maxWidth: .infinity).padding(.top, Metrics.Spacing.m).transition(.opacity)
+        }
+    }
+
+    private var mailTranslation: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            Text(PhoneCopy.translation)
+                .font(.metaStrong)
+                .foregroundStyle(Palette.muted)
+            // One paragraph per bubble, as they go.
+            Text(translations.joined(separator: "\n\n"))
+                .font(.body15)
+                .foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Metrics.Spacing.m)
+        .background(Palette.paper, in: .rect(cornerRadius: Metrics.Radius.control))
+        .padding(.top, Metrics.Spacing.s)
     }
 
     private func inlineTranslation(for i: Int) -> String? {
@@ -123,91 +261,43 @@ public struct DraftBlock: View {
     // MARK: A chat
 
     private var chat: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.compact) {
+        VStack(alignment: isOnHisSide ? .trailing : .leading, spacing: Metrics.Spacing.compact) {
             chatLines
         }
     }
 
     @ViewBuilder private var chatLines: some View {
-        if section != .outgoing {
+        if showsRecent {
             let lines = draft.chatLines(calendar: calendar)
             ForEach(lines.indices, id: \.self) { i in line(lines[i]) }
         }
-        if section != .context {
-            if let reaction = draft.reaction, let quoted = draft.quoted {
-                // Nothing proves which of the last messages it is: the message reacted to shows apart, as Life stamped
-                // it, the emoji on its corner.
-                quote(quoted).padding(.top, Metrics.Spacing.s)
-                    .overlay(alignment: .bottomTrailing) {
-                        Text(reaction).font(.line).padding(.horizontal, Metrics.Spacing.s).padding(
-                            .vertical, Metrics.Spacing.hairlineGap
-                        )
-                        .pillFill(look.sent)
-                        .offset(x: -Metrics.Spacing.s, y: Metrics.Spacing.m)
-                    }
-                    .padding(.bottom, Metrics.Spacing.m)
+        if let reaction = draft.reaction, let quoted = draft.quoted {
+            // Nothing proves which of the last messages it is: the message reacted to shows apart, as Life stamped
+            // it, the emoji on its corner.
+            quote(quoted).padding(.top, Metrics.Spacing.s)
+                .overlay(alignment: .bottomTrailing) {
+                    Text(reaction).font(.line).padding(.horizontal, Metrics.Spacing.s).padding(
+                        .vertical, Metrics.Spacing.hairlineGap
+                    )
+                    .pillFill(look.sent)
+                    .offset(x: -Metrics.Spacing.s, y: Metrics.Spacing.m)
+                }
+                .padding(.bottom, Metrics.Spacing.m)
+        } else {
+            // As each path sends it: where a caption goes apart (iMessage), each file then the words; else the words
+            // on the first file, then each next file alone. On the chat page, a bubble whose message landed leaves.
+            let files = draft.files ?? []
+            if look.isCaptionApart, !files.isEmpty, !draft.bubbleWords.isEmpty {
+                fileBubbles(files[...])
+                if landed < 1 { copyable(drafted(draftBubbleText(words, index: 0)), draft.bubbleWords.first) }
             } else {
-                // As each path sends it: where a caption goes apart (iMessage), each file then the words; else the words
-                // on the first file, then each next file alone.
-                let files = draft.files ?? []
-                if look.isCaptionApart, !files.isEmpty, !draft.bubbleWords.isEmpty {
-                    fileBubbles(files[...])
-                    copyable(drafted(draftBubbleText(words, index: 0)), draft.bubbleWords.first)
-                } else {
-                    copyable(drafted(draftContent), draft.bubbleWords.first)
-                    fileBubbles(files.dropFirst())
-                }
-                // Each next bubble whole, in order, as it goes.
-                ForEach(Array(draft.bubbleWords.enumerated().dropFirst()), id: \.offset) { i, bubble in
-                    copyable(drafted(draftBubbleText(Text(bubble), index: i), bubble: i), bubble)
-                }
+                if landed < 1 { copyable(drafted(draftContent), draft.bubbleWords.first) }
+                fileBubbles(files.dropFirst())
             }
-        }
-    }
-
-    private var network: String { requestForOwner.head?.network ?? NetworkName.name(draft.channel) }
-
-    /// Where the send stands, under his last bubble (or the mail) where the app draws its ticks: nothing while it waits
-    /// for him.
-    @ViewBuilder private var deliveryLine: some View {
-        switch delivery {
-        case .notSent: EmptyView()
-        case .handed:
-            Label {
-                Text(GlanceCopy.confirming)
-            } icon: {
-                Glyph(.clock, size: 12)
-            }.foregroundStyle(Palette.muted)
-                .modifier(DeliveryLineStyle())
-        case .sent:
-            Label {
-                Text(GlanceCopy.sent)
-            } icon: {
-                Glyph(.tick, size: 12)
-            }.foregroundStyle(Palette.ok)
-                .modifier(DeliveryLineStyle())
-        case .partlySent(let sent, let of):
-            // The rest surely did not go: his Try again sends it.
-            Label {
-                Text("\(sent) of \(of) sent · The rest not sent")
-            } icon: {
-                Glyph(.alert, size: 12)
-            }.foregroundStyle(Palette.flag)
-                .modifier(DeliveryLineStyle())
-        case .mayHaveGone:
-            // Never sent again from here: he checks the chat itself.
-            VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
-                Label {
-                    Text(GlanceCopy.mayHaveGone)
-                } icon: {
-                    Glyph(.alert, size: 12)
-                }
-                .foregroundStyle(Palette.flag)
-                if let url = requestForOwner.networkIdentity?.openUrl {
-                    OpenInAppLink("Check in \(NetworkName.app(network))", url: url)
-                }
+            // Each next bubble whole, in order, as it goes.
+            ForEach(Array(draft.bubbleWords.enumerated().dropFirst(max(1, landed))), id: \.offset) { i, bubble in
+                copyable(drafted(draftBubbleText(Text(bubble), index: i), bubble: i), bubble)
             }
-            .modifier(DeliveryLineStyle())
         }
     }
 
@@ -242,21 +332,41 @@ public struct DraftBlock: View {
     /// One bubble of his per file, in order.
     @ViewBuilder private func fileBubbles(_ files: ArraySlice<RequestForOwner.Draft.File>) -> some View {
         ForEach(Array(zip(files.indices, files)), id: \.0) { index, file in
-            opens(index, file) { drafted(fileRow(file.name, size: file.size, glyph: file.glyph)) }
+            opens(index, file) { drafted(draftFile(index, file)) }
                 .messageSide(isMine: true)
         }
     }
 
+    /// A file of the draft: a photo or a video as its thumbnail (`GET /files/<card>/<n>`), anything else its chip.
+    @ViewBuilder private func draftFile(_ index: Int, _ file: RequestForOwner.Draft.File) -> some View {
+        if file.isPhoto || file.isVideo, !card.isEmpty {
+            DraftThumb(
+                source: .draftFile(card: card, index: index), name: file.name, isVideo: file.isVideo,
+                loader: thumbnails)
+        } else {
+            fileRow(file.name, size: file.size, glyph: file.glyph)
+        }
+    }
+
     @ViewBuilder private func receivedFile(_ file: RequestForOwner.Draft.Recent.File) -> some View {
+        let shown: AnyView =
+            if let token = file.token, file.kind == .photo || file.kind == .video {
+                AnyView(
+                    DraftThumb(
+                        source: .chatFile(token: token), name: file.name, isVideo: file.kind == .video,
+                        loader: thumbnails))
+            } else {
+                AnyView(fileRow(file.name, size: file.size, glyph: file.kind.glyph))
+            }
         if let token = file.token, let opening, let open = opening.openChat {
             let id = "\(zoomScope)/\(token)"
             Button {
                 open(token, file.name, id)
             } label: {
-                fileRow(file.name, size: file.size, glyph: file.kind.glyph)
+                shown
             }.buttonStyle(.plain).matchedTransitionSource(id: id, in: opening.namespace)
         } else {
-            fileRow(file.name, size: file.size, glyph: file.kind.glyph)
+            shown
         }
     }
 
@@ -264,10 +374,10 @@ public struct DraftBlock: View {
     @ViewBuilder private func opens(
         _ index: Int, _ file: RequestForOwner.Draft.File, @ViewBuilder _ content: () -> some View
     ) -> some View {
-        if let opening {
+        if let opening, !card.isEmpty {
             let id = "\(zoomScope)/file\(index)"
             Button {
-                opening.open(requestForOwner.id, index, file.name, id)
+                opening.open(card, index, file.name, id)
             } label: {
                 content()
             }
@@ -284,21 +394,22 @@ public struct DraftBlock: View {
             if let subject = draft.subject { Text(subject).font(.bodyBold) }
             if let quoted = draft.quoted { quote(quoted, onSent: !isDrafted) }
             if let file = draft.files?.first {
-                opens(0, file) { fileRow(file.name, size: file.size, glyph: file.glyph) }
+                opens(0, file) { draftFile(0, file) }
             }
             if !draft.bubbleWords.isEmpty { draftBubbleText(words, index: 0) }
         }
     }
 
     @ViewBuilder private func draftBubbleText(_ body: Text, index: Int) -> some View {
+        let shown: AnyView = isRedrafting ? AnyView(ShimmerText(text: body)) : AnyView(body.textSelection(.enabled))
         if let translation = inlineTranslation(for: index) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                body.textSelection(.enabled)
+                shown
                 Text(translation).font(.meta).foregroundStyle(Palette.fg.opacity(Metrics.Opacity.notSent))
                     .fixedSize(horizontal: false, vertical: true)
             }
         } else {
-            body.textSelection(.enabled)
+            shown
         }
     }
 
@@ -358,8 +469,8 @@ public struct DraftBlock: View {
     // MARK: Mail
 
     @ViewBuilder private var mail: some View {
-        let sheet = requestForOwner.mailSheet
-        if section != .outgoing, let thread = sheet?.thread {
+        let sheet = draft.mailSheet(isRecipientGuessed: isGuessed)
+        if showsRecent, let thread = sheet?.thread {
             let who = Text(thread.sender).foregroundStyle(Palette.fg).bold()
             let when =
                 thread.at.map {
@@ -371,21 +482,24 @@ public struct DraftBlock: View {
             Text("\(who)\(when) · \(thread.text)").font(.line).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        if section != .context {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                ForEach(sheet?.fields ?? [], id: \.label) { field in
-                    mailFieldRow(field)
-                }
-                if !draft.bubbleWords.isEmpty {
-                    copyable(
-                        words.font(.body15).padding(.top, Metrics.Spacing.optical).textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading),
-                        draft.bubbleWords.first, beside: .trailing)
-                }
-                ForEach(Array((draft.files ?? []).enumerated()), id: \.offset) { index, file in
-                    opens(index, file) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            ForEach(sheet?.fields ?? [], id: \.label) { field in
+                mailFieldRow(field)
+            }
+            if !draft.bubbleWords.isEmpty {
+                copyable(
+                    words.font(.body15).padding(.top, Metrics.Spacing.optical).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading),
+                    draft.bubbleWords.first, beside: .trailing)
+            }
+            ForEach(Array((draft.files ?? []).enumerated()), id: \.offset) { index, file in
+                opens(index, file) {
+                    if file.isPhoto || file.isVideo, !card.isEmpty {
+                        draftFile(index, file)
+                    } else {
                         Label(
-                            "\(file.name) · \(file.size.formatted(.byteCount(style: .file)))", systemImage: file.glyph
+                            "\(file.name) · \(file.size.formatted(.byteCount(style: .file)))",
+                            systemImage: file.glyph
                         )
                         .font(.line)
                         .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
@@ -393,16 +507,14 @@ public struct DraftBlock: View {
                     }
                 }
             }
-            .foregroundStyle(Palette.fg).padding(Metrics.Spacing.content).frame(
-                maxWidth: .infinity, alignment: .leading
-            )
-            .background(Palette.glass, in: .rect(cornerRadius: Metrics.Radius.control))
-            .overlay {
-                if isDrafted {
-                    // The same dashes as a chat's draft: Life's own look takes `fg`, softened.
-                    RoundedRectangle(cornerRadius: Metrics.Radius.control).strokeBorder(
-                        look.accent.opacity(Metrics.Opacity.earlier), style: ChatLook.dashed)
-                }
+        }
+        .foregroundStyle(Palette.fg).padding(Metrics.Spacing.content).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.glass, in: .rect(cornerRadius: Metrics.Radius.control))
+        .overlay {
+            if isDrafted {
+                // The same dashes as a chat's draft: Life's own look takes `fg`, softened.
+                RoundedRectangle(cornerRadius: Metrics.Radius.control).strokeBorder(
+                    look.accent.opacity(Metrics.Opacity.earlier), style: ChatLook.dashed)
             }
         }
     }
@@ -443,6 +555,88 @@ public struct DraftBlock: View {
     }
 }
 
+extension DraftView.Recipient {
+    /// A card's recipient: the chat as its head names it, the face of whoever Life holds the chat to be.
+    public static func of(_ requestForOwner: RequestForOwner) -> Self {
+        let draft = requestForOwner.draft
+        let network = requestForOwner.head?.network ?? NetworkName.name(draft?.channel)
+        let name =
+            requestForOwner.isRecipientGuessed
+            ? requestForOwner.networkIdentity?.shownName ?? draft?.to ?? ""
+            : requestForOwner.head?.name ?? draft?.to ?? ""
+        return Self(
+            name: name, network: network,
+            party: requestForOwner.isRecipientGuessed ? nil : requestForOwner.networkIdentity?.party,
+            openUrl: requestForOwner.networkIdentity?.openUrl)
+    }
+}
+
+/// A photo's or a video's thumbnail where a draft draws it, or a loader of it: the chat page and the card page load
+/// chat files by their token (`form=thumb`) and a draft's own files by card and index (`GET /files/<card>/<n>`); the
+/// notification hands none and each tile waits, drawn at its final size.
+public struct DraftThumbnails {
+    public enum Source: Hashable, Sendable {
+        case chatFile(token: String)
+        case draftFile(card: String, index: Int)
+    }
+
+    public let load: @MainActor (Source) async -> UIImage?
+
+    public init(load: @escaping @MainActor (Source) async -> UIImage?) { self.load = load }
+}
+
+/// One thumbnail, at its final size from the start (a row never grows when its picture lands): the picture once loaded,
+/// a video with its play mark; its file's name for VoiceOver ("Photo", as Life names a file with none).
+private struct DraftThumb: View {
+    let source: DraftThumbnails.Source
+    let name: String
+    let isVideo: Bool
+    let loader: DraftThumbnails?
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            Palette.tint
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Glyph(isVideo ? .play : .photo, size: Metrics.Chat.badge).foregroundStyle(Palette.muted)
+            }
+            if isVideo, image != nil {
+                Glyph(.play, size: Metrics.Chat.badge).foregroundStyle(Palette.fg)
+            }
+        }
+        .frame(width: Metrics.attachTile, height: Metrics.attachTile)
+        .clipShape(.rect(cornerRadius: Metrics.Radius.control))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .task(id: source) {
+            guard image == nil, let loader else { return }
+            image = await loader.load(source)
+        }
+    }
+}
+
+/// The Edit chip: his hand edit of the draft, in the one field.
+private struct EditChip: View {
+    let edit: () -> Void
+
+    var body: some View {
+        Button(action: edit) {
+            HStack(spacing: Metrics.Spacing.xs) {
+                Image(systemName: "pencil").font(.meta)
+                Text(GlanceCopy.edit)
+            }
+            .font(.heading).foregroundStyle(Palette.fg)
+            .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: Metrics.chip)
+            .pillFill(Palette.tint)
+            .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Change it before it goes")
+    }
+}
+
 /// What a tap on a draft's file does where the app draws it (the notification's draft opens none): opens the
 /// `index`th file of card `card` full page, growing from the view `zoomFrom` names in `namespace`.
 public struct DraftFileOpening {
@@ -461,11 +655,13 @@ extension EnvironmentValues {
     @Entry public var draftFileOpening: DraftFileOpening?
 }
 
-/// A draft card's head: the network's mark, the chat's name (Life's guess of who with a "~", no more), and, when the
+/// A draft card's head: the face, who it goes to (Life's guess with a "~", no more) on which network, and, when the
 /// chat has a link of its network's, the arrow that opens it there.
 private struct ChatHead: View {
-    let requestForOwner: RequestForOwner
     let draft: RequestForOwner.Draft
+    let name: String
+    let recipient: DraftView.Recipient
+    let isGuessed: Bool
     let look: ChatLook
     /// Opens its chat page (P5): the head's tap, and its menu beside Open in <app>; none where nothing can push a page.
     let openChat: (() -> Void)?
@@ -475,7 +671,7 @@ private struct ChatHead: View {
     @State private var isUnopened = false
 
     var body: some View {
-        let url = requestForOwner.networkIdentity?.openUrl
+        let url = recipient.openUrl
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             head(url)
             if isUnopened { Text(GlanceCopy.couldnTOpenTheChat).font(.line).foregroundStyle(Palette.flag) }
@@ -514,7 +710,7 @@ private struct ChatHead: View {
                             open(url)
                         } label: {
                             Label {
-                                Text(UICopy.openChat(NetworkName.app(network)))
+                                Text(UICopy.openChat(NetworkName.app(recipient.network)))
                             } icon: {
                                 Glyph.image(.open)
                             }
@@ -530,7 +726,7 @@ private struct ChatHead: View {
                 } label: {
                     arrow
                 }
-                .buttonStyle(.plain).accessibilityLabel(UICopy.openChat(NetworkName.app(network)))
+                .buttonStyle(.plain).accessibilityLabel(UICopy.openChat(NetworkName.app(recipient.network)))
             }
         }
     }
@@ -538,7 +734,7 @@ private struct ChatHead: View {
     /// The face and who it goes to, on which network.
     private var who: some View {
         HStack(spacing: Metrics.Spacing.m) {
-            if !requestForOwner.isRecipientGuessed, let party = requestForOwner.networkIdentity?.party {
+            if !isGuessed, let party = recipient.party {
                 Face(party: party, size: Metrics.disc)
             } else {
                 Face(name: name, size: Metrics.disc)
@@ -549,7 +745,7 @@ private struct ChatHead: View {
                 // sheet's own row.
                 HStack(spacing: Metrics.Spacing.xs) {
                     if draft.isMail { Glyph(.mail, size: Metrics.Chat.badge) }
-                    Text(network)
+                    Text(recipient.network)
                 }
                 .font(.line).foregroundStyle(Palette.muted)
             }
@@ -567,14 +763,6 @@ private struct ChatHead: View {
         isUnopened = false
         openURL(url) { isUnopened = !$0 }
     }
-
-    private var network: String { requestForOwner.head?.network ?? NetworkName.name(draft.channel) }
-
-    /// Who it goes to, mail as any chat: a face is a person's.
-    private var name: String {
-        requestForOwner.isRecipientGuessed
-            ? "~ " + (requestForOwner.networkIdentity?.shownName ?? draft.to) : requestForOwner.head?.name ?? draft.to
-    }
 }
 
 extension FileKind {
@@ -590,7 +778,8 @@ extension FileKind {
 }
 
 extension RequestForOwner.Draft.File {
-    fileprivate var glyph: String { isPhoto ? "photo" : "doc" }
+    fileprivate var glyph: String { isPhoto ? "photo" : isVideo ? "video" : "doc" }
+    fileprivate var isVideo: Bool { mime?.hasPrefix("video/") ?? false }
 }
 
 /// Apple's on-device Translation, the app's one door to it, both ways: a message into his language (`MessageTranslation`),
