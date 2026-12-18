@@ -139,6 +139,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
                 .scrollDismissesKeyboard(.interactively)
                 .scrollPosition($contextPosition)
                 .scrollsToBottomWithKeyboard($contextPosition)
+                .fadesBelowToast(isShown: toastClearance > 0)
                 .padding(.top, toastClearance)
                 .motion(Motion.toast, value: toastClearance)
             }
@@ -185,6 +186,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         .scrollDismissesKeyboard(.interactively)
         .scrollPosition(position)
         .modifier(OptionalKeyboardScroll(position: position, isEnabled: followsKeyboard))
+        .fadesBelowToast(isShown: toastClearance > 0)
         .padding(.top, toastClearance)
         .motion(Motion.toast, value: toastClearance)
     }
@@ -199,6 +201,24 @@ private struct OptionalKeyboardScroll: ViewModifier {
             content.scrollsToBottomWithKeyboard($position)
         } else {
             content
+        }
+    }
+}
+
+extension View {
+    /// Softens scrolled content as it leaves the top of a page padded below a floating toast (`ToastHost`).
+    @ViewBuilder fileprivate func fadesBelowToast(isShown: Bool) -> some View {
+        if isShown {
+            mask {
+                VStack(spacing: Metrics.Spacing.zero) {
+                    LinearGradient(colors: [Palette.fg.opacity(0), Palette.fg], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Metrics.Spacing.l)
+                    Rectangle()
+                }
+                .ignoresSafeArea(edges: .bottom)
+            }
+        } else {
+            self
         }
     }
 }
