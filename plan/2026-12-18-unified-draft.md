@@ -1,4 +1,4 @@
-# One draft, everywhere [REVIEWING]
+# One draft, everywhere [REVIEWING rev 2]
 
 Created: 2026-12-18
 Updated: 2026-12-18
@@ -40,53 +40,63 @@ Observable success:
   `EditChips`/`QuietChip`), three send paths (`LifeStore.answerTapped`, `MessagingStore.answerSend`,
   `IncidentNotifier.answer`), four delivery-state renderings; the card page shows send progress twice.
 
-## Decisions
+## Decisions (rev 2, after council round 1: all three "reshape", converging)
 
-1. **Identity: one id for the draft's life.** Hand edits and agent revisions/redrafts append a `draft-edited` line
-   `{id, draft, by: owner|asker, changed, at}` on the same `dec_` id; the fold takes the newest. `replacedBy` stays
-   only for contests and merges. `cardVersion` needs no change (it already hashes the draft), so it is the draft's
-   version. `pushId`, matter link, hold and `since` stay on the one id. The asker is told of a hand edit by an event,
-   as today. Client `latestRef` stitching is deleted.
-   *Why:* "the same draft" must be literally one object, or every surface keeps re-implementing the chain.
-2. **Send binding first (the new race).** With in-place edits, an edit landing between the version check and the
-   `answered` append could send unseen text. So: the `answered` line records the named `cardVersion`; the fold ignores
-   `draft-edited` lines after the first answer; the send refuses unless `cardVersionOf(stored) === answered.cardVersion`;
-   edits (owner and agent) and answers for one ref run under one cross-process lock (`oneAtATimeAcross`).
-   Lands in the same PR as decision 1, never after it.
-3. **One visibility rule.** One server function decides "the open, visible draft(s) for this chat / this matter"
-   (delivery, contest, hold, Later, deletion). Chat page, matter, inbox, push and chat-list preview all use it, so
-   surfaces can't disagree. Later hides the draft on every surface until its time; the matter page shows one line
-   "Back at <time>" in its place.
-4. **One wire shape.** Every read that carries a draft carries the full `RequestForOwner` (with `cardVersion`).
-   `read_messaging_chat_page.draft` embeds it; `isFullCardRequired` and the person-page blanking are deleted (the
-   destination line comes from the draft's `chat`, which pins it). `ChatPage.Draft` keeps only chat-specific extras
-   (`notSent`, `remainderOf`) or goes.
-5. **No new send path or tool.** Every surface sends through `answer_request_for_owner` with `cardVersion` on his
-   token (acts-and-sends.md forbids another). The notification keeps its bubble-digest check.
-6. **One client send function.** All in-app surfaces send through one function (today's `MessagingStore.answerSend`
-   generalised to a card ref): reach check, never queued, one-tap edit-then-send, `activeDraft` keyed by card ref so a
-   send started on one surface shows progress on all.
-7. **Components (iOS).**
-   - `DraftView` (LifeUI, pure, linkable by the notification extension): who/where header, Life's note / check line,
-     bubbles or mail sheet, dashed-until-sent then solid in place, one delivery line (Sending N of M → ✓ Sent →
-     partly sent / may have gone), redraft state. `context: .chat | .card | .matter | .notification` only decides
-     what shows (chat page hides header + recent strip; matter hides the recent strip).
-   - `DraftAnswerBar` (Life/Items): one state machine (tapped/busy/blocked/failure), Send to <name> / Later (one Later
-     menu + picker) / I'll handle it, Edit chip, quick-edit chips, ••• extras. Capabilities per context: chat = all +
-     composer edit; card = all; matter = Send / Later / I'll handle it / Edit; notification = system actions only.
-   - `DraftCard` (Life/Items): joins them with the store and the one send function.
-   - Delete `ChatAgentDraft` (+`SentMark`), `DraftChangeSection`, the notification's hand-drawn fallback bubbles, the
-     duplicated Later menu in `AskActionsSection`; `DraftBlock` becomes `DraftView`.
-   - Edit everywhere is a hand edit of the one draft: in the composer on the chat page, in the bottom field on card and
-     matter (both already `AskField` + `DraftBubbleRows` + the shared `ThreadRequests` edit session).
-8. **Look comes from the design lane, not from here.** The binding spec is the UX pass's
-   `SHARED-RULES.md` §1 (one send block), §6 (one "Ask Life to change this draft…" field) and §9 (Duo landscape:
-   words and Send in one pane), plus the redrawn groups 3, 4 and 9. Open words (label text, Undo after send) follow
-   that lane's council; `DraftAnswerBar` supports the states either way.
-9. **Home thread rows stay bare** (owner's call 1); the home "card" is the card page a row opens.
-10. **Stored format:** a new line kind in `requests-for-owner.jsonl`. Fresh-install design; nothing to convert —
-    existing `replacedBy` chains remain valid withdrawn cards. A pilot release is being cut today: each PR lands
-    complete and self-consistent (server PR keeps today's iOS working).
+1. **Identity: his edits stay on one id; agent redrafts stay replacements.** His hand edit appends a `draft-edited`
+   line `{id, draft, at, bubblesByOwner}` on the same `dec_` id; the fold takes the newest draft and keeps
+   `agentDraft` (the words as Life last wrote them), `handEditedAt` and `changed: ["edit:hand"]`. The writer refuses
+   an edit that changes the destination (`channel`, `chat`, `to`, reply target): a new destination is a new card.
+   Agent `revises` and redrafts keep today's `withdrawn{replacedBy}` (they replace whole cards, possibly several,
+   with their own `since`, contest and revision-wait rules); clients keep following `replacedBy` only for those.
+   *Why:* "edit in one place edits everywhere" is about his edits; making agent redrafts in-place would rewrite the
+   revision wait, `sinceOf`, contests and the index for no owner-visible gain (council: Opus option B).
+2. **Send binding (lands with decision 1).**
+   - Answer path, under one cross-process lock per ref (`oneAtATimeAcross`) held only for read → check → append:
+     re-read the card, recompute its `cardVersion`, refuse unless it equals the version the answer named, append
+     `answered` stamped with `draftVersion` (draft-only digest, `draftVersionPayloadOf`).
+   - Hand edits take the same lock, re-check the named `cardVersion`, and are refused unless the card is open with no
+     standing answer.
+   - The fold ignores `draft-edited` lines only while an unvoided answer stands (Undo, `not sent:`, `not_found` reopen
+     the card and edits work again).
+   - Before the first bubble, the send refuses unless `draftVersionOf(stored) === answered.draftVersion`; a mismatch is
+     a durable `not sent: the draft changed` that reopens the card (nothing went, so no retry question arises).
+   - The lock is never held across the bridge send.
+3. **Readers of the old chain move to the fold.** `turn-refusal.ts` (compare `handEditedAt`), `packet-records.ts`
+   (his text kept on a redraft), `style-samples.ts` (untouched agent bubbles from `agentDraft`/`bubblesByOwner`
+   never count as his), `style-refresh.ts` (matches `draft-edited`), the inbox cache key (`ownerRequestsKeyOf` uses
+   `cardVersion`), and the asker's event: a new `requestForOwner.draft_edited` event polled by `answer-poll.ts`.
+   Index columns are unaffected (destination can't change). Schema inventory, fixtures and the rebuild data-changes
+   note are updated; no conversion (fresh-install design; old chains stay valid).
+4. **Open vs visible, one function.** `answerable` (open, may be acted on — Undo, deep links, answers) is separate from
+   `visibleNow` with a reason (`pending`, `held`, `later{until}`, `waiting`, `deleted`, `unsafe`). One function feeds
+   the chat page (and a person page: every visible draft across its networks), `read_matter` (+ `laterUntil` →
+   "Back at <time>"), `read_matters` rows, `life-thread`, the inbox, pushes, the chat-list preview and the voice reads
+   (`your-move`, `voice-owner-requests`). Several drafts on one matter each show (one per chat).
+5. **Wire, pilot-safe in two steps.** PR A adds the full `RequestForOwner` beside today's `ChatPage.Draft`, keeps
+   its flat fields and its blanking (`isFullCardRequired`, person page), and answers a hand edit with
+   `changed: {state: "open"}` and the same ref so today's phone keeps the draft. PR B (the phone build that draws the
+   full card) removes the flat fields and the blanking; it lands only with the client that reads them.
+6. **No new send path or tool.** All sends are `answer_request_for_owner` with `cardVersion` on his token.
+7. **Notification binding.** The notification persists the `cardVersion` it showed beside its bubble digest and its
+   Send names that version (refused on any change, including unchanged words with changed metadata). On a hand edit
+   the server removes the old notification (or re-pushes the new words) so the lock screen never shows stale words.
+8. **One client send function.** Generalise `MessagingStore.answerSend` to a card ref: reach check on the draft's own
+   `channel` (mail and a not-yet-loaded chat list skip the messaging reach check and keep Life's own reach check),
+   never queued, edit-then-send as two calls with a clean `card_moved` between them, `activeDraft` keyed by ref so a
+   send started anywhere shows progress everywhere.
+9. **Components (iOS).**
+   - `DraftView` (LifeUI, pure value inputs, extension-safe): header, Life's note / check line, bubbles or mail sheet,
+     dashed until sent then solid, one delivery line, redraft state, and the **destination line always right above
+     Send** (SHARED-RULES §1; person pages span networks). `context` decides only header and recent-strip. A
+     words-only initializer serves draft-ready notifications that carry no card.
+   - `DraftAnswerBar` (Life/Items): one state machine, Send to <name> / Later (one menu + picker) / I'll handle it,
+     Edit chip, quick-edit chips, •••. Chat = all + composer edit; card = all; matter = Send / Later / I'll handle it /
+     Edit; notification = system actions.
+   - `DraftCard` (Life/Items) joins them with the store and the send function; `DraftBubbleRows`/`AskField` stay in Life.
+   - Delete `ChatAgentDraft`, `DraftChangeSection`, the notification's hand-drawn bubbles, the duplicated Later menu;
+     `DraftBlock` becomes `DraftView`.
+10. **Look comes from the design lane.** SHARED-RULES §1/§6/§9 and groups 3, 4, 9; open words follow that lane.
+11. **Home rows stay bare**; the home "card" is the card page a row opens.
 
 ## Lanes (owner: "stay in your lane")
 
@@ -111,17 +121,22 @@ Observable success:
 
 ## Checks that would expose a wrong result
 
-- **Race test (server):** an edit committed between the answer's version check and its append → nothing is sent, the
-  answer is refused; and an edit after the answer is ignored by the send.
-- **Stale surface test:** answer with the pre-edit `cardVersion` from each read (chat page, matter, inbox/push) →
-  `card_moved`, nothing sent.
-- **Identity test:** hand edit and agent revision keep the id; `read_matter`, `read_messaging_chat_page`,
-  `read_pending_owner_requests`, `read_life_conversation` all return the same id and `cardVersion` after it.
-- **Visibility parity test:** for held / contested / Later / delivered / deleted drafts, every read agrees.
-- **Cross-process lock test:** agent revision and owner answer from two processes serialize.
-- **iOS:** Kit tests for the generalised send state; catalog samples per context; E2E MS11 (send in place) plus a new
-  flow: edit on matter page → chat page shows the edit → send from chat page sends the edited words (synthetic data).
-- **Visual proof:** captures of the same draft on chat, card and matter pages, iPhone 18 and Duo, light and dark.
+- Race, cross-process: an edit from a second process between the answer's version check and append → refused or
+  serialized; never sends unseen words.
+- After Undo, after `not sent:` and after `not_found`: edit, then Send → the new words go.
+- Answer then (refused) edit → the answered words go; `draftVersion` mismatch at send → `not sent`, card reopens.
+- A card with an `ends: "matter"` option: edit then Send succeeds (draft-only digest at send).
+- Destination change in an edit → refused.
+- Stale surfaces: answer with the pre-edit `cardVersion` from chat page, matter, inbox and a notification (including
+  unchanged words, changed mention) → `card_moved`, nothing sent.
+- Identity: after a hand edit every read returns the same id and `cardVersion`; today's phone build keeps showing the
+  draft (decoded against the PR A wire).
+- Style: partial multi-bubble edit → untouched agent bubbles never become his samples; style refresh triggers.
+- Turn refusal: an agent turn started before his edit is refused its redraft.
+- Visibility parity across every reader for pending / held / later / waiting / deleted; two drafts on one matter.
+- iOS: send from matter page and card page on cold launch (Messaging never opened), mail draft send, person page with
+  two networks shows the destination; E2E MS11 plus edit-on-matter → chat page shows it → Send from chat page.
+- Visual: the same draft on chat, card and matter pages, iPhone 18 and Duo, light and dark.
 
 ## Next safe action
 
