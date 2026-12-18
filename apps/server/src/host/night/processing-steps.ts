@@ -24,7 +24,10 @@ import {
 } from "../../memory/matters/matters";
 import { extract } from "../../memory/observations/extract";
 import { sentDraftsNow } from "../../memory/owner-requests/submitted-requests";
-import { shownClipsOf } from "../../memory/owner-requests/voice-owner-requests";
+import {
+  shownClipsForQueueOf,
+  shownClipsOf,
+} from "../../memory/owner-requests/voice-owner-requests";
 import { pages } from "../../memory/pages/pages";
 import { projectSituations } from "../../memory/pages/project-situations";
 import { situations } from "../../memory/pages/situations";
@@ -574,6 +577,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
       const people = await peopleIn(ctx);
       const work = await readVoiceNamingWork(found, people, {
         ...(opts.again !== undefined && { again: opts.again }),
+        shownClipsForQueue: shownClipsForQueueOf,
         shownClipsOf,
       });
       const cards = opts.from
@@ -581,7 +585,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
         : await readVoiceNamingWork(
             { parts: await readVoiceCardParts(ctx.now, people) },
             people,
-            { shownClipsOf }
+            { shownClipsForQueue: shownClipsForQueueOf, shownClipsOf }
           );
       if (opts.force === false) {
         return {

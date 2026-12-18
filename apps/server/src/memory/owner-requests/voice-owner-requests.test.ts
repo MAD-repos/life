@@ -1,13 +1,22 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Clip } from "../../sources/voice-server/voice-server-speakers";
 import { cutOf, NO_DELETIONS } from "../corrections/deletions";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its reader
+import * as memoryReads from "../index/memory-reads";
 import type { GuessedQueueItem } from "../people/voice-guesses";
 import { EPISODES, UNITS } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its reader
+import * as readUnits from "../units/read-units";
 import { voiceUnitId } from "../units/unit-ids";
-import { shownClipsOf, voiceConfirmationsOf } from "./voice-owner-requests";
+import {
+  shownClipsForQueueOf,
+  shownClipsOf,
+  voiceConfirmationsOf,
+  voiceDeletionScopeOf,
+} from "./voice-owner-requests";
 
 // Made-up people. His ask of 22 Nov: each guess on a voice card shows why it was guessed.
 const NAMES = new Map([
@@ -486,6 +495,44 @@ test("clips[].before requires jobId and turnIndex, resolves by in Life from pers
       resolvingPeople
     );
     expect(ep2Deleted.clips).toEqual([]);
+
+    // Scope with no timestamps never scans UNITS/EPISODES and returns an empty scope lazily.
+    const unitsSpy = spyOn(readUnits, "readRawUnitDays");
+    const episodesSpy = spyOn(memoryReads, "readEpisodeLinesForWindow");
+    try {
+      const noTimeScope = voiceDeletionScopeOf(
+        { ...NO_DELETIONS, refs: new Set([ch1Id, ep1Id]) },
+        [null, undefined]
+      );
+      expect(noTimeScope().deletedUnits).toEqual([]);
+      expect(noTimeScope().deletedEpisodes).toEqual([]);
+      expect(unitsSpy).not.toHaveBeenCalled();
+      expect(episodesSpy).not.toHaveBeenCalled();
+
+      // Queue-level scope reads units at most once across multiple items in the same queue.
+      const queueReader = shownClipsForQueueOf(
+        [
+          { clips: [parsedClip], evidence: [], voices: item.voices },
+          { clips: [ownerClip], evidence: [], voices: item.voices },
+        ],
+        { ...NO_DELETIONS, refs: new Set([ch1Id]) },
+        resolvingPeople
+      );
+      // Still lazy before any item is queried.
+      expect(unitsSpy).not.toHaveBeenCalled();
+      expect(
+        queueReader({ clips: [parsedClip], evidence: [], voices: item.voices })
+          .clips[0]?.before
+      ).toBeUndefined();
+      expect(
+        queueReader({ clips: [ownerClip], evidence: [], voices: item.voices })
+          .clips
+      ).toHaveLength(1);
+      expect(unitsSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      unitsSpy.mockRestore();
+      episodesSpy.mockRestore();
+    }
   } finally {
     rmSync(unitFile, { force: true });
     rmSync(episodeFile, { force: true });

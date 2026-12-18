@@ -18,9 +18,13 @@ const undeleted = (units: Unit[]) =>
 export const readUnits = async (day = "") =>
   undeleted(await readFolder(UNITS, Unit, day));
 
+/** Raw stored units of these days (including deleted ones, for deletion-scope checks). */
+export const readRawUnitDays = (dates: string[]) =>
+  dates.flatMap((d) => rowsOf(join(UNITS, `${d}.jsonl`), Unit));
+
 /** The units of these days only, a deleted one left out. */
 export const readUnitDays = (dates: string[]) =>
-  undeleted(dates.flatMap((d) => rowsOf(join(UNITS, `${d}.jsonl`), Unit)));
+  undeleted(readRawUnitDays(dates));
 
 /** Which of `ids` hold his own words: he wrote or spoke there (`stats.fromMe`). */
 export const readUnitsWithHisWords = (ids: readonly string[]) =>
