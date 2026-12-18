@@ -72,7 +72,10 @@ struct DraftCard: View {
         let isRedoing = card.request?.change(sent: life.cards.sentChange(card.ref))?.state == .redoing
         return card.active == nil && (card.isRedrafting || isRedoing || sends?.redrafting.contains(card.ref) == true)
     }
+    /// His answer out of reach waits for Life (never a send): the card says so, with Cancel.
+    private var isQueued: Bool { card.active == nil && life.cards.isQueued(card.ref) }
     private var barState: DraftBarState {
+        if isQueued { return .done }
         if card.active != nil { return DraftDelivery(action) == .sent ? .done : .sending }
         return DraftBarState.of(
             action: action, tapped: tapped, send: answers.send?.id, isRedrafting: isRedrafting,
@@ -97,7 +100,19 @@ struct DraftCard: View {
             } else {
                 draftView(draft, state: state, isOpen: isOpen)
             }
-            answerBar(draft, state: state)
+            if isQueued, context != .card {
+                // The card page draws its own (`AskActionsSection`).
+                QueuedAnswerView(
+                    chosenLabel: queuedLabel, cancelID: AID.askCancelQueued(card.ref),
+                    cancel: {
+                        tapped = nil
+                        Motion.animate { life.cancelQueued(card.ref) }
+                    }
+                )
+                .appears(Motion.fade)
+            } else {
+                answerBar(draft, state: state)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -121,7 +136,8 @@ struct DraftCard: View {
         let busy: String? = life.thread.isWorking ? quickEditing : nil
         return DraftAnswerBar(
             ref: card.ref, context: context, answers: answers, destination: destination, state: state,
-            canSend: canSend(draft), isOutOfReach: life.isOutOfReach, quickEdits: edits, busyQuickEdit: busy,
+            whyNotSend: whyNotSend(draft), isHeld: life.isOutOfReach && context == .chat, quickEdits: edits,
+            busyQuickEdit: busy,
             canWaitForChange: card.matter != nil, now: life.now(),
             pick: { pick($0) }, later: { later($0) }, change: change, quickEdit: { quickEdit($0) },
             openChat: openChat, openCard: opensCard)
@@ -184,11 +200,18 @@ struct DraftCard: View {
         }
     }
 
+    /// What waits for Life, in his words: Later, or the option he picked.
+    private var queuedLabel: String? {
+        guard let entry = life.cards.queued.entry(for: card.ref) else { return nil }
+        if entry.request.options == [OwnerRequestNotification.later] { return UICopy.later }
+        return entry.request.options.first.flatMap { id in card.options.first { $0.id == id }?.label }
+    }
+
     private var landed: Int { sends?.landed(card.active?.activeRef) ?? 0 }
 
-    /// Send waits on the draft's own network (`canSendDraft`); mail only on Life.
-    private func canSend(_ draft: RequestForOwner.Draft) -> Bool {
-        life.messaging.canSendDraft(through: draft.isMail ? nil : draft.channel, in: card.chatTarget)
+    /// Send waits on the draft's own network (`canSendDraft`); mail only on Life. Off, it says why.
+    private func whyNotSend(_ draft: RequestForOwner.Draft) -> String? {
+        life.messaging.whyNotSendDraft(through: draft.isMail ? nil : draft.channel, in: card.chatTarget)
     }
 
     private var quickEdits: [String] {

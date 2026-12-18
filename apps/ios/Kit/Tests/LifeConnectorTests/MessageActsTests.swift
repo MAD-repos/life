@@ -246,6 +246,22 @@ private final class Box<T>: @unchecked Sendable {
     #expect(await store.act(.unsend(try message(1))) == .outOfReach)
 }
 
+/// A draft card's Send is never off without its reason under it: Life out of reach, then the draft's network down.
+@Test @MainActor func aDraftsSendOffSaysWhy() async throws {
+    let life = FakeLife()
+    life.paged = { _ in
+        try wireText("life/read_messaging_chat_page.json").replacingOccurrences(
+            of: "\"state\": \"unknown\"", with: "\"state\": \"down\"")
+    }
+    let store = await messaging(life)
+    #expect(store.whyNotSendDraft(through: nil) == nil)
+    #expect(
+        store.whyNotSendDraft(through: "whatsapp", in: .chat(ben)) == "WhatsApp isn’t connected on your computer.")
+    store.isOutOfReach = { true }
+    #expect(store.whyNotSendDraft(through: nil) == "Sending needs your computer.")
+    #expect(store.whyNotSendDraft(through: "whatsapp", in: .chat(ben)) == "Sending needs your computer.")
+}
+
 @Test @MainActor func nothingGoesToAChatWhoseNetworkIsDown() async throws {
     let life = FakeLife()
     life.paged = { _ in

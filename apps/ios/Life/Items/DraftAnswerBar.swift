@@ -15,10 +15,11 @@ struct DraftAnswerBar: View {
     let answers: DraftAnswers
     let destination: DraftDestination
     let state: DraftBarState
-    /// Send can go: Life and the draft's own network are in reach.
-    let canSend: Bool
-    /// Life is out of reach: no answer goes.
-    let isOutOfReach: Bool
+    /// Why Send can't go now (Life or the draft's own network out of reach), shown under it; nil: it can.
+    let whyNotSend: String?
+    /// The answers that send nothing can't go now: Life is out of reach and they can't wait for it (the chat page's
+    /// never wait). Elsewhere they wait for Life, said on the card ("Waiting for your computer…").
+    let isHeld: Bool
     /// The card's quick edits ("Shorter", "Warmer"), and the one Life is working on.
     var quickEdits: [String] = []
     var busyQuickEdit: String?
@@ -81,11 +82,17 @@ struct DraftAnswerBar: View {
             .pillFill(Palette.tint)
             .accessibilityElement(children: .combine)
         } else if let option = answers.send {
-            Button(destination.sendLabel) { pick(option) }
-                .buttonStyle(.pill(.filled, size: .large))
-                .frame(maxWidth: .infinity)
-                .disabled(!canSend || isBusy)
-                .accessibilityIdentifier(AID.askAnswer(ref, option.id))
+            VStack(spacing: Metrics.Spacing.xs) {
+                Button(destination.sendLabel) { pick(option) }
+                    .buttonStyle(.pill(.filled, size: .large))
+                    .frame(maxWidth: .infinity)
+                    .disabled(whyNotSend != nil || isBusy)
+                    .accessibilityIdentifier(AID.askAnswer(ref, option.id))
+                if let whyNotSend {
+                    Text(whyNotSend).font(.meta).foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
     }
 
@@ -130,7 +137,7 @@ struct DraftAnswerBar: View {
             } primaryAction: {
                 pickLater(tomorrowMorning)
             }
-            .disabled(isOutOfReach || isBusy)
+            .disabled(isHeld || isBusy)
             .accessibilityIdentifier(AID.askAnswer(ref, OwnerRequestNotification.later))
             if let until = tomorrowMorning?.until {
                 Text(PhoneCopy.backAt(LaterWords.back(until, now: now, calendar: calendar)))
@@ -152,7 +159,7 @@ struct DraftAnswerBar: View {
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(.pill(.quiet, size: .compact))
-            .disabled(isOutOfReach || isBusy)
+            .disabled(isHeld || isBusy)
             .accessibilityIdentifier(AID.askAnswer(ref, option.id))
             if let effect {
                 Text(effect).font(.meta).foregroundStyle(Palette.muted)
@@ -202,7 +209,7 @@ struct DraftAnswerBar: View {
                     moreMenu(more)
                 }
             }
-            .disabled(isOutOfReach || isBusy)
+            .disabled(isHeld || isBusy)
         }
     }
 

@@ -190,6 +190,19 @@ public final class MessagingStore {
         return state == nil || state == .ready || state == .connecting
     }
 
+    /// Why a draft card's Send can't go now, in one plain line under it (nil: it can): Send is never off unexplained.
+    public func whyNotSendDraft(through channel: String?, in target: ChatPageTarget? = nil) -> String? {
+        guard !canSendDraft(through: channel, in: target) else { return nil }
+        if isOutOfReach() { return "Sending needs your computer." }
+        if isUnpairedToSend { return "Pair again to send from this phone." }
+        let name = NetworkName.name(channel)
+        let chat = target.flatMap { pages[$0]?.read.value?.chat }
+        let reach =
+            chat?.ref?.source == channel
+            ? chat?.networkReach : list.read.value?.networkReach.first { $0.source == channel }?.reach
+        return reach?.notice(name).map { "\($0)." } ?? "\(name) isn’t connected on your computer."
+    }
+
     /// The one client send of a draft card, wherever it shows (plan 2026-12-18-unified-draft, decision 7): the card's
     /// answer by its ref, never queued. Reach is checked again before acting: a typed card on its chat's network; a
     /// draft card's outgoing answer on the draft's own `channel` (nil: mail, Life's reach alone), else on the chat

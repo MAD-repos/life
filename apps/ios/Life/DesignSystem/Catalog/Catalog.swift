@@ -635,8 +635,8 @@ import Wire
             let edits: [String] = context == .card ? ["Warmer", "Shorter"] : []
             return DraftAnswerBar(
                 ref: "dec_catalog", context: context, answers: DraftAnswers(options: draftOptions),
-                destination: DraftDestination(name: "Lena", network: "WhatsApp"), state: state, canSend: true,
-                isOutOfReach: false, quickEdits: edits, now: Date(), pick: { _ in tap() }, later: { _ in tap() },
+                destination: DraftDestination(name: "Lena", network: "WhatsApp"), state: state, whyNotSend: nil,
+                isHeld: false, quickEdits: edits, now: Date(), pick: { _ in tap() }, later: { _ in tap() },
                 change: change, openChat: tap)
         }
 
