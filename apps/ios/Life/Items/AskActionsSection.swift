@@ -5,10 +5,8 @@ import LifeUI
 import SwiftUI
 
 /// In-progress answer state lifted above `PageShell` so Duo portrait ↔ landscape rotation never drops multi-select
-/// ticks, Later date picking, or an open sign-in selection (SHARED-RULES §9).
+/// ticks or an open sign-in selection (SHARED-RULES §9).
 struct AskInProgressState {
-    var isPickingLater = false
-    var laterPick = Date()
     var ticked: Set<String>?
     var isSigningIn = false
     var signInMatches: [SiteSignIn.Match] = []
@@ -18,7 +16,7 @@ struct AskInProgressState {
 }
 
 /// An ask's answers inline under its card (Option A): why his last tap failed, the pills with their live progress
-/// (`Sending…` / `Confirming…`, then `✓ Sent` / `✓ Done`), Later's time picker, and Undo. Every pill is an option's id;
+/// (`Sending…` / `Confirming…`, then `✓ Sent` / `✓ Done`), one-tap Later, and Undo. Every pill is an option's id;
 /// the screen answers it.
 struct AskActionsSection: View {
     let ask: RequestThreadItem
@@ -36,7 +34,8 @@ struct AskActionsSection: View {
     let answer: (String) -> Void
     /// Done on a multi-select card: the options he ticked, sent together.
     let answerPicks: ([String]) -> Void
-    let later: (Date?) -> Void
+    /// One-tap Later with no `until`: Life returns at the card's persisted `askAgainAt` (SHARED-RULES §11).
+    let later: () -> Void
     /// The next card, with no answer: Skip on a card about who someone is.
     let skip: () -> Void
     let cancelQueued: () -> Void
@@ -80,7 +79,7 @@ struct AskActionsSection: View {
         if life.cards.isQueued(ask.ref) {
             QueuedAnswerView(
                 chosenLabel: queuedLabel(on: requestForOwner),
-                isSending: life.cards.flushingRef == ask.ref,
+                isSending: life.cards.isSavingQueued(ask.ref) || action.isRunning,
                 cancelID: AID.askCancelQueued(ask.ref),
                 cancel: cancelQueued
             )
@@ -149,16 +148,6 @@ struct AskActionsSection: View {
         return failure.mayHaveHappened ? GlanceCopy.mayHaveGone : GlanceCopy.notSent
     }
 
-    private func pickLater(_ choice: LaterChoice?) {
-        let now = life.now()
-        if let current = choice?.atTap(now: now, calendar: .current) {
-            later(current.until)
-        } else {
-            inProgress.laterPick = now.addingTimeInterval(3600)
-            inProgress.isPickingLater = true
-        }
-    }
-
     @ViewBuilder private func pills(_ requestForOwner: RequestForOwner) -> some View {
         let look = AskLook(requestForOwner: requestForOwner)
         if requestForOwner.isMultiSelect { toggles(requestForOwner, look: look) }
@@ -201,7 +190,7 @@ struct AskActionsSection: View {
         }
 
         let now = life.now()
-        let laterEffect = requestForOwner.laterEffect(now: now)
+        let laterEffect = isConfirmed ? nil : requestForOwner.laterEffect(now: now)
         AnswerPills(
             answers: (hasGuess ? [.init(id: AppPillID.guess, label: GlanceCopy.yes)] : []) + multi
                 + options.map { option in
@@ -218,12 +207,13 @@ struct AskActionsSection: View {
             recommended: hasGuess ? AppPillID.guess : pick,
             sends: sends,
             // Hide Later when the server has not supplied a return time (`askAgainAt`; SHARED-RULES §11).
-            hasLater: !requestForOwner.isAboutWho && laterEffect != nil,
+            hasLater: !requestForOwner.isAboutWho && requestForOwner.laterEffect(now: now) != nil,
             laterEffect: laterEffect,
             isOneRow: look.isYesNo,
             busy: action.isRunning ? tappedPill : nil,
             busyLabel: isSend && action.isRunning ? (handedPassed ? GlanceCopy.confirming : UICopy.sending) : nil,
-            confirmed: (isConfirmed && tappedPill != AnswerPills.later ? tappedPill : picked).map { id in
+            confirmed: (isConfirmed ? tappedPill : picked).map { id in
+                if id == AnswerPills.later { return (id: id, label: UICopy.later) }
                 if id == AppPillID.donePicks { return (id: id, label: GlanceCopy.done) }
                 let option = requestForOwner.options.first { $0.id == id }
                 // A send Life never saw go keeps its own words, never "Sent".
@@ -238,6 +228,7 @@ struct AskActionsSection: View {
                 id == AppPillID.donePicks || options.contains { $0.id == id } ? AID.askAnswer(ask.ref, id) : nil
             },
             say: { id in
+                if id == AnswerPills.later { return later() }
                 if id == AppPillID.skip { return skip() }
                 if id == AppPillID.donePicks {
                     let all = ticked(requestForOwner)
@@ -249,11 +240,7 @@ struct AskActionsSection: View {
                     return inProgress.isSigningIn.toggle()
                 }
                 answer(id)
-            },
-            laterChoices: LaterChoice.choices(
-                now: now, calendar: .current,
-                canWaitForChange: requestForOwner.matter != nil && requestForOwner.deadline == nil),
-            pickLater: pickLater
+            }
         )
         if !inProgress.isSigningIn, ask.isAnswerable,
             requestForOwner.needs?.contains(where: { $0.kind == .signin }) == true
@@ -303,19 +290,6 @@ struct AskActionsSection: View {
                     Task { await loadSignInMatches(for: requestForOwner, refresh: true) }
                 }
             )
-            .appears(Motion.fade)
-        }
-        if inProgress.isPickingLater {
-            HStack(spacing: Metrics.Spacing.s) {
-                DatePicker(UICopy.pickTime, selection: $inProgress.laterPick, in: now...)
-                    .labelsHidden()
-                Button(UICopy.later) {
-                    guard inProgress.laterPick > life.now() else { return pickLater(nil) }
-                    inProgress.isPickingLater = false
-                    later(inProgress.laterPick)
-                }
-                .buttonStyle(.pill(.filled, size: .compact))
-            }
             .appears(Motion.fade)
         }
     }

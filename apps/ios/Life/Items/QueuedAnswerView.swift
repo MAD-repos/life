@@ -58,7 +58,7 @@ struct QueuedAnswerView: View {
                     Glyph(.clock, size: 13)
                         .foregroundStyle(Palette.muted)
                 }
-                Text(isSending ? "Saving your answer…" : UICopy.queued)
+                Text(isSending ? UICopy.savingAnswer : UICopy.queued)
                     .font(.line)
                     .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)

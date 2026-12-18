@@ -76,7 +76,7 @@ struct CardFullScreenView: View {
     @State private var keptTo: String?
     // periphery:ignore - read through `$`, which Periphery misses on `@State`
     @State private var quickEdits = DraftChangeSection.QuickEdits()
-    /// In-progress multi-select ticks, Later picker, and sign-in selection; kept above `PageShell` across Duo rotation.
+    /// In-progress multi-select ticks and sign-in selection; kept above `PageShell` across Duo rotation.
     // periphery:ignore - read through `$`, which Periphery misses on `@State`
     @State private var inProgress = AskInProgressState()
     /// Going through guessed people: where he is in the list he opened.
@@ -472,7 +472,7 @@ struct CardFullScreenView: View {
                     inProgress: $inProgress,
                     answer: { id in answer(id, ask: ask) },
                     answerPicks: { ids in answerPicks(ids, ask: ask) },
-                    later: { until in later(ask, until: until) },
+                    later: { later(ask) },
                     skip: goOn,
                     cancelQueued: { cancelQueued(ask) }
                 ) { undoTapped(ask) }
@@ -578,7 +578,7 @@ struct CardFullScreenView: View {
     /// His tap on the answer `id`: Later, the contacts card's guess, else the option with his words when it takes them.
     private func answer(_ id: String, ask: RequestThreadItem) {
         guard let ownerRequest = ask.requestForOwner ?? keptRequest else { return }
-        if id == AnswerPills.later { later(ask, until: nil); return }
+        if id == AnswerPills.later { later(ask); return }
         if id == AppPillID.guess {
             guard let guess = AskLook(requestForOwner: ownerRequest).guess,
                 let request = ownerRequest.answer(naming: .person(guess.ref))
@@ -620,11 +620,11 @@ struct CardFullScreenView: View {
             showing: AppPillID.donePicks)
     }
 
-    /// His Later until `until` (none: Life picks); the ask stays open on its new state with Undo, never closed under him.
-    private func later(_ ask: RequestThreadItem, until: Date?) {
+    /// One-tap Later with no `until` (Life returns at the card's `askAgainAt`); the ask stays open with Undo.
+    private func later(_ ask: RequestThreadItem) {
         tapped = AnswerPills.later
         let target = life.pairedLife
-        Task { await life.later(ask.ref, until: until, for: target) }
+        Task { await life.later(ask.ref, for: target) }
     }
 
     /// The next card of his walk through them, else back to where he came from.
@@ -658,7 +658,7 @@ struct CardFullScreenView: View {
         AnswerOutcome.shown(
             live: AnswerOutcome.of(
                 life.state(of: .answer(ref: ask.ref)), option: keptRequest?.options.first { $0.id == tapped },
-                needs: keptRequest?.needs, doneSeenBy: keptRequest?.doneSeenBy),
+                needs: keptRequest?.needs, doneSeenBy: keptRequest?.doneSeenBy, now: life.now()),
             ask: ask)
     }
 
@@ -668,6 +668,7 @@ struct CardFullScreenView: View {
         case .settled: return .settled
         case .running: return .underWay(progress: 0, estimate: outcome?.line)
         case .waitingOnSomeone: return .waitingOnSomeone
+        case .later: return .later
         case nil: break
         }
         if life.cards.isQueued(ask.ref) { return .queued }
@@ -686,8 +687,12 @@ struct CardFullScreenView: View {
     /// Never duplicates `request.question` under the title.
     private func stateBadgeLine(of ask: RequestThreadItem, look: AskLook?, outcome: AnswerOutcome?) -> String? {
         if life.cards.isQueued(ask.ref) { return nil }
-        // A look that keeps the card open says what it saw; otherwise, after his tap, only the answer's own pill moves.
-        if let outcome, outcome.state == .looking || outcome.state == .waitingOnSomeone { return outcome.line }
+        // A look that keeps the card open says what it saw; Later / Not yet show the server's chosen return time.
+        if let outcome,
+            outcome.state == .looking || outcome.state == .waitingOnSomeone || outcome.state == .later
+        {
+            return outcome.line
+        }
         if tapped != nil, tapped != AnswerPills.later { return nil }
         if let outcome { return outcome.line }
         let waitingOn = look?.face.flatMap { face in if case .party(let party) = face { party.name } else { nil } }

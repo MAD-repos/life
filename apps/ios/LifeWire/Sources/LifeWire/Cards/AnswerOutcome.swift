@@ -1,7 +1,9 @@
+import Foundation
+
 /// What his answer did, as the ask's header says it until Life's next read: Life's own words first, the phone's only
 /// where Life gave none (`RequestForOwner.DoneSeen.line`).
 public struct AnswerOutcome: Sendable, Equatable {
-    public enum State: Sendable, Equatable { case looking, settled, running, waitingOnSomeone }
+    public enum State: Sendable, Equatable { case looking, settled, running, waitingOnSomeone, later }
 
     public let state: State
     public let line: String
@@ -9,14 +11,29 @@ public struct AnswerOutcome: Sendable, Equatable {
     /// Nil while the answer neither looks for a step done nor ended with something to say.
     public static func of(
         _ action: ActionState<ActionProof>, option: RequestForOwner.Option?, needs: [RequestForOwner.Need]?,
-        doneSeenBy: RequestForOwner.DoneSeenBy? = nil
+        doneSeenBy: RequestForOwner.DoneSeenBy? = nil, now: Date? = nil,
+        locale: Locale = .current, timeZone: TimeZone = .current
     ) -> Self? {
         if action.isRunning, option?.looks == true {
             let line = doneSeenBy == .access ? "Checking your computer…" : "Looking in your bank…"
             return Self(state: .looking, line: line)
         }
         guard case .succeeded(.answered(let result), _) = action else { return nil }
-        return of(added: result.changed?.added, ran: result.changed?.ran, doneSeen: result.doneSeen, needs: needs)
+        if let outcome = of(
+            added: result.changed?.added, ran: result.changed?.ran, doneSeen: result.doneSeen, needs: needs)
+        {
+            return outcome
+        }
+        // Later / Not yet with a server-chosen return instant (`changed.until`): show that exact time immediately
+        // ("Back <time>" / "Life asks again <time>"), since it can differ from the `askAgainAt` shown before the tap.
+        if let changed = result.changed,
+            changed.answer == OwnerRequestNotification.later || option?.role == .notYet || changed.answer == "not-yet",
+            let line = changed.askAgainLine(now: now, locale: locale, timeZone: timeZone)
+        {
+            let badgeLine = line.hasSuffix(".") ? String(line.dropLast()) : line
+            return Self(state: .later, line: badgeLine)
+        }
+        return nil
     }
 
     /// What the ask's header says: the live answer's outcome (`live`) while there is one, else the closed card's

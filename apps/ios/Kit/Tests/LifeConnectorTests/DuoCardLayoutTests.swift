@@ -48,3 +48,39 @@ import Testing
             contextOffset: -12, actionsOffset: 0, lastPane: .context, contextHeight: contextHeight, spacing: spacing)
             == 0)
 }
+
+/// Portrait -> open landscape -> portrait round trip keeps the portrait reading position even when the split panes fit
+/// without scrolling (clamping the split offset to 0), while intentional scrolling in split mode updates the portrait
+/// return position.
+@Test func duoScrollStatePreservesPortraitPositionAcrossSplitRoundTrip() {
+    let contextHeight = 480.0
+    let spacing = 24.0
+    var state = DuoCardLayout.ScrollState()
+
+    // 1) User scrolls portrait down to 210pt, rotates to split landscape where both panes fit (clamped to 0), then
+    // rotates back to portrait without scrolling in split -> exact 210pt portrait position returns.
+    state.recordSingleScroll(210)
+    let split = state.enterSplit(contextHeight: contextHeight, spacing: spacing)
+    #expect(split == DuoCardLayout.SplitOffsets(context: 210, actions: 0))
+    state.settleSplitScroll(context: 0, actions: 0)
+    let backToPortrait = state.leaveSplit(contextHeight: contextHeight, spacing: spacing)
+    #expect(backToPortrait == 210)
+    #expect(state.singleOffset == 210)
+
+    // 2) User enters split again and intentionally scrolls the actions pane down 90pt -> rotating back to portrait
+    // lands in the actions section at `contextHeight + spacing + 90`.
+    _ = state.enterSplit(contextHeight: contextHeight, spacing: spacing)
+    state.settleSplitScroll(context: 0, actions: 0)
+    state.recordSplitScroll(pane: .actions, offset: 90)
+    let afterSplitScroll = state.leaveSplit(contextHeight: contextHeight, spacing: spacing)
+    #expect(afterSplitScroll == contextHeight + spacing + 90)
+
+    // 3) Card opened directly in split landscape (contextHeight == 0 at leaveSplit): once portrait measures
+    // contextHeight, `recomputeSingleOffset` resolves the true portrait position.
+    var landscapeFirst = DuoCardLayout.ScrollState()
+    landscapeFirst.recordSplitScroll(pane: .actions, offset: 75)
+    #expect(landscapeFirst.leaveSplit(contextHeight: 0, spacing: spacing) == spacing + 75)
+    #expect(
+        landscapeFirst.recomputeSingleOffset(contextHeight: contextHeight, spacing: spacing)
+            == contextHeight + spacing + 75)
+}

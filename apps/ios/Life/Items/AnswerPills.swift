@@ -62,9 +62,6 @@ struct AnswerPills: View {
     /// The id of an answer's button, for the end-to-end tests.
     var identify: (String) -> String? = { _ in nil }
     var say: (String) -> Void = { _ in }
-    /// Later asks when: its choices in the system's menu, then "Pick a time…" (`pickLater(nil)`). None: a plain Later.
-    var laterChoices: [LaterChoice] = []
-    var pickLater: (LaterChoice?) -> Void = { _ in }
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
@@ -154,22 +151,10 @@ struct AnswerPills: View {
         let isConfirmed = answer.id == confirmed?.id
         let isDimmed = (busy != nil && !isBusy) || (confirmed != nil && !isConfirmed)
         let pillSize: PillStyle.Size = isPrimarySlot && kind == .filled ? .large : .row
-        return Group {
-            if answer.id == Self.later, !laterChoices.isEmpty, !isBusy {
-                Menu {
-                    ForEach(laterChoices, id: \.label) { choice in Button(choice.label) { pickLater(choice) } }
-                    Button(UICopy.pickTime) { pickLater(nil) }
-                } label: {
-                    Text(answer.label)
-                }
-                .menuStyle(.button)
-            } else {
-                answerButton(answer, isBusy: isBusy, isConfirmed: isConfirmed)
-            }
-        }
-        .identified(identify(answer.id))
-        .disabled(disabled.contains(answer.id) || isDimmed)
-        .answerPill(kind, size: pillSize, isBusy: isBusy, isDone: isConfirmed, isDimmed: isDimmed)
+        return answerButton(answer, isBusy: isBusy, isConfirmed: isConfirmed)
+            .identified(identify(answer.id))
+            .disabled(disabled.contains(answer.id) || isDimmed)
+            .answerPill(kind, size: pillSize, isBusy: isBusy, isDone: isConfirmed, isDimmed: isDimmed)
     }
 
     private func answerButton(_ answer: Answer, isBusy: Bool, isConfirmed: Bool) -> some View {

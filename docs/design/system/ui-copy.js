@@ -8,6 +8,7 @@ export const uiCopy = {
   later: "Later",
   openChat: (app) => `Open in ${app}`,
   queued: "Waiting for your computer…",
+  savingAnswer: "Saving your answer…",
   settled: "Settled",
   underWay: "Under way",
   say: "Say it",

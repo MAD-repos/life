@@ -47,4 +47,75 @@ public enum DuoCardLayout {
         }
         return max(0, contextOffset)
     }
+
+    /// Stateful scroll anchor that survives portrait ↔ split landscape round trips even when a split pane fits without
+    /// scrolling (clamping the restored split offset to 0) while still honoring intentional scrolling inside split mode.
+    public struct ScrollState: Equatable, Sendable {
+        public private(set) var singleOffset: Double = 0
+        public private(set) var splitContextOffset: Double = 0
+        public private(set) var splitActionsOffset: Double = 0
+        public private(set) var lastScrolledPane: Pane = .context
+        private var portraitAnchorBeforeSplit: Double?
+        private var didUserScrollInSplit = false
+
+        public init() {}
+
+        public mutating func recordSingleScroll(_ offset: Double) {
+            singleOffset = max(0, offset)
+        }
+
+        public mutating func recordSplitScroll(pane: Pane, offset: Double) {
+            let clamped = max(0, offset)
+            let previous = pane == .context ? splitContextOffset : splitActionsOffset
+            guard abs(clamped - previous) > 1 else { return }
+            if pane == .context {
+                splitContextOffset = clamped
+            } else {
+                splitActionsOffset = clamped
+            }
+            lastScrolledPane = pane
+            didUserScrollInSplit = true
+        }
+
+        /// Updates the split-pane baseline after layout clamping without counting clamp adjustment as user scrolling.
+        public mutating func settleSplitScroll(context: Double, actions: Double) {
+            splitContextOffset = max(0, context)
+            splitActionsOffset = max(0, actions)
+        }
+
+        public mutating func enterSplit(contextHeight: Double, spacing: Double) -> SplitOffsets {
+            portraitAnchorBeforeSplit = singleOffset
+            didUserScrollInSplit = false
+            let target = DuoCardLayout.splitOffsets(
+                fromSingleOffset: singleOffset, contextHeight: contextHeight, spacing: spacing)
+            splitContextOffset = target.context
+            splitActionsOffset = target.actions
+            lastScrolledPane = target.actions > 0 ? .actions : .context
+            return target
+        }
+
+        public mutating func leaveSplit(contextHeight: Double, spacing: Double) -> Double {
+            let targetY: Double
+            if !didUserScrollInSplit, let anchor = portraitAnchorBeforeSplit {
+                targetY = anchor
+            } else {
+                targetY = DuoCardLayout.singleOffset(
+                    contextOffset: splitContextOffset, actionsOffset: splitActionsOffset,
+                    lastPane: lastScrolledPane, contextHeight: contextHeight, spacing: spacing)
+            }
+            singleOffset = max(0, targetY)
+            portraitAnchorBeforeSplit = nil
+            didUserScrollInSplit = false
+            return singleOffset
+        }
+
+        /// Recomputes the target single-column offset once `contextHeight` is first measured after a landscape-first open.
+        public mutating func recomputeSingleOffset(contextHeight: Double, spacing: Double) -> Double {
+            let targetY = DuoCardLayout.singleOffset(
+                contextOffset: splitContextOffset, actionsOffset: splitActionsOffset,
+                lastPane: lastScrolledPane, contextHeight: contextHeight, spacing: spacing)
+            singleOffset = max(0, targetY)
+            return singleOffset
+        }
+    }
 }

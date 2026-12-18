@@ -88,6 +88,42 @@ private func cache() -> ReadCache {
     #expect(ThreadRequests(cache: kept).queued.entries.map(\.request.ref) == ["c"])
 }
 
+/// When `flush` sees `.running` (an answer already in flight on the same card), the entry stays in the saving state
+/// after `flush` returns so Cancel never reappears while that send lands; a retryable failure clears saving and allows
+/// Cancel again.
+@MainActor @Test func flushRunningKeepsSavingStateAndRetryableFailureAllowsCancel() async {
+    let kept = cache()
+    let cards = ThreadRequests(cache: kept)
+    cards.queue(AnswerRequest(ref: "a", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
+    cards.queue(AnswerRequest(ref: "b", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
+
+    await cards.flush(origin: lifeA, clientID: "client-a") { entry in
+        if entry.request.ref == "a" {
+            return .running(steps: [], limit: nil)
+        }
+        return .failed(ActionFailure(.unreachable), steps: [])
+    }
+
+    // Card A was `.running`: stays queued AND saving, so Cancel is refused.
+    #expect(cards.isQueued("a"))
+    #expect(cards.isSavingQueued("a"))
+    cards.cancelQueued("a")
+    #expect(cards.isQueued("a"))
+
+    // Card B had a retryable failure (`retry == .allowed && mayHaveHappened == false`): stays queued, not saving, and
+    // Cancel succeeds and persists.
+    #expect(cards.isQueued("b"))
+    #expect(!cards.isSavingQueued("b"))
+    cards.cancelQueued("b")
+    #expect(!cards.isQueued("b"))
+    #expect(ThreadRequests(cache: kept).queued.entries.map(\.request.ref) == ["a"])
+
+    // Once card A succeeds on a subsequent flush, saving clears and the entry leaves the queue.
+    await cards.flush(origin: lifeA, clientID: "client-a") { _ in .succeeded(.recorded, steps: []) }
+    #expect(!cards.isQueued("a"))
+    #expect(!cards.isSavingQueued("a"))
+}
+
 /// Another Life, or none: nothing of the last one's cards or answers stays, and an edit's hold under way is let go.
 @MainActor @Test func startingOverForgetsEveryAskAndAnswer() throws {
     let cards = ThreadRequests(cache: cache())

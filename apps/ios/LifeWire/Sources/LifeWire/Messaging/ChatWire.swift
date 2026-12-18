@@ -576,6 +576,13 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         @DefaultEmpty public var mentions: [RequestForOwner.Draft.Mention]
         /// Its one emoji when it is a reaction, which has no words to change.
         public let reaction: String?
+        /// Persisted return time when Life should ask again on Later (`askAgainAt`); nil hides Later (SHARED-RULES §11).
+        public let askAgainAt: Date?
+
+        /// Effective return time for Later on this draft, from its put-off option or the draft itself.
+        public var effectiveAskAgainAt: Date? {
+            options?.first(where: \.isPutOff)?.askAgainAt ?? askAgainAt
+        }
 
         /// Whether he can write its words himself: any draft with words, never a reaction.
         public var canHandEdit: Bool { reaction == nil && !bubbles.isEmpty }

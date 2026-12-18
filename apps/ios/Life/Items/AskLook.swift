@@ -74,12 +74,10 @@ struct AskLook {
         option.label
     }
 
-    /// Whether an answer shows as a bottom pill: "I’ve paid" always shows; Drop and "No reply needed" live in •••
-    /// instead (SHARED-RULES §2), and put-offs live in the dedicated Later control.
+    /// Whether an answer shows as a bottom pill: put-offs live in the dedicated Later control, Drop / "No reply needed" /
+    /// draft plain-no live in •••, and unbacked `not-yet` stays hidden until `askAgainAt` exists (SHARED-RULES §2, §11).
     func shows(_ option: RequestForOwner.Option) -> Bool {
-        // One quiet answer to a card: Later. A second put-off is never drawn.
-        if option.isPutOff { return false }
-        if requestForOwner.isOverflowMenuAction(option) { return false }
+        guard requestForOwner.showsInMainRow(option) else { return false }
         // Its Yes is Life's guess, drawn by the card; only "Someone else" stays beside it.
         if requestForOwner.group == .contactsCard, option.takes != .person { return false }
         return true
