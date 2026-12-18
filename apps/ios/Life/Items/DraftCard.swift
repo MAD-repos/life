@@ -40,8 +40,10 @@ struct DraftCard: View {
     }
 
     /// One of a chat page's drafts, in its chat. `active` is his send of it from this page (`ChatSends.activeDraft`).
-    init(pageDraft: ChatPage.DraftCard, chat: ChatPageChat, target: ChatPageTarget, active: ChatSends.ActiveDraftSend?)
-    {
+    init(
+        pageDraft: LifeWire.ChatPage.DraftCard, chat: ChatPageChat, target: ChatPageTarget,
+        active: ChatSends.ActiveDraftSend?
+    ) {
         card = .page(pageDraft, chat: chat, target: target, active: active)
         context = .chat
     }
@@ -93,29 +95,34 @@ struct DraftCard: View {
             } else {
                 draftView(draft, state: state, isOpen: isOpen)
             }
-            DraftAnswerBar(
-                ref: card.ref, context: context, answers: answers,
-                destination: DraftDestination(
-                    draft: draft, name: card.recipient.name, network: draft.isMail ? nil : card.recipient.network),
-                state: state, canSend: canSend(draft), isOutOfReach: life.isOutOfReach,
-                quickEdits: context == .card ? quickEdits : [],
-                busyQuickEdit: life.thread.isWorking ? quickEditing : nil,
-                canWaitForChange: card.matter != nil, now: life.now(),
-                pick: pick, later: later,
-                change: context == .card && card.canRevise ? beginChange : nil,
-                quickEdit: quickEdit,
-                openChat: openChat, openCard: context == .chat ? openCard : nil
-            )
+            answerBar(draft, state: state)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func draftView(_ draft: RequestForOwner.Draft, state: DraftBarState, isOpen: Bool) -> some View {
-        DraftView(
+    private func draftView(_ draft: RequestForOwner.Draft, state: DraftBarState, isOpen: Bool) -> DraftView {
+        let canEdit: Bool = isOpen && state != .redrafting && card.canHandEdit
+        let edit: (() -> Void)? = canEdit ? { beginEdit() } : nil
+        let opensChat: (() -> Void)? = context == .chat ? nil : openChat
+        return DraftView(
             card: card.ref, draft: draft, recipient: card.recipient, context: context, delivery: delivery,
-            note: card.note, isRedrafting: isRedrafting,
-            edit: isOpen && state != .redrafting && card.canHandEdit ? beginEdit : nil,
-            thumbnails: life.draftThumbnails, openChat: context == .chat ? nil : openChat)
+            note: card.note, isRedrafting: isRedrafting, edit: edit, thumbnails: life.draftThumbnails,
+            openChat: opensChat)
+    }
+
+    private func answerBar(_ draft: RequestForOwner.Draft, state: DraftBarState) -> DraftAnswerBar {
+        let network: String? = draft.isMail ? nil : card.recipient.network
+        let destination = DraftDestination(draft: draft, name: card.recipient.name, network: network)
+        let change: (() -> Void)? = context == .card && card.canRevise ? { beginChange() } : nil
+        let opensCard: (() -> Void)? = context == .chat ? { openCard() } : nil
+        let edits: [String] = context == .card ? quickEdits : []
+        let busy: String? = life.thread.isWorking ? quickEditing : nil
+        return DraftAnswerBar(
+            ref: card.ref, context: context, answers: answers, destination: destination, state: state,
+            canSend: canSend(draft), isOutOfReach: life.isOutOfReach, quickEdits: edits, busyQuickEdit: busy,
+            canWaitForChange: card.matter != nil, now: life.now(),
+            pick: { pick($0) }, later: { later($0) }, change: change, quickEdit: { quickEdit($0) },
+            openChat: openChat, openCard: opensCard)
     }
 
     /// The draft he sent from this chat page, standing in for its messages: "Life drafted this" stays, each bubble from
@@ -271,7 +278,8 @@ extension DraftCard {
     /// A card as Life gives it, or one of a chat page's drafts: what the draft card needs of each.
     fileprivate enum Card {
         case request(RequestForOwner)
-        case page(ChatPage.DraftCard, chat: ChatPageChat, target: ChatPageTarget, active: ChatSends.ActiveDraftSend?)
+        case page(
+            LifeWire.ChatPage.DraftCard, chat: ChatPageChat, target: ChatPageTarget, active: ChatSends.ActiveDraftSend?)
 
         var ref: String {
             switch self {
@@ -358,11 +366,11 @@ extension DraftCard {
             }
         }
         /// The draft as the chat page holds it, so a send from the card shows going on the chat page too.
-        var pageDraft: ChatPage.DraftCard? {
+        var pageDraft: LifeWire.ChatPage.DraftCard? {
             switch self {
             case .page(let draft, _, _, _): draft
             case .request(let card):
-                ChatPage.DraftCard(
+                LifeWire.ChatPage.DraftCard(
                     requestForOwner: card.ref, cardVersion: card.cardVersion, draft: card.draft,
                     options: card.options, matter: card.conversationMatter, title: card.title,
                     handEditedAt: card.handEditedAt, wroteSince: card.wroteSince)

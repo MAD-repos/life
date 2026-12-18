@@ -421,63 +421,12 @@ import Wire
         var askSamples: [Sample] {
             [
                 Sample("DraftView", route: ("asks", 1)) {
-                    ForEach(["whatsapp", "imessage", "mail"], id: \.self) { channel in
-                        let ownerRequest = Self.draft(channel, isMail: channel == "mail")
-                        ForEach(
-                            Array([DraftDelivery.notSent, .handed(bubbles: 1), .sent, .mayHaveGone].enumerated()),
-                            id: \.offset
-                        ) {
-                            _, phase in
-                            DraftView(requestForOwner: ownerRequest, context: .card, delivery: phase)
-                        }
-                    }
-                    // A draft of three messages, each with its translation: waiting, then stopped after the first.
-                    let bubbles = Self.draft("whatsapp", hasBubbles: true)
-                    ForEach(
-                        Array([DraftDelivery.notSent, .partlySent(sent: 1, of: 3)].enumerated()), id: \.offset
-                    ) { _, phase in
-                        DraftView(requestForOwner: bubbles, context: .card, delivery: phase, edit: Self.sampleTap)
-                    }
-                    // The same draft in each place: the chat page, the matter page, the notification; then redrafting.
-                    ForEach([DraftView.Context.chat, .matter, .notification], id: \.self) { context in
-                        DraftView(requestForOwner: bubbles, context: context, edit: Self.sampleTap)
-                    }
-                    DraftView(requestForOwner: bubbles, context: .card, isRedrafting: true)
-                    // A draft with a photo: its thumbnail, at its final size while it loads.
-                    DraftView(requestForOwner: Self.photoDraft(), context: .card, edit: Self.sampleTap)
-                    // A draft with a resolved @mention: waiting, then sent.
-                    let mentioned: RequestForOwner = Self.mentionedDraft()
-                    ForEach(Array([DraftDelivery.notSent, .sent].enumerated()), id: \.offset) { _, phase in
-                        DraftView(requestForOwner: mentioned, context: .card, delivery: phase)
-                    }
-                    // Drafts to copy: Life can't send into the chat, so each bubble (a mail's words) has its copy mark.
-                    ForEach(["whatsapp", "mail"], id: \.self) { channel in
-                        DraftView(
-                            requestForOwner: Self.draft(
-                                channel, isMail: channel == "mail", hasBubbles: channel != "mail", isToCopy: true),
-                            context: .card)
-                    }
-                    // Words alone: a draft-ready push read without its card.
-                    DraftView(words: ["Yes, I'll be there", "By 10:15"], to: "", channel: nil)
+                    Self.draftsByDelivery
+                    Self.draftsByPlace
                 },
                 Sample("DraftAnswerBar", route: ("asks", 1)) {
-                    let answers = DraftAnswers(options: Self.draftOptions)
-                    let destination = DraftDestination(name: "Lena", network: "WhatsApp")
-                    ForEach(
-                        Array(
-                            [
-                                DraftBarState.open(failure: nil), .open(failure: "Lena wrote since."), .redrafting,
-                                .busy(option: "take-over"), .later(until: Date(timeIntervalSinceNow: 3600 * 20)),
-                            ].enumerated()), id: \.offset
-                    ) { _, state in
-                        ForEach([DraftView.Context.chat, .card, .matter], id: \.self) { context in
-                            DraftAnswerBar(
-                                ref: "dec_catalog", context: context, answers: answers, destination: destination,
-                                state: state, canSend: true, isOutOfReach: false,
-                                quickEdits: context == .card ? ["Warmer", "Shorter"] : [], now: Date(),
-                                pick: { _ in Self.sampleTap() }, later: { _ in Self.sampleTap() },
-                                change: context == .card ? Self.sampleTap : nil, openChat: Self.sampleTap)
-                        }
+                    ForEach(Array(Self.barStates.enumerated()), id: \.offset) { _, state in
+                        Self.answerBars(state)
                     }
                 },
                 Sample("EditChips", route: ("asks", 4)) {
@@ -636,6 +585,61 @@ import Wire
         }
 
         /// A made-up card carrying a draft to Lena (or Helene, for mail), as the connector sends it.
+        /// Each network's draft through its sends, then three bubbles waiting and stopped after the first.
+        @ViewBuilder private static var draftsByDelivery: some View {
+            ForEach(["whatsapp", "imessage", "mail"], id: \.self) { channel in
+                let ownerRequest = draft(channel, isMail: channel == "mail")
+                ForEach(Array(deliveries.enumerated()), id: \.offset) { _, phase in
+                    DraftView(requestForOwner: ownerRequest, context: .card, delivery: phase)
+                }
+            }
+            let bubbles = draft("whatsapp", hasBubbles: true)
+            DraftView(requestForOwner: bubbles, context: .card, edit: sampleTap)
+            DraftView(requestForOwner: bubbles, context: .card, delivery: .partlySent(sent: 1, of: 3))
+        }
+
+        private static let deliveries: [DraftDelivery] = [.notSent, .handed(bubbles: 1), .sent, .mayHaveGone]
+
+        /// The same draft in each place, redrafting, with a photo, a mention, to copy, and words alone.
+        @ViewBuilder private static var draftsByPlace: some View {
+            let bubbles = draft("whatsapp", hasBubbles: true)
+            ForEach([DraftView.Context.chat, .matter, .notification], id: \.self) { context in
+                DraftView(requestForOwner: bubbles, context: context, edit: sampleTap)
+            }
+            DraftView(requestForOwner: bubbles, context: .card, isRedrafting: true)
+            // A draft with a photo: its thumbnail, at its final size while it loads.
+            DraftView(requestForOwner: photoDraft(), context: .card, edit: sampleTap)
+            DraftView(requestForOwner: mentionedDraft(), context: .card, delivery: .sent)
+            // Drafts to copy: Life can't send into the chat, so each bubble (a mail's words) has its copy mark.
+            DraftView(requestForOwner: draft("whatsapp", hasBubbles: true, isToCopy: true), context: .card)
+            DraftView(requestForOwner: draft("mail", isMail: true, isToCopy: true), context: .card)
+            // Words alone: a draft-ready push read without its card.
+            DraftView(words: ["Yes, I'll be there", "By 10:15"], to: "", channel: nil)
+        }
+
+        private static let barStates: [DraftBarState] = [
+            .open(failure: nil), .open(failure: "Lena wrote since."), .redrafting, .busy(option: "take-over"),
+            .later(until: Date(timeIntervalSinceNow: 3600 * 20)),
+        ]
+
+        /// One bar state on the chat page, the card and the matter page.
+        private static func answerBars(_ state: DraftBarState) -> some View {
+            ForEach([DraftView.Context.chat, .card, .matter], id: \.self) { context in
+                answerBar(state, context: context)
+            }
+        }
+
+        private static func answerBar(_ state: DraftBarState, context: DraftView.Context) -> DraftAnswerBar {
+            let tap: () -> Void = { sampleTap() }
+            let change: (() -> Void)? = context == .card ? tap : nil
+            let edits: [String] = context == .card ? ["Warmer", "Shorter"] : []
+            return DraftAnswerBar(
+                ref: "dec_catalog", context: context, answers: DraftAnswers(options: draftOptions),
+                destination: DraftDestination(name: "Lena", network: "WhatsApp"), state: state, canSend: true,
+                isOutOfReach: false, quickEdits: edits, now: Date(), pick: { _ in tap() }, later: { _ in tap() },
+                change: change, openChat: tap)
+        }
+
         /// A sample's tap: the catalog answers nothing.
         static func sampleTap() { _ = () }
 

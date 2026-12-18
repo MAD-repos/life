@@ -461,7 +461,7 @@ struct ChatComposer: View {
             return
         }
         if !isChanged { life.cards.cancelDraftEdit(in: target) }
-        let shown: ChatPage.DraftCard? = page.draftCard(ref)
+        let shown: LifeWire.ChatPage.DraftCard? = page.draftCard(ref)
         Task {
             let end = await sends.answerDraft(
                 isChanged
