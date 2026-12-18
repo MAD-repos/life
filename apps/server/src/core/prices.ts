@@ -21,7 +21,8 @@ const CLAUDE = "https://platform.claude.com/docs/en/about-claude/pricing";
 // Claude's from the model table of 3 Nov 2026; GPT-6.1 Sol's from its launch, 30 Sep 2026.
 const OPENAI = "https://openai.com/api/pricing";
 // GPT-6.3 Astra's API list price (standard, short context) is on the API docs' table; its launch post gives no date, so
-// its row starts on the day it was read.
+// its row starts on the day it was read. Its long-context rate (over 272K input tokens: $16 in, $0.80 cached, $60 out)
+// is left out like every long-prompt rate (see the ponytail above): a turn's usage kept is its total, not its prompts.
 const OPENAI_API = "https://developers.openai.com/api/docs/pricing";
 const SCRIBE = "https://elevenlabs.io/pricing/api";
 const SONNET = { cached: 0.1, input: 2, output: 10 };

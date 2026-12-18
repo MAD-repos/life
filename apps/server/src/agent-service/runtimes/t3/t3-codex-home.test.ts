@@ -38,6 +38,16 @@ const ownerHome = () => {
       'command = "fake"',
       "[mcp_servers.LIFE_CONNECTOR]",
       'command = "fake"',
+      "[mcp_servers.docs]",
+      'url = "https://mcp.example.test/mcp"',
+      "startup_timeout_sec = 20",
+      "[mcp_servers.docs.http_headers]",
+      'X-Team = "made-up"',
+      '[mcp_servers."notes.v2"]',
+      'command = "notes"',
+      'args = ["--stdio"]',
+      '[mcp_servers."notes.v2".env]',
+      'NOTES_HOME = "/tmp/made-up-notes"',
       "[skills]",
       'disabled = ["x"]',
     ].join("\n")
@@ -48,7 +58,7 @@ const ownerHome = () => {
 test("his MCP servers and skill switches pass; Life's names and his Life entry, by name or address, never do", () => {
   const { source } = ownerHome();
   const tools = readOwnerCodexTools(source);
-  expect(Object.keys(tools.servers)).toEqual(["github"]);
+  expect(Object.keys(tools.servers)).toEqual(["github", "docs", "notes.v2"]);
   expect(tools.skills).toEqual({ disabled: ["x"] });
   const config = codexConfigOf(tools);
   expect(config).toContain('mcp_servers."github" = { "command" = "gh-mcp" }');
@@ -65,7 +75,19 @@ test("codex-config-servers-under-features: his servers and skills read as top-le
   const parsed = Bun.TOML.parse(codexConfigOf(readOwnerCodexTools(source)));
   expect(parsed).toEqual({
     features: { apps: false, memories: false, plugins: false },
-    mcp_servers: { github: { command: "gh-mcp" } },
+    mcp_servers: {
+      docs: {
+        http_headers: { "X-Team": "made-up" },
+        startup_timeout_sec: 20,
+        url: "https://mcp.example.test/mcp",
+      },
+      github: { command: "gh-mcp" },
+      "notes.v2": {
+        args: ["--stdio"],
+        command: "notes",
+        env: { NOTES_HOME: "/tmp/made-up-notes" },
+      },
+    },
     skills: { disabled: ["x"] },
   });
 });
