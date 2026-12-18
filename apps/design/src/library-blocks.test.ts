@@ -5,7 +5,7 @@ const {
   AskCard,
   CardNotification,
   DocumentBlock,
-  DraftBlock,
+  DraftView,
   ItemRow,
   ItemsBlock,
   SettingsAnswerBlock,
@@ -178,11 +178,11 @@ test("the chat shows typed attachments, links only a real destination, and disti
     text: "Blue please",
     to: "Stationery",
   };
-  const pending = DraftBlock(draft);
+  const pending = DraftView(draft);
   expect(pending).toContain("ink.pdf");
   expect(pending).toContain("cb-cd");
   expect(pending).not.toContain("<a ");
-  const sent = DraftBlock({
+  const sent = DraftView({
     ...draft,
     delivery: "handed",
     openUrl: "https://example.invalid/chat",
@@ -193,7 +193,7 @@ test("the chat shows typed attachments, links only a real destination, and disti
 });
 
 test("mail and chat keep the quoted message, mentions, and named recipients", () => {
-  const mail = DraftBlock({
+  const mail = DraftView({
     cc: "archive@example.invalid",
     from: "ink@example.invalid",
     subject: "Order",
@@ -209,7 +209,7 @@ test("mail and chat keep the quoted message, mentions, and named recipients", ()
   ]) {
     expect(mail).toContain(word);
   }
-  const chat = DraftBlock({
+  const chat = DraftView({
     mentions: [{ name: "Al" }],
     quoted: { sender: "Sam", text: "<ink>" },
     text: "@Alba and @Al",

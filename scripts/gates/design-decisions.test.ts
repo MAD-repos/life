@@ -124,7 +124,7 @@ const checks: Record<string, () => void> = {
   "chat-window": () => {
     const url = "https://example.org/chat";
     expect(
-      library.DraftBlock({
+      library.DraftView({
         openUrl: url,
         recent: [{ text: "Earlier" }],
         to: "Sample",
