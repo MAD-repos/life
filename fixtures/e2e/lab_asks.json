@@ -80,12 +80,12 @@
           },
           {
             "id": "media",
-            "label": "TV, video or music",
+            "label": "TV or video",
             "takes": null
           },
           {
             "id": "not-relevant",
-            "label": "Background voice",
+            "label": "Don't ask again",
             "takes": null,
             "icon": "hide"
           }
@@ -201,12 +201,12 @@
           },
           {
             "id": "media",
-            "label": "TV, video or music",
+            "label": "TV or video",
             "takes": null
           },
           {
             "id": "not-relevant",
-            "label": "Background voice",
+            "label": "Don't ask again",
             "takes": null,
             "icon": "hide"
           }
@@ -292,12 +292,12 @@
           },
           {
             "id": "media",
-            "label": "TV, video or music",
+            "label": "TV or video",
             "takes": null
           },
           {
             "id": "not-relevant",
-            "label": "Background voice",
+            "label": "Don't ask again",
             "takes": null,
             "icon": "hide"
           }

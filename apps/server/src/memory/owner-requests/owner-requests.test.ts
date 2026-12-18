@@ -345,13 +345,13 @@ test("every voice in lifelog's queue is a check in the inbox, with its clips and
     [500, 700, 4],
     [800, 1400, 7],
   ]);
-  // The people it could be are buttons of their own; the answers are "Yes" (only to a guess in use), "Someone else…", "A stranger", "TV, video or music", "Background voice".
+  // The people it could be are buttons of their own; the answers are "Yes" (only to a guess in use), "Someone else…", "A stranger", "TV or video", "Don't ask again".
   const labels = (r: string) => byRef(r)?.options.map((o) => o.label);
   const answers = [
     "Someone else…",
     "A stranger",
-    "TV, video or music",
-    "Background voice",
+    "TV or video",
+    "Don't ask again",
   ];
   expect(labels(dana)).toEqual(["Yes", ...answers]);
   expect(labels("voice:v1")).toEqual(answers);

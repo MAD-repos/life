@@ -337,7 +337,7 @@ private func everyKindOfCheck() throws -> [RequestForOwner] {
     #expect(
         voice.answer(naming: .name("Sam"))
             == AnswerRequest(ref: voice.ref, options: ["this-is"], name: "Sam", cardVersion: voice.cardVersion))
-    // "A stranger", "TV, video or music" and "Background voice" answer on their own.
+    // "A stranger", "TV or video" and "Don't ask again" answer on their own.
     #expect(voice.options.dropFirst().compactMap(voice.answer).count == 3)
 
     // No button reads like the words a model is given.

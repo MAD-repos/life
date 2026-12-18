@@ -146,7 +146,7 @@ private func cache() -> ReadCache {
 }
 
 /// His pick of 18 Dec 2026: the list shows each voice he answered since the app started, once, in the order he
-/// answered, with what he said whatever the answer (a name or "TV, video or music"); an undone answer leaves it, and
+/// answered, with what he said whatever the answer (a name or "TV or video"); an undone answer leaves it, and
 /// none stays after another pairing.
 @MainActor @Test func everyVoiceHeAnswersStaysOnTheListOnceUntilStartOver() throws {
     let cards = ThreadRequests(cache: nil)
@@ -155,7 +155,7 @@ private func cache() -> ReadCache {
     try #require(voices.count >= 2)
     let (first, second) = (voices[0], voices[1])
     cards.named(first, who: "Clara")
-    cards.named(second, who: "TV, video or music")
+    cards.named(second, who: "TV or video")
     #expect(cards.namedVoices.map(\.ref) == [first.ref, second.ref])
     #expect(
         cards.namedVoices.first?.heard?.text
@@ -163,7 +163,7 @@ private func cache() -> ReadCache {
     // Answered again: once, with the newest words, last.
     cards.named(first, who: "Me")
     #expect(cards.namedVoices.map(\.ref) == [second.ref, first.ref])
-    #expect(cards.namedVoices.map(\.who) == ["TV, video or music", "Me"])
+    #expect(cards.namedVoices.map(\.who) == ["TV or video", "Me"])
     // No answer said (a skip): nothing more named.
     cards.named(voices.last!, who: nil)
     #expect(cards.namedVoices.count == 2)

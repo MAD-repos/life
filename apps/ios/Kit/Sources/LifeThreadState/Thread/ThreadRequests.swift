@@ -147,7 +147,7 @@ public final class ThreadRequests {
         public let sent, dropped: Int
     }
 
-    /// A voice he answered: who he said it is (a name, or his answer's own words, "TV, video or music"), and the
+    /// A voice he answered: who he said it is (a name, or his answer's own words, "TV or video"), and the
     /// moment it was heard last, for where and when.
     public struct NamedVoice: Equatable, Sendable {
         public let ref: String, who: String

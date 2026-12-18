@@ -1018,11 +1018,11 @@
         },
         {
           "id": "media",
-          "label": "TV, video or music"
+          "label": "TV or video"
         },
         {
           "id": "not-relevant",
-          "label": "Background voice",
+          "label": "Don't ask again",
           "icon": "hide"
         }
       ],
@@ -1115,11 +1115,11 @@
         },
         {
           "id": "media",
-          "label": "TV, video or music"
+          "label": "TV or video"
         },
         {
           "id": "not-relevant",
-          "label": "Background voice",
+          "label": "Don't ask again",
           "icon": "hide"
         }
       ],
@@ -1334,11 +1334,11 @@
         },
         {
           "id": "media",
-          "label": "TV, video or music"
+          "label": "TV or video"
         },
         {
           "id": "not-relevant",
-          "label": "Background voice",
+          "label": "Don't ask again",
           "icon": "hide"
         }
       ],

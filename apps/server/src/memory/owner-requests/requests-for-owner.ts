@@ -189,11 +189,11 @@ export const LIFE_OWNER_REQUESTS = {
         takes: "person or name",
       },
       { id: "not-anyone-i-know", label: "A stranger", takes: null },
-      { id: "media", label: "TV, video or music", takes: null },
+      { id: "media", label: "TV or video", takes: null },
       {
         icon: "hide",
         id: "not-relevant",
-        label: "Background voice",
+        label: "Don't ask again",
         takes: null,
       },
     ],

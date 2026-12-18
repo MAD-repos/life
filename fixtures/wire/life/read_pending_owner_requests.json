@@ -1236,13 +1236,13 @@
         },
         {
           "id": "media",
-          "label": "TV, video or music",
+          "label": "TV or video",
           "takes": null
         },
         {
           "icon": "hide",
           "id": "not-relevant",
-          "label": "Background voice",
+          "label": "Don't ask again",
           "takes": null
         }
       ],
@@ -1284,5 +1284,5 @@
   "deadlinesToday": 0,
   "now": 6,
   "total": 12,
-  "version": "c9fc2a2259984a38"
+  "version": "7c63ed0b0c75280a"
 }

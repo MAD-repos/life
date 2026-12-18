@@ -122,7 +122,7 @@ test("a voice Life is sure is TV or a stranger asks that first, never names anyo
   const [tv] = voiceConfirmationsOf(people, [
     itemOf({ confidence: "sure", kind: "media" }),
   ]);
-  expect(tv?.check.question).toBe("Is this TV or a video?");
+  expect(tv?.check.question).toBe("Is this TV or video?");
   expect(ids(tv!.check)).toEqual([
     "media",
     "this-is",
