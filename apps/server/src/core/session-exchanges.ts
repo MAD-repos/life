@@ -1,5 +1,5 @@
 import { sliceWellFormedOf } from "./clip-words";
-// A session's exchanges as a session file holds them (Codex's rollout, pi's session file), read by code for a move's
+// A session's exchanges as pi's session file holds them, read by code for a move's
 // delta (`moveDeltaOf`, `agent-service/moves/moved-lines.ts`; after Cindy's delta handoff) and Rakazo's replay logs
 // (`scripts/evals/replay-log.ts`): what the session was told, what its model said and each tool it called, with when.
 // No model reads or summarizes them here.

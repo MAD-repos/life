@@ -182,7 +182,7 @@
         "apps/server/src/agent-service/runtimes/t3/t3-runtime.test.ts:1",
         "apps/server/src/agent-service/main-session/main-session-fresh.test.ts:1"
       ],
-      "proof": "Inspected tests verify compaction trigger thresholds and fresh session carry-over on fake session handles. Real multi-hour compaction quality is untested.",
+      "proof": "Inspected tests verify fresh session carry-over on fake session handles; compaction is the runtime's own. Real multi-hour session quality is untested.",
       "behaviors": ["ask", "agents", "wait"],
       "journeys": ["J032", "J049", "J050"],
       "answer": "Summarizing history can use another model call. The benefit is a smaller working context for subsequent turns. The amount retained depends on the runtime."
@@ -253,7 +253,7 @@
       "proof": "Inspected T3 runtime and turn-recovery tests verify interrupted turn settlement on stubbed streams. Full end-to-end daemon crash recovery under live kills remains unverified.",
       "behaviors": ["mac", "wait", "agents"],
       "journeys": ["J059", "J050", "J049"],
-      "answer": "Life can recover some usage from saved session records. A missing final report can leave the amount unknown even after the interruption is settled."
+      "answer": "Life records only the usage T3 reported before an interruption. A missing final report can leave the amount unknown even after the interruption is settled."
     },
     {
       "title": "How long will importing my history take?",
