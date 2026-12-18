@@ -26,7 +26,7 @@ review.
 
 - "CodeMode: not identified" and "Dynamic tool discovery: Nod". Life switches both of pi's built-ins off on purpose
   (`-builtin:codemode`, `-builtin:tool-search`, `pi-runtime.ts`): every MCP server is direct so the guard reads each
-  call by the name the model gave it, not inside a script (`docs/plans/pi-runtime.md`). Turning them on is a decision
+  call by the name the model gave it, not inside a script. Turning them on is a decision
   about the guard first, then about tokens. Life's own gap audit already ranks deferring the rarely used tools through
   tool search as P0 (`docs/handoff/2026-11-23-current-state/pi-runtime-gap-audit.md`), keeping the frequent ones
   direct.

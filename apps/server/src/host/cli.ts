@@ -10,7 +10,7 @@ import { errorOf } from "../core/log-line";
 import { off } from "../core/outputs";
 import { loadSignInKeys, writeSecret } from "../core/secret";
 import { settings } from "../core/settings";
-import { OWNER_WRITES } from "../core/write-allowlists";
+import { OWNER_WRITES, UNDER_AGENT_ENV } from "../core/write-allowlists";
 import { PollParams } from "../events/events";
 import { integrity, loadTruth } from "../memory/identity/read-truth";
 import {
@@ -231,7 +231,7 @@ export type ExtraCommandBuilder = (slot: ExitSlot) => Command;
 
 /**
  * Builds the root `life` Commander tree: zero options on the root or any command with subcommands, `exitOverride()` on
- * every command, and an authoritative `preAction` hook enforcing `OWNER_WRITES` under `LIFE_AGENT_SERVICE_AGENT`.
+ * every command, and an authoritative `preAction` hook enforcing `OWNER_WRITES` under a registered agent (`UNDER_AGENT_ENV`).
  */
 export function buildProgram(
   extra: readonly ExtraCommandBuilder[] = [],
@@ -239,7 +239,7 @@ export function buildProgram(
 ): Command {
   const program = new Command("life");
   program.hook("preAction", (_thisCommand, actionCommand) => {
-    if (!process.env.LIFE_AGENT_SERVICE_AGENT) {
+    if (!process.env[UNDER_AGENT_ENV]) {
       return;
     }
     const chain: string[] = [];
@@ -603,7 +603,7 @@ export async function runCli(
   extra: readonly ExtraCommandBuilder[] = []
 ): Promise<number> {
   // Pre-parse refusal: registered agents are refused before parsing or running any owner-write command.
-  if (process.env.LIFE_AGENT_SERVICE_AGENT && isPreParseOwnerWrite(userArgs)) {
+  if (process.env[UNDER_AGENT_ENV] && isPreParseOwnerWrite(userArgs)) {
     console.error("refused: Life's own agents never write as him");
     return 2;
   }

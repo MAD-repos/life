@@ -3,11 +3,10 @@
 
 /** The agent tool server's paths for one agent (`/<path>/<agt_…>`), as the agent service serves them. */
 export const DOOR_PATH =
-  /^\/(?<path>mcp|reads|guard|spending)\/(?<agent>agt_[0-9a-f]+)$/u;
+  /^\/(?<path>mcp|reads|spending)\/(?<agent>agt_[0-9a-f]+)$/u;
 
-/** Agent `agent`'s agent tool server URLs on the agent service at `origin`: its tools, the connector's reads, the send guard, the spending stop. */
+/** Agent `agent`'s agent tool server URLs on the agent service at `origin`: its tools, the connector's reads, the spending stop. */
 export const agentToolUrlsOf = (origin: string, agent: string) => ({
-  guard: `${origin}/guard/${agent}`,
   mcp: `${origin}/mcp/${agent}`,
   reads: `${origin}/reads/${agent}`,
   spending: `${origin}/spending/${agent}`,
@@ -28,38 +27,10 @@ const fieldsOf = (v: unknown): Record<string, unknown> | undefined =>
     ? Object.fromEntries(Object.entries(v))
     : undefined;
 
-/** The field naming a guarded call's tool, as Claude's hooks name it. */
-const TOOL_NAME = "tool_name";
-
-/** What `POST /guard/<agt_…>` takes: one tool call as its hook read it (its tool in `tool_name`, its input in `tool_input`), the hook's other fields kept beside it. */
-export type GuardBody = Record<string, unknown> &
-  Record<typeof TOOL_NAME, string> & { isHelper?: boolean };
-
-/** Whether fields `f` are a guard's call. */
-const isGuardBody = (f: Record<string, unknown>): f is GuardBody =>
-  typeof f[TOOL_NAME] === "string" &&
-  (f.isHelper === undefined || typeof f.isHelper === "boolean");
-
-/** A body as the guard's call; none when it is not one. */
-export const parseGuardBody = (v: unknown): GuardBody | undefined => {
-  const f = fieldsOf(v);
-  return f !== undefined && isGuardBody(f) ? f : undefined;
-};
-
 /** What `POST /spending/<agt_…>` takes: `usd`, billed so far in the turn; none when it is not one. */
 export const parseSpend = (v: unknown): { usd: number } | undefined => {
   const usd = fieldsOf(v)?.usd;
   return typeof usd === "number" && usd >= 0 ? { usd } : undefined;
-};
-
-/** The guard's answer: `refusal`, null (on the wire) when the call may run; none for a body that is not one. */
-export const parseGuardAnswer = (
-  v: unknown
-): { refusal: string | null } | undefined => {
-  const refusal = fieldsOf(v)?.refusal;
-  return typeof refusal === "string" || refusal === null
-    ? { refusal }
-    : undefined;
 };
 
 /** The spending stop's answer: `stop`, the line that ends the turn, null (on the wire) while under it; none for a body that is not one. */

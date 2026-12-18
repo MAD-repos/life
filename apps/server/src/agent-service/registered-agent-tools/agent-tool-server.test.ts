@@ -181,7 +181,7 @@ test("the agent tool server closes its request's server when the reader goes bef
   closed.mockRestore();
 });
 
-test("the agent tool server refuses a wrong key, another agent's key and an unknown agent alike", async () => {
+test("the agent tool server refuses a wrong key, another agent's turn grant and an unknown agent alike", async () => {
   const id = agent();
   const key = turnKeyOf(id);
   const other = agent();

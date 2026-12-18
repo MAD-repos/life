@@ -10,6 +10,7 @@ import { AGENT_SERVICE_ID } from "../../../core/life-names";
 import { HOME } from "../../../core/platform";
 import { writePrivate } from "../../../core/secret";
 import { isObject } from "../../../core/settings";
+import { UNDER_AGENT } from "../../../core/write-allowlists";
 import { READS_SERVER } from "../contract";
 import { SEND_GUARD_HOOK } from "../send-guard";
 import { T3_OWN_SERVERS } from "./t3-codex-home";
@@ -239,7 +240,7 @@ export const claudeInstructionsOf = (rules: string, his: string | undefined) =>
     .join("\n\n---\n\n")
     .concat("\n");
 
-/** T3's Claude instance (`ProviderInstanceConfig`): his Claude Code, its login folder, Life's launch arguments, and the environment its tools and hooks run in. Pure. */
+/** T3's Claude instance (`ProviderInstanceConfig`): his Claude Code, its login folder, Life's launch arguments, and the environment its tools and hooks run in, the agents' mark always (`UNDER_AGENT`). Pure. */
 export function claudeInstanceOf(o: {
   binary: string;
   env: Record<string, string>;
@@ -254,13 +255,15 @@ export function claudeInstanceOf(o: {
     },
     driver: CLAUDE_INSTANCE,
     enabled: true,
-    environment: Object.entries({ ...o.env, ...CLAUDE_HELD_ENV }).map(
-      ([name, value]) => ({
-        name,
-        sensitive: false,
-        value,
-      })
-    ),
+    environment: Object.entries({
+      ...o.env,
+      ...CLAUDE_HELD_ENV,
+      ...UNDER_AGENT,
+    }).map(([name, value]) => ({
+      name,
+      sensitive: false,
+      value,
+    })),
   };
 }
 

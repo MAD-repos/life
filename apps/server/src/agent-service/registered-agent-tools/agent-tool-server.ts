@@ -8,10 +8,8 @@ import {
 import {
   agentToolUrlsOf,
   DOOR_PATH,
-  parseGuardBody,
   parseSpend,
 } from "../../core/agent-tool-wire";
-import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import {
@@ -39,9 +37,6 @@ import {
 import { askSiriSession } from "../main-session/siri-session";
 import { spendingStopInTurn } from "../owner-requests/spending-stop";
 import { isReadingThisLife } from "../runtimes/connector-reads";
-import type { SendFacts } from "../runtimes/send-guard";
-import { sendRefusalOf } from "../runtimes/send-guard";
-import { readSendFacts } from "../runtimes/send-guard-env";
 import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
 import {
   revokeTurnCredential,
@@ -66,17 +61,6 @@ import { readsServerOf, registeredAgentToolServer } from "./agent-tool-mcp";
 const BEARER = /^Bearer /;
 const READS_IDLE_S = 60;
 const MCP_IDLE_S = 130;
-
-const FACTS_FOR_MS = 10 * MIN;
-let facts: { at: number; facts: SendFacts } | undefined;
-
-/** The send guard's facts, read again every `FACTS_FOR_MS`: reading Mail on every guarded call would slow each one. */
-function guardFacts() {
-  if (!facts || clock().getTime() - facts.at > FACTS_FOR_MS) {
-    facts = { at: clock().getTime(), facts: readSendFacts() };
-  }
-  return facts.facts;
-}
 
 /** The main session's admission, built once (`keyRefusal` reads the key once): loopback `Host`, no `Origin`, the local key. */
 let admission: ReturnType<typeof localAdmission> | undefined;
@@ -284,27 +268,16 @@ function authenticateAgentRequest(
  * The agent tool server's requests, each carrying its live turn's revocable bearer token (`trn_…`; else 401, the same
  * for an unknown agent, wrong key, or revoked turn):
  * `/mcp/<agt_…>`, its tools (`agent-tool-mcp.ts`); `/reads/<agt_…>`, the connector's reads and its shared writes' tool pages
- * (`readsServerOf`: no tool that writes is registered), on his own Life and a frozen copy only (`isReadingThisLife`); `POST /guard/<agt_…>`, the send guard's answer for one tool call (`{ refusal }`, null when
- * it may run); `POST /spending/<agt_…>`, `{ usd }` its running turn was billed so far, the spending stop's answer
+ * (`readsServerOf`: no tool that writes is registered), on his own Life and a frozen copy only (`isReadingThisLife`);
+ * `POST /spending/<agt_…>`, `{ usd }` its running turn was billed so far, the spending stop's answer
  * (`{ stop }`, the line that ends the turn, null while under it: `spendingStopInTurn`). `MAIN_SESSION_PATH`, by the
  * local key (`mainSessionFetch`). 404 for any other path: none answers without a key.
  */
-export function agentToolRequestHandler(
-  agentService: AgentService,
-  readFacts = guardFacts
-) {
+export function agentToolRequestHandler(agentService: AgentService) {
   const paths: Record<
     string,
     (req: Request, id: string, grant: TurnCredentialGrant) => Promise<Response>
   > = {
-    guard: async (req) => {
-      const call = await bodyOf(req, parseGuardBody);
-      return call === undefined
-        ? text("not a call", 400)
-        : Response.json({
-            refusal: sendRefusalOf(call, readFacts()) ?? null,
-          });
-    },
     mcp: (req, id, grant) => {
       const traceId =
         grant.traceId ??

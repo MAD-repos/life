@@ -3,8 +3,9 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentAct } from "../../../core/agent-acts";
+import { UNDER_AGENT_ENV } from "../../../core/write-allowlists";
 import { OUTSIDE_NOTICE } from "../tool-results";
-import { piTurnOf } from "./t3-pi";
+import { piInstanceConfigOf, piTurnOf } from "./t3-pi";
 import install from "./t3-pi-extension";
 import {
   armT3Tools,
@@ -122,4 +123,15 @@ test("Pi registers the guarded provider last, guards shell and MCP calls, and fa
     server.stop(true);
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("under-agent-mark-pi: every tool Pi runs carries the agents' mark, so `bun life` refuses to write as him", () => {
+  const { environment } = piInstanceConfigOf({
+    binaryPath: "/usr/local/bin/pi",
+    env: { [UNDER_AGENT_ENV]: "" },
+    extension: "/tmp/ext.ts",
+  });
+  expect(environment.filter((e) => e.name === UNDER_AGENT_ENV)).toEqual([
+    { name: UNDER_AGENT_ENV, sensitive: false, value: "1" },
+  ]);
 });

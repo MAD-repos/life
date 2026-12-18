@@ -12,6 +12,7 @@ import { HOME } from "../../../core/platform";
 import { firstLine } from "../../../core/proc";
 import { writePrivate } from "../../../core/secret";
 import { isObject } from "../../../core/settings";
+import { UNDER_AGENT_ENV } from "../../../core/write-allowlists";
 import { READS_SERVER } from "../contract";
 import { SEND_GUARD_HOOK } from "../send-guard";
 
@@ -113,6 +114,8 @@ export function codexConfigOf(tools: ReturnType<typeof readOwnerCodexTools>) {
         `mcp_servers.${JSON.stringify(name)} = ${tomlOf(T3_OWN_SERVER_OFF)}`
     ),
     ...(tools.skills ? [`skills = ${tomlOf(tools.skills)}`] : []),
+    // The agents' mark in every shell Codex runs, whatever its inherit policy (the instance's environment holds it too).
+    `shell_environment_policy.set.${UNDER_AGENT_ENV} = "1"`,
     "",
     "[features]",
     "apps = false",

@@ -2,11 +2,39 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { cliEnv } from "../../../core/cli-env";
 import { LIFE_CODE_DIR } from "../../../core/paths";
+import { UNDER_AGENT } from "../../../core/write-allowlists";
 import { piRouteOf, routingOf } from "../../../models/runtime-auth";
 import { readGuardEnv } from "../send-guard-env";
 import { EMBEDDED_T3_BASE } from "./t3-server";
 
 const home = join(EMBEDDED_T3_BASE, "pi");
+
+/** T3's Pi instance (`ProviderInstanceConfig`): its CLI, Life's extension, and the environment its tools run in, the agents' mark always (`UNDER_AGENT`). Pure. */
+export function piInstanceConfigOf(o: {
+  binaryPath: string;
+  env: Record<string, string>;
+  extension: string;
+}) {
+  return {
+    config: {
+      binaryPath: o.binaryPath,
+      launchArgs:
+        '--offline --no-extensions --extension builtin:mcp --no-context-files --no-skills --tools read,bash,mcp__agent_service__*,mcp__life_connector__* --extension "' +
+        o.extension +
+        '"',
+    },
+    driver: "pi",
+    enabled: true,
+    environment: Object.entries({ ...o.env, ...UNDER_AGENT }).map(
+      ([name, value]) => ({
+        name,
+        value,
+        sensitive: false,
+      })
+    ),
+  };
+}
+
 // Privacy: the prompt and tool results go to OpenRouter on Life's zero-retention hosts. Off: choose another runtime.
 export function piInstanceOf() {
   const binaryPath = Bun.which("pi");
@@ -23,27 +51,11 @@ export function piInstanceOf() {
     return undefined;
   }
   mkdirSync(home, { recursive: true, mode: 0o700 });
-  const env = {
-    ...cliEnv(),
-    ...readGuardEnv(),
-    PI_CODING_AGENT_DIR: home,
-  };
-  return {
-    config: {
-      binaryPath,
-      launchArgs:
-        '--offline --no-extensions --extension builtin:mcp --no-context-files --no-skills --tools read,bash,mcp__agent_service__*,mcp__life_connector__* --extension "' +
-        extension +
-        '"',
-    },
-    driver: "pi",
-    enabled: true,
-    environment: Object.entries(env).map(([name, value]) => ({
-      name,
-      value,
-      sensitive: false,
-    })),
-  };
+  return piInstanceConfigOf({
+    binaryPath,
+    env: { ...cliEnv(), ...readGuardEnv(), PI_CODING_AGENT_DIR: home },
+    extension,
+  });
 }
 
 export function piTurnOf(rules: string) {
