@@ -48,10 +48,14 @@ struct ReadAlong: View {
                 }
             }
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                if isVoiceCard, let before = source.before, !before.text.isEmpty {
+                    precedingLine(before)
+                }
+
                 ReadAlongWords(
                     source: source, isCurrent: isCurrent, isDimmedBeforePlay: isDimmedBeforePlay
                 ) { begin(at: $0) }
-                .font(.body15)
+                .font(isVoiceCard ? .threadBody : .body15)
                 .padding(.top, isVoiceCard ? Metrics.Spacing.optical : Metrics.Spacing.s)
 
                 if isVoiceCard, isCurrent {
@@ -88,6 +92,20 @@ struct ReadAlong: View {
             fetch?.cancel()
             if isCurrent { playback.stop() }
         }
+    }
+
+    private func precedingLine(_ before: RequestForOwner.Clip.Before) -> some View {
+        let line: Text =
+            if let by = before.by, !by.isEmpty {
+                Text("\(Text("\(by):").fontWeight(.semibold)) \(before.text)")
+            } else {
+                Text(before.text)
+            }
+        return
+            line
+            .font(.line)
+            .foregroundStyle(Palette.muted)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var playButton: some View {

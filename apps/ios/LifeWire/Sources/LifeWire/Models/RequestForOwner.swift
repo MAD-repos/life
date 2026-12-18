@@ -134,6 +134,17 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
             public let start: Double
             public let end: Double
         }
+        /// The immediately preceding turn from someone else in the same conversation, shown above the clip's transcript
+        /// when available so the owner can verify a guess silently.
+        public struct Before: Decodable, Sendable, Equatable {
+            public let by: String?
+            public let text: String
+
+            public init(by: String? = nil, text: String) {
+                self.by = by
+                self.text = text
+            }
+        }
         public let at: Date?
         public var timeZone: String?
         public let until: Date?
@@ -144,6 +155,22 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// A voice's clip: the conversation it was heard in, as Life titles it; nil until Life has read it, and on every
         /// other kind.
         public var conversation: String?
+        /// What was said immediately before this clip, when the wire provides it.
+        public let before: Before?
+
+        public init(
+            at: Date?, timeZone: String?, until: Date?, text: String, audio: Audio?, words: [[Int64]]?,
+            conversation: String?, before: Before? = nil
+        ) {
+            self.at = at
+            self.timeZone = timeZone
+            self.until = until
+            self.text = text
+            self.audio = audio
+            self.words = words
+            self.conversation = conversation
+            self.before = before
+        }
 
         /// The clip cut to about `limit` UTF-16 characters of whole words, playing only to the last kept word's end; it
         /// stays whole without word timings or when it already fits.
@@ -154,7 +181,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
                     text.prefix(limit).lastIndex(of: " ").map { String(text[..<$0]) } ?? String(text.prefix(limit))
                 return Self(
                     at: at, timeZone: timeZone, until: until, text: cut, audio: audio, words: nil,
-                    conversation: conversation)
+                    conversation: conversation, before: before)
             }
             let kept = max(1, ranges.prefix { $0.location + $0.length <= limit }.count)
             let end = ranges[kept - 1].location + ranges[kept - 1].length
@@ -163,7 +190,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
             }
             return Self(
                 at: at, timeZone: timeZone, until: until, text: (text as NSString).substring(to: end), audio: shorter,
-                words: words.prefix(kept).map(\.self), conversation: conversation)
+                words: words.prefix(kept).map(\.self), conversation: conversation, before: before)
         }
     }
 

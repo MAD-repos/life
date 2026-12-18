@@ -38,8 +38,9 @@ struct VoicesList: View {
             } else {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                     Text(waiting.count == 1 ? "1 voice to name" : "\(waiting.count) voices to name")
-                        .font(.header)
+                        .font(.profileName)
                         .foregroundStyle(Palette.fg)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text("Best with headphones.")
                         .font(.line)
                         .foregroundStyle(Palette.muted)
@@ -59,7 +60,7 @@ struct VoicesList: View {
             if !named.isEmpty {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                     Text("Named just now")
-                        .font(.metaStrong)
+                        .font(.heading)
                         .foregroundStyle(Palette.muted)
                     ForEach(named, id: \.ref) { voice in namedRow(voice) }
                 }
@@ -89,7 +90,7 @@ struct VoicesList: View {
             } label: {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                     Text(voice.voiceListRowTitle)
-                        .font(.heading)
+                        .font(.rowTitle)
                         .foregroundStyle(voice.isVoiceListRowGuess ? Palette.ai : Palette.fg)
                         .accessibleLineLimit()
                     if let sub = detail(voice) {
@@ -194,7 +195,7 @@ struct VoicesList: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                 Text(voice.who)
-                    .font(.heading)
+                    .font(.rowTitle)
                     .foregroundStyle(Palette.fg)
                     .accessibleLineLimit()
                 let sub = [voice.heard?.conversation, voice.heard.flatMap(heard)].compactMap(\.self)

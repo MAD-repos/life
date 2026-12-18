@@ -126,7 +126,7 @@ struct VoicesFullScreenContent: View {
 
     private func skipButton(_ ref: String) -> some View {
         Button(UICopy.skip) { skip(ref) }
-            .font(.metaStrong)
+            .font(.lineStrong)
             .foregroundStyle(Palette.fg)
             .identified(AID.voicesAnswer(AppPillID.skip))
     }
@@ -157,12 +157,12 @@ struct VoicesFullScreenContent: View {
 
     private func voiceContextPane(_ ownerRequest: RequestForOwner) -> some View {
         let isNaming = life.cards.naming == ownerRequest.ref
-        let isQueued = life.cards.isQueued(ownerRequest.ref)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 Text(ownerRequest.question.isEmpty ? "Who is this?" : ownerRequest.question)
-                    .font(.header)
+                    .font(.profileName)
                     .foregroundStyle(Palette.fg)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(heardLine(ownerRequest))
                     .font(.line)
                     .foregroundStyle(Palette.muted)
@@ -176,9 +176,17 @@ struct VoicesFullScreenContent: View {
                     .foregroundStyle(Palette.ai)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+        .allowsHitTesting(!isRunning && !isAnswered)
+    }
 
+    private func voiceActionsPane(_ ownerRequest: RequestForOwner) -> some View {
+        let isNaming = life.cards.naming == ownerRequest.ref
+        let isQueued = life.cards.isQueued(ownerRequest.ref)
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if !isNaming, !isQueued, ownerRequest.voiceGuessedOption == nil, ownerRequest.namingOption != nil {
-                // No guess: him first, then who was there. One tap names the voice at once.
+                // No guess: him first, then who was there — kept with the other answers so Duo split puts all
+                // tappable identity choices in the right pane alongside the rest of the answers.
                 let likely = ownerRequest.likelyPeople.filter { !$0.isOwner }.prefix(5)
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     Text("Who was there")
@@ -189,37 +197,32 @@ struct VoicesFullScreenContent: View {
                     }
                 }
             }
-        }
-        .allowsHitTesting(!isRunning && !isAnswered)
-    }
 
-    private func voiceActionsPane(_ ownerRequest: RequestForOwner) -> some View {
-        let isNaming = life.cards.naming == ownerRequest.ref
-        let isQueued = life.cards.isQueued(ownerRequest.ref)
-        return VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            if !isNaming, let reach = ownerRequest.voiceReachLine {
-                Text(reach)
-                    .font(.line)
-                    .foregroundStyle(Palette.muted)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity)
-            }
-
-            if isQueued {
-                QueuedAnswerView(
-                    chosenLabel: queuedLabel(ownerRequest),
-                    isSending: life.cards.isSavingQueued(ownerRequest.ref) || isRunning,
-                    cancelID: AID.askCancelQueued(ownerRequest.ref)
-                ) {
-                    tapped = nil
-                    Motion.animate { life.cancelQueued(ownerRequest.ref) }
+            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                if !isNaming, let reach = ownerRequest.voiceReachLine {
+                    Text(reach)
+                        .font(.line)
+                        .foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity)
                 }
-                .appears(Motion.fade)
-            } else if isNaming {
-                naming(ownerRequest)
-            } else {
-                answers(ownerRequest)
+
+                if isQueued {
+                    QueuedAnswerView(
+                        chosenLabel: queuedLabel(ownerRequest),
+                        isSending: life.cards.isSavingQueued(ownerRequest.ref) || isRunning,
+                        cancelID: AID.askCancelQueued(ownerRequest.ref)
+                    ) {
+                        tapped = nil
+                        Motion.animate { life.cancelQueued(ownerRequest.ref) }
+                    }
+                    .appears(Motion.fade)
+                } else if isNaming {
+                    naming(ownerRequest)
+                } else {
+                    answers(ownerRequest)
+                }
             }
 
             // His last tap that did not go through, until he taps again.
@@ -417,7 +420,7 @@ struct VoicesFullScreenContent: View {
         return Button(action: action) {
             HStack(spacing: Metrics.Spacing.s) {
                 if isDone { Glyph(.tick, size: 14).accessibilityHidden(true) }
-                Text(title).font(.heading).accessibleLineLimit().minimumScaleFactor(Self.pillMinimumScale)
+                Text(title).font(.bodyStrong).accessibleLineLimit().minimumScaleFactor(Self.pillMinimumScale)
             }
         }
         .answerPill(kind, size: pillSize, isBusy: isRunning && isMine, isDone: isDone, isDimmed: isWaiting)

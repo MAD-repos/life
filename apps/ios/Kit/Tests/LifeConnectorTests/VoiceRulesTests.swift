@@ -177,3 +177,42 @@ private func decodeVoice(_ json: String) throws -> RequestForOwner {
     #expect(sureMedia.voiceListRowTitle == "TV or video?")
     #expect(sureMedia.isVoiceListRowGuess)
 }
+
+@Test func voiceClipPrecedingLineDecodesAndSurvivesTrimAndReadAlong() throws {
+    let ask = try decodeVoice(
+        """
+        {
+          "ref": "voice:v5",
+          "cardVersion": "0000000000000006",
+          "group": "voice",
+          "title": "Is this Nina?",
+          "question": "Is this Nina?",
+          "asker": "Life",
+          "clips": [
+            {
+              "at": "2026-12-18T20:22:00Z",
+              "text": "Not yet, I’ll call them in the morning before they open the workshop so everything is ready in time for the afternoon delivery.",
+              "conversation": "Dinner at Paul’s",
+              "before": { "by": "Paul", "text": "Nina, did you tell them?" }
+            },
+            {
+              "at": "2026-12-17T10:00:00Z",
+              "text": "Sounds good to me.",
+              "conversation": "At the studio"
+            }
+          ],
+          "likelyPeople": [],
+          "options": [],
+          "links": []
+        }
+        """
+    )
+    let first = try #require(ask.clips.first)
+    let expected = RequestForOwner.Clip.Before(by: "Paul", text: "Nina, did you tell them?")
+    #expect(first.before == expected)
+    let trimmed = first.trimmed(to: 60)
+    #expect(trimmed.before == expected)
+    #expect(ReadAlongSource(trimmed).before == expected)
+    #expect(ask.clips[1].before == nil)
+    #expect(ReadAlongSource(ask.clips[1]).before == nil)
+}
