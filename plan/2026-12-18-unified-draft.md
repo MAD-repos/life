@@ -1,4 +1,4 @@
-# One draft, everywhere [REVIEWING rev 3]
+# One draft, everywhere [REVIEWING rev 5; IMPLEMENTING]
 
 Created: 2026-12-18
 Updated: 2026-12-18
@@ -103,6 +103,68 @@ Observable success:
       fields and blanking. A phone one build behind still works: a hand edit answers `kind: "edited"`, the same ref,
       the new `cardVersion` and `changed.state: "open"`, and its notification's word digest still refuses changed
       words (agents never edit in place, so words can't stay equal while the send changes).
+
+## Rev 4 amendments (council round 3; these override decisions 2, 5, 10 where they differ)
+
+A. **Lock placement and order.** Every `owner-requests.lock` caller is async (`oneAtATimeAcross`); never mix
+   `withSyncLock` on that file. Order: `owner-requests.lock` outside, the agent-service db transaction inside; nothing
+   holding the agent-service db waits on `owner-requests.lock`.
+   - Agent submit: take the lock around the whole tail — re-read `agentQuestionsNow`, recompute `askContestOf`
+     (re-runs `editReplacesOf`/`revisedOf`), then `claim(…write)`. Baseline is the submit's own first read; refuse
+     (stale) if any card it replaces or merges now has `handEditedAt` or a changed `cardVersion`.
+   - `askRevision`: lock + open check. `withdrawAnswer` (Undo): lock, re-check no `send-started` and the answer stands.
+   - Gate `recordDelivered`: lock, re-read, skip if the card is no longer pending, has `handEditedAt`, or is not open.
+B. **Send binds to its exact answer.** Under the lock before `send-started`: the standing answer must be the same
+   `answered` line this send carries (its `at`/revision) with no `send-started` after it, and
+   `draftVersionOf(stored) === answered.draftVersion`; then deliver the re-read stored draft, never the early copy.
+   Any pre-send failure, refusal or timeout write happens only if that exact answer still stands; otherwise return
+   stale without mutating the newer answer.
+C. **Hand edit:** append a silent `delivered` whenever delivery state is not `delivered` (pending, held,
+   visible-while-held); flush `unstoredVoidOf` first. An edited pending card can no longer be replaced by
+   `editReplacesOf` (test it).
+D. **In-flight sharing:** `saidOf` includes `cardVersion` for answers and edits; `repeatOf` checks it.
+E. **Old clients can't approve an edited draft.** PR B clients send `shownVersion` (the `cardVersion` they drew)
+   with every acting answer; the server refuses an acting answer without it on a card with `handEditedAt`
+   (`card_moved`, "open to answer"). This covers old digest notifications, old generic notifications (mail, reply,
+   file, reaction drafts) and old chat pages. Test removing then restoring a mention.
+F. **Wire overlap:** PR B keeps legacy `draft` (flat fields + blanking) beside `drafts`; a small **PR C** removes it
+   after phones have the PR B build.
+G. **Push:** a `cardVersion` change triggers only a best-effort removal, never a new push; subject-level dedupe stays.
+H. **`read_matter` keeps Later cards** with `laterUntil`; clients render "Back at <time>". No filtering.
+I. `cardsStampOf` lives in `host/messaging/chat-draft-visibility.ts`. `memory.md` names `owner-requests.lock` and
+   lists the edit, answer, send-started, Undo, withdrawal, submit and gate-delivery writers under it.
+J. Extra checks: Undo → edit → Send again before the first send resumes (only the second goes, once); Undo while a
+   send waits then Send (one send); gate delivery racing a hand edit; submit racing a hand edit (agent refused).
+
+## Rev 5 amendments (council round 4; override rev 4 where they differ)
+
+E'. **Replaces E (no `shownVersion`).** Old notifications are the only client that approves a card it re-read but
+   never drew. So `read_pending_owner_requests(pushId:)` omits a card with `handEditedAt` unless the caller passes the
+   PR B flag (`acceptsEdited: true`); an old notification then falls back to "Open to answer". Old in-app pages,
+   `editThenSend`, CLI, sign-in and connector agents keep answering with the `cardVersion` they drew or read; nothing
+   else changes. PR B's notification passes the flag and binds the `cardVersion` it showed (decision 5). Check: an old
+   notification (no flag) for an edited mail, file, reply, reaction and mention-changed chat draft cannot send.
+K. **Undo under the lock**, for `act === "send"`: refuse iff a send is in flight (`sendStarted && !send`) or a send
+   finished and this is not the matching unsend (`send && unsent !== send.eventId`). Queued, unstarted sends can be
+   undone; post-unsend Undo still reopens the card. Align `answer-undo.ts` guards.
+L. **Edit returns what it committed.** The edit writer returns the committed snapshot and its `cardVersion` from
+   inside the lock; the response never re-reads after release. Test: edit B commits between A's append and A's
+   response → A's Send with A's version is refused.
+M. **Answer identity.** `answered` stores `cardVersion`, `draftVersion` and a stable answer id (`answerRevisionOf` or
+   a per-line id; never `at` alone). `saidOf`/`repeatOf` match on the stored `cardVersion`, so idempotent retries
+   still match; edit in-flight sharing keys on `cardVersion`. A stale send throws `cardMoved` and writes nothing;
+   `preemptChatOf` re-checks that the answer stands.
+N. **Every withdrawal writer is under the lock** through a locked outer function calling an unlocked inner append
+   (the lock is not re-entrant): agent `withdraw` (re-checks `handEditedAt` vs turn start inside the lock), `keep`,
+   step-deleted withdrawals, `answered-himself`, `withdrawRequestsForDeletedSources`, `withdrawDraftsAnsweredInChat`,
+   `preemptChatOf`. No network or model await under the lock (`resolveAskDraft`, `checkAgent`, `ownerMomentNow` stay
+   before it). Add the agent-withdraw race to J.
+O. The `draft-edited` line and its silent `delivered` go in one `appendJsonl`; `gateStatesOf` treats `handEditedAt`
+   as silent.
+P. `read-submitted-request-version.ts` moves into `memory/owner-requests/` so locked memory writers can recompute
+   `cardVersion` without breaking `one-way.md`.
+Decision 10 holds: a phone one build behind can still edit and send in-app; only its notifications fall back to
+"Open to answer" for edited drafts.
 
 ## Lanes (owner: "stay in your lane")
 
