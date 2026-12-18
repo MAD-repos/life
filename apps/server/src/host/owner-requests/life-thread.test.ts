@@ -7,7 +7,7 @@ import {
   test as it,
   spyOn,
 } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
@@ -18,6 +18,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { StoredDraft } from "../../memory/asks/draft";
+import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { rateSubmittedRequest } from "../../memory/owner-requests/owner-request-after-answer";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
@@ -743,4 +744,82 @@ it("other-message-files-open: read_life_conversation mints recent and quoted cha
     .items.find((i) => i.ref === id)?.requestForOwner;
   expect(closed?.draft.recent[0]?.file.token).toStartWith("cf_");
   expect(closed?.draft.quoted.file.token).toStartWith("cf_");
+});
+
+it("thread-step-deleted: a closed card on a step he deleted leaves his conversation too, as the card itself would (DRAFT_READERS.lifeThread)", async () => {
+  const asked = new Date(Date.now() - 60_000);
+  const { id } = await submitOwnerRequest(
+    "agent_service",
+    {
+      context: "A made-up reason to ask.",
+      deadline: new Date(Date.now() + 2 * 86_400_000).toISOString(),
+      onSilence: null,
+      options: [
+        { id: "yes", label: "Yes" },
+        { icon: "drop", id: "no", label: "No" },
+      ],
+      question: "Order the cake?",
+      title: "Order the cake",
+    },
+    asked
+  );
+  // The card rests on a made-up step (no matter here to hold one, so it is written into its stored line).
+  writeFileSync(
+    OWNER_REQUESTS,
+    readFileSync(OWNER_REQUESTS, "utf8").replace(
+      `"id":"${id}",`,
+      `"id":"${id}","subject":"obs_0000000000c7",`
+    )
+  );
+  recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, asked);
+  await answerSubmittedRequest(id, ["yes"], undefined, { via: "connector" });
+  const refs = async () => JSON.stringify(await readLifeConversation());
+  expect(await refs()).toContain(id);
+  spies.push(
+    spyOn(
+      await import("../../memory/corrections/corrections"),
+      "deletionsNow"
+    ).mockReturnValue({ ...NO_DELETIONS, refs: new Set(["obs_0000000000c7"]) })
+  );
+  expect(await refs()).not.toContain(id);
+});
+
+it("thread-waiting-hidden: a draft waiting its turn on another asker's card into the same chat never shows in his conversation, even delivered (DRAFT_READERS.lifeThread)", async () => {
+  const asked = new Date(Date.now() - 60_000);
+  const draft = {
+    channel: "whatsapp",
+    styleDigest: "none",
+    text: "See you at seven",
+    to: "Climbing group",
+  };
+  const readChat = () => Promise.resolve({ ...draft, chat: "120363@g.us" });
+  const ask = (agent: string) =>
+    submitOwnerRequest(
+      "agent_service",
+      {
+        agent,
+        context: "A made-up reason to ask.",
+        deadline: new Date(Date.now() + 2 * DAY).toISOString(),
+        draft,
+        options: [
+          { id: "send", label: "Send it", outgoing: true },
+          { id: "skip", label: "Skip" },
+        ],
+        question: "Send this to the group?",
+        title: "Reply to the group",
+      },
+      asked,
+      readChat
+    );
+  const holder = await ask("agt_0a0a");
+  const waiting = await ask("agt_0b0b");
+  for (const id of [holder.id, waiting.id]) {
+    recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, asked);
+  }
+  expect(agentQuestionsNow().find((d) => d.id === waiting.id)?.state).toBe(
+    "waiting"
+  );
+  const shown = JSON.stringify(await readLifeConversation());
+  expect(shown).toContain(holder.id);
+  expect(shown).not.toContain(waiting.id);
 });

@@ -19,7 +19,7 @@ import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
 import { requestSubjectOf } from "../../memory/people/voice-guesses";
-import { readPaymentEvidenceProblem } from "../../memory/reads/payment-evidence";
+import { readDraftShown } from "../../memory/reads/draft-shown";
 import { chatRefOf } from "../../memory/refs/refs";
 import { isLocked } from "../../memory/store/memory-lock";
 import { CORRECTIONS, MEMORY } from "../../memory/store/memory-paths";
@@ -55,14 +55,14 @@ const FORGET_DAYS = 30;
 const UNSENT_REMOVAL_FOR_MS: number = DAY;
 
 interface Seen {
+  /** Each open card's `pushId` and his newest hand edit of it (`handEditedAt`): a newer edit removes its notification, once. */
+  edited?: Record<string, string>;
   /** The `pushId`s open at the last whole look (`whole`): one gone since is removed from his phone. */
   open?: string[];
   /** Each card's `pushId` and its subject's (`subjectIdOf`), and the last day it was seen open. */
   seen: Record<string, string>;
   /** Removal `pushId`s whose push the voice server did not take, keyed by first failure instant (idempotent retry, bounded to a day). */
   unsentRemovals?: Record<string, string>;
-  /** Each open card's `pushId` and his newest hand edit of it (`handEditedAt`): a newer edit removes its notification, once. */
-  edited?: Record<string, string>;
 }
 
 type Open = Pick<
@@ -93,7 +93,10 @@ function gateStatesOf(now: Date) {
   const cards = agentQuestionsNow(now);
   const open = cards.filter((d) => d.state === "open");
   const states = open.map((d) => [d.id, deliveryOf(d, now)] as const);
+  const isShown = readDraftShown("push", now);
   return {
+    /** Open cards pushes leave out by the one visibility rule (`DRAFT_READERS.push`): put off, deleted, waiting. */
+    hidden: new Set(open.flatMap((d) => (isShown(d) ? [] : [d.id]))),
     notDelivered: new Set(
       states.flatMap(([id, x]) => (x.state === "delivered" ? [] : [id]))
     ),
@@ -285,9 +288,10 @@ async function pushNew(
   open: Open[],
   whole: boolean,
   now = clock(),
+  gates = gateStatesOf(now),
   notifyOf = cardNotifyNow
 ) {
-  const { projects, silent } = gateStatesOf(now);
+  const { projects, silent } = gates;
   const { urgentWithinHours } = readPreferences();
   const today = dayNow(now);
   const before = readJson<Seen>(SEEN);
@@ -404,22 +408,23 @@ async function pushInOrder(
 /** Pushes what is new in his inbox. */
 export async function pushNewRequestsForOwner(now = clock()) {
   // A card the gate has not delivered yet (`pending` or `held`) is neither seen nor pushed: it pushes once delivered.
-  const { notDelivered } = gateStatesOf(now);
+  // Nor a card he put off: its notification goes at this whole look (`pendingRemovalsOf`), as from his screens.
+  const gates = gateStatesOf(now);
   const open = (await readInboxRequestsForOwner()).filter(
-    (c) => !notDelivered.has(c.ref)
+    (c) => !(gates.notDelivered.has(c.ref) || gates.hidden.has(c.ref))
   );
-  await pushNew(open, true, now);
+  await pushNew(open, true, now, gates);
 }
 
 /** Pushes the new open requests alone, from the requests' lines: no `readRequestsForOwner`, for while a run holds the memory lock. */
-const pushNewSubmittedRequests = (now = clock()) =>
-  pushNew(
+const pushNewSubmittedRequests = (now = clock()) => {
+  const gates = gateStatesOf(now);
+  return pushNew(
     agentQuestionsNow(now)
       .filter(
         (d) =>
           d.state === "open" &&
-          deliveryOf(d, now).state === "delivered" &&
-          readPaymentEvidenceProblem(d) === undefined
+          !(gates.notDelivered.has(d.id) || gates.hidden.has(d.id))
       )
       .map((d) => ({
         deadline: d.deadline,
@@ -430,8 +435,10 @@ const pushNewSubmittedRequests = (now = clock()) =>
         ref: d.id,
       })),
     false,
-    now
+    now,
+    gates
   );
+};
 
 /** What makes the watcher look at once (`onFileChange`): a request line, or his correction that settles a card (a
  * guessed person named), so its removal reaches his phone in a moment, not at the minute's look. */

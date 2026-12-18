@@ -1,10 +1,19 @@
-import { describe, expect, it, spyOn, test } from "bun:test";
+import { describe, expect, it, onTestFinished, spyOn, test } from "bun:test";
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { clock, DAY, HOUR } from "../../core/clock";
 import { INFERRED_PREFIX } from "../../records/inferred-person";
 import { gateMatterFixture } from "../../test-data/test-matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as corrections from "../corrections/corrections";
+import { NO_DELETIONS } from "../corrections/deletions";
 import * as icons from "../ledger/icon-picks";
+import { recordDelivered } from "../owner-requests/owner-request-delivery";
+import { submitOwnerRequest } from "../owner-requests/submit-owner-request";
 import { projectOf } from "../pages/situation-parts";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as payments from "../reads/payment-evidence";
 import { knownTestOf } from "../refs/ref-kinds";
+import { CORRECTIONS, OWNER_REQUESTS } from "../store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as folds from "./matter-folds";
 import type {
@@ -19,6 +28,7 @@ import {
   namedIdOf,
   needsYouOf,
   oneMatter,
+  openAgentQuestions,
   openMatters,
   readMatterProjectIds,
   waitingIdsOf,
@@ -572,4 +582,83 @@ describe("waiting (finding 11d)", () => {
     expect(ended).toStrictEqual(waitingIdsOf([seed({ ending: "done" })], now));
     expect(ended.has("matter_0000000000e1")).toBe(true);
   });
+});
+
+test("matter-row-visibility: a row waits on his answer to a card its page shows; never one he deleted, still one he put off (DRAFT_READERS.matterRow)", async () => {
+  onTestFinished(() => {
+    rmSync(OWNER_REQUESTS, { force: true });
+    rmSync(CORRECTIONS, { force: true });
+  });
+  const { id } = await submitOwnerRequest("agent_service", {
+    context: "A made-up reason to ask.",
+    deadline: new Date(clock().getTime() + 2 * DAY).toISOString(),
+    onSilence: null,
+    options: [
+      { id: "yes", label: "Yes" },
+      { icon: "drop", id: "no", label: "No" },
+    ],
+    question: "Order the cake?",
+    title: "Order the cake",
+  });
+  recordDelivered(id, { rules: ["good moment"], verdict: "deliver" });
+  const ids = () => openAgentQuestions().map((d) => d.id);
+  expect(ids()).toContain(id);
+  // Put off: its page keeps it with when it comes back, so its row still waits on him.
+  appendFileSync(
+    CORRECTIONS,
+    `${JSON.stringify({ at: clock().toISOString(), kind: "deferred", ref: id, schemaVersion: 1, until: new Date(clock().getTime() + HOUR).toISOString() })}\n`
+  );
+  expect(ids()).toContain(id);
+  const gone = spyOn(corrections, "deletionsNow").mockReturnValue({
+    ...NO_DELETIONS,
+    refs: new Set([id]),
+  });
+  try {
+    expect(ids()).not.toContain(id);
+  } finally {
+    gone.mockRestore();
+  }
+});
+
+test("matter-row-unsafe-and-step: a row never waits on a payment card whose evidence no longer holds, nor on a card on a step he deleted", async () => {
+  onTestFinished(() => rmSync(OWNER_REQUESTS, { force: true }));
+  const { id } = await submitOwnerRequest("agent_service", {
+    context: "A made-up reason to ask.",
+    deadline: new Date(clock().getTime() + 2 * DAY).toISOString(),
+    onSilence: null,
+    options: [
+      { id: "yes", label: "Yes" },
+      { icon: "drop", id: "no", label: "No" },
+    ],
+    question: "Pay the cake deposit?",
+    title: "Cake deposit",
+  });
+  // The card rests on a made-up step (no matter here to hold one, so it is written into its stored line).
+  writeFileSync(
+    OWNER_REQUESTS,
+    readFileSync(OWNER_REQUESTS, "utf8").replace(
+      `"id":"${id}",`,
+      `"id":"${id}","subject":"obs_0000000000c8",`
+    )
+  );
+  recordDelivered(id, { rules: ["good moment"], verdict: "deliver" });
+  const ids = () => openAgentQuestions().map((d) => d.id);
+  expect(ids()).toContain(id);
+  const unsafe = spyOn(payments, "readPaymentEvidenceProblem").mockReturnValue(
+    "the cited message was deleted"
+  );
+  try {
+    expect(ids()).not.toContain(id);
+  } finally {
+    unsafe.mockRestore();
+  }
+  const stepGone = spyOn(corrections, "deletionsNow").mockReturnValue({
+    ...NO_DELETIONS,
+    refs: new Set(["obs_0000000000c8"]),
+  });
+  try {
+    expect(ids()).not.toContain(id);
+  } finally {
+    stepGone.mockRestore();
+  }
 });

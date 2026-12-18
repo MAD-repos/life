@@ -49,7 +49,6 @@ import type { MoveEnded } from "../../memory/matters/move-ended";
 import { shownMoveEndsOf } from "../../memory/matters/move-ended";
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
 import { rateOffersOf } from "../../memory/owner-requests/owner-request-after-answer";
-import { isVisibleToOwner } from "../../memory/owner-requests/owner-request-delivery";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
@@ -60,15 +59,13 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 import { withNetworkIdentity } from "../../memory/people/network-identity";
 import { readPeopleStamp } from "../../memory/people/people-stamp";
 import { readPeople } from "../../memory/people/read-people";
+import { readDraftShown } from "../../memory/reads/draft-shown";
 import type { OpeningPart } from "../../memory/reads/opening-part";
 import {
   isInboxRequestForOwner,
   openingPartOf,
 } from "../../memory/reads/opening-part";
-import {
-  readPaymentEvidenceProblem,
-  withoutUnsafePaymentDetails,
-} from "../../memory/reads/payment-evidence";
+import { withoutUnsafePaymentDetails } from "../../memory/reads/payment-evidence";
 import { shownCardOf, threadEntryRefOf } from "../../memory/refs/refs";
 import { dayNow, readEventZone } from "../../memory/time/zone-store";
 import type { Correction } from "../../records/correction";
@@ -466,13 +463,12 @@ export async function readLifeConversation(
   );
   // Every card still open belongs to the first page, however old: what waits on him is never a page away.
   // Filter unsafe open payment cards before splitting `open` vs `closed` so withheld cards never reappear via `closedCardOf`.
+  // One visibility rule (`DRAFT_READERS.lifeThread`): his history shows, a card he put off stays as `later`; a card
+  // waiting its turn or deleted (its step's too) never shows, open or closed.
+  const isShown = readDraftShown("lifeThread", now);
   const cards = all.filter(
     (d) =>
-      (open.has(d.id) ? !o.before : d.at >= from) &&
-      d.at < to &&
-      isVisibleToOwner(d, now) &&
-      !gone.has(d.id) &&
-      !(d.state === "open" && readPaymentEvidenceProblem(d) !== undefined)
+      (open.has(d.id) ? !o.before : d.at >= from) && d.at < to && isShown(d)
   );
   const running = readAgentServiceStore(
     (db) =>

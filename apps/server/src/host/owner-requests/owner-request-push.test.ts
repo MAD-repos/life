@@ -9,7 +9,7 @@ import {
 } from "bun:test";
 import { appendFileSync, rmSync } from "node:fs";
 import { basename, dirname } from "node:path";
-import { clock, DAY } from "../../core/clock";
+import { clock, DAY, HOUR } from "../../core/clock";
 import { onFileChange } from "../../core/file-trigger";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as files from "../../core/files";
@@ -19,6 +19,9 @@ import { OWNER_ASKER } from "../../core/life-names";
 import { logEvents, logFileOf } from "../../core/log";
 import { pushIdOf } from "../../core/push-id";
 import { cursorAt } from "../../memory/asks/draft";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as corrections from "../../memory/corrections/corrections";
+import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
@@ -29,7 +32,6 @@ import { typedRequestOf } from "../../memory/owner-requests/request-submission";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryLock from "../../memory/store/memory-lock";
 import { CORRECTIONS, MATTER_LOG } from "../../memory/store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -326,6 +328,24 @@ test("while a run holds the lock a new request still pushes, from its own lines 
   expect(push).toHaveBeenCalledTimes(1);
 });
 
+test("push-locked-deleted: while a run holds the lock, a card he deleted never pushes from its own lines (DRAFT_READERS.push)", async () => {
+  open = cards(2);
+  await pushNewRequestsForOwner();
+  await forget();
+  held.mockReturnValue(true);
+  const { id } = await ask();
+  const gone = spyOn(corrections, "deletionsNow").mockReturnValue({
+    ...NO_DELETIONS,
+    refs: new Set([id]),
+  });
+  try {
+    await pushNewRequestsIfChanged();
+  } finally {
+    gone.mockRestore();
+  }
+  expect(push).not.toHaveBeenCalled();
+});
+
 // typed-card-never-pushes: his typed card is delivered silently in its ask's own append, so a push read between that write
 // and any later line (the watcher's, the lock held or not) never sees it undelivered, and no default reader sees it at all.
 test("typed-card-never-pushes: his typed card is asked and silently delivered in one append, and nothing pushes it", async () => {
@@ -546,6 +566,41 @@ test("push-edited-before-first-push: a card he edited before its first push tick
   push.mockClear();
   const id = await deliveredDraftCard();
   await editDraftByHand(id, { bubbles: [{ i: 0, text: "See you at eight" }] });
+  open = shownWith(id);
+  await pushNewRequestsForOwner();
+  await pushNewRequestsForOwner();
+  expect(push.mock.calls).toEqual([]);
+});
+
+/** His Later on card `id` until an hour from now. */
+const putOff = (id: string) =>
+  appendFileSync(
+    CORRECTIONS,
+    `${JSON.stringify({ at: clock().toISOString(), kind: "deferred", ref: id, schemaVersion: 1, until: new Date(clock().getTime() + HOUR).toISOString() })}\n`
+  );
+
+test("push-later-goes: a card he put off leaves his phone at the next look and is never pushed while put off, as on his screens (DRAFT_READERS.push)", async () => {
+  open = cards(1);
+  await pushNewRequestsForOwner();
+  const id = await deliveredDraftCard();
+  open = shownWith(id);
+  await pushNewRequestsForOwner();
+  expect(push.mock.calls.map(([p]) => p.kind)).toEqual(["requestForOwner.new"]);
+  push.mockClear();
+  putOff(id);
+  await pushNewRequestsForOwner();
+  await pushNewRequestsForOwner();
+  expect(push.mock.calls).toEqual([
+    [{ kind: "requestsForOwner.removed", removed: [pushIdOf(id)] }],
+  ]);
+});
+
+test("push-later-never: a card he put off before its first look is never pushed while put off", async () => {
+  open = cards(1);
+  await pushNewRequestsForOwner();
+  push.mockClear();
+  const id = await deliveredDraftCard();
+  putOff(id);
   open = shownWith(id);
   await pushNewRequestsForOwner();
   await pushNewRequestsForOwner();

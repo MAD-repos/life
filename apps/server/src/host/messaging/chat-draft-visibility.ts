@@ -15,6 +15,7 @@ import {
   isSendingOf,
 } from "../../memory/owner-requests/submitted-request-state";
 import type { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { readPaymentEvidenceProblem } from "../../memory/reads/payment-evidence";
 import { chatRefOf } from "../../memory/refs/refs";
 
 const chatRefOfKey = (key: string): string => {
@@ -30,7 +31,34 @@ const cardWithStopped = (
   return why ? { ...c, stoppedWhy: why } : c;
 };
 
-/** Each open card the chat page shows (`draftVisibilityOf`, its `chatPage` reasons), by its chat ref (`openCardsByChat`'s key is already folded, `chatKeyOf`: a WhatsApp draft to a `@lid` lands on its phone-JID row); a remainder card carries why its original stopped. */
+/** Whether `c` is an agent's payment draft whose cited evidence no longer holds (`readPaymentEvidenceProblem`, at once for a card with no payment details). */
+const isUnsafeCard = (c: Card) =>
+  !isOwnerComposedMessage(c) && readPaymentEvidenceProblem(c) !== undefined;
+
+/**
+ * `cards` without an agent's payment draft whose cited evidence stopped holding since they were read: a source deletes
+ * its message (WhatsApp's delete for everyone, a mail deleted) with no line of Life's, so a warm fold re-checks
+ * what it keeps. The same map when none fails, so the stamp moves only on a drop.
+ */
+export const withoutUnsafeCardsOf = (
+  cards: Map<string, Card[]>
+): Map<string, Card[]> => {
+  let kept: Map<string, Card[]> | undefined;
+  for (const [ref, list] of cards) {
+    const safe = list.filter((c) => !isUnsafeCard(c));
+    if (safe.length !== list.length) {
+      kept ??= new Map(cards);
+      if (safe.length > 0) {
+        kept.set(ref, safe);
+      } else {
+        kept.delete(ref);
+      }
+    }
+  }
+  return kept ?? cards;
+};
+
+/** Each open card the chat page shows (`draftVisibilityOf`, its `chatPage` reasons, an unsafe payment draft's included), by its chat ref (`openCardsByChat`'s key is already folded, `chatKeyOf`: a WhatsApp draft to a `@lid` lands on its phone-JID row); a remainder card carries why its original stopped. */
 const cardsByRef = (
   cards: Card[],
   now: Date,
@@ -49,7 +77,13 @@ const cardsByRef = (
     const visible = list.filter((c) =>
       isShownTo(
         "chatPage",
-        draftVisibilityOf(c, { deleted, laterUntil: laterOf(c), now })
+        draftVisibilityOf(c, {
+          deleted,
+          // An agent's payment draft whose cited evidence no longer holds (a message he deleted) never shows, nor sends.
+          isUnsafe: isUnsafeCard(c),
+          laterUntil: laterOf(c),
+          now,
+        })
       )
     );
     if (visible.length > 0) {

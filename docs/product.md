@@ -191,6 +191,13 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   never Ask Life. While Life redrafts after someone wrote or on his change, "Updating reply…"
   stands in Send's place. His edit anywhere is the draft everywhere, and takes back the notification that showed the
   old words.
+- Where a draft shows follows one rule (`DRAFT_READERS`): the chat page hides a card he put off; its matter's page
+  keeps it and says when it comes back, its matter's row still counts it, and his conversation keeps it as put off;
+  its notification leaves his phone and none comes while it is put off. A card he deleted, or one on a step he
+  deleted, shows nowhere, his conversation's history included. An open agent payment card whose cited message is gone
+  (deleted by him or at its source) shows nowhere and can't be answered; once closed, it stays in his conversation's
+  history with its bank details taken out. The gate's holds hide a card everywhere, except an urgent one he can act on now, on strong
+  evidence, waiting out a bad moment: that one shows on his screens but never buzzes.
 - A draft he sends from a chat page stays where it is, header and all: each bubble turns from dashed to sent in place,
   then "✓ Sent" with where it went, and leaves the foot as its own message lands above, so the page never jumps and no
   words show twice. One that may have gone offers only "Open the chat ↗" and "Copy the text", never a second Send. A

@@ -23,6 +23,7 @@ import type {
 } from "../../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
+import { readDraftShown } from "../../memory/reads/draft-shown";
 import {
   inboxOf,
   isInboxRequestForOwner,
@@ -81,11 +82,42 @@ function readHeld(): HeldRead | null {
   };
 }
 
-/** Every open check now (`readRequestsForOwner`), of every kind, excluding agent payment cards whose cited evidence fails live provenance. */
-export const readOpenRequests = async (o: { coldNamingWaitMs?: number } = {}) =>
-  (await readRequestsForOwner(readHeld(), monthBudgetOf(), o)).filter(
-    isSafePaymentCard
-  );
+/**
+ * Every open check now (`readRequestsForOwner`), of every kind, excluding agent payment cards whose cited evidence
+ * fails live provenance. An agent's card shows by the one visibility rule (`DRAFT_READERS.inbox`), so his inbox and
+ * every screen read the same card the same way.
+ */
+export const readOpenRequests = async (
+  o: { coldNamingWaitMs?: number; now?: Date } = {}
+) => {
+  const open = await readRequestsForOwner(readHeld(), monthBudgetOf(), o);
+  return open.filter(readIsRequestShownTo("inbox", o.now));
+};
+
+/**
+ * Whether reader `reader` shows open request `c` now: an agent's card by the one visibility rule (`readDraftShown`,
+ * its payment check included), any other by its payment check alone (`isSafePaymentCard`).
+ */
+const readIsRequestShownTo = (
+  reader: "inbox" | "readMatter",
+  now = clock()
+) => {
+  const stored = readAll();
+  const isShown = readDraftShown(reader, now);
+  return (
+    c: { group?: string | null; ref?: string } & PaymentEvidenceCard
+  ): boolean => {
+    const d =
+      c.group === "agent question" && c.ref !== undefined
+        ? stored.get(c.ref)
+        : undefined;
+    // Each card here is open by the inbox's own reading (an answer whose look never finished is voided); the rule
+    // judges the rest.
+    return d === undefined
+      ? isSafePaymentCard(c)
+      : isShown({ ...d, state: "open" });
+  };
+};
 
 /**
  * How long a screen waits for the voice server's first naming queue (`readNamingQueue`): then it shows the rest, and a
@@ -103,7 +135,7 @@ export const isSafePaymentCard = (
 export const readInboxRequestsForOwner = async () =>
   (await readOpenRequests()).filter(isInboxRequestForOwner);
 
-/** Every open check now with the key it was read from (`ownerRequestsAndKeyNow`): for the connector's versioned reads, withholding unsafe payment cards and folding withheld refs into the key. */
+/** Every open check now with the key it was read from (`ownerRequestsAndKeyNow`): for the connector's versioned reads, the cards his inbox shows (`readIsRequestShownTo`), the refs it hides folded into the key (a deletion or a Later changes no request line). */
 export const readOpenRequestsAndKey = async (
   o: { coldNamingWaitMs?: number; forMatters?: boolean } = {}
 ): ReturnType<typeof ownerRequestsAndKeyNow> => {
@@ -112,19 +144,20 @@ export const readOpenRequestsAndKey = async (
     monthBudgetOf(),
     o
   );
-  const safe: typeof requestsForOwner = [];
-  const withheld: string[] = [];
+  const isShown = readIsRequestShownTo("inbox");
+  const shown: typeof requestsForOwner = [];
+  const hidden: string[] = [];
   for (const c of requestsForOwner) {
-    if (isSafePaymentCard(c)) {
-      safe.push(c);
+    if (isShown(c)) {
+      shown.push(c);
     } else if (c.ref) {
-      withheld.push(c.ref);
+      hidden.push(c.ref);
     }
   }
   return {
     generation,
-    key: withheld.length > 0 ? `${key}|withheld:${withheld.join(",")}` : key,
-    requestsForOwner: safe,
+    key: hidden.length > 0 ? `${key}|hidden:${hidden.join(",")}` : key,
+    requestsForOwner: shown,
   };
 };
 
@@ -255,7 +288,9 @@ export const matterRequestsForOwnerOf = (
 ) => {
   const laterOf = readLaterUntil();
   return requestsForReaderOf(
-    requestsOnMatterOf(open, id).map(requestWithEventZones),
+    requestsOnMatterOf(open, id)
+      .filter(readIsRequestShownTo("readMatter"))
+      .map(requestWithEventZones),
     his
   )
     .map(withRequestDeepLink)

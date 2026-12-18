@@ -1,4 +1,4 @@
-import { expect, it, onTestFinished } from "bun:test";
+import { expect, it, onTestFinished, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
 import { MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
@@ -9,6 +9,8 @@ import {
 } from "../../memory/owner-requests/draft-visibility";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as payments from "../../memory/reads/payment-evidence";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import type { Card } from "./chat-draft-visibility";
@@ -188,4 +190,67 @@ it("cards-stamp-moves-on-edit: his hand edit moves the chat's card stamp (open p
   const after = cardsStampOf({ cards: new Map([["chat:a", [edited]]]) });
   expect(after).not.toEqual(before);
   expect(JSON.stringify(after)).toContain("dec_0000000000e1");
+});
+
+it("draft-readers-table: every reader shows each case as the one rule says (one draft, shown wherever it should be)", () => {
+  const all = [
+    "chatPage",
+    "readMatter",
+    "matterRow",
+    "inbox",
+    "push",
+    "lifeThread",
+  ] as const;
+  // Which readers show each case. Screens of the chat hide what he put off; the places that list what he owes keep
+  // it; pushes stay quieter than any screen; his conversation keeps his history (an answered card).
+  const Shown: Record<string, readonly (typeof all)[number][]> = {
+    answered: ["lifeThread"],
+    deleted: [],
+    delivered: all,
+    held: [],
+    "his typed card": all,
+    later: ["readMatter", "matterRow", "inbox", "lifeThread"],
+    pending: ["readMatter", "matterRow", "inbox"],
+    "sent back": [],
+    "visible while held": all,
+    waiting: [],
+  };
+  for (const { card, name } of CASES) {
+    const v = draftVisibilityOf(card, {
+      deleted: DELETED,
+      laterUntil: card.id === LATER ? ahead(MIN) : undefined,
+      now: NOW,
+    });
+    expect(
+      all.filter((r) => isShownTo(r, v)),
+      name
+    ).toEqual([...(Shown[name] ?? [])]);
+  }
+  // An agent's payment card whose evidence no longer holds (a message he deleted): no reader shows it.
+  const unsafe = draftVisibilityOf(cardOf(1), {
+    deleted: DELETED,
+    isUnsafe: true,
+    now: NOW,
+  });
+  expect(all.filter((r) => isShownTo(r, unsafe))).toEqual([]);
+});
+
+it("chat-page-unsafe-payment: an agent's payment draft whose evidence no longer holds leaves the chat page; his own typed card is never checked", () => {
+  const safe = cardOf(1);
+  const unsafe = cardOf(2);
+  const typed = cardOf(3, { origin: "typed" });
+  const check = spyOn(
+    payments,
+    "readPaymentEvidenceProblem"
+  ).mockImplementation((c) =>
+    "id" in c && c.id === unsafe.id
+      ? "the cited message was deleted"
+      : undefined
+  );
+  onTestFinished(() => check.mockRestore());
+  const shown = [
+    ...readVisibleCards([safe, unsafe, typed], NOW, DELETED).cards.values(),
+  ].flatMap((list) => list.map((c) => c.id));
+  expect(shown.toSorted()).toStrictEqual([safe.id, typed.id]);
+  expect(check).not.toHaveBeenCalledWith(typed);
 });

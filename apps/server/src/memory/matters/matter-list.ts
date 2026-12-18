@@ -21,6 +21,7 @@ import {
 } from "../pages/situation-parts";
 import type { People } from "../people/read-people";
 import { meant, readPeople } from "../people/read-people";
+import { readDraftShown } from "../reads/draft-shown";
 import { rankContextOf, rankedMattersOf } from "../reads/read-open-items";
 import type { MoveGate } from "../reads/your-move";
 import {
@@ -109,9 +110,11 @@ export interface MatterRow {
 /** A matter's project as the readers give it: its id, name and status as stored in his directory. */
 type MatterProject = Pick<Project, "id" | "name" | "status">;
 
-/** The requests he has not answered yet, for `nextStepNow`. */
-export const openAgentQuestions = () =>
-  agentQuestionsNow().filter((d) => d.state === "open");
+/** The requests he has not answered yet that its page shows (`DRAFT_READERS.matterRow`), for `nextStepNow`: a row never waits on his answer to a card he deleted or one withheld as unsafe. */
+export const openAgentQuestions = (now = clock()) => {
+  const isShown = readDraftShown("matterRow", now);
+  return agentQuestionsNow(now).filter((d) => d.state === "open" && isShown(d));
+};
 
 /** `list`, or nothing when it is empty. */
 const some = <T>(list: T[]) => (list.length > 0 ? list : undefined);
