@@ -30,6 +30,7 @@ import {
   stepNow,
 } from "./setup-state.js";
 import {
+  createClaudeLines,
   createCodexActions,
   createStepsUI,
   runFlowSteps,
@@ -136,7 +137,9 @@ function draw() {
     .join("");
   /** @type {HTMLButtonElement} */
   const back = document.getElementById("back");
-  back.hidden = stepAt() <= 0;
+  back.hidden =
+    stepAt() <= 0 ||
+    (stepNow() === "ai" && S.ai === "claude" && S.flows.ai?.running);
   /** @type {HTMLButtonElement} */
   const goButton = document.getElementById("go");
   const label = answer();
@@ -218,6 +221,11 @@ function wire() {
 }
 
 function tap(el) {
+  if (el.dataset.cancel === "ai" && S.ai === "claude") {
+    const flow = S.flows.ai;
+    flow?.lines[flow.at]?.controller?.abort();
+    return;
+  }
   if (codex.isCodexTap(el)) {
     return;
   }
@@ -502,40 +510,14 @@ async function waitFor(test, seconds) {
   return false;
 }
 function aiLines(choice) {
-  return choice === "codex" ? codex.codexLines() : providerLines(choice);
-}
-function providerLines(choice) {
-  const lines = [];
-  if (choice !== "openrouter") {
-    lines.push({
-      fix: "Try again",
-      run: async () => {
-        const installed = await command(
-          ["sign-in", "claude", "install"],
-          undefined,
-          (line) => {
-            if (line === "installing") {
-              lines[0].t = "Install Claude Code";
-              lines[0].wait = "Installing…";
-              draw();
-            }
-          }
-        );
-        return installed.code === 0;
-      },
-      t: "Claude Code, found on this PC",
-      wait: "Checking…",
-      why: "Claude Code didn't install.",
-    });
-    lines.push({
-      fix: "Try again",
-      run: async () => (await command(["sign-in", "claude"])).code === 0,
-      t: "Sign in to Claude",
-      wait: "Waiting for you to sign in…",
-      why: "You didn't finish signing in to Claude.",
-    });
+  if (choice === "codex") {
+    return codex.codexLines();
   }
-  if (choice !== "claude") {
+  if (choice === "claude") {
+    return createClaudeLines({ command, draw });
+  }
+  const lines = [];
+  if (choice === "openrouter") {
     lines.push({
       fix: "Try again",
       run: async () => (await command(["sign-in", "openrouter"])).code === 0,
@@ -565,9 +547,13 @@ function providerLines(choice) {
 }
 /** He picked how Life thinks: the flow's lines, then the command it starts with. A tap while the flow runs changes nothing. */
 function pickAi(choice) {
-  if (S.flows.ai?.running === true) {
+  if (
+    S.flows.ai?.running === true ||
+    aiPicks().every((pick) => pick.id !== choice)
+  ) {
     return;
   }
+  S.openedUrl = "";
   S.ai = choice;
   S.needsAI = true;
   S.flows.ai = {

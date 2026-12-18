@@ -289,7 +289,9 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   (`piRouteOf`). Off when another engine is selected.
 - Claude in setup, with no Claude Code on the Mac: Life runs Anthropic's installer (`https://claude.ai/install.sh`, the
   download only, nothing of his; Windows, its PowerShell form, `claude.ai/install.ps1`, the same); Claude Code's sign-in
-  is its own, in his browser. Not choosing Claude sends nothing.
+  is its own, in his browser. On Windows, Life uses the native executable in `%USERPROFILE%\.local\bin`,
+  with a separate Claude login in `%LOCALAPPDATA%\Life\claude`. Only the Claude authorization link reaches
+  the local setup page. Not choosing Claude sends nothing.
   For its quota reserve, Life asks Claude Code's `/usage` command: the program reads subscription usage from
   Anthropic with its own login, with no model call or memory text. Life never reads its sign-in token or keeps the
   command's session analytics. Choosing another engine stops these usage reads.

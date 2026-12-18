@@ -48,7 +48,7 @@ const AGENT_SERVICE_IMPORT = /from "[^"]*\/agent-service\//;
 const EXPORTED_FUNCTION =
   /^export (?:async )?function (\w+)|^export const (\w+)\s*=\s*(?:async\s*)?(?:<[^>]*>\s*)?\(/gm;
 const MODEL_SPAWN =
-  /"claude",\s*"-p"|"codex",\s*"exec"|CODEX_BIN,\s*"exec"|"app-server"|@anthropic-ai\/claude-agent-sdk|\[\s*process\.execPath|\/chat\/completions|process\.env\.LIFE_FOUNDATION_MODEL/;
+  /"claude",\s*"-p"|claudeProgram\(\),\s*"-p"|"codex",\s*"exec"|CODEX_BIN,\s*"exec"|"app-server"|@anthropic-ai\/claude-agent-sdk|\[\s*process\.execPath|\/chat\/completions|process\.env\.LIFE_FOUNDATION_MODEL/;
 // Only OTA's exact launchd program arguments are a known non-model Bun child; other Bun children stay guarded.
 const OTA_PROGRAM = /\[\s*process\.execPath,\s*"run",\s*scriptPath\s*\]/g;
 const withoutOtaProgram = (among: Map<string, string>) =>

@@ -11,10 +11,17 @@ import { join } from "node:path";
 import { cliEnv } from "../../core/cli-env";
 import { MIN } from "../../core/clock";
 import { sha256Hasher } from "../../core/hash";
-import { exec, readProgram } from "../../core/proc";
+import { linesFrom } from "../../core/line-stream";
+import { exec } from "../../core/proc";
 import { writeSignInKey } from "../../core/secret";
 import { engineKeys } from "../../models/llm";
-import { readClaudeAuthStatus } from "../../models/runtime-auth";
+import {
+  claudeEnvOf,
+  claudeInstalled,
+  claudeProgram,
+  readClaudeAuthStatus,
+  readClaudeLoginDir,
+} from "../../models/runtime-auth";
 import { hostPlatform } from "../platform/host-platform";
 
 // The sign-in command: a key or an account made in his own browser, which the setup window runs and reads line by line.
@@ -140,14 +147,36 @@ export async function signInOpenRouter(
   return { ok: true };
 }
 
-/** Whether Claude Code is on this Mac, as the engine check reads it: `readProgram` gives the bare name back when not. */
-const isClaudeFound = () => readProgram("claude") !== "claude";
+/** An npm shim or a desktop app alias cannot complete Claude Code’s browser login. */
+async function hasClaudeCode() {
+  const program = claudeProgram();
+  if (!claudeInstalled(program)) {
+    return false;
+  }
+  if (!hostPlatform.windows) {
+    return true;
+  }
+  const status = await exec([program, "auth", "status", "--json"], {
+    env: claudeEnvOf(readClaudeLoginDir()),
+    timeout: 15_000,
+  });
+  return typeof parseClaudeLoginState(status.stdout) === "boolean";
+}
 
-/** Claude Code's installer, when it isn't on this Mac. */
+export function parseClaudeLoginState(stdout: string): boolean | undefined {
+  try {
+    const status = JSON.parse(stdout);
+    return typeof status?.loggedIn === "boolean" ? status.loggedIn : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Install Claude Code when its native login is unavailable. */
 export async function installClaude(
   installing: () => void
 ): Promise<SignInResult> {
-  if (isClaudeFound()) {
+  if (await hasClaudeCode()) {
     return { ok: true };
   }
   installing();
@@ -155,11 +184,12 @@ export async function installClaude(
     env: cliEnv(),
     timeout: WAIT,
   });
-  return installed.code === 0
+  return installed.code === 0 &&
+    (!hostPlatform.windows || (await hasClaudeCode()))
     ? { ok: true }
     : {
         error: "Claude Code's installer failed.",
-        exitCode: installed.code,
+        exitCode: installed.code || 1,
         ok: false,
       };
 }
@@ -190,14 +220,50 @@ const pageCatcherOf = (folder: string) => {
   return { browser, page };
 };
 
+/** Only return known explanations. Raw login output may contain a private link or code. */
+export function claudeLoginProblemOf(line: string) {
+  if (/git.bash/i.test(line)) {
+    return "Claude needs Git Bash on this PC. Install Git for Windows and reopen Life.";
+  }
+  if (
+    /timed? ?out|network|ENOTFOUND|ECONN|certificate|fetch failed/i.test(line)
+  ) {
+    return "Claude couldn’t reach Anthropic. Check your connection and try again.";
+  }
+  if (/permission denied|access is denied|EACCES|EPERM/i.test(line)) {
+    return "Windows blocked Claude’s login. Check that you can run Claude Code on this PC.";
+  }
+  return undefined;
+}
+
+/** Windows Claude Code also prints a single-use fallback URL. No other CLI output goes to setup. */
+export function windowsClaudePageOf(line: string) {
+  const page = line.trim();
+  if (
+    !/^https:\/\/claude\.ai\/oauth\/authorize\?[A-Za-z0-9_-]{32,160}$/u.test(
+      page
+    )
+  ) {
+    return;
+  }
+  return page;
+}
+
 /** Claude Code's sign-in in his browser: its own login runs, the page it opens is handed on (Life opens it, and again
  * on his tap), and its status says when he is in. */
 export async function signInClaude(
   signal: AbortSignal,
   open?: (url: string) => void
 ): Promise<SignInResult> {
-  const program = readProgram("claude");
-  if ((await readClaudeAuthStatus(program)).loggedIn) {
+  const program = claudeProgram();
+  if (!claudeInstalled(program)) {
+    return {
+      ok: false,
+      error: "Life couldn’t find Claude Code. Reopen Life and try again.",
+    };
+  }
+  const loginDir = hostPlatform.windows ? readClaudeLoginDir() : undefined;
+  if ((await readClaudeAuthStatus(program, loginDir)).loggedIn) {
     return { ok: true };
   }
   const folder =
@@ -216,13 +282,38 @@ export async function signInClaude(
       open(page);
     }
   };
-  const login = Bun.spawn([program, "auth", "login"], {
-    env: catcher ? { ...cliEnv(), BROWSER: catcher.browser } : cliEnv(),
-    stderr: "ignore",
-    stdin: "ignore",
-    stdout: "ignore",
+  const args = [program, "auth", "login"];
+  if (hostPlatform.windows) {
+    args.push("--claudeai");
+  }
+  const login = Bun.spawn(args, {
+    env: catcher
+      ? { ...cliEnv(), BROWSER: catcher.browser }
+      : claudeEnvOf(loginDir),
+    stderr: "pipe",
+    stdin: hostPlatform.windows ? "pipe" : "ignore",
+    stdout: "pipe",
     windowsHide: true,
   });
+  let problem: string | undefined;
+  const consume = async (stream: ReadableStream<Uint8Array>) => {
+    for await (const line of linesFrom(stream)) {
+      if (hostPlatform.windows) {
+        problem ??= claudeLoginProblemOf(line);
+      }
+      if (hostPlatform.windows && open && !isHandedOn && !signal.aborted) {
+        const page = windowsClaudePageOf(line);
+        if (page) {
+          isHandedOn = true;
+          open(page);
+        }
+      }
+    }
+  };
+  const drained = Promise.all([
+    consume(login.stdout),
+    consume(login.stderr),
+  ]).catch(() => undefined);
   const stopped = Promise.withResolvers<void>();
   const abort = () => {
     login.kill();
@@ -232,16 +323,27 @@ export async function signInClaude(
   try {
     for (let waited = 0; waited < WAIT; waited += WAIT_STEP) {
       // biome-ignore lint/performance/noAwaitInLoops: bounded authentication polling, interrupted when setup closes
-      await Promise.race([Bun.sleep(WAIT_STEP), stopped.promise]);
+      await Promise.race([Bun.sleep(WAIT_STEP), stopped.promise, login.exited]);
       if (signal.aborted) {
         return { ok: false };
       }
       handOn();
       if (
-        waited % STATUS_STEP === 0 &&
-        (await readClaudeAuthStatus(program)).loggedIn
+        (login.exitCode !== null || waited % STATUS_STEP === 0) &&
+        (await readClaudeAuthStatus(program, loginDir)).loggedIn
       ) {
         return { ok: true };
+      }
+      if (login.exitCode !== null) {
+        await drained;
+        return {
+          ok: false,
+          error:
+            problem ??
+            (isHandedOn
+              ? "Claude didn’t confirm the account. Try again and finish in the browser on this PC."
+              : "Claude couldn’t open sign-in. Check your connection and try again."),
+        };
       }
     }
     return { error: "Claude: no sign-in in 10 minutes.", ok: false };
