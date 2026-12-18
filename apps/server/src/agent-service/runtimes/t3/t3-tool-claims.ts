@@ -67,7 +67,7 @@ export function claimT3Tools(
 export function claimPiTurn(thread: string, secret: string) {
   const a = armed.get(thread);
   if (!(a && same(secret, BRIDGE_SECRET))) {
-    return undefined;
+    return;
   }
   const grant = a.pi;
   delete a.pi;

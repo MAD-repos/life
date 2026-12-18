@@ -315,7 +315,7 @@ export function t3RuntimeOf(
 
   function unavailable(r: Running, instanceId: "pi" | "codex") {
     if (r.instances[instanceId] !== undefined) {
-      return undefined;
+      return;
     }
     return instanceId === "pi"
       ? "Pi needs its CLI, Life extension and OpenRouter key"

@@ -67,7 +67,6 @@ export async function askSpendingStop(
             what: "spending.unasked",
             ...errorOf(error),
           });
-          return undefined;
         });
   const answer =
     r?.status === 200 ? parseSpendingAnswer(await r.json()) : undefined;

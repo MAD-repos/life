@@ -259,17 +259,18 @@ export function t3ClientOf(
       const follow = following.get(frame.requestId);
       for (const v of frame.values) {
         const item = streamItemOf(v);
-        if (follow && item.kind !== "other") {
-          // Never heard twice: a resumed stream may repeat what came before its gap.
-          if (
-            follow.afterSequence !== undefined &&
-            item.sequence <= follow.afterSequence
-          ) {
-            continue;
-          }
-          follow.afterSequence = item.sequence;
-          follow.hear(item);
+        if (!(follow && item.kind !== "other")) {
+          continue;
         }
+        // Never heard twice: a resumed stream may repeat what came before its gap.
+        if (
+          follow.afterSequence !== undefined &&
+          item.sequence <= follow.afterSequence
+        ) {
+          continue;
+        }
+        follow.afterSequence = item.sequence;
+        follow.hear(item);
       }
       return;
     }
