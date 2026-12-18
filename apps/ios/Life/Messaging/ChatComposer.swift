@@ -81,15 +81,18 @@ struct ChatComposer: View {
     }
 
     private var canSend: Bool { into.map { life.messaging.canSend(in: target, through: $0.source) } ?? false }
-    private var draftRevision: String? { page.read.value?.draft.map { "\($0.requestForOwner):\($0.cardVersion)" } }
-    private var activeDraftSendOption: String? {
-        guard let edit = draftEdit else { return nil }
-        return page.read.value?.draft.flatMap { $0.requestForOwner == edit.ref ? $0.composerSendOption : nil }
+    private var draftRevision: String {
+        page.drafts.map { "\($0.requestForOwner):\($0.cardVersion)" }.joined(separator: ",")
     }
+    /// The option that sends the draft `ref` of this page (`DraftAnswers`, by its role); nil: it can't be sent.
+    private func sendOption(of ref: String) -> String? {
+        page.draftCard(ref).flatMap { DraftAnswers(options: $0.options).send?.id }
+    }
+    private var activeDraftSendOption: String? { draftEdit.flatMap { sendOption(of: $0.ref) } }
     private var isDraftEditSendReady: Bool {
         guard let submission = life.cards.captureDraftEditSubmission(in: target) else { return false }
         let reachable: Bool = activeDraftSendOption != nil ? canSend : !life.isOutOfReach
-        return reachable && submission.isComplete && sends.answeringDraft != submission.edit.ref
+        return reachable && submission.isComplete && !sends.answeringDrafts.contains(submission.edit.ref)
     }
 
     var body: some View {
@@ -137,16 +140,14 @@ struct ChatComposer: View {
             }
         }
         .onChange(of: draftRevision) {
-            if page.read.value?.draft != nil { page.draftAskID = nil }
-            sends.redrafted()
+            if !page.drafts.isEmpty { page.draftAskID = nil }
+            sends.redrafted(page.drafts)
             guard page.read.value != nil,
                 let submission = life.cards.captureDraftEditSubmission(in: target),
-                sends.answeringDraft != submission.edit.ref
+                !sends.answeringDrafts.contains(submission.edit.ref)
             else { return }
-            let current: LifeWire.ChatPage.Draft? = page.read.value?.draft
-            let matches: Bool =
-                current?.requestForOwner == submission.edit.ref
-                && current?.cardVersion == submission.edit.cardVersion
+            // His edit stands while its card is on the page at the version he opened.
+            let matches: Bool = page.draftCard(submission.edit.ref)?.cardVersion == submission.edit.cardVersion
             guard !matches else { return }
             life.cards.cancelDraftEdit(in: target)
             if submission.hasHandEditChanges {
@@ -167,8 +168,7 @@ struct ChatComposer: View {
     // MARK: Over the field
 
     private var isCurrentDraftRedrafting: Bool {
-        guard let redrafting = sends.redrafting else { return false }
-        return page.read.value?.draft?.requestForOwner == redrafting
+        page.drafts.contains { sends.redrafting.contains($0.requestForOwner) }
     }
 
     /// Pair again, the thread moved, or Life's refusal: one line over the field.
@@ -194,7 +194,7 @@ struct ChatComposer: View {
     private var draftReplyChat: ChatRef? {
         DraftReplyAsk.chatRef(
             target: target, newest: page.messages.last, hasLater: page.hasLater,
-            hasDraft: page.read.value?.draft != nil, hasOutgoing: !sends.outgoing.isEmpty)
+            hasDraft: !page.drafts.isEmpty, hasOutgoing: !sends.outgoing.isEmpty)
     }
 
     private var draftAskEntry: ThreadEntry? {
@@ -442,9 +442,7 @@ struct ChatComposer: View {
     private func sendDraft(_ submission: DraftEditSubmission) {
         guard submission.isComplete else { return }
         let ref = submission.edit.ref
-        let sendOption: String? = page.read.value?.draft.flatMap { draft in
-            draft.requestForOwner == ref ? draft.composerSendOption : nil
-        }
+        let sendOption: String? = sendOption(of: ref)
         let isChanged: Bool = submission.hasHandEditChanges
         guard let option = sendOption else {
             if !isChanged {
@@ -463,7 +461,7 @@ struct ChatComposer: View {
             return
         }
         if !isChanged { life.cards.cancelDraftEdit(in: target) }
-        let shown: LifeWire.ChatPage.Draft? = page.read.value?.draft.flatMap { $0.requestForOwner == ref ? $0 : nil }
+        let shown: ChatPage.DraftCard? = page.draftCard(ref)
         Task {
             let end = await sends.answerDraft(
                 isChanged

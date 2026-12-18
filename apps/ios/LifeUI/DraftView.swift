@@ -17,6 +17,13 @@ public struct DraftView: View {
         case chat, card, matter, notification
     }
 
+    /// Which part of the draft to draw: `all`; or, for iPhone Duo open landscape, the chat it goes into (`context`: the
+    /// head and the last messages, the left pane) apart from what goes (`outgoing`: the draft and its line, the right
+    /// pane), each in the same look (SHARED-RULES §9).
+    public enum Section: Sendable {
+        case all, context, outgoing
+    }
+
     /// Who it goes to as its head draws them.
     public struct Recipient: Sendable, Equatable {
         public let name: String
@@ -57,6 +64,8 @@ public struct DraftView: View {
     public var maxChatHeight: CGFloat?
     /// Opens the draft's chat page ("See full chat", the head): only the app hands it.
     public var openChat: (() -> Void)?
+    /// The part drawn (`all` but on iPhone Duo's split card).
+    public var section: Section = .all
 
     @Environment(\.calendar) private var calendar
     @Environment(\.draftFileOpening) private var opening
@@ -80,7 +89,8 @@ public struct DraftView: View {
     public init?(
         requestForOwner: RequestForOwner, context: Context, delivery: DraftDelivery = .notSent,
         isRedrafting: Bool = false, edit: (() -> Void)? = nil, thumbnails: DraftThumbnails? = nil,
-        isBoxed: Bool = false, maxChatHeight: CGFloat? = nil, openChat: (() -> Void)? = nil
+        isBoxed: Bool = false, maxChatHeight: CGFloat? = nil, section: Section = .all,
+        openChat: (() -> Void)? = nil
     ) {
         guard let draft = requestForOwner.draft else { return nil }
         self.init(
@@ -89,6 +99,7 @@ public struct DraftView: View {
             isRedrafting: isRedrafting || requestForOwner.wroteSince != nil, edit: edit, thumbnails: thumbnails,
             isBoxed: isBoxed, maxChatHeight: maxChatHeight, openChat: openChat)
         self.isGuessed = requestForOwner.isRecipientGuessed
+        self.section = section
     }
 
     /// Words alone, for a draft-ready push read without its card: its bubbles, dashed, to whom (empty: unknown, so no
@@ -131,11 +142,11 @@ public struct DraftView: View {
     public var body: some View {
         VStack(alignment: isOnHisSide ? .trailing : .leading, spacing: Metrics.Spacing.xs) {
             header
-            if let note {
+            if showsOutgoing, let note {
                 Text(note).font(.line).foregroundStyle(Palette.muted)
             }
             if draft.isMail {
-                mail
+                if showsOutgoing { mail }
             } else if let maxChatHeight {
                 ViewThatFits(in: .vertical) {
                     chat
@@ -146,14 +157,16 @@ public struct DraftView: View {
             } else {
                 chat
             }
-            if !hasInlineChatTranslations, !translations.isEmpty { mailTranslation }
-            if let check {
-                Text(check).font(.line).foregroundStyle(Palette.flag)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, Metrics.Spacing.s)
+            if showsOutgoing {
+                if !hasInlineChatTranslations, !translations.isEmpty { mailTranslation }
+                if let check {
+                    Text(check).font(.line).foregroundStyle(Palette.flag)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, Metrics.Spacing.s)
+                }
+                under
             }
-            under
         }
         .padding(isBoxed ? Metrics.Spacing.l : Metrics.Spacing.zero)
         .frame(maxWidth: .infinity, alignment: isOnHisSide ? .trailing : .leading)
@@ -169,6 +182,8 @@ public struct DraftView: View {
         switch context {
         case .card where recipient.name.isEmpty, .notification where recipient.name.isEmpty:
             // Words alone (a draft-ready push read without its card): no chat to head it.
+            EmptyView()
+        case .card where section == .outgoing, .notification where section == .outgoing:
             EmptyView()
         case .card, .notification:
             ChatHead(
@@ -191,7 +206,9 @@ public struct DraftView: View {
 
     /// The card and the notification show the chat's last messages above the draft; the chat page and the matter
     /// page show none (the chat is right there, the matter is the minimal place).
-    private var showsRecent: Bool { context == .card || context == .notification }
+    private var showsRecent: Bool { (context == .card || context == .notification) && section != .outgoing }
+    /// What goes (the draft, its note, its line) is drawn: all but Duo's left pane.
+    private var showsOutgoing: Bool { section != .context }
 
     // MARK: Under the draft: where it goes, or where its send stands
 
@@ -277,7 +294,9 @@ public struct DraftView: View {
             let lines = draft.chatLines(calendar: calendar)
             ForEach(lines.indices, id: \.self) { i in line(lines[i]) }
         }
-        if let reaction = draft.reaction, let quoted = draft.quoted {
+        if !showsOutgoing {
+            EmptyView()
+        } else if let reaction = draft.reaction, let quoted = draft.quoted {
             // Nothing proves which of the last messages it is: the message reacted to shows apart, as Life stamped
             // it, the emoji on its corner.
             quote(quoted).padding(.top, Metrics.Spacing.s)
