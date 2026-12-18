@@ -1,13 +1,20 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Clip } from "../../sources/voice-server/voice-server-speakers";
 import { cutOf, NO_DELETIONS } from "../corrections/deletions";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its reader
+import * as memoryReads from "../index/memory-reads";
 import type { GuessedQueueItem } from "../people/voice-guesses";
-import { EPISODES, UNITS } from "../store/memory-paths";
+import { CORRECTIONS, EPISODES, UNITS } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
 import { voiceUnitId } from "../units/unit-ids";
-import { shownClipsOf, voiceConfirmationsOf } from "./voice-owner-requests";
+import {
+  shownClipsForQueueOf,
+  shownClipsOf,
+  voiceConfirmationsOf,
+  voiceDeletionScopeOf,
+} from "./voice-owner-requests";
 
 // Made-up people. His ask of 22 Nov: each guess on a voice card shows why it was guessed.
 const NAMES = new Map([
@@ -486,6 +493,177 @@ test("clips[].before requires jobId and turnIndex, resolves by in Life from pers
       resolvingPeople
     );
     expect(ep2Deleted.clips).toEqual([]);
+
+    // Reviewer probe (at: null regression): deleting a frozen chapter (or episode) of conv-z hides
+    // both a clip and an evidence row with at: null, even alongside other items from unrelated days.
+    const convZDay = "2026-10-15";
+    const convZUnitFile = join(UNITS, `${convZDay}.jsonl`);
+    const convZChId = "unit_0000000000c9";
+    const convZEpFile = join(EPISODES, `${convZDay}.jsonl`);
+    const convZEpId = "ep_0000000000c9";
+    writeFileSync(
+      convZUnitFile,
+      `${JSON.stringify({
+        date: convZDay,
+        end: "2026-10-15T12:05:00.000Z",
+        hash: "cccccccccccccccc",
+        id: convZChId,
+        key: "conv-z",
+        people: [],
+        refs: ["job-z:0@2026-10-15T12:00:00.000Z"],
+        schemaVersion: 1,
+        source: "voice",
+        start: "2026-10-15T12:00:00.000Z",
+        stats: { chars: 20, fromMe: 0, items: 1 },
+        summary: "Frozen chapter on conv-z",
+        title: "Frozen chapter on conv-z",
+      })}\n`
+    );
+    writeFileSync(
+      convZEpFile,
+      `${JSON.stringify({
+        copies: [],
+        day: convZDay,
+        end: null,
+        id: convZEpId,
+        importance: 2,
+        madeBy: {
+          model: "test",
+          prompt: "test.v1",
+          run: "2026-10-15T23-00-00Z",
+        },
+        people: [],
+        place: null,
+        schemaVersion: 1,
+        start: null,
+        title: "Episode covering conv-z",
+        units: [convZChId],
+        what: "Episode covering conv-z",
+        within: null,
+      })}\n`
+    );
+    try {
+      const timelessItem = {
+        clips: [
+          {
+            at: null,
+            audio: null,
+            conversationId: "conv-z",
+            text: "timeless clip from deleted chapter",
+            until: null,
+            words: [],
+          },
+        ],
+        evidence: [
+          {
+            at: null,
+            conversationId: "conv-z",
+            context: ["timeless evidence from deleted chapter"],
+            name: null,
+            text: "timeless evidence from deleted chapter",
+          },
+        ],
+        voices: [
+          { conversationId: "conv-z", jobId: "job-z", speakerLabel: "S1" },
+        ],
+      };
+
+      const chZDeleted = shownClipsOf(
+        timelessItem,
+        { ...NO_DELETIONS, refs: new Set([convZChId]) },
+        resolvingPeople
+      );
+      expect(chZDeleted.clips).toEqual([]);
+      expect(chZDeleted.evidence).toEqual([]);
+
+      const epZDeleted = shownClipsOf(
+        timelessItem,
+        { ...NO_DELETIONS, refs: new Set([convZEpId]) },
+        resolvingPeople
+      );
+      expect(epZDeleted.clips).toEqual([]);
+      expect(epZDeleted.evidence).toEqual([]);
+
+      // Scope with no unit_/ep_ deletions never touches index/disk; queue-level scope reads by id lazily
+      // at most once across items, and still hides a timeless clip from another day in the same queue.
+      const unitsSpy = spyOn(memoryReads, "readRawUnitsByIds");
+      const episodesSpy = spyOn(memoryReads, "readEpisodesByIds");
+      try {
+        const cleanScope = voiceDeletionScopeOf({
+          ...NO_DELETIONS,
+          refs: new Set(["job-other:0"]),
+        });
+        expect(cleanScope().deletedUnits).toEqual([]);
+        expect(cleanScope().deletedEpisodes).toEqual([]);
+        expect(unitsSpy).not.toHaveBeenCalled();
+        expect(episodesSpy).not.toHaveBeenCalled();
+
+        const queueReader = shownClipsForQueueOf(
+          { ...NO_DELETIONS, refs: new Set([ch1Id, convZChId]) },
+          resolvingPeople
+        );
+        // Lazy before any item is queried.
+        expect(unitsSpy).not.toHaveBeenCalled();
+        expect(
+          queueReader({
+            clips: [parsedClip],
+            evidence: [],
+            voices: item.voices,
+          }).clips[0]?.before
+        ).toBeUndefined();
+        expect(
+          queueReader({ clips: [ownerClip], evidence: [], voices: item.voices })
+            .clips
+        ).toHaveLength(1);
+        const timelessInMixedQueue = queueReader(timelessItem);
+        expect(timelessInMixedQueue.clips).toEqual([]);
+        expect(timelessInMixedQueue.evidence).toEqual([]);
+        expect(unitsSpy).toHaveBeenCalledTimes(1);
+        expect(episodesSpy).not.toHaveBeenCalled();
+
+        // When `d` is omitted, shownClipsForQueueOf re-reads deletionsNow() and refreshes if a deletion lands mid-run.
+        unitsSpy.mockClear();
+        rmSync(CORRECTIONS, { force: true });
+        try {
+          const liveQueueReader = shownClipsForQueueOf(
+            undefined,
+            resolvingPeople
+          );
+          expect(liveQueueReader(timelessItem).clips).toHaveLength(1);
+          expect(unitsSpy).not.toHaveBeenCalled();
+
+          writeFileSync(
+            CORRECTIONS,
+            `${JSON.stringify({
+              at: "2026-10-16T00:00:00Z",
+              cuts: [],
+              kind: "deleted",
+              oldHashes: [],
+              refs: [convZChId],
+              said: "delete conv-z chapter mid-run",
+              schemaVersion: 1,
+              shown: [],
+              withSources: false,
+            })}\n`
+          );
+          const afterMidRunDelete = liveQueueReader(timelessItem);
+          expect(afterMidRunDelete.clips).toEqual([]);
+          expect(afterMidRunDelete.evidence).toEqual([]);
+          expect(unitsSpy).toHaveBeenCalledTimes(1);
+          // Second item after no further change reuses the refreshed scope without another read.
+          expect(liveQueueReader(timelessItem).clips).toEqual([]);
+          expect(unitsSpy).toHaveBeenCalledTimes(1);
+        } finally {
+          rmSync(CORRECTIONS, { force: true });
+        }
+      } finally {
+        unitsSpy.mockRestore();
+        episodesSpy.mockRestore();
+      }
+    } finally {
+      rmSync(convZUnitFile, { force: true });
+      rmSync(convZEpFile, { force: true });
+    }
   } finally {
     rmSync(unitFile, { force: true });
     rmSync(episodeFile, { force: true });

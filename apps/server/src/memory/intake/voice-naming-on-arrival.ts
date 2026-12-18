@@ -13,7 +13,10 @@ import type { People } from "../people/read-people";
 import { READS, readRepliesSince } from "../people/read-replies";
 import type { SpokenPart, SpokenTurn } from "../people/spoken-conversations";
 import { readSpokenParts } from "../people/spoken-conversations";
-import type { ShownClipsOf } from "../people/voice-naming";
+import type {
+  ShownClipsForQueueOf,
+  ShownClipsOf,
+} from "../people/voice-naming";
 import {
   readVoiceNamingWork,
   recordingJobOf,
@@ -110,7 +113,13 @@ export async function nameVoicesOnArrival(
   voice: RecentVoice,
   people: People,
   examined: Set<string>,
-  { shownClipsOf }: { shownClipsOf: ShownClipsOf },
+  {
+    shownClipsForQueue,
+    shownClipsOf,
+  }: {
+    shownClipsForQueue?: ShownClipsForQueueOf;
+    shownClipsOf: ShownClipsOf;
+  },
   where = READ_REPLIES,
   outside: Partial<Outside> = {}
 ) {
@@ -166,7 +175,12 @@ export async function nameVoicesOnArrival(
   if (left <= 0 || !(await o.isModelProviderReachable())) {
     return 0;
   }
-  const work = await o.work({ parts: due }, people, { shownClipsOf }, where);
+  const work = await o.work(
+    { parts: due },
+    people,
+    { shownClipsForQueue, shownClipsOf },
+    where
+  );
   if (work.asked.length === 0) {
     // Nothing to ask for these conversations as they stand (e.g., already sure): mark examined so open ones don't re-poll every tick.
     return finish(0, dueRefs);

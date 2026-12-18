@@ -117,9 +117,7 @@ export async function readNameContexts(
           !isGone(found.ref, d) &&
           !isCut(found.ref, d) &&
           (await readTurnClip(turn.jobId, turn.turnIndex).catch(() => null));
-        const clipScope = rawClip
-          ? voiceDeletionScopeOf(d, [rawClip.at, rawClip.before?.at])
-          : undefined;
+        const clipScope = rawClip ? voiceDeletionScopeOf(d) : undefined;
         const clipHidden = Boolean(
           rawClip &&
             isVoiceTurnDeleted(

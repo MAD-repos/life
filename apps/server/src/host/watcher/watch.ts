@@ -21,7 +21,10 @@ import {
   readMatterBook,
 } from "../../memory/matters/matters";
 import { withdrawDraftsAnsweredInChat } from "../../memory/owner-requests/answered-himself";
-import { shownClipsOf } from "../../memory/owner-requests/voice-owner-requests";
+import {
+  shownClipsForQueueOf,
+  shownClipsOf,
+} from "../../memory/owner-requests/voice-owner-requests";
 import type { readPeople } from "../../memory/people/read-people";
 import { isLocked } from "../../memory/store/memory-lock";
 import { dayNow } from "../../memory/time/zone-store";
@@ -209,7 +212,13 @@ const startVoiceNaming = supervisedJob({
     voice: () => Promise<RecentVoice | undefined>
   ) => {
     const v = await voice();
-    return v && nameVoicesOnArrival(v, people, examined, { shownClipsOf });
+    return (
+      v &&
+      nameVoicesOnArrival(v, people, examined, {
+        shownClipsForQueue: shownClipsForQueueOf,
+        shownClipsOf,
+      })
+    );
   },
 }).start;
 const startIconPicks = supervisedJob({

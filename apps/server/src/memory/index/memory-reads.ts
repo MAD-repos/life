@@ -18,7 +18,7 @@ import {
   statusInputsOf,
 } from "../corrections/status-folds";
 import { OWNER } from "../identity/read-truth";
-import { EPISODES } from "../store/memory-paths";
+import { EPISODES, UNITS } from "../store/memory-paths";
 import { IN, idsOf, isFolderSyncNeeded, rawRowsOf } from "../store/projection";
 import { daysOf, inDays } from "../time/zone-time";
 import { unitNow } from "../units/unit-now";
@@ -81,6 +81,33 @@ export function readEpisodeLineById(
 }
 
 const isEpisodesDirty = (db: Database) => isFolderSyncNeeded(db, EPISODES);
+const isUnitsDirty = (db: Database) => isFolderSyncNeeded(db, UNITS);
+
+/** Raw stored units by explicit `ids` (including deleted units, for deletion-scope checks); `busyMs === 0` reads read-only, else waits `busyMs` at most (`withMemoryStoreRead`). */
+export function readRawUnitsByIds(
+  ids: readonly string[],
+  indexPath = INDEX_PATH,
+  busyMs = 10_000
+): Unit[] {
+  if (ids.length === 0) {
+    return [];
+  }
+  const unique = [...new Set(ids)];
+  return withMemoryStoreRead(
+    (db) =>
+      rawRowsOf<Unit>(
+        db,
+        `select raw_json from unit_lines where id ${IN}`,
+        JSON.stringify(unique)
+      ),
+    {
+      busyMs,
+      isSyncNeeded: isUnitsDirty,
+      path: indexPath,
+      sync: syncUnitsInDb,
+    }
+  );
+}
 
 /** Episodes by explicit `ids`, id-closed, `episodesNow`; `busyMs === 0` reads read-only, else waits `busyMs` at most (`withMemoryStoreRead`). */
 export function readEpisodesByIds(

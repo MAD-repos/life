@@ -1,10 +1,7 @@
-import { existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
-import { daysBefore, MIN } from "../../core/clock";
-import { rowsOf } from "../../core/jsonl";
+import { MIN } from "../../core/clock";
 import { LIFE_ASKER } from "../../core/life-names";
-import { Episode } from "../../records/episode";
-import { Unit } from "../../records/unit";
+import type { Episode } from "../../records/episode";
+import type { Unit } from "../../records/unit";
 import type {
   ClipBefore,
   NamingQueueItem,
@@ -14,6 +11,7 @@ import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { isCut, isGone, refKeyOf } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
+import { readEpisodesByIds, readRawUnitsByIds } from "../index/memory-reads";
 import { plain } from "../pages/doubts";
 import type { People } from "../people/read-people";
 import type { GuessedQueueItem } from "../people/voice-guesses";
@@ -22,7 +20,6 @@ import {
   voiceSuggestionOf,
 } from "../people/voice-guesses";
 import { voicePersonOf } from "../people/who";
-import { EPISODES, UNITS } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
 import { episodeSpanOf } from "../units/episode-span";
 import { voiceUnitId } from "../units/unit-ids";
@@ -32,68 +29,65 @@ import { LIFE_OWNER_REQUESTS } from "./requests-for-owner";
 
 // The voice checks: each voice the voice server asks him to name, as one of the checks (`requestsForOwnerOf`).
 
-interface VoiceDeletionScope {
+interface LoadedVoiceDeletionScope {
   deletedEpisodes: Episode[];
   deletedUnits: Unit[];
   units: Unit[];
   unitsById: ReadonlyMap<string, Unit>;
 }
 
-const dayFilesIn = (dir: string): string[] =>
-  existsSync(dir)
-    ? readdirSync(dir)
-        .filter((f) => f.endsWith(".jsonl"))
-        .map((f) => f.slice(0, -".jsonl".length))
-    : [];
+/** Lazy deletion scope over deleted units and deleted episodes resolved by id: never touches disk until queried, needs no turn timestamps, and never scans every file. */
+export type VoiceDeletionScope = () => LoadedVoiceDeletionScope;
 
-const expandedDaysOf = (instants: readonly (string | null | undefined)[]) => {
-  const days = new Set<string>();
-  for (const at of instants) {
-    if (at !== undefined && at !== null && at !== "") {
-      const day = localDate(at);
-      days.add(day);
-      days.add(daysBefore(day, 1));
-      days.add(daysBefore(day, -1));
-    }
-  }
-  return [...days];
+const EMPTY_LOADED_SCOPE: LoadedVoiceDeletionScope = {
+  deletedEpisodes: [],
+  deletedUnits: [],
+  units: [],
+  unitsById: new Map(),
 };
 
+const EMPTY_SCOPE: VoiceDeletionScope = () => EMPTY_LOADED_SCOPE;
+
 /**
- * Loads raw unit and episode rows (including deleted ones) only when `d.refs` holds a deleted `unit_` or `ep_` id,
- * so voice clips and `before` turns honor unit, frozen-chapter, and episode deletions without extra disk reads on clean histories.
+ * Builds a lazy deletion scope resolved strictly by the deleted `unit_` and `ep_` ids in `d.refs`,
+ * loading deleted episodes via `readEpisodesByIds(ids, [])` and only the referenced units via `readRawUnitsByIds`.
+ * Works with or without turn timestamps (so timeless `at: null` clips and evidence stay hidden) and never scans every file.
  */
-export function voiceDeletionScopeOf(
-  d: Deletions,
-  instants: readonly (string | null | undefined)[] = []
-): VoiceDeletionScope | undefined {
-  let hasDeletedUnits = false;
-  let hasDeletedEpisodes = false;
+export function voiceDeletionScopeOf(d: Deletions): VoiceDeletionScope {
+  const deletedUnitIds: string[] = [];
+  const deletedEpisodeIds: string[] = [];
   for (const ref of d.refs) {
     if (ref.startsWith("unit_")) {
-      hasDeletedUnits = true;
+      deletedUnitIds.push(ref);
     } else if (ref.startsWith("ep_")) {
-      hasDeletedEpisodes = true;
+      deletedEpisodeIds.push(ref);
     }
   }
-  if (!(hasDeletedUnits || hasDeletedEpisodes)) {
-    return undefined;
+  if (deletedUnitIds.length === 0 && deletedEpisodeIds.length === 0) {
+    return EMPTY_SCOPE;
   }
-  const days = expandedDaysOf(instants);
-  const unitDays = days.length > 0 ? days : dayFilesIn(UNITS);
-  const units = unitDays.flatMap((day) =>
-    rowsOf(join(UNITS, `${day}.jsonl`), Unit)
-  );
-  const deletedUnits = units.filter((u) => isGone(u.id, d));
-  const unitsById = new Map(units.map((u) => [u.id, u]));
-  if (!hasDeletedEpisodes) {
-    return { deletedEpisodes: [], deletedUnits, units, unitsById };
-  }
-  const episodeDays = days.length > 0 ? days : dayFilesIn(EPISODES);
-  const deletedEpisodes = episodeDays
-    .flatMap((day) => rowsOf(join(EPISODES, `${day}.jsonl`), Episode))
-    .filter((ep) => isGone(ep.id, d));
-  return { deletedEpisodes, deletedUnits, units, unitsById };
+  const deletedUnitSet = new Set(deletedUnitIds);
+  let loaded: LoadedVoiceDeletionScope | undefined;
+  return () => {
+    if (loaded !== undefined) {
+      return loaded;
+    }
+    const deletedEpisodes =
+      deletedEpisodeIds.length > 0
+        ? readEpisodesByIds(deletedEpisodeIds, [])
+        : [];
+    const unitIds = [
+      ...new Set([
+        ...deletedUnitIds,
+        ...deletedEpisodes.flatMap((ep) => ep.units),
+      ]),
+    ];
+    const units = unitIds.length > 0 ? readRawUnitsByIds(unitIds) : [];
+    const deletedUnits = units.filter((u) => deletedUnitSet.has(u.id));
+    const unitsById = new Map(units.map((u) => [u.id, u]));
+    loaded = { deletedEpisodes, deletedUnits, units, unitsById };
+    return loaded;
+  };
 }
 
 const unitMatchesTurn = (
@@ -149,8 +143,11 @@ export function isVoiceTurnDeleted(
   if (dayUnit !== undefined && isGone(dayUnit, d)) {
     return true;
   }
-  const resolved = scope ?? voiceDeletionScopeOf(d, [target.at]);
-  if (!resolved) {
+  const resolved = (scope ?? voiceDeletionScopeOf(d))();
+  if (
+    resolved.deletedUnits.length === 0 &&
+    resolved.deletedEpisodes.length === 0
+  ) {
     return false;
   }
   if (
@@ -237,9 +234,9 @@ export function shownClipBeforeOf(
   if (before.personId !== null) {
     const voiceName = names?.[before.personId];
     const ref =
-      people !== undefined
-        ? voicePersonOf(people.resolve, before.personId, voiceName)
-        : null;
+      people === undefined
+        ? null
+        : voicePersonOf(people.resolve, before.personId, voiceName);
     if (ref === OWNER) {
       by = "You";
     } else if (ref !== null && people !== undefined) {
@@ -262,7 +259,8 @@ export const shownClipsOf = (
     names?: Record<string, string>;
   },
   d: Deletions = deletionsNow(),
-  people?: Pick<People, "nameOf" | "resolve">
+  people?: Pick<People, "nameOf" | "resolve">,
+  sharedScope?: VoiceDeletionScope
 ) => {
   const touched = (jobId: string) =>
     [...d.refs, ...d.cuts.keys()].some((ref) => ref.startsWith(`${jobId}:`));
@@ -272,10 +270,7 @@ export const shownClipsOf = (
   );
   // A clip of no audio names no recording of its own: any recording of the item gone answers for it, as evidence's does.
   const gone = item.voices.some((v) => touched(v.jobId));
-  const scope = voiceDeletionScopeOf(d, [
-    ...item.clips.flatMap((c) => [c.at, c.before?.at]),
-    ...item.evidence.map((e) => e.at),
-  ]);
+  const scope = sharedScope ?? voiceDeletionScopeOf(d);
   const clipConversationOf = (c: NamingQueueItem["clips"][number]) => {
     const jobId = c.jobId ?? c.audio?.jobId;
     return (
@@ -324,19 +319,42 @@ export const shownClipsOf = (
       }),
     evidence: item.evidence.filter(
       (e) =>
-        !touched(jobs.get(e.conversationId) ?? "") &&
-        !isVoiceTurnDeleted(
-          {
-            at: e.at,
-            conversationId: e.conversationId,
-            jobId: jobs.get(e.conversationId),
-          },
-          d,
-          scope
+        !(
+          touched(jobs.get(e.conversationId) ?? "") ||
+          isVoiceTurnDeleted(
+            {
+              at: e.at,
+              conversationId: e.conversationId,
+              jobId: jobs.get(e.conversationId),
+            },
+            d,
+            scope
+          )
         )
     ),
   };
 };
+
+/**
+ * Builds one shared lazy deletion scope for an entire queue so deleted unit/episode reads happen at most once per queue.
+ * When `d` is omitted, re-reads `deletionsNow()` on each item and refreshes the scope only if `corrections.jsonl` changed mid-run.
+ */
+export function shownClipsForQueueOf<
+  I extends Pick<NamingQueueItem, "clips" | "evidence" | "voices"> & {
+    names?: Record<string, string>;
+  },
+>(d?: Deletions, people?: Pick<People, "nameOf" | "resolve">) {
+  let cachedDeletions: Deletions | undefined;
+  let cachedScope: VoiceDeletionScope | undefined;
+  return (item: I) => {
+    const current = d ?? deletionsNow();
+    if (current !== cachedDeletions || cachedScope === undefined) {
+      cachedDeletions = current;
+      cachedScope = voiceDeletionScopeOf(current);
+    }
+    return shownClipsOf(item, current, people, cachedScope);
+  };
+}
 
 /** What a voice sounds like when Life is sure it is no one he knows: a sure `media` or `stranger` consensus with no person suggested, and no strong sound match to a known person saying otherwise. */
 const soundsLikeOf = (
@@ -391,11 +409,12 @@ const voiceQuestionOf = (
 export const voiceConfirmationsOf = (
   people: Pick<People, "nameOf" | "names" | "partyOf" | "refOf" | "resolve">,
   voices: readonly GuessedQueueItem[]
-) =>
-  voices
+) => {
+  const shown = shownClipsForQueueOf(undefined, people);
+  return voices
     .filter((item) => item.kind !== "several")
     .map((item) => {
-      const { clips, evidence } = shownClipsOf(item, undefined, people);
+      const { clips, evidence } = shown(item);
       const known = voiceSuggestionOf(people, item);
       // Put Life's suggestion (`known`) first so `likelyPeople[0]` always matches `subject` when "is-them" is offered.
       const likely = [
@@ -477,3 +496,4 @@ export const voiceConfirmationsOf = (
         quote,
       };
     });
+};

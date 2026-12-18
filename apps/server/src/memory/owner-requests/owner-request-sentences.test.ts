@@ -1,5 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
-import { rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Unit } from "../../records/unit";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voiceSpeakers from "../../sources/voice-server/voice-server-speakers";
@@ -12,7 +13,8 @@ import {
 import { cutOf } from "../corrections/deletions";
 import { holdsName } from "../identity/unit-names";
 import type { People } from "../people/read-people";
-import { CORRECTIONS } from "../store/memory-paths";
+import { CORRECTIONS, EPISODES, UNITS } from "../store/memory-paths";
+import { localDate } from "../time/zone-store";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as words from "../units/unit-lines";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -211,17 +213,22 @@ test("a spoken name-card clip strips internal ids from before and omits it when 
       text: "Paul says Bastien is coming",
     });
 
-    writeFileSync(
-      CORRECTIONS,
+    const deleteRow = (refs: string[], said: string) =>
       `${JSON.stringify({
         at: "2026-11-02T00:00:00Z",
         cuts: [],
         kind: "deleted",
-        note: "remove preceding turn",
         oldHashes: [],
-        refs: ["job-b1:0"],
+        refs,
+        said,
+        schemaVersion: 1,
         shown: [],
-      })}\n`
+        withSources: false,
+      })}\n`;
+
+    writeFileSync(
+      CORRECTIONS,
+      deleteRow(["job-b1:0"], "remove preceding turn")
     );
     held = [
       unit({
@@ -234,7 +241,119 @@ test("a spoken name-card clip strips internal ids from before and omits it when 
     const [omitted] = [
       ...(await readNameContexts(wanted, people, held)).values(),
     ];
+    expect(omitted?.clips).toHaveLength(1);
     expect(omitted?.clips[0]?.before).toBeUndefined();
+
+    // Deleting a frozen chapter unit covering `before` omits `before` while keeping the name-card clip,
+    // and deleting an episode covering the clip's unit hides the clip itself.
+    const day = localDate("2026-11-01T09:00:05.000Z");
+    const unitFile = join(UNITS, `${day}.jsonl`);
+    const episodeFile = join(EPISODES, `${day}.jsonl`);
+    const chBeforeId = "unit_0000000000b1";
+    const chClipId = "unit_0000000000b2";
+    const epClipId = "ep_0000000000b2";
+    mkdirSync(UNITS, { recursive: true });
+    mkdirSync(EPISODES, { recursive: true });
+    try {
+      writeFileSync(
+        unitFile,
+        `${[
+          JSON.stringify({
+            date: day,
+            end: "2026-11-01T09:00:02.000Z",
+            hash: "aaaaaaaaaaaaaaaa",
+            id: chBeforeId,
+            key: "conv-b1",
+            people: [],
+            refs: ["job-b0:0@2026-11-01T08:59:00.000Z"],
+            schemaVersion: 1,
+            source: "voice",
+            start: "2026-11-01T08:59:00.000Z",
+            stats: { chars: 30, fromMe: 0, items: 1 },
+            summary: "Before chapter",
+            title: "Before chapter",
+          }),
+          JSON.stringify({
+            date: day,
+            end: "2026-11-01T09:05:00.000Z",
+            hash: "bbbbbbbbbbbbbbbb",
+            id: chClipId,
+            key: "conv-b1",
+            people: [],
+            refs: ["job-b0:9@2026-11-01T09:00:03.000Z"],
+            schemaVersion: 1,
+            source: "voice",
+            start: "2026-11-01T09:00:03.000Z",
+            stats: { chars: 30, fromMe: 0, items: 1 },
+            summary: "Clip chapter",
+            title: "Clip chapter",
+          }),
+        ].join("\n")}\n`
+      );
+      writeFileSync(
+        episodeFile,
+        `${JSON.stringify({
+          copies: [],
+          day,
+          end: null,
+          id: epClipId,
+          importance: 2,
+          madeBy: {
+            model: "test",
+            prompt: "test.v1",
+            run: "2026-11-01T23-00-00Z",
+          },
+          people: [],
+          place: null,
+          schemaVersion: 1,
+          start: null,
+          title: "Clip episode",
+          units: [chClipId],
+          what: "Clip episode summary",
+          within: null,
+        })}\n`
+      );
+
+      rmSync(CORRECTIONS, { force: true });
+      writeFileSync(
+        CORRECTIONS,
+        deleteRow([chBeforeId], "delete chapter covering before")
+      );
+      held = [
+        unit({
+          hash: "h-before-3",
+          key: "conv-b1",
+          source: "voice",
+          title: "conv-b1",
+        }),
+      ];
+      const [chapterDeleted] = [
+        ...(await readNameContexts(wanted, people, held)).values(),
+      ];
+      expect(chapterDeleted?.clips).toHaveLength(1);
+      expect(chapterDeleted?.clips[0]?.before).toBeUndefined();
+
+      rmSync(CORRECTIONS, { force: true });
+      writeFileSync(
+        CORRECTIONS,
+        deleteRow([epClipId], "delete episode covering clip")
+      );
+      held = [
+        unit({
+          hash: "h-before-4",
+          key: "conv-b1",
+          source: "voice",
+          title: "conv-b1",
+        }),
+      ];
+      const [episodeDeleted] = [
+        ...(await readNameContexts(wanted, people, held)).values(),
+      ];
+      expect(episodeDeleted?.clips).toEqual([]);
+    } finally {
+      rmSync(unitFile, { force: true });
+      rmSync(episodeFile, { force: true });
+    }
   } finally {
     rmSync(CORRECTIONS, { force: true });
     spoken.mockRestore();
