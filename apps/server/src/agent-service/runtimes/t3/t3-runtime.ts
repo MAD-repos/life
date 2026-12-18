@@ -283,6 +283,15 @@ async function prepareReal(): Promise<T3Prepared> {
   return prepared;
 }
 
+/** Threads the crash sweep asks T3 about at once. */
+const SWEEP_AT_ONCE = 4;
+
+/** Whether T3 answered that it holds no such thread (its projection store's not-found, at the pinned T3). */
+const isThreadMissing = (error: unknown) =>
+  error instanceof T3CallFailed &&
+  error.kind === "refused" &&
+  error.message.includes("ProjectionStoreThreadNotFoundError");
+
 /** The distinct sessions acts were recorded under in `file` (`AgentAct.session`); none when it is missing. */
 const readActSessions = (file: string): string[] => {
   if (!existsSync(file)) {
@@ -424,9 +433,23 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         }
       });
       // A run a crash cut before its native id was noted: noted now, from T3's own record of its thread.
-      for (const threadId of deps.unnotedSessions()) {
-        noteNative(client, threadId, true).catch(observed("native note again"));
-      }
+      const unnoted = deps.unnotedSessions();
+      Promise.all(
+        Array.from(
+          { length: Math.min(SWEEP_AT_ONCE, unnoted.length) },
+          async () => {
+            for (
+              let t = unnoted.shift();
+              t !== undefined;
+              t = unnoted.shift()
+            ) {
+              await noteNative(client, t, true).catch(
+                observed("native note again")
+              );
+            }
+          }
+        )
+      ).catch(observed("native sweep"));
       return r;
     })();
     running.catch(() => {
@@ -444,7 +467,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     threadId: string,
     isSweep = false
   ) => {
-    // The crash sweep also notes the thread as its own id once T3 answered for it, so it is asked once, whatever it held.
+    // The crash sweep also notes the thread as its own id once T3 answered for it (or said it holds none), so it is asked once.
     let threads: T3ProviderThread[] = [];
     try {
       threads = t3RowsOf(
@@ -452,9 +475,8 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         (await client.projection(threadId)).providerThreads
       );
     } catch (error) {
-      if (
-        !(isSweep && error instanceof T3CallFailed && error.kind === "refused")
-      ) {
+      // Only T3's own word that it holds no such thread settles it; any other failure leaves it for the next sweep.
+      if (!(isSweep && isThreadMissing(error))) {
         throw error;
       }
     }
@@ -585,12 +607,16 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       );
       if (isManaged) {
         // The turn names its thread before T3 is handed the prompt: a launch whose reply is lost still leaves its acts a turn.
+        let isHeld = false;
         try {
-          deps.holdTurnSession(agent.id, threadId);
+          isHeld = deps.holdTurnSession(agent.id, threadId);
         } catch (error) {
           throw new PrePromptCancelled(
             `the turn's thread was not recorded: ${whyOf(error)}`
           );
+        }
+        if (!isHeld) {
+          throw new PrePromptCancelled("no open turn to name its thread");
         }
         armT3Tools(
           threadId,

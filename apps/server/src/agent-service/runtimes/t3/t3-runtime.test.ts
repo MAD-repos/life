@@ -18,7 +18,7 @@ import type { Agent, RunEnd, Update } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
 import { CALLS_PAST_STOP, runningUsdOf } from "../spending-in-turn";
 import type { T3Client } from "./t3-client";
-import { T3CallFailed } from "./t3-client";
+import { T3CallFailed, t3ClientOf } from "./t3-client";
 import type { T3Prepared, T3RuntimeDeps } from "./t3-runtime";
 import {
   REAL_T3_RUNTIME_DEPS,
@@ -46,6 +46,8 @@ function fakeT3(
     isLaunchLost?: boolean;
     /** The native session id T3 holds for a thread; one for every thread by default. */
     nativeIdOf?: (threadId: string) => string;
+    /** Why T3 fails a thread's projection, if it does. */
+    projectionFailure?: (threadId: string) => Error | undefined;
     refuseDispatch?: (c: Record<string, unknown>) => boolean;
   } = {}
 ) {
@@ -84,26 +86,30 @@ function fakeT3(
     },
     pairingCredential: () =>
       Promise.resolve({ credential: "c", expiresAt: "e" }),
-    projection: (threadId) =>
-      Promise.resolve({
-        messages: [],
-        providerThreads: [
-          {
-            appThreadId: "x",
-            id: "pt_1",
-            nativeThreadRef: {
-              driver: "claudeAgent",
-              nativeId: o.nativeIdOf?.(threadId) ?? "native-session-1",
-              strength: "strong",
-            },
-            providerSessionId: "provider-session:shared",
-            status: "idle",
-          },
-        ],
-        providerTurns: [],
-        runs: [],
-        turnItems: [],
-      }),
+    projection: (threadId) => {
+      const failure = o.projectionFailure?.(threadId);
+      return failure
+        ? Promise.reject(failure)
+        : Promise.resolve({
+            messages: [],
+            providerThreads: [
+              {
+                appThreadId: "x",
+                id: "pt_1",
+                nativeThreadRef: {
+                  driver: "claudeAgent",
+                  nativeId: o.nativeIdOf?.(threadId) ?? "native-session-1",
+                  strength: "strong",
+                },
+                providerSessionId: "provider-session:shared",
+                status: "idle",
+              },
+            ],
+            providerTurns: [],
+            runs: [],
+            turnItems: [],
+          });
+    },
   };
   let n = 0;
   const deps: T3RuntimeDeps = {
@@ -429,6 +435,64 @@ test("acts-keep-their-turn: a launch whose reply is lost still leaves the turn o
   expect(unnotedSessionsOf(db, ["native-session-1"])).toEqual([]);
   expect(unnotedSessionsOf(db, ["native-of-an-older-run"])).toEqual([]);
   db.close();
+});
+
+test("acts-keep-their-turn: the sweep keeps a thread for the next one when T3's sign-in fails, and notes one T3 says it holds no more", async () => {
+  // The real client, its sign-in answered 503: no projection is ever asked, so nothing is settled.
+  const f = fakeT3({ unnoted: ["thread-sign-in-failed"] });
+  let sockets = 0;
+  const failing = t3RuntimeOf(
+    {
+      ...f.deps,
+      clientOf: (endpoint) =>
+        t3ClientOf(endpoint, {
+          fetch: () => Promise.resolve(new Response("busy", { status: 503 })),
+          now: Date.now,
+          openSocket: () => {
+            sockets += 1;
+            throw new Error("no socket in this test");
+          },
+        }),
+    },
+    "claude"
+  );
+  expect(await failing.block()).toBeUndefined();
+  await Bun.sleep(10);
+  expect(sockets).toBe(0);
+  expect(f.nativeNoted).toEqual([]);
+  // T3 answers that it holds no such thread: noted under its own id, never asked again.
+  const g = fakeT3({
+    projectionFailure: (threadId) =>
+      new T3CallFailed(
+        `{"_tag":"Fail","failure":{"_tag":"OrchestratorProjectionError","threadId":"${threadId}","cause":{"_tag":"ProjectionStoreThreadNotFoundError","threadId":"${threadId}"}}}`,
+        "refused"
+      ),
+    unnoted: [
+      "thread-t3-forgot",
+      "thread-two",
+      "thread-three",
+      "thread-four",
+      "thread-five",
+    ],
+  });
+  expect(await t3RuntimeOf(g.deps, "claude").block()).toBeUndefined();
+  await Bun.sleep(10);
+  expect(g.nativeNoted.map((n) => n.nativeIds)).toEqual([
+    ["thread-t3-forgot"],
+    ["thread-two"],
+    ["thread-three"],
+    ["thread-four"],
+    ["thread-five"],
+  ]);
+});
+
+test("a managed turn with no open turn to name its thread is cancelled before its prompt", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf({ ...f.deps, holdTurnSession: () => false }, "claude");
+  await expect(
+    rt.talk(agent(), null, "go", () => undefined)
+  ).rejects.toBeInstanceOf(PrePromptCancelled);
+  expect(f.calls.filter((c) => c.kind === "launch")).toEqual([]);
 });
 
 test("codex-subagent-tokens-count: a native helper's tokens count toward the turn's usage and its spending stop", async () => {
