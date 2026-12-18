@@ -1056,7 +1056,7 @@ test("Life's threads and projects show in the owner's T3 app tagged as Life's", 
   expect(lifeTitleOf("Life-coach call")).toBe("Life · Life-coach call");
 });
 
-test("the owner's T3 app is paired to read and operate threads, never settings, providers, access, terminal or files", async () => {
+test("the owner's T3 app is paired at T3's full-access level, never terminal, files or access", async () => {
   const f = fakeT3();
   const c = await t3RuntimesOf(f.deps).ownerPairingCredential();
   expect(c.credential).toBe("c");

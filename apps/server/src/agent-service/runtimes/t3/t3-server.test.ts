@@ -165,7 +165,7 @@ describe("the launch", () => {
     const dir = "C:\\Life app\\t3";
     const winFiles = embeddedT3FilesOf(dir, true);
     const launch = t3LaunchOf(
-      { base, files: winFiles, now: 0, port: 46204, secrets },
+      { base, files: winFiles, now: 0, port: 46_204, secrets },
       true
     );
     expect(launch.args.slice(0, 2)).toEqual([
@@ -427,6 +427,22 @@ describe("the settings Life holds", () => {
         mcpServers: {},
       });
     }
+  });
+
+  test("no project's own override turns on a provider instance Life holds off; its other project settings stay", () => {
+    const s = t3SettingsOf({
+      projectSettingsOverrides: {
+        "proj-a": {
+          providerInstances: { opencode: { enabled: true } },
+          scripts: [{ name: "x" }],
+        },
+        "proj-b": { mcpServers: { agent_service: { enabled: false } } },
+      },
+    });
+    expect(s.projectSettingsOverrides).toEqual({
+      "proj-a": { scripts: [{ name: "x" }] },
+      "proj-b": { mcpServers: { agent_service: { enabled: false } } },
+    });
   });
 
   test("Life's provider instances and MCP servers replace the stored ones; the other providers stay off", () => {
