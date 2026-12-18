@@ -62,8 +62,11 @@ struct FileBubble: View {
         let shape = RoundedRectangle(cornerRadius: look.radius)
         return Group {
             if let image, let fitted {
-                Image(uiImage: image).resizable().scaledToFill()
+                // Fitted, never cropped, in the tile its size reserved: a thumb the network sized otherwise (a rotated
+                // video) shows whole.
+                Image(uiImage: image).resizable().scaledToFit()
                     .frame(width: fitted.width, height: fitted.height)
+                    .background(Palette.tint)
                     .overlay { if kind == .video { PlayDisc() } }
                     .overlay(alignment: .bottomTrailing) { if let time, !isCaptioned { MediaTime(time: time) } }
                     .clipShape(shape)

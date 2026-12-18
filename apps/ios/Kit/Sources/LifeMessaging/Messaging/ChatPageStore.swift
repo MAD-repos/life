@@ -121,6 +121,11 @@ public final class ChatPageStore {
             languages: read.value?.chat.languages)
     }
 
+    /// He reached the newest message: growth from here on keeps the bottom still, as at any open on the newest.
+    public func reachedNewest() {
+        if later == nil, !keepsBottomOnGrowth { keepsBottomOnGrowth = true }
+    }
+
     /// Count messages below the visible anchor for the new messages pill. A missing anchor counts as zero.
     public func shownCount(after id: MessageRef) -> Int {
         let ids = shown.map(\.message.id)
@@ -311,6 +316,7 @@ public final class ChatPageStore {
         window = nil
         (loops, unreadLoops) = ([:], [])
         (reacting, actFailures, unsending) = ([:], [:], [:])
+        if pages.count > 1 { isStart = false }  // only the newest page stays: the chat's start is no longer held
         pages = later == nil && holdsNewest ? Array(pages.suffix(1)) : []
         if pages.isEmpty { later = nil }
     }

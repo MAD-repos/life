@@ -1,3 +1,4 @@
+import LifeTransport
 import LifeMessaging
 import LifeWire
 import LifeUI
@@ -564,6 +565,10 @@ extension ChatPicture {
     private static let cache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.totalCostLimit = 48 * 1024 * 1024
+        // Dropped with the file cache: a photo he hid, or another pairing's, is never kept decoded.
+        _ = NotificationCenter.default.addObserver(
+            forName: MCPClient.chatFilesCleared, object: nil, queue: .main
+        ) { _ in cache.removeAllObjects() }
         return cache
     }()
 

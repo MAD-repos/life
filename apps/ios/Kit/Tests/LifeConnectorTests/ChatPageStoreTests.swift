@@ -747,8 +747,25 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     }
     let page = quietMessaging(life).page(.chat(ben))
     await page.open(around: msg(4))
+    page.reachedNewest()  // the newest isn't held yet: nothing changes
+    #expect(page.keepsBottomOnGrowth)
     await page.readLater()
-    #expect(!page.keepsBottomOnGrowth)
+    #expect(!page.keepsBottomOnGrowth && !page.hasLater)
+    page.reachedNewest()  // he scrolled down to the newest: arrivals from here keep the bottom
+    #expect(page.keepsBottomOnGrowth)
+    await page.readLater()
     await page.readEarlier()
     #expect(page.keepsBottomOnGrowth)
+}
+
+/// A long chat read to its start and left keeps only its newest page, which is not the chat's start.
+@Test @MainActor func aCloseAfterReadingToTheStartForgetsTheStart() async throws {
+    let life = FakeLife()
+    life.paged = { ask in ask.before == nil ? try pageText([2, 3], earlier: "c1") : try pageText([1]) }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open()
+    await page.readEarlier()
+    #expect(page.holdsStart)
+    page.close()
+    #expect(!page.holdsStart)
 }

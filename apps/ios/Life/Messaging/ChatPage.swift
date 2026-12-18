@@ -197,7 +197,9 @@ struct ChatPage: View {
                 if page.isReadingLater {
                     Spinner(size: .small).frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.m)
                 }
-                typing(in: chat)
+                // At the foot only while he is there: above, the dots coming and going would move what he reads (the
+                // head says who is typing).
+                if isAtBottom { typing(in: chat) }
                 ChatPageSends(target: presentation.target, chat: chat)
             }
             .scrollTargetLayout()
@@ -232,7 +234,10 @@ struct ChatPage: View {
         } action: { _, isAtBottom in
             self.isAtBottom = isAtBottom
             leftAt = isAtBottom ? nil : leftAt ?? newest
-            if isAtBottom { Task { await page.readLater() } }
+            if isAtBottom {
+                page.reachedNewest()
+                Task { await page.readLater() }
+            }
         }
         .scrollDisabled(focus != nil)
         .overlay(alignment: .bottom) { newPill }
