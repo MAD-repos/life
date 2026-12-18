@@ -18,7 +18,11 @@ import { enabledSources } from "../../memory/units/sources";
 import type { SourceEvent } from "../../records/source";
 import { writtenContactKeyOf } from "../../sources/contacts/contacts";
 import type { Descriptor, MessagingReads } from "../../sources/shared/contract";
-import { answerIconOf, optionRoleOf } from "../../wire/answer-icon";
+import {
+  answerIconOf,
+  isPutOffRole,
+  optionRoleOf,
+} from "../../wire/answer-icon";
 import type { ChatMessage } from "../../wire/chat-message";
 import { ChatCursor, voiceNoteOf } from "../../wire/chat-message";
 import type { Card } from "./chat-draft-visibility";
@@ -522,10 +526,16 @@ const pageDraftOf = async (
     // Its answers, drawn under it with no `read_life_conversation` (a cold launch, a remainder card no thread shows).
     options: isCardRequired
       ? []
-      : card.options.map((o) => {
+      : card.options.map((option) => {
+          const { closesReply, ...o } = option;
           const icon = answerIconOf(o);
           const shown = icon === undefined ? o : { ...o, icon };
-          const role = optionRoleOf({ group: "agent question" }, shown);
+          const role = optionRoleOf(
+            { group: "agent question", plan: card.plan },
+            { ...shown, closesReply }
+          );
+          const isAskerPlainNo =
+            closesReply !== true && !isPutOffRole(role) && isPlainNoOf(option);
           const closes = closures?.get(o.id);
           return {
             ...(closes === undefined ? {} : { closes }),
@@ -533,7 +543,7 @@ const pageDraftOf = async (
             id: o.id,
             label: o.label,
             outgoing: o.outgoing ?? null,
-            ...(isPlainNoOf(o) ? { plainNo: true } : {}),
+            ...(isAskerPlainNo ? { plainNo: true } : {}),
             ...(role === undefined ? {} : { role }),
             ...(o.takes ? { takes: o.takes } : {}),
             ...(o.takesOver === true ? { takesOver: true } : {}),
@@ -582,15 +592,22 @@ const pageDraftsOf = (fold: ChatFoldNow, members: Member[]) =>
           multiSelect: card.multiSelect ?? false,
           notSent: card.stoppedWhy ?? null,
           options: card.options.map((option) => {
-            const { closesReply: _closesReply, ...o } = option;
+            const { closesReply, ...o } = option;
             const icon = answerIconOf(o);
             const shown = icon === undefined ? o : { ...o, icon };
-            const role = optionRoleOf({ group: "agent question" }, shown);
+            const role = optionRoleOf(
+              { group: "agent question", plan: card.plan },
+              { ...shown, closesReply }
+            );
+            const isAskerPlainNo =
+              closesReply !== true &&
+              !isPutOffRole(role) &&
+              isPlainNoOf(option);
             const closes = closures?.get(o.id);
             return {
               ...shown,
               ...(closes === undefined ? {} : { closes }),
-              ...(isPlainNoOf(option) ? { plainNo: true } : {}),
+              ...(isAskerPlainNo ? { plainNo: true } : {}),
               ...(role === undefined ? {} : { role }),
             };
           }),

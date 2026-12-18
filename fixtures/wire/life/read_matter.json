@@ -344,7 +344,6 @@
         {
           "id": "no",
           "label": "Not now",
-          "plainNo": true,
           "takes": null,
           "role": "put-off"
         }

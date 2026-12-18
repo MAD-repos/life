@@ -52,7 +52,7 @@
         "icon": "drop",
         "id": "no-reply",
         "label": "No reply needed",
-        "plainNo": true,
+        "role": "no-reply",
         "takes": null
       }
     ],
@@ -120,7 +120,7 @@
         "icon": "drop",
         "id": "no-reply",
         "label": "No reply needed",
-        "plainNo": true,
+        "role": "no-reply",
         "takes": null
       }
     ],
@@ -431,7 +431,7 @@
         "icon": "drop",
         "id": "no-reply",
         "label": "No reply needed",
-        "plainNo": true,
+        "role": "no-reply",
         "takes": null
       }
     ],
@@ -499,7 +499,7 @@
         "icon": "drop",
         "id": "no-reply",
         "label": "No reply needed",
-        "plainNo": true,
+        "role": "no-reply",
         "takes": null
       }
     ],
@@ -571,7 +571,7 @@
         "icon": "drop",
         "id": "no-reply",
         "label": "No reply needed",
-        "plainNo": true,
+        "role": "no-reply",
         "takes": null
       }
     ],

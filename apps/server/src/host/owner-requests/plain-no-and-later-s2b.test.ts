@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY, HOUR } from "../../core/clock";
+import { writeJson } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
+import { HOME_ARRIVAL } from "../../memory/intake/arrival-home";
+import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
+import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { deliveriesFileOf } from "../../memory/matters/matter-delivery";
+import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
+import { laterOf } from "../../memory/owner-requests/later-time";
 import {
   OWNER_REQUESTS,
   SubmittedRequestDetails,
@@ -28,6 +34,8 @@ const NOW = new Date("2026-12-18T10:00:00.000Z");
 const clean = (): void => {
   setSystemTime();
   rmSync(CORRECTIONS, { force: true });
+  rmSync(HOME_ARRIVAL, { force: true });
+  rmSync(INSTRUCTIONS, { force: true });
   rmSync(OWNER_REQUESTS, { force: true });
   rmSync(MATTER_LOG, { force: true });
   rmSync(`${MATTER_LOG}.sqlite`, { force: true });
@@ -93,7 +101,7 @@ const readInboxCards = async () => {
   return "requestsForOwner" in res ? res.requestsForOwner : [];
 };
 
-test("S2b follow-up: wire sets plainNo on every plain-no option across draft, single-select, and multi-select cards", async () => {
+test("S2b follow-up: wire sets plainNo for asker plain-nos, role no-reply for Life's No reply needed (even minted no-reply-2), and lets put-off win over plainNo", async () => {
   const draft = {
     channel: "whatsapp" as const,
     chat: "whatsapp:33600000001@s.whatsapp.net",
@@ -131,7 +139,25 @@ test("S2b follow-up: wire sets plainNo on every plain-no option across draft, si
       { icon: "no", id: "leave-unsent", label: "Leave it" },
     ],
   });
-  // Single-select non-draft card: Life's added Drop and an asker's plain-no both carry plainNo.
+  // Legacy stored draft card already using id "no-reply": Life mints "no-reply-2" which still gets role: "no-reply" and no plainNo.
+  seedCard({
+    draft,
+    id: "dec_2bf000000093",
+    options: [
+      { id: "send", label: "Send", outgoing: true },
+      { id: "no-reply", label: "Legacy opt" },
+    ],
+  });
+  // Put-off option whose id is also a plain-no id ("Not now"): put-off role wins, plainNo is NOT set.
+  seedCard({
+    draft,
+    id: "dec_2bf000000094",
+    options: [
+      { id: "send", label: "Send", outgoing: true },
+      { id: "no", label: "Not now" },
+    ],
+  });
+  // Single-select non-draft card: Life's added Drop carries plainNo.
   seedCard({
     id: "dec_2bf000000091",
     options: [
@@ -160,7 +186,9 @@ test("S2b follow-up: wire sets plainNo on every plain-no option across draft, si
     expect(byId.get("send")?.plainNo).toBeUndefined();
     expect(byId.get(plainId)?.plainNo).toBe(true);
     expect(byId.get("take-over")?.plainNo).toBeUndefined();
-    expect(byId.get("no-reply")?.plainNo).toBe(true);
+    expect(byId.get("take-over")?.role).toBe("take-over");
+    expect(byId.get("no-reply")?.plainNo).toBeUndefined();
+    expect(byId.get("no-reply")?.role).toBe("no-reply");
   }
 
   const iconNoCard = cards.find((c) => c.ref === "dec_2bf000000090");
@@ -173,9 +201,24 @@ test("S2b follow-up: wire sets plainNo on every plain-no option across draft, si
   expect(
     iconNoCard?.options.find((o) => o.id === "take-over")?.plainNo
   ).toBeUndefined();
-  expect(iconNoCard?.options.find((o) => o.id === "no-reply")?.plainNo).toBe(
-    true
+  expect(
+    iconNoCard?.options.find((o) => o.id === "no-reply")?.plainNo
+  ).toBeUndefined();
+  expect(iconNoCard?.options.find((o) => o.id === "no-reply")?.role).toBe(
+    "no-reply"
   );
+
+  // Minted "no-reply-2" still carries Life's role: "no-reply" and no plainNo.
+  const mintedCard = cards.find((c) => c.ref === "dec_2bf000000093");
+  const mintedNoReply = mintedCard?.options.find((o) => o.id === "no-reply-2");
+  expect(mintedNoReply?.role).toBe("no-reply");
+  expect(mintedNoReply?.plainNo).toBeUndefined();
+
+  // Put-off role ("Not now" with id "no") wins over plainNo.
+  const putOffCard = cards.find((c) => c.ref === "dec_2bf000000094");
+  const putOffOpt = putOffCard?.options.find((o) => o.id === "no");
+  expect(putOffOpt?.role).toBe("put-off");
+  expect(putOffOpt?.plainNo).toBeUndefined();
 
   const singleCard = cards.find((c) => c.ref === "dec_2bf000000091");
   expect(
@@ -282,4 +325,202 @@ test("S2b follow-up: Later with no until uses the card's persisted askAgainAt on
   ).toBeUndefined();
   const after = await readInboxCards();
   expect(after.some((c) => c.ref === moveRef)).toBe(false);
+});
+
+test("S2b follow-up: overdue matter card with no askAgainAt snoozes until tomorrow instead of deferring indefinitely", async () => {
+  const matterId = "matter_2bf000000201";
+  const stepRef = "entry_2bf000000201";
+  appendJsonl(LEDGER, LedgerEntry, [
+    action({
+      after: { due: "2026-12-17", list: "Home", title: "Pay utility bill" },
+      at: "2026-12-16T09:00:00.000Z",
+      id: stepRef,
+      target: "reminder:bill01",
+    }),
+  ]);
+  seedMatterEvents([
+    {
+      at: "2026-12-16T09:00:00.000Z",
+      deadline: "2026-12-17T10:00:00.000Z",
+      goal: "Pay utility bill",
+      id: matterId,
+      matterKey: matterId,
+      primary: { at: "2026-12-16T09:00:00.000Z", ref: stepRef },
+      steps: [
+        {
+          due: "2026-12-17",
+          kind: "todo_item",
+          ref: stepRef,
+          text: "Pay utility bill",
+        },
+      ],
+      title: "Utility bill",
+    },
+  ]);
+
+  const cards = await readInboxCards();
+  const overdueCard = cards.find(
+    (c) => c.group === "your move" && c.matter?.id === matterId
+  );
+  expect(overdueCard).toBeDefined();
+  expect(overdueCard?.deadline).not.toBeNull();
+  expect(Date.parse(overdueCard?.deadline ?? "")).toBeLessThan(NOW.getTime());
+  expect(overdueCard?.askAgainAt).toBeUndefined();
+
+  const expectedTomorrow = laterOf({ deadline: null, matter: null }, NOW);
+  const res = await callAnswer(overdueCard?.ref ?? "", { options: ["later"] });
+  expect(res).toMatchObject({
+    changed: {
+      answer: "later",
+      until: expectedTomorrow,
+    },
+  });
+  const after = readMatterById(matterId);
+  expect(after?.snoozedUntil).toBe(expectedTomorrow);
+  expect(after?.deferredAt).toBeUndefined();
+});
+
+test("S2b follow-up: 'when I'm home' Later with askAgainAt returns at arrival or askAgainAt, whichever comes first", async () => {
+  appendOwnerInstruction({
+    effect: "later",
+    said: "Wait until I'm home",
+    scope: "all",
+    text: "when I'm home",
+  });
+
+  const askAgainAt = new Date(NOW.getTime() + 6 * HOUR).toISOString();
+  const cardId = "dec_2bf000000301";
+  seedCard({
+    askAgainAt,
+    deadline: new Date(NOW.getTime() + 2 * DAY).toISOString(),
+    draft: {
+      channel: "whatsapp",
+      chat: "whatsapp:33600000001@s.whatsapp.net",
+      text: "Checking now.",
+      to: "Clara",
+    },
+    id: cardId,
+    options: [
+      { id: "send", label: "Send", outgoing: true },
+      { id: "dont-send", label: "Don't send" },
+    ],
+  });
+
+  const res = await callAnswer(cardId, { options: ["later"] });
+  expect(res).toMatchObject({
+    changed: {
+      answer: "later",
+      until: askAgainAt,
+    },
+  });
+  // Without arrival home: held until askAgainAt, released right after askAgainAt.
+  expect(readLaterUntil(new Date(NOW.getTime() + 2 * HOUR))(cardId)).toBe(
+    askAgainAt
+  );
+  expect(
+    readLaterUntil(new Date(Date.parse(askAgainAt) + 1))(cardId)
+  ).toBeUndefined();
+
+  // With arrival home 2 hours later (before askAgainAt): released at arrival home.
+  writeJson(HOME_ARRIVAL, {
+    at: new Date(NOW.getTime() + 2 * HOUR).toISOString(),
+  });
+  expect(
+    readLaterUntil(new Date(NOW.getTime() + 3 * HOUR))(cardId)
+  ).toBeUndefined();
+});
+
+test("S2b follow-up: Later with no until handles missing, past, and at/after-deadline askAgainAt plus undated matter", async () => {
+  const missingId = "dec_2bf000000401";
+  const pastId = "dec_2bf000000402";
+  const afterDeadlineId = "dec_2bf000000403";
+  const tightDeadline = new Date(NOW.getTime() + 5 * HOUR).toISOString();
+
+  seedCard({
+    deadline: new Date(NOW.getTime() + 3 * DAY).toISOString(),
+    id: missingId,
+    options: [
+      { id: "go", label: "Proceed" },
+      { id: "skip", label: "Skip" },
+    ],
+  });
+  seedCard({
+    askAgainAt: new Date(NOW.getTime() - HOUR).toISOString(),
+    deadline: new Date(NOW.getTime() + 3 * DAY).toISOString(),
+    id: pastId,
+    options: [
+      { id: "go", label: "Proceed" },
+      { id: "skip", label: "Skip" },
+    ],
+  });
+  seedCard({
+    askAgainAt: tightDeadline,
+    deadline: tightDeadline,
+    id: afterDeadlineId,
+    options: [
+      { id: "go", label: "Proceed" },
+      { id: "skip", label: "Skip" },
+    ],
+  });
+
+  // Undated matter with no deadline and no askAgainAt: Later defers the matter.
+  const undatedMatterId = "matter_2bf000000404";
+  const undatedStepRef = "entry_2bf000000404";
+  appendJsonl(LEDGER, LedgerEntry, [
+    action({
+      after: { list: "Home", title: "Sort garage shelf" },
+      at: "2026-12-18T09:00:00.000Z",
+      id: undatedStepRef,
+      target: "reminder:shelf01",
+    }),
+  ]);
+  seedMatterEvents([
+    {
+      at: "2026-12-18T09:00:00.000Z",
+      goal: "Sort garage shelf",
+      id: undatedMatterId,
+      matterKey: undatedMatterId,
+      primary: { at: "2026-12-18T09:00:00.000Z", ref: undatedStepRef },
+      steps: [
+        {
+          kind: "todo_item",
+          ref: undatedStepRef,
+          text: "Sort garage shelf",
+        },
+      ],
+      title: "Garage shelf",
+    },
+  ]);
+
+  const cards = await readInboxCards();
+  const undatedMove = cards.find(
+    (c) => c.group === "your move" && c.matter?.id === undatedMatterId
+  );
+  expect(undatedMove).toBeDefined();
+
+  const expectedTomorrow = laterOf({ deadline: null, matter: null }, NOW);
+  const missingLater = await callAnswer(missingId, { options: ["later"] });
+  expect(missingLater).toMatchObject({
+    changed: { answer: "later", until: expectedTomorrow },
+  });
+
+  const pastLater = await callAnswer(pastId, { options: ["later"] });
+  expect(pastLater).toMatchObject({
+    changed: { answer: "later", until: expectedTomorrow },
+  });
+
+  // askAgainAt === deadline is ignored; fallback is strictly before tightDeadline.
+  const cappedLater = await callAnswer(afterDeadlineId, { options: ["later"] });
+  const cappedUntil = readLaterUntil(NOW)(afterDeadlineId);
+  expect(cappedUntil).toBeDefined();
+  expect(Date.parse(cappedUntil ?? "")).toBeLessThan(Date.parse(tightDeadline));
+  expect(cappedLater).toMatchObject({
+    changed: { answer: "later", until: cappedUntil },
+  });
+
+  // Undated matter with no deadline and no askAgainAt writes a defer control (no snoozedUntil).
+  await callAnswer(undatedMove?.ref ?? "", { options: ["later"] });
+  const undatedAfter = readMatterById(undatedMatterId);
+  expect(undatedAfter?.deferredAt).toBeDefined();
+  expect(undatedAfter?.snoozedUntil).toBeUndefined();
 });

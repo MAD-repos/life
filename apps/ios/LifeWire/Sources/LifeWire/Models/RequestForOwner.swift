@@ -90,8 +90,9 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// His pick of it, alone and with no words, is his word that the card's step or matter is done: Life writes an
         /// `outdated` correction no code unsays, so the phone holds it for Undo wherever the card is shown.
         public let ends: Ends?
-        /// Whether this option is the card's plain no (`isPlainNoOf`: drop/skip/cancel/no/etc. or "No reply needed"),
-        /// set on every submitted request card so clients never guess from ids; on multi-select cards it answers alone.
+        /// Whether this option is an asker's plain no (`isPlainNoOf`: drop/skip/cancel/no/etc., never a put-off role or
+        /// Life's `no-reply` role), set on every submitted request card so clients never guess from ids; on multi-select
+        /// cards it answers alone.
         public let plainNo: Bool?
         /// On a draft card, the owner's "I'll handle it" take-over option (keeps obligation open, stops Life drafting).
         public let takesOver: Bool?
@@ -112,6 +113,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
 
         public enum Role: String, UnknownTolerant, Sendable {
             case later, start, decline, organization, send
+            case noReply = "no-reply"
             case notYet = "not-yet"
             case putOff = "put-off"
             case takeOver = "take-over"
@@ -123,12 +125,13 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
 
         /// Whether this option is Drop (lives in the card’s ••• menu, never as a bottom pill; SHARED-RULES §2).
         public var isDrop: Bool {
-            icon == .drop || id == "drop" || label.caseInsensitiveCompare("Drop") == .orderedSame
+            role != .noReply
+                && (icon == .drop || id == "drop" || label.caseInsensitiveCompare("Drop") == .orderedSame)
         }
 
         /// Whether this option is "No reply needed" (lives in the card’s ••• menu; SHARED-RULES §1 & §2).
         public var isNoReplyNeeded: Bool {
-            id == "no-reply" || id == "no_reply_needed"
+            role == .noReply || id == "no-reply" || id == "no_reply_needed"
                 || label.caseInsensitiveCompare("No reply needed") == .orderedSame
         }
 

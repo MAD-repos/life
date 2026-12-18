@@ -59,6 +59,12 @@ test("option-role-matches-kit: one fixture per group", () => {
       { id: "x", label: "Not yet" },
       { id: "send", label: "Send it", outgoing: true },
       { id: "handle", label: "I'll handle it", takesOver: true },
+      {
+        closesReply: true,
+        icon: "drop",
+        id: "no-reply-2",
+        label: "No reply needed",
+      },
       { id: "y", label: "Yes" },
     ])
   ).toEqual([
@@ -70,6 +76,7 @@ test("option-role-matches-kit: one fixture per group", () => {
     ["x", "put-off"],
     ["send", "send"],
     ["handle", "take-over"],
+    ["no-reply-2", "no-reply"],
     ["y", null],
   ]);
 });

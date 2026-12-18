@@ -441,18 +441,18 @@ function deferInLog(
  */
 const deferOf = (c: RequestForOwner, a: OwnerAnswer) => {
   const now = clock();
-  const deadline = effectiveDeadlineOf(c, now);
-  const on = { ...laterOnOf(c), deadline };
-  const persisted = effectiveAskAgainAtOf(c.askAgainAt, deadline, now);
+  const futureDeadline = effectiveDeadlineOf(c, now);
+  const on = { ...laterOnOf(c), deadline: futureDeadline };
+  const persisted = effectiveAskAgainAtOf(c.askAgainAt, futureDeadline, now);
   const instruction = laterInstructionOf(on, now);
   const isHome = Boolean(instruction && isHomeLaterOf(instruction));
-  const useHome = isHome && !a.until && persisted === null;
   const isDated =
     (a.until !== undefined && a.until !== "") ||
     persisted !== null ||
     isHome ||
     (instruction !== undefined && laterTimeOf(instruction) !== undefined) ||
-    (deadline ?? "") !== "";
+    (c.deadline ?? "") !== "" ||
+    futureDeadline !== null;
   const matterId = on.matter?.id;
   const { until, written } = deferInLog(
     matterId,
@@ -465,7 +465,7 @@ const deferOf = (c: RequestForOwner, a: OwnerAnswer) => {
       laterOf(on, now, instruction)
   );
   // A matter's own card (`move:<id>/…`, `matter_<id>`) keeps its Later in the matter log alone (unless waiting for home).
-  if (written && isMatterCardRef(c.ref) && !useHome) {
+  if (written && isMatterCardRef(c.ref) && !(isHome && !a.until)) {
     return Promise.resolve([written]);
   }
   return correct(
@@ -474,7 +474,7 @@ const deferOf = (c: RequestForOwner, a: OwnerAnswer) => {
         kind: "deferred",
         ref: c.ref,
         until,
-        ...(useHome ? { home: true } : {}),
+        ...(isHome && !a.until ? { home: true } : {}),
         ...(matterId ? { matter: matterId } : {}),
       },
     ],

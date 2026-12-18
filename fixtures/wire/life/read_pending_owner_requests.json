@@ -91,7 +91,6 @@
         {
           "id": "no",
           "label": "Not now",
-          "plainNo": true,
           "takes": null,
           "role": "put-off"
         }
@@ -493,7 +492,6 @@
         {
           "id": "no",
           "label": "Not now",
-          "plainNo": true,
           "takes": null,
           "role": "put-off"
         }
@@ -1288,5 +1286,5 @@
   "deadlinesToday": 0,
   "now": 6,
   "total": 12,
-  "version": "83c5030cd588e578"
+  "version": "8c3a9e8b102bf979"
 }
