@@ -440,13 +440,9 @@ export function t3RuntimeOf(
               ? runningUsdOf("openrouter", model, usage)
               : deps.usdOf(model, usage)
           )
-          .then((line) =>
-            line !== undefined && stopLineAt === undefined && !isEnded
-              ? line
-              : undefined
-          )
+          // Reports heard together share one answer: the line goes in once.
           .then((line) => {
-            if (line !== undefined) {
+            if (line !== undefined && stopLineAt === undefined && !isEnded) {
               stopLineAt = toolsStarted;
               return steerInto(threadId, line);
             }

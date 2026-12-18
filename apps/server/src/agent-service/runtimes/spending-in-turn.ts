@@ -74,24 +74,42 @@ export async function askSpendingStop(
   return answer?.stop ?? undefined;
 }
 
-/** One turn's spending stop: `heard` at each usage update, asked one at a time; `stop` once answered, kept. */
+/**
+ * One turn's spending stop: `heard` at each usage update, asked one at a time; `stop` once answered, kept. A higher amount
+ * heard while a check is out is checked next, before an under-the-line answer: T3 can deliver several reports at once.
+ */
 export function inTurnSpendingStop(
   agentToolConnection: { key: string; url: string },
   ask: typeof askSpendingStop = askSpendingStop
 ) {
   let stop: string | undefined;
   let asking: Promise<string | undefined> | undefined;
+  let latest = 0;
+  const check = async () => {
+    try {
+      let line: string | undefined;
+      let checked: number | undefined;
+      while (
+        line === undefined &&
+        (checked === undefined || latest > checked)
+      ) {
+        checked = latest;
+        line = await ask(agentToolConnection, checked);
+      }
+      stop ??= line;
+      return stop;
+    } finally {
+      asking = undefined;
+    }
+  };
   return {
     /** The turn has cost `usd` so far: the stop's line, once the agent service answers one. */
     heard(usd: number): Promise<string | undefined> {
       if (stop) {
         return Promise.resolve(stop);
       }
-      asking ??= ask(agentToolConnection, usd).then((line) => {
-        stop ??= line;
-        asking = undefined;
-        return stop;
-      });
+      latest = Math.max(latest, usd);
+      asking ??= check();
       return asking;
     },
     get stop() {

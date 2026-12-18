@@ -505,7 +505,7 @@ test("t3-cached-input-counted-twice: a cache-heavy turn is priced at its list pr
 // `tokenUsage.last`, Pi's current message); taken as the turn's whole, each response was priced alone and two of $0.32
 // never crossed a $0.50 stop.
 for (const shape of ["codex", "pi"] as const) {
-  test(`t3-live-usage-per-response (${shape}): a turn's responses add up to its spending stop, a replay and a growing response counted once`, async () => {
+  test(`t3-live-usage-per-response (${shape}): a turn's responses add up to its spending stop; a replay, and a report with the same input and no less output (the same response grown), counted once`, async () => {
     const f = fakeT3();
     const prepare = f.deps.prepare;
     f.deps.prepare = async () => ({
@@ -582,6 +582,40 @@ for (const shape of ["codex", "pi"] as const) {
     });
   });
 }
+
+test("spending-reports-heard-together: two responses' reports in one frame cross the stop once, its line sent once", async () => {
+  const f = fakeT3();
+  const asked: number[] = [];
+  const rt = t3RuntimeOf({
+    ...f.deps,
+    spendingStop: (conn) =>
+      REAL_T3_RUNTIME_DEPS.spendingStop(conn, (_, usd) => {
+        asked.push(usd);
+        return Promise.resolve(
+          usd > 0.5 ? "Stop: this turn passed its spending limit." : undefined
+        );
+      }),
+    usdOf: REAL_T3_RUNTIME_DEPS.usdOf,
+  });
+  const r = await rt.talk(
+    agent({ model: "gpt-6.3-astra" }),
+    null,
+    "go",
+    () => undefined
+  );
+  f.run(r.ref, "id_2", "running");
+  // No await between: T3 delivered both in one frame.
+  f.live(r.ref, { at: "t1", input: 40_000, output: 0 });
+  f.live(r.ref, { at: "t2", input: 41_000, output: 0 });
+  await Bun.sleep(5);
+  expect(asked).toHaveLength(2);
+  expect(asked.at(-1)).toBeGreaterThan(0.5);
+  expect(dispatched(f, "message.dispatch")).toEqual([
+    expect.objectContaining({
+      text: "Stop: this turn passed its spending limit.",
+    }),
+  ]);
+});
 
 test("a lost T3 server cuts the turn it ran, and the next talk starts it again", async () => {
   const f = fakeT3();

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { spendOfTurn } from "../../../memory/runs/spends";
-import { providerTurnUsageOf } from "./t3-run-events";
+import type { RunEnd } from "../contract";
+import { providerTurnUsageOf, runFollowerOf } from "./t3-run-events";
 
 // Regression case: t3-cached-input-counted-twice. T3's `inputTokens` holds its cache reads (`cachedInputTokens`); Life's
 // usage keeps them apart, and spending adds them back. Counted in both, a one-line ask's 162K prompt (139K of it cached)
@@ -57,4 +58,69 @@ test("cache reads never exceed the input they are part of", () => {
       },
     })
   ).toMatchObject({ tokensCached: 10, tokensIn: 0 });
+});
+
+// Regression case: completed-snapshot-usage. On a reconnect T3 replaces an oversized replay with the thread's snapshot;
+// a run that ended meanwhile was settled from its run row before the same snapshot's provider turns were read, so it
+// ended with no usage and its 80,000 tokens came after, uncounted.
+test("completed-snapshot-usage: a run that ended while away settles with the usage its snapshot carries", () => {
+  const ends: RunEnd[] = [];
+  const used: number[] = [];
+  const follower = runFollowerOf("msg_test", {
+    begun: () => undefined,
+    ended: (end) => {
+      ends.push(end);
+    },
+    toolStarted: () => undefined,
+    update: () => undefined,
+    used: (u) => {
+      used.push(u.tokensIn);
+    },
+  });
+  follower.hear({
+    kind: "snapshot",
+    projection: {
+      messages: [],
+      providerThreads: [],
+      providerTurns: [
+        {
+          id: "pturn_test",
+          providerThreadId: "pt_test",
+          runAttemptId: "att_test",
+          status: "completed",
+          turnTokenUsage: {
+            cachedInputTokens: 20_000,
+            inputTokens: 80_000,
+            outputTokens: 300,
+          },
+        },
+      ],
+      runs: [
+        {
+          activeAttemptId: "att_test",
+          id: "run_test",
+          ordinal: 1,
+          startedAt: null,
+          status: "completed",
+          threadId: "thr_test",
+          userMessageId: "msg_test",
+        },
+      ],
+      turnItems: [],
+    },
+    sequence: 9,
+  });
+  expect(ends).toEqual([
+    {
+      ok: true,
+      usage: {
+        contextFirst: null,
+        contextLast: null,
+        tokensCached: 20_000,
+        tokensIn: 60_000,
+        tokensOut: 300,
+      },
+    },
+  ]);
+  expect(used).toEqual([60_000]);
 });

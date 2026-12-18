@@ -89,8 +89,11 @@ export function runUsageOf(turns: Usage[]): Usage | undefined {
 }
 
 /**
- * Whether `now` reports the same model response as `before`, grown (Pi streams a message's usage as it grows): the same
- * input (or none yet) and no less output. Otherwise it is the next response. Pure.
+ * Whether `now` reports the same model response as `before`, grown: the same input (or none yet) and no less output.
+ * Otherwise it is the next response. At the pin (t3code 180b54c5) a running report names no response (only its turn and
+ * T3's `updatedAt`, new per notification), so this rests on the numbers: Pi streams a message's usage as it grows, and
+ * Codex can repeat a response's `last` unchanged (a rate-limit update), each the same response; a new response reads a
+ * longer context, so its input differs. Pure.
  */
 function isSameResponse(before: Usage, now: Usage) {
   const inputBefore = before.tokensIn + before.tokensCached;
@@ -273,9 +276,13 @@ export function runFollowerOf(messageId: string, on: RunEvents) {
         return;
       }
       if (item.kind === "snapshot") {
-        // In order: the run first, so its items and turns are known as its.
-        for (const r of t3RowsOf(RunRow, item.projection.runs)) {
-          onRun(r);
+        // In order: the run first, so its items and turns are known as its; its end last, so a run that ended while
+        // Life was away settles with the usage the same snapshot carries (T3 replaces an oversized replay with it).
+        const runs = t3RowsOf(RunRow, item.projection.runs).filter(
+          (r) => r.userMessageId === messageId
+        );
+        for (const r of runs) {
+          run = r;
         }
         for (const i of t3RowsOf(TurnItemRow, item.projection.turnItems)) {
           onItem(i);
@@ -285,6 +292,9 @@ export function runFollowerOf(messageId: string, on: RunEvents) {
           item.projection.providerTurns
         )) {
           onTurn(t);
+        }
+        for (const r of runs) {
+          onRun(r);
         }
         return;
       }
