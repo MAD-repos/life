@@ -4,9 +4,12 @@ import { SECRETS } from "../../core/secret";
 import {
   authUrlOf,
   challengeOf,
+  claudeLoginProblemOf,
   claudeSignInPageOf,
   codeOf,
+  parseClaudeLoginState,
   signInOpenRouter,
+  windowsClaudePageOf,
 } from "./sign-in";
 
 test("the challenge is the verifier's SHA-256, base64url without padding", (): void => {
@@ -118,4 +121,31 @@ test("the page Claude Code opens is handed on; its paste-a-code page and anythin
   expect(claudeSignInPageOf("https://[x")).toBeUndefined();
   expect(claudeSignInPageOf("file:///etc/passwd")).toBeUndefined();
   expect(claudeSignInPageOf("")).toBeUndefined();
+});
+
+test("windows-claude-link: only a Claude authorization URL can reach setup", () => {
+  const code = "a".repeat(45);
+  const url = "https://claude.ai/oauth/authorize?" + code;
+  expect(windowsClaudePageOf(url + "\r")).toBe(url);
+  for (const bad of [
+    url + "&next=other",
+    url.replace("claude.ai", "claude.ai.example.test"),
+    url.replace("https:", "http:"),
+    "secret " + url,
+    url.replace("/oauth/", "/other/"),
+  ]) {
+    expect(windowsClaudePageOf(bad)).toBeUndefined();
+  }
+});
+
+test("a Claude shim cannot claim an installation or disclose its login output", () => {
+  expect(parseClaudeLoginState("opening the editor")).toBeUndefined();
+  expect(parseClaudeLoginState('{"loggedIn":"false"}')).toBeUndefined();
+  expect(parseClaudeLoginState('{"loggedIn":false}')).toBe(false);
+  expect(parseClaudeLoginState('{"loggedIn":true}')).toBe(true);
+  expect(claudeLoginProblemOf("ETIMEDOUT private-data")).toContain("Anthropic");
+  expect(claudeLoginProblemOf("ETIMEDOUT private-data")).not.toContain(
+    "private-data"
+  );
+  expect(claudeLoginProblemOf("private-data")).toBeUndefined();
 });

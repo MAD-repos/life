@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
+  aiCommand,
   aiPicks,
   LANGS,
   live,
@@ -11,13 +12,25 @@ import {
   stepNow,
 } from "./setup/setup-state.js";
 import {
+  createClaudeLines,
   createCodexActions,
   createStepsUI,
+  runFlowSteps,
   stepAnswerOf,
 } from "./setup/setup-steps.js";
 
 const before = structuredClone(S);
 afterEach(() => Object.assign(S, structuredClone(before)));
+test("Windows explains speech availability without grading the PC", () => {
+  S.computer = { capable: false, line: "32 GB" };
+  const page = createStepsUI({ LANGS, S });
+  expect(page.computer()).toContain(
+    "Life for Windows doesn’t support local transcription yet"
+  );
+  expect(page.langs()).toContain("If you choose it");
+  expect(page.langs()).toContain("Skip for now");
+});
+
 describe("windows-tray-pair", () => {
   const setupState: Record<string, unknown> = { phoneOriginProblem, S };
   const ui = createStepsUI(setupState);
@@ -154,7 +167,7 @@ describe("windows-setup-mai-disclosure", () => {
     expect([
       ui.computer().includes("Microsoft Azure via OpenRouter"),
       ui.computer().includes("ElevenLabs"),
-      beforeKey.includes("whole recordings use cloud transcription") &&
+      beforeKey.includes("Life sends whole recordings") &&
         beforeKey.includes("Microsoft Azure via OpenRouter") &&
         beforeKey.includes("zero retention required") &&
         beforeKey.includes("charged by use") &&
@@ -226,6 +239,117 @@ const awaitFakeAbort = (
       { once: true }
     );
   });
+
+type ClaudeOptions = Parameters<typeof createClaudeLines>[0];
+const claudeContext: Record<string, unknown> = { aiPicks, S };
+const claudeFlow = (
+  options: ClaudeOptions
+): {
+  flow: {
+    at: number;
+    lines: ReturnType<typeof createClaudeLines>;
+    why: string;
+  };
+  render: () => string;
+  run: () => Promise<boolean>;
+} => {
+  S.ai = "claude";
+  const flow = {
+    at: 0,
+    done: false,
+    lines: createClaudeLines(options),
+    running: false,
+    why: "",
+  };
+  S.flows = { ai: flow };
+  const ui = createStepsUI(claudeContext);
+  return {
+    flow,
+    render: ui.ai,
+    run: (): Promise<boolean> => runFlowSteps(flow, { draw: options.draw }),
+  };
+};
+
+describe("windows-setup-claude", (): void => {
+  it("uses the chosen memory account and offers no unverified agent route", () => {
+    S.app = { started: true };
+    S.settings = { engine: "claude" };
+    const ui = createStepsUI(claudeContext);
+    const html = ui.ai();
+    expect(html).toContain('data-ai="claude" aria-checked="true"');
+    expect(html).toContain("Claude Pro or Max");
+    expect(html).toContain("ChatGPT");
+    expect(html).toContain("DeepSeek");
+    expect(html).not.toContain('data-ai="both"');
+    expect(html).not.toContain("agents");
+    S.ai = "codex";
+    expect(aiCommand()).toStrictEqual(["ai", "codex"]);
+    expect(ui.ai()).toContain('data-ai="codex" aria-checked="true"');
+  });
+
+  it("cancels the live Claude login and retries only that line on a fresh signal", async () => {
+    const started = Promise.withResolvers<void>();
+    const calls: string[][] = [];
+    let isAborted = false;
+    const { flow, render, run } = claudeFlow({
+      command: (args, _input, onLine, signal): Promise<{ code: number }> => {
+        calls.push(args);
+        if (args.at(-1) === "install") {
+          onLine("installing");
+        } else if (!isAborted) {
+          S.openedUrl = "https://example.com/login";
+          started.resolve();
+          return awaitFakeAbort(() => {
+            isAborted = true;
+          }, signal);
+        }
+        return Promise.resolve({ code: signal.aborted ? -1 : 0 });
+      },
+      draw: () => undefined,
+    });
+    const first = run();
+    await started.promise;
+    expect(render()).toContain('data-cancel="ai"');
+    expect(render()).toContain("If no tab opens");
+    expect(render()).toContain("Open it again");
+    expect(stepAnswerOf("ai", claudeContext)).toBeNull();
+    flow.lines[flow.at]?.controller?.abort();
+    expect(await first).toBe(false);
+    expect(isAborted).toBe(true);
+    expect(render()).toContain('data-retry="ai"');
+    expect(render()).not.toContain("Open it again");
+    expect(render()).not.toContain('data-ai="codex" disabled');
+    expect(await run()).toBe(true);
+    expect(calls).toStrictEqual([
+      ["sign-in", "claude", "install"],
+      ["sign-in", "claude"],
+      ["sign-in", "claude"],
+    ]);
+    expect(stepAnswerOf("ai", claudeContext)).toBe("Continue");
+  });
+
+  it("stops a silent login and offers a choice without switching accounts", async () => {
+    const { flow, render, run } = claudeFlow({
+      command: (args, _input, _onLine, signal): Promise<{ code: number }> =>
+        args.at(-1) === "install"
+          ? Promise.resolve({ code: 0 })
+          : awaitFakeAbort(() => undefined, signal),
+      draw: () => undefined,
+      timeoutMs: 1,
+    });
+    expect(await run()).toBe(false);
+    expect(flow.why).toContain("took too long");
+    S.app = { started: true };
+    S.needsAI = false;
+    expect(render()).toContain("Set up Claude later");
+    S.needsAI = true;
+    expect(render()).not.toContain("Set up Claude later");
+    S.needsAI = false;
+    expect(render()).toContain("choose another account");
+    expect(S.ai).toBe("claude");
+    expect(stepAnswerOf("ai", claudeContext)).toBeNull();
+  });
+});
 
 const handleFakeSignInCodex = async (opts: {
   isFailingSignIn: () => boolean;

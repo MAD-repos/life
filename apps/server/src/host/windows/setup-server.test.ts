@@ -451,11 +451,12 @@ describe("dynamic /setup-catalog.js and running page AI choices refresh", (): vo
 const isAbortablePostRejected = async (
   localUrl: URL,
   bearer: string,
-  started: Promise<void>
+  started: Promise<void>,
+  provider: string
 ): Promise<boolean> => {
   const clientAbort = new AbortController();
   const req = fetch(new URL("/run", localUrl), {
-    body: JSON.stringify({ args: ["sign-in", "codex"] }),
+    body: JSON.stringify({ args: ["sign-in", provider] }),
     headers: { authorization: `Bearer ${bearer}`, origin: localUrl.origin },
     method: "POST",
     signal: clientAbort.signal,
@@ -473,36 +474,40 @@ const isAbortablePostRejected = async (
 };
 
 describe("setup POST /run cancellation", (): void => {
-  it("aborts the running setup command signal when the client cancels", async (): Promise<void> => {
-    const aborted = Promise.withResolvers<void>();
-    const started = Promise.withResolvers<void>();
-    const local = serveSetup((_args, _input, _onLine, signal) => {
-      started.resolve();
-      return new Promise((resolve) => {
-        signal?.addEventListener(
-          "abort",
-          () => {
-            aborted.resolve();
-            resolve({ code: 1, error: "Cancelled." });
-          },
-          { once: true }
-        );
+  it.each(["codex", "claude"])(
+    "aborts %s sign-in when the client cancels",
+    async (provider): Promise<void> => {
+      const aborted = Promise.withResolvers<void>();
+      const started = Promise.withResolvers<void>();
+      const local = serveSetup((_args, _input, _onLine, signal) => {
+        started.resolve();
+        return new Promise((resolve) => {
+          signal?.addEventListener(
+            "abort",
+            () => {
+              aborted.resolve();
+              resolve({ code: 1, error: "Cancelled." });
+            },
+            { once: true }
+          );
+        });
       });
-    });
-    const localUrl = new URL(local.url);
-    const bearer = localUrl.hash.slice(1);
-    try {
-      const isRejected = await isAbortablePostRejected(
-        localUrl,
-        bearer,
-        started.promise
-      );
-      await aborted.promise;
-      expect(isRejected).toBe(true);
-    } finally {
-      local.close();
+      const localUrl = new URL(local.url);
+      const bearer = localUrl.hash.slice(1);
+      try {
+        const isRejected = await isAbortablePostRejected(
+          localUrl,
+          bearer,
+          started.promise,
+          provider
+        );
+        await aborted.promise;
+        expect(isRejected).toBe(true);
+      } finally {
+        local.close();
+      }
     }
-  });
+  );
 });
 
 test("Windows setup flow sets flow.done on completion and unlocks AI Continue, voice key field, and step answers", async () => {

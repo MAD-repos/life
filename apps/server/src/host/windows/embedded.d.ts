@@ -35,6 +35,7 @@ declare module "*/setup-state.js" {
   export const LANGS: string[];
   export const STEPS: string[];
   export const S: Record<string, unknown>;
+  export const aiCommand: () => string[] | null;
   export const aiPicks: () => {
     fig?: string;
     figSmall?: string;
@@ -53,6 +54,24 @@ declare module "*/setup-state.js" {
 
 declare module "*/setup-steps.js" {
   const path: string;
+  export function createClaudeLines(ctx: {
+    command: (
+      args: string[],
+      input: undefined,
+      onLine: (text: string) => void,
+      signal: AbortSignal
+    ) => Promise<{ code: number; error?: string }>;
+    draw: () => void;
+    timeoutMs?: number;
+  }): {
+    controller?: AbortController;
+    run: () => Promise<{ ok: boolean; why?: string }>;
+    wait: string;
+  }[];
+  export function runFlowSteps(
+    flow: Record<string, unknown>,
+    opts: { draw: () => void }
+  ): Promise<boolean>;
   export function createCodexActions(ctx: Record<string, unknown>): {
     cancelAction: () => void;
     cancelAiFlow: () => void;

@@ -1,8 +1,10 @@
 // The claude engine: `claude -p` on his Claude subscription, with no tools; and who the Claude Code program is signed in as.
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { cliEnv } from "../../core/cli-env";
 import { clock, DAY } from "../../core/clock";
+import { HOME, MACHINE_DIR, WINDOWS } from "../../core/platform";
 import { exec, readProgram } from "../../core/proc";
 import { settings } from "../../core/settings";
 import type { ModelCall, Provider, Quota, Tier, Tokens } from "../model-call";
@@ -72,22 +74,38 @@ export function claudeQuotaOf(text: string, now = clock()): Quota | undefined {
   return fullest;
 }
 
+/** The native installation made by Anthropic’s Windows installer. Never select an unrelated PATH shim. */
+export const claudeProgram = () =>
+  WINDOWS ? join(HOME, ".local", "bin", "claude.exe") : readProgram("claude");
+
+export const claudeInstalled = (program: string) =>
+  WINDOWS ? existsSync(program) : program !== "claude";
+
 /** `cliEnv()` on the Claude Code login under `configDir` (none: its default login). */
-const claudeEnvOf = (configDir?: string): Record<string, string> => ({
+export const claudeEnvOf = (configDir?: string): Record<string, string> => ({
   ...cliEnv(),
+  ...(WINDOWS
+    ? {
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+        ENABLE_CLAUDEAI_MCP_SERVERS: "false",
+        CLAUDE_CODE_AUTO_CONNECT_IDE: "0",
+      }
+    : {}),
   ...(configDir === undefined ? {} : { CLAUDE_CONFIG_DIR: configDir }),
 });
 
 /** The login Life's own claude calls run on: the agent service's (`agentService.claudeLogin`), else Claude Code's default. */
-const readClaudeLoginDir = (): string | undefined =>
-  settings().agentService?.claudeLogin?.configDir;
+export const readClaudeLoginDir = (): string | undefined =>
+  WINDOWS
+    ? join(MACHINE_DIR, "claude")
+    : settings().agentService?.claudeLogin?.configDir;
 
 /** Privacy: Claude Code asks Anthropic for usage only, with its own login; no memory text/token enters Life. Off: choose another engine. */
 async function readClaudeQuota() {
   const text = await runModelCli(
     "claude",
     () => [
-      readProgram("claude"),
+      claudeProgram(),
       "-p",
       "--safe-mode",
       "--no-session-persistence",
@@ -139,7 +157,7 @@ async function askClaude(call: ModelCall) {
   const stdout = await runModelCli(
     "claude",
     () => [
-      ...["claude", "-p", "--model", llm.model, "--verbose"],
+      ...[claudeProgram(), "-p", "--model", llm.model, "--verbose"],
       ...(llm.effort ? ["--effort", llm.effort] : []),
       ...["--input-format", "stream-json", "--output-format", "stream-json"],
       ...["--tools", "", "--strict-mcp-config", "--setting-sources", ""],
@@ -190,14 +208,17 @@ export async function readClaudeAuthStatus(
   configDir?: string
 ): Promise<{ email?: string; loggedIn: boolean }> {
   try {
-    const { stdout } = await exec([program, "auth", "status", "--json"], {
+    const { code, stdout } = await exec([program, "auth", "status", "--json"], {
       env: claudeEnvOf(configDir),
       timeout: 5000,
     });
-    const { email, loggedIn } = JSON.parse(stdout);
+    const { email, loggedIn, authMethod } = JSON.parse(stdout);
     return {
       email: typeof email === "string" ? email : undefined,
-      loggedIn: loggedIn === true,
+      loggedIn:
+        code === 0 &&
+        loggedIn === true &&
+        (!WINDOWS || authMethod === "claude.ai"),
     };
   } catch {
     return { loggedIn: false };
@@ -211,11 +232,12 @@ export const claude: Provider = {
   callsAtOnce: CLI_CALLS_AT_ONCE,
   // readProgram gives a bare name back when `Bun.which` finds nothing.
   check: async () => {
-    const program = readProgram("claude");
+    const program = claudeProgram();
     return {
-      installed: program !== "claude",
-      signedIn: (await readClaudeAuthStatus(program, readClaudeLoginDir()))
-        .loggedIn,
+      installed: claudeInstalled(program),
+      signedIn:
+        claudeInstalled(program) &&
+        (await readClaudeAuthStatus(program, readClaudeLoginDir())).loggedIn,
     };
   },
   contextTokens: 200_000,

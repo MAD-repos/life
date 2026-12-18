@@ -2,6 +2,7 @@
 // Every child is spawned hidden (`windowsHide`): life.exe is a GUI-subsystem program on Windows, so a console child
 // would open its own visible window on his desktop; a no-op on every other system.
 
+import { delimiter } from "node:path";
 import { cliEnv } from "./cli-env";
 import { MIN } from "./clock";
 
@@ -107,9 +108,9 @@ export async function execOk(
  */
 export function readProgram(name: string) {
   const path = (cliEnv().PATH ?? "")
-    .split(":")
-    .filter((d) => !d.endsWith("node_modules/.bin"))
-    .join(":");
+    .split(delimiter)
+    .filter((d) => !d.replaceAll("\\", "/").endsWith("node_modules/.bin"))
+    .join(delimiter);
   return Bun.which(name, { PATH: path }) ?? name;
 }
 

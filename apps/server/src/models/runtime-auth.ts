@@ -7,7 +7,13 @@ export {
   type RouterSpent,
   routingOf,
 } from "./providers/api-routes";
-export { readClaudeAuthStatus } from "./providers/claude";
+export {
+  claudeEnvOf,
+  claudeInstalled,
+  claudeProgram,
+  readClaudeAuthStatus,
+  readClaudeLoginDir,
+} from "./providers/claude";
 export {
   CODEX_HOME,
   listManagedCodexModels,

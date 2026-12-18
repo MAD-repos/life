@@ -8,6 +8,67 @@ export const cleanPhone = (raw) =>
 export const invalidPhone = (raw) =>
   Boolean(raw?.trim()) && !E164.test(cleanPhone(raw));
 
+/** Each Claude attempt owns its command and timer. Retry starts on the failed line with a fresh signal. */
+const CLAUDE_INSTALL_TIMEOUT = 600_000;
+export const createClaudeLines = ({ command, draw, timeoutMs = 180_000 }) => {
+  const install = {
+    fix: "Try again",
+    run: () => run(install, ["sign-in", "claude", "install"]),
+    t: "Claude Code on this PC",
+    wait: "Checking…",
+    why: "Life couldn’t install Claude Code.",
+  };
+  const login = {
+    fix: "Try again",
+    help: "Finish signing in with Claude Pro or Max in your browser. If no tab opens, use the link below when it appears.",
+    run: () => run(login, ["sign-in", "claude"]),
+    t: "Sign in to Claude",
+    wait: "Waiting for Claude…",
+    why: "Claude didn’t confirm your sign-in.",
+  };
+  const run = async (line, args) => {
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () => controller.abort("timeout"),
+      line === login ? timeoutMs : CLAUDE_INSTALL_TIMEOUT
+    );
+    line.controller = controller;
+    draw();
+    try {
+      const out = await command(
+        args,
+        undefined,
+        (text) => {
+          if (text === "installing") {
+            install.wait = "Installing…";
+            draw();
+          }
+        },
+        controller.signal
+      );
+      if (controller.signal.aborted || out.aborted) {
+        const reason =
+          controller.signal.reason === "timeout"
+            ? "Claude took too long."
+            : "Cancelled.";
+        return {
+          ok: false,
+          why: `${reason} Try again or choose another account above.`,
+        };
+      }
+      return out.code === 0
+        ? { ok: true }
+        : { ok: false, why: out.error || line.why };
+    } finally {
+      clearTimeout(timer);
+      if (line.controller === controller) {
+        line.controller = undefined;
+      }
+    }
+  };
+  return [install, login];
+};
+
 /** Runs a setup flow's lines in order; sets `flow.done = true` once every line passes so Continue / key fields unlock. */
 export async function runFlowSteps(flow, { before, draw, onStartLine }) {
   if (!flow || flow.running) {
@@ -149,7 +210,7 @@ const flowLineHtml = (flow, id, line, i) => {
   const cls =
     i < flow.at || flow.done ? "done" : now ? (flow.why ? "bad" : "now") : "";
   const cancel =
-    now && !flow.why && flow.cancellable
+    now && !flow.why && (line.controller || flow.cancellable)
       ? `<button type="button" class="chip sm" data-cancel="${id}">Cancel</button>`
       : "";
   const right =
@@ -160,7 +221,11 @@ const flowLineHtml = (flow, id, line, i) => {
     now && flow.why
       ? `<span class="why">${esc(flow.why)}${line.fix ? `<button type="button" class="chip sm" data-retry="${id}">${esc(line.fix)}</button>` : ""}</span>`
       : "";
-  return `<li class="${cls}">${esc(line.t)}${right}${why}</li>`;
+  const help =
+    now && line.controller && line.help
+      ? `<span class="priv">${esc(line.help)}</span>`
+      : "";
+  return `<li class="${cls}">${esc(line.t)}${right}${help}${why}</li>`;
 };
 
 /** A step's lines that tick themselves: what it runs, the one running, and, when one failed, its why and fix. */
@@ -170,9 +235,10 @@ export function flowLines(S, id) {
     return "";
   }
   const lines = flow.lines.map((line, i) => flowLineHtml(flow, id, line, i));
-  const opened = S.openedUrl
-    ? `<div class="opened">Opened in your browser. <a href="${esc(S.openedUrl)}" target="_blank" rel="noreferrer">Open it again</a></div>`
-    : "";
+  const opened =
+    flow.running && S.openedUrl
+      ? `<div class="opened">Opened in your browser. <a href="${esc(S.openedUrl)}" target="_blank" rel="noreferrer">Open it again</a></div>`
+      : "";
   return `<ol class="steps">${lines.join("")}</ol>${opened}`;
 }
 
@@ -532,11 +598,12 @@ export function createStepsUI(ctx) {
       const running = S.flows.ai?.running === true;
       const picks =
         typeof aiPicks === "function" ? aiPicks() : (AI_PICKS ?? []);
+      const selected = S.ai ?? (S.app?.started ? S.settings?.engine : null);
       const cards = picks
         .map((pick) =>
           optionCard({
-            chosen: String(S.ai === pick.id),
-            data: `data-ai="${pick.id}"`,
+            chosen: String(selected === pick.id),
+            data: `data-ai="${pick.id}"${running ? " disabled" : ""}`,
             fig: pick.fig,
             figSmall: pick.figSmall,
             text: pick.line,
@@ -547,12 +614,20 @@ export function createStepsUI(ctx) {
       const flow = S.flows.ai
         ? `<div class="tile">${flowLines(S, "ai")}</div>`
         : "";
+      const later =
+        selected === "claude" &&
+        S.app?.started &&
+        S.flows.ai?.why &&
+        !running &&
+        !S.needsAI
+          ? '<div class="chips"><button type="button" class="chip" data-skip>Set up Claude later</button></div><div class="priv">You can pair your phone now. Memory needs Claude. Return to setup from the Life tray icon to sign in.</div>'
+          : "";
       const codex = codexControls(S);
       const privacy =
-        S.ai === "openrouter" || S.ai === "both"
+        selected === "openrouter"
           ? `<div class="priv">OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20; change it on OpenRouter any time.</div>`
           : "";
-      return `${mark()}<h2 class="q">Which AI should Life think with?</h2><p class="lead">Life sends it your words to understand them, on your own account. You can switch later by asking Life.</p><div class="opts"${running ? ' style="opacity:.5"' : ""}>${cards}</div>${flow}${codex}${privacy}`;
+      return `${mark()}<h2 class="q">Which AI should Life use for memory?</h2><p class="lead">Choose your own account. Life sends it your words to understand and remember them.</p><div class="opts">${cards}</div>${flow}${later}${codex}${privacy}`;
     },
     backup() {
       if (S.backupKey) {
@@ -576,7 +651,7 @@ export function createStepsUI(ctx) {
     },
     computer() {
       const pc = S.computer;
-      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? "Reading this PC…")}</b></div>${pc ? `<div class="say">${pc.capable ? "It can hear your voice itself." : "This PC can’t transcribe speech locally yet. If you turn on cloud transcription, whole recordings go to Microsoft Azure via OpenRouter with zero retention required."}</div>` : ""}</div>`;
+      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? "Reading this PC…")}</b></div>${pc ? `<div class="say">${pc.capable ? "It can hear your voice itself." : "Life for Windows doesn’t support local transcription yet. If you turn on cloud transcription, whole recordings go to Microsoft Azure via OpenRouter with zero retention required."}</div>` : ""}</div>`;
     },
     far() {
       if (!hasEnabledSources()) {
@@ -622,7 +697,7 @@ export function createStepsUI(ctx) {
         : S.flows.voice
           ? `${flowLines(S, "voice")}<div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`
           : `<div class="chips"><button type="button" class="chip" data-voice-openrouter>Connect OpenRouter</button><button type="button" class="chip" data-skip>Skip for now</button></div>`;
-      return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">This PC can’t transcribe locally, so whole recordings use cloud transcription.</div>${key}<div class="priv">Sent to Microsoft Azure via OpenRouter with zero retention required, charged by use. Vocabulary hints may include names.</div></div>${whyLine(S.saveWhy)}`;
+      return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">Life for Windows offers cloud transcription only. If you choose it, Life sends whole recordings.</div>${key}<div class="priv">Sent to Microsoft Azure via OpenRouter with zero retention required, charged by use. Vocabulary hints may include names.</div></div>${whyLine(S.saveWhy)}`;
     },
     pair() {
       if (S.app?.started !== true) {
