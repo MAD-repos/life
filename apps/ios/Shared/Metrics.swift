@@ -48,12 +48,19 @@ public enum Metrics {
         public static let faded = 0.4
         public static let dim = 0.5
         public static let earlier = 0.35
-        /// How much of the page's colour tints the bars' clear glass (`Glass.bar`): enough for the field's words over
-        /// dense text, still clear (owner, 17 Dec 2026: "tint a tad more").
-        public static let barTint = 0.85
-        /// The composers' placeholder in light: darker than `pending`, since the bars' clear glass lets the text behind
-        /// show through; still lighter than typed words (owner, 17 Dec 2026: "75 OK").
+        /// The composers' placeholder in light: darker than `pending`, still lighter than typed words (owner,
+        /// 17 Dec 2026: "75 OK").
         public static let promptLight = 0.75
+        /// How dark the soft scroll edges get, at the screen's edge, in the page's colour (`softScrollEdges`).
+        public static let edgeDim = 0.8
+        /// How far the soft scroll edges' blur and dim have risen where the bar starts.
+        public static let edgeAtBar = 0.8
+        /// A key's round well in the composer (the +, the resting mic, an unlit Send), as Claude's composer draws them
+        /// (owner, 18 Dec 2026).
+        public static let well = 0.08
+        /// The page colour laid into the bars' glass (`Glass.bar`), so it reads a touch lighter than the page without
+        /// going grey (owner, 18 Dec 2026).
+        public static let barTint = 0.3
         /// A chat bubble that did not go, still in its place.
         public static let notSent = 0.7
         /// A bubble of his on its way, until it went.

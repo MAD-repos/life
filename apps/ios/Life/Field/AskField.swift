@@ -247,6 +247,8 @@ struct AskField: View {
             }
         } label: {
             Glyph(.plus, size: 20).foregroundStyle(Palette.fg)
+                .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
+                .background(Palette.fg.opacity(Metrics.Opacity.well), in: .circle)
                 .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                 .contentShape(.rect)
         }

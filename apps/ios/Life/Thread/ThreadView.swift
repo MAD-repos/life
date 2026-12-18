@@ -99,6 +99,7 @@ struct ThreadView: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget, alignment: .leading)
                 .background(Palette.bg)
+                .keepsSharpUnderSoftEdge()
                 .onGeometryChange(for: CGFloat.self) {
                     $0.size.height
                 } action: { height in
@@ -303,8 +304,7 @@ struct ThreadView: View {
             }
             .coordinateSpace(name: "threadContent")
         }
-        .scrollEdgeEffectStyle(.soft, for: .vertical)
-        .fadesAboveBottomBar()
+        .softScrollEdges()
         .scrollBounceBehavior(.always, axes: .vertical)
         .defaultScrollAnchor(timeline.isOpeningOnly ? .top : .bottom, for: .alignment)
         .defaultScrollAnchor(

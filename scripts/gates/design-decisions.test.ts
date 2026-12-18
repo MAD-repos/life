@@ -10,7 +10,7 @@ const SCENE_LINK = /^\[.+\](?:\(.+\)|\[.+\])$/;
 /** No tab bar during onboarding or while unpaired: the tab view is drawn only past them. */
 const TABS_ONCE_SET_UP =
   /if showsDedicatedOnboarding \{[\s\S]+\} else \{\s*(?:\/\/.*\s*)*TabView/;
-/** Frosted glass on a bar (`clear-bar-glass`). */
+/** A bar drawing its own frosted glass instead of the `Glass.bar` token (`soft-glass-composer`). */
 const FROSTED_GLASS = /glassEffect\(\.regular/u;
 /** The system's own search field and glass button, frosted (`clear-nav-glass`). */
 const SYSTEM_SEARCH = /\.searchable\(/u;
@@ -19,7 +19,8 @@ const SYSTEM_GLASS = /buttonStyle\(\.glass/u;
 const DOOR_THEN_RAIL = `.outsideThreadDoor(door)
 
         .environment(\\.hasTrailingSideBar`;
-const OLD_BAR_RECIPE = /\.regular|floatingGlass/u;
+/** The bars' glass of 16 Dec (`clear-bar-glass`), superseded by `soft-glass-composer`. */
+const CLEAR_BAR_RECIPE = /\.clear\.tint|floatingGlass/u;
 const OVER_CONTENT_GLASS = /glassEffect\(\.(?:regular|overContent)/u;
 const SUPERSEDED = /^superseded by `([\w-]+)`$/;
 
@@ -156,13 +157,14 @@ const checks: Record<string, () => void> = {
     expect(chat).toMatch(CHAT_HEIGHT);
     expect(chat).toContain("openURL(url)");
   },
-  "clear-bar-glass": () => {
-    // Bars and the composer are one clear, unfrosted glass; cards and sheets keep their own.
+  "soft-glass-composer": () => {
+    // Bars and the composer are one light glass token, drawn by its name, never a frosted recipe of their own; the
+    // composer's keys sit in round wells.
     const problems = barGlassProblemsOf([
       [
         "LifeUI/Glass",
-        "public static var bar: Glass { .clear.tint(Palette.bg.opacity(Metrics.Opacity.barTint)) }",
-        OLD_BAR_RECIPE,
+        "public static var bar: Glass { .regular",
+        CLEAR_BAR_RECIPE,
       ],
       [
         "Life/Field/AskField",
@@ -191,6 +193,16 @@ const checks: Record<string, () => void> = {
       ],
       ["Life/Dictation/DictationMic", ": Glass.bar.interactive()"],
       ["Life/Dictation/SendKey", ": Glass.bar.interactive()"],
+      // The +, the resting mic and the unlit Send in one round well.
+      [
+        "Life/Field/AskField",
+        ".background(Palette.fg.opacity(Metrics.Opacity.well), in: .circle)",
+      ],
+      [
+        "Life/Dictation/DictationMic",
+        ": Palette.fg.opacity(Metrics.Opacity.well)",
+      ],
+      ["Life/Dictation/SendKey", "Palette.fg.opacity(Metrics.Opacity.well)"],
     ]);
     if (problems.length > 0) {
       throw new Error(problems.join("\n"));
@@ -248,18 +260,38 @@ const checks: Record<string, () => void> = {
     expect(bar).not.toContain("glassPill");
     expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
   },
-  "bottom-bar-fade": () => {
-    // Content fades cleanly above the bottom bar on the thread, pushed pages and the chat list; never blurred under it.
-    expect(app("DesignSystem/BottomBarFade")).toContain(
-      ".scrollEdgeEffectHidden(true, for: .bottom)"
-    );
+  "soft-scroll-edges": () => {
+    // Content blurs and darkens under the top and bottom bars in one band, where it runs under them, on the thread,
+    // pushed pages and Messaging's list and chats; the system's edge is off, and nothing is drawn behind the field.
+    const edges = app("DesignSystem/SoftScrollEdges");
+    for (const part of [
+      ".scrollEdgeEffectHidden(true, for: .vertical)",
+      "SoftEdge(edge: .top, bar: reach.insets.top, end: top.map { max(reach.insets.top, $0) })",
+      ".opacity(SoftEdge.shown(reach.above))",
+      "SoftEdge(edge: .bottom, bar: reach.insets.bottom).opacity(SoftEdge.shown(reach.below))",
+      "mask = gradient",
+    ]) {
+      expect(edges).toContain(part);
+    }
     for (const screen of [
       "Thread/ThreadView",
       "DesignSystem/PageShell",
       "Messaging/ChatListScreen",
+      "Messaging/ChatPage",
+      "Messaging/ChatSearchResults",
     ]) {
-      expect(app(screen)).toContain(".fadesAboveBottomBar()");
+      expect(app(screen)).toContain(".softScrollEdges()");
+      expect(app(screen)).not.toContain(".scrollEdgeEffectStyle(.soft");
     }
+    // Home's pinned section headers and their "Show less" stay sharp: the top band ends where they begin.
+    expect(app("Thread/ThreadView")).toContain(".keepsSharpUnderSoftEdge()");
+    const rootView = app("Root/RootView");
+    const bar = rootView.slice(
+      rootView.indexOf("private func bottomBar"),
+      rootView.indexOf("private var askField")
+    );
+    expect(bar).toContain("askField");
+    expect(bar).not.toContain(".background");
   },
   "stacking-toasts": () => {
     // Toasts float at the top over the tab view in clear glass, each swiped away. Life out of reach is one of them,
@@ -479,19 +511,6 @@ const checks: Record<string, () => void> = {
       expect(app(`Blocks/${block}`)).not.toContain("CatalogComponent");
     }
     expect(read(`${ios}project.yml`)).not.toContain("a2ui");
-  },
-  "main-screen-soft-edge": () => {
-    // Regression case: main-screen-soft-edge. Nothing at all is drawn behind Life's field and tabs.
-    const rootView = app("Root/RootView");
-    const bar = rootView.slice(
-      rootView.indexOf("private func bottomBar"),
-      rootView.indexOf("private var askField")
-    );
-    expect(bar).toContain("askField");
-    expect(bar).not.toContain(".background");
-    expect(app("Thread/ThreadView")).toContain(
-      ".scrollEdgeEffectStyle(.soft, for: .vertical)"
-    );
   },
   "native-push-pages": () => {
     const rootView = app("Root/RootView");

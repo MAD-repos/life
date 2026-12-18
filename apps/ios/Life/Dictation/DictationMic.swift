@@ -26,11 +26,16 @@ struct DictationMic: View {
         glyph
             .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
             .background {
-                if isCard, showsCardDisc {
+                if isCard {
+                    // At rest, the composer's round well; held or running, its disc.
                     Circle().fill(
                         press.isArmed || flight != nil
                             ? Palette.fg
-                            : isRunning ? Palette.tint : Palette.fg.opacity(Metrics.Opacity.dim - Metrics.Opacity.faded)
+                            : isRunning
+                                ? Palette.tint
+                                : showsCardDisc
+                                    ? Palette.fg.opacity(Metrics.Opacity.dim - Metrics.Opacity.faded)
+                                    : Palette.fg.opacity(Metrics.Opacity.well)
                     )
                 }
             }
