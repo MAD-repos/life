@@ -455,12 +455,49 @@ test("a lost T3 server cuts the turn it ran, and the next talk starts it again",
   expect(starts).toBe(2);
 });
 
-test("workers don't run on the embedded T3 yet", async () => {
-  const rt = t3RuntimeOf(fakeT3().deps);
-  await expect(rt.start(agent(), "brief")).rejects.toThrow("workers don't run");
-  await expect(rt.send(agent(), "id_1", "x")).rejects.toThrow(
-    "workers don't run"
+test("a worker's first turn launches its own thread in its folder; its next turn dispatches on that thread; neither is the main session's", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  const worker = agent({
+    folder: "/tmp/life-test-worktree",
+    id: "agt_worker",
+    isMainSession: false,
+  });
+  const first = await rt.start(worker, "Test brief.");
+  expect(first.ref).toBe("id_1");
+  expect(f.calls.find((c) => c.kind === "project")?.value).toMatchObject({
+    workspaceRoot: "/tmp/life-test-worktree",
+  });
+  expect(f.calls.find((c) => c.kind === "launch")?.value).toMatchObject({
+    initialMessage: { text: "Test brief." },
+    runtimeMode: "full-access",
+    threadId: "id_1",
+  });
+  f.run("id_1", "id_2", "running");
+  f.item("id_1", {
+    id: "i1",
+    messageId: "m1",
+    text: "On it.",
+    type: "assistant_message",
+  });
+  await first.begun;
+  f.run("id_1", "id_2", "completed");
+  expect(await first.ended).toMatchObject({ ok: true });
+  const next = await rt.send(worker, first.ref, "Test wake.");
+  expect(dispatched(f, "message.dispatch")).toEqual([
+    expect.objectContaining({
+      dispatchMode: { type: "start_immediately" },
+      text: "Test wake.",
+      threadId: "id_1",
+    }),
+  ]);
+  // A busy worker's thread refuses another prompt; the runtime's steer is the way in.
+  await expect(rt.send(worker, first.ref, "again")).rejects.toBeInstanceOf(
+    SessionLive
   );
+  f.run("id_1", "id_3", "running", 2);
+  f.run("id_1", "id_3", "completed", 2);
+  expect(await next.ended).toMatchObject({ ok: true });
 });
 
 test("every session gets the agent tool server's bridge, by the names its tools take", () => {
@@ -486,12 +523,19 @@ test("every session gets the agent tool server's bridge, by the names its tools 
   });
 });
 
-test("a read-only turn is refused before anything is dispatched: the one Codex instance is a full ask's", async () => {
+test("a read-only turn is refused before anything is dispatched, as a pre-prompt refusal: its work waits, never closed", async () => {
   const f = fakeT3();
   const rt = t3RuntimeOf(f.deps);
+  const reader = agent({ isMainSession: false, power: "reads" });
   await expect(
-    rt.talk(agent({ power: "reads" }), null, "x", () => undefined)
-  ).rejects.toThrow("read-only turn");
+    rt.talk(reader, null, "x", () => undefined)
+  ).rejects.toBeInstanceOf(PrePromptCancelled);
+  await expect(rt.start(reader, "x")).rejects.toBeInstanceOf(
+    PrePromptCancelled
+  );
+  await expect(rt.send(reader, "id_1", "x")).rejects.toBeInstanceOf(
+    PrePromptCancelled
+  );
   expect(f.calls).toEqual([]);
 });
 

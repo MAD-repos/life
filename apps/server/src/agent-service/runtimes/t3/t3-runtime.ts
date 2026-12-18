@@ -50,7 +50,7 @@ import { T3ProviderThread, t3RowsOf } from "./t3-wire";
 // child (`t3-server.ts`); a session is one T3 thread (its `ref`), each turn one T3 run started by the message Life
 // dispatched (its id names the run). After each run ends, the thread's provider is unloaded (`provider-session.detach`)
 // and the next turn waits for that: its load starts a fresh tool bridge, which can claim only the next turn's
-// credential. Only the main session runs here now: `start` and `send` (workers) refuse until workers return.
+// credential. A worker's turn (`start`, `send`) runs the same path as the main session's (`talk`), on its own thread.
 
 /** What the runtime touches outside itself; tests give fakes, so no unit test starts T3 or Codex. */
 export interface T3RuntimeDeps {
@@ -328,9 +328,12 @@ export function t3RuntimeOf(
       Runtime["talk"]
     >
   ) => {
-    // Both providers run full asks: a read-only turn has no place on it yet.
+    // Both providers run full turns (his skills, instructions and servers): a read-only turn has no place on them
+    // yet. A proven refusal before the prompt: its claim rolls back and its work waits, never closed for it.
     if (agent.power === "reads") {
-      throw new Error("a read-only turn does not run on the embedded T3 yet");
+      throw new PrePromptCancelled(
+        "a read-only turn does not run on the embedded T3 yet"
+      );
     }
     if (ref && active.has(ref)) {
       throw new SessionLive(`session ${ref} runs a turn`);
@@ -558,13 +561,6 @@ export function t3RuntimeOf(
     }
   };
 
-  const refuseWorkers = () =>
-    Promise.reject(
-      new Error(
-        "workers don't run on the embedded T3 yet: only the main session does"
-      )
-    );
-
   const runtimeOf = (instanceId: "codex" | "pi"): Runtime => ({
     block: async () => {
       try {
@@ -578,8 +574,11 @@ export function t3RuntimeOf(
       await up();
     },
     readExchanges: () => Promise.resolve([]),
-    send: refuseWorkers,
-    start: refuseWorkers,
+    // A worker's turn is a talk no one follows live: a new thread for its first, its own thread after.
+    send: (agent, ref, message) =>
+      talk(instanceId, agent, ref, message, () => undefined),
+    start: (agent, brief) =>
+      talk(instanceId, agent, null, brief, () => undefined, undefined, true),
     state: async (ref) => {
       if (active.has(ref)) {
         return "running";

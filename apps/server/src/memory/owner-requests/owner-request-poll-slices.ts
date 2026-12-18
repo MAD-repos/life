@@ -2,7 +2,7 @@ import { BoundedCache } from "../../core/cached";
 import { readChangeStamp } from "../../core/file-stamp";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { isAgentWorkBeyondAsksOn } from "../../core/outputs";
+import { isOn } from "../../core/outputs";
 import { SETTINGS } from "../../core/settings";
 import { KEEP_AT } from "../../records/unit";
 import type { readNamingQueue } from "../../sources/voice-server/voice-server-speakers";
@@ -129,7 +129,7 @@ export function readBaseScoped(today: string, force = false) {
   const key = JSON.stringify([
     matterBookStampOf(POLL_SLICE_INPUTS.base),
     today,
-    isAgentWorkBeyondAsksOn(),
+    isOn("agentService"),
   ]);
   if (!force) {
     const hit = baseCache.get(key);
@@ -161,7 +161,7 @@ async function buildBaseProjection(today: string) {
   const parked = new Set(matters.filter(isParked).map((v) => v.id));
   const owned = ownerHeldIdsOf(storedMatters);
   const forAutomaticAssignment = new Set(
-    isAgentWorkBeyondAsksOn()
+    isOn("agentService")
       ? matters.filter((v) => isOneOfHis(v, people)).map((v) => v.id)
       : []
   );

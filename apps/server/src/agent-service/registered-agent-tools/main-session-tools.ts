@@ -1,12 +1,10 @@
 import { z } from "zod";
 import { HANDED_KINDS } from "../../agent-service-reads/agent-service-turn-reads";
-import { Refused } from "../../core/refused";
 import { RegisteredAgentChange } from "../../host/agents/change-registered-agent";
 import { answerFollowUp } from "../main-session/follow-up-answers";
 import {
   askAgent,
   assignmentRecordOf,
-  FORWARD_NOT_YET,
   forwardOwnerAskToAgent,
 } from "../main-session/main-session-handed-work";
 import type { AgentService } from "../store/agent-service-writes";
@@ -51,10 +49,6 @@ export function mainSessionToolsOf(
         turn,
         caller
       ) => {
-        // No worker runs while the agent service runs his own asks alone: the main session does the work itself.
-        if (agentService.isHisAsksOnly) {
-          throw new Refused("not_done", FORWARD_NOT_YET);
-        }
         const words = caller.hisWords(said, "quote");
         if (kind === "question") {
           return await askAgent(agentService, agent, words, turn?.id, to);

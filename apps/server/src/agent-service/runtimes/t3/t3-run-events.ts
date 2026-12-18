@@ -54,13 +54,18 @@ export function providerTurnUsageOf(t: T3ProviderTurn): Usage | undefined {
   }
   const other = settled?.otherUsage;
   const context = running?.usedTokens ?? null;
+  // T3's input counts its cache reads (each adapter's `inputTokens` holds `cachedInputTokens`); the contract keeps them
+  // apart (`Usage.tokensIn`), so a cached token is never priced twice.
+  const input = settled?.inputTokens ?? running?.inputTokens ?? 0;
+  const cached = Math.min(
+    input,
+    settled?.cachedInputTokens ?? running?.cachedInputTokens ?? 0
+  );
   return {
     contextFirst: context,
     contextLast: context,
-    tokensCached: settled?.cachedInputTokens ?? running?.cachedInputTokens ?? 0,
-    tokensIn:
-      (settled?.inputTokens ?? running?.inputTokens ?? 0) +
-      (other?.inputTokens ?? 0),
+    tokensCached: cached,
+    tokensIn: input - cached + (other?.inputTokens ?? 0),
     tokensOut:
       (settled?.outputTokens ?? running?.outputTokens ?? 0) +
       (other?.outputTokens ?? 0),
