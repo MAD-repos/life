@@ -42,9 +42,10 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(Toasts.self) private var toasts: Toasts?
 
-    /// Top inset below the navigation bar so a floating toast (`ToastHost`) never covers a page’s title (SHARED-RULES §5).
-    private var topPadding: CGFloat {
-        guard let toasts, !toasts.stack.shown.isEmpty else { return Metrics.Spacing.s }
+    /// Top inset below the navigation bar applied outside the scroll viewport so a floating toast (`ToastHost`) stays
+    /// clear of a page’s title at rest and throughout scrolling (SHARED-RULES §5).
+    private var toastClearance: CGFloat {
+        guard let toasts, !toasts.stack.shown.isEmpty else { return Metrics.Spacing.zero }
         let toastHeight = toasts.shownHeight > 0 ? toasts.shownHeight : Metrics.tapTarget
         return toastHeight + Metrics.Spacing.m
     }
@@ -126,9 +127,8 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
                     .readingWidth(Metrics.cardReadingWidth)
                     .padding(.leading, Metrics.Spacing.l)
                     .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : Metrics.Spacing.l)
-                    .padding(.top, topPadding)
+                    .padding(.top, Metrics.Spacing.s)
                     .padding(.bottom, bottomClearance)
-                    .motion(Motion.toast, value: topPadding)
                 }
                 .environment(\.isDuoSplitPane, false)
                 // Even a short page drags, so a drag down pulls the keyboard away, as on the thread.
@@ -139,6 +139,8 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
                 .scrollDismissesKeyboard(.interactively)
                 .scrollPosition($contextPosition)
                 .scrollsToBottomWithKeyboard($contextPosition)
+                .padding(.top, toastClearance)
+                .motion(Motion.toast, value: toastClearance)
             }
         }
         .onGeometryChange(for: CGSize.self) {
@@ -173,9 +175,8 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
                 body()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, topPadding)
+            .padding(.top, Metrics.Spacing.s)
             .padding(.bottom, bottomClearance)
-            .motion(Motion.toast, value: topPadding)
         }
         .scrollBounceBehavior(.always, axes: .vertical)
         .scrollContentBackground(.hidden)
@@ -184,6 +185,8 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         .scrollDismissesKeyboard(.interactively)
         .scrollPosition(position)
         .modifier(OptionalKeyboardScroll(position: position, isEnabled: followsKeyboard))
+        .padding(.top, toastClearance)
+        .motion(Motion.toast, value: toastClearance)
     }
 }
 

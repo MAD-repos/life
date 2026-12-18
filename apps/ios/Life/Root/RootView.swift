@@ -28,6 +28,7 @@ struct RootView: View {
     @Environment(CaptureStore.self) private var capture
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// What is open over the thread: only `OutsideThread`'s cases.
     @State private var door = OutsideThreadDoor()
     @State private var toasts = Toasts()
@@ -305,11 +306,14 @@ struct RootView: View {
 
     private var activeOverlayContext: OverlayContext? {
         guard let top = door.topField else { return nil }
+        let isAccessibility = dynamicTypeSize.isAccessibilitySize
+        let shortAsk = "Ask about this…"
         switch top {
         case .ask(let presentation):
             if case .voices = presentation.kind, life.cards.openedAsk(for: presentation.id) == nil {
                 return OverlayContext(
-                    ref: "voices", title: PhoneCopy.voices, matter: nil, prompt: "Ask Life about voices")
+                    ref: "voices", title: PhoneCopy.voices, matter: nil,
+                    prompt: isAccessibility ? "Ask about voices" : "Ask Life about voices")
             }
             if life.cards.isOpenedAskSettled(id: presentation.id) { return nil }
             guard let ref = life.cards.openedAsk(for: presentation.id) else { return nil }
@@ -320,9 +324,9 @@ struct RootView: View {
                 ?? "this ask"
             let prompt: String =
                 if case .evidence = presentation.kind, ownerRequest == nil {
-                    "Ask about this message…"
+                    isAccessibility ? shortAsk : "Ask about this message…"
                 } else if ownerRequest?.draft != nil {
-                    "Ask Life to change this draft…"
+                    isAccessibility ? "Change this draft…" : "Ask Life to change this draft…"
                 } else if ownerRequest?.group == .voice {
                     "Say who it is"
                 } else if let ownerRequest, ownerRequest.isAboutWho {
@@ -331,7 +335,7 @@ struct RootView: View {
                         ?? ownerRequest.suggestedParty?.name)
                         .map { "Say who \($0) is" } ?? "Say who this is"
                 } else {
-                    "Ask Life about this…"
+                    isAccessibility ? shortAsk : "Ask Life about this…"
                 }
             return OverlayContext(
                 ref: ref,
@@ -343,7 +347,11 @@ struct RootView: View {
             guard life.matters[presentation.matterId]?.value != nil else { return nil }
             let title = presentation.title ?? life.matters[presentation.matterId]?.value?.row.name ?? "this matter"
             let prompt: String =
-                title.count <= Self.shortMatterPromptLimit ? "Ask about \(title)" : "Ask or tell Life about this"
+                if !isAccessibility, title.count <= Self.shortMatterPromptLimit {
+                    "Ask about \(title)"
+                } else {
+                    isAccessibility ? shortAsk : "Ask or tell Life about this"
+                }
             return OverlayContext(
                 ref: presentation.matterId,
                 title: title,
