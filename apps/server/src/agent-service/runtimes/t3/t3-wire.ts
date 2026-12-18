@@ -84,8 +84,11 @@ export const T3ProviderTurn = z.object({
   model: z.string().optional(),
   providerThreadId: z.string(),
   status: z.string(),
+  /** One model response's tokens as it runs (Codex's `last`, Pi's current message), not the turn's: Life sums them. */
   tokenUsage: TokenUsage.extend({
     maxTokens: z.number().nullable().optional(),
+    /** When T3 heard it: a replayed report carries the same. */
+    updatedAt: z.string().optional(),
     usedTokens: z.number(),
   }).optional(),
   turnTokenUsage: TurnTokenUsage.optional(),

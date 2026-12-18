@@ -463,9 +463,10 @@ export function tokenRowsOf(
   }
   return [...sums]
     .toSorted(([a], [b]) => (a < b ? -1 : 1))
-    .map(([key, [i, c, o]]) => ({
+    .map(([key, [i = 0, c = 0, o = 0]]) => ({
       name: `Tokens · ${names.get(key) ?? key.slice(1)}`,
-      relation: `${i} in (${c} cached) · ${o} out`,
+      // A turn's `tokens_in` is its fresh input alone: the line shows all it read, its cached part beside.
+      relation: `${i + c} in (${c} cached) · ${o} out`,
     }));
 }
 

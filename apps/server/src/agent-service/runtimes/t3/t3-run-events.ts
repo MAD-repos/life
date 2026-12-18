@@ -88,6 +88,25 @@ export function runUsageOf(turns: Usage[]): Usage | undefined {
   };
 }
 
+/**
+ * Whether `now` reports the same model response as `before`, grown (Pi streams a message's usage as it grows): the same
+ * input (or none yet) and no less output. Otherwise it is the next response. Pure.
+ */
+function isSameResponse(before: Usage, now: Usage) {
+  const inputBefore = before.tokensIn + before.tokensCached;
+  return (
+    now.tokensOut >= before.tokensOut &&
+    (inputBefore === 0 || inputBefore === now.tokensIn + now.tokensCached)
+  );
+}
+
+/** A provider turn's live usage: its finished responses' sum, the response it reports now and when T3 heard that. */
+interface LiveTurn {
+  at: string | undefined;
+  done: Usage | undefined;
+  now: Usage;
+}
+
 export interface RunEvents {
   /** The model answered: a turn item of its own (one a provider turn made). */
   begun: () => void;
@@ -111,6 +130,8 @@ export function runFollowerOf(messageId: string, on: RunEvents) {
   const thinking = new Set<string>();
   const tools = new Map<string, string>();
   const turns = new Map<string, Usage>();
+  const live = new Map<string, LiveTurn>();
+  const settled = new Set<string>();
   let lastError: string | undefined;
 
   /** The item whose words were published last: another's start a new paragraph. */
@@ -179,16 +200,36 @@ export function runFollowerOf(messageId: string, on: RunEvents) {
       return;
     }
     const u = providerTurnUsageOf(t);
-    if (u) {
-      const before = turns.get(t.id);
-      turns.set(t.id, {
-        ...u,
-        contextFirst: before?.contextFirst ?? u.contextFirst,
-      });
-      const all = runUsageOf([...turns.values()]);
-      if (all) {
-        on.used(all);
+    if (!u) {
+      return;
+    }
+    const before = turns.get(t.id);
+    let usage = u;
+    if (t.turnTokenUsage) {
+      // The settled count is the turn's own, its helpers' with it: it replaces the live sum.
+      settled.add(t.id);
+    } else {
+      // A running report is one model response's (`tokenUsage`), so the turn's usage sums its responses; a replayed
+      // report (the same `updatedAt`) is no new one, and a response's growing report replaces its last.
+      const at = t.tokenUsage?.updatedAt;
+      const was = live.get(t.id);
+      if (settled.has(t.id) || (was && at !== undefined && at === was.at)) {
+        return;
       }
+      const done =
+        was && !isSameResponse(was.now, u)
+          ? runUsageOf([was.done, was.now].filter((x) => x !== undefined))
+          : was?.done;
+      live.set(t.id, { at, done, now: u });
+      usage = runUsageOf(done ? [done, u] : [u]) ?? u;
+    }
+    turns.set(t.id, {
+      ...usage,
+      contextFirst: before?.contextFirst ?? usage.contextFirst,
+    });
+    const all = runUsageOf([...turns.values()]);
+    if (all) {
+      on.used(all);
     }
   };
 

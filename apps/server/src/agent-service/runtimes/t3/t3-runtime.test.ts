@@ -6,7 +6,7 @@ import { dayNow } from "../../../memory/time/zone-store";
 import { piRouteOf } from "../../../models/runtime-auth";
 import type { Agent, RunEnd, Update } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
-import { CALLS_PAST_STOP } from "../spending-in-turn";
+import { CALLS_PAST_STOP, runningUsdOf } from "../spending-in-turn";
 import type { T3Client } from "./t3-client";
 import { T3CallFailed } from "./t3-client";
 import type { T3RuntimeDeps } from "./t3-runtime";
@@ -161,7 +161,32 @@ function fakeT3(
       kind: "event",
       sequence: 3,
     });
-  return { calls, deps, exited, item, play, run, usage };
+  /** One model response's running report (Codex's `last`, Pi's current message), heard at `at`. */
+  const live = (
+    threadId: string,
+    r: { at: string; cached?: number; input: number; output: number }
+  ) =>
+    play(threadId, {
+      event: {
+        payload: {
+          id: "pturn_1",
+          providerThreadId: "pt_1",
+          runAttemptId: "att_1",
+          status: "running",
+          tokenUsage: {
+            cachedInputTokens: r.cached ?? 0,
+            inputTokens: r.input,
+            outputTokens: r.output,
+            updatedAt: r.at,
+            usedTokens: r.input + r.output,
+          },
+        },
+        type: "provider-turn.updated",
+      },
+      kind: "event",
+      sequence: 3,
+    });
+  return { calls, deps, exited, item, live, play, run, usage };
 }
 
 const agent = (over: Partial<Agent> = {}): Agent => ({
@@ -475,6 +500,88 @@ test("t3-cached-input-counted-twice: a cache-heavy turn is priced at its list pr
     }),
   ]);
 });
+
+// Regression case: t3-live-usage-per-response. T3 reports a running turn's tokens one model response at a time (Codex's
+// `tokenUsage.last`, Pi's current message); taken as the turn's whole, each response was priced alone and two of $0.32
+// never crossed a $0.50 stop.
+for (const shape of ["codex", "pi"] as const) {
+  test(`t3-live-usage-per-response (${shape}): a turn's responses add up to its spending stop, a replay and a growing response counted once`, async () => {
+    const f = fakeT3();
+    const prepare = f.deps.prepare;
+    f.deps.prepare = async () => ({
+      ...(await prepare()),
+      providerInstances: { codex: {}, pi: {} },
+    });
+    const usd: number[] = [];
+    let stopAt = 0;
+    const runtimes = t3RuntimeOf({
+      ...f.deps,
+      spendingStop: (conn) =>
+        REAL_T3_RUNTIME_DEPS.spendingStop(conn, (_, at) => {
+          usd.push(at);
+          return Promise.resolve(
+            at > stopAt
+              ? "Stop: this turn passed its spending limit."
+              : undefined
+          );
+        }),
+      usdOf: REAL_T3_RUNTIME_DEPS.usdOf,
+    });
+    const [runtime, model] =
+      shape === "pi"
+        ? (["openrouter", piRouteOf().model] as const)
+        : (["codex", "gpt-6.3-astra"] as const);
+    const priced = (t: { cached: number; input: number; output: number }) =>
+      runningUsdOf(runtime, model, {
+        contextFirst: null,
+        contextLast: null,
+        tokensCached: t.cached,
+        tokensIn: t.input - t.cached,
+        tokensOut: t.output,
+      });
+    const first = { cached: 0, input: 40_000, output: 1000 };
+    const second = { cached: 30_000, input: 41_000, output: 200 };
+    // Each response alone stays under the stop; the two together pass it.
+    stopAt = Math.max(priced(first), priced(second)) * 1.2;
+    expect(priced(first) + priced(second)).toBeGreaterThan(stopAt);
+    const rt = shape === "pi" ? runtimes.pi : runtimes;
+    const r = await rt.talk(
+      agent({ model: shape === "pi" ? "flash" : "gpt-6.3-astra" }),
+      null,
+      "go",
+      () => undefined
+    );
+    f.run(r.ref, "id_2", "running");
+    // The first response as it streams (Pi), then its final report, then that report replayed.
+    // The stop asks one at a time: each report lands before the next.
+    for (const report of [
+      { ...first, at: "t1", output: 400 },
+      { ...first, at: "t2" },
+      { ...first, at: "t2" },
+    ]) {
+      f.live(r.ref, report);
+      await Bun.sleep(1);
+    }
+    expect(usd.at(-1)).toBeCloseTo(priced(first), 9);
+    expect(dispatched(f, "message.dispatch")).toHaveLength(0);
+    f.live(r.ref, { ...second, at: "t3" });
+    await Bun.sleep(1);
+    expect(usd.at(-1)).toBeCloseTo(priced(first) + priced(second), 9);
+    expect(dispatched(f, "message.dispatch")).toEqual([
+      expect.objectContaining({
+        text: "Stop: this turn passed its spending limit.",
+      }),
+    ]);
+    // The settled count is the turn's own: it replaces the live sum.
+    f.usage(r.ref, 90_000, undefined, 30_000);
+    f.run(r.ref, "id_2", "completed");
+    expect((await r.ended).usage).toMatchObject({
+      tokensCached: 30_000,
+      tokensIn: 60_000,
+      tokensOut: 10,
+    });
+  });
+}
 
 test("a lost T3 server cuts the turn it ran, and the next talk starts it again", async () => {
   const f = fakeT3();

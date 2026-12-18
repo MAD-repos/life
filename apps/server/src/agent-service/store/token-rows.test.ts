@@ -33,7 +33,7 @@ const turn = (agentId: string, endedAt: string, i: number, c = 0, o = 0) => ({
   tokens_out: o,
 });
 
-test("tokens are summed by his local day of the turn's end: 23:30 UTC is the next day in Jakarta; matters are keyed by id", () => {
+test("tokens are summed by his local day of the turn's end: 23:30 UTC is the next day in Jakarta; matters are keyed by id; input shows its cached part", () => {
   const bakery = { id: "matter_1", name: "Test bakery order" };
   const rows = tokenRowsOf(
     [
@@ -49,12 +49,12 @@ test("tokens are summed by his local day of the turn's end: 23:30 UTC is the nex
       })[id]
   );
   expect(rows).toEqual([
-    { name: "Tokens · 2026-09-10", relation: "103 in (40 cached) · 10 out" },
+    { name: "Tokens · 2026-09-10", relation: "143 in (40 cached) · 10 out" },
     { name: "Tokens · 2026-09-11", relation: "200 in (0 cached) · 20 out" },
     { name: "Tokens · no matter", relation: "2 in (0 cached) · 0 out" },
     {
       name: "Tokens · Test bakery order",
-      relation: "300 in (40 cached) · 30 out",
+      relation: "340 in (40 cached) · 30 out",
     },
     { name: "Tokens · Test bakery order", relation: "1 in (0 cached) · 0 out" },
   ]);
@@ -79,11 +79,11 @@ test("a turn running across a report is not listed; once ended it shows in the n
   const { rows } = await readAgentSection(since);
   expect(rows).toContainEqual({
     name: "Tokens · 2026-09-10",
-    relation: "7 in (3 cached) · 2 out",
+    relation: "10 in (3 cached) · 2 out",
   });
   expect(rows).toContainEqual({
     name: "Tokens · no matter",
-    relation: "7 in (3 cached) · 2 out",
+    relation: "10 in (3 cached) · 2 out",
   });
   // The running turn ends after that report: the next window holds it.
   seeding(db).run(
