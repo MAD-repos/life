@@ -15,6 +15,7 @@ import {
   isSendingOf,
 } from "../../memory/owner-requests/submitted-request-state";
 import type { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { readPaymentEvidenceProblem } from "../../memory/reads/payment-evidence";
 import { chatRefOf } from "../../memory/refs/refs";
 
 const chatRefOfKey = (key: string): string => {
@@ -30,7 +31,7 @@ const cardWithStopped = (
   return why ? { ...c, stoppedWhy: why } : c;
 };
 
-/** Each open card the chat page shows (`draftVisibilityOf`, its `chatPage` reasons), by its chat ref (`openCardsByChat`'s key is already folded, `chatKeyOf`: a WhatsApp draft to a `@lid` lands on its phone-JID row); a remainder card carries why its original stopped. */
+/** Each open card the chat page shows (`draftVisibilityOf`, its `chatPage` reasons, an unsafe payment draft's included), by its chat ref (`openCardsByChat`'s key is already folded, `chatKeyOf`: a WhatsApp draft to a `@lid` lands on its phone-JID row); a remainder card carries why its original stopped. */
 const cardsByRef = (
   cards: Card[],
   now: Date,
@@ -49,7 +50,15 @@ const cardsByRef = (
     const visible = list.filter((c) =>
       isShownTo(
         "chatPage",
-        draftVisibilityOf(c, { deleted, laterUntil: laterOf(c), now })
+        draftVisibilityOf(c, {
+          deleted,
+          // An agent's payment draft whose cited evidence no longer holds (a message he deleted) never shows, nor sends.
+          isUnsafe:
+            !isOwnerComposedMessage(c) &&
+            readPaymentEvidenceProblem(c) !== undefined,
+          laterUntil: laterOf(c),
+          now,
+        })
       )
     );
     if (visible.length > 0) {
@@ -116,7 +125,7 @@ export const readVisibleCards = (
   // His Later on an open agent draft, read only when one is open; its end is the next instant the page can change.
   const laterOf = (c: Card) => {
     if (c.state !== "open" || isOwnerComposedMessage(c)) {
-      return undefined;
+      return;
     }
     later ??= readLaterUntil(now);
     const until = later(c.id, c.deadline);

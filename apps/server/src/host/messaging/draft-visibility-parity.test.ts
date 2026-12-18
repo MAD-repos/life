@@ -1,4 +1,4 @@
-import { expect, it, onTestFinished } from "bun:test";
+import { expect, it, onTestFinished, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
 import { MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
@@ -9,6 +9,8 @@ import {
 } from "../../memory/owner-requests/draft-visibility";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as payments from "../../memory/reads/payment-evidence";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import type { Card } from "./chat-draft-visibility";
@@ -224,11 +226,31 @@ it("draft-readers-table: every reader shows each case as the one rule says (one 
       name
     ).toEqual([...(Shown[name] ?? [])]);
   }
-  // An agent's payment card whose evidence no longer holds: only the chat page, which draws no payment, keeps it.
+  // An agent's payment card whose evidence no longer holds (a message he deleted): no reader shows it.
   const unsafe = draftVisibilityOf(cardOf(1), {
     deleted: DELETED,
     isUnsafe: true,
     now: NOW,
   });
-  expect(all.filter((r) => isShownTo(r, unsafe))).toEqual(["chatPage"]);
+  expect(all.filter((r) => isShownTo(r, unsafe))).toEqual([]);
+});
+
+it("chat-page-unsafe-payment: an agent's payment draft whose evidence no longer holds leaves the chat page; his own typed card is never checked", () => {
+  const safe = cardOf(1);
+  const unsafe = cardOf(2);
+  const typed = cardOf(3, { origin: "typed" });
+  const check = spyOn(
+    payments,
+    "readPaymentEvidenceProblem"
+  ).mockImplementation((c) =>
+    "id" in c && c.id === unsafe.id
+      ? "the cited message was deleted"
+      : undefined
+  );
+  onTestFinished(() => check.mockRestore());
+  const shown = [
+    ...readVisibleCards([safe, unsafe, typed], NOW, DELETED).cards.values(),
+  ].flatMap((list) => list.map((c) => c.id));
+  expect(shown.toSorted()).toStrictEqual([safe.id, typed.id]);
+  expect(check).not.toHaveBeenCalledWith(typed);
 });

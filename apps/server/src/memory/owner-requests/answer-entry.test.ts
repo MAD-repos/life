@@ -1,7 +1,17 @@
-import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  onTestFinished,
+  setSystemTime,
+  spyOn,
+  test,
+} from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { refusalKindOf } from "../../core/refused";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as payments from "../reads/payment-evidence";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import { STALE_OWNER_REQUEST } from "./owner-request-version";
 import { submitOwnerRequest } from "./submit-owner-request";
@@ -95,4 +105,22 @@ test("answer-refusal-kind-typed: a card no longer open is refused with its kind,
   );
   expect(again?.kind).toBe("no_longer_open");
   expect(again?.message).toStartWith(`Not done: ${id} is answered (`);
+});
+
+test("answer-unsafe-payment: an answer to an agent's payment card whose evidence no longer holds is refused, nothing written", async () => {
+  const { id } = await submitRequestForOwner();
+  const before = readFileSync(OWNER_REQUESTS, "utf8");
+  const check = spyOn(payments, "readPaymentEvidenceProblem").mockReturnValue(
+    "the cited message was deleted"
+  );
+  onTestFinished(() => check.mockRestore());
+  expect(
+    await refusalOf(
+      answerSubmittedRequest(id, ["yes"], undefined, { now: NOW })
+    )
+  ).toEqual({
+    kind: "not_done",
+    message: expect.stringContaining("payment details no longer hold"),
+  });
+  expect(readFileSync(OWNER_REQUESTS, "utf8")).toBe(before);
 });

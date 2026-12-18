@@ -103,6 +103,7 @@ export const DRAFT_READERS = {
     "sent back",
     "later",
     "deleted",
+    "unsafe",
   ],
   /** `read_matter`'s `requestsForOwner` (`matter-tools.ts`): a card the gate has not read yet shows; Later cards stay, with `laterUntil`. */
   readMatter: ["not open", "waiting", "held", "sent back", "deleted", "unsafe"],
