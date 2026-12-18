@@ -1,5 +1,8 @@
 {
   "cardVersion": "0000000000000001",
+  "changed": {
+    "state": "open"
+  },
   "kind": "edited",
   "ref": "dec_000000000001"
 }
