@@ -207,7 +207,13 @@ const totalOf = (value: unknown): number => {
   return 0;
 };
 
-type ControlRow = { count: number; detail: string; rule: string; view: string };
+interface ControlRow {
+  count: number;
+  detail: string;
+  file?: string;
+  rule: string;
+  view: string;
+}
 
 /**
  * The base's control exceptions with each renamed view under its new name: a view the head no longer has, whose rows
@@ -220,8 +226,8 @@ export function renamedControlViewsOf(base: string, head: string): string {
     JSON.stringify(
       rows
         .filter((r) => r.view === view)
-        .map((r) => [r.rule, r.detail, r.count])
-        .sort()
+        .map((r) => JSON.stringify([r.rule, r.detail, r.count]))
+        .sort((a, b) => a.localeCompare(b))
     );
   const baseViews = new Set(baseRows.map((r) => r.view));
   const headViews = new Set(headRows.map((r) => r.view));
@@ -237,7 +243,13 @@ export function renamedControlViewsOf(base: string, head: string): string {
     }
   }
   return JSON.stringify(
-    baseRows.map((r) => ({ ...r, view: renamed.get(r.view) ?? r.view }))
+    baseRows.map((r) => ({
+      count: r.count,
+      detail: r.detail,
+      file: r.file,
+      rule: r.rule,
+      view: renamed.get(r.view) ?? r.view,
+    }))
   );
 }
 
