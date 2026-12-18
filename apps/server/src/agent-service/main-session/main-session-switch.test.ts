@@ -9,7 +9,7 @@ import {
 import { agentInRole } from "../../agent-service-reads/agent-service-read";
 import type { MoveRow } from "../../agent-service-reads/move-read";
 import { latestMoveOf, movePhaseOf } from "../../agent-service-reads/move-read";
-import { clock, HOUR, iso, MIN } from "../../core/clock";
+import { clock, HOUR, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { setSettings } from "../../core/settings";
 import { requested } from "../../host/acts/change-todo-item";
@@ -68,20 +68,14 @@ async function switchTo(id: string, runtime: string) {
 
 // Regression case main-session-switch-sticks: on 22 Nov 2026 the main session's switch to pi rolled back after 30
 // minutes (`not_started`): it runs a turn only on his words, and that turn never carried the move.
-test("main-session-switch-sticks: his switch of the main session waits for his next words however long, which run on the new runtime told the old session's delta; the move is done", async () => {
+test("main-session-switch-sticks: his switch of the main session waits for his next words however long, which run on the new runtime told its move lines; the move is done", async () => {
+  const { runtimes } = t.agentService;
   await askedOf(t, "Hello", (r) =>
     t.fake.hear(r, { kind: "words", text: "Hi." })
   );
   const id = main()?.id ?? "";
-  t.fake.exchanges.set(main()?.session ?? "", [
-    {
-      at: iso(clock().getTime() + 1),
-      kind: "said",
-      text: "Test: the dentist is Tuesday",
-    },
-  ]);
   const other = fakeRuntime();
-  t.agentService.runtimes.other = other.runtime;
+  runtimes.other = other.runtime;
   advance(MIN);
   await switchTo(id, "other");
   expect(main()?.runtime).toBe("other");
@@ -99,7 +93,7 @@ test("main-session-switch-sticks: his switch of the main session waits for his n
   }
   const [first] = other.said;
   expect(first?.message).toContain("you now run on");
-  expect(first?.message).toContain("Test: the dentist is Tuesday");
+  expect(first?.message).toContain("read `git status` and `git diff` first");
   expect(first?.message).toContain("Where was I?");
   other.hear(first?.ref ?? "", { kind: "words", text: "With the dentist." });
   other.exit(first?.ref ?? "", true);

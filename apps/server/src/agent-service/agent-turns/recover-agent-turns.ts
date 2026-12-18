@@ -48,40 +48,6 @@ import { CUT_ALWAYS_CAUSES, turnRuleOf } from "./turn-modes";
 // (`endLostTurns`), unbegun launch timeouts (`endUnbegunTurns`), Undo withdrawal (`stopWithdrawn`), and move/stop
 // fencing (`fenceOpenTurn`, `cancelOpenTurn`). Every durable transition goes through `settle-agent-turn.ts`.
 
-/** The uncounted interval of a recovered turn; a reminder already recorded its first run. */
-const readRecoveredUsage = (
-  agentService: AgentService,
-  turn: TurnRow,
-  runtime: string | null | undefined
-): RunEnd["usage"] => {
-  const read =
-    typeof runtime === "string"
-      ? runtimeFor(agentService, runtime)?.readSpentSince
-      : undefined;
-  return turn.ended_at === null &&
-    typeof turn.session === "string" &&
-    read !== undefined
-    ? read(turn.session, turn.reminded_at ?? turn.started_at)
-    : undefined;
-};
-
-/** Recovery has no Run.end usage: read the same interval the restart cut accounts for. */
-const settleRecoveredTurn = (
-  agentService: AgentService,
-  id: number,
-  end: RunEnd
-) => {
-  const turn = turnOf(agentService.db, id);
-  const agent =
-    turn && !turn.ended_at
-      ? agentOf(agentService.db, turn.agent_id)
-      : undefined;
-  const usage =
-    end.usage ??
-    (turn ? readRecoveredUsage(agentService, turn, agent?.runtime) : undefined);
-  return settleAgentTurn(agentService, id, { ...end, usage });
-};
-
 /** Runs `f` on each active agent's open agent service turn, with its runtime, all at once. */
 const eachOpenTurn = (
   agentService: AgentService,
@@ -126,7 +92,7 @@ export async function stopAndSettleOpenTurn(
     return;
   }
   await activeTurnOf(agentService.db, turn.id)?.cancel?.();
-  await settleRecoveredTurn(agentService, turn.id, end);
+  await settleAgentTurn(agentService, turn.id, end);
   await stopOpenRun(agentService, agentId, turn);
 }
 
@@ -217,7 +183,7 @@ async function settleLostTurn(
     }
     await activeTurnOf(agentService.db, t.id)?.cancel?.();
   }
-  await settleRecoveredTurn(agentService, t.id, {
+  await settleAgentTurn(agentService, t.id, {
     ok:
       turnRuleOf(t.cause).endsAs === undefined && typeof t.outcome === "string",
     ...(watched && t.outcome === null
@@ -266,7 +232,7 @@ export async function endLostTurns(agentService: AgentService) {
     unsettledInactiveAgentTurns(agentService.db)
       .filter(({ id }) => !isWatchedTurn(agentService.db, id))
       .map(({ cause, id }) =>
-        settleRecoveredTurn(agentService, id, { ok: !turnRuleOf(cause).endsAs })
+        settleAgentTurn(agentService, id, { ok: !turnRuleOf(cause).endsAs })
       )
   );
   await eachOpenTurn(agentService, (a, t, runtime) =>
@@ -277,19 +243,16 @@ export async function endLostTurns(agentService: AgentService) {
 /**
  * At the agent service helper's start, before its first tick, when it watches and runs nothing: closes every open turn with no
  * outcome (and any open turn whose mode names its end, `CUT_ALWAYS_CAUSES`) as `cut`, its unanswered asks ended in the same
- * write (`CUT_BY_RESTART`, `closeTurnInTx`): never asked again on their own. A cut turn keeps what its runtime reports it spent since it started
- * (`readSpentSince`), so nothing counts twice; a reminded turn reads
- * from its reminder, its first run already counted by `tryRemind`.
+ * write (`CUT_BY_RESTART`, `closeTurnInTx`): never asked again on their own. A cut turn settles with no usage.
  */
 export function endTurnsCutByRestart(agentService: AgentService) {
   for (const t of recoverableAgentTurns(agentService.db, CUT_ALWAYS_CAUSES)) {
-    const usage = readRecoveredUsage(agentService, t, t.runtime);
     if (
       runAgentServiceTransaction(agentService.db, () =>
-        closeTurnInTx(agentService.db, t, "cut", { usage })
+        closeTurnInTx(agentService.db, t, "cut", {})
       )
     ) {
-      logTurnEnded(t, "cut", usage);
+      logTurnEnded(t, "cut", undefined);
     }
   }
 }

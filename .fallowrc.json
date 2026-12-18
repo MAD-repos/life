@@ -356,6 +356,12 @@
         "patterns": ["apps/server/src/agent-service/runtimes/contract.ts"]
       },
       {
+        "name": "agent-tool-wire",
+        "patterns": [
+          "apps/server/src/agent-service/registered-agent-tools/agent-tool-wire.ts"
+        ]
+      },
+      {
         "name": "agent-service-store-writes",
         "patterns": ["apps/server/src/agent-service/store/**"]
       },
@@ -2965,6 +2971,7 @@
           "events",
           "agent-service-reads",
           "runtime-contract",
+          "agent-tool-wire",
           "agent-service-store-writes",
           "wake-rule",
           "agent-service-runtimes",
@@ -3005,6 +3012,10 @@
       {
         "from": "runtime-contract",
         "allow": ["core-pure", "core-clock", "core-io"]
+      },
+      {
+        "from": "agent-tool-wire",
+        "allow": []
       },
       {
         "from": "agent-service-store-writes",
@@ -3126,6 +3137,7 @@
           "events",
           "agent-service-reads",
           "runtime-contract",
+          "agent-tool-wire",
           "agent-service-store-writes",
           "wake-rule",
           "host-http",
@@ -3194,6 +3206,7 @@
           "events",
           "agent-service-reads",
           "runtime-contract",
+          "agent-tool-wire",
           "agent-service-store-writes",
           "wake-rule",
           "agent-service-runtimes",
@@ -3262,6 +3275,7 @@
           "events",
           "agent-service-reads",
           "runtime-contract",
+          "agent-tool-wire",
           "agent-service-store-writes",
           "wake-rule",
           "agent-service-runtimes",
@@ -3331,6 +3345,7 @@
           "events",
           "agent-service-reads",
           "runtime-contract",
+          "agent-tool-wire",
           "agent-service-store-writes",
           "wake-rule",
           "agent-service-runtimes",
@@ -3401,6 +3416,7 @@
           "events",
           "agent-service-reads",
           "runtime-contract",
+          "agent-tool-wire",
           "agent-service-store-writes",
           "wake-rule",
           "agent-service-runtimes",
@@ -3472,6 +3488,7 @@
           "events",
           "agent-service-reads",
           "runtime-contract",
+          "agent-tool-wire",
           "agent-service-store-writes",
           "wake-rule",
           "agent-service-runtimes",
@@ -3544,6 +3561,7 @@
           "events",
           "agent-service-reads",
           "runtime-contract",
+          "agent-tool-wire",
           "agent-service-store-writes",
           "wake-rule",
           "agent-service-runtimes",
@@ -3617,6 +3635,7 @@
           "events",
           "agent-service-reads",
           "runtime-contract",
+          "agent-tool-wire",
           "agent-service-store-writes",
           "wake-rule",
           "agent-service-runtimes",
@@ -3692,6 +3711,7 @@
           "events",
           "agent-service-reads",
           "runtime-contract",
+          "agent-tool-wire",
           "agent-service-store-writes",
           "wake-rule",
           "agent-service-runtimes",

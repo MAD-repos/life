@@ -1,8 +1,6 @@
 import { sliceWellFormedOf } from "./clip-words";
-// A session's exchanges as pi's session file holds them, read by code for a move's
-// delta (`moveDeltaOf`, `agent-service/moves/moved-lines.ts`; after Cindy's delta handoff) and Rakazo's replay logs
-// (`scripts/evals/replay-log.ts`): what the session was told, what its model said and each tool it called, with when.
-// No model reads or summarizes them here.
+// A pi session file's exchanges (`piExchangesOf`), read by code for Rakazo's replay logs (`scripts/evals/replay-log.ts`);
+// `changesOf` reads a tool call for the send guard.
 
 /**
  * One exchange of a session: `told` (a message it was sent), `said` (its model's words), `did` (a tool call: its name
@@ -30,7 +28,7 @@ interface ToolResult {
 /** A parsed line: an exchange (a `did` keeping its call's `id` until its result is matched) or a tool result. */
 type Parsed = (Exchange & { id?: string }) | ToolResult;
 
-/** An exchange's text past this is cut: one long paste or file write never fills the delta. */
+/** An exchange's text past this is cut. */
 const EXCHANGE_MAX = 600;
 
 const cut = (s: string) =>
@@ -137,9 +135,8 @@ const resultOf = (
       ]
     : [];
 
-/** A command's exit status as a runtime writes it: `Exit code N`, Codex's `Process exited with code N` (or its JSON `exit_code`), pi's `Command exited with code N`. */
-const EXIT =
-  /^(?:Exit code|Process exited with code|Command exited with code) (-?\d+)\b|"exit_code"\s*:\s*(-?\d+)/m;
+/** A command's exit status as pi writes it: `Command exited with code N`. */
+const EXIT = /^Command exited with code (-?\d+)\b/m;
 /** A failing test's path in a runner's output: a `FAIL <path>` line, or a test file's path (Cindy's `extractFailedPathHints`). */
 const FAILING = /\bFAIL\s+([^\s"']+)|([^\s"']+\.(?:test|spec)\.\w+)/;
 const FAILING_MAX = 3;
@@ -151,7 +148,7 @@ function outcomeOf(r: ToolResult): Pick<Exchange, "failing" | "outcome"> {
     return { outcome: "ok" };
   }
   const exit = r.text.match(EXIT);
-  const code = exit?.[1] ?? exit?.[2];
+  const code = exit?.[1];
   const outcome =
     code === undefined ? r.isError === true && "failed" : `exit ${code}`;
   if (!outcome) {

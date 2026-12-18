@@ -3,7 +3,6 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
-import { agentToolUrlsOf } from "../../../../claude-plugin/agent-tool-wire";
 import {
   LOCAL_PORT,
   MAIN_SESSION_PATH,
@@ -18,6 +17,7 @@ import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { agentToolRequestHandler } from "./agent-tool-server";
+import { agentToolUrlsOf } from "./agent-tool-wire";
 
 // boundary-inventory: every route of Life's three ports answers 401 or 403 to no token and to a wrong one, but the
 // short list that is public on purpose (OAuth, the protected-resource metadata, Life's brand and icons, the voice

@@ -1,4 +1,4 @@
-import { FILE_TOOLS } from "../../../../claude-plugin/agent-tool-wire";
+import { FILE_TOOLS } from "../registered-agent-tools/agent-tool-wire";
 // The send guard: what an agent of his own Life may not send by itself (his word of 20 Nov 2026: "yes you can add it":
 // the tools that put words in front of another person in his name, outside a card, are refused; everything else keeps
 // full power). Pure: the rules over one tool call and the facts its row passes (`SendFacts`), and `agentActOf`, what a

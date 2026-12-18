@@ -1,12 +1,6 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
-  agentToolUrlsOf,
-  DOOR_PATH,
-  parseGuardBody,
-  parseSpend,
-} from "../../../../claude-plugin/agent-tool-wire";
-import {
   agentOf,
   assignmentOf,
   turnOf,
@@ -56,6 +50,12 @@ import {
 } from "../runtimes/t3/t3-tool-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { readsServerOf, registeredAgentToolServer } from "./agent-tool-mcp";
+import {
+  agentToolUrlsOf,
+  DOOR_PATH,
+  parseGuardBody,
+  parseSpend,
+} from "./agent-tool-wire";
 
 // The agent tool server (the agent service spec, 5.2): the agent service's HTTP server for its registered agents, on loopback only, at `/mcp/<agt_…>`
 // (its MCP tools in `agent-tool-mcp.ts`). Each managed turn authenticates with its ephemeral revocable turn credential

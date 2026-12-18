@@ -1,5 +1,4 @@
 import "../../test-data/only-in-tests";
-import type { Exchange } from "../../core/session-exchanges";
 import type { Run, RunEnd, Runtime, Update } from "../runtimes/contract";
 import { PrePromptCancelled, SessionLive } from "../runtimes/contract";
 
@@ -34,8 +33,6 @@ export function fakeRuntime() {
     lastRuns.set(ref, r);
     return r;
   };
-  /** Each session's exchanges, as its file would hold them (`readExchanges`). */
-  const exchanges = new Map<string, Exchange[]>();
   const fake = {
     /** Settles the session's last run as under way (after `holdBegun`). */
     begin(ref: string) {
@@ -51,7 +48,6 @@ export function fakeRuntime() {
     duringTalk: undefined as
       | ((signal?: AbortSignal) => Promise<void>)
       | undefined,
-    exchanges,
     /** Ends the session's last run, as its process exiting: with the `usage` it reports and, failed, its `why`; `isBegunLate`: its `begun` settles just after, as a transcript poll does. */
     exit(
       ref: string,
@@ -103,7 +99,6 @@ export function fakeRuntime() {
         fake.kept.push(ref);
         return Promise.resolve();
       },
-      readExchanges: (ref: string) => Promise.resolve(exchanges.get(ref) ?? []),
       async send(agent, ref, message) {
         const s = sessions.get(ref);
         if (s?.running) {

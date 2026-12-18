@@ -1,4 +1,3 @@
-import { AGENT_TITLE } from "../../../../claude-plugin/agent-tool-wire";
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
 import { modelOf } from "../../agent-service-reads/agent-service-read";
 import { isRegistrationAssignment } from "../../agent-service-reads/requested-work";
@@ -125,6 +124,6 @@ export function sessionAgentFor(
     power: powerOfSession(a, grant),
     // The Siri session's brief is all it holds: no agent tool contract, for it has no agent tool.
     rules: a.role === "siri" ? readSiriBrief() : rulesOf(profile, isOwnLife()),
-    title: `${AGENT_TITLE}${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (profile.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,
+    title: a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? "Worker",
   };
 }

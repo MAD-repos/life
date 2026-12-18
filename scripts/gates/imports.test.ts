@@ -599,8 +599,8 @@ describe("the agent service's runtime choice", () => {
 });
 
 // Claude Code runs a copy of the plugin (`~/.claude/plugins/cache/life/life/<version>/`), so it imports nothing outside its
-// folder; the server reads only its wire contract, agent-tool-wire.ts.
-test("the Claude plugin is self-contained, and the server imports only its agent tool protocol", () => {
+// folder, and neither the server nor scripts import from the plugin.
+test("the Claude plugin is self-contained, and the server imports nothing from it", () => {
   const Plugin = "apps/claude-plugin";
   const outside = repoFiles(LIFE_CODE_DIR, [Plugin], [".ts"]).flatMap((f) =>
     [...readFileSync(join(LIFE_CODE_DIR, f), "utf8").matchAll(SPEC)]
@@ -616,7 +616,7 @@ test("the Claude plugin is self-contained, and the server imports only its agent
       [...text.matchAll(FROM)].map(([, spec = ""]) => join(dirname(f), spec))
     )
     .filter((to) => to.startsWith(`${Plugin}/`));
-  expect(new Set(intoPlugin)).toEqual(new Set([`${Plugin}/agent-tool-wire`]));
+  expect(new Set(intoPlugin)).toEqual(new Set());
 });
 
 // Test code never sits in a production folder (8 Dec 2026 architecture audit, theme 7): fixtures, fakes and harnesses

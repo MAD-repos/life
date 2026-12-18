@@ -843,7 +843,6 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     keep: async () => {
       await up();
     },
-    readExchanges: () => Promise.resolve([]),
     // A worker's turn is a talk no one follows live: a new thread for its first, its own thread after.
     send: (agent, ref, message) =>
       talkOn(name)(agent, ref, message, () => undefined),

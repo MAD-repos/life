@@ -4,17 +4,8 @@
 // service's turn lifecycle settles (`settleAgentTurn`, `agent-service/agent-turns/settle-agent-turn.ts`). The main
 // session's runs (`talk`) share one session kept open across them.
 
-import type { LinePage } from "../../core/file-lines";
-import type { Exchange } from "../../core/session-exchanges";
-
 /** The runtimes whose stored rows the store step `drop-retired-runtimes` removes once, from stores written before agents ran on the embedded T3. */
 export const RETIRED_RUNTIMES = ["claude", "pi"] as const;
-
-/**
- * The context a worker's session holds before it compacts, on every runtime (the owner's word of 4 Dec 2026: 300k,
- * not 200k); the main session compacts as its runtime does by itself (his word of 17 Dec 2026). What derives from an agent's window (its runtime's compaction, a tool result kept out, a move's delta) reads it.
- */
-export const AGENT_CONTEXT_TOKENS = 300_000;
 
 /** The MCP server name of the connector's reads in an agent's session (`mcp__life_connector__<tool>`). */
 export const READS_SERVER = "life_connector";
@@ -121,13 +112,6 @@ export interface Runtime {
    * moves never wait on it.
    */
   paused?: (model: string | null) => string | undefined;
-  /** Session `ref`'s exchanges as its own file holds them (`session-exchanges.ts`), read for a move's delta; none when it has no file. */
-  readExchanges: (ref: string, page?: LinePage) => Promise<Exchange[]>;
-  /**
-   * What session `ref` spent after `since` (ISO), as the runtime records it: read for an agent service turn a
-   * restart cut (from its start); none when nothing was spent.
-   */
-  readSpentSince?: (ref: string, since: string) => Usage | undefined;
   /** Launches `message` in the session now, answering once the run is launched (`Run.begun` says when the turn is under way); refused with `SessionLive` while anything else runs it. */
   send: (agent: Agent, ref: string, message: string) => Promise<Run>;
   /** Starts a session in `agent.folder` with `brief` as its first message, answering once its run is launched: its ref, and a link that opens it. */

@@ -145,21 +145,19 @@
     {
       "title": "Why did a short question use so much context?",
       "trigger": "When constructing a wake packet via readAgentTurnContext or processing tool results across turns on the embedded T3 runtime.",
-      "outcome": "Builds minimal resumed packets using up to 8 steps (200 chars each) and 1,500 chars of notes, appends rules every 20 steps via inForce, and defines shared tool-result bounds (20k chars threshold, 4k char preview) and outside-data wrapping in tool-results.ts.",
-      "limits": "Codex on embedded T3 truncates large tool outputs internally and cannot let Life hooks rewrite them, receiving the outside-data notice alone.",
+      "outcome": "Builds minimal resumed packets using up to 8 steps (200 chars each) and 1,500 chars of notes, appends rules every 20 steps via inForce, and adds `OUTSIDE_NOTICE` to shell and external MCP tool results through the send guard's PostToolUse hook.",
+      "limits": "Embedded T3 runtimes manage their own tool output truncation; Life hooks append the outside-data notice rather than rewriting or paging external tool outputs.",
       "sources": [
         "apps/server/src/agent-service/assignments/agent-packet.ts:176",
         "apps/server/src/agent-service/assignments/packet-records.ts:39",
         "apps/server/src/agent-service/assignments/packet-records.ts:250",
         "apps/server/src/agent-service/runtimes/contract.ts:31",
-        "apps/server/src/agent-service/runtimes/tool-results.ts:24",
-        "apps/server/src/agent-service/runtimes/tool-results.ts:35",
-        "apps/server/src/agent-service/runtimes/tool-results.ts:120"
+        "apps/server/src/agent-service/runtimes/send-guard-hook.ts:19"
       ],
       "tests": [
         "apps/server/src/agent-service/assignments/agent-packet.test.ts:1"
       ],
-      "proof": "Inspected tests check packet truncation limits and tool-result wrapping rules over synthetic fixtures.",
+      "proof": "Inspected tests check packet truncation limits and outside-data notices over synthetic fixtures.",
       "behaviors": ["agents", "ask", "steer"],
       "journeys": ["J049", "J032", "J034"],
       "answer": "A worker can receive its brief, recent steps, notes, queued events and results from tools. Distinguish the opening context, later context and total usage across calls."

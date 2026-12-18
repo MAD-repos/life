@@ -312,7 +312,7 @@ async function dispatchWake(
   const isFresh = session === null;
   const moved = [
     ...(requestedWorkSince() === undefined
-      ? await movedLinesOf(agentService, move, s, a)
+      ? movedLinesOf(agentService, move, a)
       : []),
     ...(said ? [said] : []),
   ];
