@@ -12,6 +12,8 @@ public struct PageTempFiles: Sendable {
 
     // periphery:ignore:parameters isolation - runs on the caller's isolation
     /// Page `page`'s file `token`: the one there, else `read`'s bytes written once, so a restarted view never reads twice.
+    /// A name with no extension ("Photo", as a chat's file without its own name is shown) takes the one its bytes say,
+    /// so Quick Look knows what it holds.
     public func file(
         _ token: String, named name: String, page: UUID, isolation: isolated (any Actor)? = #isolation,
         read: () async throws -> Data
@@ -19,12 +21,39 @@ public struct PageTempFiles: Sendable {
         let last = (name as NSString).lastPathComponent
         let folder = folder(of: page).appending(
             path: token.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "file")
-        let url = folder.appending(path: [".", "..", ""].contains(last) ? "file" : last)
-        if FileManager.default.fileExists(atPath: url.path) { return url }
+        let named = folder.appending(path: [".", "..", ""].contains(last) ? "file" : last)
+        let isNamedFully = !named.pathExtension.isEmpty
+        if isNamedFully, FileManager.default.fileExists(atPath: named.path) { return named }
+        if !isNamedFully,
+            let kept = try? FileManager.default.contentsOfDirectory(atPath: folder.path).first
+        {
+            return folder.appending(path: kept)
+        }
         let data = try await read()
+        let url = isNamedFully ? named : Self.fileExtension(of: data).map { named.appendingPathExtension($0) } ?? named
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try data.write(to: url, options: [.atomic, Self.protection])
         return url
+    }
+
+    /// The extension a file's first bytes say it has: the photo, video and document kinds chats carry; nil for any other.
+    static func fileExtension(of data: Data) -> String? {
+        let head = [UInt8](data.prefix(12))
+        func starts(_ bytes: [UInt8], at offset: Int = 0) -> Bool {
+            head.count >= offset + bytes.count && Array(head[offset..<offset + bytes.count]) == bytes
+        }
+        if starts([0xFF, 0xD8, 0xFF]) { return "jpg" }
+        if starts([0x89, 0x50, 0x4E, 0x47]) { return "png" }
+        if starts(Array("GIF8".utf8)) { return "gif" }
+        if starts(Array("%PDF".utf8)) { return "pdf" }
+        if starts(Array("RIFF".utf8)), starts(Array("WEBP".utf8), at: 8) { return "webp" }
+        if starts(Array("ftyp".utf8), at: 4) {
+            let brand = String(decoding: head.dropFirst(8).prefix(4), as: UTF8.self)
+            if ["heic", "heix", "mif1", "msf1"].contains(brand) { return "heic" }
+            return brand == "qt  " ? "mov" : "mp4"
+        }
+        if starts(Array("OggS".utf8)) { return "ogg" }
+        return nil
     }
 
     /// Deletes page `page`'s files: it closed.
