@@ -4,6 +4,7 @@ import { clock, DAY, MIN } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import { CONTEST_WAIT, openCardsByChat } from "./draft-contest";
+import { editDraftByHand } from "./hand-edit";
 import { deliveredAtOf } from "./owner-request-delivery";
 import { askRevision } from "./owner-request-revision";
 import { submitOwnerRequest } from "./submit-owner-request";
@@ -264,6 +265,20 @@ test("a redraft replaces only its own asker's card at once; never another's, so 
   });
   expect(of(held.id, later(7 * MIN))).toMatchObject({ state: "withdrawn" });
   expect(of(redraft.id, later(7 * MIN))?.state).toBe("open");
+});
+
+test("draft-contest-hand-edited: an agent's redraft never replaces a card he edited by hand; it is refused as any card into that chat", async () => {
+  const held = await ask(HOLDER);
+  await editDraftByHand(
+    held.id,
+    { bubbles: [{ i: 0, text: "See you at eight" }] },
+    later(MIN)
+  );
+  await expect(
+    ask(HOLDER, later(2 * MIN), { changed: ["edit:words"] })
+  ).rejects.toThrow(`${held.id} already asks a draft`);
+  expect(of(held.id, later(3 * MIN))).toMatchObject({ state: "open" });
+  expect(of(held.id, later(3 * MIN))?.draft?.text).toBe("See you at eight");
 });
 
 test("a card waiting on one he asked to change waits on its revision: its holder keeps it and revises again, never with a merge", async () => {

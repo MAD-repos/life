@@ -430,6 +430,20 @@ test("style-learns-his-words-only: his typed and hand-edited bubbles teach his s
   expect(notHis.has(key("running late, 10 min"))).toBe(false);
 });
 
+test("style-learns-in-place-edits: after his edits to different bubbles and one bubble put back to Life's words, only the bubbles in his words teach his style", () => {
+  const notHis = sentDraftsOf([
+    sentCard({
+      // Life wrote three bubbles; he rewrote 0, then 2, and put 1 back as Life had it: his are 0 and 2.
+      bubblesByOwner: [0, 2],
+      changed: ["edit:hand"],
+      draft: stored({ bubbles: ["Hey Mai!", "Agent middle", "be there at 8"] }),
+    }),
+  ]);
+  expect(notHis.has(key("Agent middle"))).toBe(true);
+  expect(notHis.has(key("Hey Mai!"))).toBe(false);
+  expect(notHis.has(key("be there at 8"))).toBe(false);
+});
+
 test("a style read for a draft where no writing exists appends no want: `none` stays the truthful style", async () => {
   const path = `${STYLE_WANTS}.test`;
   try {

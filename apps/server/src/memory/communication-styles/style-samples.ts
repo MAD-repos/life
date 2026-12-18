@@ -41,6 +41,8 @@ export type ReadSentDrafts = (now?: Date) => ReadonlySet<string>;
 
 /** A card as `sentDraftsOf` reads it (the requests’ `SubmittedRequestForOwner`): its draft, how it was sent and edited. */
 export interface SentCard {
+  /** His hand edit's bubbles in his own words, by index (`draft-edited`): the others are still Life's. */
+  bubblesByOwner?: readonly number[];
   changed?: readonly string[];
   draft?: StoredDraft;
   id: string;
@@ -70,7 +72,8 @@ const draftKeyOf = (source: string, chat: string, text: string) =>
 
 /**
  * The bubbles Life sent for him that are not his words, each keyed as his message coming back from the chat is: every
- * bubble of an agent's card; of his hand edit's copy, the bubbles left as the card he edited had them; of his typed
+ * bubble of an agent's card; of a card he edited by hand, the bubbles not his (`bubblesByOwner`; on an older edit's copy,
+ * the bubbles left as the card he edited had them); of his typed
  * card, all of a translated one (Apple's or the model's words). His typed and hand-edited bubbles teach his style.
  */
 export function sentDraftsOf(list: readonly SentCard[]) {
@@ -101,6 +104,10 @@ function notHisBubblesOf(
   const bubbles = bubblesOf(x);
   if (d.origin === "typed") {
     return x.translation || x.translations ? bubbles : [];
+  }
+  if (d.bubblesByOwner) {
+    const his = new Set(d.bubblesByOwner);
+    return bubbles.filter((_, i) => !his.has(i));
   }
   if (d.changed?.includes("edit:hand")) {
     const kept = new Set(
