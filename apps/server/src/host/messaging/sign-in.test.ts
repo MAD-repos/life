@@ -1,5 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
+import { logEvents, logFileOf } from "../../core/log";
 import { SECRETS } from "../../core/secret";
 import {
   authUrlOf,
@@ -8,6 +9,7 @@ import {
   claudeSignInPageOf,
   codeOf,
   parseClaudeLoginState,
+  signInClaude,
   signInOpenRouter,
   windowsClaudePageOf,
 } from "./sign-in";
@@ -148,4 +150,47 @@ test("a Claude shim cannot claim an installation or disclose its login output", 
     "private-data"
   );
   expect(claudeLoginProblemOf("private-data")).toBeUndefined();
+});
+
+test("signInClaude observes a stream failure from claude auth login", async (): Promise<void> => {
+  const proc = await import("../../core/proc");
+  const notKilled: Awaited<ReturnType<typeof proc.exec>>["killed"] =
+    JSON.parse("null");
+  const program = spyOn(proc, "readProgram").mockReturnValue("/stub/claude");
+  const auth = spyOn(proc, "exec").mockResolvedValue({
+    code: 1,
+    killed: notKilled,
+    stderr: "",
+    stdout: '{"loggedIn":false}',
+    timedOut: false,
+  });
+  const realSpawn = Bun.spawn;
+  Reflect.set(Bun, "spawn", () => ({
+    exitCode: 1,
+    exited: Promise.resolve(1),
+    kill: (): undefined => undefined,
+    stderr: new Response("").body,
+    stdout: new ReadableStream<Uint8Array>({
+      start(controller): void {
+        controller.error(new Error("broken pipe"));
+      },
+    }),
+  }));
+  try {
+    expect(await signInClaude(new AbortController().signal)).toStrictEqual({
+      error:
+        "Claude couldn’t open sign-in. Check your connection and try again.",
+      ok: false,
+    });
+    expect(
+      logEvents(logFileOf(new Date().toISOString()), "run.error").at(-1)
+    ).toMatchObject({
+      error: "broken pipe",
+      step: "sign-in.claude",
+    });
+  } finally {
+    Reflect.set(Bun, "spawn", realSpawn);
+    auth.mockRestore();
+    program.mockRestore();
+  }
 });
