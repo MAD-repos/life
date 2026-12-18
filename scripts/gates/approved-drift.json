@@ -2320,6 +2320,24 @@
     "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): agents run on the embedded T3; this value's code, process plumbing and the pi-only web search had no other caller and were removed."
   },
   {
+    "after": ["\"/^(Bash|PowerShell|powershell|mcp__.*)$/\""],
+    "before": ["\"/^(Bash|mcp__.*)$/\""],
+    "key": "const:OUTSIDE_RESULT",
+    "ruling": "Owner request, 18 Dec 2026: support Windows as a first-class host (plan/2026-12-18-windows-t3-pilot.md, reviewed in #3564). Treat PowerShell results as outside content, like Bash."
+  },
+  {
+    "after": ["sha256:3eac3c64131dbd53"],
+    "before": ["sha256:f0e9f881740bdcc9"],
+    "key": "const:SEND_COMMANDS",
+    "ruling": "Owner request, 18 Dec 2026: support Windows as a first-class host (plan/2026-12-18-windows-t3-pilot.md, reviewed in #3564). Refuse direct sends through Send-MailMessage under the existing send guard."
+  },
+  {
+    "after": ["[\"Bash\",\"bash\"]"],
+    "before": ["[\"Bash\",\"bash\",\"powershell\"]"],
+    "key": "const:SHELL_TOOLS",
+    "ruling": "Owner request, 18 Dec 2026: support Windows as a first-class host (plan/2026-12-18-windows-t3-pilot.md, reviewed in #3564). Handle PowerShell separately so cmdlet arguments stay out of the action log."
+  },
+  {
     "after": null,
     "before": ["\"Bash|WebFetch|WebSearch|Read|mcp__.*\""],
     "key": "const:OUTSIDE_MATCHER",
