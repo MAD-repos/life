@@ -30,6 +30,7 @@ import {
   writeCodexHome,
   writeCodexInstructions,
 } from "./t3-codex-home";
+import { piBillOf, piInstanceOf, piTurnOf } from "./t3-pi";
 import { runFollowerOf } from "./t3-run-events";
 import type { T3LifeSettings, T3Server } from "./t3-server";
 import {
@@ -42,12 +43,12 @@ import type { T3ToolDoor } from "./t3-tool-wire";
 import { T3_CLAIM_PATH, T3_TOOL_ENV } from "./t3-tool-wire";
 import { T3ProviderThread, t3RowsOf } from "./t3-wire";
 
-// The `codex` runtime: Codex through the embedded T3 server (`plan/2026-12-18-t3-cutover.md`, step 1.3), Life's one
+// The Codex and Pi runtimes through the embedded T3 server (`plan/2026-12-18-t3-cutover.md`, step 1.3), Life's one
 // executor of an agent's turn. T3 runs the agent; Life gives it its rules, its message and its tools, and holds what is
-// Life's: the per-turn tool authority (`t3-tool-claims.ts`), the send guard (Codex's own hooks, `t3-codex-home.ts`)
+// Life's: the per-turn tool authority (`t3-tool-claims.ts`), the send guard (Codex hooks or Pi's extension)
 // and the in-turn spending stop (`spending-in-turn.ts`). The server starts on the first need and is this process's
 // child (`t3-server.ts`); a session is one T3 thread (its `ref`), each turn one T3 run started by the message Life
-// dispatched (its id names the run). After each run ends, the thread's Codex is unloaded (`provider-session.detach`)
+// dispatched (its id names the run). After each run ends, the thread's provider is unloaded (`provider-session.detach`)
 // and the next turn waits for that: its load starts a fresh tool bridge, which can claim only the next turn's
 // credential. Only the main session runs here now: `start` and `send` (workers) refuse until workers return.
 
@@ -135,7 +136,8 @@ export function codexInstanceOf(o: {
 /** The real preparation: Life's managed Codex, its home under T3's base, the guard's trust and environment. */
 async function prepareReal(): Promise<T3LifeSettings & { codexHome: string }> {
   const codex = await resolveManagedCodex();
-  if (!codex.ok) {
+  const pi = piInstanceOf();
+  if (!(codex.ok || pi)) {
     throw new Error(codex.message);
   }
   if (SHIM === undefined) {
@@ -144,24 +146,26 @@ async function prepareReal(): Promise<T3LifeSettings & { codexHome: string }> {
     );
   }
   const home = join(EMBEDDED_T3_BASE, "codex");
-  writeCodexHome(home, undefined, isOwnLife());
-  const binary = codex.binary.stagedPath;
-  const trust = await readCodexHooksTrust(binary, home);
+  const instances: Record<string, unknown> = pi ? { pi } : {};
+  if (codex.ok) {
+    writeCodexHome(home, undefined, isOwnLife());
+    const binary = codex.binary.stagedPath;
+    const trust = await readCodexHooksTrust(binary, home);
+    instances.codex = codexInstanceOf({
+      binary,
+      // His own Mac's: a full ask's shell runs as he does (his home, his PATH), with the guard's hook beside it.
+      env: { ...cliEnv(), ...readGuardEnv() },
+      home,
+      hookArgs: codexHookArgsOf(trust),
+    });
+  }
   return {
     codexHome: home,
     mcpServers: toolBridgesOf(
       SHIM,
       `http://127.0.0.1:${AGENT_TOOL_PORT}${T3_CLAIM_PATH}`
     ),
-    providerInstances: {
-      codex: codexInstanceOf({
-        binary,
-        // His own Mac's: a full ask's shell runs as he does (his home, his PATH), with the guard's hook beside it.
-        env: { ...cliEnv(), ...readGuardEnv() },
-        home,
-        hookArgs: codexHookArgsOf(trust),
-      }),
-    },
+    providerInstances: instances,
   };
 }
 
@@ -190,6 +194,7 @@ interface Active {
 interface Running {
   client: T3Client;
   codexHome: string;
+  instances: Record<string, unknown>;
   projects: Set<string>;
   server: Awaited<ReturnType<T3RuntimeDeps["start"]>>;
 }
@@ -211,10 +216,11 @@ const observed = (what: string) => (error: unknown) => {
   });
 };
 
-/** The `codex` runtime over the embedded T3 server; and the one-use pairing credential for his own T3 app, read-only. */
+/** The Codex and Pi runtimes over the embedded T3 server; and the one-use pairing credential for his own T3 app, read-only. */
 export function t3RuntimeOf(
   deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS
 ): Runtime & {
+  pi: Runtime;
   viewerCredential: () => Promise<{
     credential: string;
     expiresAt: string;
@@ -237,6 +243,7 @@ export function t3RuntimeOf(
       const r: Running = {
         client,
         codexHome: prepared.codexHome,
+        instances: prepared.providerInstances,
         projects: new Set(),
         server,
       };
@@ -261,7 +268,7 @@ export function t3RuntimeOf(
   };
 
   /**
-   * Unloads thread `threadId`'s Codex (`provider-session.detach`, one per provider session it was loaded in): T3 runs the
+   * Unloads thread `threadId`'s provider (`provider-session.detach`, one per provider session it was loaded in): T3 runs the
    * unload before any later command's load of the thread, so the next turn's load starts a fresh tool bridge. Never
    * throws: a thread left loaded keeps its old bridge, whose credential is revoked (it fails closed).
    */
@@ -306,15 +313,22 @@ export function t3RuntimeOf(
     });
   };
 
-  const talk: Runtime["talk"] = async (
-    agent,
-    ref,
-    message,
-    onUpdate,
-    signal,
-    isNew
+  function unavailable(r: Running, instanceId: "pi" | "codex") {
+    if (r.instances[instanceId] !== undefined) {
+      return undefined;
+    }
+    return instanceId === "pi"
+      ? "Pi needs its CLI, Life extension and OpenRouter key"
+      : "Managed Codex unavailable";
+  }
+
+  const talk = async (
+    instanceId: "pi" | "codex",
+    ...[agent, ref, message, onUpdate, signal, isNew]: Parameters<
+      Runtime["talk"]
+    >
   ) => {
-    // Its one Codex instance is a full ask's (his skills, instructions and servers): a read-only turn has no place on it yet.
+    // Both providers run full asks: a read-only turn has no place on it yet.
     if (agent.power === "reads") {
       throw new Error("a read-only turn does not run on the embedded T3 yet");
     }
@@ -332,25 +346,42 @@ export function t3RuntimeOf(
     if (active.has(threadId)) {
       throw new SessionLive(`session ${threadId} runs a turn`);
     }
-    deps.writeRules(r.codexHome, agent.rules ?? "");
+    const isPi = instanceId === "pi";
+    if (
+      isPi &&
+      !agent.agentToolConnection.key.startsWith(TURN_CREDENTIAL_PREFIX)
+    ) {
+      throw new Error("Pi needs a managed turn");
+    }
+    const why = unavailable(r, instanceId);
+    if (why !== undefined) {
+      throw new Error(why);
+    }
+    const pi = isPi ? piTurnOf(agent.rules ?? "") : undefined;
+    const bill = isPi ? piBillOf(threadId) : undefined;
+    if (!isPi) {
+      deps.writeRules(r.codexHome, agent.rules ?? "");
+    }
     // A managed turn's revocable credential alone reaches Life's tools; a permanent key arms nothing.
     const isManaged = agent.agentToolConnection.key.startsWith(
       TURN_CREDENTIAL_PREFIX
     );
     if (isManaged) {
-      armT3Tools(threadId, agent.id, agent.agentToolConnection.key);
+      armT3Tools(threadId, agent.id, agent.agentToolConnection.key, pi?.grant);
     }
-    const model = agent.model ?? deps.defaultModel();
+    const model = pi ? pi.model : (agent.model ?? deps.defaultModel());
     const messageId = deps.newId();
     const text = agent.inForce
       ? `${agent.inForce.trim()}\n\n${message}`
       : message;
     const modelSelection = {
-      instanceId: "codex",
-      model,
-      options: agent.effort
-        ? [{ id: "reasoningEffort", value: agent.effort }]
-        : [],
+      instanceId,
+      model: isPi ? "life/" + model : model,
+      options: isPi
+        ? [{ id: "thinking", value: agent.effort ?? "low" }]
+        : agent.effort
+          ? [{ id: "reasoningEffort", value: agent.effort }]
+          : [],
     };
 
     const begun = Promise.withResolvers<void>();
@@ -380,7 +411,22 @@ export function t3RuntimeOf(
         }
       });
       unloading.set(threadId, done);
-      ended.resolve(end);
+      const billedUsd = bill?.();
+      ended.resolve(
+        end.usage && bill
+          ? {
+              ...end,
+              usage: {
+                ...end.usage,
+                tokensIn: Math.max(
+                  0,
+                  end.usage.tokensIn - end.usage.tokensCached
+                ),
+                billedUsd,
+              },
+            }
+          : end
+      );
     };
 
     const follower = runFollowerOf(messageId, {
@@ -398,7 +444,11 @@ export function t3RuntimeOf(
       update: (u: Update) => onUpdate(u),
       used: (usage) => {
         spending
-          .heard(deps.usdOf(model, usage))
+          .heard(
+            isPi
+              ? runningUsdOf("openrouter", model, usage)
+              : deps.usdOf(model, usage)
+          )
           .then((line) =>
             line !== undefined && stopLineAt === undefined && !isEnded
               ? line
@@ -459,6 +509,7 @@ export function t3RuntimeOf(
       active.delete(threadId);
       disarmT3Tools(threadId);
       isEnded = true;
+      bill?.();
       // Refused by T3: nothing was dispatched. Lost on the way: T3 may have taken it, so it is never sent again.
       if (error instanceof T3CallFailed && error.kind === "refused") {
         throw new PrePromptCancelled(
@@ -514,11 +565,10 @@ export function t3RuntimeOf(
       )
     );
 
-  return {
+  const runtimeOf = (instanceId: "codex" | "pi"): Runtime => ({
     block: async () => {
       try {
-        await up();
-        return undefined;
+        return unavailable(await up(), instanceId);
       } catch (error) {
         return `the embedded T3 server can't start: ${errorOf(error).error}`;
       }
@@ -550,7 +600,11 @@ export function t3RuntimeOf(
       await stopRun(ref).catch(observed("stop"));
       await unloading.get(ref);
     },
-    talk,
+    talk: (...args) => talk(instanceId, ...args),
+  });
+  return {
+    ...runtimeOf("codex"),
+    pi: runtimeOf("pi"),
     viewerCredential: async () => {
       const r = await up();
       const c = await r.client.pairingCredential(
@@ -562,5 +616,5 @@ export function t3RuntimeOf(
   };
 }
 
-/** This process's `codex` runtime (`RUNTIMES`), started on its first need. */
+/** This process's shared T3 backend (`RUNTIMES`), started on its first need. */
 export const T3_RUNTIME = t3RuntimeOf();

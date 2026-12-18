@@ -94,8 +94,8 @@ file, install software, browse, read his mail and messages, and read his secrets
 `agent-service/assignments/assignment-power.ts`, read at every turn, never stored): full when he opened the assignment or
 its matter passes the check above, `reads` otherwise. A turn of `reads` power is to get its two tool servers alone, no tool of
 its runtime's own, none of his settings, plugins, hooks, instruction files or memory. Agents run on the embedded T3
-alone, with Codex (the owner's ruling of 18 Dec 2026, "still in building phase -> no legacy": Life's Claude, pi and Codex
-drivers are deleted, `plan/2026-12-18-t3-cutover.md`; `RUNTIMES` holds `codex`, `agent-service/runtimes/t3/t3-runtime.ts`),
+alone, with Codex or Pi (the owner's ruling of 18 Dec 2026, "still in building phase -> no legacy": Life's Claude, pi and Codex
+drivers are deleted, `plan/2026-12-18-t3-cutover.md`; `RUNTIMES` holds `codex` and `pi`, `agent-service/runtimes/t3/t3-runtime.ts`),
 for his asks of the main session only so far: a worker's turn and a `reads` turn are refused on it before the prompt,
 since T3 does not yet hold a reader to that allowlist. On his own Life the agent service is live for those asks alone
 (the cutover's live admission, his yes of 18 Dec 2026): `isAgentWorkBeyondAsksOn` (`core/outputs.ts`) stays false there, so
@@ -133,7 +133,13 @@ the Mac's access (his files, his accounts). The risk that remains: an agent acti
 refuses, a send by a path the guard can't read included; past the guard, the gate is its instruction, not enforcement. Between that and harm stand the model's judgment, wakes
 that hand facts and never words (a payment's category, the money app's own word, is a fact; a text can choose a wake, never ride on it), and Life's own send path (a card's draft, his answer). The risk is his, accepted.
 
-On the embedded T3 (`agent-service/runtimes/t3/`), a turn is one T3 thread run of Codex at his chosen model and effort.
+On the embedded T3 (`agent-service/runtimes/t3/`), a turn is one T3 thread run of Codex or Pi.
+Pi uses Life's private Pi home and the installed CLI in offline mode with only explicit extensions. The pinned
+patch passes the session's resolved stdio servers to Life's extension. Using the bridge secret and thread, it
+claims the managed turn's rules and OpenRouter provider once over loopback. The key stays out of T3 settings.
+The extension refuses project trust and runs Life's send guard before every tool, including shell and MCP.
+Only after installing the guard and bridges does it register the selected provider. A missing grant cannot run it.
+Pi reports the provider's cost separately from T3's token counts. A missing charge stays unknown.
 Its Codex home is Life's own (`EMBEDDED_T3_BASE/codex`): his ChatGPT sign-in linked, never copied; on his own Life his
 instruction file, skills and MCP servers, as his full sessions have (the 17 Dec 2026 decision), with Life's two server
 names (`agent_service`, `life_connector`) reserved for Life's own; a second Life's gets none of his. The send guard runs
@@ -260,6 +266,9 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   arrival's time and coordinates; a recorded conversation's id, span, who was on it and first turn's ref. Never words,
   a merchant or a place's name: a wait's `text_matches` on a conversation is tested on the Mac, its words read from the
   voice server there. Nothing new leaves beyond those reads. Off: unpair the agent.
+- With Pi as the agent runtime, the prompt, conversation, attachments and tool results go to OpenRouter
+  (`openrouter.ai`, `agent-service/runtimes/t3/t3-pi.ts`) on Life's selected hosts with zero retention required,
+  collection denied and fallback disabled, including compaction. Off by choosing another runtime or disabling agents.
 - In development only, the matters replay's outside agents (`scripts/evals/replay-outside.ts`: Hermes Agent and Rakazo) on a
   replayed copy of his Life on this Mac: what they read through the copy's connector reaches OpenRouter
   (`openrouter.ai`) only on Life's pi route (`piRouteOf`: its model and hosts, `zdr`, no fallback), set on every request

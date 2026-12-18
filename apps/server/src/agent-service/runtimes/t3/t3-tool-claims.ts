@@ -18,6 +18,7 @@ interface Armed {
   agentId: string;
   claimed: Set<T3ToolDoor>;
   key: string;
+  pi?: object;
 }
 
 /** This process's bridge secret, written into T3's MCP settings at each launch. */
@@ -27,8 +28,13 @@ export const t3BridgeSecret = () => BRIDGE_SECRET;
 const armed = new Map<string, Armed>();
 
 /** Arms thread `threadId` for one turn: agent `agentId`'s credential `key`, each door claimable once. Replaces any earlier arming. */
-export function armT3Tools(threadId: string, agentId: string, key: string) {
-  armed.set(threadId, { agentId, claimed: new Set(), key });
+export function armT3Tools(
+  threadId: string,
+  agentId: string,
+  key: string,
+  pi?: object
+) {
+  armed.set(threadId, { agentId, claimed: new Set(), key, pi });
 }
 
 /** Disarms thread `threadId`: nothing more is claimed on it (a bridge that claimed keeps its credential, revoked apart). */
@@ -55,4 +61,15 @@ export function claimT3Tools(
   }
   a.claimed.add(d);
   return { agentId: a.agentId, door: d, key: a.key };
+}
+
+/** Only a managed Pi turn may hand its provider key and rules to its extension, once. */
+export function claimPiTurn(thread: string, secret: string) {
+  const a = armed.get(thread);
+  if (!(a && same(secret, BRIDGE_SECRET))) {
+    return undefined;
+  }
+  const grant = a.pi;
+  delete a.pi;
+  return grant;
 }

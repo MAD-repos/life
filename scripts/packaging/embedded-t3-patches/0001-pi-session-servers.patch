@@ -1,0 +1,11 @@
+diff --git a/packages/provider-pi/src/server/mcpInjection.ts b/packages/provider-pi/src/server/mcpInjection.ts
+--- a/packages/provider-pi/src/server/mcpInjection.ts
++++ b/packages/provider-pi/src/server/mcpInjection.ts
+@@ -295,6 +295,7 @@
+       ...(hasT3Mcp && input.mcpSession !== undefined
+         ? {
++            LIFE_PI_SERVERS: JSON.stringify(input.mcpSession.tools?.servers ?? []),
+             [T3_MCP_URL_ENV]: input.mcpSession.endpoint,
+             [T3_MCP_BROWSER_TOOLS_ENV]:
+               input.mcpSession.capabilities?.has("preview") === true ? "1" : "0",
+             [T3_MCP_BEARER_ENV]: bearerTokenFromAuthorizationHeader(

@@ -21,9 +21,11 @@ const pinWith = (change: Partial<EmbeddedT3Pin>): EmbeddedT3Pin => ({
 });
 
 describe("the pin", () => {
-  test("the shipped pin passes its own checks, with no patches", () => {
+  test("the shipped pin passes its own checks, with only the Pi session patch", () => {
     expect(pinProblems(EMBEDDED_T3_PIN)).toEqual([]);
-    expect(EMBEDDED_T3_PIN.patches).toEqual([]);
+    expect(EMBEDDED_T3_PIN.patches.map((p) => p.file)).toEqual([
+      "0001-pi-session-servers.patch",
+    ]);
   });
 
   test("a short commit, a moving ref or a mismatched archive url is refused", () => {

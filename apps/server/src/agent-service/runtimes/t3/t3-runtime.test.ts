@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { piRouteOf } from "../../../models/runtime-auth";
 import type { Agent, RunEnd, Update } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
 import { CALLS_PAST_STOP } from "../spending-in-turn";
@@ -6,6 +9,7 @@ import type { T3Client } from "./t3-client";
 import { T3CallFailed } from "./t3-client";
 import type { T3RuntimeDeps } from "./t3-runtime";
 import { REAL_T3_RUNTIME_DEPS, t3RuntimeOf, toolBridgesOf } from "./t3-runtime";
+import { EMBEDDED_T3_BASE } from "./t3-server";
 import { claimT3Tools, t3BridgeSecret } from "./t3-tool-claims";
 import type { T3Run, T3StreamItem } from "./t3-wire";
 import { T3TurnItem } from "./t3-wire";
@@ -77,7 +81,7 @@ function fakeT3(
       Promise.resolve({
         codexHome: "/nowhere",
         mcpServers: {},
-        providerInstances: {},
+        providerInstances: { codex: {} },
       }),
     spendingStop: REAL_T3_RUNTIME_DEPS.spendingStop,
     start: () =>
@@ -489,4 +493,41 @@ test("a read-only turn is refused before anything is dispatched: the one Codex i
     rt.talk(agent({ power: "reads" }), null, "x", () => undefined)
   ).rejects.toThrow("read-only turn");
   expect(f.calls).toEqual([]);
+});
+
+test("Pi refuses permanent keys and records the managed route's provider charge", async () => {
+  const f = fakeT3();
+  const prepare = f.deps.prepare;
+  f.deps.prepare = async () => ({
+    ...(await prepare()),
+    providerInstances: { pi: {} },
+  });
+  const rt = t3RuntimeOf(f.deps).pi;
+  const permanent = agent({
+    agentToolConnection: { key: "permanent", url: "http://127.0.0.1:1" },
+  });
+  await expect(
+    rt.talk(permanent, "existing", "hello", () => undefined)
+  ).rejects.toThrow("managed turn");
+  expect(f.calls.some((c) => c.kind === "launch")).toBe(false);
+  const run = await rt.talk(
+    agent({ model: "flash" }),
+    null,
+    "hello",
+    () => undefined
+  );
+  expect(f.calls.find((c) => c.kind === "launch")?.value).toMatchObject({
+    modelSelection: {
+      instanceId: "pi",
+      model: "life/" + piRouteOf().model,
+      options: [{ id: "thinking", value: "medium" }],
+    },
+  });
+  const home = join(EMBEDDED_T3_BASE, "pi");
+  mkdirSync(home, { recursive: true });
+  writeFileSync(join(home, "turn-" + run.ref + ".usd"), "0.0123");
+  f.run(run.ref, "id_2", "running");
+  f.usage(run.ref, 100);
+  f.run(run.ref, "id_2", "completed");
+  expect((await run.ended).usage?.billedUsd).toBe(0.0123);
 });

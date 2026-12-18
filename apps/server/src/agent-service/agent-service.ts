@@ -34,12 +34,13 @@ import { runStoreSteps } from "./store/store-step";
 // `MACHINE_DIR`, its own store and its agent tool server; never the memory lock. Off, it returns before any of them.
 
 /**
- * The runtimes the agent service drives, by name: Codex through the embedded T3 server (the owner's ruling of
+ * The runtimes the agent service drives, by name: Codex and Pi through the embedded T3 server (the owner's ruling of
  * 18 Dec 2026, `t3-runtime.ts`); any other name answers absence (`runtimeFor`, `blockOf`: "no runtime X the agent
  * service drives").
  */
 export const RUNTIMES: Partial<Record<RuntimeName, Runtime>> = {
   codex: T3_RUNTIME,
+  pi: T3_RUNTIME.pi,
 };
 
 /** A tick past this has hung: the helper exits, and the supervisor starts it again. */

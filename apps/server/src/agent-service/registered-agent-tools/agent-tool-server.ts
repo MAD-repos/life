@@ -53,7 +53,7 @@ import {
   verifyTurnCredential,
 } from "../runtimes/session-tool-credentials";
 import { T3_RUNTIME } from "../runtimes/t3/t3-runtime";
-import { claimT3Tools } from "../runtimes/t3/t3-tool-claims";
+import { claimPiTurn, claimT3Tools } from "../runtimes/t3/t3-tool-claims";
 import { T3_CLAIM_PATH, T3_VIEWER_PATH } from "../runtimes/t3/t3-tool-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { readsServerOf, registeredAgentToolServer } from "./agent-tool-mcp";
@@ -179,6 +179,12 @@ async function t3ClaimFetch(req: Request) {
     return text("unauthorized", HTTP_UNAUTHORIZED);
   }
   const body = await bodyOf(req, (v) => T3_CLAIM.safeParse(v).data);
+  if (body?.door === "pi") {
+    const grant = claimPiTurn(body.thread, body.secret);
+    return grant
+      ? Response.json(grant)
+      : text("unauthorized", HTTP_UNAUTHORIZED);
+  }
   const c =
     body === undefined
       ? undefined
