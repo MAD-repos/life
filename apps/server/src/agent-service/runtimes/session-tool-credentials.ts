@@ -12,7 +12,7 @@ import type { AgentPower } from "./contract";
 // or changes subject. Only a live `trn_` credential arms the embedded T3 bridge (`t3-runtime.ts`) and authenticates
 // against the agent tool server.
 
-/** Prefix identifying a turn-scoped revocable bearer token (distinct from the derived key). */
+/** Prefix identifying a turn-scoped revocable bearer token, the only credential the agent tool server accepts. */
 export const TURN_CREDENTIAL_PREFIX = "trn_";
 const TURN_TOKEN_BYTES = 32;
 

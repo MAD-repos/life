@@ -336,7 +336,7 @@
       "from": "https://github.com/eric-edouard/life/pull/3132"
     },
     {
-      "command": "rg -n 'KEPT_OUT|SECRET_DIRS|agentServiceKey' apps/server/src/{core/secret,host/backups/export}.ts",
+      "command": "rg -n 'KEPT_OUT|SECRET_DIRS' apps/server/src/{core/secret,host/backups/export}.ts",
       "why": "Protect prior credentials at export boundaries",
       "from": "https://github.com/eric-edouard/life/pull/3141"
     },
