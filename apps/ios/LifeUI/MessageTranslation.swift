@@ -91,8 +91,9 @@ public struct MessageTranslation: View {
         do {
             let value = try await OnDeviceTranslation.translate(
                 text, from: .init(identifier: source), to: .init(identifier: target))
-            guard !Task.isCancelled else { return }
+            // Kept even when a fling cancelled the row: coming back shows it at once, never the placeholder again.
             TranslatedWords.keep(value, for: key)
+            guard !Task.isCancelled else { return }
             translated = value
         } catch {
             guard !Task.isCancelled else { return }

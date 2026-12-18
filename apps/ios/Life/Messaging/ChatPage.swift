@@ -168,11 +168,12 @@ struct ChatPage: View {
         return ScrollView {
             LazyVStack(spacing: Metrics.Spacing.zero, pinnedViews: .sectionHeaders) {
                 notices(of: chat)
-                // The top of what is held, reached (a fling outran the rows' own asks): the page before it, at once.
+                // The top of what is held, reached (a fling outran the rows' own asks): the page before it, at once,
+                // and again while it stays in sight (a page that added no row leaves it there).
                 if page.hasEarlier {
-                    Color.clear.frame(height: Metrics.Spacing.hairlineGap).onAppear {
-                        Task { await page.readEarlier() }
-                    }
+                    Color.clear.frame(height: Metrics.Spacing.hairlineGap)
+                        // Its own task: scrolling the sentinel away never cancels a read under way.
+                        .task(id: page.earlierCursor) { Task { await page.readEarlier() } }
                 }
                 if page.isReadingEarlier {
                     Spinner(size: .small).frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.m)

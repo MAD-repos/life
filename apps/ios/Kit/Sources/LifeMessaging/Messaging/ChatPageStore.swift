@@ -150,7 +150,9 @@ public final class ChatPageStore {
     }
 
     public var holdsStart: Bool { isStart }
-    public var hasEarlier: Bool { pages.first?.earlier != nil }
+    public var hasEarlier: Bool { earlierCursor != nil }
+    /// Where the page before what is held starts; it moves on each earlier page read.
+    public var earlierCursor: String? { pages.first?.earlier }
     public var hasLater: Bool { later != nil }
 
     public var chats: [ChatRef] {
