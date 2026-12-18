@@ -218,6 +218,136 @@ test("readAssignmentOriginConversation returns the handed entry and prior same-d
   agentService.db.close();
 });
 
+test("matter-title-no-answer-word: create_matter refuses bare confirmations as title or goal, while accepting real title and goal with verbatim confirmation words", async () => {
+  const { agentService } = setup();
+  const mainId = register(agentService, {
+    brief: "Main",
+    role: "main",
+    runtime: "fake",
+  });
+  const s = on(agentService, mainId);
+  const turnWithWords = (askKey: string, text: string) => {
+    const turnId = Number(
+      seeding(agentService.db).run(
+        "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'ask', ?)",
+        [mainId, s.id, clock().toISOString()]
+      ).lastInsertRowid
+    );
+    const entry = openEntry(agentService.db, { words: text });
+    turnsIn(agentService.db).set(turnId, {
+      acts: [],
+      askKey,
+      entry,
+      followUps: new Map(),
+      isTap: false,
+      say: () => undefined,
+      words: [{ ask: askKey, isSpoken: false, screen: "null", text }],
+    });
+    return agentService.db
+      .query<never, [number]>("select * from turn where id = ?")
+      .get(turnId);
+  };
+
+  // Bare confirmation words with no name/goal are refused (English, French, punctuated, emoji).
+  for (const [i, words] of [
+    "Yes",
+    "Oui!",
+    "Go ahead.",
+    "OK",
+    "D'accord",
+    "Yes 👍",
+  ].entries()) {
+    const turn = turnWithWords(`ask-refuse-${i}`, words);
+    await expect(
+      createMatter(agentService, s, turn, { said: words })
+    ).rejects.toThrow("short confirmation");
+  }
+
+  // Passing an answer word explicitly as `name` or `goal` is also refused.
+  const yesTurn = turnWithWords("ask-yes", "Yes");
+  await expect(
+    createMatter(agentService, s, yesTurn, {
+      goal: "Verify the release check is live",
+      name: "Yes",
+      said: "Yes",
+    })
+  ).rejects.toThrow("bare confirmation or answer word");
+  await expect(
+    createMatter(agentService, s, yesTurn, {
+      goal: "Sure!",
+      name: "Track the release check",
+      said: "Yes",
+    })
+  ).rejects.toThrow("short confirmation");
+
+  // Same turn succeeds once descriptive `name` and `goal` are supplied; `said` stays verbatim.
+  const opened = await createMatter(agentService, s, yesTurn, {
+    goal: "Verify the saved memory card is live",
+    name: "Release check for saved memory card",
+    said: "Yes",
+  });
+  expect(opened).toMatchObject({ state: "opened" });
+  const stored = projectMatterLog().matters.find(
+    (m) => m.id === ("id" in opened ? opened.id : "")
+  );
+  expect(stored?.title).toBe("Release check for saved memory card");
+  expect(stored?.goal).toBe("Verify the saved memory card is live");
+
+  // Longer sentence starting with "Yes," is allowed without explicit name/goal.
+  const sentence = "Yes, track the delivery of the replacement panels";
+  const sentenceTurn = turnWithWords("ask-sentence", sentence);
+  const openedSentence = await createMatter(agentService, s, sentenceTurn, {
+    said: sentence,
+  });
+  expect(openedSentence).toMatchObject({ state: "opened" });
+
+  // Worker path with a forwarded confirmation ask refuses without name/goal, succeeds with them.
+  const worker = register(agentService, { brief: "Worker", runtime: "fake" });
+  const asgId = openAssignment(agentService, worker, {
+    matter: "matter_parent",
+    openedBy: "owner",
+  });
+  const ws = agentService.db
+    .query<ReturnType<typeof on>, [string]>(
+      "select * from assignment where id = ?"
+    )
+    .get(asgId);
+  if (!ws) {
+    throw new Error("missing assignment");
+  }
+  const entry = openEntry(agentService.db, { words: "Yes" });
+  const asked = ask(
+    { at: clock().toISOString(), quote: "Yes", ref: `thread:${entry}` },
+    { agent: AGENT_SERVICE_ID, confidence: "high", entry, to: ws.id },
+    "connector",
+    "told by main"
+  );
+  seeding(agentService.db).run(
+    "insert into event (assignment_id, name, event_id, payload, received_at) values (?, ?, ?, ?, ?)",
+    [
+      ws.id,
+      ASK_TOLD,
+      asked.id,
+      JSON.stringify({
+        ask: asked.id,
+        at: clock().toISOString(),
+        by: { to: ws.id },
+      }),
+      clock().toISOString(),
+    ]
+  );
+  await expect(
+    createMatter(agentService, ws, null, { ask: asked.id })
+  ).rejects.toThrow("short confirmation");
+  const workerOpened = await createMatter(agentService, ws, null, {
+    ask: asked.id,
+    goal: "Confirm the shipment arrived",
+    name: "Shipment arrival",
+  });
+  expect(workerOpened).toMatchObject({ state: "opened" });
+  agentService.db.close();
+});
+
 // Parity run of 8 Dec 2026 (#2607): Life's answer had read a chat (a split table), the agent handed the work never saw it.
 test("a handed conversation carries the chats Life's answer cited", () => {
   const { agentService } = setup();

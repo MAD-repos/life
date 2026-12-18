@@ -56,3 +56,58 @@ test("other-message-files-open: card reads mint sealed tokens for recent and quo
   );
   expect(tokens).toEqual([]);
 });
+
+test("recent-file-uuid-name: withRequestChatFiles replaces already-stamped UUID filenames on read without mutating the stored card", () => {
+  const uuidFile = {
+    kind: "photo",
+    name: "11111111-2222-4333-8444-555555555555.jpg",
+    size: 164_000,
+  };
+  const card = {
+    draft: {
+      channel: "whatsapp",
+      chat: "66600000001@s.whatsapp.net",
+      onMessage: "whatsapp:66600000001@s.whatsapp.net/M1",
+      quoted: { file: uuidFile, sender: "Test Kit", text: "" },
+      recent: [
+        {
+          at: "2026-12-17T04:45:00.000Z",
+          file: uuidFile,
+          id: "whatsapp:66600000001@s.whatsapp.net/M1",
+          sender: { kind: "person", name: "Test Kit", ref: "person:test-kit" },
+        },
+        {
+          at: "2026-12-17T04:46:00.000Z",
+          file: { kind: "pdf", name: "estimate.pdf", size: 42_000 },
+          id: "whatsapp:66600000001@s.whatsapp.net/M2",
+          sender: { kind: "person", name: "Test Kit", ref: "person:test-kit" },
+        },
+      ],
+      text: "Thanks",
+      to: "Test Kit",
+    },
+  } satisfies Partial<RequestForOwner>;
+  const shown = withRequestChatFiles(card, () => "cf_test");
+  expect(shown.draft?.quoted?.file).toMatchObject({
+    kind: "photo",
+    name: "Photo",
+    size: 164_000,
+    token: "cf_test",
+  });
+  expect(shown.draft?.recent?.[0]?.file).toMatchObject({
+    kind: "photo",
+    name: "Photo",
+    size: 164_000,
+    token: "cf_test",
+  });
+  expect(shown.draft?.recent?.[1]?.file).toMatchObject({
+    kind: "pdf",
+    name: "estimate.pdf",
+    size: 42_000,
+    token: "cf_test",
+  });
+  // Stored card stays untouched.
+  expect(card.draft.recent[0]?.file.name).toBe(
+    "11111111-2222-4333-8444-555555555555.jpg"
+  );
+});

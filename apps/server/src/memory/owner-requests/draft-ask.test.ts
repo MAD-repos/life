@@ -435,3 +435,95 @@ test("a mail draft has no chat: its addresses as given, and a reply quotes the m
   ).rejects.toThrow("give the id `search` cites for that mail, after `msg:");
   expect(await sendDraft(reply, "t", { since: SINCE }, [mail])).toEqual(["g1"]);
 });
+
+test("recent-file-uuid-name: a chat attachment with an opaque UUID path or source ref stamps a readable kind label, keeping real filenames", async () => {
+  const net = source("sendnet", [
+    ana({
+      at: "2026-11-12T12:00:00.000Z",
+      files: [
+        {
+          mime: "image/jpeg",
+          path: "/tmp/archive/media/11111111-2222-4333-8444-555555555555.jpg",
+          ref: "whatsapp:66600000001@s.whatsapp.net/SYNTHETIC0001",
+        },
+      ],
+      id: "m-photo",
+      text: "",
+    }),
+    ana({
+      at: "2026-11-13T12:00:00.000Z",
+      files: [
+        {
+          mime: "video/mp4",
+          ref: "whatsapp:66600000001@s.whatsapp.net/SYNTHETIC0002",
+        },
+      ],
+      id: "m-video",
+      text: "",
+    }),
+    ana({
+      at: "2026-11-14T12:00:00.000Z",
+      files: [
+        {
+          mime: "application/pdf",
+          name: "quote-2026.pdf",
+          path: "/tmp/archive/media/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.pdf",
+          ref: "whatsapp:66600000001@s.whatsapp.net/SYNTHETIC0003",
+        },
+      ],
+      id: "m-doc",
+      text: "",
+    }),
+  ]);
+  const draft = await resolveDraft(
+    {
+      channel: "sendnet",
+      onMessage: "m-photo",
+      text: hi,
+      to: "!ana:life.local",
+    },
+    NOW,
+    [net]
+  );
+  expect(draft.quoted?.file).toEqual({ kind: "photo", name: "Photo" });
+  expect(draft.recent?.map((m) => m.file)).toEqual([
+    { kind: "photo", name: "Photo" },
+    { kind: "video", name: "Video" },
+    { kind: "pdf", name: "quote-2026.pdf" },
+  ]);
+});
+
+test("chat-header-known-name: a 1:1 draft whose stored chatName is a bare phone number stamps the known person's name, keeping an unknown number formatted", async () => {
+  const file = join(OWNER_DATA_DIR, "truth", "people.yaml");
+  const was = readFileSync(file, "utf8");
+  writeFileSync(
+    file,
+    `${was}  - id: test-nora\n    name: Nora Lind\n    handles: { phone: ["+66810000099"] }\n`
+  );
+  try {
+    const net = source("sendnet", [
+      {
+        ...draftSourceLine("!nora:life.local", "+66 81 000 0099"),
+        sender: "+66810000099",
+      },
+      {
+        ...draftSourceLine("!stranger:life.local", "+66810000088"),
+        sender: "+66810000088",
+      },
+    ]);
+    const known = await resolveDraft(
+      { channel: "sendnet", text: hi, to: "!nora:life.local" },
+      NOW,
+      [net]
+    );
+    expect(known.to).toBe("Nora Lind");
+    const stranger = await resolveDraft(
+      { channel: "sendnet", text: hi, to: "!stranger:life.local" },
+      NOW,
+      [net]
+    );
+    expect(stranger.to).toBe("+66 81 000 0088");
+  } finally {
+    writeFileSync(file, was);
+  }
+});

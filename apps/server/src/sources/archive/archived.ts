@@ -133,6 +133,10 @@ const codeLengthOf = (digits: string) => {
   return TWO_DIGIT_CODES.test(digits) ? 2 : 3;
 };
 
+/** Whether `name` is a bare international phone number (with or without grouping spaces/dashes). Pure. */
+export const isPhoneNumber = (name: string): boolean =>
+  PHONE.test(name.replace(PHONE_MARKS, ""));
+
 /**
  * A bare phone number grouped to read ("+66878021106" gives "+66 87 802 1106"); any other name as it is.
  * ponytail: country code by ITU length and the rest as (n-7) 3 4, not each country's own grouping; a phone library

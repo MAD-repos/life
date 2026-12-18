@@ -627,6 +627,22 @@ let drafted = requestForOwnerJSON(
                 empty: "Nothing here.",
                 next: nil
             ))
+    let headedMsg = LifeLinkRead(
+        "\(LifeLinkRead.heading)\n\nNora Lind · WhatsApp · Dec 17, 2026 at 10:45 AM\n[Photo]\nCabinet measurements",
+        ref: "msg:whatsapp|66810000099@s.whatsapp.net/SYNTHETIC_MSG_1"
+    )
+    #expect(
+        headedMsg
+            == .entries(
+                [
+                    LifeLinkRead.Entry(
+                        heading: "Nora Lind · WhatsApp · Dec 17, 2026 at 10:45 AM",
+                        body: "[Photo]\nCabinet measurements"
+                    )
+                ],
+                empty: "Nothing here.",
+                next: nil
+            ))
     let directFile = LifeLinkRead("See [invoice](https://evil.invalid)", ref: "file:doc_1")
     #expect(
         directFile

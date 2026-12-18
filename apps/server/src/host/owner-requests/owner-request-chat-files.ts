@@ -1,7 +1,8 @@
 import { chatFileTokenOf } from "../../core/chat-file-token";
 import type { RecentMessage, StoredDraft } from "../../memory/asks/draft";
+import { shownRecentFileNameOf } from "../../memory/asks/draft";
 
-/** A request read mints tokens for archived chat files; the asked line and approved draft remain untouched. */
+/** A request read mints tokens for archived chat files and cleans opaque UUID filenames; the asked line and approved draft remain untouched. */
 export function withRequestChatFiles<C extends object>(
   requestForOwner: C & { draft?: StoredDraft | null },
   token = chatFileTokenOf
@@ -12,10 +13,21 @@ export function withRequestChatFiles<C extends object>(
   }
   const source = draft.channel;
   const { chat } = draft;
-  const fileOf = (file: RecentMessage["file"], id?: string) =>
-    file && id
-      ? { ...file, token: token({ c: chat, i: id, p: { file: 0 }, s: source }) }
-      : file;
+  const fileOf = (file: RecentMessage["file"], id?: string) => {
+    if (!file) {
+      return file;
+    }
+    const cleaned = {
+      ...file,
+      name: shownRecentFileNameOf(file.name, file.kind),
+    };
+    return id !== undefined && id !== ""
+      ? {
+          ...cleaned,
+          token: token({ c: chat, i: id, p: { file: 0 }, s: source }),
+        }
+      : cleaned;
+  };
   return {
     ...requestForOwner,
     draft: {

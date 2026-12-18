@@ -545,3 +545,46 @@ test("links-1-made-unneeded: a step made pointless by a later outcome resolves c
   expect(closed.applied[0]?.lifecycle).toBe("closed");
   expect(closed.applied[0]?.closed?.ending).toBe("dropped");
 });
+
+test("matter-title-no-answer-word: observer open action with an answer word as title or goal is rejected", async () => {
+  const res = await observeMatter(
+    {
+      items: [
+        item({
+          at: "2026-12-02T09:00:00Z",
+          ref: "msg:whatsapp|yes1",
+          text: "09:00 P One: Yes, please track the delivery",
+        }),
+      ],
+      matters: [],
+    },
+    {
+      ask: () =>
+        Promise.resolve({
+          actions: [
+            {
+              action: "open",
+              evidence: "strong",
+              goal: "Track the delivery",
+              impact: "medium",
+              matterKey: "yes-confirm",
+              sources: [
+                {
+                  at: "2026-12-02T09:00:00Z",
+                  channel: "whatsapp",
+                  quote: "Yes, please track the delivery",
+                  ref: "msg:whatsapp|yes1",
+                },
+              ],
+              steps: [{ kind: "to_do", ref: "msg:whatsapp|yes1" }],
+              title: "Yes",
+            },
+          ],
+        }),
+      now: NOW,
+      readers: stubReaders(),
+    }
+  );
+  expect(res.applied).toStrictEqual([]);
+  expect(res.rejected[0]?.reason).toBe("answer_word_title");
+});

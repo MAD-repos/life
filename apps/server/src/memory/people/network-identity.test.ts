@@ -422,3 +422,46 @@ test("a request's draft gets its chat as its network shows it, reading nothing; 
   ).toBeUndefined();
   expect(shown({ channel: "gmail", to: "kit@example.com" })).toBeNull();
 });
+
+test("chat-header-known-name: a draft whose stored recipient is a phone number or chat key shows the known person's name in head, keeping unknown phones formatted", () => {
+  const card = (d: { channel: string; chat: string; to: string }) => {
+    const input: {
+      confirm: never[];
+      draft: typeof d;
+      head?: { name: string; network: string } | null;
+      networkIdentity?: NetworkIdentity | null;
+      ref: string;
+    } = { confirm: [], draft: d, ref: "dec_phone" };
+    return withNetworkIdentity(input, new Map(), kitPeople);
+  };
+  expect(
+    card({
+      channel: "whatsapp",
+      chat: "33600000001@s.whatsapp.net",
+      to: "+33 60 000 0001",
+    }).head
+  ).toEqual({ name: "Kit", network: "WhatsApp" });
+  expect(
+    card({
+      channel: "whatsapp",
+      chat: "33600000001@s.whatsapp.net",
+      to: "33600000001@s.whatsapp.net",
+    }).head
+  ).toEqual({ name: "Kit", network: "WhatsApp" });
+  // An unknown contact keeps their formatted phone number.
+  expect(
+    card({
+      channel: "whatsapp",
+      chat: "33600000002@s.whatsapp.net",
+      to: "+33600000002",
+    }).head
+  ).toEqual({ name: "+33 60 000 0002", network: "WhatsApp" });
+  // An explicit display name is kept as written.
+  expect(
+    card({
+      channel: "whatsapp",
+      chat: "33600000001@s.whatsapp.net",
+      to: "Kit Moreau",
+    }).head
+  ).toEqual({ name: "Kit Moreau", network: "WhatsApp" });
+});

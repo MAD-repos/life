@@ -6,6 +6,84 @@ import { ContextMarkdown } from "./fields";
 /** A matter's goal in words: one line, where it is going (Life's draft or his word). */
 export const GoalText = z.string().trim().min(1).max(200);
 
+const ANSWER_WORDS = new Set([
+  "agreed",
+  "all right",
+  "allez",
+  "alright",
+  "approve",
+  "approved",
+  "bon",
+  "c'est bon",
+  "cest bon",
+  "compris",
+  "confirmed",
+  "correct",
+  "d'accord",
+  "dac",
+  "daccord",
+  "do it",
+  "done",
+  "entendu",
+  "exact",
+  "fais le",
+  "fais-le",
+  "fine",
+  "go",
+  "go ahead",
+  "go for it",
+  "got it",
+  "k",
+  "kk",
+  "merci",
+  "nah",
+  "no",
+  "non",
+  "nope",
+  "ok",
+  "okay",
+  "ouais",
+  "oui",
+  "parfait",
+  "please",
+  "please do",
+  "proceed",
+  "right",
+  "send",
+  "send it",
+  "sounds good",
+  "sure",
+  "thank you",
+  "thanks",
+  "tres bien",
+  "très bien",
+  "true",
+  "understood",
+  "vas y",
+  "vas-y",
+  "ya",
+  "yeah",
+  "yep",
+  "yes",
+  "yes please",
+  "yup",
+]);
+const EDGE_NOISE =
+  /^[\s"'“”‘’()[\].,!?;:…👍👌✅🙏-]+|[\s"'“”‘’()[\].,!?;:…👍👌✅🙏-]+$/gu;
+
+/**
+ * Whether `text` is a bare confirmation, acknowledgement, or answer word (e.g. "Yes", "Oui!", "OK", "Go ahead.")
+ * that must never become a matter's title or goal on its own. Pure.
+ */
+export const isAnswerWord = (text: string): boolean => {
+  const normalized = text
+    .replaceAll("’", "'")
+    .replace(EDGE_NOISE, "")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+  return normalized.length === 0 || ANSWER_WORDS.has(normalized);
+};
+
 /**
  * What a next step is: `do` (nothing blocks it: it can be done now), `wait_event` (something must arrive: a message, a
  * mail, a delivery, a date), `wait_owner` (something only he does: a call, a visit, a payment by his hand). The fourth

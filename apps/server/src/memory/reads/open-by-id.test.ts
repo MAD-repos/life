@@ -1,8 +1,15 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import { rmSync } from "node:fs";
 import { clock, MIN } from "../../core/clock";
+import { appendJsonl } from "../../core/jsonl";
+import { FileEntry } from "../../records/file-entry";
+import type { SourceEvent } from "../../records/source";
 import { chatMessage, fakeMessaging } from "../../test-data/messaging-fake";
+import { readPeople } from "../people/read-people";
 import { parseRef } from "../refs/refs";
-import { findChat } from "./find-refs";
+import { FILES } from "../store/memory-paths";
+import * as sourcesModule from "../units/sources";
+import { findChat, readsOnce } from "./find-refs";
 import { openById, readChatShown } from "./open-by-id";
 import { readChatsPage } from "./words";
 
@@ -84,4 +91,136 @@ test("fetch-chat-is-agents-view: a chat ref opens its name, source and read_chat
   ).toContain(
     "(no chat chat:whatsapp|33600000009@s.whatsapp.net on a source that is on)"
   );
+});
+
+test("evidence-message-readable: opening a message ref shows resolved sender, readable local time, and words or photo reading without raw internal refs or ISO timestamps", async () => {
+  const id = "whatsapp:66810000099@s.whatsapp.net/SYNTHETIC_MSG_1";
+  const fileRef = id;
+  const events: SourceEvent[] = [
+    {
+      at: "2026-12-17T03:45:46.000Z",
+      chat: "66810000099@s.whatsapp.net",
+      chatName: "+66 81 000 0099",
+      files: [
+        {
+          mime: "image/jpeg",
+          path: "/tmp/archive/media/11111111-2222-4333-8444-555555555555.jpg",
+          ref: fileRef,
+        },
+      ],
+      fromMe: false,
+      id,
+      sender: "+66810000099",
+      source: "whatsapp",
+      text: "",
+    },
+    {
+      at: "2026-12-17T04:00:00.000Z",
+      chat: "120363000000000000@g.us",
+      chatName: "Harbour Crew",
+      fromMe: false,
+      id: "whatsapp:120363000000000000@g.us/SYNTHETIC_MSG_2",
+      sender: "+66810000099",
+      source: "whatsapp",
+      text: "The panels arrive Friday",
+    },
+    {
+      at: "2026-12-17T04:10:00.000Z",
+      chat: "66810000099@s.whatsapp.net",
+      chatName: "+66 81 000 0099",
+      fromMe: true,
+      id: "whatsapp:66810000099@s.whatsapp.net/SYNTHETIC_MSG_3",
+      sender: "me",
+      source: "whatsapp",
+      text: "Got it, thanks",
+    },
+  ];
+  const base = sourcesModule.sourceOf("whatsapp");
+  if (!sourcesModule.hasReader(base)) {
+    throw new Error("whatsapp has no reader");
+  }
+  const waDescriptor = {
+    ...base,
+    messageAt: (msgId: string) => {
+      const hit = events.find((e) => e.id === msgId);
+      return hit !== undefined ? { first: hit.at, last: hit.at } : undefined;
+    },
+    read: () => events,
+  };
+  const spy = spyOn(sourcesModule, "enabledSources").mockReturnValue([
+    waDescriptor,
+  ]);
+  const basePeople = await readPeople();
+  const fakePeople = {
+    ...basePeople,
+    nameOf: (ref: string) => (ref === "person:nora" ? "Nora Lind" : ref),
+    partyOf: (ref: string) =>
+      ref === "person:nora"
+        ? { kind: "person" as const, name: "Nora Lind", ref }
+        : { kind: "person" as const, name: ref, ref },
+    refOf: (ref: string) => ref,
+    resolve: (handle: string) =>
+      handle.replace(/\s+/g, "") === "+66810000099" ? "person:nora" : null,
+  };
+  const reads = {
+    ...readsOnce(),
+    people: () => Promise.resolve(fakePeople),
+  };
+  appendJsonl(FILES, FileEntry, [
+    {
+      description: "Screenshot showing cabinet glass measurements",
+      hash: "a".repeat(16),
+      madeBy: {
+        engine: "claude",
+        model: "test",
+        prompt: "test.v1",
+        run: "2026-12-17T03-46-00Z",
+      },
+      ref: fileRef,
+      schemaVersion: 1,
+      text: "Glass door width 42 cm",
+    },
+  ]);
+  try {
+    const photoMsg = await openById(
+      `msg:whatsapp|${id}`,
+      undefined,
+      undefined,
+      () => Promise.resolve(""),
+      reads
+    );
+    expect(typeof photoMsg).toBe("string");
+    expect(photoMsg).toContain("Nora Lind · WhatsApp ·");
+    expect(photoMsg).toContain("[Photo]");
+    expect(photoMsg).toContain("Screenshot showing cabinet glass measurements");
+    expect(photoMsg).toContain("Glass door width 42 cm");
+    expect(photoMsg).not.toContain(id);
+    expect(photoMsg).not.toContain("2026-12-17T03:45:46.000Z");
+    expect(photoMsg).not.toContain("+66810000099");
+
+    const groupMsg = await openById(
+      "msg:whatsapp|whatsapp:120363000000000000@g.us/SYNTHETIC_MSG_2",
+      undefined,
+      undefined,
+      () => Promise.resolve(""),
+      reads
+    );
+    expect(typeof groupMsg).toBe("string");
+    expect(groupMsg).toContain("Nora Lind in Harbour Crew · WhatsApp ·");
+    expect(groupMsg).toContain("\nThe panels arrive Friday");
+
+    const ownMsg = await openById(
+      "msg:whatsapp|whatsapp:66810000099@s.whatsapp.net/SYNTHETIC_MSG_3",
+      undefined,
+      undefined,
+      () => Promise.resolve(""),
+      reads
+    );
+    expect(typeof ownMsg).toBe("string");
+    expect(ownMsg).toContain("You to Nora Lind · WhatsApp ·");
+    expect(ownMsg).toContain("\nGot it, thanks");
+  } finally {
+    spy.mockRestore();
+    rmSync(FILES, { force: true });
+  }
 });
