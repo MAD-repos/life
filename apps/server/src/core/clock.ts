@@ -10,7 +10,7 @@ const instantOf = (set: string, from: string) => {
 };
 
 /**
- * A second Life's frozen instant (`LIFE_NOW`, an ISO instant): a question case's copy reads the same "now" on every
+ * A second Life's frozen instant (`LIFE_NOW`, an ISO instant): a frozen copy reads the same "now" on every
  * run, so the same ask reads the same lines. Never with his own data (`platform.ts` refuses it there).
  */
 const FROZEN = process.env.LIFE_NOW
@@ -81,7 +81,7 @@ export const readEndOf = (before?: Date) =>
       )
     : before;
 /**
- * Whether this Life is a copy measured, never his own: frozen (`LIFE_NOW`, a question case's second Life) or replayed
+ * Whether this Life is a copy measured, never his own: frozen (`LIFE_NOW`) or replayed
  * (`isReplayedCopy`). Nothing it does leaves the Mac or reaches his own Life.
  */
 export const isMeasuredCopy = () =>

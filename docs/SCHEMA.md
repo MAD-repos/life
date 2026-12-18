@@ -862,10 +862,9 @@ red, with the error, while the helper that parked still runs. Never cleared: a n
 ## Agents' acts (not in memory/)
 
 `LIFE_STATE_DIR/agent-service/agent-acts.jsonl`, append-only, one line per agent call that did something beyond reading:
-`{at, session, tool, target, schemaVersion: 1}`, `session` the runtime's session ref (the agent service's `session.ref`; a Codex
-helper's, its parent thread), `target` the programs a shell ran with their subcommand (`> file` for a write by
+`{at, session, tool, target, schemaVersion: 1}`, `session` the runtime's session ref (the agent service's `session.ref`), `target` the programs a shell ran with their subcommand (`> file` for a write by
 redirection), or the files a writer changed (empty for an outside tool); never a command's arguments, a file's contents or a tool's input. Written beside the send
-guard (`recordAgentAct`, `core/agent-acts.ts`; Claude's `PostToolUse`, the guard's hook on Codex's `PostToolUse`, pi's `tool_result`: once the call ran); read only by
+guard (`recordAgentAct`, `core/agent-acts.ts`; the guard's hook, under the call's `session_id`, once the call ran); read only by
 the action log, which finds each line's turn by session and instant. Never rewritten or migrated.
 
 ## The owner changes (not in memory/)

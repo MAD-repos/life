@@ -33,8 +33,6 @@
   "apps/server/src/agent-service/owner-requests/owner-request-asks.ts:policy_violations:agent-service-sql:db.query": 1,
   "apps/server/src/agent-service/owner-requests/owner-request-asks.ts:policy_violations:agent-service-sql:db.transaction": 1,
   "apps/server/src/agent-service/registered-agent-tools/turn-refusal.ts:policy_violations:agent-service-sql:db.query": 1,
-  "apps/server/src/agent-service/replay-agent-service.ts:policy_violations:agent-service-sql:d.db.close": 1,
-  "apps/server/src/agent-service/replay-agent-service.ts:policy_violations:agent-service-sql:d.db.query": 1,
   "apps/server/src/agent-service/runtimes/runtime-fallback.ts:policy_violations:agent-service-sql:db.query": 1,
   "apps/server/src/agent-service/runtimes/runtime-fallback.ts:policy_violations:agent-service-sql:db.transaction": 1,
   "apps/server/src/agent-service/t3/life-work.ts:policy_violations:agent-service-sql:db.query": 1,

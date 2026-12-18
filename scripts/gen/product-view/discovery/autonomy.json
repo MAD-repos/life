@@ -134,7 +134,6 @@
         "apps/server/src/agent-service-reads/requested-work.ts:236",
         "apps/server/src/agent-service/assignments/assignment-writes.ts:260",
         "apps/server/src/agent-service/wakes/agent-service-polls.ts:113",
-        "apps/server/src/agent-service/runtimes/claude/claude-query-options.ts:310",
         "apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts:207"
       ],
       "tests": [
@@ -142,8 +141,7 @@
         "apps/server/src/agent-service/wakes/requested-work.test.ts:341",
         "apps/server/src/agent-service/wakes/requested-work.test.ts:430",
         "apps/server/src/agent-service/wakes/requested-repoint.test.ts:50",
-        "apps/server/src/agent-service/wakes/requested-repoint.test.ts:74",
-        "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.test.ts:423"
+        "apps/server/src/agent-service/wakes/requested-repoint.test.ts:74"
       ],
       "proof": "Inspected tests verify dormant inherited waits, inbox outage recovery from wait start, registration-brief scoping, re-point standing-filter isolation, and PreToolUse send-guard checks. Codex and pi runtime sandboxes were verified by code inspection and unit session tests.",
       "behaviors": ["authority", "agents", "wait"],

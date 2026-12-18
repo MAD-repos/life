@@ -14,7 +14,7 @@ Four folders, defined in `apps/server/src/core/paths.ts` and `apps/server/src/co
 | `LIFE_CODE_DIR` (env too)                    | Life's own files: prompts, assets                                                                                                                                                                                                                                                                           | Life.app: the helper's resources; a checkout: the checkout    |
 | `MACHINE_DIR` (env `LIFE_MACHINE_DIR`)       | Fixed per computer (`apps/server/src/core/platform.ts`): `~/Library/Application Support/Life` on the Mac, `%LOCALAPPDATA%\Life` on Windows, shared by every install: the archive, the backup's staging, Codex's home, the service locks; a second Life (a demo) sets its own, and `LIFE_PORT` for its ports |                                                               |
 
-- `LIFE_NOW` (an ISO instant) freezes `clock()` for a second Life, so a question case's copy reads the same "now" on
+- `LIFE_NOW` (an ISO instant) freezes `clock()` for a second Life, so a frozen copy reads the same "now" on
   every run; refused with his own data. `LIFE_REPLAY_CLOCK` (a file holding an ISO instant) moves it instead, for a
   replayed copy (`scripts/evals/replay.ts`); refused with his own data too, and never with `LIFE_NOW`.
 - `LIFE_UPDATE_FEED` names a local folder holding `releases.win.json` and its packages, which a Windows `life.exe` reads as
@@ -127,12 +127,9 @@ PASS or FAIL line to the folder it prints; the services, the agent, the simulato
 failure, Ctrl-C or SIGTERM too. A scenario is a list of steps in the script: add one beside it.
 
 What the demo's agent can reach: the agent tool server (its five tools, approved), and nothing else of his (a frozen copy's
-agent, a question case's, also reads that copy: `isSecondLifeReading`; some reads reach the Mac's own stores, his
-contacts, so a demo's never). A second Life's
-Claude agent runs with none of his settings (no hooks, plugins, skills or permissions), no MCP server but its agent tool server (none
-of his connectors, which reach his own Life), no built-in tool (no shell, no file read), no CLAUDE.md and no auto
-memory (`claude-query-options.ts`). It still runs as his user, signed in to his Claude account, with `HOME` his (Claude's
-sign-in and transcripts live there); with no tool that reads files, that home is out of its reach. The demo's services
+agent also reads that copy: `isSecondLifeReading`; some reads reach the Mac's own stores, his
+contacts, so a demo's never). No runtime runs agents until they return on the embedded T3 (the owner's ruling of
+18 Dec 2026, `plan/2026-12-18-t3-cutover.md`), so the demo's agent turns wait for that. The demo's services
 get only the variables a CLI needs and the demo's own, none of his keys.
 
 Run it after a change to the app's flows, the agent service or the inbox, through `HEAVY_LANE=sim tools/heavy.sh`, which runs
@@ -326,7 +323,7 @@ late with harm), or spoken asks above about one a day for a month.
   router's own fallback acts only before output begins, and on 29 Oct refuseless opened a day's reply and then died).
   Any other failure (no key, no credit, a reply from a host not listed) skips the rest of that router's hosts.
 - openrouter (`OPENROUTER_API_KEY`, then `ALLMODELS_API_KEY`) runs DeepSeek V4.1 Flash 1214, not abliterated, on
-  `deepinfra/fp8` then `morph/fp8` (both listed by OpenRouter as keeping no data, `zdr`) for background memory steps and background pi sessions, and `modal/fast`, `fireworks/ultrafast` (both `zdr` priority endpoints) falling back to `deepinfra/fp8`, `morph/fp8` for interactive pi sessions (Ask Life and user-initiated work, sticky per session so a session never switches hosts mid-task, #1931); at low effort for episodes and extraction (the deep tier, his choice of 14 Nov 2026), medium for fast, none for the instant tier (the delivery gate's call, 4 Dec 2026), high for the main tier, the judge tier at high (the yardstick, it moves only on purpose), then
+  `deepinfra/fp8` then `morph/fp8` (both listed by OpenRouter as keeping no data, `zdr`) for background memory steps; at low effort for episodes and extraction (the deep tier, his choice of 14 Nov 2026), medium for fast, none for the instant tier (the delivery gate's call, 4 Dec 2026), high for the main tier, the judge tier at high (the yardstick, it moves only on purpose), then
   allmodels' abliterated one on Refuseless then Hopper at high (his choice, 8 Nov 2026): about half the price, the abliterated model for what the plain one refuses. `isModelProviderReachable`
   asks only the first router. allmodels (`ALLMODELS_API_KEY`) runs the abliterated one alone; it ignores `zdr`, so its
   host list is the guarantee. Every host takes images (the files step sends them).
@@ -472,37 +469,6 @@ first.
   The calls are the night's and the watcher's (`voiceNaming`, `inBatches`, the engine in settings). Show him the numbers before
   switching on `voiceGuessesShown`, the setting that shows a sure or likely guess as "probably X" when a
   conversation's words are opened (`fetch`) and nowhere else; absent means off, like `voiceNaming`.
-- **Question cases:** `bun scripts/evals/question-cases.ts [--only id,…] [--run [--from <snapshot>] [--mode replay|record|fresh]]`
-  asks his question cases (`docs/evals/question-cases.json` in his data: his question as he asked it, the points a
-  right reply holds, those it must not say; or `block`, the one kind of Life's blocks a right reply shows, its
-  closing `question` aside, `none` for plain words, checked with no judge: the block cases, `B-block-…` in
-  `scripts/evals/block-cases.json`, generic questions asked again with `--mode record --only` when `BLOCKS` or the main
-  session's block guide change) as his words in the app: `askLifeMainSession`, the agent tool server, the main session on
-  its runtime as he runs it (Claude Code), reading through the connector's reads. Not of his live Life: of a snapshot,
-  `--snapshot <name>` (one safe path component, at most 40 characters), built under `question-cases/.staging/` and renamed to `question-cases/<name>/` in Life's folder on this Mac (`MACHINE_DIR`, never a checkout): `stage()`'s copy, with
-  the index, passages and vectors copied with his data under memory's lock, named once whole, no agent service, and no writer outward (his to-do list, calendars, mail, backup and hand-out
-  dropped from its settings), its instant and day in `snapshot.json`; one question-case process runs at a time. Each case runs in an APFS clone of it as a second Life
-  (its own folders and ports, 46700 to 46702), no agent service tick, a fresh main session, its clock frozen at the snapshot's
-  instant (`LIFE_NOW`), the ids it makes the same on every run (`newId`), the question on its worker's stdin, the worker ending with its driver; removed after with its Claude transcripts (a clone path too long for Claude to name its folder in full is refused). Its model requests (`ANTHROPIC_BASE_URL`) and its reads of the voice server go through
-  the record/replay proxy (`scripts/evals/model-replay.ts`), which keys each request by what Life sent (the messages,
-  Life's tools and its servers' instructions, never Claude Code's own prompt, reminders or metadata) and keeps each reply in the snapshot's
-  `model.jsonl` and `voice.jsonl`. `replay`, the default, asks nothing live and costs nothing: a request with no
-  recording is refused, written to the snapshot's `misses/`, and its case fails. `record` asks the provider on a miss
-  (his Claude plan); `fresh` asks every time. Live still: his chats' app
-  stores, payments and the embedder, read as of the frozen instant; what drifted shows as a miss, and `record` asks
-  that case alone again. A reply is checked by the eval judge, his engine's judge tier: each point graded stated or
-  not, the case passing when it states all it must and none it must not; a misgrade becomes a judge case. Grades are
-  kept in the snapshot's `grades.jsonl` by what was judged (the points, the reply, `judgedBy()`), so a replay pays no
-  judge either: in `replay` a grade not kept fails its case, never asks (a case not graded keeps its reply, its points `ungraded`: asked, not found); the marks are `tally()`'s every run. Without `--run` it only counts the cases. A run writes its results
-  (each reply, its refs and acts, its points, the snapshot, the reads called, how much they returned, and in `calls`
-  each call's tool, arguments and size) to his data, `docs/evals/question-cases/<run>.json`, and prints counts only:
-  by kind and asker, passed of asked, what the proxies replayed and asked, then calls by tool and read parts opened
-  (`openedOf`). `--across <run> <run> … [--baselines n]` (no model) counts the
-  points across runs already made, a run being one result file or several joined by `+`: per run, points ok, cases passed
-  and `WRONG` marks; then the must-hold points with no `ok` in the first `n` runs, by case id and point number, with
-  their marks in every run, and how many are `ok` in two of the later runs. Ids and numbers only, printed and written to
-  `docs/evals/question-cases/across-<first file of the last run>.json`. A regression case of status `scenario` may name a question case
-  as its `check`.
 - **The replay:** `bun scripts/evals/replay.ts --baseline | --run --agent <name>=<command> … [--keep]` scores his agents
   and outside ones the same way on his matters replay (`docs/evals/matters-replay.json` in his data: each outcome he can
   recognise as finished, its steps with their evidence and how he did them, Life's coverage on the last day, his
@@ -510,8 +476,8 @@ first.
   replayed copy in Life's folder on this Mac (`MACHINE_DIR/replay/<run>/`, removed after unless `--keep`): memory/
   from his data repo's nightly commit at or before its clock (`git archive`, .git read only), truth/ from the window's
   last (never migrated, an older one may not parse), each morning brought to today's shape (`scripts/evals/replay-upgrade.ts`:
-  the deleted steps its window spans, then today's), his `deleted` corrections of today laid over, the question-case
-  snapshot's settings strip, the index, passages and vectors copied (a replayed copy's `search` ends at the clock's
+  the deleted steps its window spans, then today's), his `deleted` corrections of today laid over, the measured copy's
+  settings strip (`scripts/evals/measured-copy.ts`), the index, passages and vectors copied (a replayed copy's `search` ends at the clock's
   day), and the archive's stores without media (today's, read only up to the clock). Its driver walks the window's arrivals (the last commit's units
   but the screen's, each once quiet past its end, `ARRIVAL_QUIET`) and his answers at their recorded instant, in time order: each morning's commit
   swapped in, the clock file moved, each agent's command run on the event (JSON on stdin; the copy's
@@ -547,12 +513,7 @@ first.
   and 2,000 reads), so its turn is stopped after `LIFE_REPLAY_WAKE_MINUTES` (20); what it decided by then is its wake. The run's **decision log** (`docs/evals/matters-replay/<run>/decisions.md`
   in his data, `scripts/evals/replay-log.ts`): per case his steps and its arrivals, then per agent each decision (a draft in
   full with its recipient, a card, any other write) and each wake that saw its arrival and stayed quiet, with the
-  agent's last words from its own session (one reader per log format). **Life's own column:** `--agent life='bun
-  scripts/evals/replay-life.ts'` runs Life's agent service in the copy on every event (`agent-service/replay-agent-service.ts`: the watcher's today, its
-  units published and the attention pass, then the agent service's ticks until its turns settle), its agent service on pi on the outside
-  agents' route and key; its agent tool server's writes are intents (claims `agt_…`, the `life` column) and run in the copy, which
-  each morning's swap keeps (the copy's own appended lines laid back over the new commit). A pointer per turn (pi's own
-  session file, its lines before the turn), or an empty one for an arrival it woke no turn on: it stayed quiet.
+  agent's last words from its own session (one reader per log format).
   `bun scripts/evals/replay-checks.ts --rows <keys> [--defer <keys>]` sweeps those rows' matters on a copy at the window's last commit (`bun life
   memory sweep-matters`, measured copies only; the `--defer` rows' matters given his Not now first) and keeps each
   one's state, wait, next look and deferral (`checks-<run>.json`); it costs observer calls.

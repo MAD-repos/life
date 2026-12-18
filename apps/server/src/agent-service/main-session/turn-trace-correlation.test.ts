@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recentEvents } from "../../core/log";
 import { setSettings } from "../../core/settings";
-import { TRACE_HEADER } from "../../core/trace";
 import { INDEX } from "../../memory/store/memory-paths";
 import { buildIndex } from "../../test-data/build-index";
 import {
@@ -12,8 +11,6 @@ import {
   unit as voiceUnit,
 } from "../../test-data/record-fixtures";
 import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
-import { claudeMcpServersOf } from "../runtimes/claude/claude-query-options";
-import { hostReadsOf } from "../runtimes/connector-reads";
 import type { Agent, Runtime } from "../runtimes/contract";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
@@ -22,24 +19,6 @@ import { askLife } from "./main-session";
 
 const TRACE_HEX = /^[0-9a-f]{16}$/u;
 const LOG_LOOKBACK_DAYS = 5;
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null;
-
-const headerValueOf = (
-  obj: unknown,
-  headersKey: string
-): string | undefined => {
-  if (!isRecord(obj)) {
-    return undefined;
-  }
-  const headers = obj[headersKey];
-  if (!isRecord(headers)) {
-    return undefined;
-  }
-  const value = headers[TRACE_HEADER];
-  return typeof value === "string" ? value : undefined;
-};
 
 const callReadsEndpoint = (
   handler: ReturnType<typeof agentToolRequestHandler>,
@@ -84,14 +63,6 @@ const seedTraceUnit = (): void => {
     },
     [{ unit: u, verdict: unitVerdict(u, { topics: ["trace"] }) }]
   );
-};
-
-const collectRuntimeTraceHeaders = (agent: Agent): (string | undefined)[] => {
-  const reads = hostReadsOf(agent, true);
-  const claudeIds = Object.values(claudeMcpServersOf(agent, reads)).map((cfg) =>
-    headerValueOf(cfg, "headers")
-  );
-  return claudeIds;
 };
 
 const collectCorrelatedLogSpans = async (
@@ -184,7 +155,7 @@ const runTraceTurn = async () => {
 };
 
 describe("end-to-end managed turn trace correlation", (): void => {
-  test("one ephemeral traceId connects claim, Claude headers, /reads, search worker, block check, and settlement", async (): Promise<void> => {
+  test("one ephemeral traceId connects claim, /reads, search worker, block check, and settlement", async (): Promise<void> => {
     const { answer, capturedAgent, readStatuses } = await runTraceTurn();
     expect(answer.kind).toBe("reply");
     expect(readStatuses).toStrictEqual([true, true]);
@@ -193,10 +164,6 @@ describe("end-to-end managed turn trace correlation", (): void => {
     if (!(capturedAgent && traceId)) {
       throw new Error("missing turn traceId");
     }
-    expect(collectRuntimeTraceHeaders(capturedAgent)).toStrictEqual([
-      traceId,
-      traceId,
-    ]);
     const { ops, tools } = await collectCorrelatedLogSpans(traceId);
     expect(ops.has("main-session.turn.claim")).toBe(true);
     expect(ops.has("agent-tool-server.reads")).toBe(true);

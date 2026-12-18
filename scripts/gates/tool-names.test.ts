@@ -35,7 +35,6 @@ const REGISTERED_AGENT_TOOL_FILES = [
   "agent-service/registered-agent-tools/work-tools.ts",
   "agent-service/registered-agent-tools/main-session-tools.ts",
   "agent-service/registered-agent-tools/outside-work-tools.ts",
-  "agent-service/runtimes/pi/web-tools.ts",
 ];
 const TOOL_VERB =
   /^(?:read|change|correct|request|answer|write|tell|open|find|follow|hand|ask|continue|end|move|mark|record|add|remove|rename|split|download|set|finish|report|adapt|save|forward|apply|replace|submit|delegate|notify|search|fetch|web|code|stop|cancel|delete|send|wait|list|get|update|create|run)_[a-z][a-z0-9_]*$/;
@@ -55,6 +54,8 @@ const VALUES = new Set([
   "move_hidden",
   "end_offset",
   "rename_person",
+  // A spend kind (`memory/runs/spends.ts`): what recorded turns spent on their web searches.
+  "web_search",
 ]);
 const CAPS: Record<string, Record<string, number>> = {};
 const PHONE_CAPS: Record<string, string[]> = {};
@@ -218,7 +219,6 @@ const registered = new Set([
 
 test("tool names in shipped skills, descriptions, MCP instructions and prompts are registered", () => {
   expect(registered.has("read_agent_turn_context")).toBe(true);
-  expect(registered.has("web_search")).toBe(true);
   const prose = new Map<string, string[]>();
   for (const file of repoFiles(
     LIFE_CODE_DIR,

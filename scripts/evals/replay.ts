@@ -1,6 +1,6 @@
 // `bun scripts/evals/replay.ts --baseline` | `--rules [--keep]` |
 // `--run --agent <name>=<command> … [--until <instant>] [--keep]`: his matters replay
-// (docs/operations.md, "The replay"), the question cases' sibling (`question-cases.ts`: its settings strip and lock).
+// (docs/operations.md, "The replay"); its settings strip and lock are `measured-copy.ts`'s.
 // A replayed copy of his Life, in Life's folder on this Mac, reads as of a clock the driver moves: memory/ from his data
 // repo's nightly commit at or before the clock (`git archive`, .git read only), truth/ from the window's last (his
 // directory is never migrated, so an older one may not parse), his deletions of today laid over, the index, passages and vectors copied (search ends at the clock's day). The driver walks the window's
@@ -28,7 +28,6 @@ import { dirname, join, relative } from "node:path";
 import { clock, daysBefore } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
-import { MACHINE_DIR } from "@life/server/src/core/platform";
 import { exec, execOk } from "@life/server/src/core/proc";
 import { copyDb } from "@life/server/src/core/sqlite";
 import { ARRIVAL_QUIET } from "@life/server/src/memory/intake/arrival-gate";
@@ -59,7 +58,7 @@ import {
   startScriptProcess,
   withScratchDir,
 } from "../shared/script-cli";
-import { alone, writeMeasuredSettings } from "./question-cases";
+import { alone, COPIES, writeMeasuredSettings } from "./measured-copy";
 import {
   decisionLogOf,
   Row,
@@ -73,8 +72,6 @@ import { countOf, handleReportOf, isAsked, scoresOf } from "./replay-scores";
 const CASES = join(OWNER_DATA_DIR, "docs/evals/matters-replay.json");
 /** Where each run's scores go: his data. */
 export const RESULTS = join(OWNER_DATA_DIR, "docs/evals/matters-replay");
-/** The replayed copies, in Life's folder on this Mac: never in a checkout. */
-export const COPIES = join(MACHINE_DIR, "replay");
 /** A unit's sources that are not arrivals: the Mac's own screen time. */
 const NOT_ARRIVALS = new Set(["screen"]);
 
@@ -313,12 +310,6 @@ export function makeCopy(dir: string, at: string) {
   const settings = join(state, "settings.json");
   cpSync(join(LIFE_STATE_DIR, "settings.json"), settings);
   writeMeasuredSettings(settings);
-  // Life's agent service on pi: Life's pi route, the outside agents' model (`piRouteOf`).
-  const s = readJson<{ agentService?: object }>(settings) ?? {};
-  writeJson(settings, {
-    ...s,
-    agentService: { ...s.agentService, defaultRuntime: "pi" },
-  });
   for (const p of [INDEX, PASSAGES, VECTORS]) {
     const to = join(state, p.slice(LIFE_STATE_DIR.length));
     mkdirSync(dirname(to), { recursive: true });

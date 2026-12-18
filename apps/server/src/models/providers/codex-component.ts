@@ -203,7 +203,6 @@ interface InstallOptions {
   check?: typeof preflight;
   confirm?: typeof readPublishedCodex;
   download?: (folder: string, version: string) => Promise<string>;
-  drainWaitMs?: number;
   idle?: typeof requireIdle;
   latest?: () => Promise<string>;
   root?: string;
@@ -387,40 +386,36 @@ const publishSelection = async (
     model: managedModelOf(root),
     previous: current.ok ? state?.active : state?.previous,
   };
-  await whileCodexIsIdle(
-    root,
-    async () => {
-      if (state) {
-        await (options.idle ?? requireIdle)(root);
+  await whileCodexIsIdle(root, async () => {
+    if (state) {
+      await (options.idle ?? requireIdle)(root);
+    }
+    const target = versions(root);
+    await mkdir(target, { mode: PRIVATE_MODE, recursive: true });
+    await checkDirectory(target);
+    const dir = join(target, next.active.sha256);
+    const candidate = dirname(binary.stagedPath);
+    if (current.ok && state?.active.sha256 === next.active.sha256) {
+      throw new Error("Codex update reused the active executable.");
+    }
+    const replaced = join(dirname(candidate), "replaced");
+    const hadDirectory = isThere(dir);
+    if (hadDirectory) {
+      await rename(dir, replaced);
+    }
+    try {
+      await rename(candidate, dir);
+      await confirmSelection(upgrade, next);
+    } catch (error) {
+      if (isThere(dir)) {
+        await rename(dir, candidate);
       }
-      const target = versions(root);
-      await mkdir(target, { mode: PRIVATE_MODE, recursive: true });
-      await checkDirectory(target);
-      const dir = join(target, next.active.sha256);
-      const candidate = dirname(binary.stagedPath);
-      if (current.ok && state?.active.sha256 === next.active.sha256) {
-        throw new Error("Codex update reused the active executable.");
-      }
-      const replaced = join(dirname(candidate), "replaced");
-      const hadDirectory = isThere(dir);
       if (hadDirectory) {
-        await rename(dir, replaced);
+        await rename(replaced, dir);
       }
-      try {
-        await rename(candidate, dir);
-        await confirmSelection(upgrade, next);
-      } catch (error) {
-        if (isThere(dir)) {
-          await rename(dir, candidate);
-        }
-        if (hadDirectory) {
-          await rename(replaced, dir);
-        }
-        throw error;
-      }
-    },
-    options.drainWaitMs
-  );
+      throw error;
+    }
+  });
   await Promise.all([
     prune(versions(root), next),
     prune(join(root, "voice"), next),

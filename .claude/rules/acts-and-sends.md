@@ -49,8 +49,7 @@ Models return JSON that zod validates; every quote is checked against its source
   an agent's event always asks.
 - An agent's Apify run: a card's one `apify` need, started once when he picks its `runs` option alone
   (his token only: `runApifyByHisWord`, `host/owner-requests/owner-request-apify-run.ts`), never retried, pay-per-event actors only, under the
-  card's dollar cap. Agents get reads only (`find_apify_actors`, `read_apify_run`); `APIFY_TOKEN` never reaches them
-  (`GATED_KEYS`).
+  card's dollar cap. Agents get reads only (`find_apify_actors`, `read_apify_run`); `APIFY_TOKEN` never reaches them.
 - An agent's sign-in card: a card's one `signin` need with its one `signsIn` option, answered only by his card's own
   sign-in form or a matched 1Password login he tapped once the site shows him signed in (`signInByHisWord`, `signInWithOnePasswordByHisWord`, `host/owner-requests/sign-in-by-his-word.ts`, Life's
   sign-in browser `signInOnSite`), never through `answer_request_for_owner`, and taking no words (no password in a `note`, Later's included); not asked until Life can sign in on this Mac

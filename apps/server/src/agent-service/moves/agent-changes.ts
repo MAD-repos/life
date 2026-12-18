@@ -61,7 +61,10 @@ import {
   upsertRoleRuntimeSeen,
 } from "../store/agent-session-writes";
 import type { ReassignmentOrRuntimeSwitchFacts } from "./agent-moves";
-import { recordReassignmentOrRuntimeSwitch } from "./agent-moves";
+import {
+  recordReassignmentOrRuntimeSwitch,
+  runtimeChoiceError,
+} from "./agent-moves";
 
 // His word about his registered agents (`change_registered_agent`): each is an ask of the agent service (`AGENT_SERVICE_ID`) in the
 // ledger, read here every tick from the agent service's own cursor and applied once, in code. What was done, or why not, is the
@@ -170,7 +173,7 @@ export function startOnHisWords(
   }
   if (!runtimeFor(agentService, runtime)) {
     return {
-      error: `name a runtime: ${Object.keys(agentService.runtimes).join(", ")}`,
+      error: runtimeChoiceError(agentService),
     };
   }
   if (c.folder && !(isAbsolute(c.folder) && existsSync(c.folder))) {

@@ -1,7 +1,6 @@
 {
   "active": [
     "desk-card-snapshot-shared",
-    "pi-session-repair-tail-bounded",
     "action-log-answered-reads-on",
     "action-log-card-acts-tied-instant-no-loss",
     "action-log-tie-across-pages",
@@ -95,13 +94,11 @@
     "desk-kill-at-each-step",
     "desk-lifecycle-matrix",
     "desk-packet-his-words-never-wrapped",
-    "desk-pi-spend-incremental-cursor",
     "desk-reconcile-once",
     "desk-runtime-for-start",
     "desk-runtime-prompted-in-turns",
     "desk-sent-back-cursor-never-skips",
     "desk-session-exchanges-bounded-page",
-    "desk-spend-every-end-per-runtime",
     "desk-spend-gate-every-turn-kind",
     "desk-spend-thread-reads-bounded",
     "desk-spending-stop-repeats-until-card",
@@ -431,6 +428,9 @@
     "write-list-doc"
   ],
   "retired": {
+    "pi-session-repair-tail-bounded": "Owner ruling 18 Dec 2026 (no legacy in the building phase; plan/2026-12-18-t3-cutover.md, step 0.3c): the pi and Claude drivers this held were deleted; agents return on the embedded T3.",
+    "desk-pi-spend-incremental-cursor": "Owner ruling 18 Dec 2026 (no legacy in the building phase; plan/2026-12-18-t3-cutover.md, step 0.3c): the pi and Claude drivers this held were deleted; agents return on the embedded T3.",
+    "desk-spend-every-end-per-runtime": "Owner ruling 18 Dec 2026 (no legacy in the building phase; plan/2026-12-18-t3-cutover.md, step 0.3c): the pi and Claude drivers this held were deleted; agents return on the embedded T3.",
     "chat-row-suggestion-draft-decodes": "Owner approved 16 Dec 2026: quick suggestions retired; reply drafts are agent cards on reply matters.",
     "matter-delivery-notified-bytes-identical": "Owner approved 10 Dec 2026 (#2978): notified events retired for derived matter-deliveries.json.",
     "matter-event-legacy-adapter-reads-as-old-reader": "Owner approved 10 Dec 2026 (#2978): legacy snapshot adapter deleted.",

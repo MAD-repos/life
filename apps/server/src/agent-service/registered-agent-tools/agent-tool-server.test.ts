@@ -396,7 +396,7 @@ test("the contract: his own Life's agent is told the Mac is its own; a second Li
   }
   process.env.LIFE_NOW = "2026-03-01T09:30:00.000Z";
   try {
-    // A frozen copy's (a question case's) is told it reads that Life too.
+    // A frozen copy's is told it reads that Life too.
     expect(
       await readAgentTurnContext(service, on(service, id), false)
     ).toContain(

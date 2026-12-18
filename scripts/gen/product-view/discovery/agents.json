@@ -18,8 +18,7 @@
         "apps/server/src/agent-service/main-session/main-session.test.ts:94",
         "apps/server/src/agent-service/main-session/main-session.test.ts:138",
         "apps/server/src/agent-service/main-session/main-session.test.ts:355",
-        "apps/server/src/agent-service/main-session/main-session.test.ts:375",
-        "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.test.ts:761"
+        "apps/server/src/agent-service/main-session/main-session.test.ts:375"
       ],
       "proof": "Main-session tests verify registration, screen context, steer queueing, fixed-subject refusal, tool gating on owner words, and plain error formatting using fake runtimes; no live Claude, Codex, or OpenRouter model calls ran.",
       "behaviors": ["ask", "steer"],
@@ -130,20 +129,8 @@
       "trigger": "An agent configured on the `claude` runtime launches or resumes a turn via `claudeSdkRuntime`.",
       "outcome": "`readClaudeBlock` checks Claude Code version `>= 2.1.261` and verifies optional `agentService.claudeLogin` (`configDir` and `email`). Turns launch with `bypassPermissions`, login env stripped of `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, and `APIFY_TOKEN`, and `sendGuardHookOf` enforcing PreToolUse send blocking and PostToolUse act logging. On Mac with the owner's Claude login, sessions appear in Claude.app (`claude://claude.ai/epitaxy/local_<ref>`).",
       "limits": "Main sessions restrict Claude tools to `[\"Bash\", \"Read\", \"WebSearch\", \"WebFetch\"]` with `settingSources: []` and slash commands disabled outside compaction, whereas owner workers inherit the owner's Claude settings, hooks, and plugins. On Windows or a non-owner `claudeLogin`, Claude.app listing and handoff are disabled. `send-guard` relies on string matching and fails closed on hook error, leaving `gh api`, `curl`, scripts, and full-screen GUI outside hard enforcement.",
-      "sources": [
-        "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.ts:530",
-        "apps/server/src/agent-service/runtimes/claude/claude-query-options.ts:53",
-        "apps/server/src/agent-service/runtimes/claude/claude-query-options.ts:81",
-        "apps/server/src/agent-service/runtimes/claude/claude-query-options.ts:235",
-        "apps/server/src/agent-service/runtimes/claude/claude-sessions.ts:77",
-        "apps/server/src/agent-service/runtimes/send-guard.ts:1"
-      ],
+      "sources": ["apps/server/src/agent-service/runtimes/send-guard.ts:1"],
       "tests": [
-        "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.test.ts:57",
-        "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.test.ts:153",
-        "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.test.ts:295",
-        "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.test.ts:377",
-        "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.test.ts:423",
         "apps/server/src/agent-service/runtimes/send-guard.test.ts:234"
       ],
       "proof": "Claude SDK and send-guard suites check version gating, login isolation, main-session vs worker options, slash-command suppression, and fail-closed hook verdicts using stubbed SDK streams.",
@@ -213,20 +200,10 @@
       "outcome": "The built-in `pi` runtime launches pinned `@earendil-works/pi-coding-agent` in JSON RPC mode with isolated per-session `PI_CODING_AGENT_DIR`, telemetry off, and `openrouter` API routes. `piRowOf` locks interactive or main sessions to `fast` ZDR provider lists and background sessions to `cheap` ZDR lists; `refuseKeepingData` rejects any OpenRouter response where `zdr !== true` or `data_collection !== \"deny\"`. OpenRouter setup OAuth defaults to a $20 key cap.",
       "limits": "Pi requires access to the configured provider. Its model choices and context limit differ from the subscription runtimes. The main session has different tool and instruction access from a worker.",
       "sources": [
-        "apps/server/src/agent-service/runtimes/pi/pi-runtime.ts:211",
-        "apps/server/src/agent-service/runtimes/pi/pi-runtime.ts:253",
-        "apps/server/src/agent-service/runtimes/pi/pi-runtime.ts:433",
-        "apps/server/src/agent-service/runtimes/pi/pi-runtime.ts:627",
         "apps/server/src/models/providers/api-engines.ts:151",
         "apps/server/src/host/messaging/sign-in.ts:82"
       ],
-      "tests": [
-        "apps/server/src/agent-service/runtimes/pi/pi-runtime-spawn.test.ts:64",
-        "apps/server/src/agent-service/runtimes/pi/pi-runtime-spawn.test.ts:180",
-        "apps/server/src/agent-service/runtimes/pi/pi-runtime-spawn.test.ts:220",
-        "apps/server/src/agent-service/runtimes/pi/pi-runtime-spawn.test.ts:317",
-        "apps/server/src/agent-service/runtimes/pi/pi-runtime-compaction.test.ts:25"
-      ],
+      "tests": [],
       "proof": "Pi spawn and compaction tests verify strict `zdr` and `data_collection: deny` enforcement, `fast` vs `cheap` sticky routing, main vs worker isolation, and overflow compaction using fake OpenRouter/RPC streams.",
       "behaviors": ["agents", "authority"],
       "journeys": ["J001", "J011"],
@@ -238,10 +215,8 @@
       "outcome": "`sessionRuntime` keeps idle agent processes warm for 5 minutes and polls OS session liveness (`state()`) so Life never double-drives a live session. `continueOnMac` opens Claude sessions in Claude.app (`!WINDOWS`) or Pi sessions in macOS Terminal (`openInTerminal`, deleting temporary launch payloads on startup), holding wakes while active, taking control back via `SIGTERM` after 10 minutes idle (`takeBackIfLeft`), and attributing owner spend to `continued_on_mac`. Runtime switches (`hand_over`) park the old session for up to 24 hours (`PARKED_FOR`) to reopen it if switched back, or seed the new runtime with `NOTES.md` and `movedLinesOf` deltas.",
       "limits": "Transcripts never migrate across runtimes (Claude, Codex, Pi). Codex does not support `continue_on_mac`, Windows disables Claude.app handoff, and moving work into a repository worktree starts a fresh session rather than reusing a session opened outside the worktree.",
       "sources": [
-        "apps/server/src/agent-service/runtimes/session-runtime.ts:22",
         "apps/server/src/agent-service/moves/continue-on-mac.ts:204",
         "apps/server/src/agent-service/moves/continue-on-mac.ts:431",
-        "apps/server/src/agent-service/runtimes/pi/pi-runtime.ts:171",
         "apps/server/src/agent-service/moves/agent-moves.ts:386",
         "apps/server/src/agent-service-reads/move-read.ts:203",
         "apps/server/src/agent-service/moves/moved-lines.ts:30",
@@ -276,7 +251,6 @@
         "apps/server/src/agent-service/main-session/main-session-fresh.test.ts:95",
         "apps/server/src/agent-service/main-session/main-session-fresh.test.ts:249",
         "apps/server/src/agent-service/main-session/main-session-fresh.test.ts:268",
-        "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.test.ts:339",
         "apps/server/src/agent-service/runtimes/codex/codex-app-auth.test.ts:22"
       ],
       "proof": "Tests cover past the old thresholds, idle time, a changed brief, deletions, a full session and restart, with stubbed runtimes. A loopback run of the real Codex CLI verified native compaction and that a resumed thread keeps its old brief.",
@@ -295,7 +269,6 @@
         "apps/server/src/host/outputs/spending.ts:279",
         "apps/server/src/host/outputs/spending.ts:305",
         "apps/server/src/host/outputs/spending.ts:347",
-        "apps/server/src/agent-service/runtimes/plan-spending.ts:46",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:1",
         "apps/server/src/host/night/backfill.ts:75",
         "apps/server/src/host/integrations/integrations.ts:165"
@@ -396,9 +369,7 @@
     "Codex model lists and efforts diverge across surfaces: apps/server/src/models/providers/codex-component.ts:45, apps/server/src/models/providers/codex.ts:39, and apps/voice-server/src/mac/providers.ts:15 default to gpt-6.1-sol, while apps/ios/LifeWire/Sources/LifeWire/Models/RegisteredAgent.swift:34 offers hardcoded gpt-6.2-astra, gpt-6.2-sol, and gpt-6-luna, and apps/ios/Life/Settings/AgentPage.swift:84 omits none, minimal, xhigh, and max effort levels supported by apps/server/src/models/llm.ts:66.",
     "Unavailable subscription quota silently bypasses heavy-work guards while OpenRouter null credits fail readiness: apps/server/src/memory/runs/schedule.ts:91 and apps/server/src/test-data/model-policy.test.ts:73 pass spareQuota when quota() returns undefined, whereas apps/server/src/host/integrations/integrations.ts:165 marks OpenRouter unready when online with credits === null.",
     "Do the account being metered and the account doing the work match? The quota check and the owner’s Codex runtime can use different login environments. See apps/server/src/models/providers/codex.ts:190 and :200.",
-    "An agent’s tools and local permissions can extend beyond Life’s send guard. Verify them separately for each runtime and role. See SECURITY.md:99.",
-    "Cross-platform session handoff and voice parity gaps on Windows: apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts:739 and apps/server/src/agent-service/moves/continue-on-mac.ts:221 omit Codex handoff, apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.ts:518 disables Claude.app handoff on Windows, and apps/server/src/host/windows/setup/setup-steps.js:213 omits Mac's dedicated voice-quiet AI sign-in step at apps/mac/Sources/LifeApp/SetupSteps/AIStep.swift:102.",
-    "Matter budget instructions ignore currency units and unpriced models fall back to list estimates: apps/server/src/host/outputs/spending.ts:345 parses numeric caps in USD regardless of stated currency, and apps/server/src/agent-service/runtimes/plan-spending.ts:46 falls back to the runtime's highest price when exact model pricing is absent."
+    "An agent’s tools and local permissions can extend beyond Life’s send guard. Verify them separately for each runtime and role. See SECURITY.md:99."
   ],
   "outside": [
     "Android thread, settings, and pairing client implementations (apps/android/app/src/main/kotlin/com/ericedouard/life/ThreadScreen.kt) beyond cross-referenced behavior IDs.",

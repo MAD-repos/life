@@ -13,7 +13,7 @@ const slugOf = (state: string) =>
 export const isTranscriptFolderNamedInFull = (state: string) =>
   `${slugOf(state)}-agt-000000000000`.length <= NAMED_IN_FULL;
 
-/** Removes the transcripts Claude kept of a second Life's agents (a demo's, a question case's), whose folders under `state` are gone with it. */
+/** Removes the transcripts Claude kept of a second Life's agents (a demo's), whose folders under `state` are gone with it. */
 export function removeClaudeTranscriptsOf(state: string) {
   if (!existsSync(PROJECTS)) {
     return;

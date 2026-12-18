@@ -9,8 +9,6 @@ import { clock } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import { register } from "../assignments/assignment-writes";
 import { spendingStopInTurn } from "../owner-requests/spending-stop";
-import type { Connection } from "../runtimes/session-runtime";
-import { sessionRuntime } from "../runtimes/session-runtime";
 import { flush, on, seeding, setup } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
 import { trackActiveTurn } from "./active-turns";
@@ -25,70 +23,6 @@ import { markTurnBegun } from "./settle-agent-turn";
 // Stage 2B execution reliability regressions (#1976): durable ask/handoff receipts, durable turn-input membership
 // across restart, versioned card re-answers behind the public event ID, question lifetime across failed unbegun turns,
 // spend-approval wait binding, and wedged begun-turn recovery. Made-up fixtures only.
-
-test("a new session whose process is gone before its run ended settles its turn with real usage", async () => {
-  const { agentService } = setup();
-  const exited = Promise.withResolvers<void>();
-  const done = Promise.withResolvers<{
-    ok: boolean;
-    usage: {
-      contextFirst: number | null;
-      contextLast: number | null;
-      tokensCached: number;
-      tokensIn: number;
-      tokensOut: number;
-    };
-  }>();
-  // Mirror a runtime's 2-hop chain: exited.then -> resolve -> done.then -> tracked.then.
-  const ended = done.promise.then((r) => r).then((r) => r);
-  exited.promise.then(() => {
-    done.resolve({
-      ok: true,
-      usage: {
-        contextFirst: 100,
-        contextLast: 100,
-        tokensCached: 0,
-        tokensIn: 50,
-        tokensOut: 25,
-      },
-    });
-  });
-  const rt = sessionRuntime(
-    {
-      block: () => Promise.resolve(undefined),
-      link: (ref) => `test://${ref}`,
-      readExchanges: () => Promise.resolve([]),
-      readSessionState: () => Promise.resolve("idle"),
-    },
-    () =>
-      Promise.resolve({
-        close: () => Promise.resolve(),
-        exited: exited.promise,
-        prompt: () => ({
-          begun: Promise.resolve(),
-          ended,
-        }),
-        ref: "sess_list_race",
-        steer: () => Promise.resolve(false),
-        stop: () => Promise.resolve(),
-      } satisfies Connection)
-  );
-  agentService.runtimes = { fake: rt };
-
-  const agent = register(agentService, {
-    brief: "Start race agent",
-    runtime: "fake",
-  });
-  await wakeDue(agentService);
-  await flush();
-  const turn = openTurn(agentService.db, agent);
-  expect(turn?.begun_at).not.toBeNull();
-  // Process exit drives the 2-hop run.ended chain.
-  exited.resolve();
-  await flush();
-  expect(await rt.state("sess_list_race")).toBe("idle");
-  expect(turnOf(agentService.db, turn?.id ?? 0)?.outcome).toBe("default_wait");
-});
 
 test("closeAssignment cancels an opening turn without a session and settles it as finished; stopAndSettleOpenTurn closes a stalled turn as failed", async () => {
   const { agentService } = setup();

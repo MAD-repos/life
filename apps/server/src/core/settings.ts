@@ -8,11 +8,10 @@ import { keptReader } from "./file-read-cache";
 import { writeWhole } from "./files";
 import { withSyncLock } from "./lock";
 import { LIFE_STATE_DIR } from "./paths";
-import { CLAUDE_HOME, HOME } from "./platform";
+import { HOME } from "./platform";
 import { PREFERENCE_DEFAULTS, Preferences } from "./preferences";
 import { RuntimeName } from "./runtimes";
 import { SourceName } from "./source-name";
-import { WebSearchProviderName } from "./web-search-provider";
 
 // What makes one install differ from another, in one file: who it serves, where its parts are, what is turned on.
 // Secrets are not here: they stay in the environment (`.env` for a checkout, the app passes them to the helper). A
@@ -158,14 +157,9 @@ export const Settings = z
      * `agentsRepo`: his agents' git repo (an absolute path): each assignment's notes file, under `assignments/`, and each
      * agent's home, committed by the agent service after each turn; absent, the notes files live under the agent service's own folders and
      * nothing is committed.
-     * `claudeLogin`: the Claude Code login his own agents' Claude sessions, and Life's own claude engine calls (pipeline,
-     * quota, evals: `models/providers/claude.ts`), run on (`CLAUDE_CONFIG_DIR`),
-     * and the account it must be signed in as: on another, or signed out, no Claude session
-     * starts (`readClaudeBlock`). Left out,
+     * `claudeLogin`: the Claude Code login Life's own claude engine calls (pipeline, quota, evals:
+     * `models/providers/claude.ts`) run on (`CLAUDE_CONFIG_DIR`), and the account it is signed in as. Left out,
      * Claude Code's default login (`~/.claude`).
-     * `webSearch`: the providers `web_search` asks, in order, for an agent of his own Life on pi (`web-search/`); one
-     * whose key his environment lacks is skipped. Left out, Life's chain (`WEB_SEARCH_CHAIN`, the owner's word of 22 Nov
-     * 2026).
      */
     agentService: z
       .object({
@@ -202,7 +196,6 @@ export const Settings = z
               .strict()
           )
           .default({}),
-        webSearch: z.array(WebSearchProviderName).min(1).optional(),
       })
       .strict()
       .optional(),
@@ -433,10 +426,6 @@ export const isBackupOn = (s: Pick<Settings, "backup">) =>
   isServiceOn(s.backup, SERVICE_DEFAULTS.backup);
 export const isConnectorOn = (s: Pick<Settings, "connector">) =>
   isServiceOn(s.connector, SERVICE_DEFAULTS.connector);
-
-/** The Claude Code folder his own agents' Claude sessions live in (`agentService.claudeLogin`), else Claude Code's default. */
-export const agentServiceClaudeHome = () =>
-  settings().agentService?.claudeLogin?.configDir ?? CLAUDE_HOME;
 
 type SettingsInput = z.input<typeof Settings>;
 type SettingsParts = {

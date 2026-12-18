@@ -1,6 +1,6 @@
 // The invalid-call stop, on every runtime (after Nod's `toolProgress`): a turn stops once one tool was called wrong
-// `FAILED_CALLS_STOP` times with no success of it between. Each runtime feeds it its own results (pi's
-// `tool_execution_end`, Claude's `tool_result` blocks, Codex's tool items) and stops its turn its own way.
+// `FAILED_CALLS_STOP` times with no success of it between. Each runtime feeds it its own results and
+// stops its turn its own way.
 
 /** A turn stops once one tool was called wrong this many times with no success between. */
 const FAILED_CALLS_STOP = 5;

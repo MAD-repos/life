@@ -154,7 +154,6 @@
         "apps/server/src/agent-service-reads/agent-service-read.ts:690",
         "apps/server/src/agent-service/moves/agent-changes.ts:536",
         "apps/server/src/agent-service/runtimes/runtime-fallback.ts:109",
-        "apps/server/src/agent-service/runtimes/claude/claude-query-options.ts:81",
         "apps/server/src/host/setup/computer.ts:24",
         "apps/server/src/agent-service/t3/t3-seat.ts:36",
         "apps/server/src/agent-service/t3/life-work.ts:21"
@@ -206,9 +205,7 @@
         "apps/server/src/agent-service/runtimes/send-guard.ts:247",
         "apps/server/src/host/http/tools/pairing-tools.ts:10",
         "apps/server/src/core/developer-reporting.ts:41",
-        "apps/server/src/agent-service/runtimes/claude/claude-query-options.ts:307",
-        "apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts:157",
-        "apps/server/src/agent-service/runtimes/pi/pi-runtime.ts:355"
+        "apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts:157"
       ],
       "tests": [
         "apps/server/src/host/agents/agent-post-repos.test.ts:20",
@@ -231,12 +228,10 @@
         "apps/server/src/core/settings.ts:34",
         "apps/server/src/core/settings.ts:309",
         "apps/server/src/host/settings/settings-gate.ts:181",
-        "apps/server/src/web-search/backend.ts:50",
         "apps/server/src/host/setup/mac-steps.ts:184",
         "apps/server/src/wire/settings/mac-step-catalog.ts:135"
       ],
       "tests": [
-        "apps/server/src/web-search/backend.test.ts:35",
         "apps/server/src/host/setup/mac-steps.test.ts:18",
         "apps/server/src/host/setup/mac-steps.test.ts:37",
         "apps/server/src/host/settings/settings-gate.test.ts:101"

@@ -6,10 +6,9 @@ import { clock } from "@life/server/src/core/clock";
 import { readJson } from "@life/server/src/core/files";
 import { z } from "zod";
 import { parseScriptArgs, startScriptProcess } from "../shared/script-cli";
-import { alone } from "./question-cases";
+import { alone, COPIES } from "./measured-copy";
 import type { ReplayCases } from "./replay";
 import {
-  COPIES,
   envOf,
   makeCopy,
   nightlyAt,

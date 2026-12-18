@@ -6,20 +6,6 @@ import { cliEnv } from "./cli-env";
 import { MIN } from "./clock";
 
 /**
- * Ends this process within a second of its driver's end (`driver`, its parent's pid, which the parent passes: read at
- * start, the parent may already be gone): a worker never outlives the process that waits on it.
- */
-export function endWithDriver(driver: number) {
-  const check = () => {
-    if (process.ppid !== driver) {
-      process.exit(1);
-    }
-  };
-  check();
-  setInterval(check, 1000).unref();
-}
-
-/**
  * Runs `cmd` to its end: its exit code, output, the signal that killed it (SIGTERM after `timeout` ms), if any, and
  * whether that was the timeout rather than a kill from outside.
  * A program that cannot start (not on PATH) exits -1 with the reason, like any failure.

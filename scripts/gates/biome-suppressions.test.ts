@@ -23,9 +23,8 @@ const CAPS: Record<string, number> = {
   "lint/suspicious/noBitwiseOperators": 4,
   "lint/suspicious/noConfusingVoidType": 1,
   "lint/suspicious/noControlCharactersInRegex": 1,
-  "lint/suspicious/noExplicitAny": 2,
+  "lint/suspicious/noExplicitAny": 1,
   "lint/suspicious/noTemplateCurlyInString": 2,
-  "lint/suspicious/useAwait": 6,
 };
 
 const COMMENT =

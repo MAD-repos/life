@@ -245,12 +245,6 @@ interface LogRead<T> {
   rows: T[];
 }
 
-/** Complete raw lines since the byte cursor, for foreign logs whose parser may skip damaged rows. */
-export const readLogLinesSince = (
-  path: string,
-  cursor: FileCursor | undefined
-): LogRead<string> => readLogWith(path, cursor, (text: string): string => text);
-
 /**
  * Reads complete JSONL rows of `path` appended past `cursor` (built on `readLinesAt` and `Seen`).
  * Advances `offset` only to the last `\n`; detects replacement (`ino`/`birthtimeMs`), truncation (`size < offset`),

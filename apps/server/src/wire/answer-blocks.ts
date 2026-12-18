@@ -32,8 +32,7 @@ const Cell = z.union([z.string().trim().min(1).max(200), z.number()]);
  * write it, its fields and limits) with one `example` its checks pass: the brief is written from these
  * (`agent-service/main-session/main-session.ts`). A block names a kind of content (a place, a
  * paper, values in rows, things that wait), never a look; how it looks is the app's. A new need first extends an
- * existing block or a new ref type that `items` draws; a new block only when no existing kind fits. The question cases'
- * `block` checks the main session picks the right one (docs/operations.md, "Measuring").
+ * existing block or a new ref type that `items` draws; a new block only when no existing kind fits.
  */
 /** The pages Settings holds on his phone itself (`PhonePage`, `Life/Settings/PhonePages.swift`). */
 export const PHONE_PAGES = [

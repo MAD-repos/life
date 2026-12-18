@@ -1,5 +1,3 @@
-import { clock, iso } from "./clock";
-
 // The one price table, for Life and Voice alike: nothing else in either app holds a price. A row holds from its day
 // (`from`, a UTC day) until a later row of its item; `priceOn` takes the latest on or before a spend's day. Each row
 // cites its page and the day it was read: `from` is the first day it is evidenced, and a day before every row of an
@@ -146,56 +144,11 @@ export const HOUR_PRICES: Row<HourPrice>[] = [
     usdPerHour: 0.05,
   },
 ];
-/** Dollars per request: a paid web search (`web-search/`), by provider. */
-interface RequestPrice {
-  usdPerRequest: number;
-}
-
-/** A web search provider's price per request (a credit, for Serper), by `WebSearchProviderName`; SerpAPI bills by plan. */
-const REQUEST_PRICES: Row<RequestPrice>[] = [
-  {
-    from: "2026-11-22",
-    item: "brave",
-    read: "2026-11-22",
-    source: "https://brave.com/search/api/",
-    usdPerRequest: 0.005,
-  },
-  // Serper's Starter rate, $50 for 50,000 credits; its 2,500 free credits are counted at it too (an answer can't tell
-  // a free credit from a paid one), so its billed dollars may run a little over the account's.
-  {
-    from: "2026-11-22",
-    item: "serper",
-    read: "2026-11-22",
-    source: "https://serper.dev/",
-    usdPerRequest: 0.001,
-  },
-  // Tavily's pay-as-you-go rate, $0.008 a credit (a basic search is one); its 1,000 free credits a month are counted at
-  // it too (an answer can't tell a free credit from a paid one), so its billed dollars run over the account's.
-  {
-    from: "2026-11-22",
-    item: "tavily",
-    read: "2026-11-22",
-    source: "https://docs.tavily.com/documentation/api-credits",
-    usdPerRequest: 0.008,
-  },
-  {
-    from: "2026-11-22",
-    item: "perplexity-search",
-    read: "2026-11-22",
-    source: "https://docs.perplexity.ai/getting-started/pricing",
-    usdPerRequest: 0.005,
-  },
-];
 /** `item`'s row in force on `day` (YYYY-MM-DD): the latest whose `from` is on or before it; none before every row. */
 export const priceOn = <P>(rows: Row<P>[], item: string, day: string) =>
   rows
     .filter((r) => r.item === item && r.from <= day)
     .toSorted((a, b) => b.from.localeCompare(a.from))[0];
-
-/** `item`'s price per request today (a UTC day, as every row's `from`); undefined when no row prices it. */
-export const requestUsdNow = (item: string) =>
-  priceOn(REQUEST_PRICES, item, iso(clock().getTime()).slice(0, 10))
-    ?.usdPerRequest;
 
 /** Whether `item` (`<runtime>:<model>`) has a row of its own in force on `day`; one without is priced at its runtime's dearest (`listUsdOf`). */
 export const isPricedOn = (item: string, day: string) =>

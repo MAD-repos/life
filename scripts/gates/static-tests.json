@@ -41,7 +41,6 @@
   "./scripts/gates/thread-covers.test.ts",
   "./scripts/gates/ask-coverage.test.ts",
   "./scripts/gates/check-scope.test.ts",
-  "./scripts/evals/question-evaluation.test.ts",
   "./scripts/gates/e2e-owner-requests.test.ts",
   "./scripts/evals/matter-eval.test.ts",
   "./scripts/gates/answer-taps.test.ts",

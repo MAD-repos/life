@@ -562,10 +562,10 @@ const SDK_TYPES =
 const isUsingClaudeSdk = (text: string) =>
   text.replaceAll(SDK_TYPES, "").includes("@anthropic-ai/claude-agent-sdk");
 
-// Life's own model calls are its providers' (`models/providers/`); the agent service's runtimes start his registered agents' sessions (.claude/rules/agent-service.md);
+// Life's own model calls are its providers' (`models/providers/`); the agent service drives no runtime until agents return on the embedded T3;
 // voice.ts starts voice's Mac helper (its summaries on managed Codex) and that Codex's own sign-in;
 // host/messaging/sign-in.ts installs Claude Code and runs its own sign-in, never a model call.
-test("only Life's providers, the agent service's runtimes and voice start the model CLIs", async () => {
+test("only Life's providers and voice start the model CLIs", async () => {
   const code = repoFiles(
     LIFE_CODE_DIR,
     ["apps/server/src", "scripts"],
@@ -582,8 +582,6 @@ test("only Life's providers, the agent service's runtimes and voice start the mo
           STARTS_MODEL.some((p) => p.test(texts[i] ?? "")))
     )
   ).toEqual([
-    "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.ts",
-    "apps/server/src/agent-service/runtimes/pi/pi-runtime.ts",
     "apps/server/src/host/commands/voice-command.ts",
     "apps/server/src/host/messaging/sign-in.ts",
     "apps/server/src/host/processes/voice.ts",
@@ -765,18 +763,6 @@ test("one call holds the provider's context, less the answer: his engine reads t
   expect(chars("claude")).toBeGreaterThan(0);
 });
 
-test("piRouteOf splits OpenRouter zero-retention hosts into cheap (background) and fast (priority with cheap fallback)", () => {
-  const cheap = piRouteOf();
-  const fast = piRouteOf("fast");
-  expect(cheap).toEqual(piRouteOf("cheap"));
-  expect(cheap.hosts).toEqual(["deepinfra/fp8", "morph/fp8"]);
-  expect(fast.hosts).toEqual([
-    "modal/fast",
-    "fireworks/ultrafast",
-    "deepinfra/fp8",
-    "morph/fp8",
-  ]);
-  expect(fast.model).toBe(cheap.model);
-  expect(fast.effort).toBe(cheap.effort);
-  expect(fast.contextTokens).toBe(cheap.contextTokens);
+test("piRouteOf runs on OpenRouter's zero-retention cheap hosts", () => {
+  expect(piRouteOf().hosts).toEqual(["deepinfra/fp8", "morph/fp8"]);
 });

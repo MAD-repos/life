@@ -7,7 +7,7 @@ const MEMORY_BASE = words(
   "core-pure core-clock core-io models sources todo-list payments apify records wire memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs"
 );
 const AGENT_SERVICE_BASE = words(
-  `core-pure core-clock core-io models sources todo-list payments apify web-search memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units
+  `core-pure core-clock core-io models sources todo-list payments apify memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units
 memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters
 memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events agent-service-reads runtime-contract agent-service-store-writes wake-rule`
 );
@@ -88,11 +88,6 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts`
     "payments",
     words("apps/server/src/payments/**"),
     words("core-pure core-clock core-io records wire"),
-  ],
-  [
-    "web-search",
-    words("apps/server/src/web-search/**"),
-    words("core-pure core-clock core-io"),
   ],
   [
     "apify",
@@ -714,10 +709,7 @@ const config = {
     "apps/voice-server/fixtures/fake-restic.ts",
     "scripts/voice/*.ts",
     "apps/server/src/agent-service/runtimes/send-guard-hook.ts",
-    "apps/server/src/agent-service/ask-in-copy.ts",
-    "apps/server/src/agent-service/replay-agent-service.ts",
     "apps/server/src/host/search/search-worker.ts",
-    "apps/server/src/agent-service/runtimes/pi/pi-extension.ts",
   ],
   ignoreUnresolvedImports: ["./tokens.css", "./cloud.js", "./plotly.js"],
   ignoreDependencies: [

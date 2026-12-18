@@ -48,17 +48,6 @@ export const turnsEndedIn = (db: Database, from: string, to: string) =>
     )
     .all(from, to);
 
-/** The turns after turn `after`, oldest first, each with its session ref once it has one (the replay's pointers). */
-export const turnsAfterTurn = (
-  db: Database,
-  after: number
-): { id: number; session: string | null }[] =>
-  db
-    .query<{ id: number; session: string | null }, [number]>(
-      "select id, session from turn where id > ? order by id"
-    )
-    .all(after);
-
 /** How many turns have ended (the e2e demo's wait). */
 export const endedTurnsCount = (db: Database): number =>
   db

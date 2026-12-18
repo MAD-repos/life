@@ -283,7 +283,7 @@ export type MainSessionAnswer =
 export type MainSessionLine =
   | { kind: "status"; state: "received" | "queued" }
   | { entry?: number; kind: "thinking"; replyEntry?: number }
-  | { kind: "step"; summary?: true; verb: string; what: string }
+  | { kind: "step"; verb: string; what: string }
   | { kind: "words"; text: string }
   | { block: unknown; kind: "block"; type: BlockKind }
   | { kind: "reaction"; with: string }

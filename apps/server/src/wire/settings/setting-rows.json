@@ -1002,46 +1002,7 @@
       "default": "Each runtime's standard balanced model and effort."
     }
   },
-  {
-    "key": "agentService.webSearch",
-    "label": "Web search order",
-    "section": "agents",
-    "rules": ["leaves"],
-    "info": {
-      "title": "Web search order",
-      "what": "The fallback order Life uses when an agent searches the web.",
-      "effect": "Put your preferred search provider first; if it fails or hits a limit, Life automatically tries the next one.",
-      "default": "Built-in order across your configured search providers.",
-      "note": "Search queries leave your Mac to the chosen provider and may incur search fees."
-    },
-    "hasLiveDefault": true,
-    "unit": {
-      "isBefore": false,
-      "word": "providers"
-    },
-    "choices": [
-      {
-        "label": "Brave Search",
-        "value": "brave"
-      },
-      {
-        "label": "Perplexity",
-        "value": "perplexity-search"
-      },
-      {
-        "label": "SerpApi",
-        "value": "serpapi"
-      },
-      {
-        "label": "Serper",
-        "value": "serper"
-      },
-      {
-        "label": "Tavily",
-        "value": "tavily"
-      }
-    ]
-  },
+
   {
     "key": "agentService.agentsRepo",
     "label": "Agent notes folder",
@@ -1076,8 +1037,8 @@
     "rules": ["leaves"],
     "info": {
       "title": "Claude login",
-      "what": "The Claude Code login folder and the account it must be signed into for your agents' Claude sessions and Life's own Claude calls.",
-      "effect": "Keeps your agents and Life's Claude calls on one account. If that login is signed out or switched to another account, no Claude agent starts.",
+      "what": "The Claude Code login folder Life's own Claude calls run on, and the account it is signed into.",
+      "effect": "Keeps Life's Claude calls on that login instead of Claude Code's default one.",
       "default": "Claude Code's default login on your Mac.",
       "note": "Needs your Mac to sign in or switch accounts."
     },

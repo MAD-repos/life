@@ -157,10 +157,7 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
       waiting: [id],
     });
     await d.receive();
-    d.s.fake.hear(ref, {
-      kind: "thinking",
-      heading: "Reviewing monthly totals",
-    });
+    d.s.fake.hear(ref, { kind: "thinking" });
     expect(
       d.s.agentService.db
         .query("select value from cursor where name = ?")

@@ -203,7 +203,7 @@ export async function returnFromFallbacks(agentService: AgentService) {
       from: BUILT_IN_RUNTIME,
       to: f.from_runtime,
     });
-    // pi's kept process for its parked session would idle on for its keep-warm time: closed now.
+    // The built-in runtime's run of its parked session is closed now.
     if (a.session) {
       await runtimeFor(agentService, BUILT_IN_RUNTIME)
         ?.stop(a.session)

@@ -69,10 +69,8 @@ const withoutOtaProgram = (among: Map<string, string>) =>
 const READS_LITERAL = new RegExp(
   `\\breads:\\s*\\{\\s*"?(${[...SourceName.options, "memory"].join("|")})"?\\s*:`
 );
-// Every file that calls a model (a spawn or a router's endpoint), in one list: the agent service's runtimes may change shape.
+// Every file that calls a model (a spawn or a router's endpoint), in one list.
 const MODEL_CALL_FILES = [
-  "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.ts",
-  "apps/server/src/agent-service/runtimes/pi/pi-runtime.ts",
   "apps/server/src/models/providers/api-routes.ts",
   "apps/server/src/models/providers/claude.ts",
   "apps/server/src/models/providers/codex.ts",
