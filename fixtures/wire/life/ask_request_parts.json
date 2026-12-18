@@ -39,6 +39,7 @@
       {
         "id": "no",
         "label": "No",
+        "plainNo": true,
         "takes": null
       },
       {
@@ -51,6 +52,7 @@
         "icon": "drop",
         "id": "no-reply",
         "label": "No reply needed",
+        "plainNo": true,
         "takes": null
       }
     ],
@@ -105,6 +107,7 @@
       {
         "id": "no",
         "label": "No",
+        "plainNo": true,
         "takes": null
       },
       {
@@ -117,6 +120,7 @@
         "icon": "drop",
         "id": "no-reply",
         "label": "No reply needed",
+        "plainNo": true,
         "takes": null
       }
     ],
@@ -181,6 +185,7 @@
       {
         "id": "no",
         "label": "No",
+        "plainNo": true,
         "takes": null
       }
     ],
@@ -239,6 +244,7 @@
       {
         "id": "no",
         "label": "No",
+        "plainNo": true,
         "takes": null
       }
     ],
@@ -300,6 +306,7 @@
       {
         "id": "no",
         "label": "No",
+        "plainNo": true,
         "takes": null
       }
     ],
@@ -356,6 +363,7 @@
       {
         "id": "no",
         "label": "No",
+        "plainNo": true,
         "takes": null
       }
     ],
@@ -410,6 +418,7 @@
       {
         "id": "no",
         "label": "No",
+        "plainNo": true,
         "takes": null
       },
       {
@@ -422,6 +431,7 @@
         "icon": "drop",
         "id": "no-reply",
         "label": "No reply needed",
+        "plainNo": true,
         "takes": null
       }
     ],
@@ -476,6 +486,7 @@
       {
         "id": "no",
         "label": "No",
+        "plainNo": true,
         "takes": null
       },
       {
@@ -488,6 +499,7 @@
         "icon": "drop",
         "id": "no-reply",
         "label": "No reply needed",
+        "plainNo": true,
         "takes": null
       }
     ],
@@ -546,6 +558,7 @@
       {
         "id": "no",
         "label": "No",
+        "plainNo": true,
         "takes": null
       },
       {
@@ -558,6 +571,7 @@
         "icon": "drop",
         "id": "no-reply",
         "label": "No reply needed",
+        "plainNo": true,
         "takes": null
       }
     ],

@@ -54,6 +54,8 @@ export interface OwnerAnswerOption {
   label: string;
   looks?: true;
   outgoing?: true;
+  /** Whether this option is the card's plain no (`isPlainNoOf`: drop/skip/cancel/no/etc. or "No reply needed"), emitted on every submitted request card so clients never guess from ids. */
+  plainNo?: true;
   /** What the option is to his app (`optionRoleOf`), set on the way out. */
   role?: OptionRole;
   runs?: true;

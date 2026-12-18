@@ -10,6 +10,7 @@ import {
 } from "../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
 import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
+import { isPlainNoOf } from "../../memory/owner-requests/submitted-request-state";
 import { readSubmittedRequestVersionAndClosures } from "../../memory/owner-requests/submitted-request-version-reads";
 import { chatRefOf } from "../../memory/refs/refs";
 import { decode, encode } from "../../memory/store/page-cursor";
@@ -532,6 +533,7 @@ const pageDraftOf = async (
             id: o.id,
             label: o.label,
             outgoing: o.outgoing ?? null,
+            ...(isPlainNoOf(o) ? { plainNo: true } : {}),
             ...(role === undefined ? {} : { role }),
             ...(o.takes ? { takes: o.takes } : {}),
             ...(o.takesOver === true ? { takesOver: true } : {}),
@@ -579,7 +581,8 @@ const pageDraftsOf = (fold: ChatFoldNow, members: Member[]) =>
           matter: card.matter ?? null,
           multiSelect: card.multiSelect ?? false,
           notSent: card.stoppedWhy ?? null,
-          options: card.options.map(({ closesReply: _closesReply, ...o }) => {
+          options: card.options.map((option) => {
+            const { closesReply: _closesReply, ...o } = option;
             const icon = answerIconOf(o);
             const shown = icon === undefined ? o : { ...o, icon };
             const role = optionRoleOf({ group: "agent question" }, shown);
@@ -587,6 +590,7 @@ const pageDraftsOf = (fold: ChatFoldNow, members: Member[]) =>
             return {
               ...shown,
               ...(closes === undefined ? {} : { closes }),
+              ...(isPlainNoOf(option) ? { plainNo: true } : {}),
               ...(role === undefined ? {} : { role }),
             };
           }),

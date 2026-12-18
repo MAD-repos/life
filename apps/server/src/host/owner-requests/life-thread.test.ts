@@ -550,7 +550,7 @@ it("an old open card shows only on the first page; after it closes it belongs to
     closed.items.find((i) => i.ref === id)?.requestForOwner?.options
   ).toEqual([
     { id: "yes", label: "Yes", takes: null },
-    { icon: "drop", id: "no", label: "No", takes: null },
+    { icon: "drop", id: "no", label: "No", plainNo: true, takes: null },
   ]);
 });
 

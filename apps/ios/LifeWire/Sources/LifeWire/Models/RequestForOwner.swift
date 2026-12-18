@@ -90,7 +90,8 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// His pick of it, alone and with no words, is his word that the card's step or matter is done: Life writes an
         /// `outdated` correction no code unsays, so the phone holds it for Undo wherever the card is shown.
         public let ends: Ends?
-        /// On a multi-select card, its plain no: one tap that answers alone, never ticked with others.
+        /// Whether this option is the card's plain no (`isPlainNoOf`: drop/skip/cancel/no/etc. or "No reply needed"),
+        /// set on every submitted request card so clients never guess from ids; on multi-select cards it answers alone.
         public let plainNo: Bool?
         /// On a draft card, the owner's "I'll handle it" take-over option (keeps obligation open, stops Life drafting).
         public let takesOver: Bool?
