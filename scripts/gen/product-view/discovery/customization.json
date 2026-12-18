@@ -6,7 +6,7 @@
       "title": "Can I change every setting the same way?",
       "trigger": "The owner taps a control in iOS Settings, asks Ask Life, calls the connector tool change_setting, or runs bun life settings set or reset.",
       "outcome": "changeSetting validates the key against SETTING_DEFINITIONS and its Zod schema, enforces rule gates, writes the voice server first when store is voice, atomically updates settings.json or the to-do ledger, and appends an entry to owner-changes.jsonl. Passing null clears the key and restores its default without writing defaults into settings.json.",
-      "limits": "Keys outside SETTING_DEFINITIONS or safety/secret values like agentPostRepos are refused. Spoken words cannot change typed or leaves settings. Widening what leaves the Mac, disabling marked services, confirm-tagged settings, or resetting a set hasLiveDefault setting requires explicit confirmation from a verified phone tap or terminal --yes; phone-only settings reject non-phone callers. Settings read via readPreferences take effect immediately without restart.",
+      "limits": "Keys outside SETTING_DEFINITIONS or safety/secret values are refused. Spoken words cannot change typed or leaves settings. Widening what leaves the Mac, disabling marked services, confirm-tagged settings, or resetting a set hasLiveDefault setting requires explicit confirmation from a verified phone tap or terminal --yes; phone-only settings reject non-phone callers. Settings read via readPreferences take effect immediately without restart.",
       "sources": [
         "apps/server/src/host/settings/settings-gate.ts:243",
         "apps/server/src/wire/settings/setting-definitions.ts:284",

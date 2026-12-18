@@ -189,7 +189,7 @@ test("steered-parallel-finish: both finish_assignment calls of one step are refu
 });
 
 // steered-step-by-id (5 Dec 2026): "the same step" was judged by a 2 s timer, so a slow step's second act passed his
-// words unread, and a fast next step's act was refused. A runtime that names its steps (Claude, pi) is judged by them.
+// words unread, and a fast next step's act was refused. A runtime that names its steps is judged by them.
 test("steered-step-by-id: with no step named, an act 1.9 s after the refusal is refused and one 2.1 s after passes", async () => {
   const { agentService, id, queue } = await running();
   queue(id, "react_1", "reply.reacted");
@@ -228,7 +228,7 @@ test("steered-step-by-id: the same step 2.1 s on is refused; the next step 1.9 s
   expect(on(agentService, id).closed_at).not.toBeNull();
 });
 
-test("steered-step-by-id: a reminder's run starts with no refusal, though its step names repeat (pi counts from one)", async () => {
+test("steered-step-by-id: a reminder's run starts with no refusal, though its step names repeat across runs", async () => {
   const { agentService, fake, id, queue } = await running();
   fake.step = "1";
   queue(id, "react_1", "reply.reacted");

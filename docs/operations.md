@@ -135,8 +135,8 @@ get only the variables a CLI needs and the demo's own, none of his keys.
 
 Run it after a change to the app's flows, the agent service or the inbox, through `HEAVY_LANE=sim tools/heavy.sh`, which runs
 one simulator job at a time. Never wait for a low load average first: a booted simulator inflates it. It takes about
-5 to 10 minutes (most of it the build and the agent's two turns) and two real Claude turns on Sonnet, about $0.40 of his
-subscription per run. `LIFE_DEMO_RUNTIME=codex bun run e2e:demo` runs the same scenarios on Codex (two real Codex turns, on his Codex subscription). Its time and cost keep it outside `bun run check`.
+5 to 10 minutes (most of it the build and the agent's two turns) and two real Codex turns on his Codex subscription
+(`LIFE_DEMO_RUNTIME` defaults to `codex`). Its time and cost keep it outside `bun run check`.
 
 ## The schedule
 

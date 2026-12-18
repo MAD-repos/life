@@ -109,7 +109,7 @@ so Life's own tools stay that narrow even if a runtime's flag fails, and it read
 A `reads` turn always starts a fresh session, and a full turn never resumes a session such a turn
 started, even once its work is full (`isReadsSession`; its reminder after a restart stays `reads` too), so
 a stranger's words never reach a session with his access, nor that session's context a read-only one. Life's
-own Keychain secrets are not handed to it. Taking over an agent's session on his Mac is retired (his ruling of 18 Dec 2026; it returns through T3, #3502), so Life opens no agent session outside its own runs. Its one gate is his rule: anything outward in his name waits for his yes on
+own Keychain secrets are not handed to it. Its one gate is his rule: anything outward in his name waits for his yes on
 the exact thing. One part of that gate is enforced, sending (his word of 20 Nov 2026, "yes you can add it"): Life's send
 guard (`agent-service/runtimes/send-guard.ts`, its rules in `SEND_RULES`) is to run before every tool call of an agent of his own Life, as a `PreToolUse` command hook
 (`agent-service/runtimes/send-guard-hook.ts`, packaged with the helper; nothing written into his `~/.claude` or `~/.codex`), and refuses: a connector's send,

@@ -149,7 +149,7 @@
       "proof": "Inspected tests verify embedded T3 server bootstrap, per-turn tool credential claims, Codex home isolation, and Pi extension grants using stubbed transports.",
       "behaviors": ["coding"],
       "journeys": [],
-      "answer": "Life can move coding work to a separate workspace or to a T3 session. The receiving environment controls that session’s permissions."
+      "answer": "Registered Codex and Pi agents run through Life's embedded T3 server under each runtime's configured home and send-guard hooks."
     },
     {
       "title": "Does taking over mean switching agents?",
@@ -169,9 +169,9 @@
         "apps/server/src/agent-service/moves/oversight-handover.test.ts:1"
       ],
       "proof": "Inspected tests verify hold transitions, selective waking on owner words only, and automatic hand-back wake queueing using fake runtimes.",
-      "behaviors": ["takeover", "agents", "mac", "assign"],
-      "journeys": ["J006", "J049", "J059"],
-      "answer": "Taking over reserves the next move for you. Handing work to another agent and continuing a session on Mac are different operations."
+      "behaviors": ["takeover", "agents", "assign"],
+      "journeys": ["J006", "J049"],
+      "answer": "Taking over reserves the next move for you. Handing work to another agent moves the assignment between registered agents."
     },
     {
       "title": "What has to happen before a card reaches me?",

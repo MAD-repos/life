@@ -6,10 +6,10 @@
 const FAILED_CALLS_STOP = 5;
 
 /**
- * A runtime's refusal of a call it could not make: an unknown tool, arguments that don't parse or fit its schema (pi's,
- * Nod's `invalidToolCall`; Claude's `InputValidationError` and "No such tool available"; an MCP server's "Input
- * validation error", as Codex and Claude hand it on). Only these count: a command that exits non-zero, a refusal of
- * the send guard or the spending stop is an answer the agent can act on, never a loop.
+ * A runtime or MCP server's refusal of a call it could not make: an unknown tool, or arguments that don't parse or fit
+ * its schema (`Validation failed for tool`, `InputValidationError`, "No such tool available", "Input validation error").
+ * Only these count: a command that exits non-zero, a refusal of the send guard or the spending stop is an answer the
+ * agent can act on, never a loop.
  */
 const INVALID_CALL =
   /^(?:<tool_use_error>)?(?:MCP error -?\d+: )?(?:Input validation error: )?(?:InputValidationError: |(?:Error: )?No such tool available|Validation failed for tool |Invalid (?:arguments for tool |[\w ]+ (?:input[.:]|arguments(?: at|[.:])))|Tool \S+ not found)/;

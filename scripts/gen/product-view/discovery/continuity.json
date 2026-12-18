@@ -329,7 +329,7 @@
       "answer": "Yes. Your local reading position and a receipt on the external network are different effects. The app can refresh missing changes on reconnect."
     },
     {
-      "title": "If I continue on Mac, who controls the Matter?",
+      "title": "When I take control or edit a draft, who controls the Matter?",
       "trigger": "User taps MatterControlBar, hand-edits a draft on iPhone, or switches an agent's runtime in AgentPage.",
       "outcome": "User can take or release a matter via MatterControlBar. Hand-editing a draft on iPhone acquires a MatterHoldLease (holding the matter so Life stops redrafting) and releases on cancel, waiting for any in-flight hand-back before committing a submission. AgentPage polls runtime hand_over switches every 1.5s.",
       "limits": "Matter control and draft hand-editing live on iPhone; Android has no Matter pages, hand-edit lease, or agent settings UI.",
@@ -343,9 +343,9 @@
         "apps/ios/Kit/Tests/LifeConnectorTests/AgentSwitchReadTests.swift:1"
       ],
       "proof": "Inspected tests verify hand-edit lease serialization across reopens/re-pairs and runtime switch polling.",
-      "behaviors": ["takeover", "mac", "coding", "agents"],
-      "journeys": ["J006", "J049", "J059"],
-      "answer": "Continuing a session on the computer and taking responsibility for a Matter are separate operations. Check both before handing work back."
+      "behaviors": ["takeover", "coding", "agents"],
+      "journeys": ["J006", "J049"],
+      "answer": "Taking control of a Matter, hand-editing a draft, and switching an agent's runtime are separate operations. Hand the Matter back explicitly when you want the worker to continue."
     },
     {
       "title": "Why did a message move to another day when I travelled?",

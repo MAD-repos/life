@@ -4,59 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readLinePage } from "./file-lines";
 import type { Exchange } from "./session-exchanges";
-import {
-  claudeExchangesOf,
-  codexExchangesOf,
-  piExchangesOf,
-  turnsOf,
-} from "./session-exchanges";
+import { codexExchangesOf, piExchangesOf, turnsOf } from "./session-exchanges";
 
-// Each runtime's own session file read as exchanges for a move's delta. Made-up lines, the shapes each runtime writes.
+// Session files read as exchanges for a move's delta and replay logs. Made-up lines, the shapes each runtime writes.
 
 const AT = "2026-11-18T09:00:00.000Z";
 const line = (x: unknown) => JSON.stringify(x);
-
-test("Claude's transcript: his prompt, its words and tool calls; a sidechain, a tool result and a torn line skipped", () => {
-  expect(
-    claudeExchangesOf([
-      line({
-        message: { content: "Test: book the plumber" },
-        timestamp: AT,
-        type: "user",
-      }),
-      line({
-        message: {
-          content: [
-            { text: "Booking it.", type: "text" },
-            {
-              input: { day: "Tuesday" },
-              name: "call_plumber",
-              type: "tool_use",
-            },
-          ],
-        },
-        timestamp: AT,
-        type: "assistant",
-      }),
-      line({
-        message: { content: [{ content: "ok", type: "tool_result" }] },
-        timestamp: AT,
-        type: "user",
-      }),
-      line({
-        isSidechain: true,
-        message: { content: "Test: a subagent's prompt" },
-        timestamp: AT,
-        type: "user",
-      }),
-      '{"type":"assistant","mess',
-    ])
-  ).toEqual([
-    { at: AT, kind: "told", text: "Test: book the plumber" },
-    { at: AT, kind: "said", text: "Booking it." },
-    { at: AT, kind: "did", text: 'call_plumber {"day":"Tuesday"}' },
-  ]);
-});
 
 test("Codex's rollout: messages and tool calls; the developer's and Codex's own context skipped", () => {
   const item = (payload: unknown) =>
@@ -127,23 +80,6 @@ test("pi's session: user and assistant messages with tool calls; a long text is 
 });
 
 test("a tool call's changed files and command, read the same way from each runtime's shapes", () => {
-  const claude = claudeExchangesOf([
-    line({
-      message: {
-        content: [
-          {
-            input: { file_path: "src/a.ts", new_string: "x" },
-            name: "Edit",
-            type: "tool_use",
-          },
-          { input: { command: "bun test" }, name: "Bash", type: "tool_use" },
-          { input: { file_path: "src/a.ts" }, name: "Read", type: "tool_use" },
-        ],
-      },
-      timestamp: AT,
-      type: "assistant",
-    }),
-  ]);
   const item = (payload: unknown) =>
     line({ payload, timestamp: AT, type: "response_item" });
   const codex = codexExchangesOf([
@@ -178,11 +114,6 @@ test("a tool call's changed files and command, read the same way from each runti
   ]);
   const changes = (xs: { command?: string; files?: string[] }[]) =>
     xs.map(({ command, files }) => ({ command, files }));
-  expect(changes(claude)).toEqual([
-    { command: undefined, files: ["src/a.ts"] },
-    { command: "bun test", files: undefined },
-    { command: undefined, files: undefined },
-  ]);
   expect(changes(codex)).toEqual([
     { command: undefined, files: ["src/b.ts", "src/c.ts"] },
     { command: "bash -lc git status", files: undefined },
@@ -194,8 +125,8 @@ test("a tool call's changed files and command, read the same way from each runti
 });
 
 // delta-command-outcomes (#2167): a handoff carries each command's outcome and failing test paths, Codex's
-// `local_shell_call` included; a tool is known by its runtime's own name for it, so the door's `replace_matter_work_notes` and a
-// `execute_sql` change no file and run no command.
+// `local_shell_call` included; a tool is known by its runtime's own name for it, so `execute_sql` changes no file and
+// runs no command.
 test("delta-command-outcomes: each runtime's command result read as its outcome, with failing test paths", () => {
   const outcomes = (xs: Exchange[]) =>
     xs
@@ -206,71 +137,6 @@ test("delta-command-outcomes: each runtime's command result read as its outcome,
         files,
         outcome,
       }));
-  const claude = claudeExchangesOf([
-    line({
-      message: {
-        content: [
-          {
-            id: "t1",
-            input: { command: "bun test" },
-            name: "Bash",
-            type: "tool_use",
-          },
-          {
-            id: "t2",
-            input: { command: "ls" },
-            name: "Bash",
-            type: "tool_use",
-          },
-          {
-            id: "t3",
-            input: { text: "Kit" },
-            name: "mcp__agent_service__replace_matter_work_notes",
-            type: "tool_use",
-          },
-        ],
-      },
-      timestamp: AT,
-      type: "assistant",
-    }),
-    line({
-      message: {
-        content: [
-          {
-            content:
-              "Exit code 1\n(fail) parses a date\nsrc/a.test.ts:\nFAIL src/b.test.ts",
-            is_error: true,
-            tool_use_id: "t1",
-            type: "tool_result",
-          },
-          {
-            // A clean command whose output prints an exit line and a test path is still ok.
-            content: [{ text: "Exit code 1\nsrc/e.test.ts", type: "text" }],
-            is_error: false,
-            tool_use_id: "t2",
-            type: "tool_result",
-          },
-        ],
-      },
-      timestamp: AT,
-      type: "user",
-    }),
-  ]);
-  expect(outcomes(claude)).toEqual([
-    {
-      command: "bun test",
-      failing: ["src/a.test.ts", "src/b.test.ts"],
-      files: undefined,
-      outcome: "exit 1",
-    },
-    { command: "ls", failing: undefined, files: undefined, outcome: "ok" },
-    {
-      command: undefined,
-      failing: undefined,
-      files: undefined,
-      outcome: undefined,
-    },
-  ]);
   const item = (payload: unknown) =>
     line({ payload, timestamp: AT, type: "response_item" });
   const codex = codexExchangesOf([

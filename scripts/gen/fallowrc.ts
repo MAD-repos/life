@@ -716,7 +716,6 @@ const config = {
   ],
   ignoreUnresolvedImports: ["./tokens.css", "./cloud.js", "./plotly.js"],
   ignoreDependencies: [
-    "claude-code",
     "@openai/codex",
     "fallow",
     "ultracite",

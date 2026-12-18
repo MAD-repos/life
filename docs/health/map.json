@@ -635,7 +635,6 @@
         "apps/server/src/agent-service/moves/**",
         "apps/server/src/agent-service/runtimes/**",
         "apps/server/src/agent-service/store/**",
-        "apps/server/src/agent-service/t3/**",
         "apps/server/src/agent-service/test-support/**",
         "apps/server/src/agent-service/wakes/**",
         "apps/server/src/agent-service-reads/**",

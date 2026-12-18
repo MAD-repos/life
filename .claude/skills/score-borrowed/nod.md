@@ -35,12 +35,12 @@ One file is GPL-3.0-or-later and must not be touched: `src/providers/local-speec
 | Large tool results kept outside the context, with a preview and a reference (code) | `src/providers/pi/context-output.ts`, `context.ts` | In the pi extension, for shell and web results. Life's own reads already page (`PART_CHARS`, `nextReads`) | C |
 | Tool results wrapped as data, the delimiter neutralised (code) | `src/shared/untrusted.ts`, `src/runtime/untrusted.ts` | In the pi extension, around every MCP and web result | C |
 | A dangling tool call closed as "interrupted, outcome unknown" (code) | `src/providers/pi/checkpoint.ts` | Run on a session file before it is resumed; it matters most for the main session, which lives longest | C |
-| Compaction numbers from the model's window | `src/providers/pi/context.ts` | Replaces the fixed 400k (`PI_COMPACT_AT`) | C |
+| Compaction numbers from the model's window | `src/providers/pi/context.ts` | Compaction threshold derived from the active model's context window inside the embedded T3 Pi extension (`t3-pi-extension.ts`) | C |
 | A rate limit is not an overflow | `patches/` (pi-ai) | Checked against pi 1.6.0; fixed in the extension if still true | C |
 | Background work pauses on a failing provider, the owner's asks still try; a silent model times out | `src/server/models.ts` (`failureWindow`), `src/providers/pi/models.ts` | In the agent service's wake: a growing delay per provider; 30 seconds of silence is a retry | C |
 | A turn stops after five failed calls of one tool | `src/runtime/index.ts` (`toolProgress`) | In the pi extension | C |
 | The guard around every tool, not a filter by name | `src/runtime/index.ts` (`guard`, near 470-700) | The extension's `tool_call` hook already sees every call; the `GUARDED` filter goes. This is what lets tool search come back | C |
-| Queue a message that arrives mid-turn, with its wrapper sentence | `src/runtime/prompt.ts` (`steeredInstruction`), `src/server/thread.ts` | Ask Life's queue through pi's `follow_up` | C |
+| Queue a message that arrives mid-turn, with its wrapper sentence | `src/runtime/prompt.ts` (`steeredInstruction`), `src/server/thread.ts` | Ask Life's queue through the embedded T3 runtime's steer (`t3-runtime.ts`) | C |
 | Helpers lose the tools only the parent may use | `src/runtime/tools.ts` (`parentTools`) | Subagents already have no door; the list is checked and written down | A |
 | `finish_assignment` refused while the owner's update is unread | `src/server/tasks.ts` (`revision`, `applied_revision`) | The door's `finish_assignment` and `set_assignment_wake_conditions` | A |
 | A spend check per task, enforced in two strikes | `src/server/ledger.ts` (`checkIn`), `src/runtime/index.ts:282-300` | The spending stop on a piece of work, a share of the monthly amount scaled by importance. Life's monthly amount stays soft; Nod's is a hard stop | E |
@@ -89,7 +89,7 @@ git is in the v4 plan's `positions.md` (git history), "Memory in git".
 
 | What | Why |
 |---|---|
-| pi's SDK in process | The extension reaches the same hooks, and a separate process keeps the guard and a crash apart from the agent service |
+| pi's SDK in process | Life runs Pi through the embedded T3 server with `t3-pi-extension.ts`, keeping the guard and crashes out of the agent service process |
 | CodeMode | The guard must read every call; Nod patches pi to make that hold, and Life gains little from it |
 | The Jev classifier and its 300 trees (`trust-jev*.ts`) | A vendor's model tuned to Nod's policy |
 | The Docker sandbox and its network rules | Life's agents are the owner's own sessions on the owner's Mac. Another person's Life is the security plan's question |

@@ -84,7 +84,7 @@ export function readsServerOf(
 }
 
 const NO_TURN =
-  "The agent service is not running your turn: he wrote in your session himself (the Life plugin provides your tools there, its tools named `mcp__life__<tool>`). Your tools act on the assignment you name with `assignment`, or on your one open assignment.";
+  "The agent service is not running your turn. Your tools act on the assignment you name with `assignment`, or on your one open assignment.";
 
 /** One open assignment as a line: its id, its matter, its wait and its open card. */
 const assignmentLineOf = (agentService: AgentService, s: AssignmentRow) =>
