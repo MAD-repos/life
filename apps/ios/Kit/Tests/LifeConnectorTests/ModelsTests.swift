@@ -62,7 +62,7 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
     first["asker"] = "owner"
     fields["requestsForOwner"] = [first]
     let owners = try decoded(
-        Inbox.self, String(decoding: try JSONSerialization.data(withJSONObject: fields), as: UTF8.self))
+        Inbox.self, try #require(String(bytes: try JSONSerialization.data(withJSONObject: fields), encoding: .utf8)))
     #expect(owners.requestsForOwner[0].isLifesOwn)
     #expect(owners.requestsForOwner[0].ownWordsTitle == "Ask Life…")
 }
