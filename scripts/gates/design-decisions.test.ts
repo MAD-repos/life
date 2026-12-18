@@ -400,9 +400,10 @@ const checks: Record<string, () => void> = {
   },
   "later-asks-when": () => {
     const pills = app("Items/AnswerPills");
-    expect(pills).toContain("Button(UICopy.pickTime) { pickLater(nil) }");
+    expect(pills).toContain("var laterEffect: String?");
+    expect(pills).not.toContain("laterChoices");
     const ask = askScreen();
-    expect(ask).toContain("LaterChoice.choices(");
+    expect(ask).toContain("requestForOwner.laterEffect(now: now)");
     expect(
       phone("LifeWire/Sources/LifeWire/Cards/CardStanding.swift")
     ).toContain('"Back \\(');

@@ -6,6 +6,8 @@ import SwiftUI
 struct QueuedAnswerView: View {
     /// The label of the option he tapped (e.g. "Done", "Later"); nil when no card option name is available.
     let chosenLabel: String?
+    /// True once reconnect flush has begun sending this exact queued entry; hides Cancel so it cannot race the send.
+    var isSending = false
     var cancelID: String?
     let cancel: () -> Void
     @Environment(\.dynamicTypeSize) private var size
@@ -16,13 +18,13 @@ struct QueuedAnswerView: View {
                 if size.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                         status
-                        cancelButton
+                        trailingControl
                     }
                 } else {
                     HStack(spacing: Metrics.Spacing.m) {
                         status
                         Spacer(minLength: Metrics.Spacing.xs)
-                        cancelButton
+                        trailingControl
                     }
                 }
             }
@@ -50,9 +52,13 @@ struct QueuedAnswerView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: Metrics.Spacing.xs) {
-                Glyph(.clock, size: 13)
-                    .foregroundStyle(Palette.muted)
-                Text(UICopy.queued)
+                if isSending {
+                    Spinner(size: .small)
+                } else {
+                    Glyph(.clock, size: 13)
+                        .foregroundStyle(Palette.muted)
+                }
+                Text(isSending ? UICopy.savingAnswer : UICopy.queued)
                     .font(.line)
                     .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -60,9 +66,11 @@ struct QueuedAnswerView: View {
         }
     }
 
-    private var cancelButton: some View {
-        Button(PhoneCopy.cancel, action: cancel)
-            .buttonStyle(.pill(.quiet, size: .compact, isCompactWidth: !size.isAccessibilitySize))
-            .identified(cancelID)
+    @ViewBuilder private var trailingControl: some View {
+        if !isSending {
+            Button(PhoneCopy.cancel, action: cancel)
+                .buttonStyle(.pill(.quiet, size: .compact, isCompactWidth: !size.isAccessibilitySize))
+                .identified(cancelID)
+        }
     }
 }

@@ -2531,6 +2531,12 @@
   },
   {
     "after": null,
+    "before": ["Pick a time…"],
+    "key": "copy:UICopy.pickTime",
+    "ruling": "Owner go 18 Dec 2026 (2026-12-18-vertical-1 SHARED-RULES §11, #3557): Later is one tap with no menu or time picker; superseded Pick a time… copy removed."
+  },
+  {
+    "after": null,
     "before": ["5"],
     "key": "const:FAILED_CALLS_STOP",
     "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): no runtime called it on the embedded T3; removed."

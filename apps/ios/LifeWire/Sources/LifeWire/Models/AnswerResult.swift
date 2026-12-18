@@ -53,11 +53,23 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
         /// A `runs` answer's Apify run: its id, or the error it failed with. No run started: absent.
         public let ran: Outcome?
 
-        /// What "Not yet" / Later says back: "Snoozed until Tue 24 Nov." (a new step on its matter can bring it back sooner).
-        public func snoozed(locale: Locale = .current, timeZone: TimeZone = .current) -> String? {
-            until.flatMap { SaidWords.parse($0, timeZone: timeZone) }.map {
-                "Snoozed until \(SaidWords.day($0.date, locale: locale, timeZone: timeZone))."
+        /// What "Not yet" or Later says back when Life returns `changed.until`:
+        /// - Date-only (`YYYY-MM-DD`): "Back Tue 24 Nov." / "Life asks again Tue 24 Nov."
+        /// - Instant (`ISO-8601`): includes the server's chosen time ("Back tomorrow 09:00." when `now` is given, else
+        ///   "Back Sat 19 Dec, 09:00."), never "Snoozed" (SHARED-RULES §2, §11).
+        public func askAgainLine(
+            now: Date? = nil, locale: Locale = .current, timeZone: TimeZone = .current
+        ) -> String? {
+            guard let parsed = until.flatMap({ SaidWords.parse($0, timeZone: timeZone) }) else { return nil }
+            let when: String
+            if parsed.isDay {
+                when = SaidWords.day(parsed.date, locale: locale, timeZone: timeZone)
+            } else if let now {
+                when = parsed.date.relativeDay(now: now, withTime: true)
+            } else {
+                when = SaidWords.moment(parsed.date, locale: locale, timeZone: timeZone)
             }
+            return answer == OwnerRequestNotification.later ? "Back \(when)." : "Life asks again \(when)."
         }
     }
 

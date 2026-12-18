@@ -76,6 +76,9 @@ struct CardFullScreenView: View {
     @State private var keptTo: String?
     // periphery:ignore - read through `$`, which Periphery misses on `@State`
     @State private var quickEdits = DraftChangeSection.QuickEdits()
+    /// In-progress multi-select ticks and sign-in selection; kept above `PageShell` across Duo rotation.
+    // periphery:ignore - read through `$`, which Periphery misses on `@State`
+    @State private var inProgress = AskInProgressState()
     /// Going through guessed people: where he is in the list he opened.
     @State private var walk: CardWalk?
 
@@ -171,6 +174,7 @@ struct CardFullScreenView: View {
                 .onChange(of: activeRef.map(life.cards.latestRef(from:)), initial: true) { _, latest in
                     guard let latest, latest != resolution.ref else { return }
                     tapped = nil
+                    inProgress = AskInProgressState()
                     open(latest)
                 }
                 // A new draft on the same card or on the card that replaced it: the one before stays above it.
@@ -265,8 +269,8 @@ struct CardFullScreenView: View {
             return CardMoreMenu.Item(
                 id: option.id,
                 label: look.label(option),
-                effect: card.effect(for: option),
-                role: option.isDrop ? .destructive : nil,
+                effect: card.effect(for: option, now: life.now()),
+                role: card.isDrop(option) ? .destructive : nil,
                 isDisabled: action.isRunning || isAnswered || isOutwardBlocked,
                 accessibilityID: AID.askAnswer(ask.ref, option.id)
             ) {
@@ -353,6 +357,7 @@ struct CardFullScreenView: View {
     /// Shows `ref`, or the newest card that replaced it, and tells the field which ask is open.
     private func open(_ ref: String) {
         let latest = life.cards.latestRef(from: ref)
+        if latest != resolution.ref { inProgress = AskInProgressState() }
         resolution.phase = .ask(latest)
         life.cards.changeOpenedAsk(id: presentation.id, .open(latest))
     }
@@ -464,9 +469,10 @@ struct CardFullScreenView: View {
                     ask: ask, requestForOwner: card, action: action, tapped: tapped, words: words,
                     isRedoing: card?.change(sent: life.cards.sentChange(ask.ref))?.state == .redoing,
                     isEditingThisDraft: isEditingThisDraft, isConfirmingUndo: $isConfirmingUndo,
+                    inProgress: $inProgress,
                     answer: { id in answer(id, ask: ask) },
                     answerPicks: { ids in answerPicks(ids, ask: ask) },
-                    later: { until in later(ask, until: until) },
+                    later: { later(ask) },
                     skip: goOn,
                     cancelQueued: { cancelQueued(ask) }
                 ) { undoTapped(ask) }
@@ -572,7 +578,7 @@ struct CardFullScreenView: View {
     /// His tap on the answer `id`: Later, the contacts card's guess, else the option with his words when it takes them.
     private func answer(_ id: String, ask: RequestThreadItem) {
         guard let ownerRequest = ask.requestForOwner ?? keptRequest else { return }
-        if id == AnswerPills.later { later(ask, until: nil); return }
+        if id == AnswerPills.later { later(ask); return }
         if id == AppPillID.guess {
             guard let guess = AskLook(requestForOwner: ownerRequest).guess,
                 let request = ownerRequest.answer(naming: .person(guess.ref))
@@ -614,11 +620,11 @@ struct CardFullScreenView: View {
             showing: AppPillID.donePicks)
     }
 
-    /// His Later until `until` (none: Life picks); the ask stays open on its new state with Undo, never closed under him.
-    private func later(_ ask: RequestThreadItem, until: Date?) {
+    /// One-tap Later with no `until` (Life returns at the card's `askAgainAt`); the ask stays open with Undo.
+    private func later(_ ask: RequestThreadItem) {
         tapped = AnswerPills.later
         let target = life.pairedLife
-        Task { await life.later(ask.ref, until: until, for: target) }
+        Task { await life.later(ask.ref, for: target) }
     }
 
     /// The next card of his walk through them, else back to where he came from.
@@ -652,7 +658,7 @@ struct CardFullScreenView: View {
         AnswerOutcome.shown(
             live: AnswerOutcome.of(
                 life.state(of: .answer(ref: ask.ref)), option: keptRequest?.options.first { $0.id == tapped },
-                needs: keptRequest?.needs, doneSeenBy: keptRequest?.doneSeenBy),
+                needs: keptRequest?.needs, doneSeenBy: keptRequest?.doneSeenBy, now: life.now()),
             ask: ask)
     }
 
@@ -662,6 +668,7 @@ struct CardFullScreenView: View {
         case .settled: return .settled
         case .running: return .underWay(progress: 0, estimate: outcome?.line)
         case .waitingOnSomeone: return .waitingOnSomeone
+        case .later: return .later
         case nil: break
         }
         if life.cards.isQueued(ask.ref) { return .queued }
@@ -680,8 +687,12 @@ struct CardFullScreenView: View {
     /// Never duplicates `request.question` under the title.
     private func stateBadgeLine(of ask: RequestThreadItem, look: AskLook?, outcome: AnswerOutcome?) -> String? {
         if life.cards.isQueued(ask.ref) { return nil }
-        // A look that keeps the card open says what it saw; otherwise, after his tap, only the answer's own pill moves.
-        if let outcome, outcome.state == .looking || outcome.state == .waitingOnSomeone { return outcome.line }
+        // A look that keeps the card open says what it saw; Later / Not yet show the server's chosen return time.
+        if let outcome,
+            outcome.state == .looking || outcome.state == .waitingOnSomeone || outcome.state == .later
+        {
+            return outcome.line
+        }
         if tapped != nil, tapped != AnswerPills.later { return nil }
         if let outcome { return outcome.line }
         let waitingOn = look?.face.flatMap { face in if case .party(let party) = face { party.name } else { nil } }

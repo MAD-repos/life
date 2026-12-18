@@ -151,8 +151,8 @@ extension CanonicalWireTests {
 
         let noReply = try #require(decoded.options.first { $0.role == .noReply })
         #expect(noReply.id == "no-reply-2")
-        #expect(noReply.isNoReplyNeeded)
-        #expect(!noReply.isDrop)
+        #expect(decoded.isNoReplyNeeded(noReply))
+        #expect(!decoded.isDrop(noReply))
         #expect(noReply.plainNo == nil)
         #expect(noReply.closes?.action == .drop)
         #expect(noReply.closes?.matterOutcome == .closesMatter)
