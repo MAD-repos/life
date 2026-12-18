@@ -83,9 +83,7 @@
       "eta": null,
       "health": {
         "verdict": "attention",
-        "why": [
-          "Open in your Claude app since 09:02: its wakes wait until you close it there."
-        ]
+        "why": ["Its last turn failed."]
       },
       "id": "agt_000000000002",
       "lastTurn": {

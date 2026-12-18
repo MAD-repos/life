@@ -41,7 +41,7 @@ export const registeredAgentTool = <S extends z.ZodObject>(
 
 /**
  * Which agent tool server agent `a` gets: its standing role's (the Siri session's lists nothing), a reader's on a turn of read-only power (`power`, its turn
- * credential's), else a worker's (every other agent, a session he opens himself included).
+ * credential's), else a worker's.
  */
 export const agentToolRoleOf = (
   a: AgentRow | null,
@@ -90,6 +90,6 @@ export const agentToolCapabilitiesOf = (
   a: AgentRow | null
 ): CallerCapabilities => capabilitiesOfRole[agentToolRoleOf(a)];
 
-/** Whether agent `a` runs only on a live turn's credential, never its manual key (`isReadsOnlyRole`). */
+/** Whether agent `a` runs only on a live turn's credential, never its derived agent key (`isReadsOnlyRole`). */
 export const isReadsOnlyAgent = (a: Pick<AgentRow, "role">): boolean =>
   isReadsOnlyRole(a.role);

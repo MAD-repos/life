@@ -142,7 +142,7 @@ describe("the reader role", () => {
     expect(said).toContain("create_matter");
   });
 
-  it("is never a session he opens himself: his manual key keeps a worker's tools", async () => {
+  it("only scopes the turn's revocable read-only claim: the derived agent key keeps a worker's tools", async () => {
     const { agentService } = setup();
     const reader = turnOf(agentService, "reads");
     const manual = agentToolConnectionOf(reader.id).key;

@@ -48,7 +48,7 @@ export const Row = z.looseObject({
 });
 export type Row = z.infer<typeof Row>;
 
-/** Life's own column: its agent service's agents, whose door claims are their ids (`agt_…`), and its wakes' pointers. */
+/** Life's own column: its agent service's agents, whose door claims are their ids (`agt_…`). */
 export const LIFE_COLUMN = "life";
 
 /** The column an intent's agent claim goes in: Life's for a registered agent, the outside agent's own name, else his app. Pure. */
@@ -146,29 +146,6 @@ const piReadOf = (lines: string[]): SessionRead => {
   };
 };
 
-/** Where wake `w`'s lines end in a session file several wakes share: the next wake's start on it, else the file's end. Pure. */
-export const wakeEndOf = (w: WakePointer, wakes: readonly WakePointer[]) =>
-  Math.min(
-    ...wakes
-      .filter((o) => o.path === w.path && (o.since ?? 0) > (w.since ?? 0))
-      .map((o) => o.since ?? 0)
-  );
-
-/**
- * One of Life's agent service wakes from pi's own session file (`piExchangesOf`), its lines from `since` to `end` (a session lives
- * across wakes: `wakeEndOf`): each tool it called with its turn's last words, then its last words. A wake that woke no
- * turn reads as nothing.
- */
-export function readLifeSession(
-  w: WakePointer,
-  end = Number.POSITIVE_INFINITY
-): SessionRead {
-  if (!w.path) {
-    return { answer: "", calls: [] };
-  }
-  return piReadOf(readFileSync(w.path, "utf8").split("\n").slice(w.since, end));
-}
-
 /**
  * One Rakazo wake's pi session (`PI_SESSION_RECORDING`), read as pi's: Rakazo writes a line as one entry or an array
  * of them, each message's time inside it.
@@ -193,15 +170,12 @@ interface RakazoEntry {
   message?: { timestamp?: number };
 }
 
-/** Each agent's session reader, by its column: one per log format. */
-export const SESSION_READERS: Record<
-  string,
-  (w: WakePointer, end?: number) => SessionRead
-> = {
-  hermes: (w) => readHermesSession(w.path, w.session),
-  [LIFE_COLUMN]: readLifeSession,
-  rakazo: readRakazoSession,
-};
+/** Each outside agent's session reader, by its column: one per log format. */
+export const SESSION_READERS: Record<string, (w: WakePointer) => SessionRead> =
+  {
+    hermes: (w) => readHermesSession(w.path, w.session),
+    rakazo: readRakazoSession,
+  };
 
 /** A wake with what its session shows. */
 export type ReadWake = WakePointer & { read: SessionRead };

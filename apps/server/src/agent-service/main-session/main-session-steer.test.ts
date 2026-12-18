@@ -277,7 +277,7 @@ test("an act binds to one ask of the turn: the same words twice are one request,
 });
 
 // Regression case `steered-ask-not-replayed-after-restart`: an ask steered into a running turn kept no link to it, so
-// after a restart his phone's retry ran it again as a new ask, and its act (a Life work handoff) went out twice.
+// after a restart his phone's retry ran it again as a new ask, and its act (a forwarded ask) went out twice.
 test("an ask steered into a running turn is that turn's: a retry after a restart is refused, never run again", async () => {
   const first = askLife(
     t.agentService,

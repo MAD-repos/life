@@ -156,8 +156,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   above them all): `runtimes/contract.ts`, `store/`, `wakes/wake-rule.ts`, `runtimes/`, `owner-requests/`,
   `assignments/`, `agent-turns/`, `moves/`, `wakes/`, `main-session/`, `registered-agent-tools/`, then the top level.
   An upward import fails fallow: move the code down, never allow the edge.
-- A second Life's agent (`isOwnLife` false) gets its agent tool server alone: none of his settings, tools or environment,
-  never in his Claude app.
+- A second Life's agent (`isOwnLife` false) gets its agent tool server alone: none of his settings, tools or environment.
 - The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a request. No plan
   card: an agent asks only what is his, and may `set_assignment_wake_conditions` with none, or `finish_assignment` with none when nothing remains open
   (when it completes the work on a matter that still has open steps, it asks a short closing card with `ends`;

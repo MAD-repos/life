@@ -22,7 +22,7 @@ interface Reminded {
   turn: number;
 }
 
-/** A turn that ended held by his app, `change` made to its rows, then the agent service restarted and his app gone. */
+/** A turn whose reminder parked on a busy session (`SessionLive`), `change` made to its rows, then the agent service restarted and the session idle. */
 const remindedAfter = async (change?: string): Promise<Reminded> => {
   const { agentService, fake, path } = setup();
   const id = register(agentService, { brief: "Test brief", runtime: "fake" });

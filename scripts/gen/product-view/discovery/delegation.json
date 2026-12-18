@@ -340,7 +340,7 @@
     {
       "title": "Can I authorize everything by voice?",
       "trigger": "When changing settings from the phone, Ask Life, or CLI, or configuring keys and platform setup steps",
-      "outcome": "Every setting change routes through one allowlisted gate that enforces typed-only rules against spoken asks, phone-only switches against non-phone callers, and confirmation rules requiring a tap, card, or terminal flag before widening what leaves the computer. API keys, provider logins, agent GitHub post repos, and bridge join or double-puppet proofs stay outside connector settings on Mac setup steps or owner-only terminal commands; Windows serves setup strictly on loopback behind the local key.",
+      "outcome": "Every setting change routes through one allowlisted gate that enforces typed-only rules against spoken asks, phone-only switches against non-phone callers, and confirmation rules requiring a tap, card, or terminal flag before widening what leaves the computer. API keys, provider logins, and bridge join or double-puppet proofs stay outside connector settings on Mac setup steps or owner-only terminal commands; Windows serves setup strictly on loopback behind the local key.",
       "limits": "Because Ask Life cannot supply a tap confirmation, confirm-gated settings must be changed in phone Settings or the Mac terminal. An agent with Mac shell access could still locate credentials outside Life's Keychain or env stripping.",
       "sources": [
         "apps/server/src/host/settings/settings-gate.ts:243",

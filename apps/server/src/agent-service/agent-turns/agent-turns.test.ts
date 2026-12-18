@@ -93,7 +93,7 @@ const usageOf = (tokensOut: number) => ({
   tokensOut,
 });
 
-/** An agent whose first turn's run ends with neither a wait nor `finish_assignment` while his app holds its session (#912). */
+/** An agent whose first turn's run ends with neither a wait nor `finish_assignment` while its T3 session already has an active turn (#912). */
 async function heldAtTheEnd() {
   const made = setup();
   const { agentService, fake, queue } = made;
@@ -106,7 +106,7 @@ async function heldAtTheEnd() {
   queue(agent, "evt_test");
   // Handed to its last try: a turn closed now would drop it.
   markHanded(agentService, asgOf(agentService, agent), "evt_test", MAX_HANDED);
-  // The run ends; his app holds the session (it reads as running).
+  // The run ends while the T3 session still reports running (`SessionLive` on reminder send).
   await settleAgentTurn(agentService, turn, { ok: true, usage: usageOf(5) });
   const session = fake.sessions.get(
     agentOf(agentService.db, agent)?.session ?? ""
@@ -193,7 +193,7 @@ it("a run that begins after its turn was closed counts no event as handed", asyn
   ).toBe(0);
 });
 
-it("a turn ending with neither while his app holds the session is reminded once, when the session is idle", async () => {
+it("a turn ending with neither while its T3 session is busy is reminded once, when the session is idle", async () => {
   const { agent, agentService, eventRow, release, reminders, turn } =
     await heldAtTheEnd();
   expect(turnOf(agentService.db, turn)?.ended_at).toBeNull();
@@ -207,7 +207,7 @@ it("a turn ending with neither while his app holds the session is reminded once,
   expect(eventRow(agent, "evt_test")?.dropped_at).toBeNull();
 });
 
-it("a reminder held by his app survives a restart of the agent service", async () => {
+it("a reminder parked on a busy T3 session survives a restart of the agent service", async () => {
   const { agent, agentService, eventRow, path, release, reminders, turn } =
     await heldAtTheEnd();
   const previous = activeTurnCredentialOf(agentService.db, turn);
@@ -245,7 +245,7 @@ describe("parked reminder recovery", () => {
   });
 });
 
-it("a reminder held by his app is dropped when he stops the agent: its turn ends with the default wait", async () => {
+it("a reminder parked on a busy T3 session is dropped when he stops the agent: its turn ends with the default wait", async () => {
   const { agent, agentService, reminders, seed, turn } = await heldAtTheEnd();
   seed.run("update agent set status = 'stopped' where id = ?", [agent]);
   await endLostTurns(agentService);
@@ -254,7 +254,7 @@ it("a reminder held by his app is dropped when he stops the agent: its turn ends
   expect(turnOf(agentService.db, turn)?.ended_at).not.toBeNull();
 });
 
-it("a reminder held by his app ends with the agent when its session finishes it", async () => {
+it("a reminder parked on a busy T3 session ends with the agent when its session finishes it", async () => {
   const { agent, agentService, reminders, seed, turn } = await heldAtTheEnd();
   seed.run("update turn set outcome = 'finished' where id = ?", [turn]);
   seed.run("update agent set status = 'ended' where id = ?", [agent]);

@@ -72,9 +72,7 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
     ...agent,
     health: {
       verdict: "attention" as const,
-      why: [
-        "Open in your Claude app since 09:02: its wakes wait until you close it there.",
-      ],
+      why: ["Its last turn failed."],
     },
     id: "agt_000000000002",
     link: null,

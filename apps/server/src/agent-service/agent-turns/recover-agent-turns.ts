@@ -277,8 +277,8 @@ export async function endLostTurns(agentService: AgentService) {
 /**
  * At the agent service helper's start, before its first tick, when it watches and runs nothing: closes every open turn with no
  * outcome (and any open turn whose mode names its end, `CUT_ALWAYS_CAUSES`) as `cut`, its unanswered asks ended in the same
- * write (`CUT_BY_RESTART`, `closeTurnInTx`): never asked again on their own. A cut turn keeps what its session's file says it spent since it started
- * (`readSpentSince`), so a later read of his own run starts after it and nothing counts twice; a reminded turn reads
+ * write (`CUT_BY_RESTART`, `closeTurnInTx`): never asked again on their own. A cut turn keeps what its runtime reports it spent since it started
+ * (`readSpentSince`), so nothing counts twice; a reminded turn reads
  * from its reminder, its first run already counted by `tryRemind`.
  */
 export function endTurnsCutByRestart(agentService: AgentService) {

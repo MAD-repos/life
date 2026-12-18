@@ -57,7 +57,7 @@ test("a turn that ends before its runtime's send returns is closed, and the next
   expect(turns(id).at(-1)).toEqual({ cause: "deadline", outcome: null });
 });
 
-test("agents whose sessions run turns of his take no place among a tick's 3 starts", async () => {
+test("agents whose T3 sessions already have an active turn take no place among a tick's 3 starts", async () => {
   const { agentService, fake, waiting } = setup();
   const busy = [await waiting(HOUR), await waiting(HOUR), await waiting(HOUR)];
   const id = await waiting(2 * HOUR);
@@ -253,7 +253,7 @@ test("an agent that finished while another's wake was launching gets no turn: ea
       await endAssignment(
         agentService,
         on(agentService, second),
-        "done in his own session"
+        "finished before launch"
       );
     }
   };

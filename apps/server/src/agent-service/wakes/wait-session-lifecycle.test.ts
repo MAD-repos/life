@@ -33,7 +33,7 @@ import {
 import { routeMatterWakes } from "./arrival-route";
 import { wakeDue } from "./wake-due";
 
-test("W15: while he runs the session himself, the agent waits; its old wait still fires after", async () => {
+test("W15: while the T3 session already has an active turn, the agent waits; its old wait still fires after", async () => {
   const { agentService, fake, turns, waiting } = setup();
   const id = await waiting(HOUR);
   const s = fake.sessions.get(agentOf(agentService.db, id)?.session ?? "");
