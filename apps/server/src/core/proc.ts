@@ -33,7 +33,7 @@ export async function exec(
     timeout?: number;
   } = {}
 ) {
-  let proc: Bun.Subprocess<Blob | undefined, "pipe", "pipe">;
+  let proc: Bun.Subprocess<Blob | "ignore", "pipe", "pipe">;
   const timeout = o.timeout ?? MIN;
   const started = performance.now();
   try {
@@ -41,7 +41,7 @@ export async function exec(
       cwd: o.cwd,
       env: o.env,
       stderr: "pipe",
-      stdin: o.stdin === undefined ? undefined : new Blob([o.stdin]),
+      stdin: o.stdin === undefined ? "ignore" : new Blob([o.stdin]),
       stdout: "pipe",
       timeout,
       windowsHide: true,
