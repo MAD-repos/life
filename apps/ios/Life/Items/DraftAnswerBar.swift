@@ -36,6 +36,7 @@ struct DraftAnswerBar: View {
     var isEditing = false
 
     @Environment(\.calendar) private var calendar
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
@@ -97,7 +98,12 @@ struct DraftAnswerBar: View {
 
     private var secondRow: some View {
         let handle: RequestForOwner.Option? = answers.takeOver ?? (context == .matter ? nil : answers.others.first)
-        return HStack(alignment: .top, spacing: Metrics.Spacing.s) {
+        // At accessibility sizes stack both answers full-width so neither pill wraps tall nor cramps its caption (SHARED-RULES §9).
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.m))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: Metrics.Spacing.s))
+        return layout {
             if answers.hasLater { laterControl }
             if let handle {
                 answerColumn(handle, effect: answers.effect(of: handle, now: now))
@@ -120,6 +126,7 @@ struct DraftAnswerBar: View {
             .accessibilityIdentifier(AID.askAnswer(ref, OwnerRequestNotification.later))
             if let back = answers.laterEffect(now: now) {
                 Text(back).font(.meta).foregroundStyle(Palette.muted)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity)

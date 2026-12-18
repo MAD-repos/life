@@ -4,15 +4,27 @@ import SwiftUI
 
 struct MatterStepRow: View {
     let step: MatterStep
+    var now: Date = .now
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.calendar) private var calendar
 
     private var isDone: Bool { step.ending != nil }
 
-    private var metaLine: String {
-        let parts = [step.day, step.with?.name, step.when].compactMap { value -> String? in
-            guard let value, !value.isEmpty else { return nil }
-            return value
+    /// Short editorial date label for the left timeline column (e.g. "Today", "Wed", "14 Dec").
+    private var shortDate: String {
+        if calendar.isDate(step.at, inSameDayAs: now) { return "Today" }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+            calendar.isDate(step.at, inSameDayAs: yesterday)
+        {
+            return "Yest"
         }
-        return parts.joined(separator: " · ")
+        let daysApart = abs(calendar.dateComponents([.day], from: step.at, to: now).day ?? 99)
+        if daysApart < 6 {
+            return step.at.formatted(
+                Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).weekday(.abbreviated))
+        }
+        return step.at.formatted(
+            Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).day().month(.abbreviated))
     }
 
     private var quoteLine: String? {
@@ -21,35 +33,54 @@ struct MatterStepRow: View {
         return q
     }
 
-    var body: some View {
-        HStack(alignment: .top, spacing: Metrics.Spacing.s) {
-            if isDone {
-                Glyph(.tick, size: 13)
-                    .foregroundStyle(Palette.ok)
-                    .padding(.top, Metrics.Spacing.xs)
-                    .accessibilityLabel(GlanceCopy.done)
-            } else {
-                Circle()
-                    .fill(Palette.fg)
-                    .frame(width: Metrics.stepDot, height: Metrics.stepDot)
-                    .padding(.top, Metrics.Spacing.s)
-                    .accessibilityHidden(true)
+    private var detailText: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            stepHeadline
+            if let quoteLine {
+                Text("“\(quoteLine)”")
+                    .font(.line)
+                    .foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var stepHeadline: some View {
+        if isDone {
+            HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.xs) {
+                Glyph(.tick, size: 12)
+                    .foregroundStyle(Palette.ok)
+                    .accessibilityLabel(GlanceCopy.done)
                 Text(step.text)
                     .font(.body15)
-                    .foregroundStyle(isDone ? Palette.muted : Palette.fg)
+                    .foregroundStyle(Palette.fg)
                     .fixedSize(horizontal: false, vertical: true)
-                if let quoteLine {
-                    Text("“\(quoteLine)”")
-                        .font(.line)
-                        .foregroundStyle(Palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if !metaLine.isEmpty {
-                    Text(metaLine)
+            }
+        } else {
+            Text(step.text)
+                .font(.body15)
+                .foregroundStyle(Palette.fg)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    Text(shortDate)
                         .font(.meta)
                         .foregroundStyle(Palette.muted)
+                    detailText
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.m) {
+                    Text(shortDate)
+                        .font(.meta)
+                        .foregroundStyle(Palette.muted)
+                        .frame(width: Metrics.disc + Metrics.Spacing.l, alignment: .leading)
+                    detailText
                 }
             }
         }

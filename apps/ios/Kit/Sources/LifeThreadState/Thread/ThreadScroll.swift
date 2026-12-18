@@ -34,13 +34,21 @@ public struct ThreadScroll: Equatable, Sendable {
         self.target = target
     }
 
-    /// Requests a single scroll to `id` without replacing `target`; clears once `didLand(_:)` reports the move ran.
+    /// Requests a single scroll to `id` without replacing `target`; clears once `didRequest(_:)` reports the scroll
+    /// was requested or when the owner drags (`pause()`).
     public mutating func scrollOnce(to id: String) {
         oneShot = OneShot(request: UUID(), id: id)
     }
 
-    /// Clears a one-shot scroll once the scroll view executes it so subsequent layout changes never jump back.
-    public mutating func didLand(_ move: Move) {
+    /// The owner started dragging: pause auto-follow and drop any pending one-shot jump so a lost frame can never
+    /// freeze following or jump later.
+    public mutating func pause() {
+        paused = true
+        oneShot = nil
+    }
+
+    /// Clears a one-shot scroll once the scroll view requests it so subsequent layout changes never jump back.
+    public mutating func didRequest(_ move: Move) {
         guard oneShot?.request == move.request else { return }
         oneShot = nil
         paused = true

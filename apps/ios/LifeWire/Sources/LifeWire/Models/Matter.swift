@@ -223,12 +223,17 @@ public struct Matter: Decodable, Sendable, Equatable {
     /// One piece of cited evidence anchored to a source (`RawRef`, `records/matter-event.ts`).
     public struct EvidenceSource: Decodable, Sendable, Equatable {
         public let at: Date
+        /// The message's sender ref (`person:me` when the owner wrote it, else another party or `unknown:<sender>`).
+        public let by: String?
         public let channel: String?
         public let quote: String?
         public let ref: String
 
-        public init(at: Date, channel: String? = nil, quote: String? = nil, ref: String) {
-            (self.at, self.channel, self.quote, self.ref) = (at, channel, quote, ref)
+        /// Whether the recorded message came from the owner (`RawRef.by == "person:me"`).
+        public var isFromOwner: Bool { by == Party.owner.ref }
+
+        public init(at: Date, by: String? = nil, channel: String? = nil, quote: String? = nil, ref: String) {
+            (self.at, self.by, self.channel, self.quote, self.ref) = (at, by, channel, quote, ref)
         }
     }
 

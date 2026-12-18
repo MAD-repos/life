@@ -551,9 +551,15 @@ private extension OpeningScreen {
     let move = try #require(thread.scroll.move(latest: activeTurn, frame: .init(top: 120, height: 44), viewport: 600))
     #expect(move.destination == .offset(120))
 
-    // Once the move lands, the one-shot clears so later layout changes above the section never jump back to it.
-    thread.scroll.didLand(move)
+    // Once the scroll is requested, the one-shot clears so later layout changes above the section never jump back.
+    thread.scroll.didRequest(move)
     #expect(thread.scroll.oneShot == nil)
     #expect(thread.scroll.target == .follow(activeTurn))
     #expect(thread.scroll.move(latest: activeTurn, frame: .init(top: 480, height: 44), viewport: 600) == nil)
+
+    // Dragging also clears any pending one-shot whose frame never arrived.
+    thread.scroll.scrollOnce(to: OpeningScreen.partScrollTarget(.now))
+    #expect(thread.scroll.oneShot != nil)
+    thread.scroll.pause()
+    #expect(thread.scroll.oneShot == nil && thread.scroll.paused)
 }

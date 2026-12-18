@@ -19,10 +19,6 @@ struct MatterCodingStrip: View {
         }
     }
 
-    private var isCodingWorktree: Bool {
-        agent.runtimeName == .pi && agent.role == nil
-    }
-
     private var detailText: String? {
         let primary = (work.lastResult ?? agent.outcome)?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let primary, !primary.isEmpty { return primary }
@@ -49,27 +45,12 @@ struct MatterCodingStrip: View {
                     .foregroundStyle(Palette.fg)
                     .accessibleLineLimit()
                 Spacer(minLength: 0)
-                Text(agent.runtimeName.name)
-                    .font(.metaStrong)
-                    .foregroundStyle(Palette.muted)
-                    .padding(.horizontal, Metrics.Spacing.s)
-                    .padding(.vertical, Metrics.Spacing.xs)
-                    .pillFill(Palette.tint)
             }
 
             Text(statusLine)
                 .font(.line)
                 .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
-
-            if isCodingWorktree {
-                Text("life/\(agent.id)")
-                    .font(.codeInline)
-                    .foregroundStyle(Palette.muted)
-                    .padding(.horizontal, Metrics.Spacing.s)
-                    .padding(.vertical, Metrics.Spacing.xs)
-                    .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.control))
-            }
 
             if let detailText {
                 MarkdownView(text: detailText, paragraph: .body15)

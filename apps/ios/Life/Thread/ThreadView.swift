@@ -351,7 +351,7 @@ struct ThreadView: View {
             position.scrollTo(edge: .bottom)
         }
         .onScrollPhaseChange { _, phase in
-            if phase == .interacting { thread.scroll.paused = true }
+            if phase == .interacting { thread.scroll.pause() }
         }
         .onChange(of: move, initial: true) { previous, move in
             guard let move, let destination = thread.scroll.destination(of: move, after: previous) else { return }
@@ -363,7 +363,7 @@ struct ThreadView: View {
             case .bottom: position.scrollTo(edge: .bottom)
             case .offset(let y): position.scrollTo(y: y)
             }
-            thread.scroll.didLand(move)
+            thread.scroll.didRequest(move)
         }
         .fadesBelowToast(isShown: toastClearance > 0)
         .padding(.top, toastClearance)

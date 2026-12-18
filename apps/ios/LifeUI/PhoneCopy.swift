@@ -157,6 +157,16 @@ nonisolated public enum PhoneCopy {
     public static func moreLeft(_ count: Int) -> String { "\(count) left" }
     /// Expanded offline toast reassurance for queued answers (SHARED-RULES §5).
     public static let offlineChangedNote: String = "If anything changed, Life shows it again before closing it."
+    /// Matter page section headings and actions (Group 9 Matter).
+    public static let whatHappened: String = "What happened"
+    public static let lifeDoesntKnow: String = "Life doesn’t know"
+    public static let youreHandlingThis: String = "You’re handling this"
+    public static let matterOwnerHoldingNote: String = "Life stopped drafting and keeps the story here."
+    public static let imHandlingThisMatter: String = "I’m handling this matter"
+    public static let letLifeHandleIt: String = "Let Life handle it"
+    public static let markMatterDone: String = "Mark matter done"
+    public static let agentProgress: String = "Agent progress"
+    public static let howLifeHandlesThisMatter: String = "How Life handles this matter"
 
     /// How long a mute lasts, as its choice says it.
     public static func mute(_ mute: ChatMarkTap.Mute) -> String {

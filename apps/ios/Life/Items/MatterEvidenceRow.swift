@@ -7,8 +7,9 @@ struct MatterEvidenceRow: View {
     let formatTime: (Date) -> String
 
     private var sourceMeta: String {
-        let channel = source.channel.map { $0.capitalized }
-        return [channel, formatTime(source.at)].compactMap(\.self).joined(separator: " · ")
+        let speaker = source.isFromOwner ? "You" : nil
+        let channel = source.channel.map { NetworkName.name($0) }
+        return [speaker, channel, formatTime(source.at)].compactMap(\.self).joined(separator: " · ")
     }
 
     var body: some View {
