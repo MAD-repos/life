@@ -92,12 +92,19 @@ test("downtime-wakes-once: a restart after downtime wakes each waiting worker on
       { assignment_id: asgOf(t.agentService, waiting), event_id: told },
     ]);
 
-    // A second tick replays nothing.
+    // A second tick, then a second restart's reconciliation and tick, replay nothing: still exactly one more turn.
     await tick(restarted, true);
     await flush();
-    expect(t.turns(waiting).length).toBeLessThanOrEqual(before.waiting + 2);
+    const again: AgentService = {
+      ...t.agentService,
+      db: openAgentServiceStore(t.path),
+    };
+    await reconcileAgentService(again);
+    await tick(again, true);
+    await flush();
+    expect(t.turns(waiting)).toHaveLength(before.waiting + 1);
     expect(t.turns(stopped)).toHaveLength(before.stopped);
-    expect(toldEventsOf(restarted)).toHaveLength(1);
+    expect(toldEventsOf(again)).toHaveLength(1);
   } finally {
     pushes.mockRestore();
   }

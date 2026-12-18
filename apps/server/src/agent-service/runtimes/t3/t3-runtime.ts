@@ -416,19 +416,7 @@ export function t3RuntimeOf(
       unloading.set(threadId, done);
       const billedUsd = bill?.();
       ended.resolve(
-        end.usage && bill
-          ? {
-              ...end,
-              usage: {
-                ...end.usage,
-                tokensIn: Math.max(
-                  0,
-                  end.usage.tokensIn - end.usage.tokensCached
-                ),
-                billedUsd,
-              },
-            }
-          : end
+        end.usage && bill ? { ...end, usage: { ...end.usage, billedUsd } } : end
       );
     };
 

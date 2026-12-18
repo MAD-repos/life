@@ -36,9 +36,10 @@ export function runningUsdOf(
     log("agent-service.turn", { model: item, what: "unpriced_model" });
   }
   return (
+    // A price's input counts its cached part (`listUsdOf`, like a stored turn's in `spendOfTurn`); `tokensIn` never does.
     listUsdOf(item, day, {
       cached: usage.tokensCached,
-      input: usage.tokensIn,
+      input: usage.tokensIn + usage.tokensCached,
       output: usage.tokensOut,
     }) ?? 0
   );

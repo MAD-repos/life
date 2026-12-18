@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { listUsdOf } from "../../../core/prices";
+import { dayNow } from "../../../memory/time/zone-store";
 import { piRouteOf } from "../../../models/runtime-auth";
 import type { Agent, RunEnd, Update } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
@@ -132,7 +134,12 @@ function fakeT3(
       kind: "event",
       sequence: 2,
     });
-  const usage = (threadId: string, inputTokens: number, other?: number) =>
+  const usage = (
+    threadId: string,
+    inputTokens: number,
+    other?: number,
+    cachedInputTokens = 0
+  ) =>
     play(threadId, {
       event: {
         payload: {
@@ -141,6 +148,7 @@ function fakeT3(
           runAttemptId: "att_1",
           status: "completed",
           turnTokenUsage: {
+            cachedInputTokens,
             inputTokens,
             outputTokens: 10,
             ...(other === undefined
@@ -434,6 +442,40 @@ test("the spending stop tells the agent its line once, then stops a turn that ke
   expect((await r.ended).ok).toBe(false);
 });
 
+test("t3-cached-input-counted-twice: a cache-heavy turn is priced at its list price and crosses its spending stop", async () => {
+  const f = fakeT3();
+  const asked: number[] = [];
+  const rt = t3RuntimeOf({
+    ...f.deps,
+    spendingStop: (conn) =>
+      REAL_T3_RUNTIME_DEPS.spendingStop(conn, (_, usd) => {
+        asked.push(usd);
+        return Promise.resolve(
+          usd > 0.5 ? "Stop: this turn passed its spending limit." : undefined
+        );
+      }),
+    usdOf: REAL_T3_RUNTIME_DEPS.usdOf,
+  });
+  await rt.talk(agent({ model: "gpt-6.3-astra" }), null, "go", () => undefined);
+  f.run("id_1", "id_2", "running");
+  // A million input, 95% read from cache, as T3 reports it (its input holds its cache reads).
+  f.usage("id_1", 1_000_000, undefined, 950_000);
+  await Bun.sleep(1);
+  const listed = listUsdOf("codex:gpt-6.3-astra", dayNow(), {
+    cached: 950_000,
+    input: 1_000_000,
+    output: 10,
+  });
+  expect(listed).toBeGreaterThan(0.5);
+  expect(asked).toHaveLength(1);
+  expect(asked[0]).toBeCloseTo(listed ?? 0, 9);
+  expect(dispatched(f, "message.dispatch")).toEqual([
+    expect.objectContaining({
+      text: "Stop: this turn passed its spending limit.",
+    }),
+  ]);
+});
+
 test("a lost T3 server cuts the turn it ran, and the next talk starts it again", async () => {
   const f = fakeT3();
   let starts = 0;
@@ -571,7 +613,13 @@ test("Pi refuses permanent keys and records the managed route's provider charge"
   mkdirSync(home, { recursive: true });
   writeFileSync(join(home, "turn-" + run.ref + ".usd"), "0.0123");
   f.run(run.ref, "id_2", "running");
-  f.usage(run.ref, 100);
+  // 100 input, 60 of it read from cache: 40 fresh, counted once (no second subtraction at settlement).
+  f.usage(run.ref, 100, undefined, 60);
   f.run(run.ref, "id_2", "completed");
-  expect((await run.ended).usage?.billedUsd).toBe(0.0123);
+  expect((await run.ended).usage).toMatchObject({
+    billedUsd: 0.0123,
+    tokensCached: 60,
+    tokensIn: 40,
+    tokensOut: 10,
+  });
 });
