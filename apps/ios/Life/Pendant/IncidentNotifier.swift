@@ -333,7 +333,9 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
             // A chat-draft card read again with other bubbles than the notification showed: nothing is answered.
             result = (DraftDelivery.notSent.word, changed)
         } else if let found, let ownerRequest, let answer,
-            let answering = OwnerRequestNotification.answer(response.actionIdentifier, typed: typed, to: ownerRequest)
+            let picked = OwnerRequestNotification.answer(response.actionIdentifier, typed: typed, to: ownerRequest),
+            // An acting answer names the version the notification showed; with none stored, it opens the card.
+            let answering = OwnerRequestNotification.bound(picked, shown: userInfo)
         {
             result = await answer(ownerRequest, answering, found.life)
         } else {
