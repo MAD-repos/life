@@ -38,6 +38,14 @@ struct PageShell<Content: View, Decision: View, Trailing: View>: View {
     @State private var decisionPosition = ScrollPosition()
     @State private var containerSize: CGSize = .zero
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
+    @Environment(Toasts.self) private var toasts: Toasts?
+
+    /// Top inset below the navigation bar so a floating toast (`ToastHost`) never covers a page’s title (SHARED-RULES §5).
+    private var topPadding: CGFloat {
+        guard let toasts, !toasts.stack.shown.isEmpty else { return Metrics.Spacing.xs }
+        let toastHeight = toasts.shownHeight > 0 ? toasts.shownHeight : Metrics.tapTarget
+        return toastHeight + Metrics.Spacing.l
+    }
 
     init(
         trailingLabel: String? = nil,
@@ -112,8 +120,9 @@ struct PageShell<Content: View, Decision: View, Trailing: View>: View {
                     .readingWidth(Metrics.cardReadingWidth)
                     .padding(.leading, Metrics.Spacing.l)
                     .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : Metrics.Spacing.l)
-                    .padding(.top, Metrics.Spacing.xs)
+                    .padding(.top, topPadding)
                     .padding(.bottom, Metrics.Spacing.xxl)
+                    .motion(Motion.toast, value: topPadding)
                 }
                 // Even a short page drags, so a drag down pulls the keyboard away, as on the thread.
                 .scrollBounceBehavior(.always, axes: .vertical)
@@ -157,8 +166,9 @@ struct PageShell<Content: View, Decision: View, Trailing: View>: View {
                 body()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, Metrics.Spacing.xs)
+            .padding(.top, topPadding)
             .padding(.bottom, Metrics.Spacing.xxl)
+            .motion(Motion.toast, value: topPadding)
         }
         .scrollBounceBehavior(.always, axes: .vertical)
         .scrollContentBackground(.hidden)

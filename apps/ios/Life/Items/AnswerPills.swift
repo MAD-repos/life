@@ -73,10 +73,14 @@ struct AnswerPills: View {
         let recommendedKind: PillStyle.Kind = isRecommendedBlocked ? .quiet : .filled
         let existingLater = answers.first { $0.id == Self.later }
         let implicitLater = Answer(id: Self.later, label: UICopy.later, effect: existingLater?.effect ?? laterEffect)
-        let rest =
-            (hasLater && recommendedAnswer?.id != Self.later ? [implicitLater] : [])
-            + answers.filter { $0.id != recommendedAnswer?.id && !(hasLater && $0.id == Self.later) }
-        let oneRow = isOneRow && !size.isAccessibilitySize
+        let otherAnswers = answers.filter { $0.id != recommendedAnswer?.id && !(hasLater && $0.id == Self.later) }
+        let laterRow = hasLater && recommendedAnswer?.id != Self.later ? [implicitLater] : []
+        // When a cream pill leads above, Later pairs first beside the secondary option; with no recommendation, the
+        // card’s own equal choices lead on the first row and Later sits cleanly after them.
+        let rest = recommendedAnswer != nil ? laterRow + otherAnswers : otherAnswers + laterRow
+        let totalCount = rest.count + (recommendedAnswer != nil ? 1 : 0)
+        // One shared row only for a true 2-option yes/no pair; 3+ options use PairsOrStack (never 3 squeezed in a row).
+        let oneRow = isOneRow && !size.isAccessibilitySize && totalCount <= 2
         VStack(spacing: Metrics.Spacing.s) {
             if let summaryEffect, !summaryEffect.isEmpty, confirmed == nil {
                 Text(summaryEffect)

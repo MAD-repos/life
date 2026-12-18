@@ -41,6 +41,8 @@ struct Toast: Equatable {
     private(set) var stack = Stack()
     /// The last toast to land: felt as a tap, said by VoiceOver.
     private(set) var arrival: Arrival?
+    /// Rendered height of the shown toast stack, reported by `ToastHost` so pushed pages keep titles clear of it.
+    var shownHeight: CGFloat = 0
 
     func post(_ toast: Toast, about subject: Toast.Subject, stay: Stack.Stay) {
         let said = stack.content(about: subject)
