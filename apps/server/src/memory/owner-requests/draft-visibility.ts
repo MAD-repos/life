@@ -89,8 +89,9 @@ export function draftVisibilityOf(
 }
 
 /**
- * The reasons each reader hides a card for, as each does today (PR A keeps every result; PR B moves them together).
- * `read_matter` keeps Later cards and says when they come back (`laterUntil`).
+ * The reasons each reader hides a card for: one draft, shown wherever it should be (the owner's ruling of 18 Dec 2026).
+ * Screens of what is in the chat hide what he put off; the places that list what he owes keep it and say when it comes
+ * back. Where a reader stays quieter than a screen, its entry says why.
  */
 export const DRAFT_READERS = {
   /** The chat page, the chat list and their stamps (`chat-draft-visibility.ts`). */
@@ -105,6 +106,34 @@ export const DRAFT_READERS = {
   ],
   /** `read_matter`'s `requestsForOwner` (`matter-tools.ts`): a card the gate has not read yet shows; Later cards stay, with `laterUntil`. */
   readMatter: ["not open", "waiting", "held", "sent back", "deleted", "unsafe"],
+  /** A matter's row in his list (`openAgentQuestions` → `nextStepNow`, "waits on his answer"): what its page shows, so a row never says he owes a card its page doesn't have. */
+  matterRow: ["not open", "waiting", "held", "sent back", "deleted", "unsafe"],
+  /**
+   * His inbox (`readOpenRequests`: the badge, the status's `left`, the nightly, the thread's open asks): what he owes an
+   * answer, so a card he put off stays, with when it comes back, and one the gate has not read yet counts (its asker
+   * sees it there). The thread and pushes hide those themselves (`lifeThread`, `push`).
+   */
+  inbox: ["not open", "waiting", "held", "sent back", "deleted", "unsafe"],
+  /**
+   * Pushes (`owner-request-push.ts`): quieter than any screen. Never a card he put off (its notification goes), nor one
+   * the gate holds even while it shows on his screens (`isVisibleWhileHeld`: a bad moment is no time to buzz, the
+   * gate's ruling); that last one by its delivery (`notDelivered`), since `held` here keeps those visible.
+   */
+  push: [
+    "not open",
+    "waiting",
+    "pending",
+    "held",
+    "sent back",
+    "later",
+    "deleted",
+    "unsafe",
+  ],
+  /**
+   * His conversation with Life (`read_life_conversation`): his history too, so a closed card shows; a card he put off
+   * stays as an ask with state `later`. Never one still waiting its turn or deleted (its step's too).
+   */
+  lifeThread: ["waiting", "pending", "held", "sent back", "deleted", "unsafe"],
 } as const satisfies Record<string, readonly DraftHiddenBy["why"][]>;
 
 /** Whether reader `reader` shows a card whose visibility is `v`. */

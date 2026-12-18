@@ -189,3 +189,46 @@ it("cards-stamp-moves-on-edit: his hand edit moves the chat's card stamp (open p
   expect(after).not.toEqual(before);
   expect(JSON.stringify(after)).toContain("dec_0000000000e1");
 });
+
+it("draft-readers-table: every reader shows each case as the one rule says (one draft, shown wherever it should be)", () => {
+  const all = [
+    "chatPage",
+    "readMatter",
+    "matterRow",
+    "inbox",
+    "push",
+    "lifeThread",
+  ] as const;
+  // Which readers show each case. Screens of the chat hide what he put off; the places that list what he owes keep
+  // it; pushes stay quieter than any screen; his conversation keeps his history (an answered card).
+  const Shown: Record<string, readonly (typeof all)[number][]> = {
+    answered: ["lifeThread"],
+    deleted: [],
+    delivered: all,
+    held: [],
+    "his typed card": all,
+    later: ["readMatter", "matterRow", "inbox", "lifeThread"],
+    pending: ["readMatter", "matterRow", "inbox"],
+    "sent back": [],
+    "visible while held": all,
+    waiting: [],
+  };
+  for (const { card, name } of CASES) {
+    const v = draftVisibilityOf(card, {
+      deleted: DELETED,
+      laterUntil: card.id === LATER ? ahead(MIN) : undefined,
+      now: NOW,
+    });
+    expect(
+      all.filter((r) => isShownTo(r, v)),
+      name
+    ).toEqual([...(Shown[name] ?? [])]);
+  }
+  // An agent's payment card whose evidence no longer holds: only the chat page, which draws no payment, keeps it.
+  const unsafe = draftVisibilityOf(cardOf(1), {
+    deleted: DELETED,
+    isUnsafe: true,
+    now: NOW,
+  });
+  expect(all.filter((r) => isShownTo(r, unsafe))).toEqual(["chatPage"]);
+});
