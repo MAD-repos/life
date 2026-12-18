@@ -145,7 +145,7 @@
     {
       "title": "Why did a short question use so much context?",
       "trigger": "When constructing a wake packet via readAgentTurnContext or processing tool results across turns on the embedded T3 runtime.",
-      "outcome": "Builds minimal resumed packets using up to 8 steps (200 chars each) and 1,500 chars of notes, appends rules every 20 steps via inForce, and adds `OUTSIDE_NOTICE` to shell and external MCP tool results through the send guard's PostToolUse hook.",
+      "outcome": "Builds minimal resumed packets using up to 8 steps (200 chars each) and 1,500 chars of notes, puts the rules in force (`inForce`) ahead of each turn's message, and adds `OUTSIDE_NOTICE` to shell and external MCP tool results through the send guard's PostToolUse hook.",
       "limits": "Embedded T3 runtimes manage their own tool output truncation; Life hooks append the outside-data notice rather than rewriting or paging external tool outputs.",
       "sources": [
         "apps/server/src/agent-service/assignments/agent-packet.ts:176",
