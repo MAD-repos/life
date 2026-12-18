@@ -66,6 +66,8 @@ const NOT_CALLED: Record<string, string> = {
   "apps.apple.com": "a bank app's App Store page, opened by his tap",
   "brave.com": "a price's source, cited",
   "designs.ericedouard.com": "the designs app, a developer's tool",
+  "developer.1password.com":
+    "1Password CLI and service account docs linked from Settings → Vault; opened by his tap, Life sends nothing to it",
   "docs.perplexity.ai": "a price's source, cited",
   "docs.tavily.com": "a price's source, cited",
   "download.pytorch.org":

@@ -1,4 +1,5 @@
 import LifeThreadState
+import LifeTransport
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -34,6 +35,11 @@ struct AskActionsSection: View {
     @State private var ticked: Set<String>?
     /// Sign in on a sign-in card: its own form open under the answers (`SignInForm`), never an answer by tap.
     @State private var isSigningIn = false
+    /// Saved 1Password logins matching an open sign-in card, loaded in memory on open (never cached on disk).
+    @State private var signInMatches: [SiteSignIn.Match] = []
+    @State private var signInMatchesError: String?
+    @State private var isLoadingMatches = false
+    @State private var selectedMatch: SiteSignIn.Match?
 
     private var isSend: Bool { requestForOwner?.options.first { $0.id == tapped }?.outgoing == true }
     /// His tap acts once outside Life (sends, adds an event, starts a run): a failure that may have done it is never
@@ -73,6 +79,12 @@ struct AskActionsSection: View {
             !isEditingThisDraft
         {
             pills(requestForOwner)
+                .task(id: requestForOwner.ref) {
+                    guard ask.isAnswerable,
+                        requestForOwner.needs?.contains(where: { $0.kind == .signin }) == true
+                    else { return }
+                    await loadSignInMatches(for: requestForOwner, refresh: false)
+                }
         }
 
         if isConfirmingUndo || (action.isRunning && ask.undoLine != nil) {
@@ -211,6 +223,7 @@ struct AskActionsSection: View {
                 }
                 // A sign-in card's Sign in opens its form: only the site, signed in, answers it.
                 if requestForOwner.options.contains(where: { $0.id == id && $0.signsIn == true }) {
+                    selectedMatch = nil
                     return isSigningIn.toggle()
                 }
                 answer(id)
@@ -220,9 +233,53 @@ struct AskActionsSection: View {
                 canWaitForChange: requestForOwner.matter != nil && requestForOwner.deadline == nil),
             pickLater: pickLater
         )
-        if isSigningIn, ask.isAnswerable, let need = requestForOwner.needs?.first(where: { $0.kind == .signin }) {
-            SignInForm(requestForOwner: requestForOwner, need: need)
+        if !isSigningIn, ask.isAnswerable,
+            requestForOwner.needs?.contains(where: { $0.kind == .signin }) == true
+        {
+            if !signInMatches.isEmpty {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    ForEach(signInMatches) { match in
+                        Button {
+                            selectedMatch = match
+                            isSigningIn = true
+                        } label: {
+                            Text(match.buttonLabel).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.pill(.filled, size: .row))
+                        .disabled(life.isOutOfReach)
+                        .accessibilityIdentifier(AID.signInMatch(requestForOwner.ref, match.itemId))
+                    }
+                }
                 .appears(Motion.fade)
+            }
+            if let signInMatchesError {
+                HStack(spacing: Metrics.Spacing.s) {
+                    Text(signInMatchesError)
+                        .font(.line)
+                        .foregroundStyle(Palette.flag)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier(AID.signInSaid(requestForOwner.ref))
+                    Button {
+                        Task { await loadSignInMatches(for: requestForOwner, refresh: true) }
+                    } label: {
+                        if isLoadingMatches { Spinner(size: .small) } else { Text("Retry") }
+                    }
+                    .buttonStyle(.pill(.quiet, size: .compact))
+                    .disabled(isLoadingMatches || life.isOutOfReach)
+                }
+            }
+        }
+        if isSigningIn, ask.isAnswerable, let need = requestForOwner.needs?.first(where: { $0.kind == .signin }) {
+            SignInForm(
+                requestForOwner: requestForOwner, need: need, matches: signInMatches,
+                matchesError: signInMatchesError, isLoadingMatches: isLoadingMatches,
+                initialMatch: selectedMatch,
+                onRefreshMatches: {
+                    Task { await loadSignInMatches(for: requestForOwner, refresh: true) }
+                }
+            )
+            .appears(Motion.fade)
         }
         if isPickingLater {
             HStack(spacing: Metrics.Spacing.s) {
@@ -236,6 +293,23 @@ struct AskActionsSection: View {
                 .buttonStyle(.pill(.filled, size: .compact))
             }
             .appears(Motion.fade)
+        }
+    }
+
+    private func loadSignInMatches(for requestForOwner: RequestForOwner, refresh: Bool) async {
+        guard !life.isOutOfReach, let paired = life.pairedLife else { return }
+        isLoadingMatches = true
+        defer { isLoadingMatches = false }
+        do {
+            let answer = try await life.signInMatches(
+                SiteSignIn.MatchesRequest(ref: requestForOwner.ref, refresh: refresh ? true : nil), for: paired)
+            signInMatches = answer.matches
+            signInMatchesError = answer.error
+        } catch {
+            let failure = MCPError.of(error)
+            if failure != .cancelled {
+                signInMatchesError = failure.reason
+            }
         }
     }
 }

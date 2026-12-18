@@ -50,6 +50,8 @@ export const SECRETS = {
   networkForms: join(MACHINE_DIR, "bridges", "sign-in-forms.json"),
   /** Life's own sign-in: its key, the apps and their tokens. */
   oauth: join(LIFE_STATE_DIR, "oauth", "state.json"),
+  /** Connected 1Password service account (`{token, vaultId, vaultName}`, `host/owner-requests/one-password-vault.ts`): never exported or backed up. */
+  onePassword: join(LIFE_STATE_DIR, "1password.json"),
   /** A pi session's launch in Terminal (`continue_on_mac`): Life's part of its environment, deleted by the launcher as it reads it (`agent-service/runtimes/pi/pi-terminal.ts`). */
   piTerminalLaunch: join(
     LIFE_STATE_DIR,

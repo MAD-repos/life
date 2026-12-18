@@ -31,6 +31,7 @@ public enum SettingsPath: Hashable, Sendable {
     case instructions
     case instruction(InstructionScope)
     case history
+    case vault
     case textAndSpacing
     case profile(ProfilePart)
     /// A registered agent's page, by its id.

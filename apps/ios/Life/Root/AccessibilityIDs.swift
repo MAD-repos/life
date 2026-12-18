@@ -37,6 +37,10 @@ enum AID {
     internal static let pairingCodeMint: String = "settings.pairingCode.mint"
     internal static let pairingCodeValue: String = "settings.pairingCode.value"
     static let preferences = "settings.preferences"
+    static let vault = "settings.vault"
+    static let vaultToken = "settings.vault.1password.token"
+    static let vaultConnect = "settings.vault.1password.connect"
+    static let vaultDisconnect = "settings.vault.1password.disconnect"
     static let instructionsHistory = "settings.instructions.history"
     static let instructionsAdd = "settings.instructions.add"
 
@@ -50,6 +54,7 @@ enum AID {
     static func askFailure(_ ref: String) -> String { "ask.failure.\(ref)" }
     static func askUndo(_ ref: String) -> String { "ask.undo.\(ref)" }
     static func signInSubmit(_ ref: String) -> String { "ask.signIn.submit.\(ref)" }
+    static func signInMatch(_ ref: String, _ itemId: String) -> String { "ask.signIn.match.\(ref).\(itemId)" }
     static func signInVerify(_ ref: String) -> String { "ask.signIn.verify.\(ref)" }
     static func signInSaid(_ ref: String) -> String { "ask.signIn.said.\(ref)" }
     static func askHandEdit(_ ref: String) -> String { "ask.handEdit.\(ref)" }

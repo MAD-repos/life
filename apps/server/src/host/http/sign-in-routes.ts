@@ -3,15 +3,23 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { HEADERS, text } from "../connector/connector-http";
+import type { OpRunner } from "../owner-requests/one-password-op";
+import {
+  defaultOpRunner,
+  scrubOpText,
+} from "../owner-requests/one-password-op";
 import {
   enterCodeByHisWord,
+  listSignInMatchesByHisWord,
   signInByHisWord,
+  signInWithOnePasswordByHisWord,
 } from "../owner-requests/sign-in-by-his-word";
 import type { Admitted } from "./auth";
 
-// His card's sign-in form (his ruling D1 of 17 Dec 2026): `POST /sign-in` and `POST /sign-in/code`, his phone's app
-// only (the `phone` claim), over the Mac link. The body's password and code go to `signInByHisWord` and nowhere else:
-// never logged, never echoed, never part of an error. The answer is what the site showed.
+// His card's sign-in routes (his rulings D1 of 17 Dec 2026 and Vault 3a of 18 Dec 2026): `POST /sign-in`,
+// `POST /sign-in/code`, `POST /sign-in/matches`, and `POST /sign-in/1password`, his phone's app only (the `phone`
+// claim), over the Mac link. Passwords and codes go to `signInByHisWord` and nowhere else: never logged, never echoed,
+// never part of an error.
 
 const BODY_BYTES = 8192;
 const BAD_REQUEST = 400;
@@ -34,6 +42,21 @@ const CodeBody = z
     ref: z.string().min(1).max(MAX_FIELD),
   })
   .strict();
+const MatchesBody = z
+  .object({
+    ref: z.string().min(1).max(MAX_FIELD),
+    refresh: z.boolean().optional(),
+  })
+  .strict();
+const OnePasswordSignInBody = z
+  .object({
+    cardVersion: z.string().min(1).max(MAX_FIELD),
+    itemId: z.string().min(1).max(MAX_FIELD),
+    itemVersion: z.string().min(1).max(MAX_FIELD),
+    ref: z.string().min(1).max(MAX_FIELD),
+    vaultId: z.string().min(1).max(MAX_FIELD),
+  })
+  .strict();
 
 /** Whether the call is his phone's app: the `phone` claim and no agent. */
 const isHisPhone = (c: Context<Admitted>): boolean => {
@@ -42,7 +65,7 @@ const isHisPhone = (c: Context<Admitted>): boolean => {
 };
 
 /** The body as JSON, or undefined when it is not. */
-const jsonOf = async (c: Context<Admitted>): Promise<unknown> => {
+const signInJsonOf = async (c: Context<Admitted>): Promise<unknown> => {
   const raw = await c.req.text();
   try {
     return JSON.parse(raw);
@@ -52,27 +75,31 @@ const jsonOf = async (c: Context<Admitted>): Promise<unknown> => {
 };
 
 /** A refusal's words, Life's own: never the body's secret, scrubbed again should one ever reach them. */
-const refusalOf = (error: unknown, secret: string): Response =>
+const signInRefusalOf = (
+  error: unknown,
+  ...secrets: readonly string[]
+): Response =>
   text(
-    (error instanceof Error ? error.message : "not done").replaceAll(
-      secret,
-      "[hidden]"
-    ),
+    scrubOpText(error instanceof Error ? error.message : "not done", secrets),
     CONFLICT
   );
 
-/** `POST /sign-in` and `POST /sign-in/code`, his phone's app only. */
-const signInRoutes = (): Hono<Admitted> => {
-  const limit = bodyLimit({
+/** Shared 8 KiB body limit for phone-only sign-in and vault routes. */
+const signInBodyLimit = () =>
+  bodyLimit({
     maxSize: BODY_BYTES,
     onError: (): Response => text("too large", TOO_LARGE),
   });
+
+/** `POST /sign-in`, `/sign-in/code`, `/sign-in/matches` and `/sign-in/1password`, his phone's app only. */
+const signInRoutes = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
+  const limit = signInBodyLimit();
   return new Hono<Admitted>()
     .post("/sign-in", limit, async (c: Context<Admitted>) => {
       if (!isHisPhone(c)) {
         return text("his phone's app only", FORBIDDEN);
       }
-      const body = SignInBody.safeParse(await jsonOf(c));
+      const body = SignInBody.safeParse(await signInJsonOf(c));
       if (!body.success) {
         return text("not a sign-in", BAD_REQUEST);
       }
@@ -81,14 +108,14 @@ const signInRoutes = (): Hono<Admitted> => {
           headers: HEADERS,
         });
       } catch (error: unknown) {
-        return refusalOf(error, body.data.password);
+        return signInRefusalOf(error, body.data.password);
       }
     })
     .post("/sign-in/code", limit, async (c: Context<Admitted>) => {
       if (!isHisPhone(c)) {
         return text("his phone's app only", FORBIDDEN);
       }
-      const body = CodeBody.safeParse(await jsonOf(c));
+      const body = CodeBody.safeParse(await signInJsonOf(c));
       if (!body.success) {
         return text("not a code", BAD_REQUEST);
       }
@@ -97,9 +124,48 @@ const signInRoutes = (): Hono<Admitted> => {
           headers: HEADERS,
         });
       } catch (error: unknown) {
-        return refusalOf(error, body.data.code);
+        return signInRefusalOf(error, body.data.code);
+      }
+    })
+    .post("/sign-in/matches", limit, async (c: Context<Admitted>) => {
+      if (!isHisPhone(c)) {
+        return text("his phone's app only", FORBIDDEN);
+      }
+      const body = MatchesBody.safeParse(await signInJsonOf(c));
+      if (!body.success) {
+        return text("not a match request", BAD_REQUEST);
+      }
+      try {
+        return Response.json(await listSignInMatchesByHisWord(body.data, op), {
+          headers: HEADERS,
+        });
+      } catch (error: unknown) {
+        return signInRefusalOf(error);
+      }
+    })
+    .post("/sign-in/1password", limit, async (c: Context<Admitted>) => {
+      if (!isHisPhone(c)) {
+        return text("his phone's app only", FORBIDDEN);
+      }
+      const body = OnePasswordSignInBody.safeParse(await signInJsonOf(c));
+      if (!body.success) {
+        return text("not a 1Password sign-in", BAD_REQUEST);
+      }
+      try {
+        return Response.json(
+          await signInWithOnePasswordByHisWord(body.data, op),
+          { headers: HEADERS }
+        );
+      } catch (error: unknown) {
+        return signInRefusalOf(error);
       }
     });
 };
 
-export { signInRoutes };
+export {
+  isHisPhone,
+  signInBodyLimit,
+  signInJsonOf,
+  signInRefusalOf,
+  signInRoutes,
+};

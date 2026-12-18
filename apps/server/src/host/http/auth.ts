@@ -134,6 +134,11 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/web-address/proof",
     "/sign-in",
     "/sign-in/code",
+    "/sign-in/matches",
+    "/sign-in/1password",
+    "/vault/1password",
+    "/vault/1password/connect",
+    "/vault/1password/disconnect",
   ],
   public: [
     "/voice/*",

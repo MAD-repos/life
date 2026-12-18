@@ -195,8 +195,8 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   - to Cert Spotter (`api.certspotter.com`): the address, once a day, to find certificates for it whose key isn't this
     Mac's.
 - To the website a sign-in card names (`host/owner-requests/site-sign-in.ts`), only on his own sign-in from his phone's
-  form for that card (`POST /sign-in` and `POST /sign-in/code`, his phone's app only; his rulings D1 and D2 of 17 Dec
-  2026): his account and password, and a one-use code he types, sent by Life's sign-in browser (Chrome in a fresh profile
+  form (`POST /sign-in`, `POST /sign-in/code`) or a matched 1Password login he tapped (`POST /sign-in/1password`, his phone's app only; his rulings D1 and D2 of 17 Dec
+  2026 and Vault 3a of 18 Dec 2026): his account and password, and a one-use code he types, sent by Life's sign-in browser (Chrome in a fresh profile
   with none of Life's environment, driven over a pipe, never a port) to that card's exact HTTPS origin alone. Right before
   it types, the top frame must be on that origin and the focused element the field Life marked; the browser refuses, at
   the network and for every target (the page, a popup, a frame, a worker), any HTTP request but an https GET to another
@@ -205,7 +205,8 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   scripts open one, and those could as well forward his login from the site's own server. Then the
   requests that browser makes on that site for the card's task: the asking worker's reads (`read_signed_in_site`, below).
   Never stored, logged or shown to a model; his card is answered only once the site shows him signed in; the browser
-  closes 30 minutes after his sign-in began, and his Undo (even after the worker took his answer) closes it sooner. Off: nothing goes unless he submits a card's sign-in form himself, and he can always pick another option; with no Chrome on the Mac (`canSignInNow`) no sign-in card is asked.
+  closes 30 minutes after his sign-in began, and his Undo (even after the worker took his answer) closes it sooner. Off: nothing goes unless he submits a card's sign-in form or taps a saved login himself, and he can always pick another option; with no Chrome on the Mac (`canSignInNow`) no sign-in card is asked.
+- To his 1Password account's servers, through his own installed `op` CLI (version 2.18 or later, never bundled in Life.app; his ruling of 18 Dec 2026, `host/owner-requests/one-password-op.ts`, `host/owner-requests/one-password-vault.ts`): when he connected a read-only 1Password service account scoped to one vault (`SECRETS.onePassword`, mode 0600, out of every export and backup), Life runs `op` directly (no shell, stdin closed, bounded timeout, clean environment with `OP_SERVICE_ACCOUNT_TOKEN`, `OP_BIOMETRIC_UNLOCK_ENABLED=false`, a throwaway `OP_CONFIG_DIR`/`HOME` removed after, `OP_CACHE=false`, `PATH` and `TMPDIR` only, never reaching his desktop app's vaults) to verify the vault on Connect (`POST /vault/1password/connect`, phone-only, his ruling D4), list Login summaries when his full-screen sign-in card opens (`POST /sign-in/matches`, cached 60 s in gateway memory, never in `read_pending_owner_requests`, `read_matter`, pushes, iOS cache or agent tools), and reveal one login he tapped (`POST /sign-in/1password`, handed straight to Life's sign-in browser for the card's exact HTTPS origin and dropped after fill; nothing is written to 1Password). Status (`GET /vault/1password`, never in `read_settings`) and Disconnect (`POST /vault/1password/disconnect`) are phone-only (`isHisPhone`). Off: Disconnect in Settings → Vault deletes `SECRETS.onePassword` and closes every 1Password-started sign-in.
 - To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps
   prompts (`docs/operations.md`, "Model engines"): his Claude or Codex (OpenAI, `chatgpt.com`) subscription through its own CLI, or with his
   key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). Phone & FaceTime call lines reach the model exactly as WhatsApp
@@ -449,7 +450,11 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   basic. A steered call could open a pane, end an app's pairing (paired again with a new code from the Mac) or change
   a basic (undone). Nothing leaves the Mac; the notification is the Mac's own.
 - **Keys and sign-ins are Mac steps only**: no connector argument, Ask Life's words or phone field ever takes one (a model
-  provider reads Ask Life's words). A key is entered on the Mac, in setup, where the helper verbs keep it.
+  provider reads Ask Life's words). A key is entered on the Mac, in setup, where the helper verbs keep it. Exceptions: a
+  sign-in card's form (`POST /sign-in`, `POST /sign-in/code`, D1 of 17 Dec 2026, keeps nothing), and `POST /vault/1password/connect`
+  (his ruling D4 of 18 Dec 2026: the token is pasted on his phone, `host/http/vault-connect-route.ts`;
+  keeps `{token, vaultId, vaultName}` in `SECRETS.onePassword`, mode 0600, out of exports and backups, under the same Mac-user boundary
+  as Life's other state files).
 - A session in his own app (his token) asks a draft card (`submit_request_for_owner`, as `owner`) and answers it with
   `answer_request_for_owner` once he approved the exact text in its chat, which sends it (his word of 19 Nov 2026). A page or
   message the client reads could steer it into both: the gate is the client's honesty about his yes, policy not

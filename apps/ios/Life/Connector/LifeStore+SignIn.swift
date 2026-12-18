@@ -17,6 +17,39 @@ extension LifeStore {
         try await signInStep(for: life) { try await $0.enterSignInCode(code, for: life.target) }
     }
 
+    /// Saved logins matching an open sign-in card (`POST /sign-in/matches`), bound to `life`. Never cached on disk.
+    func signInMatches(_ request: SiteSignIn.MatchesRequest, for life: PairedLife) async throws
+        -> SiteSignIn.MatchesAnswer
+    {
+        guard life.generation == parties.generation.current else { throw MCPError.notPaired }
+        return try await api.signInMatches(request, for: life.target)
+    }
+
+    /// Sign in with one matched 1Password login (`POST /sign-in/1password`), bound to `life`.
+    func signInWithOnePassword(_ request: SiteSignIn.OnePasswordSignIn, for life: PairedLife) async throws
+        -> SiteSignIn.Answer
+    {
+        try await signInStep(for: life) { try await $0.signInWithOnePassword(request, for: life.target) }
+    }
+
+    /// Settings → Vault 1Password status (`GET /vault/1password`). Never in `read_settings`.
+    func readOnePasswordStatus() async throws -> VaultOnePassword.Status {
+        if let why = whyOutOfReach { throw MCPError.failed(why) }
+        return try await api.readOnePasswordStatus()
+    }
+
+    /// Connects a 1Password service account token (`POST /vault/1password/connect`).
+    func connectOnePassword(token: String) async throws -> VaultOnePassword.Status {
+        if let why = whyOutOfReach { throw MCPError.failed(why) }
+        return try await api.connectOnePassword(VaultOnePassword.Connect(token: token))
+    }
+
+    /// Disconnects 1Password (`POST /vault/1password/disconnect`).
+    func disconnectOnePassword() async throws -> VaultOnePassword.Status {
+        if let why = whyOutOfReach { throw MCPError.failed(why) }
+        return try await api.disconnectOnePassword()
+    }
+
     /// One step, kept running while he leaves the app (to read a code elsewhere), refused once another pairing began.
     private func signInStep(
         for life: PairedLife, _ call: (any LifeAPI) async throws -> SiteSignIn.Answer

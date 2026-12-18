@@ -171,3 +171,30 @@ private func signInCard() throws -> RequestForOwner {
     #expect(try read(#"{"outcome":"codeNeeded","why":"a code"}"#) == .init(outcome: .codeNeeded, why: "a code"))
     #expect(try read(#"{"outcome":"newKind","why":"?"}"#).outcome == .unknown)
 }
+
+/// Vault 3a wire shapes: matched 1Password logins format with title and optional username, unknown sources tolerate
+/// future Vault providers, and status decodes connected, disconnected and missing-op states.
+@Test func aSignInMatchAndVaultStatusDecodeCleanly() throws {
+    let matchesJSON =
+        #"{"matches":[{"source":"1password","vaultId":"v1","itemId":"i1","itemVersion":"3","title":"Acme","username":"avery@example.com"},{"source":"future","vaultId":"v1","itemId":"i2","itemVersion":"1","title":"Other"}]}"#
+    let decodedMatches = try JSONDecoder().decode(SiteSignIn.MatchesAnswer.self, from: Data(matchesJSON.utf8))
+    #expect(decodedMatches.error == nil)
+    #expect(decodedMatches.matches.count == 2)
+    #expect(decodedMatches.matches[0].source == .onePassword)
+    #expect(decodedMatches.matches[0].buttonLabel == "Sign in with 1Password · Acme · avery@example.com")
+    #expect(decodedMatches.matches[1].source == .unknown)
+    #expect(decodedMatches.matches[1].buttonLabel == "Sign in with 1Password · Other")
+
+    let errorJSON = #"{"matches":[],"error":"1Password timed out."}"#
+    let decodedError = try JSONDecoder().decode(SiteSignIn.MatchesAnswer.self, from: Data(errorJSON.utf8))
+    #expect(decodedError.matches.isEmpty)
+    #expect(decodedError.error == "1Password timed out.")
+
+    let statusJSON =
+        #"{"connected":true,"opFound":true,"opSupported":true,"opVersion":"2.30.0","vaultName":"Life Vault"}"#
+    let status = try JSONDecoder().decode(VaultOnePassword.Status.self, from: Data(statusJSON.utf8))
+    #expect(
+        status
+            == VaultOnePassword.Status(
+                connected: true, opFound: true, opSupported: true, opVersion: "2.30.0", vaultName: "Life Vault"))
+}

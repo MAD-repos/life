@@ -67,6 +67,7 @@ struct SettingsScreen: View {
                     PreferenceEditor(line: nil, fixed: scope) { dismiss() }
                 }.navigationTitle(GlanceCopy.instructions)
             case .history: InstructionsHistoryPage()
+            case .vault: VaultPage()
             case .textAndSpacing: TextAndSpacingPage()
             case .profile, .agent, .reconnectNetwork, .chatFilter: settingsDetailPage(page)
             #if DEBUG
@@ -104,6 +105,11 @@ struct SettingsScreen: View {
             || "Instructions".localizedCaseInsensitiveContains(search)
     }
 
+    private var showsVault: Bool {
+        search.isEmpty || "Vault".localizedCaseInsensitiveContains(search)
+            || "1Password".localizedCaseInsensitiveContains(search)
+    }
+
     private var preferencesGroup: some View {
         group([SettingsPath.instructions]) { _ in
             Row(
@@ -114,6 +120,16 @@ struct SettingsScreen: View {
             $0
         } identify: { _ in
             AID.preferences
+        }
+    }
+
+    private var vaultGroup: some View {
+        group([SettingsPath.vault]) { _ in
+            Row(title: "Vault", icon: "key.horizontal", detail: "1Password", isInList: true) { RowValue() }
+        } open: {
+            $0
+        } identify: { _ in
+            AID.vault
         }
     }
 
@@ -146,6 +162,7 @@ struct SettingsScreen: View {
                     }
                 }
                 if showsPreferences { preferencesGroup }
+                if showsVault { vaultGroup }
                 if search.isEmpty {
                     group(PhonePage.listed) { page in
                         Row(title: page.title, icon: page.symbol, isInList: true) { RowValue() }
@@ -162,7 +179,7 @@ struct SettingsScreen: View {
                         } ?? []
                     if view == nil {
                         ReadWait(state: life.settings).padding(.horizontal, Metrics.gutter)
-                    } else if found.isEmpty, !showsPreferences {
+                    } else if found.isEmpty, !showsPreferences, !showsVault {
                         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                             Text("No matching settings").font(.rowTitle).foregroundStyle(Palette.fg)
                             Text("Try another word or check a section below.").font(.line).foregroundStyle(
