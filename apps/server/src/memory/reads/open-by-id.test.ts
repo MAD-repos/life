@@ -219,10 +219,11 @@ test("evidence-message-readable: opening a message ref shows resolved sender, re
     );
     expect(typeof ownMsg).toBe("string");
     // Agents read `fetch` too: the owner by name, never "You"; the time names its zone.
+    // ICU joins date and time with " at" on macOS and "," on Linux: both are the same readable time.
     expect(ownMsg).toContain(`${readOwnerName()} to Nora Lind · WhatsApp ·`);
     expect(ownMsg).not.toContain("You to");
     expect(ownMsg).toMatch(
-      /· [A-Z][a-z]{2} \d+, \d{4} at \d+:\d{2} [AP]M (GMT|UTC)/
+      /· [A-Z][a-z]{2} \d+, \d{4}(,| at) \d+:\d{2}\s[AP]M (GMT|UTC)/
     );
     expect(ownMsg).toContain("\nGot it, thanks");
   } finally {
