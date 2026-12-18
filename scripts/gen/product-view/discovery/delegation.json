@@ -93,7 +93,7 @@
     },
     {
       "title": "How much access does a local agent have?",
-      "trigger": "When a registered agent runs tools on the Mac through the embedded T3 (Codex or pi)",
+      "trigger": "When a registered agent runs tools on the Mac through the embedded T3 (Codex, Claude or pi)",
       "outcome": "Registered agents run in full-access no-ask mode with the owner's login environment (minus engine billing keys and gated keys like Apify), while a pre-tool send guard and CLI owner-write allowlist block outward sends, messaging apps and sites, non-owner calendar invites, connector writes outside the agent tool server, unapproved GitHub comments, and owner-only CLI commands.",
       "limits": "The send guard covers a defined set of tool calls. It is not a general boundary on what an account or application can do. Review local access independently.",
       "sources": [
@@ -133,8 +133,8 @@
     {
       "title": "Where does delegated coding run?",
       "trigger": "When an agent runs turns through the embedded T3 runtime",
-      "outcome": "Life starts a child embedded T3 server (`t3-server.ts`) and runs Codex and Pi agent turns (`t3-runtime.ts`, `t3-codex-home.ts`, `t3-pi.ts`) with per-turn tool claims (`t3-tool-claims.ts`), send-guard enforcement, and in-turn spending stops.",
-      "limits": "Codex and Pi run inside Life's embedded T3 server under each runtime's configured home and send-guard hooks.",
+      "outcome": "Life starts a child embedded T3 server (`t3-server.ts`) and runs Codex, Claude and Pi agent turns (`t3-runtime.ts`, `t3-codex-home.ts`, `t3-claude-home.ts`, `t3-pi.ts`) with per-turn tool claims (`t3-tool-claims.ts`), send-guard enforcement, and in-turn spending stops.",
+      "limits": "Codex, Claude and Pi run inside Life's embedded T3 server under each runtime's configured home and send-guard hooks.",
       "sources": [
         "apps/server/src/agent-service/runtimes/t3/t3-runtime.ts:46",
         "apps/server/src/agent-service/runtimes/t3/t3-server.ts:1",
@@ -149,7 +149,7 @@
       "proof": "Inspected tests verify embedded T3 server bootstrap, per-turn tool credential claims, Codex home isolation, and Pi extension grants using stubbed transports.",
       "behaviors": ["coding"],
       "journeys": [],
-      "answer": "Registered Codex and Pi agents run through Life's embedded T3 server under each runtime's configured home and send-guard hooks."
+      "answer": "Registered Codex, Claude and Pi agents run through Life's embedded T3 server under each runtime's configured home and send-guard hooks."
     },
     {
       "title": "Does taking over mean switching agents?",
@@ -316,7 +316,7 @@
     {
       "title": "What requires my approval before spending money?",
       "trigger": "When background jobs run, agent turns spend past per-work or monthly thresholds, or a card proposes a paid Apify actor",
-      "outcome": "Monthly spending caps and quota reserves pause backfills, evals, and new automatic matter assignments. Agent turns check per-matter budget instructions (or 2 percent of the monthly cap, tripled for important work) before starting and after tool calls, halting non-tool work to ask via a keep-going or stop-here card; owner asks, answers, and compactions are exempt. Apify tokens are stripped from agent environments, restricting agents to free store searches until the owner approves one capped pay-per-event run on a card.",
+      "outcome": "Monthly spending caps and quota reserves pause backfills, evals, and new automatic matter assignments. Agent turns check per-matter budget instructions (or 2 percent of the monthly cap, tripled for important work) before starting and after tool calls, halting non-tool work to ask via a keep-going or stop-here card; owner asks and answers are exempt. Apify tokens are stripped from agent environments, restricting agents to free store searches until the owner approves one capped pay-per-event run on a card.",
       "limits": "Budget instructions parse the first number as USD regardless of currency words, OpenRouter OAuth defaults to a $20 limit without runtime Life re-enforcement on subscription plans, and Apify final costs settle asynchronously after completion without retry on failure.",
       "sources": [
         "apps/server/src/host/outputs/spending.ts:279",

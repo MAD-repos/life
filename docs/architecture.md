@@ -204,7 +204,7 @@ someone else is capped at 0.6 confidence.
 
 For example, the delivery date changes. Life can connect the update to a launch, supply the owner's latest deadline and identify who is already investigating. The T3 agent decides whether to verify it, involve a helper, revise a plan, ask the owner or stay quiet. Life enforces access, records what was promised and delivers the result. Only Life can turn an approved draft into a send.
 
-Owner decision, 18 December 2026. Target one private, embedded T3 backend for tool-using sessions. The [service](../apps/server/src/agent-service/agent-service.ts) runs Codex and pi on the embedded T3. It runs his asks of the main session and workers' full-power turns; read-only turns (a stranger's work, Siri's questions) wait until T3 holds a reader to its allowlist. The [replacement plan](../plan/2026-12-18-t3-cutover.md) tracks the change.
+Owner decision, 18 December 2026. Target one private, embedded T3 backend for tool-using sessions. The [service](../apps/server/src/agent-service/agent-service.ts) runs Codex, Claude and pi on the embedded T3. It runs his asks of the main session and workers' full-power turns; read-only turns (a stranger's work, Siri's questions) wait until T3 holds a reader to its allowlist. The [replacement plan](../plan/2026-12-18-t3-cutover.md) tracks the change.
 
 | Owner | Responsibility |
 | --- | --- |

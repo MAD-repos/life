@@ -18,7 +18,7 @@ import { fakeRuntime } from "../test-support/fake-runtime";
 import { on, seeding } from "../test-support/test-agent-service";
 import { agentToolRequestHandler } from "./agent-tool-server";
 
-// The agent tool contract (`agent-tool-wire.ts`): the agent service parses each body and the plugin each answer with the same parsers, and
+// The agent tool contract (`agent-tool-wire.ts`): the agent service parses each body and its callers (the T3 tool bridge, the send guard's hook, the in-turn spending check) each answer with the same parsers, and
 // every agent tool server path the agent service serves is one the wire names. Made-up agents.
 
 const dir = await mkdtemp(join(tmpdir(), "life-door-contract-"));
@@ -71,7 +71,7 @@ const unnamedOf = (pattern: RegExp, served: readonly string[]): string[] =>
   served.filter((p) => !pattern.test(`/${p}/agt_0a`));
 
 describe("the agent tool contract", () => {
-  it("door-contract: the agent service answers each body the wire parses, with an answer the plugin parses", async () => {
+  it("door-contract: the agent service answers each body the wire parses, with an answer its callers parse", async () => {
     const id = register(agentService, {
       brief: "Test brief",
       folder: dir,
@@ -84,7 +84,7 @@ describe("the agent tool contract", () => {
     const spend = await post("spending", id, key, { usd: 0 });
     expect(spend.status).toBe(OK);
     expect(parseSpendingAnswer(await spend.json())).toBeDefined();
-    // A renamed field (`toolName`) is no call on either side: the plugin's parser and the agent service refuse it alike.
+    // A renamed field (`toolName`) is no call on either side: the wire's parser and the agent service refuse it alike.
     expect(parseGuardBody(RENAMED)).toBeUndefined();
     expect((await post("guard", id, key, RENAMED)).status).toBe(NOT_A_BODY);
   });
