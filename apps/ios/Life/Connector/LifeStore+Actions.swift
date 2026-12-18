@@ -107,7 +107,9 @@ extension LifeStore {
         settled(outcome)
         // The button shows its done for a moment; then, as the card closes, its row is settled at once, before Life's read.
         if let shown, ThreadRequests.settles(by: request, as: outcome) {
-            if shouldQueue { try? await Task.sleep(for: .seconds(1)) }
+            if shouldQueue {
+                do { try await Task.sleep(for: .seconds(1)) } catch {}
+            }
             cards.keepAnswered(shown, by: request, at: now(), pairing: pairing)
         }
         await refreshItems()
