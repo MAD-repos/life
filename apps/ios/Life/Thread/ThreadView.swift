@@ -110,6 +110,8 @@ struct ThreadView: View {
                         .frame(height: gap)
                     }
                     .padding(.bottom, -gap)
+                    // Never takes a tap meant for the row sliding under it.
+                    .allowsHitTesting(false)
                 }
                 // Above the rows: a row the lazy stack materializes mid-scroll is otherwise drawn over the pinned header.
                 .zIndex(1)

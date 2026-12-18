@@ -288,7 +288,9 @@ const checks: Record<string, () => void> = {
     // A pinned header stays above the rows sliding under it, its fill fading on into the gap below (regression: a row
     // the lazy stack materialized mid-scroll drew over "right now:").
     expect(app("Thread/ThreadView")).toContain(".zIndex(1)");
-    expect(app("Thread/ThreadView")).toContain(".padding(.bottom, -gap)");
+    expect(app("Thread/ThreadView")).toMatch(
+      /\.padding\(\.bottom, -gap\)\s*(?:\/\/[^\n]*\s*)?\.allowsHitTesting\(false\)/u
+    );
     const rootView = app("Root/RootView");
     const bar = rootView.slice(
       rootView.indexOf("private func bottomBar"),
