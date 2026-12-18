@@ -28,7 +28,10 @@ struct LoopingVideo: View {
                     .frame(maxWidth: side, maxHeight: side)
                     .clipShape(.rect(cornerRadius: radius))
             case false?:
-                MediaFailed(isVideo: true, text: "Couldn’t play this video", open: open, time: time, radius: radius)
+                // Inside its box (a GIF's tile, a sticker's), never a size of its own.
+                MediaFailed(
+                    isVideo: true, text: "Couldn’t play this video", open: open, time: time, radius: radius,
+                    isInTile: true)
             case nil: Color.clear
             }
         }

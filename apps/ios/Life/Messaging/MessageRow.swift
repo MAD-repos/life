@@ -47,7 +47,8 @@ struct MessageRow: View {
     /// Where it is drawn in the page, for the focus to lift it in place.
     @State private var thumbnails: [String: UIImage] = [:]
     @State private var failedThumbnails: Set<String> = []
-    @State private var frame = CGRect.zero
+    /// Read only when his long press lifts it: a plain reference, so a scroll moving it never redraws the row.
+    @State private var drawnAt = DrawnAt()
     /// Translate on: its words or transcript in his language under it.
     @State private var translationVisibility = MessageTranslationVisibility.automatic
     /// "+" on the reaction bar: the emoji keyboard, for any emoji.
@@ -105,7 +106,7 @@ struct MessageRow: View {
             .onGeometryChange(for: CGRect.self) {
                 $0.frame(in: .named(ChatPage.space))
             } action: {
-                frame = $0
+                drawnAt.frame = $0
             }
             .opacity(isFocused ? 0 : 1)
             .swipeToReply(canReply ? { reply() } : nil)
@@ -184,7 +185,8 @@ struct MessageRow: View {
                 if let link = message.link, let url = link.url.flatMap(URL.init(string:)) {
                     LinkCard(
                         url: url, line: link.description, title: link.title,
-                        picture: link.image.flatMap(thumbnail), time: time, delivery: page.delivery(of: message)
+                        picture: link.image.flatMap(thumbnail), hasPicture: link.image != nil, time: time,
+                        delivery: page.delivery(of: message)
                     )
                     .overlay {
                         messageHighlight(Metrics.Radius.control, isHighlighted && shownText.isEmpty && captioned == nil)
@@ -259,22 +261,26 @@ struct MessageRow: View {
     /// One file: a GIF's loop, else its bubble; a photo, video or document opens full page on a tap.
     @ViewBuilder private func file(_ file: ChatFile, isCaptioned: Bool = false) -> some View {
         if file.kind == .gif, file.present {
+            // Loading, playing or failed: one tile, its size from the data (`ChatTile`).
+            let tile = Self.tile(of: file)
             Group {
-                if let pageID, let url = page.loop(of: file.token, on: pageID) {
-                    LoopingVideo(
-                        url: url, open: chat.open, aspect: Self.aspect(of: file), side: Metrics.Chat.thumb,
-                        radius: look.radius, time: time
-                    )
-                    .overlay { messageHighlight(look.radius, isHighlighted && !isCaptioned) }
-                } else if let pageID, page.isLoopUnread(file.token, on: pageID) {
+                if let pageID, page.isLoopUnread(file.token, on: pageID) {
                     FileBubble(
                         kind: .video, name: ChatPage.word(of: file.kind), look: look, isMine: isMine, hasFailed: true,
                         failedWords: "Couldn’t load this GIF", open: chat.open, time: time,
-                        isHighlighted: isHighlighted && !isCaptioned)
+                        isHighlighted: isHighlighted && !isCaptioned, tile: tile)
                 } else {
-                    Spinner().frame(width: Metrics.Chat.thumb * 0.75, height: Metrics.Chat.thumb * 0.75)
-                        .background(Palette.tint, in: .rect(cornerRadius: look.radius))
-                        .overlay { messageHighlight(look.radius, isHighlighted && !isCaptioned) }
+                    ZStack {
+                        Palette.tint
+                        if let pageID, let url = page.loop(of: file.token, on: pageID) {
+                            LoopingVideo(url: url, open: chat.open, radius: look.radius, time: time)
+                        } else {
+                            Spinner()
+                        }
+                    }
+                    .frame(width: tile.width, height: tile.height)
+                    .clipShape(.rect(cornerRadius: look.radius))
+                    .overlay { messageHighlight(look.radius, isHighlighted && !isCaptioned) }
                 }
             }
             .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
@@ -297,11 +303,12 @@ struct MessageRow: View {
             } label: {
                 FileBubble(
                     kind: Self.kind(of: file), name: file.name ?? ChatPage.word(of: file.kind), size: file.size,
-                    look: look, isMine: isMine, decodedThumb: thumb, aspect: Self.aspect(of: file),
+                    look: look, isMine: isMine, decodedThumb: thumb,
                     hasFailed: failedThumbnails.contains(file.token), isPresent: file.present, open: chat.open,
                     isCaptioned: isCaptioned,
                     time: isCaptioned ? nil : time,
-                    isHighlighted: isHighlighted && !isCaptioned
+                    isHighlighted: isHighlighted && !isCaptioned,
+                    tile: Self.tile(of: file)
                 )
             }
             .buttonStyle(.plain)
@@ -354,7 +361,7 @@ struct MessageRow: View {
         }
         let day = chatDayOf(message.at, now: life.now(), calendar: .autoupdatingCurrent)
         return FocusedMessage(
-            id: message.id, frame: frame, isMine: isMine,
+            id: message.id, frame: drawnAt.frame, isMine: isMine,
             time: "\(day) \(chatTimeOf(message.at, calendar: .autoupdatingCurrent))", acts: acts,
             bubble: AnyView(drawn), bar: AnyView(bar))
     }
@@ -548,9 +555,9 @@ struct MessageRow: View {
         }
     }
 
-    private static func aspect(of file: ChatFile) -> CGFloat? {
-        guard let width = file.width, let height = file.height, height > 0 else { return nil }
-        return CGFloat(width) / CGFloat(height)
+    /// A photo, video or GIF's tile, from its data alone (`ChatTile`).
+    private static func tile(of file: ChatFile) -> CGSize {
+        ChatTile.size(width: file.width, height: file.height, side: Metrics.Chat.thumb)
     }
 }
 
@@ -579,4 +586,10 @@ extension ChatPicture {
         let pixels = image.size.width * image.scale * image.size.height * image.scale
         storage.cache.setObject(image, forKey: token as NSString, cost: Int(pixels) * 4)
     }
+}
+
+/// Where a message is drawn in its page, kept outside SwiftUI's state: it changes on every scroll frame, and only the
+/// long press reads it.
+@MainActor private final class DrawnAt {
+    var frame = CGRect.zero
 }

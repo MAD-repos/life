@@ -12,8 +12,22 @@ struct MediaFailed: View {
     let open: ChatOpen?
     var time: String?
     let radius: CGFloat
+    /// Drawn inside a picture's tile (`ChatTile`), which sets its size and fill; alone, its own box.
+    var isInTile = false
 
     var body: some View {
+        if isInTile {
+            content.padding(Metrics.Spacing.s).minimumScaleFactor(0.8)
+        } else {
+            content
+                .padding(Metrics.Spacing.m)
+                .frame(width: Metrics.Chat.thumb * 0.75)
+                .frame(minHeight: Metrics.Chat.thumb * 0.5)
+                .background(Palette.tint, in: .rect(cornerRadius: max(radius, Metrics.Radius.control)))
+        }
+    }
+
+    private var content: some View {
         VStack(spacing: Metrics.Spacing.s) {
             Glyph(isVideo ? .playOff : .photo, size: Metrics.Chat.playDisc / 2)
             Text(text).font(.meta).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
@@ -21,10 +35,6 @@ struct MediaFailed: View {
             if let time { Text(time).font(.meta).monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing) }
         }
         .foregroundStyle(Palette.muted)
-        .padding(Metrics.Spacing.m)
-        .frame(width: Metrics.Chat.thumb * 0.75)
-        .frame(minHeight: Metrics.Chat.thumb * 0.5)
-        .background(Palette.tint, in: .rect(cornerRadius: max(radius, Metrics.Radius.control)))
         .accessibilityElement(children: .combine)
     }
 }
