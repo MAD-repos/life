@@ -118,6 +118,8 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
     public let start: AgentChangeResult?
     /// "I've paid": Life's look for the step done, `seen` or `not_found`, beside the answer. No look: absent.
     public let doneSeen: RequestForOwner.DoneSeen?
+    /// "Show on my computer": acknowledgement state from Life's menu bar on his computer (`pending` or `shown`).
+    public let computerHandoff: RequestForOwner.ComputerHandoff?
     /// The lines the answer wrote, in order.
     public let done: [Line]?
 

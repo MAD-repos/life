@@ -11,6 +11,7 @@ import {
   readOwnerVoiceId,
   readVoiceNames,
 } from "../../sources/voice-server/voice-server-speakers";
+import type { ComputerHandoffSummary } from "../asks/computer-handoff";
 import { recordCorrection } from "../corrections/record-corrections";
 import { OWNER } from "../identity/read-truth";
 import { isHomeLaterOf } from "../intake/arrival-home";
@@ -109,14 +110,32 @@ export type EndYourMove = () => Promise<unknown[]>;
 export type EndEnding = () => Promise<unknown[]>;
 
 /**
- * His "At my Mac" on the Messages automation fix ask (host: `checkMessagesAutomation`, started, never awaited to its end):
- * the line it wrote, `messages-check` once the live test started, or Life's `done-seen` `not_found` (with its words) when
- * Accessibility is off and was asked on his Mac, which leaves the card open for his next tap, as an access card's look.
+ * His "Show on my computer" on the Messages automation fix ask (host: `checkMessagesAutomation`):
+ * `messages-check` once the live test started, or Life's `done-seen` `not_found` (with `computerHandoff` and Life's
+ * words) when Accessibility or Automation is off and the step was put in Life's menu bar on his computer.
  */
-export type CheckMessagesAutomation = () => Promise<
+export type CheckMessagesAutomation = (ref?: string) => Promise<
   | { at: string; kind: "messages-check" }
-  | { at: string; kind: "done-seen"; line: string; state: "not_found" }
+  | {
+      at: string;
+      computerHandoff?: ComputerHandoffSummary;
+      kind: "done-seen";
+      line: string;
+      state: "not_found";
+    }
 >;
+
+/**
+ * His "Show on my computer" on a sign-in or setup fix ask (host: `showFixOnComputer`): puts the step in Life's menu bar
+ * on his computer with acknowledgement back to the phone, leaving the card open until fixed.
+ */
+export type ShowFixOnComputer = (c: RequestForOwner) => Promise<{
+  at: string;
+  computerHandoff: ComputerHandoffSummary;
+  kind: "done-seen";
+  line: string;
+  state: "not_found";
+}>;
 
 /** Changes his settings on his answer to a card (host: the settings gate's `changeSetting`, confirmed by the card). */
 export type ChangeSettingByCard = (
@@ -133,6 +152,7 @@ interface WriterExtras {
   endEnding?: EndEnding;
   endYourMove?: EndYourMove;
   onStep?: OnStep;
+  showFixOnComputer?: ShowFixOnComputer;
   startAgent?: StartAgent;
   voice?: Voice;
 }
@@ -624,18 +644,12 @@ const WRITERS: {
           ],
   },
   // A fix ask: Raise doubles the monthly amount (`changeSetting`, his answer its confirm); Keep holds it until the month's end; Later, Life's
-  // time; At my Mac checks Messages automation there (his tap is what runs its live test). Messaging sign-ins happen
-  // on his Mac and clear the card automatically once the bridge reconnects, as this one does once the check passed.
+  // time; Show on my computer puts a sign-in or Messages permission step in Life's menu bar on his computer (or starts
+  // Messages automation's live test when both permissions are already granted).
   fix: {
     keep: (c, a) =>
       correct([{ kind: "deferred", ref: c.ref, until: monthEndOf() }], a),
     later: deferOf,
-    mac: async (_c, _a, x) => {
-      if (!x.checkMessagesAutomation) {
-        throw notDone("only his own app checks his Mac.");
-      }
-      return [await x.checkMessagesAutomation()];
-    },
     raise: async (c, _a, x) => {
       const monthly = readMonthlyUsd();
       if (monthly === undefined) {
@@ -650,6 +664,18 @@ const WRITERS: {
           `his answer "Raise" to "${c.question}"`
         ),
       ];
+    },
+    "show-on-computer": async (c, _a, x) => {
+      if (c.ref.startsWith("fix:messages-automation/")) {
+        if (x.checkMessagesAutomation === undefined) {
+          throw notDone("only his own app checks his computer.");
+        }
+        return [await x.checkMessagesAutomation(c.ref)];
+      }
+      if (x.showFixOnComputer === undefined) {
+        throw notDone("only his own app shows steps on his computer.");
+      }
+      return [await x.showFixOnComputer(c)];
     },
   },
   "guessed person": {
@@ -809,6 +835,7 @@ export async function answerRequestForOwner(
     look,
     onStep,
     run,
+    showFixOnComputer,
     startAgent,
   }: Omit<WriterExtras, "voice"> & {
     add?: AddEventByHisWord;
@@ -896,6 +923,7 @@ export async function answerRequestForOwner(
       endEnding,
       endYourMove,
       onStep,
+      showFixOnComputer,
       startAgent,
       voice: read,
     });

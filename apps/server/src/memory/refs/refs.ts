@@ -207,6 +207,7 @@ export const shownCardOf = <
   O extends Parameters<typeof answerIconOf>[0] & { id: string; label: string },
   C extends {
     context: string | null;
+    doneSeenBy?: "access" | "payment" | "tap";
     group?: RequestForOwnerGroup | null;
     plan?: unknown;
     draft?: { chat?: string; to?: string } | null;

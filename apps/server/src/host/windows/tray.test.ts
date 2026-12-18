@@ -1,7 +1,14 @@
 import { expect, test } from "bun:test";
 import type { IntegrationState } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
-import { clickOf, trayMenuOf, trayMessageOf, trayRowsOf } from "./tray";
+import {
+  clickOf,
+  handoffAckOf,
+  handoffClickOf,
+  trayMenuOf,
+  trayMessageOf,
+  trayRowsOf,
+} from "./tray";
 
 /** An integration as the tray sees it, with the parts a test changes. */
 const integration = (o: {
@@ -91,4 +98,39 @@ test("the menu the tray reads is one JSON line, and its clicks are the three it 
   // A child's own output is never a click.
   expect(clickOf("Compiling…")).toBeUndefined();
   expect(clickOf('{"click":"rm -rf"}')).toBeUndefined();
+});
+
+test("S6 Windows tray: handed-off steps sit first with flag dot and broken badge, and ack/click lines parse cleanly", () => {
+  const handoff = {
+    acknowledgedAt: null,
+    action: { kind: "setup-page" as const, page: "messaging" as const },
+    detail: "Sign in to Messenger from Life's tray",
+    id: "fix:signed-out/messenger",
+    requestedAt: "2026-12-18T14:00:00.000Z",
+    title: "Sign Messenger back in",
+  };
+  const menu = trayMenuOf(
+    [integration({ name: "Google", state: "working" })],
+    [handoff]
+  );
+  expect(menu).toEqual({
+    broken: true,
+    rows: [
+      {
+        dot: "broken",
+        handoffId: "fix:signed-out/messenger",
+        line: "Sign in to Messenger from Life's tray",
+        text: "Sign Messenger back in",
+      },
+      { dot: "ok", text: "Google" },
+    ],
+  });
+  expect(handoffAckOf('{"ack":["fix:signed-out/messenger"]}')).toEqual([
+    "fix:signed-out/messenger",
+  ]);
+  expect(handoffAckOf('{"ack":[]}')).toBeUndefined();
+  expect(handoffClickOf('{"click":"handoff:fix:signed-out/messenger"}')).toBe(
+    "fix:signed-out/messenger"
+  );
+  expect(handoffClickOf('{"click":"quit"}')).toBeUndefined();
 });

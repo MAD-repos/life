@@ -510,3 +510,59 @@ func secondaryOperationsSurfaceAndRecover() async throws {
     await supervisor.perform(.voiceExport) { 0 }
     #expect(!supervisor.isBroken)
 }
+
+@MainActor @Test("S6 supervisor loads menu-bar handoffs, acknowledges them immediately, and flags the menu bar icon")
+func supervisorAcknowledgesHandoffsAndFlagsMenuBar() async throws {
+    let ready = try answer(wanted: [])
+    let handoff = ComputerHandoff(
+        id: "fix:signed-out/messenger",
+        title: "Sign Messenger back in",
+        detail: "Sign in from Life's menu bar",
+        action: .networkSignIn(network: "messenger", label: "Messenger"),
+        requestedAt: "2026-12-18T14:00:00.000Z",
+        acknowledgedAt: nil
+    )
+    let ackedIds = TestValue<[String]>([])
+    let openedIds = TestValue<[String]>([])
+    let dismissedIds = TestValue<[String]>([])
+    let current = TestValue<[ComputerHandoff]>([handoff])
+    let supervisor = Supervisor(
+        readInfo: { .success(ready) },
+        process: { _ in Process() },
+        refreshVoice: { 0 },
+        readIntegrations: { _ in .success([]) },
+        readHandoffs: { _, after, waitMs in
+            if after != nil && waitMs > 0 {
+                try? await Task.sleep(for: .seconds(60))
+                return .failure(.unreachable)
+            }
+            return .success(ComputerHandoffsReply(handoffs: current.value, version: "v1"))
+        },
+        ackHandoffs: { _, ids in
+            ackedIds.value.append(contentsOf: ids)
+            return true
+        },
+        openHandoffAction: { _, id in
+            openedIds.value.append(id)
+            return true
+        },
+        dismissHandoffAction: { _, id in
+            dismissedIds.value.append(id)
+            current.value.removeAll { $0.id == id }
+            return true
+        },
+        runProcess: { _ in }
+    )
+    defer { supervisor.stop() }
+    await supervisor.start()
+    #expect(supervisor.handoffs.map(\.id) == ["fix:signed-out/messenger"])
+    #expect(supervisor.handoffs.first?.acknowledgedAt != nil)
+    #expect(ackedIds.value == ["fix:signed-out/messenger"])
+    #expect(supervisor.isBroken)
+    await supervisor.openHandoff("fix:signed-out/messenger")
+    #expect(openedIds.value == ["fix:signed-out/messenger"])
+    await supervisor.dismissHandoff("fix:signed-out/messenger")
+    #expect(dismissedIds.value == ["fix:signed-out/messenger"])
+    #expect(supervisor.handoffs.isEmpty)
+    #expect(!supervisor.isBroken)
+}

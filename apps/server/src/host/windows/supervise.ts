@@ -5,6 +5,10 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { APP_MACHINE_DIR, SETUP_PAGE_FILE, WINDOWS } from "../../core/platform";
 import { settings } from "../../core/settings";
+import {
+  readComputerHandoff,
+  readComputerHandoffs,
+} from "../../memory/asks/computer-handoff";
 import { integrationsNow } from "../integrations/integrations";
 import {
   NIGHTLY_EVERY_MINUTES,
@@ -12,6 +16,8 @@ import {
 } from "../processes/supervised";
 import { readVoiceServerFingerprint } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
+import { acknowledgeComputerHandoffs } from "../setup/computer-handoffs";
+import { openComputerHandoffAction } from "../setup/open-computer-handoff";
 import { appAnswer } from "../status/app-answer";
 import type { Child } from "./children";
 import {
@@ -25,7 +31,13 @@ import { supervisorJob } from "./job-object";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
 import { serveSetup } from "./setup-server";
 import type { TrayClick, TrayMenu } from "./tray";
-import { clickOf, trayMenuOf, trayMessageOf } from "./tray";
+import {
+  clickOf,
+  handoffAckOf,
+  handoffClickOf,
+  trayMenuOf,
+  trayMessageOf,
+} from "./tray";
 import trayIcon from "./tray.ico" with { type: "file" };
 import trayScript from "./tray.ps1" with { type: "file" };
 import trayBrokenIcon from "./tray-broken.ico" with { type: "file" };
@@ -328,15 +340,27 @@ export function trayStepOf(click: Exclude<TrayClick, "quit">) {
   return click === "pair-an-app" ? "pair" : undefined;
 }
 
-/** The tray's clicks, one JSON line each on its stdout, handed to `onClick`. */
+/** The tray's clicks and handoff acknowledgements, one JSON line each on its stdout. */
 async function readClicks(
   stream: ReadableStream<Uint8Array>,
-  onClick: (click: TrayClick) => void
+  onClick: (click: TrayClick) => void,
+  onHandoffClick: (id: string) => void,
+  onHandoffAck: (ids: string[]) => void
 ) {
   await onLines(stream, (line) => {
     const click = clickOf(line);
     if (click) {
       onClick(click);
+      return;
+    }
+    const ack = handoffAckOf(line);
+    if (ack) {
+      onHandoffAck(ack);
+      return;
+    }
+    const handoffId = handoffClickOf(line);
+    if (handoffId !== undefined) {
+      onHandoffClick(handoffId);
     }
   });
 }
@@ -380,7 +404,8 @@ export async function superviseCommand(): Promise<number> {
       const voice = await readVoiceServerFingerprint();
       return voice ? { "voice run server": voice } : {};
     },
-    menu: async () => trayMenuOf(await integrationsNow()),
+    menu: async () =>
+      trayMenuOf(await integrationsNow(), readComputerHandoffs()),
     start: (name, args) => {
       const child = startChild(name, args);
       if (name === "voice run server") {
@@ -435,13 +460,27 @@ export async function superviseCommand(): Promise<number> {
     stopChildren: () => supervisor.stop(),
   });
 
-  const clicking = readClicks(tray.stdout, (click) => {
-    if (click === "quit") {
-      quit();
-    } else {
-      page.open(trayStepOf(click));
+  const clicking = readClicks(
+    tray.stdout,
+    (click) => {
+      if (click === "quit") {
+        quit();
+      } else {
+        page.open(trayStepOf(click));
+      }
+    },
+    (id) => {
+      const handoff = readComputerHandoff(id);
+      if (handoff?.action.kind === "setup-page") {
+        page.open(handoff.action.page);
+      } else if (handoff) {
+        openComputerHandoffAction(id).catch(reportSupervisorError);
+      }
+    },
+    (ids) => {
+      acknowledgeComputerHandoffs(ids);
     }
-  });
+  );
 
   // Setup's page by itself while Life isn't set up or no phone is paired, as the Mac's window opens.
   const first = await supervisor.reconcile();

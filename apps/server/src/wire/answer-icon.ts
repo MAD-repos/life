@@ -68,19 +68,25 @@ export type OptionRole =
   | "organization"
   | "put-off"
   | "send"
+  | "show-on-computer"
   | "start"
   | "take-over";
 
 const PUT_OFF_IDS = new Set(["not-now", "wait"]);
 const PUT_OFF_LABELS = new Set(["Later", "Not now", "Not yet"]);
 
-/** The one rule for an option's role on the wire: a plan's start or decline, the start of a new matter or a your move, a name card's organization, "Not yet" on a step or ending card, "I'll handle it" (`takesOver` -> `take-over`), the Later pick (`isLaterOptions` on his app's side), any other put-off (by icon, id or label), a send. Pure. */
+/** The one rule for an option's role on the wire: a plan's start or decline, the start of a new matter or a your move, a name card's organization, "Not yet" on a step or ending card, "Show on my computer" on a fix or access card, "I'll handle it" (`takesOver` -> `take-over`), the Later pick (`isLaterOptions` on his app's side), any other put-off (by icon, id or label), a send. Pure. */
 export const optionRoleOf = (
-  card: { group?: RequestForOwnerGroup | null; plan?: unknown },
+  card: {
+    doneSeenBy?: "access" | "payment" | "tap";
+    group?: RequestForOwnerGroup | null;
+    plan?: unknown;
+  },
   o: {
     icon?: string;
     id: string;
     label: string;
+    looks?: true;
     outgoing?: true;
     takesOver?: true;
   }
@@ -102,6 +108,12 @@ export const optionRoleOf = (
     (card.group === "ending" && o.id === "false")
   ) {
     return "not-yet";
+  }
+  if (
+    (card.group === "fix" && o.id === "show-on-computer") ||
+    (card.doneSeenBy === "access" && o.looks === true)
+  ) {
+    return "show-on-computer";
   }
   if (o.takesOver === true) {
     return "take-over";

@@ -159,7 +159,9 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVe
     let started = try decoded(AnswerResult.self, "answer_request_for_owner_fix_checking")
     #expect(started.done?.map(\.kind) == ["messages-check"] && !started.leavesOpen)
     let option = try JSONDecoder.wire.decode(
-        RequestForOwner.Option.self, from: Data(#"{"id":"mac","label":"At my Mac","looks":true}"#.utf8))
+        RequestForOwner.Option.self,
+        from: Data(
+            #"{"id":"show-on-computer","label":"Show on my computer","looks":true,"role":"show-on-computer"}"#.utf8))
     let running = AnswerOutcome.of(.running(steps: [], limit: nil), option: option, needs: nil, doneSeenBy: .access)
     #expect(running?.line == "Checking your computer…")
     #expect(
@@ -167,10 +169,12 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVe
             == nil)
     let asked = try decoded(AnswerResult.self, "answer_request_for_owner_fix_asked_on_mac")
     #expect(asked.leavesOpen)
+    #expect(asked.computerHandoff?.state == .shown)
     let outcome = AnswerOutcome.of(
         .succeeded(.answered(asked), steps: []), option: option, needs: nil, doneSeenBy: .access)
     #expect(outcome?.state == AnswerOutcome.State.waitingOnSomeone)
-    #expect(outcome?.line == "Asked on your Mac: allow Life under Accessibility, then tap again")
+    #expect(
+        outcome?.line == "Shown in Life's menu bar on your computer: allow Life under Accessibility, then tap again.")
 }
 
 /// Regression closed-card-keeps-outcome: a closed card's calendar add and paid run were drawn only from the live answer,

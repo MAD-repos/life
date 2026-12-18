@@ -48,6 +48,21 @@ test("option-role-matches-kit: one fixture per group", () => {
     ["start", "start"],
     ["decline", "decline"],
   ]);
+  expect(rolesOf({ group: "fix" }, LIFE_OWNER_REQUESTS.fix.options)).toEqual([
+    ["raise", null],
+    ["show-on-computer", "show-on-computer"],
+    ["keep", null],
+    ["later", "later"],
+  ]);
+  expect(
+    rolesOf({ doneSeenBy: "access", group: "agent question" }, [
+      { id: "show", label: "Show on my computer", looks: true },
+      { id: "drop", label: "Drop it" },
+    ])
+  ).toEqual([
+    ["show", "show-on-computer"],
+    ["drop", null],
+  ]);
   // An agent's card, no group and no plan: start and organization are only ids; not-now is a put-off, not Later.
   expect(
     rolesOf({}, [

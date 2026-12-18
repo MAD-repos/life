@@ -6,6 +6,7 @@ import type { z } from "zod";
 import type { RequestForOwnerGroup } from "../../core/request-for-owner-group";
 import type { AnswerIcon, OptionRole } from "../../wire/answer-icon";
 import type { LifeIconKey } from "../../wire/life-icons";
+import type { ComputerHandoffSummary } from "../asks/computer-handoff";
 import type { StoredDraft } from "../asks/draft";
 import type { needsShownOf } from "../asks/needs";
 import type { Party } from "../identity/party";
@@ -115,7 +116,12 @@ export const LIFE_OWNER_REQUESTS = {
     context: null,
     options: [
       { icon: "done", id: "raise", label: "Raise it", takes: null },
-      { id: "mac", label: "At my Mac", looks: true, takes: null },
+      {
+        id: "show-on-computer",
+        label: "Show on my computer",
+        looks: true,
+        takes: null,
+      },
       { icon: "no", id: "keep", label: "Keep it", takes: null },
       { icon: "later", id: "later", label: "Later", takes: null },
     ],
@@ -261,6 +267,8 @@ export interface RequestForOwner {
     /** Its words as the voice server times them (`TimedWords`): [start, end, length] each, in ms from the clip's start and UTF-16 units of `text` with the spacing before it, for lighting them while it plays. */
     words: number[][];
   }[];
+  /** Active desktop handoff for this card (put in Life's menu bar on his computer, with acknowledgement state); absent when none is active. */
+  computerHandoff?: ComputerHandoffSummary;
   /** The guess about who a request's draft goes to, when Life only guesses who that is: asked beside it, answered on its own; none for every other check. */
   confirm: RequestForOwner[];
   /** A Contacts card's own name and handles, from the one `ContactNow`; null for every other kind. Never a network identity (a card has no chat). */

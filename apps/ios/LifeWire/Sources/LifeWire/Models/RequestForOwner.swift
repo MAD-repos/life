@@ -113,6 +113,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
             case later, start, decline, organization, send
             case notYet = "not-yet"
             case putOff = "put-off"
+            case showOnComputer = "show-on-computer"
             case takeOver = "take-over"
             case unknown
         }
@@ -507,6 +508,22 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         case editWords = "edit:words"
         case editHand = "edit:hand"
         case unknown
+    }
+
+    /// Active desktop handoff for this card (put in Life's menu bar on his computer, with acknowledgement state); nil when none.
+    public let computerHandoff: ComputerHandoff?
+
+    /// A card's step handed off from the phone ("Show on my computer") to Life's menu bar on his computer.
+    public struct ComputerHandoff: Decodable, Sendable, Equatable {
+        public enum State: String, UnknownTolerant, Sendable {
+            case pending, shown
+            case unknown
+        }
+        public let id: String
+        public let title: String
+        public let state: State
+        public let requestedAt: Date
+        public let acknowledgedAt: Date?
     }
 
     /// Life's outcome on a step it sees done itself (`doneSeen`, the asks contract): never his answer.

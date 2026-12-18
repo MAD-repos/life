@@ -4,7 +4,7 @@ import { errorOf } from "../../core/log-line";
 import type { ChannelEvent, EventChannel } from "../../events/event-channels";
 import { EVENT_CHANNELS, isOnOrAfter } from "../../events/event-channels";
 import { matcherOf } from "../../events/event-match";
-import { nextAccessStepOf } from "../../memory/asks/access";
+import { accessStepsOf, nextAccessStepOf } from "../../memory/asks/access";
 import {
   accessOf,
   amountOf,
@@ -22,7 +22,11 @@ import { doneSeenByOf } from "../../memory/owner-requests/submitted-request-even
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { dayStart, localDate } from "../../memory/time/zone-store";
 import type { EventFilter } from "../../records/registered-agent";
-import { readAccessNow, showAccessStepOnMac } from "../setup/mac-access";
+import {
+  clearComputerHandoff,
+  placeComputerHandoff,
+} from "../setup/computer-handoffs";
+import { readAccessNow } from "../setup/mac-access";
 
 // Life seeing a card's step done itself (`doneSeenBy`, the asks contract): the card's filter, built from its needs, is
 // tested by the one matcher (`matcherOf`) over the payments channel's events, never a second matcher (amendment 1). Two
@@ -129,23 +133,32 @@ export async function readSeenDone(
 }
 
 /**
- * His "I'm at my Mac" on access card `d`: every step done, the card is seen; else its first step not done is shown
- * on his Mac (`showAccessStepOnMac`) and nothing is seen: his answer is voided and the card stays open, ticking.
+ * His "Show on my computer" on access card `d`: every step done, the card is seen and any menu-bar handoff cleared;
+ * else its steps are placed in Life's menu bar (`place`, never opening permission prompts or System Settings by
+ * itself) and nothing is seen: his answer is voided and the card stays open, ticking.
  */
 export async function lookAtMac(
-  d: Pick<SubmittedRequestForOwner, "id" | "needs">,
+  d: Pick<SubmittedRequestForOwner, "id" | "needs"> & { title?: string },
   read = readAccessNow,
-  show = showAccessStepOnMac
+  place = placeComputerHandoff
 ): Promise<{ state: "seen" } | undefined> {
   const need = accessOf(d.needs);
   if (!need) {
     return undefined;
   }
-  const next = nextAccessStepOf(need.steps, await read());
+  const steps = accessStepsOf(need.steps, await read());
+  const next = steps.find((step) => step.status !== "done");
   if (!next) {
+    clearComputerHandoff(d.id);
     return { state: "seen" as const };
   }
-  await show(next.check, next.status);
+  await place({
+    action: { check: next.check, kind: "access", status: next.status },
+    detail: next.text,
+    id: d.id,
+    steps: steps.map(({ check, status, text }) => ({ check, status, text })),
+    title: d.title ?? next.text,
+  });
   return undefined;
 }
 
@@ -235,9 +248,14 @@ export async function lookForAccessDone(read = readAccessNow) {
     await Promise.allSettled(
       open.map((d) => {
         const need = accessOf(d.needs);
-        return need && !nextAccessStepOf(need.steps, statuses)
-          ? recordDoneSeenIfOpen(d.id, { state: "seen" })
-          : undefined;
+        if (
+          need !== undefined &&
+          nextAccessStepOf(need.steps, statuses) === undefined
+        ) {
+          clearComputerHandoff(d.id);
+          return recordDoneSeenIfOpen(d.id, { state: "seen" });
+        }
+        return undefined;
       })
     );
   } finally {
