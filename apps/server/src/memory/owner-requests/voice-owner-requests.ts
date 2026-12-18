@@ -1,4 +1,10 @@
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { daysBefore, MIN } from "../../core/clock";
+import { rowsOf } from "../../core/jsonl";
 import { LIFE_ASKER } from "../../core/life-names";
+import { Episode } from "../../records/episode";
+import { Unit } from "../../records/unit";
 import type {
   ClipBefore,
   NamingQueueItem,
@@ -6,7 +12,7 @@ import type {
 import { namingQueueGuessesOf } from "../../sources/voice-server/voice-server-speakers";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
-import { isCut, isGone } from "../corrections/deletions";
+import { isCut, isGone, refKeyOf } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import { plain } from "../pages/doubts";
 import type { People } from "../people/read-people";
@@ -16,56 +22,230 @@ import {
   voiceSuggestionOf,
 } from "../people/voice-guesses";
 import { voicePersonOf } from "../people/who";
+import { EPISODES, UNITS } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
+import { episodeSpanOf } from "../units/episode-span";
+import { voiceUnitId } from "../units/unit-ids";
 import type { Quote } from "./owner-request-quotes";
 import type { RequestForOwner } from "./requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "./requests-for-owner";
 
 // The voice checks: each voice the voice server asks him to name, as one of the checks (`requestsForOwnerOf`).
 
+interface VoiceDeletionScope {
+  deletedEpisodes: Episode[];
+  deletedUnits: Unit[];
+  units: Unit[];
+  unitsById: ReadonlyMap<string, Unit>;
+}
+
+const dayFilesIn = (dir: string): string[] =>
+  existsSync(dir)
+    ? readdirSync(dir)
+        .filter((f) => f.endsWith(".jsonl"))
+        .map((f) => f.slice(0, -".jsonl".length))
+    : [];
+
+const expandedDaysOf = (instants: readonly (string | null | undefined)[]) => {
+  const days = new Set<string>();
+  for (const at of instants) {
+    if (at !== undefined && at !== null && at !== "") {
+      const day = localDate(at);
+      days.add(day);
+      days.add(daysBefore(day, 1));
+      days.add(daysBefore(day, -1));
+    }
+  }
+  return [...days];
+};
+
+/**
+ * Loads raw unit and episode rows (including deleted ones) only when `d.refs` holds a deleted `unit_` or `ep_` id,
+ * so voice clips and `before` turns honor unit, frozen-chapter, and episode deletions without extra disk reads on clean histories.
+ */
+export function voiceDeletionScopeOf(
+  d: Deletions,
+  instants: readonly (string | null | undefined)[] = []
+): VoiceDeletionScope | undefined {
+  let hasDeletedUnits = false;
+  let hasDeletedEpisodes = false;
+  for (const ref of d.refs) {
+    if (ref.startsWith("unit_")) {
+      hasDeletedUnits = true;
+    } else if (ref.startsWith("ep_")) {
+      hasDeletedEpisodes = true;
+    }
+  }
+  if (!(hasDeletedUnits || hasDeletedEpisodes)) {
+    return undefined;
+  }
+  const days = expandedDaysOf(instants);
+  const unitDays = days.length > 0 ? days : dayFilesIn(UNITS);
+  const units = unitDays.flatMap((day) =>
+    rowsOf(join(UNITS, `${day}.jsonl`), Unit)
+  );
+  const deletedUnits = units.filter((u) => isGone(u.id, d));
+  const unitsById = new Map(units.map((u) => [u.id, u]));
+  if (!hasDeletedEpisodes) {
+    return { deletedEpisodes: [], deletedUnits, units, unitsById };
+  }
+  const episodeDays = days.length > 0 ? days : dayFilesIn(EPISODES);
+  const deletedEpisodes = episodeDays
+    .flatMap((day) => rowsOf(join(EPISODES, `${day}.jsonl`), Episode))
+    .filter((ep) => isGone(ep.id, d));
+  return { deletedEpisodes, deletedUnits, units, unitsById };
+}
+
+const unitMatchesTurn = (
+  u: Unit,
+  conversationId: string | undefined,
+  at: string | null | undefined,
+  turnRef: string | undefined
+): boolean => {
+  if (turnRef !== undefined && u.refs.some((r) => refKeyOf(r) === turnRef)) {
+    return true;
+  }
+  if (
+    u.source === "voice" &&
+    conversationId !== undefined &&
+    u.key === conversationId
+  ) {
+    return at === undefined || at === null || at === ""
+      ? true
+      : u.start <= at && at <= u.end;
+  }
+  return false;
+};
+
+/**
+ * Whether a voice turn (a clip or its `before` turn) is hidden by any deletion in `d`:
+ * direct turn deletion/cut (`jobId:turnIndex`), conversation-day unit deletion, frozen chapter unit deletion, or episode deletion.
+ */
+export function isVoiceTurnDeleted(
+  target: {
+    at?: string | null;
+    conversationId?: string;
+    jobId?: string;
+    turnIndex?: number;
+  },
+  d: Deletions = deletionsNow(),
+  scope?: VoiceDeletionScope
+): boolean {
+  const turnRef =
+    target.jobId !== undefined && target.turnIndex !== undefined
+      ? `${target.jobId}:${target.turnIndex}`
+      : undefined;
+  if (turnRef !== undefined && (isGone(turnRef, d) || isCut(turnRef, d))) {
+    return true;
+  }
+  const dayUnit =
+    target.conversationId !== undefined &&
+    target.conversationId !== "" &&
+    target.at !== undefined &&
+    target.at !== null &&
+    target.at !== ""
+      ? voiceUnitId(target.conversationId, localDate(target.at))
+      : undefined;
+  if (dayUnit !== undefined && isGone(dayUnit, d)) {
+    return true;
+  }
+  const resolved = scope ?? voiceDeletionScopeOf(d, [target.at]);
+  if (!resolved) {
+    return false;
+  }
+  if (
+    resolved.deletedUnits.some((u) =>
+      unitMatchesTurn(u, target.conversationId, target.at, turnRef)
+    )
+  ) {
+    return true;
+  }
+  if (resolved.deletedEpisodes.length === 0) {
+    return false;
+  }
+  const turnUnits = new Set<string>();
+  if (dayUnit !== undefined) {
+    turnUnits.add(dayUnit);
+  }
+  for (const u of resolved.units) {
+    if (unitMatchesTurn(u, target.conversationId, target.at, turnRef)) {
+      turnUnits.add(u.id);
+    }
+  }
+  if (turnUnits.size === 0) {
+    return false;
+  }
+  const atMs =
+    target.at !== undefined && target.at !== null && target.at !== ""
+      ? Date.parse(target.at)
+      : Number.NaN;
+  for (const ep of resolved.deletedEpisodes) {
+    if (!ep.units.some((uId) => turnUnits.has(uId))) {
+      continue;
+    }
+    if (
+      ep.start?.includes(" ") &&
+      ep.end?.includes(" ") &&
+      Number.isFinite(atMs)
+    ) {
+      const { from, to } = episodeSpanOf(ep, resolved.unitsById);
+      if (from !== undefined && from !== "" && to !== undefined && to !== "") {
+        const startMs = Date.parse(from);
+        const endMs = Date.parse(to);
+        if (startMs <= atMs && atMs < endMs + MIN) {
+          return true;
+        }
+        continue;
+      }
+    }
+    return true;
+  }
+  return false;
+}
+
 /**
  * Sanitizes a clip's immediately preceding turn for `RequestForOwner.clips[].before`:
- * omits it when empty or when the preceding turn (or its recording) was deleted or cut in Life,
- * resolves `by` in `Said.by` shape ("You" for owner, person name, or null), and strips internal turn/person ids. Pure.
+ * omits it when empty or when the preceding turn, its unit/chapter, or its episode was deleted or cut in Life,
+ * resolves `by` in `Said.by` shape ("You" for owner, person name, or null) from `personId` alone, and strips internal turn/person ids.
  */
 export function shownClipBeforeOf(
   before: ClipBefore | null | undefined,
   d: Deletions = deletionsNow(),
   people?: Pick<People, "nameOf" | "resolve">,
-  names?: Readonly<Record<string, string>>
+  names?: Readonly<Record<string, string>>,
+  conversationId?: string,
+  scope?: VoiceDeletionScope
 ): { by: string | null; text: string } | undefined {
   if (before === null || before === undefined || before.text.trim() === "") {
     return undefined;
   }
-  if (before.jobId !== undefined) {
-    if (before.turnIndex !== undefined) {
-      const turnRef = `${before.jobId}:${before.turnIndex}`;
-      if (isGone(turnRef, d) || isCut(turnRef, d)) {
-        return undefined;
-      }
-    } else if (
-      [...d.refs, ...d.cuts.keys()].some((ref) =>
-        ref.startsWith(`${before.jobId}:`)
-      )
-    ) {
-      return undefined;
-    }
-  }
-  let by: string | null = before.by ?? null;
   if (
-    before.personId !== null &&
-    before.personId !== undefined &&
-    people !== undefined
+    isVoiceTurnDeleted(
+      {
+        at: before.at,
+        conversationId,
+        jobId: before.jobId,
+        turnIndex: before.turnIndex,
+      },
+      d,
+      scope
+    )
   ) {
-    const ref = voicePersonOf(
-      people.resolve,
-      before.personId,
-      before.by ?? names?.[before.personId]
-    );
+    return undefined;
+  }
+  let by: string | null = null;
+  if (before.personId !== null) {
+    const voiceName = names?.[before.personId];
+    const ref =
+      people !== undefined
+        ? voicePersonOf(people.resolve, before.personId, voiceName)
+        : null;
     if (ref === OWNER) {
       by = "You";
-    } else if (ref !== null) {
+    } else if (ref !== null && people !== undefined) {
       by = people.nameOf(ref);
+    } else {
+      by = voiceName ?? null;
     }
   }
   return { by, text: before.text };
@@ -73,8 +253,9 @@ export function shownClipBeforeOf(
 
 /**
  * A queue item's clips and evidence as a card shows them: one of a recording holding words he deleted goes,
- * and any clip's preceding turn (`before`) is omitted when deleted or cut. A turn's key
- * is `<job>:<turn>` (`deletions.ts`) and evidence names no turn, so its whole recording answers for it.
+ * any clip whose turn, unit/chapter, or episode was deleted goes, and any clip's preceding turn (`before`) is omitted
+ * when deleted or cut. A turn's key is `<job>:<turn>` (`deletions.ts`) and evidence names no turn, so its whole recording
+ * or conversation unit/episode answers for it.
  */
 export const shownClipsOf = (
   item: Pick<NamingQueueItem, "clips" | "evidence" | "voices"> & {
@@ -86,13 +267,49 @@ export const shownClipsOf = (
   const touched = (jobId: string) =>
     [...d.refs, ...d.cuts.keys()].some((ref) => ref.startsWith(`${jobId}:`));
   const jobs = new Map(item.voices.map((v) => [v.conversationId, v.jobId]));
+  const conversationsByJob = new Map(
+    item.voices.map((v) => [v.jobId, v.conversationId])
+  );
   // A clip of no audio names no recording of its own: any recording of the item gone answers for it, as evidence's does.
   const gone = item.voices.some((v) => touched(v.jobId));
+  const scope = voiceDeletionScopeOf(d, [
+    ...item.clips.flatMap((c) => [c.at, c.before?.at]),
+    ...item.evidence.map((e) => e.at),
+  ]);
+  const clipConversationOf = (c: NamingQueueItem["clips"][number]) => {
+    const jobId = c.jobId ?? c.audio?.jobId;
+    return (
+      c.conversationId ??
+      (jobId ? conversationsByJob.get(jobId) : undefined) ??
+      item.voices[0]?.conversationId
+    );
+  };
   return {
     clips: item.clips
-      .filter((c) => (c.audio ? !touched(c.audio.jobId) : !gone))
+      .filter((c) => {
+        if (c.audio ? touched(c.audio.jobId) : gone) {
+          return false;
+        }
+        return !isVoiceTurnDeleted(
+          {
+            at: c.at,
+            conversationId: clipConversationOf(c),
+            jobId: c.jobId ?? c.audio?.jobId,
+            turnIndex: c.turnIndex,
+          },
+          d,
+          scope
+        );
+      })
       .map((c): RequestForOwner["clips"][number] => {
-        const before = shownClipBeforeOf(c.before, d, people, item.names);
+        const before = shownClipBeforeOf(
+          c.before,
+          d,
+          people,
+          item.names,
+          clipConversationOf(c),
+          scope
+        );
         const clip: RequestForOwner["clips"][number] = {
           at: c.at,
           audio: c.audio,
@@ -106,7 +323,17 @@ export const shownClipsOf = (
         return clip;
       }),
     evidence: item.evidence.filter(
-      (e) => !touched(jobs.get(e.conversationId) ?? "")
+      (e) =>
+        !touched(jobs.get(e.conversationId) ?? "") &&
+        !isVoiceTurnDeleted(
+          {
+            at: e.at,
+            conversationId: e.conversationId,
+            jobId: jobs.get(e.conversationId),
+          },
+          d,
+          scope
+        )
     ),
   };
 };

@@ -187,10 +187,10 @@ test("a spoken name-card clip strips internal ids from before and omits it when 
     ])
   );
   const clipRead = spyOn(voiceSpeakers, "readTurnClip").mockResolvedValue({
-    at: "2026-11-01T09:00:00.000Z",
+    at: "2026-11-01T09:00:05.000Z",
     audio: { end: 4, jobId: "job-b1", start: 1 },
     before: {
-      by: "Paul",
+      at: "2026-11-01T09:00:00.000Z",
       jobId: "job-b1",
       personId: "vs-paul",
       text: "Paul says Bastien is coming",
@@ -200,6 +200,10 @@ test("a spoken name-card clip strips internal ids from before and omits it when 
     until: null,
     words: [[0, 300, 3]],
   });
+  const voiceNamesRead = spyOn(
+    voiceSpeakers,
+    "readVoiceNames"
+  ).mockResolvedValue({ "vs-paul": "Paul" });
   try {
     const [kept] = [...(await readNameContexts(wanted, people, held)).values()];
     expect(kept?.clips[0]?.before).toEqual({
@@ -235,6 +239,7 @@ test("a spoken name-card clip strips internal ids from before and omits it when 
     rmSync(CORRECTIONS, { force: true });
     spoken.mockRestore();
     clipRead.mockRestore();
+    voiceNamesRead.mockRestore();
   }
 });
 

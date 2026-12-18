@@ -18,7 +18,6 @@ import {
   jobTurns,
   quietForTurns,
   readConversation,
-  readOwnerPerson,
   speakerOf,
   turnsIn,
   voiceId,
@@ -48,19 +47,20 @@ export function keptAt(map: JobMap, at: number) {
   return i < 0 ? null : { end, prepared: (startsOf(map)[i] ?? 0) + at - start };
 }
 
-/** The immediately preceding visible turn in the same conversation (`naming-clips.ts`). */
+/** Immediately preceding visible turn in the same conversation (`naming-clips.ts`). IDs only; clients resolve display labels. */
 export interface TurnBefore {
-  by: string | null;
+  at: string;
   jobId: string;
   personId: string | null;
   text: string;
   turnIndex: number;
 }
 
+/** Maximum silence gap (seconds) between a preceding turn and a clip turn for `before` to stay relevant. */
+const MAX_BEFORE_GAP_SECONDS = 45;
+
 // One transcript turn as intelligence and search read it.
 export interface LoadedTurn {
-  /** Immediately preceding turn in the same conversation when visible (null/absent when none, media, or quiet-hidden). */
-  before?: TurnBefore | null;
   // Capture instant of its end (ISO).
   endedAt: string | null;
   // Its end in capture time, in seconds since the epoch.
@@ -187,8 +187,7 @@ export function loadTurns(db: Db, conversationId: string) {
     db,
     rows.map((t) => t.jobId)
   );
-  const ownerId = readOwnerPerson(db)?.id ?? null;
-  const shown = rows.flatMap((t, i) => {
+  const shown = rows.flatMap((t) => {
     const assignedTo = speakerOf(
       assigned.get(t.jobId),
       t.speakerLabel,
@@ -198,40 +197,11 @@ export function loadTurns(db: Db, conversationId: string) {
     if (!visible) {
       return [];
     }
-    let before: TurnBefore | null = null;
-    const prev = i > 0 ? rows[i - 1] : undefined;
-    if (prev !== undefined) {
-      const prevAssigned = speakerOf(
-        assigned.get(prev.jobId),
-        prev.speakerLabel,
-        prev.turnIndex
-      );
-      const prevVisible = visibleWords(
-        prev,
-        prevAssigned?.status === "media",
-        quiet
-      );
-      if (prevVisible !== null && prevVisible.text.trim() !== "") {
-        const prevPerson = personOf(prevAssigned);
-        before = {
-          by: prevPerson
-            ? prevPerson.id === ownerId
-              ? "You"
-              : prevPerson.name
-            : null,
-          jobId: prev.jobId,
-          personId: prevPerson?.id ?? null,
-          text: prevVisible.text,
-          turnIndex: prev.turnIndex,
-        };
-      }
-    }
     const { kept, text } = visible;
     const from = kept[0]?.start ?? t.startAt.getTime();
     const to = kept.at(-1)?.end ?? t.endAt.getTime();
     return [
       {
-        before,
         endedAt: new Date(to).toISOString(),
         endSeconds: to / 1000,
         languageCode: t.language,
@@ -258,6 +228,93 @@ export function loadTurns(db: Db, conversationId: string) {
     range: [start.getTime(), end.getTime()] as const,
     turns: loaded,
   };
+}
+
+/**
+ * Computes the immediately preceding visible turn (`TurnBefore`) for each turn in a conversation,
+ * called only by clip readers (`naming-clips.ts`), never by every `loadTurns`.
+ * Omits `before` when there is no preceding turn, when the preceding raw turn is media/TV or quiet-hidden
+ * (never skipping over hidden speech), when it is the same voice/person as the clip, or when the silence gap exceeds 45 s.
+ */
+export function readConversationBefores(
+  db: Db,
+  conversationId: string
+): Map<string, TurnBefore> {
+  const out = new Map<string, TurnBefore>();
+  const conversation = readConversation(db, conversationId);
+  if (!conversation) {
+    return out;
+  }
+  const rows = turnsIn(
+    db,
+    conversation.captureStartedAt,
+    conversation.captureEndedAt
+  );
+  if (rows.length < 2) {
+    return out;
+  }
+  const quiet = quietForTurns(db, rows);
+  const assigned = assignmentsByJob(
+    db,
+    rows.map((t) => t.jobId)
+  );
+  for (let i = 1; i < rows.length; i += 1) {
+    const t = rows[i];
+    const prev = rows[i - 1];
+    if (!(t && prev)) {
+      continue;
+    }
+    const curAssigned = speakerOf(
+      assigned.get(t.jobId),
+      t.speakerLabel,
+      t.turnIndex
+    );
+    const prevAssigned = speakerOf(
+      assigned.get(prev.jobId),
+      prev.speakerLabel,
+      prev.turnIndex
+    );
+    const curVisible = visibleWords(t, curAssigned?.status === "media", quiet);
+    const prevVisible = visibleWords(
+      prev,
+      prevAssigned?.status === "media",
+      quiet
+    );
+    if (
+      curVisible === null ||
+      prevVisible === null ||
+      prevVisible.text.trim() === ""
+    ) {
+      continue;
+    }
+    const curPerson = personOf(curAssigned);
+    const prevPerson = personOf(prevAssigned);
+    const isSameSpeakerLabel =
+      prev.jobId === t.jobId &&
+      prev.speakerLabel !== null &&
+      prev.speakerLabel === t.speakerLabel;
+    const isSamePerson =
+      curPerson !== null &&
+      prevPerson !== null &&
+      curPerson.id === prevPerson.id;
+    if (isSameSpeakerLabel || isSamePerson) {
+      continue;
+    }
+    const curStartMs = curVisible.kept[0]?.start ?? t.startAt.getTime();
+    const prevStartMs = prevVisible.kept[0]?.start ?? prev.startAt.getTime();
+    const prevEndMs = prevVisible.kept.at(-1)?.end ?? prev.endAt.getTime();
+    if ((curStartMs - prevEndMs) / 1000 > MAX_BEFORE_GAP_SECONDS) {
+      continue;
+    }
+    out.set(`${t.jobId}:${t.turnIndex}`, {
+      at: new Date(prevStartMs).toISOString(),
+      jobId: prev.jobId,
+      personId: prevPerson?.id ?? null,
+      text: prevVisible.text,
+      turnIndex: prev.turnIndex,
+    });
+  }
+  return out;
 }
 
 // The one hiding rule (summaries, search, the feed): a word that starts inside a quiet

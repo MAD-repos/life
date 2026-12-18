@@ -473,7 +473,11 @@ export async function withVoiceGuesses<I extends NamingQueueItem>(
     items.flatMap((i) => i.voices.map((v) => voiceKey(v.jobId, v.speakerLabel)))
   );
   const idsOf = (i: I) =>
-    [i.personId, ...i.likely].filter((id): id is string => id !== null);
+    [
+      i.personId,
+      ...i.likely,
+      ...i.clips.map((c) => c.before?.personId ?? null),
+    ].filter((id): id is string => id !== null);
   const [rawGuesses, names] = await Promise.all([
     jobs.length > 0
       ? monthsOf(jobs).then((m) =>

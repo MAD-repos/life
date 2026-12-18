@@ -1,7 +1,10 @@
 import { SourceName } from "../../core/source-name";
 import type { Unit } from "../../records/unit";
 import type { Unresolved } from "../../records/unresolved";
-import { readTurnClip } from "../../sources/voice-server/voice-server-speakers";
+import {
+  readTurnClip,
+  readVoiceNames,
+} from "../../sources/voice-server/voice-server-speakers";
 import { parseTurnRef } from "../../sources/voice-server/voice-turns";
 import { deletionsNow } from "../corrections/corrections";
 import { isCut, isGone } from "../corrections/deletions";
@@ -20,7 +23,11 @@ import { readEach, spokenLines } from "../units/unit-words";
 import { isFrozen } from "../units/units";
 import type { Quote } from "./owner-request-quotes";
 import type { RequestForOwner, Said } from "./requests-for-owner";
-import { shownClipBeforeOf } from "./voice-owner-requests";
+import {
+  isVoiceTurnDeleted,
+  shownClipBeforeOf,
+  voiceDeletionScopeOf,
+} from "./voice-owner-requests";
 
 // What a name check shows of its sentence: the line of the unit that holds the name, verbatim, with who said it, to
 // whom, when; for a spoken one, its clip and the voice server's word timings. One unit read per
@@ -110,13 +117,58 @@ export async function readNameContexts(
           !isGone(found.ref, d) &&
           !isCut(found.ref, d) &&
           (await readTurnClip(turn.jobId, turn.turnIndex).catch(() => null));
-        const clip = rawClip
-          ? (() => {
-              const { before: rawBefore, ...rest } = rawClip;
-              const before = shownClipBeforeOf(rawBefore, d, people);
-              return before === undefined ? rest : { ...rest, before };
-            })()
-          : null;
+        const clipScope = rawClip
+          ? voiceDeletionScopeOf(d, [rawClip.at, rawClip.before?.at])
+          : undefined;
+        const clipHidden = Boolean(
+          rawClip &&
+            isVoiceTurnDeleted(
+              {
+                at: rawClip.at,
+                conversationId: rawClip.conversationId ?? unit.key,
+                jobId: rawClip.jobId ?? turn.jobId,
+                turnIndex: rawClip.turnIndex ?? turn.turnIndex,
+              },
+              d,
+              clipScope
+            )
+        );
+        let beforeNames: Record<string, string> | undefined;
+        if (
+          rawClip &&
+          !clipHidden &&
+          rawClip.before?.personId !== null &&
+          rawClip.before?.personId !== undefined &&
+          rawClip.before.personId !== ""
+        ) {
+          beforeNames = await readVoiceNames([rawClip.before.personId]).catch(
+            () => ({})
+          );
+        }
+        const clip: RequestForOwner["clips"][number] | null =
+          rawClip && !clipHidden
+            ? (() => {
+                const before = shownClipBeforeOf(
+                  rawClip.before,
+                  d,
+                  people,
+                  beforeNames,
+                  rawClip.conversationId ?? unit.key,
+                  clipScope
+                );
+                const out: RequestForOwner["clips"][number] = {
+                  at: rawClip.at,
+                  audio: rawClip.audio,
+                  text: rawClip.text,
+                  until: rawClip.until,
+                  words: rawClip.words,
+                };
+                if (before !== undefined) {
+                  out.before = before;
+                }
+                return out;
+              })()
+            : null;
         const show = (l: SourceLine) => saidOf(l, unit.source, to, people);
         const context = {
           clips: clip ? [clip] : [],

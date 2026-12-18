@@ -1748,8 +1748,9 @@
       "ClipBefore": {
         "type": ["object", "null"],
         "properties": {
-          "by": {
-            "type": ["string", "null"]
+          "at": {
+            "type": "string",
+            "format": "date-time"
           },
           "jobId": {
             "type": "string",
@@ -1766,7 +1767,7 @@
             "type": "integer"
           }
         },
-        "required": ["by", "jobId", "personId", "text", "turnIndex"]
+        "required": ["at", "jobId", "personId", "text", "turnIndex"]
       },
       "Person": {
         "type": "object",

@@ -88,10 +88,11 @@ const Voice = z.object({
   speakerLabel: z.string(),
 });
 
-// Immediately preceding visible turn in the same conversation; omitted when none, marked media/TV, or hidden in a quiet range.
+// Immediately preceding visible turn in the same conversation (IDs only; clients resolve display labels).
+// Omitted when none, marked media/TV, hidden in a quiet range, spoken by the same voice/person, or >45 s before the clip.
 const ClipBefore = z
   .object({
-    by: z.string().nullable(),
+    at: z.iso.datetime(),
     jobId: z.uuid(),
     personId: z.uuid().nullable(),
     text: z.string(),

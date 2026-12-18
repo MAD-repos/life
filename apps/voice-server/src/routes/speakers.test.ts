@@ -374,68 +374,93 @@ test("clips[].before exposes the immediately preceding turn on /turns/clip and /
     ])
     .run();
 
-  const { jobId } = seedConversation(env.db, [
-    {
-      end: 8,
-      speakerId: "paul_spk",
-      start: 0,
-      text: "Hey Claire, can you send the file?",
-    },
-    {
-      end: 16,
-      speakerId: "claire_spk",
-      start: 9,
-      text: "Sure, I will send it tonight.",
-    },
-    {
-      end: 24,
-      speakerId: "owner_spk",
-      start: 17,
-      text: "Thanks Claire, appreciate it.",
-    },
-    {
-      end: 32,
-      speakerId: "claire_spk",
-      start: 25,
-      text: "No problem at all.",
-    },
-    {
-      end: 40,
-      speakerId: "unnamed_spk",
-      start: 33,
-      text: "Anyone want coffee?",
-    },
-    {
-      end: 48,
-      speakerId: "claire_spk",
-      start: 41,
-      text: "Yes please, black coffee.",
-    },
-    {
-      end: 56,
-      speakerId: "tv_spk",
-      start: 49,
-      text: "And now the evening news bulletin.",
-    },
-    {
-      end: 64,
-      speakerId: "claire_spk",
-      start: 57,
-      text: "Can you turn the volume down?",
-    },
-    {
-      end: 72,
-      speakerId: "owner_spk",
-      start: 65,
-      text: "Secret dictation note.",
-    },
-    {
-      end: 80,
-      speakerId: "claire_spk",
-      start: 73,
-      text: "See you tomorrow morning.",
-    },
-  ]);
+  const { id: convId, jobId } = seedConversation(
+    env.db,
+    [
+      {
+        end: 8,
+        speakerId: "paul_spk",
+        start: 0,
+        text: "Hey Claire, can you send the file?",
+      },
+      {
+        end: 16,
+        speakerId: "claire_spk",
+        start: 9,
+        text: "Sure, I will send it tonight.",
+      },
+      {
+        end: 24,
+        speakerId: "owner_spk",
+        start: 17,
+        text: "Thanks Claire, appreciate it.",
+      },
+      {
+        end: 32,
+        speakerId: "claire_spk",
+        start: 25,
+        text: "No problem at all.",
+      },
+      {
+        end: 40,
+        speakerId: "unnamed_spk",
+        start: 33,
+        text: "Anyone want coffee?",
+      },
+      {
+        end: 48,
+        speakerId: "claire_spk",
+        start: 41,
+        text: "Yes please, black coffee.",
+      },
+      {
+        end: 56,
+        speakerId: "tv_spk",
+        start: 49,
+        text: "And now the evening news bulletin.",
+      },
+      {
+        end: 64,
+        speakerId: "claire_spk",
+        start: 57,
+        text: "Can you turn the volume down?",
+      },
+      {
+        end: 72,
+        speakerId: "owner_spk",
+        start: 65,
+        text: "Secret dictation note.",
+      },
+      {
+        end: 80,
+        speakerId: "claire_spk",
+        start: 73,
+        text: "See you tomorrow morning.",
+      },
+      // Turn 10: same speaker label as turn 9 -> omitted.
+      {
+        end: 88,
+        speakerId: "claire_spk",
+        start: 82,
+        text: "Also I will bring the keys.",
+      },
+      // Turn 11: gap of 52 s after turn 10 (140 - 88 > 45 s) -> omitted.
+      {
+        end: 148,
+        speakerId: "paul_spk",
+        start: 140,
+        text: "Still here?",
+      },
+      // Turn 12: different label (`paul_spk_2`) assigned to the same person (`paulId`) -> omitted.
+      {
+        end: 156,
+        speakerId: "paul_spk_2",
+        start: 150,
+        text: "Good, let's head out.",
+      },
+    ],
+    { ms: 200_000 }
+  );
 
   env.db
     .insert(speakerAssignments)
@@ -445,6 +470,13 @@ test("clips[].before exposes the immediately preceding turn on /turns/clip and /
         personId: paulId,
         source: "owner",
         speakerLabel: "paul_spk",
+        status: "person",
+      },
+      {
+        jobId,
+        personId: paulId,
+        source: "owner",
+        speakerLabel: "paul_spk_2",
         status: "person",
       },
       {
@@ -464,6 +496,10 @@ test("clips[].before exposes the immediately preceding turn on /turns/clip and /
     ])
     .run();
 
+  // `loadTurns` stays lean and never computes `before`.
+  const loaded = loadTurns(env.db, convId);
+  expect(loaded?.turns.every((t) => !("before" in t))).toBe(true);
+
   // Hide turn 8 ("Secret dictation note.") in a quiet range (2026-10-01T02:01:04Z..02:01:13Z).
   const baseMs = Date.parse("2026-10-01T02:00:00.000Z");
   addQuietRange(env.db, {
@@ -475,8 +511,8 @@ test("clips[].before exposes the immediately preceding turn on /turns/clip and /
 
   const clipSchema = z.object({
     before: z
-      .object({
-        by: z.string().nullable(),
+      .strictObject({
+        at: z.string(),
         jobId: z.string(),
         personId: z.string().nullable(),
         text: z.string(),
@@ -498,27 +534,27 @@ test("clips[].before exposes the immediately preceding turn on /turns/clip and /
   // Turn 0 has no preceding turn.
   expect((await clipAt(0)).before).toBeUndefined();
 
-  // Turn 1 follows Paul -> by: "Paul".
+  // Turn 1 follows Paul -> IDs only (personId: paulId, no display label).
   expect((await clipAt(1)).before).toEqual({
-    by: "Paul",
+    at: new Date(baseMs).toISOString(),
     jobId,
     personId: paulId,
     text: "Hey Claire, can you send the file?",
     turnIndex: 0,
   });
 
-  // Turn 3 follows the owner -> by: "You".
+  // Turn 3 follows the owner -> IDs only (personId: ownerId; Life decides "You").
   expect((await clipAt(3)).before).toEqual({
-    by: "You",
+    at: new Date(baseMs + 17_000).toISOString(),
     jobId,
     personId: ownerId,
     text: "Thanks Claire, appreciate it.",
     turnIndex: 2,
   });
 
-  // Turn 5 follows an unnamed speaker -> by: null.
+  // Turn 5 follows an unnamed speaker -> personId: null.
   expect((await clipAt(5)).before).toEqual({
-    by: null,
+    at: new Date(baseMs + 33_000).toISOString(),
     jobId,
     personId: null,
     text: "Anyone want coffee?",
@@ -531,6 +567,15 @@ test("clips[].before exposes the immediately preceding turn on /turns/clip and /
   // Turn 9 follows a quiet-hidden dictation turn -> omitted.
   expect((await clipAt(9)).before).toBeUndefined();
 
+  // Turn 10 follows the same voice (`claire_spk`) -> omitted.
+  expect((await clipAt(10)).before).toBeUndefined();
+
+  // Turn 11 follows a >45 s gap (52 s after turn 10) -> omitted.
+  expect((await clipAt(11)).before).toBeUndefined();
+
+  // Turn 12 follows the same assigned person (`paulId`, different label) -> omitted.
+  expect((await clipAt(12)).before).toBeUndefined();
+
   // Also verify GET /naming-queue carries `before` through its Clip contract by seeding a >300-word clip turn.
   const longWords = Array.from({ length: 300 }, (_, i) => ({
     end: 9 + (i + 1) * 0.03,
@@ -540,6 +585,7 @@ test("clips[].before exposes the immediately preceding turn on /turns/clip and /
     start: 9 + i * 0.03,
     text: "word",
   }));
+  const queueBaseMs = Date.parse("2026-10-01T04:00:00.000Z");
   const { id: queueConvId, jobId: queueJobId } = seedConversation(
     env.db,
     [
@@ -557,7 +603,7 @@ test("clips[].before exposes the immediately preceding turn on /turns/clip and /
       },
     ],
     {
-      at: Date.parse("2026-10-01T04:00:00Z"),
+      at: queueBaseMs,
       words: [
         {
           end: 8,
@@ -627,8 +673,8 @@ test("clips[].before exposes the immediately preceding turn on /turns/clip and /
       (v) => v.jobId === queueJobId && v.speakerLabel === "claire_q"
     )
   );
-  expect(claireCard?.clips[0]?.before).toMatchObject({
-    by: "Paul",
+  expect(claireCard?.clips[0]?.before).toEqual({
+    at: new Date(queueBaseMs).toISOString(),
     jobId: queueJobId,
     personId: paulId,
     text: "Hey Claire, can you send the file?",

@@ -16,6 +16,7 @@ export {
   type LoadedTurn,
   loadTurns,
   personOf,
+  readConversationBefores,
   shownWords,
   type TurnBefore,
   timedWords,

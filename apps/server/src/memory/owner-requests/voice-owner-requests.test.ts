@@ -1,7 +1,12 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { Clip } from "../../sources/voice-server/voice-server-speakers";
 import { cutOf, NO_DELETIONS } from "../corrections/deletions";
 import type { GuessedQueueItem } from "../people/voice-guesses";
+import { EPISODES, UNITS } from "../store/memory-paths";
+import { localDate } from "../time/zone-store";
+import { voiceUnitId } from "../units/unit-ids";
 import { shownClipsOf, voiceConfirmationsOf } from "./voice-owner-requests";
 
 // Made-up people. His ask of 22 Nov: each guess on a voice card shows why it was guessed.
@@ -194,48 +199,91 @@ test("a voice Life is sure is TV or a stranger asks that first, never names anyo
   expect(ids(dana!.check)[0]).toBe("is-them");
 });
 
-test("clips[].before parses through voice-server-speakers Clip, resolves by in Said.by shape, strips internal ids, and omits deleted or cut turns", () => {
+test("clips[].before requires jobId and turnIndex, resolves by in Life from personId alone, strips internal ids, and hides turns, units, frozen chapters, and episodes", () => {
+  // Missing jobId or turnIndex is rejected by Life's Clip parser (P2).
+  expect(() =>
+    Clip.parse({
+      at: "2026-10-14T10:00:05.000Z",
+      audio: { end: 4, jobId: "job-2", start: 1 },
+      before: {
+        at: "2026-10-14T10:00:00.000Z",
+        personId: null,
+        text: "Missing ids",
+      },
+      text: "Hello",
+      until: null,
+      words: [],
+    })
+  ).toThrow();
+
   const parsedClip = Clip.parse({
-    at: "2026-10-14T10:00:05.000Z",
+    at: "2026-10-14T10:05:05.000Z",
     audio: { end: 4, jobId: "job-2", start: 1 },
     before: {
-      by: "Dana Voice",
+      at: "2026-10-14T10:04:55.000Z",
       jobId: "job-1",
       personId: "spk-dana",
       text: "Hey Claire, can you send the file?",
       turnIndex: 3,
     },
+    conversationId: "c1",
+    jobId: "job-2",
     text: "Sure, I will send it tonight.",
+    turnIndex: 4,
     until: null,
     words: [[0, 300, 5]],
   });
 
   const ownerClip = Clip.parse({
-    at: "2026-10-14T10:01:05.000Z",
+    at: "2026-10-14T10:06:05.000Z",
     audio: { end: 8, jobId: "job-2", start: 5 },
     before: {
-      by: "Avery",
+      at: "2026-10-14T10:05:55.000Z",
       jobId: "job-2",
       personId: "spk-owner",
       text: "Thanks Claire!",
-      turnIndex: 4,
+      turnIndex: 5,
     },
+    conversationId: "c1",
+    jobId: "job-2",
     text: "No problem.",
+    turnIndex: 6,
+    until: null,
+    words: [[0, 300, 2]],
+  });
+
+  const voiceOnlyClip = Clip.parse({
+    at: "2026-10-14T10:07:05.000Z",
+    audio: { end: 10, jobId: "job-2", start: 8 },
+    before: {
+      at: "2026-10-14T10:06:55.000Z",
+      jobId: "job-2",
+      personId: "spk-paul-voice-only",
+      text: "Paul checking in.",
+      turnIndex: 7,
+    },
+    conversationId: "c1",
+    jobId: "job-2",
+    text: "Hi Paul.",
+    turnIndex: 8,
     until: null,
     words: [[0, 300, 2]],
   });
 
   const unnamedClip = Clip.parse({
-    at: "2026-10-14T10:02:05.000Z",
+    at: "2026-10-14T10:08:05.000Z",
     audio: { end: 12, jobId: "job-2", start: 9 },
     before: {
-      by: null,
+      at: "2026-10-14T10:07:55.000Z",
       jobId: "job-2",
       personId: null,
       text: "Anyone want coffee?",
-      turnIndex: 5,
+      turnIndex: 9,
     },
+    conversationId: "c1",
+    jobId: "job-2",
     text: "Yes please.",
+    turnIndex: 10,
     until: null,
     words: [[0, 300, 3]],
   });
@@ -251,7 +299,7 @@ test("clips[].before parses through voice-server-speakers Clip, resolves by in S
   };
 
   const item: GuessedQueueItem = {
-    clips: [parsedClip, ownerClip, unnamedClip],
+    clips: [parsedClip, ownerClip, voiceOnlyClip, unnamedClip],
     conversations: 1,
     evidence: [],
     guessed: [],
@@ -260,6 +308,7 @@ test("clips[].before parses through voice-server-speakers Clip, resolves by in S
     kind: "new_person",
     likely: [],
     name: null,
+    names: { "spk-paul-voice-only": "Paul" },
     personId: null,
     voices: [{ conversationId: "c1", jobId: "job-2", speakerLabel: "A" }],
     words: 40,
@@ -275,11 +324,15 @@ test("clips[].before parses through voice-server-speakers Clip, resolves by in S
     text: "Thanks Claire!",
   });
   expect(card?.check.clips[2]?.before).toEqual({
+    by: "Paul",
+    text: "Paul checking in.",
+  });
+  expect(card?.check.clips[3]?.before).toEqual({
     by: null,
     text: "Anyone want coffee?",
   });
 
-  // When the preceding turn (in job-1:3) is deleted or cut, `before` is omitted while the non-deleted clip from job-2 stays.
+  // 1. Direct turn deletion or cut hides `before` while keeping the non-deleted clip from job-2.
   for (const d of [
     { ...NO_DELETIONS, refs: new Set(["job-1:3"]) },
     {
@@ -294,5 +347,147 @@ test("clips[].before parses through voice-server-speakers Clip, resolves by in S
     );
     expect(shown.clips).toHaveLength(1);
     expect(shown.clips[0]?.before).toBeUndefined();
+  }
+
+  // 2. Deleted conversation-day unit hides both the clip and `before`.
+  const convDay = localDate("2026-10-14T10:05:05.000Z");
+  const convUnitId = voiceUnitId("c1", convDay);
+  const byConvUnit = shownClipsOf(
+    { clips: [parsedClip], evidence: [], voices: item.voices },
+    { ...NO_DELETIONS, refs: new Set([convUnitId]) },
+    resolvingPeople
+  );
+  expect(byConvUnit.clips).toEqual([]);
+
+  // 3. Deleted frozen chapter unit:
+  //    - Chapter 1 covers `before` (10:04:55) only -> hides `before` while keeping the clip in Chapter 2 (10:05:05).
+  //    - Chapter 2 covers the clip (10:05:05) -> hides the clip itself too.
+  // 4. Deleted episode covering Chapter 1 or Chapter 2 hides `before` and the clip respectively.
+  const unitFile = join(UNITS, `${convDay}.jsonl`);
+  const episodeFile = join(EPISODES, `${convDay}.jsonl`);
+  const ch1Id = "unit_0000000000c1";
+  const ch2Id = "unit_0000000000c2";
+  const ep1Id = "ep_0000000000e1";
+  const ep2Id = "ep_0000000000e2";
+  mkdirSync(UNITS, { recursive: true });
+  mkdirSync(EPISODES, { recursive: true });
+  try {
+    writeFileSync(
+      unitFile,
+      [
+        JSON.stringify({
+          date: convDay,
+          end: "2026-10-14T10:05:00.000Z",
+          hash: "aaaaaaaaaaaaaaaa",
+          id: ch1Id,
+          key: "c1",
+          people: [],
+          refs: ["job-0:0@2026-10-14T10:00:00.000Z"],
+          schemaVersion: 1,
+          source: "voice",
+          start: "2026-10-14T10:00:00.000Z",
+          stats: { chars: 40, fromMe: 0, items: 1 },
+          summary: "Chapter 1 summary",
+          title: "Chapter 1",
+        }),
+        JSON.stringify({
+          date: convDay,
+          end: "2026-10-14T10:10:00.000Z",
+          hash: "bbbbbbbbbbbbbbbb",
+          id: ch2Id,
+          key: "c1",
+          people: [],
+          refs: ["job-0:9@2026-10-14T10:05:01.000Z"],
+          schemaVersion: 1,
+          source: "voice",
+          start: "2026-10-14T10:05:01.000Z",
+          stats: { chars: 40, fromMe: 0, items: 1 },
+          summary: "Chapter 2 summary",
+          title: "Chapter 2",
+        }),
+      ].join("\n") + "\n"
+    );
+    writeFileSync(
+      episodeFile,
+      [
+        JSON.stringify({
+          copies: [],
+          day: convDay,
+          end: null,
+          id: ep1Id,
+          importance: 2,
+          madeBy: {
+            model: "test",
+            prompt: "test.v1",
+            run: "2026-10-14T23-00-00Z",
+          },
+          people: [],
+          place: null,
+          schemaVersion: 1,
+          start: null,
+          title: "Episode 1",
+          units: [ch1Id],
+          what: "Episode 1 summary",
+          within: null,
+        }),
+        JSON.stringify({
+          copies: [],
+          day: convDay,
+          end: null,
+          id: ep2Id,
+          importance: 2,
+          madeBy: {
+            model: "test",
+            prompt: "test.v1",
+            run: "2026-10-14T23-00-00Z",
+          },
+          people: [],
+          place: null,
+          schemaVersion: 1,
+          start: null,
+          title: "Episode 2",
+          units: [ch2Id],
+          what: "Episode 2 summary",
+          within: null,
+        }),
+      ].join("\n") + "\n"
+    );
+
+    // Deleting Chapter 1 hides `before` (10:04:55), while the clip in Chapter 2 (10:05:05) stays.
+    const ch1Deleted = shownClipsOf(
+      { clips: [parsedClip], evidence: [], voices: item.voices },
+      { ...NO_DELETIONS, refs: new Set([ch1Id]) },
+      resolvingPeople
+    );
+    expect(ch1Deleted.clips).toHaveLength(1);
+    expect(ch1Deleted.clips[0]?.before).toBeUndefined();
+
+    // Deleting Chapter 2 hides the clip itself (closing the live leak on main).
+    const ch2Deleted = shownClipsOf(
+      { clips: [parsedClip], evidence: [], voices: item.voices },
+      { ...NO_DELETIONS, refs: new Set([ch2Id]) },
+      resolvingPeople
+    );
+    expect(ch2Deleted.clips).toEqual([]);
+
+    // Deleting Episode 1 (holding Chapter 1) hides `before` while keeping the clip in Chapter 2.
+    const ep1Deleted = shownClipsOf(
+      { clips: [parsedClip], evidence: [], voices: item.voices },
+      { ...NO_DELETIONS, refs: new Set([ep1Id]) },
+      resolvingPeople
+    );
+    expect(ep1Deleted.clips).toHaveLength(1);
+    expect(ep1Deleted.clips[0]?.before).toBeUndefined();
+
+    // Deleting Episode 2 (holding Chapter 2) hides the clip itself.
+    const ep2Deleted = shownClipsOf(
+      { clips: [parsedClip], evidence: [], voices: item.voices },
+      { ...NO_DELETIONS, refs: new Set([ep2Id]) },
+      resolvingPeople
+    );
+    expect(ep2Deleted.clips).toEqual([]);
+  } finally {
+    rmSync(unitFile, { force: true });
+    rmSync(episodeFile, { force: true });
   }
 });
