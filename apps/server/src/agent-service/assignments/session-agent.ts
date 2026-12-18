@@ -2,9 +2,16 @@ import type { AgentRow } from "../../agent-service-reads/agent-service-read";
 import { modelOf } from "../../agent-service-reads/agent-service-read";
 import { isRegistrationAssignment } from "../../agent-service-reads/requested-work";
 import type { AgentRole } from "../../core/agent-role";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { isOwnLife } from "../../core/platform";
 import { requestedWorkSince } from "../../core/settings";
 import { readInForce } from "../../memory/ledger/instructions";
+import {
+  readMatterById,
+  readMergedInto,
+} from "../../memory/matters/matter-index-reads";
+import { titleOfMatter } from "../../records/matter-event";
 import { isReadsOnlyRole } from "../../records/registered-agent";
 import type { AgentPower, Agent as SessionAgent } from "../runtimes/contract";
 import { PrePromptCancelled } from "../runtimes/contract";
@@ -29,6 +36,64 @@ const ROLE_NAMES: Record<AgentRole, string> = {
   main: "Ask Life",
   siri: "Ask Life from Siri",
 };
+
+/** The longest matter title a worker's session title carries, in characters: past it, cut with "…". */
+const MATTER_TITLE_MAX = 60;
+
+/**
+ * A session's title (the runtime tags it as Life's): a standing role's name, else the worker's name (or "Worker"),
+ * followed for a worker by `matterTitle`, the title of the matter its turn works on, trimmed to `MATTER_TITLE_MAX`. Pure.
+ */
+export function sessionTitleOf(
+  a: Pick<AgentRow, "name" | "role">,
+  matterTitle?: string
+): string {
+  const base = a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? "Worker";
+  const matter = matterTitle?.replace(/\s+/g, " ").trim();
+  if (a.role || !matter) {
+    return base;
+  }
+  const cut =
+    matter.length > MATTER_TITLE_MAX
+      ? `${matter.slice(0, MATTER_TITLE_MAX - 1).trimEnd()}…`
+      : matter;
+  return `${base} · ${cut}`;
+}
+
+/** Matter `id`'s current title in Life's matter record, its merges followed; none when absent. */
+const readMatterTitle = (id: string): string | undefined => {
+  const m = readMatterById(readMergedInto()(id));
+  return m ? titleOfMatter(m) : undefined;
+};
+
+/**
+ * The title of the matter assignment `assignmentId` works on, from Life's own matter record (never a brief or an
+ * event's words); none without an assignment or a matter. Best effort: a failed read is logged and answers none.
+ */
+export function readAssignmentMatterTitle(
+  db: AgentService["db"],
+  assignmentId: string | undefined,
+  readTitle: (matterId: string) => string | undefined = readMatterTitle
+): string | undefined {
+  if (assignmentId === undefined) {
+    return undefined;
+  }
+  try {
+    const row = db
+      .query<{ matter_id: string | null }, [string]>(
+        "select matter_id from assignment where id = ?"
+      )
+      .get(assignmentId);
+    return row?.matter_id ? readTitle(row.matter_id) : undefined;
+  } catch (error) {
+    log("agent-service.turn", {
+      assignment: assignmentId,
+      what: "matter_title_unread",
+      ...errorOf(error),
+    });
+    return undefined;
+  }
+}
 
 /** The main and Siri sessions' effort when neither he nor the agent service's settings set one: every runtime takes `low`. */
 const MAIN_EFFORT = "low";
@@ -124,6 +189,9 @@ export function sessionAgentFor(
     power: powerOfSession(a, grant),
     // The Siri session's brief is all it holds: no agent tool contract, for it has no agent tool.
     rules: a.role === "siri" ? readSiriBrief() : rulesOf(profile, isOwnLife()),
-    title: a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? "Worker",
+    title: sessionTitleOf(
+      a,
+      a.role ? undefined : readAssignmentMatterTitle(db, start.assignmentId)
+    ),
   };
 }

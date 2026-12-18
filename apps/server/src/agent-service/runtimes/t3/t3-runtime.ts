@@ -437,6 +437,32 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   const active = new Map<string, Active>();
   /** Each thread's unload after its last run: the next turn on it waits for it. */
   const unloading = new Map<string, Promise<void>>();
+  /** The title Life last gave each thread in this process: a turn renames its thread only when its title differs. */
+  const titles = new Map<string, string>();
+
+  /**
+   * Gives thread `threadId` `title` (T3's own rename, `thread.metadata.update`, as T3's app sends it), unless Life gave
+   * it that title already. Never awaited by a turn and never throws: a failed rename is logged and tried again next turn.
+   */
+  const retitle = (client: T3Client, threadId: string, title: string) => {
+    if (titles.get(threadId) === title) {
+      return;
+    }
+    titles.set(threadId, title);
+    client
+      .dispatch({ threadId, title, type: "thread.metadata.update" })
+      .catch((error: unknown) => {
+        if (titles.get(threadId) === title) {
+          titles.delete(threadId);
+        }
+        log("agent-service.runtime", {
+          runtime: "t3",
+          thread: threadId,
+          what: "t3.rename_failed",
+          ...errorOf(error),
+        });
+      });
+  };
 
   const up = () => {
     running ??= (async () => {
@@ -746,8 +772,10 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         runId: () => follower.runId,
       });
 
+      const title = lifeTitleOf(agent.title);
       try {
         if (threadId === ref) {
+          retitle(r.client, threadId, title);
           await r.client.dispatch({
             attachments: [],
             createdBy: "user",
@@ -777,9 +805,10 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
             projectId,
             runtimeMode: "full-access",
             threadId,
-            title: lifeTitleOf(agent.title),
+            title,
             workspaceStrategy: { type: "root" },
           });
+          titles.set(threadId, title);
         }
       } catch (error) {
         active.delete(threadId);

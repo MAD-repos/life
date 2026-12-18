@@ -897,6 +897,60 @@ test("a worker's first turn launches its own thread in its folder; its next turn
   expect(await next.ended).toMatchObject({ ok: true });
 });
 
+test("a worker's thread takes its turn's title: launched with it, renamed through T3's own rename only when it changes", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  const worker = (title: string) =>
+    agent({ id: "agt_worker", isMainSession: false, title });
+  const first = await rt.start(worker("Worker · Fix the test sink"), "Brief.");
+  expect(f.calls.find((c) => c.kind === "launch")?.value).toMatchObject({
+    title: "Life · Worker · Fix the test sink",
+  });
+  f.run("id_1", "id_2", "completed");
+  await first.ended;
+  const same = await rt.send(worker("Worker · Fix the test sink"), "id_1", "a");
+  f.run("id_1", "id_3", "completed", 2);
+  await same.ended;
+  expect(dispatched(f, "thread.metadata.update")).toEqual([]);
+  const other = await rt.send(
+    worker("Worker · Book a test table"),
+    "id_1",
+    "b"
+  );
+  f.run("id_1", "id_4", "completed", 3);
+  await other.ended;
+  expect(dispatched(f, "thread.metadata.update")).toEqual([
+    {
+      threadId: "id_1",
+      title: "Life · Worker · Book a test table",
+      type: "thread.metadata.update",
+    },
+  ]);
+});
+
+test("a refused rename never fails the turn, and is tried again on the next", async () => {
+  const f = fakeT3({
+    refuseDispatch: (c) => c.type === "thread.metadata.update",
+  });
+  const rt = t3RuntimeOf(f.deps);
+  const worker = agent({
+    id: "agt_worker",
+    isMainSession: false,
+    title: "Worker · Fix the test sink",
+  });
+  for (const [n, message] of [
+    [1, "a"],
+    [2, "b"],
+  ] as const) {
+    const run = await rt.send(worker, "thread_old", message);
+    f.run("thread_old", `id_${n}`, "completed", n);
+    expect(await run.ended).toMatchObject({ ok: true });
+    await Bun.sleep(1);
+  }
+  expect(dispatched(f, "thread.metadata.update")).toHaveLength(2);
+  expect(dispatched(f, "message.dispatch")).toHaveLength(2);
+});
+
 test("every session gets the agent tool server's bridge, by the names its tools take", () => {
   const bridges = toolBridgesOf(
     "/bridge.js",
