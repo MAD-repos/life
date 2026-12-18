@@ -123,7 +123,7 @@ struct AnswerPills: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     // Ideal width 0 so PairsOrStack measures only the pill label’s width, never forcing premature stacking.
-                    .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity)
+                    .frame(minWidth: Metrics.Spacing.zero, idealWidth: Metrics.Spacing.zero, maxWidth: .infinity)
                     .padding(.horizontal, Metrics.Spacing.xs)
             }
             if !isPrimarySlot { Spacer(minLength: 0) }
