@@ -768,20 +768,45 @@ import XCTest
     }
 }
 
-/// V1: an answer on the voice card leaves it for the next voice at once; one Life refused says why on the card.
+/// V1: the voices open on their list; "One by one" walks them, an answer brings the next at once, one Life refused says
+/// why and stays waiting, and the walk's end is the list again with what he named.
 @MainActor final class V1NamingAVoiceTests: FlowTest {
     func testNamingAVoice() {
         launch("V1")
         tap(AID.voicesRow)
+        // The list: every waiting voice, nothing answered from it.
+        appears(element(AID.voicesListRow("dec_000000000042")), "the list of voices")
+        tap(AID.voicesOneByOne)
         // "Yes" answers the name asked: the question holds Life's guess.
         appears(element(AID.voicesAnswer("is-them")), "Yes")
         appears(app.staticTexts["Is this Clara Hart?"], "who Yes names")
         tap(AID.voicesAnswer("media"))
-        // The next voice has no guess: its first answer is "Say who it is".
-        appears(element(AID.voicesAnswer("else")), "the next voice")
+        // The next voice has no guess: no Yes, and a stranger is one tap.
+        appears(element(AID.voicesAnswer("not-anyone-i-know")), "the next voice")
         appears(app.staticTexts["Who is this?"], "the question without a guess")
+        XCTAssertFalse(element(AID.voicesAnswer("is-them")).exists, "a Yes with nobody guessed")
+        XCTAssertTrue(app.buttons["Me, It’s me"].exists, "him first when nobody is guessed")
         tapAtRest(element(AID.voicesAnswer("not-relevant")))
         appears(element(AID.askFailure("dec_000000000042")), "the reason it did not go")
+        // Skip the rest (a voice takes no tap in its first half second): the walk ends on the list, the one Life took
+        // named, the refused one still waiting.
+        let skip = element(AID.voicesAnswer("life.skip"))
+        let mira = app.staticTexts["Is this Mira Moreau?"]
+        let named = element(AID.voicesNamed("dec_000000000041"))
+        poll("the voice after the refused one") {
+            if element(AID.askFailure("dec_000000000042")).exists { skip.tap() }
+            return !element(AID.askFailure("dec_000000000042")).exists
+        }
+        poll("the last voice") {
+            if !mira.exists { skip.tap() }
+            return mira.exists
+        }
+        poll("the list again, with the voice he named") {
+            if !named.exists, skip.exists { skip.tap() }
+            return named.exists
+        }
+        appears(element(AID.voicesListRow("dec_000000000042")), "the refused voice still waiting")
+        XCTAssertFalse(element(AID.voicesNamed("dec_000000000042")).exists, "a refused answer is never named")
     }
 }
 

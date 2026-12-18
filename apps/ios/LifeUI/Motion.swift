@@ -33,6 +33,11 @@ public enum Motion {
     /// out first, then the new fades in, neither moving, so the two never show over each other.
     public static let replaces = AnyTransition.asymmetric(
         insertion: .opacity.animation(standard.delay(leaving)), removal: .opacity.animation(leave))
+    /// One step of a guided flow giving way to the next (one voice to name, then the next): the old leaves to the
+    /// left first, then the new comes in from the right, so the two never show over each other.
+    public static let nextStep = AnyTransition.asymmetric(
+        insertion: .opacity.combined(with: .offset(x: 24)).animation(rise.delay(leaving)),
+        removal: .opacity.combined(with: .offset(x: -24)).animation(leave))
     /// A cross-fade (`standard`), carrying its own animation: what every transition becomes under Reduce Motion, where
     /// `motion(_:value:)` gives none, and the way a read's faces change.
     public static let fade = AnyTransition.opacity.animation(standard)

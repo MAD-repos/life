@@ -42,7 +42,49 @@ export const shownClipsOf = (
   };
 };
 
-const voiceQuestionOf = (known: string | null, who: string | null) => {
+/** What a voice sounds like when Life is sure it is no one he knows: a sure `media` or `stranger` consensus with no person suggested, and no strong sound match to a known person saying otherwise. */
+const soundsLikeOf = (
+  people: Pick<People, "names" | "resolve">,
+  item: GuessedQueueItem,
+  who: string | null
+): "media" | "stranger" | undefined => {
+  const c = item.consensus;
+  if (
+    who ||
+    c?.confidence !== "sure" ||
+    (c.kind !== "media" && c.kind !== "stranger")
+  ) {
+    return undefined;
+  }
+  const sound =
+    item.isLikely && item.personId
+      ? voicePersonOf(
+          people.resolve,
+          item.personId,
+          item.names?.[item.personId]
+        )
+      : null;
+  return sound && (sound === OWNER || people.names.has(sound))
+    ? undefined
+    : c.kind;
+};
+
+/** The answer a voice that sounds like TV or a stranger offers first. */
+const SOUNDS_LIKE_ANSWER = {
+  media: "media",
+  stranger: "not-anyone-i-know",
+} as const;
+
+const voiceQuestionOf = (
+  known: string | null,
+  who: string | null,
+  soundsLike: "media" | "stranger" | undefined
+) => {
+  if (soundsLike) {
+    return soundsLike === "media"
+      ? "Is this TV or a video?"
+      : "Is this a stranger?";
+  }
   if (!who) {
     return "Who is this?";
   }
@@ -72,6 +114,15 @@ export const voiceConfirmationsOf = (
         .map(people.partyOf);
       const [first] = evidence;
       const who = known ? people.nameOf(known) : null;
+      // Sure it is TV or a stranger only when no one he knows is among the people it may be.
+      const soundsLike = likely.length
+        ? undefined
+        : soundsLikeOf(people, item, who);
+      // "Yes" only when a suggestion is in use; what it sounds like first when Life hears TV or a stranger, so the phone fills that answer.
+      const offered = LIFE_OWNER_REQUESTS.voice.options.filter(
+        (o) => who || o.id !== "is-them"
+      );
+      const answerFirst = soundsLike ? SOUNDS_LIKE_ANSWER[soundsLike] : null;
       const check: Omit<
         RequestForOwner,
         "cardVersion" | "confirm" | "lifeLinks" | "matter"
@@ -92,11 +143,12 @@ export const voiceConfirmationsOf = (
         notSent: null,
         onMatters: [],
         onSilence: null,
-        // The people it could be are `likelyPeople`, Life's suggestion first; "Yes" only when that suggestion is in use.
-        options: LIFE_OWNER_REQUESTS.voice.options.filter(
-          (o) => who || o.id !== "is-them"
-        ),
-        question: voiceQuestionOf(known, who),
+        // The people it could be are `likelyPeople`, Life's suggestion first.
+        options: [
+          ...offered.filter((o) => o.id === answerFirst),
+          ...offered.filter((o) => o.id !== answerFirst),
+        ],
+        question: voiceQuestionOf(known, who, soundsLike),
         ref: voiceConfirmationRefOf(people, item),
         ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
         said: null,

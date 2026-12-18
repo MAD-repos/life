@@ -504,7 +504,8 @@
               "jobId": "11111111-2222-3333-4444-555555555555",
               "start": 0,
               "end": 9
-            }
+            },
+            "conversation": "Flat deposit with Clara"
           },
           {
             "at": "2026-11-17T14:20:29.000Z",
@@ -514,7 +515,8 @@
               "jobId": "11111111-2222-3333-4444-555555555555",
               "start": 0,
               "end": 7
-            }
+            },
+            "conversation": "Flat deposit with Clara"
           }
         ],
         "context": null,
@@ -558,6 +560,11 @@
             "icon": "person"
           },
           {
+            "id": "not-anyone-i-know",
+            "label": "A stranger",
+            "takes": null
+          },
+          {
             "id": "media",
             "label": "TV, video or music",
             "takes": null
@@ -589,7 +596,8 @@
           }
         ],
         "openingPart": "questions",
-        "cardVersion": "0000000000000000"
+        "cardVersion": "0000000000000000",
+        "subject": "person:clara"
       },
       "isOpen": true,
       "kind": "ask",
@@ -613,7 +621,8 @@
               "jobId": "11111111-2222-3333-4444-555555555555",
               "start": 0,
               "end": 8
-            }
+            },
+            "conversation": "Moving the numbers call"
           }
         ],
         "context": null,
@@ -641,6 +650,11 @@
             "label": "Someone else…",
             "takes": "person",
             "icon": "person"
+          },
+          {
+            "id": "not-anyone-i-know",
+            "label": "A stranger",
+            "takes": null
           },
           {
             "id": "media",
@@ -687,7 +701,8 @@
               "jobId": "11111111-2222-3333-4444-555555555555",
               "start": 0,
               "end": 6
-            }
+            },
+            "conversation": "Dinner at the corner café"
           },
           {
             "at": "2026-11-15T19:40:26.000Z",
@@ -697,7 +712,8 @@
               "jobId": "11111111-2222-3333-4444-555555555555",
               "start": 0,
               "end": 5
-            }
+            },
+            "conversation": "Dinner at the corner café"
           }
         ],
         "context": null,
@@ -725,6 +741,11 @@
             "label": "Someone else…",
             "takes": "person",
             "icon": "person"
+          },
+          {
+            "id": "not-anyone-i-know",
+            "label": "A stranger",
+            "takes": null
           },
           {
             "id": "media",
@@ -771,7 +792,8 @@
               "jobId": "11111111-2222-3333-4444-555555555555",
               "start": 0,
               "end": 8
-            }
+            },
+            "conversation": "Lunch by the lake"
           }
         ],
         "context": null,
@@ -815,6 +837,11 @@
             "icon": "person"
           },
           {
+            "id": "not-anyone-i-know",
+            "label": "A stranger",
+            "takes": null
+          },
+          {
             "id": "media",
             "label": "TV, video or music",
             "takes": null
@@ -846,7 +873,8 @@
           }
         ],
         "openingPart": "questions",
-        "cardVersion": "0000000000000000"
+        "cardVersion": "0000000000000000",
+        "subject": "person:mira"
       },
       "isOpen": true,
       "kind": "ask",

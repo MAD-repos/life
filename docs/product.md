@@ -121,8 +121,13 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   second; the row then stays settled in place. A failure shows Life's reason, never goes away on its own, and a send
   that may have gone can't be sent again.
   Every button that waits on Life shows it at once: its own spinner, the others faded and off, then its result or
-  its failure in words, never a silent tap (his ask of 6 Dec 2026). Naming a voice moves to the next one as soon as
-  Life took it, or as soon as it is kept for when Life is back.
+  its failure in words, never a silent tap (his ask of 6 Dec 2026).
+- Voices to name open on their list: each waiting voice with Life's question and its reason, or where and when it was
+  heard; nothing ticked, nothing answered from the list. A row opens that voice and its answer or Skip returns to the
+  list; "One by one" walks them all, the next voice sliding in as soon as Life took the answer or kept it for when Life
+  is back, and the walk ends on the list. A voice shows its moment first, then Life's guess with a big Yes, or, with
+  none, "It's me" first and the people it may be; a stranger, TV and a background voice are one tap each, and the one
+  Life is sure of comes first. What he named this session shows ticked under "Named just now" (18 Dec 2026).
 - A voice clip plays at the speed he last picked (1×, 1.5×, 2×, its pill under Play), kept across clips so naming
   voice after voice keeps his pace. A recorded turn or conversation an answer cites plays where its link unfolds or
   opens: a turn as a read-along of its words, a conversation whole with its length and speed. Nothing shows while

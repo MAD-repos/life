@@ -1197,6 +1197,11 @@
           "takes": "person or name"
         },
         {
+          "id": "not-anyone-i-know",
+          "label": "A stranger",
+          "takes": null
+        },
+        {
           "id": "media",
           "label": "TV, video or music",
           "takes": null
@@ -1222,7 +1227,7 @@
       "title": "Name a voice",
       "voiceGuesses": [],
       "lifeLinks": [],
-      "cardVersion": "523add262ff2a994",
+      "cardVersion": "bd75840584dc4bf6",
       "matter": null,
       "confirm": [],
       "networkIdentity": null,
@@ -1246,5 +1251,5 @@
   "deadlinesToday": 0,
   "now": 6,
   "total": 12,
-  "version": "7f1d38206eba625e"
+  "version": "34972bb888406df8"
 }

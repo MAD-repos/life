@@ -519,7 +519,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   lands once he is free), and whether Life should notify fewer asks at all.
 - Ask row titles (30 characters, two lines clamped), two-line row spacing, the leading mark's order, dropping "Your
   move" ([design system][ds-rows]).
-- Voices to name: one row right after the top blocking asks (above "N more"), one voice at a time, one suggestion first; still non-blocking and never in the badge count (updated 2 Dec 2026 from "in N more"; [design system][ds-voices]).
+- Voices to name: one row right after the top blocking asks (above "N more"), opening the list of voices (18 Dec 2026, `voice-naming-list-walk`); still non-blocking and never in the badge count (updated 2 Dec 2026 from "in N more"; [design system][ds-voices]).
 - His own step's title: the prototype names the action, the server sends the matter's name; a short imperative needs a
   prompt change ([waiting list audit][waiting]).
 - Whether an ask's sub line may fall back to the matter it serves, given "no matter on an ask" ([waiting list audit][waiting]).
@@ -535,6 +535,10 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 [lab decisions][lab], [prototype audit][audit], [waiting list audit][waiting], [fresh eyes][fresh-eyes],
 [parity][parity], [catalog][catalog], [assembly][assembly], [final][final], [integrate 2][integrate-2],
 [layout][layout], [nav][nav].
+
+### 18 Dec 2026
+
+- **Naming voices: a list, then one at a time:** the voices row opens the list of every voice waiting, each row Life's question and one muted line (its reason for a guess, else the conversation it was heard in, then when); nothing ticked, nothing answered from the list. A row opens that voice; "One by one" walks them all in order. One voice: play first (the speed pill stays), where and when it was heard, Life's reason in its colour, then a big Yes when it guesses; with no guess, "It's me" first, then the people it may be, then "Someone else…"; a stranger, TV and a background voice are one tap each, and when Life is sure it is TV or a stranger it asks that first. An answer slides the next voice in; the walk's end is the list again, what he named ticked under "Named just now". No counter, no Undo (Life keeps none for a voice), never named without his tap (owner, 18 Dec 2026, picking A and B from the [design](2026-12-18-voice-naming/index.html): "B default not preticked and: click on one name or row -> A; click on one by one and nice easy A flow"). Supersedes the voices row opening straight on the first voice. <!-- picks: voice-naming-list-walk -->
 
 ### 17 Dec 2026
 
@@ -658,6 +662,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | Decision ID | Status | Picked behavior | Scene |
 |---|---|---|---|
 | `write-receipts-inline` | approved | Confirmed Ask Life changes render inline above the reply (and on failed/stopped turns) with a sage tick and literal writer text, folding past 3 behind "Show N more", with the collapsible "Saved to memory" row right under them when words were kept | [WriteReceiptRow](../../apps/ios/Life/Thread/WriteReceiptRow.swift) |
+| `voice-naming-list-walk` | approved | The voices open on their list (question, reason or conversation, when; nothing ticked); a row opens one voice, "One by one" walks them; Yes for a guess, "It's me" first without one, a stranger, TV and background one tap; the end is the list with what he named | [VoicesList](../../apps/ios/Life/Items/VoicesList.swift) |
 | `pendant-live-words` | approved | The pendant's page: where his sound is, then the last passages heard, live; a voice with no name is a coloured face without a label, a guess says Maybe and its likeness | [LatestTurnsView](../../apps/ios/Life/Pendant/LatestTurnsView.swift) |
 | `stacking-toasts` | approved | Toasts float at the top over both tabs and the thread in one column of clear glass capsules, newest on top, three at most, each put away by a swipe; out of reach is one of them (title, mark, since; a tap for the line; "Back online" for 4 s); a sheet repeats it inline | [ToastHost](../../apps/ios/Life/Toasts/ToastHost.swift) |
 | `floating-connection-toast` | superseded by `stacking-toasts` | Out of reach, one glass toast floating at the top of the app over both tabs and the thread (title, mark, since; a tap for the line; "Back online" for 4 s); a sheet repeats it inline | [ConnectionToast](../../apps/ios/Life/Root/ConnectionToast.swift) |
@@ -901,7 +906,7 @@ Reversed or superseded on 23 Nov 2026 itself (all in the [log][log]):
 - One system message for offline, in a family of system messages: reversed on 23 Nov: fix asks and notices.
 - What he can do nothing about as one quiet line: reversed on 23 Nov: a notice with an ask's header.
 - The edge's first state named "waiting on you": reversed on 23 Nov: "idle", with a fixed faint halo under the lights.
-- Naming voices left for later: still open, proposed on 26 Nov ([design system][ds-voices]).
+- Naming voices left for later: settled on 18 Dec 2026, a list then one at a time (`voice-naming-list-walk`).
 
 Reversed later:
 

@@ -4,7 +4,7 @@ import LifeUI
 import SwiftUI
 
 /// Text-first link row for unnamed voices in the chat thread (`ChatLinkRow`).
-/// Tapping opens the full-screen voice naming view (`VoicesFullScreenContent` inside `CardFullScreenView`).
+/// Tapping opens the voices page on its list (`VoicesFullScreenContent` inside `CardFullScreenView`).
 struct VoicesRow: View {
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -21,14 +21,9 @@ struct VoicesRow: View {
                 face: .mark(.wave),
                 accessibilityID: AID.voicesRow
             ) {
-                door?.open(.ask(.voices(selectedRef: asks.first?.ref)), zoomFrom: zoomID(zoomScope))
+                door?.open(.ask(.voices()), zoomFrom: zoomID(zoomScope))
             }
             .pageZoomSource(zoomID(zoomScope))
         }
     }
 }
-
-/// The guessed people as one link row: its tap goes through them one by one, each card as it stands alone.
-
-/// Full-screen voice naming experience inside `CardFullScreenView`: plays one short clip at a time, offers Life's
-/// suggestion or person search (keyboard never opens unless the user explicitly taps "Someone else" / "Say who it is").

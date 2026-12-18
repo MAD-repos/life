@@ -334,8 +334,8 @@ private func everyKindOfCheck() throws -> [RequestForOwner] {
     #expect(
         voice.answer(naming: .name("Sam"))
             == AnswerRequest(ref: voice.ref, options: ["this-is"], name: "Sam", cardVersion: voice.cardVersion))
-    // "TV, video or music" and "Background voice" answer on their own.
-    #expect(voice.options.dropFirst().compactMap(voice.answer).count == 2)
+    // "A stranger", "TV, video or music" and "Background voice" answer on their own.
+    #expect(voice.options.dropFirst().compactMap(voice.answer).count == 3)
 
     // No button reads like the words a model is given.
     #expect(all.flatMap(\.options).allSatisfy { !$0.label.contains("`") && $0.label.count < 30 })

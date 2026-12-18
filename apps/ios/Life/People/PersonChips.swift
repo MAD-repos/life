@@ -20,6 +20,7 @@ struct PersonChips: View {
                     .padding(.vertical, Metrics.Spacing.xs).padding(.leading, Metrics.Spacing.xs)
                     .padding(.trailing, Metrics.Spacing.m)
                     .pillFill(Palette.tint)
+                    .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
             }

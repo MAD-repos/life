@@ -64,6 +64,17 @@ const barGlassProblemsOf = (
 // Scope each assertion to the path that actually handles the interaction. A comment about the pick is not evidence.
 const library = await import(join(root, "docs/design/system/index.js"));
 const checks: Record<string, () => void> = {
+  "voice-naming-list-walk": () => {
+    const row = app("Items/VoicesRow");
+    expect(row).toContain(".ask(.voices())");
+    const list = app("Items/VoicesList");
+    expect(list).toContain('Button("One by one", action: oneByOne)');
+    expect(list).toContain('Text("Named just now")');
+    expect(list).not.toContain("Toggle(");
+    const one = app("Items/VoicesFullScreenContent");
+    expect(one).toContain("PersonChips(people: [.owner] + likely)");
+    expect(one).toContain(".appears(Motion.nextStep)");
+  },
   "pendant-live-words": () => {
     const list = app("Pendant/LatestTurnsView");
     expect(list).toContain(
