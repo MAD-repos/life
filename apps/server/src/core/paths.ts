@@ -34,8 +34,8 @@ export const selfCommandOf = (args: string[]): [string, ...string[]] => {
  * `bun test` sets only when the shell left it unset: a test run under an inherited NODE_ENV (any value, even empty)
  * once resolved his real `~/Life` and a test's cleanup deleted `memory/corrections.jsonl` (Dec 2026).
  */
-export const isTestRunnerOf = (main: string) =>
-  /[._](?:test|spec)\.[cm]?[jt]sx?$/u.test(main);
+const TEST_FILE = /[._](?:test|spec)\.[cm]?[jt]sx?$/u;
+export const isTestRunnerOf = (main: string) => TEST_FILE.test(main);
 /** `bun test`: tests never touch the real log or data, nor mail with his key (a test sets its own). */
 export const TEST = process.env.NODE_ENV === "test" || isTestRunnerOf(Bun.main);
 if (TEST) {

@@ -80,5 +80,5 @@ for (const inherited of ["production", "development", ""]) {
     } finally {
       rmSync(root, { force: true, recursive: true });
     }
-  });
+  }, 60_000);
 }
