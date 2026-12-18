@@ -41,6 +41,10 @@ class SelfCheck(unittest.TestCase):
                 self.assertEqual(code, "en")
                 self.assertGreater(scores["en"], scores["fr"])
                 self.assertFalse((folder / "label_encoder.ckpt").exists())
+                # Even a leftover file from an earlier load cannot mask a missing pinned label file.
+                (folder / "label_encoder.txt").rename(folder / "label_encoder.ckpt")
+                with self.assertRaisesRegex(RuntimeError, "label_encoder.txt"):
+                    app.language(app.Models(eager=False), samples)
 
 
 def ogg(samples: np.ndarray, rate: int = app.SAMPLE_RATE) -> bytes:

@@ -270,13 +270,18 @@ def _default_loaders(runtime: str):
         # The pinned YAML otherwise points back to the Hub. Read label_encoder.txt in place,
         # without requiring a writable model folder or Windows symlink privileges.
         folder = Path(model_path("voxlingua")).absolute().as_posix()
-        return Classifier.from_hparams(
+        classifier = Classifier.from_hparams(
             folder,
             overrides={"pretrained_path": folder},
             local_strategy=LocalStrategy.NO_LINK,
             fetch_config=FetchConfig(allow_network=False),
             run_opts={"device": "cpu"},
         )
+        # SpeechBrain silently accepts a missing or unreadable label file. Reject an
+        # incomplete installation at startup, before a recording needs language scores.
+        if len(classifier.hparams.label_encoder.ind2lab) != classifier.hparams.out_n_neurons:
+            raise RuntimeError("Missing or incomplete VoxLingua label_encoder.txt")
+        return classifier
 
     def load_nemotron():
         from transformers import AutoModelForAudioFrameClassification, AutoProcessor
