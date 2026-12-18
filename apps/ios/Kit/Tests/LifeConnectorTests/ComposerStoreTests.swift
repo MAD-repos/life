@@ -107,6 +107,7 @@ private typealias Store = ComposerStore<String>
     #expect(!ComposerOwner.matter(one, resolved: false).canSend)
     #expect(!ComposerOwner.profile(one, resolved: false).canSend)
     #expect(ComposerOwner.ask(one, ref: "obs_1").canSend)
+    #expect(ComposerOwner.voices(one).canSend)
     #expect(ComposerOwner.matter(one, resolved: true).canSend && ComposerOwner.profile(one, resolved: true).canSend)
     #expect(ComposerOwner.chat(mira).canSend && ComposerOwner.chat(ben).canSend && ComposerOwner.thread.canSend)
 }

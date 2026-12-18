@@ -6,44 +6,149 @@ import UIKit
 extension EnvironmentValues {
     /// The system bar stands on the right (iPhone Duo): the thread and pages end near it, as the ask field does.
     @Entry var hasTrailingSideBar = false
+    /// Whether `PageShell` is currently rendering its iPhone Duo open-landscape two-pane split (SHARED-RULES §9).
+    @Entry var isDuoSplitPane = false
+}
+
+/// Pure geometry rule for the iPhone Duo card contract (SHARED-RULES §9):
+/// - Folded and open portrait: one column, capped at `Metrics.cardReadingWidth` (560 pt).
+/// - Open landscape (wide and tall enough not to be a folded phone held sideways): two panes side by side — left pane
+///   for question, context and proof; right pane for outgoing words or decision and all answers together.
+enum DuoCardLayout {
+    static func isSplit(width: CGFloat, height: CGFloat) -> Bool {
+        width >= Metrics.duoSplitMinWidth && height >= Metrics.duoSplitMinHeight && width > height
+    }
 }
 
 /// The scroll of a page pushed over the thread (Asks, Matters, People): full-bleed, so its content glides behind the
 /// system's top bar and the persistent `AskField` (`.scrollEdgeEffectStyle(.soft, for: .vertical)`).
-struct PageShell<Content: View>: View {
+///
+/// Supports the shared iPhone Duo card contract (SHARED-RULES §9):
+/// - Folded and open portrait: one column, capped around 560 pt wide and centred.
+/// - Open landscape (when a `decision` pane is provided): left pane = question, context and proof; right pane =
+///   outgoing words or decision with destination and all answers together. Scroll positions survive rotation.
+struct PageShell<Content: View, Actions: View, Trailing: View>: View {
     var trailingLabel: String?
+    private let hasActionsPane: Bool
+    private let hasTrailing: Bool
     @ViewBuilder var content: () -> Content
+    @ViewBuilder var actions: () -> Actions
+    @ViewBuilder var trailing: () -> Trailing
     // periphery:ignore - read through `$`, which Periphery misses on `@State`
-    @State private var position = ScrollPosition()
+    @State private var contextPosition = ScrollPosition()
+    // periphery:ignore - read through `$`, which Periphery misses on `@State`
+    @State private var actionsPosition = ScrollPosition()
+    @State private var containerSize: CGSize = .zero
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
+    @Environment(Toasts.self) private var toasts: Toasts?
+
+    /// Top inset below the navigation bar applied outside the scroll viewport so a floating toast (`ToastHost`) stays
+    /// clear of a page’s title at rest and throughout scrolling (SHARED-RULES §5).
+    private var toastClearance: CGFloat {
+        guard let toasts, !toasts.stack.shown.isEmpty else { return Metrics.Spacing.zero }
+        let toastHeight = toasts.shownHeight > 0 ? toasts.shownHeight : Metrics.tapTarget
+        return toastHeight + Metrics.Spacing.m
+    }
+
+    /// Bottom padding tall enough that the last answer and its effect line scroll completely clear of `BottomBarFade`.
+    private var bottomClearance: CGFloat { Metrics.tapTarget + Metrics.Spacing.s }
 
     init(
         trailingLabel: String? = nil,
         @ViewBuilder content: @escaping () -> Content
+    ) where Actions == EmptyView, Trailing == EmptyView {
+        self.trailingLabel = trailingLabel
+        self.hasActionsPane = false
+        self.hasTrailing = false
+        self.content = content
+        self.actions = { EmptyView() }
+        self.trailing = { EmptyView() }
+    }
+
+    init(
+        trailingLabel: String? = nil,
+        hasTrailing: Bool = true,
+        @ViewBuilder trailing: @escaping () -> Trailing,
+        @ViewBuilder content: @escaping () -> Content
+    ) where Actions == EmptyView {
+        self.trailingLabel = trailingLabel
+        self.hasActionsPane = false
+        self.hasTrailing = hasTrailing
+        self.content = content
+        self.actions = { EmptyView() }
+        self.trailing = trailing
+    }
+
+    init(
+        trailingLabel: String? = nil,
+        hasTrailing: Bool = true,
+        @ViewBuilder trailing: @escaping () -> Trailing,
+        @ViewBuilder content: @escaping () -> Content,
+        @ViewBuilder actions: @escaping () -> Actions
     ) {
         self.trailingLabel = trailingLabel
+        self.hasActionsPane = true
+        self.hasTrailing = hasTrailing
         self.content = content
+        self.actions = actions
+        self.trailing = trailing
+    }
+
+    private var isSplit: Bool {
+        hasActionsPane && DuoCardLayout.isSplit(width: containerSize.width, height: containerSize.height)
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                content()
+        Group {
+            if isSplit {
+                HStack(alignment: .top, spacing: Metrics.Spacing.xl) {
+                    paneScroll(position: $contextPosition, followsKeyboard: false) {
+                        content()
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    paneScroll(position: $actionsPosition, followsKeyboard: true) {
+                        actions()
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .padding(.leading, Metrics.Spacing.l)
+                .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : Metrics.Spacing.l)
+                .environment(\.isDuoSplitPane, true)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                        content()
+                        if hasActionsPane {
+                            actions()
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .readingWidth(Metrics.cardReadingWidth)
+                    .padding(.leading, Metrics.Spacing.l)
+                    .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : Metrics.Spacing.l)
+                    .padding(.top, Metrics.Spacing.s)
+                    .padding(.bottom, bottomClearance)
+                }
+                .environment(\.isDuoSplitPane, false)
+                // Even a short page drags, so a drag down pulls the keyboard away, as on the thread.
+                .scrollBounceBehavior(.always, axes: .vertical)
+                .scrollContentBackground(.hidden)
+                .scrollEdgeEffectStyle(.soft, for: .vertical)
+                .fadesAboveBottomBar()
+                .scrollDismissesKeyboard(.interactively)
+                .scrollPosition($contextPosition)
+                .scrollsToBottomWithKeyboard($contextPosition)
+                .fadesBelowToast(isShown: toastClearance > 0)
+                .padding(.top, toastClearance)
+                .motion(Motion.toast, value: toastClearance)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, Metrics.Spacing.l)
-            .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : Metrics.Spacing.l)
-            .padding(.top, Metrics.Spacing.xs)
-            .padding(.bottom, Metrics.Spacing.xxl)
         }
-        // Even a short page drags, so a drag down pulls the keyboard away, as on the thread.
-        .scrollBounceBehavior(.always, axes: .vertical)
-        .scrollContentBackground(.hidden)
-        .scrollEdgeEffectStyle(.soft, for: .vertical)
-        .fadesAboveBottomBar()
-        .scrollDismissesKeyboard(.interactively)
-        .scrollPosition($position)
-        .scrollsToBottomWithKeyboard($position)
+        .onGeometryChange(for: CGSize.self) {
+            $0.size
+        } action: {
+            containerSize = $0
+        }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let trailingLabel, !trailingLabel.isEmpty {
@@ -55,6 +160,65 @@ struct PageShell<Content: View>: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
+            if hasTrailing, Trailing.self != EmptyView.self {
+                ToolbarItem(placement: .topBarTrailing) {
+                    trailing()
+                }
+            }
+        }
+    }
+
+    private func paneScroll<Pane: View>(
+        position: Binding<ScrollPosition>, followsKeyboard: Bool, @ViewBuilder body: () -> Pane
+    ) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                body()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, Metrics.Spacing.s)
+            .padding(.bottom, bottomClearance)
+        }
+        .scrollBounceBehavior(.always, axes: .vertical)
+        .scrollContentBackground(.hidden)
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
+        .fadesAboveBottomBar()
+        .scrollDismissesKeyboard(.interactively)
+        .scrollPosition(position)
+        .modifier(OptionalKeyboardScroll(position: position, isEnabled: followsKeyboard))
+        .fadesBelowToast(isShown: toastClearance > 0)
+        .padding(.top, toastClearance)
+        .motion(Motion.toast, value: toastClearance)
+    }
+}
+
+private struct OptionalKeyboardScroll: ViewModifier {
+    @Binding var position: ScrollPosition
+    let isEnabled: Bool
+
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content.scrollsToBottomWithKeyboard($position)
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// Softens scrolled content as it leaves the top of a page padded below a floating toast (`ToastHost`).
+    @ViewBuilder fileprivate func fadesBelowToast(isShown: Bool) -> some View {
+        if isShown {
+            mask {
+                VStack(spacing: Metrics.Spacing.zero) {
+                    LinearGradient(colors: [Palette.fg.opacity(0), Palette.fg], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Metrics.Spacing.l)
+                    Rectangle()
+                }
+                .ignoresSafeArea(edges: .bottom)
+            }
+        } else {
+            self
         }
     }
 }

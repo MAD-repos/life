@@ -8,6 +8,8 @@ import Foundation
 public enum ComposerOwner: Equatable, Sendable {
     case thread
     case ask(UUID, ref: String?)
+    /// The Voices list (no single voice open yet): Ask Life still answers questions about voices (SHARED-RULES §6).
+    case voices(UUID)
     case settled(UUID)
     case matter(UUID, resolved: Bool)
     case profile(UUID, resolved: Bool)

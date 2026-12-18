@@ -12,7 +12,7 @@ public enum UICopy {
     public static let later = "Later"
     public static let skip = "Skip"
     public static func openChat(_ app: String) -> String { "Open in \(app)" }
-    public static let queued = "Goes when you’re back"
+    public static let queued = "Waiting for your computer…"
     public static let settled = "Settled"
     public static let underWay = "Under way"
     public static let say = "Say it"

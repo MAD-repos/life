@@ -150,7 +150,7 @@ struct CardFullScreenView: View {
     var body: some View {
         switch presentation.kind {
         case .voices(let selectedRef):
-            PageShell(trailingLabel: "Voices") {
+            PageShell(trailingLabel: PhoneCopy.voices) {
                 VoicesFullScreenContent(presentationID: presentation.id, initialRef: selectedRef)
             }
             .onAppear { resignKeyboard() }
@@ -220,27 +220,57 @@ struct CardFullScreenView: View {
         .padding(.top, Metrics.Spacing.xl)
     }
 
-    private var askShell: some View {
-        PageShell(
-            trailingLabel: topRightMeta
-        ) {
-            if !isOriginAllowed {
-                settledNotice
-            } else if let ask {
-                askBody(ask)
-            } else if let fetched = fetchedLink.value {
-                FetchedLinkBody(read: fetched, ref: linkRef, paragraph: .threadBody)
-                    .padding(.top, Metrics.Spacing.s)
-            } else if fetchedLink.phase == .unreachable || resolution.phase == .unreachable {
-                PageLoadNotice.unreachable(isDisabled: resolution.isResolving) { resolveCard() }
-            } else if case .failed(let message) = fetchedLink.phase {
-                PageLoadNotice.failed(message, isDisabled: resolution.isResolving) { resolveCard() }
-            } else if case .failed(let message) = resolution.phase {
-                PageLoadNotice.failed(message, isDisabled: resolution.isResolving) { resolveCard() }
-            } else if isSettled {
-                settledNotice
-            } else {
-                PageLoadingSkeleton(kind: isEvidencePresentation ? .evidence : .ask)
+    @ViewBuilder private var askShell: some View {
+        if isOriginAllowed, let ask {
+            let moreItems = overflowMenuItems(for: ask, card: ask.requestForOwner ?? ask.asked ?? keptRequest)
+            PageShell(
+                trailingLabel: topRightMeta,
+                hasTrailing: !moreItems.isEmpty,
+                trailing: { CardMoreMenu(items: moreItems) },
+                content: { askContextPane(ask) },
+                actions: { askActionsPane(ask) }
+            )
+        } else {
+            PageShell(
+                trailingLabel: topRightMeta
+            ) {
+                if !isOriginAllowed {
+                    settledNotice
+                } else if let fetched = fetchedLink.value {
+                    FetchedLinkBody(read: fetched, ref: linkRef, paragraph: .threadBody)
+                        .padding(.top, Metrics.Spacing.s)
+                } else if fetchedLink.phase == .unreachable || resolution.phase == .unreachable {
+                    PageLoadNotice.unreachable(isDisabled: resolution.isResolving) { resolveCard() }
+                } else if case .failed(let message) = fetchedLink.phase {
+                    PageLoadNotice.failed(message, isDisabled: resolution.isResolving) { resolveCard() }
+                } else if case .failed(let message) = resolution.phase {
+                    PageLoadNotice.failed(message, isDisabled: resolution.isResolving) { resolveCard() }
+                } else if isSettled {
+                    settledNotice
+                } else {
+                    PageLoadingSkeleton(kind: isEvidencePresentation ? .evidence : .ask)
+                }
+            }
+        }
+    }
+
+    /// Top-right ••• menu items (Drop, "No reply needed") while the card is open and not queued or being hand-edited.
+    private func overflowMenuItems(for ask: RequestThreadItem, card: RequestForOwner?) -> [CardMoreMenu.Item] {
+        guard let card, ask.isAnswerable, !life.cards.isQueued(ask.ref), !isEditingThisDraft else { return [] }
+        let look = AskLook(requestForOwner: card)
+        let action = life.state(of: .answer(ref: ask.ref))
+        let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
+        return look.overflowAnswers.map { option in
+            let isOutwardBlocked = life.isOutOfReach && SendTap.isOutwardAction(option, on: card)
+            return CardMoreMenu.Item(
+                id: option.id,
+                label: look.label(option),
+                effect: card.effect(for: option),
+                role: option.isDrop ? .destructive : nil,
+                isDisabled: action.isRunning || isAnswered || isOutwardBlocked,
+                accessibilityID: AID.askAnswer(ask.ref, option.id)
+            ) {
+                answer(option.id, ask: ask)
             }
         }
     }
@@ -331,9 +361,11 @@ struct CardFullScreenView: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
-    // MARK: Editorial Content
+    // MARK: Editorial Content (Duo two-pane contract: context & proof left; draft & answers right)
 
-    @ViewBuilder private func askBody(_ ask: RequestThreadItem) -> some View {
+    /// Left pane on iPhone Duo open landscape (and top of the single column in portrait/folded):
+    /// question, metadata, context, and supporting proof.
+    @ViewBuilder private func askContextPane(_ ask: RequestThreadItem) -> some View {
         let ownerRequest = ask.requestForOwner
         // The card as Life has it, else as he was asked it (the read's), else as it stood when he tapped: answered, it
         // keeps its shape with its controls off.
@@ -343,9 +375,9 @@ struct CardFullScreenView: View {
         let outcome = outcome(of: ask)
         let state = itemState(of: ask, outcome: outcome)
         let action = life.state(of: .answer(ref: ask.ref))
-        // Answered on this screen: the card keeps its whole shape, its controls off, until it returns to the chat.
+        let isQueued = life.cards.isQueued(ask.ref)
         let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
-        let isShown = (ask.isAnswerable || isAnswered) && !life.cards.isQueued(ask.ref)
+        let isInteractive = ask.isAnswerable && !isQueued && !isAnswered && !action.isRunning
 
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             AskHeader(
@@ -353,31 +385,27 @@ struct CardFullScreenView: View {
                 line: stateBadgeLine(of: ask, look: look, outcome: outcome),
                 ended: endedBlock(of: ask, outcome: outcome))
 
-            // What and why first: a draft's reason sits under its title, then the chat, all one scroll.
-            if let card, card.draft != nil, let why = card.leadContext(beside: title) {
-                MarkdownView(text: why, paragraph: .threadBody, tone: Palette.fg)
-            }
-
-            if let earlierDraft, ask.isAnswerable {
-                EarlierDraftRow(words: earlierDraft, face: look?.face, icon: .bubble)
-            }
-
+            // What and why first: a draft's reason sits under its title, then its supporting context. On iPhone Duo
+            // open landscape (`isDuoSplitPane`), the recipient identity and incoming messages join the left pane with
+            // the question while the outgoing draft and answers stay together on the right (SHARED-RULES §9).
             if let card, card.draft != nil {
-                if isShown, let look {
+                if let why = card.leadContext(beside: title) {
+                    MarkdownView(text: why, paragraph: .threadBody, tone: Palette.fg)
+                }
+                DuoDraftContext(requestForOwner: card)
+                if let earlierDraft, ask.isAnswerable {
+                    EarlierDraftRow(words: earlierDraft, face: look?.face, icon: .bubble)
+                }
+                if let look, ask.isAnswerable || isAnswered || isQueued {
                     askCardBody(requestForOwner: card, look: look)
-                        .disabled(isAnswered || action.isRunning)
+                        .disabled(!isInteractive)
                 }
-                DraftChangeSection(
-                    ask: ask, requestForOwner: card, action: action, isEditingThisDraft: isEditingThisDraft,
-                    isAnswered: isAnswered, tapped: $tapped, quickEdits: $quickEdits)
-                if isShown {
-                    askNoteField(ask: ask, requestForOwner: card, look: look)
-                        .disabled(isAnswered || action.isRunning)
-                }
-            } else if let ownerRequest, isShown {
+            } else if let ownerRequest, ask.isAnswerable || isAnswered || isQueued {
                 nonDraftLead(requestForOwner: ownerRequest, title: title)
-                askExtras(ask: ask, requestForOwner: ownerRequest, look: look)
-                    .disabled(isAnswered || action.isRunning)
+                if let look {
+                    askCardBody(requestForOwner: ownerRequest, look: look)
+                        .disabled(!isInteractive)
+                }
             } else if let card {
                 // Answered: what it was and what raised it, as the card showed it, its answers off.
                 nonDraftLead(requestForOwner: card, title: title)
@@ -394,8 +422,39 @@ struct CardFullScreenView: View {
                     MarkdownView(text: context, paragraph: .threadBody, tone: Palette.fg)
                 }
             }
+        }
+        .accessibilityValue(isQueued ? UICopy.queued : "")
+        .motion(Motion.standard, value: ask.state)
+        .motion(Motion.standard, value: action.isRunning)
+    }
 
-            // Option A: primary Ask actions sit inline right beneath the draft / card, above the persistent AskField;
+    /// Right pane on iPhone Duo open landscape (and directly below context in portrait/folded):
+    /// outgoing draft words + destination + edit chips + all answers (or queued bar) stay together in one pane so
+    /// Send never sits apart from the words it sends (SHARED-RULES §9).
+    @ViewBuilder private func askActionsPane(_ ask: RequestThreadItem) -> some View {
+        let ownerRequest = ask.requestForOwner
+        let card = ownerRequest ?? ask.asked ?? keptRequest
+        let look = card.map(AskLook.init)
+        let action = life.state(of: .answer(ref: ask.ref))
+        let isQueued = life.cards.isQueued(ask.ref)
+        let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
+        let isShown = (ask.isAnswerable || isAnswered) && !isQueued
+
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            if let card, card.draft != nil {
+                DraftChangeSection(
+                    ask: ask, requestForOwner: card, action: action, isEditingThisDraft: isEditingThisDraft,
+                    isAnswered: isAnswered, tapped: $tapped, quickEdits: $quickEdits)
+                if isShown {
+                    askNoteField(ask: ask, requestForOwner: card, look: look)
+                        .disabled(isAnswered || action.isRunning)
+                }
+            } else if let ownerRequest, isShown {
+                askNoteField(ask: ask, requestForOwner: ownerRequest, look: look)
+                    .disabled(isAnswered || action.isRunning)
+            }
+
+            // Primary Ask actions sit inline right beneath the draft / card, above the persistent AskField;
             // while he names who it is, the people to pick stand in their place.
             if life.cards.naming == ask.ref, let ownerRequest = card {
                 naming(ownerRequest)
@@ -408,7 +467,8 @@ struct CardFullScreenView: View {
                     answer: { id in answer(id, ask: ask) },
                     answerPicks: { ids in answerPicks(ids, ask: ask) },
                     later: { until in later(ask, until: until) },
-                    skip: goOn
+                    skip: goOn,
+                    cancelQueued: { cancelQueued(ask) }
                 ) { undoTapped(ask) }
                 .id(ask.ref)
             }
@@ -435,7 +495,6 @@ struct CardFullScreenView: View {
                 .appears()
             }
         }
-        .padding(.top, Metrics.Spacing.s)
         .motion(Motion.standard, value: ask.state)
         .motion(Motion.standard, value: action.isRunning)
     }
@@ -455,16 +514,7 @@ struct CardFullScreenView: View {
         }
     }
 
-    /// The card's own body (its plan, needs, clips, people to pick) and, for an answer that takes his words, their field.
-    @ViewBuilder private func askExtras(ask: RequestThreadItem, requestForOwner: RequestForOwner, look: AskLook?)
-        -> some View
-    {
-        if let look {
-            askCardBody(requestForOwner: requestForOwner, look: look)
-        }
-        askNoteField(ask: ask, requestForOwner: requestForOwner, look: look)
-    }
-
+    /// The card's own body (its plan, needs, clips, people to pick).
     @ViewBuilder private func askCardBody(requestForOwner: RequestForOwner, look: AskLook) -> some View {
         look.body { party in
             guard let request = requestForOwner.answer(naming: .person(party.ref)) else { return }
@@ -581,6 +631,11 @@ struct CardFullScreenView: View {
         }
     }
 
+    private func cancelQueued(_ ask: RequestThreadItem) {
+        tapped = nil
+        Motion.animate { life.cancelQueued(ask.ref) }
+    }
+
     private func undoTapped(_ ask: RequestThreadItem) {
         if ask.undoLine?.isEmpty == false, !isConfirmingUndo {
             isConfirmingUndo = true
@@ -620,10 +675,11 @@ struct CardFullScreenView: View {
         }
     }
 
-    /// Only shown when the ask has an active state badge (settled, queued, later, waiting, outdated, or live outcome).
+    /// Only shown when the ask has an active state badge (settled, later, waiting, outdated, or live outcome).
+    /// Queued answers show their full "Waiting for your computer…" bar with Cancel in `AskActionsSection` instead.
     /// Never duplicates `request.question` under the title.
     private func stateBadgeLine(of ask: RequestThreadItem, look: AskLook?, outcome: AnswerOutcome?) -> String? {
-        if life.cards.isQueued(ask.ref) { return UICopy.queued }
+        if life.cards.isQueued(ask.ref) { return nil }
         // A look that keeps the card open says what it saw; otherwise, after his tap, only the answer's own pill moves.
         if let outcome, outcome.state == .looking || outcome.state == .waitingOnSomeone { return outcome.line }
         if tapped != nil, tapped != AnswerPills.later { return nil }
@@ -658,4 +714,25 @@ struct CardFullScreenView: View {
 
     private func resolveCard() { Task { await resolveIfNeeded() } }
 
+}
+
+/// Left-pane chat identity and incoming messages for a draft card in iPhone Duo open landscape (`isDuoSplitPane`).
+/// In single-column layouts (`!isDuoSplitPane`), `DraftChangeSection` draws the whole strip intact.
+private struct DuoDraftContext: View {
+    let requestForOwner: RequestForOwner
+    @Environment(\.isDuoSplitPane) private var isDuoSplitPane
+    @Environment(OutsideThreadDoor.self) private var door
+
+    var body: some View {
+        if isDuoSplitPane {
+            let openChat = requestForOwner.chatPage.map { target in
+                { door.open(.chatPage(ChatPagePresentation(target: target, name: requestForOwner.head?.name))) }
+            }
+            if let draftContext = DraftBlock(
+                requestForOwner: requestForOwner, isBoxed: false, section: .context, openChat: openChat)
+            {
+                draftContext
+            }
+        }
+    }
 }

@@ -62,7 +62,7 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
     first["asker"] = "owner"
     fields["requestsForOwner"] = [first]
     let owners = try decoded(
-        Inbox.self, String(decoding: try JSONSerialization.data(withJSONObject: fields), as: UTF8.self))
+        Inbox.self, try #require(String(bytes: try JSONSerialization.data(withJSONObject: fields), encoding: .utf8)))
     #expect(owners.requestsForOwner[0].isLifesOwn)
     #expect(owners.requestsForOwner[0].ownWordsTitle == "Ask Life…")
 }
@@ -738,4 +738,24 @@ private func asks(
         #"{"group":"agent question","ref":"d","cardVersion":"0000000000000000","title":"T","question":"Q?","asker":"a","options":[{"id":"a","label":"A"}],"clips":[],"likelyPeople":[],"links":[]}"#
     )
     #expect(!old.isMultiSelect)
+}
+
+/// SHARED-RULES §2: Drop and "No reply needed" belong in the ••• menu; invariant effect lines are supplied only when known.
+@Test func overflowMenuOptionsAndKnownEffects() throws {
+    let draftCard = try decoded(
+        RequestForOwner.self,
+        #"{"group":"agent question","ref":"d","cardVersion":"0000000000000000","title":"Reply","question":"Send?","asker":"a","draft":{"to":"Jonas","text":"Hi"},"options":[{"id":"send","label":"Send to Jonas","outgoing":true},{"id":"handle","label":"I’ll handle it"},{"id":"no-reply","label":"No reply needed"},{"id":"drop","label":"Drop","icon":"drop"}],"clips":[],"likelyPeople":[],"links":[]}"#
+    )
+    #expect(draftCard.options.map(\.isOverflowMenuAction) == [false, false, true, true])
+    #expect(draftCard.options.map(\.isDrop) == [false, false, false, true])
+    #expect(draftCard.options.map(\.isNoReplyNeeded) == [false, false, true, false])
+    #expect(
+        draftCard.options.map { draftCard.effect(for: $0) } == [
+            nil, "Nothing is sent. Life stops drafting.", "Closes this. Nothing is sent.", "Life stops watching.",
+        ])
+    let debtCard = try decoded(
+        RequestForOwner.self,
+        #"{"group":"ending","ref":"d2","cardVersion":"0000000000000000","title":"Did you pay the bailiff?","question":"Did you pay?","asker":"a","needs":[{"kind":"amount","line":"€420","value":420,"currency":"EUR"}],"options":[{"id":"done","label":"Done"},{"id":"drop","label":"Drop","icon":"drop"}],"clips":[],"likelyPeople":[],"links":[]}"#
+    )
+    #expect(debtCard.options.map { debtCard.effect(for: $0) } == [nil, "Life stops watching. The debt stays owed."])
 }

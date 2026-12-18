@@ -16,6 +16,7 @@ struct DraftChangeSection: View {
     @Binding var quickEdits: QuickEdits
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.isDuoSplitPane) private var isDuoSplitPane
 
     /// The quick edits he tapped on this screen, and the one Life is working on.
     struct QuickEdits {
@@ -38,7 +39,8 @@ struct DraftChangeSection: View {
             { door.open(.chatPage(ChatPagePresentation(target: target, name: requestForOwner.head?.name))) }
         }
         if let draft = DraftBlock(
-            requestForOwner: requestForOwner, delivery: delivery, isBoxed: false, openChat: openChat)
+            requestForOwner: requestForOwner, delivery: delivery, isBoxed: false,
+            section: isDuoSplitPane ? .outgoing : .all, openChat: openChat)
         {
             draft
         }

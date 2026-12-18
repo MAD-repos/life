@@ -35,6 +35,21 @@ private func cache() -> ReadCache {
     #expect(ThreadRequests(cache: kept).queued.entries.map(\.request.ref) == ["c"])
 }
 
+/// SHARED-RULES §5: cancelling a queued answer removes it immediately and persists the removal across relaunches.
+@MainActor @Test func cancelingAQueuedAnswerRemovesItAndPersists() {
+    let kept = cache()
+    let cards = ThreadRequests(cache: kept)
+    let done = AnswerRequest(ref: "a", options: ["done"])
+    cards.queue(done, origin: lifeA, clientID: "client-a", at: at)
+    cards.queue(AnswerRequest(ref: "b", options: ["not-yet"]), origin: lifeA, clientID: "client-a", at: at)
+    #expect(cards.queued.entry(for: "a")?.request == done)
+    cards.cancelQueued("a")
+    #expect(!cards.isQueued("a"))
+    #expect(cards.queued.entry(for: "a") == nil)
+    #expect(cards.queued.entries.map(\.request.ref) == ["b"])
+    #expect(ThreadRequests(cache: kept).queued.entries.map(\.request.ref) == ["b"])
+}
+
 /// Another Life, or none: nothing of the last one's cards or answers stays, and an edit's hold under way is let go.
 @MainActor @Test func startingOverForgetsEveryAskAndAnswer() throws {
     let cards = ThreadRequests(cache: cache())

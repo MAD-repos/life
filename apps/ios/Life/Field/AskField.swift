@@ -21,6 +21,9 @@ extension ComposerOwner {
         guard let top = door.topField else { return .thread }
         switch top {
         case .ask(let presentation):
+            if case .voices = presentation.kind, life.cards.openedAsk(for: presentation.id) == nil {
+                return .voices(presentation.id)
+            }
             if life.cards.isOpenedAskSettled(id: presentation.id) { return .settled(presentation.id) }
             return .ask(presentation.id, ref: life.cards.openedAsk(for: presentation.id))
         case .matter(let presentation):
@@ -36,6 +39,7 @@ extension ComposerOwner {
         switch self {
         case .thread: "composer:thread"
         case .ask(let id, ref: let ref): "composer:ask:\(ref ?? id.uuidString)"
+        case .voices(let id): "composer:voices:\(id.uuidString)"
         case .settled(let id): "composer:settled:\(id.uuidString)"
         case .matter(let id, _): "composer:matter:\(id.uuidString)"
         case .profile(let id, _): "composer:profile:\(id.uuidString)"

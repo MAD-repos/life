@@ -22,7 +22,7 @@
     {
       "ref": "dec_000000000001",
       "options": [
-        "send"
+        "wait"
       ],
       "error": "this ask is no longer open"
     }

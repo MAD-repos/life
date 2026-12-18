@@ -53,6 +53,8 @@ enum AID {
     static func askAnswer(_ ref: String, _ option: String) -> String { "ask.answer.\(ref).\(option)" }
     static func askFailure(_ ref: String) -> String { "ask.failure.\(ref)" }
     static func askUndo(_ ref: String) -> String { "ask.undo.\(ref)" }
+    static func askCancelQueued(_ ref: String) -> String { "ask.cancelQueued.\(ref)" }
+    static let askMoreMenu = "ask.more"
     static func signInSubmit(_ ref: String) -> String { "ask.signIn.submit.\(ref)" }
     static func signInMatch(_ ref: String, _ itemId: String) -> String { "ask.signIn.match.\(ref).\(itemId)" }
     static func signInVerify(_ ref: String) -> String { "ask.signIn.verify.\(ref)" }

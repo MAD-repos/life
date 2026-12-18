@@ -37,6 +37,11 @@ public enum Metrics {
     public static let ratingMark: CGFloat = 36
     /// The catalog's phone width.
     public static let phoneWidth: CGFloat = 393
+    /// Maximum single-column width for cards on folded and open-portrait Duo (SHARED-RULES §9).
+    public static let cardReadingWidth: CGFloat = 560
+    /// Minimum container width and height for iPhone Duo open landscape two-pane card split (SHARED-RULES §9).
+    public static let duoSplitMinWidth: CGFloat = 680
+    public static let duoSplitMinHeight: CGFloat = 450
 
     /// How faded a thing goes: an outdated row, an answer beside a busy one, a draft redrafted past.
     public enum Opacity {

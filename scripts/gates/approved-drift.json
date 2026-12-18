@@ -2510,5 +2510,11 @@
     "before": ["\"/^text\\\\/|json|xml|javascript/\""],
     "key": "const:TEXTUAL",
     "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, \"still in building phase -> no legacy\"): agent-service/runtimes/web-fetch.ts had no callers and was removed."
+  },
+  {
+    "after": ["Waiting for your computer…"],
+    "before": ["Goes when you’re back"],
+    "key": "copy:UICopy.queued",
+    "ruling": "Owner go 18 Dec 2026 (2026-12-18-vertical-1 SHARED-RULES §5 & §12, BUILD-PLAN Lane U1): queued answers say \"Waiting for your computer…\" with Cancel instead of \"Goes when you’re back\"."
   }
 ]

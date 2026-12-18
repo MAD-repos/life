@@ -143,7 +143,7 @@ class FlowTest: XCTestCase {
 
     static let settled = "Settled"
     /// `UICopy.queued`: an answer taken while Life is out of reach.
-    static let queued = "Goes when you’re back"
+    static let queued = "Waiting for your computer…"
 
     /// Waits for the ask's row in the thread to say `value` (its mark's words), under the ask's page or not.
     func rowSays(_ value: String, within seconds: Double = 20) {
@@ -176,11 +176,16 @@ class FlowTest: XCTestCase {
 }
 
 extension FlowTest {
-    /// Taps Send while out of reach on a queueable ask, checks the queued state on the ask page, then returns to the
-    /// thread and checks its row's queued mark.
+    /// Verifies that outward Send is disabled with its reason while out of reach, queues the non-outward answer,
+    /// checks "Waiting for your computer…" and Cancel on the ask page, then returns to the thread and checks its row.
     internal func queueTheAskSend() {
-        tap(AID.askAnswer(Self.ask, "send"))
-        appears(text(Self.queued), "Goes when you’re back, on the ask's page")
+        let send = element(AID.askAnswer(Self.ask, "send"))
+        appears(send, "Send, disabled out of reach")
+        XCTAssertFalse(send.isEnabled, "outward Send is disabled out of reach")
+        appears(text("Sending needs your computer."), "out-of-reach reason under Send")
+        tap(AID.askAnswer(Self.ask, "wait"))
+        appears(text(Self.queued), "Waiting for your computer…, on the ask's page")
+        appears(element(AID.askCancelQueued(Self.ask)), "Cancel on the queued answer")
         goBack("the ask's page")
         rowSays(Self.queued)
     }

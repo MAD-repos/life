@@ -16,6 +16,11 @@ struct ToastHost: View {
                 }
             }
             .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: { height in
+                Motion.animate(Motion.toast) { toasts.shownHeight = height }
+            }
         }
         .padding(.top, Metrics.tapTarget + Metrics.Spacing.m)
         // Each toast is felt and, with VoiceOver, heard as it lands.
