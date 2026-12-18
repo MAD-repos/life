@@ -21,6 +21,7 @@ import { pushIdOf } from "../../core/push-id";
 import { cursorAt } from "../../memory/asks/draft";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
+import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../../memory/owner-requests/owner-request-model";
@@ -480,6 +481,56 @@ test("an agent's card pushes once the gate delivered it, never before, and never
   expect(
     push.mock.calls.map(([p]) => ("pushId" in p ? p.pushId : null))
   ).toEqual([pushIdOf(a.id)]);
+});
+
+test("push-edited-removes-once: his hand edit of a pushed card removes its notification once, best effort, and never pushes it again", async () => {
+  open = cards(1);
+  await pushNewRequestsForOwner();
+  const { id } = await submitOwnerRequest(
+    "agent_service",
+    {
+      agent: "agt_1",
+      context: "A made-up reason to ask.",
+      deadline: later(2).toISOString(),
+      draft: {
+        channel: "whatsapp",
+        styleDigest: "none",
+        text: "See you at seven",
+        to: "Climbing group",
+      },
+      options: [
+        { id: "send", label: "Send it", outgoing: true },
+        { id: "skip", label: "Skip" },
+      ],
+      question: "Send this to the group?",
+      title: "Reply to the group",
+    },
+    clock(),
+    () =>
+      Promise.resolve({
+        channel: "whatsapp",
+        chat: "120363@g.us",
+        styleDigest: "none",
+        text: "See you at seven",
+        to: "Climbing group",
+      })
+  );
+  recordDelivered(id, { verdict: "deliver" });
+  const shown = {
+    ...card(9),
+    pushId: pushIdOf(id),
+    ref: id,
+  } as checks.InboxRequestForOwner;
+  open = [...cards(1), shown];
+  await pushNewRequestsForOwner();
+  expect(push.mock.calls.map(([p]) => p.kind)).toEqual(["requestForOwner.new"]);
+  push.mockClear();
+  await editDraftByHand(id, { bubbles: [{ i: 0, text: "See you at eight" }] });
+  await pushNewRequestsForOwner();
+  await pushNewRequestsForOwner();
+  expect(push.mock.calls).toEqual([
+    [{ kind: "requestsForOwner.removed", removed: [pushIdOf(id)] }],
+  ]);
 });
 
 test('a project\'s "never push" reaches the push of a card on a matter of that project (one reader with the gate and the card door)', async () => {
