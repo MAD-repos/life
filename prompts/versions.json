@@ -136,8 +136,8 @@
   },
   "memory-matter-observer.v16.md": {
     "receipt": "prompts/rechecks/memory-matter-observer.json",
-    "rechecked": "Owner yes 18 Dec 2026 (\"yes to all three prompt bumps\"). scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: namesake-relative, paid-invoice-closes, casual-question-reply-owed, banter-owes-nothing, promo-owes-nothing, group-talk-not-addressed, group-question-to-owner-reply-owed, stranger-met-at-festival-reply-owed, stranger-skin-clinic-ad-owes-nothing, muted-chat-default-owes-nothing, muted-chat-instruction-overrides, instruction-phone-ending-in-3-reply-owed, open-matter-question-also-owes-a-reply, bank-demand-avant-18h, demand-not-payment-proof; 15/15 passed (live OpenRouter, DeepSeek V4.1 Flash)",
-    "sha256": "90cbe98a665e7f6689ac074af175992412c5a1e4a85d41a9a628e421c11a0528"
+    "rechecked": "Owner yes 18 Dec 2026 (\"yes to all three prompt bumps\"). scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: 15/15 passed (live OpenRouter, DeepSeek V4.1 Flash). Full 10-fixture scripts/evals/matter-eval.ts (same model): tightened v16 recall=87.5%, precision=87.5% (clears 75% bar; up from 66.7% before moving askAgainAt under Actions), closureRecall=100%, falseCloses=0, unwanted=0, unnecessaryAsks=0, criticalMissed=1 (not-useful-mark-shapes via pre-existing reply_chat_not_in_source on fixture item without chat); v15 baseline on same 10 fixtures: recall=87.5%, precision=100%, closureRecall=100%, falseCloses=0, unwanted=0, criticalMissed=1 (same not-useful-mark-shapes fixture)",
+    "sha256": "56a772d340bafa838d743d5449ac6cd9e795b9eee21fef150b6395000d72abea"
   },
   "memory-mentions.v2.md": {
     "sha256": "c7536abd868692334212602d7d25a797865fb5634d8cd50e3319de12926a041d",

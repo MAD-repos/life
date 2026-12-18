@@ -1,5 +1,4 @@
 import type { EventFilter } from "../../records/registered-agent";
-import { dayStart, localDate } from "../time/zone-store";
 import { HALF_CENT } from "./needs";
 
 // Shared payment normalization and deterministic outgoing-payment checks used by
@@ -45,19 +44,6 @@ export const paymentFilterOf = (amount: {
   channels: ["payments"],
   quantity: `${amount.currency.toLowerCase()}_out`,
 });
-
-/** Whether a booked payment came on or after the local day of `since` (exact instant when known, else booking day). Pure. */
-export function isPaymentOnOrAfter(
-  payment: { at?: string; day?: string },
-  since: string
-): boolean {
-  const dayFloor = dayStart(localDate(since));
-  if (payment.at !== undefined) {
-    const paidMs = Date.parse(payment.at);
-    return Number.isFinite(paidMs) && paidMs >= dayFloor.getTime();
-  }
-  return (payment.day ?? "") >= localDate(since);
-}
 
 /** Structured booked payment evidence attached to a fresh observer read (`FreshRead.payment`). */
 export interface BookedPaymentEvidence {

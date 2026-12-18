@@ -228,7 +228,7 @@ async function lookAtOneMatter(
       lookedAt,
       ctx.policyHashFor(m),
       ctx.now,
-      res.rejected.length > 0,
+      res.rejected.some((r) => !r.partial),
       ctx.prefs
     );
     if (advanced) {

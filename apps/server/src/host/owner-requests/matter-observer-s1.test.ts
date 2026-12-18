@@ -9,12 +9,19 @@ import {
 import { rmSync } from "node:fs";
 import { HOUR, iso } from "../../core/clock";
 import { writeJson } from "../../core/files";
+import { logEvents, logFileOf } from "../../core/log";
+import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { HOME_ARRIVAL } from "../../memory/intake/arrival-home";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
+import { screenChunk } from "../../memory/matters/matter-arrival";
 import {
   matterGateOf,
   readGateMatters,
 } from "../../memory/matters/matter-delivery";
+import {
+  emptyMatterFold,
+  foldMatterEvents,
+} from "../../memory/matters/matter-events";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { observeMatter } from "../../memory/matters/matter-observer";
 import type { ObserverReaders } from "../../memory/matters/matter-observer-readers";
@@ -26,6 +33,7 @@ import {
   MATTER_LOG,
   OWNER_REQUESTS,
 } from "../../memory/store/memory-paths";
+import { deadlineInstantMsOf } from "../../memory/time/deadlines";
 import { answerWithResult } from "./answer-result";
 import { readPendingOwnerRequests } from "./inbox";
 
@@ -911,4 +919,507 @@ test("#3560 follow-up: arrival home lifts a matter's home-Later snooze in readGa
   expect(gatedOther ? matterGateOf(gatedOther, afterArrival) : "missing").toBe(
     "hidden"
   );
+});
+
+test("S1 fold-close guard: dropping Pay 450 and ending the waiting step done without paidBy never closes a payment matter; revise-level paidBy or closing.paidBy works", async () => {
+  const now = new Date("2026-12-18T15:00:00.000Z");
+  setSystemTime(now);
+  const demandRef = "msg:gmail|bailiff-450-demand";
+  const waitRef = "msg:gmail|bailiff-450-wait";
+  const reminderRef = "msg:gmail|bailiff-450-reminder";
+  const opened = await observeMatter(
+    {
+      items: [
+        {
+          at: "2026-12-18T08:00:00.000Z",
+          channel: "gmail",
+          people: [],
+          ref: demandRef,
+          text: "North Coast Bailiffs: Pay 450 EUR before 2026-12-20.",
+        },
+        {
+          at: "2026-12-18T08:05:00.000Z",
+          channel: "gmail",
+          people: [],
+          ref: waitRef,
+          text: "North Coast Bailiffs: We will confirm once received.",
+        },
+      ],
+      matters: [],
+    },
+    {
+      ask: () =>
+        Promise.resolve({
+          actions: [
+            {
+              action: "open",
+              deadline: "2026-12-20",
+              delivery: "offer",
+              evidence: "strong",
+              goal: "450 EUR bailiff fee paid",
+              impact: "high",
+              isPayment: true,
+              matterKey: "bailiff-450-fold-probe",
+              primary: demandRef,
+              sources: [
+                {
+                  at: "2026-12-18T08:00:00.000Z",
+                  channel: "gmail",
+                  quote: "Pay 450 EUR before 2026-12-20",
+                  ref: demandRef,
+                },
+                {
+                  at: "2026-12-18T08:05:00.000Z",
+                  channel: "gmail",
+                  quote: "We will confirm once received",
+                  ref: waitRef,
+                },
+              ],
+              steps: [
+                {
+                  due: "2026-12-20",
+                  kind: "to_do",
+                  ref: demandRef,
+                  text: "Pay 450 EUR",
+                },
+                {
+                  kind: "waiting_on_someone",
+                  ref: waitRef,
+                  text: "Wait for bailiff confirmation",
+                },
+              ],
+              title: "Pay 450 EUR to North Coast Bailiffs",
+            },
+          ],
+        }),
+      now,
+      readers: emptyReaders(),
+    }
+  );
+  const matter = opened.applied[0];
+  if (!matter) {
+    throw new Error("expected payment matter");
+  }
+  // Date-only step due is normalized via zoneAt (same instant as the matter deadline).
+  const expectedDueMs = deadlineInstantMsOf("2026-12-20", {
+    at: "2026-12-18T08:00:00.000Z",
+  });
+  expect(matter.steps[0]?.due).toBe(
+    expectedDueMs === undefined
+      ? undefined
+      : new Date(expectedDueMs).toISOString()
+  );
+
+  // Reviewer's probe: drop "Pay 450" and end the waiting step "done" citing only a reminder (no paidBy).
+  const probe = await observeMatter(
+    {
+      items: [
+        {
+          at: "2026-12-18T14:30:00.000Z",
+          channel: "gmail",
+          people: [],
+          ref: reminderRef,
+          text: "North Coast Bailiffs: Reminder, 450 EUR still unpaid.",
+        },
+      ],
+      matters: [matter],
+    },
+    {
+      ask: () =>
+        Promise.resolve({
+          actions: [
+            {
+              action: "revise",
+              id: matter.id,
+              sources: [
+                {
+                  at: "2026-12-18T14:30:00.000Z",
+                  channel: "gmail",
+                  quote: "Reminder, 450 EUR still unpaid.",
+                  ref: reminderRef,
+                },
+              ],
+              steps: [
+                { ending: "dropped", kind: "to_do", ref: demandRef },
+                { ending: "done", kind: "waiting_on_someone", ref: waitRef },
+              ],
+            },
+          ],
+        }),
+      now,
+      readers: emptyReaders(),
+    }
+  );
+  expect(probe.rejected).toContainEqual(
+    expect.objectContaining({
+      id: matter.id,
+      partial: true,
+      reason: "unsupported_payment_claim",
+    })
+  );
+  expect(probe.applied[0]?.lifecycle).toBe("open");
+  expect(
+    probe.applied[0]?.steps.find((s) => s.kind === "waiting_on_someone")?.ending
+  ).toBeUndefined();
+
+  // Defense-in-depth: even raw `step_ended` events in foldMatterEvents cannot fold-close a payment matter without `paidBy`.
+  const directFold = emptyMatterFold();
+  foldMatterEvents(
+    directFold,
+    [
+      {
+        at: "2026-12-18T08:00:00.000Z",
+        by: "model",
+        evidence: "strong",
+        goal: "450 EUR paid",
+        id: "mev_000000000001",
+        impact: "high",
+        isPayment: true,
+        kind: "opened",
+        matterId: matter.id,
+        matterKey: "bailiff-450-fold-probe",
+        origin: "inferred",
+        people: [],
+        primary: { at: "2026-12-18T08:00:00.000Z", ref: demandRef },
+        projects: [],
+        title: "Pay 450 EUR",
+      },
+      {
+        at: "2026-12-18T08:00:00.000Z",
+        by: "model",
+        id: "mev_000000000002",
+        kind: "step",
+        matterId: matter.id,
+        owes: "owner",
+        refs: [{ at: "2026-12-18T08:00:00.000Z", ref: demandRef }],
+        stepKind: "to_do",
+        text: "Pay 450 EUR",
+      },
+      {
+        at: "2026-12-18T08:05:00.000Z",
+        by: "model",
+        id: "mev_000000000003",
+        kind: "step",
+        matterId: matter.id,
+        owes: "life",
+        refs: [{ at: "2026-12-18T08:05:00.000Z", ref: waitRef }],
+        stepKind: "waiting_on_someone",
+        text: "Wait for confirmation",
+      },
+      {
+        at: "2026-12-18T14:30:00.000Z",
+        by: "model",
+        ending: "dropped",
+        id: "mev_000000000004",
+        kind: "step_ended",
+        matterId: matter.id,
+        refs: [{ at: "2026-12-18T14:30:00.000Z", ref: reminderRef }],
+        step: "mev_000000000002",
+      },
+      {
+        at: "2026-12-18T14:30:00.000Z",
+        by: "model",
+        ending: "done",
+        id: "mev_000000000005",
+        kind: "step_ended",
+        matterId: matter.id,
+        refs: [{ at: "2026-12-18T14:30:00.000Z", ref: reminderRef }],
+        step: "mev_000000000003",
+      },
+    ],
+    () => undefined,
+    NO_DELETIONS
+  );
+  expect(directFold.byId.get(matter.id)?.lifecycle).toBe("open");
+
+  // Accepting `paidBy` from the revise action itself fold-closes the payment matter cleanly when the steps end done.
+  const revisePaid = await observeMatter(
+    { items: [], matters: [matter] },
+    {
+      ask: (_input, round) =>
+        Promise.resolve(
+          round === 1
+            ? { need: [{ kind: "payments", query: "North Coast" }] }
+            : {
+                actions: [
+                  {
+                    action: "revise",
+                    id: matter.id,
+                    paidBy: "pay_bailiff_450",
+                    sources: [
+                      {
+                        at: "2026-12-18T14:40:00.000Z",
+                        channel: "payments",
+                        ref: "pay_bailiff_450",
+                      },
+                    ],
+                    steps: [
+                      { ending: "done", kind: "to_do", ref: demandRef },
+                      {
+                        ending: "done",
+                        kind: "waiting_on_someone",
+                        ref: waitRef,
+                      },
+                    ],
+                  },
+                ],
+              }
+        ),
+      now,
+      readers: emptyReaders({
+        payments: (req) =>
+          Promise.resolve({
+            fresh: {
+              pay_bailiff_450: {
+                payment: {
+                  amount: -450,
+                  at: "2026-12-18T14:40:00.000Z",
+                  currency: "EUR",
+                  merchant: "NORTH COAST BAILIFFS",
+                  signed: true,
+                },
+                record: "raw",
+                text: "2026-12-18 NORTH COAST BAILIFFS -450 EUR",
+              },
+            },
+            payload: [],
+            request: req,
+            status: "ok",
+          }),
+      }),
+    }
+  );
+  expect(revisePaid.rejected).toEqual([]);
+  expect(revisePaid.applied[0]?.lifecycle).toBe("closed");
+  expect(revisePaid.applied[0]?.closed?.ending).toBe("done");
+  expect(revisePaid.applied[0]?.closed?.paidBy).toBe("pay_bailiff_450");
+
+  // `closing.paidBy` is preserved in the closing fold.
+  const closingRes = await observeMatter(
+    {
+      items: [
+        {
+          at: "2026-12-18T14:45:00.000Z",
+          channel: "gmail",
+          people: [],
+          ref: "msg:gmail|bailiff-receipt-closing",
+          text: "North Coast Bailiffs: Receipt #991 — payment of 450 EUR received.",
+        },
+      ],
+      matters: [matter],
+    },
+    {
+      ask: () =>
+        Promise.resolve({
+          actions: [
+            {
+              action: "closing",
+              ask: true,
+              id: matter.id,
+              paidBy: "msg:gmail|bailiff-receipt-closing",
+              refs: [
+                {
+                  at: "2026-12-18T14:45:00.000Z",
+                  channel: "gmail",
+                  quote: "Receipt #991 — payment of 450 EUR received.",
+                  receipt: true,
+                  ref: "msg:gmail|bailiff-receipt-closing",
+                },
+              ],
+            },
+          ],
+        }),
+      now,
+      readers: emptyReaders(),
+    }
+  );
+  expect(closingRes.rejected).toEqual([]);
+  expect(closingRes.applied[0]?.lifecycle).toBe("closing");
+  expect(closingRes.applied[0]?.paidBy).toBe(
+    "msg:gmail|bailiff-receipt-closing"
+  );
+});
+
+test("S1 unit-ref remapping for paidBy, partial rejection arrival handling, and observer rejection logs", async () => {
+  const now = new Date("2026-12-18T15:00:00.000Z");
+  setSystemTime(now);
+  const demandRef = "msg:gmail|unit-remap-demand";
+  const unitId = "unit_000000000099";
+  const rawReceiptRef = "msg:gmail|unit-remap-receipt";
+
+  // 1. Partial rejection (out-of-range askAgainAt on an otherwise valid open) logs `matter.observer_rejected`
+  //    AND marks the arrival batch seen so it is NOT retried endlessly.
+  const partialChunk = await screenChunk(
+    [
+      {
+        at: "2026-12-18T10:00:00.000Z",
+        channel: "gmail",
+        people: [],
+        ref: demandRef,
+        text: "Harbor Clinic: Invoice #77 for 120 EUR due 2026-12-18T18:00:00Z.",
+      },
+    ],
+    MATTER_LOG,
+    (r) => r,
+    {
+      now,
+      observerAsk: () =>
+        Promise.resolve({
+          actions: [
+            {
+              action: "open",
+              askAgainAt: "2026-12-19T09:00:00.000Z",
+              deadline: "2026-12-18T18:00:00.000Z",
+              delivery: "offer",
+              evidence: "strong",
+              goal: "Harbor Clinic invoice paid",
+              impact: "high",
+              isPayment: true,
+              matterKey: "harbor-clinic-77",
+              primary: demandRef,
+              sources: [
+                {
+                  at: "2026-12-18T10:00:00.000Z",
+                  channel: "gmail",
+                  quote: "Invoice #77 for 120 EUR due 2026-12-18T18:00:00Z.",
+                  ref: demandRef,
+                },
+              ],
+              steps: [
+                {
+                  due: "2026-12-18T18:00:00.000Z",
+                  kind: "to_do",
+                  ref: demandRef,
+                  text: "Pay Harbor Clinic 120 EUR",
+                },
+              ],
+              title: "Pay Harbor Clinic 120 EUR",
+            },
+          ],
+        }),
+      readers: emptyReaders(),
+    }
+  );
+  expect(partialChunk.applied).toBe(1);
+  expect(partialChunk.isSeen).toBe(true);
+
+  const openedMatter = readGateMatters(undefined, undefined, MATTER_LOG, {
+    now,
+  }).find((m) => m.matterKey === "harbor-clinic-77");
+  if (!openedMatter) {
+    throw new Error("expected opened Harbor Clinic matter");
+  }
+
+  // 2. Whole-action rejection (close without paidBy) still keeps `isSeen: false` so arrival can retry.
+  const wholeChunk = await screenChunk(
+    [
+      {
+        at: "2026-12-18T14:00:00.000Z",
+        channel: "gmail",
+        people: [],
+        ref: "msg:gmail|harbor-reminder",
+        text: "Harbor Clinic: Reminder for invoice #77.",
+      },
+    ],
+    MATTER_LOG,
+    (r) => r,
+    {
+      now,
+      observerAsk: () =>
+        Promise.resolve({
+          actions: [
+            {
+              action: "close",
+              ending: "done",
+              id: openedMatter.id,
+              refs: [
+                {
+                  at: "2026-12-18T14:00:00.000Z",
+                  channel: "gmail",
+                  quote: "Reminder for invoice #77.",
+                  ref: "msg:gmail|harbor-reminder",
+                },
+              ],
+            },
+          ],
+        }),
+      readers: emptyReaders(),
+    }
+  );
+  expect(wholeChunk.applied).toBe(0);
+  expect(wholeChunk.isSeen).toBe(false);
+
+  // Both rejection reasons were logged to derived/log as `matter.observer_rejected` (never silent).
+  const loggedRejections = logEvents<{
+    at: string;
+    matter?: string;
+    partial?: boolean;
+    reason: string;
+  }>(logFileOf(now.toISOString()), "matter.observer_rejected");
+  expect(loggedRejections).toContainEqual(
+    expect.objectContaining({
+      matter: openedMatter.id,
+      partial: true,
+      reason: "ask_again_out_of_range",
+    })
+  );
+  expect(loggedRejections).toContainEqual(
+    expect.objectContaining({
+      matter: openedMatter.id,
+      reason: "unsupported_payment_claim",
+    })
+  );
+
+  // 3. `citeUnitRefs` + `rewriteActionRefs` remaps `paidBy` from a cited `unit_...` to the resolved raw message ref.
+  const unitRemappedClose = await observeMatter(
+    { items: [], matters: [openedMatter] },
+    {
+      ask: (_input, round) =>
+        Promise.resolve(
+          round === 1
+            ? { need: [{ kind: "unit", unitId }] }
+            : {
+                actions: [
+                  {
+                    action: "close",
+                    ending: "done",
+                    id: openedMatter.id,
+                    paidBy: unitId,
+                    refs: [
+                      {
+                        at: "2026-12-18T14:30:00.000Z",
+                        channel: "gmail",
+                        quote: "Receipt #77-paid: 120 EUR received",
+                        receipt: true,
+                        ref: unitId,
+                      },
+                    ],
+                  },
+                ],
+              }
+        ),
+      now,
+      readers: emptyReaders({
+        unit: (req) =>
+          Promise.resolve({
+            fresh: {
+              [rawReceiptRef]: {
+                record: "raw",
+                text: "Harbor Clinic: Receipt #77-paid: 120 EUR received.",
+              },
+            },
+            payload: {
+              text: "Harbor Clinic: Receipt #77-paid: 120 EUR received.",
+              unitId: req.unitId,
+            },
+            request: req,
+            status: "ok",
+          }),
+      }),
+    }
+  );
+  expect(unitRemappedClose.rejected).toEqual([]);
+  expect(unitRemappedClose.applied[0]?.lifecycle).toBe("closed");
+  expect(unitRemappedClose.applied[0]?.closed?.ending).toBe("done");
+  expect(unitRemappedClose.applied[0]?.closed?.paidBy).toBe(rawReceiptRef);
 });

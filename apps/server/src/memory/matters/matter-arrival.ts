@@ -413,8 +413,9 @@ export async function screenChunk(
       .map((r) => r.draft.matterId)
   );
   const isStale = stale.size > 0;
-  // Track rejected proposals independently: one accepted sibling write must never mark a rejected sibling seen.
-  const isSeen = !isStale && (res.rejected.length === 0 || isOutOfTries(chunk));
+  const hasWholeRejection = res.rejected.some((r) => !r.partial);
+  // Track whole-action rejections independently: a partial rejection (dropped claim or askAgainAt whose parent write succeeded) must not mark the batch unseen and re-run it.
+  const isSeen = !isStale && (!hasWholeRejection || isOutOfTries(chunk));
   if (isStale || (!isSeen && written.matters.size > 0)) {
     const done = [...written.matters.keys()].filter((id) => !stale.has(id));
     for (const item of chunk) {

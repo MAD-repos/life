@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { clock } from "../../core/clock";
 import type { Engine } from "../../core/engine";
+import { log } from "../../core/log";
 import type { SourceName } from "../../core/source-name";
 import type { MatterNow } from "../../records/matter-event";
 import {
@@ -422,6 +423,14 @@ export async function observeMatter(
   }
   if (outcome.parseFailed) {
     rejected.push({ kind: "parse", reason: "invalid_turn_json" });
+  }
+  for (const r of rejected) {
+    log("matter.observer_rejected", {
+      ...(r.id ? { matter: r.id } : {}),
+      ...(r.partial ? { partial: true } : {}),
+      reason: r.reason,
+      rejectionKind: r.kind,
+    });
   }
   return {
     applied,

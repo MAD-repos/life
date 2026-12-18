@@ -135,7 +135,14 @@ function foldStepEnded(
   instants: InstantOf
 ): MatterNow {
   const steps = m.steps.map((s) =>
-    s.id === e.step ? { ...s, endedBy: e.by, ending: e.ending } : s
+    s.id === e.step
+      ? {
+          ...s,
+          endedBy: e.by,
+          ending: e.ending,
+          ...(e.paidBy !== undefined ? { paidBy: e.paidBy } : {}),
+        }
+      : s
   );
   const next = { ...m, steps };
   if (!isOpenMatter(m)) {
@@ -148,7 +155,18 @@ function foldStepEnded(
   const ending = actionable.every((s) => s.ending === "dropped")
     ? ("dropped" as const)
     : ("done" as const);
+  const requiresPaidBy =
+    m.isPayment === true ||
+    (m.watch?.triggers.some((t) => t.channels?.includes("payments")) ?? false);
+  const foldPaidBy =
+    e.paidBy ??
+    (typeof m.paidBy === "string" ? m.paidBy : undefined) ??
+    steps.find((s) => s.ending === "done" && typeof s.paidBy === "string")
+      ?.paidBy;
   if (e.by !== "owner") {
+    if (ending === "done" && requiresPaidBy && foldPaidBy === undefined) {
+      return next;
+    }
     const rejected = new Set(m.rejectedClosures ?? []);
     if (e.refs.some((r) => rejected.has(r.ref))) {
       return next;
@@ -164,7 +182,15 @@ function foldStepEnded(
   }
   return {
     ...without(next, ...clearOnClose),
-    closed: { at: e.at, ending, proof: e.by, refs: e.refs },
+    closed: {
+      at: e.at,
+      ending,
+      ...(ending === "done" && foldPaidBy !== undefined
+        ? { paidBy: foldPaidBy }
+        : {}),
+      proof: e.by,
+      refs: e.refs,
+    },
     control: "life",
     lifecycle: "closed",
   };
@@ -197,6 +223,7 @@ const APPLY: {
     closingRefs: e.refs,
     lifecycle: "closing",
     ...(e.nextLook === undefined ? {} : { nextLook: e.nextLook }),
+    ...(e.paidBy === undefined ? {} : { paidBy: e.paidBy }),
   }),
   control: (m, e, d) => {
     if (e.action === "take") {

@@ -31,6 +31,7 @@ import type { MatterBatchItem } from "./matter-candidates";
 import { effectiveSnoozedUntilOf } from "./matter-delivery";
 import { isOwedByHim } from "./matter-due";
 import {
+  isActionableStepKind,
   isEligibleForMatterReview,
   isOpenMatter,
   stepOfRef,
@@ -229,6 +230,8 @@ export interface ObserveRejection {
   kind: "action" | "parse";
   missing?: string[];
   numbers?: string[];
+  /** True when a single invalid field or claim was dropped while its parent action still wrote; arrival does not retry the whole batch. */
+  partial?: true;
   reason: string;
 }
 export type RoundNotes = Map<string, { benefit?: string; delayCost?: string }>;
@@ -349,6 +352,7 @@ function validatedAskAgainAtOf(
     rejections.push({
       id: matterId,
       kind: "action",
+      partial: true,
       reason: "ask_again_out_of_range",
     });
     return undefined;
@@ -406,6 +410,7 @@ function isPaymentMatter(
 }
 
 function stepDraftsOf(params: {
+  actionPaidBy?: string;
   at: string;
   demandRefs: ReadonlySet<string>;
   existing: MatterNow | undefined;
@@ -422,6 +427,7 @@ function stepDraftsOf(params: {
   steps: readonly z.infer<typeof ObserverStep>[] | undefined;
 }): MatterEventDraft[] {
   const {
+    actionPaidBy,
     at,
     demandRefs,
     existing,
@@ -438,6 +444,23 @@ function stepDraftsOf(params: {
     steps,
   } = params;
   const out: MatterEventDraft[] = [];
+  const hasNewActionable = (steps ?? []).some(
+    (s) => s.ending === undefined && isActionableStepKind(s.kind)
+  );
+  const endedStepIds = new Set<string>();
+  for (const s of steps ?? []) {
+    if (s.ending !== undefined && existing !== undefined) {
+      const found = stepOfRef(existing, s.ref);
+      if (found) {
+        endedStepIds.add(found.id);
+      }
+    }
+  }
+  const hasRemainingOpenActionable = (existing?.steps ?? []).some(
+    (s) => !s.ending && isActionableStepKind(s.kind) && !endedStepIds.has(s.id)
+  );
+  const wouldFoldClose = !hasNewActionable && !hasRemainingOpenActionable;
+
   for (const s of steps ?? []) {
     const found = existing ? stepOfRef(existing, s.ref) : undefined;
     if (s.ending) {
@@ -446,16 +469,38 @@ function stepDraftsOf(params: {
           ...demandRefs,
           ...(found.refs[0]?.ref ? [found.refs[0].ref] : []),
         ]);
+        let resolvedPaidBy: string | undefined;
         if (s.ending === "done") {
-          const hasInvalidPaidBy =
+          if (
             s.paidBy !== undefined &&
-            !isValidPaidBy(s.paidBy, sources, stepDemandRefs, readInRun);
-          const missingRequiredPaidBy =
-            s.paidBy === undefined && isPayment && found.owes === "owner";
-          if (hasInvalidPaidBy || missingRequiredPaidBy) {
+            !isValidPaidBy(s.paidBy, sources, stepDemandRefs, readInRun)
+          ) {
             rejections.push({
               id: matterId,
               kind: "action",
+              partial: true,
+              reason: "unsupported_payment_claim",
+            });
+            continue;
+          }
+          const inheritedActionPaidBy =
+            actionPaidBy !== undefined &&
+            isValidPaidBy(actionPaidBy, sources, stepDemandRefs, readInRun)
+              ? actionPaidBy
+              : undefined;
+          const existingMatterPaidBy =
+            typeof existing?.paidBy === "string" ? existing.paidBy : undefined;
+          resolvedPaidBy =
+            s.paidBy ?? inheritedActionPaidBy ?? existingMatterPaidBy;
+          const requiresPaidBy =
+            isPayment &&
+            (found.owes === "owner" ||
+              (wouldFoldClose && isActionableStepKind(found.kind)));
+          if (requiresPaidBy && resolvedPaidBy === undefined) {
+            rejections.push({
+              id: matterId,
+              kind: "action",
+              partial: true,
               reason: "unsupported_payment_claim",
             });
             continue;
@@ -467,7 +512,7 @@ function stepDraftsOf(params: {
           ending: s.ending,
           kind: "step_ended",
           matterId,
-          ...(s.paidBy !== undefined ? { paidBy: s.paidBy } : {}),
+          ...(resolvedPaidBy !== undefined ? { paidBy: resolvedPaidBy } : {}),
           refs: sources.slice(0, 6),
           step: found.id,
         });
@@ -485,14 +530,16 @@ function stepDraftsOf(params: {
       rejections.push({
         id: matterId,
         kind: "action",
+        partial: true,
         reason: "unsupported_payment_claim",
       });
       stepPaidBy = undefined;
     }
     const matched = sources.find((r) => r.ref === s.ref);
+    const normalizedDue = normalizeDeadlineOf(s.due, refAt);
     const askAgainAt = validatedAskAgainAtOf(
       s.askAgainAt,
-      [s.due, matterDeadline, ...openStepDues],
+      [normalizedDue, matterDeadline, ...openStepDues],
       nowMs,
       refAt,
       matterId,
@@ -502,7 +549,7 @@ function stepDraftsOf(params: {
       at,
       by: "model",
       ...(typeof askAgainAt === "string" ? { askAgainAt } : {}),
-      ...(s.due ? { due: s.due } : {}),
+      ...(typeof normalizedDue === "string" ? { due: normalizedDue } : {}),
       kind: "step",
       matterId,
       owes: isOwedByHim(s.kind) ? "owner" : "life",
@@ -580,14 +627,19 @@ function buildCloseOrClosing(
     return reject("raising_line_only", a.id);
   }
   const demandRefs = new Set([existing.primary.ref]);
+  let resolvedClosePaidBy = a.paidBy;
   if (a.action === "close" && a.ending === "done") {
     const requiresPaidBy = isPaymentMatter(existing, sources, ctx.readInRun);
-    if (
-      a.paidBy !== undefined
-        ? !isValidPaidBy(a.paidBy, sources, demandRefs, ctx.readInRun)
-        : requiresPaidBy
-    ) {
-      return reject("unsupported_payment_claim", a.id);
+    if (a.paidBy !== undefined) {
+      if (!isValidPaidBy(a.paidBy, sources, demandRefs, ctx.readInRun)) {
+        return reject("unsupported_payment_claim", a.id);
+      }
+    } else if (requiresPaidBy) {
+      if (typeof existing.paidBy === "string") {
+        resolvedClosePaidBy = existing.paidBy;
+      } else {
+        return reject("unsupported_payment_claim", a.id);
+      }
     }
   }
   if (
@@ -617,7 +669,7 @@ function buildCloseOrClosing(
           : defined({
               ending: a.ending,
               kind: "closed",
-              paidBy: a.paidBy,
+              paidBy: resolvedClosePaidBy,
             })),
         at: ctx.at,
         by: "model",
@@ -781,6 +833,7 @@ function buildMutateDrafts(params: {
     rejections.push({
       id: matterId,
       kind: "action",
+      partial: true,
       reason: "unsupported_payment_claim",
     });
     validActionPaidBy = undefined;
@@ -797,7 +850,9 @@ function buildMutateDrafts(params: {
           !endingStepRefs.has(s.id)
       )
       .map((s) => s.due),
-    ...(a.steps ?? []).filter((s) => s.ending === undefined).map((s) => s.due),
+    ...(a.steps ?? [])
+      .filter((s) => s.ending === undefined)
+      .map((s) => normalizeDeadlineOf(s.due, refAt) ?? undefined),
   ];
   const askAgainAt = validatedAskAgainAtOf(
     a.askAgainAt,
@@ -873,6 +928,8 @@ function buildMutateDrafts(params: {
   }
   drafts.push(
     ...stepDraftsOf({
+      actionPaidBy:
+        typeof validActionPaidBy === "string" ? validActionPaidBy : undefined,
       at,
       demandRefs,
       existing,
@@ -991,6 +1048,26 @@ export function buildObserverAction(
   };
 }
 
+const remapPaidBy = (
+  paidBy: string | null | undefined,
+  rawRefs: readonly RawRef[],
+  nextRefs: readonly RawRef[]
+): string | null | undefined => {
+  if (typeof paidBy !== "string") {
+    return paidBy;
+  }
+  const receiptIdx = rawRefs.findIndex(
+    (x, j) => nextRefs[j] !== x && x.ref === paidBy && x.receipt === true
+  );
+  if (receiptIdx >= 0) {
+    return nextRefs[receiptIdx]?.ref ?? paidBy;
+  }
+  const idx = rawRefs.findIndex(
+    (x, j) => nextRefs[j] !== x && x.ref === paidBy
+  );
+  return idx >= 0 ? (nextRefs[idx]?.ref ?? paidBy) : paidBy;
+};
+
 /** Resolves unit citations, re-reads unverified cited sources, and strips Life-only summary quotes. */
 export async function rewriteActionRefs(
   actions: readonly ObserverAction[],
@@ -1015,16 +1092,35 @@ export async function rewriteActionRefs(
     const idx = rawRefs.findIndex(
       (x, j) => nextRefs[j] !== x && x.ref === primaryRef
     );
+    const nextPaidBy = remapPaidBy(a.paidBy, rawRefs, nextRefs);
+    let nextSteps: z.infer<typeof ObserverStep>[] | undefined;
+    if ("steps" in a && a.steps !== undefined) {
+      nextSteps = [];
+      for (const s of a.steps) {
+        const remapped = remapPaidBy(s.paidBy, rawRefs, nextRefs);
+        nextSteps.push(
+          typeof remapped === "string" && remapped !== s.paidBy
+            ? { ...s, paidBy: remapped }
+            : s
+        );
+      }
+    }
     const next = (
       "sources" in a
         ? {
             ...a,
-            sources: nextRefs,
+            ...(nextPaidBy !== a.paidBy ? { paidBy: nextPaidBy } : {}),
             ...(idx >= 0 && a.action === "open"
               ? { primary: nextRefs[idx]?.ref }
               : {}),
+            sources: nextRefs,
+            ...(nextSteps !== undefined ? { steps: nextSteps } : {}),
           }
-        : { ...a, refs: nextRefs }
+        : {
+            ...a,
+            ...(nextPaidBy !== a.paidBy ? { paidBy: nextPaidBy } : {}),
+            refs: nextRefs,
+          }
     ) as ObserverAction;
     cited.push(next);
     const existingRefs = new Set(
