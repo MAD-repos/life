@@ -78,10 +78,8 @@ export const VOICE_CARD_CALLS = 20;
 export type ShownClipsOf = (item: NamingQueueItem) => {
   evidence: NamingQueueItem["evidence"];
 };
-/** Builds one queue-scoped `ShownClipsOf` reader so deletion lookups run at most once per queue. */
-export type ShownClipsForQueueOf = (
-  items: readonly NamingQueueItem[]
-) => ShownClipsOf;
+/** Builds one queue-scoped `ShownClipsOf` reader so deletion lookups run at most once per queue while still honoring mid-run deletions. */
+export type ShownClipsForQueueOf = () => ShownClipsOf;
 /** The one-to-one messages of the possible speakers a call shows, over the expected company's window: this many characters. */
 const MESSAGES_CHARS = 4000;
 const { prompt: PROMPT } = READS.voice_naming;
@@ -561,9 +559,7 @@ export async function readVoiceNamingWork(
         )
       : undefined;
   if (c) {
-    const queueShown = shownClipsForQueue
-      ? shownClipsForQueue([...new Set(c.queue.values())])
-      : shownClipsOf;
+    const queueShown = shownClipsForQueue ? shownClipsForQueue() : shownClipsOf;
     let existingGuesses = new Map<string, VoiceGuess>();
     if (!(again || hiding) && c.queue.size > 0 && worth.length > 0) {
       const queuedJobs = [

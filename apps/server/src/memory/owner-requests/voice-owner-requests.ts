@@ -1,4 +1,4 @@
-import { daysBefore, MIN } from "../../core/clock";
+import { MIN } from "../../core/clock";
 import { LIFE_ASKER } from "../../core/life-names";
 import type { Episode } from "../../records/episode";
 import type { Unit } from "../../records/unit";
@@ -11,7 +11,7 @@ import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { isCut, isGone, refKeyOf } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
-import { readEpisodeLinesForWindow } from "../index/memory-reads";
+import { readEpisodesByIds, readRawUnitsByIds } from "../index/memory-reads";
 import { plain } from "../pages/doubts";
 import type { People } from "../people/read-people";
 import type { GuessedQueueItem } from "../people/voice-guesses";
@@ -22,7 +22,6 @@ import {
 import { voicePersonOf } from "../people/who";
 import { localDate } from "../time/zone-store";
 import { episodeSpanOf } from "../units/episode-span";
-import { readRawUnitDays } from "../units/read-units";
 import { voiceUnitId } from "../units/unit-ids";
 import type { Quote } from "./owner-request-quotes";
 import type { RequestForOwner } from "./requests-for-owner";
@@ -37,7 +36,7 @@ interface LoadedVoiceDeletionScope {
   unitsById: ReadonlyMap<string, Unit>;
 }
 
-/** Lazy deletion scope over units and episodes for a bounded set of days: never reads disk until queried, and never scans every file. */
+/** Lazy deletion scope over deleted units and deleted episodes resolved by id: never touches disk until queried, needs no turn timestamps, and never scans every file. */
 export type VoiceDeletionScope = () => LoadedVoiceDeletionScope;
 
 const EMPTY_LOADED_SCOPE: LoadedVoiceDeletionScope = {
@@ -49,66 +48,43 @@ const EMPTY_LOADED_SCOPE: LoadedVoiceDeletionScope = {
 
 const EMPTY_SCOPE: VoiceDeletionScope = () => EMPTY_LOADED_SCOPE;
 
-const expandedDaysOf = (instants: readonly (string | null | undefined)[]) => {
-  const days = new Set<string>();
-  for (const at of instants) {
-    if (!(at !== undefined && at !== null && at !== "")) {
-      continue;
-    }
-    const day = localDate(at);
-    days.add(day);
-    days.add(daysBefore(day, 1));
-    days.add(daysBefore(day, -1));
-  }
-  return [...days].toSorted();
-};
-
-const itemInstantsOf = (
-  item: Pick<NamingQueueItem, "clips" | "evidence">
-): (string | null | undefined)[] => [
-  ...item.clips.flatMap((c) => [c.at, c.before?.at]),
-  ...item.evidence.map((e) => e.at),
-];
-
 /**
- * Builds a lazy deletion scope over units and episodes for the bounded days of `instants`,
- * reading through `readRawUnitDays` and `readEpisodeLinesForWindow` only on first query.
- * When `d.refs` has no deleted `unit_` or `ep_` id, or `instants` has no timestamps, returns an empty scope without touching disk.
+ * Builds a lazy deletion scope resolved strictly by the deleted `unit_` and `ep_` ids in `d.refs`,
+ * loading deleted episodes via `readEpisodesByIds(ids, [])` and only the referenced units via `readRawUnitsByIds`.
+ * Works with or without turn timestamps (so timeless `at: null` clips and evidence stay hidden) and never scans every file.
  */
-export function voiceDeletionScopeOf(
-  d: Deletions,
-  instants: readonly (string | null | undefined)[] = []
-): VoiceDeletionScope {
-  let hasDeletedUnits = false;
-  let hasDeletedEpisodes = false;
+export function voiceDeletionScopeOf(d: Deletions): VoiceDeletionScope {
+  const deletedUnitIds: string[] = [];
+  const deletedEpisodeIds: string[] = [];
   for (const ref of d.refs) {
     if (ref.startsWith("unit_")) {
-      hasDeletedUnits = true;
+      deletedUnitIds.push(ref);
     } else if (ref.startsWith("ep_")) {
-      hasDeletedEpisodes = true;
+      deletedEpisodeIds.push(ref);
     }
   }
-  if (!(hasDeletedUnits || hasDeletedEpisodes)) {
+  if (deletedUnitIds.length === 0 && deletedEpisodeIds.length === 0) {
     return EMPTY_SCOPE;
   }
-  const days = expandedDaysOf(instants);
-  if (days.length === 0) {
-    return EMPTY_SCOPE;
-  }
+  const deletedUnitSet = new Set(deletedUnitIds);
   let loaded: LoadedVoiceDeletionScope | undefined;
   return () => {
     if (loaded !== undefined) {
       return loaded;
     }
-    const units = readRawUnitDays(days);
-    const deletedUnits = units.filter((u) => isGone(u.id, d));
+    const deletedEpisodes =
+      deletedEpisodeIds.length > 0
+        ? readEpisodesByIds(deletedEpisodeIds, [])
+        : [];
+    const unitIds = [
+      ...new Set([
+        ...deletedUnitIds,
+        ...deletedEpisodes.flatMap((ep) => ep.units),
+      ]),
+    ];
+    const units = unitIds.length > 0 ? readRawUnitsByIds(unitIds) : [];
+    const deletedUnits = units.filter((u) => deletedUnitSet.has(u.id));
     const unitsById = new Map(units.map((u) => [u.id, u]));
-    const deletedEpisodes = hasDeletedEpisodes
-      ? readEpisodeLinesForWindow({
-          from: days[0] as string,
-          to: days.at(-1) as string,
-        }).filter((ep) => isGone(ep.id, d))
-      : [];
     loaded = { deletedEpisodes, deletedUnits, units, unitsById };
     return loaded;
   };
@@ -167,7 +143,7 @@ export function isVoiceTurnDeleted(
   if (dayUnit !== undefined && isGone(dayUnit, d)) {
     return true;
   }
-  const resolved = (scope ?? voiceDeletionScopeOf(d, [target.at]))();
+  const resolved = (scope ?? voiceDeletionScopeOf(d))();
   if (
     resolved.deletedUnits.length === 0 &&
     resolved.deletedEpisodes.length === 0
@@ -294,7 +270,7 @@ export const shownClipsOf = (
   );
   // A clip of no audio names no recording of its own: any recording of the item gone answers for it, as evidence's does.
   const gone = item.voices.some((v) => touched(v.jobId));
-  const scope = sharedScope ?? voiceDeletionScopeOf(d, itemInstantsOf(item));
+  const scope = sharedScope ?? voiceDeletionScopeOf(d);
   const clipConversationOf = (c: NamingQueueItem["clips"][number]) => {
     const jobId = c.jobId ?? c.audio?.jobId;
     return (
@@ -359,18 +335,25 @@ export const shownClipsOf = (
   };
 };
 
-/** Builds one shared lazy deletion scope for an entire queue so unit/episode reads happen at most once per queue. */
+/**
+ * Builds one shared lazy deletion scope for an entire queue so deleted unit/episode reads happen at most once per queue.
+ * When `d` is omitted, re-reads `deletionsNow()` on each item and refreshes the scope only if `corrections.jsonl` changed mid-run.
+ */
 export function shownClipsForQueueOf<
   I extends Pick<NamingQueueItem, "clips" | "evidence" | "voices"> & {
     names?: Record<string, string>;
   },
->(
-  items: readonly I[],
-  d: Deletions = deletionsNow(),
-  people?: Pick<People, "nameOf" | "resolve">
-) {
-  const scope = voiceDeletionScopeOf(d, items.flatMap(itemInstantsOf));
-  return (item: I) => shownClipsOf(item, d, people, scope);
+>(d?: Deletions, people?: Pick<People, "nameOf" | "resolve">) {
+  let cachedDeletions: Deletions | undefined;
+  let cachedScope: VoiceDeletionScope | undefined;
+  return (item: I) => {
+    const current = d ?? deletionsNow();
+    if (current !== cachedDeletions || cachedScope === undefined) {
+      cachedDeletions = current;
+      cachedScope = voiceDeletionScopeOf(current);
+    }
+    return shownClipsOf(item, current, people, cachedScope);
+  };
 }
 
 /** What a voice sounds like when Life is sure it is no one he knows: a sure `media` or `stranger` consensus with no person suggested, and no strong sound match to a known person saying otherwise. */
@@ -427,7 +410,7 @@ export const voiceConfirmationsOf = (
   people: Pick<People, "nameOf" | "names" | "partyOf" | "refOf" | "resolve">,
   voices: readonly GuessedQueueItem[]
 ) => {
-  const shown = shownClipsForQueueOf(voices, deletionsNow(), people);
+  const shown = shownClipsForQueueOf(undefined, people);
   return voices
     .filter((item) => item.kind !== "several")
     .map((item) => {
