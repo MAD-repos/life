@@ -54,16 +54,17 @@ const ReportLinePosted = z
   .strict();
 
 export async function runAgentService(): Promise<number> {
+  // A frozen copy's clock never moves, so its deadlines (a turn that never began, a wait) would never come: it runs no
+  // agent service, only a question case's one ask (`ask-in-copy.ts`), whatever its switch says. A replayed copy's clock
+  // moves: its agent service runs when on.
+  if (isMeasuredCopy() && !isReplayedCopy()) {
+    console.error("a frozen copy runs no agent service");
+    return 1;
+  }
   const why = off("agentService");
   if (why) {
     console.log(why);
     return 0;
-  }
-  // A frozen copy's clock never moves, so its deadlines (a turn that never began, a wait) would never come: it runs no
-  // agent service, only a question case's one ask (`ask-in-copy.ts`). A replayed copy's clock moves: its agent service runs.
-  if (isMeasuredCopy() && !isReplayedCopy()) {
-    console.error("a frozen copy runs no agent service");
-    return 1;
   }
   const d = await openAgentService();
   let since = performance.now();
