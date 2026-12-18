@@ -16,8 +16,6 @@ struct FileBubble: View {
     /// A photo or video's thumb (`form=thumb`), nil until read.
     var thumb: Data?
     var decodedThumb: UIImage?
-    /// Its width over its height, when the network said: the tile takes its final size before the thumb comes.
-    var aspect: CGFloat?
     /// The thumb could not be read.
     var hasFailed = false
     /// What a failed thumb says, when not its kind's own words (a GIF's).
@@ -31,6 +29,8 @@ struct FileBubble: View {
     /// "21:04": on a bare photo or video as `MediaTime`, at a file's foot; nil where the words' bubble shows it.
     var time: String?
     internal var isHighlighted: Bool = false
+    /// Its tile's size, from its message's data (`ChatTile`): the same before, while and after its thumb loads.
+    var tile = CGSize(width: Metrics.Chat.thumb, height: Metrics.Chat.thumb)
 
     @State private var loadedImage: UIImage?
     private var image: UIImage? { decodedThumb ?? loadedImage }
@@ -58,28 +58,15 @@ struct FileBubble: View {
             .overlay { messageHighlight(look.bubble(isMine: isMine), isHighlighted) }
     }
 
+    /// A photo or video: its tile at `tile`'s size whatever it shows (loading, the picture fitted inside, or why it
+    /// can't), so its row never changes height as it loads (`ChatTile`).
     private var media: some View {
         let shape = RoundedRectangle(cornerRadius: look.radius)
-        return Group {
-            if let image, let fitted {
-                // Fitted, never cropped, in the tile its size reserved: a thumb the network sized otherwise (a rotated
-                // video) shows whole.
+        return ZStack {
+            Palette.tint
+            if let image {
                 Image(uiImage: image).resizable().scaledToFit()
-                    .frame(width: fitted.width, height: fitted.height)
-                    .background(Palette.tint)
                     .overlay { if kind == .video { PlayDisc() } }
-                    .overlay(alignment: .bottomTrailing) { if let time, !isCaptioned { MediaTime(time: time) } }
-                    .clipShape(shape)
-                    .transition(.opacity)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(kind == .video ? GlanceCopy.video : GlanceCopy.photo)
-                    .accessibilityAddTraits(.isImage)
-            } else if let image {
-                Image(uiImage: image).resizable().scaledToFit()
-                    .frame(maxWidth: Metrics.Chat.thumb, maxHeight: Metrics.Chat.thumb)
-                    .overlay { if kind == .video { PlayDisc() } }
-                    .overlay(alignment: .bottomTrailing) { if let time, !isCaptioned { MediaTime(time: time) } }
-                    .clipShape(shape)
                     .transition(.opacity)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(kind == .video ? GlanceCopy.video : GlanceCopy.photo)
@@ -92,26 +79,16 @@ struct FileBubble: View {
                 if isCaptioned {
                     CouldntShow(text: text, open: open).padding(Metrics.Spacing.s)
                 } else {
-                    MediaFailed(isVideo: kind == .video, text: text, open: open, time: time, radius: look.radius)
+                    MediaFailed(isVideo: kind == .video, text: text, open: open, radius: look.radius, isInTile: true)
                 }
             } else {
-                Spinner()
-                    .frame(
-                        width: fitted?.width ?? Metrics.Chat.thumb * 0.75,
-                        height: fitted?.height ?? Metrics.Chat.thumb * 0.75
-                    )
-                    .background(Palette.tint, in: shape)
-                    .accessibilityLabel(kind == .video ? "Video, loading" : "Photo, loading")
+                Spinner().accessibilityLabel(kind == .video ? "Video, loading" : "Photo, loading")
             }
         }
+        .frame(width: tile.width, height: tile.height)
+        .overlay(alignment: .bottomTrailing) { if let time, !isCaptioned { MediaTime(time: time) } }
+        .clipShape(shape)
         .motion(Motion.standard, value: image != nil)
-    }
-
-    /// Its tile's size from `aspect`, at most `Metrics.Chat.thumb` on its longest side.
-    private var fitted: CGSize? {
-        guard let aspect, aspect.isFinite, aspect > 0 else { return nil }
-        let side = Metrics.Chat.thumb
-        return aspect >= 1 ? CGSize(width: side, height: side / aspect) : CGSize(width: side * aspect, height: side)
     }
 
     private var row: some View {

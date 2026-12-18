@@ -9,11 +9,7 @@ import UIKit
 struct LoopingVideo: View {
     let url: URL
     var open: ChatOpen?
-    /// Its width over its height, kept while it plays; nil: as wide as it is given.
-    var aspect: CGFloat?
-    /// Its longest side and corner while it plays (a GIF's); nil: its container's (a sticker's box). Its failure bubble
-    /// is never held to it, so its words never spill past the page's edge.
-    var side: CGFloat?
+    /// Its corner while it plays; it fits its container (a GIF's tile, a sticker's box).
     var radius: CGFloat = 0
     /// "21:04", on its failure tile.
     var time: String?
@@ -24,11 +20,13 @@ struct LoopingVideo: View {
         Group {
             switch isPlayable {
             case true?:
-                LoopingPlayer(url: url, isPlaying: playsAnimated).aspectRatio(aspect, contentMode: .fit)
-                    .frame(maxWidth: side, maxHeight: side)
+                LoopingPlayer(url: url, isPlaying: playsAnimated).scaledToFit()
                     .clipShape(.rect(cornerRadius: radius))
             case false?:
-                MediaFailed(isVideo: true, text: "Couldn’t play this video", open: open, time: time, radius: radius)
+                // Inside its box (a GIF's tile, a sticker's), never a size of its own.
+                MediaFailed(
+                    isVideo: true, text: "Couldn’t play this video", open: open, time: time, radius: radius,
+                    isInTile: true)
             case nil: Color.clear
             }
         }

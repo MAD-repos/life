@@ -33,6 +33,10 @@ settled in place (`ThreadRequests.keepAnswered`). A matter's holder goes through
 
 `LifeThread.scroll` owns all scroll intents; the thread applies them with `ScrollPosition`.
 
+A chat row draws at its final height from its data: anything it loads later (a thumb, a GIF, a link's picture, a
+translation) draws into room already reserved, never growing or shrinking the row (a lazy stack moves the page when a
+row above changes). A picture's tile is `ChatTile`'s alone; loading, loaded and failed draw in it.
+
 `LinkAction` (Kit's `Navigation/`) decides what a link does: one pairing at a time. A file a page shows that needs a URL (a card's file, a GIF, a `video` sticker) is that page's temp file (`PageTempFiles`): the door's close paths delete it, a tab switch keeps it, launch sweeps what is left; a photo stays in memory. Sheets are centred, the system's default: no `presentationPlacement` (`.leading` is missing on iOS 27.0 and crashes). Actions go through `LifeStore`'s `ActionState`.
 
 SF Pro handles all legible body/UI text (`<= 19 pt`) and the brand display face handles large titles (`>= 24 pt`) (`LifeUI/Typography.swift`).

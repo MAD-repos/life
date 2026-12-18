@@ -18,6 +18,8 @@ struct LinkCard: View {
     /// A preview's image bytes, as the network sent them.
     var image: Data?
     var picture: UIImage?
+    /// The link has a picture still loading: its room is held at its final height, so the card never grows.
+    var hasPicture = false
     @State private var loadedPicture: UIImage?
     /// A chat's link: its message's time ("21:04") and, on his, how far it went, at the card's foot.
     var time: String?
@@ -121,9 +123,13 @@ struct LinkCard: View {
         Link(destination: url) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 // Inset on the card's own surface, its corners following the card's.
-                if let picture = picture ?? loadedPicture {
-                    Image(uiImage: picture).resizable().scaledToFill()
-                        .frame(maxWidth: .infinity, maxHeight: Metrics.Chat.thumb * 0.6).clipped()
+                let picture = picture ?? loadedPicture
+                if picture != nil || hasPicture || image != nil {
+                    // One height whether it has loaded or not: the card never grows under his finger.
+                    Palette.tint
+                        .frame(maxWidth: .infinity).frame(height: Metrics.Chat.thumb * 0.6)
+                        .overlay { if let picture { Image(uiImage: picture).resizable().scaledToFill() } }
+                        .clipped()
                         .clipShape(.rect(cornerRadius: Metrics.Radius.block - Metrics.Spacing.xs))
                         .padding([.horizontal, .top], Metrics.Spacing.xs)
                         .accessibilityHidden(true)

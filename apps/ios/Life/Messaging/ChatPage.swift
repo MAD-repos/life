@@ -168,6 +168,13 @@ struct ChatPage: View {
         return ScrollView {
             LazyVStack(spacing: Metrics.Spacing.zero, pinnedViews: .sectionHeaders) {
                 notices(of: chat)
+                // The top of what is held, reached (a fling outran the rows' own asks): the page before it, at once,
+                // and again while it stays in sight (a page that added no row leaves it there).
+                if page.hasEarlier {
+                    Color.clear.frame(height: Metrics.Spacing.hairlineGap)
+                        // Its own task: scrolling the sentinel away never cancels a read under way.
+                        .task(id: page.earlierCursor) { Task { await page.readEarlier() } }
+                }
                 if page.isReadingEarlier {
                     Spinner(size: .small).frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.m)
                 }
@@ -339,8 +346,9 @@ struct ChatPage: View {
 
     // MARK: Days
 
-    /// How close to the oldest held message a row asks for the page before it.
-    private static let earlierAt = 15
+    /// How close to the oldest held message a row asks for the page before it: most of a page ahead, so a fling up
+    /// meets messages, not the top edge.
+    private static let earlierAt = 40
 
     /// The pictures the page shows: the chat's own or its people's, and each group sender's.
     private var pictureIDs: PictureIDs {
