@@ -212,10 +212,20 @@ public struct MCPClient: Sendable {
             return read
         }
         defer { chatFileReads.running.withLock { if $0[key] == read { $0[key] = nil } } }
-        return try await read.value
+        let data = try await read.value
+        try Task.checkCancellation()  // its asker left (a page closed): its bytes stay cached, never handed on
+        return data
     }
 
-    public func clearChatFileCache() { fileCache.removeAllCachedResponses() }
+    /// Forgets every chat file kept and under way (a hide, a deletion, a new pairing): a read already going stores
+    /// nothing, and no later ask joins it.
+    public func clearChatFileCache() {
+        chatFileReads.running.withLock { running in
+            for read in running.values { read.cancel() }
+            running = [:]
+        }
+        fileCache.removeAllCachedResponses()
+    }
 
     /// One `POST /web-address/proof` (`WebAddressProof`): this install's proof, or nil to ask what to prove.
     func webAddressProof(_ proof: WebAddressProof.Proof?, for target: PairingTarget)
@@ -291,7 +301,7 @@ public struct MCPClient: Sendable {
             if isChatFile, let kept = fileCache.cachedResponse(for: request) { return kept.data }
             let transport = path.hasPrefix("chat-files/") ? fileHTTP : http
             let (data, answer) = try await transport.data(for: request)
-            if isChatFile, (200..<300).contains(answer.statusCode) {
+            if isChatFile, (200..<300).contains(answer.statusCode), !Task.isCancelled {
                 fileCache.storeCachedResponse(
                     CachedURLResponse(response: answer, data: data, storagePolicy: .allowedInMemoryOnly), for: request)
             }

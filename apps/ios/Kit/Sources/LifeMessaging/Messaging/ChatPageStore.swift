@@ -673,11 +673,15 @@ public final class ChatPageStore {
                             do { _ = try await api.readChatFile(token: token, form: .thumb) } catch {}
                         }
                     }
-                    guard running > 0, await group.next() != nil else { break }
+                    // Done once nothing runs or waits, in the same main-actor turn: a page coming now starts a new run.
+                    guard running > 0 else {
+                        if !Task.isCancelled { self?.warming = nil }
+                        break
+                    }
+                    await group.next()
                     running -= 1
                 }
             }
-            if !Task.isCancelled { self?.warming = nil }
         }
     }
 
