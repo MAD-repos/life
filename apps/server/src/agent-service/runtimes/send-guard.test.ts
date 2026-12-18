@@ -61,7 +61,7 @@ const REFUSED: [string, GuardedCall][] = [
   ["Beeper's send", mcp("beeper__send_message", { chatID: "x" })],
   // A server id holding `__` is not the agent tool server, however it starts.
   ["a send behind a door-like id", mcp("agent_service__x__send_message")],
-  // Only Life work's hand-off passes: any other send-named tool, even through the agent tool server, is refused.
+  // Any send-named tool is refused, even through the agent tool server.
   [
     "a send named through the agent tool server",
     mcp("agent_service__send_message", { text: "hi" }),

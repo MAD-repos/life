@@ -4,7 +4,7 @@ import type { Run, RunEnd, Runtime, Update } from "../runtimes/contract";
 import { PrePromptCancelled, SessionLive } from "../runtimes/contract";
 
 // A runtime for tests: sessions in memory. The test plays the agent (its agent tool server calls and its turn's end) and sets what
-// the runtime does: fail, forget a session, run a turn of his, end a run (with the usage it reports).
+// the runtime does: fail, forget a session, hold a session busy (`running`), end a run (with the usage it reports).
 
 export function fakeRuntime() {
   const sessions = new Map<string, { running: boolean }>();

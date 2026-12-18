@@ -100,7 +100,7 @@ export interface AgentSwitch {
 /** A registered agent as read now: what it works on, where it stands, what it waits for, its last turn, its link. */
 
 export interface AgentNow {
-  /** What shows amber: its session open outside the agent service, a default wait, a late deadline, a silent turn, a failed last turn, events dropped in the last day. */
+  /** What shows amber: a default wait, a late deadline, a silent turn, a failed last turn, events dropped in the last day. */
   amber: string[];
   /** Its quiet line's words (docs/glossary.md): what it said it does now; null before it gave one. */
   doing: string | null;

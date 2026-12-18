@@ -16,7 +16,7 @@ import {
 
 // The thread entries of his asks (`thread_entry`, the agent service's store: `agent-service-reads/agent-service-schema.ts`): the one place that opens one,
 // reads one by its key, writes the main session's answer onto one, ends one with a line, records the cards its prompt
-// was told of, writes one that follows his ask (an agent's late reply, Life work going live) and puts a reaction on one
+// was told of, writes one that follows his ask (an agent's late reply, a forwarded ask's result) and puts a reaction on one
 // (his, on an agent's late reply, also to that agent). Its turn link (`turn_id`) is set and cleared by the turn's claim
 // and unclaim (`agent-turns/run-agent-turn.ts`) and by a steer (`main-session.ts`), in their own transactions; his
 // deletions have their own writer (`thread-deletions.ts`).

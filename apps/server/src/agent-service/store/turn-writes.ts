@@ -152,7 +152,7 @@ export const endSpendOnlyTurn = (
   return changes;
 };
 
-/** Inserts an ended spend-only turn row (`continued_on_mac`) with its usage (`endSpendOnlyTurn`). */
+/** Inserts an ended spend-only turn row (e.g. `compaction`, recorded until 17 Dec 2026) with its usage (`endSpendOnlyTurn`). */
 export function recordSpendOnlyTurn(
   db: Database,
   t: {

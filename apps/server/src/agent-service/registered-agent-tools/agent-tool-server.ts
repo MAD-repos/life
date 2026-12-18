@@ -259,7 +259,7 @@ async function spendingFetch(
   });
 }
 
-/** Authenticates a bearer token for agent `id`: either a live turn-scoped grant (`trn_…`) or the manual session key. */
+/** Authenticates a bearer token for agent `id`: either a live turn-scoped grant (`trn_…`) or the derived agent key. */
 function authenticateAgentRequest(
   agentService: AgentService,
   id: string,
@@ -290,7 +290,7 @@ function authenticateAgentRequest(
     }
     return { grant, ok: true };
   }
-  // A reads-only role has no session of his own making: its manual key opens nothing.
+  // A reads-only role runs only on a live turn's claim: its derived agent key opens nothing.
   if (isReadsOnlyAgent(a)) {
     return { ok: false };
   }
@@ -299,7 +299,7 @@ function authenticateAgentRequest(
 
 /**
  * The agent tool server's requests, each with either that turn's revocable bearer token (`trn_…`) or that agent's
- * manual session key (else 401, the same for an unknown agent, wrong key, or revoked turn):
+ * derived agent key (else 401, the same for an unknown agent, wrong key, or revoked turn):
  * `/mcp/<agt_…>`, its tools (`agent-tool-mcp.ts`); `/reads/<agt_…>`, the connector's reads and its shared writes' tool pages
  * (`readsServerOf`: no tool that writes is registered), on his own Life and a frozen copy only (`isReadingThisLife`); `POST /guard/<agt_…>`, the send guard's answer for one tool call (`{ refusal }`, null when
  * it may run); `POST /spending/<agt_…>`, `{ usd }` its running turn was billed so far, the spending stop's answer

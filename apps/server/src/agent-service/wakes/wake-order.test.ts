@@ -76,7 +76,7 @@ it("his answer starts ahead of three older contests, which wait for the next tic
   expect(contested.filter((c) => turns(c).length > 1)).toHaveLength(2);
 });
 
-it("his answer while the session runs elsewhere (his app) starts no second process on it: it stays queued and runs once the session is idle", async () => {
+it("his answer while the T3 session already has an active turn starts no second run on it: it stays queued and runs once the session is idle", async () => {
   const { agentService, fake, queue, turns, waiting } = setup();
   const id = await waiting(DAY);
   const session = fake.sessions.get(
@@ -89,7 +89,7 @@ it("his answer while the session runs elsewhere (his app) starts no second proce
   queue(id, "dec_5.answered", OWNER_REQUEST_ANSWERED);
   await wakeDue(agentService);
   expect(turns(id)).toHaveLength(1);
-  // His app takes the session between the tick's read and the send: the turn goes, nothing failed or closed.
+  // Another run becomes active on the T3 session between the tick's read and the send (`SessionLive`): the turn rolls back, nothing failed or closed.
   spyOn(fake.runtime, "state").mockResolvedValueOnce("idle");
   await wakeDue(agentService);
   expect(turns(id)).toHaveLength(1);

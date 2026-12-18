@@ -52,9 +52,7 @@
       "eta": null,
       "health": {
         "verdict": "attention",
-        "why": [
-          "Open in your Claude app since 09:02: its wakes wait until you close it there."
-        ]
+        "why": ["Its last turn failed."]
       },
       "id": "agt_000000000002",
       "lastTurn": {
@@ -159,5 +157,5 @@
     "why": ["No main session: Ask Life can't answer."]
   },
   "helper": "running",
-  "version": "9529337e53b88d6b"
+  "version": "fc3693ec8abe8e5f"
 }

@@ -135,7 +135,7 @@ const testRequest = (): Parameters<typeof submitAgentRequest>[2] => ({
   title: "a test card",
 });
 
-it("a worker never asks or finishes while his words wait unread; withdraw stays open, his session on the Mac is never refused", async () => {
+it("a worker never asks or finishes while his words wait unread; withdraw stays open, and calls outside an active turn are not refused", async () => {
   const { agentService, queue } = setup();
   const id = register(agentService, {
     brief: "Test brief: get the deposit back",
@@ -178,7 +178,7 @@ it("a worker never asks or finishes while his words wait unread; withdraw stays 
   await expect(finishAssignmentViaTool(agentService, id)).rejects.toThrow(
     "he said more"
   );
-  // No agent service turn running: his own session acts freely.
+  // No active agent service turn: off-turn tool calls are not refused on unread words.
   seeding(agentService.db).run(
     "update turn set ended_at = ? where agent_id = ?",
     [clock().toISOString(), id]

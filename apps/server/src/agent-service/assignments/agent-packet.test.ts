@@ -104,7 +104,7 @@ afterAll(() => {
   rmSync(BACKUP, { force: true, recursive: true });
 });
 
-it("read_agent_turn_context includes the agent's rules (for sessions outside the agent service); an agent service turn's packet omits them since every runtime pins rules natively", async () => {
+it("read_agent_turn_context includes the agent's rules (when called outside an active agent service turn); an agent service turn's packet omits them since every runtime pins rules natively", async () => {
   const s = on(
     agentService,
     register(agentService, {

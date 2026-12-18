@@ -2518,5 +2518,17 @@
     "before": ["Goes when you’re back"],
     "key": "copy:UICopy.queued",
     "ruling": "Owner go 18 Dec 2026 (2026-12-18-vertical-1 SHARED-RULES §5 & §12, BUILD-PLAN Lane U1): queued answers say \"Waiting for your computer…\" with Cancel instead of \"Goes when you’re back\"."
+  },
+  {
+    "after": null,
+    "before": ["5"],
+    "key": "const:FAILED_CALLS_STOP",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): no runtime called it on the embedded T3; removed."
+  },
+  {
+    "after": null,
+    "before": ["sha256:fe457816b8cfbab9"],
+    "key": "const:INVALID_CALL",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): no runtime called it on the embedded T3; removed."
   }
 ]

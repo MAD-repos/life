@@ -8,9 +8,7 @@ import { replayTokens } from "./replay-connector";
 import {
   decisionLogOf,
   readHermesSession,
-  readLifeSession,
   readRakazoSession,
-  wakeEndOf,
   whyOf,
 } from "./replay-log";
 import {
@@ -382,14 +380,17 @@ test("the decision log: per case, his steps and arrivals, then each agent's deci
   );
 });
 
-// replay-reason-of-its-turn (life#2086): one pi session lives across wakes, and a wake holds several turns; every
-// intent's reason was the session's very last words, read to the file's end.
-test("replay-reason-of-its-turn: an intent's reason is the last words of the turn that made it, a wake's lines end where the next begins", () => {
-  const path = join(mkdtempSync(join(tmpdir(), "replay-pi-")), "s.jsonl");
+// replay-reason-of-its-turn (life#2086): a wake holds several turns; each intent's reason is the last words of the turn
+// that made it, not the session's very last words.
+test("replay-reason-of-its-turn: an intent's reason is the last words of the turn that made it", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "replay-rakazo-")), "s.jsonl");
   const entry = (role: string, content: object[]) =>
     JSON.stringify({
-      message: { content, role },
-      timestamp: "2026-03-02T08:00:00.000Z",
+      message: {
+        content,
+        role,
+        timestamp: Date.parse("2026-03-02T08:00:00.000Z"),
+      },
       type: "message",
     });
   const told = (text: string) => entry("user", [{ text, type: "text" }]);
@@ -400,42 +401,29 @@ test("replay-reason-of-its-turn: an intent's reason is the last words of the tur
     path,
     [
       told("Woken: the plumber's card is due."),
-      did("mcp__agent_service__replace_matter_work_notes", {
+      did("mcp__life__replace_matter_work_notes", {
         text: "Kit quoted 400",
       }),
       said("Waiting on Kit's date."),
       told("Woken: the gift's deadline."),
-      did("mcp__agent_service__replace_matter_work_notes", {
+      did("mcp__life__replace_matter_work_notes", {
         text: "Gift bought",
       }),
       said("The gift is bought."),
-      told("Woken: a message from Kit."),
-      said("Kit can come Friday."),
     ].join("\n")
   );
-  const wake = (at: string, since: number) => ({
-    agent: "life",
+  const wake = {
+    agent: "rakazo",
     arrivals: [],
-    at,
+    at: "2026-03-02T08:00:00.000Z",
     dollars: 0,
     path,
     session: "s",
-    since,
-  });
-  const pointers = [
-    wake("2026-03-02T08:00:00.000Z", 0),
-    wake("2026-03-02T08:00:00.000Z", 0),
-    wake("2026-03-02T09:00:00.000Z", 6),
-  ];
-  expect(wakeEndOf(pointers[0] as never, pointers)).toBe(6);
-  const wakes = pointers.map((w) => ({
-    ...w,
-    read: readLifeSession(w, wakeEndOf(w, pointers)),
-  }));
+  };
+  const wakes = [{ ...wake, read: readRakazoSession(wake) }];
   expect(wakes[0]?.read.answer).toBe("The gift is bought.");
-  expect(wakes[2]?.read).toEqual({ answer: "Kit can come Friday.", calls: [] });
   const intent = (text: string) => ({
-    agent: "agt_aaaaaaaaaaaa",
+    agent: "rakazo",
     args: { text },
     at: "2026-03-02T08:00:00.000Z",
     tool: "replace_matter_work_notes",
@@ -444,7 +432,7 @@ test("replay-reason-of-its-turn: an intent's reason is the last words of the tur
   expect(whyOf(intent("Gift bought"), wakes)).toBe("The gift is bought.");
   // A second session woken at the same instant: its intent finds its own turn there.
   const other = {
-    ...wake("2026-03-02T08:00:00.000Z", 0),
+    ...wake,
     path: "",
     read: {
       answer: "Asked about the boiler.",
@@ -460,10 +448,6 @@ test("replay-reason-of-its-turn: an intent's reason is the last words of the tur
   expect(whyOf(intent("Boiler"), [...wakes, other])).toBe(
     "Asked about the boiler."
   );
-  expect(readLifeSession({ ...pointers[0], path: "" } as never)).toEqual({
-    answer: "",
-    calls: [],
-  });
 });
 
 test("a replayed copy's old voice lines read with today's source name, other lines byte for byte", () => {

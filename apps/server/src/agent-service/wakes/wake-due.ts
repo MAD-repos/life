@@ -168,8 +168,8 @@ async function isRefusedOnItsMatter(
 }
 
 /**
- * Starts a turn of `a` on its assignment `s`, or leaves a session running a turn of his alone (false: the wake comes
- * after it). Claim, frozen event selection/revalidation, dispatch, fresh-session recording, and settlement all go
+ * Starts a turn of `a` on its assignment `s`, or leaves a busy T3 session alone (false: the wake comes
+ * after the active turn finishes). Claim, frozen event selection/revalidation, dispatch, fresh-session recording, and settlement all go
  * through `runAgentTurn`.
  */
 async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
@@ -181,7 +181,7 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
       ? await runtime.state(a.session).catch(() => null)
       : "gone";
   if (state === "running") {
-    // A due wake on a session another process holds waits until it lets go.
+    // A due wake on a busy T3 session waits until its active turn finishes.
     return false;
   }
   // Read again right before claiming: since the tick listed it, the agent may have finished, set a later wait or been

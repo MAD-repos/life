@@ -208,28 +208,31 @@
     },
     {
       "title": "Can a worker keep trying forever?",
-      "trigger": "During an active ask, wake turn, or warm session process monitored by timing and failure watchdogs.",
-      "outcome": "Stops runs after 5 failed/invalid tool calls (FAILED_CALLS_STOP), enforces 30-second silent-model watchdogs (2 minutes for Codex), limits warm idle processes to 5 minutes, and waits 5 minutes for first wake progress.",
-      "limits": "Watchdog aborts return partial answers or schedule wake retries, while a main askLife turn runs as long as it works, until the owner stops it. Long network tool calls count against turn wall-clock timers unless yielding output.",
+      "trigger": "During an active ask or wake turn subject to spending stops, monthly budget limits, provider pauses, and wake retry caps.",
+      "outcome": "Stops a worker turn in-flight at its spending stop (`spending-in-turn.ts`, `spending-stop.ts`), slows background work and stops new automatic assignment past `budget.monthlyUsd` (`host/outputs/spending.ts`), pauses failing runtime/model pairs with exponential backoff up to 30 minutes (`provider-pause.ts`), stops unbegun turns past the begin limit (`recover-agent-turns.ts`), and schedules 3 retries per failure sequence (5, 10, 20 minutes; `wake-rule.ts:91-93`, `342-362`), after which a still-queued owner answer retries after another 20 minutes while other events wait on the default schedule.",
+      "limits": "A main Ask Life turn has no clock cutoff while it works and runs until the owner taps Stop or the embedded T3 runtime fails (`main-turn-end.ts`). A spending stop pauses a worker behind an owner approval card rather than retrying automatically.",
       "sources": [
-        "apps/server/src/agent-service/runtimes/invalid-calls.ts:6",
-        "apps/server/src/agent-service/runtimes/invalid-calls.ts:21",
-        "apps/server/src/agent-service/main-session/main-turn-end.ts:1",
+        "apps/server/src/agent-service/runtimes/spending-in-turn.ts:1",
+        "apps/server/src/agent-service/owner-requests/spending-stop.ts:1",
+        "apps/server/src/host/outputs/spending.ts:279",
+        "apps/server/src/agent-service/runtimes/provider-pause.ts:1",
+        "apps/server/src/agent-service/agent-turns/recover-agent-turns.ts:1",
+        "apps/server/src/agent-service/wakes/wake-rule.ts:91",
+        "apps/server/src/agent-service/wakes/wake-rule.ts:342",
         "apps/server/src/agent-service/main-session/main-turn-end.ts:1",
         "apps/server/src/agent-service/main-session/main-session.ts:184",
-        "apps/server/src/agent-service/assignments/session-agent.ts:67",
-        "apps/server/src/agent-service/runtimes/contract.ts:18",
-        "apps/server/src/agent-service/runtimes/t3/t3-run-events.ts:1",
-        "apps/server/src/agent-service/wakes/wake-rule.ts:193"
+        "apps/server/src/agent-service/runtimes/t3/t3-run-events.ts:1"
       ],
       "tests": [
-        "apps/server/src/agent-service/main-session/main-turn-end.test.ts:1",
-        "apps/server/src/agent-service/assignments/role-agents.test.ts:1"
+        "apps/server/src/agent-service/runtimes/spending-in-turn.test.ts:1",
+        "apps/server/src/agent-service/owner-requests/spending-stop.test.ts:1",
+        "apps/server/src/agent-service/runtimes/provider-pause.test.ts:1",
+        "apps/server/src/agent-service/main-session/main-turn-end.test.ts:1"
       ],
-      "proof": "Inspected tests check 5-minute main-turn cutoff and role agent timing config in unit harnesses. Codex 2-minute silence watchdog and 5-invalid-call loop stops are established by code inspection without isolated unit tests found.",
-      "behaviors": ["ask", "steer", "timing", "agents"],
-      "journeys": ["J032", "J034", "J049"],
-      "answer": "Repeated tool failures, silence and turn limits can stop work. Check whether the request ended, was deferred or still has a separate active worker."
+      "proof": "Inspected unit tests verify in-turn spending stops, spending-stop approval cards, provider pause backoff, and main-session turn termination on Stop or runtime failure.",
+      "behaviors": ["ask", "steer", "timing", "agents", "budget"],
+      "journeys": ["J032", "J034", "J049", "J052"],
+      "answer": "Workers are bounded by in-turn spending stops, monthly budget limits, provider pauses, and per-failure retry caps; Ask Life runs as long as it works until you tap Stop."
     },
     {
       "title": "Will an interrupted session lose its usage?",

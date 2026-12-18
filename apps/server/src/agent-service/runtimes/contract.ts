@@ -16,10 +16,10 @@ export const RETIRED_RUNTIMES = ["claude", "pi"] as const;
  */
 export const AGENT_CONTEXT_TOKENS = 300_000;
 
-/** The MCP server name of the connector's reads in an agent's session (`mcp__life_connector__<tool>`); `life` is the agent tool server's in his own sessions. */
+/** The MCP server name of the connector's reads in an agent's session (`mcp__life_connector__<tool>`). */
 export const READS_SERVER = "life_connector";
 
-/** `send`'s refusal of a session live elsewhere (his app, a terminal): the wake waits for it, never a failed turn. */
+/** Refusal when the embedded T3 session already has an active turn: the wake waits for it, never a failed turn. */
 export class SessionLive extends Error {}
 
 /** Proven cancellation before a prompt was dispatched to the runtime: the turn claim rolls back cleanly. */
@@ -135,7 +135,7 @@ export interface Runtime {
     agent: Agent,
     brief: string
   ) => Promise<Run & { link: string; ref: string }>;
-  /** Whether the session is live now (the agent service's turn, or his app or CLI running it, between his turns too), idle, or no longer known (deleted, archived). */
+  /** Whether the session is live now (running a turn), idle, or no longer known (deleted, archived). */
   state: (ref: string) => Promise<"running" | "idle" | "gone">;
   /**
    * Gives the agent service's run on session `ref` (`start`, `send` or `talk`: workers and the main session alike) `text` mid-run,
@@ -144,14 +144,13 @@ export interface Runtime {
    */
   steer: (ref: string, text: string) => Promise<boolean>;
   /**
-   * Stops the agent service's own run of the session, if one runs (never his app's process), and closes it if kept. A kept one is
-   * let go at the call, before its process ends: a new session may open at once.
+   * Stops the agent service's own run of the session, if one runs, and closes it if kept. A kept one is
+   * let go at the call, before its run ends: a new session may open at once.
    */
   stop: (ref: string) => Promise<void>;
   /**
-   * Launches `message` on session `ref` (null: the one kept, else a new one) kept open across prompts, never handed to his app: the main
-   * session's (Ask Life). `onUpdate` hears the run as it goes. Refused with `SessionLive` while anything else runs it, or
-   * while its last prompt runs.
+   * Launches `message` on session `ref` (null: the one kept, else a new one) kept open across prompts: the main
+   * session's (Ask Life). `onUpdate` hears the run as it goes. Refused with `SessionLive` while a turn already runs on it.
    */
   talk: (
     agent: Agent,
