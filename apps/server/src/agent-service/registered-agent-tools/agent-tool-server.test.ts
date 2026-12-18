@@ -586,7 +586,7 @@ test("a matter's cap is its latest budget: at it the line offers one more step f
   }
 });
 
-test("the agent tool server serves the connector's reads beside an agent's tools, by its key, on his own Life only, none of the connector's writes", async () => {
+test("the agent tool server serves the connector's reads beside an agent's tools, by its turn's key, on his own Life only, none of the connector's writes", async () => {
   const id = agent();
   const windows: number[] = [];
   const server = {
@@ -619,7 +619,7 @@ test("the agent tool server serves the connector's reads beside an agent's tools
     const body = await r.text();
     expect(body).toContain('"read_life_status"');
     expect(body).not.toContain('"change_todo_item"');
-    // A read through it is handed to the agent its key proved, with no grant claim of its own.
+    // A read through it is handed to the agent its turn's key proved, with no grant claim of its own.
     await list(undefined, {
       method: "tools/call",
       params: { arguments: {}, name: "read_life_status" },

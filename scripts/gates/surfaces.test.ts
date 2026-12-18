@@ -47,6 +47,11 @@ const PUBLIC_SOURCE = new RegExp(
 const CAPS: Record<string, number> = {};
 // Existing single-layer helpers stay until moved to their owning layer; each exception states its reason.
 const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
+  "apps/server/src/core/agent-tool-wire": {
+    layer: "agent-service",
+    reason:
+      "The agent tool server's paths and wire types, shared by the agent tool server and the runtimes' bridges; pure and importing nothing, so it sits in core below both.",
+  },
   "apps/server/src/core/helper-environment": {
     layer: "host",
     reason:
@@ -59,7 +64,7 @@ const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
   "apps/server/src/core/session-exchanges": {
     layer: "agent-service",
     reason:
-      "The agent service records agent exchanges; scripts/replay-log reads them back, and scripts may not import the agent service.",
+      "Parses pi session files (pi on the embedded T3 writes them) for scripts/evals/replay-log.ts and the send guard's changes; scripts may not import the agent service.",
   },
 };
 

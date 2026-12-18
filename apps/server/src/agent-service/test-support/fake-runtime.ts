@@ -48,7 +48,7 @@ export function fakeRuntime() {
     duringTalk: undefined as
       | ((signal?: AbortSignal) => Promise<void>)
       | undefined,
-    /** Ends the session's last run, as its process exiting: with the `usage` it reports and, failed, its `why`; `isBegunLate`: its `begun` settles just after, as a transcript poll does. */
+    /** Ends the session's last run, as its process exiting: with the `usage` it reports and, failed, its `why`; `isBegunLate`: its `begun` settles just after its end, as a late run event can. */
     exit(
       ref: string,
       ok = true,
