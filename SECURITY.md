@@ -224,14 +224,23 @@ child's stdin. The Windows launcher supplies no provider instances or tool bridg
 It runs as Life's attached child with an allowlisted environment (none of Life's keys or
 the Keychain's) and its own home under `LIFE_STATE_DIR/agent-service/t3`, apart from any personal T3. Nothing sends it
 his asks and his agents' full-power turns once the agent service runs, on his own Life and on a second Life on other
-data (a demo, a synthetic proof) alike. The only other way in is the owner's own T3 app (the owner's ruling of 18 Dec 2026): a one-use pairing code
-of `T3_OWNER_PAIRING_SCOPES` (`orchestration:read` and `orchestration:operate`), minted by T3's
-`/api/auth/pairing-token` and redeemed on loopback. Its session reads threads and their events and starts, steers and
-stops threads, and with them T3's other operate acts: scheduled tasks (which T3 then runs on its own clock, his own
-schedule, outside Life's dispatcher), new projects and their folders, opening a file in his editor, simulators, session
-imports and workspace moves; it cannot change settings or providers, open a terminal, read or write project files through T3's file tools or mint another
-code, and asking for more scope at the exchange or at renewal is refused (proof in #3516). A thread he starts or steers
-there runs on the same providers and under the same send guard as Life's own turns, but outside Life's turn records
+data (a demo, a synthetic proof) alike. The only other way in is the owner's own T3 app (the owner's rulings of 18 Dec 2026): a one-use pairing code
+of `T3_OWNER_PAIRING_SCOPES`, T3's full-access level (`orchestration:read`, `orchestration:operate`, `settings:write`,
+`source-control:write`), minted by T3's `/api/auth/pairing-token` and redeemed on loopback. Its session reads threads
+and their events and starts, steers, stops and renames threads, Life's own full-access ones included, and with them
+T3's other operate acts: scheduled tasks (which T3 then runs on its own clock, his own schedule, outside Life's
+dispatcher), new projects and their folders, opening a file in his editor, simulators, session imports and workspace
+moves. Its `settings:write` lets it change T3's settings on his tap. A setting Life holds (`T3_SETTINGS_LIFE_HOLDS`,
+OTLP addresses included) holds again when Life next launches T3, and Life then drops any project's own override of
+a held setting (`t3SettingsOf`), so no instance without the send guard and no continuation of cut runs stays on; every other setting he saves stays: a
+project's scripts (which T3 runs on the Mac when it makes a worktree or settles a thread), source control hosts and
+their credentials, a project's MCP servers (added, replaced or switched; an added one is a command T3 runs on the Mac for each session) and the models T3 writes titles and commit messages with. Its
+`source-control:write` lets T3, on his tap, commit and push in a thread's project, clone a repository, open pull
+requests and issues, change refs, and publish a folder as a new GitHub repository with a remote (his data repo
+included, so never point it there). It cannot open a terminal, read or write project files through T3's file tools or mint another code, and asking for more scope at the
+exchange or at renewal is refused (proof in #3516). A thread he starts or steers
+there runs on the same providers and under the same send guard as Life's own turns (unless he turns on another
+provider instance there himself, which runs without it until Life next launches T3), but outside Life's turn records
 and spending stop. Life mints one only on `bun life agent-service t3-pair`, a loopback call to the agent tool server
 behind the local key (`/t3-pair`), printed to the terminal that asked. Life never puts the server on a network; the
 owner may serve its loopback port to his own devices on his tailnet with his Mac's `tailscale serve` (his machine's
@@ -498,13 +507,15 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   address, nothing of his. Off: don't build it.
 - The embedded T3 server, when launched, sends nothing at idle: Life keeps off by launch and by its settings file
   (`apps/server/src/agent-service/runtimes/t3/t3-server.ts`, each with its upstream citation) T3's analytics (`T3CODE_TELEMETRY_ENABLED=false`,
-  `DO_NOT_TRACK=1`), OTLP export (no address given), its update hand-off and provider update checks, the model
+  `DO_NOT_TRACK=1`), OTLP export (no address, held at each launch), its update hand-off and provider update checks, the model
   manifest fetch, every default provider instance's probes, background `git fetch`, the preview tunnel, guest sharing,
   the MCP gateway, workflows, prompt suggestions and the continuation of runs cut by a restart; no T3 Connect or relay
   address is configured. Measured on a synthetic install: zero non-loopback connections, DNS lookups or UDP sends at
   idle. Off: agents off, which never launches it. While the owner's own T3 app is attached to it with the owner
   pairing code, T3 may fetch on that app's request (and, on his tap, upload a thread's feedback to its provider) what it serves to readers: its npm release record (`registry.npmjs.org`),
-  its model manifest (GitHub) and the ACP registry (`cdn.agentclientprotocol.com`); none carries his data. Off: don't
+  its model manifest (GitHub) and the ACP registry (`cdn.agentclientprotocol.com`); none carries his data. On his
+  tap it also talks to the source control hosts he sets there (GitHub: clone, push, pull requests, issues, new
+  repositories) and, until Life next launches T3, sends traces to an OTLP address he sets. Off: don't
   attach his T3 app.
 - On Windows, the update check: `life.exe` reads `releases.win.json` and downloads its package from `github.com`, at
   start and every 6 hours, while `updateChecks` is on (Velopack's `Update.exe` applies it on this PC; no Velopack server

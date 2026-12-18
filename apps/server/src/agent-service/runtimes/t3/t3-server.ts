@@ -63,6 +63,8 @@ export const T3_SETTINGS_LIFE_HOLDS = {
   enableProviderUpdateChecks: false,
   // No authenticated client reaches other loopback ports through T3 (line 1515, on by default upstream).
   enablePreviewTunnel: false,
+  // No OTLP export: no traces, metrics or logs address (`packages/contracts/src/settings.ts:1121-1125`).
+  observability: { otlpLogsUrl: "", otlpMetricsUrl: "", otlpTracesUrl: "" },
   // No guest sharing or MCP gateway (lines 1603, 1622).
   guestSharingEnabled: false,
   mcpGatewayEnabled: false,
@@ -87,14 +89,51 @@ export interface T3LifeSettings {
   providerInstances: Record<string, unknown>;
 }
 
-/** `current` with every key Life holds set to Life's value (`life`'s instances over the defaults, all off); anything else the server stored is kept. Pure. */
+/**
+ * `overrides` (T3's `projectSettingsOverrides`) without any key Life holds in any project: a project's override
+ * could otherwise undo a hold, like turning on an instance Life holds off (none of Life's send guard) or continuing
+ * runs cut by a restart (`PROJECT_SCOPED_SERVER_SETTING_KEYS`; the owner's app may write project settings,
+ * `T3_OWNER_PAIRING_SCOPES`). Pure.
+ */
+const projectOverridesOf = (overrides: unknown): unknown => {
+  const parsed = storedSettings.safeParse(overrides);
+  if (!parsed.success) {
+    return overrides;
+  }
+  return Object.fromEntries(
+    Object.entries(parsed.data).map(([project, o]) => {
+      const each = storedSettings.safeParse(o);
+      if (!each.success) {
+        return [project, o];
+      }
+      return [
+        project,
+        Object.fromEntries(
+          Object.entries(each.data).filter(
+            ([key]) => !(key in T3_SETTINGS_LIFE_HOLDS)
+          )
+        ),
+      ];
+    })
+  );
+};
+
+/** `current` with every key Life holds set to Life's value (`life`'s instances over the defaults, all off) and no project's own provider instances; anything else the server stored is kept. Pure. */
 export function t3SettingsOf(
   current: unknown,
   life: T3LifeSettings = { mcpServers: {}, providerInstances: {} }
 ): Record<string, unknown> {
   const parsed = storedSettings.safeParse(current);
+  const stored = parsed.success ? parsed.data : {};
   return {
-    ...(parsed.success ? parsed.data : {}),
+    ...stored,
+    ...("projectSettingsOverrides" in stored
+      ? {
+          projectSettingsOverrides: projectOverridesOf(
+            stored.projectSettingsOverrides
+          ),
+        }
+      : {}),
     ...T3_SETTINGS_LIFE_HOLDS,
     mcpServers: life.mcpServers,
     providerInstances: {
@@ -212,8 +251,8 @@ export interface T3Launch {
  * process's environment). Every upstream feature Life keeps off by launch is here or in `T3_SETTINGS_LIFE_HOLDS`:
  * - `--mode desktop` with `--bootstrap-fd`: T3's launcher watch ends the server when Life is gone;
  * - `--host 127.0.0.1`, `tailscaleServeEnabled: false` and `T3CODE_LAN=false`: loopback only, no LAN or Tailnet;
- *   pairing stays on, so the owner's own T3 app can attach with a one-use code of `T3_OWNER_PAIRING_SCOPES` (reads and
- *   operates threads) from T3's `/api/auth/pairing-token`; its session can't widen its scope;
+ *   pairing stays on, so the owner's own T3 app can attach with a one-use code of `T3_OWNER_PAIRING_SCOPES` (T3's full-access
+ *   level) from T3's `/api/auth/pairing-token`; its session can't widen its scope;
  * - `--no-browser`: no window; no `--auto-bootstrap-project-from-cwd`: no project opened on its own;
  * - `desktopAppUpdate: false`: no update handed to a desktop app; no telemetry pipes or OTLP addresses given;
  * - `T3CODE_TELEMETRY_ENABLED=false` and `DO_NOT_TRACK=1`: no product analytics;

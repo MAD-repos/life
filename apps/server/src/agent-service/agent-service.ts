@@ -151,7 +151,7 @@ export async function openAgentService(): Promise<AgentService> {
 
 /**
  * `life agent-service t3-pair`: a one-use pairing credential for his own T3 app on the embedded server
- * (`T3_OWNER_PAIRING_SCOPES`: reads and operates threads), on loopback: asked of the running helper's agent tool server by the local key, printed once
+ * (`T3_OWNER_PAIRING_SCOPES`: T3's full-access level), on loopback: asked of the running helper's agent tool server by the local key, printed once
  * for him to paste, never stored. 1 when the helper doesn't run or the server can't pair.
  */
 export async function printT3OwnerPairingCredential(): Promise<number> {
