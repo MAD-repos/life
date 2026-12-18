@@ -8,13 +8,14 @@ import { source } from "../../test-data/draft-sources";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../units/sources";
 import { answerSubmittedRequest } from "./answer-submitted-request";
-import { recordDeliveredIfPending } from "./gate-delivery";
+import { recordDeliveredIfPending } from "./checked-background-writes";
 import { editDraftByHand } from "./hand-edit";
 import { withdrawAnswer } from "./owner-request-after-answer";
 import { DRAFT_CHANGED, sendOnAnswer } from "./owner-request-send";
 import { draftVersionOf } from "./owner-request-version";
 import {
   inOwnerRequestsTurn,
+  isInOwnerRequestsTurn,
   OWNER_REQUESTS_BUSY,
   OWNER_REQUESTS_LOCK,
 } from "./owner-requests-lock";
@@ -230,6 +231,32 @@ test("owner-requests-lock-submit-vs-edit: an agent's redraft whose card he edite
   expect(await other.exited).toBe(0);
 });
 
+test("owner-requests-lock-submit-vs-edit-early: his edit landing while the redraft resolves its chat (before any card read) still refuses it, nothing written", async () => {
+  const { id } = await ask();
+  const other = secondProcess("edit", id);
+  const before = readFileSync(OWNER_REQUESTS, "utf8");
+  let lines = "";
+  const refused = await refusalOf(
+    submitOwnerRequest(
+      "agent_service",
+      card({ changed: ["edit:words"] }),
+      new Date(),
+      // The draft's chat is resolved before the contest reads the cards: his edit lands there, in the other process.
+      async () => {
+        await other.step("edited");
+        lines = readFileSync(OWNER_REQUESTS, "utf8");
+        return readChat();
+      }
+    )
+  );
+  expect(refused?.message).toContain("changed since you read");
+  expect(lines.startsWith(before)).toBe(true);
+  expect(lines).not.toBe(before);
+  // Only his edit's lines were added; the agent's redraft withdrew nothing.
+  expect(readFileSync(OWNER_REQUESTS, "utf8")).toBe(lines);
+  expect(await other.exited).toBe(0);
+});
+
 test("owner-requests-lock-gate-vs-edit: the gate's verdict on a card another process edited meanwhile writes nothing", async () => {
   const { id } = await ask();
   const now = new Date();
@@ -262,6 +289,14 @@ test("owner-requests-lock-bounded: a turn another process holds past the wait is
   expect(
     await inOwnerRequestsTurn(() => inOwnerRequestsTurn(() => "inner", 100))
   ).toBe("inner");
+  // Work a turn started that outlives it is outside the turn: it waits for the lock like any other writer.
+  const { promise: ended, resolve: end } = Promise.withResolvers<void>();
+  let later: Promise<boolean> | undefined;
+  await inOwnerRequestsTurn(() => {
+    later = ended.then(() => isInOwnerRequestsTurn());
+  });
+  end();
+  expect(await later).toBe(false);
   expect(await other.exited).toBe(0);
 });
 

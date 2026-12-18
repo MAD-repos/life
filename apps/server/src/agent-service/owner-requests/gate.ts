@@ -18,7 +18,7 @@ import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
-import { recordDeliveredIfPending } from "../../memory/owner-requests/gate-delivery";
+import { recordDeliveredIfPending } from "../../memory/owner-requests/checked-background-writes";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
 import { readSubmittedRequestEventsSinceSeq } from "../../memory/owner-requests/owner-request-store";

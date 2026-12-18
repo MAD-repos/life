@@ -209,6 +209,8 @@ interface Held {
   checkAgent: (draft?: StoredDraft) => Promise<AgentChecks>;
   claim: Claim;
   prefer?: string;
+  /** The cards as its asker first read them, before any await (`cardsSeenNow`): a card it withdraws or replaces that changed since is refused in its write's turn. Taken at the submit's start when not given. */
+  seen: CardsSeen;
   /** His typed card's `seenUpTo` (`Cursor`), its chat's newest message his phone showed: a new message needs it. */
   seenUpTo: Cursor;
   /** His typed card (`typedRequestOf`), from his phone's token alone (the connector checks the caller): `origin: "typed"` on its asked line, delivered silently in the same append. */
@@ -373,6 +375,7 @@ async function submitRequestForOwner(
     claim = (_subject, _matter, _id, _replacing, write) => write({}),
     checkAgent = async (): Promise<AgentChecks> => ({}),
     prefer,
+    seen = cardsSeenNow(),
     seenUpTo,
     typed,
   }: Partial<Held> = {}
@@ -420,8 +423,6 @@ async function submitRequestForOwner(
   const readCards = () =>
     typed ? [] : agentQuestionsNow(now, { includeOwnerComposedMessages: true });
   const cards = readCards();
-  // The cards as first read, before the checks' awaits: any it withdraws or replaces is checked again in its write's turn.
-  const seen = cardsSeenNow();
   refuseDeclinedSignIn(ask.needs, cards, {
     assignment,
     matter: matter?.id,
@@ -533,10 +534,13 @@ function logAsked(
 }
 
 /** What a writer read of the cards it may withdraw or replace, before its awaits (`cardsSeenNow`): checked again in its turn. */
-type CardsSeen = ReadonlyMap<string, Omit<SubmittedRequestForOwner, "state">>;
+export type CardsSeen = ReadonlyMap<
+  string,
+  Omit<SubmittedRequestForOwner, "state">
+>;
 
 /** The cards as stored now, kept as read: a writer hands it to `refuseChangedSince` in its turn. */
-const cardsSeenNow = (): CardsSeen => new Map(readAll());
+export const cardsSeenNow = (): CardsSeen => new Map(readAll());
 
 /** What makes a card another card than the one read: its draft's words, an answer, a withdrawal, a send begun or ended. A gate's delivery or a rating is no change. */
 const cardStampOf = (d: Omit<SubmittedRequestForOwner, "state"> | undefined) =>

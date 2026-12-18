@@ -13,7 +13,7 @@ import {
   payeeNamesOf,
 } from "../../memory/asks/needs";
 import type { LookForDone } from "../../memory/owner-requests/answer-submitted-request";
-import { recordDoneSeen } from "../../memory/owner-requests/answer-submitted-request";
+import { recordDoneSeenIfOpen } from "../../memory/owner-requests/checked-background-writes";
 import type {
   DoneSeen,
   SubmittedRequestForOwner,
@@ -192,20 +192,22 @@ export async function lookForPaymentsDone(now = clock().getTime()) {
   lookedAt = now;
   try {
     const seenDone = await readSeenDone(open, now);
-    for (const { doneSeen: was, id } of open) {
-      const found = seenDone.get(id);
-      if (!found) {
-        // A `maybe` whose payment another card took (or that is no longer its only one) is taken back.
-        if (was?.state === "maybe") {
-          recordDoneSeen(id, { state: "not_found" });
+    // Each line in the owner-requests turn, on a card still open then (`recordDoneSeenIfOpen`); one refused busy waits for the next look.
+    await Promise.allSettled(
+      open.map(({ doneSeen: was, id }) => {
+        const found = seenDone.get(id);
+        if (!found) {
+          // A `maybe` whose payment another card took (or that is no longer its only one) is taken back.
+          return was?.state === "maybe"
+            ? recordDoneSeenIfOpen(id, { state: "not_found" })
+            : undefined;
         }
-      } else if (
-        !(was?.state === found.state && was.eventId === found.eventId)
-      ) {
         // A `maybe` is put to him once, not every look.
-        recordDoneSeen(id, found);
-      }
-    }
+        return was?.state === found.state && was.eventId === found.eventId
+          ? undefined
+          : recordDoneSeenIfOpen(id, found);
+      })
+    );
   } catch (e) {
     log("run.error", { ...errorOf(e), step: "watch.done-seen" });
   } finally {
@@ -230,12 +232,14 @@ export async function lookForAccessDone(read = readAccessNow) {
   accessLooking = true;
   try {
     const statuses = await read();
-    for (const d of open) {
-      const need = accessOf(d.needs);
-      if (need && !nextAccessStepOf(need.steps, statuses)) {
-        recordDoneSeen(d.id, { state: "seen" });
-      }
-    }
+    await Promise.allSettled(
+      open.map((d) => {
+        const need = accessOf(d.needs);
+        return need && !nextAccessStepOf(need.steps, statuses)
+          ? recordDoneSeenIfOpen(d.id, { state: "seen" })
+          : undefined;
+      })
+    );
   } finally {
     accessLooking = false;
   }

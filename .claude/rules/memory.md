@@ -175,8 +175,9 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
 `memory/owner-requests/owner-requests-lock.ts`: one chain across processes, a 10 s wait then `OWNER_REQUESTS_BUSY`,
 released in `finally`, re-entrant within a turn): his answer, his hand edit, his Undo, a send's `send-started` and the
 outcomes of a send whose answer still stands, every withdrawal (an outer locked writer over the unlocked
-`appendWithdrawals`), an agent's submit tail (refused when a card it replaces changed since its read), `askRevision`
-and the gate's `recordDeliveredIfPending`. Slow reads (matters, chats, mail, models) come before it; nothing is
+`appendWithdrawals`), an agent's submit tail (refused when a card it replaces changed since its first read, taken before any await),
+`askRevision`, the gate's `recordDeliveredIfPending` and the watcher's `recordDoneSeenIfOpen` (both write only on a
+card still open then). Slow reads (matters, chats, mail, models) come before it; nothing is
 awaited on the network under it. Order: `deletion-confirm.lock` → `owner-requests.lock` → the agent-service db;
 nothing holding the db waits on `owner-requests.lock`. An `answered` line stores the `cardVersion` and `draftVersion` it
 named: its send goes only while that answer stands and the stored draft still has that digest.

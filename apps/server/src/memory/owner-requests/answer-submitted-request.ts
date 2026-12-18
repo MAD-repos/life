@@ -20,6 +20,7 @@ import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import {
   Added,
   Answered,
+  answerRevisionOf,
   DoneSeen,
   doneSeenShownOf,
   Ended,
@@ -227,7 +228,12 @@ async function preemptChatOf(
   }
   // In the owner-requests turn, his answer read again: a send whose answer no longer stands withdraws nothing.
   const preempted = await inOwnerRequestsTurn(() => {
-    if (!isDeepStrictEqual(readAll().get(d.id)?.answer, d.answer)) {
+    const stored = readAll().get(d.id);
+    // The same answer, on the same revision of the card: an answer whose card was revised since sends nothing.
+    if (
+      !(stored && isDeepStrictEqual(stored.answer, d.answer)) ||
+      answerRevisionOf(stored) !== answerRevisionOf(d)
+    ) {
       throw cardMoved(STALE_WORDS);
     }
     const inChat = agentQuestionsNow(now, {

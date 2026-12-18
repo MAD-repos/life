@@ -22,11 +22,12 @@ const RETRY_MS = 20;
 
 /** Within this process, one turn after another (a failure included); across processes, the lock file. */
 const inProcessTurn = oneAtATime();
-/** Set inside a turn: a writer called from within it (the same async chain) runs in it, never waits on itself. */
-const insideTurn = new AsyncLocalStorage<true>();
+/** Set inside a turn, `active` until it ends: a writer called from within it (the same async chain) runs in it, never waits on itself; work the turn started that outlives it waits like any other. */
+const insideTurn = new AsyncLocalStorage<{ active: boolean }>();
 
-/** Whether this async chain is inside the owner-requests turn now. */
-export const isInOwnerRequestsTurn = () => insideTurn.getStore() === true;
+/** Whether this async chain is inside the owner-requests turn now (a turn already ended counts as outside). */
+export const isInOwnerRequestsTurn = () =>
+  insideTurn.getStore()?.active === true;
 
 /** Takes the lock file within `deadline` (`performance.now()`), or null once it passed. */
 async function takeBefore(deadline: number) {
@@ -62,9 +63,11 @@ export function inOwnerRequestsTurn<T>(
     if (owner === null) {
       throw notDone(OWNER_REQUESTS_BUSY);
     }
+    const turn = { active: true };
     try {
-      return await insideTurn.run(true, () => Promise.try(run));
+      return await insideTurn.run(turn, () => Promise.try(run));
     } finally {
+      turn.active = false;
       releasePath(OWNER_REQUESTS_LOCK, owner);
     }
   });

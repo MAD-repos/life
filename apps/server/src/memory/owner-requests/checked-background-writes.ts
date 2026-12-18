@@ -1,7 +1,8 @@
 import { clock } from "../../core/clock";
+import { recordDoneSeen } from "./answer-submitted-request";
 import { deliveryOf, recordDelivered } from "./owner-request-delivery";
 import { inOwnerRequestsTurn } from "./owner-requests-lock";
-import type { Delivered } from "./submitted-request-events";
+import type { Delivered, DoneSeen } from "./submitted-request-events";
 import { readAll, stateOf } from "./submitted-request-state";
 
 /**
@@ -25,5 +26,23 @@ export function recordDeliveredIfPending(
       return undefined;
     }
     return recordDelivered(id, verdict, at());
+  });
+}
+
+/**
+ * The watcher's look for card `id`'s step done (`recordDoneSeen`), written only while the card, read again in the
+ * owner-requests turn, is still open at `now`: his answer or a withdrawal that landed since the watcher read it wins,
+ * and nothing is written (undefined).
+ */
+export function recordDoneSeenIfOpen(
+  id: string,
+  outcome: Pick<DoneSeen, "error" | "eventId" | "paidAt" | "payee" | "state">,
+  now = clock()
+) {
+  return inOwnerRequestsTurn(() => {
+    const d = readAll().get(id);
+    return d && stateOf(d, now) === "open"
+      ? recordDoneSeen(id, outcome)
+      : undefined;
   });
 }

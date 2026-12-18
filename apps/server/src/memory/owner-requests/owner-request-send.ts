@@ -252,7 +252,7 @@ async function sendInTurn(
       schemaVersion: OWNER_REQUESTS_VERSION,
     };
     appendJsonl(OWNER_REQUESTS, SendStarted, [started]);
-    return { draft: stored.draft, started };
+    return { draft: stored.draft, started, stored };
   }).catch((e: Error) => {
     // Only a turn never taken handed nothing off; a write that failed in it may have landed, and stands as it is.
     if (e.message.endsWith(OWNER_REQUESTS_BUSY)) {
@@ -266,7 +266,7 @@ async function sendInTurn(
   if ("ended" in begun) {
     return begun.ended;
   }
-  const { draft, started } = begun;
+  const { draft, started, stored } = begun;
   running.set(key, Date.parse(started.at) + sendLimitMs(draft) + ACT_GRACE);
   try {
     const rev = answerRevisionOf(d);
@@ -294,7 +294,8 @@ async function sendInTurn(
         ...(e.wrote ? { wrote: e.wrote } : {}),
       })
     );
-    return appendOutcome(d, outcome);
+    // The card as stored at its turn, with the draft that went: a remainder copies those words, never the answer's read.
+    return appendOutcome({ ...stored, draft }, outcome);
   } finally {
     running.delete(key);
   }
