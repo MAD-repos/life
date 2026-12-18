@@ -307,6 +307,10 @@ struct RootView: View {
         guard let top = door.topField else { return nil }
         switch top {
         case .ask(let presentation):
+            if case .voices = presentation.kind, life.cards.openedAsk(for: presentation.id) == nil {
+                return OverlayContext(
+                    ref: "voices", title: PhoneCopy.voices, matter: nil, prompt: "Ask Life about voices")
+            }
             if life.cards.isOpenedAskSettled(id: presentation.id) { return nil }
             guard let ref = life.cards.openedAsk(for: presentation.id) else { return nil }
             let ask = life.cards.askOnAMatter(ref)
@@ -314,10 +318,21 @@ struct RootView: View {
             let title =
                 ownerRequest.map { AskLook(requestForOwner: $0).title(fallback: ask?.title ?? "") } ?? ask?.title
                 ?? "this ask"
-            let prompt =
-                ownerRequest?.draft != nil
-                ? "Ask Life to change this draft…"
-                : ownerRequest?.isAboutWho == true ? "Who is this person?" : "Ask about this…"
+            let prompt: String =
+                if case .evidence = presentation.kind, ownerRequest == nil {
+                    "Ask about this message…"
+                } else if ownerRequest?.draft != nil {
+                    "Ask Life to change this draft…"
+                } else if ownerRequest?.group == .voice {
+                    "Say who it is"
+                } else if let ownerRequest, ownerRequest.isAboutWho {
+                    (ownerRequest.networkIdentity?.shownName ?? ownerRequest.askedName ?? ownerRequest.contactsCard?
+                        .name
+                        ?? ownerRequest.suggestedParty?.name)
+                        .map { "Say who \($0) is" } ?? "Say who this is"
+                } else {
+                    "Ask Life about this…"
+                }
             return OverlayContext(
                 ref: ref,
                 title: title,
@@ -328,7 +343,7 @@ struct RootView: View {
             guard life.matters[presentation.matterId]?.value != nil else { return nil }
             let title = presentation.title ?? life.matters[presentation.matterId]?.value?.row.name ?? "this matter"
             let prompt: String =
-                title.count <= Self.shortMatterPromptLimit ? "Ask about \(title)" : "Ask about this matter"
+                title.count <= Self.shortMatterPromptLimit ? "Ask about \(title)" : "Ask or tell Life about this"
             return OverlayContext(
                 ref: presentation.matterId,
                 title: title,
@@ -342,7 +357,7 @@ struct RootView: View {
                 ref: presentation.ref,
                 title: title,
                 matter: nil,
-                prompt: "Ask about \(title)…"
+                prompt: "Ask Life about \(title)…"
             )
         default:
             return nil

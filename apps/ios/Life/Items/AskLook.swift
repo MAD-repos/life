@@ -74,18 +74,26 @@ struct AskLook {
         option.label
     }
 
-    /// Whether an answer shows: "I've paid" always shows: Life also watches his bank, but his tap makes it look at once.
+    /// Whether an answer shows as a bottom pill: "I’ve paid" always shows; Drop and "No reply needed" live in •••
+    /// instead (SHARED-RULES §2), and put-offs live in the dedicated Later control.
     func shows(_ option: RequestForOwner.Option) -> Bool {
-        // One quiet answer to a card: Later. A second put-off ("Not now", "Not yet", "Later") is never drawn.
+        // One quiet answer to a card: Later. A second put-off is never drawn.
         if option.isPutOff { return false }
+        if option.isOverflowMenuAction { return false }
         // Its Yes is Life's guess, drawn by the card; only "Someone else" stays beside it.
         if requestForOwner.group == .contactsCard, option.takes != .person { return false }
         return true
     }
 
-    /// The answers drawn as pills: no put-off (Later is a pill of its own) and no person the card picks.
+    /// The answers drawn as bottom pills: no put-off, no ••• overflow action, and no person the card picks.
     var answers: [RequestForOwner.Option] {
         requestForOwner.options.filter { $0.takes != .person && shows($0) }
+    }
+
+    /// The answers that live in the card’s top-right ••• menu (SHARED-RULES §2: "No reply needed" before Drop).
+    var overflowAnswers: [RequestForOwner.Option] {
+        let items = requestForOwner.options.filter { $0.takes != .person && !$0.isPutOff && $0.isOverflowMenuAction }
+        return items.filter { !$0.isDrop } + items.filter(\.isDrop)
     }
 
     /// A contacts card's guess of who it is, drawn as its "Yes".

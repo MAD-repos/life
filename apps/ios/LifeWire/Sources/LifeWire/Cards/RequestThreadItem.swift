@@ -373,6 +373,9 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
 
     public func holds(_ ref: String) -> Bool { entries.contains { $0.request.ref == ref } }
 
+    /// The queued entry waiting for `ref`, if any.
+    public func entry(for ref: String) -> Entry? { entries.first { $0.request.ref == ref } }
+
     /// A queued answer folds its card immediately, even before the row observes the change.
     public func threadScreen(open: String?) -> MainSessionScreen {
         MainSessionScreen(open: open.flatMap { holds($0) ? nil : $0 }, tab: "thread")

@@ -1,9 +1,48 @@
-/// His one tap that sends or acts in a chat from the app (`send tap`, answered through `LifeStore.answerTapped`): the
-/// rule of whether its answer may wait in the queue while Life is out of reach. Not the answer that follows.
+/// His one tap that sends or acts outside Life from the app (`send tap`, answered through `LifeStore.answerTapped`):
+/// the rule of whether an answer may wait in the queue while Life is out of reach (SHARED-RULES §5).
 public enum SendTap {
-    /// Whether an answer to `requestForOwner` may be queued: never for a chat's draft (a mail's may), so a chat's message is
-    /// never kept to send later, unseen (D18).
+    /// Whether tapping `option` on `requestForOwner` sends, signs in, or acts outside Life on his computer:
+    /// disabled with a plain one-line reason while out of reach, and never queued (SHARED-RULES §5).
+    public static func isOutwardAction(_ option: RequestForOwner.Option, on requestForOwner: RequestForOwner) -> Bool {
+        option.outgoing == true
+            || option.signsIn == true
+            || option.adds == true
+            || option.runs == true
+            || (requestForOwner.doneSeenBy == .access && option.looks == true)
+    }
+
+    /// Plain one-line reason shown beneath an outward action when his computer is out of reach; nil for answers about
+    /// himself that queue instead (SHARED-RULES §5 & §12).
+    public static func outOfReachReason(for option: RequestForOwner.Option, on requestForOwner: RequestForOwner)
+        -> String?
+    {
+        if option.outgoing == true { return "Sending needs your computer." }
+        if option.signsIn == true { return "Signing in needs your computer." }
+        if option.adds == true { return "Adding to Calendar needs your computer." }
+        if option.runs == true { return "Running this needs your computer." }
+        if requestForOwner.doneSeenBy == .access && option.looks == true { return "Checking this needs your computer." }
+        return nil
+    }
+
+    /// Whether a card-level draft edit may be queued: never for a chat's draft, so a chat's edit is never sent later,
+    /// unseen (D18).
     public static func delivery(on requestForOwner: RequestForOwner?) -> DeliveryMode {
         requestForOwner?.draft.map { !$0.isMail } == true ? .sendNow : .queueIfOutOfReach
+    }
+
+    /// Whether `request` on `requestForOwner` may queue while out of reach: never for any outward action (sending a
+    /// chat or mail draft, signing in, adding to Calendar, starting an external run, checking his computer) and never
+    /// for a chat draft edit; his word about himself (Done, Not yet, Later, Drop, naming) queues (SHARED-RULES §5).
+    public static func delivery(for request: AnswerRequest, on requestForOwner: RequestForOwner?) -> DeliveryMode {
+        if let requestForOwner {
+            if request.edit != nil, requestForOwner.draft.map({ !$0.isMail }) == true {
+                return .sendNow
+            }
+            let hasOutward = request.options.contains { id in
+                requestForOwner.options.first { $0.id == id }.map { isOutwardAction($0, on: requestForOwner) } == true
+            }
+            if hasOutward { return .sendNow }
+        }
+        return .queueIfOutOfReach
     }
 }

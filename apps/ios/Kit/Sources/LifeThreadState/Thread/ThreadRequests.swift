@@ -338,6 +338,14 @@ public final class ThreadRequests {
         saveQueued()
     }
 
+    /// Cancels a queued answer taken while out of reach so the card returns to its choices (SHARED-RULES §5).
+    public func cancelQueued(_ ref: String) {
+        guard queued.holds(ref) else { return }
+        queued.remove(ref)
+        namedVoices.removeAll { $0.ref == ref }
+        saveQueued()
+    }
+
     /// Flush in order by tap key. Drop stale or unpaired answers, retry only failures without an effect.
     public func flush(
         origin: URL, clientID: String, now: () -> Date = Date.init,

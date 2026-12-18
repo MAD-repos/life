@@ -116,6 +116,20 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
 
         /// Whether this option is a put-off already covered by the dedicated Later control.
         public var isPutOff: Bool { role == .later || role == .putOff }
+
+        /// Whether this option is Drop (lives in the card’s ••• menu, never as a bottom pill; SHARED-RULES §2).
+        public var isDrop: Bool {
+            icon == .drop || id == "drop" || label.caseInsensitiveCompare("Drop") == .orderedSame
+        }
+
+        /// Whether this option is "No reply needed" (lives in the card’s ••• menu; SHARED-RULES §1 & §2).
+        public var isNoReplyNeeded: Bool {
+            id == "no-reply" || id == "no_reply_needed"
+                || label.caseInsensitiveCompare("No reply needed") == .orderedSame
+        }
+
+        /// Whether this option lives in the card’s top-right ••• menu rather than the bottom pills (SHARED-RULES §2).
+        public var isOverflowMenuAction: Bool { isDrop || isNoReplyNeeded }
     }
 
     public struct Clip: Decodable, Sendable, Equatable {
@@ -707,6 +721,17 @@ extension RequestForOwner {
         if doneSeenBy == .payment {
             if doneSeen?.state == .maybe, let line = doneSeen?.line { return line }
             return "I watch your bank and close this when the transfer shows."
+        }
+        return nil
+    }
+
+    /// Plain consequence line for an option whose effect is invariant without extra server fields; nil when server data
+    /// is needed so a missing wire slot stays hidden (SHARED-RULES §2, BUILD-PLAN Lane U).
+    public func effect(for option: Option) -> String? {
+        if option.isNoReplyNeeded { return "Closes this. Nothing is sent." }
+        let normalized = option.label.replacingOccurrences(of: "\u{0027}", with: "’")
+        if draft != nil, normalized.caseInsensitiveCompare("I’ll handle it") == .orderedSame {
+            return "Nothing is sent. Life stops drafting."
         }
         return nil
     }

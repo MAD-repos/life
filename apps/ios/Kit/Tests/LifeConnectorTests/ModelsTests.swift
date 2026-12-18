@@ -739,3 +739,18 @@ private func asks(
     )
     #expect(!old.isMultiSelect)
 }
+
+/// SHARED-RULES §2: Drop and "No reply needed" belong in the ••• menu; invariant effect lines are supplied only when known.
+@Test func overflowMenuOptionsAndKnownEffects() throws {
+    let draftCard = try decoded(
+        RequestForOwner.self,
+        #"{"group":"agent question","ref":"d","cardVersion":"0000000000000000","title":"Reply","question":"Send?","asker":"a","draft":{"to":"Jonas","text":"Hi"},"options":[{"id":"send","label":"Send to Jonas","outgoing":true},{"id":"handle","label":"I’ll handle it"},{"id":"no-reply","label":"No reply needed"},{"id":"drop","label":"Drop","icon":"drop"}],"clips":[],"likelyPeople":[],"links":[]}"#
+    )
+    #expect(draftCard.options.map(\.isOverflowMenuAction) == [false, false, true, true])
+    #expect(draftCard.options.map(\.isDrop) == [false, false, false, true])
+    #expect(draftCard.options.map(\.isNoReplyNeeded) == [false, false, true, false])
+    #expect(
+        draftCard.options.map { draftCard.effect(for: $0) } == [
+            nil, "Nothing is sent. Life stops drafting.", "Closes this. Nothing is sent.", nil,
+        ])
+}

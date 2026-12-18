@@ -457,13 +457,26 @@ import Wire
                     EditChips(edits: ["Warmer", "Shorter"], busy: "Shorter")
                 },
                 Sample("AnswerPills") {
-                    AnswerPills(answers: ["Yes", "No"].map(AnswerPills.Answer.init), recommended: "Yes")
                     AnswerPills(
-                        answers: ["Send", "Edit"].map(AnswerPills.Answer.init), recommended: "Send", sends: "Send",
-                        busy: "Send")
+                        answers: [
+                            .init(id: "done", label: "Done"),
+                            .init(
+                                id: "not-yet", label: "Not yet", effect: "Stays open. Life asks again tomorrow 9:00",
+                                effectHighlight: "Overdue since 12 Dec."),
+                        ],
+                        summaryEffect: "Done closes the repair and its 2 to-dos.",
+                        recommended: "done", hasLater: false)
                     AnswerPills(
-                        answers: ["Yes", "No"].map(AnswerPills.Answer.init), recommended: "Yes", hasLater: false,
+                        answers: [
+                            .init(id: "send", label: "Send to Jonas", disabledReason: "Sending needs your computer."),
+                            .init(
+                                id: "handle", label: "I’ll handle it", effect: "Nothing is sent. Life stops drafting."),
+                        ],
+                        recommended: "send", sends: "send", laterEffect: "Back tomorrow 9:00", disabled: ["send"])
+                    AnswerPills(
+                        answers: ["Yes", "No"].map { AnswerPills.Answer($0) }, recommended: "Yes", hasLater: false,
                         isOneRow: true, disabled: ["No"])
+                    QueuedAnswerView(chosenLabel: "Done") {}
                 },
             ]
         }
@@ -575,7 +588,7 @@ import Wire
                 ("Tell Lena I'm late", .bubble, .undone("Unsent for everyone"), nil),
                 ("Check the receipt", .search, .looking, nil),
                 ("Old plan for Friday", .calendar, .outdated, "Sara wrote since"),
-                ("Send the invoice", .bubble, .queued, "Goes when you’re back"),
+                ("Send the invoice", .bubble, .queued, UICopy.queued),
                 ("Look for a flat", .search, .stopped, nil),
             ]
             return section("Thread item: every state; the first one unfolded") {
@@ -585,7 +598,7 @@ import Wire
                             title: item.0, state: item.2, icon: item.1, line: item.3, isOpen: opened.contains(i),
                             toggle: { if !opened.insert(i).inserted { opened.remove(i) } }
                         ) {
-                            AnswerPills(answers: ["Yes", "No"].map(AnswerPills.Answer.init), recommended: "Yes")
+                            AnswerPills(answers: ["Yes", "No"].map { AnswerPills.Answer($0) }, recommended: "Yes")
                         }
                     }
                 }
@@ -632,7 +645,7 @@ import Wire
                 #"[{"at":"2026-11-25T09:00:00.000Z",\#(who),"text":"Are you still coming Sunday?"}]"#
             let bubbles =
                 #""bubbles":["Oui, j'y serai","Vers 10h15","Désolé !"],"translations":["Yes, I'll be there","By 10:15","Sorry!"]"#
-            let blocked = isToCopy ? #""sendBlocked":"its bridge isn't on this Mac","# : ""
+            let blocked = isToCopy ? #""sendBlocked":"its bridge isn’t on this computer","# : ""
             let draft =
                 hasBubbles
                 ? #"{\#(blocked)"to":"Lena","channel":"\#(channel)",\#(bubbles),"recent":\#(recent)}"#

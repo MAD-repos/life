@@ -25,6 +25,7 @@ struct AskActionsSection: View {
     let later: (Date?) -> Void
     /// The next card, with no answer: Skip on a card about who someone is.
     let skip: () -> Void
+    let cancelQueued: () -> Void
     let undo: () -> Void
     @Environment(LifeStore.self) private var life
 
@@ -75,9 +76,14 @@ struct AskActionsSection: View {
                 .accessibilityIdentifier(AID.askFailure(ask.ref))
         }
 
-        if let requestForOwner, ask.isAnswerable || isConfirmed || picked != nil, !life.cards.isQueued(ask.ref),
-            !isEditingThisDraft
-        {
+        if life.cards.isQueued(ask.ref) {
+            QueuedAnswerView(
+                chosenLabel: queuedLabel(on: requestForOwner),
+                cancelID: AID.askCancelQueued(ask.ref),
+                cancel: cancelQueued
+            )
+            .appears(Motion.fade)
+        } else if let requestForOwner, ask.isAnswerable || isConfirmed || picked != nil, !isEditingThisDraft {
             pills(requestForOwner)
                 .task(id: requestForOwner.ref) {
                     guard ask.isAnswerable,
@@ -160,21 +166,22 @@ struct AskActionsSection: View {
         let multi =
             requestForOwner.isMultiSelect ? [AnswerPills.Answer(id: AppPillID.donePicks, label: GlanceCopy.done)] : []
         let hasGuess = look.guess != nil
-        let pick =
+        let pick: String? =
             requestForOwner.isMultiSelect
-            // With two or more answers Life recommends the first; its put-off option, drawn as Later, is one of them.
             ? AppPillID.donePicks
+            // Cream only when Life has an evidence-backed recommendation (SHARED-RULES §3); never default to first.
             : requestForOwner.recommended
-                ?? (options.count + (requestForOwner.options.contains(where: \.isPutOff) ? 1 : 0) > 1
-                    ? options.first?.id : nil)
         let handedPassed = action.steps.contains { $0.kind == .handed && $0.passedAt != nil }
         let blocked = !isConfirmed && isOnce && failure?.canTryAgain == false ? tapped : nil
-        // Never a second send, event or run Life refuses (`mayHaveHappened` or `retry == .no`); any other answer stays
-        // on as Try again. A name's pill ("Someone else…") stays on: its tap opens the field for the name.
+        let isOutOfReach = life.isOutOfReach
+        // Never a second send, event or run Life refuses (`mayHaveHappened` or `retry == .no`), and never an outward
+        // action while his computer is out of reach (SHARED-RULES §5).
         let disabled = Set(
             options.filter { option in
                 (option.takes == .note && words.isEmpty)
-                    || option.id == blocked || (isRedoing && option.outgoing == true)
+                    || option.id == blocked
+                    || (isRedoing && option.outgoing == true)
+                    || (isOutOfReach && SendTap.isOutwardAction(option, on: requestForOwner))
             }.map(\.id)
                 + (requestForOwner.isMultiSelect && ticked(requestForOwner).isEmpty ? [AppPillID.donePicks] : []))
 
@@ -193,7 +200,16 @@ struct AskActionsSection: View {
 
         AnswerPills(
             answers: (hasGuess ? [.init(id: AppPillID.guess, label: GlanceCopy.yes)] : []) + multi
-                + options.map { .init(id: $0.id, label: label($0, look: look)) }
+                + options.map { option in
+                    let outOfReachWhy =
+                        isOutOfReach ? SendTap.outOfReachReason(for: option, on: requestForOwner) : nil
+                    return AnswerPills.Answer(
+                        id: option.id,
+                        label: label(option, look: look),
+                        effect: requestForOwner.effect(for: option),
+                        disabledReason: outOfReachWhy
+                    )
+                }
                 + (requestForOwner.isAboutWho && !hasSkipOption ? [.init(id: AppPillID.skip, label: UICopy.skip)] : []),
             recommended: hasGuess ? AppPillID.guess : pick,
             sends: sends,
@@ -311,5 +327,14 @@ struct AskActionsSection: View {
                 signInMatchesError = failure.reason
             }
         }
+    }
+
+    /// Plain words for the answer waiting in the offline queue for this card, if known.
+    private func queuedLabel(on requestForOwner: RequestForOwner?) -> String? {
+        guard let entry = life.cards.queued.entry(for: ask.ref) else { return nil }
+        if entry.request.options == [AnswerPills.later] { return UICopy.later }
+        if let name = entry.request.name, !name.isEmpty { return name }
+        guard let first = entry.request.options.first else { return nil }
+        return requestForOwner?.options.first { $0.id == first }?.label
     }
 }

@@ -114,18 +114,25 @@ extension LifeStore {
         return outcome
     }
 
-    /// A screen's answer, his send tap (`SendTap`): a chat draft's answer out of reach is never queued, nothing is
-    /// called and the out-of-reach notice stands. False when nothing was called.
+    /// A screen's answer, his send tap (`SendTap`): outward actions (sending, signing in, adding to Calendar, running,
+    /// computer checks) are never queued while out of reach; his word about himself queues (SHARED-RULES §5).
+    /// False when nothing was called.
     @discardableResult
     func answerTapped(_ request: AnswerRequest, on requestForOwner: RequestForOwner?, for target: PairedLife? = nil)
         async
         -> Bool
     {
-        let delivery = SendTap.delivery(on: requestForOwner)
+        let delivery = SendTap.delivery(for: request, on: requestForOwner)
         if delivery == .sendNow, isOutOfReach { return false }
         let request = request.retried(after: state(of: .answer(ref: request.ref)))
         await answer(request, for: target, delivery: delivery)
         return true
+    }
+
+    /// Cancels a queued answer taken while out of reach so the card returns to its choices (SHARED-RULES §5).
+    func cancelQueued(_ ref: String) {
+        cards.cancelQueued(ref)
+        updateBadge()
     }
 
     /// His answer naming who an ask is about: who it is (`who`) or no one (`who` nil).

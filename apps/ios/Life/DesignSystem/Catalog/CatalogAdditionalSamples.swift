@@ -24,7 +24,7 @@ import LifeWire
                 },
                 Sample("PairsOrStack") {
                     PairsOrStack(spacing: Metrics.Spacing.s) {
-                        ForEach(["Yes", "No", "Not now"], id: \.self) {
+                        ForEach(["Yes", "No", "Not yet"], id: \.self) {
                             Button($0) {}.buttonStyle(.pill(.quiet, size: .row))
                         }
                     }
@@ -197,7 +197,7 @@ import LifeWire
                 },
                 Sample("AllSetCelebrationMark") { AllSetCelebrationMark(isPresented: true) },
                 Sample("OnboardingQuietButton") {
-                    QuietChip(title: "Not now") {}
+                    QuietChip(title: "Not yet") {}
                     QuietChip(title: "Other options", look: .pill) {}
                 },
                 Sample("OnboardingProgressIndicator") {

@@ -2,26 +2,54 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// The shared answer vocabulary component (SHARED-RULES §2, §3, §5, §9):
+/// - One cream pill at most, only when Life has an evidence-backed recommendation and that action is not blocked;
+///   otherwise equal quiet pills.
+/// - Optional summary consequence above the pills (`summaryEffect`) and per-answer effect or disabled reason centered
+///   beneath each pill before the tap.
+/// - Two-up quiet pills stack full-width whenever a pill’s label wraps or at accessibility Dynamic Type sizes;
+///   per-pill captions wrap underneath without forcing premature stacking.
 struct AnswerPills: View {
-    /// One answer: the id a tap answers with (an option's), and the words on its pill. Every other property names
-    /// answers by id, so two pills with the same words stay two answers.
+    /// One answer: the id a tap answers with (an option's), its pill label, optional consequence line (`effect`),
+    /// optional flag-tinted lead (`effectHighlight`, e.g. "Overdue since 12 Dec."), and optional disabled reason.
     struct Answer: Hashable {
         let id: String
         let label: String
+        var effect: String?
+        var effectHighlight: String?
+        var disabledReason: String?
 
-        init(id: String, label: String) { (self.id, self.label) = (id, label) }
+        init(
+            id: String, label: String, effect: String? = nil, effectHighlight: String? = nil,
+            disabledReason: String? = nil
+        ) {
+            (self.id, self.label) = (id, label)
+            (self.effect, self.effectHighlight, self.disabledReason) = (effect, effectHighlight, disabledReason)
+        }
+
         /// An answer whose words are its id (the gallery's samples).
-        init(_ label: String) { self.init(id: label, label: label) }
+        init(
+            _ label: String, effect: String? = nil, effectHighlight: String? = nil, disabledReason: String? = nil
+        ) {
+            self.init(
+                id: label, label: label, effect: effect, effectHighlight: effectHighlight,
+                disabledReason: disabledReason)
+        }
     }
 
     /// The Later pill's id.
     static let later = OwnerRequestNotification.later
 
     let answers: [Answer]
+    /// One shared consequence line centered above the answers before the tap (e.g. "Done closes the repair and its 2 to-dos.").
+    var summaryEffect: String?
+    /// Evidence-backed recommendation id; cream only when non-nil and not in `disabled` (SHARED-RULES §3).
     var recommended: String?
     /// The answer that sends a draft: its words, then the send arrow.
     var sends: String?
     var hasLater = true
+    /// Optional return time caption shown under the implicit Later pill when the server provides it (SHARED-RULES §11).
+    var laterEffect: String?
     /// A yes/no question: answers share a row, the likelier one filled and last.
     var isOneRow = false
     var busy: String?
@@ -29,7 +57,7 @@ struct AnswerPills: View {
     var busyLabel: String?
     /// Confirmed pill that morphed to calm sage (`Palette.ok`) with a checkmark (e.g. `(id: "send", label: "Sent")`).
     var confirmed: (id: String, label: String)?
-    /// The answers that cannot be tapped yet (one that takes his words, before he wrote them).
+    /// The answers that cannot be tapped yet (outward acts while offline, redoing, or missing words).
     var disabled: Set<String> = []
     /// The id of an answer's button, for the end-to-end tests.
     var identify: (String) -> String? = { _ in nil }
@@ -40,34 +68,88 @@ struct AnswerPills: View {
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        let recommended = answers.first { $0.id == recommended }
+        let recommendedAnswer = answers.first { $0.id == recommended }
+        let isRecommendedBlocked = recommendedAnswer.map { disabled.contains($0.id) } ?? false
+        let recommendedKind: PillStyle.Kind = isRecommendedBlocked ? .quiet : .filled
+        let existingLater = answers.first { $0.id == Self.later }
+        let implicitLater = Answer(id: Self.later, label: UICopy.later, effect: existingLater?.effect ?? laterEffect)
         let rest =
-            (hasLater && recommended?.id != Self.later ? [Answer(id: Self.later, label: UICopy.later)] : [])
-            + answers.filter { $0.id != recommended?.id && !(hasLater && $0.id == Self.later) }
+            (hasLater && recommendedAnswer?.id != Self.later ? [implicitLater] : [])
+            + answers.filter { $0.id != recommendedAnswer?.id && !(hasLater && $0.id == Self.later) }
         let oneRow = isOneRow && !size.isAccessibilitySize
         VStack(spacing: Metrics.Spacing.s) {
-            if !oneRow, let recommended {
-                pill(recommended, .filled)
+            if let summaryEffect, !summaryEffect.isEmpty, confirmed == nil {
+                Text(summaryEffect)
+                    .font(.line)
+                    .foregroundStyle(Palette.muted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, Metrics.Spacing.xs)
+            }
+            if !oneRow, let recommendedAnswer {
+                pillWithCaption(recommendedAnswer, recommendedKind, isPrimarySlot: true)
             }
             if oneRow {
-                HStack(spacing: Metrics.Spacing.s) {
-                    ForEach(rest, id: \.id) { pill($0, .quiet) }
-                    if let recommended { pill(recommended, .filled) }
+                HStack(alignment: .top, spacing: Metrics.Spacing.s) {
+                    ForEach(rest, id: \.id) { pillWithCaption($0, .quiet, isPrimarySlot: false) }
+                    if let recommendedAnswer {
+                        pillWithCaption(recommendedAnswer, recommendedKind, isPrimarySlot: false)
+                    }
                 }
             } else {
                 // At the largest sizes each answer gets the full width: a word is never broken to fit two.
                 PairsOrStack(spacing: Metrics.Spacing.s, isStacked: size.isAccessibilitySize) {
-                    ForEach(rest, id: \.id) { pill($0, .quiet) }
+                    ForEach(rest, id: \.id) { pillWithCaption($0, .quiet, isPrimarySlot: false) }
                 }
             }
         }
         .allowsHitTesting(busy == nil && confirmed == nil)
     }
 
-    private func pill(_ answer: Answer, _ kind: PillStyle.Kind) -> some View {
+    private func pillWithCaption(_ answer: Answer, _ kind: PillStyle.Kind, isPrimarySlot: Bool) -> some View {
+        let isDisabled = disabled.contains(answer.id)
+        let isBusy = answer.id == busy
+        let caption = captionContent(for: answer, isDisabled: isDisabled)
+        return VStack(spacing: Metrics.Spacing.xs) {
+            pill(answer, kind, isPrimarySlot: isPrimarySlot)
+            if let caption, confirmed == nil, !isBusy {
+                caption
+                    .font(.threadCaption)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    // Ideal width 0 so PairsOrStack measures only the pill label’s width, never forcing premature stacking.
+                    .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity)
+                    .padding(.horizontal, Metrics.Spacing.xs)
+            }
+            if !isPrimarySlot { Spacer(minLength: 0) }
+        }
+    }
+
+    private func captionContent(for answer: Answer, isDisabled: Bool) -> Text? {
+        if isDisabled, let reason = answer.disabledReason, !reason.isEmpty {
+            return Text(reason).foregroundStyle(Palette.muted)
+        }
+        let highlight = answer.effectHighlight?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let effect = answer.effect?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let highlight, !highlight.isEmpty, let effect, !effect.isEmpty {
+            return Text(
+                "\(Text(highlight).foregroundStyle(Palette.flag)) \(Text(effect).foregroundStyle(Palette.muted))")
+        }
+        if let highlight, !highlight.isEmpty {
+            return Text(highlight).foregroundStyle(Palette.flag)
+        }
+        if let effect, !effect.isEmpty {
+            return Text(effect).foregroundStyle(Palette.muted)
+        }
+        return nil
+    }
+
+    private func pill(_ answer: Answer, _ kind: PillStyle.Kind, isPrimarySlot: Bool) -> some View {
         let isBusy = answer.id == busy
         let isConfirmed = answer.id == confirmed?.id
         let isDimmed = (busy != nil && !isBusy) || (confirmed != nil && !isConfirmed)
+        let pillSize: PillStyle.Size = isPrimarySlot && kind == .filled ? .large : .row
         return Group {
             if answer.id == Self.later, !laterChoices.isEmpty, !isBusy {
                 Menu {
@@ -83,7 +165,7 @@ struct AnswerPills: View {
         }
         .identified(identify(answer.id))
         .disabled(disabled.contains(answer.id) || isDimmed)
-        .answerPill(kind, isBusy: isBusy, isDone: isConfirmed, isDimmed: isDimmed)
+        .answerPill(kind, size: pillSize, isBusy: isBusy, isDone: isConfirmed, isDimmed: isDimmed)
     }
 
     private func answerButton(_ answer: Answer, isBusy: Bool, isConfirmed: Bool) -> some View {

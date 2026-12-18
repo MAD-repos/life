@@ -8,42 +8,128 @@ extension EnvironmentValues {
     @Entry var hasTrailingSideBar = false
 }
 
+/// Pure geometry rule for the iPhone Duo card contract (SHARED-RULES §9):
+/// - Folded and open portrait: one column, capped at `Metrics.cardReadingWidth` (560 pt).
+/// - Open landscape (wide and tall enough not to be a folded phone held sideways): two panes side by side — left pane
+///   for question, context and proof; right pane for outgoing words or decision and all answers together.
+enum DuoCardLayout {
+    static func isSplit(width: CGFloat, height: CGFloat) -> Bool {
+        width >= Metrics.duoSplitMinWidth && height >= Metrics.duoSplitMinHeight && width > height
+    }
+}
+
 /// The scroll of a page pushed over the thread (Asks, Matters, People): full-bleed, so its content glides behind the
 /// system's top bar and the persistent `AskField` (`.scrollEdgeEffectStyle(.soft, for: .vertical)`).
-struct PageShell<Content: View>: View {
+///
+/// Supports the shared iPhone Duo card contract (SHARED-RULES §9):
+/// - Folded and open portrait: one column, capped around 560 pt wide and centred.
+/// - Open landscape (when a `decision` pane is provided): left pane = question, context and proof; right pane =
+///   outgoing words or decision with destination and all answers together. Scroll positions survive rotation.
+struct PageShell<Content: View, Decision: View, Trailing: View>: View {
     var trailingLabel: String?
+    private let hasDecisionPane: Bool
+    private let hasTrailing: Bool
     @ViewBuilder var content: () -> Content
+    @ViewBuilder var decision: () -> Decision
+    @ViewBuilder var trailing: () -> Trailing
     // periphery:ignore - read through `$`, which Periphery misses on `@State`
-    @State private var position = ScrollPosition()
+    @State private var contextPosition = ScrollPosition()
+    // periphery:ignore - read through `$`, which Periphery misses on `@State`
+    @State private var decisionPosition = ScrollPosition()
+    @State private var containerSize: CGSize = .zero
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
 
     init(
         trailingLabel: String? = nil,
         @ViewBuilder content: @escaping () -> Content
+    ) where Decision == EmptyView, Trailing == EmptyView {
+        self.trailingLabel = trailingLabel
+        self.hasDecisionPane = false
+        self.hasTrailing = false
+        self.content = content
+        self.decision = { EmptyView() }
+        self.trailing = { EmptyView() }
+    }
+
+    init(
+        trailingLabel: String? = nil,
+        hasTrailing: Bool = true,
+        @ViewBuilder trailing: @escaping () -> Trailing,
+        @ViewBuilder content: @escaping () -> Content
+    ) where Decision == EmptyView {
+        self.trailingLabel = trailingLabel
+        self.hasDecisionPane = false
+        self.hasTrailing = hasTrailing
+        self.content = content
+        self.decision = { EmptyView() }
+        self.trailing = trailing
+    }
+
+    init(
+        trailingLabel: String? = nil,
+        hasTrailing: Bool = true,
+        @ViewBuilder trailing: @escaping () -> Trailing,
+        @ViewBuilder content: @escaping () -> Content,
+        @ViewBuilder decision: @escaping () -> Decision
     ) {
         self.trailingLabel = trailingLabel
+        self.hasDecisionPane = true
+        self.hasTrailing = hasTrailing
         self.content = content
+        self.decision = decision
+        self.trailing = trailing
+    }
+
+    private var isSplit: Bool {
+        hasDecisionPane && DuoCardLayout.isSplit(width: containerSize.width, height: containerSize.height)
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                content()
+        Group {
+            if isSplit {
+                HStack(alignment: .top, spacing: Metrics.Spacing.xl) {
+                    paneScroll(position: $contextPosition, followsKeyboard: false) {
+                        content()
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    paneScroll(position: $decisionPosition, followsKeyboard: true) {
+                        decision()
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .padding(.leading, Metrics.Spacing.l)
+                .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : Metrics.Spacing.l)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                        content()
+                        if hasDecisionPane {
+                            decision()
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .readingWidth(Metrics.cardReadingWidth)
+                    .padding(.leading, Metrics.Spacing.l)
+                    .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : Metrics.Spacing.l)
+                    .padding(.top, Metrics.Spacing.xs)
+                    .padding(.bottom, Metrics.Spacing.xxl)
+                }
+                // Even a short page drags, so a drag down pulls the keyboard away, as on the thread.
+                .scrollBounceBehavior(.always, axes: .vertical)
+                .scrollContentBackground(.hidden)
+                .scrollEdgeEffectStyle(.soft, for: .vertical)
+                .fadesAboveBottomBar()
+                .scrollDismissesKeyboard(.interactively)
+                .scrollPosition($contextPosition)
+                .scrollsToBottomWithKeyboard($contextPosition)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, Metrics.Spacing.l)
-            .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : Metrics.Spacing.l)
-            .padding(.top, Metrics.Spacing.xs)
-            .padding(.bottom, Metrics.Spacing.xxl)
         }
-        // Even a short page drags, so a drag down pulls the keyboard away, as on the thread.
-        .scrollBounceBehavior(.always, axes: .vertical)
-        .scrollContentBackground(.hidden)
-        .scrollEdgeEffectStyle(.soft, for: .vertical)
-        .fadesAboveBottomBar()
-        .scrollDismissesKeyboard(.interactively)
-        .scrollPosition($position)
-        .scrollsToBottomWithKeyboard($position)
+        .onGeometryChange(for: CGSize.self) {
+            $0.size
+        } action: {
+            containerSize = $0
+        }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let trailingLabel, !trailingLabel.isEmpty {
@@ -55,6 +141,44 @@ struct PageShell<Content: View>: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
+            if hasTrailing, Trailing.self != EmptyView.self {
+                ToolbarItem(placement: .topBarTrailing) {
+                    trailing()
+                }
+            }
+        }
+    }
+
+    private func paneScroll<Pane: View>(
+        position: Binding<ScrollPosition>, followsKeyboard: Bool, @ViewBuilder body: () -> Pane
+    ) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                body()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, Metrics.Spacing.xs)
+            .padding(.bottom, Metrics.Spacing.xxl)
+        }
+        .scrollBounceBehavior(.always, axes: .vertical)
+        .scrollContentBackground(.hidden)
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
+        .fadesAboveBottomBar()
+        .scrollDismissesKeyboard(.interactively)
+        .scrollPosition(position)
+        .modifier(OptionalKeyboardScroll(position: position, isEnabled: followsKeyboard))
+    }
+}
+
+private struct OptionalKeyboardScroll: ViewModifier {
+    @Binding var position: ScrollPosition
+    let isEnabled: Bool
+
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content.scrollsToBottomWithKeyboard($position)
+        } else {
+            content
         }
     }
 }
