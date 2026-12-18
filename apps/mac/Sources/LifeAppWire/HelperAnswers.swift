@@ -29,7 +29,7 @@ public struct Info: Decodable, Sendable {
     public let settingsFingerprint: String?
     /// Changes restart only the gateway, preserving the configured issuer across pauses.
     public let gatewayFingerprint: String?
-    /// Whether Sparkle looks for updates (the `updateChecks` setting), read once at launch.
+    /// Whether Sparkle looks for updates (the `updateChecks` setting), applied whenever it changes.
     public let updateChecks: Bool
     /// What setup draws: its pages, lists and words (`SETUP_CATALOG`).
     public let setup: SetupCatalog

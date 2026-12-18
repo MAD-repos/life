@@ -118,6 +118,23 @@ private struct Gateway: WebAddressGateway {
         #expect(replay.defaults.string(forKey: Setup.keptStep) == "pair")
     }
 
+    @Test("setup-backup-pair: saving the key lands on pairing even when an address is available")
+    func savedBackupLeadsToPairing() async throws {
+        let replay = try Replay()
+        defer { replay.supervisor.stop() }
+        await replay.supervisor.refresh()
+        replay.defaults.set("backup", forKey: Setup.keptStep)
+        let setup = replay.setup()
+        await setup.address.read()
+        setup.backupKey = "sample"
+        setup.hasBackup = true
+        #expect(setup.step == .backup && setup.live.contains(.address))
+        setup.savedKey()
+        #expect(setup.backupKey == nil && setup.step == .pair)
+        setup.savedKey()  // A repeated tap cannot advance past pairing.
+        #expect(setup.step == .pair && replay.setup().step == .pair)
+    }
+
     @Test("setup-flow-order: steps come in the catalog's order, an answered one skipped, and the place is kept")
     func stepsInOrderSkippedAndKept() async throws {
         let replay = try Replay()

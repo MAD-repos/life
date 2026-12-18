@@ -17,6 +17,7 @@ import {
   howFarBackOf,
   integrationFactsOf,
   integrationOf,
+  integrationsNow,
   isDoneOf,
   isHiddenInSetupOf,
   networkIntegrationsOf,
@@ -152,6 +153,29 @@ test("Telegram with no keys yet waits on him, with the key's words; signed in wi
   });
   const [key] = requirementsOf(telegram);
   expect(key && isDoneOf(key, "telegram", reads())).toBe(true);
+});
+
+describe("google setup", () => {
+  it("explains send and write access before sign-in", async () => {
+    const rows = await integrationsNow(new Date("2026-12-14T00:00:00.000Z"), {
+      readCodexAgentReadiness: () =>
+        Promise.resolve({ installed: true, signedIn: true }),
+      readEngineCheck: () =>
+        Promise.resolve({
+          credits: 0,
+          host: "api.anthropic.com",
+          installed: true,
+          keys: [],
+          online: true,
+          signedIn: true,
+        }),
+      voiceStatus: () => Promise.resolve({ line: "Off" }),
+    });
+    const terms = rows.find((row) => row.id === "google")?.privacy;
+    expect(terms).toContain("send Gmail");
+    expect(terms).toContain("manage Calendar and Tasks");
+    expect(terms).toContain("approve each send");
+  });
 });
 
 test("Google's sign-in is done only once one of his accounts still works", () => {

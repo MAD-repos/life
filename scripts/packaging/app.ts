@@ -153,6 +153,7 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
     <key>CFBundleURLSchemes</key><array><string>life-setup</string></array>
   </dict></array>
   <key>ATSApplicationFontsPath</key><string>life/assets/fonts</string>
+  <key>SUScheduledCheckInterval</key><integer>3600</integer>
   <key>SUFeedURL</key><string>${process.env.LIFE_APPCAST_URL ?? ""}</string>
   <key>SUPublicEDKey</key><string>${process.env.LIFE_SPARKLE_KEY ?? ""}</string>
   <key>NSContactsUsageDescription</key><string>Life reads your contacts to know who wrote to you.</string>

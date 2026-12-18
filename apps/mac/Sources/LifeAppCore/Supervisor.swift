@@ -77,6 +77,7 @@ public final class Supervisor {
     private var integrationRead = 0
     private var voiceRefresh: Task<Void, Never>?
     public var onOpenAtLogin: ((Bool) -> Void)?
+    public var onUpdateChecks: ((Bool) -> Void)?
     public var onFirstInfo: ((Info) -> Void)?
 
     public var failures: [Failure] {
@@ -153,6 +154,7 @@ public final class Supervisor {
             let first = previous == nil
             info = loaded
             if first || previous?.openAtLogin != loaded.openAtLogin { onOpenAtLogin?(loaded.openAtLogin) }
+            if first || previous?.updateChecks != loaded.updateChecks { onUpdateChecks?(loaded.updateChecks) }
             let changed = startHelpers(previous: previous)
             if first || changed || previous?.settingsFingerprint != loaded.settingsFingerprint {
                 let previousRefresh = voiceRefresh

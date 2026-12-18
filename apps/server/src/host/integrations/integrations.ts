@@ -372,7 +372,7 @@ const VOICE_TERMS: IntegrationTerms = {
 /** Google's terms: his sign-in alone, under Life's OAuth client or one of his own (`connectGoogle`). */
 const GOOGLE_TERMS: IntegrationTerms = {
   privacy:
-    "Gmail, Google Calendar, Google Tasks and Google Contacts are read by this computer with your own sign-in; the tokens stay on this computer; what Life reads goes to the AI you chose.",
+    "Life asks to read and send Gmail, read Contacts and manage Calendar and Tasks. You approve each send. Your sign-in stays on this computer. What Life reads goes to your chosen AI.",
   requirements: [{ kind: "sign_in", with: "google" }],
   value: {
     answer: "Ana sent the quote on Friday and asked for an answer by Tuesday.",

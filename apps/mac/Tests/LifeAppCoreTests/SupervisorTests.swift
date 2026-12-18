@@ -40,7 +40,8 @@ func infoResult(_ info: Info?) -> Result<Info, HelperReadFailure> {
 }
 
 func answer(
-    started: Bool = true, paired: Bool = true, login: Bool = false, wanted: [[String]] = [["archive"]],
+    started: Bool = true, paired: Bool = true, login: Bool = false, checks: Bool = false,
+    wanted: [[String]] = [["archive"]],
     fingerprint: String = "initial", gateway: String = "initial"
 ) throws -> Info {
     let commands = String(decoding: try JSONEncoder().encode(wanted), as: UTF8.self)
@@ -53,7 +54,7 @@ func answer(
                 {"started":\(started),"phonePaired":\(paired),"nightlyEveryMinutes":30,"restartAfterSeconds":5,
                  "gatewayCommand":["gateway"],"nightlyCommand":["memory","nightly"],
                  "supervised":\(commands),"status":{"url":"http://invalid.test/","key":"made-up"},
-                 "openAtLogin":\(login),"updateChecks":false,"settingsFingerprint":"\(fingerprint)","gatewayFingerprint":"\(gateway)",
+                 "openAtLogin":\(login),"updateChecks":\(checks),"settingsFingerprint":"\(fingerprint)","gatewayFingerprint":"\(gateway)",
                  "setup":\(setup)}
                 """.utf8))
 }
@@ -275,6 +276,7 @@ private func answerWithCommands(
     func settingsHooksAndCommands() async throws {
         let info = TestValue(try answer(login: true, wanted: [["gateway"], ["agent-service"]]))
         var applied: [Bool] = []
+        var checks: [Bool] = []
         var launched: [[String]] = []
         var voice = 0
         let supervisor = Supervisor(
@@ -286,17 +288,20 @@ private func answerWithCommands(
                 voice += 1; return 0
             }, readIntegrations: { _ in .success([]) }, runProcess: { _ in })
         supervisor.onOpenAtLogin = { applied.append($0) }
+        supervisor.onUpdateChecks = { checks.append($0) }
         var first = 0
         supervisor.onFirstInfo = { _ in first += 1 }
         defer { supervisor.stop() }
         await supervisor.start()
-        info.value = try answer(login: false, wanted: [["gateway"]], fingerprint: "changed", gateway: "changed")
+        info.value = try answer(
+            login: false, checks: true, wanted: [["gateway"]], fingerprint: "changed", gateway: "changed")
         await supervisor.refresh()
         info.value = try answer(
             login: false, wanted: [["gateway"], ["agent-service"]], fingerprint: "again", gateway: "again")
         await supervisor.refresh()
         try await eventually { voice == 3 }
         #expect(applied == [true, false] && first == 1)
+        #expect(checks == [false, true, false])
         #expect(launched.filter { $0 == ["gateway"] }.count == 3)
         #expect(launched.filter { $0 == ["agent-service"] }.count == 2)
         #expect(launched.filter { $0 == ["memory", "nightly"] }.count == 1)
@@ -373,11 +378,13 @@ func startupReadRecovery() async throws {
             return infoResult(replies.value.removeFirst())
         }, process: { _ in Process() }, refreshVoice: { 0 }, delay: delays.wait,
         readIntegrations: { _ in .success([]) }, runProcess: { _ in })
+    var checks: [Bool] = []
+    supervisor.onUpdateChecks = { checks.append($0) }
     supervisor.onFirstInfo = { _ in hooks += 1 }
     defer { supervisor.stop() }
     await supervisor.start()
     try await eventually { delays.seconds == [1] }
-    #expect(hooks == 0 && supervisor.info == nil)
+    #expect(hooks == 0 && supervisor.info == nil && checks.isEmpty)
     delays.advance()
     try await eventually { delays.seconds == [1, 2] }
     delays.advance()
@@ -389,7 +396,7 @@ func startupReadRecovery() async throws {
     #expect(supervisor.helperFailure == nil && hooks == 1)
     supervisor.stop()
     await supervisor.refresh()
-    #expect(reads == 5)
+    #expect(reads == 5 && checks == [false])
 }
 
 @MainActor @Test("supervisor-relaunch-failure: a crash followed by launch failure waits for both command delays")

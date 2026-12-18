@@ -1375,10 +1375,10 @@
       "default": true,
       "info": {
         "default": "On, so Life stays up to date with fixes and improvements.",
-        "effect": "When on, Life checks for new versions and installs them. When off, it stops checking. Changes apply the next time Life opens on your Mac.",
-        "note": "Checking asks Life's release server for the latest version. None of your data leaves your Mac.",
+        "effect": "On your Mac, Life checks hourly while running. Turn this off to stop scheduled checks. You can still check from the Life menu.",
+        "note": "Life checks GitHub for the latest release. You choose when to restart Life on your Mac.",
         "title": "Update checks",
-        "what": "Lets Life check for updates and install them automatically."
+        "what": "Checks for new versions of Life automatically."
       },
       "isChanged": false,
       "key": "updateChecks",

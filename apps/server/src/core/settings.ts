@@ -340,7 +340,7 @@ export const Settings = z
     /**
      * Life's update check (`host/windows/update.ts` on Windows, Sparkle in Life.app through `appAnswer`): on unless
      * `false`. A Windows install Velopack made reads the release's feed at start and every six hours and applies what it
-     * finds once no nightly runs; Life.app reads it at launch, so a change takes effect at its next launch.
+     * finds once no nightly runs. Life.app applies the switch on refresh. Its menu can always ask for a check.
      */
     updateChecks: z.boolean().optional(),
     /**

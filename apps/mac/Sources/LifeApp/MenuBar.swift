@@ -8,6 +8,7 @@ import SwiftUI
 /// Life would otherwise hide behind a step. Dark, always: the brand has no light mode.
 struct MenuBar: View {
     let supervisor: Supervisor
+    let updates: MacUpdates?
 
     private func retry(_ id: Supervisor.Failure.ID) { Task { await supervisor.retry(id) } }
 
@@ -95,6 +96,7 @@ struct MenuBar: View {
             setupButton("AI settings…", step: .ai)
             setupButton("Set up Life…", step: supervisor.info?.started == true ? .sources : nil)
             setupButton("Pair an app…", step: .pair)
+            if let updates { UpdateRow(updates: updates) }
             Button("Quit Life") {
                 supervisor.stop()
                 NSApp.terminate(nil)
