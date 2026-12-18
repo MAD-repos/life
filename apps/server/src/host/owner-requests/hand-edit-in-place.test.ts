@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY, HOUR } from "../../core/clock";
+import { refusalKindOf } from "../../core/refused";
 import { LATER } from "../../memory/owner-requests/answer-owner-request";
 import { laterUntilOf } from "../../memory/owner-requests/defer-owner-request";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
@@ -9,6 +10,7 @@ import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { storedCardVersionNow } from "../../test-data/card-version";
 import { answerWithResult, editDraftWithVersion } from "./answer-result";
+import { readPendingOwnerRequests } from "./inbox";
 
 // His hand edit on the same card (plan 2026-12-18-unified-draft, decision 1): an old phone keeps working, since the
 // answer says `edited`, the same ref, its new version and an open card; and his edit ends a Later on it.
@@ -91,4 +93,54 @@ test("hand-edit-in-place: his edit answers `edited` with the same ref, its new v
   await expect(
     editDraftWithVersion(id, { bubbles: [{ i: 0, text: "Nine?" }] }, before)
   ).rejects.toThrow();
+});
+
+/** The inbox as a notification reads it: only the card of push `pushId`. */
+const pushRead = async (pushId: string, acceptsEdited?: boolean) => {
+  const res = await readPendingOwnerRequests(1, {
+    his: true,
+    pushId,
+    ...(acceptsEdited ? { acceptsEdited } : {}),
+  });
+  if ("unchanged" in res) {
+    throw new Error("expected a full answer");
+  }
+  return res.requestsForOwner.map((c) => c.ref);
+};
+
+test("edited-since-notified: a notification that never drew his edit is refused the edited card (it opens, never acts); one that draws edits reads it; once answered, none", async () => {
+  const { id } = await askDraft();
+  const all = await readPendingOwnerRequests(20, { his: true });
+  if ("unchanged" in all) {
+    throw new Error("expected a full answer");
+  }
+  const pushId = all.requestsForOwner.find((c) => c.ref === id)?.pushId ?? "";
+  expect(pushId).not.toBe("");
+  expect(await pushRead(pushId)).toEqual([id]);
+  await editDraftWithVersion(
+    id,
+    { bubbles: [{ i: 0, text: "See you at eight" }] },
+    storedCardVersionNow(id)
+  );
+  // His edit keeps the card's push id.
+  const refused = await pushRead(pushId).then(
+    () => undefined,
+    (e: unknown) => e
+  );
+  expect(refusalKindOf(refused)).toBe("edited_since_notified");
+  expect((refused as Error).message).toBe(
+    "Not done: This draft changed since its notification. Open it to answer."
+  );
+  expect(await pushRead(pushId, true)).toEqual([id]);
+  // Answered: gone from the inbox, so an empty read, never the refusal.
+  await answerWithResult(
+    id,
+    { cardVersion: storedCardVersionNow(id), options: ["skip"] },
+    {
+      isHisPhone: true,
+      reader: { clientId: "phone", kind: "app" as const },
+      report: () => undefined,
+    }
+  );
+  expect(await pushRead(pushId)).toEqual([]);
 });
