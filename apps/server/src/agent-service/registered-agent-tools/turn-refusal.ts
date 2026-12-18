@@ -103,9 +103,7 @@ function hisWordsRefusalOf(
 ): TurnRefusal | null {
   const { db } = agentService;
   const edited = agentQuestionsNow().filter(
-    (d) =>
-      d.changed?.includes("edit:hand") &&
-      (d.delivered?.at ?? d.at) > turn.started_at
+    (d) => d.handEditedAt !== undefined && d.handEditedAt > turn.started_at
   );
   const owners = requestAssignmentsOf(db, edited);
   if (

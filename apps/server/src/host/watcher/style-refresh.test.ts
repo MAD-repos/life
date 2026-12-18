@@ -138,22 +138,13 @@ const messageMoved = (...chats: string[]) => {
 };
 const ownerRequestLine = (line: {
   id: string;
-  kind: "sent" | "asked";
+  kind: "sent" | "draft-edited";
   [field: string]: unknown;
 }) => {
   const fields =
     line.kind === "sent"
       ? { eventId: "made-up-message" }
-      : {
-          asker: "made-up-agent",
-          deadline: new Date(now + DAY).toISOString(),
-          options: [
-            { id: "send", label: "Send" },
-            { id: "drop", label: "Drop" },
-          ],
-          question: "Send the made-up words?",
-          title: "A made-up draft",
-        };
+      : { bubblesByOwner: [0] };
   const stored = SubmittedRequestEvent.parse({
     at: new Date(now).toISOString(),
     schemaVersion: 3,
@@ -248,10 +239,14 @@ test("style-refresh-on-events: his sends debounce 10 min after the last, the 30t
   expect(made).toEqual([ref("typed")]);
   // A hand edit the same day: none, the style is a day from being made again.
   ownerRequestLine({
-    changed: ["edit:hand"],
-    draft: { channel: "whatsapp", chat: "typed" },
+    draft: {
+      channel: "whatsapp",
+      chat: "typed",
+      text: "My own made-up words",
+      to: "A made-up chat",
+    },
     id: "dec_000000000003",
-    kind: "asked",
+    kind: "draft-edited",
   });
   await pass();
   now = T0 + 30 * MIN;
