@@ -1,10 +1,17 @@
-import { describe, expect, it, spyOn, test } from "bun:test";
+import { describe, expect, it, onTestFinished, spyOn, test } from "bun:test";
+import { appendFileSync, rmSync } from "node:fs";
+import { clock, DAY, HOUR } from "../../core/clock";
 import { INFERRED_PREFIX } from "../../records/inferred-person";
 import { gateMatterFixture } from "../../test-data/test-matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as corrections from "../corrections/corrections";
 import * as icons from "../ledger/icon-picks";
+import { recordDelivered } from "../owner-requests/owner-request-delivery";
+import { submitOwnerRequest } from "../owner-requests/submit-owner-request";
 import { projectOf } from "../pages/situation-parts";
 import { knownTestOf } from "../refs/ref-kinds";
+import { CORRECTIONS, OWNER_REQUESTS } from "../store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as folds from "./matter-folds";
 import type {
@@ -19,6 +26,7 @@ import {
   namedIdOf,
   needsYouOf,
   oneMatter,
+  openAgentQuestions,
   openMatters,
   readMatterProjectIds,
   waitingIdsOf,
@@ -572,4 +580,39 @@ describe("waiting (finding 11d)", () => {
     expect(ended).toStrictEqual(waitingIdsOf([seed({ ending: "done" })], now));
     expect(ended.has("matter_0000000000e1")).toBe(true);
   });
+});
+
+test("matter-row-visibility: a row waits on his answer to a card its page shows; never one he deleted, still one he put off (DRAFT_READERS.matterRow)", async () => {
+  onTestFinished(() => {
+    rmSync(OWNER_REQUESTS, { force: true });
+    rmSync(CORRECTIONS, { force: true });
+  });
+  const { id } = await submitOwnerRequest("agent_service", {
+    context: "A made-up reason to ask.",
+    deadline: new Date(clock().getTime() + 2 * DAY).toISOString(),
+    onSilence: null,
+    options: [
+      { id: "yes", label: "Yes" },
+      { icon: "drop", id: "no", label: "No" },
+    ],
+    question: "Order the cake?",
+    title: "Order the cake",
+  });
+  recordDelivered(id, { rules: ["good moment"], verdict: "deliver" });
+  const ids = () => openAgentQuestions().map((d) => d.id);
+  expect(ids()).toContain(id);
+  // Put off: its page keeps it with when it comes back, so its row still waits on him.
+  appendFileSync(
+    CORRECTIONS,
+    `${JSON.stringify({ at: clock().toISOString(), kind: "deferred", ref: id, schemaVersion: 1, until: new Date(clock().getTime() + HOUR).toISOString() })}\n`
+  );
+  expect(ids()).toContain(id);
+  const gone = spyOn(corrections, "deletionsNow").mockReturnValue({
+    refs: new Set([id]),
+  } as never);
+  try {
+    expect(ids()).not.toContain(id);
+  } finally {
+    gone.mockRestore();
+  }
 });
