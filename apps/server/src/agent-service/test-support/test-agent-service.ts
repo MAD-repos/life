@@ -48,6 +48,8 @@ import { refuseAgentToolCall } from "../registered-agent-tools/turn-refusal";
 import {
   activeTurnCredentialOf,
   agentToolConnectionOf,
+  issueTurnCredential,
+  revokeTurnCredential,
 } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore, runWrite } from "../store/agent-service-writes";
@@ -513,22 +515,66 @@ export async function agentToolRpcOf(
   id: string,
   rpc: { method: string; params?: object }
 ) {
-  const turn = openTurn(agentService.db, id);
-  const token = turn
-    ? activeTurnCredentialOf(agentService.db, turn.id)?.key
+  const existing = openTurn(agentService.db, id);
+  let token = existing
+    ? activeTurnCredentialOf(agentService.db, existing.id)?.key
     : undefined;
-  const res = await agentToolRequestHandler(agentService)(
-    new Request(`http://127.0.0.1/${path}/${id}`, {
-      body: JSON.stringify({ id: 1, jsonrpc: "2.0", ...rpc }),
-      headers: {
-        accept: "application/json, text/event-stream",
-        authorization: `Bearer ${agentToolConnectionOf(id, token).key}`,
-        "content-type": "application/json",
-      },
-      method: "POST",
-    })
-  );
-  return await res.text();
+  let syntheticTurnId: number | undefined;
+  let syntheticAssignmentId: string | undefined;
+  if (!token) {
+    let s = currentAssignmentOf(agentService.db, id);
+    if (!s) {
+      syntheticAssignmentId = `asg_rpc_${crypto.randomUUID().slice(0, 8)}`;
+      const at = clock().toISOString();
+      seeding(agentService.db).run(
+        "insert into assignment (id, agent_id, opened_at, opened_by, wait_until) values (?, ?, ?, 'owner', ?)",
+        [syntheticAssignmentId, id, at, iso(clock().getTime() + HOUR)]
+      );
+      s = currentAssignmentOf(agentService.db, id);
+    }
+    const turnId =
+      existing?.id ??
+      Number(
+        seeding(agentService.db).run(
+          "insert into turn (agent_id, assignment_id, matter_id, cause, started_at) values (?, ?, ?, 'test_rpc', ?)",
+          [id, s?.id ?? "", s?.matter_id ?? null, clock().toISOString()]
+        ).lastInsertRowid
+      );
+    syntheticTurnId = existing ? undefined : turnId;
+    token = issueTurnCredential(agentService.db, {
+      agentId: id,
+      assignmentId: s?.id ?? "",
+      power: "full",
+      subjectId: s?.matter_id ?? null,
+      turnId,
+    }).key;
+  }
+  try {
+    const res = await agentToolRequestHandler(agentService)(
+      new Request(`http://127.0.0.1/${path}/${id}`, {
+        body: JSON.stringify({ id: 1, jsonrpc: "2.0", ...rpc }),
+        headers: {
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${agentToolConnectionOf(id, token).key}`,
+          "content-type": "application/json",
+        },
+        method: "POST",
+      })
+    );
+    return await res.text();
+  } finally {
+    if (syntheticTurnId !== undefined) {
+      revokeTurnCredential(agentService.db, syntheticTurnId);
+      seeding(agentService.db).run("delete from turn where id = ?", [
+        syntheticTurnId,
+      ]);
+    }
+    if (syntheticAssignmentId !== undefined) {
+      seeding(agentService.db).run("delete from assignment where id = ?", [
+        syntheticAssignmentId,
+      ]);
+    }
+  }
 }
 
 /** The result of an MCP response's `data:` line. */

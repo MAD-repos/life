@@ -956,12 +956,10 @@
     "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
   },
   {
-    "after": [
-      "\"The agent service is not running your turn. Your tools act on the assignment you name with `assignment`, or on your one open assignment.\""
-    ],
+    "after": null,
     "before": ["sha256:848eadd3ad540bef"],
     "key": "const:NO_TURN",
-    "ruling": "Owner-approved service, tool and request terminology (D02, D14); owner nuke ruling (18 Dec 2026) drops retired Life plugin manual-session tools wording"
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): manual off-turn sessions removed; only managed trn_ turns arm tools."
   },
   {
     "after": ["sha256:6703745c63299094"],
@@ -2524,5 +2522,11 @@
     "before": ["sha256:fe457816b8cfbab9"],
     "key": "const:INVALID_CALL",
     "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): no runtime called it on the embedded T3; removed."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: this desk turn is on ${turn.assignment_id}.",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): manual off-turn assignment parameter removed; only managed trn_ turns arm tools."
   }
 ]

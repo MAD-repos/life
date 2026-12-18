@@ -93,11 +93,10 @@ export type AgentToolRole = "main" | "reader" | "siri" | "worker";
  * that waits on his words (`finish_assignment`; a card asked, not a withdrawal or a keep); `waitsForQuestion`, it ends or parks the
  * turn, so it waits until his question to it is read (`set_assignment_wake_conditions`, `finish_assignment`); `waitsForNews`, it closes the assignment, so it
  * waits until a turn was handed its matter's news (`isHoldingNews`); `whileInactive`, it answers an agent that
- * is not active; `notesOffTurn`, outside an agent service turn its answer opens with that fact (`read_agent_turn_context`'s both).
+ * is not active (`read_agent_turn_context`).
  */
 export interface TurnRules {
   isActOf?: (args: { keep?: unknown; withdraw?: unknown }) => boolean;
-  notesOffTurn?: true;
   waitsForNews?: true;
   waitsForQuestion?: true;
   whileInactive?: true;
@@ -122,9 +121,8 @@ export const REPORTS_RESULT: TurnRules = {
 export const SUBMITS_OWNER_REQUEST: TurnRules = {
   isActOf: (args) => !(args.withdraw || args.keep),
 };
-/** The agent's packet: read even while inactive, and noting a call outside an agent service turn (`read_agent_turn_context`). */
+/** The agent's packet: read even while inactive (`read_agent_turn_context`). */
 export const READS_PACKET: TurnRules = {
-  notesOffTurn: true,
   whileInactive: true,
 };
 

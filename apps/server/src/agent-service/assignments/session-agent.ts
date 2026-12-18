@@ -65,7 +65,7 @@ interface SessionStart {
 
 /**
  * What a session of `a` may do: the main session's is his in full, a reads-only role's always `reads` and only on a
- * turn's own credential, any other's its turn's, or full when he runs it himself.
+ * turn's own credential, any other's its turn's (defaulting to `full` when no turn is claimed, as in `keepMainSession`).
  */
 function powerOfSession(
   { role }: Pick<AgentRow, "role">,
@@ -121,8 +121,7 @@ export function sessionAgentFor(
     folder: a.folder,
     id: a.id,
     inForce: readInForce(standingStepOf(a.role)),
-    // The turn's power, read as it was claimed (`readAssignmentPower`); a session he runs himself (no agent service turn: his Mac,
-    // a main session's warm-up or compaction) is his own.
+    // The turn's power, read as it was claimed (`readAssignmentPower`); a keep call has no turn grant and arms no tools.
     power: powerOfSession(a, grant),
     // The Siri session's brief is all it holds: no agent tool contract, for it has no agent tool.
     rules: a.role === "siri" ? readSiriBrief() : rulesOf(profile, isOwnLife()),
