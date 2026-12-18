@@ -30,6 +30,7 @@ import {
   OWNER_REQUESTS_VERSION,
 } from "../../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../../memory/owner-requests/submitted-request-state";
+import { readSubmittedRequestVersion } from "../../../memory/owner-requests/submitted-request-version-reads";
 import { agentQuestionsNow } from "../../../memory/owner-requests/submitted-requests";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for WhatsApp's archive opening a message by its id
 import * as messageById from "../../../memory/units/message-by-id";
@@ -465,6 +466,58 @@ test("revise-from-phone-wire: his phone's `revise` on an agent's draft card is a
     agentQuestionsNow(new Date()).find((d) => d.id === card.id)?.state
   ).toBe("open");
   expectWire("answer_request_for_owner_revising", answer, true);
+});
+
+test("revise-names-the-card-version: his change on a card edited since he saw it is refused `card_moved`; the version he saw, or none (a phone a build behind), is asked", async () => {
+  const card = await submitOwnerRequest("planner", {
+    context: "A made-up reason to ask.",
+    deadline: new Date(clocks.clock().getTime() + DAY).toISOString(),
+    draft: bubblesDraft,
+    options: [
+      { id: "send", label: "Send it", outgoing: true },
+      { id: "wait", label: "Wait" },
+    ],
+    question: "Tell Mai you are on your way?",
+    title: "Answer Mai",
+  });
+  const seen = await readSubmittedRequestVersion(
+    agentQuestionsNow(new Date()).find((d) => d.id === card.id) ?? card
+  );
+  // His hand edit elsewhere keeps the ref and moves its version.
+  const edited = await call(
+    "answer_request_for_owner",
+    {
+      cardVersion: seen,
+      edit: { bubbles: [{ i: 0, text: "Hi Mai!" }] },
+      ref: card.id,
+    },
+    PHONE
+  );
+  expect(edited.isError, edited.content[0]?.text).toBe(false);
+  const { cardVersion: now } = JSON.parse(edited.content[0]?.text ?? "{}");
+  expect(now).not.toBe(seen);
+  const stale = await call(
+    "answer_request_for_owner",
+    { cardVersion: seen, ref: card.id, revise: "Shorter" },
+    PHONE
+  );
+  expect(stale.isError).toBe(true);
+  expect(stale.content[0]?.text).toBe(STALE_OWNER_REQUEST);
+  expect(readAll().get(card.id)?.revision).toBeUndefined();
+  const current = await call(
+    "answer_request_for_owner",
+    { cardVersion: now, ref: card.id, revise: "Shorter" },
+    PHONE
+  );
+  expect(current.isError, current.content[0]?.text).toBe(false);
+  expect(readAll().get(card.id)?.revision?.words).toBe("Shorter");
+  const unnamed = await call(
+    "answer_request_for_owner",
+    { ref: card.id, revise: "Warmer" },
+    PHONE
+  );
+  expect(unnamed.isError, unnamed.content[0]?.text).toBe(false);
+  expect(readAll().get(card.id)?.revision?.words).toBe("Warmer");
 });
 
 test("edit-as-is-answers-returned-ref: `edit` takes only `{bubbles}`; a string edit is refused", async () => {

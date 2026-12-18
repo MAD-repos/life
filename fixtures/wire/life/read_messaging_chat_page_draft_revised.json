@@ -68,6 +68,7 @@
         "to": "Ben"
       },
       "edits": null,
+      "isRevisable": true,
       "handEditedAt": null,
       "matter": "mat_000000000001",
       "multiSelect": false,

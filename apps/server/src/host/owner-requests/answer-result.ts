@@ -46,6 +46,7 @@ import {
 } from "../../memory/owner-requests/owner-request-add";
 import { notSentOf } from "../../memory/owner-requests/owner-request-after-answer";
 import { resolveOptionClosureOf } from "../../memory/owner-requests/owner-request-context";
+import { askRevision } from "../../memory/owner-requests/owner-request-revision";
 import { STALE_WORDS } from "../../memory/owner-requests/owner-request-version";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import type {
@@ -975,6 +976,23 @@ export const answerWithResult = (
   a: OwnerAnswer,
   call: AnswerCall
 ) => oneAnswerAtATime(ref, saidOf(a), () => answer(ref, a, call));
+
+/**
+ * His change to card `ref`'s draft (`revise`), checked against the `cardVersion` he saw in the change's own turn
+ * (`askRevision`); none named (a phone a build behind) is asked as before.
+ */
+export const reviseDraftWithVersion = async (
+  ref: string,
+  words: string,
+  cardVersion: string | undefined
+) => {
+  const known = questionOf(ref);
+  const closures =
+    cardVersion === undefined || known === undefined
+      ? undefined
+      : await readVersionClosures(known);
+  return askRevision(ref, words, clock(), { closures, named: cardVersion });
+};
 
 /**
  * Hand edit of card `ref`'s draft inside `oneAnswerAtATime`: verifies `cardVersion` against the re-read open card,

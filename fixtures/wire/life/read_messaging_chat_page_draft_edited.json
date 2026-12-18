@@ -77,6 +77,7 @@
         "to": "Ben"
       },
       "edits": null,
+      "isRevisable": true,
       "handEditedAt": "2026-12-09T11:55:00.000Z",
       "matter": "mat_000000000001",
       "multiSelect": false,

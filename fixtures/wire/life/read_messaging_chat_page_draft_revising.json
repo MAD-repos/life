@@ -76,6 +76,7 @@
         "to": "Ben"
       },
       "edits": ["Shorter", "Warmer"],
+      "isRevisable": true,
       "handEditedAt": null,
       "matter": "mat_000000000001",
       "multiSelect": false,

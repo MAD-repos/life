@@ -7,6 +7,7 @@ import {
   spyOn,
 } from "bun:test";
 import { rm } from "node:fs/promises";
+import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
@@ -270,6 +271,13 @@ describe("card-sends-in-flight on a chat page", () => {
       revision: null,
     });
     expectWire("read_messaging_chat_page_draft_quick_edits", offered);
+    expect(offered.drafts[0]?.isRevisable).toBe(true);
+    // A draft Life or his own app made has no agent to change it: the page offers no change.
+    for (const asker of [LIFE_ASKER, OWNER_ASKER]) {
+      state.cards = [cardOf({ asker, edits: ["Shorter"] })];
+      state.stamp = `own-${asker}`;
+      expect((await pageNow()).drafts[0]?.isRevisable).toBe(false);
+    }
     state.cards = [
       cardOf({
         edits: ["Shorter", "Warmer"],
