@@ -50,12 +50,6 @@ const managedModelOf = (root = CODEX_COMPONENT_ROOT): string =>
   readState(root)?.model ??
   manifest.shape.model.safeParse(readJson(join(root, "removed.json"))).data ??
   "gpt-6.1-sol";
-type AgentCheck = (candidate: string, previous?: string) => Promise<void>;
-let verifyAgent: AgentCheck = () =>
-  Promise.reject(new Error("Codex agent verification unavailable."));
-const registerCodexCheck = (check: AgentCheck): void => {
-  verifyAgent = check;
-};
 
 const resolveManagedCodex = async (
   root = CODEX_COMPONENT_ROOT
@@ -119,12 +113,7 @@ const requireIdle = async (root: string): Promise<void> => {
 
 const preflight = async (
   binary: StagedCodexBinary,
-  {
-    version,
-    model,
-    folder,
-    previous,
-  }: { version: string; model: string; folder: string; previous?: string }
+  { version, model, folder }: { version: string; model: string; folder: string }
 ): Promise<void> => {
   await checkVersion(binary, folder, version);
   if (
@@ -152,7 +141,6 @@ const preflight = async (
   ) {
     throw new Error("Codex failed the voice isolation check.");
   }
-  await verifyAgent(binary.stagedPath, previous);
 };
 
 const PRIVATE_MODE = 0o700;
@@ -333,7 +321,7 @@ const checkCandidate = async (
   upgrade: Upgrade,
   folder: string
 ): Promise<ManagedPair> => {
-  const { state, current, version, options, root } = upgrade;
+  const { state, version, options, root } = upgrade;
   const source = await (options.download ?? downloadCodex)(folder, version);
   const binary = await (options.stage ?? stageManagedPair)(source, folder);
   try {
@@ -341,7 +329,6 @@ const checkCandidate = async (
       version,
       model: managedModelOf(root),
       folder,
-      previous: current.ok ? current.binary.stagedPath : undefined,
     });
   } catch (error) {
     if (state) {
@@ -514,7 +501,6 @@ export {
   ensureManagedCodex,
   installCodex,
   managedModelOf,
-  registerCodexCheck,
   removeManagedCodex,
   resolveManagedCodex,
   updateManagedCodex,

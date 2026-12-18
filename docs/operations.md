@@ -348,7 +348,8 @@ late with harm), or spoken asks above about one a day for a month.
   reads per unit, tokens, dollars), from the window's log days and one indexed query. The agent service's agent turns are not
   in it (his subscriptions).
 - Choosing Codex installs a private native executable in `MACHINE_DIR/codex-component/versions/<sha256>`.
-  The installer checks the stable npm package and the platform publisher before running compatibility tests.
+  The installer checks the stable npm package and the platform publisher, then the version, the model catalog and the
+  tool-free memory and voice isolation tests. It runs no agent: agents bring their own runtime through T3.
   The active version is selected by `active.json`. No shell launcher, global installation or package script is needed.
   Life checks at most daily while installed and update checks are enabled. A failed candidate leaves the previous
   selection in place. A busy session defers activation. Removing Codex keeps sign-ins and session history.

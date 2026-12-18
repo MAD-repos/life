@@ -149,5 +149,4 @@ export {
   requirePrivateStage,
   runWindowsCheck,
   type SignatureExec,
-  windowsSystemRootOf,
 };
