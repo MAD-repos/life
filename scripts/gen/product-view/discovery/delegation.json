@@ -101,81 +101,74 @@
         "apps/server/src/core/write-allowlists.ts:8",
         "apps/server/src/host/cli.ts:243",
         "apps/server/src/host/commands/memory-command.ts:204",
-        "apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts:180"
+        "apps/server/src/agent-service/runtimes/t3/t3-codex-home.ts:18"
       ],
       "tests": [
         "apps/server/src/agent-service/runtimes/send-guard.test.ts:38",
         "apps/server/src/host/cli-owner-writes.test.ts:39",
         "apps/server/src/host/http/tools/connector-tools.test.ts:8"
       ],
-      "proof": "Inspected unit tests verify table-driven send-guard refusals, shortened MCP tool name matching, CLI pre-parse rejections, and pi launch failure without the guard extension. Prompt-only bypass vectors remain untested against live models.",
+      "proof": "Inspected unit tests verify table-driven send-guard refusals, shortened MCP tool name matching, and CLI pre-parse rejections. Prompt-only bypass vectors remain untested against live models.",
       "behaviors": ["authority"],
       "journeys": ["J001"],
       "answer": "A registered agent can have broad access to your computer. Life’s sending rules apply to specific actions and do not isolate the whole operating environment."
     },
     {
       "title": "Can an agent pass its permissions to a helper?",
-      "trigger": "When a registered agent spawns a subagent helper or the owner opens an agent session directly in Claude",
-      "outcome": "Nested helpers across Claude, Codex, and pi are blocked from the agent tool server so only the parent agent can submit cards, change waits, or finish assignments, and pi subagents receive no connector reads, no project config trust, and no further subagent tool. When the owner opens an agent's session directly via the Life plugin, the plugin injects the agent context and enforces the send guard while auto-approving normal permission prompts.",
-      "limits": "In the Life plugin, a session whose credential file was never read and cannot be read runs unguarded, file tools bypass fail-closed blocks when Life's agent tool server is unreachable, and organization ceilings still stand over plugin auto-approval.",
+      "trigger": "When a registered agent spawns a subagent helper during a turn",
+      "outcome": "Nested helpers are blocked from the agent tool server by `send-guard` (`isHelper`) so only the parent agent can submit cards, change waits, or finish assignments.",
+      "limits": "Helper isolation relies on the runtime marking subagent hook invocations (`agent_id` / `isHelper`) and on send-guard hook enforcement.",
       "sources": [
-        "apps/server/src/agent-service/runtimes/send-guard.ts:148",
-        "apps/server/src/agent-service/runtimes/send-guard-hook.ts:34",
-        "apps/claude-plugin/hooks/life.ts:74",
-        "apps/claude-plugin/hooks/life.ts:181"
+        "apps/server/src/agent-service/runtimes/send-guard.ts:118",
+        "apps/server/src/agent-service/runtimes/send-guard-hook.ts:34"
       ],
       "tests": [
-        "apps/server/src/agent-service/runtimes/send-guard.test.ts:150",
-        "apps/server/src/agent-service/registered-agent-tools/life-plugin.test.ts:87"
+        "apps/server/src/agent-service/runtimes/send-guard.test.ts:150"
       ],
-      "proof": "Inspected tests verify helper detection and denial on agent tool calls, plugin credential lookup, and off-turn context injection against a fake plugin engine. Real nested Claude and Codex subagent spawns are not exercised.",
+      "proof": "Inspected tests verify helper detection and denial on agent tool calls. Real nested subagent spawns are not exercised.",
       "behaviors": ["authority", "mac"],
       "journeys": ["J001", "J059"],
       "answer": "Nested helpers have a different tool surface. The parent remains responsible for decisions and waits. Check the runtime before assuming full isolation."
     },
     {
       "title": "Where does delegated coding run?",
-      "trigger": "When an agent works on a project repo, sends a coding brief to T3, or Ask Life delegates a Life fix to T3",
-      "outcome": "Coding agents operate inside per-matter or per-agent git worktrees rather than the owner's main checkout. With a T3 seat configured, workers hand coding briefs to one T3 worktree thread per assignment and wake on run completion, questions, or PR changes. For Life bugs or features, the main session delegates to a fresh T3 thread only after the owner chooses Gemini or Astra in an explicit question block, and Life relays the completion signal once.",
-      "limits": "T3 Code threads run entirely outside Life's agent tool server and send guard under T3's own permissions. Typing in a T3 thread as the owner automatically takes ownership of the matter until explicit hand-back, and a failed Life-work launch blocks automatic retries on that ask entry.",
+      "trigger": "When an agent runs turns through the embedded T3 runtime",
+      "outcome": "Life starts a child embedded T3 server (`t3-server.ts`) and runs Codex and Pi agent turns (`t3-runtime.ts`, `t3-codex-home.ts`, `t3-pi.ts`) with per-turn tool claims (`t3-tool-claims.ts`), send-guard enforcement, and in-turn spending stops.",
+      "limits": "Codex and Pi run inside Life's embedded T3 server under each runtime's configured home and send-guard hooks.",
       "sources": [
-        "apps/server/src/agent-service/assignments/coding-worktree.ts:149",
-        "apps/server/src/agent-service/t3/t3-seat.ts:133",
-        "apps/server/src/agent-service/t3/t3-thread.ts:109",
-        "apps/server/src/agent-service/t3/t3-thread.ts:181",
-        "apps/server/src/agent-service/t3/life-work.ts:38",
-        "apps/server/src/agent-service/main-session/life-work-live.ts:26"
+        "apps/server/src/agent-service/runtimes/t3/t3-runtime.ts:46",
+        "apps/server/src/agent-service/runtimes/t3/t3-server.ts:1",
+        "apps/server/src/agent-service/runtimes/t3/t3-codex-home.ts:18",
+        "apps/server/src/agent-service/runtimes/t3/t3-pi.ts:11"
       ],
       "tests": [
-        "apps/server/src/agent-service/t3/t3-thread.test.ts:50",
-        "apps/server/src/agent-service/t3/life-work.test.ts:66"
+        "apps/server/src/agent-service/runtimes/t3/t3-runtime.test.ts:1",
+        "apps/server/src/agent-service/runtimes/t3/t3-server.test.ts:1",
+        "apps/server/src/agent-service/runtimes/t3/t3-pi.test.ts:1"
       ],
-      "proof": "Inspected tests using a fake T3 CLI binary and SQLite store verify worktree creation, single-launch idempotency, owner-typing takeover detection, and refusal to re-send while held. Live T3 daemon behavior is unverified.",
+      "proof": "Inspected tests verify embedded T3 server bootstrap, per-turn tool credential claims, Codex home isolation, and Pi extension grants using stubbed transports.",
       "behaviors": ["coding"],
       "journeys": [],
       "answer": "Life can move coding work to a separate workspace or to a T3 session. The receiving environment controls that session’s permissions."
     },
     {
       "title": "Does taking over mean switching agents?",
-      "trigger": "When the owner taps I'm handling it, replies directly in a card's chat, types in T3, hands work back, continues on Mac, or moves an agent",
-      "outcome": "Taking control holds the matter so automatic assignment, interruptions, and non-owner wakes pause while pending non-owner events wait in queue until explicit hand-back. Handing a matter or runtime over transfers the assignment atomically after active turns finish and rolls back if the new holder never begins within 30 minutes. Continuing on Mac opens pi in Terminal or Claude in the desktop app, pausing wakes only while the session remains open.",
-      "limits": "Continuing on Mac is unsupported for Codex and the main session, and taking over a matter does not undo earlier agent actions. Automatic assignments that neither ask a card nor set a wait within two hours of beginning close automatically.",
+      "trigger": "When the owner taps I'm handling it, replies directly in a card's chat, hands work back, or moves an agent",
+      "outcome": "Taking control holds the matter so automatic assignment, interruptions, and non-owner wakes pause while pending non-owner events wait in queue until explicit hand-back. Handing a matter or runtime over transfers the assignment atomically after active turns finish and rolls back if the new holder never begins within 30 minutes.",
+      "limits": "Taking over a matter does not undo earlier agent actions. Automatic assignments that neither ask a card nor set a wait within two hours of beginning close automatically.",
       "sources": [
         "apps/ios/Life/Items/MatterControlBar.swift:52",
         "apps/server/src/agent-service/wakes/wake-rule.ts:249",
         "apps/server/src/agent-service/wakes/hand-back.ts:59",
         "apps/server/src/agent-service/moves/agent-moves.ts:173",
-        "apps/server/src/agent-service/moves/continue-on-mac.ts:204",
-        "apps/server/src/agent-service/wakes/automatic-matter-assignment.ts:56",
         "apps/server/src/host/agents/change-registered-agent.ts:271"
       ],
       "tests": [
         "apps/server/src/agent-service/wakes/owner-holds.test.ts:60",
-        "apps/server/src/agent-service/moves/mac-session-handoff.test.ts:68",
         "apps/server/src/agent-service/wakes/requested-hand-back.test.ts:1",
         "apps/server/src/agent-service/moves/oversight-handover.test.ts:1"
       ],
-      "proof": "Inspected tests verify hold transitions, selective waking on owner words only, Mac handoff busy refusals, and automatic hand-back wake queueing using fake runtimes. Live desktop Terminal and Claude app launching are unverified.",
+      "proof": "Inspected tests verify hold transitions, selective waking on owner words only, and automatic hand-back wake queueing using fake runtimes.",
       "behaviors": ["takeover", "agents", "mac", "assign"],
       "journeys": ["J006", "J049", "J059"],
       "answer": "Taking over reserves the next move for you. Handing work to another agent and continuing a session on Mac are different operations."
@@ -352,7 +345,6 @@
       "sources": [
         "apps/server/src/host/settings/settings-gate.ts:243",
         "apps/server/src/host/http/tools/setting-tools.ts:52",
-        "apps/server/src/host/agents/agent-post-repos.ts:22",
         "apps/server/src/host/messaging/portal-joins.ts:1",
         "apps/server/src/host/windows/setup-server.ts:33"
       ],
@@ -396,7 +388,6 @@
     "Non-phone owner connector apps (such as ChatGPT or Claude Desktop) can answer cards to trigger outgoing sends, calendar adds, and Apify runs (apps/server/src/host/http/tools/owner-request-tools.ts:179), yet cannot revoke paired apps via revoke_paired_app because needsTapConfirm demands phone-only confirmed: true (apps/server/src/host/http/tools/pairing-tools.ts:40; apps/server/src/host/http/tools/shared-write.ts:61).",
     "Sending any message via ask_life with a matter parameter that has an active worker unconditionally marks it as a redraft and withdraws open draft cards whenever any draft is pending, even for a plain question (apps/server/src/agent-service/main-session/main-session-handed-work.ts:185).",
     "Check local agent access in addition to guarded sends. A rule in an instruction and an operating-system permission have different force. See SECURITY.md:99.",
-    "Delegated T3 coding threads run under T3's own permissions with no Life send guard or agent tool server (apps/server/src/agent-service/t3/t3-thread.ts:33), while Life plugin sessions run unguarded if session credentials have never been cached and skip failing closed for file tools when Life is unreachable (apps/claude-plugin/hooks/life.ts:85).",
     "Memory deletion (delete_from_memory) hides data at read time while leaving raw words in source apps, the archive, the voice server, git history, and backups, and does not roll back if removing linked to-do items fails (apps/server/src/host/acts/deletion-door.ts:17).",
     "Verbatim said verification in the agent tool server checks only that the quoted substring exists in the owner's ask, not that the requested tool action matches the owner's intent (apps/server/src/agent-service/registered-agent-tools/agent-tool-caller.ts:40)."
   ],

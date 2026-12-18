@@ -107,7 +107,6 @@
     "desk-tick-budget-history-flat",
     "desk-tick-phase-order",
     "desk-tick-read-budget",
-    "desk-web-fetch-shared-home",
     "done-matter-still-confirms-units",
     "door-contract",
     "door-merge-trailer",
@@ -428,6 +427,7 @@
     "write-list-doc"
   ],
   "retired": {
+    "desk-web-fetch-shared-home": "Owner ruling 18 Dec 2026 (no legacy in the building phase; plan/2026-12-18-t3-cutover.md): unused runtimes/web-fetch.ts had no callers after deleting the old agent drivers and was removed.",
     "pi-session-repair-tail-bounded": "Owner ruling 18 Dec 2026 (no legacy in the building phase; plan/2026-12-18-t3-cutover.md, step 0.3c): the pi and Claude drivers this held were deleted; agents return on the embedded T3.",
     "desk-pi-spend-incremental-cursor": "Owner ruling 18 Dec 2026 (no legacy in the building phase; plan/2026-12-18-t3-cutover.md, step 0.3c): the pi and Claude drivers this held were deleted; agents return on the embedded T3.",
     "desk-spend-every-end-per-runtime": "Owner ruling 18 Dec 2026 (no legacy in the building phase; plan/2026-12-18-t3-cutover.md, step 0.3c): the pi and Claude drivers this held were deleted; agents return on the embedded T3.",

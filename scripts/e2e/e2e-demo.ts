@@ -13,7 +13,6 @@ import { join } from "node:path";
 import { endedTurnsCount } from "@life/server/src/agent-service-reads/agent-service-turn-reads";
 import { exec, execOk, untilAnswers } from "@life/server/src/core/proc";
 import { cliEnv } from "../../apps/server/src/core/cli-env";
-import { removeClaudeTranscriptsOf } from "../evals/claude-transcripts";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { parseScriptArgs, startScriptProcess } from "../shared/script-cli";
 import {
@@ -32,7 +31,7 @@ import {
 
 // The demo's stress test, `bun run e2e:demo [scenario]`: a made-up Life (`scripts/e2e/demo.ts`) runs as a second Life on this
 // Mac (its own ports and machine folder), the phone app is built and paired in a fresh simulator, and a scenario's steps
-// are driven with agent-device, a real Claude agent at the agent service. Each step leaves a numbered screenshot and a PASS or
+// are driven with agent-device, a real agent at the agent service. Each step leaves a numbered screenshot and a PASS or
 // FAIL line in the folder printed at the end; everything started is stopped and removed, on failure too. Out of
 // `bun run check`: it takes minutes, the simulator and a real agent's turns (docs/operations.md, "Demo stress tests").
 
@@ -164,7 +163,7 @@ const REPO = join(import.meta.dir, "../..");
 const lifeEntry = join(REPO, "apps/server/src/agent-service/life-entry.ts");
 /** The demo's public port (its local and agent tool server ports follow); the demo's own `portOf` checks it. */
 const PORT = Number(process.env.LIFE_E2E_PORT ?? 46_500);
-// Its real path: Life and Claude name folders by it.
+// Its real path: Life and its agents name folders by it.
 const root = realpathSync(mkdtempSync(join(tmpdir(), "life-e2e-")));
 const shots = join(root, "screens");
 mkdirSync(shots);
@@ -172,7 +171,7 @@ const demo = join(root, "demo");
 // The demo's services and its agent get no secret of his: the variables a CLI needs and the demo's own.
 const env = {
   ...cliEnv(),
-  LIFE_DEMO_RUNTIME: process.env.LIFE_DEMO_RUNTIME ?? "claude",
+  LIFE_DEMO_RUNTIME: process.env.LIFE_DEMO_RUNTIME ?? "codex",
   LIFE_MACHINE_DIR: join(demo, "machine"),
   LIFE_OWNER_DATA_DIR: join(demo, "data"),
   LIFE_PORT: String(PORT),
@@ -207,7 +206,7 @@ async function setUp() {
 import { filtersOf, openAssignmentsOf } from "${src}-reads/agent-service-read";
 import { openAgentServiceStore, writeWait } from "${src}/store/agent-service-writes";
 const db = openAgentServiceStore();
-const id = register({ db, runtimes: {} }, { brief: "Demo: a worker", name: "Errands", runtime: "${process.env.LIFE_DEMO_RUNTIME ?? "claude"}" });
+const id = register({ db, runtimes: {} }, { brief: "Demo: a worker", name: "Errands", runtime: "${process.env.LIFE_DEMO_RUNTIME ?? "codex"}" });
 for (const s of openAssignmentsOf(db, id)) writeWait(db, s.id, { events: filtersOf(s), reason: s.wait_reason ?? "start", until: "2099-01-01T00:00:00.000Z" }, s.wait_is_default === 1);`,
     ],
     { env }
@@ -331,7 +330,7 @@ async function run(step: Step) {
 
 /**
  * Stops and removes everything the run started, once: the services first (so the agent service starts no new turn), then the
- * agent, the simulator, the demo and its transcripts.
+ * agent, the simulator and the demo.
  */
 let down: Promise<void> | undefined;
 const tearDown = () => {
@@ -348,7 +347,6 @@ async function stopAll() {
   if (sim) {
     await removeDemoSimulator(sim, ownsBoot);
   }
-  removeClaudeTranscriptsOf(env.LIFE_STATE_DIR);
   rmSync(demo, { force: true, recursive: true });
   rmSync(join(root, "dd"), { force: true, recursive: true });
 }

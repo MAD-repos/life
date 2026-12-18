@@ -47,11 +47,6 @@ const AGENT_SERVICE_IMPORT = /from "[^"]*\/agent-service\//;
 // `export function x` or `export const x = (…) =>`, async or generic included.
 const EXPORTED_FUNCTION =
   /^export (?:async )?function (\w+)|^export const (\w+)\s*=\s*(?:async\s*)?(?:<[^>]*>\s*)?\(/gm;
-// A type-only import of the Claude SDK starts nothing; every other mention of it counts.
-const SDK_TYPES =
-  /^(?:import|export)\s+type\s+(?:\{[^{};]*\}|\*(?:\s+as\s+\w+)?|\w+)\s+from\s+"@anthropic-ai\/claude-agent-sdk";?/gm;
-const withoutSdkTypes = (among: Map<string, string>) =>
-  new Map([...among].map(([f, t]) => [f, t.replaceAll(SDK_TYPES, "")]));
 const MODEL_SPAWN =
   /"claude",\s*"-p"|"codex",\s*"exec"|CODEX_BIN,\s*"exec"|"app-server"|@anthropic-ai\/claude-agent-sdk|\[\s*process\.execPath|\/chat\/completions|process\.env\.LIFE_FOUNDATION_MODEL/;
 // Only OTA's exact launchd program arguments are a known non-model Bun child; other Bun children stay guarded.
@@ -694,10 +689,7 @@ test("every model call is made in a known file, and every memory call goes throu
     "apps/server/src/host/watcher/describe-photos.ts",
   ]);
   expect(
-    running(
-      MODEL_SPAWN,
-      withoutOtaProgram(withoutSdkTypes(withScripts()))
-    ).toSorted()
+    running(MODEL_SPAWN, withoutOtaProgram(withScripts())).toSorted()
   ).toEqual(MODEL_CALL_FILES);
   expect(
     linesMatching(

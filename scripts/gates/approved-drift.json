@@ -2486,5 +2486,23 @@
     "before": ["1"],
     "key": "refusal:Not done: `until` goes with `later` or `not-now` alone.",
     "ruling": "Owner's vertical 1 redesign go 2026-12-18 (BUILD-PLAN.md S2, SHARED-RULES.md rule 2): retire not-now in favor of not-yet; refusal now names `later` or `not-yet`."
+  },
+  {
+    "after": null,
+    "before": ["2000000"],
+    "key": "const:FETCH_BYTES",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, \"still in building phase -> no legacy\"): unused agent-service/runtimes/web-fetch.ts had no callers after deleting the old agent drivers and was removed."
+  },
+  {
+    "after": null,
+    "before": ["30000"],
+    "key": "const:FETCH_WITHIN_MS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, \"still in building phase -> no legacy\"): unused agent-service/runtimes/web-fetch.ts had no callers after deleting the old agent drivers and was removed."
+  },
+  {
+    "after": null,
+    "before": ["\"/^text\\\\/|json|xml|javascript/\""],
+    "key": "const:TEXTUAL",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, \"still in building phase -> no legacy\"): unused agent-service/runtimes/web-fetch.ts had no callers after deleting the old agent drivers and was removed."
   }
 ]

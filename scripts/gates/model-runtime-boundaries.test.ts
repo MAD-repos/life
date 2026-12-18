@@ -6,7 +6,6 @@ import { nodesOf, TEST_FILE, textOf } from "./gate-source.test";
 
 const ENDPOINT =
   /\/(?:v\d+\/)?(?:chat\/completions|responses)(?:[/?#]|$)|\/v\d+\/messages(?:[/?#]|$)/u;
-const WEB_FETCH = /export async function webFetch\(/u;
 
 const code = async (): Promise<(readonly [string, string])[]> =>
   Promise.all(
@@ -33,13 +32,5 @@ describe("model and runtime boundaries", () => {
       )
       .map(([file]) => file);
     expect(offenders).toStrictEqual([]);
-  });
-
-  it("desk-web-fetch-shared-home: shared web fetching lives above runtime-specific adapters", async (): Promise<void> => {
-    expect(
-      (await code())
-        .filter(([, text]) => WEB_FETCH.test(text))
-        .map(([file]) => file)
-    ).toStrictEqual(["apps/server/src/agent-service/runtimes/web-fetch.ts"]);
   });
 });

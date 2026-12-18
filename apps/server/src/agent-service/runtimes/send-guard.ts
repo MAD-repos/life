@@ -12,7 +12,7 @@ import { changesOf } from "../../core/session-exchanges";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import { AGENT_TOOL_PREFIX, CONNECTOR_TOOL } from "./tool-results";
 
-/** A tool call as both runtimes hand it to a `PreToolUse` hook. */
+/** A tool call as a runtime hands it to a `PreToolUse` hook. */
 export interface GuardedCall {
   /** A helper's call (a subagent the agent started: the hook's `agent_id`), never the agent's own. */
   isHelper?: boolean;
@@ -74,7 +74,7 @@ const GH_POST = /\bgh\s+(issue\s+(comment|create)|pr\s+(comment|review))\b/;
 
 /**
  * A tool name shortened to fit or to tell twins apart: what is left, then `_` and a hash, 12 hex from Codex
- * (`fit_callable_parts_with_hash`, codex-mcp's `tools.rs`) or 8 from pi (`createMcpToolName`, pi-mcp's `naming.js`);
+ * (`fit_callable_parts_with_hash`, codex-mcp's `tools.rs`) or 8 hex from shorter MCP tool-name hashers;
  * left: none when the tool's own name was cut whole. Any MCP name ending so reads as shortened: refused when it could be
  * a write, never let through.
  */
@@ -114,7 +114,7 @@ const SEND_RULES: {
   why: (c: GuardedCall, text: string, f: SendFacts) => string | undefined;
 }[] = [
   {
-    // A helper works for the agent that started it: its agent tool server (finish, cards, waits) is that agent's alone, as on pi.
+    // A helper works for the agent that started it: its agent tool server (finish, cards, waits) is that agent's alone.
     name: "a helper through the agent tool server",
     why: (c) =>
       c.isHelper && c.tool_name.startsWith(AGENT_TOOL_PREFIX)
@@ -153,7 +153,7 @@ const SEND_RULES: {
     why: (c) => {
       const parts = c.tool_name.split("__");
       const tool = parts.at(-1) ?? "";
-      // pi cuts the whole `mcp__<server>__<tool>`: cut inside the server's id, nothing of the tool is left to read.
+      // A shortened `mcp__<server>__<tool>` cut inside the server's id leaves nothing of the tool name to read.
       const isCutInServer = parts.length < 3 && SHORTENED.test(tool);
       // The agent tool server is `agent_service`, named whole: a server id that only starts with `agent_service__` is not it.
       return c.tool_name.startsWith("mcp__") &&

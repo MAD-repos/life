@@ -330,23 +330,19 @@
     },
     {
       "title": "If I continue on Mac, who controls the Matter?",
-      "trigger": "User taps MatterControlBar, hand-edits a draft, opens a session on Mac via continue_on_mac, or types in a linked T3 thread.",
-      "outcome": "User can take or release a matter via MatterControlBar. Hand-editing a draft on iPhone acquires a MatterHoldLease (holding the matter so Life stops redrafting) and releases on cancel, waiting for any in-flight hand-back before committing a submission. On Mac, continue_on_mac opens supported sessions (pi in Terminal or Claude app, refused for Codex or busy turns), persists pending launches across restarts, pauses wakes while open, and reclaims after 10 minutes idle. For coding assignments, send_coding_brief_to_t3 tracks owner typing (ownerTypedAt) to auto-take matter hold until explicit hand-back. AgentPage polls runtime hand_over switches every 1.5s.",
-      "limits": "continue_on_mac does not support Codex or Windows; T3 handoff requires agentService.t3Seat and an agent folder inside a configured repo; Android has no Matter pages, hand-edit lease, or agent settings UI.",
+      "trigger": "User taps MatterControlBar, hand-edits a draft on iPhone, or switches an agent's runtime in AgentPage.",
+      "outcome": "User can take or release a matter via MatterControlBar. Hand-editing a draft on iPhone acquires a MatterHoldLease (holding the matter so Life stops redrafting) and releases on cancel, waiting for any in-flight hand-back before committing a submission. AgentPage polls runtime hand_over switches every 1.5s.",
+      "limits": "Matter control and draft hand-editing live on iPhone; Android has no Matter pages, hand-edit lease, or agent settings UI.",
       "sources": [
         "apps/ios/Life/Items/MatterControlBar.swift:52",
         "apps/ios/Kit/Sources/LifeThreadState/Thread/MatterHoldLease.swift:32",
-        "apps/server/src/agent-service/moves/continue-on-mac.ts:204",
-        "apps/server/src/agent-service/t3/t3-thread.ts:109",
         "apps/ios/Life/Settings/AgentPage.swift:128"
       ],
       "tests": [
         "apps/ios/Kit/Tests/LifeConnectorTests/ThreadRequestsTests.swift:239",
-        "apps/server/src/agent-service/moves/mac-session-handoff.test.ts:120",
-        "apps/server/src/agent-service/t3/t3-thread.test.ts:1",
         "apps/ios/Kit/Tests/LifeConnectorTests/AgentSwitchReadTests.swift:1"
       ],
-      "proof": "Inspected tests verify hand-edit lease serialization across reopens/re-pairs, Terminal/Claude 10-minute idle release, T3 typing takeover, and runtime switch polling; live desktop Terminal/Claude window checks are mocked.",
+      "proof": "Inspected tests verify hand-edit lease serialization across reopens/re-pairs and runtime switch polling.",
       "behaviors": ["takeover", "mac", "coding", "agents"],
       "journeys": ["J006", "J049", "J059"],
       "answer": "Continuing a session on the computer and taking responsibility for a Matter are separate operations. Check both before handing work back."
