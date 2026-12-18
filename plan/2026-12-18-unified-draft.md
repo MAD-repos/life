@@ -1,4 +1,4 @@
-# One draft, everywhere [REVIEWING rev 5; IMPLEMENTING]
+# One draft, everywhere [IMPLEMENTING]
 
 Created: 2026-12-18
 Updated: 2026-12-18
@@ -166,6 +166,34 @@ P. `read-submitted-request-version.ts` moves into `memory/owner-requests/` so lo
 Decision 10 holds: a phone one build behind can still edit and send in-app; only its notifications fall back to
 "Open to answer" for edited drafts.
 
+## Rev 6 amendments (council round 5: Opus passed; Astra and Gemini reshape; override rev 5 where they differ)
+
+E''. **Edited card on an old pushId read is an error, not an empty result.** Without `acceptsEdited: true`,
+   `read_pending_owner_requests(pushId:)` answers a hand-edited card with a non-transient connector error
+   (`edited_since_notified`), which `OwnerRequestNotification+Read` maps to `.failed`, never `.notFound`. Old
+   notification Send therefore never acts (nothing sent), while taps still open the card: `LifeLinkRead`'s thread
+   lookup and `DraftLandingPage`'s fallback find it. (A poisoned `cardVersion` was rejected: an old card page
+   resolved by pushId would loop on `card_moved`.) Checks on the previous build: tap a draft-ready notification,
+   tap the "Open to answer" replacement, background Send — opens / opens / refused.
+   PR B: a notification whose extension stored no `cardVersion` (timeout, offline) refuses acting actions.
+Q. **In-process guard no longer blocks Undo or edits during a queued send.** `oneAnswerAtATime` keys submitted
+   requests on `(ref, said)` (identical retries still share), and `owner-requests.lock` serializes distinct
+   answer / edit / Undo operations. `endCardSendInFlight` clears only its own answer id's entry.
+Q'. **Undo clears in-flight sharing.** When Undo commits, it removes the withdrawn answer's in-flight sharing entry,
+   and every entry's cleanup is conditional on entry identity, so A's late completion never deletes B's entry. Test,
+   same process, first send suspended: Send A → Undo → Send B (same words, same version) → exactly one send, B's.
+   The same eviction (`forgetInFlight(ref)`) runs on a hand edit; `.finally` deletes only `if (running.get(key) === entry)`.
+T. Round 6 notes: `edited_since_notified` is a `Refused` with an owner-readable message ("This draft changed since its
+   notification. Open it to answer.") and a separate code, thrown only when the pushId matches an open card (answered or
+   withdrawn edited cards still return `[]`). An edit's `said` includes `cardVersion`. A hand edit keeps the card's
+   `pushId`. `noteCardPartSent`/`endCardSendInFlight` take the answer id and reset on change. Await the newly async
+   `recordDelivered` (gate.ts) and `withdrawAnswer` (answer-undo.ts) callers.
+R. Locked writers do their slow reads first: `withdrawDraftsAnsweredInChat` reads `wrote`/`readHisMail` outside
+   the lock and re-checks open/held inside; `cardVersion` is computed once per locked section. Callers of newly
+   async writers await them (`delete-from-memory.ts`, `watch.ts`). Lock order written into `memory.md`:
+   `deletion-confirm.lock` → `owner-requests.lock` → agent-service db.
+S. A hand edit forgets cached taps for its ref (`forgetTaps`), so a retry never returns a pre-edit result.
+
 ## Lanes (owner: "stay in your lane")
 
 - This lane owns: the draft data path (owner-requests, chat-page draft, visibility), `DraftBlock`/`DraftView`,
@@ -181,7 +209,7 @@ Decision 10 holds: a phone one build behind can still edit and send in-app; only
 
 ## Milestones
 
-- [ ] Plan council passes · U01
+- [x] Plan council passes · U01
 - [ ] PR A: lock, send binding, visibility, additive wire · U02
 - [ ] PR B: in-place hand edits + shared components on chat, card, matter, notification · U03
 - [ ] Gates, catalog, glossary, product.md, memory.md, E2E updated with the PRs · U04
