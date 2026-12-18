@@ -435,6 +435,9 @@ describe("strict work admits an independent reviewer", () => {
       "Codex, independent of the builder and the coordinator",
       "Codex, neither builder nor coordinator",
       "Claude Opus 5.5 (spawned by the coordinator, reviewed the diff cold)",
+      "Claude Opus 5.5, independent strict review (neither builder nor coordinator)",
+      "Claude Opus 5.5, reviewed the builder's diff and the coordinator's notes",
+      "Gemini 4 Neon (independent; the coordinator only routed it)",
     ]) {
       expect(
         reviewEvidenceOf(withReviewer(who), HEAD, STRICT_FILES).problems
@@ -464,6 +467,13 @@ describe("strict work refuses a missing or self reviewer", () => {
       withReviewer("this session"),
       withReviewer("the same model"),
       withReviewer("skipped"),
+      withReviewer("Claude Opus 5.5 (primary), coordinator delta check"),
+      withReviewer("Claude Opus 5.5, then the builder re-checked the fix"),
+      withReviewer(
+        "Codex (independent at abc123); later changes reviewed by the coordinator"
+      ),
+      withReviewer("Opus 5.5, worker's self-review of the last commit"),
+      withReviewer("Opus 5.5, coordinator cleared the delta"),
       reviewOf(`Reviewer: Codex\nReviewer: Claude\n${REVIEWER_PROOF}`),
     ]) {
       expect(
