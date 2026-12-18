@@ -8,13 +8,13 @@ import {
 } from "bun:test";
 import { rm } from "node:fs/promises";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
-import { readSubmittedRequestVersion } from "../../memory/owner-requests/read-submitted-request-version";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
 } from "../../memory/owner-requests/submitted-request-events";
+import { readSubmittedRequestVersion } from "../../memory/owner-requests/submitted-request-version-reads";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { chatRefOf } from "../../memory/refs/refs";
 import { expectWire } from "../../test-data/connector/wire-fixture";

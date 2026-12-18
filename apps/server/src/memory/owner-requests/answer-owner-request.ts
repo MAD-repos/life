@@ -54,12 +54,12 @@ import {
 } from "./later-time";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./owner-request-add";
 import { isLaterOptions, STALE_WORDS } from "./owner-request-version";
-import { readVersionClosures } from "./read-submitted-request-version";
 import type {
   LIFE_OWNER_REQUESTS,
   RequestForOwner,
 } from "./requests-for-owner";
 import { readAll } from "./submitted-request-state";
+import { readVersionClosures } from "./submitted-request-version-reads";
 
 // His answer to a check (`answer_request_for_owner`, `bun life memory answer-request-for-owner`): one call for every kind. Each option goes to
 // the writer its kind already has, and the line written names the check it settled (the request's id, the fact

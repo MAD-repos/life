@@ -28,6 +28,7 @@ import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-ow
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
+import { readSubmittedRequestVersion } from "../../memory/owner-requests/submitted-request-version-reads";
 import {
   CORRECTIONS,
   LEDGER,
@@ -38,7 +39,6 @@ import { action } from "../../test-data/record-fixtures";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { answerWithResult } from "./answer-result";
 import { readOpenRequestForOwner, readPendingOwnerRequests } from "./inbox";
-import { readSubmittedRequestVersion } from "../../memory/owner-requests/read-submitted-request-version";
 
 // Consumer-level tests for vertical 1 S2:
 // 1. Closure effects (step, linked to-dos, matter outcome) exposed on the wire before the tap and bound into cardVersion.

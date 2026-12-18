@@ -11,7 +11,6 @@ import { answerSubmittedRequest } from "./answer-submitted-request";
 import { recordDeliveredIfPending } from "./gate-delivery";
 import { editDraftByHand } from "./hand-edit";
 import { withdrawAnswer } from "./owner-request-after-answer";
-import type { AnsweredSend } from "./owner-request-send";
 import { DRAFT_CHANGED, sendOnAnswer } from "./owner-request-send";
 import { draftVersionOf } from "./owner-request-version";
 import {
@@ -74,7 +73,10 @@ const linesOf = (id: string) =>
   readFileSync(OWNER_REQUESTS, "utf8")
     .split("\n")
     .filter(Boolean)
-    .map((l) => JSON.parse(l) as { id: string; kind: string })
+    .map((l) => {
+      const line: { id: string; kind: string } = JSON.parse(l);
+      return line;
+    })
     .filter((l) => l.id === id);
 
 const SECOND = join(
@@ -102,21 +104,21 @@ function secondProcess(action: string, id: string, holdMs = 0) {
     seen.set(name, known);
     return known;
   };
-  (async () => {
+  const reading = (async () => {
     let buffered = "";
     for await (const chunk of child.stdout) {
       buffered += new TextDecoder().decode(chunk);
       const lines = buffered.split("\n");
       buffered = lines.pop() ?? "";
       for (const line of lines) {
-        const { detail, step } = JSON.parse(line) as {
-          detail: unknown;
-          step: string;
-        };
+        const { detail, step }: { detail: unknown; step: string } =
+          JSON.parse(line);
         stepOf(step).resolve(detail);
       }
     }
   })();
+  // A broken line fails the test that waits on its step, by its 20 s bound.
+  reading.catch(() => undefined);
   return {
     exited: child.exited,
     step: (name: string) =>
@@ -133,7 +135,10 @@ function secondProcess(action: string, id: string, holdMs = 0) {
 const refusalOf = (p: Promise<unknown>) =>
   p.then(
     () => undefined,
-    (e: unknown) => ({ kind: refusalKindOf(e), message: (e as Error).message })
+    (e: unknown) => ({
+      kind: refusalKindOf(e),
+      message: e instanceof Error ? e.message : String(e),
+    })
   );
 
 let sources: ReturnType<typeof spyOn>;
@@ -188,8 +193,9 @@ test("owner-requests-lock-edit-vs-answer: an edit from another process after his
     via: "connector",
   });
   const other = secondProcess("edit", id);
-  const edited = (await other.step("edited")) as { refused?: string };
-  expect(edited.refused).toContain(`${id} is answered`);
+  expect(await other.step("edited")).toMatchObject({
+    refused: expect.stringContaining(`${id} is answered`),
+  });
   expect(sent).toEqual(["See you at seven"]);
   expect(linesOf(id).map((l) => l.kind)).toEqual([
     "asked",
@@ -293,13 +299,12 @@ test("owner-requests-lock-undo-then-send: a send whose answer was undone and ans
   });
   // The first send's turn comes late, carrying the undone answer: refused, nothing written, nothing sent.
   const stored = readAll().get(id);
+  if (!stored?.draft) {
+    throw new Error("no stored draft");
+  }
   const late = await refusalOf(
     sendOnAnswer(
-      {
-        ...(stored as AnsweredSend),
-        answer: firstAnswer,
-        draft: stored?.draft as AnsweredSend["draft"],
-      },
+      { ...stored, answer: firstAnswer, draft: stored.draft },
       { deliver }
     )
   );

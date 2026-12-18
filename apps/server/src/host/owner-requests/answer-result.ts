@@ -37,10 +37,6 @@ import {
 import { notSentOf } from "../../memory/owner-requests/owner-request-after-answer";
 import { resolveOptionClosureOf } from "../../memory/owner-requests/owner-request-context";
 import { STALE_WORDS } from "../../memory/owner-requests/owner-request-version";
-import {
-  readVersionClosures,
-  readSubmittedRequestVersion,
-} from "../../memory/owner-requests/read-submitted-request-version";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import type {
   Answered,
@@ -62,6 +58,10 @@ import {
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionCheckOf } from "../../memory/owner-requests/submitted-request-summary";
+import {
+  readSubmittedRequestVersion,
+  readVersionClosures,
+} from "../../memory/owner-requests/submitted-request-version-reads";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { atOrganizationPairOf } from "../../memory/people/at-organization";
 import { readPeople } from "../../memory/people/read-people";
@@ -778,7 +778,11 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
 /** Whether the answer line among `done` (an agent's card's) is still card `ref`'s standing answer; true for a check with no such line (Life's own). */
 const isCurrentAnswerOf = (ref: string, done: unknown[]) => {
   const line = done.find(
-    (l) => (l as { kind?: string } | null)?.kind === "answered"
+    (l) =>
+      typeof l === "object" &&
+      l !== null &&
+      "kind" in l &&
+      l.kind === "answered"
   );
   return (
     line === undefined || isDeepStrictEqual(readAll().get(ref)?.answer, line)
@@ -826,13 +830,13 @@ export function oneAnswerAtATime(
   const entry = { result: Promise.try(run), said };
   running.set(key, entry);
   // Only its own entry: a later call's under the same key (after an Undo forgot this one) is never dropped.
-  entry.result
-    .finally(() => {
-      if (running.get(key) === entry) {
-        running.delete(key);
-      }
-    })
-    .catch(() => undefined);
+  const forget = () => {
+    if (running.get(key) === entry) {
+      running.delete(key);
+    }
+  };
+  // Its caller observes its rejection; this end only forgets it.
+  entry.result.then(forget, forget);
   return entry.result;
 }
 
@@ -886,9 +890,8 @@ export const editDraftWithVersion = (
       edit,
       undefined,
       {
-        closures: known
-          ? await readVersionClosures(known)
-          : undefined,
+        closures:
+          known === undefined ? undefined : await readVersionClosures(known),
         named: cardVersion,
       },
       () => {

@@ -324,8 +324,10 @@ outside the lock, schemaVersion 3, by `kind`:
   Life look for the step done) and `takes: "note"` on an option (it needs his words). An `ends` option needs a subject on an open matter: for `step`, one of its open steps.
 - `answered` (`answerSubmittedRequest`): `id`, `at`, `options` (ids; none when he answered in words), `note`, `via`
   (`connector`, his app; `session`, a session's `bun life` command, which never sends), `answerKey` (optional: his app's
-  key for one tap, kept on every repeat of it; lines before it have none). The first answer stands, unless its send
-  ended `not sent:`.
+  key for one tap, kept on every repeat of it; lines before it have none), `cardVersion` and `draftVersion` (optional,
+  since 18 Dec 2026: the card's version his answer named and its draft's send-relevant digest, `draftVersionOf`; his
+  send goes only while the stored draft still has it, else `not sent: the draft changed`). The first answer stands,
+  unless its send ended `not sent:`.
 - `sent` / `send-failed` (`answerSubmittedRequest`, when his answer was the draft's outgoing option alone; one, the first standing): `id`, `at`, and the
   `eventId` (the sent message's id: Life's own event id where it knows it, else the network's) once its network took it,
   with `moreEventIds` (since 4 Dec 2026: the ids of its later parts, in order, when it went as several messages: a file each),

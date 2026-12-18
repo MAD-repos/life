@@ -711,6 +711,8 @@ const config = {
     "apps/server/src/agent-service/runtimes/send-guard-hook.ts",
     "apps/server/src/agent-service/runtimes/t3/t3-tool-shim.ts",
     "apps/server/src/host/search/search-worker.ts",
+    // Spawned by its race tests as a second process, by path.
+    "apps/server/src/test-data/owner-requests-second-process.ts",
   ],
   ignoreUnresolvedImports: ["./tokens.css", "./cloud.js", "./plotly.js"],
   ignoreDependencies: [

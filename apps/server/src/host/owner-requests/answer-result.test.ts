@@ -19,7 +19,6 @@ import { cursorAt } from "../../memory/asks/draft";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { notSentOf } from "../../memory/owner-requests/owner-request-after-answer";
 import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
-import { readSubmittedRequestVersion } from "../../memory/owner-requests/read-submitted-request-version";
 import { typedRequestOf } from "../../memory/owner-requests/request-submission";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-owner";
@@ -28,6 +27,7 @@ import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submi
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionVersionOf } from "../../memory/owner-requests/submitted-request-summary";
+import { readSubmittedRequestVersion } from "../../memory/owner-requests/submitted-request-version-reads";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { voiceConfirmationRefOf } from "../../memory/people/voice-guesses";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
@@ -846,21 +846,22 @@ it("send-undo-send-while-queued: only the newer answer's send goes, once; a retr
       now
     ),
     now,
-    (d) =>
+    // A reaction has no files to read.
+    ({ files: _files, ...d }) =>
       Promise.resolve({
         ...d,
         chat: "155@s.whatsapp.net",
         to: "Kit Moreau (WA) (155@s.whatsapp.net)",
-      } as never),
+      }),
     { seenUpTo: cursorAt(now), typed: true }
   );
   const released = Promise.withResolvers<string[]>();
   const handed: string[] = [];
   sends.mockImplementation((d: { reaction?: string; text?: string }) => {
     handed.push(d.reaction ?? d.text ?? "");
-    return d.reaction
-      ? released.promise
-      : Promise.resolve([`$e${handed.length}`]);
+    return d.reaction === undefined
+      ? Promise.resolve([`$e${handed.length}`])
+      : released.promise;
   });
   const ahead = call(like.id, ["send"]).result;
   await until(() => handed.includes("👍"));

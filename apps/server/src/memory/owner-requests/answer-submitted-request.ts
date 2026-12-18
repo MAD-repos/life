@@ -12,11 +12,8 @@ import { sendDraft } from "./draft-send";
 import type { Freshen, OnStep } from "./draft-send-parts";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./owner-request-add";
 import { sendOnAnswer } from "./owner-request-send";
-import {
-  draftVersionOf,
-  type RequestVersionClosure,
-  STALE_WORDS,
-} from "./owner-request-version";
+import type { RequestVersionClosure } from "./owner-request-version";
+import { draftVersionOf, STALE_WORDS } from "./owner-request-version";
 import { inOwnerRequestsTurn } from "./owner-requests-lock";
 import { appendWithdrawals } from "./submit-owner-request";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
@@ -233,7 +230,7 @@ async function preemptChatOf(
     if (!isDeepStrictEqual(readAll().get(d.id)?.answer, d.answer)) {
       throw cardMoved(STALE_WORDS);
     }
-    const preempted = agentQuestionsNow(now, {
+    const inChat = agentQuestionsNow(now, {
       includeOwnerComposedMessages: true,
     }).filter(
       (x) =>
@@ -242,14 +239,14 @@ async function preemptChatOf(
         isSameChat(x, d)
     );
     appendWithdrawals(
-      preempted.map((x) =>
+      inChat.map((x) =>
         withdrawnOf(x.id, now, "he sent a newer draft into its chat instead", {
           replacedBy: d.id,
         })
       ),
       "send"
     );
-    return preempted;
+    return inChat;
   });
   if (isOwnerComposedMessage(d)) {
     takeMattersHeAnswered(
@@ -322,17 +319,17 @@ export async function answerSubmittedRequest(
   // Read, check and append in one turn across processes: no hand edit, replacement or other answer lands between
   // the card his answer names and his `answered` line.
   const { d, line, stored } = await inOwnerRequestsTurn(() => {
-    const d = readOpenSubmittedRequest(id, now, {
+    const card = readOpenSubmittedRequest(id, now, {
       includeOwnerComposedMessages: true,
     });
     // The card as stored now, against the version his answer names: a change since his read is refused unwritten.
     if (
       version &&
-      agentQuestionVersionOf(d, version.closures) !== version.named
+      agentQuestionVersionOf(card, version.closures) !== version.named
     ) {
       throw cardMoved(STALE_WORDS);
     }
-    const problem = answerProblemOf(d, options, note, {
+    const problem = answerProblemOf(card, options, note, {
       canAdd: Boolean(add),
       canEnd: Boolean(end),
       canLook: Boolean(look),
@@ -344,11 +341,13 @@ export async function answerSubmittedRequest(
     if (problem) {
       throw notDone(`${problem}`);
     }
-    const line: Answered = {
+    const answered: Answered = {
       at: now.toISOString(),
       ...(answerKey ? { answerKey } : {}),
-      ...(version?.named ? { cardVersion: version.named } : {}),
-      ...(d.draft ? { draftVersion: draftVersionOf(d.draft) } : {}),
+      ...(version?.named === undefined ? {} : { cardVersion: version.named }),
+      ...(card.draft === undefined
+        ? {}
+        : { draftVersion: draftVersionOf(card.draft) }),
       id,
       kind: "answered",
       ...(note ? { note } : {}),
@@ -358,18 +357,18 @@ export async function answerSubmittedRequest(
     };
     // A void worked out only when read (a look that never finished, a send whose turn never came): write its outcome
     // line, so the stored fold voids the old answer too and this one is kept.
-    const voidedNow = unstoredVoidOf(d, readAll().get(id)?.answer);
+    const voidedNow = unstoredVoidOf(card, readAll().get(id)?.answer);
     if (voidedNow?.doneSeen) {
       appendJsonl(OWNER_REQUESTS, DoneSeen, [voidedNow.doneSeen]);
     } else if (voidedNow?.notSent) {
       appendJsonl(OWNER_REQUESTS, SendFailed, [voidedNow.notSent]);
     }
-    appendJsonl(OWNER_REQUESTS, Answered, [line]);
-    const stored = readAll().get(id);
-    if (!(stored && isDeepStrictEqual(stored.answer, line))) {
+    appendJsonl(OWNER_REQUESTS, Answered, [answered]);
+    const after = readAll().get(id);
+    if (!(after && isDeepStrictEqual(after.answer, answered))) {
       throw answeredAlready(`${id} was answered already.`);
     }
-    return { d, line, stored };
+    return { d: card, line: answered, stored: after };
   });
   log("requestForOwner.answered", {
     id,

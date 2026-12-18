@@ -170,8 +170,9 @@ test("only his answer to a decision sends: answerSubmittedRequest alone calls se
   expect(entryCallers.map(([f]) => f)).toEqual([
     "apps/server/src/memory/owner-requests/answer-owner-request.ts",
   ]);
-  expect(entryCallers[0]?.[1]).toContain(
-    "version: { named: a.cardVersion, shown: check.cardVersion }"
+  // The version his answer named and the card's as shown, side by side (with the matter's closing steps it read).
+  expect(entryCallers[0]?.[1]).toMatch(
+    /version: \{\s*closures: await readVersionClosuresOfCard\(ref\),\s*named: a\.cardVersion,\s*shown: check\.cardVersion,\s*\}/
   );
   expect(importers(["matrixSend"], "matrix-send")).toEqual([
     "apps/server/src/sources/bridges/bridged.ts",

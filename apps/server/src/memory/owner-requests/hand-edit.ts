@@ -7,7 +7,8 @@ import { mentionsAt } from "../../sources/shared/chat-takes";
 import { bubblesOf, StoredDraft } from "../asks/draft";
 import { takeMattersHeAnswered } from "./answered-himself";
 import { sinceOf } from "./owner-request-send";
-import { type RequestVersionClosure, STALE_WORDS } from "./owner-request-version";
+import type { RequestVersionClosure } from "./owner-request-version";
+import { STALE_WORDS } from "./owner-request-version";
 import { inOwnerRequestsTurn } from "./owner-requests-lock";
 import {
   askedCopyOf,
@@ -105,19 +106,22 @@ export async function editDraftByHand(
   id: string,
   edit: { bubbles: readonly BubbleEdit[] },
   now = clock(),
-  version?: { closures?: readonly RequestVersionClosure[]; named: string | undefined },
+  version?: {
+    closures?: readonly RequestVersionClosure[];
+    named: string | undefined;
+  },
   onCommitted?: () => void
 ) {
   // Read, check and append in one turn across processes: no answer, send or replacement lands between his read card and his edit.
   const { cardVersion, d, next } = await inOwnerRequestsTurn(() => {
-    const d = requireOpenSubmittedRequest(id, now);
+    const card = requireOpenSubmittedRequest(id, now);
     if (
       version &&
-      agentQuestionVersionOf(d, version.closures) !== version.named
+      agentQuestionVersionOf(card, version.closures) !== version.named
     ) {
       throw cardMoved(STALE_WORDS);
     }
-    const { draft } = d;
+    const { draft } = card;
     if (!draft) {
       throw notDone(
         "only a draft's words can be edited by hand, each changed bubble once, into words."
@@ -128,28 +132,28 @@ export async function editDraftByHand(
     if (!stored) {
       throw notDone(`no request ${id}.`);
     }
-    if (d.answer || (d.sendStarted && !d.send)) {
+    if (card.answer || (card.sendStarted && !card.send)) {
       throw notDone(`${id}'s answer stands: its draft is no longer edited.`);
     }
-    const next = newId("dec");
+    const nextId = newId("dec");
     const copy = SubmittedRequestEvent.parse({
       ...askedCopyOf(stored),
       // The card's own ask time; "someone wrote since" counts from its cursor (`sinceOf`), never from his edit.
       at: stored.at,
       changed: ["edit:hand"],
       draft: edited,
-      id: next,
+      id: nextId,
       kind: "asked",
       schemaVersion: OWNER_REQUESTS_VERSION,
-      since: sinceOf(d),
+      since: sinceOf(card),
     });
     appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
-      withdrawnOf(id, now, EDITED_BY_HAND, { replacedBy: next }),
+      withdrawnOf(id, now, EDITED_BY_HAND, { replacedBy: nextId }),
       copy,
       // His own card is never gated, held or pushed: delivered, silent, at his edit (the instant the unread refusal reads).
       {
         at: now.toISOString(),
-        id: next,
+        id: nextId,
         kind: "delivered",
         rules: ["hand edit"],
         schemaVersion: OWNER_REQUESTS_VERSION,
@@ -158,14 +162,14 @@ export async function editDraftByHand(
       },
     ]);
     // What he committed, read in the same turn: no later edit can stand in for it in his answer.
-    const committed = readAll().get(next);
+    const committed = readAll().get(nextId);
     onCommitted?.();
     return {
       cardVersion: committed
         ? agentQuestionVersionOf(committed, version?.closures)
         : "",
-      d,
-      next,
+      d: card,
+      next: nextId,
     };
   });
   log("requestForOwner.withdrawn", { by: "owner", id });
