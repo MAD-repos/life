@@ -38,7 +38,7 @@ export const episodeLine = (m: Episode) =>
 export const QUOTE_MAX = 140;
 const TITLE_MAX = 50;
 
-export interface Row {
+export interface IndexRow {
   channel: SourceName;
   confidence: number;
   date: string;
@@ -55,13 +55,13 @@ export interface Row {
 }
 
 /** Who said it, when not him: "by" a sender (exact), "heard as" a voice (the voice server names one wrongly about 5% of the time). Labelled, never filtered. */
-const byOf = ({ channel, speaker }: Row) =>
+const byOf = ({ channel, speaker }: IndexRow) =>
   !speaker || speaker === OWNER
     ? ""
     : ` ${kindOf(channel) === "voice" ? "heard as" : "by"} ${named({ speaker })}`;
 
 /** An observation hit, with its date if it carries one, who said it when not him, a doubt, and where it comes from: `(channel "unit title"; people ids)`. */
-export const observationLine = (r: Row) => {
+export const observationLine = (r: IndexRow) => {
   const q = r.quote.replace(/\s+/g, " ");
   const from = `${r.channel} "${clip(r.title ?? "", TITLE_MAX)}"${r.people ? `; ${r.people}` : ""}`;
   const about = `${r.when ? ` (for ${r.when})` : ""}${byOf(r)}${r.confidence < SURE_AT ? " (unsure)" : ""}`;
@@ -100,7 +100,7 @@ export function latest(
 ) {
   const deleted = deletionsNow();
   const rows = db
-    .query<Row, [string]>(
+    .query<IndexRow, [string]>(
       `select ${COLUMNS} from observations o ${clause} and o.importance >= ${KEEP_AT} and ${CURRENT}
        order by o.date desc, o.at desc`
     )

@@ -31,7 +31,7 @@ import { readStays, stayOf, where as whereOf } from "../people/places";
 import type { People } from "../people/read-people";
 import { placementOf, readPeople } from "../people/read-people";
 import { READS, readRepliesOfMonths } from "../people/read-replies";
-import type { Row, UnitRow } from "../search/index-rows";
+import type { IndexRow, UnitRow } from "../search/index-rows";
 import {
   COLUMNS,
   CURRENT,
@@ -373,7 +373,7 @@ const assembleDayParts = (args: AssembleDayPartsArgs): DayParts | string => {
   };
   return withIndex((db) => {
     const facts = db
-      .query<Row & { unit: string }, [string]>(
+      .query<IndexRow & { unit: string }, [string]>(
         `select ${COLUMNS} from observations o where o.date = ? and o.importance >= ${KEEP_AT} and ${CURRENT}
            order by o.importance desc, o.at`
       )
