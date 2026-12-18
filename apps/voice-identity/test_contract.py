@@ -35,6 +35,15 @@ class Words(unittest.TestCase):
     def test_a_first_token_without_a_space_still_starts_a_word(self):
         self.assertEqual(app.words_of([("ok", 0.0, 0.2)]), [{"end": 0.2, "start": 0.0, "text": "ok"}])
 
+    def test_standalone_space_separates_the_hour_without_stealing_its_time(self):
+        tokens = [(" à", 6.24, 6.4), (" ", 6.4, 6.48), ("8", 6.48, 6.64), ("h", 6.64, 6.7), (",", 6.7, 6.8)]
+        words = app.words_of(tokens)
+        self.assertEqual(words, [
+            {"text": "à", "start": 6.24, "end": 6.4},
+            {"text": "8h,", "start": 6.48, "end": 6.8},
+        ])
+        self.assertEqual(app.fixture_french(" ".join(w["text"] for w in words)), "à 8 heures,")
+
 
 class Turns(unittest.TestCase):
     def test_the_speaker_keeps_the_floor_until_their_segment_ends(self):

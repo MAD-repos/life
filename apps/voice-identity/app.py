@@ -452,12 +452,18 @@ PARAKEETS = {"onnx": OnnxParakeet, "mlx": MlxParakeet}
 def words_of(tokens: list[tuple[str, float, float]]) -> list[dict]:
     """Subword tokens as words: a token that starts with a space starts a word."""
     words: list[dict] = []
+    separated = False
     for text, start, end in tokens:
-        if words and not text.startswith(" "):
+        # A standalone SentencePiece space still separates the next token, e.g. à | ▁ | 8 | h.
+        if not text.strip():
+            separated = separated or bool(text)
+            continue
+        if words and not separated and not text.startswith(" "):
             words[-1]["text"] += text
             words[-1]["end"] = end
-        elif text.strip():
+        else:
             words.append({"end": end, "start": start, "text": text.strip()})
+        separated = False
     return [w for w in words if w["text"]]
 
 
