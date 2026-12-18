@@ -19,7 +19,8 @@
           },
           {
             "id": "wait",
-            "label": "Later"
+            "label": "Later",
+            "role": "put-off"
           }
         ],
         "question": "Send Jade the message?",

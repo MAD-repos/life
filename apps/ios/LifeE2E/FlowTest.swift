@@ -176,14 +176,15 @@ class FlowTest: XCTestCase {
 }
 
 extension FlowTest {
-    /// Verifies that outward Send is disabled with its reason while out of reach, queues the non-outward answer,
-    /// checks "Waiting for your computer…" and Cancel on the ask page, then returns to the thread and checks its row.
+    /// Verifies that outward Send is disabled with its reason while out of reach, queues the draft's Later (an answer
+    /// that sends nothing), checks "Waiting for your computer…" and Cancel on the ask page, then returns to the thread
+    /// and checks its row.
     internal func queueTheAskSend() {
         let send = element(AID.askAnswer(Self.ask, "send"))
         appears(send, "Send, disabled out of reach")
         XCTAssertFalse(send.isEnabled, "outward Send is disabled out of reach")
         appears(text("Sending needs your computer."), "out-of-reach reason under Send")
-        tap(AID.askAnswer(Self.ask, "wait"))
+        tap(AID.askAnswer(Self.ask, "later"))
         appears(text(Self.queued), "Waiting for your computer…, on the ask's page")
         appears(element(AID.askCancelQueued(Self.ask)), "Cancel on the queued answer")
         goBack("the ask's page")

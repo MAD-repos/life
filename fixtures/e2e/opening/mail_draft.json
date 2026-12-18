@@ -73,6 +73,7 @@
           {
             "id": "wait",
             "label": "Later",
+            "role": "put-off",
             "takes": null
           }
         ],

@@ -303,9 +303,8 @@ import XCTest
         // Back on its page once settled: it says it was sent, with no Undo.
         tap(AID.askRow(Self.ask))
         appears(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Sent")).firstMatch, "Sent")
-        // Read fresh, it is still the card he was asked: its draft, its picked answer ticked.
+        // Read fresh, it is still the card he was asked: its draft, sent, nothing left to tap.
         appears(app.staticTexts["Yes, back by 7:30."], "the draft he sent")
-        XCTAssertTrue(element(AID.askAnswer(Self.ask, "send")).exists)
         XCTAssertFalse(element(AID.askUndo(Self.ask)).exists)
         XCTAssertEqual(answers().count, 1)
     }
