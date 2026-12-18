@@ -347,12 +347,13 @@ describe("unsafe payment draft", () => {
     state.cards = deliveredAndContestedCards();
     const fold = chatFoldReader(deps);
     const page = chatPageReader(fold, (): CallSource[] => []);
-    let isSourceGone = false;
+    // The cards whose cited message is gone at its source.
+    const gone = new Set<string>();
     const check = spyOn(
       payments,
       "readPaymentEvidenceProblem"
     ).mockImplementation((c) =>
-      isSourceGone && "id" in c && c.id === "dec_delivered"
+      [...gone].some((id) => JSON.stringify(c).includes(id))
         ? "the cited message was deleted"
         : undefined
     );
@@ -360,7 +361,7 @@ describe("unsafe payment draft", () => {
     const before = await fold();
     expect((await page({ chat: REF })).draft).not.toBeNull();
     // The message goes at its source: no request line, no correction, the same clock.
-    isSourceGone = true;
+    gone.add("dec_delivered");
     const after = await fold();
     expect([...after.cards.values()].flat().map((c) => c.id)).not.toContain(
       "dec_delivered"
