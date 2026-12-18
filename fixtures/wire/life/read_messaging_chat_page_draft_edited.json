@@ -1,0 +1,142 @@
+{
+  "chat": {
+    "isGroup": false,
+    "languages": [],
+    "marks": {
+      "archived": false,
+      "markedUnread": false,
+      "mutedUntil": null,
+      "notify": null,
+      "pinned": null
+    },
+    "members": 2,
+    "name": "Ben",
+    "networkReach": {
+      "state": "ready"
+    },
+    "open": null,
+    "personNotify": {
+      "notify": null,
+      "person": "person:ben"
+    },
+    "picture": null,
+    "ref": "chat:whatsapp|33600000001@s.whatsapp.net",
+    "signals": {
+      "readReceipts": false,
+      "typing": false
+    },
+    "takes": null
+  },
+  "draft": {
+    "bubbles": [
+      "Perfect, see you there",
+      "I'll bring the wine",
+      "Table is at 8 Thanks!"
+    ],
+    "by": "agent",
+    "cardVersion": "396470560f13902d",
+    "matter": "mat_000000000001",
+    "notSent": null,
+    "onMessage": null,
+    "options": [
+      {
+        "icon": "send",
+        "id": "send",
+        "label": "Send",
+        "outgoing": true,
+        "role": "send"
+      },
+      {
+        "id": "drop",
+        "label": "Don't send",
+        "outgoing": null,
+        "plainNo": true
+      }
+    ],
+    "reaction": null,
+    "remainderOf": null,
+    "requestForOwner": "dec_000000000001",
+    "translations": null
+  },
+  "drafts": [
+    {
+      "at": "2026-12-09T11:50:00.000Z",
+      "bubblesByOwner": [2],
+      "cardVersion": "396470560f13902d",
+      "context": "Reply to Ben",
+      "deadline": "2026-12-10T09:00:00.000Z",
+      "draft": {
+        "bubbles": [
+          "Perfect, see you there",
+          "I'll bring the wine",
+          "Table is at 8 Thanks!"
+        ],
+        "channel": "whatsapp",
+        "chat": "33600000001@s.whatsapp.net",
+        "to": "Ben"
+      },
+      "edits": null,
+      "handEditedAt": "2026-12-09T11:55:00.000Z",
+      "matter": "mat_000000000001",
+      "multiSelect": false,
+      "notSent": null,
+      "options": [
+        {
+          "id": "send",
+          "label": "Send",
+          "outgoing": true,
+          "icon": "send",
+          "role": "send"
+        },
+        {
+          "id": "drop",
+          "label": "Don't send",
+          "plainNo": true
+        }
+      ],
+      "question": "Send this?",
+      "remainderOf": null,
+      "requestForOwner": "dec_000000000001",
+      "revision": null,
+      "title": "Reply to Ben",
+      "typed": false,
+      "wroteSince": null
+    }
+  ],
+  "earlier": null,
+  "isStart": true,
+  "later": null,
+  "resume": "eyJhdCI6IjIwMjYtMTItMDlUMTE6NDA6MDAuMDAwWiIsImlkIjoiaW4xIn0",
+  "messages": [
+    {
+      "at": "2026-12-09T11:40:00.000Z",
+      "call": null,
+      "chat": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "deleted": null,
+      "delivery": null,
+      "edited": null,
+      "files": [],
+      "fromMe": false,
+      "hidden": false,
+      "id": "msg:whatsapp|in1",
+      "kind": "text",
+      "link": null,
+      "reactions": [],
+      "replyTo": null,
+      "sender": {
+        "name": "Ben",
+        "picture": null,
+        "ref": "person:ben"
+      },
+      "sentByCard": null,
+      "sticker": null,
+      "text": "Dinner at 8 tonight?",
+      "voice": null
+    }
+  ],
+  "readThrough": {
+    "delivered": null,
+    "mine": null,
+    "theirs": null
+  }
+}

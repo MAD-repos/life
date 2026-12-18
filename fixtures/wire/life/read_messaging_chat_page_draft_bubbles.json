@@ -75,6 +75,7 @@
         "chat": "33600000001@s.whatsapp.net",
         "to": "Ben"
       },
+      "edits": null,
       "handEditedAt": null,
       "matter": "mat_000000000001",
       "multiSelect": false,
@@ -96,6 +97,7 @@
       "question": "Send this?",
       "remainderOf": null,
       "requestForOwner": "dec_000000000001",
+      "revision": null,
       "title": "Reply to Ben",
       "typed": false,
       "wroteSince": null

@@ -715,6 +715,30 @@ test("chat-page-drafts-hand-edit: a remainder he edited by hand gives its edit t
   });
 });
 
+test("chat-page-drafts-edits: a draft on the chat page carries its card's quick edits and his ask to change it (decision 8)", async () => {
+  set.cards(
+    benCard({
+      edits: ["Warmer", "Shorter"],
+      revision: { at: new Date().toISOString(), words: "Say eight instead" },
+    })
+  );
+  const page = await toolAnswerOf(
+    "read_messaging_chat_page",
+    ARGS.read_messaging_chat_page as never
+  );
+  expect(page.drafts[0]?.edits).toEqual(["Warmer", "Shorter"]);
+  expect(page.drafts[0]?.revision).toMatchObject({
+    state: "redoing",
+    words: "Say eight instead",
+  });
+  set.cards(benCard({}));
+  const plain = await toolAnswerOf(
+    "read_messaging_chat_page",
+    ARGS.read_messaging_chat_page as never
+  );
+  expect(plain.drafts[0]).toMatchObject({ edits: null, revision: null });
+});
+
 test("chat-page-drafts-seen: a draft seen up to after Ben's newest message names nobody writing since, and no hand edit", async () => {
   set.cards(
     benCard({

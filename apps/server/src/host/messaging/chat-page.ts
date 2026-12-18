@@ -12,6 +12,7 @@ import { messageRefOf } from "../../memory/corrections/deletions";
 import { sinceOf } from "../../memory/owner-requests/owner-request-send";
 import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
 import { isPlainNoOf } from "../../memory/owner-requests/submitted-request-state";
+import { revisionShownOf } from "../../memory/owner-requests/submitted-request-summary";
 import { readSubmittedRequestVersionAndClosures } from "../../memory/owner-requests/submitted-request-version-reads";
 import { chatRefOf } from "../../memory/refs/refs";
 import { decode, encode } from "../../memory/store/page-cursor";
@@ -614,6 +615,8 @@ const pageDraftsOf = (fold: ChatFoldNow, members: Member[]) =>
           context: card.context,
           deadline: card.deadline,
           draft: card.draft ? shownDraftOf(card.draft) : null,
+          // The chat page is the draft's richest place (decision 8): its quick edits and his ask to change it, as on its card.
+          edits: card.edits ?? null,
           handEditedAt: card.handEditedAt ?? null,
           matter: card.matter ?? null,
           multiSelect: card.multiSelect ?? false,
@@ -643,6 +646,7 @@ const pageDraftsOf = (fold: ChatFoldNow, members: Member[]) =>
           question: card.question,
           remainderOf: card.remainderOf ?? null,
           requestForOwner: card.id,
+          revision: revisionShownOf(card),
           title: card.title,
           typed: isOwnerComposedMessage(card),
           wroteSince: wroteSinceOf(card, x),
