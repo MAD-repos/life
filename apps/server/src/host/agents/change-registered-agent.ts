@@ -46,7 +46,7 @@ export const RegisteredAgentChange = AgentChange.omit({
     "Its model (start, change_model); none: the agent service's default for its runtime"
   ),
   name: AgentChange.shape.name.describe(
-    'Its name, his to set (start, rename): its sessions are titled "Agent: <name>"'
+    'Its name, his to set (start, rename): its sessions are titled "Life · <name>"'
   ),
   runtime: AgentChange.shape.runtime.describe(
     "claude, codex or pi; none: the agent service's default"

@@ -156,13 +156,13 @@ test("W16: a wake into a session that is gone starts a fresh one from the packet
     );
     const { now, sessions } = await wakeW16AfterSessionGone(ctx, id, old);
     expect([firstTitle, now?.session === old?.session]).toStrictEqual([
-      "Agent: Test brief: follow up with Ana",
+      "Worker",
       false,
     ]);
     expect(ctx.fake.said.at(-1)).toMatchObject({
       message: expect.stringContaining("Ana may answer Friday"),
       rules: expect.stringContaining("Test brief"),
-      title: "Agent: Ana",
+      title: "Ana",
     });
     expect(sessions).toEqual([
       { link: old?.link, why_ended: "fresh" },

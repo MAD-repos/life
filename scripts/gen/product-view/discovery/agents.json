@@ -221,19 +221,19 @@
     {
       "title": "Will my conversation move to a new runtime?",
       "trigger": "Between agent turns when switching an agent's runtime (`hand_over`) or moving work into a repository worktree.",
-      "outcome": "Runtime switches (`hand_over`) park the old session for up to 24 hours (`PARKED_FOR`) to reopen it if switched back, or seed the new runtime with `NOTES.md` and `movedLinesOf` deltas.",
+      "outcome": "Runtime switches (`hand_over`) park the old session for up to 24 hours (`PARKED_FOR`) to reopen it if switched back, or seed the new runtime with `NOTES.md` and `movedLinesOf` handover lines.",
       "limits": "Transcripts never migrate across runtimes (Claude, Codex, Pi), and moving work into a repository worktree starts a fresh session rather than reusing a session opened outside the worktree.",
       "sources": [
         "apps/server/src/agent-service/moves/agent-moves.ts:386",
         "apps/server/src/agent-service-reads/move-read.ts:203",
-        "apps/server/src/agent-service/moves/moved-lines.ts:30",
+        "apps/server/src/agent-service/moves/moved-lines.ts:57",
         "apps/server/src/agent-service/wakes/wake-due.ts:273"
       ],
       "tests": [
         "apps/server/src/agent-service/moves/agent-moves-reuse.test.ts:128",
         "apps/server/src/agent-service/moves/agent-moves-reuse.test.ts:356"
       ],
-      "proof": "Move-reuse tests validate 24-hour parked session reuse and delta handoff across runtime switches with fake runtimes.",
+      "proof": "Move-reuse tests validate 24-hour parked session reuse and handover lines across runtime switches with fake runtimes.",
       "behaviors": ["history"],
       "journeys": ["J051"],
       "answer": "Switching runtime starts a different session. Do not assume the old transcript moves with the assignment."
@@ -256,7 +256,7 @@
         "apps/server/src/agent-service/main-session/main-session-fresh.test.ts:268",
         "apps/server/src/agent-service/runtimes/t3/t3-runtime.test.ts:1"
       ],
-      "proof": "Tests cover past the old thresholds, idle time, a changed brief, deletions, a full session and restart, with stubbed runtimes. A loopback run of the real Codex CLI verified native compaction and that a resumed thread keeps its old brief.",
+      "proof": "Tests cover a long conversation and days away, a changed brief, deletions, a full session and restart, with stubbed runtimes. A loopback run of the real Codex CLI verified native compaction and that a resumed thread keeps its old brief.",
       "behaviors": ["ask"],
       "journeys": ["J032"],
       "answer": "The conversation continues. Its runtime shortens its own history when it must, and Life starts a new one only when it has to, with the earlier words and open work."

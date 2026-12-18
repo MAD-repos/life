@@ -6,7 +6,6 @@ paths:
   - "apps/server/src/agent-service-reads/**"
   - "apps/server/src/memory/intake/arrival-*.ts"
   - "apps/server/src/memory/matters/matter-arrival*.ts"
-  - "apps/claude-plugin/**"
 ---
 
 # The agent service, registered agents and wakes

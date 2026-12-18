@@ -32,8 +32,8 @@ One file is GPL-3.0-or-later and must not be touched: `src/providers/local-speec
 | Hold at a bad moment, except when the deadline falls first | `src/server/preferences.ts:34-60`, `proactivity.ts` `due()` | The gate's hold with its deadline limit. Not Nod's quiet hours: the gate is given what the owner is doing now | E |
 | A failed read is never a change | `src/server/schedules.ts` (`schedule_record_observation`) | A failed health read is never a fix ask | E |
 | A refusal beats a grant; a correction narrows only what it addresses | `src/server/owner-instructions.ts:40` | The instruction reader's precedence | A |
-| Large tool results kept outside the context, with a preview and a reference (code) | `src/providers/pi/context-output.ts`, `context.ts` | In the pi extension, for shell and web results. Life's own reads already page (`PART_CHARS`, `nextReads`) | C |
-| Tool results wrapped as data, the delimiter neutralised (code) | `src/shared/untrusted.ts`, `src/runtime/untrusted.ts` | In the pi extension, around every MCP and web result | C |
+| Large tool results kept outside the context, with a preview and a reference (code) | `src/providers/pi/context-output.ts`, `context.ts` | Not built on the embedded T3: Life's own reads already page (`PART_CHARS`, `nextReads`) | C |
+| Tool results wrapped as data, the delimiter neutralised (code) | `src/shared/untrusted.ts`, `src/runtime/untrusted.ts` | Not built on the embedded T3: Life's own reads wrap as data at their source (`asDataOf`), and shell and MCP tool results get `OUTSIDE_NOTICE` via the send guard's PostToolUse hook | C |
 | A dangling tool call closed as "interrupted, outcome unknown" (code) | `src/providers/pi/checkpoint.ts` | Proposed, not built: no session-file rewrite is built on the embedded T3 runtime | C |
 | Compaction numbers from the model's window | `src/providers/pi/context.ts` | Proposed, not built: derive the compaction threshold from the active model's context window in the embedded T3 Pi extension (`t3-pi-extension.ts`) | C |
 | A rate limit is not an overflow | `patches/` (pi-ai) | Checked against pi 1.6.0; fixed in the extension if still true | C |

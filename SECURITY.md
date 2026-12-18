@@ -152,7 +152,7 @@ calls a tool from generated code: the guard reads each tool call Codex makes, bu
 is as unguarded as any other script. Life's two tool servers reach the thread through a stdio bridge T3 starts at each
 load (`t3-tool-shim.ts`); the bridge claims the turn's revocable key from the agent tool server once per door
 (`t3-tool-claims.ts`, a secret only Life and T3's settings hold), and Life unloads the thread after every run, so a bridge
-outliving its turn holds a revoked key (401), never the next turn's. Non-turn keys never arm tools or authenticate against the agent tool server.
+outliving its turn holds a revoked key (401), never the next turn's. A session with no claimed turn gets an empty key, which arms nothing and authenticates nowhere.
 His Stop stops the thread and its descendants; the spending stop is that runtime's own, on T3's usage reports.
 
 A turn on Claude Code runs on T3's `claudeAgent` instance of the same server (`runtimes/t3/t3-claude-home.ts`): his

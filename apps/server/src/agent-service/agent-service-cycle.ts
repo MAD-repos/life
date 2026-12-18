@@ -55,7 +55,7 @@ import { wakeDue } from "./wakes/wake-due";
 
 /**
  * The files the agent service's tick finds new work in, all in `memory/` (their writers: the gateway, the watcher, the night,
- * the CLI, the agent tool server); every other input of the tick (paused imports, session records, spending, the home arrival)
+ * the CLI, the agent tool server); every other input of the tick (paused imports, spending, the home arrival)
  * waits for the fallback.
  */
 const AGENT_SERVICE_INPUTS = new Set(
@@ -169,7 +169,7 @@ export async function runPhases(
  * The agent service's tick, its phases in order (`runPhases`: a failing phase is logged and the rest run):
  * 1. his word about his agents (`applyAgentChanges`, a guard: his Stop before any wake), a changed runtime setting of a
  *    standing role (`followRuntimeSettings`), and each move one step on (`advanceReassignmentsAndRuntimeSwitches`);
- * 2. the standing main session (`standUp`), taken back from his Mac;
+ * 2. the standing main session (`standUp`);
  * 3. his spoken and forwarded asks for the main session and workers;
  * 4. his deleted thread entries blanked, and, when the poll is due, the ask files swept;
  * 6. his Undo (`stopWithdrawn`, a guard: what he took back is never queued nor woken), his answers (`pollAnswers`)

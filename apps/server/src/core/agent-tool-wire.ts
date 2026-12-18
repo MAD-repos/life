@@ -92,6 +92,3 @@ export const FILE_TOOLS = new Set([
   "read",
   "write",
 ]);
-
-/** How the agent service titles an agent's session (`settle-agent-turn.ts`). */
-export const AGENT_TITLE = "Agent: ";

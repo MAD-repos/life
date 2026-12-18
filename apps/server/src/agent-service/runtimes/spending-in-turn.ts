@@ -1,7 +1,7 @@
 import {
   agentToolUrlsAt,
   parseSpendingAnswer,
-} from "../../../../claude-plugin/agent-tool-wire";
+} from "../../core/agent-tool-wire";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isPricedOn, listUsdOf } from "../../core/prices";

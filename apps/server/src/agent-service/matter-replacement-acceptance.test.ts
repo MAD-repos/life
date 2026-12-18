@@ -606,7 +606,7 @@ describe("matter and agent replacement acceptance", () => {
     expect(s.fake.said.at(-1)?.message ?? "").toContain("plumber-reply");
   });
 
-  it("non-turn credentials never authenticate or inherit a running managed turn across subject changes via HTTP handler", async () => {
+  it("an empty key never authenticates or inherits a running managed turn across subject changes via HTTP handler", async () => {
     const s = setup();
     const handle = agentToolRequestHandler(s.agentService);
     const id = register(s.agentService, {
@@ -614,7 +614,7 @@ describe("matter and agent replacement acceptance", () => {
       folder: s.dir,
       runtime: "fake",
     });
-    const nonTurnKey = agentToolConnectionOf(id).key;
+    const emptyKey = agentToolConnectionOf(id).key;
     const { asgB, grantA, grantB } = seedSubjectSwitch(s, id);
     const run = (
       key: string,
@@ -622,20 +622,20 @@ describe("matter and agent replacement acceptance", () => {
       args: object
     ): ReturnType<typeof callMcpTool> =>
       callMcpTool({ args, handle, id, key, name });
-    const [stale, spendNonTurn, unnamed, named, legit] = await Promise.all([
+    const [stale, spendEmpty, unnamed, named, legit] = await Promise.all([
       run(grantA.key, "replace_matter_work_notes", { text: "stale" }),
       handle(
         new Request(`http://127.0.0.1/spending/${id}`, {
           body: JSON.stringify({ usd: 1 }),
           headers: {
-            authorization: `Bearer ${nonTurnKey}`,
+            authorization: `Bearer ${emptyKey}`,
             "content-type": "application/json",
           },
           method: "POST",
         })
       ),
-      run(nonTurnKey, "replace_matter_work_notes", { text: "delayed" }),
-      run(nonTurnKey, "replace_matter_work_notes", {
+      run(emptyKey, "replace_matter_work_notes", { text: "delayed" }),
+      run(emptyKey, "replace_matter_work_notes", {
         assignment: asgB,
         text: "hijack",
       }),
@@ -647,7 +647,7 @@ describe("matter and agent replacement acceptance", () => {
     ]);
     expect([
       stale.status,
-      spendNonTurn.status,
+      spendEmpty.status,
       unnamed.status,
       named.status,
       legit.result?.isError,

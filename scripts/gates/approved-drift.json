@@ -2610,5 +2610,51 @@
     "before": ["\"/(?<![\\\\w.$])tools\\\\.(\\\\w+)\\\\s*\\\\(/g\""],
     "key": "const:TOOL_CALL",
     "ruling": "Owner ruling 18 Dec 2026 (\"Old agents are nuked\", plan/2026-12-18-t3-cutover.md): Life's Codex rollout parser (`codexExchangesOf`, code mode's `exec` scripts) served only Life's own Codex driver's moves; on the embedded T3 no move reads a session file, so the parser and its constants were removed."
+  },
+  {
+    "after": null,
+    "before": ["300000"],
+    "key": "const:AGENT_CONTEXT_TOKENS",
+    "ruling": "Owner ruling 18 Dec 2026, \"Old agents are nuked\": only the deleted move delta read AGENT_CONTEXT_TOKENS on the embedded T3."
+  },
+  {
+    "after": null,
+    "before": ["\"Agent: \""],
+    "key": "const:AGENT_TITLE",
+    "ruling": "Owner ruling 18 Dec 2026: Life's embedded T3 threads are prefixed with \"Life · \" via lifeTitleOf without the old \"Agent: \" prefix."
+  },
+  {
+    "after": ["\"/^Command exited with code (-?\\\\d+)\\\\b/m\""],
+    "before": [
+      "\"/^(?:Exit code|Process exited with code|Command exited with code) (-?\\\\d+)\\\\b|\\\"exit_code\\\"\\\\s*:\\\\s*(-?\\\\d+)/m\""
+    ],
+    "key": "const:EXIT",
+    "ruling": "Owner ruling 18 Dec 2026, \"Old agents are nuked\": session-exchanges.ts parses only pi session files for Rakazo replay logs."
+  },
+  {
+    "after": null,
+    "before": ["20000"],
+    "key": "const:KEEP_OUT_AT",
+    "ruling": "Owner ruling 18 Dec 2026, \"Old agents are nuked\": tool-result rewriting had no runtime caller on the embedded T3 and was removed."
+  },
+  {
+    "after": null,
+    "before": [
+      "[\"bash\",\"powershell\",\"web_fetch\",\"web_search\",\"Bash\",\"WebFetch\",\"WebSearch\"]"
+    ],
+    "key": "const:OUTSIDE_TOOLS",
+    "ruling": "Owner ruling 18 Dec 2026, \"Old agents are nuked\": tool-result rewriting had no runtime caller on the embedded T3 and was removed; send-guard-hook.ts handles OUTSIDE_NOTICE."
+  },
+  {
+    "after": null,
+    "before": ["[\"read\",\"Read\"]"],
+    "key": "const:PAGED_TOOLS",
+    "ruling": "Owner ruling 18 Dec 2026, \"Old agents are nuked\": tool-result rewriting had no runtime caller on the embedded T3 and was removed."
+  },
+  {
+    "after": null,
+    "before": ["4000"],
+    "key": "const:PREVIEW_CHARS",
+    "ruling": "Owner ruling 18 Dec 2026, \"Old agents are nuked\": tool-result rewriting had no runtime caller on the embedded T3 and was removed."
   }
 ]

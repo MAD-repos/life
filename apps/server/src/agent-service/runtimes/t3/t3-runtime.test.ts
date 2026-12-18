@@ -554,11 +554,11 @@ test("a follow-up on the kept session dispatches into its thread, after the last
   expect((await second.ended).ok).toBe(true);
 });
 
-test("a non-turn key arms nothing: its bridge claims no turn", async () => {
+test("a key no turn granted arms nothing: its bridge claims no turn", async () => {
   const f = fakeT3();
   const rt = t3RuntimeOf(f.deps);
   await rt.talk(
-    agent({ agentToolConnection: { key: "non-turn-key", url: "u" } }),
+    agent({ agentToolConnection: { key: "ungranted-key", url: "u" } }),
     null,
     "hi",
     () => undefined

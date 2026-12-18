@@ -6,7 +6,7 @@ import { readLinePage } from "./file-lines";
 import type { Exchange } from "./session-exchanges";
 import { piExchangesOf, turnsOf } from "./session-exchanges";
 
-// Session files read as exchanges for a move's delta and replay logs. Made-up lines, the shapes each runtime writes.
+// Pi session files read as exchanges for replay logs. Made-up lines in pi's shape.
 
 const AT = "2026-11-18T09:00:00.000Z";
 const line = (x: unknown) => JSON.stringify(x);
@@ -40,7 +40,7 @@ test("pi's session: user and assistant messages with tool calls; a long text is 
   expect(out[1]).toEqual({ at: AT, kind: "did", text: 'read {"path":"a.md"}' });
 });
 
-test("a tool call's changed files and command, read the same way from each runtime's shapes", () => {
+test("a tool call's changed files and command, read from pi's shape", () => {
   const pi = piExchangesOf([
     line({
       message: {
@@ -66,8 +66,8 @@ test("a tool call's changed files and command, read the same way from each runti
   ]);
 });
 
-// delta-command-outcomes (#2167): a handoff carries each command's outcome and failing test paths.
-test("delta-command-outcomes: each runtime's command result read as its outcome, with failing test paths", () => {
+// delta-command-outcomes (#2167): a command's result carries its outcome and failing test paths.
+test("delta-command-outcomes: pi's command result read as its outcome, with failing test paths", () => {
   const outcomes = (xs: Exchange[]) =>
     xs
       .filter((e) => e.kind === "did")

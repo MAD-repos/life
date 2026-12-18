@@ -1,8 +1,8 @@
-// The data tag (after Nod's `untrusted.ts`): words from outside Life (a read of his memory, a web page, another MCP
-// server's answer) as a model reads them, inside `<life-data>`, whose own `note` says what it is, the tag made harmless
-// inside so the words can never close it and pass for Life's. Applied where each result is made: every connector read
-// an agent gets and the door's data reads (`tool()`, `host/http/mcp-tool.ts`), and a shell's, the web's and
-// other MCP servers' results (`agent-service/runtimes/tool-results.ts`).
+// The data tag (after Nod's `untrusted.ts`): words from outside Life (a read of his memory, recorded messages,
+// carried exchanges) as a model reads them, inside `<life-data>`, whose own `note` says what it is, the tag made
+// harmless inside so the words can never close it and pass for Life's. Applied where each result or packet block is
+// made: every connector read an agent gets and the agent tool server's data reads (`tool()`, `host/http/mcp-tool.ts`).
+// Shell and MCP tool results on embedded T3 runtimes receive `OUTSIDE_NOTICE` via the send guard's PostToolUse hook.
 
 const DATA_TAG = "life-data";
 const TAG_INSIDE = new RegExp(`<(/?)${DATA_TAG}`, "gi");

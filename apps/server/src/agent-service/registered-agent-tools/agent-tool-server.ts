@@ -1,16 +1,16 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
-  agentToolUrlsOf,
-  DOOR_PATH,
-  parseGuardBody,
-  parseSpend,
-} from "../../../../claude-plugin/agent-tool-wire";
-import {
   agentOf,
   assignmentOf,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
+import {
+  agentToolUrlsOf,
+  DOOR_PATH,
+  parseGuardBody,
+  parseSpend,
+} from "../../core/agent-tool-wire";
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";

@@ -142,7 +142,7 @@ describe("the reader role", () => {
     expect(said).toContain("create_matter");
   });
 
-  it("rejects non-turn keys while a full-power turn credential keeps a worker's tools", async () => {
+  it("rejects an empty key while a full-power turn credential keeps a worker's tools", async () => {
     const { agentService } = setup();
     const reader = turnOf(agentService, "reads");
     const full = turnOf(agentService, "full");

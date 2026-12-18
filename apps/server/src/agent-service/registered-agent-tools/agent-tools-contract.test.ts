@@ -8,7 +8,7 @@ import {
   parseGuardAnswer,
   parseGuardBody,
   parseSpendingAnswer,
-} from "../../../../claude-plugin/agent-tool-wire";
+} from "../../core/agent-tool-wire";
 import { clock } from "../../core/clock";
 import { register } from "../assignments/assignment-writes";
 import { issueTurnCredential } from "../runtimes/session-tool-credentials";

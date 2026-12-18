@@ -133,14 +133,20 @@ test("the main session stands from the agent service's start: an agent row with 
   expect(agentInRole(db, "main")?.id).not.toBe(mainId);
 });
 
-test("a standing role's session is titled by its role until he names it", () => {
+test("a standing role's session is titled by its role until he names it; a nameless worker is titled Worker, never its brief", () => {
   const a = agentInRole(agentService.db, "main");
-  expect(a && sessionAgentFor(agentService.db, a).title).toBe(
-    "Agent: Ask Life"
-  );
+  expect(a && sessionAgentFor(agentService.db, a).title).toBe("Ask Life");
   expect(
     a && sessionAgentFor(agentService.db, { ...a, name: "Mine" }).title
-  ).toBe("Agent: Mine");
+  ).toBe("Mine");
+  const { id: workerId } = insertAgent(agentService.db, {
+    brief: "You are one of the owner's agents: secret worker brief",
+    runtime: "pi",
+  });
+  const w = agentOf(agentService.db, workerId);
+  const workerTitle = w && sessionAgentFor(agentService.db, w).title;
+  expect(workerTitle).toBe("Worker");
+  expect(workerTitle).not.toContain("secret worker brief");
 });
 
 test("case agent-service-runtime-selector-isolation: the main session uses readMainBrief and low effort; runtimeFor looks up registered runtimes only", () => {
@@ -329,8 +335,8 @@ test("fallback-keeps-model: an agent on his chosen model falls back to pi and co
   });
 });
 
-// fallback-return-carries-delta (life#2114): the trip home told what pi did, as a move's handover; only its first turn.
-test("fallback-return-carries-delta: the first turn back home is told pi's session's delta, files and commands included; later turns are not", async () => {
+// The trip home tells the first turn back home which runtime ran it meanwhile; later turns are not told.
+test("the first turn back home is told which runtime ran it and to check the workspace; later turns are not", async () => {
   const claude = fakeRuntime();
   const pi = fakeRuntime();
   const d: AgentService = {
@@ -348,14 +354,6 @@ test("fallback-return-carries-delta: the first turn back home is told pi's sessi
     [id, clock().toISOString()]
   );
   pi.sessions.set("ses_trip", { running: false });
-  pi.exchanges.set("ses_trip", [
-    {
-      at: clock().toISOString(),
-      files: ["plan.md"],
-      kind: "did",
-      text: 'write {"path":"plan.md"}',
-    },
-  ]);
   claude.blocked = undefined;
   await writeRuntimeBlocks(d);
   await returnFromFallbacks(d);
@@ -364,35 +362,34 @@ test("fallback-return-carries-delta: the first turn back home is told pi's sessi
   if (!(home && s)) {
     throw new Error("no agent or assignment");
   }
-  const told = (await movedLinesOf(d, null, s, home)).join("\n");
+  const told = movedLinesOf(d, null, home).join("\n");
   expect(told).toContain("you are back on it from pi");
   expect(told).toContain("read `git status` and `git diff` first");
-  // pi's sessions have no link: none said.
+  // A session stored without a link: none said.
   expect(told).toContain("where you stood.");
-  expect(told).toContain("Files it changed:\n- plan.md");
-  // return-delta-after-long-wait (#2167): a first turn back two days on, after a long wait, is still told.
+  // A first turn back two days on, after a long wait, is still told.
   setSystemTime(new Date(clock().getTime() + 2 * 24 * 60 * 60 * 1000));
   try {
-    expect((await movedLinesOf(d, null, s, home)).join("\n")).toContain(
-      "Files it changed:\n- plan.md"
+    expect(movedLinesOf(d, null, home).join("\n")).toContain(
+      "you are back on it from pi"
     );
   } finally {
     setSystemTime();
   }
-  // fallback-twice-wording (round 5, gap 5): a second fallback's first pi turn gets the delta, never "back on it from pi".
-  const again = (
-    await movedLinesOf(d, null, s, { ...home, runtime: "pi", session: null })
-  ).join("\n");
+  // A second fallback's first pi turn gets the workspace check, never "back on it from pi".
+  const again = movedLinesOf(d, null, {
+    ...home,
+    runtime: "pi",
+    session: null,
+  }).join("\n");
   expect(again).not.toContain("back on it");
-  expect(again).toContain("Files it changed:\n- plan.md");
+  expect(again).toContain("read `git status` and `git diff` first");
   // Its first session home started: nothing more told.
   seeding(d.db).run(
     "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'claude', 'ses_home', '', ?)",
     [id, new Date(clock().getTime() + 1000).toISOString()]
   );
-  expect(await movedLinesOf(d, null, s, { ...home, session: null })).toEqual(
-    []
-  );
+  expect(movedLinesOf(d, null, { ...home, session: null })).toEqual([]);
 });
 
 // old-move-not-fallback (life#2187): only the trip home parks `'fallback'`; his move's switch parks `'runtime'`, and the
@@ -419,7 +416,7 @@ test("old-move-not-fallback: a switch at his word is never told as a trip home; 
   if (!(moved && s)) {
     throw new Error("no agent or assignment");
   }
-  expect(await movedLinesOf(d, null, s, moved)).toEqual([]);
+  expect(movedLinesOf(d, null, moved)).toEqual([]);
   // The trip home parks its pi session `'fallback'`, still reusable by a switch back.
   seeding(d.db).run(
     "insert or replace into runtime_fallback (agent_id, from_runtime, at) values (?, 'claude', ?)",
@@ -442,7 +439,7 @@ test("old-move-not-fallback: a switch at his word is never told as a trip home; 
   ).toBe("fallback");
   expect(parkedSessionOf(d.db, id, "pi")?.ref).toBe("ses_pi");
   const home = agentOf(d.db, id);
-  expect((await movedLinesOf(d, null, s, home ?? moved)).join("\n")).toContain(
+  expect(movedLinesOf(d, null, home ?? moved).join("\n")).toContain(
     "you are back on it from pi"
   );
 });

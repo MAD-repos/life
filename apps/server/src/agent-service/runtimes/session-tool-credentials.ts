@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { randomBytes } from "node:crypto";
-import { agentToolUrlsOf } from "../../../../claude-plugin/agent-tool-wire";
+import { agentToolUrlsOf } from "../../core/agent-tool-wire";
 import { same } from "../../core/secret";
 import { newTraceId } from "../../core/trace";
 import { AGENT_TOOL_PORT } from "../../host/connector/connector-http";
