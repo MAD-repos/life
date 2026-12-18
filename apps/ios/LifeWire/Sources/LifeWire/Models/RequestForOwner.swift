@@ -94,8 +94,11 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// Life's `no-reply` role), set on every submitted request card so clients never guess from ids; on multi-select
         /// cards it answers alone.
         public let plainNo: Bool?
-        /// On a draft card, the owner's "I'll handle it" take-over option (keeps obligation open, stops Life drafting).
+        /// Life's own "I'll handle it" on a draft: he takes the reply over, nothing is sent and Life stops drafting
+        /// (its role, `take-over`, where Life names roles).
         public let takesOver: Bool?
+        /// Life's own "No reply needed" on a draft: it closes the reply with no send.
+        public let closesReply: Bool?
 
         public enum Ends: String, UnknownTolerant, Sendable {
             case step, matter

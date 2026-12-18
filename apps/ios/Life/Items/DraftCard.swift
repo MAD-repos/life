@@ -24,6 +24,8 @@ struct DraftCard: View {
 
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    /// iPhone Duo open landscape: the chat it goes into is the left pane's (`DuoDraftContext`); here only what goes.
+    @Environment(\.isDuoSplitPane) private var isDuoSplitPane
     /// The option he tapped on this card here (`OwnerRequestNotification.later` for Later): the bar's state starts from it.
     @State private var tapped: String?
     /// The quick edits he tapped here, and the one Life is working on.
@@ -107,7 +109,7 @@ struct DraftCard: View {
         return DraftView(
             card: card.ref, draft: draft, recipient: card.recipient, context: context, delivery: delivery,
             note: card.note, isRedrafting: isRedrafting, edit: edit, thumbnails: life.draftThumbnails,
-            openChat: opensChat)
+            openChat: opensChat, section: context == .card && isDuoSplitPane ? .outgoing : .all)
     }
 
     private func answerBar(_ draft: RequestForOwner.Draft, state: DraftBarState) -> DraftAnswerBar {
