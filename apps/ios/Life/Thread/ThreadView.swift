@@ -98,7 +98,21 @@ struct ThreadView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget, alignment: .leading)
-                .background(Palette.bg)
+                // The page's colour reaches on into the gap below, fading out, so a row sliding under the pinned header
+                // never meets its words; at rest it covers only that empty gap.
+                .background(alignment: .top) {
+                    let gap = catalog.number("thread.itemGap")
+                    VStack(spacing: Metrics.Spacing.zero) {
+                        Palette.bg
+                        LinearGradient(
+                            colors: [Palette.bg, Palette.bg.opacity(0)], startPoint: .top, endPoint: .bottom
+                        )
+                        .frame(height: gap)
+                    }
+                    .padding(.bottom, -gap)
+                }
+                // Above the rows: a row the lazy stack materializes mid-scroll is otherwise drawn over the pinned header.
+                .zIndex(1)
                 .keepsSharpUnderSoftEdge()
                 .onGeometryChange(for: CGFloat.self) {
                     $0.size.height
