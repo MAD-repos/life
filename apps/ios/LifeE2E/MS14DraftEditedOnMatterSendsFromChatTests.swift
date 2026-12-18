@@ -2,7 +2,8 @@ import XCTest
 
 /// MS14: one draft everywhere (plan 2026-12-18-unified-draft). His hand edit of a draft on its matter page keeps the same
 /// card (`kind: "edited"`, the same ref, a new `cardVersion`); its chat page then shows that card, and its Send there
-/// sends it once. Made-up people and chats only. Step 1's chat page is the server's edited page
+/// sends it once. Edited, the draft says "Your own words" once on the chat, card and matter pages, and its card page has
+/// one ••• (the draft's). Made-up people and chats only. Step 1's chat page is the server's edited page
 /// (`read_messaging_chat_page_draft_edited.json`): his words end its last bubble.
 @MainActor internal final class MS14DraftEditedOnMatterSendsFromChatTests: FlowTest {
     private static let card = "dec_000000000001"
@@ -35,17 +36,46 @@ import XCTest
         appears(element(AID.chatRow), "the chat list")
         app.descendants(matching: .any).matching(identifier: AID.chatRow).firstMatch.tap()
         appears(element(AID.chatPage), "the chat page")
-        appears(app.staticTexts["Life drafted this"], "the same draft, on its chat")
+        // His words once: "Your own words" heads it, never "Life drafted this" over it.
+        appears(app.staticTexts["Your own words"], "the same draft, on its chat, his own words")
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "Your own words")).count, 1)
+        XCTAssertFalse(app.staticTexts["Life drafted this"].exists, "one provenance on the chat page")
         appears(
             app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Table is at 8 Thanks!")).firstMatch,
             "his edited words, on its chat"
         )
+        shot("chat page")
+        // Its card, from the draft's •••: one ••• on it, the draft's own, and his own words once.
+        tap(AID.draftMore(Self.card))
+        let seeCard: XCUIElement = app.buttons["See card"]
+        appears(seeCard, "See card, in the draft's •••")
+        seeCard.tap()
+        appears(app.staticTexts["Can you come Friday? Thanks!"], "the edited card's page")
+        appears(element(AID.draftMore(Self.card)), "the draft's own •••")
+        XCTAssertFalse(element(AID.askMoreMenu).exists, "no second ••• at the top of a draft's card")
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "Your own words")).count, 1)
+        XCTAssertFalse(app.staticTexts["Life drafted this"].exists, "one provenance on the card page")
+        shot("card page")
+        goBack("the card's page")
         let draftSend: XCUIElement = element(AID.askAnswer(Self.card, "send"))
         appears(draftSend, "its Send on the chat page")
         draftSend.tap()
         poll("sent once, from the chat page") {
             self.sends().filter { ($0["options"] as? [String]) == ["send"] }.count == 1
         }
+        // Its matter, read again: his own words, once, and "not sent" while Life's read says it waits.
+        tap(AID.lifeTab)
+        opens.tap()
+        appears(text("Your own words · not sent"), "the matter's edited draft, its one header")
+        XCTAssertFalse(text("Life’s draft").exists, "one provenance on the matter page")
+        shot("matter page")
+    }
+
+    /// The screen as it is now, kept with the run.
+    private func shot(_ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        (shot.name, shot.lifetime) = (name, .keepAlways)
+        add(shot)
     }
 
     deinit { _ = () }

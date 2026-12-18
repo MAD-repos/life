@@ -123,7 +123,8 @@ struct DraftCard: View {
         let opensChat: (() -> Void)? = context == .chat ? nil : openChat
         return DraftView(
             card: card.ref, draft: draft, recipient: card.recipient, context: context, delivery: delivery,
-            note: card.note, isRedrafting: isRedrafting, edit: edit, thumbnails: life.draftThumbnails,
+            note: card.note, isHandEdited: card.isHandEdited, isSending: state == .sending,
+            isRedrafting: isRedrafting, edit: edit, thumbnails: life.draftThumbnails,
             openChat: opensChat, section: context == .card && isDuoSplitPane ? .outgoing : .all)
     }
 
@@ -143,7 +144,7 @@ struct DraftCard: View {
             openChat: openChat, openCard: opensCard)
     }
 
-    /// The draft he sent from this chat page, standing in for its messages: "Life drafted this" stays, each bubble from
+    /// The draft he sent from this chat page, standing in for its messages: its provenance stays, each bubble from
     /// the first the page does not show yet goes pending at 60% then his sent bubble as its part is confirmed (Life's
     /// progress, never a timer), with "Sending 2 of 3…" under them; each leaves as its own message lands above.
     private func sendingInPlace(_ active: ChatSends.ActiveDraftSend, look: ChatLook) -> some View {
@@ -152,7 +153,11 @@ struct DraftCard: View {
         let handed: Int = if case .handed(let bubbles) = DraftDelivery(action) { bubbles } else { 0 }
         let time = chatTimeOf(life.now(), calendar: .autoupdatingCurrent)
         return VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
-            Text(PhoneCopy.lifeDraftedThis).font(.meta).foregroundStyle(Palette.muted)
+            Text(
+                DraftProvenance(isHandEdited: card.isHandEdited, isRedrafting: false).headerLine(
+                    onMatter: false, delivery: .notSent)
+            )
+            .font(.meta).foregroundStyle(Palette.muted)
             VStack(alignment: .trailing, spacing: Metrics.Spacing.compact) {
                 ForEach(min(landed, words.count)..<words.count, id: \.self) { i in
                     let isPending = i >= confirmed
@@ -357,7 +362,13 @@ extension DraftCard {
         var note: String? {
             switch self {
             case .request(let card): DraftView.note(of: card)
-            case .page(let draft, _, _, _): draft.handEditedAt != nil ? PhoneCopy.yourOwnWords : nil
+            case .page: nil
+            }
+        }
+        var isHandEdited: Bool {
+            switch self {
+            case .request(let card): card.isHandEdited
+            case .page(let draft, _, _, _): draft.handEditedAt != nil
             }
         }
         var recipient: DraftView.Recipient {

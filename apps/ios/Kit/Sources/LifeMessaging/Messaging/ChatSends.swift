@@ -134,7 +134,9 @@ public final class ChatSends {
         defer { answeringDrafts.remove(ref) }
         (refusal, movedBy) = (nil, nil)
         redrafting.remove(ref)
-        if let shown, let words = shown.draft?.bubbleWords {
+        // Only words stand in as his sent bubbles; a file or a reaction stays its draft, which says where its send stands.
+        if let shown, let draft = shown.draft, draft.isWordsOnly {
+            let words = draft.bubbleWords
             switch answer {
             case .card:
                 activeDrafts[ref] = ActiveDraftSend(originalRef: ref, activeRef: ref, draft: shown, words: words)

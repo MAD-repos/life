@@ -254,8 +254,11 @@ struct CardFullScreenView: View {
     }
 
     /// Top-right ••• menu items (Drop, "No reply needed") while the card is open and not queued or being hand-edited.
+    /// A draft's own ••• is its answer bar's (`DraftAnswerBar`): none up here.
     private func overflowMenuItems(for ask: RequestThreadItem, card: RequestForOwner?) -> [CardMoreMenu.Item] {
-        guard let card, ask.isAnswerable, !life.cards.isQueued(ask.ref), !isEditingThisDraft else { return [] }
+        guard let card, card.draft == nil, ask.isAnswerable, !life.cards.isQueued(ask.ref), !isEditingThisDraft else {
+            return []
+        }
         let look = AskLook(requestForOwner: card)
         let action = life.state(of: .answer(ref: ask.ref))
         let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable

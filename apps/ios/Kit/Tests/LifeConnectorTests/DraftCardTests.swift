@@ -116,3 +116,42 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(LaterWords.back(now.addingTimeInterval(3600 * 10), now: now, calendar: calendar).hasPrefix("today"))
     #expect(LaterWords.back(now.addingTimeInterval(3600 * 25), now: now, calendar: calendar).hasPrefix("tomorrow"))
 }
+
+/// Review of PR B: an edited draft says whose words it is once, never "Life drafted this" over "Your own words"; the
+/// matter page's "not sent" follows the send.
+@Test func anEditedDraftHasOneProvenanceAndTheMatterHeaderFollowsTheSend() throws {
+    let edited = DraftProvenance(isHandEdited: true, isRedrafting: false)
+    #expect(edited.headerLine(onMatter: false, delivery: .notSent) == "Your own words")
+    #expect(edited.headerLine(onMatter: true, delivery: .notSent) == "Your own words · not sent")
+    // The header says it on the chat and matter pages; the card's chat head says nothing, so its note does.
+    #expect(edited.note == "Your own words")
+    let life = DraftProvenance(isHandEdited: false, isRedrafting: false)
+    #expect(life.headerLine(onMatter: false, delivery: .notSent) == "Life drafted this" && life.note == nil)
+    #expect(life.headerLine(onMatter: true, delivery: .notSent) == "Life’s draft · not sent")
+    for went in [DraftDelivery.handed(bubbles: 1), .sent, .mayHaveGone, .partlySent(sent: 1, of: 2)] {
+        #expect(life.headerLine(onMatter: true, delivery: went) == "Life’s draft")
+        #expect(edited.headerLine(onMatter: true, delivery: went) == "Your own words")
+    }
+    #expect(
+        DraftProvenance(isHandEdited: true, isRedrafting: true).headerLine(onMatter: true, delivery: .notSent)
+            == "Life is redrafting…")
+    // The chat page's edited card is his own words.
+    let page = try JSONDecoder.wire.decode(
+        ChatPage.self, from: Data(wireText("life/read_messaging_chat_page_draft_edited.json").utf8))
+    #expect(try #require(page.drafts.first).handEditedAt != nil)
+}
+
+/// Only a draft of words stands in as his sent bubbles; a file or a reaction stays its draft.
+@Test func onlyAWordsDraftStandsInAsSentBubbles() throws {
+    let card = { (draft: String) in
+        try JSONDecoder.wire.decode(
+            ChatPage.DraftCard.self,
+            from: Data(#"{"requestForOwner":"dec_9","cardVersion":"v","options":[],"draft":\#(draft)}"#.utf8))
+    }
+    #expect(try card(#"{"to":"Ben","channel":"whatsapp","bubbles":["Hi","15h30"]}"#).draft?.isWordsOnly == true)
+    let file = #"{"to":"Ben","channel":"whatsapp","files":[{"name":"a.jpg","size":3,"mime":"image/jpeg"}]}"#
+    #expect(try card(file).draft?.isWordsOnly == false)
+    let captioned = #"{"to":"Ben","channel":"whatsapp","text":"Look","files":[{"name":"a.jpg","size":3}]}"#
+    #expect(try card(captioned).draft?.isWordsOnly == false)
+    #expect(try card(#"{"to":"Ben","channel":"whatsapp","reaction":"👍"}"#).draft?.isWordsOnly == false)
+}

@@ -46,8 +46,12 @@ public struct DraftView: View {
     public let context: Context
     /// Where the send stands: the outline goes once the app has it, and the line under the draft says each step.
     public var delivery: DraftDelivery
-    /// Life's quiet note over the draft ("Your own words", "Replaces an older draft").
+    /// Life's quiet note over the draft ("Replaces an older draft").
     public var note: String?
+    /// He wrote its words himself: its one provenance is "Your own words", in the header or the note, never both.
+    public var isHandEdited: Bool
+    /// His Send is under way and nothing went yet: the line under it says "Sending…", never where it goes.
+    public var isSending: Bool
     /// Life's check line, in its flag tone ("Guess: …"), under the draft.
     public var check: String?
     /// Someone wrote since: Life redrafts it, its words shimmer and the answer bar's Send waits.
@@ -75,13 +79,15 @@ public struct DraftView: View {
     /// A draft from its parts: the chat page's (`ChatPage.DraftCard`) and any other.
     public init(
         card: String, draft: RequestForOwner.Draft, recipient: Recipient, context: Context,
-        delivery: DraftDelivery = .notSent, note: String? = nil, check: String? = nil, isRedrafting: Bool = false,
-        edit: (() -> Void)? = nil, thumbnails: DraftThumbnails? = nil, landed: Int = 0, isBoxed: Bool = false,
+        delivery: DraftDelivery = .notSent, note: String? = nil, isHandEdited: Bool = false, isSending: Bool = false,
+        check: String? = nil, isRedrafting: Bool = false, edit: (() -> Void)? = nil, thumbnails: DraftThumbnails? = nil,
+        landed: Int = 0, isBoxed: Bool = false,
         maxChatHeight: CGFloat? = nil, openChat: (() -> Void)? = nil, section: Section = .all
     ) {
         (self.card, self.draft, self.recipient, self.context) = (card, draft, recipient, context)
         self.section = section
         (self.delivery, self.note, self.check, self.isRedrafting) = (delivery, note, check, isRedrafting)
+        (self.isHandEdited, self.isSending) = (isHandEdited, isSending)
         (self.edit, self.thumbnails, self.landed, self.isBoxed) = (edit, thumbnails, landed, isBoxed)
         (self.maxChatHeight, self.openChat) = (maxChatHeight, openChat)
     }
@@ -96,7 +102,7 @@ public struct DraftView: View {
         guard let draft = requestForOwner.draft else { return nil }
         self.init(
             card: requestForOwner.ref, draft: draft, recipient: .of(requestForOwner), context: context,
-            delivery: delivery, note: DraftView.note(of: requestForOwner),
+            delivery: delivery, note: DraftView.note(of: requestForOwner), isHandEdited: requestForOwner.isHandEdited,
             isRedrafting: isRedrafting || requestForOwner.wroteSince != nil, edit: edit, thumbnails: thumbnails,
             isBoxed: isBoxed, maxChatHeight: maxChatHeight, openChat: openChat)
         self.isGuessed = requestForOwner.isRecipientGuessed
@@ -114,12 +120,16 @@ public struct DraftView: View {
     /// The recipient is Life's guess: its head says so with a "~", its face is initials.
     private var isGuessed = false
 
-    /// Life's note on a card's draft: his own words, or the older draft it replaces.
+    /// Life's note on a card's draft: the older draft it replaces (his own words are its provenance, `isHandEdited`).
     public static func note(of requestForOwner: RequestForOwner) -> String? {
-        if requestForOwner.handEditedAt != nil || requestForOwner.changed?.contains(.editHand) == true {
-            return PhoneCopy.yourOwnWords
-        }
-        return requestForOwner.replaces != nil ? PhoneCopy.replacesOlderDraft : nil
+        requestForOwner.replaces != nil ? PhoneCopy.replacesOlderDraft : nil
+    }
+
+    private var provenance: DraftProvenance { DraftProvenance(isHandEdited: isHandEdited, isRedrafting: isRedrafting) }
+    /// The chat page and the matter page head the draft with its provenance; the card and the notification with its
+    /// chat, so their note says it.
+    private var shownNote: String? {
+        context == .chat || context == .matter ? note : provenance.note ?? note
     }
 
     private var look: ChatLook { ChatLook.of(draft.channel) }
@@ -143,8 +153,8 @@ public struct DraftView: View {
     public var body: some View {
         VStack(alignment: isOnHisSide ? .trailing : .leading, spacing: Metrics.Spacing.xs) {
             header
-            if showsOutgoing, let note {
-                Text(note).font(.line).foregroundStyle(Palette.muted)
+            if showsOutgoing, let shownNote {
+                Text(shownNote).font(.line).foregroundStyle(Palette.muted)
             }
             if draft.isMail {
                 if showsOutgoing { mail }
@@ -194,13 +204,13 @@ public struct DraftView: View {
             .padding(.bottom, Metrics.Spacing.s)
         case .matter:
             HStack(spacing: Metrics.Spacing.s) {
-                Text(isRedrafting ? PhoneCopy.lifeIsRedrafting : PhoneCopy.lifesDraftNotSent)
+                Text(provenance.headerLine(onMatter: true, delivery: delivery))
                     .font(.metaStrong).foregroundStyle(Palette.muted)
                 Spacer(minLength: 0)
                 if delivery == .notSent, let edit { EditChip(card: card, edit: edit) }
             }
         case .chat:
-            Text(isRedrafting ? PhoneCopy.lifeIsRedrafting : PhoneCopy.lifeDraftedThis)
+            Text(provenance.headerLine(onMatter: false, delivery: delivery))
                 .font(.meta).foregroundStyle(Palette.muted)
         }
     }
@@ -217,6 +227,9 @@ public struct DraftView: View {
         switch delivery {
         case .notSent where recipient.name.isEmpty:
             EmptyView()
+        case .notSent where isSending:
+            Text(UICopy.sending).font(.line).foregroundStyle(Palette.muted)
+                .padding(.top, Metrics.Spacing.s)
         case .notSent:
             HStack(spacing: Metrics.Spacing.s) {
                 Text(destination.goesTo).font(.line).foregroundStyle(Palette.muted)

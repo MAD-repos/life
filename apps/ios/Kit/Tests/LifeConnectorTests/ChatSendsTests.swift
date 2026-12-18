@@ -763,3 +763,27 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> Ch
     #expect(draft?["text"] == nil && draft?["bubbles"] == nil)
     #expect((draft?["files"] as? [Any])?.count == 1)
 }
+
+/// Review of PR B: a file-only or reaction-only draft he sends never stands in as bubbles (it had none to draw, so the
+/// page went blank); it stays its draft, which says where its send stands.
+@Test @MainActor func aFileOrReactionDraftStaysItsDraftWhileItSends() async throws {
+    let entry = Entry()
+    let sends = sends(entry)
+    for (i, draft) in [
+        #"{"to":"Ben","channel":"whatsapp","files":[{"name":"a.jpg","size":3,"mime":"image/jpeg"}]}"#,
+        #"{"to":"Ben","channel":"whatsapp","reaction":"👍"}"#,
+    ].enumerated() {
+        let ref = "dec_f\(i)"
+        let shown = try JSONDecoder.wire.decode(
+            ChatPage.DraftCard.self,
+            from: Data(#"{"requestForOwner":"\#(ref)","cardVersion":"v","options":[],"draft":\#(draft)}"#.utf8))
+        let answer = Task {
+            await sends.answerDraft(.card(AnswerRequest(ref: ref, options: ["send"])), ref: ref, shown: shown)
+        }
+        while entry.asked.count <= i { await Task.yield() }
+        #expect(sends.activeDraft(ref) == nil)
+        await entry.end(.answered(ref: ref, try sent()))
+        _ = await answer.value
+        #expect(sends.activeDraft(ref) == nil)
+    }
+}

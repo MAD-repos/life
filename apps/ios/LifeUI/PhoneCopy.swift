@@ -44,14 +44,6 @@ nonisolated public enum PhoneCopy {
     public static let seeFullChat: String = "See full chat"
     /// A draft that replaced an older one.
     public static let replacesOlderDraft: String = "Replaces an older draft"
-    /// His words in a sent draft.
-    public static let yourOwnWords: String = "Your own words"
-    /// The chat page's quiet head over Life's draft.
-    public static let lifeDraftedThis: String = "Life drafted this"
-    /// The matter page's quiet head over Life's draft.
-    public static let lifesDraftNotSent: String = "Life’s draft · not sent"
-    /// A draft's head while someone wrote since and Life redrafts it.
-    public static let lifeIsRedrafting: String = "Life is redrafting…"
     /// In place of Send while Life redrafts a draft: never tappable.
     public static let updatingReply: String = "Updating reply…"
     /// Under "I'll handle it": what it does.

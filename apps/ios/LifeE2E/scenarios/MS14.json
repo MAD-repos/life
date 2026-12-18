@@ -1,5 +1,5 @@
 {
-  "name": "A draft edited on its matter page is the same card on its chat page, sent from there once",
+  "name": "A draft edited on its matter page is the same card on its chat, card and matter pages, its own words once, sent from its chat once",
   "origins": {
     "a": "ABC234"
   },
@@ -14,7 +14,9 @@
     },
     {
       "reads": {
-        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft_edited.json"
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft_edited.json",
+        "read_life_conversation": "e2e/person_ask_draft_edited.json",
+        "read_matter": "e2e/read_matter_draft_edited.json"
       }
     }
   ],
@@ -26,7 +28,9 @@
     },
     {
       "ref": "dec_000000000001",
-      "options": ["send"],
+      "options": [
+        "send"
+      ],
       "then": "wire/life/answer_request_for_owner_sent.json"
     }
   ],
