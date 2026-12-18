@@ -308,11 +308,12 @@ describe("the old shape", () => {
     // Before the fix on T3's Codex: the one kind rewritten (with heavy and light cache reads, an offset instant too).
     turn(1, "thr_before", "2026-12-18T15:17:43Z", [162_028, 138_844]);
     turn(2, "thr_before", "2026-12-18T17:30:00+01:00", [5000, 1000]);
-    // After the fix, Life's own Codex driver before T3, Pi, no cache reads, and an open turn: left as they are.
+    // After the fix, Life's own Codex driver before T3, Pi, no cache reads, and an open turn: left as they are. The
+    // driver's and Pi's rows hold input no smaller than their cache reads, so only the runtime and link tell them apart.
     turn(3, "thr_after", "2026-12-18T16:50:32Z", [36_537, 443_403]);
     turn(4, "thr_after", "2026-12-18T16:51:00Z", [9000, 3000]);
-    turn(5, "own_codex", "2026-12-18T10:01:26Z", [24_766, 396_203]);
-    turn(6, "thr_pi", "2026-12-18T16:10:00Z", [4000, 6000]);
+    turn(5, "own_codex", "2026-12-18T10:01:26Z", [9000, 3000]);
+    turn(6, "thr_pi", "2026-12-18T16:10:00Z", [9000, 3000]);
     turn(7, "thr_before", "2026-12-18T15:20:00Z", [700, 0]);
     turn(8, "thr_before", null, null);
     db.close();
@@ -332,8 +333,8 @@ describe("the old shape", () => {
         { id: 2, tokens_cached: 1000, tokens_in: 4000 },
         { id: 3, tokens_cached: 443_403, tokens_in: 36_537 },
         { id: 4, tokens_cached: 3000, tokens_in: 9000 },
-        { id: 5, tokens_cached: 396_203, tokens_in: 24_766 },
-        { id: 6, tokens_cached: 6000, tokens_in: 4000 },
+        { id: 5, tokens_cached: 3000, tokens_in: 9000 },
+        { id: 6, tokens_cached: 3000, tokens_in: 9000 },
         { id: 7, tokens_cached: 0, tokens_in: 700 },
         { id: 8, tokens_cached: null, tokens_in: null },
       ]);
