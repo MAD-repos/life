@@ -34,6 +34,10 @@ import {
   hisWordsEntryOf,
 } from "./main-session-turn-state";
 
+/** What forwarding answers while no worker runs (`AgentService.isHisAsksOnly`). */
+export const FORWARD_NOT_YET =
+  "Not done: no registered agent takes work yet (Life's agents run only his own asks for now). Do it yourself in this turn, or tell him what is left.";
+
 // A receipt binds a retry to the original handoff, even after a restart.
 const handoffOf = (
   agentService: AgentService,

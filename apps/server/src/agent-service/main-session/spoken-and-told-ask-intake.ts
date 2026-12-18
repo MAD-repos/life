@@ -311,8 +311,12 @@ export async function receiveSpokenAndForwardedOwnerAsks(
       askSpoken(agentService, a);
     }
   }
+  // Told asks wait, unqueued, while the agent service runs his own asks alone: no worker takes them yet.
   const told = all.flatMap((a) => {
     const to = toldToOf(a);
+    if (agentService.isHisAsksOnly) {
+      return [];
+    }
     return to ? [{ a, place: toldPlaceOf(db, to), to }] : [];
   });
   db.transaction(() => {

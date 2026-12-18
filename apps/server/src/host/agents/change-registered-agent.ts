@@ -10,7 +10,7 @@ import {
 import { holderOfMatter } from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
-import { off } from "../../core/outputs";
+import { offBeyondAsks } from "../../core/outputs";
 import { matterOfSteps } from "../../memory/matters/matter-steps";
 import { readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/people/read-people";
@@ -277,7 +277,7 @@ export async function changeRegisteredAgent(
   limitMs = WAIT_MS,
   source: AgentChangeSource = { via: "connector" }
 ) {
-  const why = off("agentService");
+  const why = offBeyondAsks();
   if (why) {
     throw new Error(`Not done: ${why}`);
   }

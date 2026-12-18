@@ -83,6 +83,7 @@ const NOT_CALLED: Record<string, string> = {
   "maps.apple.com": "a link to a place, opened by him",
   "matrix.to": "a link inside a message, parsed",
   "my.telegram.org": "where he makes his Telegram app keys, shown to him",
+  "developers.openai.com": "a price's source, cited",
   "openai.com": "a price's source, cited",
   "platform.claude.com": "a price's source, cited",
   "raw.githubusercontent.com":

@@ -77,20 +77,24 @@ export function tomlOf(v: unknown): string {
   return '""';
 }
 
-/** Life's `config.toml` for the home: his servers and skill switches, his plugins, apps and memories off. Pure. */
+/**
+ * Life's `config.toml` for the home: his servers and skill switches, his plugins, apps and memories off. Pure. His
+ * servers and skills are top-level keys, so they come before the first table header: after `[features]` they would be
+ * its keys, and Codex refuses the whole file (then the guard's trust check, and every ask, fails).
+ */
 export function codexConfigOf(tools: ReturnType<typeof readOwnerCodexTools>) {
   return [
     "# Written by Life for its embedded T3 Codex: replaced at each launch.",
-    "[features]",
-    "apps = false",
-    "memories = false",
-    "plugins = false",
-    "",
     ...Object.entries(tools.servers).map(
       ([name, server]) =>
         `mcp_servers.${JSON.stringify(name)} = ${tomlOf(server)}`
     ),
     ...(tools.skills ? [`skills = ${tomlOf(tools.skills)}`] : []),
+    "",
+    "[features]",
+    "apps = false",
+    "memories = false",
+    "plugins = false",
     "",
   ].join("\n");
 }

@@ -20,6 +20,9 @@ type Row<P> = P & { from: string; item: string; read: string; source: string };
 const CLAUDE = "https://platform.claude.com/docs/en/about-claude/pricing";
 // Claude's from the model table of 3 Nov 2026; GPT-6.1 Sol's from its launch, 30 Sep 2026.
 const OPENAI = "https://openai.com/api/pricing";
+// GPT-6.3 Astra's API list price (standard, short context) is on the API docs' table; its launch post gives no date, so
+// its row starts on the day it was read.
+const OPENAI_API = "https://developers.openai.com/api/docs/pricing";
 const SCRIBE = "https://elevenlabs.io/pricing/api";
 const SONNET = { cached: 0.1, input: 2, output: 10 };
 const OPUS = { cached: 0.2, input: 4, output: 20 };
@@ -102,6 +105,16 @@ export const TOKEN_PRICES: Row<TokenPrice>[] = [
     read: "2026-11-21",
     source: OPENAI,
     ...SOL,
+  },
+  // Ask Life's model on the embedded T3 (the T3 cutover, 18 Dec 2026).
+  {
+    cached: 0.4,
+    from: "2026-12-18",
+    input: 8,
+    item: "codex:gpt-6.3-astra",
+    output: 40,
+    read: "2026-12-18",
+    source: OPENAI_API,
   },
   {
     from: "2026-09-30",

@@ -1,7 +1,7 @@
 import { daysBefore } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { isOn } from "../../core/outputs";
+import { isAgentWorkBeyondAsksOn } from "../../core/outputs";
 import { closeJunkedMatters } from "../../memory/matters/close-junked-matters";
 import { runMatterArrival } from "../../memory/matters/matter-arrival";
 import { recordInboxDelivered } from "../../memory/matters/matter-delivery";
@@ -60,7 +60,7 @@ export const runNightlyMatterSweep = async (now: Date) => {
   await sweepMatters({ now, readers: hostObserverReaders(now) }).catch(
     (e: Error) => log("run.error", { ...errorOf(e), step: "matter.sweep" })
   );
-  if (!isOn("agentService")) {
+  if (!isAgentWorkBeyondAsksOn()) {
     recordInboxDelivered(now);
   }
 };

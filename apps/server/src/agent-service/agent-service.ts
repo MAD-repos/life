@@ -10,7 +10,7 @@ import { writeJson } from "../core/files";
 import { hold } from "../core/lock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import { off } from "../core/outputs";
+import { isAgentWorkBeyondAsksOn, off } from "../core/outputs";
 import { AGENT_SERVICE_PARKED } from "../core/paths";
 import type { RuntimeName } from "../core/runtimes";
 import { AGENT_TOOL_PORT } from "../host/connector/connector-http";
@@ -141,7 +141,11 @@ export async function openAgentService(): Promise<AgentService> {
     console.error(`${clock().toISOString()} agent service: ${String(error)}`);
     return await new Promise<never>(() => setInterval(() => undefined, HOUR));
   }
-  const d: AgentService = { db, runtimes: RUNTIMES };
+  const d: AgentService = {
+    db,
+    runtimes: RUNTIMES,
+    ...(isAgentWorkBeyondAsksOn() ? {} : { isHisAsksOnly: true as const }),
+  };
   await reconcileAgentService(d);
   startAgentToolServer(d);
   return d;
