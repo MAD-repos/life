@@ -64,6 +64,7 @@ import XCTest
             self.sends().filter { ($0["options"] as? [String]) == ["send"] }.count == 1
         }
         // Its matter, read again: his own words, once, and "not sent" while Life's read says it waits.
+        app.buttons["BackButton"].firstMatch.tap()
         tap(AID.lifeTab)
         opens.tap()
         appears(text("Your own words · not sent"), "the matter's edited draft, its one header")

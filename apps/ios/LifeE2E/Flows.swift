@@ -553,7 +553,7 @@ import XCTest
         appears(watch, "the link to the matter")
         watch.tap()
         appears(text("Getting the watch repaired"), "Life's reading of the matter")
-        appears(app.staticTexts["Current draft"], "its ask's draft")
+        appears(text("Life’s draft · not sent"), "its ask's draft")
         let tools = calls().compactMap { $0["tool"] as? String }
         XCTAssertEqual(tools.filter { $0 == "read_matter" }.count, 1)
         XCTAssertEqual(tools.filter { $0 == "ask_life" }.count, 1)
