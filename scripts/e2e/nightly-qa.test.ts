@@ -10,7 +10,9 @@ import {
   nightlyArgs,
   perfBudgetWarningsOf,
   RELEASE_CHECK_TEST,
+  RELEASE_CHECK_TIMEOUT_MS,
   readNightlyLog,
+  releaseCheckArgs,
   runCmd,
   shouldRunDemo,
 } from "./nightly-qa";
@@ -194,5 +196,12 @@ describe("nightly-qa release check", () => {
       }).exited;
     expect(await run(RELEASE_CHECK_TEST)).toBe(0);
     expect(await run(RELEASE_CHECK_TEST.slice(2))).not.toBe(0);
+  });
+  it("release-check-tolerates-load: the flows get far more than bun's 5 s default", () => {
+    // regression case: release-check-tolerates-load (a healthy release failed at 5 s on a Mac at load 400+)
+    const at = releaseCheckArgs.indexOf("--timeout");
+    expect(releaseCheckArgs.at(-1)).toBe(RELEASE_CHECK_TEST);
+    expect(releaseCheckArgs[at + 1]).toBe(String(RELEASE_CHECK_TIMEOUT_MS));
+    expect(RELEASE_CHECK_TIMEOUT_MS).toBeGreaterThanOrEqual(30_000);
   });
 });
