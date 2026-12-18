@@ -344,7 +344,7 @@ outside the lock, schemaVersion 3, by `kind`:
   in its chat came, just before it goes; its limit counts from it. An answered send without one waits its turn behind
   the send ahead in its chat; past that one's end with none, nothing of it went (`not sent:`, worked out when read).
 - `seenUpTo` and `since` on an `asked` line (since 9 Dec 2026): a send cursor, `{at, id, sameSecond}`: his typed card's
-  newest message his page showed, and a hand-edit copy's or remainder's carried cursor (a remainder's: the second that
+  newest message his page showed, and a remainder's (or, before 18 Dec 2026, a hand-edit copy's) carried cursor (a remainder's: the second that
   stopped its original). A remainder card's `asked` line has `remainderOf`, the card whose bubbles stopped, and a silent
   `delivered` line in the same append. "Someone wrote since" counts a
   message in a later second, or in that second and not seen (`sinceOf`, `isPastCursor`).
@@ -371,6 +371,11 @@ outside the lock, schemaVersion 3, by `kind`:
   the asker's own has none, and lines before it lack it), and `replacedBy` (`answerSubmittedRequest`, by Life: the newer card
   his Send sent, which `replaces` it), and `byOwner` (true when his word withdrew another asker's card, so that asker hears it).
 - `kept` (`submitOwnerRequest`, the holder's keep): `id` (the waiting card), `at`, `why`.
+- `draft-edited` (`editDraftByHand`, since 18 Dec 2026): `id`, `at`, `draft` (his words in the card's draft, its files,
+  reply and destination kept), `bubblesByOwner` (the bubble indexes in his own words, against Life's last draft). On the
+  same card, open: the latest stands, Life's last words kept as `agentDraft`, `handEditedAt` its instant; it ends his ask
+  to change it (a later `revises` is refused). With a silent `delivered` in the same append when the gate had not
+  delivered it. Earlier hand edits withdrew the card for a copy (`replacedBy`); those lines stay as they are.
 
 Where each stands is worked out when read (`agentQuestionsNow`): open, waiting (on the held card it `contests`: while it is
 open or its send runs, for `CONTEST_WAIT` or while kept; past it, open with `replaces`), answered, seen (a `seen` look
