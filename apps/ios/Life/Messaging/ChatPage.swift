@@ -188,7 +188,7 @@ struct ChatPage: View {
                             if dividers.contains(item.id) { UnreadDivider() }
                             MessageRow(
                                 page: page, item: item, chat: chat, isGroup: chat.isGroup, jump: jump(to:in:),
-                                openFile: openFile, focus: { lift($0) }, isFocused: focus?.id == item.id,
+                                focus: { lift($0) }, isFocused: focus?.id == item.id,
                                 isHighlighted: flashed == item.id
                             )
                             .id(item.id)
@@ -328,10 +328,6 @@ struct ChatPage: View {
         Motion.animate(Motion.standard) { flashed = message }
         try? await Task.sleep(for: .seconds(1.5))
         Motion.animate(Motion.standard) { if flashed == message { flashed = nil } }
-    }
-
-    private func openFile(_ file: ChatFile) {
-        door.open(.file(FilePresentation(name: file.name ?? Self.word(of: file.kind), source: .chat(file.token))))
     }
 
     static func word(of kind: ChatFile.Kind) -> String {

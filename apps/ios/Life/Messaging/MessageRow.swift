@@ -33,7 +33,6 @@ struct MessageRow: View {
     let chat: ChatPageChat
     let isGroup: Bool
     let jump: (MessageRef, ChatRef) -> Void
-    let openFile: (ChatFile) -> Void
     /// Lifts this message into the page's `MessageFocus`; nil puts it back.
     let focus: (FocusedMessage?) -> Void
     /// Lifted now: drawn by the focus, so not here.
@@ -46,6 +45,8 @@ struct MessageRow: View {
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
     /// Where it is drawn in the page, for the focus to lift it in place.
     @State private var thumbnails: [String: UIImage] = [:]
+    /// Its files' zoom ids' scope: a file's page grows out of its tile (`pageZoomSource`).
+    @State private var zoomScope = UUID()
     @State private var failedThumbnails: Set<String> = []
     /// Read only when his long press lifts it: a plain reference, so a scroll moving it never redraws the row.
     @State private var drawnAt = DrawnAt()
@@ -274,12 +275,12 @@ struct MessageRow: View {
                         Palette.tint
                         if let pageID, let url = page.loop(of: file.token, on: pageID) {
                             LoopingVideo(url: url, open: chat.open, radius: look.radius, time: time)
-                        } else {
-                            Spinner()
+                                .transition(.opacity)
                         }
                     }
                     .frame(width: tile.width, height: tile.height)
                     .clipShape(.rect(cornerRadius: look.radius))
+                    .motion(Motion.standard, value: pageID.flatMap { page.loop(of: file.token, on: $0) })
                     .overlay { messageHighlight(look.radius, isHighlighted && !isCaptioned) }
                 }
             }
@@ -299,7 +300,12 @@ struct MessageRow: View {
         } else {
             let thumb = thumbnail(file.token)
             Button {
-                openFile(file)
+                // Full size only here, on his tap: the page grows out of the tile, its thumb shown until the file comes.
+                door.open(
+                    .file(
+                        FilePresentation(
+                            name: file.name ?? ChatPage.word(of: file.kind), source: .chat(file.token), preview: thumb)),
+                    zoomFrom: zoomID(zoomScope, file.token))
             } label: {
                 FileBubble(
                     kind: Self.kind(of: file), name: file.name ?? ChatPage.word(of: file.kind), size: file.size,
@@ -312,6 +318,7 @@ struct MessageRow: View {
                 )
             }
             .buttonStyle(.plain)
+            .pageZoomSource(zoomID(zoomScope, file.token))
             .disabled(!file.present)
             .accessibilityHint("Opens the file")
         }
@@ -509,7 +516,8 @@ struct MessageRow: View {
                 let image = await ImageDecoding.image(data, maxPixels: 512)
             {
                 ChatThumbs.keep(image, for: token)
-                thumbnails[token] = image
+                // Fades in over its tile's tint (a link's picture too); a thumb already decoded shows at once.
+                Motion.animate(Motion.standard) { thumbnails[token] = image }
             } else if !Task.isCancelled {
                 failedThumbnails.insert(token)
             }

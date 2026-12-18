@@ -19,6 +19,8 @@ struct FilePresentation: Identifiable {
     let id = UUID()
     let name: String
     let source: Source
+    /// What the tile it grew from already showed (a chat photo's thumb): drawn at once while the file comes.
+    var preview: UIImage?
 }
 
 /// One file, full page, pushed over the thread: its name as the page's title, then the file on the page's own ground,
@@ -38,7 +40,16 @@ struct FilePage: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             switch url {
             case .none:
-                Spinner().frame(maxWidth: .infinity, maxHeight: .infinity)
+                if let preview = presentation.preview {
+                    // The thumb it grew from, fitted as the file will be; the file fades in over it.
+                    Image(uiImage: preview).resizable().scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay(alignment: .bottom) { Spinner(size: .small).padding(Metrics.Spacing.l) }
+                        .ignoresSafeArea(edges: .bottom)
+                        .accessibilityLabel(presentation.name)
+                } else {
+                    Spinner().frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             case .some(.none):
                 Text("Life couldn’t open this file.").font(.line).foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

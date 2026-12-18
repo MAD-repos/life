@@ -82,7 +82,9 @@ struct FileBubble: View {
                     MediaFailed(isVideo: kind == .video, text: text, open: open, radius: look.radius, isInTile: true)
                 }
             } else {
-                Spinner().accessibilityLabel(kind == .video ? "Video, loading" : "Photo, loading")
+                // Only the tint while the thumb comes (it is read ahead, so rarely for long): no spinner in every tile.
+                Color.clear.accessibilityElement()
+                    .accessibilityLabel(kind == .video ? "Video, loading" : "Photo, loading")
             }
         }
         .frame(width: tile.width, height: tile.height)
