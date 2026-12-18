@@ -589,7 +589,7 @@ public struct ChatPage: Decodable, Sendable, Equatable {
             option.outgoing == true || option.adds == true || option.runs == true
         }
         private static func isPutOff(_ option: RequestForOwner.Option) -> Bool {
-            option.isPutOff || option.id == OwnerRequestNotification.later || option.id == "not-now"
+            option.isPutOff || option.id == OwnerRequestNotification.later
         }
         public func answer(for option: RequestForOwner.Option) -> AnswerRequest? {
             guard option.takes == nil, !Self.isPutOff(option) else { return nil }

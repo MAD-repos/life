@@ -145,6 +145,8 @@ export const Ask = z
       .optional(),
     /** The short imperative line he reads first ("Pick a clinic for the scan"); required of a new card (`askFieldsProblemOf`), absent on cards asked before it. */
     ask: oneLine(80).optional(),
+    /** Model-chosen return time for when Life should ask again if he picks Later / Not yet (must be in the future and strictly before `deadline`). */
+    askAgainAt: isoDateTime.optional(),
     /** On a card that replaces an earlier one on its subject: what changed (`CHANGES`). */
     changed: z.array(z.enum(CHANGES)).min(1).optional(),
     context: ContextMarkdown.default(""),

@@ -1476,10 +1476,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -1548,10 +1548,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -1620,10 +1620,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -1692,10 +1692,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -1764,10 +1764,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -1836,10 +1836,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -1908,10 +1908,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -1980,10 +1980,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -2052,10 +2052,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -2124,10 +2124,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -2196,10 +2196,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -2268,10 +2268,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -2340,10 +2340,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -2412,10 +2412,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -2484,10 +2484,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -2556,10 +2556,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -2628,10 +2628,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -2700,10 +2700,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -2772,10 +2772,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -2844,10 +2844,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -2916,10 +2916,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -2988,10 +2988,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -3060,10 +3060,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -3132,10 +3132,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -3204,10 +3204,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -3276,10 +3276,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -3348,10 +3348,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -3420,10 +3420,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -3492,10 +3492,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -3564,10 +3564,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -3636,10 +3636,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -3708,10 +3708,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -3780,10 +3780,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -3852,10 +3852,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -3924,10 +3924,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -3996,10 +3996,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -4068,10 +4068,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -4140,10 +4140,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
@@ -4212,10 +4212,10 @@
           "icon": "agent"
         },
         {
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "icon": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",

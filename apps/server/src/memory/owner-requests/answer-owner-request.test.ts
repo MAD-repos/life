@@ -646,13 +646,13 @@ test("a new matter: Dismiss writes control: dismissed in the log, Start asks the
   }
 });
 
-test("your move: Mark step done closes the matter only after the last open step, Not now is his Later on its ref, Hand to an agent only while offered", async () => {
+test("your move: Mark step done closes the matter only after the last open step, Not yet keeps the step open without deferring the matter, Later holds the matter whole, Hand to an agent only while offered", async () => {
   const steps: [string, string] = ["obs_000000000081", "obs_000000000082"];
   const move = {
     ...requestOf("move:matter_000000000081/obs_000000000081", "your move"),
     goal: "The garden fence is painted",
     matter: { id: "matter_000000000081", name: "Garden fence" },
-    options: [{ id: "done" }, { id: "start" }, { id: "not-now" }],
+    options: [{ id: "done" }, { id: "start" }, { id: "not-yet" }],
     subject: steps[0],
   } as unknown as InboxRequestForOwner;
   const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue(
@@ -686,16 +686,39 @@ test("your move: Mark step done closes the matter only after the last open step,
     await expect(
       answerWith(move, { cardVersion: VER, options: ["done"] }, "session")
     ).rejects.toThrow("his own answer_request_for_owner");
-    await answerRequest(move, { options: ["not-now"] });
-    const [line] = said();
-    expect(line).toMatchObject({ kind: "deferred", ref: move.ref });
-    expect(Date.parse((line as { until: string }).until)).toBeGreaterThan(
-      clock().getTime()
+    // Retired `not-now` is refused on `your move`.
+    await expect(answerRequest(move, { options: ["not-now"] })).rejects.toThrow(
+      "pick one of"
     );
-    // Later holds the matter whole: its card about a newer step (or the migrated `move:<matter>`) stays held.
-    expect(laterUntilOf("move:matter_000000000081/obs_newer")).toBe(
-      (line as { until: string }).until
-    );
+    // `not-yet` writes `step-not-yet` for that step alone (does not hold another step on the same matter).
+    await answerRequest(move, { options: ["not-yet"] });
+    const [notYetLine] = said();
+    expect(notYetLine).toMatchObject({
+      kind: "step-not-yet",
+      matter: "matter_000000000081",
+      ref: move.ref,
+      step: steps[0],
+    });
+    const notYetUntil =
+      notYetLine !== undefined &&
+      "until" in notYetLine &&
+      typeof notYetLine.until === "string"
+        ? notYetLine.until
+        : "";
+    expect(Date.parse(notYetUntil)).toBeGreaterThan(clock().getTime());
+    expect(laterUntilOf(move.ref)).toBe(notYetUntil);
+    expect(laterUntilOf("move:matter_000000000081/obs_newer")).toBe(undefined);
+    // Explicit Later holds the matter whole: its card about a newer step stays held.
+    await answerRequest(move, { options: [LATER] });
+    const laterLine = said().at(-1);
+    expect(laterLine).toMatchObject({ kind: "deferred", ref: move.ref });
+    const laterUntil =
+      laterLine !== undefined &&
+      "until" in laterLine &&
+      typeof laterLine.until === "string"
+        ? laterLine.until
+        : "";
+    expect(laterUntilOf("move:matter_000000000081/obs_newer")).toBe(laterUntil);
     expect(laterUntilOf("move:matter_000000000082/obs_newer")).toBe(undefined);
     await answerRequest(move, { options: ["start"] });
     expect(started).toEqual(["The garden fence is painted"]);

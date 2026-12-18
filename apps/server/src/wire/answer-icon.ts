@@ -64,6 +64,7 @@ export const answerIconOf = (o: Marked): AnswerIcon | undefined =>
 export type OptionRole =
   | "decline"
   | "later"
+  | "not-yet"
   | "organization"
   | "put-off"
   | "send"
@@ -72,7 +73,7 @@ export type OptionRole =
 const PUT_OFF_IDS = new Set(["not-now", "wait"]);
 const PUT_OFF_LABELS = new Set(["Later", "Not now", "Not yet"]);
 
-/** The one rule for an option's role on the wire: a plan's start or decline, the start of a new matter or a your move, a name card's organization, the Later pick (`isLaterOptions` on his app's side), any other put-off (by icon, id or label), a send. Pure. */
+/** The one rule for an option's role on the wire: a plan's start or decline, the start of a new matter or a your move, a name card's organization, "Not yet" on a step or ending card, the Later pick (`isLaterOptions` on his app's side), any other put-off (by icon, id or label), a send. Pure. */
 export const optionRoleOf = (
   card: { group?: RequestForOwnerGroup | null; plan?: unknown },
   o: { icon?: AnswerIcon; id: string; label: string; outgoing?: true }
@@ -89,7 +90,13 @@ export const optionRoleOf = (
   if (card.group === "name" && o.id === "organization") {
     return "organization";
   }
-  if (o.id === "later" || (card.group === "your move" && o.id === "not-now")) {
+  if (
+    (card.group === "your move" && o.id === "not-yet") ||
+    (card.group === "ending" && o.id === "false")
+  ) {
+    return "not-yet";
+  }
+  if (o.id === "later") {
     return "later";
   }
   if (

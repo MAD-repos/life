@@ -75,14 +75,20 @@ export function outgoingProblemOf(
   );
 }
 
-/** Why a card's `question` or `deadline` is refused, read from its raw fields so a refusal for its shape names them too: none when they pass or are absent. */
+/** Why a card's `question`, `deadline`, or `askAgainAt` is refused, read from its raw fields so a refusal for its shape names them too: none when they pass or are absent. */
 export const timeAndQuestionProblemsOf = (
-  request: { deadline?: unknown; question?: unknown },
+  request: { askAgainAt?: unknown; deadline?: unknown; question?: unknown },
   now: Date
 ): string[] => {
-  const ahead =
+  const nowMs = now.getTime();
+  const deadlineMs =
     typeof request.deadline === "string"
-      ? Date.parse(request.deadline) - now.getTime()
+      ? Date.parse(request.deadline)
+      : Number.NaN;
+  const ahead = deadlineMs - nowMs;
+  const askAgainMs =
+    typeof request.askAgainAt === "string"
+      ? Date.parse(request.askAgainAt)
       : Number.NaN;
   return [
     typeof request.question === "string" &&
@@ -90,6 +96,16 @@ export const timeAndQuestionProblemsOf = (
       "`question` must end in a ?",
     (ahead < HOUR || ahead > 14 * DAY) &&
       "the deadline must be 1 hour to 14 days ahead",
+    typeof request.askAgainAt === "string" &&
+      Number.isFinite(askAgainMs) &&
+      askAgainMs <= nowMs &&
+      "`askAgainAt` must be in the future",
+    typeof request.askAgainAt === "string" &&
+      Number.isFinite(askAgainMs) &&
+      Number.isFinite(deadlineMs) &&
+      deadlineMs > nowMs &&
+      askAgainMs >= deadlineMs &&
+      "`askAgainAt` must be before the deadline",
   ].filter((p): p is string => typeof p === "string");
 };
 

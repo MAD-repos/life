@@ -91,6 +91,8 @@ type StepEnding = { at: string } & (
 );
 
 export interface MatterStepNow {
+  /** Model-chosen return time for when Life should ask again on this step, when set on the stored step. */
+  askAgainAt?: string;
   at: string;
   /** A step made from a message, its sender as its source keeps it (`StoredMatterSource.by`); none otherwise. */
   by?: string;
@@ -156,7 +158,7 @@ export const episodeAt = (m: Pick<Episode, "day" | "start">) =>
 export const isEnded = (s: Pick<MatterStepNow, "ending">) =>
   s.ending !== undefined;
 /** Whether a step is open: one that can be (`ACTIONABLE`) and has not ended. */
-export const isOpenStep = (s: MatterStepNow) =>
+export const isOpenStep = (s: Pick<MatterStepNow, "ending" | "kind">) =>
   isActionable(s.kind) && !isEnded(s);
 /** Whether a step still waits on his word to end: open, or ended only by a link ("probably", until his word). */
 const isOpenUntilHisWord = (s: MatterStepNow) =>

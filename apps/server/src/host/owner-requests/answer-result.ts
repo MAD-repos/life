@@ -12,11 +12,6 @@ import { readAccessStatuses } from "../../memory/asks/access";
 import type { StoredDraft } from "../../memory/asks/draft";
 import { shownRecipientOf } from "../../memory/asks/draft";
 import type { MatterStepNow } from "../../memory/matters/matter-steps";
-import {
-  isAwaitingHisWord,
-  matterOfSteps,
-  openStepsOf,
-} from "../../memory/matters/matter-steps";
 import { readMatterBookAndRecords } from "../../memory/matters/matters";
 import type {
   OwnerAnswer,
@@ -39,6 +34,7 @@ import {
   RUN_LIMIT_MS,
 } from "../../memory/owner-requests/owner-request-add";
 import { notSentOf } from "../../memory/owner-requests/owner-request-after-answer";
+import { resolveOptionClosureOf } from "../../memory/owner-requests/owner-request-context";
 import { STALE_WORDS } from "../../memory/owner-requests/owner-request-version";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import type {
@@ -292,19 +288,38 @@ const VOICE_ANSWER: Record<string, string> = {
   "this-is": "named",
 };
 
+const untilOfDone = (entry: unknown): string | undefined => {
+  if (typeof entry !== "object" || entry === null || !("until" in entry)) {
+    return undefined;
+  }
+  return typeof entry.until === "string" ? entry.until : undefined;
+};
+
+const isStepNotYetDone = (
+  entry: unknown
+): entry is { kind: "step-not-yet"; until: string } =>
+  typeof entry === "object" &&
+  entry !== null &&
+  "kind" in entry &&
+  entry.kind === "step-not-yet" &&
+  "until" in entry &&
+  typeof entry.until === "string";
+
 /** What each kind of check changed, from the check and his answer. */
 function changedOf(c: RequestForOwner, a: OwnerAnswer, done: unknown[]) {
-  if (a.options[0] === LATER || a.options[0] === "not-now") {
+  if (a.options[0] === LATER) {
     return {
       answer: LATER,
-      until: (done[0] as { until?: string } | undefined)?.until,
+      until: untilOfDone(done[0]),
     };
   }
   if (c.group === "ending") {
+    const held = done.find(isStepNotYetDone);
     return {
       ending: a.options[0] === "outdated" ? "done" : "reopened",
       matter: c.matter,
       step: c.ref,
+      ...(held === undefined ? {} : { until: held.until }),
     };
   }
   if (c.group === "new matter") {
@@ -314,7 +329,13 @@ function changedOf(c: RequestForOwner, a: OwnerAnswer, done: unknown[]) {
     };
   }
   if (c.group === "your move") {
-    return { answer: a.options[0], matter: c.matter, step: c.subject };
+    const until = a.options[0] === "not-yet" ? untilOfDone(done[0]) : undefined;
+    return {
+      answer: a.options[0],
+      matter: c.matter,
+      step: c.subject,
+      ...(until === undefined ? {} : { until }),
+    };
   }
   if (c.group === "fix") {
     return { answer: a.options[0] };
@@ -402,12 +423,16 @@ function planOf(
   ];
 }
 
-/** Resolve the steps an option closes before planning, so their ticks count toward its limit.
- * An ended step is safe to skip. Report a missing open matter for a step that has not ended. */
+/** Resolve the steps an option closes before planning, using the same `resolveOptionClosureOf` that populates pre-tap `closes` and `cardVersion`. */
 async function closingOf(
   d: {
+    group?: RequestForOwner["group"];
     matter?: string;
-    options: readonly { ends?: "matter" | "step"; id: string }[];
+    options?: readonly {
+      ends?: "matter" | "step";
+      icon?: string;
+      id: string;
+    }[];
     subject?: string;
   },
   option: string
@@ -416,50 +441,34 @@ async function closingOf(
     await readPeople(),
     dayNow()
   );
-  const step = d.options.find((o) => o.id === option)?.ends === "step";
-  // The matter it was asked on, found in the whole book first: one with no step left for his word closes nothing, never
-  // another sharing its step; a card from before it was kept, or a matter re-grouped away, by its subject among the matters
-  // with such steps (a matter Life reads over, or a link ended, still waits on his word).
-  const asked = book.find((m) => m.id === d.matter);
-  const v =
-    asked && !isAwaitingHisWord(asked)
-      ? undefined
-      : (asked ??
-        (d.subject &&
-          matterOfSteps(
-            book.filter(isAwaitingHisWord),
-            [d.subject],
-            d.matter
-          )));
-  // An owner step's card is on no matter: his word ends the step alone.
-  const own =
-    v || !d.subject
-      ? undefined
-      : ownerSteps.find((o) => o.steps.some((s) => s.ref === d.subject));
-  const of = v ?? own;
-  const allOpen = of ? openStepsOf(of) : [];
-  const closing = of ? openStepsOf(of, step ? d.subject : undefined) : [];
-  const closeWhole =
-    !step || (closing.length > 0 && closing.length === allOpen.length);
-  const isEnded = book.some((m) =>
-    m.steps.some((s) => s.ref === d.subject && s.ending)
+  const resolved = resolveOptionClosureOf(
+    {
+      group: d.group,
+      matter: d.matter,
+      options: d.options ?? [],
+      subject: d.subject,
+    },
+    option,
+    book,
+    ownerSteps
   );
-  return {
-    closeWhole,
-    closing,
-    matterId: v ? v.id : undefined,
-    problem:
-      step && closing.length === 0 && !isEnded
-        ? `Not done: no open matter holds ${d.subject} open; nothing was closed.`
-        : undefined,
-  };
+  const emptyClosing: MatterStepNow[] = [];
+  return (
+    resolved ?? {
+      closeWhole: true,
+      closing: emptyClosing,
+      matterId: undefined,
+      problem: undefined,
+    }
+  );
 }
 
-/** What a your move card's Mark step done or Drop closes: its step, and the matter with it when it was the last open one (`closingOf`). Its own function keeps `answer` under fallow's complexity limit. */
+/** What a your move card's Mark step done or Drop, or an ending card's Yes done, closes (`closingOf`). Its own function keeps `answer` under fallow's complexity limit. */
 const moveClosingOf = (c: RequestForOwner, option: string | undefined) =>
   closingOf(
     {
-      matter: c.matter?.id,
+      group: c.group,
+      matter: c.matter?.id ?? (c.group === "ending" ? c.ref : undefined),
       options: c.options,
       subject: c.subject ?? undefined,
     },
@@ -576,15 +585,24 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
   const starts =
     (open.group === "new matter" || open.group === "your move") &&
     a.options[0] === "start";
-  // A your move's Mark step done or Drop ends its step, read before the plan so its limit counts the ticks.
+  // A your move's Mark step done or Drop, or an ending's Yes done, closes its steps/matter, read before the plan so its limit counts the ticks.
   const isDropped = open.group === "your move" && a.options[0] === "drop";
+  const isEndingDone = open.group === "ending" && a.options[0] === "outdated";
+  const noMoveClosing: MatterStepNow[] = [];
   const {
     closeWhole: moveClosesWhole,
     closing: moveClosing,
+    matterId: moveMatterId,
     problem: moveProblem,
-  } = open.group === "your move" && (a.options[0] === "done" || isDropped)
+  } = (open.group === "your move" && (a.options[0] === "done" || isDropped)) ||
+  isEndingDone
     ? await moveClosingOf(open, a.options[0])
-    : { closeWhole: true, closing: [], problem: undefined };
+    : {
+        closeWhole: true,
+        closing: noMoveClosing,
+        matterId: undefined,
+        problem: undefined,
+      };
   report({
     limitSeconds: Math.ceil(
       (limitMs +
@@ -649,6 +667,31 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
       ? checkMessagesAutomation
       : undefined,
     end,
+    endEnding:
+      isEndingDone && moveClosing.length > 0
+        ? async () => {
+            const targetId = moveMatterId ?? open.matter?.id ?? open.ref;
+            const ended = await endByHisWord(
+              moveClosing,
+              `"Yes, done" on "${open.title}" (${open.ref})`,
+              (closed, of, key) =>
+                report({
+                  at: at(),
+                  done: closed,
+                  key,
+                  of,
+                  step: closedStepOf(false),
+                }),
+              false,
+              targetId,
+              true
+            );
+            if (ended.length === 0) {
+              throw new Error(`Not done: no open ending question ${open.ref}.`);
+            }
+            return ended;
+          }
+        : undefined,
     endYourMove: () => {
       // As a request's end: a step neither open nor ended is refused, never "recorded" with nothing closed.
       if (moveProblem) {

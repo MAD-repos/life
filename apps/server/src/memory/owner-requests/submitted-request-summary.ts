@@ -2,10 +2,14 @@ import { clock } from "../../core/clock";
 import type { PayWith } from "../../core/settings";
 import type { AccessStatuses } from "../asks/access";
 import { needsShownOf } from "../asks/needs";
+import { effectiveAskAgainAtOf } from "./later-time";
 import { notSentOf } from "./owner-request-after-answer";
 import type { MatterId } from "./owner-request-context";
 import { NO_SAID, ridingOf, sessionOf } from "./owner-request-context";
-import type { RequestVersionAction } from "./owner-request-version";
+import type {
+  RequestVersionAction,
+  RequestVersionClosure,
+} from "./owner-request-version";
 import { cardVersionOf } from "./owner-request-version";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import { doneSeenByOf, doneSeenShownOf } from "./submitted-request-events";
@@ -73,12 +77,14 @@ export function doneSeenVersionOf(
 /** `cardVersion` of a stored `SubmittedRequestForOwner` (shared by `agentQuestionCheckOf`, `chat-page`, `shared-write`, and `answer-result`). */
 export const agentQuestionVersionOf = (
   d: Omit<SubmittedRequestForOwner, "state">,
-  closingSteps?: readonly string[]
+  closures?: readonly RequestVersionClosure[]
 ) => {
   const doneSeen = doneSeenVersionOf(d);
+  const askAgainAt = effectiveAskAgainAtOf(d.askAgainAt, d.deadline, clock());
   return cardVersionOf(
     {
       about: [],
+      ...(askAgainAt === null ? {} : { askAgainAt }),
       draft: d.draft ?? null,
       goal: null,
       group: "agent question",
@@ -87,7 +93,8 @@ export const agentQuestionVersionOf = (
       subject: d.subject ?? null,
     },
     {
-      ...(closingSteps === undefined ? {} : { closingSteps }),
+      ...(askAgainAt === null ? {} : { askAgainAt }),
+      ...(closures === undefined ? {} : { closures }),
       ...(doneSeen ? { doneSeen } : {}),
     }
   );
@@ -99,38 +106,42 @@ export const agentQuestionCheckOf = (
   access: AccessStatuses,
   payWith: PayWith = [],
   riding: Iterable<MatterId> = [],
-  closingSteps?: readonly string[]
-) => ({
-  ...NO_SAID,
-  about: [],
-  agent: d.agent ?? null,
-  asker: d.asker,
-  at: d.at,
-  cardVersion: agentQuestionVersionOf(d, closingSteps),
-  clips: [],
-  context: d.context || null,
-  deadline: d.deadline,
-  draft: d.draft ?? null,
-  goal: null,
-  group: "agent question" as const,
-  // The gate's reading of what is at stake orders it (`inboxOrderOf`): only high moves it.
-  ...(d.delivered?.readings?.importance === "high"
-    ? { importance: "high" as const }
-    : {}),
-  isPlan: d.plan !== undefined,
-  kind: "agent question" as const,
-  likelyPeople: [],
-  links: d.links,
-  ...sessionOf(d),
-  onMatters: [],
-  onSilence: d.onSilence,
-  ...submittedRequestOf(d, access, payWith),
-  question: d.question,
-  ref: d.id,
-  ridesOn: { ...ridingOf(riding), observations: 0, pages: 0 },
-  subject: d.subject ?? null,
-  title: d.title,
-});
+  closures?: readonly RequestVersionClosure[]
+) => {
+  const askAgainAt = effectiveAskAgainAtOf(d.askAgainAt, d.deadline, clock());
+  return {
+    ...NO_SAID,
+    about: [],
+    agent: d.agent ?? null,
+    ...(askAgainAt === null ? {} : { askAgainAt }),
+    asker: d.asker,
+    at: d.at,
+    cardVersion: agentQuestionVersionOf(d, closures),
+    clips: [],
+    context: d.context || null,
+    deadline: d.deadline,
+    draft: d.draft ?? null,
+    goal: null,
+    group: "agent question" as const,
+    // The gate's reading of what is at stake orders it (`inboxOrderOf`): only high moves it.
+    ...(d.delivered?.readings?.importance === "high"
+      ? { importance: "high" as const }
+      : {}),
+    isPlan: d.plan !== undefined,
+    kind: "agent question" as const,
+    likelyPeople: [],
+    links: d.links,
+    ...sessionOf(d),
+    onMatters: [],
+    onSilence: d.onSilence,
+    ...submittedRequestOf(d, access, payWith),
+    question: d.question,
+    ref: d.id,
+    ridesOn: { ...ridingOf(riding), observations: 0, pages: 0 },
+    subject: d.subject ?? null,
+    title: d.title,
+  };
+};
 
 /** His words the card `d` answered, when it `revises` the card he asked to change. */
 const revisedWordsOf = (d: Pick<SubmittedRequestForOwner, "revises">) => {

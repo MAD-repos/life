@@ -386,6 +386,11 @@ export const HISTORICAL_DISCRIMINATED_LINES = [
     schema: "Correction",
   },
   {
+    kind: "step-not-yet",
+    line: '{"at":"2026-10-09T10:00:00.000Z","schemaVersion":1,"kind":"step-not-yet","ref":"move:matter_0123456789ab/obs_0123456789ab","matter":"matter_0123456789ab","step":"obs_0123456789ab","until":"2026-10-10T10:00:00.000Z"}',
+    schema: "Correction",
+  },
+  {
     kind: "matter-reopened",
     line: '{"at":"2026-10-09T10:00:00.000Z","schemaVersion":1,"kind":"matter-reopened","steps":["mev_0123456789ac"]}',
     schema: "Correction",

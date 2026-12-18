@@ -116,17 +116,17 @@ private func need(_ json: String) throws -> RequestForOwner.Need {
     #expect(rows[1].action == .open(URL(string: "https://maps.example.test/g")!, label: "Open in Google Maps"))
 }
 
-@Test func notNowSaysTheDayTheCardComesBack() throws {
+@Test func notYetSaysTheDayTheCardComesBack() throws {
     let result = try JSONDecoder().decode(
         AnswerResult.self,
         from: Data(
-            #"{"ref":"move:m/s","kind":"your move","changed":{"answer":"not-now","matter":"m","step":"s","until":"2026-11-24"}}"#
+            #"{"ref":"move:m/s","kind":"your move","changed":{"answer":"not-yet","matter":"m","step":"s","until":"2026-11-24"}}"#
                 .utf8))
     #expect(
         result.changed?.snoozed(locale: Locale(identifier: "en_GB"), timeZone: .gmt) == "Snoozed until Tue 24 Nov.")
     // Held in the Inbox, its card gone, the toast says the same.
     let held = ActionState<ActionProof>.succeeded(.answered(result), steps: [])
-    let said = try #require(held.heldAnswerWords(as: "Not now"))
+    let said = try #require(held.heldAnswerWords(as: "Not yet"))
     #expect(said.words == result.changed?.snoozed() && said.isDone)
 }
 

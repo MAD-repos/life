@@ -12,20 +12,23 @@ import {
 import { readMergedInto, readOpenMatters } from "../matters/matter-index-reads";
 import { CORRECTIONS } from "../store/memory-paths";
 
-// His Later on cards and questions (`deferred` in `corrections.jsonl`, `home` included): one cached fold, outside
-// `matters.ts`. A matter's own card (`move:<id>/…`, `matter_<id>`) reads its Later from the matter log's `snooze` /
-// `defer` control too (`readLaterUntil`), never writing a duplicate `deferred` line.
+// His Later (`deferred`) and "Not yet" (`step-not-yet`) on cards and questions in `corrections.jsonl`: one cached fold,
+// outside `matters.ts`. A matter's own card (`move:<id>/…`, `matter_<id>`) reads its Later from the matter log's
+// `snooze` / `defer` control too (`readLaterUntil`), while `step-not-yet` holds only the check until its persisted
+// return time without deferring or snoozing the matter.
 
 interface CardLaterFold {
   deferred: Map<string, string>;
   deferredHome: Map<string, string>;
   latest: Map<string, Extract<Correction, { kind: "deferred" }>>;
+  stepNotYet: Map<string, string>;
 }
 
 const MOVE = "move:";
 const MOVE_STEP = /^(move:[^/]*)\/.*$/;
+const MOVE_PARTS = /^move:([^/]+)\/(.+)$/;
 
-/** Raw fold of his `deferred` corrections, cached by `readAppended`. */
+/** Raw fold of his `deferred` and `step-not-yet` corrections, cached by `readAppended`. */
 const readRawCardLaters = (): CardLaterFold =>
   readAppended<Correction, CardLaterFold>(
     CORRECTIONS,
@@ -34,8 +37,13 @@ const readRawCardLaters = (): CardLaterFold =>
       deferred: new Map(),
       deferredHome: new Map(),
       latest: new Map(),
+      stepNotYet: new Map(),
     }),
     (fold, c) => {
+      if (c.kind === "step-not-yet") {
+        fold.stepNotYet.set(c.ref, c.until);
+        return;
+      }
       if (c.kind !== "deferred") {
         return;
       }
@@ -84,16 +92,26 @@ export const laterKeyOf = (ref: string, matterNow = readMergedInto()) => {
     : key;
 };
 
-/** His card Laters keyed to where merged matters went (`laterKeyOf`): until when (`deferred`), and since when it waits for home (`deferredHome`). */
+/** The key his "Not yet" holds on: exact step (`move:<matter>/<step>`, following matter merges) or ending matter (`matter_<id>`). */
+export const stepNotYetKeyOf = (ref: string, matterNow = readMergedInto()) => {
+  const parts = MOVE_PARTS.exec(ref);
+  if (parts?.[1] && parts[2]) {
+    return `${MOVE}${matterNow(parts[1])}/${parts[2]}`;
+  }
+  return ref.startsWith("matter_") ? matterNow(ref) : ref;
+};
+
+/** His card Laters and "Not yet" holds keyed to where merged matters went: until when (`deferred`, `stepNotYet`), and since when a Later waits for home (`deferredHome`). */
 export function readCardLaters(matterNow = readMergedInto()) {
   const raw = readRawCardLaters();
   const foldBy = <V>(
     m: ReadonlyMap<string, V>,
+    keyOf: (k: string) => string,
     isNewer: (a: V, b: V) => boolean
   ) => {
     const out = new Map<string, V>();
     for (const [k, v] of m) {
-      const key = laterKeyOf(k, matterNow);
+      const key = keyOf(k);
       const had = out.get(key);
       if (had === undefined || isNewer(v, had)) {
         out.set(key, v);
@@ -102,8 +120,21 @@ export function readCardLaters(matterNow = readMergedInto()) {
     return out;
   };
   return {
-    deferred: foldBy(raw.deferred, (a, b) => a > b),
-    deferredHome: foldBy(raw.deferredHome, (a, b) => a > b),
+    deferred: foldBy(
+      raw.deferred,
+      (k) => laterKeyOf(k, matterNow),
+      (a, b) => a > b
+    ),
+    deferredHome: foldBy(
+      raw.deferredHome,
+      (k) => laterKeyOf(k, matterNow),
+      (a, b) => a > b
+    ),
+    stepNotYet: foldBy(
+      raw.stepNotYet,
+      (k) => stepNotYetKeyOf(k, matterNow),
+      (a, b) => a > b
+    ),
   };
 }
 
@@ -128,7 +159,7 @@ export const laterMatterOf = (ref: string, matterNow = readMergedInto()) => {
     : matterIdOfRef(laterKeyOf(ref, matterNow), matterNow);
 };
 
-/** Until when his Later holds check `ref` at `now` (its latest `deferred`, or its matter's log hold), or undefined once it passed. */
+/** Until when his Later or "Not yet" holds check `ref` at `now` (its latest `step-not-yet`, `deferred`, or its matter's log hold), or undefined once it passed. */
 export const laterUntilOf = (ref: string, now = clock()) =>
   readLaterUntil(now)(ref);
 
@@ -154,9 +185,10 @@ function matterHoldUntil(
 }
 
 /**
- * His Later as it stands at `now`, read once: until when it holds a check (`laterUntilOf`), for a reader that asks of
- * many checks (his thread asks hundreds). Reads card `deferred` corrections and open matters' log holds (`snoozedUntil` / `deferredAt`, as
- * their delivery marks spend them: `deliveredHoldsOf`).
+ * His Later and "Not yet" holds as they stand at `now`, read once: until when they hold a check (`laterUntilOf`), for a
+ * reader that asks of many checks (his thread asks hundreds). Reads `step-not-yet` corrections, card `deferred`
+ * corrections, and open matters' log holds (`snoozedUntil` / `deferredAt`, as their delivery marks spend them:
+ * `deliveredHoldsOf`).
  */
 export function readLaterUntil(now = clock()) {
   const matterNow = readMergedInto();
@@ -167,7 +199,24 @@ export function readLaterUntil(now = clock()) {
   );
   const marks = readMatterDeliveries();
   return (ref: string) => {
+    const notYetKey = stepNotYetKeyOf(ref, matterNow);
+    const notYetUntil = cards.stepNotYet.get(notYetKey);
+    if (notYetUntil !== undefined && Date.parse(notYetUntil) > now.getTime()) {
+      return notYetUntil;
+    }
     const key = laterKeyOf(ref, matterNow);
+    const matterId = matterIdOfRef(key, matterNow);
+    // An ending card's "Not yet" (`matter_<id>`) also holds its reopened `move:<id>/*` step until its return time.
+    const matterNotYetUntil =
+      matterId && ref.startsWith(MOVE)
+        ? cards.stepNotYet.get(matterId)
+        : undefined;
+    if (
+      matterNotYetUntil !== undefined &&
+      Date.parse(matterNotYetUntil) > now.getTime()
+    ) {
+      return matterNotYetUntil;
+    }
     const until = cards.deferred.get(key);
     if (until && Date.parse(until) > now.getTime()) {
       const home = cards.deferredHome.get(key);
@@ -175,7 +224,6 @@ export function readLaterUntil(now = clock()) {
         return until;
       }
     }
-    const matterId = matterIdOfRef(key, matterNow);
     const m = matterId ? openMatters.get(matterId) : undefined;
     return m ? matterHoldUntil(m, marks, now) : undefined;
   };

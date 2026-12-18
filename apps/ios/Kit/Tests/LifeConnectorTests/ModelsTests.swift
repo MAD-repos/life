@@ -39,7 +39,7 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
         Inbox.self,
         withOptionRoles(
             wireText("life/read_pending_owner_requests.json"),
-            ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]))
+            ["start": .start, "organization": .organization, "later": .later, "not-yet": .notYet]))
     let agents = try decoded(RegisteredAgents.self, wireText("life/read_registered_agents.json")).agents
     #expect(agents.map(\.role) == [nil, nil])
     let held = try #require(inbox.requestsForOwner.first { $0.agent == agents[0].id })
@@ -56,7 +56,7 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
             with: Data(
                 withOptionRoles(
                     wireText("life/read_pending_owner_requests.json"),
-                    ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]
+                    ["start": .start, "organization": .organization, "later": .later, "not-yet": .notYet]
                 ).utf8)) as? [String: Any])
     var first = try #require((fields["requestsForOwner"] as? [[String: Any]])?.first)
     first["asker"] = "owner"
@@ -74,7 +74,7 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
             with: Data(
                 withOptionRoles(
                     wireText("life/read_pending_owner_requests.json"),
-                    ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]
+                    ["start": .start, "organization": .organization, "later": .later, "not-yet": .notYet]
                 ).utf8)) as? [String: Any])
     var first = try #require((fields["requestsForOwner"] as? [[String: Any]])?.first)
     first["matter"] = nil
@@ -94,7 +94,7 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
         Inbox.self,
         withOptionRoles(
             wireText("life/read_pending_owner_requests.json"),
-            ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]))
+            ["start": .start, "organization": .organization, "later": .later, "not-yet": .notYet]))
     let card = try #require(inbox.requestsForOwner.first { $0.options.contains { $0.takes == .note } })
     let note = try #require(card.options.first { $0.takes == .note })
     #expect(
@@ -226,7 +226,7 @@ private func everyKindOfCheck() throws -> [RequestForOwner] {
         Inbox.self,
         withOptionRoles(
             wireText("life/read_pending_owner_requests.json"),
-            ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff])
+            ["start": .start, "organization": .organization, "later": .later, "not-yet": .notYet])
     ).requestsForOwner
         + decoded(Matter.self, withOptionRoles(wireText("life/read_matter_found.json"), ["start": .start]))
         .requestsForOwner
@@ -268,13 +268,16 @@ private func everyKindOfCheck() throws -> [RequestForOwner] {
 
     // Mark step done ends his step; Hand over hands over the goal shown, as Start does.
     let move = try card(.yourMove)
-    #expect(move.options.map(\.id) == ["done", "start", "not-now", "drop"] && move.filled?.id == "done")
+    #expect(move.options.map(\.id) == ["done", "start", "not-yet", "drop"] && move.filled?.id == "done")
     #expect(move.isEnding(try #require(move.answer(move.options[0]))))
     #expect(
         move.answer(move.options[1])
             == AnswerRequest(ref: move.ref, options: ["start"], note: move.goal, cardVersion: move.cardVersion))
     #expect(move.isHandOver(move.options[1]) && !move.isHandOver(move.options[2]))
-    #expect(move.answer(move.options[2]) == AnswerRequest(ref: move.ref, options: ["not-now"]) && !move.takesOwnWords)
+    #expect(
+        move.answer(move.options[2])
+            == AnswerRequest(ref: move.ref, options: ["not-yet"], cardVersion: move.cardVersion)
+            && !move.takesOwnWords)
     #expect(
         move.answer(move.options[3])
             == AnswerRequest(ref: move.ref, options: ["drop"], cardVersion: move.cardVersion))
@@ -413,7 +416,7 @@ private func everyKindOfCheck() throws -> [RequestForOwner] {
             Inbox.self,
             withOptionRoles(
                 wireText("life/read_pending_owner_requests.json"),
-                ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff])
+                ["start": .start, "organization": .organization, "later": .later, "not-yet": .notYet])
         ).requestsForOwner.first { $0.group == .agentQuestion })
     #expect(unnamed.agent == nil && unnamed.askingRuntime(among: agents) == nil)
     // Its "Open in" opens the session the server names (`session`), not a link it was asked with.
@@ -431,7 +434,7 @@ private func asks(
             with: Data(
                 withOptionRoles(
                     wireText("life/read_pending_owner_requests.json"),
-                    ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]
+                    ["start": .start, "organization": .organization, "later": .later, "not-yet": .notYet]
                 ).utf8)) as? [String: Any])
     let first = try #require((wire["requestsForOwner"] as? [[String: Any]])?.first)
     let ownerRequests = parts.map { ref, part in
@@ -458,7 +461,7 @@ private func asks(
             with: Data(
                 withOptionRoles(
                     wireText("life/read_pending_owner_requests.json"),
-                    ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]
+                    ["start": .start, "organization": .organization, "later": .later, "not-yet": .notYet]
                 ).utf8)) as? [String: Any]
     let requests: [[String: Any]] = try #require(inbox?["requestsForOwner"] as? [[String: Any]])
     var name = try #require(requests.first { $0["group"] as? String == "name" })
@@ -498,7 +501,7 @@ private func asks(
             with: Data(
                 withOptionRoles(
                     wireText("life/read_pending_owner_requests.json"),
-                    ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]
+                    ["start": .start, "organization": .organization, "later": .later, "not-yet": .notYet]
                 ).utf8)) as? [String: Any])
     let first = try #require((wire["requestsForOwner"] as? [[String: Any]])?.first)
     let kept = String(
@@ -534,7 +537,7 @@ private func asks(
             with: Data(
                 withOptionRoles(
                     wireText("life/read_pending_owner_requests.json"),
-                    ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]
+                    ["start": .start, "organization": .organization, "later": .later, "not-yet": .notYet]
                 ).utf8)) as? [String: Any])
     let first = try #require((wire["requestsForOwner"] as? [[String: Any]])?.first)
     let card = first.merging(["ref": "name:alex", "pushId": "push-a"]) { $1 }
@@ -617,10 +620,12 @@ private func asks(
     let move = try JSONDecoder().decode(
         RequestForOwner.self,
         from: Data(
-            #"{"ref":"move:m1/s1","cardVersion":"abcdef0123456789","group":"your move","title":"Pay","question":"Done?","asker":"Life","options":[{"id":"done","label":"Mark step done","ends":"step"},{"id":"not-now","label":"Not now","role":"put-off"}],"clips":[],"likelyPeople":[],"links":[]}"#
+            #"{"ref":"move:m1/s1","cardVersion":"abcdef0123456789","group":"your move","title":"Pay","question":"Done?","asker":"Life","options":[{"id":"done","label":"Mark step done","ends":"step"},{"id":"not-yet","label":"Not yet","role":"not-yet","askAgainAt":"2026-11-19T14:00:00.000Z"},{"id":"wait","label":"Wait","role":"put-off"}],"clips":[],"likelyPeople":[],"links":[]}"#
                 .utf8))
     #expect(move.answer(move.options[0])?.cardVersion == "abcdef0123456789")
-    #expect(move.answer(move.options[1])?.cardVersion == nil)
+    #expect(move.answer(move.options[1])?.cardVersion == "abcdef0123456789")
+    #expect(move.answer(move.options[1])?.until == "2026-11-19T14:00:00.000Z")
+    #expect(move.answer(move.options[2])?.cardVersion == nil)
     #expect(AnswerRequest.later(move.ref).cardVersion == nil)
     #expect(AnswerRequest.revising(move.ref, "shorter").cardVersion == nil)
 }

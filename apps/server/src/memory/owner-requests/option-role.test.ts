@@ -10,19 +10,25 @@ const rolesOf = (
 ) => options.map((o) => [o.id, optionRoleOf(card, o) ?? null]);
 
 test("option-role-matches-kit: one fixture per group", () => {
+  const expectedMoveRoles: Record<string, string> = {
+    later: "later",
+    "not-yet": "not-yet",
+    start: "start",
+  };
   expect(
     rolesOf({ group: "your move" }, LIFE_OWNER_REQUESTS["your move"].options)
   ).toEqual(
     LIFE_OWNER_REQUESTS["your move"].options.map((o) => [
       o.id,
-      (
-        { later: "later", "not-now": "later", start: "start" } as Record<
-          string,
-          string
-        >
-      )[o.id] ?? null,
+      expectedMoveRoles[o.id] ?? null,
     ])
   );
+  expect(
+    rolesOf({ group: "ending" }, LIFE_OWNER_REQUESTS.ending.options)
+  ).toEqual([
+    ["outdated", null],
+    ["false", "not-yet"],
+  ]);
   expect(
     rolesOf({ group: "new matter" }, LIFE_OWNER_REQUESTS["new matter"].options)
   ).toEqual([

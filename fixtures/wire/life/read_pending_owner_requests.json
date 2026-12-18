@@ -847,7 +847,24 @@
           "id": "done",
           "label": "Mark step done",
           "takes": null,
-          "icon": "done"
+          "icon": "done",
+          "closes": {
+            "action": "done",
+            "matter": {
+              "id": "matter_bbbbbbbbbbbb",
+              "name": "Renew the lease"
+            },
+            "matterOutcome": "closes_matter",
+            "remainingSteps": 0,
+            "steps": [
+              {
+                "kind": "to_do",
+                "ref": "obs_000000000010",
+                "text": ""
+              }
+            ],
+            "todoItems": []
+          }
         },
         {
           "icon": "agent",
@@ -857,18 +874,34 @@
           "role": "start"
         },
         {
-          "icon": "later",
-          "id": "not-now",
-          "label": "Not now",
+          "id": "not-yet",
+          "label": "Not yet",
           "takes": null,
-          "role": "later"
+          "role": "not-yet"
         },
         {
           "ends": "step",
           "icon": "drop",
           "id": "drop",
           "label": "Drop",
-          "takes": null
+          "takes": null,
+          "closes": {
+            "action": "drop",
+            "matter": {
+              "id": "matter_bbbbbbbbbbbb",
+              "name": "Renew the lease"
+            },
+            "matterOutcome": "closes_matter",
+            "remainingSteps": 0,
+            "steps": [
+              {
+                "kind": "to_do",
+                "ref": "obs_000000000010",
+                "text": ""
+              }
+            ],
+            "todoItems": []
+          }
         }
       ],
       "question": "Sign the lease renewal",
@@ -895,7 +928,7 @@
           "ref": "obs_000000000010"
         }
       ],
-      "cardVersion": "3631b33909ce3914",
+      "cardVersion": "5c2839e67dc70793",
       "matter": {
         "id": "matter_bbbbbbbbbbbb",
         "name": "Renew the lease"
@@ -1251,5 +1284,5 @@
   "deadlinesToday": 0,
   "now": 6,
   "total": 12,
-  "version": "34972bb888406df8"
+  "version": "c9fc2a2259984a38"
 }

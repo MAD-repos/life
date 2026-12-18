@@ -20,8 +20,11 @@ import type { YourMoveInputs } from "../reads/your-move";
 import type { Fix } from "./fix-owner-requests";
 import type { Quote } from "./owner-request-quotes";
 import type { NameContext, nameGroupsOf } from "./owner-request-sentences";
-import type { RequestVersionAction } from "./owner-request-version";
-import type { RequestForOwner } from "./requests-for-owner";
+import type {
+  RequestVersionAction,
+  RequestVersionClosure,
+} from "./owner-request-version";
+import type { AnswerClosure, RequestForOwner } from "./requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "./requests-for-owner";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 
@@ -94,12 +97,16 @@ export interface RequestInputs {
     | "waitingOn"
     | "with"
   > & {
+    askAgainAt?: string | null;
     important?: boolean;
     openSteps?: YourMoveInputs["matters"][number]["openSteps"];
-    steps: Pick<
+    steps: (Pick<
       MatterStepNow,
       "at" | "by" | "channel" | "day" | "quote" | "ref"
-    >[];
+    > &
+      Partial<
+        Pick<MatterStepNow, "askAgainAt" | "ending" | "kind" | "text">
+      >)[];
   })[];
   /** What each name check shows of its sentence, by the name's key (`readNameContexts`); a name whose unit could not be read has none. */
   nameContexts: ReadonlyMap<string, NameContext>;
@@ -304,46 +311,180 @@ export const sessionOf = (
   return session ? { session } : {};
 };
 
+type ClosingStep = Pick<MatterStepNow, "ref"> &
+  Partial<Pick<MatterStepNow, "ending" | "kind" | "text">>;
+
 type ClosingMatter = Pick<MatterId, "id" | "lifecycle" | "status"> & {
-  openSteps?: readonly { ref: string }[];
-  steps: readonly (Pick<MatterStepNow, "ref"> &
-    Partial<Pick<MatterStepNow, "ending" | "kind">>)[];
+  name?: string;
+  openSteps?: readonly ClosingStep[];
+  steps: readonly ClosingStep[];
 };
 
-const openStepRefsOf = (v: Pick<ClosingMatter, "openSteps" | "steps">) =>
-  (v.openSteps
-    ? v.openSteps.map((s) => s.ref)
-    : v.steps
-        .filter((s) =>
-          s.kind === undefined
-            ? s.ending === undefined || s.ending.by === "link"
-            : isOpenStep(
-                s.ending?.by === "link"
-                  ? ({ ...s, ending: undefined } as MatterStepNow)
-                  : (s as MatterStepNow)
-              )
-        )
-        .map((s) => s.ref)
-  ).sort();
+const openClosingStepsOf = <S extends ClosingStep>(v: {
+  openSteps?: readonly S[];
+  steps: readonly S[];
+}): S[] => {
+  // Prefer `steps` with `isOpenStep` / link-ending rule (matching `openStepsOf` in `answer-result.ts`), falling back to `openSteps` when `steps` lacks `ending`/`kind` metadata.
+  const fromSteps = v.steps.filter((s) =>
+    s.kind === undefined
+      ? s.ending === undefined || s.ending.by === "link"
+      : isOpenStep({
+          ending: s.ending?.by === "link" ? undefined : s.ending,
+          kind: s.kind,
+        })
+  );
+  if (fromSteps.length > 0 || !v.openSteps?.length) {
+    return fromSteps;
+  }
+  return [...v.openSteps];
+};
 
-interface ClosingCard {
-  group: RequestForOwner["group"];
+export interface ClosingCard {
+  group?: RequestForOwner["group"];
   matter?: string | null;
-  options: readonly { ends?: "matter" | "step" }[];
+  options: readonly {
+    ends?: "matter" | "step";
+    icon?: string;
+    id: string;
+  }[];
   subject?: string | null;
 }
 
-/** Pre-indexed lookup for repeated `closingStepsForVersion` calls in `requestsForOwnerOf`. */
-export const closingStepsLookupOf = (
+/** One option's resolved closure: the wire `AnswerClosure`, the raw `closing` steps to execute, and any refusal `problem`. */
+export interface ResolvedOptionClosure<S extends ClosingStep = ClosingStep> {
+  closeWhole: boolean;
+  closing: S[];
+  closure: AnswerClosure;
+  matterId: string | undefined;
+  problem: string | undefined;
+}
+
+const closureEndsOf = (
+  group: RequestForOwner["group"] | undefined,
+  option: ClosingCard["options"][number] | undefined
+): { action: "done" | "drop"; ends: "matter" | "step" } | undefined => {
+  if (!option) {
+    return undefined;
+  }
+  if (group === "ending" && option.id === "outdated") {
+    return { action: "done", ends: "matter" };
+  }
+  if (option.ends === "step" || option.ends === "matter") {
+    const isDrop =
+      (group === "your move" && option.id === "drop") || option.icon === "drop";
+    return { action: isDrop ? "drop" : "done", ends: option.ends };
+  }
+  return undefined;
+};
+
+/**
+ * Single source of truth for what tapping one closing option closes (step, linked to-dos, matter outcome): shared by
+ * pre-tap wire rendering, `cardVersionOf` binding, and `answer-result.ts` execution. Pure.
+ */
+export function resolveOptionClosureOf<
+  S extends ClosingStep,
+  M extends ClosingMatter & { steps: readonly S[] },
+>(
+  d: ClosingCard,
+  optionId: string,
+  matters: readonly M[],
+  ownerSteps: readonly { steps: readonly S[] }[] = [],
+  index?: {
+    awaitingFinder: (refs: readonly string[], prefer?: string) => M | undefined;
+    byId: ReadonlyMap<string, M>;
+    ownerStepByRef: ReadonlyMap<string, { steps: readonly S[] }>;
+  }
+): ResolvedOptionClosure<S> | undefined {
+  const option = d.options.find((o) => o.id === optionId);
+  const spec =
+    closureEndsOf(d.group, option) ??
+    (d.group === "ending" && optionId === "outdated"
+      ? { action: "done" as const, ends: "matter" as const }
+      : undefined);
+  if (!spec) {
+    return undefined;
+  }
+  const byId = index?.byId ?? new Map(matters.map((m) => [m.id, m]));
+  const awaitingFinder =
+    index?.awaitingFinder ?? matterFinderOf(matters.filter(isAwaitingHisWord));
+  const matterRef =
+    d.matter !== null && d.matter !== undefined && d.matter !== ""
+      ? d.matter
+      : undefined;
+  const subjectRef =
+    d.subject !== null && d.subject !== undefined && d.subject !== ""
+      ? d.subject
+      : undefined;
+  const asked = matterRef === undefined ? undefined : byId.get(matterRef);
+  const v =
+    asked !== undefined && !isAwaitingHisWord(asked)
+      ? undefined
+      : (asked ??
+        (subjectRef === undefined
+          ? undefined
+          : awaitingFinder([subjectRef], matterRef)));
+  const own =
+    v !== undefined || subjectRef === undefined
+      ? undefined
+      : index === undefined
+        ? ownerSteps.find((o) => o.steps.some((s) => s.ref === subjectRef))
+        : index.ownerStepByRef.get(subjectRef);
+  const of = v ?? own;
+  const allOpen = of === undefined ? [] : openClosingStepsOf(of);
+  const isStepOnly = spec.ends === "step";
+  const closing = isStepOnly
+    ? allOpen.filter((s) => s.ref === subjectRef)
+    : allOpen;
+  const closeWhole =
+    !isStepOnly || (closing.length > 0 && closing.length === allOpen.length);
+  const isEnded =
+    subjectRef !== undefined &&
+    matters.some((m) =>
+      m.steps.some((s) => s.ref === subjectRef && s.ending !== undefined)
+    );
+  const sortedSteps = [...closing]
+    .sort((a, b) => a.ref.localeCompare(b.ref))
+    .map((s) => ({
+      kind: s.kind ?? "to_do",
+      ref: s.ref,
+      text: s.text ?? "",
+    }));
+  const todoItems = sortedSteps
+    .filter((s) => s.kind === "todo_item")
+    .map(({ ref, text }) => ({ ref, text }));
+  const matterOutcome = v
+    ? closeWhole
+      ? ("closes_matter" as const)
+      : ("keeps_matter_open" as const)
+    : ("no_matter" as const);
+  return {
+    closeWhole,
+    closing,
+    closure: {
+      action: spec.action,
+      matter: v ? { id: v.id, name: v.name ?? v.id } : null,
+      matterOutcome,
+      remainingSteps:
+        v && !closeWhole ? Math.max(0, allOpen.length - closing.length) : 0,
+      steps: sortedSteps,
+      todoItems,
+    },
+    matterId: v ? v.id : undefined,
+    problem:
+      isStepOnly && closing.length === 0 && !isEnded
+        ? `Not done: no open matter holds ${d.subject} open; nothing was closed.`
+        : undefined,
+  };
+}
+
+/** Pre-indexed lookup of every closing option's `AnswerClosure` on a card (by option id), for `requestsForOwnerOf`. */
+export function optionClosuresLookupOf(
   matters: readonly ClosingMatter[],
-  ownerSteps: readonly { steps: readonly { ref: string }[] }[] = []
-): ((d: ClosingCard) => string[] | undefined) => {
+  ownerSteps: readonly { steps: readonly ClosingStep[] }[] = []
+): (d: ClosingCard) => Map<string, AnswerClosure> | undefined {
   const byId = new Map(matters.map((m) => [m.id, m]));
   const awaitingFinder = matterFinderOf(matters.filter(isAwaitingHisWord));
-  const ownerStepByRef = new Map<
-    string,
-    { steps: readonly { ref: string }[] }
-  >();
+  const ownerStepByRef = new Map<string, { steps: readonly ClosingStep[] }>();
   for (const o of ownerSteps) {
     for (const s of o.steps) {
       if (!ownerStepByRef.has(s.ref)) {
@@ -351,38 +492,52 @@ export const closingStepsLookupOf = (
       }
     }
   }
-  return (d: ClosingCard): string[] | undefined => {
-    const isClosing =
-      d.group === "your move" ||
-      (d.group === "agent question" &&
-        d.options.some((o) => o.ends === "matter"));
-    if (!isClosing) {
-      return undefined;
+  const index = { awaitingFinder, byId, ownerStepByRef };
+  return (d: ClosingCard): Map<string, AnswerClosure> | undefined => {
+    const out = new Map<string, AnswerClosure>();
+    for (const opt of d.options) {
+      if (!closureEndsOf(d.group, opt)) {
+        continue;
+      }
+      const resolved = resolveOptionClosureOf(
+        d,
+        opt.id,
+        matters,
+        ownerSteps,
+        index
+      );
+      if (resolved) {
+        out.set(opt.id, resolved.closure);
+      }
     }
-    const asked = d.matter ? byId.get(d.matter) : undefined;
-    const v =
-      asked && !isAwaitingHisWord(asked)
-        ? undefined
-        : (asked ??
-          (d.subject
-            ? awaitingFinder([d.subject], d.matter ?? undefined)
-            : undefined));
-    if (v) {
-      return openStepRefsOf(v);
-    }
-    const own = d.subject ? ownerStepByRef.get(d.subject) : undefined;
-    return own ? openStepRefsOf(own) : [];
+    return out.size > 0 ? out : undefined;
   };
-};
+}
 
-/**
- * The sorted open step refs that closing `d` (`ends: "matter"` or `your move`) would act on, matching `closingOf` in
- * `host/owner-requests/answer-result.ts`. Undefined for cards that do not close steps/matters.
- */
-export function closingStepsForVersion(
+/** Per-option `AnswerClosure` map for a single card. */
+export function optionClosuresFor(
   d: ClosingCard,
   matters: readonly ClosingMatter[],
-  ownerSteps: readonly { steps: readonly { ref: string }[] }[] = []
-): string[] | undefined {
-  return closingStepsLookupOf(matters, ownerSteps)(d);
+  ownerSteps: readonly { steps: readonly ClosingStep[] }[] = []
+): Map<string, AnswerClosure> | undefined {
+  return optionClosuresLookupOf(matters, ownerSteps)(d);
+}
+
+/** Projects a card's option closures into the canonical `RequestVersionClosure[]` bound by `cardVersionOf`. Pure. */
+export function versionClosuresOf(
+  closures: ReadonlyMap<string, AnswerClosure> | undefined
+): RequestVersionClosure[] | undefined {
+  if (!closures || closures.size === 0) {
+    return undefined;
+  }
+  return [...closures.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([optionId, c]) => ({
+      action: c.action,
+      matterId: c.matter?.id ?? null,
+      matterOutcome: c.matterOutcome,
+      optionId,
+      stepRefs: c.steps.map((s) => s.ref),
+      todoItemRefs: c.todoItems.map((t) => t.ref),
+    }));
 }

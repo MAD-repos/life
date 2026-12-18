@@ -16,8 +16,9 @@ import { projectSituationPath } from "../pages/situation-parts";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as who from "../people/read-people";
 import {
-  closingStepsForVersion,
-  closingStepsLookupOf,
+  optionClosuresFor,
+  optionClosuresLookupOf,
+  versionClosuresOf,
 } from "./owner-request-context";
 import { ownerRequestsAndKeyNow } from "./owner-request-model";
 import { CHECKS_READ, POLL_SLICE_INPUTS } from "./owner-request-poll-slices";
@@ -397,34 +398,42 @@ const ownerSteps = [
   { steps: [{ ref: "obs_000000000011" }, { ref: "obs_000000000012" }] },
 ];
 describe("closing targets", () => {
-  test("closingStepsLookupOf matches closingStepsForVersion across matter, ownerStep, agent question, and non-closing cards", () => {
-    const lookup = closingStepsLookupOf(matters, ownerSteps);
+  test("optionClosuresLookupOf matches optionClosuresFor across matter, ownerStep, agent question (step and matter), ending, and non-closing cards", () => {
+    const lookup = optionClosuresLookupOf(matters, ownerSteps);
     const cases = [
       {
         group: "your move" as const,
         matter: "matter_000000000001",
-        options: [],
+        options: [
+          { ends: "step" as const, id: "done" },
+          { ends: "step" as const, icon: "drop", id: "drop" },
+        ],
         subject: "obs_000000000001",
       },
       {
         group: "your move" as const,
-        options: [],
+        options: [{ ends: "step" as const, id: "done" }],
         subject: "obs_000000000011",
       },
       {
         group: "your move" as const,
         matter: "matter_000000000002",
-        options: [],
+        options: [{ ends: "step" as const, id: "done" }],
         subject: "obs_000000000003",
       },
       {
         group: "agent question" as const,
-        options: [{ ends: "matter" as const }],
+        options: [{ ends: "matter" as const, id: "done" }],
         subject: "obs_000000000002",
       },
       {
         group: "agent question" as const,
-        options: [{}],
+        options: [{ ends: "step" as const, id: "done" }],
+        subject: "obs_000000000002",
+      },
+      {
+        group: "agent question" as const,
+        options: [{ id: "ok" }],
         subject: "obs_000000000002",
       },
       {
@@ -432,17 +441,71 @@ describe("closing targets", () => {
         options: [],
       },
     ];
-    expect(cases.map(lookup)).toStrictEqual([
-      ["obs_000000000001", "obs_000000000002"],
-      ["obs_000000000011", "obs_000000000012"],
-      [],
-      ["obs_000000000001", "obs_000000000002"],
+    expect(cases.map((d) => versionClosuresOf(lookup(d)))).toStrictEqual([
+      [
+        {
+          action: "done",
+          matterId: "matter_000000000001",
+          matterOutcome: "keeps_matter_open",
+          optionId: "done",
+          stepRefs: ["obs_000000000001"],
+          todoItemRefs: [],
+        },
+        {
+          action: "drop",
+          matterId: "matter_000000000001",
+          matterOutcome: "keeps_matter_open",
+          optionId: "drop",
+          stepRefs: ["obs_000000000001"],
+          todoItemRefs: [],
+        },
+      ],
+      [
+        {
+          action: "done",
+          matterId: null,
+          matterOutcome: "no_matter",
+          optionId: "done",
+          stepRefs: ["obs_000000000011"],
+          todoItemRefs: [],
+        },
+      ],
+      [
+        {
+          action: "done",
+          matterId: null,
+          matterOutcome: "no_matter",
+          optionId: "done",
+          stepRefs: [],
+          todoItemRefs: [],
+        },
+      ],
+      [
+        {
+          action: "done",
+          matterId: "matter_000000000001",
+          matterOutcome: "closes_matter",
+          optionId: "done",
+          stepRefs: ["obs_000000000001", "obs_000000000002"],
+          todoItemRefs: [],
+        },
+      ],
+      [
+        {
+          action: "done",
+          matterId: "matter_000000000001",
+          matterOutcome: "keeps_matter_open",
+          optionId: "done",
+          stepRefs: ["obs_000000000002"],
+          todoItemRefs: [],
+        },
+      ],
       undefined,
       undefined,
     ]);
     for (const d of cases) {
       expect(lookup(d)).toStrictEqual(
-        closingStepsForVersion(d, matters, ownerSteps)
+        optionClosuresFor(d, matters, ownerSteps)
       );
     }
   });
