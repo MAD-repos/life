@@ -130,7 +130,9 @@ export const readVisibleCards = (
 };
 
 /** Card visibility summary appended to the fold stamp only when open cards exist. */
-export const cardsStampOf = (fold: Pick<VisibleCards, "cards">): unknown[] => {
+export const cardsStampOf = (fold: {
+  cards: ReadonlyMap<string, readonly Pick<Card, "handEditedAt" | "id">[]>;
+}): unknown[] => {
   if (fold.cards.size === 0) {
     return [];
   }

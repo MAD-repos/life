@@ -100,7 +100,7 @@ const pushRead = async (pushId: string, acceptsEdited?: boolean) => {
   const res = await readPendingOwnerRequests(1, {
     his: true,
     pushId,
-    ...(acceptsEdited ? { acceptsEdited } : {}),
+    ...(acceptsEdited === true ? { acceptsEdited } : {}),
   });
   if ("unchanged" in res) {
     throw new Error("expected a full answer");
@@ -128,9 +128,10 @@ test("edited-since-notified: a notification that never drew his edit is refused 
     (e: unknown) => e
   );
   expect(refusalKindOf(refused)).toBe("edited_since_notified");
-  expect((refused as Error).message).toBe(
-    "Not done: This draft changed since its notification. Open it to answer."
-  );
+  expect(refused).toMatchObject({
+    message:
+      "Not done: This draft changed since its notification. Open it to answer.",
+  });
   expect(await pushRead(pushId, true)).toEqual([id]);
   // Answered: gone from the inbox, so an empty read, never the refusal.
   await answerWithResult(

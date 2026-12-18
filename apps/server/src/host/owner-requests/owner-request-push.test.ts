@@ -516,11 +516,11 @@ test("push-edited-removes-once: his hand edit of a pushed card removes its notif
       })
   );
   recordDelivered(id, { verdict: "deliver" });
-  const shown = {
+  const shown: checks.InboxRequestForOwner = {
     ...card(9),
     pushId: pushIdOf(id),
     ref: id,
-  } as checks.InboxRequestForOwner;
+  };
   open = [...cards(1), shown];
   await pushNewRequestsForOwner();
   expect(push.mock.calls.map(([p]) => p.kind)).toEqual(["requestForOwner.new"]);

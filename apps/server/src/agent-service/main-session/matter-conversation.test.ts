@@ -325,7 +325,9 @@ it("the dispute, replayed: questions never withdraw drafts, explicit edits repla
   expect(mine?.draft?.chat).toBe(CHATS.Ana);
   expect(readMatterById(MATTER)?.heldSince).toBeDefined();
   // His words are never pushed; the worker's next wake lists every change and points at his text.
-  expect(mine && deliveryOf(mine).state).toBe("delivered");
+  expect(mine === undefined ? undefined : deliveryOf(mine).state).toBe(
+    "delivered"
+  );
   const record = hisDraftChangesOf(agentService.db, MATTER, s.id).join("\n");
   expect(record).toContain('"Mention the inspection photos"');
   expect(record).toContain('"And keep it short"');

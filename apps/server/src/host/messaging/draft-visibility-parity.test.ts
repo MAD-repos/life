@@ -182,12 +182,9 @@ it("draft-visibility-parity: each case's reasons, and the chat page shows exactl
 });
 
 it("cards-stamp-moves-on-edit: his hand edit moves the chat's card stamp (open pages and the chat list redraw it), with the same card id", () => {
-  const card = {
-    handEditedAt: undefined,
-    id: "dec_0000000000e1",
-  } as unknown as Card;
+  const card = { id: "dec_0000000000e1" };
   const before = cardsStampOf({ cards: new Map([["chat:a", [card]]]) });
-  const edited = { ...card, handEditedAt: NOW.toISOString() } as Card;
+  const edited = { ...card, handEditedAt: NOW.toISOString() };
   const after = cardsStampOf({ cards: new Map([["chat:a", [edited]]]) });
   expect(after).not.toEqual(before);
   expect(JSON.stringify(after)).toContain("dec_0000000000e1");
