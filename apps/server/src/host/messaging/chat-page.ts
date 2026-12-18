@@ -9,6 +9,7 @@ import {
   replyShownOf,
 } from "../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
+import { isDraftRecipientGuessOf } from "../../memory/owner-requests/draft-ask";
 import { effectiveAskAgainAtOf } from "../../memory/owner-requests/later-time";
 import { isRevisableOf } from "../../memory/owner-requests/owner-request-revision";
 import { sinceOf } from "../../memory/owner-requests/owner-request-send";
@@ -623,6 +624,10 @@ const pageDraftsOf = (fold: ChatFoldNow, members: Member[]) =>
           edits: card.edits ?? null,
           // Whether his change can go to its asker (`revise`): the server's own rule, so the page never offers one it refuses.
           isRevisable: isRevisableOf(card),
+          // Life only guesses who it goes to: the page shows "~ " before the name, as the card and matter pages do.
+          isRecipientGuessed: card.draft
+            ? isDraftRecipientGuessOf(fold.people, card.draft)
+            : false,
           handEditedAt: card.handEditedAt ?? null,
           matter: card.matter ?? null,
           multiSelect: card.multiSelect ?? false,

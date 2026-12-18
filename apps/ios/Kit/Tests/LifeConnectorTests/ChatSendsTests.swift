@@ -708,6 +708,26 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> Ch
     #expect(lifes.drafts.first?.canRevise == false)
 }
 
+/// A chat page's draft to someone Life only guesses carries the guess (`isRecipientGuessed`), so the page draws the same
+/// "~ " as the card and matter pages; absent or unreadable is no guess.
+@Test func aChatPageDraftCarriesAGuessedRecipient() throws {
+    func draft(_ guessed: String) throws -> ChatPage.DraftCard {
+        try JSONDecoder.wire.decode(
+            ChatPage.DraftCard.self,
+            from: Data(
+                #"{"requestForOwner":"dec_1","cardVersion":"v1","options":[],"draft":{"channel":"whatsapp","chat":"c","text":"Hi","to":"Kit"}\#(guessed)}"#
+                    .utf8))
+    }
+    let guessed = try draft(#","isRecipientGuessed":true"#)
+    #expect(guessed.isRecipientGuessed)
+    #expect(try !draft("").isRecipientGuessed)
+    #expect(try !draft(#","isRecipientGuessed":"yes""#).isRecipientGuessed)
+    let words = try #require(guessed.draft)
+    let destination = DraftDestination(
+        draft: words, name: "Kit", network: "WhatsApp", isGuessed: guessed.isRecipientGuessed)
+    #expect(destination.goesTo == "Goes to ~ Kit on WhatsApp" && destination.sendLabel == "Send to ~ Kit")
+}
+
 // MARK: The composer's words
 
 /// Regression case `outgoing-translation-exact` (the card's half): in a translated chat the card's `text` is the

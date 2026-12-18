@@ -572,7 +572,12 @@ export function chatTakesLinesOf(chat?: string, sources = enabledSources()) {
  * read through `resolve`. Null for a source whose chat keys hold no handle, a draft not yet resolved to a chat, or a
  * handle no one has.
  */
-function draftPersonOf(people: Pick<People, "resolve">, d: StoredDraft) {
+/** Who a handle on a source is: `People.resolve`, or the chat page's kept copy of it. */
+interface ResolvesHandle {
+  resolve: (handle: string, from: SourceName) => string | null;
+}
+
+function draftPersonOf(people: ResolvesHandle, d: StoredDraft) {
   const channel = SourceName.safeParse(d.channel);
   const source = channel.success ? sourceOf(channel.data) : undefined;
   const handle =
@@ -581,6 +586,18 @@ function draftPersonOf(people: Pick<People, "resolve">, d: StoredDraft) {
     ? people.resolve(handle, channel.data)
     : null;
 }
+
+/**
+ * Whether Life only guesses who a draft goes to: its recipient (`draftPersonOf`) is a guess (`isGuess`: not settled, not
+ * his word). The chat page draws its "~ " by this; a card's `confirm` asks such a guess beside it (`withDraftConfirms`).
+ */
+export const isDraftRecipientGuessOf = (
+  people: ResolvesHandle & { isGuess: (ref: string) => boolean },
+  d: StoredDraft
+): boolean => {
+  const person = draftPersonOf(people, d);
+  return typeof person === "string" && person !== "" && people.isGuess(person);
+};
 
 /** Each card with its `confirm`: on a request whose draft goes to someone Life only guesses (`draftPersonOf`), that guess's card, one check asked beside it; none on every other card. */
 export function withDraftConfirms<

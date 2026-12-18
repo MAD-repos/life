@@ -208,6 +208,7 @@ export function fakePeople(
   people: Record<
     string,
     {
+      isGuess?: boolean;
       isOrganization?: boolean;
       languages?: string[];
       name: string;
@@ -216,6 +217,7 @@ export function fakePeople(
   >
 ) {
   return {
+    isGuess: (ref: string): boolean => people[ref]?.isGuess ?? false,
     partyOf: (ref: string): Party => ({
       kind: people[ref]?.isOrganization ? "organization" : "person",
       name: people[ref]?.name ?? ref,
