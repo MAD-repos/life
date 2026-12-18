@@ -34,6 +34,7 @@ import {
 } from "./bundled-tools";
 import { buildEmbeddedT3 } from "./embedded-t3-build";
 import { EMBEDDED_T3_PIN } from "./embedded-t3-pin";
+import { copyGoogleClient } from "./google-client";
 import { buildHelper, writeEntitlements } from "./helper";
 
 // Life.app, assembled: the menu-bar app (apps/mac/, Swift) as its executable, the helper (scripts/packaging/helper.ts) in
@@ -84,28 +85,6 @@ const signWith = (entitlementsFile: string, file: string): Promise<string> =>
     entitlementsFile,
     file,
   ]);
-
-/**
- * The Google OAuth client this build carries: `LIFE_GOOGLE_CLIENT` (1Password's document, docs/releasing.md), checked
- * as a Desktop client's JSON and copied into the app's resources, where `bun life connect-google` stores it in gog
- * (`LIFE_CODE_DIR` at run time). Never printed; a build without one says so and carries none.
- */
-async function googleClient(dir: string) {
-  const file = process.env.LIFE_GOOGLE_CLIENT;
-  if (!file) {
-    console.log("no Google client in this build");
-    return;
-  }
-  const client = JSON.parse(await readFile(file, "utf8")) as {
-    installed?: { client_id?: string };
-  };
-  if (!client.installed?.client_id?.endsWith(".apps.googleusercontent.com")) {
-    throw new Error(
-      `${basename(file)} is not a Desktop OAuth client's JSON (installed.client_id)`
-    );
-  }
-  await cp(file, join(dir, "google-client.json"));
-}
 
 /** Sparkle, pinned: its release for Swift packages, checked against this checksum before it is unpacked. */
 const SPARKLE = {
@@ -278,7 +257,7 @@ const buildLifeHelper = async (): Promise<void> => {
   const lifeResources = join(resources, "life");
   await buildHelper(join(helpers, "life"), lifeResources);
   await Promise.all([
-    googleClient(lifeResources),
+    copyGoogleClient(lifeResources),
     signWith(entitlements, join(helpers, "life")),
   ]);
 };

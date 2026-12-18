@@ -397,7 +397,9 @@ shows the tray (`tray.ps1`) where the Mac has a menu bar. Setup is a page it ser
 (`setup-server.ts`), opened in the browser; its compiled exe runs with no environment set, taking its code from the resources
 folder beside it (`core/paths.ts`), and everything it writes of its own — data, state, logs, the tray's script and icons,
 setup's address — under `%LOCALAPPDATA%\Life`, never the roaming AppData other apps share, nor the `LifeApp` folder
-Velopack installed it in. Updates are Velopack's without its SDK: `life.exe` reads the release's
+Velopack installed it in. Windows uses the same encrypted phone link as macOS when the native iroh module
+loads. Checking the module creates no identity. Only the pairing command requests a key. Builds without the
+module still need a reachable HTTPS origin. Updates are Velopack's without its SDK: `life.exe` reads the release's
 `releases.win.json`, downloads and checks the package, and `Update.exe` installs it (`host/windows/update.ts`).
 
 ## Pages

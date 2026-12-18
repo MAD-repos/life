@@ -60,7 +60,9 @@ export function sourcesAnswerOf(list, picked) {
   }
   if (
     ticked.some(
-      (x) => x.state === "connecting" || x.state === "waiting_on_user"
+      (x) =>
+        x.state === "connecting" ||
+        (x.id !== "google" && x.state === "waiting_on_user")
     )
   ) {
     return null;
@@ -68,7 +70,9 @@ export function sourcesAnswerOf(list, picked) {
   if (on.length > 0) {
     return `Connect ${on.length}`;
   }
-  const broken = ticked.filter((x) => x.state === "broken").length;
+  const broken = ticked.filter(
+    (x) => x.state === "broken" || x.state === "waiting_on_user"
+  ).length;
   return broken > 0 ? `Continue, fix ${broken} later` : "Continue";
 }
 
@@ -555,7 +559,7 @@ export function createStepsUI(ctx) {
         return `${mark()}<h2 class="q">Keep this key somewhere safe</h2><p class="lead">It opens your backup if this PC is lost. It is shown only now.</p><div class="key">${esc(S.backupKey)}</div><div class="chips"><button type="button" class="chip" data-copy>Copy</button></div><div class="priv">Without this key nobody can read the copy: not ${esc(provider())}, not Life's developer.</div>`;
       }
       if (S.folders.length === 0) {
-        return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Every night, encrypted, so a lost PC loses nothing.</p><div class="say">No OneDrive or Google Drive on this PC yet.</div>${whyLine(S.saveWhy)}`;
+        return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Connect a cloud folder to start nightly encrypted backups.</p><div class="say">No OneDrive or Google Drive on this PC yet.</div>${whyLine(S.saveWhy)}`;
       }
       const cards = S.folders
         .map((folder) =>
@@ -568,7 +572,7 @@ export function createStepsUI(ctx) {
           })
         )
         .join("");
-      return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Every night, encrypted, so a lost PC loses nothing.</p><div class="opts">${cards}</div><div class="tile"><div class="say">Life keeps its folder downloaded on this PC, so the copy never leaves it first.</div></div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div><div class="priv">Only a locked copy goes there. Its key stays with you.</div>${whyLine(S.saveWhy)}`;
+      return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Choose a folder for nightly encrypted backups. The first backup runs overnight.</p><div class="opts">${cards}</div><div class="tile"><div class="say">Life keeps its folder downloaded on this PC, so the copy never leaves it first.</div></div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div><div class="priv">Only a locked copy goes there. Its key stays with you.</div>${whyLine(S.saveWhy)}`;
     },
     computer() {
       const pc = S.computer;
@@ -626,7 +630,7 @@ export function createStepsUI(ctx) {
       }
       const { paired, pairedAtEntry } = S;
       if (paired) {
-        return `${mark()}<h2 class="q">Your phone is in</h2><p class="lead">Life goes on from there. This tab can be closed.</p><div class="two-up"><div class="num"><i>1</i>Open the invite we emailed to ${esc(S.email || "your address")}</div><div><div class="say ok">✓ Paired with your phone</div></div></div>`;
+        return `${mark()}<h2 class="q">Your phone is in</h2><p class="lead">Life goes on from there. This tab can be closed.</p><div class="two-up"><div><div class="say ok">✓ Paired with your phone</div></div></div>`;
       }
       const originWhy = phoneOriginProblem();
       const badge = pairedAtEntry ? "" : "<i>2</i>";
@@ -648,7 +652,7 @@ export function createStepsUI(ctx) {
       if (pairedAtEntry) {
         return `${mark()}<h2 class="q">Pair an app</h2><p class="lead">Scan with Life on your iPhone, or type the pairing code in any app you connect.</p><div class="qrw">${scan}</div>`;
       }
-      return `${mark()}<h2 class="q">Now your iPhone</h2><p class="lead">Everything else happens on your phone, with Life.</p><div class="two-up"><div class="num"><i>1</i>Open the invite we emailed to ${esc(S.email || "your address")}</div><div><div class="qrw">${scan}</div></div></div>`;
+      return `${mark()}<h2 class="q">Now your iPhone</h2><p class="lead">Everything else happens on your phone, with Life.</p><div class="two-up"><div class="num"><i>1</i>Install Life from TestFlight on your iPhone.</div><div><div class="qrw">${scan}</div></div></div>`;
     },
     sources() {
       const list = sources();
@@ -665,17 +669,22 @@ export function createStepsUI(ctx) {
           return `<button type="button" class="irow" role="checkbox" data-src="${esc(x.id)}" aria-checked="${ticked}"><span class="tk"></span><span class="tx"><b>${esc(x.name)}</b>${value}${why}</span><span class="st">${state}</span></button>`;
         })
         .join("");
-      const googleConnected = integrationWithId("google")?.state === "working";
-      const anotherGoogle = googleConnected
-        ? `<div class="tile"><div class="field"><label for="extra-google">Add another Google account</label><input id="extra-google" placeholder="work@example.com" value="${esc(S.extraGoogle)}" autocomplete="off"></div><div class="chips"><button type="button" class="chip" data-add-google>Connect account</button></div>${whyLine(S.rowWhy.google)}</div>`
-        : "";
+      const google = integrationWithId("google")?.state;
+      const googleConnected = google === "working";
+      const retryGoogle = google === "broken" || google === "waiting_on_user";
+      const anotherGoogle =
+        googleConnected || retryGoogle
+          ? `<div class="tile"><div class="field"><label for="extra-google">${retryGoogle ? "Reconnect Google" : "Add another Google account"}</label><input id="extra-google" placeholder="work@example.com" value="${esc(S.extraGoogle)}" autocomplete="off"></div><div class="chips"><button type="button" class="chip" data-add-google>Connect account</button></div>${whyLine(S.rowWhy.google)}</div>`
+          : S.picked.google
+            ? `<div class="field"><label for="email">Google email</label><input id="email" type="email" value="${esc(S.email)}" autocomplete="email"></div>`
+            : "";
       return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${anotherGoogle}`;
     },
     you() {
       const phoneHint = invalidPhone(S.phone)
         ? `<div class="why">Use international format, like +33612345678, or leave blank.</div>`
         : "";
-      return `${mark()}<h2 class="q">Is this you?</h2><p class="lead">Read from this PC. Life calls you by your first name.</p><div class="field"><label for="name">Name</label><input id="name" value="${esc(S.name)}" autocomplete="off"></div><div class="field"><label for="email">Email</label><input id="email" value="${esc(S.email)}" autocomplete="off"></div><div class="field"><label for="phone">Phone (optional)</label><input id="phone" placeholder="+33612345678" value="${esc(S.phone)}" autocomplete="off"></div>${phoneHint}<div class="priv">Life uses your name and phone to know which messages are yours. The email is where your phone’s invite goes.</div>`;
+      return `${mark()}<h2 class="q">Is this you?</h2><p class="lead">Read from this PC. Life calls you by your first name.</p><div class="field"><label for="name">Name</label><input id="name" value="${esc(S.name)}" autocomplete="off"></div><div class="field"><label for="email">Email</label><input id="email" value="${esc(S.email)}" autocomplete="off"></div><div class="field"><label for="phone">Phone (optional)</label><input id="phone" placeholder="+33612345678" value="${esc(S.phone)}" autocomplete="off"></div>${phoneHint}<div class="priv">Life uses your name and phone to know which messages are yours. You can change the Google address when you connect.</div>`;
     },
   };
 }

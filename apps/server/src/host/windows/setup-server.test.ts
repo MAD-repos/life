@@ -57,6 +57,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     fetch(at(path), { headers: { authorization: `Bearer ${key}` } });
   const app = (await (await read("/app")).json()) as {
     phonePaired: boolean;
+    phonePairProblem: string | null;
     started: boolean;
     supervised: string[][];
   };
@@ -79,6 +80,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     "updateChecks",
   ]);
   expect(typeof app.started).toBe("boolean");
+  expect(app.phonePairProblem).toBeNull();
   const settings = (await (await read("/settings")).json()) as object;
   expect(typeof settings).toBe("object");
 });
@@ -258,6 +260,16 @@ test("Windows phone pairing refuses loopback and non-HTTPS origins while macOS a
       windows: true,
     })
   ).toBeNull();
+  const linked = { hasMacLink: true, windows: true };
+  expect(phonePairProblemOf("http://127.0.0.1:46200", linked)).toBeNull();
+  for (const bad of [
+    undefined,
+    "invalid",
+    "http://life.example.test",
+    "https://user@life.example.test",
+  ]) {
+    expect(phonePairProblemOf(bad, linked)).not.toBeNull();
+  }
   // macOS (with or without Mac link) can pair over loopback.
   expect(
     phonePairProblemOf("http://127.0.0.1:46200", {
@@ -625,6 +637,9 @@ test("Windows setup flow sets flow.done on completion and unlocks AI Continue, v
   ).toBe("Continue");
   expect(
     mod.sourcesAnswerOf([{ id: "google", state: "broken" }], { google: true })
+  ).toBe("Continue, fix 1 later");
+  expect(
+    mod.sourcesAnswerOf([{ id: "google", state: "waiting_on_user" }], {})
   ).toBe("Continue, fix 1 later");
   expect(mod.stepAnswerOf("far", ctx())).toBe("Continue");
   expect(

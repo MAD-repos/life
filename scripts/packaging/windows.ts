@@ -18,6 +18,7 @@ import {
 } from "@life/server/src/host/windows/update";
 import { buildServer } from "../../apps/voice-server/scripts/build-server";
 import { parseScriptArgs } from "../shared/script-cli";
+import { copyGoogleClient } from "./google-client";
 import { buildResources, COMPILE_FLAGS } from "./helper";
 import { REPORTING_FLAGS } from "./reporting-flags";
 
@@ -164,6 +165,7 @@ async function build(version: string) {
   // The files it reads, its pinned tools and voice's server, all beside the exe (`core/paths.ts` puts `tools\bin` first
   // on the PATH its children inherit).
   await buildResources(join(APP, "resources"));
+  await copyGoogleClient(join(APP, "resources"));
   const resticDest = resticBinaryPath(APP, "win32");
   const bin = dirname(resticDest);
   const tools = join(APP, "tools");

@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, readdir, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resticBinaryPath } from "@life/server/src/core/platform";
+import { copyGoogleClient } from "./google-client";
 import { renameRestic, vpkArgs } from "./windows";
 
 const args = {
@@ -75,4 +76,39 @@ test("resticBinaryPath matches packaging layout on Windows and macOS", () => {
   expect(resticBinaryPath("/pkg/Helpers", "darwin")).toBe(
     join("/pkg/Helpers", "restic")
   );
+});
+
+test("windows-google-registration: allow a Desktop app registration, never an account export", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "life-google-fixture-"));
+  const file = join(dir, "client.json");
+  const installed = {
+    client_id: "sample.apps.googleusercontent.com",
+    client_secret: "sample",
+    redirect_uris: ["http://localhost"],
+  };
+  try {
+    await writeFile(file, "malformed sample");
+    await expect(copyGoogleClient(dir, file)).rejects.toThrow(
+      "Invalid Google Desktop OAuth JSON"
+    );
+    for (const doc of [
+      { web: installed },
+      { installed, refresh_token: "sample" },
+      { installed: { ...installed, access_token: "sample" } },
+      { installed: { ...installed, redirect_uris: [{ token: "sample" }] } },
+    ]) {
+      await writeFile(file, JSON.stringify(doc));
+      await expect(copyGoogleClient(dir, file)).rejects.toThrow(
+        "Desktop OAuth"
+      );
+      expect(await readdir(dir)).toEqual(["client.json"]);
+    }
+    await writeFile(file, JSON.stringify({ installed }));
+    await copyGoogleClient(dir, file);
+    expect(
+      JSON.parse(await readFile(join(dir, "google-client.json"), "utf8"))
+    ).toEqual({ installed });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

@@ -92,7 +92,7 @@ export function isLoopbackOrigin(origin: string): boolean {
 
 /**
  * Why `origin` cannot be advertised in a phone pairing QR on this host, or null when ready.
- * Without a Mac link (Windows), the phone reaches Life directly over HTTPS and cannot reach loopback.
+ * Without a native link, the phone reaches Life directly over HTTPS and cannot reach loopback.
  */
 export function phonePairProblemOf(
   origin: string | undefined,
@@ -101,18 +101,21 @@ export function phonePairProblemOf(
   if (!origin) {
     return "Life's connector is off. Turn it on before pairing your phone.";
   }
-  if (!windows || hasMacLink) {
+  if (!windows) {
     return null;
   }
+  const url = URL.parse(origin);
+  if (!url || url.username || url.password) {
+    return "Your PC's connector origin is not a valid https:// URL.";
+  }
   if (isLoopbackOrigin(origin)) {
+    if (hasMacLink && (url.protocol === "http:" || url.protocol === "https:")) {
+      return null;
+    }
     return "Your PC needs a reachable HTTPS address (such as a tunnel in settings.connector.origin) before your phone can scan a pairing code.";
   }
-  try {
-    if (new URL(origin).protocol !== "https:") {
-      return "Your PC's connector origin must use https:// before your phone can pair.";
-    }
-  } catch {
-    return "Your PC's connector origin is not a valid https:// URL.";
+  if (url.protocol !== "https:") {
+    return "Your PC's connector origin must use https:// before your phone can pair.";
   }
   return null;
 }

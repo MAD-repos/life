@@ -206,7 +206,7 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   Life verifies the publisher and digest of both Codex and its code-mode host from the same package before use.
   Choosing Install or Update requests the stable release. Automatic checks run at most daily while installed.
   Turn off update checks (`updateChecks: false`) or remove the component to stop them.
-- To n0's public iroh relay in Singapore (`aps1-1.relay.n0.iroh.link`), from the first phone pairing on, with the connector on: the Mac link's
+- To n0's public iroh relay in Singapore (`aps1-1.relay.n0.iroh.link`), from the first phone pairing on Mac or Windows, with the connector on: the Mac link's
   metadata (both devices' IP addresses, their endpoint ids, when they connect and how much moves), never content,
   encrypted end to end between the two keys. An install that never pairs a phone sends it nothing. Off with the
   connector (`connector.off: true`).

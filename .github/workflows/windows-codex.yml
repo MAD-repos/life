@@ -105,6 +105,10 @@ jobs:
             if (Get-ChildItem $dir -Recurse -Force -File -Filter 'codex.exe') { throw 'Found bundled Codex' }
           }
           Write-Host 'Verified installed Life without Codex'
+      - name: Verify installed setup and encrypted phone link with synthetic data
+        if: "!cancelled() && steps.package.outcome == 'success'"
+        timeout-minutes: 5
+        run: ./scripts/packaging/check-windows-install.ps1
       - name: Exercise installed Life with a private Codex and no credentials
         if: "!cancelled() && steps.package.outcome == 'success'"
         timeout-minutes: 10

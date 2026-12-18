@@ -4,6 +4,7 @@ import {
   aiPicks,
   LANGS,
   live,
+  nextStep,
   phoneOriginProblem,
   S,
   savedStepOf,
@@ -38,6 +39,8 @@ describe("windows-tray-pair", () => {
     expect(stepNow()).toBe("pair");
     expect(stepAnswerOf(stepNow(), setupState)).toBeNull();
     expect(ui.pair()).toContain("data-code");
+    expect(ui.pair()).toContain("TestFlight");
+    expect(ui.pair()).not.toContain("emailed");
   });
   it("requires a reachable address even after startup", () => {
     S.app = { phonePairProblem: "HTTPS required", started: true };
@@ -421,4 +424,21 @@ describe("windows-setup-codex-management", (): void => {
       true,
     ]);
   });
+});
+
+test("windows-answered-page: a refresh dropping the current step still advances toward pairing", () => {
+  S.app = { started: true };
+  S.ai = "codex";
+  S.current = "far";
+  S.ints = [{ id: "ai", howFarBack: { picked: "sample" } }];
+  expect(live()).not.toContain("far");
+  expect(nextStep()).toBe("backup");
+  S.hasBackup = true;
+  expect(nextStep()).toBe("pair");
+  S.current = "backup";
+  S.backupKey = "sample";
+  expect(nextStep()).toBe("pair");
+  S.backupKey = null;
+  expect(live()).not.toContain("backup");
+  expect(nextStep()).toBe("pair");
 });
