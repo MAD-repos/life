@@ -26,7 +26,7 @@ struct VaultPage: View {
                 } else if isLoading {
                     HStack(spacing: Metrics.Spacing.s) {
                         Spinner(size: .small)
-                        Text("Checking 1Password on your Mac")
+                        Text("Checking 1Password on your computer")
                             .font(.line).foregroundStyle(Palette.muted)
                     }
                     .padding(.horizontal, Metrics.Spacing.l)
@@ -78,11 +78,11 @@ struct VaultPage: View {
             return vault
         }
         if !status.opFound {
-            return "1Password CLI (op) not installed on your Mac"
+            return "1Password CLI (op) not installed on your computer"
         }
         if !status.opSupported {
             return status.opVersion.map { "1Password CLI \($0) is too old" }
-                ?? "Couldn’t check the 1Password CLI on your Mac"
+                ?? "Couldn’t check the 1Password CLI on your computer"
         }
         return "Not connected"
     }
@@ -91,7 +91,7 @@ struct VaultPage: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if status.connected {
                 Text(
-                    "Life reads only the vault you granted to this service account. Disconnecting deletes the token from your Mac and closes any active 1Password sign-in."
+                    "Life reads only the vault you granted to this service account. Disconnecting deletes the token from your computer and closes any active 1Password sign-in."
                 )
                 .font(.line)
                 .foregroundStyle(Palette.muted)
@@ -104,7 +104,7 @@ struct VaultPage: View {
                 .accessibilityIdentifier(AID.vaultDisconnect)
             } else if !status.opFound {
                 Text(
-                    "Install the 1Password CLI (op 2.18 or later) on your Mac with Homebrew (brew install --cask 1password-cli) or 1Password’s installer. One-time sign-in works without 1Password."
+                    "Install the 1Password CLI (op 2.18 or later) on your computer with Homebrew (brew install --cask 1password-cli) or 1Password’s installer. One-time sign-in works without 1Password."
                 )
                 .font(.line)
                 .foregroundStyle(Palette.muted)
@@ -119,7 +119,7 @@ struct VaultPage: View {
                     .disabled(isLoading || life.isOutOfReach)
             } else if !status.opSupported {
                 Text(
-                    "Update 1Password CLI (op) on your Mac to 2.18 or later. One-time sign-in works without 1Password."
+                    "Update 1Password CLI (op) on your computer to 2.18 or later. One-time sign-in works without 1Password."
                 )
                 .font(.line)
                 .foregroundStyle(Palette.muted)
