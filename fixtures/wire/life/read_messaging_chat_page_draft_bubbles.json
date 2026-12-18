@@ -49,7 +49,8 @@
       {
         "id": "drop",
         "label": "Don't send",
-        "outgoing": null
+        "outgoing": null,
+        "plainNo": true
       }
     ],
     "reaction": null,
@@ -86,7 +87,8 @@
         },
         {
           "id": "drop",
-          "label": "Don't send"
+          "label": "Don't send",
+          "plainNo": true
         }
       ],
       "question": "Send this?",

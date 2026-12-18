@@ -1,5 +1,10 @@
 import { clock } from "../../core/clock";
 import type { PayWith } from "../../core/settings";
+import {
+  answerIconOf,
+  isPutOffRole,
+  optionRoleOf,
+} from "../../wire/answer-icon";
 import type { AccessStatuses } from "../asks/access";
 import { needsShownOf } from "../asks/needs";
 import { effectiveAskAgainAtOf } from "./later-time";
@@ -50,11 +55,22 @@ export const submittedRequestOf = (
   ...(d.multiSelect ? { multiSelect: true } : {}),
   needs: needsShownOf(d.needs, access, payWith),
   notSent: notSentOf(d),
-  options: d.options.map(({ closesReply: _closesReply, ...o }) => ({
-    ...o,
-    ...(d.multiSelect && isPlainNoOf(o) ? { plainNo: true } : {}),
-    takes: o.takes ?? null,
-  })),
+  options: d.options.map((option) => {
+    const { closesReply, ...o } = option;
+    const icon = answerIconOf(o);
+    const role = optionRoleOf(
+      { group: "agent question", plan: d.plan },
+      { ...o, closesReply, ...(icon === undefined ? {} : { icon }) }
+    );
+    const isAskerPlainNo =
+      closesReply !== true && !isPutOffRole(role) && isPlainNoOf(option);
+    return {
+      ...o,
+      ...(isAskerPlainNo ? { plainNo: true as const } : {}),
+      ...(closesReply === true ? { role: "no-reply" as const } : {}),
+      takes: o.takes ?? null,
+    };
+  }),
   plan: d.plan ?? null,
   recommended: d.recommended ?? null,
   replaces: d.replaces ?? null,

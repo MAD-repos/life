@@ -217,14 +217,16 @@ export const isTakenOverOf = (
     d.options.some((o) => o.id === id && isTakeOverOf(o))
   ) === true;
 
-/** Whether an option is the card's plain no: his drop or "No reply needed", never a `takesOver` option and never ticked with others on a multi-select card. */
+/** Whether an option is the card's plain no: his drop or "No reply needed", never a `takesOver` or `outgoing` option and never ticked with others on a multi-select card. */
 export const isPlainNoOf = (o: {
   closesReply?: true;
   icon?: string;
   id: string;
+  outgoing?: true;
   takesOver?: true;
 }) =>
   !isTakeOverOf(o) &&
+  o.outgoing !== true &&
   (o.closesReply === true ||
     PLAIN_NO_IDS.has(o.id) ||
     (o.icon !== undefined && o.icon !== "" && DROP_ICONS.includes(o.icon)));

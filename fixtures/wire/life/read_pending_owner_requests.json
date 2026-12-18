@@ -702,6 +702,7 @@
         {
           "id": "drop",
           "label": "Drop it",
+          "plainNo": true,
           "takes": null
         }
       ],
@@ -769,6 +770,7 @@
         {
           "id": "decline",
           "label": "Not this plan",
+          "plainNo": true,
           "takes": null,
           "role": "decline"
         }
@@ -1284,5 +1286,5 @@
   "deadlinesToday": 0,
   "now": 6,
   "total": 12,
-  "version": "7c63ed0b0c75280a"
+  "version": "8c3a9e8b102bf979"
 }

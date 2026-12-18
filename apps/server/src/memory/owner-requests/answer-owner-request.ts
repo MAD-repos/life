@@ -441,8 +441,9 @@ function deferInLog(
  */
 const deferOf = (c: RequestForOwner, a: OwnerAnswer) => {
   const now = clock();
-  const on = laterOnOf(c);
-  const persisted = effectiveAskAgainAtOf(c.askAgainAt, c.deadline, now);
+  const futureDeadline = effectiveDeadlineOf(c, now);
+  const on = { ...laterOnOf(c), deadline: futureDeadline };
+  const persisted = effectiveAskAgainAtOf(c.askAgainAt, futureDeadline, now);
   const instruction = laterInstructionOf(on, now);
   const isHome = Boolean(instruction && isHomeLaterOf(instruction));
   const isDated =
@@ -450,7 +451,8 @@ const deferOf = (c: RequestForOwner, a: OwnerAnswer) => {
     persisted !== null ||
     isHome ||
     (instruction !== undefined && laterTimeOf(instruction) !== undefined) ||
-    (c.deadline ?? "") !== "";
+    (c.deadline ?? "") !== "" ||
+    futureDeadline !== null;
   const matterId = on.matter?.id;
   const { until, written } = deferInLog(
     matterId,

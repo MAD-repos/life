@@ -120,9 +120,10 @@ extension CanonicalWireTests {
                 { "id": "send", "label": "Send", "outgoing": true, "role": "send" },
                 { "id": "opaque-take", "label": "Custom take label", "role": "take-over", "takesOver": true },
                 {
-                  "id": "opaque-close",
+                  "id": "no-reply-2",
                   "label": "Custom close label",
                   "icon": "drop",
+                  "role": "no-reply",
                   "closes": {
                     "action": "drop",
                     "matter": { "id": "matter_1", "name": "Dinner with Nora" },
@@ -148,13 +149,16 @@ extension CanonicalWireTests {
         #expect(takeAnswer.cardVersion == "0123456789abcdef")
         #expect(takeAnswer.options == ["opaque-take"])
 
-        let noReply = try #require(decoded.options.first { $0.closes != nil })
-        #expect(noReply.id == "opaque-close")
+        let noReply = try #require(decoded.options.first { $0.role == .noReply })
+        #expect(noReply.id == "no-reply-2")
+        #expect(noReply.isNoReplyNeeded)
+        #expect(!noReply.isDrop)
+        #expect(noReply.plainNo == nil)
         #expect(noReply.closes?.action == .drop)
         #expect(noReply.closes?.matterOutcome == .closesMatter)
         let closeAnswer = try #require(decoded.answer(noReply))
         #expect(closeAnswer.cardVersion == "0123456789abcdef")
-        #expect(closeAnswer.options == ["opaque-close"])
+        #expect(closeAnswer.options == ["no-reply-2"])
 
         let takePayload =
             #"{"ref":"dec_draft_1","kind":"agent question","changed":{"state":"answered","outcome":"take_over"}}"#

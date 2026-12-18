@@ -561,6 +561,7 @@ test("the chat page's wire: what a chat takes from its send path, and its open c
         id: "drop",
         label: "Don't send",
         outgoing: null,
+        plainNo: true,
       },
     ],
     reaction: null,
