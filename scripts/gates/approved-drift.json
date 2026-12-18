@@ -739,13 +739,13 @@
   },
   {
     "after": [
-      "[\"agent-service/runtimes/send-guard-hook\",\"agent-service/runtimes/t3/t3-tool-shim\"]"
+      "[\"agent-service/runtimes/send-guard-hook\",\"agent-service/runtimes/t3/t3-tool-shim\",\"agent-service/runtimes/t3/t3-pi-extension\"]"
     ],
     "before": [
       "[\"desk/runtimes/send-guard-hook\",\"desk/runtimes/pi/pi-extension\",\"desk/runtimes/pi/pi-terminal\"]"
     ],
     "key": "const:BUNDLES",
-    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller. Step 1.3 (same ruling) bundles the embedded T3's tool bridge beside the send guard."
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller. Step 1.3 (same ruling) bundles the embedded T3's tool bridge beside the send guard. The same cutover plan (Extend coverage independently) brings Pi back through that client with its guard and tool extension."
   },
   {
     "after": [

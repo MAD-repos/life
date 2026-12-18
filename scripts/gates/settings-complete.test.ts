@@ -44,6 +44,9 @@ const NOT_VOICE_SETTINGS: Record<string, string> = {
 /** `LIFE_*` variables the server reads: never his configurables (an env-only one is refused), each with its reason. */
 const NOT_SETTING_ENV: Record<string, string> = {
   LIFE_BRIDGES_DIR: "a path override for a checkout or a test",
+  LIFE_BUN: "the helper executable for the send guard",
+  LIFE_PI_SERVERS: "the embedded T3 thread's resolved MCP servers",
+  LIFE_SEND_GUARD: "the bundled send guard hook path",
   LIFE_CODE_DIR: "where Life's own code is: the app sets it",
   LIFE_EMBEDDED_T3_DIR:
     "where the embedded T3 server's build is: the app sets it, or a checkout's build",
