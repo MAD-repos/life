@@ -440,6 +440,33 @@ test("bubbles-card-shown-whole: an agent's card with bubbles is asked, every bub
   expect(asked?.draft?.text).toBeUndefined();
 });
 
+test("revise-from-phone-wire: his phone's `revise` on an agent's draft card is answered `revising`, the card still open", async () => {
+  const card = await submitOwnerRequest("planner", {
+    context: "A made-up reason to ask.",
+    deadline: new Date(clocks.clock().getTime() + DAY).toISOString(),
+    draft: bubblesDraft,
+    options: [
+      { id: "send", label: "Send it", outgoing: true },
+      { id: "wait", label: "Wait" },
+    ],
+    question: "Tell Mai you are on your way?",
+    title: "Answer Mai",
+  });
+  const revised = await call(
+    "answer_request_for_owner",
+    { ref: card.id, revise: "Shorter" },
+    PHONE
+  );
+  expect(revised.isError, revised.content[0]?.text).toBe(false);
+  const answer = JSON.parse(revised.content[0]?.text ?? "{}");
+  expect(answer).toMatchObject({ kind: "revising", ref: card.id });
+  expect(readAll().get(card.id)?.revision?.words).toBe("Shorter");
+  expect(
+    agentQuestionsNow(new Date()).find((d) => d.id === card.id)?.state
+  ).toBe("open");
+  expectWire("answer_request_for_owner_revising", answer, true);
+});
+
 test("edit-as-is-answers-returned-ref: `edit` takes only `{bubbles}`; a string edit is refused", async () => {
   const { cardVersion, ref } = JSON.parse(
     (await askTyped(PHONE)).content[0]?.text ?? "{}"
