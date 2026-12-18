@@ -220,7 +220,6 @@ public struct DraftView: View {
     /// The card and the notification show the chat's last messages above the draft; the chat page and the matter
     /// page show none (the chat is right there, the matter is the minimal place).
     private var showsRecent: Bool { (context == .card || context == .notification) && section != .outgoing }
-    /// Where the chat's last messages show above a chat draft, its note sits right over the outgoing bubbles.
     /// The note sits right over what goes when the chat's last messages, or a mail's thread line, show above it.
     private var isNoteOverBubbles: Bool {
         showsRecent && (!draft.isMail || draft.mailSheet(isRecipientGuessed: isGuessed)?.thread != nil)
