@@ -46,6 +46,12 @@
         "label": "I'll handle it",
         "takesOver": true,
         "takes": null
+      },
+      {
+        "icon": "drop",
+        "id": "no-reply",
+        "label": "No reply needed",
+        "takes": null
       }
     ],
     "plan": null,
@@ -105,6 +111,12 @@
         "id": "take-over",
         "label": "I'll handle it",
         "takesOver": true,
+        "takes": null
+      },
+      {
+        "icon": "drop",
+        "id": "no-reply",
+        "label": "No reply needed",
         "takes": null
       }
     ],
@@ -405,6 +417,12 @@
         "label": "I'll handle it",
         "takesOver": true,
         "takes": null
+      },
+      {
+        "icon": "drop",
+        "id": "no-reply",
+        "label": "No reply needed",
+        "takes": null
       }
     ],
     "plan": null,
@@ -464,6 +482,12 @@
         "id": "take-over",
         "label": "I'll handle it",
         "takesOver": true,
+        "takes": null
+      },
+      {
+        "icon": "drop",
+        "id": "no-reply",
+        "label": "No reply needed",
         "takes": null
       }
     ],
@@ -528,6 +552,12 @@
         "id": "take-over",
         "label": "I'll handle it",
         "takesOver": true,
+        "takes": null
+      },
+      {
+        "icon": "drop",
+        "id": "no-reply",
+        "label": "No reply needed",
         "takes": null
       }
     ],

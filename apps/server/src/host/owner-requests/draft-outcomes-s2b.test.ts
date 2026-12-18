@@ -14,6 +14,7 @@ import { recordCorrection } from "../../memory/corrections/record-corrections";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { deliveriesFileOf } from "../../memory/matters/matter-delivery";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
+import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
 import { agentRequestOf } from "../../memory/owner-requests/owner-request-problems";
 import { STALE_OWNER_REQUEST } from "../../memory/owner-requests/owner-request-version";
 import {
@@ -101,7 +102,6 @@ const seedDraftCard = (opts: {
     id: string;
     label: string;
     outgoing?: true;
-    takesOver?: true;
   }[];
   origin?: "typed";
   subject?: string;
@@ -536,4 +536,152 @@ test("S2b chat draft visibility caps a Later hold by the card's deadline", async
   expect(
     [...laterRead.cards.values()].flat().some((c) => c.id === cardId)
   ).toBe(true);
+});
+
+test("S2b P1 safety: draft card whose subject is the matter with several steps closes nothing on 'No reply needed' and leaves plain-no 'drop' as drop-only", async () => {
+  const matterId = "matter_2b0000000007";
+  const todo1 = "entry_2b0000000007";
+  const todo2 = "entry_2b0000000008";
+  const cardDropId = "dec_2b0000000007";
+  const cardNoReplyId = "dec_2b0000000008";
+
+  appendJsonl(LEDGER, LedgerEntry, [
+    action({
+      after: { list: "Home", title: "Pay garage deposit" },
+      at: "2026-12-18T09:00:00.000Z",
+      id: todo1,
+      target: "reminder:car01",
+    }),
+    action({
+      after: { list: "Home", title: "Pick up car" },
+      at: "2026-12-18T09:05:00.000Z",
+      id: todo2,
+      target: "reminder:car02",
+    }),
+  ]);
+  seedMatterEvents([
+    {
+      at: "2026-12-18T09:00:00.000Z",
+      goal: "Handle car repair",
+      id: matterId,
+      matterKey: matterId,
+      primary: { at: "2026-12-18T09:00:00.000Z", ref: todo1 },
+      steps: [
+        { kind: "todo_item", ref: todo1, text: "Pay garage deposit" },
+        { kind: "todo_item", ref: todo2, text: "Pick up car" },
+      ],
+      title: "Car repair",
+    },
+  ]);
+
+  // Asker gave plain-no "Don't send" (`id: "drop"`), subject is the matter itself (not an open step).
+  seedDraftCard({
+    id: cardDropId,
+    matter: matterId,
+    options: [
+      { id: "send", label: "Send", outgoing: true },
+      { icon: "drop", id: "drop", label: "Don't send" },
+    ],
+    subject: matterId,
+  });
+  seedDraftCard({
+    id: cardNoReplyId,
+    matter: matterId,
+    options: [
+      { id: "send", label: "Send", outgoing: true },
+      { icon: "drop", id: "drop", label: "Don't send" },
+    ],
+    subject: matterId,
+  });
+
+  const todoSpy = spyOn(
+    await import("../acts/change-todo-item"),
+    "changeMatterTodoItems"
+  ).mockResolvedValue([]);
+
+  try {
+    const cards = await readInboxCards();
+    const cardDrop = cards.find((c) => c.ref === cardDropId);
+    expect(cardDrop).toBeDefined();
+
+    // Plain-no "Don't send" keeps its old meaning: NO `closes` slot, no `end` act, removes nothing.
+    const dropOpt = cardDrop?.options.find((o) => o.id === "drop");
+    expect(dropOpt).toBeDefined();
+    expect(dropOpt?.closes).toBeUndefined();
+
+    // Explicit synthesized "No reply needed" has empty `closes` (`no_matter`), never `allOpen`.
+    const noReplyOpt = cardDrop?.options.find((o) => o.closes !== undefined);
+    expect(noReplyOpt?.id).toBe("no-reply");
+    expect(noReplyOpt?.closes).toEqual({
+      action: "drop",
+      matter: null,
+      matterOutcome: "no_matter",
+      remainingSteps: 0,
+      steps: [],
+      todoItems: [],
+    });
+
+    // Tapping "Don't send" records a plain drop and removes zero to-dos; matter stays open.
+    await call(cardDropId, {
+      cardVersion: cardDrop!.cardVersion,
+      options: ["drop"],
+    });
+    expect(todoSpy).not.toHaveBeenCalled();
+    expect(readMatterById(matterId)?.lifecycle).toBe("open");
+
+    // Tapping "No reply needed" when subject is the matter also removes zero to-dos and keeps matter open.
+    const cardNoReply = cards.find((c) => c.ref === cardNoReplyId);
+    const noReplyResult = await call(cardNoReplyId, {
+      cardVersion: cardNoReply!.cardVersion,
+      options: ["no-reply"],
+    });
+    expect(noReplyResult).toMatchObject({
+      changed: {
+        ended: undefined,
+        outcome: "no_reply_needed",
+        state: "answered",
+      },
+      send: null,
+    });
+    expect(todoSpy).not.toHaveBeenCalled();
+    expect(readMatterById(matterId)?.lifecycle).toBe("open");
+  } finally {
+    todoSpy.mockRestore();
+  }
+});
+
+test("S2b P2 hand edit: 3-option draft card folds to 5 options on read, edits cleanly without hitting max-4 storage cap, and keeps take-over + no-reply on the copy", async () => {
+  const cardId = "dec_2b0000000009";
+  seedDraftCard({
+    id: cardId,
+    options: [
+      { id: "send", label: "Send", outgoing: true },
+      { id: "wait", label: "Later" },
+      { id: "shorter", label: "Make shorter" },
+    ],
+  });
+
+  const before = readAll().get(cardId);
+  expect(before?.options).toHaveLength(5);
+  expect(before?.askedOptions).toHaveLength(3);
+
+  const edited = await editDraftByHand(
+    cardId,
+    { bubbles: [{ i: 0, text: "See you at seven instead." }] },
+    NOW
+  );
+  expect(edited.id).not.toBe(cardId);
+  expect(edited.cardVersion).toMatch(/^[0-9a-f]{16}$/);
+
+  const copy = readAll().get(edited.id);
+  expect(copy?.askedOptions).toHaveLength(3);
+  expect(copy?.options.some((o) => o.takesOver === true)).toBe(true);
+  expect(copy?.options.some((o) => o.id === "no-reply")).toBe(true);
+
+  // The hand-edited copy is answerable in inbox with the returned cardVersion.
+  const cards = await readInboxCards();
+  const inboxCopy = cards.find((c) => c.ref === edited.id);
+  expect(inboxCopy?.cardVersion).toBe(edited.cardVersion);
+  expect(inboxCopy?.options.some((o) => o.role === "take-over")).toBe(true);
+  expect(inboxCopy?.options.some((o) => o.closes !== undefined)).toBe(true);
 });

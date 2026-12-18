@@ -557,14 +557,6 @@ test("the chat page's wire: what a chat takes from its send path, and its open c
     options: [
       { icon: "send", id: "send", label: "Send", outgoing: true, role: "send" },
       {
-        closes: {
-          action: "drop",
-          matter: null,
-          matterOutcome: "no_matter",
-          remainingSteps: 0,
-          steps: [],
-          todoItems: [],
-        },
         icon: "drop",
         id: "drop",
         label: "Don't send",

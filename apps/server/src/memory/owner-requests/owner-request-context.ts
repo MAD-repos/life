@@ -2,7 +2,6 @@ import { LIFE_ASKER } from "../../core/life-names";
 import type { RequestForOwnerGroup } from "../../core/request-for-owner-group";
 import type { InferredPerson } from "../../records/inferred-person";
 import type { MatterNow } from "../../records/matter-event";
-import { optionRoleOf } from "../../wire/answer-icon";
 import type { AgentHold } from "../matters/held-matters";
 import { newMatterOffersOf } from "../matters/matter-list";
 import type { MatterStepNow } from "../matters/matter-steps";
@@ -28,7 +27,7 @@ import type {
 import type { AnswerClosure, RequestForOwner } from "./requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "./requests-for-owner";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
-import { isPlainNoOf } from "./submitted-request-state";
+import { isDraftNoReplyId } from "./submitted-request-state";
 
 // What every kind of check builder shares (`owner-request-model.ts`): the lookups made once (`Ctx`) and a guess ranked by what rides on it.
 
@@ -389,23 +388,17 @@ const closureEndsOf = (
       option.icon === "no";
     return { action: isDrop ? "drop" : "done", ends: option.ends };
   }
-  if (d.hasDraft === true && isPlainNoOf(option)) {
-    const role = optionRoleOf(
-      { group: "agent question" },
-      { ...option, label: option.label ?? "" }
-    );
-    if (role !== "put-off" && role !== "later") {
-      const hasStepSubject =
-        d.subject !== null &&
-        d.subject !== undefined &&
-        d.subject !== "" &&
-        d.subject !== d.matter;
-      return {
-        action: "drop",
-        ends: hasStepSubject ? "step" : "matter",
-        isImplicitDraftClose: true,
-      };
-    }
+  if (
+    d.hasDraft === true &&
+    option.takesOver !== true &&
+    option.outgoing !== true &&
+    isDraftNoReplyId(option.id)
+  ) {
+    return {
+      action: "drop",
+      ends: "step",
+      isImplicitDraftClose: true,
+    };
   }
   return undefined;
 };
@@ -464,15 +457,19 @@ export function resolveOptionClosureOf<
         : index.ownerStepByRef.get(subjectRef);
   const of = v ?? own;
   const allOpen = of === undefined ? [] : openClosingStepsOf(of);
-  const isStepOnly =
-    spec.isImplicitDraftClose === true
-      ? subjectRef !== undefined && allOpen.some((s) => s.ref === subjectRef)
-      : spec.ends === "step";
+  const isStepOnly = spec.ends === "step";
   const closing = isStepOnly
     ? allOpen.filter((s) => s.ref === subjectRef)
     : allOpen;
+  // An implicit draft close ("No reply needed") closes only the open subject step — never unrelated steps on the matter.
+  const hasAffectedMatter =
+    v !== undefined &&
+    (spec.isImplicitDraftClose !== true || closing.length > 0);
   const closeWhole =
-    !isStepOnly || (closing.length > 0 && closing.length === allOpen.length);
+    spec.isImplicitDraftClose === true
+      ? hasAffectedMatter && closing.length === allOpen.length
+      : !isStepOnly ||
+        (closing.length > 0 && closing.length === allOpen.length);
   const isEnded =
     subjectRef !== undefined &&
     matters.some((m) =>
@@ -488,7 +485,7 @@ export function resolveOptionClosureOf<
   const todoItems = sortedSteps
     .filter((s) => s.kind === "todo_item")
     .map(({ ref, text }) => ({ ref, text }));
-  const matterOutcome = v
+  const matterOutcome = hasAffectedMatter
     ? closeWhole
       ? ("closes_matter" as const)
       : ("keeps_matter_open" as const)
@@ -498,14 +495,16 @@ export function resolveOptionClosureOf<
     closing,
     closure: {
       action: spec.action,
-      matter: v ? { id: v.id, name: v.name ?? v.id } : null,
+      matter: hasAffectedMatter ? { id: v.id, name: v.name ?? v.id } : null,
       matterOutcome,
       remainingSteps:
-        v && !closeWhole ? Math.max(0, allOpen.length - closing.length) : 0,
+        hasAffectedMatter && !closeWhole
+          ? Math.max(0, allOpen.length - closing.length)
+          : 0,
       steps: sortedSteps,
       todoItems,
     },
-    matterId: v ? v.id : undefined,
+    matterId: hasAffectedMatter ? v.id : undefined,
     problem:
       spec.isImplicitDraftClose !== true &&
       isStepOnly &&

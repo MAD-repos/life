@@ -1,6 +1,5 @@
 import type { z } from "zod";
 import { MIN } from "../../core/clock";
-import { optionRoleOf } from "../../wire/answer-icon";
 import { isNewMessageDraft, isSendable } from "../asks/draft";
 import { apifyRunOf, eventOf } from "../asks/needs";
 import { CHANGED_DRAFT, chatKeyOf, isPending } from "./draft-contest";
@@ -25,8 +24,8 @@ import type {
   AnswerWithdrawn,
   DoneSeen,
   Ended,
+  FoldedOption,
   SendFailed,
-  StoredOption,
   SubmittedRequestDetails,
   SubmittedRequestEvent,
   SubmittedRequestForOwner,
@@ -183,13 +182,12 @@ const PLAIN_NO_IDS = new Set([
   "skip",
   "stop",
 ]);
-/** Draft-specific plain-no id added by S2b ("No reply needed"); kept separate from `PLAIN_NO_IDS` to preserve baseline stability. */
-const DRAFT_NO_REPLY_IDS = new Set(["no-reply"]);
+/** Draft-specific explicit "No reply needed" option id (kept separate from `PLAIN_NO_IDS` so existing plain-no options like `drop`/`no`/`skip` keep their old drop-only meaning). */
+export const isDraftNoReplyId = (id: string) => id === "no-reply";
 
 /** Whether an option is the owner's "I'll handle it" take-over on a draft card (keeps obligation open, stops Life drafting; distinct from plain no / Drop). */
-export const isTakeOverOf = (
-  o: Pick<z.infer<typeof StoredOption>, "takesOver">
-) => o.takesOver === true;
+export const isTakeOverOf = (o: Pick<FoldedOption, "takesOver">) =>
+  o.takesOver === true;
 
 /** Whether he answered card `d` with "I'll handle it" (`isTakeOverOf`: obligation stays open, Life stops drafting). */
 export const isTakenOverOf = (
@@ -207,23 +205,19 @@ export const isPlainNoOf = (o: {
 }) =>
   !isTakeOverOf(o) &&
   (PLAIN_NO_IDS.has(o.id) ||
-    DRAFT_NO_REPLY_IDS.has(o.id) ||
+    isDraftNoReplyId(o.id) ||
     (o.icon !== undefined && o.icon !== "" && DROP_ICONS.includes(o.icon)));
 
-/** Whether `o` is a visible (non-put-off) closing negative option ("No reply needed") on a non-typed draft card. */
+/** Whether `o` is the explicit "No reply needed" option on a non-typed draft card (never hijacks unrelated plain-no options like `drop`, `no`, `skip`, `cancel`, `dont-send`). */
 export const isDraftNoReplyOptionOf = (
   d: Pick<SubmittedRequestForOwner, "draft" | "origin">,
-  o: Pick<
-    z.infer<typeof StoredOption>,
-    "icon" | "id" | "label" | "outgoing" | "takesOver"
-  >
-) => {
-  if (d.draft === undefined || isOwnerComposedMessage(d) || !isPlainNoOf(o)) {
-    return false;
-  }
-  const role = optionRoleOf({ group: "agent question" }, o);
-  return role !== "put-off" && role !== "later";
-};
+  o: Pick<FoldedOption, "id" | "outgoing" | "takesOver">
+) =>
+  d.draft !== undefined &&
+  !isOwnerComposedMessage(d) &&
+  !isTakeOverOf(o) &&
+  o.outgoing !== true &&
+  isDraftNoReplyId(o.id);
 
 /** Whether he answered card `d` with its plain no (`isPlainNoOf`: any of its ids or drop icons counts as his Drop / No reply needed; never `takesOver`). */
 export const isDroppedOf = (
@@ -233,7 +227,7 @@ export const isDroppedOf = (
     d.options.some((o) => o.id === id && isPlainNoOf(o))
   ) === true;
 
-/** Whether he answered a non-typed draft card with its closing "No reply needed" option (`isDraftNoReplyOptionOf`). */
+/** Whether he answered a non-typed draft card with its explicit "No reply needed" option (`isDraftNoReplyOptionOf`). */
 export const isNoReplyNeededAnsweredOf = (
   d: Pick<SubmittedRequestForOwner, "answer" | "draft" | "options" | "origin">
 ) =>
@@ -241,7 +235,7 @@ export const isNoReplyNeededAnsweredOf = (
     d.options.some((o) => o.id === id && isDraftNoReplyOptionOf(d, o))
   ) === true;
 
-/** Distinct semantic outcome for a draft card's non-sending negative answer: `"take_over"` ("I'll handle it") vs `"no_reply_needed"` (closes obligation); undefined otherwise. */
+/** Distinct semantic outcome for a draft card's non-sending negative answer: `"take_over"` ("I'll handle it") vs `"no_reply_needed"` ("No reply needed"); undefined otherwise. */
 export const draftReplyOutcomeOf = (
   d: Pick<SubmittedRequestForOwner, "answer" | "draft" | "options" | "origin">
 ): "no_reply_needed" | "take_over" | undefined => {
@@ -258,17 +252,15 @@ export const draftReplyOutcomeOf = (
 };
 
 /**
- * Every card can be dropped for good (his ask of 8 Dec 2026); on a non-typed draft card, Life also guarantees two
- * distinct non-outgoing options so DraftAnswerBar can bind by role (`take-over`) and `closes` (`No reply needed`)
- * without relying on labels.
+ * Every card can be dropped for good (his ask of 8 Dec 2026); on a non-typed draft card, Life also adds read-time
+ * non-outgoing options for "I'll handle it" (`role: "take-over"`) and "No reply needed" (`closes`) so DraftAnswerBar
+ * binds by role and `closes` without relying on labels, while preserving original `askedOptions` for storage copies.
  */
-const withRequiredOptionsOf = <
-  D extends Pick<SubmittedRequestDetails, "draft" | "options" | "origin">,
->(
-  d: D
-): D => {
+const withRequiredOptionsOf = (
+  d: SubmittedRequestDetails
+): Omit<SubmittedRequestForOwner, "state"> => {
   if (d.draft !== undefined && !isOwnerComposedMessage(d)) {
-    const options = [...d.options];
+    const options: FoldedOption[] = [...d.options];
     if (!options.some(isTakeOverOf)) {
       const id = options.some((o) => o.id === "take-over")
         ? "handle-it"
@@ -276,17 +268,17 @@ const withRequiredOptionsOf = <
       options.push({ id, label: "I'll handle it", takesOver: true });
     }
     if (!options.some((o) => isDraftNoReplyOptionOf(d, o))) {
-      const id = options.some((o) => o.id === "no-reply")
-        ? "drop-reply"
-        : "no-reply";
-      options.push({ icon: "drop", id, label: "No reply needed" });
+      options.push({ icon: "drop", id: "no-reply", label: "No reply needed" });
     }
-    return options.length === d.options.length ? d : { ...d, options };
+    return options.length === d.options.length
+      ? d
+      : { ...d, askedOptions: d.options, options };
   }
   return d.options.some(isPlainNoOf)
     ? d
     : {
         ...d,
+        askedOptions: d.options,
         options: [...d.options, { icon: "drop", id: "drop", label: "Drop" }],
       };
 };
@@ -450,13 +442,13 @@ export const askerStateOf = (
 
 export type Act = "add" | "end" | "look" | "run" | "send";
 
-/** What an option does when he picks it alone with no words: `send` the card's draft (its `outgoing` option), `look` for its step done (`looks`, while Life can), `end` its step or matter (`ends`, or a matter-backed draft card's "No reply needed"), else nothing. */
+/** What an option does when he picks it alone with no words: `send` the card's draft (its `outgoing` option), `look` for its step done (`looks`, while Life can), `end` its step or matter (`ends`, or a step-anchored draft card's "No reply needed"), else nothing. */
 export const actOfOption = (
   d: Pick<
     SubmittedRequestForOwner,
-    "doneSeenBy" | "draft" | "matter" | "needs" | "origin"
+    "doneSeenBy" | "draft" | "matter" | "needs" | "origin" | "subject"
   >,
-  o?: z.infer<typeof StoredOption>
+  o?: FoldedOption
 ) => {
   if (o?.adds && eventOf(d.needs)) {
     return "add";
@@ -476,6 +468,9 @@ export const actOfOption = (
   if (
     o !== undefined &&
     d.matter !== undefined &&
+    d.subject !== undefined &&
+    d.subject !== "" &&
+    d.subject !== d.matter &&
     isDraftNoReplyOptionOf(d, o)
   ) {
     return "end";
@@ -487,7 +482,13 @@ export const actOfOption = (
 export const actOf = (
   d: Pick<
     SubmittedRequestForOwner,
-    "doneSeenBy" | "draft" | "matter" | "needs" | "options" | "origin"
+    | "doneSeenBy"
+    | "draft"
+    | "matter"
+    | "needs"
+    | "options"
+    | "origin"
+    | "subject"
   >,
   options: string[],
   note?: string
