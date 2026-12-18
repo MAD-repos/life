@@ -42,17 +42,31 @@ export const shownClipsOf = (
   };
 };
 
-/** What a voice sounds like when Life is sure it is no one he knows: a sure `media` or `stranger` consensus with no person suggested. */
+/** What a voice sounds like when Life is sure it is no one he knows: a sure `media` or `stranger` consensus with no person suggested, and no strong sound match to a known person saying otherwise. */
 const soundsLikeOf = (
-  item: Pick<GuessedQueueItem, "consensus">,
+  people: Pick<People, "names" | "resolve">,
+  item: GuessedQueueItem,
   who: string | null
 ): "media" | "stranger" | undefined => {
   const c = item.consensus;
-  return !who &&
-    c?.confidence === "sure" &&
-    (c.kind === "media" || c.kind === "stranger")
-    ? c.kind
-    : undefined;
+  if (
+    who ||
+    c?.confidence !== "sure" ||
+    (c.kind !== "media" && c.kind !== "stranger")
+  ) {
+    return undefined;
+  }
+  const sound =
+    item.isLikely && item.personId
+      ? voicePersonOf(
+          people.resolve,
+          item.personId,
+          item.names?.[item.personId]
+        )
+      : null;
+  return sound && (sound === OWNER || people.names.has(sound))
+    ? undefined
+    : c.kind;
 };
 
 /** The answer a voice that sounds like TV or a stranger offers first. */
@@ -100,7 +114,7 @@ export const voiceConfirmationsOf = (
         .map(people.partyOf);
       const [first] = evidence;
       const who = known ? people.nameOf(known) : null;
-      const soundsLike = soundsLikeOf(item, who);
+      const soundsLike = soundsLikeOf(people, item, who);
       // "Yes" only when a suggestion is in use; what it sounds like first when Life hears TV or a stranger, so the phone fills that answer.
       const offered = LIFE_OWNER_REQUESTS.voice.options.filter(
         (o) => who || o.id !== "is-them"
@@ -136,7 +150,6 @@ export const voiceConfirmationsOf = (
         ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
         said: null,
         since: null,
-        ...(soundsLike ? { soundsLike } : {}),
         // The person Life suggests, what makes it a guess in use; null: none (`openingPartOf`).
         subject: who ? known : null,
         title: LIFE_OWNER_REQUESTS.voice.title,

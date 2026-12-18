@@ -122,7 +122,6 @@ test("a voice Life is sure is TV or a stranger asks that first, never names anyo
   const [tv] = voiceConfirmationsOf(people, [
     itemOf({ confidence: "sure", kind: "media" }),
   ]);
-  expect(tv?.check.soundsLike).toBe("media");
   expect(tv?.check.question).toBe("Is this TV or a video?");
   expect(ids(tv!.check)).toEqual([
     "media",
@@ -135,7 +134,6 @@ test("a voice Life is sure is TV or a stranger asks that first, never names anyo
   const [stranger] = voiceConfirmationsOf(people, [
     itemOf({ confidence: "sure", kind: "stranger" }),
   ]);
-  expect(stranger?.check.soundsLike).toBe("stranger");
   expect(stranger?.check.question).toBe("Is this a stranger?");
   expect(ids(stranger!.check)[0]).toBe("not-anyone-i-know");
 
@@ -143,7 +141,6 @@ test("a voice Life is sure is TV or a stranger asks that first, never names anyo
   const [unsure] = voiceConfirmationsOf(people, [
     itemOf({ confidence: "likely", kind: "media" }),
   ]);
-  expect(unsure?.check.soundsLike).toBeUndefined();
   expect(unsure?.check.question).toBe("Who is this?");
   expect(ids(unsure!.check)).toEqual([
     "this-is",
@@ -152,10 +149,23 @@ test("a voice Life is sure is TV or a stranger asks that first, never names anyo
     "not-relevant",
   ]);
 
+  // A strong sound match to someone he knows says otherwise: no TV first, a plain "Who is this?".
+  const heardAsDana = {
+    ...itemOf({ confidence: "sure", kind: "media" }),
+    isLikely: true,
+    personId: "spk-dana",
+  } as GuessedQueueItem;
+  const soundPeople = {
+    ...people,
+    resolve: (id: string) => (id === "spk-dana" ? "person:dana" : null),
+  } as unknown as typeof people;
+  const [contested] = voiceConfirmationsOf(soundPeople, [heardAsDana]);
+  expect(contested?.check.question).toBe("Who is this?");
+  expect(ids(contested!.check)[0]).toBe("this-is");
+
   const [dana] = voiceConfirmationsOf(people, [
     itemOf({ confidence: "sure", kind: "person", person: "person:dana" }),
   ]);
-  expect(dana?.check.soundsLike).toBeUndefined();
   expect(dana?.check.question).toBe("Is this Dana?");
   expect(ids(dana!.check)[0]).toBe("is-them");
 });

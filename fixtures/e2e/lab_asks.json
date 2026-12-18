@@ -74,6 +74,11 @@
             "icon": "person"
           },
           {
+            "id": "not-anyone-i-know",
+            "label": "A stranger",
+            "takes": null
+          },
+          {
             "id": "media",
             "label": "TV, video or music",
             "takes": null
@@ -105,7 +110,8 @@
           }
         ],
         "openingPart": "questions",
-        "cardVersion": "0000000000000000"
+        "cardVersion": "0000000000000000",
+        "subject": "person:nora"
       },
       "kind": "ask",
       "later": null,
@@ -187,6 +193,11 @@
             "label": "Someone else…",
             "takes": "person",
             "icon": "person"
+          },
+          {
+            "id": "not-anyone-i-know",
+            "label": "A stranger",
+            "takes": null
           },
           {
             "id": "media",
@@ -273,6 +284,11 @@
             "label": "Someone else…",
             "takes": "person",
             "icon": "person"
+          },
+          {
+            "id": "not-anyone-i-know",
+            "label": "A stranger",
+            "takes": null
           },
           {
             "id": "media",

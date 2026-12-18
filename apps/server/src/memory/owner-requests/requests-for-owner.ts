@@ -308,8 +308,6 @@ export interface RequestForOwner {
   session?: string;
   /** What follows the open step an ending check asks about, "since then": what makes Life think it is done, with who said it and when; null for every other kind. */
   since: Said | null;
-  /** A voice's: what Life hears it as when sure it is no one he knows (TV or a stranger), its answer then offered first; absent when it hears a person or is unsure, and on every other kind. */
-  soundsLike?: "media" | "stranger";
   /** What in his life it belongs to, when not `ref` itself: a matter step, `project:<id>`, `area:<id>`; for a voice, the person the voice server suggests; null: none. */
   subject: string | null;
   /** A guessed person's suggestions for "Someone else…": the people its matter is with, offered first; never who the card is about. Absent on other kinds. */

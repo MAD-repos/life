@@ -1,138 +1,197 @@
+import LifeReadState
 import LifeThreadState
 import LifeWire
 import LifeUI
 import SwiftUI
 
+/// The voices page (his pick of 18 Dec 2026, `docs/design/2026-12-18-voice-naming/`): the list of voices waiting is the
+/// way in (`VoicesList`); a row opens that one voice and comes back to the list, "One by one" goes through every voice
+/// and comes back to the list. One voice at a time is the moment first, then Life's guess and its reason, then the
+/// answers: one filled when Life guesses (a person, or TV or a stranger), else the people it may be, him first.
+/// Nothing is named without his own tap on that voice.
 struct VoicesFullScreenContent: View {
     private static let pillMinimumScale: CGFloat = 0.7
+    /// How long a voice takes to arrive (`Motion.nextStep`): its answers take no tap until then, so a tap meant for the
+    /// voice that left never lands on the next.
+    private static let arriving: TimeInterval = 0.55
+
+    /// What he chose to see: the list, one voice he tapped, or every voice one by one.
+    enum Showing: Equatable {
+        case list
+        case one(String)
+        case walk(CardWalk)
+    }
 
     let presentationID: UUID
+    /// A voice to open on (a link to one voice); nil: the list.
     var initialRef: String?
-    @State private var selectedRef: String?
+    @State private var chosen: Showing?
     @State private var clip = 0
     /// The answer he tapped last: its pill spins while Life takes it.
     @State private var tapped: String?
+    /// When the voice shown arrived: taps wait for it to finish arriving.
+    @State private var arrivedAt = Date.distantPast
     @Environment(LifeStore.self) private var life
     @Environment(\.calendar) private var calendar
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var size
 
     private var asks: [RequestThreadItem] { life.cards.voiceAsks }
+    private var openRefs: [String] { asks.map(\.ref) }
+    private var showing: Showing { chosen ?? initialRef.map(Showing.one) ?? .list }
+
+    /// The voice to draw now: the one he chose while it waits; a walk's next waiting one once he answered it.
     private var current: RequestForOwner? {
-        asks.first { $0.ref == (selectedRef ?? initialRef) }?.requestForOwner ?? asks.first?.requestForOwner
+        let isOpen = { (ref: String) in openRefs.contains(ref) }
+        let ref: String? =
+            switch showing {
+            case .list: nil
+            case .one(let ref): isOpen(ref) ? ref : nil
+            case .walk(let walk): isOpen(walk.ref) ? walk.ref : walk.next(isOpen: isOpen)?.ref
+            }
+        return ref.flatMap { ref in asks.first { $0.ref == ref }?.requestForOwner }
     }
+
     private var action: ActionState<ActionProof> { current.map { life.state(of: .answer(ref: $0.ref)) } ?? .idle }
     private var isRunning: Bool { action.isRunning }
 
     var body: some View {
-        Group {
+        ZStack(alignment: .topLeading) {
             if let ownerRequest = current {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                        // Its own question: "Yes" answers the name in it.
-                        Text(ownerRequest.question.isEmpty ? "Who is this?" : ownerRequest.question)
-                            .font(.header)
-                            .foregroundStyle(Palette.fg)
-                        Text(heard(ownerRequest))
-                            .font(.line)
-                            .foregroundStyle(Palette.muted)
-                    }
-
-                    if let last = life.cards.namedVoice, last.ref != ownerRequest.ref { lastLine(last) }
-                    if hasHeld { heldLine }
-                    if !ownerRequest.clips.isEmpty { moment(ownerRequest) }
-
-                    let isNaming = life.cards.naming == ownerRequest.ref
-                    if !isNaming,
-                        let why = suggestion(ownerRequest).flatMap({ guess in
-                            ownerRequest.voiceGuesses?.first { $0.person.ref == guess.ref }?.why
-                        })
-                    {
-                        Text(why)
-                            .font(.line)
-                            .foregroundStyle(Palette.muted)
-                    }
-
-                    if !isNaming, suggestion(ownerRequest) == nil, ownerRequest.namingOption != nil {
-                        let guesses = Array(ownerRequest.likelyPeople.filter { !$0.isOwner }.prefix(6))
-                        if !guesses.isEmpty {
-                            PersonChips(people: guesses + [.owner]) { party in
-                                pickVoiceCandidate(party, on: ownerRequest, life: life)
-                            }
-                        }
-                    }
-
-                    if isNaming {
-                        naming(ownerRequest)
-                    } else {
-                        answers(ownerRequest)
-                    }
-                    // His last tap that did not go through, until he taps again.
-                    if case .failed(let failure, _) = action {
-                        Text(failure.line(sends: false))
-                            .font(.line)
-                            .foregroundStyle(Palette.flag)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier(AID.askFailure(ownerRequest.ref))
-                    }
-                }
-                .allowsHitTesting(!isRunning)
-                .motion(Motion.standard, value: life.cards.naming)
-                .motion(Motion.standard, value: ownerRequest.ref)
-                .onChange(of: ownerRequest.ref) { previous, _ in
-                    clip = 0
-                    if life.cards.naming == previous { life.cards.naming = nil }
-                    tapped = nil
-                }
-                // A name picked or typed (the list, or Ask Life's Send) leaves the people: the pill that opened them spins.
-                .onChange(of: life.cards.naming) { previous, current in
-                    if previous == ownerRequest.ref, current == nil { tapped = voiceNamingPill(ownerRequest) }
-                }
-                .onDisappear {
-                    if life.cards.naming == ownerRequest.ref { life.cards.naming = nil }
-                }
+                voice(ownerRequest).id(ownerRequest.ref).appears(Motion.nextStep)
             } else {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    if hasHeld { heldLine }
-                    NoticeBlock(
-                        title: "All voices named",
-                        message: "Nothing left to name right now.",
-                        isSettled: true,
-                        mark: .tick
-                    )
-                    Button(PhoneCopy.backToChat) { dismiss() }
-                        .buttonStyle(.pill(.quiet))
-                }
-                .padding(.top, Metrics.Spacing.l)
+                VoicesList(
+                    named: life.cards.namedVoices.filter { !openRefs.contains($0.ref) },
+                    heard: heard,
+                    open: { ref in show(.one(ref)) },
+                    oneByOne: { CardWalk(openRefs, isOpen: { _ in true }).map { show(.walk($0)) } }
+                )
+                .appears(Motion.replaces)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .motion(Motion.standard, value: current?.ref)
+        // The waiting voices changed: a walk keeps what came since at its end and its place; a voice he tapped and
+        // answered gives way to the list.
+        .onChange(of: openRefs) { _, refs in
+            switch showing {
+            case .list: break
+            case .one(let ref): if !refs.contains(ref) { chosen = .list }
+            case .walk(let walk):
+                let more = walk.adding(refs)
+                chosen =
+                    refs.contains(more.ref) ? .walk(more) : more.next(isOpen: refs.contains).map(Showing.walk) ?? .list
             }
         }
         .onAppear {
             life.cards.registerOpenedAsk(id: presentationID)
-            if let ref = current?.ref {
-                life.cards.changeOpenedAsk(id: presentationID, .open(ref))
-            } else {
-                life.cards.changeOpenedAsk(id: presentationID, .clear)
-            }
+            life.cards.changeOpenedAsk(id: presentationID, current.map { .open($0.ref) } ?? .clear)
         }
-        .onChange(of: current?.ref) { _, ref in
-            if let ref {
-                life.cards.changeOpenedAsk(id: presentationID, .open(ref))
-            } else {
-                life.cards.changeOpenedAsk(id: presentationID, .clear)
-            }
+        .onChange(of: current?.ref) { previous, ref in
+            if let previous, life.cards.naming == previous { life.cards.naming = nil }
+            (clip, tapped, arrivedAt) = (0, nil, Date())
+            life.cards.changeOpenedAsk(id: presentationID, ref.map { .open($0) } ?? .clear)
         }
         .onDisappear { life.cards.closeOpenedAsk(id: presentationID) }
     }
 
-    private func heard(_ requestForOwner: RequestForOwner) -> String {
-        guard let latest = requestForOwner.clips.max(by: { ($0.at ?? .distantPast) < ($1.at ?? .distantPast) }),
-            let at = latest.at
-        else { return "Heard" }
-        let zone = calendar.atZone(latest.timeZone).timeZone
+    private func show(_ next: Showing) {
+        (clip, tapped) = (0, nil)
+        chosen = next
+    }
+
+    /// Past the voice he is on without answering it: the next one of a walk, else the list. It stays until he says.
+    private func skip(_ ref: String) {
+        guard case .walk(let walk) = showing,
+            let next = walk.next(isOpen: { $0 != ref && openRefs.contains($0) })
+        else { return show(.list) }
+        show(.walk(next))
+    }
+
+    // MARK: One voice
+
+    private func voice(_ ownerRequest: RequestForOwner) -> some View {
+        let isNaming = life.cards.naming == ownerRequest.ref
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                // Its own question: "Yes" answers the name in it.
+                Text(ownerRequest.question.isEmpty ? "Who is this?" : ownerRequest.question)
+                    .font(.header)
+                    .foregroundStyle(Palette.fg)
+                Text(heardLine(ownerRequest))
+                    .font(.line)
+                    .foregroundStyle(Palette.muted)
+            }
+
+            if hasHeld { heldLine }
+            if !ownerRequest.clips.isEmpty { moment(ownerRequest) }
+
+            if !isNaming, let why = why(ownerRequest) {
+                Text(why).font(.line).foregroundStyle(Palette.ai)
+            }
+
+            if !isNaming, isWhoCard(ownerRequest) {
+                // No guess: him first, then the people it may be. One tap names the voice.
+                let likely = ownerRequest.likelyPeople.filter { !$0.isOwner }.prefix(5)
+                PersonChips(people: [.owner] + likely) { party in
+                    guard hasArrived else { return }
+                    pickVoiceCandidate(party, on: ownerRequest, life: life)
+                }
+            }
+
+            if isNaming {
+                naming(ownerRequest)
+            } else {
+                answers(ownerRequest)
+            }
+            // His last tap that did not go through, until he taps again.
+            if case .failed(let failure, _) = action {
+                Text(failure.line(sends: false))
+                    .font(.line)
+                    .foregroundStyle(Palette.flag)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier(AID.askFailure(ownerRequest.ref))
+            }
+        }
+        .allowsHitTesting(!isRunning)
+        .motion(Motion.standard, value: life.cards.naming)
+        // A name picked or typed (the list, or Ask Life's Send) leaves the people: the pill that opened them spins.
+        .onChange(of: life.cards.naming) { previous, current in
+            if previous == ownerRequest.ref, current == nil { tapped = ownerRequest.namingOption?.id }
+        }
+        .onDisappear {
+            if life.cards.naming == ownerRequest.ref { life.cards.naming = nil }
+        }
+    }
+
+    private var hasArrived: Bool { Date().timeIntervalSince(arrivedAt) >= Self.arriving }
+
+    /// Life has no guess to put first: the people it may be are the answer, him first.
+    private func isWhoCard(_ ownerRequest: RequestForOwner) -> Bool {
+        ownerRequest.filled?.takes != nil
+    }
+
+    /// Life's reason for its guess, in its own words; none without a guess.
+    private func why(_ ownerRequest: RequestForOwner) -> String? {
+        guard let guess = ownerRequest.suggestedParty else { return nil }
+        return ownerRequest.voiceGuesses?.first { $0.person.ref == guess.ref }?.why
+    }
+
+    /// When it was heard last and in which conversation: "Heard Wed at 16:24 · Lunch with Sam".
+    private func heardLine(_ ownerRequest: RequestForOwner) -> String {
+        let latest = ownerRequest.clips.max { ($0.at ?? .distantPast) < ($1.at ?? .distantPast) }
+        let when = latest.flatMap(heard).map { "Heard " + $0 } ?? "Heard"
+        return [when, latest?.conversation].compactMap(\.self).joined(separator: " · ")
+    }
+
+    /// "today at 16:24" or "Wed at 16:24", in the zone it was heard in.
+    private func heard(_ clip: RequestForOwner.Clip) -> String? {
+        guard let at = clip.at else { return nil }
+        let zone = calendar.atZone(clip.timeZone).timeZone
         let day =
-            calendar.dayOf(at, zone: latest.timeZone) == calendar.dayOf(life.now(), zone: nil)
+            calendar.dayOf(at, zone: clip.timeZone) == calendar.dayOf(life.now(), zone: nil)
             ? "today" : at.formatted(Date.FormatStyle(timeZone: zone).weekday(.abbreviated))
-        return "Heard " + day + " at " + at.clock(in: zone)
+        return day + " at " + at.clock(in: zone)
     }
 
     private var hasHeld: Bool { (life.cards.read.value?.voices ?? []).contains { life.cards.isQueued($0.ref) } }
@@ -142,25 +201,6 @@ struct VoicesFullScreenContent: View {
         let count = (life.cards.read.value?.voices ?? []).count { life.cards.isQueued($0.ref) }
         return Text("\(count == 1 ? "1 answer" : "\(count) answers"): \(UICopy.queued.lowercased())")
             .font(.line).foregroundStyle(Palette.muted)
-    }
-
-    private func lastLine(_ last: ThreadRequests.NamedVoice) -> some View {
-        HStack(spacing: Metrics.Spacing.zero) {
-            Text("\(last.who): named").foregroundStyle(Palette.muted)
-            if life.cards.ask(last.ref)?.undoLine != nil {
-                Text(" · ").foregroundStyle(Palette.muted)
-                // Undo says it is working until Life has taken it back.
-                let isUndoing = life.state(of: .answer(ref: last.ref)).isRunning
-                Button(isUndoing ? UICopy.undoing : GlanceCopy.undo) {
-                    let target = life.pairedLife
-                    Task { await life.undo(last.ref, for: target) }
-                }
-                .foregroundStyle(isUndoing ? Palette.muted : Palette.fg)
-                .disabled(isUndoing)
-                .accessibilityIdentifier(AID.voicesUndo)
-            }
-        }
-        .font(.line)
     }
 
     private func moment(_ requestForOwner: RequestForOwner) -> some View {
@@ -180,28 +220,15 @@ struct VoicesFullScreenContent: View {
     }
 
     private func answers(_ requestForOwner: RequestForOwner) -> some View {
-        let guess = suggestion(requestForOwner)
+        // Life's guess, filled: "Yes" to the person it names, or what it hears (TV, a stranger).
+        let guessed = isWhoCard(requestForOwner) ? nil : requestForOwner.filled
         return VStack(spacing: Metrics.Spacing.s) {
-            if let guess, let option = requestForOwner.filled {
-                pill(option.label, .filled, id: option.id) {
-                    tapped = option.id
-                    let target = life.pairedLife
-                    Task {
-                        await life.answerNaming(
-                            requestForOwner, requestForOwner.answer(option), who: guess.name, for: target)
-                    }
-                }
-            } else {
-                pill("Say who it is", .filled, id: "else") { life.startNaming(requestForOwner) }
+            if let guessed {
+                pill(guessed.label, .filled, id: guessed.id) { answer(requestForOwner, guessed.id) }
             }
-            // Life's own options, its labels as written, then Skip: two to a line, an odd last one the full width.
-            let rest = requestForOwner.options.filter {
-                (guess == nil || $0 != requestForOwner.filled) && (guess != nil || $0 != requestForOwner.namingOption)
-            }
-            let hasSkipOption: Bool = rest.contains { option in
-                option.id == AppPillID.skip || option.label.caseInsensitiveCompare(UICopy.skip) == .orderedSame
-            }
-            let quiet = rest.map { ($0.label, $0.id) } + (hasSkipOption ? [] : [(UICopy.skip, AppPillID.skip)])
+            // Life's other answers, its labels as written, then Skip: two to a line, an odd last one the full width.
+            let rest = requestForOwner.options.filter { $0 != guessed }
+            let quiet = rest.map { ($0.label, $0.id) } + [(UICopy.skip, AppPillID.skip)]
             PairsOrStack(spacing: Metrics.Spacing.s, isStacked: size.isAccessibilitySize) {
                 ForEach(quiet, id: \.1) { label, id in
                     pill(label, .quiet, id: id) { answer(requestForOwner, id) }
@@ -211,29 +238,18 @@ struct VoicesFullScreenContent: View {
     }
 
     private func answer(_ requestForOwner: RequestForOwner, _ id: String) {
-        if id != requestForOwner.namingOption?.id, id != AppPillID.skip { tapped = id }
-        if id == requestForOwner.namingOption?.id {
-            life.startNaming(requestForOwner)
-        } else if id == AppPillID.skip {
-            // The next voice without answering this one: it stays until he says who it is.
-            let refs = asks.map(\.ref)
-            if let i = refs.firstIndex(of: requestForOwner.ref), i + 1 < refs.count {
-                clip = 0
-                selectedRef = refs[i + 1]
-            } else {
-                dismiss()
-            }
-        } else {
-            let option = requestForOwner.options.first { $0.id == id }
-            let target = life.pairedLife
-            Task {
-                await life.answerNaming(requestForOwner, option.flatMap(requestForOwner.answer), who: nil, for: target)
-            }
+        guard hasArrived else { return }
+        if id == AppPillID.skip { return skip(requestForOwner.ref) }
+        if id == requestForOwner.namingOption?.id { return life.startNaming(requestForOwner) }
+        tapped = id
+        let option = requestForOwner.options.first { $0.id == id }
+        // Who he said it is: the person of its Yes, else his answer's own words ("TV, video or music").
+        let who =
+            id == requestForOwner.filled?.id ? requestForOwner.suggestedParty?.name ?? option?.label : option?.label
+        let target = life.pairedLife
+        Task {
+            await life.answerNaming(requestForOwner, option.flatMap(requestForOwner.answer), who: who, for: target)
         }
-    }
-
-    private func suggestion(_ requestForOwner: RequestForOwner) -> Party? {
-        requestForOwner.filled?.takes == nil ? requestForOwner.suggestedParty : nil
     }
 
     private func pill(
@@ -266,10 +282,6 @@ struct VoicesFullScreenContent: View {
             )
         }
     }
-}
-
-private func voiceNamingPill(_ requestForOwner: RequestForOwner) -> String {
-    (requestForOwner.filled?.takes == nil ? requestForOwner.suggestedParty : nil) == nil ? "else" : "this-is"
 }
 
 @MainActor private func pickVoiceCandidate(_ party: Party, on ownerRequest: RequestForOwner, life: LifeStore) {

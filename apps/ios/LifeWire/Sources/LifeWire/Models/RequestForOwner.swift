@@ -91,6 +91,9 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         public let audio: Audio?
         /// Its words as the voice server times them (contract `TimedWords`), lit while it plays through `words.spokenIndex(at:)` and `words.ranges(in:)`.
         public let words: [[Int64]]?
+        /// A voice's clip: the conversation it was heard in, as Life titles it; nil until Life has read it, and on every
+        /// other kind.
+        public var conversation: String?
 
         /// The clip cut to about `limit` UTF-16 characters of whole words, playing only to the last kept word's end; it
         /// stays whole without word timings or when it already fits.
@@ -99,7 +102,9 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
             guard let words, let ranges = words.ranges(in: text), !ranges.isEmpty else {
                 let cut =
                     text.prefix(limit).lastIndex(of: " ").map { String(text[..<$0]) } ?? String(text.prefix(limit))
-                return Self(at: at, timeZone: timeZone, until: until, text: cut, audio: audio, words: nil)
+                return Self(
+                    at: at, timeZone: timeZone, until: until, text: cut, audio: audio, words: nil,
+                    conversation: conversation)
             }
             let kept = max(1, ranges.prefix { $0.location + $0.length <= limit }.count)
             let end = ranges[kept - 1].location + ranges[kept - 1].length
@@ -108,7 +113,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
             }
             return Self(
                 at: at, timeZone: timeZone, until: until, text: (text as NSString).substring(to: end), audio: shorter,
-                words: words.prefix(kept).map(\.self))
+                words: words.prefix(kept).map(\.self), conversation: conversation)
         }
     }
 
@@ -483,13 +488,14 @@ extension RequestForOwner {
     public var ownWordsTitle: String { isLifesOwn ? "Ask Life…" : "Tell the agent…" }
 
     /// The person Life suggests for this card (`subject` when it matches a party in `likelyPeople` or `voiceGuesses`,
-    /// falling back to `likelyPeople.first` for cards whose subject is not a person ref).
+    /// falling back to `likelyPeople.first` for cards whose subject is not a person ref). A voice suggests only its
+    /// `subject`: its likely people with no subject are people it may be, not Life's guess.
     public var suggestedParty: Party? {
         if let subject {
             if let match = likelyPeople.first(where: { $0.ref == subject }) { return match }
             if let match = voiceGuesses?.first(where: { $0.person.ref == subject })?.person { return match }
         }
-        return likelyPeople.first
+        return group == .voice ? nil : likelyPeople.first
     }
 
     /// A card that asks who someone is: no Later, only Skip to the next, so it waits until he says (his ask of 7 Dec 2026).

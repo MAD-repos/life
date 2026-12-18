@@ -51,7 +51,6 @@
       .li.done b { color: var(--muted); font-weight: 450; }
       .li.done .dot { background: none; color: var(--ok); width: 14px; height: auto; margin-top: 0; font-size: 14px; }
       .li.done .dot:before { content: "✓"; }
-      .undo { margin-left: auto; color: var(--fg); font-size: 14px; font-weight: 600; }
       .sec { color: var(--muted); font-size: 14px; margin-top: 8px; }
       .note { max-width: 72ch; color: var(--muted); margin-top: 36px; }
       .note li { margin-bottom: 6px; }
@@ -71,7 +70,7 @@
           <div>
             <div class="li"><span class="dot"></span><div><b>You?</b><small>The only other voice with Sam · Wed 16:24</small></div></div>
             <div class="li"><span class="dot"></span><div><b>Who is this?</b><small>At the workshop · Fri 11:10</small></div></div>
-            <div class="li"><span class="dot"></span><div><b>TV or a video?</b><small>Sounds like a recording · Tue 22:40</small></div></div>
+            <div class="li"><span class="dot"></span><div><b>Is this TV or a video?</b><small>Sounds like a recording · Tue 22:40</small></div></div>
             <div class="li"><span class="dot"></span><div><b>Clara?</b><small>Lunch with Clara in your calendar · Mon 13:05</small></div></div>
           </div>
           <div class="end"><div class="p f">One by one</div></div>
@@ -81,13 +80,13 @@
 
       <figure>
         <div class="ph">
-          <div class="bar"><span></span><span>1 of 4</span></div>
+          <div class="bar"><span></span><span></span></div>
           <div><div class="q">Is this you?</div><div class="meta">With Sam, Wednesday at 16:24</div></div>
           <div class="clip"><div class="play"></div><div><p>So we keep the big table <i>and put the lamps on the left wall</i></p><span class="sp">1.5×</span><div class="more">Another moment</div></div></div>
           <div class="why">You were the only other voice with Sam</div>
           <div class="end">
             <div class="p f">Yes</div>
-            <div class="two"><div class="p">Someone else…</div><div class="p">Someone I don't know</div></div>
+            <div class="two"><div class="p">Someone else…</div><div class="p">A stranger</div></div>
             <div class="two"><div class="p">TV, video or music</div><div class="p">Background voice</div></div>
             <div class="p">Skip</div>
           </div>
@@ -97,12 +96,12 @@
 
       <figure>
         <div class="ph">
-          <div class="bar"><span></span><span>2 of 4</span></div>
+          <div class="bar"><span></span><span></span></div>
           <div><div class="q">Who is this?</div><div class="meta">At the workshop, Friday at 11:10</div></div>
           <div class="clip"><div class="play"></div><div><p>I can send the samples <i>on Monday if that works</i></p><span class="sp">1.5×</span></div></div>
           <div class="ch"><div class="c me"><span class="face">M</span>Me</div><div class="c"><span class="face">C</span>Clara</div><div class="c"><span class="face">T</span>Tom</div></div>
           <div class="end">
-            <div class="two"><div class="p">Someone else…</div><div class="p">Someone I don't know</div></div>
+            <div class="two"><div class="p">Someone else…</div><div class="p">A stranger</div></div>
             <div class="two"><div class="p">TV, video or music</div><div class="p">Background voice</div></div>
             <div class="p">Skip</div>
           </div>
@@ -112,12 +111,12 @@
 
       <figure>
         <div class="ph">
-          <div class="bar"><span></span><span>3 of 4</span></div>
+          <div class="bar"><span></span><span></span></div>
           <div><div class="q">Is this TV or a video?</div><div class="meta">Tuesday at 22:40</div></div>
           <div class="clip"><div class="play"></div><div><p>Coming up after the break <i>the weather for the weekend</i></p><span class="sp">1.5×</span></div></div>
           <div class="end">
             <div class="p f">TV, video or music</div>
-            <div class="two"><div class="p">Someone else…</div><div class="p">Someone I don't know</div></div>
+            <div class="two"><div class="p">Someone else…</div><div class="p">A stranger</div></div>
             <div class="two"><div class="p">Background voice</div><div class="p">Skip</div></div>
           </div>
         </div>
@@ -130,13 +129,13 @@
           <div>
             <div class="li"><span class="dot"></span><div><b>Clara?</b><small>Lunch with Clara in your calendar · Mon 13:05</small></div></div>
             <div class="sec">Named just now</div>
-            <div class="li done"><span class="dot"></span><div><b>You</b><small>With Sam · Wed 16:24</small></div><span class="undo">Undo</span></div>
-            <div class="li done"><span class="dot"></span><div><b>Tom</b><small>At the workshop · Fri 11:10</small></div><span class="undo">Undo</span></div>
-            <div class="li done"><span class="dot"></span><div><b>TV, video or music</b><small>Tue 22:40</small></div><span class="undo">Undo</span></div>
+            <div class="li done"><span class="dot"></span><div><b>You</b><small>With Sam · Wed 16:24</small></div></div>
+            <div class="li done"><span class="dot"></span><div><b>Tom</b><small>At the workshop · Fri 11:10</small></div></div>
+            <div class="li done"><span class="dot"></span><div><b>TV, video or music</b><small>Tue 22:40</small></div></div>
           </div>
           <div class="end"><div class="p f">One by one</div></div>
         </div>
-        <figcaption>Back on the list: what he named, each with Undo.</figcaption>
+        <figcaption>Back on the list: what he named, ticked.</figcaption>
       </figure>
     </div>
 
@@ -144,7 +143,7 @@
       <li>After an answer the next voice slides in. The answers take no tap until it has fully arrived. With Reduce Motion it cross-fades.</li>
       <li>A row tap answers that one voice and comes back to the list. "One by one" goes through every voice, in list order, then comes back to the list.</li>
       <li>Nothing is named without his own tap on that voice. There is no "confirm all".</li>
-      <li>When every voice is named, the list says so, with what was named and Undo.</li>
+      <li>When every voice is named, the list says so, with what was named.</li>
     </ul>
   </body>
 </html>

@@ -70,8 +70,8 @@ public final class ThreadRequests {
     /// Voice or person being named, with the words entered in Ask Life.
     public var naming: String?
     public var namingWords = ""
-    /// The voice he named last: the line above the next one ("Clara Hart: named · Undo").
-    public private(set) var namedVoice: NamedVoice?
+    /// The voices he answered since the app started, oldest first, one per voice: the list's "Named just now".
+    public private(set) var namedVoices: [NamedVoice] = []
     /// One edit per request and field. A manual edit holds its matter until all changed bubbles are released.
     public private(set) var draftEdits: [String: OpenDraftEdit] = [:]
 
@@ -147,8 +147,11 @@ public final class ThreadRequests {
         public let sent, dropped: Int
     }
 
+    /// A voice he answered: who he said it is (a name, or his answer's own words, "TV, video or music"), and the
+    /// moment it was heard last, for where and when.
     public struct NamedVoice: Equatable, Sendable {
         public let ref: String, who: String
+        public let heard: RequestForOwner.Clip?
     }
 
     public struct SentChange: Equatable, Sendable {
@@ -187,7 +190,7 @@ public final class ThreadRequests {
         (read, queued, caughtUp, taps, pushedCards, answeredAsks, matterChecks, openedAsks) = (
             ReadState(), QueuedAnswers(), nil, AnswerTaps(), PushedCards(), [:], [:], OpenedCards()
         )
-        (naming, namingWords, namedVoice, draftEdits, sentChange, shownRows) = (nil, "", nil, [:], nil, [])
+        (naming, namingWords, namedVoices, draftEdits, sentChange, shownRows) = (nil, "", [], [:], nil, [])
     }
 
     // MARK: Asks
@@ -323,6 +326,7 @@ public final class ThreadRequests {
     /// His Undo: the ask is Life's again; a matter-only check is open again on its matter, as its page's read had it.
     public func unsettle(_ ref: String) {
         answeredAsks[ref] = nil
+        namedVoices.removeAll { $0.ref == ref }
         matterChecks = matterChecks.mapValues {
             $0.map { $0.ref == ref ? $0.requestForOwner.map(RequestThreadItem.init(requestForOwner:)) ?? $0 : $0 }
         }
@@ -385,10 +389,18 @@ public final class ThreadRequests {
         (namingWords, naming) = ("", requestForOwner.ref)
     }
 
-    /// End naming and remember the chosen name above the next voice card, if any.
-    public func named(_ requestForOwner: RequestForOwner, who: String?) {
+    /// End naming: the field stops searching people.
+    public func endNaming() {
         (naming, namingWords) = (nil, "")
-        if let who, requestForOwner.group == .voice { namedVoice = NamedVoice(ref: requestForOwner.ref, who: who) }
+    }
+
+    /// A voice's answer Life took or kept for later, remembered for the list, replacing an earlier answer to the same
+    /// voice; never before it was taken, so an answer Life refused is never shown as named.
+    public func named(_ requestForOwner: RequestForOwner, who: String?) {
+        guard let who, requestForOwner.group == .voice else { return }
+        let heard = requestForOwner.clips.max { ($0.at ?? .distantPast) < ($1.at ?? .distantPast) }
+        namedVoices.removeAll { $0.ref == requestForOwner.ref }
+        namedVoices.append(NamedVoice(ref: requestForOwner.ref, who: who, heard: heard))
     }
 
     /// Suggest likely matches first, exclude the owner and allow a new person for an unmatched name.

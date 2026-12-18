@@ -130,6 +130,26 @@ private func cache() -> ReadCache {
     #expect(!cards.voiceAsks.contains { $0.ref == first.ref })
 }
 
+/// His pick of 18 Dec 2026: the list shows each voice he answered since the app started, once, with what he said,
+/// whatever the answer (a name or "TV, video or music"), and none after another pairing.
+@MainActor @Test func everyVoiceHeAnswersStaysOnTheListOnceUntilStartOver() throws {
+    let cards = ThreadRequests(cache: nil)
+    cards.read.apply(.succeeded(try ThreadRead.parsed(wireText("../e2e/lab_asks.json")), at))
+    let voices = cards.voiceAsks.compactMap(\.requestForOwner)
+    let first = try #require(voices.first)
+    cards.named(first, who: "Clara")
+    cards.named(first, who: "TV, video or music")
+    #expect(cards.namedVoices.map(\.who) == ["TV, video or music"])
+    #expect(
+        cards.namedVoices.first?.heard?.text
+            == first.clips.max { ($0.at ?? .distantPast) < ($1.at ?? .distantPast) }?.text)
+    // No answer said (a skip): nothing named.
+    if voices.count > 1 { cards.named(voices[1], who: nil) }
+    #expect(cards.namedVoices.count == 1)
+    cards.startOver()
+    #expect(cards.namedVoices.isEmpty)
+}
+
 /// Another pairing while a queued answer was on its way: the old flush stops there and touches nothing of the new.
 @MainActor @Test func aFlushStopsWhenThePairingChangesUnderIt() async {
     let cards = ThreadRequests(cache: nil)

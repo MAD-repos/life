@@ -132,8 +132,14 @@ extension LifeStore {
         guard let request else { return }
         let life = target ?? pairedLife
         guard let life, life.generation == parties.generation.current else { return }
-        cards.named(requestForOwner, who: who)
+        cards.endNaming()
         await answer(request, for: life, delivery: .queueIfOutOfReach)
+        // Named only once Life took it or kept it for when it is back: a refused answer leaves the voice waiting.
+        if case .succeeded = state(of: .answer(ref: request.ref)) {
+            cards.named(requestForOwner, who: who)
+        } else if cards.isQueued(request.ref) {
+            cards.named(requestForOwner, who: who)
+        }
     }
 
     /// Starts naming who `requestForOwner` is about: his directory is read for the Ask Life field's search.

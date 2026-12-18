@@ -16,6 +16,8 @@ struct ChatLinkRow: View {
     /// What it opens, drawn while it is open (`marker` is `.bullet`): every caller picks it, never a default.
     let face: ItemFace
     var isFaded: Bool = false
+    /// One muted line under the title (a voice's why, or where and when it was heard); nil: none.
+    var detail: String?
     var accessibilityID: String?
     let onOpen: () -> Void
 
@@ -42,12 +44,18 @@ struct ChatLinkRow: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
                 leadingMarker.frame(width: faceSize + 2).accessibilityHidden(true)
-                Text("\(Text(title).strikethrough(isSettled, color: Palette.muted))\(opens)")
-                    .font(.threadBody)
-                    .foregroundStyle(isSettled || marker == .later ? Palette.muted : Palette.ai)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                    Text("\(Text(title).strikethrough(isSettled, color: Palette.muted))\(opens)")
+                        .font(.threadBody)
+                        .foregroundStyle(isSettled || marker == .later ? Palette.muted : Palette.ai)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let detail {
+                        Text(detail).font(.line).foregroundStyle(Palette.muted).lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, Metrics.Spacing.xs)
             .contentShape(.rect)
