@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -7,6 +13,7 @@ import {
   installSpeech,
   readSpeechModel,
   speechPaths,
+  speechToRecheck,
 } from "./speech-windows";
 
 const put = (path: string, content = "test") => {
@@ -19,7 +26,10 @@ test("offline model switching validates the new files, preserves the last workin
   try {
     const home = join(root, "local");
     const project = join(root, "resources", "identity");
-    put(join(project, "version.json"), JSON.stringify("abcdabcdabcdabcd"));
+    put(
+      join(project, "version.json"),
+      JSON.stringify({ build: "abcdabcdabcdabcd", runtime: "1423142314231423" })
+    );
     const at = speechPaths(root, home);
     expect(hasSpeechBundle(at)).toBe(false);
     for (const file of [
@@ -79,8 +89,33 @@ test("offline model switching validates the new files, preserves the last workin
     expect(calls.slice(previousCalls)).toEqual(["check", "check"]);
     rmSync(join(home, "model", "parakeet-v3-pin"), { recursive: true });
     expect(readSpeechModel(at)).toBe("ultra");
+    put(
+      join(project, "version.json"),
+      JSON.stringify({ build: "aaaabbbbccccdddd", runtime: "1423142314231423" })
+    );
+    const updated = speechPaths(root, home);
+    expect(updated.venv).toBe(at.venv);
+    expect(readSpeechModel(updated)).toBeUndefined();
+    expect(speechToRecheck(updated)).toBe("ultra");
+    put(join(home, "venv-bbbbbbbbbbbbbbbb", "pyvenv.cfg"));
+    put(join(home, "venv-keep", "pyvenv.cfg"));
+    calls.length = 0;
+    await installSpeech(
+      "ultra",
+      () => undefined,
+      updated,
+      run,
+      () => {
+        throw new Error("offline recheck must not require free space");
+      }
+    );
+    expect(calls).toEqual(["check"]);
+    expect(readSpeechModel(updated)).toBe("ultra");
+    expect(speechToRecheck(updated)).toBeUndefined();
+    expect(existsSync(join(home, "venv-bbbbbbbbbbbbbbbb"))).toBe(false);
+    expect(existsSync(join(home, "venv-keep", "pyvenv.cfg"))).toBe(true);
     put(join(home, "model", "parakeet-ultra-pin", "weights"), "");
-    expect(readSpeechModel(at)).toBeUndefined();
+    expect(readSpeechModel(updated)).toBeUndefined();
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -464,7 +464,7 @@ async function startVoice() {
           signal
         );
         if (saved.code === 0) {
-          Object.assign(S.computer.speech, { model });
+          Object.assign(S.computer.speech, { model, recheck: undefined });
         }
       }
       if (signal.aborted) {
@@ -784,7 +784,7 @@ async function start() {
     S.speechChoice =
       S.settings.voice?.transcriber === "mai"
         ? "mai"
-        : (S.computer.speech.model ?? "ultra");
+        : (S.computer.speech.model ?? S.computer.speech.recheck ?? "ultra");
   }
   if (stepNow() === "backup") {
     await readFolders();

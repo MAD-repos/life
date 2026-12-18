@@ -172,6 +172,8 @@ export function stepAnswerOf(id, ctx) {
         if (S.saveWhy) {
           return "Try again";
         }
+        if (S.speechChoice === S.computer.speech.recheck)
+          return "Check this model";
         return S.speechChoice === S.computer.speech.model
           ? "Use this model"
           : "Install on this PC";
@@ -723,7 +725,11 @@ export function createStepsUI(ctx) {
               `<button type="button" class="val" data-speech="${value}" aria-pressed="${selected === value}">${label}</button>`
           )
           .join("");
-        const local = `<div class="say">Transcribe on this PC in ${esc(S.computer.localLanguages.join(", "))}. Other languages stay on this PC too.</div><div class="priv">${selected === S.computer.speech.model ? "Installed. Life will check it offline." : "Keep 12 GB free for setup. Life downloads the speech software and your chosen model once, then works offline."}</div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`;
+        const notice =
+          selected === S.computer.speech.recheck
+            ? '<div class="say">Transcription is paused. Life needs to check your saved model again. If files are missing, Life will download them.</div>'
+            : "";
+        const local = `${notice}<div class="say">Transcribe on this PC in ${esc(S.computer.localLanguages.join(", "))}. Other languages stay on this PC too.</div><div class="priv">${selected === S.computer.speech.model ? "Installed. Life will check it offline." : "Keep 12 GB free for setup. Life downloads the speech software and your chosen model once, then works offline."}</div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`;
         const cloud = `<div class="say">Life sends whole recordings to Microsoft Azure via OpenRouter.</div><div class="priv">Zero retention required. Charged by use. Vocabulary hints may include names.</div>${key}`;
         return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><div class="vals">${pills}</div><p class="lead">Choose how Life transcribes recordings.</p><div class="vals">${options}</div><div class="tile">${selected === "mai" ? cloud : local}</div>${whyLine(S.saveWhy)}`;
       }

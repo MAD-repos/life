@@ -38,6 +38,8 @@ Choose **Install on this PC** with an internet connection and 12 GB free. Life d
 the model, then tests a sample recording offline. Leave setup open until it finishes. You can cancel or retry.
 Reopen Languages to switch. Life checks a saved model offline before using it again. A failed switch
 keeps the previous working local model and never selects cloud transcription for you.
+If an update requires a new check, Life opens Languages with your model selected. Choose **Check this model**
+to resume transcription. Life reuses the saved files and downloads any missing software or weights.
 
 Choose **Skip for now** to continue pairing without setting up speech. Windows pilot 0.12.2
 has cloud transcription only. See the [local speech plan](../../plan/2026-12-18-windows-local-speech.md).

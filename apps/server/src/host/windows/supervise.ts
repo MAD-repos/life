@@ -34,7 +34,7 @@ import {
 import { supervisorJob } from "./job-object";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
 import { serveSetup } from "./setup-server";
-import { readSpeechModel } from "./speech-windows";
+import { readSpeechModel, speechToRecheck } from "./speech-windows";
 import type { TrayClick, TrayMenu } from "./tray";
 import {
   clickOf,
@@ -546,7 +546,13 @@ export async function superviseCommand(): Promise<number> {
 
   // Setup's page by itself while Life isn't set up or no phone is paired, as the Mac's window opens.
   const first = await supervisor.reconcile();
-  if (!(first.started && first.phonePaired)) {
+  if (
+    first.started &&
+    settings().voice?.transcriber === "local" &&
+    speechToRecheck() !== undefined
+  ) {
+    page.open("langs");
+  } else if (!(first.started && first.phonePaired)) {
     page.open(first.started ? "pair" : undefined);
   }
   let lastHandoffsVersion = computerHandoffsVersionOf(readComputerHandoffs());

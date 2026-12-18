@@ -127,7 +127,10 @@ test("the Windows speech package contains the offline check and locked software 
     ]);
     expect(
       JSON.parse(await readFile(join(at, "version.json"), "utf8"))
-    ).toMatch(/^[a-f0-9]{16}$/);
+    ).toEqual({
+      build: expect.stringMatching(/^[a-f0-9]{16}$/),
+      runtime: expect.stringMatching(/^[a-f0-9]{16}$/),
+    });
     expect(
       (await readFile(join(at, "fixtures", "two-voices.ogg")))
         .subarray(0, 4)

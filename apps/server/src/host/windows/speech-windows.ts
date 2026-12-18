@@ -2,6 +2,7 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  rmSync,
   statfsSync,
   statSync,
 } from "node:fs";
@@ -24,12 +25,20 @@ export function speechPaths(
   home = join(APP_MACHINE_DIR, "voice", "identity")
 ) {
   const project = join(root, "resources", "identity");
-  const version = readJson<unknown>(join(project, "version.json"));
+  const version = readJson<{ build?: string; runtime?: string }>(
+    join(project, "version.json")
+  );
+  const valid = (id: unknown): id is string =>
+    typeof id === "string" && /^[a-f0-9]{16}$/.test(id);
   const build =
-    typeof version === "string" && /^[a-f0-9]{16}$/.test(version)
-      ? version
+    valid(version?.build) && valid(version?.runtime)
+      ? version.build
       : undefined;
-  const venv = join(home, build ?? "unavailable");
+  // Service and fixture updates need a new test but share the same locked Python environment.
+  const venv = join(
+    home,
+    build !== undefined ? `venv-${version?.runtime}` : "unavailable"
+  );
   return {
     active: join(home, "active.json"),
     app: join(project, "app.py"),
@@ -86,6 +95,29 @@ export function readSpeechModel(at = speechPaths()): Model | undefined {
     // Removed or incomplete model. Setup can repair it.
   }
   return undefined;
+}
+
+/** A remembered choice is a hint for setup, never permission to start an unchecked model. */
+export function speechToRecheck(at = speechPaths()) {
+  const model = readJson<{ model?: unknown }>(at.active)?.model;
+  return isSpeechModel(model) && hasSpeechBundle(at) && !readSpeechModel(at)
+    ? model
+    : undefined;
+}
+
+function removeSupersededEnvironments(at: Paths) {
+  try {
+    for (const entry of readdirSync(at.home, { withFileTypes: true })) {
+      if (!(entry.isDirectory() && /^venv-[a-f0-9]{16}$/.test(entry.name)))
+        continue;
+      const path = join(at.home, entry.name);
+      if (path !== at.venv && existsSync(join(path, "pyvenv.cfg"))) {
+        rmSync(path, { recursive: true, force: true });
+      }
+    }
+  } catch {
+    // An older helper may still hold the previous environment open. Retry at the next activation.
+  }
 }
 
 export function speechEnvironment(at: Paths, model: Model, offline: boolean) {
@@ -244,6 +276,7 @@ export async function installSpeech(
       throw new Error("Life couldn’t find the speech files. Try again.");
     }
     writeJson(at.active, { build: at.build, files, model });
+    removeSupersededEnvironments(at);
   } finally {
     releasePath(lock, owner);
   }

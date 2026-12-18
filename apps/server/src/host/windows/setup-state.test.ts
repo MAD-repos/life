@@ -31,6 +31,20 @@ test("Windows explains speech availability without grading the PC", () => {
   expect(page.langs()).toContain("Skip for now");
 });
 
+test("A saved Windows model needs an explicit check after a speech update", () => {
+  S.computer = {
+    capable: false,
+    localLanguages: ["English"],
+    speech: { recheck: "v3" },
+  };
+  S.speechChoice = "v3";
+  const page = createStepsUI({ LANGS, S });
+  expect(page.langs()).toContain("Transcription is paused");
+  expect(stepAnswerOf("langs", { S })).toBe("Check this model");
+  S.speechChoice = "ultra";
+  expect(stepAnswerOf("langs", { S })).toBe("Install on this PC");
+});
+
 describe("windows-tray-pair", () => {
   const setupState: Record<string, unknown> = { phoneOriginProblem, S };
   const ui = createStepsUI(setupState);

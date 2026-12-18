@@ -127,6 +127,7 @@ export async function stageLocalSpeech(app: string, root = ROOT) {
   const project = join(app, "resources", "identity");
   await mkdir(join(project, "fixtures"), { recursive: true });
   const hash = createHash("sha256");
+  const runtime = createHash("sha256");
   for (const name of [
     "app.py",
     "pyproject.toml",
@@ -134,12 +135,17 @@ export async function stageLocalSpeech(app: string, root = ROOT) {
     "fixtures/two-voices.ogg",
   ]) {
     const source = join(root, "apps", "voice-identity", name);
-    hash.update(await readFile(source));
+    const bytes = await readFile(source);
+    hash.update(bytes);
+    if (name === "pyproject.toml" || name === "uv.lock") runtime.update(bytes);
     await copyFile(source, join(project, name));
   }
   await writeFile(
     join(project, "version.json"),
-    JSON.stringify(hash.digest("hex").slice(0, 16))
+    JSON.stringify({
+      build: hash.digest("hex").slice(0, 16),
+      runtime: runtime.digest("hex").slice(0, 16),
+    })
   );
 }
 
