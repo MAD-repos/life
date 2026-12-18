@@ -13,6 +13,7 @@ import { initiativeSince, ownerWorkSince } from "../../core/settings";
 import {
   DRAFT_CONTESTED,
   DRAFT_KEPT,
+  OWN_ASKER_EVENTS,
   OWNER_REQUEST_ANSWERED,
   OWNER_REQUEST_EVENTS,
   OWNER_REQUEST_REVISION_ASKED,
@@ -154,7 +155,7 @@ export function pollAnswers(agentService: AgentService) {
     for (const e of read.events) {
       need(e.data.id);
       const card = cards.get(e.data.id);
-      if (card && name !== OWNER_REQUEST_REVISION_ASKED) {
+      if (card && !OWN_ASKER_EVENTS.includes(name)) {
         for (const m of hearingOf(card)) {
           needed.set(m.id, m);
         }
@@ -230,11 +231,9 @@ export function pollAnswers(agentService: AgentService) {
             name === OWNER_REQUEST_ANSWERED && card
               ? requestAnswerEventIdOf(card)
               : e.eventId;
-          // His change of a card is for its own agent alone (`pollOwnerRequests`).
+          // His change or edit of a card is for its own agent alone (`pollOwnerRequests`).
           const [, ...merged] =
-            card && name !== OWNER_REQUEST_REVISION_ASKED
-              ? hearingOf(card)
-              : [];
+            card && !OWN_ASKER_EVENTS.includes(name) ? hearingOf(card) : [];
           const canClaim = canClaimForCard(name, e.data);
           const outcome =
             name === OWNER_REQUEST_ANSWERED && card
