@@ -1,6 +1,7 @@
 import { redact } from "../../core/redact";
 import type { SourceName } from "../../core/source-name";
 import type { Unit } from "../../records/unit";
+import { isPhoneNumber } from "../../sources/archive/archived";
 import { shownRecipientOf } from "../asks/draft";
 import type { Party } from "../identity/party";
 import { OWNER } from "../identity/read-truth";
@@ -284,13 +285,12 @@ export function withNetworkIdentity<
   identities: ReadonlyMap<string, NetworkIdentity>,
   people: IdentityPeople
 ): C {
+  const draftChat = draftChatOf(c.draft, people);
   return {
     ...c,
     confirm: c.confirm.map((x) => withNetworkIdentity(x, identities, people)),
-    ...(c.draft ? { head: draftHeadOf(c.draft) } : {}),
-    networkIdentity: shownOf(
-      identities.get(c.ref) ?? draftChatOf(c.draft, people)
-    ),
+    ...(c.draft ? { head: draftHeadOf(c.draft, draftChat) } : {}),
+    networkIdentity: shownOf(identities.get(c.ref) ?? draftChat),
   };
 }
 
@@ -309,22 +309,42 @@ function draftChatOf(d: DraftChat | null | undefined, people: IdentityPeople) {
     return null;
   }
   const source = d.channel as SourceName;
+  const recipient = shownRecipientOf(d);
   const shown = networkIdentityOf(
-    { key: d.chat, source, title: shownRecipientOf(d) },
+    { key: d.chat, source, title: recipient },
     [],
     people.nameOf(OWNER)
   );
-  const ref = shown.handle && people.resolve(shown.handle, source);
+  const ref =
+    (shown.handle && people.resolve(shown.handle, source)) ||
+    (isPhoneNumber(recipient) ? people.resolve(recipient, source) : null);
   return ref ? { ...shown, party: people.partyOf(ref) } : shown;
 }
 
 /**
  * A draft card's head, the chat as his card names it, from the stored draft: its network (the source's label) and
- * the chat's name; null for a draft that resolved no source. A group's people are the stored draft's `people`.
+ * the chat's name (resolving a phone number, chat key, or handle to the known person's name when `chat.party` knows
+ * them); null for a draft that resolved no source. A group's people are the stored draft's `people`.
  */
-export function draftHeadOf(d: DraftChat) {
+export function draftHeadOf(
+  d: DraftChat,
+  chat?: Pick<NetworkIdentity, "handle" | "party"> | null
+) {
   const source = SOURCES.find((s) => s.name === d.channel);
-  return source ? { name: shownRecipientOf(d), network: source.label } : null;
+  if (!source) {
+    return null;
+  }
+  const shown = shownRecipientOf(d);
+  const known =
+    chat?.party && !chat.party.ref.startsWith(UNKNOWN)
+      ? chat.party.name
+      : undefined;
+  const isHandleLike =
+    isPhoneNumber(shown) ||
+    shown === d.chat ||
+    (typeof chat?.handle === "string" &&
+      shown.toLowerCase() === chat.handle.toLowerCase());
+  return { name: known && isHandleLike ? known : shown, network: source.label };
 }
 
 /** The checks as the inbox shows them: each with its network identity (`readNetworkIdentities`), null where none. */

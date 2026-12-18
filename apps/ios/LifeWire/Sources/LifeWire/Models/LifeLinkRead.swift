@@ -76,7 +76,8 @@ public enum LifeLinkRead: Sendable, Equatable {
                 (try? JSONDecoder().decode(MatterThread.self, from: data)).map { Self.thread($0, ref) }
             case .slip: (try? JSONDecoder().decode(PaymentSlips.self, from: data)).map(Self.slips)
             case .appointment: (try? Appointment.parsed(text)).map { Self.appointment($0, timeZone) }
-            case .message, .file:
+            case .message: Self.isMissingReply(body) ? nil : Self.message(body)
+            case .file:
                 Self.isMissingReply(body)
                     ? nil
                     : Self.entries(
@@ -84,6 +85,18 @@ public enum LifeLinkRead: Sendable, Equatable {
             default: nil
             }
         self = decoded ?? .text(body)
+    }
+
+    private static func message(_ body: String) -> Self {
+        guard !body.isEmpty else { return .entries([], empty: "Nothing here.", next: nil) }
+        if let cut = body.firstIndex(of: "\n") {
+            let head = String(body[..<cut]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let rest = String(body[body.index(after: cut)...]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !head.isEmpty, !rest.isEmpty {
+                return .entries([Entry(heading: head, body: rest)], empty: "Nothing here.", next: nil)
+            }
+        }
+        return .entries([Entry(heading: nil, body: body)], empty: "Nothing here.", next: nil)
     }
 
     private static func thread(_ matter: MatterThread, _ ref: String) -> Self {

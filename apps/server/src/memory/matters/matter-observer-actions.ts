@@ -2,7 +2,7 @@ import { z } from "zod";
 import { DAY, iso, MIN } from "../../core/clock";
 import { isObject } from "../../core/settings";
 import { isoDate, isoDateTime, PersonRef, slug } from "../../records/fields";
-import { NextStep } from "../../records/matter";
+import { isAnswerWord, NextStep } from "../../records/matter";
 import type { MatterNow } from "../../records/matter-event";
 import {
   MaterialChange,
@@ -473,6 +473,12 @@ function validateMutateAction(
   );
   if (unread.length > 0) {
     return reject("unverified_sources", existing?.id, { missing: unread });
+  }
+  if (
+    (a.title !== undefined && isAnswerWord(a.title)) ||
+    (a.goal !== undefined && isAnswerWord(a.goal))
+  ) {
+    return reject("answer_word_title", existing?.id);
   }
   const replyRejection = replyRejectionOf(a, existing, sources, ctx.items);
   if (replyRejection) {

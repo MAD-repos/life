@@ -11,7 +11,7 @@ import { shownEntryOf } from "../../host/owner-requests/life-thread";
 import { loadTruth } from "../../memory/identity/read-truth";
 import { readMatterByKey } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
-import { GoalText } from "../../records/matter";
+import { GoalText, isAnswerWord } from "../../records/matter";
 import {
   askLifeRefOf,
   hisWordsIn,
@@ -94,7 +94,18 @@ export async function createMatter(
   );
   const trimmed = words.trim();
   const title = o.name?.trim() || undefined;
-  const goal = GoalText.parse(o.goal ?? title ?? trimmed.slice(0, 200));
+  if (title && isAnswerWord(title)) {
+    throw notDone(
+      `\`name\` cannot be a bare confirmation or answer word (${JSON.stringify(title)}): pass a short plain title from context.`
+    );
+  }
+  const rawGoal = o.goal?.trim() || title || trimmed.slice(0, 200);
+  if (isAnswerWord(rawGoal)) {
+    throw notDone(
+      `that looks like a short confirmation (${JSON.stringify(rawGoal)}), not a matter title or goal: pass \`name\` (short plain title) and \`goal\` (outcome from context), keeping his exact words in \`said\` or \`ask\`.`
+    );
+  }
+  const goal = GoalText.parse(rawGoal);
   const existing = readMatterByKey(sourceRef);
   if (existing) {
     return { id: existing.id, state: "already_open" as const };

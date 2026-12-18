@@ -1,15 +1,30 @@
 import { redact } from "../../core/redact";
-import { OWNER } from "../identity/read-truth";
+import { readOwnerName } from "../../models/prompt-parts";
+import type { SourceEvent } from "../../records/source";
+import {
+  isPhoneNumber,
+  shownChatNameOf,
+  shownPhoneOf,
+} from "../../sources/archive/archived";
+import { shownRecentFileNameOf } from "../asks/draft";
 import { noAskPageOf } from "../owner-requests/owner-request-pages";
 import { readPaymentSlip } from "../owner-requests/payment-slip";
 import type { Ref } from "../refs/refs";
 import { parseRef } from "../refs/refs";
 import { episodeLine } from "../search/index-rows";
+import { zoneAt } from "../time/zone-store";
+import {
+  fileKindOf,
+  isFileDeleted,
+  messageWordsOf,
+  readFiles,
+} from "../units/read-files";
 import type { Within } from "../units/recording-cut";
 import { WITHIN_REFUSED } from "../units/recording-cut";
+import { isDirect, sourceOf } from "../units/sources";
 import { asData } from "../units/unit-lines";
-import { textOf } from "../units/units";
-import type { Hit } from "./find-refs";
+import { textOf, UNKNOWN } from "../units/units";
+import type { Hit, SharedReads } from "./find-refs";
 import { findRef, readsOnce } from "./find-refs";
 import { readMatterThread } from "./matter-thread";
 import { readPaymentDays } from "./payments-read";
@@ -62,7 +77,7 @@ export async function openById(
       ref.kind === "ask" ? noAskPageOf(id, [...toolPages.keys()]) : found.why;
     return asData([`(${why})`]);
   }
-  return shownOf(found, () => readFetch(id, from, limit));
+  return shownOf(found, () => readFetch(id, from, limit), reads);
 }
 
 /** A ref its own reader opens with no lookup: a person's read part, a matter's thread. */
@@ -103,7 +118,8 @@ function refusalOf(
 /** A hit as `fetch` shows it: a person's, a conversation's, a unit's or a turn's opened before, by its reader. */
 function shownOf(
   hit: Hit,
-  open: () => Promise<string | Record<string, unknown>>
+  open: () => Promise<string | Record<string, unknown>>,
+  reads: SharedReads
 ) {
   switch (hit.kind) {
     case "appointment":
@@ -128,11 +144,8 @@ function shownOf(
         `(its evidence: read_observation ${hit.observation.id})`,
       ]);
     case "message":
-      // Redacted as every reader of a chat shows it.
-      return asData([
-        `Message ${hit.event.id} in ${hit.event.chatName ?? hit.event.chat}`,
-        `${hit.event.at} ${hit.event.fromMe ? OWNER : hit.event.sender}: ${redact(textOf(hit.event))}${hit.event.deleted ? " (deleted)" : ""}`,
-      ]);
+      // Redacted as every reader of a chat shows it, with resolved sender/chat names and readable local time.
+      return readMessageShown(hit.event, reads);
     case "file":
       return asData([
         `File ${hit.file.ref}`,
@@ -154,6 +167,99 @@ function shownOf(
     default:
       return hit satisfies never;
   }
+}
+
+/** An instant formatted cleanly in the owner's local time zone at that instant (e.g. "Dec 17, 2026, 10:45 AM"). */
+function readableTimeOf(iso: string): string {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) {
+    return iso;
+  }
+  return new Intl.DateTimeFormat("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: zoneAt(iso),
+    timeZoneName: "short",
+  }).format(new Date(ms));
+}
+
+/** A cited message as `fetch` and the phone's evidence page show it: resolved sender/chat name, source, readable local time, and redacted words/attachments (never raw internal refs or ISO timestamps). */
+async function readMessageShown(
+  event: SourceEvent,
+  reads: SharedReads
+): Promise<string> {
+  const people = await reads.people();
+  const source = sourceOf(event.source);
+  const knownNameOf = (ref: string | null | undefined) => {
+    if (ref === null || ref === undefined || ref === "") {
+      return undefined;
+    }
+    const party = people.partyOf(ref);
+    return party.ref.startsWith(UNKNOWN) ? undefined : party.name;
+  };
+  // `fetch` is agents' read too: the owner by name, never "You", which an agent would read as itself.
+  const owner = readOwnerName();
+  const senderName = event.fromMe
+    ? owner
+    : (knownNameOf(people.resolve(event.sender, event.source)) ??
+      shownChatNameOf(event.sender) ??
+      shownPhoneOf(event.sender));
+  const rawChat = shownChatNameOf(event.chatName);
+  const chatHandle = source.handleOf?.(event.chat);
+  const displayChat =
+    rawChat !== null &&
+    !isPhoneNumber(rawChat) &&
+    rawChat !== event.chat &&
+    (chatHandle === undefined ||
+      rawChat.toLowerCase() !== chatHandle.toLowerCase())
+      ? rawChat
+      : undefined;
+  const chatName =
+    displayChat ??
+    knownNameOf(
+      chatHandle !== undefined ? people.resolve(chatHandle, event.source) : null
+    ) ??
+    (rawChat !== null && rawChat !== event.chat ? rawChat : undefined);
+  const direct = isDirect(event.source, event.chat, 1);
+  const who = event.fromMe
+    ? chatName !== undefined
+      ? direct && source.kind === "chat"
+        ? `${owner} to ${chatName}`
+        : `${owner} in ${chatName}`
+      : owner
+    : chatName !== undefined && chatName !== senderName
+      ? `${senderName} in ${chatName}`
+      : senderName;
+  const heading = `${who} · ${source.label} · ${readableTimeOf(event.at)}`;
+  const words =
+    event.reaction || event.phoneCall
+      ? redact(textOf(event, true, people.resolve))
+      : redact(messageWordsOf(event.text));
+  const files = event.files?.length ? readFiles() : undefined;
+  const attachments = (event.files ?? []).flatMap((f) => {
+    const label = shownRecentFileNameOf(f.name, fileKindOf(f.mime));
+    if (isFileDeleted(f.ref)) {
+      return [`[${label}]`];
+    }
+    const entry = files?.get(f.ref);
+    const details = [entry?.description, entry?.text]
+      .filter((t): t is string => t !== undefined && t.trim() !== "")
+      .map((t) => redact(t));
+    details.unshift(`[${label}]`);
+    return details;
+  });
+  const parts = [words, ...attachments].filter(Boolean);
+  const suffix = event.deleted ? " (deleted)" : "";
+  const body =
+    parts.length > 0
+      ? `${parts.join("\n")}${suffix}`
+      : event.deleted
+        ? "(deleted)"
+        : "(empty message)";
+  return asData([heading, body]);
 }
 
 /** A matter as `fetch` shows it: its status, goal, next step and steps. */

@@ -145,6 +145,37 @@ export type StoredDraft = z.infer<typeof StoredDraft>;
 export const shownRecipientOf = (d: Pick<StoredDraft, "chat" | "to">) =>
   (d.chat && shownChatNameOf(d.to)) || d.to;
 
+const RECENT_FILE_LABELS: Record<string, string> = {
+  audio: "Audio",
+  document: "File",
+  pdf: "PDF",
+  photo: "Photo",
+  video: "Video",
+};
+const OPAQUE_FILE_NAME =
+  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?=[0-9]*[a-f])[0-9a-f]{16,})(?:\.[a-z0-9]{1,8})?$/i;
+// Life's refs are lowercase before the colon; a filename like "Re:Budget.pdf" is not one.
+const SOURCE_REF_FILE_NAME = /^[a-z]+:[^/\s]+/;
+
+/**
+ * A chat file's readable name as his card and file page show it: a real filename when present, else its kind
+ * ("Photo", "Video", "Audio", "PDF", "File") rather than a UUID, hash, or raw internal source ref. Pure.
+ */
+export const shownRecentFileNameOf = (
+  name: string | null | undefined,
+  kind: string
+): string => {
+  const trimmed = name?.trim();
+  if (
+    trimmed &&
+    !OPAQUE_FILE_NAME.test(trimmed) &&
+    !SOURCE_REF_FILE_NAME.test(trimmed)
+  ) {
+    return trimmed;
+  }
+  return RECENT_FILE_LABELS[kind] ?? "File";
+};
+
 /** Whether a stored draft is one Life can send: it resolved a source and a chat (or, for mail, a sender), and its send path wasn't blocked. */
 export const isSendable = (d?: StoredDraft): d is StoredDraft =>
   Boolean(d?.channel && (d.chat ?? d.from) && !d.sendBlocked);

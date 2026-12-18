@@ -7,7 +7,7 @@ import { notAsked, notDone } from "../../core/refused";
 import { SourceName } from "../../core/source-name";
 import { ME } from "../../records/people-file";
 import type { SourceEvent, SourceFile } from "../../records/source";
-import { shownChatNameOf } from "../../sources/archive/archived";
+import { isPhoneNumber, shownChatNameOf } from "../../sources/archive/archived";
 import { takesWordsOf, windowProblemOf } from "../../sources/shared/chat-takes";
 import type {
   Descriptor,
@@ -24,6 +24,7 @@ import {
   refuseGoneTarget,
   refuseNotHisMessage,
   secondOf,
+  shownRecentFileNameOf,
 } from "../asks/draft";
 import { directOf } from "../people/closeness";
 import type { People } from "../people/read-people";
@@ -32,8 +33,8 @@ import { parseRef } from "../refs/refs";
 import { findMessageIn } from "../units/message-by-id";
 import { fileKindOf, messageWordsOf } from "../units/read-files";
 import { enabledSources, sourceOf } from "../units/sources";
-import { oneLineOf, speakerOf } from "../units/units";
-import type { ChatSource, Sending } from "./draft-send-parts";
+import { oneLineOf, speakerOf, UNKNOWN } from "../units/units";
+import type { Sending } from "./draft-send-parts";
 import { isSending, readPathRefusal, readRaw } from "./draft-send-parts";
 
 // A card's draft as it is asked (.claude/rules/acts-and-sends.md, "Life sends only…"): which chat it names and what of it
@@ -47,7 +48,7 @@ const KNOWN_FOR = 365 * DAY;
 const RECENT_FOR = 90 * DAY;
 const RECENT = 3;
 
-/** A recent message's file as his card shows it: its kind, its name, its size when it is on this Mac. */
+/** A recent message's file as his card shows it: its kind, its readable name (never a UUID or source ref), its size when it is on this Mac. */
 const recentFileOf = async (f: SourceFile) => {
   const size = f.path
     ? await stat(f.path).then(
@@ -55,9 +56,11 @@ const recentFileOf = async (f: SourceFile) => {
         () => undefined
       )
     : undefined;
+  const kind = fileKindOf(f.mime);
+  const raw = f.name ?? (f.path ? basename(f.path) : undefined);
   return {
-    kind: fileKindOf(f.mime),
-    name: redact(f.name ?? basename(f.path ?? f.ref)),
+    kind,
+    name: redact(shownRecentFileNameOf(raw, kind)),
     ...(size === undefined ? {} : { size }),
   };
 };
@@ -156,20 +159,39 @@ async function stampFile(path: string, room: number) {
   };
 }
 
-/** A 1:1 chat with no stored name by the one other person writing there (as `quoted` names them), never its key; none for a group or a chat he alone wrote in. */
+/** A 1:1 chat with no real stored name (absent, or only a phone number / handle) by the known person there, never its key; none for a group or a chat he alone wrote in. */
 function oneToOneNameOf(
   chat: string | undefined,
+  s: Sending,
   events: SourceEvent[],
   send: SendPath,
-  people: People
-) {
-  if (!chat || send.people?.(chat) !== 2) {
-    return;
+  people: People,
+  requireKnown: boolean
+): string | undefined {
+  if (chat === undefined || chat === "") {
+    return undefined;
   }
+  const handle = s.handleOf?.(chat);
+  const byHandle =
+    handle !== undefined && handle !== ""
+      ? people.resolve(handle, s.name)
+      : null;
+  if (byHandle !== null) {
+    const party = people.partyOf(byHandle);
+    if (!party.ref.startsWith(UNKNOWN)) {
+      return party.name;
+    }
+  }
+  if (send.people?.(chat) !== 2) {
+    return undefined;
+  }
+  const parties = events
+    .filter((e) => e.chat === chat && !e.fromMe)
+    .map((e) => people.partyOf(speakerOf(e.source, e, people.resolve)));
   const names = new Set(
-    events
-      .filter((e) => e.chat === chat && !e.fromMe)
-      .map((e) => people.partyOf(speakerOf(e.source, e, people.resolve)).name)
+    parties
+      .filter((p) => !requireKnown || !p.ref.startsWith(UNKNOWN))
+      .map((p) => p.name)
   );
   return names.size === 1 ? [...names][0] : undefined;
 }
@@ -177,7 +199,7 @@ function oneToOneNameOf(
 /** The one chat a draft names on source `s`, and the events read to find it. Throws `Not done: …`. */
 async function chatOf(
   draft: MessageDraft,
-  s: ChatSource,
+  s: Sending,
   send: SendPath,
   now: Date,
   people: People
@@ -189,9 +211,20 @@ async function chatOf(
     ...new Set((person?.messages ?? byKey).map((e) => e.chat)),
   ]);
   let chat = chats[0] ?? "";
+  const storedName = shownChatNameOf(
+    events.findLast((e) => e.chat === chat)?.chatName
+  );
+  const handle = chat === "" ? undefined : s.handleOf?.(chat);
+  const isHandleLike =
+    storedName !== null &&
+    (isPhoneNumber(storedName) ||
+      storedName === chat ||
+      (handle !== undefined &&
+        storedName.toLowerCase() === handle.toLowerCase()));
   let name =
-    shownChatNameOf(events.findLast((e) => e.chat === chat)?.chatName) ??
-    oneToOneNameOf(chat, events, send, people) ??
+    (storedName !== null && !isHandleLike ? storedName : undefined) ??
+    oneToOneNameOf(chat, s, events, send, people, isHandleLike) ??
+    storedName ??
     draft.to;
   const opened = chats.length
     ? undefined

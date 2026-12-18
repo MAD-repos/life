@@ -261,11 +261,14 @@ it("a message by its id, whatever its age; a source that can't find one says so"
   expect(await found("msg:imessage|imessage:G1")).toBe(
     "imessage is off or holds no messages"
   );
-  expect(
-    await openById(`msg:whatsapp|${id}`, undefined, undefined, () =>
-      Promise.resolve("")
-    )
-  ).toContain("+66600000001: The boiler is fixed");
+  const plain = await openById(`msg:whatsapp|${id}`, undefined, undefined, () =>
+    Promise.resolve("")
+  );
+  expect(typeof plain).toBe("string");
+  expect(plain).toContain("+66 60 000 0001 · WhatsApp ·");
+  expect(plain).toContain("\nThe boiler is fixed");
+  expect(plain).not.toContain(id);
+  expect(plain).not.toContain("2020-01-02T03:04:05.000Z");
   // Shown as every chat reader shows it: a secret line redacted.
   event.text = "The boiler is fixed\nthe door code secret is 4471";
   const shown = await openById(`msg:whatsapp|${id}`, undefined, undefined, () =>

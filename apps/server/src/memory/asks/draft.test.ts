@@ -6,6 +6,7 @@ import {
   draftWords,
   MessageDraft,
   StoredDraft,
+  shownRecentFileNameOf,
   shownRecipientOf,
 } from "./draft";
 
@@ -242,4 +243,23 @@ test("a draft's recipient reads as its card shows it: a chat's without a bridge 
   expect(shownRecipientOf({ to: "kit@example.org (WA)" })).toBe(
     "kit@example.org (WA)"
   );
+});
+
+test("chat-file-shown-name: a UUID, hash or Life ref reads as its kind; a real filename, even with digits or a colon, stays", () => {
+  expect(
+    shownRecentFileNameOf("9b0383f5-c55b-47ce-a0cf-d6c93f2a1b2c.jpg", "photo")
+  ).toBe("Photo");
+  expect(shownRecentFileNameOf("a3f9c0d1e2b4a5f6c7d8.pdf", "pdf")).toBe("PDF");
+  expect(shownRecentFileNameOf("whatsapp:66810000099/0", "video")).toBe(
+    "Video"
+  );
+  for (const name of [
+    "Re:Budget.pdf",
+    "Invoice:2024.pdf",
+    "1234567890123456.pdf",
+    "20261217104500123.jpg",
+    "plan.pdf",
+  ]) {
+    expect(shownRecentFileNameOf(name, "pdf")).toBe(name);
+  }
 });
