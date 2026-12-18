@@ -661,8 +661,47 @@ const benCard = (over: object): typeof cards => {
   return list;
 };
 
-test("chat-page-drafts-hand-edit: a draft he edited by hand gives its edit time and his bubbles, no stale `notSent`, and `wroteSince` names a message newer than the draft", async () => {
-  set.cards(benCard({}));
+/** A remainder of Ben's card `dec_00000000000a`, whose bubbles stopped because Ben wrote since: the page's `notSent` is its `stoppedWhy`. */
+const remainderOfStopped = (over: object): typeof cards => {
+  const original: typeof cards = JSON.parse(
+    JSON.stringify([
+      {
+        draft: {
+          bubbles: ["Hi", "On my way now"],
+          channel: "whatsapp",
+          chat: BEN,
+          to: "Ben",
+        },
+        id: "dec_00000000000a",
+        links: [],
+        send: {
+          error:
+            "may have gone: 1 of its 2 parts were sent, the next was not sent (Ben wrote since you started typing)",
+          kind: "send-failed",
+          stopped: { of: 2, sent: 1, why: "Ben wrote since" },
+        },
+        state: "answered",
+      },
+    ])
+  );
+  return [
+    ...original,
+    ...benCard({
+      notSent: undefined,
+      remainderOf: "dec_00000000000a",
+      ...over,
+    }),
+  ];
+};
+
+test("chat-page-drafts-hand-edit: a remainder he edited by hand gives its edit time and his bubbles, drops why its first send stopped (`notSent`), and `wroteSince` names a message newer than the draft", async () => {
+  set.cards(remainderOfStopped({ handEditedAt: undefined }));
+  const before = await toolAnswerOf(
+    "read_messaging_chat_page",
+    ARGS.read_messaging_chat_page as never
+  );
+  expect(before.drafts[0]?.notSent).toBe("Ben wrote since");
+  set.cards(remainderOfStopped({}));
   const page = await toolAnswerOf(
     "read_messaging_chat_page",
     ARGS.read_messaging_chat_page as never

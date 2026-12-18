@@ -416,3 +416,43 @@ test("owner-requests-send-draft-changed: a standing answer whose stored draft is
       ?.state
   ).toBe("open");
 });
+
+/** His Send on card `id` as his app's answer writes it, then its send's `not sent:` outcome `why`. */
+const sendThatFails = (id: string, why: string) => {
+  const stored = readAll().get(id);
+  const lines = [
+    {
+      at: new Date().toISOString(),
+      cardVersion: versionOf(id),
+      ...(stored?.draft ? { draftVersion: draftVersionOf(stored.draft) } : {}),
+      id,
+      kind: "answered",
+      options: ["send"],
+      schemaVersion: OWNER_REQUESTS_VERSION,
+      via: "connector",
+    },
+    {
+      at: new Date().toISOString(),
+      error: `not sent: ${why}`,
+      id,
+      kind: "send-failed",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+    },
+  ];
+  appendFileSync(
+    OWNER_REQUESTS,
+    lines.map((l) => `${JSON.stringify(l)}\n`).join("")
+  );
+};
+
+test("hand-edit-clears-not-sent: his edit clears a stale `not sent:` reason (kept in `voided` for since), and a send of his words that fails again shows its own", async () => {
+  const { id } = await ask();
+  sendThatFails(id, "Ben wrote since");
+  expect(readAll().get(id)?.notSent?.error).toBe("not sent: Ben wrote since");
+  await editDraftByHand(id, { bubbles: [{ i: 0, text: "See you at eight" }] });
+  const edited = readAll().get(id);
+  expect(edited?.notSent).toBeUndefined();
+  expect(edited?.voided?.[0]?.notSent?.error).toBe("not sent: Ben wrote since");
+  sendThatFails(id, "Kit wrote since");
+  expect(readAll().get(id)?.notSent?.error).toBe("not sent: Kit wrote since");
+});

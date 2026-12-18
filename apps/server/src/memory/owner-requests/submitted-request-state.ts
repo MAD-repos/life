@@ -174,14 +174,15 @@ function withLine(
 }
 
 /**
- * `d` with his hand edit `l`: his words are its draft, Life's last kept (`agentDraft`); it says so (`edit:hand`), and
- * his ask to change it is spent (a late `revises` is refused). Only an open card is edited (`editDraftByHand`).
+ * `d` with his hand edit `l`: his words are its draft, Life's last kept (`agentDraft`); it says so (`edit:hand`), his
+ * ask to change it is spent (a late `revises` is refused), and an earlier `not sent:` no longer shows. Only an open card is edited (`editDraftByHand`).
  */
 function withHandEdit(
   d: Omit<SubmittedRequestForOwner, "state">,
   l: DraftEdited
 ): Omit<SubmittedRequestForOwner, "state"> {
-  const { revision: _spent, ...rest } = d;
+  // A `not sent:` reason was about Life's words, not his: cleared (decision 1); `voided` keeps it, so "since" still counts.
+  const { notSent: _stale, revision: _spent, ...rest } = d;
   return {
     ...rest,
     agentDraft: d.agentDraft ?? d.draft,
