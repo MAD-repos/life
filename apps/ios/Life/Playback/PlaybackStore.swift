@@ -133,10 +133,10 @@ final class PlaybackStore {
         }
         switch source.audio {
         case .clip(let job, let from, let to):
-            guard let file = await clipFile(job) else { return false }
+            guard let file = await clipFile(job), !Task.isCancelled else { return false }
             return play(file, from: from + seconds, for: to - from - seconds, id: id)
         case .chatFile(let token):
-            guard let data = try? await read?(token) else { return false }
+            guard let data = try? await read?(token), !Task.isCancelled else { return false }
             let asset = MemoryAudioAsset(data)
             duration = (try? await asset.load(.duration)).flatMap { $0.isNumeric ? $0.seconds : nil }
             return play(AVPlayerItem(asset: asset), from: seconds, id: id, onEnd: nil)

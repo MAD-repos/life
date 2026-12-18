@@ -71,9 +71,22 @@ const checks: Record<string, () => void> = {
     expect(list).toContain('Button("One by one", action: oneByOne)');
     expect(list).toContain('Text("Named just now")');
     expect(list).not.toContain("Toggle(");
+    expect(list).not.toMatch(/\.onAppear\s*\{[^}]*play/);
+    expect(list).not.toMatch(/\.task\b[^}]*play/);
+    expect(list).toContain("playback.stop()");
     const one = app("Items/VoicesFullScreenContent");
     expect(one).toContain("PersonChips(people: [.owner] + likely)");
     expect(one).toContain(".appears(Motion.nextStep)");
+    // Rule 10: every answer is live immediately (no arrival tap-refusal timer), nothing auto-plays audio,
+    // transcripts show readable before Play, and "TV or video" states that it removes speech from conversations.
+    expect(one).not.toContain("arrivedAt");
+    expect(one).not.toContain("hasArrived");
+    expect(one).not.toContain("playback.play(");
+    expect(one).toContain("isDimmedBeforePlay: false");
+    expect(one).toContain(".voiceMediaNote");
+    const readAlong = app("Messaging/ReadAlong");
+    expect(readAlong).not.toMatch(/\.onAppear\s*\{[^}]*begin\(/);
+    expect(readAlong).not.toMatch(/\.task\b[^}]*begin\(/);
   },
   "pendant-live-words": () => {
     const list = app("Pendant/LatestTurnsView");

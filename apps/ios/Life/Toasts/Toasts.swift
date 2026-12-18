@@ -8,10 +8,21 @@ struct Toast: Equatable {
     nonisolated enum Subject: Hashable, Sendable {
         /// Life out of reach, then back (`ConnectionToast`).
         case connection
+        /// Confirmation that a voice was named during a walk (`VoicesFullScreenContent`).
+        case voiceNamed
         #if DEBUG
             /// The component gallery's.
             case sample(Int)
         #endif
+    }
+
+    /// Optional inline button shown beside the toast title (e.g. Undo on a voice-named toast).
+    struct Action: Equatable {
+        let id = UUID()
+        let label: String
+        let run: @MainActor () -> Void
+
+        static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id && lhs.label == rhs.label }
     }
 
     let mark: Glyph.Mark
@@ -22,6 +33,8 @@ struct Toast: Equatable {
     var detail: String?
     /// Under the title once he taps the toast; nil: a tap does nothing.
     var more: String?
+    /// Optional trailing inline action button (e.g. Undo).
+    var action: Action?
     var accessibilityID = ""
 
     /// The title and its detail, as VoiceOver says them.

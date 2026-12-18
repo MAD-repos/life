@@ -16,16 +16,19 @@ public struct ReadAlongSource: Sendable, Equatable {
     public var audio: Audio?
     public var text: String
     public var words: [[Int64]]?
+    /// Preceding line spoken before this passage, when provided on the wire.
+    public var before: RequestForOwner.Clip.Before?
 
-    public init(audio: Audio?, text: String, words: [[Int64]]?) {
-        (self.audio, self.text, self.words) = (audio, text, words)
+    public init(audio: Audio?, text: String, words: [[Int64]]?, before: RequestForOwner.Clip.Before? = nil) {
+        (self.audio, self.text, self.words, self.before) = (audio, text, words, before)
     }
 
     /// A card's clip, as it read along before chat notes.
     public init(_ clip: RequestForOwner.Clip) {
         let job = clip.audio.flatMap { audio in UUID(uuidString: audio.jobId).map { (audio, $0) } }
         self.init(
-            audio: job.map { .clip($0.1, from: $0.0.start, to: $0.0.end) }, text: clip.text, words: clip.words)
+            audio: job.map { .clip($0.1, from: $0.0.start, to: $0.0.end) }, text: clip.text, words: clip.words,
+            before: clip.before)
     }
 
     /// Where the passage begins in its audio, in seconds: a clip's span start, a note's 0.

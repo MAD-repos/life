@@ -153,10 +153,8 @@ struct CardFullScreenView: View {
     var body: some View {
         switch presentation.kind {
         case .voices(let selectedRef):
-            PageShell(trailingLabel: PhoneCopy.voices) {
-                VoicesFullScreenContent(presentationID: presentation.id, initialRef: selectedRef)
-            }
-            .onAppear { resignKeyboard() }
+            VoicesFullScreenContent(presentationID: presentation.id, initialRef: selectedRef)
+                .onAppear { resignKeyboard() }
         case .ref, .evidence, .notification, .people:
             askShell
                 .onAppear {

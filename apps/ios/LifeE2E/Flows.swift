@@ -775,22 +775,30 @@ import XCTest
     func testNamingAVoice() {
         launch("V1")
         tap(AID.voicesRow)
-        // The list: every waiting voice, nothing answered from it.
+        // The list: every waiting voice, nothing answered from it, and nothing auto-plays on appear (Rule 10).
         appears(element(AID.voicesListRow("dec_000000000042")), "the list of voices")
+        appears(app.buttons["Play Clara Hart?"], "Play control on the voices list")
+        XCTAssertFalse(app.buttons["Pause Clara Hart?"].exists, "nothing auto-plays on the voices list")
         tap(AID.voicesOneByOne)
-        // "Yes" answers the name asked: the question holds Life's guess.
+        // "Yes" answers the name asked: the question holds Life's guess; transcript shows before Play and nothing
+        // auto-plays on appear (Rule 10).
         appears(element(AID.voicesAnswer("is-them")), "Yes")
         appears(app.staticTexts["Is this Clara Hart?"], "who Yes names")
+        appears(
+            app.staticTexts["I can send you the photos tonight if you want them for the letter."],
+            "transcript shows before Play")
+        appears(app.buttons["Play"], "Play control on the voice screen")
+        XCTAssertFalse(app.buttons["Pause"].exists, "nothing auto-plays when a voice opens")
         tap(AID.voicesAnswer("media"))
-        // The next voice has no guess: no Yes, and a stranger is one tap.
+        // The next voice has no guess: no Yes, a stranger is one tap, and an immediate tap is accepted (Rule 10).
         appears(element(AID.voicesAnswer("not-anyone-i-know")), "the next voice")
         appears(app.staticTexts["Who is this?"], "the question without a guess")
         XCTAssertFalse(element(AID.voicesAnswer("is-them")).exists, "a Yes with nobody guessed")
         XCTAssertTrue(app.buttons["Me, It’s me"].exists, "him first when nobody is guessed")
-        tapAtRest(element(AID.voicesAnswer("not-relevant")))
+        tap(AID.voicesAnswer("not-relevant"))
         appears(element(AID.askFailure("dec_000000000042")), "the reason it did not go")
-        // Skip the rest (a voice takes no tap in its first half second): the walk ends on the list, the one Life took
-        // named, the refused one still waiting.
+        // Skip the rest (every voice answer is live immediately, Rule 10): the walk ends on the list, the one Life
+        // took named, the refused one still waiting.
         let skip = element(AID.voicesAnswer("life.skip"))
         let mira = app.staticTexts["Is this Mira Moreau?"]
         let named = element(AID.voicesNamed("dec_000000000041"))

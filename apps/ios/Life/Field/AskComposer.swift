@@ -25,6 +25,7 @@ struct AskComposer<Plus: View>: View {
     internal var textFieldID: String = "composer"
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var run = FieldDictationRun()
 
     /// The placeholder's ink: darker in light, where the bars' clear glass lets text behind it show through.
@@ -56,7 +57,8 @@ struct AskComposer<Plus: View>: View {
                     .tint(Palette.fg)
                     .accessibilityLabel(prompt)
                     .focused(focused)
-                    .lineLimit(isStacked ? 8 : 1)
+                    .lineLimit(isStacked ? 1...8 : (dynamicTypeSize.isAccessibilitySize ? 1...2 : 1...1))
+                    .fixedSize(horizontal: false, vertical: true)
                     .opacity(isDictationShown ? 0 : 1)
                     .motion(nil, value: isDictationShown)
                     .accessibilityHidden(isDictationShown)

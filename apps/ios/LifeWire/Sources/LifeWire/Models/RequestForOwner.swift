@@ -134,6 +134,17 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
             public let start: Double
             public let end: Double
         }
+        /// The immediately preceding turn from someone else in the same conversation, shown above the clip's transcript
+        /// when available so the owner can verify a guess silently.
+        public struct Before: Decodable, Sendable, Equatable {
+            public let by: String?
+            public let text: String
+
+            public init(by: String? = nil, text: String) {
+                self.by = by
+                self.text = text
+            }
+        }
         public let at: Date?
         public var timeZone: String?
         public let until: Date?
@@ -144,6 +155,22 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// A voice's clip: the conversation it was heard in, as Life titles it; nil until Life has read it, and on every
         /// other kind.
         public var conversation: String?
+        /// What was said immediately before this clip, when the wire provides it.
+        public let before: Before?
+
+        public init(
+            at: Date?, timeZone: String?, until: Date?, text: String, audio: Audio?, words: [[Int64]]?,
+            conversation: String?, before: Before? = nil
+        ) {
+            self.at = at
+            self.timeZone = timeZone
+            self.until = until
+            self.text = text
+            self.audio = audio
+            self.words = words
+            self.conversation = conversation
+            self.before = before
+        }
 
         /// The clip cut to about `limit` UTF-16 characters of whole words, playing only to the last kept word's end; it
         /// stays whole without word timings or when it already fits.
@@ -154,7 +181,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
                     text.prefix(limit).lastIndex(of: " ").map { String(text[..<$0]) } ?? String(text.prefix(limit))
                 return Self(
                     at: at, timeZone: timeZone, until: until, text: cut, audio: audio, words: nil,
-                    conversation: conversation)
+                    conversation: conversation, before: before)
             }
             let kept = max(1, ranges.prefix { $0.location + $0.length <= limit }.count)
             let end = ranges[kept - 1].location + ranges[kept - 1].length
@@ -163,7 +190,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
             }
             return Self(
                 at: at, timeZone: timeZone, until: until, text: (text as NSString).substring(to: end), audio: shorter,
-                words: words.prefix(kept).map(\.self), conversation: conversation)
+                words: words.prefix(kept).map(\.self), conversation: conversation, before: before)
         }
     }
 
@@ -392,6 +419,8 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     public let onMatters: [MatterRef]?
     public let options: [Option]
     public let clips: [Clip]
+    /// How many recorded conversations this voice appears in (`voiceConfirmationsOf`); nil on non-voice cards.
+    public let conversations: Int?
     public let likelyPeople: [Party]
     /// A guessed person: who it may be instead (the people its matter is with), offered first by "Someone else…"; never
     /// who the card is about. Nil on every other card, and from a Life that predates it.
@@ -735,6 +764,118 @@ extension RequestForOwner {
             return "I watch your bank and close this when the transfer shows."
         }
         return nil
+    }
+
+    /// Rule 10 voice option IDs as sent by `LIFE_OWNER_REQUESTS.voice` (`requests-for-owner.ts`).
+    public enum VoiceOptionID {
+        public static let isThem = "is-them"
+        public static let thisIs = "this-is"
+        public static let stranger = "not-anyone-i-know"
+        public static let media = "media"
+        public static let notRelevant = "not-relevant"
+    }
+
+    /// Index of the latest clip recorded for a voice card, by `at` timestamp (`0` when `clips` is empty).
+    public var latestVoiceClipIndex: Int {
+        clips.enumerated().max { ($0.element.at ?? .distantPast) < ($1.element.at ?? .distantPast) }?.offset ?? 0
+    }
+
+    /// The latest clip recorded for a voice card, by `at` timestamp.
+    public var latestVoiceClip: Clip? {
+        clips.isEmpty ? nil : clips[latestVoiceClipIndex]
+    }
+
+    /// Life’s reason for its guess, shown only when a person is actually guessed (`suggestedParty != nil`).
+    public var voiceGuessReason: String? {
+        guard let guess = suggestedParty else { return nil }
+        return voiceGuesses?.first { $0.person.ref == guess.ref }?.why
+    }
+
+    /// Confirmed toast copy for a voice answer keyed strictly on wire option ID (never "<answer>, named").
+    public func voiceToastTitle(forOptionID id: String) -> String? {
+        switch id {
+        case VoiceOptionID.isThem:
+            if let guess = suggestedParty {
+                return guess.isOwner ? "You" : guess.name
+            }
+            return nil
+        case VoiceOptionID.stranger:
+            return "Marked as a stranger"
+        case VoiceOptionID.media:
+            return "Marked as TV or video"
+        case VoiceOptionID.notRelevant:
+            return "Won’t ask again"
+        default:
+            return nil
+        }
+    }
+
+    /// The option Life fills (cream) on a voice card: Life’s guess of a person (`is-them`), TV (`media`), or a
+    /// stranger (`not-anyone-i-know`). Returns `nil` when Life has no guess (`"Who is this?"`, where `filled` takes a
+    /// name), so no pill is cream on an unguessed voice (SHARED-RULES §3, §10).
+    public var voiceGuessedOption: Option? {
+        guard group == .voice, let first = filled, first.takes == nil else { return nil }
+        return first
+    }
+
+    /// Button copy for a voice option keyed strictly by wire option ID, never label text (SHARED-RULES §10).
+    public func voiceDisplayLabel(for option: Option, isPrimary: Bool) -> String {
+        switch option.id {
+        case VoiceOptionID.isThem:
+            if let guess = suggestedParty {
+                return guess.isOwner ? "Yes, it’s me" : "Yes, it’s \(guess.name)"
+            }
+            return option.label
+        case VoiceOptionID.thisIs:
+            return "Someone else"
+        case VoiceOptionID.stranger:
+            return isPrimary ? "Yes, a stranger" : "A stranger"
+        case VoiceOptionID.media:
+            return isPrimary ? "Yes, TV or video" : "TV or video"
+        case VoiceOptionID.notRelevant:
+            return "Don’t ask again"
+        default:
+            return option.label
+        }
+    }
+
+    /// Reach line shown above voice answers from wire `conversations` (hidden when absent), or the removal line when
+    /// Life guesses `"TV or video"` directly (SHARED-RULES §10).
+    public var voiceReachLine: String? {
+        guard group == .voice else { return nil }
+        if voiceGuessedOption?.id == VoiceOptionID.media {
+            return "Removes this speech from your conversations"
+        }
+        guard let count = conversations, count > 0 else { return nil }
+        let unit = count == 1 ? "1 conversation" : "\(count) conversations"
+        if let guess = suggestedParty {
+            return guess.isOwner ? "Names you in \(unit)" : "Names \(guess.name) in \(unit)"
+        }
+        return "Names them in \(unit)"
+    }
+
+    /// Visible note explaining what `"TV or video"` does whenever it is offered as a quiet option (SHARED-RULES §10).
+    public var voiceMediaNote: String? {
+        guard group == .voice, voiceGuessedOption?.id != VoiceOptionID.media,
+            options.contains(where: { $0.id == VoiceOptionID.media })
+        else { return nil }
+        return "“TV or video” removes this speech from your conversations"
+    }
+
+    /// Concise row title for the Voices list (`Nina?`, `You?`, `TV or video?`, `A stranger?`, or conversation title).
+    public var voiceListRowTitle: String {
+        if let guess = suggestedParty { return guess.isOwner ? "You?" : "\(guess.name)?" }
+        if voiceGuessedOption?.id == VoiceOptionID.media { return "TV or video?" }
+        if voiceGuessedOption?.id == VoiceOptionID.stranger { return "A stranger?" }
+        if let conversation = latestVoiceClip?.conversation?.wordsOrNil { return conversation }
+        return question.isEmpty ? "Who is this?" : question
+    }
+
+    /// Whether the Voices list row title represents Life’s guess (drawn in `Palette.ai`).
+    public var isVoiceListRowGuess: Bool {
+        suggestedParty != nil
+            || voiceGuessedOption?.id == VoiceOptionID.media
+            || voiceGuessedOption?.id == VoiceOptionID.stranger
     }
 
     /// Whether `option` is Life’s draft-closing "No reply needed" option, identified strictly by wire role (`no-reply`)
