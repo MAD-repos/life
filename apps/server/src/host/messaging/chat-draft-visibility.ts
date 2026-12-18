@@ -136,7 +136,13 @@ export const cardsStampOf = (fold: Pick<VisibleCards, "cards">): unknown[] => {
   }
   const visible: [string, string[]][] = [];
   for (const [ref, list] of fold.cards) {
-    visible.push([ref, list.map((c): string => c.id)]);
+    // His hand edit changes a card in place: its stamp moves with his newest edit, so open pages redraw it.
+    visible.push([
+      ref,
+      list.map((c): string =>
+        c.handEditedAt === undefined ? c.id : `${c.id}@${c.handEditedAt}`
+      ),
+    ]);
   }
   return [visible];
 };
