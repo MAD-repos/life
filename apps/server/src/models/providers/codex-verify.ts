@@ -611,6 +611,3 @@ export {
   probeCodexBinary,
   verifyCodexBinary,
 };
-
-/** Synthetic app-server turns always use the same fixture model across releases. */
-export const UPGRADE_PROBE_MODEL = "gpt-5.4";

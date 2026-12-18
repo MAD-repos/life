@@ -26,18 +26,10 @@ export {
   CODEX_COMPONENT_ROOT,
   ensureManagedCodex,
   installCodex,
-  registerCodexCheck,
   removeManagedCodex,
   resolveManagedCodex,
   updateManagedCodex,
 } from "./providers/codex-component";
-export {
-  emitEmptyCompleted,
-  isPathPresent,
-  isRecord,
-  objOf,
-  startCodexLoopback,
-} from "./providers/codex-probe";
 export {
   type CodexWarmLease,
   isCodexDrainRequested,
@@ -47,9 +39,7 @@ export {
   CODEX_AGENT_OFF,
   CODEX_OFF,
   type CodexReadiness,
-  UPGRADE_PROBE_MODEL,
 } from "./providers/codex-verify";
-export { windowsSystemRootOf } from "./providers/codex-windows-stage";
 export {
   DEFAULT_OPENROUTER_MODEL,
   ensureModelEndpoints,
