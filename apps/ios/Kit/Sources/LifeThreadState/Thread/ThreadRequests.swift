@@ -19,6 +19,8 @@ public final class ThreadRequests {
     }
     /// His answers taken while Life was out of reach, in order, each sent once with its own tap's key when it is back.
     public private(set) var queued = QueuedAnswers()
+    /// The ref whose queued answer is actively in flight to Life during `flush`; Cancel is disabled while it sends.
+    public private(set) var flushingRef: String?
     /// What the last flush of `queued` did, said once in the notice that settles: how many went, how many were dropped.
     public var caughtUp: Catchup?
     /// Reuse the tap key after a dropped connection so a retry cannot send twice.
@@ -187,8 +189,8 @@ public final class ThreadRequests {
         matterTakes.removeAll()
         committingDraftSessions.removeAll()
         lease.startOver()
-        (read, queued, caughtUp, taps, pushedCards, answeredAsks, matterChecks, openedAsks) = (
-            ReadState(), QueuedAnswers(), nil, AnswerTaps(), PushedCards(), [:], [:], OpenedCards()
+        (read, queued, flushingRef, caughtUp, taps, pushedCards, answeredAsks, matterChecks, openedAsks) = (
+            ReadState(), QueuedAnswers(), nil, nil, AnswerTaps(), PushedCards(), [:], [:], OpenedCards()
         )
         (naming, namingWords, namedVoices, draftEdits, sentChange, shownRows) = (nil, "", [], [:], nil, [])
     }
@@ -339,8 +341,9 @@ public final class ThreadRequests {
     }
 
     /// Cancels a queued answer taken while out of reach so the card returns to its choices (SHARED-RULES §5).
+    /// Ignored if that entry is already in flight (`flushingRef == ref`) so the card never reopens while its send lands.
     public func cancelQueued(_ ref: String) {
-        guard queued.holds(ref) else { return }
+        guard flushingRef != ref, queued.holds(ref) else { return }
         queued.remove(ref)
         namedVoices.removeAll { $0.ref == ref }
         saveQueued()
@@ -354,11 +357,17 @@ public final class ThreadRequests {
         restoreQueuedIfNeeded()
         guard cache == nil || restoredQueue, !isFlushing, !queued.entries.isEmpty else { return }
         isFlushing = true
-        defer { isFlushing = false }
+        defer {
+            flushingRef = nil
+            isFlushing = false
+        }
         var (sent, dropped) = (0, 0)
         let pairing = pairing
         for entry in queued.entries {
             let ref = entry.request.ref
+            // Re-check live queue state and tap key before sending: the owner may have cancelled or replaced this entry
+            // while an earlier queued answer was awaiting Life's reply.
+            guard queued.holds(ref), queued.entry(for: ref)?.key == entry.key else { continue }
             let expired: Bool = entry.request.until.map { (Date(wire: $0) ?? .distantPast) <= now() } ?? false
             guard !expired, entry.origin == origin, let entryClient = entry.clientID, !entryClient.isEmpty,
                 entryClient == clientID
@@ -367,7 +376,9 @@ public final class ThreadRequests {
                 dropped += 1
                 continue
             }
+            flushingRef = ref
             let (shown, state) = (ask(ref), await send(entry))
+            if flushingRef == ref { flushingRef = nil }
             // Another Life, or none, since this one went: nothing of the old queue touches the new one.
             guard pairing == self.pairing else { return }
             if let shown, Self.settles(by: entry.request, as: state) {
@@ -379,7 +390,7 @@ public final class ThreadRequests {
             case .failed(let failure, _) where failure.retry == .allowed && failure.mayHaveHappened == false: continue
             default: dropped += 1
             }
-            queued.remove(ref)
+            if queued.entry(for: ref)?.key == entry.key { queued.remove(ref) }
         }
         saveQueued()
         if sent + dropped > 0 { caughtUp = Catchup(sent: sent, dropped: dropped) }

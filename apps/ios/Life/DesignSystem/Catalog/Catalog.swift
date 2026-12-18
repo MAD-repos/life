@@ -477,6 +477,7 @@ import Wire
                         answers: ["Yes", "No"].map { AnswerPills.Answer($0) }, recommended: "Yes", hasLater: false,
                         isOneRow: true, disabled: ["No"])
                     QueuedAnswerView(chosenLabel: "Done") {}
+                    QueuedAnswerView(chosenLabel: "Done", isSending: true) {}
                 },
             ]
         }

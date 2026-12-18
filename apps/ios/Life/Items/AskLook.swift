@@ -79,7 +79,7 @@ struct AskLook {
     func shows(_ option: RequestForOwner.Option) -> Bool {
         // One quiet answer to a card: Later. A second put-off is never drawn.
         if option.isPutOff { return false }
-        if option.isOverflowMenuAction { return false }
+        if requestForOwner.isOverflowMenuAction(option) { return false }
         // Its Yes is Life's guess, drawn by the card; only "Someone else" stays beside it.
         if requestForOwner.group == .contactsCard, option.takes != .person { return false }
         return true
@@ -90,13 +90,8 @@ struct AskLook {
         requestForOwner.options.filter { $0.takes != .person && shows($0) }
     }
 
-    /// The answers that live in the card’s top-right ••• menu (SHARED-RULES §2). On a card with "No reply needed",
-    /// Drop does not apply alongside it; otherwise Drop sits last with its consequence shown before committing.
-    var overflowAnswers: [RequestForOwner.Option] {
-        let items = requestForOwner.options.filter { $0.takes != .person && !$0.isPutOff && $0.isOverflowMenuAction }
-        let applicable = items.contains(where: \.isNoReplyNeeded) ? items.filter { !$0.isDrop } : items
-        return applicable.filter { !$0.isDrop } + applicable.filter { $0.isDrop }
-    }
+    /// The answers that live in the card’s top-right ••• menu (SHARED-RULES §2); see `RequestForOwner.overflowMenuOptions`.
+    var overflowAnswers: [RequestForOwner.Option] { requestForOwner.overflowMenuOptions }
 
     /// A contacts card's guess of who it is, drawn as its "Yes".
     var guess: Party? { requestForOwner.group == .contactsCard ? requestForOwner.likelyPeople.first : nil }

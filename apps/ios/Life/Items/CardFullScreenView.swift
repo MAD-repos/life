@@ -76,6 +76,9 @@ struct CardFullScreenView: View {
     @State private var keptTo: String?
     // periphery:ignore - read through `$`, which Periphery misses on `@State`
     @State private var quickEdits = DraftChangeSection.QuickEdits()
+    /// In-progress multi-select ticks, Later picker, and sign-in selection; kept above `PageShell` across Duo rotation.
+    // periphery:ignore - read through `$`, which Periphery misses on `@State`
+    @State private var inProgress = AskInProgressState()
     /// Going through guessed people: where he is in the list he opened.
     @State private var walk: CardWalk?
 
@@ -171,6 +174,7 @@ struct CardFullScreenView: View {
                 .onChange(of: activeRef.map(life.cards.latestRef(from:)), initial: true) { _, latest in
                     guard let latest, latest != resolution.ref else { return }
                     tapped = nil
+                    inProgress = AskInProgressState()
                     open(latest)
                 }
                 // A new draft on the same card or on the card that replaced it: the one before stays above it.
@@ -265,8 +269,8 @@ struct CardFullScreenView: View {
             return CardMoreMenu.Item(
                 id: option.id,
                 label: look.label(option),
-                effect: card.effect(for: option),
-                role: option.isDrop ? .destructive : nil,
+                effect: card.effect(for: option, now: life.now()),
+                role: card.isDrop(option) ? .destructive : nil,
                 isDisabled: action.isRunning || isAnswered || isOutwardBlocked,
                 accessibilityID: AID.askAnswer(ask.ref, option.id)
             ) {
@@ -353,6 +357,7 @@ struct CardFullScreenView: View {
     /// Shows `ref`, or the newest card that replaced it, and tells the field which ask is open.
     private func open(_ ref: String) {
         let latest = life.cards.latestRef(from: ref)
+        if latest != resolution.ref { inProgress = AskInProgressState() }
         resolution.phase = .ask(latest)
         life.cards.changeOpenedAsk(id: presentation.id, .open(latest))
     }
@@ -464,6 +469,7 @@ struct CardFullScreenView: View {
                     ask: ask, requestForOwner: card, action: action, tapped: tapped, words: words,
                     isRedoing: card?.change(sent: life.cards.sentChange(ask.ref))?.state == .redoing,
                     isEditingThisDraft: isEditingThisDraft, isConfirmingUndo: $isConfirmingUndo,
+                    inProgress: $inProgress,
                     answer: { id in answer(id, ask: ask) },
                     answerPicks: { ids in answerPicks(ids, ask: ask) },
                     later: { until in later(ask, until: until) },
