@@ -6,13 +6,14 @@ import {
   conversationsHoldingJob,
   jobAudioMap,
 } from "../store/index";
-import type { LoadedTurn } from "../transcribe/index";
+import type { LoadedTurn, TurnBefore } from "../transcribe/index";
 import { keptAt, loadTurns, textOf, timedWords } from "../transcribe/index";
 import { NAMING } from "./naming-thresholds";
 
 export interface Clip {
   at: string | null;
   audio: { end: number; jobId: string; start: number } | null;
+  before?: TurnBefore | null;
   conversationId: string;
   jobId: string;
   personId: string | null;
@@ -51,6 +52,9 @@ export function clipOf(
           start: kept.prepared / 1000,
         }
       : null,
+    ...(turn.before !== undefined && turn.before !== null
+      ? { before: turn.before }
+      : {}),
     conversationId,
     jobId: turn.ref.jobId,
     personId: turn.person?.id ?? null,

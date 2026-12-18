@@ -17,6 +17,7 @@ export {
   loadTurns,
   personOf,
   shownWords,
+  type TurnBefore,
   timedWords,
 } from "./transcript";
 export { voiceNoteHearing } from "./voice-notes";

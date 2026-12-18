@@ -1199,6 +1199,10 @@
             [1250, 1400, 4],
             [1450, 1900, 7]
           ],
+          "before": {
+            "by": "Partner",
+            "text": "Hello, is that the watch shop?"
+          },
           "timeZone": "Europe/Berlin"
         }
       ],
@@ -1286,5 +1290,5 @@
   "deadlinesToday": 0,
   "now": 6,
   "total": 12,
-  "version": "8c3a9e8b102bf979"
+  "version": "218165134cf55d4a"
 }

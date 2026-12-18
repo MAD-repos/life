@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { sha256Hex } from "@life/server/src/core/hash";
 import {
+  intelligenceRuns,
   people,
   speakerAssignments,
   voiceProfiles,
@@ -9,14 +10,17 @@ import {
 } from "@voice/db/schema";
 import { z } from "zod";
 import { createApp } from "../app";
+import { PROMPT_VERSION } from "../intelligence/voices-call";
 import { services } from "../services";
 import { rankPeople } from "../speakers/decide";
 import { readProfiles } from "../speakers/profiles";
 import { strangerRows } from "../store/profiles";
+import { addQuietRange } from "../store/quiet-ranges";
 import {
   OWNER_TOKEN,
   seedConversation,
   seedTranscript,
+  storedResult,
   testConfig,
   testDb,
 } from "../test-support/testing";
@@ -357,4 +361,277 @@ test("S5 naming-queue answers keep stranger, media, and not_relevant distinct en
     "stranger_spk",
     "not_rel_spk",
   ]);
+});
+
+test("clips[].before exposes the immediately preceding turn on /turns/clip and /naming-queue, omitting media and quiet-hidden speech", async () => {
+  const paulId = randomUUID();
+  const ownerId = randomUUID();
+  env.db
+    .insert(people)
+    .values([
+      { id: paulId, name: "Paul" },
+      { id: ownerId, isOwner: true, name: "Avery" },
+    ])
+    .run();
+
+  const { jobId } = seedConversation(env.db, [
+    {
+      end: 8,
+      speakerId: "paul_spk",
+      start: 0,
+      text: "Hey Claire, can you send the file?",
+    },
+    {
+      end: 16,
+      speakerId: "claire_spk",
+      start: 9,
+      text: "Sure, I will send it tonight.",
+    },
+    {
+      end: 24,
+      speakerId: "owner_spk",
+      start: 17,
+      text: "Thanks Claire, appreciate it.",
+    },
+    {
+      end: 32,
+      speakerId: "claire_spk",
+      start: 25,
+      text: "No problem at all.",
+    },
+    {
+      end: 40,
+      speakerId: "unnamed_spk",
+      start: 33,
+      text: "Anyone want coffee?",
+    },
+    {
+      end: 48,
+      speakerId: "claire_spk",
+      start: 41,
+      text: "Yes please, black coffee.",
+    },
+    {
+      end: 56,
+      speakerId: "tv_spk",
+      start: 49,
+      text: "And now the evening news bulletin.",
+    },
+    {
+      end: 64,
+      speakerId: "claire_spk",
+      start: 57,
+      text: "Can you turn the volume down?",
+    },
+    {
+      end: 72,
+      speakerId: "owner_spk",
+      start: 65,
+      text: "Secret dictation note.",
+    },
+    {
+      end: 80,
+      speakerId: "claire_spk",
+      start: 73,
+      text: "See you tomorrow morning.",
+    },
+  ]);
+
+  env.db
+    .insert(speakerAssignments)
+    .values([
+      {
+        jobId,
+        personId: paulId,
+        source: "owner",
+        speakerLabel: "paul_spk",
+        status: "person",
+      },
+      {
+        jobId,
+        personId: ownerId,
+        source: "owner",
+        speakerLabel: "owner_spk",
+        status: "person",
+      },
+      {
+        jobId,
+        personId: null,
+        source: "owner",
+        speakerLabel: "tv_spk",
+        status: "media",
+      },
+    ])
+    .run();
+
+  // Hide turn 8 ("Secret dictation note.") in a quiet range (2026-10-01T02:01:04Z..02:01:13Z).
+  const baseMs = Date.parse("2026-10-01T02:00:00.000Z");
+  addQuietRange(env.db, {
+    endedAt: new Date(baseMs + 73_000).toISOString(),
+    id: randomUUID(),
+    source: "mac",
+    startedAt: new Date(baseMs + 64_000).toISOString(),
+  });
+
+  const clipSchema = z.object({
+    before: z
+      .object({
+        by: z.string().nullable(),
+        jobId: z.string(),
+        personId: z.string().nullable(),
+        text: z.string(),
+        turnIndex: z.number(),
+      })
+      .nullable()
+      .optional(),
+    text: z.string(),
+  });
+  const clipAt = async (turnIndex: number) => {
+    const res = await get(
+      `/turns/clip?jobId=${jobId}&turnIndex=${turnIndex}`,
+      OWNER_TOKEN
+    );
+    expect(res.status).toBe(200);
+    return clipSchema.parse(await res.json());
+  };
+
+  // Turn 0 has no preceding turn.
+  expect((await clipAt(0)).before).toBeUndefined();
+
+  // Turn 1 follows Paul -> by: "Paul".
+  expect((await clipAt(1)).before).toEqual({
+    by: "Paul",
+    jobId,
+    personId: paulId,
+    text: "Hey Claire, can you send the file?",
+    turnIndex: 0,
+  });
+
+  // Turn 3 follows the owner -> by: "You".
+  expect((await clipAt(3)).before).toEqual({
+    by: "You",
+    jobId,
+    personId: ownerId,
+    text: "Thanks Claire, appreciate it.",
+    turnIndex: 2,
+  });
+
+  // Turn 5 follows an unnamed speaker -> by: null.
+  expect((await clipAt(5)).before).toEqual({
+    by: null,
+    jobId,
+    personId: null,
+    text: "Anyone want coffee?",
+    turnIndex: 4,
+  });
+
+  // Turn 7 follows a media/TV speaker -> omitted (never leaks TV speech and never skips back to turn 5).
+  expect((await clipAt(7)).before).toBeUndefined();
+
+  // Turn 9 follows a quiet-hidden dictation turn -> omitted.
+  expect((await clipAt(9)).before).toBeUndefined();
+
+  // Also verify GET /naming-queue carries `before` through its Clip contract by seeding a >300-word clip turn.
+  const longWords = Array.from({ length: 300 }, (_, i) => ({
+    end: 9 + (i + 1) * 0.03,
+    logprob: null,
+    spacing: " ",
+    speakerId: "claire_q",
+    start: 9 + i * 0.03,
+    text: "word",
+  }));
+  const { id: queueConvId, jobId: queueJobId } = seedConversation(
+    env.db,
+    [
+      {
+        end: 8,
+        speakerId: "paul_q",
+        start: 0,
+        text: "Hey Claire, can you send the file?",
+      },
+      {
+        end: 18,
+        speakerId: "claire_q",
+        start: 9,
+        text: "Sure, I will send it tonight.",
+      },
+    ],
+    {
+      at: Date.parse("2026-10-01T04:00:00Z"),
+      words: [
+        {
+          end: 8,
+          logprob: null,
+          spacing: " ",
+          speakerId: "paul_q",
+          start: 0,
+          text: "Hey Claire, can you send the file?",
+        },
+        ...longWords,
+      ],
+    }
+  );
+  env.db
+    .insert(speakerAssignments)
+    .values({
+      jobId: queueJobId,
+      personId: paulId,
+      source: "owner",
+      speakerLabel: "paul_q",
+      status: "person",
+    })
+    .run();
+  env.db
+    .insert(intelligenceRuns)
+    .values({
+      conversationId: queueConvId,
+      model: "claude-sonnet-5-5",
+      promptVersion: PROMPT_VERSION,
+      provider: "claude-code",
+      result: storedResult(0, 1),
+      state: "valid",
+      turns: [0, 1].map((turnIndex) => ({
+        capturedAt: null,
+        jobId: queueJobId,
+        turnIndex,
+      })),
+    })
+    .run();
+  env.db
+    .insert(voiceSamples)
+    .values({
+      conversationId: queueConvId,
+      durationSeconds: 9,
+      embedding: [0, 1, 0],
+      jobId: queueJobId,
+      modelId: "m",
+      modelRevision: "r",
+      speakerLabel: "claire_q",
+      turnIndex: 1,
+    })
+    .run();
+  const queueRes = await get(`/naming-queue?jobs=${queueJobId}`, OWNER_TOKEN);
+  expect(queueRes.status).toBe(200);
+  const queueItems = z
+    .array(
+      z.object({
+        clips: z.array(clipSchema),
+        voices: z.array(
+          z.object({ jobId: z.string(), speakerLabel: z.string() })
+        ),
+      })
+    )
+    .parse(await queueRes.json());
+  const claireCard = queueItems.find((item) =>
+    item.voices.some(
+      (v) => v.jobId === queueJobId && v.speakerLabel === "claire_q"
+    )
+  );
+  expect(claireCard?.clips[0]?.before).toMatchObject({
+    by: "Paul",
+    jobId: queueJobId,
+    personId: paulId,
+    text: "Hey Claire, can you send the file?",
+    turnIndex: 0,
+  });
 });

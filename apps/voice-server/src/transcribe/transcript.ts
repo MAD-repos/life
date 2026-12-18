@@ -18,6 +18,7 @@ import {
   jobTurns,
   quietForTurns,
   readConversation,
+  readOwnerPerson,
   speakerOf,
   turnsIn,
   voiceId,
@@ -47,8 +48,19 @@ export function keptAt(map: JobMap, at: number) {
   return i < 0 ? null : { end, prepared: (startsOf(map)[i] ?? 0) + at - start };
 }
 
+/** The immediately preceding visible turn in the same conversation (`naming-clips.ts`). */
+export interface TurnBefore {
+  by: string | null;
+  jobId: string;
+  personId: string | null;
+  text: string;
+  turnIndex: number;
+}
+
 // One transcript turn as intelligence and search read it.
 export interface LoadedTurn {
+  /** Immediately preceding turn in the same conversation when visible (null/absent when none, media, or quiet-hidden). */
+  before?: TurnBefore | null;
   // Capture instant of its end (ISO).
   endedAt: string | null;
   // Its end in capture time, in seconds since the epoch.
@@ -175,7 +187,8 @@ export function loadTurns(db: Db, conversationId: string) {
     db,
     rows.map((t) => t.jobId)
   );
-  const shown = rows.flatMap((t) => {
+  const ownerId = readOwnerPerson(db)?.id ?? null;
+  const shown = rows.flatMap((t, i) => {
     const assignedTo = speakerOf(
       assigned.get(t.jobId),
       t.speakerLabel,
@@ -185,11 +198,40 @@ export function loadTurns(db: Db, conversationId: string) {
     if (!visible) {
       return [];
     }
+    let before: TurnBefore | null = null;
+    const prev = i > 0 ? rows[i - 1] : undefined;
+    if (prev !== undefined) {
+      const prevAssigned = speakerOf(
+        assigned.get(prev.jobId),
+        prev.speakerLabel,
+        prev.turnIndex
+      );
+      const prevVisible = visibleWords(
+        prev,
+        prevAssigned?.status === "media",
+        quiet
+      );
+      if (prevVisible !== null && prevVisible.text.trim() !== "") {
+        const prevPerson = personOf(prevAssigned);
+        before = {
+          by: prevPerson
+            ? prevPerson.id === ownerId
+              ? "You"
+              : prevPerson.name
+            : null,
+          jobId: prev.jobId,
+          personId: prevPerson?.id ?? null,
+          text: prevVisible.text,
+          turnIndex: prev.turnIndex,
+        };
+      }
+    }
     const { kept, text } = visible;
     const from = kept[0]?.start ?? t.startAt.getTime();
     const to = kept.at(-1)?.end ?? t.endAt.getTime();
     return [
       {
+        before,
         endedAt: new Date(to).toISOString(),
         endSeconds: to / 1000,
         languageCode: t.language,

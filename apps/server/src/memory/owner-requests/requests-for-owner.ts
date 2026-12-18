@@ -262,6 +262,8 @@ export interface RequestForOwner {
   clips: {
     at: string | null;
     audio: { end: number; jobId: string; start: number } | null;
+    /** Immediately preceding visible turn in the same conversation (`by` uses the same shape as `Said.by`), omitted when none, media/TV, or deleted. */
+    before?: { by?: string | null; text: string } | null;
     /** A voice's clip: the conversation it was heard in, the episode's title (`conversationOf`); null when the night has not read it yet; absent on every other kind. */
     conversation?: string | null;
     text: string;

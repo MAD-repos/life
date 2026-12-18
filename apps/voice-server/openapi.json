@@ -1700,6 +1700,9 @@
             },
             "required": ["end", "jobId", "start"]
           },
+          "before": {
+            "$ref": "#/components/schemas/ClipBefore"
+          },
           "conversationId": {
             "type": "string",
             "format": "uuid"
@@ -1741,6 +1744,29 @@
           "until",
           "words"
         ]
+      },
+      "ClipBefore": {
+        "type": ["object", "null"],
+        "properties": {
+          "by": {
+            "type": ["string", "null"]
+          },
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "personId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string"
+          },
+          "turnIndex": {
+            "type": "integer"
+          }
+        },
+        "required": ["by", "jobId", "personId", "text", "turnIndex"]
       },
       "Person": {
         "type": "object",

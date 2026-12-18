@@ -20,6 +20,7 @@ import { readEach, spokenLines } from "../units/unit-words";
 import { isFrozen } from "../units/units";
 import type { Quote } from "./owner-request-quotes";
 import type { RequestForOwner, Said } from "./requests-for-owner";
+import { shownClipBeforeOf } from "./voice-owner-requests";
 
 // What a name check shows of its sentence: the line of the unit that holds the name, verbatim, with who said it, to
 // whom, when; for a spoken one, its clip and the voice server's word timings. One unit read per
@@ -104,11 +105,18 @@ export async function readNameContexts(
         // A turn he deleted or cut words in keeps no clip: the voice server's clip would play its words as they were.
         const turn = parseTurnRef(found.ref);
         const d = deletionsNow();
-        const clip =
+        const rawClip =
           turn &&
           !isGone(found.ref, d) &&
           !isCut(found.ref, d) &&
           (await readTurnClip(turn.jobId, turn.turnIndex).catch(() => null));
+        const clip = rawClip
+          ? (() => {
+              const { before: rawBefore, ...rest } = rawClip;
+              const before = shownClipBeforeOf(rawBefore, d, people);
+              return before === undefined ? rest : { ...rest, before };
+            })()
+          : null;
         const show = (l: SourceLine) => saidOf(l, unit.source, to, people);
         const context = {
           clips: clip ? [clip] : [],

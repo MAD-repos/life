@@ -496,6 +496,7 @@ export const madeUpBase: Omit<RequestInputs, "nameGroups"> = {
         {
           at: "2026-10-14T08:00:00.000Z",
           audio: { end: 4.5, jobId: "job-1", start: 1.2 },
+          before: { by: "Partner", text: "Hello, is that the watch shop?" },
           text: "It's the shop, about the watch.",
           until: "2026-10-14T08:00:04.000Z",
           words: [
