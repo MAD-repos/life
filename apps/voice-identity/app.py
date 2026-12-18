@@ -50,6 +50,7 @@ import io
 import json
 import os
 import queue
+import re
 import select
 import socket
 import sys
@@ -734,6 +735,11 @@ def timing_problems(heard: dict) -> list[str]:
     return sorted(set(problems))
 
 
+def fixture_french(text: str) -> str:
+    """Only for the synthetic clip, v3 writes the spoken time as 8h or 8 h."""
+    return re.sub(r"\b8\s*h\b", "8 heures", text)
+
+
 def fixture_problems(heard: dict) -> list[str]:
     """What the fixture's transcription gets wrong: its speakers and languages, words each says, and their times.
     Counts only: no word heard is ever named."""
@@ -747,7 +753,7 @@ def fixture_problems(heard: dict) -> list[str]:
         switch = turns[1]["start"]
         said = {
             "en": " ".join(w["text"] for w in heard["words"] if w["start"] < switch).lower(),
-            "fr": " ".join(w["text"] for w in heard["words"] if w["start"] >= switch).lower(),
+            "fr": fixture_french(" ".join(w["text"] for w in heard["words"] if w["start"] >= switch).lower()),
         }
         for lang, expected in FIXTURE_WORDS.items():
             found = sum(word in said[lang] for word in expected)

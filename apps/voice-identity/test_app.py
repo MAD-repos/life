@@ -81,7 +81,7 @@ class Transcribe(unittest.TestCase):
         self.assertEqual([max(t["scores"], key=t["scores"].get) for t in heard["turns"]], ["en", "fr"])
         switch = heard["turns"][1]["start"]
         english = " ".join(w["text"] for w in heard["words"] if w["start"] < switch).lower()
-        french = " ".join(w["text"] for w in heard["words"] if w["start"] >= switch).lower()
+        french = app.fixture_french(" ".join(w["text"] for w in heard["words"] if w["start"] >= switch).lower())
         for said in ("weather", "mountains", "morning", "books", "window"):
             self.assertIn(said, english)
         for said in ("marché", "heures", "pain", "travail"):

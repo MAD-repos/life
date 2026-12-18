@@ -551,6 +551,12 @@ def heard_fixture(**changes) -> dict:
 
 
 class FixtureProof(unittest.TestCase):
+    def test_only_the_fixtures_spoken_hour_can_use_french_short_form(self):
+        for text in ("8h", "8 h", "8 H", "8h,", "9h", "18h", "8h30", "8", "h", ""):
+            heard = heard_fixture()
+            next(w for w in heard["words"] if w["text"] == "heures")["text"] = text
+            self.assertEqual(not app.fixture_problems(heard), text in ("8h", "8 h", "8 H", "8h,"), text)
+
     def test_the_fixture_as_heard_passes(self):
         self.assertEqual(app.fixture_problems(heard_fixture()), [])
 
