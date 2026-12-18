@@ -10,6 +10,8 @@ import Foundation
 public struct OpeningScreen: Codable, Equatable, Sendable {
     public static let cleanAfter: TimeInterval = 5 * 60
     public static let cap = 3
+    /// How many additional rows each tap on "Show N more" unfolds (Group 1 Home).
+    public static let pageStep = 10
     private static let keptGreetings = 100
 
     /// One part of this opening as Life says it: its line, its first `cap` rows and the rest behind the pill.
@@ -19,16 +21,30 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
         public let top, more: [CardRow]
     }
 
+    /// One labeled group inside the "Done, or still on?" opening part ("Looks done" before "Still open").
+    public struct DoneGroup: Equatable, Sendable {
+        public enum Kind: Equatable, Sendable {
+            case looksDone
+            case stillOpen
+        }
+        public let kind: Kind
+        public let rows: [CardRow]
+    }
+
     /// When the screen last opened clean: the greeting's time. Nil until the first opening.
     public private(set) var at: Date?
     /// From when the thread shows; Show earlier moves it back a day at a time.
     public private(set) var shownFrom: Date?
     /// Life's greeting of this opening; nil before its first read.
     public private(set) var greeting: String?
+    /// Optional calm subtitle sent by Life under the greeting (e.g. when nothing is waiting on him).
+    public private(set) var greetingSubtitle: String?
     /// The parts of this opening: they keep their rows while he answers them (each row shows its own state).
     public private(set) var parts: [Part] = []
-    /// The parts whose rest of asks shows, on their "Show N more" tap.
-    public private(set) var showsMore: Set<OpeningPart> = []
+    /// How many held-back rows of each part are currently unfolded (persisted across a short relaunch).
+    private var shownExtra: [OpeningPart: Int] = [:]
+    /// The parts with at least one unfolded page on their "Show N more" tap.
+    public var showsMore: Set<OpeningPart> { Set(shownExtra.filter { $0.value > 0 }.keys) }
     /// What waits on him that Life brought since the opening (new to the `now` part in a later read, never a your move
     /// card), each with when it came: the newest shows unfolded at the bottom of the thread, led by its context (the
     /// prototype's `bring`).
@@ -73,10 +89,66 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
     /// inactive -> background transitions never extend a sitting.
     public mutating func left(at now: Date) { if leftAt == nil { leftAt = now } }
 
-    /// Unfolds the rest of `part`'s asks in place.
-    public mutating func showMore(_ part: OpeningPart) { showsMore.insert(part) }
+    /// Unfolds up to `pageStep` more of `part`'s asks in place.
+    public mutating func showMore(_ part: OpeningPart) {
+        let current = shownExtra[part] ?? 0
+        if let available = parts.first(where: { $0.part == part })?.more.count, available > 0 {
+            shownExtra[part] = min(available, current + Self.pageStep)
+        } else {
+            shownExtra[part] = current + Self.pageStep
+        }
+    }
     /// Folds `part` back to its first asks.
-    public mutating func showLess(_ part: OpeningPart) { showsMore.remove(part) }
+    public mutating func showLess(_ part: OpeningPart) { shownExtra.removeValue(forKey: part) }
+
+    /// How many held-back rows of `part` are currently unfolded.
+    public func shownMoreCount(for part: Part) -> Int { min(part.more.count, shownExtra[part.part] ?? 0) }
+
+    /// The rows currently shown for `part`: its first `cap` plus any unfolded pages.
+    public func visibleRows(for part: Part) -> [CardRow] {
+        let extra = shownMoreCount(for: part)
+        return extra > 0 ? part.top + Array(part.more.prefix(extra)) : part.top
+    }
+
+    /// How many rows of `part` remain hidden behind "Show N more".
+    public func remainingCount(for part: Part) -> Int { max(0, part.more.count - shownMoreCount(for: part)) }
+
+    /// How many rows the next tap on "Show N more" will reveal (at most `pageStep`).
+    public func nextPageCount(for part: Part) -> Int { min(Self.pageStep, remainingCount(for: part)) }
+
+    /// Whether `part`'s pinned section header should offer "Show less" (expanded and actually had rows beyond `cap`).
+    public func showsPinnedShowLess(for part: Part) -> Bool {
+        showsMore.contains(part.part) && !part.more.isEmpty
+    }
+
+    /// Stable scroll target id for an opening section's header (used when collapsing via pinned "Show less").
+    public static func partScrollTarget(_ part: OpeningPart) -> String { "opening-part:\(part.rawValue)" }
+
+    /// Parses a scroll target id created by `partScrollTarget(_:)`.
+    public static func openingPart(fromScrollTarget id: String) -> OpeningPart? {
+        let prefix = "opening-part:"
+        guard id.hasPrefix(prefix) else { return nil }
+        let raw = String(id.dropFirst(prefix.count))
+        return OpeningPart(rawValue: raw)
+    }
+
+    /// Splits "Done, or still on?" rows into "Looks done" (`isEnding == true`) and "Still open" (remaining open steps)
+    /// in both folded and expanded states so expanding only reveals rows beneath without shifting already-shown rows.
+    public static func doneGroups(of rows: [CardRow], isEnding: (String) -> Bool) -> [DoneGroup] {
+        var looksDone: [CardRow] = []
+        var stillOpen: [CardRow] = []
+        for row in rows {
+            if case .ask(let ref) = row, isEnding(ref) {
+                looksDone.append(row)
+            } else {
+                stillOpen.append(row)
+            }
+        }
+        var groups: [DoneGroup] = []
+        if !looksDone.isEmpty { groups.append(DoneGroup(kind: .looksDone, rows: looksDone)) }
+        if !stillOpen.isEmpty { groups.append(DoneGroup(kind: .stillOpen, rows: stillOpen)) }
+        return groups
+    }
 
     /// The app is in front again: true when the screen opened clean (the first time, or after `cleanAfter` away).
     @discardableResult
@@ -94,6 +166,7 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
         guard let opening = read.opening else { return }
         guard hasRows else {
             greeting = opening.greeting
+            greetingSubtitle = opening.subtitle
             parts = opening.parts.compactMap { part in
                 let rows = CardRow.rows(of: part.refs.filter { read.ask($0)?.isAnswerable == true }, ask: read.ask)
                 guard !rows.isEmpty else { return nil }
@@ -116,6 +189,7 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
             let part = Part(
                 part: .questions, says: questions.says, top: (had?.top ?? []) + [.voices], more: had?.more ?? [])
             greeting = opening.greeting
+            greetingSubtitle = opening.subtitle
             if let at = parts.firstIndex(where: { $0.part == .questions }) {
                 parts[at] = part
             } else {

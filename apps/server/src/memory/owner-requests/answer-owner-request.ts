@@ -824,7 +824,7 @@ const readVersionClosuresOfCard = async (ref: string) => {
  * draft is sent only `via` his app); returns the check, the lines written and, for a voice, its queue item. `onStep`
  * hears `recorded` once they are, and a send's or a start's own steps; `answerKey` is his app's key for this tap, kept on a
  * request's answer; `startAgent` (a new matter's Start), `end` (a request's `ends` option), `look` (its `looks` option) and `addDirectoryEntry` (a new
- * person or organization he names, `partyNamed`), `addOrganizationPerson` (an at organization card's Yes) and `checkMessagesAutomation` (the Messages automation fix ask's At my Mac, his phone's alone) are given only for his own token's `answer_request_for_owner`. Throws when the
+ * person or organization he names, `partyNamed`), `addOrganizationPerson` (an at organization card's Yes) and `checkMessagesAutomation` (the Messages automation fix ask's "Check Messages again" / `run-check`, his phone's alone) are given only for his own token's `answer_request_for_owner`. Throws when the
  * option is not one of its own.
  */
 export async function answerRequestForOwner(

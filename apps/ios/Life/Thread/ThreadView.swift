@@ -13,6 +13,9 @@ struct ThreadView: View {
     @State private var viewport: CGFloat = 0
     @State private var isKeyboardShown = false
     @State private var measured: TargetFrame?
+    @State private var partFrames: [OpeningPart: ThreadScroll.Frame] = [:]
+    @State private var partHeaderHeights: [OpeningPart: CGFloat] = [:]
+    @State private var threadTopY: CGFloat = 0
     @Environment(\.designCatalog) private var catalog
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.calendar) private var calendar
@@ -20,6 +23,13 @@ struct ThreadView: View {
     @Environment(LifeStore.self) private var life
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(Toasts.self) private var toasts: Toasts?
+
+    /// Top inset applied outside the scroll viewport so floating toasts (`ToastHost`) stay clear of "Hi", rows, and
+    /// pinned section headers both at rest and when tapped open (SHARED-RULES §5, Group 1 Home).
+    private var toastClearance: CGFloat {
+        toasts?.clearance(above: threadTopY) ?? Metrics.Spacing.zero
+    }
 
     private var opening: OpeningScreen { thread.opening }
     /// A quick answer is sent as his words.
@@ -37,10 +47,9 @@ struct ThreadView: View {
     }
 
     /// The greeting, optional post-pair setup, and each part as Life says it: its line, its first asks, and "Show N
-    /// more" for the rest.
+    /// more" for the rest. Expanded parts pin their heading + "Show less" while scrolled (Group 1 Home).
     @ViewBuilder private var openingRows: some View {
-        Text(opening.greeting ?? "Hi").font(.greeting).foregroundStyle(Palette.fg).id(Self.greeting)
-            .padding(.top, Metrics.Spacing.xs).accessibilityAddTraits(.isHeader)
+        openingGreeting
         if onboarding.record.isBegun {
             OnboardingView(
                 isCompactByDefault: !thread.entries.isEmpty || !onboarding.record.answered.isEmpty,
@@ -49,28 +58,105 @@ struct ThreadView: View {
             )
         }
         ForEach(opening.parts, id: \.part) { part in
-            let isOpen = opening.showsMore.contains(part.part)
-            Text(part.says)
-                .font(.threadBody)
-                .fontWeight(.semibold)
+            let isExpanded = opening.showsPinnedShowLess(for: part)
+            let visible = opening.visibleRows(for: part)
+            // Keep one stable Section per part with a constant-height header and update expansion without
+            // `withAnimation` so `LazyVStack` never cross-fades newly revealed rows over sections sliding down below;
+            // existing rows stay stationary and new rows appear cleanly beneath them in one layout pass.
+            Section {
+                CardList(
+                    rows: visible,
+                    sections: part.part == .done ? doneSubsections(of: visible) : nil,
+                    more: opening.nextPageCount(for: part),
+                    moreLeft: opening.remainingCount(for: part),
+                    showMore: { thread.showMore(part.part) }
+                )
+                .onGeometryChange(for: CGRect.self) {
+                    $0.frame(in: .named("threadContent"))
+                } action: { rect in
+                    let height = partHeaderHeights[part.part] ?? Metrics.tapTarget
+                    let top = max(0, rect.minY - height - catalog.number("thread.itemGap"))
+                    partFrames[part.part] = ThreadScroll.Frame(top: top, height: height)
+                }
+            } header: {
+                HStack(spacing: Metrics.Spacing.s) {
+                    Text(part.says)
+                        .font(.threadBody)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Palette.fg)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: Metrics.Spacing.s)
+                    if isExpanded {
+                        Button {
+                            thread.showLess(part.part)
+                        } label: {
+                            TintPill(title: PhoneCopy.showLess)
+                        }
+                        .buttonStyle(.plain)
+                        .frame(minHeight: Metrics.tapTarget)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget, alignment: .leading)
+                .background(Palette.bg)
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: { height in
+                    partHeaderHeights[part.part] = height
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var openingGreeting: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            Text(opening.greeting ?? "Hi")
+                .font(.greeting)
                 .foregroundStyle(Palette.fg)
-                .padding(.top, part.part == opening.parts.first?.part ? Metrics.Spacing.xs : Metrics.Spacing.m)
-            CardList(
-                rows: part.top + (isOpen ? part.more : []), more: isOpen ? 0 : part.more.count,
-                showMore: { Motion.animate { thread.showMore(part.part) } },
-                showLess: isOpen && !part.more.isEmpty ? { Motion.animate { thread.showLess(part.part) } } : nil)
+                .accessibilityAddTraits(.isHeader)
+            if let subtitle = opening.greetingSubtitle, !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.threadBody)
+                    .foregroundStyle(Palette.fg.opacity(Metrics.Opacity.notSent))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .id(Self.greeting)
+        .padding(.top, Metrics.Spacing.xs)
+    }
+
+    /// Splits "Done, or still on?" rows into "Looks done" (`group == .ending`) and "Still open"
+    /// (remaining open steps) in both folded and expanded states, matching the server's order (`life-thread.ts`).
+    private func doneSubsections(of rows: [CardRow]) -> [CardList.Subsection]? {
+        let groups = OpeningScreen.doneGroups(of: rows) {
+            life.cards.ask($0)?.requestForOwner?.group == .ending
+        }
+        guard !groups.isEmpty else { return nil }
+        return groups.map { group in
+            CardList.Subsection(
+                title: group.kind == .looksDone ? PhoneCopy.looksDone : PhoneCopy.stillOpen,
+                rows: group.rows
+            )
         }
     }
 
     private func target(latest: UUID?) -> ThreadScroll.Target {
+        if let oneShot = thread.scroll.oneShot { return .focus(oneShot.id) }
         if let answer = thread.scroll.answerID(latest: latest) { return .follow(answer) }
         return thread.scroll.target
     }
 
+    private func frame(for target: ThreadScroll.Target) -> ThreadScroll.Frame? {
+        if measured?.target == target { return measured?.frame }
+        if case .focus(let id) = target, let part = OpeningScreen.openingPart(fromScrollTarget: id) {
+            return partFrames[part]
+        }
+        return nil
+    }
+
     private func move(latest: UUID?) -> ThreadScroll.Move? {
         let target = target(latest: latest)
-        return thread.scroll.move(
-            latest: latest, frame: measured?.target == target ? measured?.frame : nil, viewport: viewport)
+        return thread.scroll.move(latest: latest, frame: frame(for: target), viewport: viewport)
     }
 
     /// The one coordinate space for explicit moves; keyboard and bar insets remain SwiftUI's.
@@ -200,11 +286,12 @@ struct ThreadView: View {
         let target = target(latest: timeline.latest)
         let move = move(latest: timeline.latest)
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
+            LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap"), pinnedViews: [.sectionHeaders]) {
                 ForEach(timeline.lines) { line($0, of: timeline, target: target) }
                 Notices()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: Metrics.cardReadingWidth, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
             .padding(.leading, catalog.number("thread.gutter"))
             .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : catalog.number("thread.gutter"))
             .padding(.vertical, catalog.number("thread.gutter"))
@@ -251,7 +338,7 @@ struct ThreadView: View {
             if phase == .interacting { thread.scroll.paused = true }
         }
         .onChange(of: move, initial: true) { previous, move in
-            guard let destination = thread.scroll.destination(of: move, after: previous) else { return }
+            guard let move, let destination = thread.scroll.destination(of: move, after: previous) else { return }
             if timeline.isOpeningOnly, destination == .bottom {
                 position.scrollTo(edge: .top)
                 return
@@ -260,6 +347,15 @@ struct ThreadView: View {
             case .bottom: position.scrollTo(edge: .bottom)
             case .offset(let y): position.scrollTo(y: y)
             }
+            thread.scroll.didLand(move)
+        }
+        .fadesBelowToast(isShown: toastClearance > 0)
+        .padding(.top, toastClearance)
+        .motion(Motion.toast, value: toastClearance)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.frame(in: .global).minY
+        } action: { topY in
+            threadTopY = topY
         }
     }
 }

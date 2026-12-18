@@ -214,8 +214,9 @@ test("an open card his Later holds is later, with the day it comes back, and on 
   later.mockRestore();
   expect(JSON.stringify(page)).toContain('"later"');
   expect((page as unknown as { opening: unknown }).opening).toMatchObject({
-    greeting: "Hi. Nothing's waiting on you.",
+    greeting: "Hi",
     parts: [],
+    subtitle: "Nothing's waiting on you.",
   });
   expectWire("read_life_conversation_later", page, true);
 });

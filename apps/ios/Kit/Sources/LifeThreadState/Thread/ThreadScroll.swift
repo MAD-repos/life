@@ -15,9 +15,16 @@ public struct ThreadScroll: Equatable, Sendable {
         public let request: UUID
         public let destination: Destination
     }
+    /// A single-use scroll jump (such as collapsing a section back to its header) that clears as soon as it lands
+    /// without dropping the thread's underlying `target`.
+    public struct OneShot: Equatable, Sendable {
+        public let request: UUID
+        public let id: String
+    }
 
     public private(set) var request = UUID()
     public private(set) var target: Target = .follow(nil)
+    public private(set) var oneShot: OneShot?
     public var paused = false
 
     public init() {}
@@ -25,6 +32,18 @@ public struct ThreadScroll: Equatable, Sendable {
     public mutating func go(_ target: Target) {
         self = Self()
         self.target = target
+    }
+
+    /// Requests a single scroll to `id` without replacing `target`; clears once `didLand(_:)` reports the move ran.
+    public mutating func scrollOnce(to id: String) {
+        oneShot = OneShot(request: UUID(), id: id)
+    }
+
+    /// Clears a one-shot scroll once the scroll view executes it so subsequent layout changes never jump back.
+    public mutating func didLand(_ move: Move) {
+        guard oneShot?.request == move.request else { return }
+        oneShot = nil
+        paused = true
     }
 
     /// A notification read may resolve only the request that started it.
@@ -42,6 +61,10 @@ public struct ThreadScroll: Equatable, Sendable {
     }
 
     public func move(latest: UUID?, frame: Frame?, viewport: Double) -> Move? {
+        if let oneShot {
+            guard let frame else { return nil }
+            return Move(request: oneShot.request, destination: .offset(frame.top))
+        }
         guard !paused else { return nil }
         let destination: Destination
         switch target {
@@ -65,7 +88,9 @@ public struct ThreadScroll: Equatable, Sendable {
 
     /// A missed notification leaves the viewport in place; following resumes on subsequent content changes.
     public func destination(of move: Move?, after previous: Move?) -> Destination? {
-        guard let move, target != .resumeFollowing || previous?.request == move.request else { return nil }
+        guard let move else { return nil }
+        if oneShot?.request == move.request { return move.destination }
+        guard target != .resumeFollowing || previous?.request == move.request else { return nil }
         return move.destination
     }
 }

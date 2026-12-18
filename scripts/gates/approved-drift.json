@@ -940,10 +940,10 @@
     "ruling": "Owner-approved agent service and registered tool terminology, 2026-12-12, D02 and D14"
   },
   {
-    "after": ["sha256:a06fa54853110305"],
+    "after": ["sha256:db891e4d5246af86"],
     "before": ["sha256:fb5db671a1c8b417"],
     "key": "const:LIFE_OWNER_REQUESTS",
-    "ruling": "Owner-approved naming plan 2026-12-12 D07 owner step and action labels; owner's voice naming pick 2026-12-18 (voice-naming-list-walk): A stranger is one tap; owner's vertical 1 redesign go 2026-12-18 (BUILD-PLAN.md S2, SHARED-RULES.md rule 2): retire not-now on your move in favor of not-yet and mark ending outdated as ends: matter; vertical 1 redesign S5 (SHARED-RULES.md rule 10): voice option labels \"TV or video\" and \"Don't ask again\"; vertical 1 redesign S6 (SHARED-RULES.md rules 2 and 12): replace fix mac/\"At my Mac\" with show-on-computer/\"Show on my computer\""
+    "ruling": "Owner-approved naming plan 2026-12-12 D07 owner step and action labels; owner's voice naming pick 2026-12-18 (voice-naming-list-walk): A stranger is one tap; owner's vertical 1 redesign go 2026-12-18 (BUILD-PLAN.md S2, SHARED-RULES.md rule 2): retire not-now on your move in favor of not-yet and mark ending outdated as ends: matter; vertical 1 redesign S5 (SHARED-RULES.md rule 10): voice option labels \"TV or video\" and \"Don't ask again\"; vertical 1 redesign S6 (SHARED-RULES.md rules 2 and 12): replace fix mac/\"At my Mac\" with show-on-computer/\"Show on my computer\" and split Messages live test onto run-check/\"Check Messages again\" (#3584)"
   },
   {
     "after": [

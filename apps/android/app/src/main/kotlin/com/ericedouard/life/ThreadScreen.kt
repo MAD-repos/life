@@ -182,8 +182,17 @@ fun ThreadScreen(model: ThreadModel, isPaired: Boolean, openPairing: () -> Unit,
                     is ThreadItem.OwnerRequest -> RequestCard(item, model.answering[item.ref]) { model.answer(item.ref, it) }
                 }
             }
-            model.page?.opening?.greeting?.takeIf { it.isNotEmpty() }?.let { greeting ->
-                item(key = "greeting") { BasicText(greeting, style = title(brand.ink)) }
+            model.page?.opening?.let { opening ->
+                val greeting = opening.greeting.takeIf { it.isNotEmpty() }
+                val subtitle = opening.subtitle?.takeIf { it.isNotEmpty() }
+                if (greeting != null || subtitle != null) {
+                    item(key = "greeting") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            greeting?.let { BasicText(it, style = title(brand.ink)) }
+                            subtitle?.let { BasicText(it, style = body(brand.muted)) }
+                        }
+                    }
+                }
             }
         }
         model.problem?.let { BasicText(it, Modifier.padding(horizontal = 20.dp), style = small(brand.flag)) }

@@ -87,6 +87,7 @@ struct AskField: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
     @Environment(\.isTopLayer) private var isTopLayer
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var dictationResetToken = 0
     private var isAttaching: Bool { canAttach && draftEdit == nil }
 
@@ -98,7 +99,8 @@ struct AskField: View {
         case .byWords: return "What do you want to change?"
         case nil: break
         }
-        return contextPrompt ?? "Ask Life or hold to talk"
+        return contextPrompt
+            ?? (dynamicTypeSize.isAccessibilitySize ? PhoneCopy.askLifeShort : "Ask Life or hold to talk")
     }
 
     private var isDraftEditBusy: Bool {

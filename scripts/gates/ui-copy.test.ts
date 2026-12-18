@@ -22,7 +22,7 @@ const source = (file: string) =>
   readFileSync(join(LIFE_CODE_DIR, file), "utf8");
 const { uiCopy } = await import(join(LIFE_CODE_DIR, system, "ui-copy.js"));
 const swiftCopy = source(`${lifeUi}/UICopy.swift`);
-const swiftString = /static let (\w+) = "([^"]+)"/g;
+const swiftString = /static let (\w+)\s*=\s*"([^"]+)"/g;
 const shared = Object.entries(uiCopy).filter(
   (pair): pair is [string, string] => typeof pair[1] === "string"
 );

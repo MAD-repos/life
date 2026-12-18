@@ -48,10 +48,10 @@ struct ChatLinkRow: View {
                     Text("\(Text(title).strikethrough(isSettled, color: Palette.muted))\(opens)")
                         .font(.threadBody)
                         .foregroundStyle(isSettled || marker == .later ? Palette.muted : Palette.ai)
-                        .lineLimit(2)
+                        .accessibleLineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                     if let detail {
-                        Text(detail).font(.line).foregroundStyle(Palette.muted).lineLimit(2)
+                        Text(detail).font(.line).foregroundStyle(Palette.muted).accessibleLineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }

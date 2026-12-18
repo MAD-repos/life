@@ -41,31 +41,24 @@ struct ItemRow: View {
         }
     }
 
-    /// A long press: open it, answer what ends it or put it off, without opening; never a send, nor an answer that
-    /// needs more than the tap.
+    /// Long press on any row: Later (with its server-chosen return time when `askAgainAt` is present; works online and
+    /// offline) or Copy title. Done and Drop live only on the card, where their closure scope shows first (Group 1 Home).
     @ViewBuilder private var menu: some View {
-        Button(GlanceCopy.open) { door?.open(.ask(.ref(ask.ref))) }
-        if let ownerRequest = ask.requestForOwner, ask.isAnswerable, !life.isOutOfReach {
-            ForEach(ownerRequest.options.filter { $0.ends != nil && $0.takes == nil && $0.outgoing != true }, id: \.id)
-            {
-                o in
-                Button(o.label) {
-                    let target = life.pairedLife
-                    Task {
-                        await life.answerTapped(
-                            AnswerRequest(ref: ask.ref, options: [o.id], cardVersion: ownerRequest.cardVersion),
-                            on: ownerRequest, for: target)
-                    }
-                }
-            }
-            if !ownerRequest.isAboutWho {
-                Button(UICopy.later) {
-                    let target = life.pairedLife
-                    Task { await life.later(ask.ref, for: target) }
-                }
+        if let laterEffect = ask.rowLongPressLaterEffect(isQueued: life.cards.isQueued(ask.ref), now: life.now()) {
+            Button {
+                let target = life.pairedLife
+                Task { await life.later(ask.ref, for: target) }
+            } label: {
+                Text(UICopy.later)
+                Text(laterEffect)
+                Image(systemName: "clock")
             }
         }
-        Button(GlanceCopy.copy) { UIPasteboard.general.string = title }
+        Button {
+            UIPasteboard.general.string = title
+        } label: {
+            Label(PhoneCopy.copyTitle, systemImage: "doc.on.doc")
+        }
     }
 
     var body: some View {

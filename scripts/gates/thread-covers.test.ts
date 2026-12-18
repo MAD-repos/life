@@ -194,7 +194,7 @@ test("the thread is only turns: its scroll content draws the turn list and the o
     children(
       thread,
       "private func threaded(_ timeline: ThreadTimeline) -> some View {",
-      'LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {'
+      'LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap"), pinnedViews: [.sectionHeaders]) {'
     )
   ).toEqual([
     // The timeline's lines (Show earlier, marks, the opening, turns, brought asks), then the notices.
@@ -209,7 +209,7 @@ test("the thread is only turns: its scroll content draws the turn list and the o
       "@ViewBuilder private var openingRows: some View {"
     )
   ).toEqual([
-    'Text(opening.greeting ?? "Hi").font(.greeting).foregroundStyle(Palette.fg).id(Self.greeting)',
+    "openingGreeting",
     "if onboarding.record.isBegun {",
     "ForEach(opening.parts, id: \\.part) { part in",
   ]);

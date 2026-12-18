@@ -122,10 +122,10 @@ export async function showAccessStepOnMac(
 }
 
 /**
- * His tap on "Check Messages" (the computer's setup step, or the fix ask's "Show on my computer"): Accessibility first, shown on
- * his Mac while it is off (undefined); else iMessage automation's live test in his note-to-self chat, started
- * (`proveAutomation`, up to a few minutes): its `proof`, still running; throws while another check runs. Never called on
- * its own.
+ * His tap on "Check Messages" (the computer's setup step; on the phone, the fix ask's "Check Messages again" /
+ * `run-check` uses `checkMessagesAutomation`): Accessibility first, shown on his Mac while it is off (undefined); else
+ * iMessage automation's live test in his note-to-self chat, started (`proveAutomation`, up to a few minutes): its
+ * `proof`, still running; throws while another check runs. Never called on its own.
  */
 const defaultProveAutomation: AutomationProver = (ownHandles) => {
   const prover = SOURCES.find((s) => s.proveAutomation)?.proveAutomation;
@@ -238,36 +238,14 @@ export async function checkMessagesAutomation(
   prove: AutomationProver = defaultProveAutomation,
   place = placeComputerHandoff
 ): ReturnType<CheckMessagesAutomation> {
-  const access = await read();
-  const at = clock().toISOString();
-  const steps = messagesAutomationStepsOf(access);
-  const next = steps.find((s) => s.status !== "done");
-  if (next !== undefined) {
-    const label = next.text;
-    const placed = await place({
-      action: { kind: "messages-automation" },
-      detail: messagesAutomationDetailOf(steps),
-      id: ref,
-      steps,
-      title: "Let Life react and reply in Messages again",
-    });
-    const computerHandoff = handoffSummaryOf(placed);
-    return {
-      at,
-      computerHandoff,
-      kind: "done-seen",
-      line:
-        computerHandoff.state === "shown"
-          ? `${computerHandoffShownLine()}: allow Life under ${label}, then tap again.`
-          : `Waiting for your computer: allow Life under ${label}, then tap again.`,
-      state: "not_found",
-    };
+  const shown = await showMessagesAutomationOnComputer(ref, read, place);
+  if (shown.computerHandoff !== undefined) {
+    return shown;
   }
-  clearComputerHandoff(ref);
   prove(readOwnerHandles()).catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "imessage-automation.check" })
   );
-  return { at, kind: "messages-check" };
+  return { at: shown.at, kind: "messages-check" };
 }
 
 /** `imessage-automation`'s answer with no verb (Life.app's `AutomationCheck.Read`): the permissions, the acts proven on

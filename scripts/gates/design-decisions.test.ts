@@ -111,13 +111,15 @@ const checks: Record<string, () => void> = {
       "Glyph.image(.open, size: openCrop * 2.2, crop: openCrop)"
     );
     expect(linkRow).toContain("\\u{00A0}");
-    expect(linkRow).toContain(".lineLimit(2)");
+    expect(linkRow).toContain(".accessibleLineLimit(2)");
     expect(linkRow).toContain("ItemDisc(face: face, bare: faceSize)");
     expect(linkRow).not.toContain("Circle()");
     expect(app("Items/ItemRow")).toContain("face: face");
-    expect(
-      read("apps/server/src/host/owner-requests/life-thread.ts")
-    ).toContain('greeting: parts.length ? "Hi"');
+    const lifeThread = read(
+      "apps/server/src/host/owner-requests/life-thread.ts"
+    );
+    expect(lifeThread).toContain('greeting: "Hi"');
+    expect(lifeThread).toContain('subtitle: "Nothing\'s waiting on you."');
   },
   "brief-authority": () => {
     const brief = read(".claude/skills/life-design/SKILL.md");

@@ -416,6 +416,8 @@ struct RootView: View {
             stop: { Task { await thread.stop() } },
             cancelDraftEdit: { life.cards.cancelDraftEdit() }
         )
+        .frame(maxWidth: door.topField == nil ? Metrics.cardReadingWidth : .infinity)
+        .frame(maxWidth: .infinity)
         .padding(.leading, Metrics.Spacing.l)
         .padding(.trailing, sideBar == .trailing ? Metrics.Spacing.xs : Metrics.Spacing.l)
         .padding(.top, Metrics.Spacing.s)

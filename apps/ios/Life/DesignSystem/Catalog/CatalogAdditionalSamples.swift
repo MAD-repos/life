@@ -360,7 +360,7 @@ import LifeWire
                 toasts.post(
                     Toast(
                         mark: .offline, title: PhoneCopy.offline, detail: "since 5:00 PM",
-                        more: "Messages in your name aren’t sent until your computer answers.\n"
+                        more: "\(UICopy.offlineNoSend)\n"
                             + "2 answers wait for your computer.\nNothing is lost."),
                     about: .sample(0), stay: .untilWithdrawn)
             }

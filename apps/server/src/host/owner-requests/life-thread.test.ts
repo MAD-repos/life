@@ -200,6 +200,7 @@ it("the opening screen: a plain greeting, and each part's asks in the inbox's or
       ],
     },
   });
+  expect((first.opening as { subtitle?: string }).subtitle).toBeUndefined();
   // His steps and endings stay out of the thread; the phone draws them from `opening.asks`.
   const inThread = first.items.map((i) => i.ref);
   expect(inThread).not.toContain("move:due");
