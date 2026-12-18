@@ -37,6 +37,20 @@ const RETIRED_T3_TABLES = [
   "life_work_follow",
 ] as const;
 
+/**
+ * When the fix that keeps cache reads out of a turn's `tokens_in` was merged (#3538): no install ran it before. A T3
+ * Codex turn ended earlier counted its cache reads in its input, and spending counted them twice.
+ */
+const T3_CACHE_FIX_MERGED_AT = "2026-12-18T16:40:15.000Z";
+
+/**
+ * The ended T3 Codex turns written before that fix, as they still read: their input holds its cache reads, so it is
+ * never below them. Pi's turns subtracted them at settlement before the fix, and Claude's ran only after it.
+ */
+const T3_CACHE_COUNTED_TWICE = `from turn where ended_at is not null and julianday(ended_at) < julianday('${T3_CACHE_FIX_MERGED_AT}')
+  and tokens_cached > 0 and tokens_in >= tokens_cached
+  and exists (select 1 from session s where s.ref = turn.session and s.runtime = 'codex' and s.link like 't3-thread:%')`;
+
 /** Post-v8 live store steps; pre-v8 conversion stays explicit and offline. */
 export const STORE_STEPS: readonly StoreStep[] = [
   {
@@ -123,6 +137,18 @@ export const STORE_STEPS: readonly StoreStep[] = [
     },
     id: "native-session",
     isBefore: (db) => !hasTable(db, "native_session"),
+  },
+  {
+    // The owner's yes of 18 Dec 2026 ("Rewrite them"): those turns' input without its cache reads, as every turn since
+    // holds it, so their spending reads right. Run once by the version; an open turn has no usage and is never one.
+    change: (db) => {
+      db.run(
+        `update turn set tokens_in = tokens_in - tokens_cached where id in (select id ${T3_CACHE_COUNTED_TWICE})`
+      );
+    },
+    id: "t3-cache-counted-once",
+    isBefore: (db) =>
+      db.query(`select 1 ${T3_CACHE_COUNTED_TWICE} limit 1`).get() !== null,
   },
 ];
 
