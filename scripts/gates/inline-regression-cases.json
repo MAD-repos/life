@@ -447,6 +447,6 @@
     "answered-without-send-holds-nothing": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): quick suggestions deleted in favour of reply matters.",
     "chat-row-draft-shows-stored-suggestion": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): quick suggestions deleted in favour of reply matters.",
     "desk-compaction-turn-no-drift": "Owner approved 17 Dec 2026 (\"go\" on P2 of plan/2026-12-17-ask-life-native-continuity.md): Life runs no compaction turn any more, the runtime compacts its own conversation.",
-    "codex-subagent-tokens-count": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, regression cases: migrate, keep no legacy code): the helper-thread spending test left with runtimes/codex/ in #3508; re-held at the Life boundary in P1.3 (a T3 subagent's tokens count toward its turn's spending stop)."
+    "codex-subagent-tokens-count": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, regression cases: migrate, keep no legacy code): the helper-thread spending test left in #3508; re-held at the Life boundary in P1.3 (a T3 subagent's tokens count toward its turn's spending stop)."
   }
 }

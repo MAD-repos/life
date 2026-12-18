@@ -7,7 +7,7 @@
 import type { LinePage } from "../../core/file-lines";
 import type { Exchange } from "../../core/session-exchanges";
 
-/** The runtimes whose drivers are deleted (the owner's ruling of 18 Dec 2026): only the store step that drops their rows names them. */
+/** The runtimes whose stored rows the store step `drop-retired-runtimes` removes once, from stores written before agents ran on the embedded T3. */
 export const RETIRED_RUNTIMES = ["claude", "pi"] as const;
 
 /**

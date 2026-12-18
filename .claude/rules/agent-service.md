@@ -13,7 +13,7 @@ paths:
 
 `SECURITY.md`, "Agents", is the security reading of these rules and says how the runtime and the send guard work.
 
-## Replacing the session drivers
+## Running agents on the embedded T3
 
 Follow [the owner decision](../../docs/architecture.md#who-runs-an-agent) and [cutover plan](../../plan/2026-12-18-t3-cutover.md). Use `unhobble` for every change. The agent in T3 chooses what to do. Life supplies [context and effects](../../plan/2026-12-18-t3-cutover/agent-experience.md). Preserve current protections through the switch. No parallel legacy executor or silent execution fallback. A runtime feature grants no authority to start a turn, expand access or send. Keep provider execution out of prompts and routing heuristics.
 
