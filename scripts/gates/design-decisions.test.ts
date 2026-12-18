@@ -266,7 +266,8 @@ const checks: Record<string, () => void> = {
     const edges = app("DesignSystem/SoftScrollEdges");
     for (const part of [
       ".scrollEdgeEffectHidden(true, for: .vertical)",
-      "SoftEdge(edge: .top, bar: reach.insets.top).opacity(SoftEdge.shown(reach.above))",
+      "SoftEdge(edge: .top, bar: reach.insets.top, end: top.map { max(0, $0) })",
+      ".opacity(SoftEdge.shown(reach.above))",
       "SoftEdge(edge: .bottom, bar: reach.insets.bottom).opacity(SoftEdge.shown(reach.below))",
       "mask = gradient",
     ]) {
@@ -281,6 +282,8 @@ const checks: Record<string, () => void> = {
       expect(app(screen)).toContain(".softScrollEdges()");
       expect(app(screen)).not.toContain(".scrollEdgeEffectStyle(.soft");
     }
+    // Home's pinned section headers and their "Show less" stay sharp: the top band ends where they begin.
+    expect(app("Thread/ThreadView")).toContain(".keepsSharpUnderSoftEdge()");
     const rootView = app("Root/RootView");
     const bar = rootView.slice(
       rootView.indexOf("private func bottomBar"),

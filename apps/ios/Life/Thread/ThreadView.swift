@@ -99,6 +99,7 @@ struct ThreadView: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget, alignment: .leading)
                 .background(Palette.bg)
+                .keepsSharpUnderSoftEdge()
                 .onGeometryChange(for: CGFloat.self) {
                     $0.size.height
                 } action: { height in

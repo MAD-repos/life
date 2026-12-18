@@ -9,6 +9,18 @@ extension View {
     /// blurs top and bottom"). Follows each bar's height (its content inset), so it grows with the field and rides the
     /// keyboard. Replaces the system's soft edge, which leaves the words under the field readable.
     func softScrollEdges() -> some View { modifier(SoftScrollEdges()) }
+
+    /// A pinned header the top soft edge leaves sharp: the band's lead-in ends where the header begins, so only the bar
+    /// itself softens what slides above it (Home's section headers and their "Show less").
+    func keepsSharpUnderSoftEdge() -> some View {
+        anchorPreference(key: SharpHeaders.self, value: .bounds) { [$0] }
+    }
+}
+
+/// Where the headers that stay sharp sit (`keepsSharpUnderSoftEdge`).
+private struct SharpHeaders: PreferenceKey {
+    static let defaultValue: [Anchor<CGRect>] = []
+    static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) { value += nextValue() }
 }
 
 private struct SoftScrollEdges: ViewModifier {
@@ -35,8 +47,17 @@ private struct SoftScrollEdges: ViewModifier {
                 reach = new
             }
             // Only where content runs under the bar: none over a page at rest at its top, nor past its end.
-            .overlay(alignment: .top) {
-                SoftEdge(edge: .top, bar: reach.insets.top).opacity(SoftEdge.shown(reach.above))
+            .overlayPreferenceValue(SharpHeaders.self, alignment: .top) { headers in
+                GeometryReader { proxy in
+                    // A header in the band (pinned ones sit at the safe area's top, partly under the bar) ends the
+                    // band at its own top: its page-coloured fill hides what passes behind it.
+                    // The reader sits inside the safe area; the band is drawn from the screen's edge.
+                    let offset = proxy.frame(in: .global).minY
+                    let top = headers.map { proxy[$0].offsetBy(dx: 0, dy: offset) }.filter { $0.maxY > 0 }.map(\.minY)
+                        .min()
+                    SoftEdge(edge: .top, bar: reach.insets.top, end: top.map { max(0, $0) })
+                        .opacity(SoftEdge.shown(reach.above))
+                }
             }
             .overlay(alignment: .bottom) {
                 SoftEdge(edge: .bottom, bar: reach.insets.bottom).opacity(SoftEdge.shown(reach.below))
@@ -49,9 +70,10 @@ private struct SoftScrollEdges: ViewModifier {
 private struct SoftEdge: View {
     let edge: VerticalEdge
     let bar: CGFloat
+    /// Where the band must end at the latest, from the screen's edge: a header that stays sharp.
+    var end: CGFloat? = nil
 
-    /// How far before the bar the softening starts.
-    private static let leadIn = Metrics.Spacing.xl * 2
+    private static let leadIn = Metrics.Spacing.xl * 3
 
     /// How much of the band shows when `reach` points of content run under the bar: none for the content's own end
     /// margin, so a control resting at the end of a page stays clear, then fully once a lead-in's worth does.
@@ -61,17 +83,15 @@ private struct SoftEdge: View {
 
     var body: some View {
         let bar = max(0, bar)
-        let height = bar + Self.leadIn
-        let atBar = max(0.01, Self.leadIn / height)
-        // The dim rises over the whole lead-in; the blur is full sooner, so no letter stays sharp under a dim.
-        let dim: [EdgeRamp] = [
-            EdgeRamp(location: 0, strength: 0), EdgeRamp(location: atBar, strength: Metrics.Opacity.edgeAtBar),
-            EdgeRamp(location: 1, strength: 1),
-        ]
-        let blur: [EdgeRamp] = [
-            EdgeRamp(location: 0, strength: 0), EdgeRamp(location: atBar / 2, strength: 0.8),
-            EdgeRamp(location: atBar, strength: 1), EdgeRamp(location: 1, strength: 1),
-        ]
+        let height = max(1, min(bar + Self.leadIn, end ?? .infinity))
+        let atBar = max(0.01, (height - bar) / height)
+        // Blur and dim rise together on one eased curve, so the blur's grey never shows ahead of the dim as a stripe
+        // and no letter stays sharp under the dim.
+        let blur = EdgeRamp.eased(until: atBar, to: 1)
+        let dim =
+            Array(EdgeRamp.eased(until: atBar, to: Metrics.Opacity.edgeAtBar).dropLast()) + [
+                EdgeRamp(location: 1, strength: 1)
+            ]
         ZStack {
             // Two passes of the system's blur: one leaves large words legible.
             EdgeBlur(ramp: blur, edge: edge)
@@ -94,6 +114,15 @@ private struct SoftEdge: View {
 private struct EdgeRamp {
     let location: CGFloat
     let strength: CGFloat
+
+    /// A smoothstep from nothing at the band's inner end to `top` at `end`, held to the screen's edge.
+    static func eased(until end: CGFloat, to top: CGFloat) -> [EdgeRamp] {
+        let steps = 6
+        return (0...steps).map { step in
+            let t = CGFloat(step) / CGFloat(steps)
+            return EdgeRamp(location: end * t, strength: top * t * t * (3 - 2 * t))
+        } + [EdgeRamp(location: 1, strength: top)]
+    }
 }
 
 /// The system's blur, faded in along the band by a gradient mask of its own (a mask from SwiftUI turns a blur off).

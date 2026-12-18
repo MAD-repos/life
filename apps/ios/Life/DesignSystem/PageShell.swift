@@ -409,7 +409,7 @@ private struct OptionalKeyboardScroll: ViewModifier {
 
 extension View {
     /// Softens scrolled content as it leaves the top of a page padded below a floating toast (`ToastHost`). Keeps a
-    /// single stable view identity so inner `ScrollView` state and `BottomBarFade` survive toast transitions.
+    /// single stable view identity so inner `ScrollView` state and its soft edges (`softScrollEdges`) survive toast transitions.
     func fadesBelowToast(isShown: Bool) -> some View {
         mask {
             VStack(spacing: Metrics.Spacing.zero) {
