@@ -45,7 +45,7 @@ import {
 } from "../test-support/test-agent-service";
 import { agentToolRequestHandler } from "./agent-tool-server";
 
-// The agent tool server: an agent is known by its key alone; its tools reach the agent service's actions.
+// The agent tool server: an agent is known by its turn's key alone; its tools reach the agent service's actions.
 const dir = mkdtempSync(join(tmpdir(), "agent-tools-"));
 const service: AgentService = {
   db: openAgentServiceStore(join(dir, "agent-service.sqlite")),

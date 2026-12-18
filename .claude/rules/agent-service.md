@@ -194,7 +194,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - An agent's state lives in `agent-service.sqlite`, never `memory/`; an assignment's notes are a file in `agentService.agentsRepo`.
 - A first turn that never began closes its assignment (`why_not_started`), never retried; one cut by a restart is due
   again (`endTurnsCutByRestart`). An agent ends with its last open assignment.
-- An agent is known by its pairing or its agent tool server key, never by what it says. Nothing branches on an agent's name.
+- An agent is known by its pairing or its turn's revocable key (`trn_`), never by what it says. Nothing branches on an agent's name.
 
 ## Matters' workers and wakes (#2443, the owner's yes of 6 Dec 2026)
 

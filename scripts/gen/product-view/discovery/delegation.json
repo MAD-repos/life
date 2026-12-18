@@ -72,7 +72,7 @@
     {
       "title": "How does Life know a request came from me?",
       "trigger": "When the owner sends a written ask or high-confidence wake phrase without targeting an active worker's matter",
-      "outcome": "The main session wakes only on the owner's words, never on clocks or external events, using a stripped-down tool surface without user skills or connectors. Every main-session state change or delegation requires a verbatim quote matched against the owner's actual message in that turn before the agent tool server executes it, and the main session cannot modify itself.",
+      "outcome": "The main session wakes only on the owner's words, never on clocks or external events, carrying the owner's instruction file, skills and user-scope MCP servers on his own Life (never his settings, hooks or plugins). Every main-session state change or delegation requires a verbatim quote matched against the owner's actual message in that turn before the agent tool server executes it, and the main session cannot modify itself.",
       "limits": "Verbatim quote checks confirm the quoted words appeared in the owner's ask, not that the chosen tool arguments accurately reflect intent. Low-confidence spoken wakes do not start a turn. Asking inside a matter that already has an active worker bypasses the main session and goes straight to that worker.",
       "sources": [
         "apps/server/src/agent-service/main-session/main-session.ts:70",
