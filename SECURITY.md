@@ -178,11 +178,13 @@ an endpoint, his personal `life` server), ran the guard before and after a call,
 (through an import), his skill and his user-scope MCP server, and none of the rest (`t3-claude-isolation.test.ts`, on any
 Mac with Claude Code). An isolated run on the embedded T3 (a made-up Life) wrote through `create_matter`, had `echo imsg send …`
 refused by the guard before it ran, and found no `t3-code` tool (18 Dec 2026).
-T3's capability check of the instance (`probeClaudeCapabilities`, at its start and each status refresh) and T3's
-own reads of the settings `env` (its status, the sessions' `CLAUDE_CODE_ENTRYPOINT`) follow the same launch flag
-through Life's patch of the pin (`scripts/packaging/embedded-t3-patches/0002-claude-setting-sources.patch`, the
-owner's ruling of 18 Dec 2026): the check loads no settings file, so no `apiKeyHelper` there runs and no endpoint there
-takes its account and usage reads. The real embedded T3 server and Claude Code, with made-up user and local settings
+T3's capability check of the instance (`probeClaudeCapabilities`, at its start and each status refresh) follows the
+same launch flag through Life's patch of the pin (`scripts/packaging/embedded-t3-patches/0002-claude-setting-sources.patch`,
+the owner's ruling of 18 Dec 2026): it loads no settings file, so no `apiKeyHelper` in one runs and no endpoint in one
+takes its account and usage reads. With it, T3's own reads of the settings `env` (the endpoint its status shows, the
+sessions' `CLAUDE_CODE_ENTRYPOINT`) skip the login folder's user settings file; at the pin they read no project or local
+file (they name no working folder), and still read the machine's managed settings (`managed-settings.json`, an
+administrator's), for that status and entrypoint only: nothing there runs or is sent. The real embedded T3 server and Claude Code, with made-up user and local settings
 holding both, ran neither, and without the patch ran the helper and sent the check to that endpoint
 (`t3-claude-probe.test.ts`, on a Mac with Claude Code and a built server).
 Claude Code still writes its session transcripts into that login folder, as his own sessions do.
