@@ -77,8 +77,16 @@ describe("server-lifetime", () => {
       runtimes: { fake: fakeRuntime().runtime },
     };
     const id = register(agentService, { brief: "Test brief", runtime: "fake" });
+    const grant = {
+      agentId: id,
+      assignmentId: "asg_test",
+      key: "trn_test",
+      power: "full" as const,
+      traceId: "trace_test",
+      turnId: 1,
+    };
     expect(
-      remadeOf(() => registeredAgentToolServer(agentService, id))
+      remadeOf(() => registeredAgentToolServer(agentService, id, grant))
     ).toStrictEqual([[], true]);
   });
 

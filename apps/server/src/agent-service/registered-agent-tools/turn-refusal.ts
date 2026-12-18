@@ -46,8 +46,7 @@ type TurnRefusal = Refused & { isSteered?: true };
  * his question to it (`hasUnreadQuestion`); and it finishes or asks a card (not a withdrawal or a keep) only once it read his words: none
  * unread since the turn began (`isHoldingHisWords`), no hand edit of one of its cards since, and none steered in that no
  * refusal applied, or applied in its run's current model step (its parallel calls); and it finishes only once its matter's
- * news was handed to a turn (`isHoldingNews`). Off-turn calls (no active agent service
- * turn) are never refused on his words. Null: it may go. Writes nothing.
+ * news was handed to a turn (`isHoldingNews`). Null: it may go. Writes nothing.
  */
 export function refusalOf(
   agentService: AgentService,

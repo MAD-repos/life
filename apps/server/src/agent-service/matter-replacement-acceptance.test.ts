@@ -606,7 +606,7 @@ describe("matter and agent replacement acceptance", () => {
     expect(s.fake.said.at(-1)?.message ?? "").toContain("plumber-reply");
   });
 
-  it("manual persistent key never inherits an unrelated running managed turn across subject changes via HTTP handler", async () => {
+  it("non-turn credentials never authenticate or inherit a running managed turn across subject changes via HTTP handler", async () => {
     const s = setup();
     const handle = agentToolRequestHandler(s.agentService);
     const id = register(s.agentService, {
@@ -614,7 +614,7 @@ describe("matter and agent replacement acceptance", () => {
       folder: s.dir,
       runtime: "fake",
     });
-    const manualKey = agentToolConnectionOf(id).key;
+    const nonTurnKey = agentToolConnectionOf(id).key;
     const { asgB, grantA, grantB } = seedSubjectSwitch(s, id);
     const run = (
       key: string,
@@ -622,20 +622,20 @@ describe("matter and agent replacement acceptance", () => {
       args: object
     ): ReturnType<typeof callMcpTool> =>
       callMcpTool({ args, handle, id, key, name });
-    const [stale, spendManual, unnamed, named, legit] = await Promise.all([
+    const [stale, spendNonTurn, unnamed, named, legit] = await Promise.all([
       run(grantA.key, "replace_matter_work_notes", { text: "stale" }),
       handle(
         new Request(`http://127.0.0.1/spending/${id}`, {
           body: JSON.stringify({ usd: 1 }),
           headers: {
-            authorization: `Bearer ${manualKey}`,
+            authorization: `Bearer ${nonTurnKey}`,
             "content-type": "application/json",
           },
           method: "POST",
         })
       ),
-      run(manualKey, "replace_matter_work_notes", { text: "delayed" }),
-      run(manualKey, "replace_matter_work_notes", {
+      run(nonTurnKey, "replace_matter_work_notes", { text: "delayed" }),
+      run(nonTurnKey, "replace_matter_work_notes", {
         assignment: asgB,
         text: "hijack",
       }),
@@ -647,14 +647,17 @@ describe("matter and agent replacement acceptance", () => {
     ]);
     expect([
       stale.status,
-      spendManual.status,
-      unnamed.result?.isError,
-      named.result?.isError,
+      spendNonTurn.status,
+      unnamed.status,
+      named.status,
       legit.result?.isError,
-    ]).toStrictEqual([HTTP_UNAUTHORIZED, HTTP_UNAUTHORIZED, true, true, false]);
-    expect(unnamed.text).toContain(
-      "manual session calls cannot inherit managed-turn authority"
-    );
+    ]).toStrictEqual([
+      HTTP_UNAUTHORIZED,
+      HTTP_UNAUTHORIZED,
+      HTTP_UNAUTHORIZED,
+      HTTP_UNAUTHORIZED,
+      false,
+    ]);
     revokeTurnCredential(s.agentService.db, grantB.turnId);
   });
 

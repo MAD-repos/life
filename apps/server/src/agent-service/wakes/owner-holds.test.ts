@@ -178,7 +178,7 @@ it("a worker never asks or finishes while his words wait unread; withdraw stays 
   await expect(finishAssignmentViaTool(agentService, id)).rejects.toThrow(
     "he said more"
   );
-  // No active agent service turn: off-turn tool calls are not refused on unread words.
+  // Without an open turn, refusalOf skips active-turn checks.
   seeding(agentService.db).run(
     "update turn set ended_at = ? where agent_id = ?",
     [clock().toISOString(), id]

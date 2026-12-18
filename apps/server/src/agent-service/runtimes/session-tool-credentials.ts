@@ -1,17 +1,16 @@
 import type { Database } from "bun:sqlite";
-import { createHmac, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { agentToolUrlsOf } from "../../../../claude-plugin/agent-tool-wire";
-import { same, secretIn } from "../../core/secret";
+import { same } from "../../core/secret";
 import { newTraceId } from "../../core/trace";
 import { AGENT_TOOL_PORT } from "../../host/connector/connector-http";
 import type { AgentPower } from "./contract";
 
-// Each registered agent's tool-server credentials:
-// 1. Managed turns started by the agent service receive an ephemeral random turn token (`trn_<hex>`) bound to
-//    `(turnId, agentId, assignmentId, subjectId)` and revoked immediately when the turn settles, cancels, rolls back,
-//    is taken over, or changes subject.
-// 2. A session with no live turn grant (the main session's warm-up or compaction) uses the derived key
-//    `HMAC(agentServiceKey, agentId)` (`keyOf`).
+// Each managed turn's tool-server credential:
+// Managed turns started by the agent service receive an ephemeral random turn token (`trn_<hex>`) bound to
+// `(turnId, agentId, assignmentId, subjectId)` and revoked immediately when the turn settles, cancels, rolls back,
+// or changes subject. Only a live `trn_` credential arms the embedded T3 bridge (`t3-runtime.ts`) and authenticates
+// against the agent tool server.
 
 /** Prefix identifying a turn-scoped revocable bearer token (distinct from the derived key). */
 export const TURN_CREDENTIAL_PREFIX = "trn_";
@@ -101,17 +100,13 @@ export function verifyTurnCredential(
   return undefined;
 }
 
-/** The derived key of agent `id`'s agent tool server, for a session with no live turn grant. */
-export const keyOf = (id: string) =>
-  createHmac("sha256", secretIn("agentServiceKey")).update(id).digest("hex");
-
-/** Where agent `id`'s session reaches its agent tool server, and the bearer key it shows (`token` for a managed turn, else the derived key). */
+/** Where agent `id`'s session reaches its agent tool server, and its live turn bearer token (`""` when no turn is claimed, which arms nothing). */
 export const agentToolConnectionOf = (
   id: string,
   token?: string,
   traceId?: string
 ) => ({
-  key: token ?? keyOf(id),
+  key: token ?? "",
   ...(traceId ? { traceId } : {}),
   url: agentToolUrlsOf(`http://127.0.0.1:${AGENT_TOOL_PORT}`, id).mcp,
 });

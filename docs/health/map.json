@@ -6056,10 +6056,10 @@
       "id": "connector.modularity.door-wire",
       "area": "connector",
       "angle": "modularity",
-      "question": "Are the plugin's hooks and the shared door contract separate from runtime implementation?",
+      "question": "Is the shared agent-tool wire contract separate from runtime implementation?",
       "labels": {
         "A": "plugin and runtimes share only the contract",
-        "B": "shared wire contract, hooks adapt",
+        "B": "shared wire contract, thin client adapters",
         "C": "path and role semantics diverge",
         "D": "types duplicated",
         "E": "no contract"
@@ -6068,25 +6068,19 @@
         {
           "id": "types",
           "grade": "D",
-          "ask": "Are door wire types shared between the plugin and the server?",
+          "ask": "Are agent-tool wire types shared between apps/claude-plugin and the server?",
           "mode": "global"
         },
         {
           "id": "paths",
           "grade": "C",
-          "ask": "Are door paths and payloads defined in one contract?",
+          "ask": "Are agent-tool server paths and payloads defined in one contract?",
           "mode": "global"
-        },
-        {
-          "id": "hooks",
-          "grade": "B",
-          "ask": "Do the plugin's hooks only adapt that contract?",
-          "mode": "all"
         },
         {
           "id": "no-cross",
           "grade": "A",
-          "ask": "Are the plugin and the runtimes free of imports of each other's implementation?",
+          "ask": "Are apps/claude-plugin and the runtimes free of imports of each other's implementation?",
           "mode": "all"
         }
       ]
