@@ -50,7 +50,7 @@ test("only a test file is the test runner's entry", () => {
 });
 
 for (const inherited of ["production", "development", ""]) {
-  test(`a test run under an inherited NODE_ENV="${inherited}" never removes the live data's corrections`, () => {
+  test(`tests-never-touch-live-corrections: a test run under an inherited NODE_ENV="${inherited}" never removes the live data's corrections`, () => {
     const root = mkdtempSync(join(tmpdir(), "life-live-guard-"));
     try {
       const live = join(root, "home", "Life");
