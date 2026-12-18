@@ -1,0 +1,193 @@
+import { describe, expect, test } from "bun:test";
+import { sha256Hex } from "@life/server/src/core/hash";
+import type { EmbeddedT3Pin } from "./embedded-t3-pin";
+import {
+  archiveProblems,
+  buildHostOf,
+  EMBEDDED_T3_PIN,
+  patchProblems,
+  pinProblems,
+  refuseUnlessDigest,
+  treeDigestOf,
+  upstreamProblems,
+} from "./embedded-t3-pin";
+
+const SHA_A = "a".repeat(64);
+const SHA_B = "b".repeat(64);
+const pinWith = (change: Partial<EmbeddedT3Pin>): EmbeddedT3Pin => ({
+  ...EMBEDDED_T3_PIN,
+  ...change,
+});
+
+describe("the pin", () => {
+  test("the shipped pin passes its own checks, with no patches", () => {
+    expect(pinProblems(EMBEDDED_T3_PIN)).toEqual([]);
+    expect(EMBEDDED_T3_PIN.patches).toEqual([]);
+  });
+
+  test("a short commit, a moving ref or a mismatched archive url is refused", () => {
+    const short = pinWith({
+      production: { ...EMBEDDED_T3_PIN.production, commit: "180b54c5" },
+    });
+    expect(pinProblems(short)).toContain(
+      "production: commit is not a full sha"
+    );
+    const branch = pinWith({
+      reference: {
+        ...EMBEDDED_T3_PIN.reference,
+        source: {
+          ...EMBEDDED_T3_PIN.reference.source,
+          url: "https://codeload.github.com/pingdotgg/t3code/tar.gz/main",
+        },
+      },
+    });
+    expect(pinProblems(branch).join("\n")).toContain(
+      "reference: source url is not the archive of"
+    );
+  });
+
+  test("another host's binary or a malformed digest is refused", () => {
+    const node = pinWith({
+      node: {
+        ...EMBEDDED_T3_PIN.node,
+        binaries: {
+          ...EMBEDDED_T3_PIN.node.binaries,
+          "darwin-arm64": {
+            sha256: "nothex",
+            url: EMBEDDED_T3_PIN.node.binaries["darwin-x64"].url,
+          },
+        },
+      },
+    });
+    expect(pinProblems(node)).toEqual([
+      "node darwin-arm64: sha256 malformed",
+      `node darwin-arm64: url is not ${EMBEDDED_T3_PIN.node.binaries["darwin-arm64"].url}`,
+    ]);
+  });
+
+  test("a version bump without new binaries is refused", () => {
+    const bumped = pinWith({
+      node: { ...EMBEDDED_T3_PIN.node, version: "26.15.0" },
+    });
+    expect(pinProblems(bumped)).toHaveLength(3);
+  });
+
+  test("patches must be numbered in list order, hashed and given a purpose", () => {
+    const pin = pinWith({
+      patches: [
+        { file: "0001-first.patch", purpose: "one", sha256: SHA_A },
+        { file: "0003-third.patch", purpose: " ", sha256: "x" },
+      ],
+    });
+    expect(pinProblems(pin)).toEqual([
+      "patch 0003-third.patch: not named 0002-<name>.patch",
+      "patch 0003-third.patch: sha256 malformed",
+      "patch 0003-third.patch: no purpose",
+    ]);
+  });
+});
+
+describe("digests", () => {
+  test("a wrong digest is refused, the pinned one passes", () => {
+    expect(() => refuseUnlessDigest("source archive", SHA_A, SHA_B)).toThrow(
+      `source archive: sha256 ${SHA_B} is not the pinned ${SHA_A}`
+    );
+    expect(() =>
+      refuseUnlessDigest("source archive", SHA_A, SHA_A)
+    ).not.toThrow();
+  });
+
+  test("a tree digest ignores listing order and changes with any file", () => {
+    const files = [
+      { path: "b.mjs", sha256: SHA_B },
+      { path: "a.mjs", sha256: SHA_A },
+    ];
+    const one = treeDigestOf(files, sha256Hex);
+    expect(treeDigestOf([...files].reverse(), sha256Hex)).toBe(one);
+    const changed = [
+      { path: "b.mjs", sha256: SHA_A },
+      { path: "a.mjs", sha256: SHA_A },
+    ];
+    expect(treeDigestOf(changed, sha256Hex)).not.toBe(one);
+  });
+});
+
+describe("patches on disk", () => {
+  const pinned = [
+    { file: "0001-a.patch", purpose: "a", sha256: SHA_A },
+    { file: "0002-b.patch", purpose: "b", sha256: SHA_B },
+  ];
+
+  test("the pinned patches, unchanged, pass", () => {
+    expect(
+      patchProblems(pinned, [
+        { file: "0002-b.patch", sha256: SHA_B },
+        { file: "0001-a.patch", sha256: SHA_A },
+      ])
+    ).toEqual([]);
+  });
+
+  test("a missing, changed or unlisted patch refuses the build", () => {
+    expect(
+      patchProblems(pinned, [
+        { file: "0001-a.patch", sha256: SHA_B },
+        { file: "0003-stray.patch", sha256: SHA_A },
+      ])
+    ).toEqual([
+      `patch 0001-a.patch: sha256 ${SHA_B} is not the pinned ${SHA_A}`,
+      "patch 0002-b.patch: missing",
+      "patch 0003-stray.patch: not in the pin",
+    ]);
+  });
+});
+
+describe("the archive and upstream manifests", () => {
+  const commit = EMBEDDED_T3_PIN.production.commit;
+
+  test("entries outside the commit's folder or climbing out are refused", () => {
+    const root = `t3code-${commit}/`;
+    expect(archiveProblems([root, `${root}package.json`], commit)).toEqual([]);
+    expect(archiveProblems([], commit)).toEqual(["archive is empty"]);
+    expect(
+      archiveProblems(
+        [`${root}../evil`, "t3code-other/x", "/etc/passwd"],
+        commit
+      )
+    ).toHaveLength(3);
+  });
+
+  const root = {
+    engines: { node: "26.14.0" },
+    packageManager: "pnpm@12.26.0",
+  };
+  const server = {
+    bin: { t3: "./dist/bin.mjs" },
+    name: "t3",
+    scripts: { "build:bundle": "vp pack" },
+  };
+
+  test("the pinned versions and server package pass", () => {
+    expect(upstreamProblems(EMBEDDED_T3_PIN, root, server)).toEqual([]);
+  });
+
+  test("a revision that moved Node, pnpm or the server's bin is refused", () => {
+    expect(
+      upstreamProblems(
+        EMBEDDED_T3_PIN,
+        { engines: { node: "26.15.0" }, packageManager: "pnpm@12.27.0" },
+        { ...server, bin: { t3: "./dist/cli.mjs" }, scripts: {} }
+      )
+    ).toEqual([
+      "upstream packageManager pnpm@12.27.0 is not pnpm@12.26.0",
+      "upstream engines.node 26.15.0 is not 26.14.0",
+      "apps/server bin ./dist/cli.mjs is not ./dist/bin.mjs",
+      "apps/server has no build:bundle script",
+    ]);
+  });
+});
+
+test("the build runs on a Mac only", () => {
+  expect(buildHostOf("darwin", "arm64")).toBe("darwin-arm64");
+  expect(buildHostOf("darwin", "x64")).toBe("darwin-x64");
+  expect(() => buildHostOf("linux", "x64")).toThrow("runs on a Mac");
+});

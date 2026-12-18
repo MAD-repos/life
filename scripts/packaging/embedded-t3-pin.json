@@ -1,0 +1,60 @@
+{
+  "node": {
+    "binaries": {
+      "darwin-arm64": {
+        "sha256": "1c65aaa7d4f1a86e3448f09c536ea45f6e23e2ef472390eee080e9a8deb9a1fe",
+        "url": "https://nodejs.org/dist/v26.14.0/node-v26.14.0-darwin-arm64.tar.gz"
+      },
+      "darwin-x64": {
+        "sha256": "beb83702da2b17cef03a9b714ece776ccdc4cc424c21d6403e4f5d12d9a74ce8",
+        "url": "https://nodejs.org/dist/v26.14.0/node-v26.14.0-darwin-x64.tar.gz"
+      },
+      "win-x64": {
+        "sha256": "3a86e25cddbf8d669289f91130c59ba6b0d4a0f4726a5a1d85f26ea50806920c",
+        "url": "https://nodejs.org/dist/v26.14.0/node-v26.14.0-win-x64.zip"
+      }
+    },
+    "version": "26.14.0"
+  },
+  "packageManager": {
+    "binaries": {
+      "darwin-arm64": {
+        "sha256": "e4cf399951d6166e9843bf50c07a9139c5b5f7af023dfcf181b689809c0f8c3a",
+        "url": "https://registry.npmjs.org/@pnpm/exe.darwin-arm64/-/exe.darwin-arm64-12.26.0.tgz"
+      },
+      "darwin-x64": {
+        "sha256": "120ec0e03e0c68fd202ef4b5b560f1695bec29b377542b637593bee4770ef558",
+        "url": "https://registry.npmjs.org/@pnpm/exe.darwin-x64/-/exe.darwin-x64-12.26.0.tgz"
+      },
+      "win-x64": {
+        "sha256": "236fb7491950115a2207c3b58e52a3fc48e7120bbb1169180ada37a85ddd3194",
+        "url": "https://registry.npmjs.org/@pnpm/exe.win32-x64/-/exe.win32-x64-12.26.0.tgz"
+      }
+    },
+    "name": "pnpm",
+    "version": "12.26.0"
+  },
+  "patches": [],
+  "production": {
+    "commit": "180b54c5c5e6feb4aa983a6cee352e86e5b36bd1",
+    "lockfileSha256": "1509eb48026406ed56af27fc7b662632ad7eb52d46495158e3832808a33b4d09",
+    "source": {
+      "sha256": "8865584846ff1e50cb31fc6d0e168815ac21875fb47ce0d25098c79ae502581a",
+      "url": "https://codeload.github.com/pingdotgg/t3code/tar.gz/180b54c5c5e6feb4aa983a6cee352e86e5b36bd1"
+    }
+  },
+  "reference": {
+    "commit": "180b54c5c5e6feb4aa983a6cee352e86e5b36bd1",
+    "lockfileSha256": "1509eb48026406ed56af27fc7b662632ad7eb52d46495158e3832808a33b4d09",
+    "source": {
+      "sha256": "8865584846ff1e50cb31fc6d0e168815ac21875fb47ce0d25098c79ae502581a",
+      "url": "https://codeload.github.com/pingdotgg/t3code/tar.gz/180b54c5c5e6feb4aa983a6cee352e86e5b36bd1"
+    }
+  },
+  "server": {
+    "bin": "./dist/bin.mjs",
+    "buildScript": "build:bundle",
+    "packageName": "t3"
+  },
+  "upstream": "https://github.com/pingdotgg/t3code"
+}

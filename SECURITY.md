@@ -415,6 +415,10 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   PyPI for newer versions; never the system's Python. Off: no messaging network added.
   Building Life from source downloads its pinned tools from their GitHub releases and git's source from
   `cdn.kernel.org`, each checked the same way.
+  Building the embedded T3 server (`scripts/packaging/embedded-t3-build.ts`, a developer's build, never on his Mac
+  at run time) downloads T3's pinned source from `codeload.github.com`, Node from `nodejs.org` and pnpm with T3's
+  locked packages from `registry.npmjs.org`, each checked against its pinned digest; they see the build machine's IP
+  address, nothing of his. Off: don't build it.
 - On Windows, the update check: `life.exe` reads `releases.win.json` and downloads its package from `github.com`, at
   start and every 6 hours, while `updateChecks` is on (Velopack's `Update.exe` applies it on this PC; no Velopack server
   is involved). The file's sha256 and size are checked against the feed before it is installed.
