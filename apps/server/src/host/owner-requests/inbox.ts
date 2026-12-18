@@ -11,6 +11,8 @@ import { digest } from "../../core/hash";
 import { editedSinceNotified } from "../../core/refused";
 import { NO_LONGER_OPEN } from "../../memory/owner-requests/answer-owner-request";
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
+import { isShownTo } from "../../memory/owner-requests/draft-visibility";
+import { readDraftVisibility } from "../../memory/owner-requests/draft-visibility-reads";
 import {
   byAsked,
   ownerRequestsAndKeyNow,
@@ -81,11 +83,28 @@ function readHeld(): HeldRead | null {
   };
 }
 
-/** Every open check now (`readRequestsForOwner`), of every kind, excluding agent payment cards whose cited evidence fails live provenance. */
-export const readOpenRequests = async (o: { coldNamingWaitMs?: number } = {}) =>
-  (await readRequestsForOwner(readHeld(), monthBudgetOf(), o)).filter(
-    isSafePaymentCard
-  );
+/**
+ * Every open check now (`readRequestsForOwner`), of every kind, excluding agent payment cards whose cited evidence
+ * fails live provenance. An agent's card shows by the one visibility rule (`DRAFT_READERS.inbox`), so his inbox and
+ * every screen read the same card the same way.
+ */
+export const readOpenRequests = async (
+  o: { coldNamingWaitMs?: number; now?: Date } = {}
+) => {
+  const open = await readRequestsForOwner(readHeld(), monthBudgetOf(), o);
+  const now = o.now ?? clock();
+  const stored = readAll();
+  const visibility = readDraftVisibility(now);
+  // Each card here is open by the inbox's own reading (an answer whose look never finished is voided); the rule
+  // judges the rest.
+  return open.filter((c) => {
+    const isSafe = isSafePaymentCard(c);
+    const d = c.group === "agent question" ? stored.get(c.ref) : undefined;
+    return d === undefined
+      ? isSafe
+      : isShownTo("inbox", visibility({ ...d, state: "open" }, !isSafe));
+  });
+};
 
 /**
  * How long a screen waits for the voice server's first naming queue (`readNamingQueue`): then it shows the rest, and a
