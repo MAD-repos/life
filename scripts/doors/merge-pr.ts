@@ -208,12 +208,16 @@ const SELF_REVIEWER =
   /\b(?:self|myself|me|i|builder|author|implementer|coordinator|orchestrator|worker|this session|same (?:session|thread|agent|model)|none|no one|nobody|n\/?a|not applicable|not reviewed|not yet|tbd|pending|skipped|unreviewed)\b/iu;
 const IDENTITY_END = /[,(]/u;
 const LETTER = /\p{L}/u;
-/** Only the reviewer's identity, before any comma or bracket, is judged; the words after it are free. */
+// Anywhere on the line, a builder's or coordinator's own check counts as theirs: "Opus (primary), coordinator delta check".
+const SELF_CHECK =
+  /\b(?:(?:self|builder|author|implementer|coordinator|orchestrator|worker)(?:'s)?[\s-]+(?:[\w-]+\s+)?(?:re-?)?(?:check|review|pass|verif|clear)\w*|(?:re-?)?(?:checked|reviewed|cleared|verified)\s+by\s+(?:the\s+|its\s+|a\s+)?(?:self|builder|author|implementer|coordinator|orchestrator|worker))\b/iu;
+/** The reviewer's identity, before any comma or bracket, names no self or placeholder; the rest names no self check. */
 const selfWordOf = (reviewer: string): string | undefined => {
   const [identity = ""] = reviewer.split(IDENTITY_END);
-  return LETTER.test(identity)
-    ? SELF_REVIEWER.exec(identity)?.[0]
-    : identity.trim() || reviewer;
+  if (!LETTER.test(identity)) {
+    return identity.trim() || reviewer;
+  }
+  return SELF_REVIEWER.exec(identity)?.[0] ?? SELF_CHECK.exec(reviewer)?.[0];
 };
 const EXCLUSION = /^!/u;
 const SHOWN_STRICT_PATHS = 3;
