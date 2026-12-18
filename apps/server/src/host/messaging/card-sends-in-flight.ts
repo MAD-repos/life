@@ -17,27 +17,36 @@ interface SendInFlight {
 }
 
 const inFlight = new Map<string, SendInFlight>();
+/** The answer whose send each card's entry is (its id, `answerWithResult`'s own): only that answer's end clears it. */
+const answerOf = new Map<string, symbol | undefined>();
 
 /** Notes that card `card`'s draft part with `ids` was taken by its network (handed or confirmed); an id noted twice counts once. */
 export const noteCardPartSent = (
   card: string,
   draft: Pick<StoredDraft, "channel" | "chat">,
-  ids: readonly string[]
+  ids: readonly string[],
+  by?: symbol
 ): void => {
   if (!(draft.channel && draft.chat && ids.length > 0)) {
     return;
   }
+  // Another answer's parts are not this one's: a newer answer starts its own list.
+  const was = answerOf.get(card) === by ? inFlight.get(card) : undefined;
+  answerOf.set(card, by);
   inFlight.set(card, {
     at: clock().toISOString(),
     channel: draft.channel,
     chat: draft.chat,
-    ids: [...new Set([...(inFlight.get(card)?.ids ?? []), ...ids])],
+    ids: [...new Set([...(was?.ids ?? []), ...ids])],
   });
 };
 
-/** Ends card `card`'s send in flight: its send line, written by now, names its parts from here on. */
-export const endCardSendInFlight = (card: string): void => {
-  inFlight.delete(card);
+/** Ends card `card`'s send in flight by the answer call `by`: its send line, written by now, names its parts from here on. Another call's send in flight on the card stays. */
+export const endCardSendInFlight = (card: string, by?: symbol): void => {
+  if (answerOf.get(card) === by) {
+    inFlight.delete(card);
+    answerOf.delete(card);
+  }
 };
 
 /** Every card's send in flight now, by card id. */

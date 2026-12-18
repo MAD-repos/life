@@ -27,6 +27,7 @@ import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-req
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { submittedRequestOf } from "../../memory/owner-requests/submitted-request-summary";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { storedCardVersionNow } from "../../test-data/card-version";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { runCommander } from "../commands/cli-output";
 import { buildImessageAutomationCommand } from "../commands/imessage-automation-command";
@@ -105,7 +106,7 @@ beforeEach(async () => {
         (d) =>
           ({
             about: [],
-            cardVersion: "0000000000000000",
+            cardVersion: storedCardVersionNow(d.id),
             deadline: d.deadline,
             group: "agent question",
             matter: null,
@@ -129,7 +130,7 @@ test("his I'm at my Mac: the missing step's prompt is shown there, his answer vo
   const { id } = await ask();
   const r = await answerWithResult(
     id,
-    { cardVersion: "0000000000000000", options: ["mac"] },
+    { cardVersion: storedCardVersionNow(id), options: ["mac"] },
     {
       answerKey: "tap-1",
       reader: { clientId: "test", kind: "app" as const },

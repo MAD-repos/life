@@ -55,6 +55,43 @@
     "requestForOwner": "dec_000000000001",
     "translations": null
   },
+  "drafts": [
+    {
+      "at": "2026-12-09T11:50:00.000Z",
+      "cardVersion": "06903de92fbba834",
+      "context": "Reply to Ben",
+      "deadline": "2026-12-10T09:00:00.000Z",
+      "draft": {
+        "bubbles": [
+          "Perfect, see you there",
+          "I'll bring the wine",
+          "Table is at 8"
+        ],
+        "channel": "whatsapp",
+        "chat": "33600000001@s.whatsapp.net",
+        "to": "Ben"
+      },
+      "matter": "mat_000000000001",
+      "multiSelect": false,
+      "notSent": null,
+      "options": [
+        {
+          "id": "send",
+          "label": "Send",
+          "outgoing": true
+        },
+        {
+          "id": "drop",
+          "label": "Don't send"
+        }
+      ],
+      "question": "Send this?",
+      "remainderOf": null,
+      "requestForOwner": "dec_000000000001",
+      "title": "Reply to Ben",
+      "typed": false
+    }
+  ],
   "earlier": null,
   "isStart": true,
   "later": null,

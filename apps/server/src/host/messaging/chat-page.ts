@@ -9,6 +9,8 @@ import {
   replyShownOf,
 } from "../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
+import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
+import { readSubmittedRequestVersion } from "../../memory/owner-requests/submitted-request-version-reads";
 import { chatRefOf } from "../../memory/refs/refs";
 import { decode, encode } from "../../memory/store/page-cursor";
 import { enabledSources } from "../../memory/units/sources";
@@ -17,7 +19,6 @@ import { writtenContactKeyOf } from "../../sources/contacts/contacts";
 import type { Descriptor, MessagingReads } from "../../sources/shared/contract";
 import type { ChatMessage } from "../../wire/chat-message";
 import { ChatCursor, voiceNoteOf } from "../../wire/chat-message";
-import { readSubmittedRequestVersion } from "../owner-requests/read-submitted-request-version";
 import type { Card } from "./chat-draft-visibility";
 import type { ChatEntry, ChatFoldNow } from "./chat-fold";
 import {
@@ -533,6 +534,45 @@ const pageDraftOf = async (
   };
 };
 
+/** A stored draft as a page shows it: its files by name, kind and size, in order (their bytes: `GET /files/<card>/<n>`), never their path on his Mac. */
+const shownDraftOf = (draft: NonNullable<Card["draft"]>) => {
+  const { files, ...rest } = draft;
+  return files
+    ? {
+        ...rest,
+        files: files.map(({ mime, name, size }) => ({ mime, name, size })),
+      }
+    : rest;
+};
+
+/**
+ * Every draft the page shows, whole (plan 2026-12-18-unified-draft, decision 10, PR A): each visible open card of its
+ * chats (`readVisibleCards`; on a person page every network's), newest chat first, each chat's oldest first, nothing
+ * blanked: the stored draft, every option with its marks, and the `cardVersion` an answer names. Beside `draft`, which a
+ * phone a build behind still reads.
+ */
+const pageDraftsOf = (fold: ChatFoldNow, members: Member[]) =>
+  Promise.all(
+    members
+      .flatMap((x) => fold.cards.get(x.ref) ?? [])
+      .map(async (card) => ({
+        at: card.at,
+        cardVersion: await readSubmittedRequestVersion(card),
+        context: card.context,
+        deadline: card.deadline,
+        draft: card.draft ? shownDraftOf(card.draft) : null,
+        matter: card.matter ?? null,
+        multiSelect: card.multiSelect ?? false,
+        notSent: card.stoppedWhy ?? null,
+        options: card.options,
+        question: card.question,
+        remainderOf: card.remainderOf ?? null,
+        requestForOwner: card.id,
+        title: card.title,
+        typed: isOwnerComposedMessage(card),
+      }))
+  );
+
 /** A page centred on one message (`around`, a message ref of that chat's source) of one chat, with the calls of the range it spans. */
 function aroundPage(
   members: Member[],
@@ -755,6 +795,7 @@ export function chatPageReader(
     return {
       chat: headerOf(fold, request, members),
       draft: await pageDraftOf(fold, members, Boolean(request.person)),
+      drafts: await pageDraftsOf(fold, members),
       ...ends,
       messages: shownOf(fold, page.taken, pageChat, fold.fileTexts()),
       readThrough: readThroughOf(single ? members[0] : undefined),

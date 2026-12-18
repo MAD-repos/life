@@ -6,6 +6,7 @@ import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-req
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
+import { storedCardVersionNow } from "../../test-data/card-version";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";
 import { afterAnswer } from "./answer-undo";
@@ -25,7 +26,7 @@ beforeEach(async () => {
         (d) =>
           ({
             about: [],
-            cardVersion: "0000000000000000",
+            cardVersion: storedCardVersionNow(d.id),
             deadline: d.deadline,
             group: "agent question",
             matter: null,
@@ -44,7 +45,7 @@ afterAll(() => {
 const call = (ref: string, options: string[], answerKey: string) =>
   answerWithResult(
     ref,
-    { cardVersion: "0000000000000000", options },
+    { cardVersion: storedCardVersionNow(ref), options },
     {
       answerKey,
       reader: { clientId: "test", kind: "app" as const },

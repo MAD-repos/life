@@ -4,14 +4,14 @@ import {
   openCardsByChat,
 } from "../../memory/owner-requests/draft-contest";
 import {
-  deliveryTransitionsOf,
-  isVisibleToOwner,
-} from "../../memory/owner-requests/owner-request-delivery";
+  draftVisibilityOf,
+  isShownTo,
+} from "../../memory/owner-requests/draft-visibility";
+import { deliveryTransitionsOf } from "../../memory/owner-requests/owner-request-delivery";
 import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
 import {
   actEndsAtOf,
   isActiveReply,
-  isHiddenByDeletion,
   isSendingOf,
 } from "../../memory/owner-requests/submitted-request-state";
 import type { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
@@ -30,11 +30,12 @@ const cardWithStopped = (
   return why ? { ...c, stoppedWhy: why } : c;
 };
 
-/** Each visible open card by its chat ref (`openCardsByChat`'s key is already folded, `chatKeyOf`: a WhatsApp draft to a `@lid` lands on its phone-JID row), excluding contested/held/pending/deleted agent drafts; a remainder card carries why its original stopped. */
+/** Each open card the chat page shows (`draftVisibilityOf`, its `chatPage` reasons), by its chat ref (`openCardsByChat`'s key is already folded, `chatKeyOf`: a WhatsApp draft to a `@lid` lands on its phone-JID row); a remainder card carries why its original stopped. */
 const cardsByRef = (
   cards: Card[],
   now: Date,
-  deleted: ReadonlySet<string>
+  deleted: ReadonlySet<string>,
+  laterOf: (c: Card) => string | undefined
 ): Map<string, Card[]> => {
   const stopped = new Map(
     cards.flatMap((c) =>
@@ -45,11 +46,11 @@ const cardsByRef = (
   );
   const byRef = new Map<string, Card[]>();
   for (const [key, list] of openCardsByChat(cards)) {
-    const visible = list.filter(
-      (c) =>
-        c.state === "open" &&
-        !isHiddenByDeletion(deleted, c) &&
-        (isOwnerComposedMessage(c) || isVisibleToOwner(c, now))
+    const visible = list.filter((c) =>
+      isShownTo(
+        "chatPage",
+        draftVisibilityOf(c, { deleted, laterUntil: laterOf(c), now })
+      )
     );
     if (visible.length > 0) {
       byRef.set(
@@ -112,22 +113,20 @@ export const readVisibleCards = (
 ): VisibleCards => {
   let cardsUntil = cardsNextTransitionOf(all, now.getTime());
   let later: ReturnType<typeof readLaterUntil> | undefined;
-  const shown = all.filter((c) => {
-    if (!c.draft?.chat || c.state !== "open" || isOwnerComposedMessage(c)) {
-      return true;
+  // His Later on an open agent draft, read only when one is open; its end is the next instant the page can change.
+  const laterOf = (c: Card) => {
+    if (c.state !== "open" || isOwnerComposedMessage(c)) {
+      return undefined;
     }
     later ??= readLaterUntil(now);
     const until = later(c.id);
-    if (until === undefined) {
-      return true;
+    if (until !== undefined) {
+      cardsUntil = Math.min(cardsUntil, Date.parse(until));
     }
-    cardsUntil = Math.min(cardsUntil, Date.parse(until));
-    return false;
-  });
-  return {
-    cards: cardsByRef(shown, now, deleted),
-    cardsUntil,
+    return until;
   };
+  const cards = cardsByRef(all, now, deleted, laterOf);
+  return { cards, cardsUntil };
 };
 
 /** Card visibility summary appended to the fold stamp only when open cards exist. */

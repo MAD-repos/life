@@ -34,6 +34,7 @@ import type { Payment } from "../../payments/contract";
 import { money } from "../../payments/money";
 import { openWhatsapp } from "../../sources/archive/archive-store";
 import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
+import { storedCardVersionNow } from "../../test-data/card-version";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";
 import { lookForDone, lookForPaymentsDone, readSeenDone } from "./done-seen";
@@ -137,7 +138,7 @@ beforeEach(async () => {
         (d) =>
           ({
             about: [],
-            cardVersion: "0000000000000000",
+            cardVersion: storedCardVersionNow(d.id),
             deadline: d.deadline,
             group: "agent question",
             matter: null,
@@ -162,7 +163,11 @@ const answer = async (ref: string, options: string[], note?: string) => {
   const steps: Record<string, unknown>[] = [];
   const r = await answerWithResult(
     ref,
-    { cardVersion: "0000000000000000", options, ...(note ? { note } : {}) },
+    {
+      cardVersion: storedCardVersionNow(ref),
+      options,
+      ...(note ? { note } : {}),
+    },
     {
       answerKey: "tap-1",
       reader: { clientId: "test", kind: "app" as const },

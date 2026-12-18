@@ -48,10 +48,15 @@ export const FIXTURES = join(import.meta.dir, "..", "test-data");
 export const real = (p: string) => (existsSync(p) ? realpathSync(p) : p);
 /** Where a test's copy of the made-up data is named for its worker threads (a worker starts with its spawner's env). */
 const TEST_DATA_COPY = "LIFE_TEST_DATA_COPY";
-/** A test's own copy of the made-up data; a worker thread (the search's) reads its spawner's, never a fresh one. */
+/** Set by a test on the second process it spawns (`test-data/owner-requests-second-process.ts`) to share its copy. */
+export const TEST_SHARES_COPY = "LIFE_TEST_SHARES_COPY";
+/**
+ * A test's own copy of the made-up data; a worker thread (the search's), or a test's second process that asks for it,
+ * reads its spawner's, never a fresh one. Only ever a test's copy: this runs in a test alone.
+ */
 function testDataCopy() {
   const spawners = process.env[TEST_DATA_COPY];
-  if (!isMainThread && spawners) {
+  if ((!isMainThread || process.env[TEST_SHARES_COPY] === "1") && spawners) {
     return spawners;
   }
   const dir = copied(FIXTURES);

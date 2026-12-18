@@ -18,10 +18,8 @@ import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
-import {
-  deliveryOf,
-  recordDelivered,
-} from "../../memory/owner-requests/owner-request-delivery";
+import { recordDeliveredIfPending } from "../../memory/owner-requests/checked-background-writes";
+import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
 import { readSubmittedRequestEventsSinceSeq } from "../../memory/owner-requests/owner-request-store";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
@@ -432,7 +430,8 @@ export async function checkPendingOwnerRequests(
   const moment = await ownerMomentNow(now);
   for (const d of pending) {
     try {
-      gateCard(
+      // biome-ignore lint/performance/noAwaitInLoops: one card's turn at a time, each a short read and one line
+      await gateCard(
         d,
         owners.get(d.id) ?? null,
         followUps.has(d.id),
@@ -447,31 +446,38 @@ export async function checkPendingOwnerRequests(
         ok: false,
         requestForOwner: d.id,
       });
-      recordDelivered(d.id, {
-        rules: ["gate failed"],
-        silent: true,
-        verdict: "deliver",
-      });
+      await recordDeliveredIfPending(
+        d.id,
+        { rules: ["gate failed"], silent: true, verdict: "deliver" },
+        now
+      ).catch((e: unknown) =>
+        log("agent-service.gate", {
+          ...errorOf(e),
+          ok: false,
+          requestForOwner: d.id,
+        })
+      );
     }
   }
 }
 
 /** Sends back a payment card whose cited evidence became deleted or unreadable before gating; returns true if sent back. */
-const didSendBackInvalidPaymentCard = (
-  d: SubmittedRequestForOwner
-): boolean => {
+const didSendBackInvalidPaymentCard = async (
+  d: SubmittedRequestForOwner,
+  now: Date
+): Promise<boolean> => {
   const paymentProblem = readPaymentEvidenceProblem(d);
   if (paymentProblem === undefined) {
     return false;
   }
-  recordDelivered(
+  await recordDeliveredIfPending(
     d.id,
     {
       note: clip(paymentProblem, DELIVERED_NOTE_MAX),
       rules: ["payment evidence"],
       verdict: "send_back",
     },
-    clock()
+    now
   );
   log("agent-service.gate", {
     requestForOwner: d.id,
@@ -514,7 +520,7 @@ const resolveGateReadings = (
  * follow-ups directly, applies instructions (`interrupt`, `quiet`, `batch`), bad moment, and reply-hour holds, and
  * defaults to silent delivery whenever urgency is absent or content is sensitive.
  */
-function gateCard(
+async function gateCard(
   d: SubmittedRequestForOwner,
   assignment: string | null,
   isFollowUp: boolean,
@@ -522,11 +528,15 @@ function gateCard(
   moment: Awaited<ReturnType<typeof ownerMomentNow>>,
   now: Date
 ) {
-  if (didSendBackInvalidPaymentCard(d)) {
+  if (await didSendBackInvalidPaymentCard(d, now)) {
     return;
   }
   if (isFollowUp) {
-    recordDelivered(d.id, { rules: ["follow-up"], verdict: "deliver" });
+    await recordDeliveredIfPending(
+      d.id,
+      { rules: ["follow-up"], verdict: "deliver" },
+      now
+    );
     return;
   }
   const instructions = requestInstructionsOf({
@@ -561,10 +571,10 @@ function gateCard(
     ...(isReadAgain ? {} : effectsOf(instructions, now)),
   });
   const { verdict: _, ...line } = v;
-  recordDelivered(
+  await recordDeliveredIfPending(
     d.id,
     { ...line, ...(readings ? { readings } : {}), verdict: v.verdict },
-    clock()
+    now
   );
   log("agent-service.gate", {
     requestForOwner: d.id,

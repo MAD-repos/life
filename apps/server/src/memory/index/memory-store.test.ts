@@ -684,7 +684,7 @@ test("request cross-card parity: lapsed, waiting behind same chat, merged, send-
       }),
       new Date(NOW.getTime() + 4000)
     );
-    withdrawRequestsForDeletedSources(
+    await withdrawRequestsForDeletedSources(
       [doomed.id],
       new Date(NOW.getTime() + 5000)
     );

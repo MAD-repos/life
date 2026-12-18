@@ -333,7 +333,7 @@ it("stopWithdrawn: his Undo removes the answer's queued event, so the agent neve
     [`${id}.answered`, new Date().toISOString()]
   );
   expect(await stopWithdrawn(agentService)).toStrictEqual([]);
-  withdrawAnswer(id);
+  await withdrawAnswer(id);
   expect(await stopWithdrawn(agentService)).toStrictEqual([id]);
   expect(
     agentService.db.query("select count(*) as n from event").get()

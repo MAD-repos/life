@@ -10,6 +10,7 @@ import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { isAgentWorkBeyondAsksOn } from "../../core/outputs";
 import { NO_LONGER_OPEN } from "../../memory/owner-requests/answer-owner-request";
+import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
 import {
   byAsked,
   ownerRequestsAndKeyNow,
@@ -247,10 +248,23 @@ export const matterRequestsForOwnerOf = (
   open: RequestForOwner[],
   id: string,
   his: boolean
-) =>
-  requestsForReaderOf(
+) => {
+  const laterOf = readLaterUntil();
+  return requestsForReaderOf(
     requestsOnMatterOf(open, id).map(requestWithEventZones),
     his
   )
     .map(withRequestDeepLink)
+    .map(withLaterUntilOf(laterOf))
     .toSorted(byAsked);
+};
+
+/** A card with when his Later on it ends (`laterUntil`), while it stands: `read_matter` keeps such a card on its matter (`DRAFT_READERS.readMatter`). */
+const withLaterUntilOf =
+  (laterOf: (ref: string) => string | undefined) =>
+  <C extends Pick<RequestForOwner, "ref">>(
+    c: C
+  ): C & { laterUntil?: string } => {
+    const laterUntil = laterOf(c.ref);
+    return laterUntil === undefined ? c : { ...c, laterUntil };
+  };

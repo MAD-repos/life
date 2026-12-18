@@ -5,6 +5,8 @@ import { readCorrections } from "../../memory/corrections/corrections";
 import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import { readAll } from "../../memory/owner-requests/submitted-request-state";
+import { readSubmittedRequestVersion } from "../../memory/owner-requests/submitted-request-version-reads";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { answerWithResult } from "./answer-result";
@@ -35,20 +37,22 @@ beforeEach(async () => {
     await import("../../memory/owner-requests/owner-request-model"),
     "readRequestsForOwner"
   ).mockImplementation(async () =>
-    agentQuestionsNow()
-      .filter((d) => d.state === "open")
-      .map(
-        (d) =>
-          ({
-            about: [],
-            cardVersion: "0000000000000000",
-            deadline: d.deadline,
-            group: "agent question",
-            matter: null,
-            pushId: "",
-            ref: d.id,
-          }) as unknown as InboxRequestForOwner
-      )
+    Promise.all(
+      agentQuestionsNow()
+        .filter((d) => d.state === "open")
+        .map(
+          async (d) =>
+            ({
+              about: [],
+              cardVersion: await versionNow(d.id),
+              deadline: d.deadline,
+              group: "agent question",
+              matter: null,
+              pushId: "",
+              ref: d.id,
+            }) as unknown as InboxRequestForOwner
+        )
+    )
   );
 });
 afterEach(() => {
@@ -64,15 +68,26 @@ afterAll(() => {
 /** Runs a call and keeps every step it reports. */
 const call = (ref: string, options: string[]) => {
   const steps: Record<string, unknown>[] = [];
-  const result = answerWithResult(
-    ref,
-    { cardVersion: "0000000000000000", options },
-    {
-      reader: { clientId: "test", kind: "app" as const },
-      report: (s) => steps.push(s),
-    }
+  // The version his app read: the card's own, its matter's closing steps included.
+  const result = versionNow(ref).then((cardVersion) =>
+    answerWithResult(
+      ref,
+      { cardVersion, options },
+      {
+        reader: { clientId: "test", kind: "app" as const },
+        report: (s) => steps.push(s),
+      }
+    )
   );
   return { result, steps };
+};
+
+/** Card `ref`'s version as his app reads it now. */
+const versionNow = async (ref: string) => {
+  const stored = readAll().get(ref);
+  return stored
+    ? await readSubmittedRequestVersion(stored)
+    : "0000000000000000";
 };
 
 // 20 Nov 2026: "Done" on an agent's card ended nothing in Life. His pick of an `ends` option closes the matter by his

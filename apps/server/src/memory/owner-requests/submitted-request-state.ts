@@ -11,16 +11,16 @@ import {
   ranNeverEndedOf,
 } from "./owner-request-add";
 import { deliveryOf } from "./owner-request-delivery";
+import type { CardAct, SubmittedRequestFold } from "./owner-request-store";
+import { readSubmittedRequestEventsSinceSeq } from "./owner-request-store";
+import type { Option } from "./request-submission";
+import { DROP_ICONS } from "./request-submission";
 import {
   ACT_GRACE,
   isNothingSentOf,
   sendNeverEndedOf,
   TURN_NEVER_CAME,
-} from "./owner-request-send";
-import type { CardAct, SubmittedRequestFold } from "./owner-request-store";
-import { readSubmittedRequestEventsSinceSeq } from "./owner-request-store";
-import type { Option } from "./request-submission";
-import { DROP_ICONS } from "./request-submission";
+} from "./send-outcome";
 import type {
   AnswerWithdrawn,
   DoneSeen,

@@ -25,7 +25,7 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `closeness.jsonl` | `memory/people/record-closeness.ts:recordCloseness` | always |
 | `communication-styles/*` | `memory/communication-styles/communication-styles.ts:writeStyle` | always |
 | `corrections.jsonl` | `memory/corrections/record-corrections.ts:recordCorrections` | single synchronous append calls |
-| `requests-for-owner.jsonl` | `memory/owner-requests/answer-submitted-request.ts:answerSubmittedRequest`, `memory/owner-requests/answer-submitted-request.ts:recordDoneSeen`, `memory/owner-requests/answer-submitted-request.ts:settleOnAnswer`, `memory/owner-requests/owner-request-after-answer.ts:rateSubmittedRequest`, `memory/owner-requests/owner-request-after-answer.ts:withdrawAnswer`, `memory/owner-requests/submit-owner-request.ts:appendWithdrawals`, `memory/owner-requests/submit-owner-request.ts:submitRequestForOwner`, `memory/owner-requests/submit-owner-request.ts:keepDraft`, `memory/owner-requests/owner-request-delivery.ts:recordDelivered`, `memory/owner-requests/owner-request-revision.ts:askRevision`, `memory/owner-requests/owner-request-send.ts:appendOutcome`, `memory/owner-requests/owner-request-send.ts:sendInTurn`, `memory/owner-requests/hand-edit.ts:editDraftByHand` | single synchronous append calls |
+| `requests-for-owner.jsonl` | `memory/owner-requests/answer-submitted-request.ts:answerSubmittedRequest`, `memory/owner-requests/answer-submitted-request.ts:recordDoneSeen`, `memory/owner-requests/answer-submitted-request.ts:settleOnAnswer`, `memory/owner-requests/owner-request-after-answer.ts:rateSubmittedRequest`, `memory/owner-requests/owner-request-after-answer.ts:withdrawAnswerInTurn`, `memory/owner-requests/submit-owner-request.ts:appendWithdrawals`, `memory/owner-requests/submit-owner-request.ts:submitRequestForOwner`, `memory/owner-requests/submit-owner-request.ts:keepDraft`, `memory/owner-requests/owner-request-delivery.ts:recordDelivered`, `memory/owner-requests/owner-request-revision.ts:askRevision`, `memory/owner-requests/owner-request-send.ts:appendOutcome`, `memory/owner-requests/owner-request-send.ts:sendInTurn`, `memory/owner-requests/hand-edit.ts:editDraftByHand` | single synchronous append calls |
 | `episodes/*` | `memory/episodes/episodes.ts:writeDay` | always |
 | `extracted.jsonl` | `memory/observations/record-reading.ts:recordReading` | always |
 | `files.jsonl` | `memory/units/record-files.ts:recordFiles` | single synchronous append calls |
@@ -170,6 +170,17 @@ corrections, `told-life.jsonl`, `instructions.jsonl`,
 watcher's `icon-picks.jsonl` lines (skipped while the lock is held) and `appointment-events.jsonl` (one chain across
 processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the watcher and the agent service each hold a lock in
 `MACHINE_DIR` (`docs/operations.md`); the agent service never takes the memory lock.
+
+`requests-for-owner.jsonl`'s writers read, check and append inside `owner-requests.lock` (`inOwnerRequestsTurn`,
+`memory/owner-requests/owner-requests-lock.ts`: one chain across processes, a 10 s wait then `OWNER_REQUESTS_BUSY`,
+released in `finally`, re-entrant within a turn): his answer, his hand edit, his Undo, a send's `send-started` and the
+outcomes of a send whose answer still stands, every withdrawal (an outer locked writer over the unlocked
+`appendWithdrawals`), an agent's submit tail (refused when a card it replaces changed since its first read, taken before any await),
+`askRevision`, the gate's `recordDeliveredIfPending` and the watcher's `recordDoneSeenIfOpen` (both write only on a
+card still open then). Slow reads (matters, chats, mail, models) come before it; nothing is
+awaited on the network under it. Order: `deletion-confirm.lock` → `owner-requests.lock` → the agent-service db;
+nothing holding the db waits on `owner-requests.lock`. An `answered` line stores the `cardVersion` and `draftVersion` it
+named: its send goes only while that answer stands and the stored draft still has that digest.
 
 ## Decisions and what blocks him
 

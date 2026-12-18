@@ -468,7 +468,7 @@ test("messages-arrived-stamp: a message archived starts draft withdrawal and tod
   const withdrawn = spyOn(
     answeredHimself,
     "withdrawDraftsAnsweredInChat"
-  ).mockReturnValue([]);
+  ).mockResolvedValue([]);
   const gathered = spyOn(gatherModule, "gather").mockRejectedValue(
     new Error("today's gather reached")
   );

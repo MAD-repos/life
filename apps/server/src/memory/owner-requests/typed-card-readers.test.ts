@@ -34,6 +34,8 @@ const KEEPERS: Record<string, string> = {
     "a deleted message reaches every card",
   "memory/corrections/deletion-targets.ts":
     "his deletion names any card by its id",
+  "test-data/card-version.ts":
+    "a test's card version, as his app reads any card",
 };
 
 it("typed-card-readers: only designated readers include owner-composed messages", () => {

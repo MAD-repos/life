@@ -35,9 +35,11 @@ afterEach(() => setSystemTime());
 test("a card a deletion reaches is withdrawn by Life, once: nothing is asked from what he deleted", async () => {
   const { id } = await submitOwnerRequest("planner", ask(), NOW);
   expect(
-    withdrawRequestsForDeletedSources([id, "dec_0000000000ff"], NOW)
+    await withdrawRequestsForDeletedSources([id, "dec_0000000000ff"], NOW)
   ).toEqual([id]);
   expect(stateOf(id)).toBe("withdrawn");
   // Nothing left open: a second deletion of the same step writes no line.
-  expect(withdrawRequestsForDeletedSources([id], later(HOUR))).toEqual([]);
+  expect(await withdrawRequestsForDeletedSources([id], later(HOUR))).toEqual(
+    []
+  );
 });

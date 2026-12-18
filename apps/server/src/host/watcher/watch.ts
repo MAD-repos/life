@@ -120,8 +120,8 @@ export const watchMessagesArrived = () => [
     fallbackMs: WITHDRAW_EVERY,
     job: "watch.withdraw",
     ...fileAt(MESSAGES_ARRIVED),
-    run: () => {
-      withdrawDraftsAnsweredInChat();
+    run: async () => {
+      await withdrawDraftsAnsweredInChat();
     },
   }),
   onFileChange({

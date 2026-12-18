@@ -65,6 +65,36 @@
     "requestForOwner": "dec_000000000001",
     "translations": null
   },
+  "drafts": [
+    {
+      "cardVersion": "0104321d383d0c65",
+      "draft": {
+        "channel": "whatsapp",
+        "chat": "33600000001@s.whatsapp.net",
+        "onMessage": "whatsapp:33600000001@s.whatsapp.net/2",
+        "text": "Perfect, see you there",
+        "to": "Ben"
+      },
+      "matter": "mat_000000000001",
+      "multiSelect": false,
+      "notSent": null,
+      "options": [
+        {
+          "id": "send",
+          "label": "Send",
+          "outgoing": true
+        },
+        {
+          "icon": "drop",
+          "id": "drop",
+          "label": "Don't send"
+        }
+      ],
+      "remainderOf": null,
+      "requestForOwner": "dec_000000000001",
+      "typed": false
+    }
+  ],
   "earlier": null,
   "isStart": true,
   "later": null,

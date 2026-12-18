@@ -11,17 +11,23 @@ import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { DAY } from "../../core/clock";
+import { OWNER_ASKER } from "../../core/life-names";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { mayHaveGone, notSent } from "../../core/refused";
 import { setSettings } from "../../core/settings";
+import { cursorAt } from "../../memory/asks/draft";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { notSentOf } from "../../memory/owner-requests/owner-request-after-answer";
 import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
+import { typedRequestOf } from "../../memory/owner-requests/request-submission";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-owner";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import { readAll } from "../../memory/owner-requests/submitted-request-state";
+import { agentQuestionVersionOf } from "../../memory/owner-requests/submitted-request-summary";
+import { readSubmittedRequestVersion } from "../../memory/owner-requests/submitted-request-version-reads";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { voiceConfirmationRefOf } from "../../memory/people/voice-guesses";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
@@ -29,6 +35,7 @@ import type { NamingQueueItem } from "../../sources/voice-server/voice-server-sp
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { ProgressStep } from "../connector/tool-call";
 import { answerWithResult } from "./answer-result";
+import { undoAnswer } from "./answer-undo";
 
 // Made-up people, chats and ids throughout.
 
@@ -68,6 +75,17 @@ const card = (asker = "planner", agent?: string, assignment?: string) =>
     assignment ? { claim: (...args) => args[4]({ assignment }) } : undefined
   );
 
+/** Card `ref`'s version as his app reads it (a made-up one for a guess, which has no stored card). */
+const versionNow = async (ref: string) => {
+  const stored = readAll().get(ref);
+  return stored ? await readSubmittedRequestVersion(stored) : VERSION;
+};
+const VERSION = "0000000000000000";
+/** The version his tap names: the stored card's, as his app read it. */
+const versionKnown = (ref: string) => {
+  const stored = readAll().get(ref);
+  return stored ? agentQuestionVersionOf(stored) : VERSION;
+};
 const asInbox = (c: Partial<RequestForOwner>) =>
   ({
     about: [],
@@ -88,11 +106,18 @@ beforeEach(async () => {
     await import("../../memory/owner-requests/owner-request-model"),
     "readRequestsForOwner"
   ).mockImplementation(async () => [
-    ...agentQuestionsNow()
-      .filter((d) => d.state === "open")
-      .map((d) =>
-        asInbox({ deadline: d.deadline, group: "agent question", ref: d.id })
-      ),
+    ...(await Promise.all(
+      agentQuestionsNow()
+        .filter((d) => d.state === "open")
+        .map(async (d) =>
+          asInbox({
+            cardVersion: await versionNow(d.id),
+            deadline: d.deadline,
+            group: "agent question",
+            ref: d.id,
+          })
+        )
+    )),
     ...guesses,
   ]);
   sends = spyOn(
@@ -122,7 +147,7 @@ const call = (
     {
       ...(options.length === 1 && options[0] === "later"
         ? {}
-        : { cardVersion: "0000000000000000" }),
+        : { cardVersion: versionKnown(ref) }),
       options,
       ...extra,
     },
@@ -338,15 +363,18 @@ it("two calls at once on one check: one answer, both get its result", async () =
 });
 
 // 19 Nov 2026 (review A, B2): two keyless calls with different answers: the second was handed the first's result as its own.
-it("two calls at once with different answers: the second is refused, keyed or not; only the first is written", async () => {
+it("two calls at once with different answers: the second is refused by the card as stored, keyed or not; only the first is written", async () => {
   sends.mockImplementation(
     () => new Promise((r) => setTimeout(() => r(["$e"]), 50))
   );
   const { id } = await card();
   const first = call(id, ["send"]).result;
-  await expect(call(id, ["wait"]).result).rejects.toThrow("another answer to");
+  // Each runs in its own turn of owner-requests.lock: the second finds the card answered.
+  await expect(call(id, ["wait"]).result).rejects.toThrow(
+    /no longer open|is answered/
+  );
   await expect(call(id, ["wait"], "same").result).rejects.toThrow(
-    "another answer to"
+    /no longer open|is answered/
   );
   expect((await first).changed).toMatchObject({ options: ["send"] });
   sends.mockReset();
@@ -795,3 +823,69 @@ it("your move: Mark step done ends its step alone; Drop ends another's the same 
     restoreBook();
   }
 });
+
+// Plan 2026-12-18-unified-draft, rev 6 Q': his Send waits its turn behind another send into the chat; he undoes it and
+// taps Send again, the same words on the same card version. The first send's turn comes and goes nowhere; the second
+// is not handed the first's result, and goes once.
+it("send-undo-send-while-queued: only the newer answer's send goes, once; a retry of it shares its result", async () => {
+  const { id } = await card();
+  const now = new Date();
+  // His typed 👍 into the same chat, its send held: it holds the chat's one send turn and withdraws no card.
+  const like = await submitOwnerRequest(
+    OWNER_ASKER,
+    typedRequestOf(
+      {
+        draft: {
+          channel: "whatsapp",
+          onMessage: "whatsapp:1",
+          reaction: "👍",
+          to: "Kit",
+        },
+        name: "Kit",
+      },
+      now
+    ),
+    now,
+    // A reaction has no files to read.
+    ({ files: _files, ...d }) =>
+      Promise.resolve({
+        ...d,
+        chat: "155@s.whatsapp.net",
+        to: "Kit Moreau (WA) (155@s.whatsapp.net)",
+      }),
+    { seenUpTo: cursorAt(now), typed: true }
+  );
+  const released = Promise.withResolvers<string[]>();
+  const handed: string[] = [];
+  sends.mockImplementation((d: { reaction?: string; text?: string }) => {
+    handed.push(d.reaction ?? d.text ?? "");
+    return d.reaction === undefined
+      ? Promise.resolve([`$e${handed.length}`])
+      : released.promise;
+  });
+  const ahead = call(like.id, ["send"]).result;
+  await until(() => handed.includes("👍"));
+  const a = call(id, ["send"], "tap-a");
+  await until(() => a.steps.some((s) => s.step === "queued"));
+  await undoAnswer(id);
+  const b = call(id, ["send"], "tap-b");
+  await until(() => b.steps.some((s) => s.step === "queued"));
+  // The same tap again while B waits: it shares B's result, nothing more is written or sent.
+  const bAgain = call(id, ["send"], "tap-b");
+  released.resolve(["$like"]);
+  await ahead;
+  await expect(a.result).rejects.toThrow("changed since you saw it");
+  const [bResult, bAgainResult] = await Promise.all([b.result, bAgain.result]);
+  expect(bResult.send).toMatchObject({ state: "sent" });
+  expect(bAgainResult).toBe(bResult);
+  expect(handed.filter((t) => t === draft.text)).toEqual([draft.text]);
+  sends.mockReset();
+});
+
+/** Waits a tick at a time until `isDone` (bounded: a test's own timeout ends it). */
+const until = async (isDone: () => boolean) => {
+  while (!isDone()) {
+    // biome-ignore lint/performance/noAwaitInLoops: one look per tick
+    await Bun.sleep(1);
+  }
+};

@@ -12,12 +12,15 @@ import { sendDraft } from "./draft-send";
 import type { Freshen, OnStep } from "./draft-send-parts";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./owner-request-add";
 import { sendOnAnswer } from "./owner-request-send";
-import { STALE_WORDS } from "./owner-request-version";
+import type { RequestVersionClosure } from "./owner-request-version";
+import { draftVersionOf, STALE_WORDS } from "./owner-request-version";
+import { inOwnerRequestsTurn } from "./owner-requests-lock";
 import { appendWithdrawals } from "./submit-owner-request";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import {
   Added,
   Answered,
+  answerRevisionOf,
   DoneSeen,
   doneSeenShownOf,
   Ended,
@@ -36,6 +39,7 @@ import {
   isRevisingOf,
   readAll,
 } from "./submitted-request-state";
+import { agentQuestionVersionOf } from "./submitted-request-summary";
 import {
   agentQuestionsNow,
   readOpenSubmittedRequest,
@@ -215,24 +219,41 @@ async function settleOnAnswer(
  * reaction or edit, typed or an agent's, contests nothing. His typed card's words in their place: he answered himself, as in the chat (`withdrawDraftsAnsweredInChat`),
  * so each withdrawn card's matter becomes his (`take`); his pick of one agent's draft over another's is no answer of his own.
  */
-function preemptChatOf(d: Omit<SubmittedRequestForOwner, "state">, now: Date) {
+async function preemptChatOf(
+  d: Omit<SubmittedRequestForOwner, "state"> & { answer: Answered },
+  now: Date
+) {
   if (!isNewMessageDraft(d.draft)) {
     return;
   }
-  const preempted = agentQuestionsNow(now, {
-    includeOwnerComposedMessages: true,
-  }).filter(
-    (x) =>
-      x.id !== d.id && (isPending(x) || x.state === "held") && isSameChat(x, d)
-  );
-  appendWithdrawals(
-    preempted.map((x) =>
-      withdrawnOf(x.id, now, "he sent a newer draft into its chat instead", {
-        replacedBy: d.id,
-      })
-    ),
-    "send"
-  );
+  // In the owner-requests turn, his answer read again: a send whose answer no longer stands withdraws nothing.
+  const preempted = await inOwnerRequestsTurn(() => {
+    const stored = readAll().get(d.id);
+    // The same answer, on the same revision of the card: an answer whose card was revised since sends nothing.
+    if (
+      !(stored && isDeepStrictEqual(stored.answer, d.answer)) ||
+      answerRevisionOf(stored) !== answerRevisionOf(d)
+    ) {
+      throw cardMoved(STALE_WORDS);
+    }
+    const inChat = agentQuestionsNow(now, {
+      includeOwnerComposedMessages: true,
+    }).filter(
+      (x) =>
+        x.id !== d.id &&
+        (isPending(x) || x.state === "held") &&
+        isSameChat(x, d)
+    );
+    appendWithdrawals(
+      inChat.map((x) =>
+        withdrawnOf(x.id, now, "he sent a newer draft into its chat instead", {
+          replacedBy: d.id,
+        })
+      ),
+      "send"
+    );
+    return inChat;
+  });
   if (isOwnerComposedMessage(d)) {
     takeMattersHeAnswered(
       preempted.map((x) => x.matter),
@@ -289,52 +310,72 @@ export async function answerSubmittedRequest(
     run?: RunApifyByHisWord;
     /** Only from his card's own sign-in form, once the site showed him signed in (`signInByHisWord`). */
     isSignedIn?: true;
-    /** The card's version his answer names (`named`) and the version of the card as Life shows it now (`shown`): a moved card is refused before anything is written. */
-    version?: { named?: string; shown: string };
+    /** The card's version his answer names (`named`), the version of the card as Life showed it (`shown`) and what its closing options would close as that version read it (`closures`): a moved card is refused before anything is written, and again in the turn that writes. */
+    version?: {
+      closures?: readonly RequestVersionClosure[];
+      named?: string;
+      shown: string;
+    };
     via?: Answered["via"];
   } = {}
 ) {
   if (version && version.named !== version.shown) {
     throw cardMoved(STALE_WORDS);
   }
-  const d = readOpenSubmittedRequest(id, now, {
-    includeOwnerComposedMessages: true,
+  // Read, check and append in one turn across processes: no hand edit, replacement or other answer lands between
+  // the card his answer names and his `answered` line.
+  const { d, line, stored } = await inOwnerRequestsTurn(() => {
+    const card = readOpenSubmittedRequest(id, now, {
+      includeOwnerComposedMessages: true,
+    });
+    // The card as stored now, against the version his answer names: a change since his read is refused unwritten.
+    if (
+      version &&
+      agentQuestionVersionOf(card, version.closures) !== version.named
+    ) {
+      throw cardMoved(STALE_WORDS);
+    }
+    const problem = answerProblemOf(card, options, note, {
+      canAdd: Boolean(add),
+      canEnd: Boolean(end),
+      canLook: Boolean(look),
+      canRun: Boolean(run),
+      isSignedIn: isSignedIn === true,
+      now,
+      via,
+    });
+    if (problem) {
+      throw notDone(`${problem}`);
+    }
+    const answered: Answered = {
+      at: now.toISOString(),
+      ...(answerKey ? { answerKey } : {}),
+      ...(version?.named === undefined ? {} : { cardVersion: version.named }),
+      ...(card.draft === undefined
+        ? {}
+        : { draftVersion: draftVersionOf(card.draft) }),
+      id,
+      kind: "answered",
+      ...(note ? { note } : {}),
+      options,
+      schemaVersion: OWNER_REQUESTS_VERSION,
+      via,
+    };
+    // A void worked out only when read (a look that never finished, a send whose turn never came): write its outcome
+    // line, so the stored fold voids the old answer too and this one is kept.
+    const voidedNow = unstoredVoidOf(card, readAll().get(id)?.answer);
+    if (voidedNow?.doneSeen) {
+      appendJsonl(OWNER_REQUESTS, DoneSeen, [voidedNow.doneSeen]);
+    } else if (voidedNow?.notSent) {
+      appendJsonl(OWNER_REQUESTS, SendFailed, [voidedNow.notSent]);
+    }
+    appendJsonl(OWNER_REQUESTS, Answered, [answered]);
+    const after = readAll().get(id);
+    if (!(after && isDeepStrictEqual(after.answer, answered))) {
+      throw answeredAlready(`${id} was answered already.`);
+    }
+    return { d: card, line: answered, stored: after };
   });
-  const problem = answerProblemOf(d, options, note, {
-    canAdd: Boolean(add),
-    canEnd: Boolean(end),
-    canLook: Boolean(look),
-    canRun: Boolean(run),
-    isSignedIn: isSignedIn === true,
-    now,
-    via,
-  });
-  if (problem) {
-    throw notDone(`${problem}`);
-  }
-  const line: Answered = {
-    at: now.toISOString(),
-    ...(answerKey ? { answerKey } : {}),
-    id,
-    kind: "answered",
-    ...(note ? { note } : {}),
-    options,
-    schemaVersion: OWNER_REQUESTS_VERSION,
-    via,
-  };
-  // A void worked out only when read (a look that never finished, a send whose turn never came): write its outcome
-  // line, so the stored fold voids the old answer too and this one is kept.
-  const voidedNow = unstoredVoidOf(d, readAll().get(id)?.answer);
-  if (voidedNow?.doneSeen) {
-    appendJsonl(OWNER_REQUESTS, DoneSeen, [voidedNow.doneSeen]);
-  } else if (voidedNow?.notSent) {
-    appendJsonl(OWNER_REQUESTS, SendFailed, [voidedNow.notSent]);
-  }
-  appendJsonl(OWNER_REQUESTS, Answered, [line]);
-  const stored = readAll().get(id);
-  if (!(stored && isDeepStrictEqual(stored.answer, line))) {
-    throw answeredAlready(`${id} was answered already.`);
-  }
   log("requestForOwner.answered", {
     id,
     note: !!note,
@@ -398,7 +439,7 @@ async function actOnAnswer(
   if (act !== "send" || !draft) {
     return [];
   }
-  preemptChatOf(stored, now);
+  await preemptChatOf(stored, now);
   return [
     await sendOnAnswer(
       { ...stored, draft },

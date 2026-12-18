@@ -13,6 +13,7 @@ import {
   unsendLineOf,
 } from "../../memory/owner-requests/draft-unsend";
 import {
+  isActRunningOf,
   rateSubmittedRequest,
   withdrawAnswer,
 } from "../../memory/owner-requests/owner-request-after-answer";
@@ -22,13 +23,14 @@ import {
   eventIdsOf,
   MARKS,
 } from "../../memory/owner-requests/submitted-request-events";
-import {
-  actDueOf,
-  actOutcomeOf,
-} from "../../memory/owner-requests/submitted-request-state";
+import { actDueOf } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { undoMoveEnd } from "../matters/correct-matter";
-import { forgetTaps, oneAnswerAtATime } from "./answer-result";
+import {
+  forgetTaps,
+  forgetWithdrawnInFlight,
+  oneAnswerAtATime,
+} from "./answer-result";
 import { removeEventByHisWord } from "./owner-request-event-calendar";
 import { closeSignInSession } from "./sign-in-by-his-word";
 
@@ -56,8 +58,9 @@ const isRemovableOf = ({ added }: SubmittedRequestForOwner) =>
  */
 export function undoOf(d: SubmittedRequestForOwner, now = clock()) {
   const act = actDueOf(d);
-  // An act still running (its outcome line not in yet) holds the card: an Undo now would let it send or end twice.
-  const isRunning = act !== undefined && !actOutcomeOf(d, act);
+  // An act still running (its outcome line not in yet) holds the card: an Undo now would let it send or end twice. A
+  // send runs only once its turn came (`send-started`): one still waiting its turn is undone, and never goes.
+  const isRunning = isActRunningOf(d, act);
   if (
     d.state !== "answered" ||
     isRunning ||
@@ -124,14 +127,20 @@ export function afterAnswer(
  * turn queued on it (`stopWithdrawn`).
  */
 export const undoAnswer = (ref: string, remove = removeEventByHisWord) =>
-  oneAnswerAtATime(ref, "undo", () => undo(ref, remove));
+  oneAnswerAtATime(ref, UNDO_SAID, () => undo(ref, remove));
+/** What his Undo says, to share a retry of it. */
+const UNDO_SAID = "undo";
 
 /** His answer withdrawn; on a sign-in card, its signed-in browser closes too as the card opens again. */
 const withdrawAndClose = async (
   ref: string,
   done: Parameters<typeof withdrawAnswer>[1]
-): Promise<ReturnType<typeof withdrawAnswer>> => {
-  const line = withdrawAnswer(ref, done);
+): ReturnType<typeof withdrawAnswer> => {
+  // The answer it withdrew shares no result any more, from the instant its line is written and before the browser
+  // closes: the same tap again (a send waiting its turn's) is a new answer. Nothing else in flight is touched.
+  const line = await withdrawAnswer(ref, done, undefined, (withdrawn) =>
+    forgetWithdrawnInFlight(ref, withdrawn)
+  );
   await closeSignInSession(ref);
   return line;
 };

@@ -18,7 +18,10 @@ import {
 } from "../../memory/owner-requests/owner-request-problems";
 import type { OwnerRequestSubmission } from "../../memory/owner-requests/request-submission";
 import type { AgentChecks } from "../../memory/owner-requests/submit-owner-request";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+import {
+  cardsSeenNow,
+  submitOwnerRequest,
+} from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   askerStateOf,
@@ -217,6 +220,8 @@ export async function submitAgentRequest(
     }
     return submitOwnerRequest(AGENT_SERVICE_ID, { agent: id, keep, why });
   }
+  // The cards as this ask first finds them, before its awaits: his edit landing meanwhile refuses a redraft that would withdraw it.
+  const seen = cardsSeenNow();
   const stop = "options" in ask ? spendingStopTurnOf(db, s) : undefined;
   const { home, matter, subject } = stop
     ? await readOwnerRequestHome(db, { ...s, matter_id: stop.matter_id })
@@ -319,6 +324,7 @@ export async function submitAgentRequest(
       claim,
       checkAgent,
       prefer: matter,
+      seen,
     }
   );
 }

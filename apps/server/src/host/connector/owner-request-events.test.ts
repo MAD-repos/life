@@ -191,7 +191,7 @@ test("a draft card withdrawn because he answered in its chat wakes its asker onc
       text: "hello",
     };
     setSystemTime(new Date(start.getTime() + 2 * 60_000));
-    withdrawDraftsAnsweredInChat(undefined, (cards) =>
+    await withdrawDraftsAnsweredInChat(undefined, (cards) =>
       cards.map(({ since }) => [mine].filter((e) => e.at > since.at))
     );
     setSystemTime(new Date(start.getTime() + 3 * 60_000));

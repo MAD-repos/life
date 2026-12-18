@@ -58,6 +58,16 @@ export const Answered = z
     /** One tap's key, made by his app and kept on every repeat of that tap: a repeat finds this line and sends nothing. Lines before it have none. */
     answerKey: z.string().min(1).max(100).optional(),
     at: isoDateTime,
+    /** The card's version his answer named (`cardVersion`): a repeat of his tap matches on it. Lines before 18 Dec 2026, and answers naming none (Later), have none. */
+    cardVersion: z
+      .string()
+      .regex(/^[0-9a-f]{16}$/)
+      .optional(),
+    /** The draft's send-relevant digest when he answered (`draftVersionOf`): his send goes only while the stored draft still has it. Lines before 18 Dec 2026 and cards with no draft have none. */
+    draftVersion: z
+      .string()
+      .regex(/^[0-9a-f]{16}$/)
+      .optional(),
     id: SubmittedRequestId,
     kind: z.literal("answered"),
     note: optionalNonemptyText,

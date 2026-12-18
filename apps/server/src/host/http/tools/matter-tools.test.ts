@@ -2,13 +2,18 @@ import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY } from "../../../core/clock";
 import { appendJsonl } from "../../../core/jsonl";
+import { recordCorrection } from "../../../memory/corrections/record-corrections";
 import { oneMatter } from "../../../memory/matters/matter-list";
 // biome-ignore lint/performance/noNamespaceImport: a test counts its whole-book reads
 import * as matters from "../../../memory/matters/matters";
 import { recordDelivered } from "../../../memory/owner-requests/owner-request-delivery";
 import { submitOwnerRequest } from "../../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../../memory/owner-requests/submitted-request-events";
-import { LEDGER, MATTER_LOG } from "../../../memory/store/memory-paths";
+import {
+  CORRECTIONS,
+  LEDGER,
+  MATTER_LOG,
+} from "../../../memory/store/memory-paths";
 import { LedgerEntry } from "../../../records/ledger-entry";
 // biome-ignore lint/performance/noNamespaceImport: a test holds the voice server's queue
 import * as speakers from "../../../sources/voice-server/voice-server-speakers";
@@ -118,7 +123,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
-  for (const file of [LEDGER, MATTER_LOG, OWNER_REQUESTS]) {
+  for (const file of [CORRECTIONS, LEDGER, MATTER_LOG, OWNER_REQUESTS]) {
     rmSync(file, { force: true });
   }
 });
@@ -202,5 +207,18 @@ describe("read_matter", () => {
       queue.mockRestore();
       book.mockRestore();
     }
+  });
+
+  it("read-matter-keeps-later: a card he put off stays on its matter, saying when it comes back", async () => {
+    const card = (await readOpenRequests()).find(
+      (c) => c.group === "agent question" && c.matter?.id === DRAFTED
+    );
+    const until = at(-1);
+    await recordCorrection({ kind: "deferred", ref: card?.ref, until });
+    const shown: { requestsForOwner: { laterUntil?: string; ref: string }[] } =
+      JSON.parse((await read(DRAFTED)).text);
+    expect(shown.requestsForOwner).toContainEqual(
+      expect.objectContaining({ laterUntil: until, ref: card?.ref })
+    );
   });
 });

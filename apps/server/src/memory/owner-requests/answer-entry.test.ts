@@ -6,6 +6,12 @@ import { answerSubmittedRequest } from "./answer-submitted-request";
 import { STALE_OWNER_REQUEST } from "./owner-request-version";
 import { submitOwnerRequest } from "./submit-owner-request";
 import { OWNER_REQUESTS } from "./submitted-request-events";
+import { readAll } from "./submitted-request-state";
+import { agentQuestionVersionOf } from "./submitted-request-summary";
+
+const fail = (): never => {
+  throw new Error("no card");
+};
 
 // The answer entry (`answerSubmittedRequest`) checks the card's version his answer names against the card as shown,
 // before any write, and every refusal of a card's answer carries its kind (`life/refusal`), its words unchanged.
@@ -63,10 +69,21 @@ test("answer-entry-refuses-moved-card: a version that is not the shown card's is
     )
   ).toEqual({ kind: "card_moved", message: STALE_OWNER_REQUEST });
   expect(readFileSync(OWNER_REQUESTS, "utf8")).toBe(before);
-  // The version he saw: answered.
+  // A version the shown card claims but the stored card no longer has: refused in the answer's own turn.
+  expect(
+    await refusalOf(
+      answerSubmittedRequest(id, ["yes"], undefined, {
+        now: NOW,
+        version: { named: "1111111111111111", shown: "1111111111111111" },
+      })
+    )
+  ).toEqual({ kind: "card_moved", message: STALE_OWNER_REQUEST });
+  expect(readFileSync(OWNER_REQUESTS, "utf8")).toBe(before);
+  // The version he saw, the card's own: answered.
+  const shown = agentQuestionVersionOf(readAll().get(id) ?? fail());
   await answerSubmittedRequest(id, ["yes"], undefined, {
     now: NOW,
-    version: { named: "1111111111111111", shown: "1111111111111111" },
+    version: { named: shown, shown },
   });
 });
 

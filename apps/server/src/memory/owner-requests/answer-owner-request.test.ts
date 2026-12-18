@@ -21,6 +21,8 @@ import { isLaterOptions } from "./owner-request-version";
 import type { RequestForOwner } from "./requests-for-owner";
 import { submitOwnerRequest } from "./submit-owner-request";
 import { OWNER_REQUESTS } from "./submitted-request-events";
+import { readAll } from "./submitted-request-state";
+import { agentQuestionVersionOf } from "./submitted-request-summary";
 import { agentQuestionsNow } from "./submitted-requests";
 
 const speakers = await import(
@@ -28,6 +30,11 @@ const speakers = await import(
 );
 const readPeopleModule = await import("../people/read-people");
 const VER = "0000000000000000";
+/** An agent's card's version is its stored card's (the answer's own turn checks it again); any other kind's is `VER`. */
+const versionOf = (ref: string, group: RequestForOwnerGroup) => {
+  const stored = group === "agent question" ? readAll().get(ref) : undefined;
+  return stored ? agentQuestionVersionOf(stored) : VER;
+};
 const requestOf = (
   ref: string,
   group: RequestForOwnerGroup,
@@ -35,7 +42,7 @@ const requestOf = (
 ) =>
   ({
     about,
-    cardVersion: VER,
+    cardVersion: versionOf(ref, group),
     group,
     kind: group,
     ref,
@@ -49,7 +56,7 @@ const card = requestOf("person:con_kit", "contacts card");
 const ending = requestOf("obs_000000000001", "ending");
 let started: string[] = [];
 const withVer = (c: RequestForOwner, a: OwnerAnswer) =>
-  isLaterOptions(a.options, c.group) ? a : { cardVersion: VER, ...a };
+  isLaterOptions(a.options, c.group) ? a : { cardVersion: c.cardVersion, ...a };
 const answerRequest = (c: RequestForOwner, a: OwnerAnswer) =>
   answerWith(c, withVer(c, a), "session", {
     startAgent: (_c, goal) => {

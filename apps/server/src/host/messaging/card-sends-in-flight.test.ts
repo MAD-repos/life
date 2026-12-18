@@ -14,12 +14,12 @@ import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
 } from "../../memory/owner-requests/submitted-request-events";
+import { readSubmittedRequestVersion } from "../../memory/owner-requests/submitted-request-version-reads";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { chatRefOf } from "../../memory/refs/refs";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { fakeMessaging, fakePeople } from "../../test-data/messaging-fake";
 import { answerWithResult } from "../owner-requests/answer-result";
-import { readSubmittedRequestVersion } from "../owner-requests/read-submitted-request-version";
 import {
   cardSendsInFlight,
   endCardSendInFlight,

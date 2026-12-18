@@ -1,0 +1,117 @@
+import { clock } from "../../core/clock";
+import { deliveryOf } from "./owner-request-delivery";
+import type { SubmittedRequestForOwner } from "./submitted-request-events";
+import { isOwnerComposedMessage } from "./submitted-request-events";
+import { isHiddenByDeletion } from "./submitted-request-state";
+
+// A draft's visibility (plan 2026-12-18-unified-draft, decision 4): whether he can answer a card (`isAnswerable`: Undo,
+// deep links, answers) is apart from whether it shows on his screens now (`hiddenBy`, every reason it doesn't). One
+// function names the reasons; each reader picks the ones it honours (`DRAFT_READERS`), so they converge in one place.
+// Pure: its callers read the deletions, Laters and payment checks.
+
+/** One reason a card's draft is not on his screens now. */
+export type DraftHiddenBy =
+  /** Answered, withdrawn, lapsed or ended: nothing left to answer. */
+  | { why: "not open" }
+  /** Waiting on another asker's card that holds its chat (`contests`). */
+  | { why: "waiting" }
+  /** Not read by the gate yet (an agent's card, within its first minutes). */
+  | { why: "pending" }
+  /** The gate holds it until `until` (a quiet hour, a bad moment). A held card the gate keeps visible has none. */
+  | { until: string; why: "held" }
+  /** The gate sent it back to its asker. */
+  | { why: "sent back" }
+  /** His Later, until `until`. */
+  | { until: string; why: "later" }
+  /** He deleted it, or the step it rests on. */
+  | { why: "deleted" }
+  /** An agent's payment card whose cited evidence no longer holds. */
+  | { why: "unsafe" };
+
+export interface DraftVisibility {
+  /** Every reason it is not on his screens now, in the order above; empty when it shows. */
+  hiddenBy: DraftHiddenBy[];
+  /** He can answer it now: open, and not deleted. */
+  isAnswerable: boolean;
+}
+
+/** What `draftVisibilityOf` is told: his deletions now, his Later's end for this card (if any) and the payment check. */
+export interface DraftVisibilityReads {
+  deleted: ReadonlySet<string>;
+  /** Whether an agent's payment card's evidence failed its live check (`readPaymentEvidenceProblem`). */
+  isUnsafe?: boolean;
+  /** When his Later on this card ends, while it stands (`readLaterUntil`). */
+  laterUntil?: string | undefined;
+  now?: Date;
+}
+
+/** Why card `d` is or isn't on his screens now, and whether he can answer it. */
+export function draftVisibilityOf(
+  d: Pick<
+    SubmittedRequestForOwner,
+    "agent" | "ask" | "at" | "delivered" | "id" | "origin" | "state" | "subject"
+  >,
+  { deleted, isUnsafe = false, laterUntil, now = clock() }: DraftVisibilityReads
+): DraftVisibility {
+  const hiddenBy: DraftHiddenBy[] = [];
+  // A card the gate holds or sent back is not open either: its delivery below says which.
+  if (d.state === "waiting") {
+    hiddenBy.push({ why: "waiting" });
+  } else if (
+    d.state !== "open" &&
+    d.state !== "held" &&
+    d.state !== "sent_back"
+  ) {
+    hiddenBy.push({ why: "not open" });
+  }
+  // His own typed card is never gated.
+  if (!isOwnerComposedMessage(d)) {
+    const delivery = deliveryOf(d, now);
+    if (delivery.state === "pending" && !delivery.visibleInInbox) {
+      hiddenBy.push({ why: "pending" });
+    } else if (delivery.state === "held" && !delivery.visibleInInbox) {
+      hiddenBy.push({ until: delivery.until, why: "held" });
+    } else if (delivery.state === "sent_back") {
+      hiddenBy.push({ why: "sent back" });
+    }
+  }
+  if (laterUntil !== undefined && !isOwnerComposedMessage(d)) {
+    hiddenBy.push({ until: laterUntil, why: "later" });
+  }
+  const isDeleted = isHiddenByDeletion(deleted, d);
+  if (isDeleted) {
+    hiddenBy.push({ why: "deleted" });
+  }
+  if (isUnsafe) {
+    hiddenBy.push({ why: "unsafe" });
+  }
+  return { hiddenBy, isAnswerable: d.state === "open" && !isDeleted };
+}
+
+/**
+ * The reasons each reader hides a card for, as each does today (PR A keeps every result; PR B moves them together).
+ * `read_matter` keeps Later cards and says when they come back (`laterUntil`).
+ */
+export const DRAFT_READERS = {
+  /** The chat page, the chat list and their stamps (`chat-draft-visibility.ts`). */
+  chatPage: [
+    "not open",
+    "waiting",
+    "pending",
+    "held",
+    "sent back",
+    "later",
+    "deleted",
+  ],
+  /** `read_matter`'s `requestsForOwner` (`matter-tools.ts`): a card the gate has not read yet shows; Later cards stay, with `laterUntil`. */
+  readMatter: ["not open", "waiting", "held", "sent back", "deleted", "unsafe"],
+} as const satisfies Record<string, readonly DraftHiddenBy["why"][]>;
+
+/** Whether reader `reader` shows a card whose visibility is `v`. */
+export const isShownTo = (
+  reader: keyof typeof DRAFT_READERS,
+  v: DraftVisibility
+) => {
+  const hides: readonly DraftHiddenBy["why"][] = DRAFT_READERS[reader];
+  return !v.hiddenBy.some((h) => hides.includes(h.why));
+};
