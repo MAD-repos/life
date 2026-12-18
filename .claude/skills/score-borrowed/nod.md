@@ -35,7 +35,7 @@ One file is GPL-3.0-or-later and must not be touched: `src/providers/local-speec
 | Large tool results kept outside the context, with a preview and a reference (code) | `src/providers/pi/context-output.ts`, `context.ts` | In the pi extension, for shell and web results. Life's own reads already page (`PART_CHARS`, `nextReads`) | C |
 | Tool results wrapped as data, the delimiter neutralised (code) | `src/shared/untrusted.ts`, `src/runtime/untrusted.ts` | In the pi extension, around every MCP and web result | C |
 | A dangling tool call closed as "interrupted, outcome unknown" (code) | `src/providers/pi/checkpoint.ts` | Run on a session file before it is resumed; it matters most for the main session, which lives longest | C |
-| Compaction numbers from the model's window | `src/providers/pi/context.ts` | Compaction threshold derived from the active model's context window inside the embedded T3 Pi extension (`t3-pi-extension.ts`) | C |
+| Compaction numbers from the model's window | `src/providers/pi/context.ts` | Proposed, not built: derive the compaction threshold from the active model's context window in the embedded T3 Pi extension (`t3-pi-extension.ts`) | C |
 | A rate limit is not an overflow | `patches/` (pi-ai) | Checked against pi 1.6.0; fixed in the extension if still true | C |
 | Background work pauses on a failing provider, the owner's asks still try; a silent model times out | `src/server/models.ts` (`failureWindow`), `src/providers/pi/models.ts` | In the agent service's wake: a growing delay per provider; 30 seconds of silence is a retry | C |
 | A turn stops after five failed calls of one tool | `src/runtime/index.ts` (`toolProgress`) | In the pi extension | C |
