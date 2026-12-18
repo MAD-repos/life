@@ -78,6 +78,7 @@
       },
       "edits": null,
       "isRevisable": true,
+      "isRecipientGuessed": false,
       "handEditedAt": null,
       "matter": "mat_000000000001",
       "multiSelect": false,
