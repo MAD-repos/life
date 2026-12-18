@@ -1,0 +1,31 @@
+import { MIN } from "../../core/clock";
+import { refusalOfWords } from "../../core/refused";
+import type {
+  SendFailed,
+  SubmittedRequestForOwner,
+} from "./submitted-request-events";
+import { OWNER_REQUESTS_VERSION } from "./submitted-request-events";
+
+// What a send's outcome line means, read by the card's fold (`submitted-request-state.ts`) and written by the send
+// (`owner-request-send.ts`). Pure.
+
+type Send = NonNullable<SubmittedRequestForOwner["send"]>;
+
+/** An act with no outcome this long past its own limit never ended (a crash): the reads before it and the line's write. */
+export const ACT_GRACE = MIN;
+/** Why a send waiting its turn in its chat went nowhere: the send ahead passed its own limit, or its turn never came. */
+export const TURN_NEVER_CAME = "another send into this chat didn't end";
+
+/** Whether nothing went (`not sent:`): his answer is voided and the card open again; once it went, or may have, it stays answered. */
+export const isNothingSentOf = (l: Send): l is SendFailed =>
+  l.kind === "send-failed" && refusalOfWords(l.error) === "not_sent";
+
+/** Card `id`'s send line once its send never ended (a crash): it may have gone, so nothing is sent twice. */
+export const sendNeverEndedOf = (id: string, at: string): Send => ({
+  at,
+  error:
+    "may have gone: a send started and never ended: read the chat before asking again",
+  id,
+  kind: "send-failed",
+  schemaVersion: OWNER_REQUESTS_VERSION,
+});

@@ -4,9 +4,6 @@ import { dirname, join } from "node:path";
 import { oneAtATime, releasePath, takeOwned } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { notDone } from "../../core/refused";
-import { draftVersionOf } from "./owner-request-version";
-import type { SubmittedRequestForOwner } from "./submitted-request-events";
-import { readAll } from "./submitted-request-state";
 
 // The one short turn of every writer that checks a card and then writes on it (`requests-for-owner.jsonl`), across
 // processes: the connector, the CLI and the sign-in routes all take it. It holds a read, its check and the append,
@@ -36,7 +33,7 @@ async function takeBefore(deadline: number) {
   mkdirSync(dirname(OWNER_REQUESTS_LOCK), { recursive: true });
   for (;;) {
     const owner = takeOwned(OWNER_REQUESTS_LOCK, "owner-requests");
-    if (owner) {
+    if (owner !== null) {
       return owner;
     }
     if (performance.now() >= deadline) {
@@ -62,7 +59,7 @@ export function inOwnerRequestsTurn<T>(
   const deadline = performance.now() + waitMs;
   return inProcessTurn(async () => {
     const owner = await takeBefore(deadline);
-    if (!owner) {
+    if (owner === null) {
       throw notDone(OWNER_REQUESTS_BUSY);
     }
     try {
@@ -71,40 +68,4 @@ export function inOwnerRequestsTurn<T>(
       releasePath(OWNER_REQUESTS_LOCK, owner);
     }
   });
-}
-
-/** What a writer read of the cards it may withdraw or replace, before its awaits (`cardsSeenNow`): checked again in its turn. */
-export type CardsSeen = ReadonlyMap<
-  string,
-  Omit<SubmittedRequestForOwner, "state">
->;
-
-/** The cards as stored now, kept as read: a writer hands it to `refuseChangedSince` in its turn. */
-export const cardsSeenNow = (): CardsSeen => new Map(readAll());
-
-/** What makes a card another card than the one read: its draft's words, an answer, a withdrawal, a send begun or ended. A gate's delivery or a rating is no change. */
-const cardStampOf = (d: Omit<SubmittedRequestForOwner, "state"> | undefined) =>
-  JSON.stringify(
-    d
-      ? [
-          d.draft ? draftVersionOf(d.draft) : null,
-          d.answer?.at ?? null,
-          d.withdrawn?.at ?? null,
-          d.sendStarted?.at ?? null,
-          d.send?.at ?? null,
-        ]
-      : null
-  );
-
-/** Refused (`Not done`, nothing written) when any of `ids` changed since `seen` was read: its writer reads them again. Call in `inOwnerRequestsTurn`. */
-export function refuseChangedSince(seen: CardsSeen, ids: readonly string[]) {
-  const now = readAll();
-  const moved = ids.filter(
-    (id) => cardStampOf(seen.get(id)) !== cardStampOf(now.get(id))
-  );
-  if (moved.length > 0) {
-    throw notDone(
-      `${moved.join(", ")} changed since you read ${moved.length > 1 ? "them" : "it"}; read again and ask again.`
-    );
-  }
 }

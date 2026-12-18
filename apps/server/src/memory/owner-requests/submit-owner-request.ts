@@ -39,11 +39,8 @@ import {
   requestSubmissionProblemsOf,
   timeAndQuestionProblemsOf,
 } from "./owner-request-problems";
-import {
-  cardsSeenNow,
-  inOwnerRequestsTurn,
-  refuseChangedSince,
-} from "./owner-requests-lock";
+import { draftVersionOf } from "./owner-request-version";
+import { inOwnerRequestsTurn } from "./owner-requests-lock";
 import {
   Ask,
   draftPartsRefusalOf,
@@ -59,6 +56,7 @@ import {
 import type {
   Delivered,
   SubmittedRequestDetails,
+  SubmittedRequestForOwner,
 } from "./submitted-request-events";
 import {
   Kept,
@@ -68,7 +66,7 @@ import {
   Withdrawn,
   withdrawnOf,
 } from "./submitted-request-events";
-import { isSendingOf } from "./submitted-request-state";
+import { isSendingOf, readAll } from "./submitted-request-state";
 import {
   agentQuestionsNow,
   isOnMatter,
@@ -418,9 +416,10 @@ async function submitRequestForOwner(
     }
   });
   // Read once for his sign-in decline and the contest; the decline before the agent's own checks, so its words reach the asker.
-  const cards = typed
-    ? []
-    : agentQuestionsNow(now, { includeOwnerComposedMessages: true });
+  // His typed card contests nothing.
+  const readCards = () =>
+    typed ? [] : agentQuestionsNow(now, { includeOwnerComposedMessages: true });
+  const cards = readCards();
   // The cards as first read, before the checks' awaits: any it withdraws or replaces is checked again in its write's turn.
   const seen = cardsSeenNow();
   refuseDeclinedSignIn(ask.needs, cards, {
@@ -436,9 +435,7 @@ async function submitRequestForOwner(
   // withdraws, merges or replaces that changed since the first read (his edit, his answer, a send) refuses it, and
   // the agent reads again. The agent service's own writes (`claim`) run inside this turn, never the other way.
   return inOwnerRequestsTurn(() => {
-    const cardsNow = typed
-      ? []
-      : agentQuestionsNow(now, { includeOwnerComposedMessages: true });
+    const cardsNow = readCards();
     const { at, claims, contests, merged, replacing, revised } = askContestOf(
       ask,
       asker,
@@ -533,4 +530,37 @@ function logAsked(
     id,
     options,
   });
+}
+
+/** What a writer read of the cards it may withdraw or replace, before its awaits (`cardsSeenNow`): checked again in its turn. */
+type CardsSeen = ReadonlyMap<string, Omit<SubmittedRequestForOwner, "state">>;
+
+/** The cards as stored now, kept as read: a writer hands it to `refuseChangedSince` in its turn. */
+const cardsSeenNow = (): CardsSeen => new Map(readAll());
+
+/** What makes a card another card than the one read: its draft's words, an answer, a withdrawal, a send begun or ended. A gate's delivery or a rating is no change. */
+const cardStampOf = (d: Omit<SubmittedRequestForOwner, "state"> | undefined) =>
+  JSON.stringify(
+    d
+      ? [
+          d.draft ? draftVersionOf(d.draft) : null,
+          d.answer?.at ?? null,
+          d.withdrawn?.at ?? null,
+          d.sendStarted?.at ?? null,
+          d.send?.at ?? null,
+        ]
+      : null
+  );
+
+/** Refused (`Not done`, nothing written) when any of `ids` changed since `seen` was read: its writer reads them again. Call in `inOwnerRequestsTurn`. */
+function refuseChangedSince(seen: CardsSeen, ids: readonly string[]) {
+  const now = readAll();
+  const moved = ids.filter(
+    (id) => cardStampOf(seen.get(id)) !== cardStampOf(now.get(id))
+  );
+  if (moved.length > 0) {
+    throw notDone(
+      `${moved.join(", ")} changed since you read ${moved.length > 1 ? "them" : "it"}; read again and ask again.`
+    );
+  }
 }

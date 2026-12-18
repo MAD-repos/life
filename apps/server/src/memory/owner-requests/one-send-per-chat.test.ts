@@ -30,8 +30,8 @@ import {
 import { chatKeyOf } from "./draft-contest";
 import { sendDraft } from "./draft-send";
 import { sendLimitMs } from "./draft-send-parts";
-import { ACT_GRACE, TURN_NEVER_CAME } from "./owner-request-send";
 import { typedRequestOf } from "./request-submission";
+import { ACT_GRACE, TURN_NEVER_CAME } from "./send-outcome";
 import { submitOwnerRequest } from "./submit-owner-request";
 import type { Answered } from "./submitted-request-events";
 import {

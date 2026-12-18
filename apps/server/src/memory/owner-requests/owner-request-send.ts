@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
 import type { z } from "zod";
-import { clock, MIN } from "../../core/clock";
+import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
 import { oneAtATimePer } from "../../core/lock";
-import { cardMoved, refusalOfWords } from "../../core/refused";
+import { cardMoved } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
 import type { Cursor, StoredDraft } from "../asks/draft";
 import { bubblesOf, cursorAt, latestCursorOf } from "../asks/draft";
@@ -18,6 +18,7 @@ import {
   OWNER_REQUESTS_BUSY,
 } from "./owner-requests-lock";
 import { TYPED_DEADLINE_MS } from "./request-submission";
+import { ACT_GRACE, TURN_NEVER_CAME } from "./send-outcome";
 import type {
   Answered,
   SendFailed,
@@ -44,10 +45,6 @@ import { readAll } from "./submitted-request-state";
 
 type Send = NonNullable<SubmittedRequestForOwner["send"]>;
 
-/** An act with no outcome this long past its own limit never ended (a crash): the reads before it and the line's write. */
-export const ACT_GRACE = MIN;
-/** Why a send waiting its turn in its chat went nowhere: the send ahead passed its own limit, or its turn never came. */
-export const TURN_NEVER_CAME = "another send into this chat didn't end";
 /** How often a send waiting its turn says so (`queued`): his phone's call never goes quiet. */
 const QUEUED_EVERY_MS = 10_000;
 
@@ -79,20 +76,6 @@ export const sinceOf = (
     ...blockedAtOf(d.notSent),
     ...(d.voided ?? []).flatMap((v) => blockedAtOf(v.notSent)),
   ]);
-
-/** Whether nothing went (`not sent:`): his answer is voided and the card open again; once it went, or may have, it stays answered. */
-export const isNothingSentOf = (l: Send): l is SendFailed =>
-  l.kind === "send-failed" && refusalOfWords(l.error) === "not_sent";
-
-/** Card `id`'s send line once its send never ended (a crash): it may have gone, so nothing is sent twice. */
-export const sendNeverEndedOf = (id: string, at: string): Send => ({
-  at,
-  error:
-    "may have gone: a send started and never ended: read the chat before asking again",
-  id,
-  kind: "send-failed",
-  schemaVersion: OWNER_REQUESTS_VERSION,
-});
 
 /** Each chat's sends in turn, by `chatKeyOf` (in this process: the CLI never sends). */
 const inChat = oneAtATimePer();
