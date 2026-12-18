@@ -1,4 +1,5 @@
 import { redact } from "../../core/redact";
+import { readOwnerName } from "../../models/prompt-parts";
 import type { SourceEvent } from "../../records/source";
 import {
   isPhoneNumber,
@@ -175,9 +176,13 @@ function readableTimeOf(iso: string): string {
     return iso;
   }
   return new Intl.DateTimeFormat("en-US", {
-    dateStyle: "medium",
-    timeStyle: "short",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
     timeZone: zoneAt(iso),
+    timeZoneName: "short",
   }).format(new Date(ms));
 }
 
@@ -195,8 +200,10 @@ async function readMessageShown(
     const party = people.partyOf(ref);
     return party.ref.startsWith(UNKNOWN) ? undefined : party.name;
   };
+  // `fetch` is agents' read too: the owner by name, never "You", which an agent would read as itself.
+  const owner = readOwnerName();
   const senderName = event.fromMe
-    ? "You"
+    ? owner
     : (knownNameOf(people.resolve(event.sender, event.source)) ??
       shownChatNameOf(event.sender) ??
       shownPhoneOf(event.sender));
@@ -220,9 +227,9 @@ async function readMessageShown(
   const who = event.fromMe
     ? chatName !== undefined
       ? direct && source.kind === "chat"
-        ? `You to ${chatName}`
-        : `You in ${chatName}`
-      : "You"
+        ? `${owner} to ${chatName}`
+        : `${owner} in ${chatName}`
+      : owner
     : chatName !== undefined && chatName !== senderName
       ? `${senderName} in ${chatName}`
       : senderName;

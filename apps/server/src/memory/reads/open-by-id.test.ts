@@ -2,6 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
+import { readOwnerName } from "../../models/prompt-parts";
 import { FileEntry } from "../../records/file-entry";
 import type { SourceEvent } from "../../records/source";
 import { chatMessage, fakeMessaging } from "../../test-data/messaging-fake";
@@ -217,7 +218,12 @@ test("evidence-message-readable: opening a message ref shows resolved sender, re
       reads
     );
     expect(typeof ownMsg).toBe("string");
-    expect(ownMsg).toContain("You to Nora Lind · WhatsApp ·");
+    // Agents read `fetch` too: the owner by name, never "You"; the time names its zone.
+    expect(ownMsg).toContain(`${readOwnerName()} to Nora Lind · WhatsApp ·`);
+    expect(ownMsg).not.toContain("You to");
+    expect(ownMsg).toMatch(
+      /· [A-Z][a-z]{2} \d+, \d{4} at \d+:\d{2} [AP]M (GMT|UTC)/
+    );
     expect(ownMsg).toContain("\nGot it, thanks");
   } finally {
     spy.mockRestore();

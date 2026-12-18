@@ -153,8 +153,9 @@ const RECENT_FILE_LABELS: Record<string, string> = {
   video: "Video",
 };
 const OPAQUE_FILE_NAME =
-  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,})(?:\.[a-z0-9]{1,8})?$/i;
-const SOURCE_REF_FILE_NAME = /^[a-z]+:[^/\s]+/i;
+  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?=[0-9]*[a-f])[0-9a-f]{16,})(?:\.[a-z0-9]{1,8})?$/i;
+// Life's refs are lowercase before the colon; a filename like "Re:Budget.pdf" is not one.
+const SOURCE_REF_FILE_NAME = /^[a-z]+:[^/\s]+/;
 
 /**
  * A chat file's readable name as his card and file page show it: a real filename when present, else its kind
