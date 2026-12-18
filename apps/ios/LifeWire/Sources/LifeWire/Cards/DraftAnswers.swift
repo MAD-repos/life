@@ -14,9 +14,8 @@ public struct DraftAnswers: Sendable, Equatable {
     public let hasLater: Bool
 
     public init(options: [RequestForOwner.Option]) {
-        let isPutOff: (RequestForOwner.Option) -> Bool = {
-            $0.isPutOff || $0.id == OwnerRequestNotification.later || $0.id == "not-now"
-        }
+        // A put-off, by its role alone (`later` or `put-off`), whatever its id: the bar's own Later stands for it.
+        let isPutOff: (RequestForOwner.Option) -> Bool = { $0.isPutOff }
         let send = options.first { $0.outgoing == true && $0.takes == nil }
         let takeOver = options.first { ($0.role == .takeOver || $0.takesOver == true) && $0.outgoing != true }
         // Life's "No reply needed", by its role alone: its id may be minted (`no-reply-2`) and its words are the asker's.
