@@ -7,10 +7,12 @@ import {
   voiceProfiles,
   voiceSamples,
 } from "@voice/db/schema";
+import { z } from "zod";
 import { createApp } from "../app";
 import { services } from "../services";
 import { rankPeople } from "../speakers/decide";
 import { readProfiles } from "../speakers/profiles";
+import { strangerRows } from "../store/profiles";
 import {
   OWNER_TOKEN,
   seedConversation,
@@ -18,6 +20,7 @@ import {
   testConfig,
   testDb,
 } from "../test-support/testing";
+import { loadTurns } from "../transcribe/transcript";
 
 let env: ReturnType<typeof testDb>;
 beforeAll(() => {
@@ -216,4 +219,142 @@ test("a turn's clip is cut as a card's is, for one a client quotes; a turn nobod
   expect(
     (await get(`/turns/clip?jobId=${jobId}&turnIndex=9`, OWNER_TOKEN)).status
   ).toBe(404);
+});
+
+test("S5 naming-queue answers keep stranger, media, and not_relevant distinct end to end", async () => {
+  const app = server();
+  const { id: conversationId, jobId } = seedConversation(env.db, [
+    {
+      end: 10,
+      speakerId: "stranger_spk",
+      start: 0,
+      text: "Excuse me, is this seat free?",
+    },
+    {
+      end: 20,
+      speakerId: "media_spk",
+      start: 11,
+      text: "And now the evening news bulletin",
+    },
+    {
+      end: 30,
+      speakerId: "not_rel_spk",
+      start: 21,
+      text: "Order twelve at the counter",
+    },
+  ]);
+
+  // Give all three speakers voice samples so strangerRows can prove only `stranger` becomes a stranger reference.
+  env.db
+    .insert(voiceSamples)
+    .values([
+      {
+        conversationId,
+        durationSeconds: 8,
+        embedding: [1, 0, 0],
+        jobId,
+        modelId: "m",
+        modelRevision: "r",
+        speakerLabel: "stranger_spk",
+        turnIndex: 0,
+      },
+      {
+        conversationId,
+        durationSeconds: 8,
+        embedding: [0, 1, 0],
+        jobId,
+        modelId: "m",
+        modelRevision: "r",
+        speakerLabel: "media_spk",
+        turnIndex: 1,
+      },
+      {
+        conversationId,
+        durationSeconds: 8,
+        embedding: [0, 0, 1],
+        jobId,
+        modelId: "m",
+        modelRevision: "r",
+        speakerLabel: "not_rel_spk",
+        turnIndex: 2,
+      },
+    ])
+    .run();
+
+  const postAnswer = (
+    speakerLabel: string,
+    kind: "stranger" | "media" | "not_relevant"
+  ) =>
+    app.request("/naming-queue/answer", {
+      body: JSON.stringify({
+        answer: { kind },
+        voices: [{ jobId, speakerLabel }],
+      }),
+      headers: {
+        Authorization: `Bearer ${OWNER_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      method: "POST",
+    });
+
+  expect((await postAnswer("stranger_spk", "stranger")).status).toBe(200);
+  expect((await postAnswer("media_spk", "media")).status).toBe(200);
+  expect((await postAnswer("not_rel_spk", "not_relevant")).status).toBe(200);
+
+  // 1. GET /speakers/voices keeps all three stored statuses distinct with owner basis.
+  const voicesRes = await app.request(span(), {
+    headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
+  });
+  expect(voicesRes.status).toBe(200);
+  const voiceRows = z
+    .array(
+      z.object({
+        basis: z.string().nullable(),
+        speakerLabel: z.string(),
+        status: z.string().nullable(),
+      })
+    )
+    .parse(await voicesRes.json());
+  const byLabel = new Map(voiceRows.map((r) => [r.speakerLabel, r]));
+  expect(byLabel.get("stranger_spk")).toMatchObject({
+    basis: "owner",
+    status: "unknown",
+  });
+  expect(byLabel.get("media_spk")).toMatchObject({
+    basis: "owner",
+    status: "media",
+  });
+  expect(byLabel.get("not_rel_spk")).toMatchObject({
+    basis: "owner",
+    status: "not_relevant",
+  });
+
+  // 2. GET /naming-queue drops all three answered voices (never asked again).
+  const queueRes = await app.request("/naming-queue", {
+    headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
+  });
+  expect(queueRes.status).toBe(200);
+  const remaining = z
+    .array(
+      z.object({
+        voices: z.array(
+          z.object({ jobId: z.string(), speakerLabel: z.string() })
+        ),
+      })
+    )
+    .parse(await queueRes.json());
+  expect(
+    remaining.flatMap((i) => i.voices).filter((v) => v.jobId === jobId)
+  ).toEqual([]);
+
+  // 3. `not_relevant` is never a stranger: only `stranger_spk` supplies stranger references.
+  const strangers = strangerRows(env.db);
+  expect(strangers.map((s) => s.embedding)).toEqual([[1, 0, 0]]);
+
+  // 4. "TV or video" (`media`) removes that speech from his conversations, while stranger and not_relevant stay.
+  const loaded = loadTurns(env.db, conversationId);
+  expect(loaded?.turns.map((t) => t.speakerLabel)).toEqual([
+    "stranger_spk",
+    "not_rel_spk",
+  ]);
 });

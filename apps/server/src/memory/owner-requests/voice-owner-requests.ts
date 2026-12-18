@@ -82,7 +82,7 @@ const voiceQuestionOf = (
 ) => {
   if (soundsLike) {
     return soundsLike === "media"
-      ? "Is this TV or a video?"
+      ? "Is this TV or video?"
       : "Is this a stranger?";
   }
   if (!who) {
