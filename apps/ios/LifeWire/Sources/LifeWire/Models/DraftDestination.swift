@@ -1,0 +1,57 @@
+import Foundation
+
+/// Where a draft goes, in the words every surface draws it with (SHARED-RULES §1): "Goes to Jonas on WhatsApp" right
+/// above Send, "Send to Jonas" on it, and "To Jonas on WhatsApp" once it went. Mail names its addresses.
+public struct DraftDestination: Sendable, Equatable {
+    /// Who it goes to as the head names them (a guessed recipient keeps its "~").
+    public let name: String
+    /// The network in words ("WhatsApp"); nil for mail, which names its addresses instead.
+    public let network: String?
+    /// How many people the chat holds, when it is a group.
+    public let people: Int?
+    /// A mail's copies.
+    public let cc: String?
+
+    public init(name: String, network: String?, people: Int? = nil, cc: String? = nil) {
+        (self.name, self.network, self.people, self.cc) = (name, network, people, cc)
+    }
+
+    /// A draft's destination: mail by its address and copies, a chat by its name and network.
+    public init(draft: RequestForOwner.Draft, name: String, network: String?) {
+        if draft.isMail {
+            self.init(name: draft.to, network: nil, cc: draft.cc)
+        } else {
+            self.init(name: name, network: network ?? NetworkName.name(draft.channel), people: draft.people)
+        }
+    }
+
+    private var isGroup: Bool { (people ?? 0) > 2 }
+
+    /// The line right above Send.
+    public var goesTo: String {
+        if network == nil { return "Goes to \(name)" + (cc.map { " cc \($0)" } ?? "") }
+        return "Goes to \(name) on \(network ?? "")" + (isGroup ? ", \(people ?? 0) people" : "")
+    }
+
+    /// The line under "✓ Sent".
+    public var sentTo: String { network.map { "To \(name) on \($0)" } ?? "To \(name)" }
+
+    /// The Send pill's words: "Send to Jonas", "Send to group", "Send to nora@… + 1".
+    public var sendLabel: String {
+        if isGroup { return "Send to group" }
+        let first = name.hasPrefix("~") ? name : name.split(separator: " ").first.map(String.init) ?? name
+        let copies = cc?.split(separator: ",").count ?? 0
+        return "Send to \(first)" + (copies > 0 ? " + \(copies)" : "")
+    }
+}
+
+extension RequestForOwner.Draft {
+    /// A draft of words alone (a draft-ready push without its card): who it goes to, on which network, its bubbles.
+    public init(to: String, channel: String?, words: [String]) {
+        (self.to, self.channel, self.text, self.translation) = (to, channel, nil, nil)
+        (self.bubbles, self.translations, self.reaction, self.files, self.quoted, self.mentions) = (
+            words, nil, nil, nil, nil, nil
+        )
+        (self.from, self.cc, self.subject, self.recent, self.people, self.sendBlocked) = (nil, nil, nil, nil, nil, nil)
+    }
+}

@@ -62,6 +62,11 @@ import Testing
     #expect(
         NotificationWording.read(kind: "requestForOwner.new", origin: origin, client: "a", defaults: defaults) == nil)
     #expect(note.body == "On my way\nTen minutes")
-    #expect(Set(note.kept.keys) == [DraftReadyNotification.keptKey])
+    #expect(
+        Set(note.kept.keys)
+            == [
+                DraftReadyNotification.keptKey, OwnerRequestNotification.refKey,
+                OwnerRequestNotification.cardVersionKey,
+            ])
     #expect(!note.kept.values.joined().contains("+66000000000"))
 }

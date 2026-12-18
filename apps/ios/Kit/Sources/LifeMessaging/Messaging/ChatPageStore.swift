@@ -203,6 +203,15 @@ public final class ChatPageStore {
         return message.delivery ?? .sent
     }
 
+    // MARK: Drafts
+
+    /// Every visible draft card of the page (a person page: every network's), whole, oldest first per chat; his own
+    /// typed cards stand in through his Sends instead.
+    public var drafts: [ChatPage.DraftCard] { (read.value?.drafts ?? []).filter { !$0.typed && $0.draft != nil } }
+
+    /// The page's draft card `ref`, as the page has it now.
+    public func draftCard(_ ref: String) -> ChatPage.DraftCard? { drafts.first { $0.requestForOwner == ref } }
+
     // MARK: Reads
 
     internal func refreshDraftState() async {
