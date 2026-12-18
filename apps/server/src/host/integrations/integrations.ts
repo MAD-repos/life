@@ -10,6 +10,7 @@ import {
   readGoogleAccounts,
   readGoogleConsentRevision,
 } from "../../core/gog";
+import { isOn } from "../../core/outputs";
 import { isOwnLife, systemZone } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { localDate } from "../../memory/time/zone-store";
@@ -669,11 +670,10 @@ export async function integrationsNow(
   const today = localDate(now.toISOString());
   const from = settings().backfillFrom;
   const runtime = runtimeOf({});
-  const shouldCheckCodex = runtime === "codex" && !settings().agentService?.off;
+  const isRunningAgents = isOn("agentService");
+  const shouldCheckCodex = runtime === "codex" && isRunningAgents;
   const agentServiceEngine =
-    shouldCheckCodex || settings().agentService?.off
-      ? undefined
-      : engineOfRuntime(runtime);
+    shouldCheckCodex || !isRunningAgents ? undefined : engineOfRuntime(runtime);
   const needsAgentServiceEngine =
     agentServiceEngine && agentServiceEngine !== engine;
   const [
