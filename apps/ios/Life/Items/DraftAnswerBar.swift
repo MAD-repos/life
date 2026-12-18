@@ -166,16 +166,19 @@ struct DraftAnswerBar: View {
         }
     }
 
-    /// What ••• holds: "No reply needed" (the option that closes it), then the card's other answers that send nothing.
+    /// What ••• holds, as the card's ••• does: "No reply needed" (or, without it, the asker's plain no), the card's
+    /// other answers that send nothing, then the asker's Drop, last and destructive.
     private var moreAnswers: [RequestForOwner.Option] {
         let shownSecond = answers.takeOver == nil ? answers.others.first?.id : nil
-        return [answers.closes].compactMap(\.self) + answers.others.filter { $0.id != shownSecond }
+        let menu = answers.menu
+        return menu.filter { !answers.isDrop($0) } + answers.others.filter { $0.id != shownSecond }
+            + menu.filter { answers.isDrop($0) }
     }
 
     private func moreMenu(_ more: [RequestForOwner.Option]) -> some View {
         Menu {
             ForEach(more, id: \.id) { option in
-                Button {
+                Button(role: answers.isDrop(option) ? .destructive : nil) {
                     pick(option)
                 } label: {
                     Text(option.label)

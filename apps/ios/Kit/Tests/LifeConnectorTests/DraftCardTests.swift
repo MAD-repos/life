@@ -109,6 +109,68 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(DraftAnswers(options: [send, unmarked]).effect(of: unmarked, now: now) == nil)
 }
 
+/// #3557's ••• rules on every draft bar, its own cases (`ModelsTests.wireDrivenEffectLinesAndOverflowClassification`):
+/// beside "No reply needed" the asker's Drop and plain no are gone; without it they live in ••• alone (Drop last and
+/// destructive), never promoted beside Later. The bar and the card read one rule (`RequestForOwner.overflowMenuOptions`).
+@Test func theDraftBarsMoreMenuFollowsTheCardsRules() throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    func options(_ json: String) throws -> [RequestForOwner.Option] {
+        try JSONDecoder.wire.decode([RequestForOwner.Option].self, from: Data(json.utf8))
+    }
+    let send = #"{"id":"send","label":"Send","outgoing":true,"role":"send"}"#
+    // `draftCard`: opaque labels classify by role; the unclosed Drop and the plain no vanish beside "No reply needed".
+    let draftCard = DraftAnswers(
+        options: try options(
+            "[" + send + ","
+                + #"{"id":"opaque-take","label":"Custom label","role":"take-over","takesOver":true},"#
+                + #"{"id":"label-only","label":"I’ll handle it"},{"id":"label-only-no-reply","label":"No reply needed"},"#
+                + #"{"id":"no-reply-2","label":"No reply needed","role":"no-reply","icon":"drop","closes":{"action":"drop","matter":{"id":"m_1","name":"Dinner with Jonas"},"matterOutcome":"closes_matter","remainingSteps":0,"steps":[{"kind":"promise","ref":"obs_1","text":"Reply"}],"todoItems":[]}},"#
+                + #"{"id":"drop","label":"Don’t send","icon":"drop"},{"id":"no","label":"Skip","icon":"no","plainNo":true}]"#
+        ))
+    #expect(draftCard.takeOver?.id == "opaque-take" && draftCard.closes?.id == "no-reply-2")
+    #expect(draftCard.menu.map(\.id) == ["no-reply-2"])
+    #expect(draftCard.others.map(\.id) == ["label-only", "label-only-no-reply"])
+    #expect(draftCard.effect(of: try #require(draftCard.takeOver), now: now) == "Nothing is sent. Life stops drafting.")
+    #expect(
+        draftCard.effect(of: try #require(draftCard.closes), now: now) == "Closes Dinner with Jonas. Nothing is sent.")
+    #expect(draftCard.others.map { draftCard.effect(of: $0, now: now) } == [nil, nil])
+    // `roleOnlyNoReply`: `role: no-reply` is "No reply needed" with no `closes` and a minted id.
+    let roleOnly = DraftAnswers(
+        options: try options(
+            "[" + send + ","
+                + #"{"id":"no-reply-2","label":"No reply needed","role":"no-reply"},{"id":"no","label":"Don’t send","icon":"no","plainNo":true}]"#
+        ))
+    #expect(roleOnly.closes?.id == "no-reply-2" && roleOnly.menu.map(\.id) == ["no-reply-2"] && roleOnly.others.isEmpty)
+    // `draftWithClosingDrop`: the asker's closing "Drop it" is never "No reply needed", and goes beside it.
+    let closingDrop = DraftAnswers(
+        options: try options(
+            "[" + send + ","
+                + #"{"id":"drop-it","label":"Drop it","icon":"drop","ends":"step","closes":{"action":"drop","matter":{"id":"m_1","name":"Dinner with Jonas"},"matterOutcome":"keeps_matter_open","remainingSteps":1,"steps":[{"kind":"promise","ref":"obs_1","text":"Reply"}],"todoItems":[]}},"#
+                + #"{"id":"take-over","label":"I’ll handle it","role":"take-over","takesOver":true},"#
+                + #"{"id":"no-reply-2","label":"No reply needed","role":"no-reply","icon":"drop","closes":{"action":"drop","matter":{"id":"m_1","name":"Dinner with Jonas"},"matterOutcome":"closes_matter","remainingSteps":0,"steps":[{"kind":"promise","ref":"obs_1","text":"Reply"}],"todoItems":[]}}]"#
+        ))
+    #expect(closingDrop.closes?.id == "no-reply-2" && closingDrop.menu.map(\.id) == ["no-reply-2"])
+    #expect(closingDrop.others.isEmpty)
+    let dropIt = try #require(
+        try options(
+            "["
+                + #"{"id":"drop-it","label":"Drop it","icon":"drop","closes":{"action":"drop","matter":{"id":"m_1","name":"Dinner with Jonas"},"matterOutcome":"keeps_matter_open","remainingSteps":1,"steps":[{"kind":"promise","ref":"obs_1","text":"Reply"}],"todoItems":[]}}"#
+                + "]"
+        ).first)
+    #expect(closingDrop.isDrop(dropIt) && closingDrop.effect(of: dropIt, now: now) == "Drops this step. 1 step left.")
+    #expect(
+        closingDrop.effect(of: try #require(closingDrop.closes), now: now)
+            == "Closes Dinner with Jonas. Nothing is sent.")
+    // `draftPlainNoOnly` and `draftDropOnly`: without "No reply needed" they stay, in ••• alone, never beside Later.
+    let plainNo = DraftAnswers(
+        options: try options("[" + send + "," + #"{"id":"no","label":"Don’t send","icon":"no","plainNo":true}]"#))
+    #expect(plainNo.menu.map(\.id) == ["no"] && plainNo.others.isEmpty && plainNo.closes == nil)
+    let dropOnly = DraftAnswers(
+        options: try options("[" + send + "," + #"{"id":"drop","label":"Don’t send","icon":"drop"}]"#))
+    #expect(dropOnly.menu.map(\.id) == ["drop"] && dropOnly.others.isEmpty)
+    #expect(dropOnly.menu.allSatisfy(dropOnly.isDrop))
+}
+
 @Test func theAnswerBarStateMachine() throws {
     let failed = ActionFailure(reason: "Ben wrote since", retry: .allowed, mayHaveHappened: false)
     // Open, then redrafting while they wrote again (Send waits), then under his Later.

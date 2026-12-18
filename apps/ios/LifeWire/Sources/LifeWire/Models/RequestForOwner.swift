@@ -754,28 +754,42 @@ extension RequestForOwner {
     /// Whether `option` is Life’s draft-closing "No reply needed" option, identified strictly by wire role (`no-reply`)
     /// on a draft card (never by option id — minted ids can be `no-reply-2` — label text, or `closes.action == .drop`,
     /// which can belong to an asker’s own Drop option).
-    public func isNoReplyNeeded(_ option: Option) -> Bool {
-        guard draft != nil, !option.isTakeOver, option.outgoing != true else { return false }
+    public func isNoReplyNeeded(_ option: Option) -> Bool { Self.isNoReplyNeeded(option, isDraft: draft != nil) }
+
+    /// `isNoReplyNeeded` for any card's options, a draft's (`isDraft`) or not: the rule `DraftAnswers` shares.
+    public static func isNoReplyNeeded(_ option: Option, isDraft: Bool) -> Bool {
+        guard isDraft, !option.isTakeOver, option.outgoing != true else { return false }
         return option.role == .noReply
     }
 
     /// Whether `option` is an asker’s plain-no option on a draft card (identified strictly by the wire `plainNo` flag,
     /// never by option id or label text), kept out of the main row so it never competes with "I’ll handle it".
-    public func isDraftPlainNo(_ option: Option) -> Bool {
-        guard draft != nil, !option.isTakeOver, option.outgoing != true, !isNoReplyNeeded(option) else { return false }
+    public func isDraftPlainNo(_ option: Option) -> Bool { Self.isDraftPlainNo(option, isDraft: draft != nil) }
+
+    public static func isDraftPlainNo(_ option: Option, isDraft: Bool) -> Bool {
+        guard isDraft, !option.isTakeOver, option.outgoing != true, !isNoReplyNeeded(option, isDraft: isDraft) else {
+            return false
+        }
         return option.plainNo == true
     }
 
     /// Whether `option` is a Drop action distinct from a draft card’s "No reply needed", identified strictly by wire
     /// icon or non-draft drop closure (never by option id or label text).
-    public func isDrop(_ option: Option) -> Bool {
-        guard !isNoReplyNeeded(option) else { return false }
+    public func isDrop(_ option: Option) -> Bool { Self.isDrop(option, isDraft: draft != nil) }
+
+    public static func isDrop(_ option: Option, isDraft: Bool) -> Bool {
+        guard !isNoReplyNeeded(option, isDraft: isDraft) else { return false }
         return option.icon == .drop || option.closes?.action == .drop
     }
 
     /// Whether `option` lives in the card’s top-right ••• menu rather than the bottom pills (SHARED-RULES §2).
     public func isOverflowMenuAction(_ option: Option) -> Bool {
-        isNoReplyNeeded(option) || isDrop(option) || isDraftPlainNo(option)
+        Self.isOverflowMenuAction(option, isDraft: draft != nil)
+    }
+
+    public static func isOverflowMenuAction(_ option: Option, isDraft: Bool) -> Bool {
+        isNoReplyNeeded(option, isDraft: isDraft) || isDrop(option, isDraft: isDraft)
+            || isDraftPlainNo(option, isDraft: isDraft)
     }
 
     /// Whether `option` is eligible to appear in the card’s main bottom answer row: put-offs belong to Later, overflow
@@ -790,11 +804,18 @@ extension RequestForOwner {
     /// The options shown in the card’s top-right ••• menu (SHARED-RULES §2). On a draft card carrying Life’s canonical
     /// "No reply needed" (`closes.action == .drop`), an asker’s plain "Drop" / `plainNo` is intentionally hidden from
     /// both the bottom pills and ••• so the owner is never shown a redundant unclosed drop beside "No reply needed".
-    public var overflowMenuOptions: [Option] {
-        let items = options.filter { $0.takes != .person && !$0.isPutOff && isOverflowMenuAction($0) }
-        let hasNoReply = items.contains { isNoReplyNeeded($0) }
-        let applicable = hasNoReply ? items.filter { !isDrop($0) && !isDraftPlainNo($0) } : items
-        return applicable.filter { !isDrop($0) } + applicable.filter { isDrop($0) }
+    public var overflowMenuOptions: [Option] { Self.overflowMenuOptions(options, isDraft: draft != nil) }
+
+    /// `overflowMenuOptions` for any card's options: the one list the card's ••• and every draft bar's ••• draw.
+    public static func overflowMenuOptions(_ options: [Option], isDraft: Bool) -> [Option] {
+        let items = options.filter {
+            $0.takes != .person && !$0.isPutOff && isOverflowMenuAction($0, isDraft: isDraft)
+        }
+        let hasNoReply = items.contains { isNoReplyNeeded($0, isDraft: isDraft) }
+        let applicable =
+            hasNoReply
+            ? items.filter { !isDrop($0, isDraft: isDraft) && !isDraftPlainNo($0, isDraft: isDraft) } : items
+        return applicable.filter { !isDrop($0, isDraft: isDraft) } + applicable.filter { isDrop($0, isDraft: isDraft) }
     }
 
     /// Plain consequence line built strictly from wire fields (`option.closes`, `role == .takeOver` / `takesOver`,
