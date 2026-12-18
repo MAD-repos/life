@@ -115,7 +115,10 @@ struct VoicesFullScreenContent: View {
     private func skip(_ ref: String) {
         guard case .walk(let walk) = showing,
             let next = walk.next(isOpen: { $0 != ref && openRefs.contains($0) })
-        else { return show(.list) }
+        else {
+            show(.list)
+            return
+        }
         show(.walk(next))
     }
 
@@ -254,8 +257,14 @@ struct VoicesFullScreenContent: View {
 
     private func answer(_ requestForOwner: RequestForOwner, _ id: String) {
         guard hasArrived else { return }
-        if id == AppPillID.skip { return skip(requestForOwner.ref) }
-        if id == requestForOwner.namingOption?.id { return life.startNaming(requestForOwner) }
+        if id == AppPillID.skip {
+            skip(requestForOwner.ref)
+            return
+        }
+        if id == requestForOwner.namingOption?.id {
+            life.startNaming(requestForOwner)
+            return
+        }
         tapped = id
         let option = requestForOwner.options.first { $0.id == id }
         // Who he said it is: the person of its Yes, else his answer's own words ("TV, video or music").
