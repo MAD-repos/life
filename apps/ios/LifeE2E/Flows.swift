@@ -789,8 +789,8 @@ import XCTest
         XCTAssertTrue(app.buttons["Me, It’s me"].exists, "him first when nobody is guessed")
         tapAtRest(element(AID.voicesAnswer("not-relevant")))
         appears(element(AID.askFailure("dec_000000000042")), "the reason it did not go")
-        // Skip the rest (a voice takes no tap in its first half second): the walk ends on the list, the one Life took
-        // named, the refused one still waiting.
+        // Skip the rest (every voice answer is live immediately, Rule 10): the walk ends on the list, the one Life
+        // took named, the refused one still waiting.
         let skip = element(AID.voicesAnswer("life.skip"))
         let mira = app.staticTexts["Is this Mira Moreau?"]
         let named = element(AID.voicesNamed("dec_000000000041"))

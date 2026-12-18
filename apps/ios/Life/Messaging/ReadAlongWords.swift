@@ -6,6 +6,7 @@ import Wire
 struct ReadAlongWords: View {
     let source: ReadAlongSource
     let isCurrent: Bool
+    var isDimmedBeforePlay = true
     var lit: AnyShapeStyle = AnyShapeStyle(Palette.fg)
     var unlit: AnyShapeStyle = AnyShapeStyle(Palette.muted)
     let seek: (Double) -> Void
@@ -16,8 +17,11 @@ struct ReadAlongWords: View {
         let text = source.text
         if let ranges = source.words?.ranges(in: text), !ranges.isEmpty {
             let spoken = source.litWord(at: Int64((playback.heardPosition - source.start) * 1000))
-            // Dim until played, then lit as each word is said (voice is read, not drawn).
-            let isLit = { (index: Int) in isCurrent && (spoken.map { index <= $0 } ?? false) }
+            // Voice cards stay full brightness until playback starts so the owner can read silently (SHARED-RULES §10);
+            // once playing, words said so far stay lit and upcoming words dim.
+            let isLit = { (index: Int) in
+                isCurrent ? (spoken.map { index <= $0 } ?? false) : !isDimmedBeforePlay
+            }
             FlowLayout {
                 ForEach(Array(ranges.enumerated()), id: \.offset) { index, range in
                     Text((text as NSString).substring(with: range) + (index < ranges.count - 1 ? " " : ""))
@@ -32,9 +36,9 @@ struct ReadAlongWords: View {
             }
             .accessibilityElement(children: .ignore).accessibilityLabel(text)
         } else {
-            // No timings: dim until played, then whole.
+            // No timings: full brightness on silent-readable surfaces, else dim until played.
             // At its words' width, so a short note's bubble hugs it.
-            Text(text).foregroundStyle(isCurrent ? lit : unlit).multilineTextAlignment(.leading)
+            Text(text).foregroundStyle(isCurrent || !isDimmedBeforePlay ? lit : unlit).multilineTextAlignment(.leading)
         }
     }
 }

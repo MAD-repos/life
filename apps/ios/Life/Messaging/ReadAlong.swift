@@ -8,6 +8,12 @@ import SwiftUI
 /// show whole; without audio there is no Play. Under Play, its speed (`SpeedPill`, remembered across clips).
 struct ReadAlong: View {
     let source: ReadAlongSource
+    /// Keep unplayed words readable silently without tapping Play (voice naming cards, SHARED-RULES §10).
+    var isDimmedBeforePlay = true
+    /// Circular 44 pt Play disc with inline playback progress and controls beside the transcript.
+    var isVoiceCard = false
+    /// Optional action to cycle to another clip of the same voice.
+    var anotherMoment: (() -> Void)?
     /// Reads a chat note's bytes (`MessagingStore.readChatFile(token:form: .playable)`); a clip needs none.
     var read: ((String) async throws -> Data)?
 
@@ -20,17 +26,63 @@ struct ReadAlong: View {
     private var id: String { source.playbackID }
     private var isCurrent: Bool { playback.playingID == id }
     private var isPlaying: Bool { isCurrent && playback.isPlaying }
+    private var clipDuration: Double? {
+        if case .clip(_, let from, let to) = source.audio, to > from { return to - from }
+        return playback.duration
+    }
+    private var progressFraction: Double {
+        guard isCurrent, let duration = clipDuration, duration > 0 else { return 0 }
+        return min(1, max(0, (playback.heardPosition - source.start) / duration))
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: Metrics.Spacing.m) {
             if source.audio != nil {
-                VStack(spacing: Metrics.Spacing.zero) {
+                if isVoiceCard {
                     playButton
-                    SpeedPill(speed: $speed) { if isCurrent { playback.setRate(Float($0)) } }
+                } else {
+                    VStack(spacing: Metrics.Spacing.zero) {
+                        playButton
+                        SpeedPill(speed: $speed) { if isCurrent { playback.setRate(Float($0)) } }
+                    }
                 }
             }
-            ReadAlongWords(source: source, isCurrent: isCurrent) { begin(at: $0) }
-                .font(.body15).padding(.top, Metrics.Spacing.s)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                ReadAlongWords(
+                    source: source, isCurrent: isCurrent, isDimmedBeforePlay: isDimmedBeforePlay
+                ) { begin(at: $0) }
+                .font(.body15)
+                .padding(.top, isVoiceCard ? Metrics.Spacing.optical : Metrics.Spacing.s)
+
+                if isVoiceCard, isCurrent {
+                    Rectangle()
+                        .fill(Palette.tint)
+                        .frame(height: Metrics.Spacing.optical)
+                        .overlay(alignment: .leading) {
+                            Rectangle()
+                                .fill(Palette.fg)
+                                .scaleEffect(x: progressFraction, anchor: .leading)
+                        }
+                        .clipShape(.rect(cornerRadius: Metrics.Radius.pill))
+                        .accessibilityHidden(true)
+                }
+
+                if isVoiceCard, source.audio != nil || anotherMoment != nil {
+                    HStack(spacing: Metrics.Spacing.m) {
+                        if source.audio != nil {
+                            SpeedPill(speed: $speed) { if isCurrent { playback.setRate(Float($0)) } }
+                        }
+                        if let anotherMoment {
+                            Button("Another moment", action: anotherMoment)
+                                .font(.line).fontWeight(.semibold).foregroundStyle(Palette.muted)
+                                .frame(minHeight: Metrics.tapTarget)
+                                .contentShape(.rect)
+                                .identified(AID.voicesAnother)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onDisappear {
             fetch?.cancel()
@@ -53,10 +105,10 @@ struct ReadAlong: View {
                 }
             }
             .foregroundStyle(failed ? Palette.flag : Palette.fg)
-            .frame(width: Metrics.Spacing.xl, height: Metrics.ratingMark)
-            .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
+            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+            .background(isVoiceCard ? Palette.glass : Palette.bg.opacity(0), in: .circle)
             // The whole target takes the tap, not only the drawn mark (a plain button's default).
-            .contentShape(.rect)
+            .contentShape(.circle)
         }
         .buttonStyle(.plain).disabled(isFetching)
         .accessibilityLabel(

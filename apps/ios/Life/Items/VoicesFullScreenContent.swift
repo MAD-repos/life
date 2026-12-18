@@ -4,16 +4,16 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
-/// The voices page (his pick of 18 Dec 2026, `docs/design/2026-12-18-voice-naming/`): the list of voices waiting is the
-/// way in (`VoicesList`); a row opens that one voice and comes back to the list, "One by one" goes through every voice
-/// and comes back to the list. One voice at a time is the moment first, then Life's guess and its reason, then the
-/// answers: one filled when Life guesses (a person, or TV or a stranger), else the people it may be, him first.
-/// Nothing is named without his own tap on that voice.
+/// The voices page (Group 5, SHARED-RULES §9 & §10):
+/// - Opens on `VoicesList`: inline Play per row, "One by one" walks every waiting voice and returns to the list.
+/// - One voice at a time owns its `PageShell` directly so iPhone Duo open landscape splits cleanly (moment left,
+///   answers right) with counter + `Skip` top right.
+/// - Nothing auto-plays audio: Play starts strictly on tap. Transcripts show at full brightness so he can answer
+///   silently, and every answer is live at once (during playback or with no audio).
+/// - "A stranger", "TV or video" and "Don’t ask again" stay separate; "TV or video" states that it removes this speech
+///   from his conversations; no cream on "Who is this?" (the Ask Life field is there to say who it is).
 struct VoicesFullScreenContent: View {
     private static let pillMinimumScale: CGFloat = 0.7
-    /// How long a voice takes to arrive (`Motion.nextStep`): its answers take no tap until then, so a tap meant for the
-    /// voice that left never lands on the next.
-    private static let arriving: TimeInterval = 0.55
 
     /// What he chose to see: the list, one voice he tapped, or every voice one by one.
     enum Showing: Equatable {
@@ -29,27 +29,35 @@ struct VoicesFullScreenContent: View {
     @State private var clip = 0
     /// The answer he tapped last: its pill spins while Life takes it.
     @State private var tapped: String?
-    /// When the voice shown arrived: taps wait for it to finish arriving.
-    @State private var arrivedAt = Date.distantPast
     @Environment(LifeStore.self) private var life
+    @Environment(Toasts.self) private var toasts: Toasts?
     @Environment(\.calendar) private var calendar
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var size
 
     private var asks: [RequestThreadItem] { life.cards.voiceAsks }
     private var openRefs: [String] { asks.map(\.ref) }
     private var showing: Showing { chosen ?? initialRef.map(Showing.one) ?? .list }
 
-    /// The voice to draw now: the one he chose while it waits; a walk's next waiting one once he answered it.
+    /// The voice to draw now: the one he chose while it waits (or is queued offline so he can inspect/Cancel), or a
+    /// walk's next waiting one once he answered it.
     private var current: RequestForOwner? {
         let isOpen = { (ref: String) in openRefs.contains(ref) }
-        let ref: String? =
-            switch showing {
-            case .list: nil
-            case .one(let ref): isOpen(ref) ? ref : nil
-            case .walk(let walk): isOpen(walk.ref) ? walk.ref : walk.next(isOpen: isOpen)?.ref
-            }
-        return ref.flatMap { ref in asks.first { $0.ref == ref }?.requestForOwner }
+        switch showing {
+        case .list:
+            return nil
+        case .one(let ref):
+            if let open = asks.first(where: { $0.ref == ref })?.requestForOwner { return open }
+            if life.cards.isQueued(ref) { return life.cards.ask(ref)?.requestForOwner }
+            return nil
+        case .walk(let walk):
+            let ref = isOpen(walk.ref) ? walk.ref : walk.next(isOpen: isOpen)?.ref
+            return ref.flatMap { id in asks.first { $0.ref == id }?.requestForOwner }
+        }
+    }
+
+    private var walkCounter: String? {
+        if case .walk(let walk) = showing { return walk.counter }
+        return nil
     }
 
     private var action: ActionState<ActionProof> { current.map { life.state(of: .answer(ref: $0.ref)) } ?? .idle }
@@ -59,27 +67,43 @@ struct VoicesFullScreenContent: View {
     private var isAnswered: Bool { action.isConfirmed(isSend: false) }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
+        Group {
             if let ownerRequest = current {
-                voice(ownerRequest).id(ownerRequest.ref).appears(Motion.nextStep)
-            } else {
-                VoicesList(
-                    named: life.cards.namedVoices.filter { !openRefs.contains($0.ref) },
-                    heard: heard,
-                    open: { ref in show(.one(ref)) },
-                    oneByOne: { CardWalk(openRefs, isOpen: { _ in true }).map { show(.walk($0)) } }
+                PageShell(
+                    trailingLabel: walkCounter,
+                    hasTrailing: !life.cards.isQueued(ownerRequest.ref),
+                    trailing: { skipButton(ownerRequest.ref) },
+                    content: {
+                        voiceContextPane(ownerRequest)
+                            .id(ownerRequest.ref)
+                            .appears(Motion.nextStep)
+                    },
+                    actions: {
+                        voiceActionsPane(ownerRequest)
+                            .id(ownerRequest.ref)
+                            .appears(Motion.nextStep)
+                    }
                 )
-                .appears(Motion.replaces)
+            } else {
+                PageShell {
+                    VoicesList(
+                        named: life.cards.namedVoices.filter { !openRefs.contains($0.ref) },
+                        heard: heard,
+                        open: { ref in show(.one(ref)) },
+                        oneByOne: { CardWalk(openRefs, isOpen: { _ in true }).map { show(.walk($0)) } }
+                    )
+                    .appears(Motion.replaces)
+                }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
         .motion(Motion.standard, value: current?.ref)
         // The waiting voices changed: a walk keeps what came since at its end and its place; a voice he tapped and
-        // answered gives way to the list.
+        // answered gives way to the list unless he is inspecting its queued state.
         .onChange(of: openRefs) { _, refs in
             switch showing {
             case .list: break
-            case .one(let ref): if !refs.contains(ref) { chosen = .list }
+            case .one(let ref):
+                if !refs.contains(ref), !life.cards.isQueued(ref) { chosen = .list }
             case .walk(let walk):
                 let more = walk.adding(refs)
                 chosen =
@@ -93,11 +117,18 @@ struct VoicesFullScreenContent: View {
         }
         .onChange(of: current?.ref) { previous, ref in
             if let previous, life.cards.naming == previous { life.cards.naming = nil }
-            (clip, tapped, arrivedAt) = (0, nil, Date())
+            (clip, tapped) = (0, nil)
             if let ref { forgetEarlierAnswer(ref) }
             life.cards.changeOpenedAsk(id: presentationID, ref.map { .open($0) } ?? .clear)
         }
         .onDisappear { life.cards.closeOpenedAsk(id: presentationID) }
+    }
+
+    private func skipButton(_ ref: String) -> some View {
+        Button(UICopy.skip) { skip(ref) }
+            .font(.metaStrong)
+            .foregroundStyle(Palette.fg)
+            .identified(AID.voicesAnswer(AppPillID.skip))
     }
 
     /// A voice back after an answer that went through (an undo, Later, Life asking again) arrives fresh: its old done
@@ -122,13 +153,13 @@ struct VoicesFullScreenContent: View {
         show(.walk(next))
     }
 
-    // MARK: One voice
+    // MARK: One voice — Duo split panes (moment left; answers right)
 
-    private func voice(_ ownerRequest: RequestForOwner) -> some View {
+    private func voiceContextPane(_ ownerRequest: RequestForOwner) -> some View {
         let isNaming = life.cards.naming == ownerRequest.ref
+        let isQueued = life.cards.isQueued(ownerRequest.ref)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                // Its own question: "Yes" answers the name in it.
                 Text(ownerRequest.question.isEmpty ? "Who is this?" : ownerRequest.question)
                     .font(.header)
                     .foregroundStyle(Palette.fg)
@@ -137,28 +168,60 @@ struct VoicesFullScreenContent: View {
                     .foregroundStyle(Palette.muted)
             }
 
-            if hasHeld { heldLine }
             if !ownerRequest.clips.isEmpty { moment(ownerRequest) }
 
             if !isNaming, let why = why(ownerRequest) {
-                Text(why).font(.line).foregroundStyle(Palette.ai)
+                Text(why)
+                    .font(.line)
+                    .foregroundStyle(Palette.ai)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            if !isNaming, ownerRequest.suggestedParty == nil, ownerRequest.namingOption != nil {
-                // No guess, even when Life is sure it hears TV or a stranger: him first, then the people it may be.
-                // One tap names the voice.
+            if !isNaming, !isQueued, ownerRequest.voiceGuessedOption == nil, ownerRequest.namingOption != nil {
+                // No guess: him first, then who was there. One tap names the voice at once.
                 let likely = ownerRequest.likelyPeople.filter { !$0.isOwner }.prefix(5)
-                PersonChips(people: [.owner] + likely) { party in
-                    guard hasArrived else { return }
-                    pickVoiceCandidate(party, on: ownerRequest, life: life)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    Text("Who was there")
+                        .font(.line)
+                        .foregroundStyle(Palette.muted)
+                    PersonChips(people: [.owner] + likely) { party in
+                        pickVoiceCandidate(party, on: ownerRequest)
+                    }
                 }
             }
+        }
+        .allowsHitTesting(!isRunning && !isAnswered)
+    }
 
-            if isNaming {
+    private func voiceActionsPane(_ ownerRequest: RequestForOwner) -> some View {
+        let isNaming = life.cards.naming == ownerRequest.ref
+        let isQueued = life.cards.isQueued(ownerRequest.ref)
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            if !isNaming, let reach = ownerRequest.voiceReachLine {
+                Text(reach)
+                    .font(.line)
+                    .foregroundStyle(Palette.muted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+            }
+
+            if isQueued {
+                QueuedAnswerView(
+                    chosenLabel: queuedLabel(ownerRequest),
+                    isSending: life.cards.isSavingQueued(ownerRequest.ref) || isRunning,
+                    cancelID: AID.askCancelQueued(ownerRequest.ref)
+                ) {
+                    tapped = nil
+                    Motion.animate { life.cancelQueued(ownerRequest.ref) }
+                }
+                .appears(Motion.fade)
+            } else if isNaming {
                 naming(ownerRequest)
             } else {
                 answers(ownerRequest)
             }
+
             // His last tap that did not go through, until he taps again.
             if case .failed(let failure, _) = action {
                 Text(failure.line(sends: false))
@@ -182,24 +245,19 @@ struct VoicesFullScreenContent: View {
         }
     }
 
-    private var hasArrived: Bool { Date().timeIntervalSince(arrivedAt) >= Self.arriving }
-
-    /// Life has no guess to put first: the people it may be are the answer, him first.
-    private func isWhoCard(_ ownerRequest: RequestForOwner) -> Bool {
-        ownerRequest.filled?.takes != nil
-    }
-
     /// Life's reason for its guess, in its own words; none without a guess.
     private func why(_ ownerRequest: RequestForOwner) -> String? {
-        guard let guess = ownerRequest.suggestedParty else { return nil }
-        return ownerRequest.voiceGuesses?.first { $0.person.ref == guess.ref }?.why
+        if let guess = ownerRequest.suggestedParty {
+            return ownerRequest.voiceGuesses?.first { $0.person.ref == guess.ref }?.why
+        }
+        return ownerRequest.voiceGuesses?.first?.why
     }
 
-    /// When it was heard last and in which conversation: "Heard Wed at 16:24 · Lunch with Sam".
+    /// When it was heard last and in which conversation: "Dinner at Paul’s · Wed at 16:24".
     private func heardLine(_ ownerRequest: RequestForOwner) -> String {
-        let latest = ownerRequest.clips.max { ($0.at ?? .distantPast) < ($1.at ?? .distantPast) }
+        let latest = ownerRequest.latestVoiceClip
         let when = latest.flatMap(heard).map { "Heard " + $0 } ?? "Heard"
-        return [when, latest?.conversation].compactMap(\.self).joined(separator: " · ")
+        return [latest?.conversation, when].compactMap(\.self).joined(separator: " · ")
     }
 
     /// "today at 16:24" or "Wed at 16:24", in the zone it was heard in.
@@ -212,51 +270,61 @@ struct VoicesFullScreenContent: View {
         return day + " at " + at.clock(in: zone)
     }
 
-    private var hasHeld: Bool { (life.cards.read.value?.voices ?? []).contains { life.cards.isQueued($0.ref) } }
-
-    /// His answers taken while Life is out of reach, said so he knows they were kept.
-    private var heldLine: some View {
-        let count = (life.cards.read.value?.voices ?? []).count { life.cards.isQueued($0.ref) }
-        return Text("\(count == 1 ? "1 answer" : "\(count) answers"): \(UICopy.queued.lowercased())")
-            .font(.line).foregroundStyle(Palette.muted)
-    }
-
+    /// Moment card: 44 pt Play disc (plays strictly on tap), full-brightness readable transcript, progress bar while
+    /// playing, and Speed + Another moment side by side.
     private func moment(_ requestForOwner: RequestForOwner) -> some View {
         let shown = requestForOwner.clips[clip % requestForOwner.clips.count].trimmed()
-        return VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            ReadAlong(source: .init(shown)).id("\(requestForOwner.ref)-\(clip)")
-            if requestForOwner.clips.count > 1 {
-                Button("Another moment") { clip += 1 }
-                    .font(.line).fontWeight(.semibold).foregroundStyle(Palette.fg)
-                    .identified(AID.voicesAnother)
-                    .padding(.leading, Metrics.tapTarget + Metrics.Spacing.m)
-            }
-        }
+        let nextMoment: (() -> Void)? = requestForOwner.clips.count > 1 ? { clip += 1 } : nil
+        return ReadAlong(
+            source: .init(shown),
+            isDimmedBeforePlay: false,
+            isVoiceCard: true,
+            anotherMoment: nextMoment
+        )
+        .id("\(requestForOwner.ref)-\(clip)")
         .padding(Metrics.Spacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(Palette.tint)
     }
 
     private func answers(_ requestForOwner: RequestForOwner) -> some View {
-        // Life's guess, filled: "Yes" to the person it names, or what it hears (TV, a stranger).
-        let guessed = isWhoCard(requestForOwner) ? nil : requestForOwner.filled
+        // Cream only when Life has a guess (person, TV, or stranger); never cream on "Who is this?" (SHARED-RULES §10).
+        let guessed = requestForOwner.voiceGuessedOption
+        let rest = requestForOwner.options.filter { option in
+            if option == guessed { return false }
+            // On "Who is this?" (no guess), the Ask Life field ("Say who it is") replaces a "Someone else" pill.
+            if guessed == nil, option.id == RequestForOwner.VoiceOptionID.thisIs { return false }
+            return true
+        }
         return VStack(spacing: Metrics.Spacing.s) {
             if let guessed {
-                pill(guessed.label, .filled, id: guessed.id) { answer(requestForOwner, guessed.id) }
+                pill(
+                    requestForOwner.voiceDisplayLabel(for: guessed, isPrimary: true), .filled,
+                    size: .large, id: guessed.id
+                ) { answer(requestForOwner, guessed.id) }
             }
-            // Life's other answers, its labels as written, then Skip: two to a line, an odd last one the full width.
-            let rest = requestForOwner.options.filter { $0 != guessed }
-            let quiet = rest.map { ($0.label, $0.id) } + [(UICopy.skip, AppPillID.skip)]
+            // Quiet options two to a row, stacking cleanly at accessibility Dynamic Type sizes.
             PairsOrStack(spacing: Metrics.Spacing.s, isStacked: size.isAccessibilitySize) {
-                ForEach(quiet, id: \.1) { label, id in
-                    pill(label, .quiet, id: id) { answer(requestForOwner, id) }
+                ForEach(rest, id: \.id) { option in
+                    pill(
+                        requestForOwner.voiceDisplayLabel(for: option, isPrimary: false), .quiet,
+                        size: .row, id: option.id
+                    ) { answer(requestForOwner, option.id) }
                 }
+            }
+            if let mediaNote = requestForOwner.voiceMediaNote {
+                Text(mediaNote)
+                    .font(.threadCaption)
+                    .foregroundStyle(Palette.muted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, Metrics.Spacing.xs)
             }
         }
     }
 
     private func answer(_ requestForOwner: RequestForOwner, _ id: String) {
-        guard hasArrived else { return }
         if id == AppPillID.skip {
             skip(requestForOwner.ref)
             return
@@ -267,17 +335,79 @@ struct VoicesFullScreenContent: View {
         }
         tapped = id
         let option = requestForOwner.options.first { $0.id == id }
-        // Who he said it is: the person of its Yes, else his answer's own words ("TV or video").
         let who =
-            id == requestForOwner.filled?.id ? requestForOwner.suggestedParty?.name ?? option?.label : option?.label
+            id == RequestForOwner.VoiceOptionID.isThem
+            ? requestForOwner.suggestedParty?.name ?? option?.label
+            : option.map { requestForOwner.voiceDisplayLabel(for: $0, isPrimary: false) }
         let target = life.pairedLife
+        let wasWalk: Bool = if case .walk = showing { true } else { false }
         Task {
             await life.answerNaming(requestForOwner, option.flatMap(requestForOwner.answer), who: who, for: target)
+            notifyNamedIfWalk(wasWalk: wasWalk, ref: requestForOwner.ref, who: who)
         }
     }
 
+    private func pickVoiceCandidate(_ party: Party, on ownerRequest: RequestForOwner) {
+        let target = life.pairedLife
+        let wasWalk: Bool = if case .walk = showing { true } else { false }
+        Task {
+            await life.answerNaming(
+                ownerRequest, ownerRequest.answer(naming: .person(party.ref)), who: party.name, for: target)
+            notifyNamedIfWalk(wasWalk: wasWalk, ref: ownerRequest.ref, who: party.name)
+        }
+    }
+
+    private func createVoiceCandidate(_ name: String, on ownerRequest: RequestForOwner) {
+        let target = life.pairedLife
+        let wasWalk: Bool = if case .walk = showing { true } else { false }
+        Task {
+            await life.answerNaming(
+                ownerRequest, ownerRequest.answer(naming: .name(name)), who: name, for: target)
+            notifyNamedIfWalk(wasWalk: wasWalk, ref: ownerRequest.ref, who: name)
+        }
+    }
+
+    /// Posts a brief confirmation toast with Undo via `ToastHost` when a voice answer lands during a walk.
+    private func notifyNamedIfWalk(wasWalk: Bool, ref: String, who: String?) {
+        guard wasWalk, let who, !who.isEmpty else { return }
+        let landed = life.state(of: .answer(ref: ref)).isConfirmed(isSend: false) || life.cards.isQueued(ref)
+        guard landed else { return }
+        let target = life.pairedLife
+        toasts?.post(
+            Toast(
+                mark: .tick,
+                isDone: true,
+                title: "\(who), named",
+                action: Toast.Action(label: GlanceCopy.undo) {
+                    if life.cards.isQueued(ref) {
+                        life.cancelQueued(ref)
+                        show(.one(ref))
+                    } else {
+                        Task {
+                            await life.undo(ref, for: target)
+                            show(.one(ref))
+                        }
+                    }
+                }
+            ),
+            about: .voiceNamed,
+            stay: .seconds(3.5)
+        )
+    }
+
+    private func queuedLabel(_ ownerRequest: RequestForOwner) -> String? {
+        if let named = life.cards.namedVoices.first(where: { $0.ref == ownerRequest.ref }) { return named.who }
+        guard let entry = life.cards.queued.entry(for: ownerRequest.ref) else { return nil }
+        if let name = entry.request.name, !name.isEmpty { return name }
+        guard let id = entry.request.options.first,
+            let option = ownerRequest.options.first(where: { $0.id == id })
+        else { return nil }
+        return ownerRequest.voiceDisplayLabel(for: option, isPrimary: false)
+    }
+
     private func pill(
-        _ title: String, _ kind: PillStyle.Kind, id: String, action: @escaping () -> Void
+        _ title: String, _ kind: PillStyle.Kind, size pillSize: PillStyle.Size, id: String,
+        action: @escaping () -> Void
     ) -> some View {
         // The tapped pill spins while Life takes it, then turns done for the moment before the next voice; the others
         // fade and wait.
@@ -290,7 +420,7 @@ struct VoicesFullScreenContent: View {
                 Text(title).font(.heading).accessibleLineLimit().minimumScaleFactor(Self.pillMinimumScale)
             }
         }
-        .answerPill(kind, isBusy: isRunning && isMine, isDone: isDone, isDimmed: isWaiting)
+        .answerPill(kind, size: pillSize, isBusy: isRunning && isMine, isDone: isDone, isDimmed: isWaiting)
         .identified(AID.voicesAnswer(id))
     }
 
@@ -298,28 +428,12 @@ struct VoicesFullScreenContent: View {
     private func naming(_ requestForOwner: RequestForOwner) -> some View {
         let (suggested, others, newName) = life.cards.namingPeople(for: requestForOwner, among: life.people.value)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            pill(GlanceCopy.back, .quiet, id: "back") { life.cards.naming = nil }
+            pill(GlanceCopy.back, .quiet, size: .row, id: "back") { life.cards.naming = nil }
             PersonPickList(
                 suggested: suggested, others: others, newName: newName,
-                pick: { party in pickVoiceCandidate(party, on: requestForOwner, life: life) },
-                create: { name in createVoiceCandidate(name, on: requestForOwner, life: life) }
+                pick: { party in pickVoiceCandidate(party, on: requestForOwner) },
+                create: { name in createVoiceCandidate(name, on: requestForOwner) }
             )
         }
-    }
-}
-
-@MainActor private func pickVoiceCandidate(_ party: Party, on ownerRequest: RequestForOwner, life: LifeStore) {
-    let target = life.pairedLife
-    Task {
-        await life.answerNaming(
-            ownerRequest, ownerRequest.answer(naming: .person(party.ref)), who: party.name, for: target)
-    }
-}
-
-@MainActor private func createVoiceCandidate(_ name: String, on ownerRequest: RequestForOwner, life: LifeStore) {
-    let target = life.pairedLife
-    Task {
-        await life.answerNaming(
-            ownerRequest, ownerRequest.answer(naming: .name(name)), who: name, for: target)
     }
 }

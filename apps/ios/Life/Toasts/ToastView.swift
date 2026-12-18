@@ -38,7 +38,7 @@ struct ToastView: View {
             .padding(.horizontal, Metrics.gutter)
             .onChange(of: isHeld) { if !isHeld { settle() } }
             .task(id: Time(posting: entry.posting, isStopped: isHeld || isOpen)) { await leaveInTime() }
-            .accessibilityElement(children: .ignore)
+            .accessibilityElement(children: toast.action == nil ? .ignore : .contain)
             .accessibilityAddTraits(toast.more == nil ? [] : .isButton)
             .accessibilityLabel(toast.spoken)
             .accessibilityValue(toast.more ?? "")
@@ -55,6 +55,7 @@ struct ToastView: View {
                     mark
                     title
                     detail
+                    actionButton
                 }
                 .fixedSize()
                 HStack(spacing: Metrics.Spacing.s) {
@@ -63,6 +64,7 @@ struct ToastView: View {
                         title
                         detail
                     }
+                    actionButton
                 }
             }
             // New words come in focus as the old go out of it, in the same capsule.
@@ -83,6 +85,19 @@ struct ToastView: View {
 
     @ViewBuilder private var detail: some View {
         if let detail = toast.detail { Text(detail).font(.line).foregroundStyle(Palette.muted) }
+    }
+
+    @ViewBuilder private var actionButton: some View {
+        if let action = toast.action {
+            Button(action.label) {
+                toasts.dismiss(entry.subject)
+                action.run()
+            }
+            .font(.lineStrong)
+            .foregroundStyle(Palette.ai)
+            .buttonStyle(.plain)
+            .padding(.leading, Metrics.Spacing.xs)
+        }
     }
 
     /// From the first touch, so a finger resting on a toast holds it too.

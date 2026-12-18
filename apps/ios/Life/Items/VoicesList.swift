@@ -3,9 +3,10 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
-/// The voices page's way in (his pick of 18 Dec 2026): every voice waiting, each row Life's question about it and one
-/// line of why, or where and when it was heard. Nothing ticked, nothing answered here: a row opens that voice, and
-/// "One by one" goes through them all. Under them, what he named since the app started.
+/// The voices page's way in (Rule 10, `5-voices/design/index.html`): every voice waiting, each row with a 44 pt inline
+/// Play button, Life's concise guess or conversation title, and one detail line. Nothing ticked, nothing confirmed in
+/// bulk: a row opens that voice, and "One by one" walks them all. Under them, what he named since the app started
+/// (tapping a queued one opens it to inspect or Cancel).
 struct VoicesList: View {
     /// The voices he answered that no longer wait, oldest first.
     let named: [ThreadRequests.NamedVoice]
@@ -14,7 +15,12 @@ struct VoicesList: View {
     let open: (String) -> Void
     let oneByOne: () -> Void
     @Environment(LifeStore.self) private var life
+    @Environment(PlaybackStore.self) private var playback
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(SpeedPill.key) private var speed: Double = 1
+    @State private var fetchingID: String?
+    @State private var failedID: String?
+    @State private var playTask: Task<Void, Never>?
 
     private var waiting: [RequestForOwner] { life.cards.voiceAsks.compactMap(\.requestForOwner) }
 
@@ -27,69 +33,208 @@ struct VoicesList: View {
                     isSettled: true,
                     mark: .tick
                 )
+                Button(PhoneCopy.backToChat) { dismiss() }
+                    .buttonStyle(.pill(.quiet))
             } else {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    Text(waiting.count == 1 ? "Name one voice" : "Name \(waiting.count) voices")
+                    Text(waiting.count == 1 ? "1 voice to name" : "\(waiting.count) voices to name")
                         .font(.header)
                         .foregroundStyle(Palette.fg)
-                    Text(waiting.count == 1 ? "Tap it to listen" : "Tap one, or go one by one")
+                    Text("Best with headphones.")
                         .font(.line)
                         .foregroundStyle(Palette.muted)
                 }
-                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                    ForEach(waiting, id: \.ref) { voice in
-                        ChatLinkRow(
-                            title: voice.question.isEmpty ? "Who is this?" : voice.question,
-                            face: .mark(.wave),
-                            detail: detail(voice),
-                            accessibilityID: AID.voicesListRow(voice.ref)
-                        ) { open(voice.ref) }
-                    }
-                }
-            }
 
-            if waiting.count > 1 {
-                Button("One by one", action: oneByOne)
-                    .buttonStyle(.pill(.filled))
-                    .identified(AID.voicesOneByOne)
-            } else if waiting.isEmpty {
-                Button(PhoneCopy.backToChat) { dismiss() }
-                    .buttonStyle(.pill(.quiet))
+                if waiting.count > 1 {
+                    Button("One by one", action: oneByOne)
+                        .buttonStyle(.pill(.filled, size: .large))
+                        .identified(AID.voicesOneByOne)
+                }
+
+                VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                    ForEach(waiting, id: \.ref) { voice in waitingRow(voice) }
+                }
             }
 
             if !named.isEmpty {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                    Text("Named just now").font(.line).foregroundStyle(Palette.muted)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                    Text("Named just now")
+                        .font(.metaStrong)
+                        .foregroundStyle(Palette.muted)
                     ForEach(named, id: \.ref) { voice in namedRow(voice) }
                 }
-                .padding(.top, Metrics.Spacing.xl - Metrics.Spacing.l)  // a section apart, not under the button
+                .padding(.top, Metrics.Spacing.s)
             }
+        }
+        .onDisappear {
+            playTask?.cancel()
         }
     }
 
-    /// Life's reason for its guess, else the conversation it was heard in, then when.
-    private func detail(_ voice: RequestForOwner) -> String? {
-        let latest = voice.clips.max { ($0.at ?? .distantPast) < ($1.at ?? .distantPast) }
-        let guess = voice.suggestedParty.flatMap { party in
-            voice.voiceGuesses?.first { $0.person.ref == party.ref }?.why
-        }.map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 }
-        let line = [guess ?? latest?.conversation, latest.flatMap(heard)].compactMap(\.self)
-        return line.isEmpty ? nil : line.joined(separator: " · ")
+    private func waitingRow(_ voice: RequestForOwner) -> some View {
+        let clip = voice.latestVoiceClip?.trimmed()
+        let source = clip.map(ReadAlongSource.init)
+        return HStack(spacing: Metrics.Spacing.m) {
+            if let source, source.audio != nil {
+                inlinePlayButton(source)
+            } else {
+                Glyph(.wave, size: 18)
+                    .foregroundStyle(Palette.muted)
+                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                    .background(Palette.tint, in: .circle)
+                    .accessibilityHidden(true)
+            }
+            Button {
+                open(voice.ref)
+            } label: {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                    Text(voice.voiceListRowTitle)
+                        .font(.heading)
+                        .foregroundStyle(voice.isVoiceListRowGuess ? Palette.ai : Palette.fg)
+                        .accessibleLineLimit()
+                    if let sub = detail(voice) {
+                        Text(sub)
+                            .font(.line)
+                            .foregroundStyle(Palette.muted)
+                            .accessibleLineLimit()
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .identified(AID.voicesListRow(voice.ref))
+        }
     }
 
-    /// A voice he answered: a sage tick, who he said it is, and when it was heard.
-    private func namedRow(_ voice: ThreadRequests.NamedVoice) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
-            Glyph(.tick, size: 14).foregroundStyle(Palette.ok).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-                Text(voice.who).font(.threadBody).foregroundStyle(Palette.fg)
-                if let when = voice.heard.flatMap(heard) {
-                    Text([voice.heard?.conversation, when].compactMap(\.self).joined(separator: " · "))
-                        .font(.line).foregroundStyle(Palette.muted)
+    /// 44 pt inline Play/Pause disc (Rule 10): plays strictly on tap, never automatically.
+    private func inlinePlayButton(_ source: ReadAlongSource) -> some View {
+        let id = source.playbackID
+        let isCurrent = playback.playingID == id
+        let isPlaying = isCurrent && playback.isPlaying
+        let isFetching = fetchingID == id
+        let hasFailed = failedID == id
+        return Button {
+            if isPlaying {
+                playback.pause()
+            } else if isCurrent {
+                playback.resume()
+            } else {
+                playInline(source)
+            }
+        } label: {
+            Group {
+                if isFetching {
+                    Spinner(size: .small)
+                } else if hasFailed {
+                    Image(systemName: "exclamationmark").font(.lineStrong).accessibilityHidden(true)
+                } else {
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.lineStrong)
+                        .accessibilityHidden(true)
                 }
+            }
+            .foregroundStyle(hasFailed ? Palette.flag : Palette.fg)
+            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+            .background(Palette.glass, in: .circle)
+            .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .disabled(isFetching)
+        .accessibilityLabel(
+            isFetching
+                ? PhoneCopy.loadingTheRecording
+                : hasFailed ? PhoneCopy.couldntLoadTheRecording : isPlaying ? GlanceCopy.pause : GlanceCopy.play
+        )
+    }
+
+    private func playInline(_ source: ReadAlongSource) {
+        let id = source.playbackID
+        playTask?.cancel()
+        fetchingID = id
+        failedID = nil
+        playTask = Task {
+            let played = await playback.play(source, at: 0, id: id)
+            if fetchingID == id { fetchingID = nil }
+            guard !Task.isCancelled else {
+                if played, playback.playingID == id { playback.stop() }
+                return
+            }
+            if played { playback.setRate(Float(speed)) } else { failedID = id }
+        }
+    }
+
+    /// Conversation and time when the title is a guess, else the voice's quote and time.
+    private func detail(_ voice: RequestForOwner) -> String? {
+        let latest = voice.latestVoiceClip
+        if voice.isVoiceListRowGuess {
+            let line = [latest?.conversation, latest.flatMap(heard)].compactMap(\.self)
+            return line.isEmpty ? nil : line.joined(separator: " · ")
+        }
+        if let text = latest?.trimmed().text, !text.isEmpty {
+            return "“\(text)”"
+        }
+        return latest.flatMap(heard)
+    }
+
+    /// A voice he answered: neutral/initial circle, who he said it is, conversation/time, and either
+    /// "Waiting for your computer…" (tappable to open and Cancel) or a sage checkmark.
+    private func namedRow(_ voice: ThreadRequests.NamedVoice) -> some View {
+        let isQueued = life.cards.isQueued(voice.ref)
+        let row = HStack(spacing: Metrics.Spacing.m) {
+            Circle()
+                .fill(Palette.tint)
+                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                .overlay {
+                    if let initial = voice.who.first {
+                        Text(String(initial).uppercased())
+                            .font(.heading)
+                            .foregroundStyle(Palette.fg)
+                    }
+                }
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                Text(voice.who)
+                    .font(.heading)
+                    .foregroundStyle(Palette.fg)
+                    .accessibleLineLimit()
+                let sub = [voice.heard?.conversation, voice.heard.flatMap(heard)].compactMap(\.self)
+                    .joined(separator: " · ")
+                if !sub.isEmpty {
+                    Text(sub)
+                        .font(.line)
+                        .foregroundStyle(Palette.muted)
+                        .accessibleLineLimit()
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if isQueued {
+                Text(UICopy.queued)
+                    .font(.threadCaption)
+                    .foregroundStyle(Palette.muted)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Glyph(.tick, size: 14)
+                    .foregroundStyle(Palette.ok)
+                    .padding(Metrics.Spacing.xs)
+                    .background(Palette.ok.opacity(Metrics.Opacity.wash), in: .circle)
+                    .accessibilityHidden(true)
             }
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(AID.voicesNamed(voice.ref))
+
+        return Group {
+            if isQueued {
+                Button {
+                    open(voice.ref)
+                } label: {
+                    row.contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            } else {
+                row
+            }
+        }
     }
 }
