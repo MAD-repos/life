@@ -51,19 +51,24 @@ Use existing Life keys for continuity. Associate them with observed T3 IDs where
 5. On explicit Stop, revoke further action authority immediately, reject new descendants and returns, interrupt the relevant work and escalate to process stop if necessary without killing unrelated work. Record any confirmed effects. On process loss, reconcile against known receipts before offering continuation. An interrupted owner ask is never replayed on speculation.
 6. Settle the Life entry once from a verified terminal outcome. Store public output and delivery evidence separately. If a commitment remains, retain the responsible assignment and return path. On a reconnect, present the same answer and any later result without starting another turn.
 
+### What authorizes work
+
+Give each thread one fixed power and subject. A changed subject, account or power requires a new authorization boundary. Start by testing one project per Life agent with separate assignment threads. [Turn claims](../../apps/server/src/agent-service/agent-turns/run-agent-turn.ts) already serialize managed turns per agent. That does not protect a later turn from a delayed call.
+
+Use the existing [managed grant](../../apps/server/src/agent-service/runtimes/session-tool-credentials.ts) and [tool checks](../../apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts). The permanent manual key is explicitly excluded from the active managed assignment. A thread ID and “some turn is open” are insufficient. Hold a call from A, stop A, open B on exactly the same subject and deliver A's call. A must fail with no effect while B succeeds. Repeat after credential reload, loss of the Life process and reconnection.
+
+Start with provider configuration, existing hooks and a Life-owned connection whose credential expires with the original turn. Verify a warm provider actually changes its credential. If upstream cannot express that lifetime, first isolate the connection per authorized execution while preserving native history. If this fails, seek a single shared upstream change for trustworthy execution identity. Never modify three provider loops to infer origin.
+
+T3 supplies built-in tools independently of the ordinary MCP disable list at the tested pin. Test what the agent actually receives. Prefer a supported capability allowlist with a safe default for unknown additions. If missing, seek one upstream control at capability assignment. Keep the T3 scheduler and independent launches unavailable. Life remains the only source of durable wakes. Verify provider-native helpers separately, including inherited powers, Stop and spend. A reader needs actual execution isolation in addition to restricted tools.
+
 ### Native helpers and durable work
 
-Default to the T3 agent's judgment about using helpers. Enforce the grant across the entire mechanism. A helper permitted inside an existing task should not require the agent to understand Life's lease machinery.
+T3 owns native child creation, queueing, retries, status, result events and completion notifications within authorized work. Derive the phone's progress from those events. Avoid a second child registry, reservation protocol or polling loop in Life. Life retains the ask, its authority and revocation, actual effects and any commitment still owed after the thread ends.
 
-| Boundary | Positive case | Negative or ambiguous case |
-| --- | --- | --- |
-| Before task acceptance | Check parent, requested capability and provider. Reserve the exact task once. | Unauthorized, remote, nested, alternate-launch, scheduler and lost-authorization trials create no child, inference or parent continuation. |
-| Before inference or retry | Confirm the exact reservation, subject, current grant, power and active recipient. | Stop, changed account, downgraded power or stale reservation prevents the next request. Preserve a visible outcome for already accepted work. |
-| Before every effect | Check the actual invocation and current target at the existing tool or process boundary. | A copied connection, stale call, alias, missing guard or newly installed connector gains no rights. Test with inert sinks. |
-| When a result arrives | Recognize the task and intended recipient across inline completion and later events. A fresh authorized continuation may compose a result. | A duplicate, wrong recipient, changed owner request, deleted entry or cancelled task cannot silently publish or trigger inference. |
-| When the original thread is idle or gone | Deliver through the existing named assignment and explicit result wait when authorized. Preserve remaining work if the recipient is unavailable. | No inferred main wake. No assignment created solely to hide a lost native completion. Make unresolved responsibility visible. |
-
-A durable worker can outlive a thread. A helper need not. If the owner expects a final comparison after the main turn ends, one responsible assignment must own that result before returning. Life should expose the responsibility and only confirm it after it has been recorded. Who to involve, how to combine evidence and whether more work is useful remain T3-agent decisions.
+- A permitted short helper can finish inside the parent turn. Match task and result by identity. Publish the parent's final answer once.
+- A late result can inform an authorized continuation. Arrival alone cannot restart a stopped, deleted, superseded or expired ask. Check the recipient, current direction and grant before further inference. If no continuation is authorized, preserve the outcome without starting one.
+- When a comparison is still owed after the main turn ends, one responsible assignment owns it. Reuse an explicit result wait and delivery destination. The T3 agent decides who to involve and how to combine evidence.
+- Test unauthorized launches at the common boundary. An unclaimed attempt must create no child, inference or parent wake. Block the capability if this cannot be enforced. Cover provider-native helpers as well as T3 commands. No new Life RPC per internal helper transition.
 
 ## Installation and maintenance
 
@@ -73,6 +78,25 @@ A durable worker can outlive a thread. A helper need not. If the owner expects a
 - Establish a single writer per component. Life updates its signed bundle. Expose T3's version discovery and supported maintenance only where they can safely own the installed component. Show the installed version, available update, actual operation and refreshed outcome. A successful RPC alone is insufficient. Verify signed update, rollback, path changes, shared memory dependencies and a broken upgrade.
 - Test the signed Mac launch chain and revocation separately for each needed permission. Prefer a Life-owned capability for a protected operation if attribution fails. Reject designs requiring broad grants to a global shell, Node or a personal T3 install. Keep a plain unavailable reason until a supported route works. Windows must independently prove child cleanup, storage and packaging.
 - A personal T3 interface attached to both servers is optional for development. Test with a scoped viewer identity and real client before promising it. A read-only viewer must not gain launch, maintenance, data export beyond grant or cross-environment powers. A developer convenience never becomes a prerequisite for Life users.
+
+### One permission experience
+
+Use the existing [Life.app supervisor](../../apps/mac/Sources/LifeApp/LifeApp.swift) and [signed helper packaging](../../scripts/packaging/app.ts). Launch the bundled Node executable and pinned server from the supervised agent service with desktop backend flags and bootstrap pipe. Keep the process attached. No independent login item, installer, T3 desktop window, pairing or launch daemon. Exercise launcher loss and ensure the whole private process tree stops. Keep personal installs untouched.
+
+The goal is one Life identity for each applicable macOS permission. [Apple describes attribution as heuristic](https://developer.apple.com/forums/thread/678819). Signing alone cannot establish it. On a clean Mac or restored VM use the real signed launch path, never a developer terminal. Record which application appears in System Settings and the actual operation attempted by each descendant. Test denial, grant to Life alone, success, revocation, relaunch and a signed upgrade. Cover Full Disk Access, Accessibility, screen recording and Automation separately as needed. A restricted agent must still be denied. Provider account authentication remains distinct.
+
+If attribution breaks, expose the required operation through an appropriately scoped Life helper. Never tell the owner to authorize T3, a shell, Node or a global interpreter. Leave that operation off until the Life-only path works.
+
+### How to upgrade the pin
+
+Life owns every embedded server update through a reviewed code change and signed Life release. Disable or withhold server self-update and desktop update handoff. Keep provider maintenance distinct and never let it modify the signed bundle. There is no independent runtime download on first launch.
+
+1. **Pin.** Keep a small manifest in Life with the upstream URL, full commit SHA, verified source digest, Node and package-manager versions, lockfile digest and ordered patch list with hashes. Start from the [tested source](https://github.com/pingdotgg/t3code/tree/180b54c5c5e6feb4aa983a6cee352e86e5b36bd1) as the reference. Record the chosen production revision separately. Never resolve a moving branch or latest tag in a release build.
+2. **Build.** Fetch a clean, verified archive into staging, apply tracked patches in order with strict checks and install from the frozen lock. Build only required backend assets. Sign nested code through the Life release lane. Retain required license notices and record exact inputs and artifact hashes. Keep upstream source out of Life's tracked tree. Reject drift, missing patches and partial application.
+3. **Minimize divergence.** Prefer unmodified behavior, configuration, then the common Life client. Each unavoidable patch has one purpose, affected entry point, failing test, upstream reference, maintainer and removal condition. Keep patches isolated. The lab patches are diagnostic fixtures. Never automatically import them.
+4. **Update by PR.** An agent compares the old and proposed revisions, including wire types, new tools and defaults, data migrations, egress, branding, auth and signing changes. Drop upstreamed patches, reapply the rest and resolve conflicts in reviewed source. Run the tests that motivated each patch. Report any behavior change, patch count and maintained diff. The build never invokes an AI to edit itself.
+5. **Rehearse.** Build A and B independently from clean staging. Demonstrate that a deliberately invalid digest and a conflicting patch each fail closed. Upgrade a signed A installation to B using fabricated state. Verify account choice, permissions, resumed conversation, corrected priorities, revocation, idle traffic and rollback. Include a clean B installation. Record manual interventions and the remaining maintenance burden.
+6. **Recover.** Keep the previous signed bundle and a compatible private-state snapshot. If B changes the storage format, never open B's store with A without compatibility evidence. Test restoration on a copy, preserving later deletions, owner decisions and uncertain effects. Keep agents off if reconciliation is uncertain. Do not rewind Life memory or capture.
 
 ## Failure rehearsal before real data
 

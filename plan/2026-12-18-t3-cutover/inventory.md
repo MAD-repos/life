@@ -16,7 +16,7 @@ Counted tracked lines under `agent-service/runtimes/` with filenames containing 
 | Three driver trees | 28 | 8,867 | 38 | 7,064 |
 | Shared runtime layer, separate review | 15 | 2,520 | 8 | 1,450 |
 
-The six launch and transport files below account for 3,205 source lines. The larger opportunity is to retire all three trees and most shared process management. Report **net** replaced source after adding the T3 client, integrations and any maintained upstream patches. Track test lines separately. Port assertions to backend or contract tests. During shutdown retain any case that needs the new backend as an executable specification or fixture with its parity ID. Dropping coverage needs the owner's approval.
+The six launch and transport files below account for 3,205 source lines. The larger opportunity is to retire all three trees and most shared process management. Report **net** replaced source after adding the T3 client, integrations and any maintained upstream patches. Track test lines separately. Port product regressions to the relevant contract tests. Separate tests of obsolete internals from tests of behavior the owner needs. List proposed regression removals for owner approval before deleting them.
 
 | Current files under `agent-service/runtimes/` (omit `.ts`) | Destination and deletion condition |
 | --- | --- |
