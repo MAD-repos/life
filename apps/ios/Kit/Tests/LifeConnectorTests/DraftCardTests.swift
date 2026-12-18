@@ -42,7 +42,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     let send = try option(#"{"id":"send","label":"Send","outgoing":true}"#)
     let mine = try option(#"{"id":"mine","label":"Anything","role":"take-over"}"#)
     let none = try option(
-        #"{"id":"close","label":"Whatever","closes":{"action":"drop","matterOutcome":"no_matter","remainingSteps":0,"steps":[],"todoItems":[]}}"#
+        #"{"id":"no-reply-3","label":"Whatever","role":"no-reply","closes":{"action":"drop","matterOutcome":"no_matter","remainingSteps":0,"steps":[],"todoItems":[]}}"#
     )
     let later = try option(#"{"id":"later","label":"Later","role":"later"}"#)
     let answers = DraftAnswers(options: [send, none, mine, later])
@@ -54,11 +54,16 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     // A take-over that would send is never "I'll handle it".
     let sending = try option(#"{"id":"x","label":"x","role":"take-over","outgoing":true}"#)
     #expect(DraftAnswers(options: [sending]).takeOver == nil)
-    // A card's options as Life marks them (`takesOver`, `closesReply`), whatever their words or ids.
+    // A card's options as Life marks them (`takesOver`, `role: no-reply`), whatever their words or ids.
     let handles = try option(#"{"id":"a","label":"Mine now","takesOver":true}"#)
-    let closesReply = try option(#"{"id":"b","label":"Leave it","closesReply":true}"#)
+    let closesReply = try option(#"{"id":"no-reply-2","label":"Leave it","role":"no-reply"}"#)
     let marked = DraftAnswers(options: [closesReply, handles, send])
     #expect(marked.takeOver == handles && marked.closes == closesReply && marked.send == send)
+    // An answer that only closes something (no role) is never "No reply needed".
+    let closesOnly = try option(
+        #"{"id":"done","label":"Done","closes":{"action":"done","matterOutcome":"no_matter","remainingSteps":0,"steps":[],"todoItems":[]}}"#
+    )
+    #expect(DraftAnswers(options: [closesOnly, send]).closes == nil)
 }
 
 @Test func theAnswerBarStateMachine() throws {
