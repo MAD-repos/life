@@ -369,3 +369,12 @@ private extension OpeningScreen {
     let afterReset = LifeThread(api: life, cache: cache, now: now)
     #expect(afterReset.opening == OpeningScreen() && afterReset.came())
 }
+
+/// Regression case `show-less-folds`: a part shown in full folds back to its first asks ("Show less").
+@Test func aPartShownInFullFoldsBack() {
+    var opening = OpeningScreen()
+    opening.showMore(.now)
+    #expect(opening.showsMore.contains(.now))
+    opening.showLess(.now)
+    #expect(!opening.showsMore.contains(.now))
+}

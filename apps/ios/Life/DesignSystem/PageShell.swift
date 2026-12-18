@@ -40,6 +40,7 @@ struct PageShell<Content: View>: View {
         .scrollBounceBehavior(.always, axes: .vertical)
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
+        .fadesAboveBottomBar()
         .scrollDismissesKeyboard(.interactively)
         .scrollPosition($position)
         .scrollsToBottomWithKeyboard($position)

@@ -55,9 +55,10 @@ struct ThreadView: View {
                 .fontWeight(.semibold)
                 .foregroundStyle(Palette.fg)
                 .padding(.top, part.part == opening.parts.first?.part ? Metrics.Spacing.xs : Metrics.Spacing.m)
-            CardList(rows: part.top + (isOpen ? part.more : []), more: isOpen ? 0 : part.more.count) {
-                Motion.animate { thread.showMore(part.part) }
-            }
+            CardList(
+                rows: part.top + (isOpen ? part.more : []), more: isOpen ? 0 : part.more.count,
+                showMore: { Motion.animate { thread.showMore(part.part) } },
+                showLess: isOpen && !part.more.isEmpty ? { Motion.animate { thread.showLess(part.part) } } : nil)
         }
     }
 
@@ -216,6 +217,7 @@ struct ThreadView: View {
             .coordinateSpace(name: "threadContent")
         }
         .scrollEdgeEffectStyle(.soft, for: .vertical)
+        .fadesAboveBottomBar()
         .scrollBounceBehavior(.always, axes: .vertical)
         .defaultScrollAnchor(timeline.isOpeningOnly ? .top : .bottom, for: .alignment)
         .defaultScrollAnchor(

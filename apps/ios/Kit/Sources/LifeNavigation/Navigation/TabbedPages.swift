@@ -1,3 +1,4 @@
+import CoreGraphics
 import LifeWire
 import Foundation
 import Observation
@@ -177,5 +178,16 @@ public final class TabbedPages<Page: TabbedPage> {
             page.closed?()
             drop(page.id)
         }
+    }
+}
+
+/// What a keyboard notice says about the software keyboard.
+public enum KeyboardNotice {
+    /// Whether its end frame is a keyboard on screen: one of some height that ends above the screen's bottom. Turning
+    /// the iPhone Duo posts a show notice for a keyboard of no height under the screen, which would otherwise hide the
+    /// compact tabs until the next real keyboard. No screen given: its height alone.
+    public static func isOnScreen(end: CGRect, screen: CGRect?) -> Bool {
+        guard let screen else { return end.height > 0 }
+        return end.height > 0 && end.minY < screen.maxY
     }
 }

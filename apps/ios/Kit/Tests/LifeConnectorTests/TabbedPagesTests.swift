@@ -1,3 +1,4 @@
+import CoreGraphics
 import LifeWire
 @testable import LifeNavigation
 import Foundation
@@ -203,4 +204,15 @@ enum FakePage: TabbedPage {
     pages.replace(with: .chat)
     #expect(pages.settingsPath.isEmpty)
     #expect(pages.selectedTab == .messaging)
+}
+
+/// Regression case `duo-turn-keeps-tabs`: turning the iPhone Duo posts a keyboard show notice of no height, ending
+/// under the screen; the compact tabs stay. A real keyboard, ending on screen, still hides them.
+@Test func aKeyboardOfNoHeightUnderTheScreenIsNotUp() {
+    let screen = CGRect(x: 0, y: 0, width: 669, height: 951)
+    #expect(!KeyboardNotice.isOnScreen(end: CGRect(x: 0, y: 951, width: 669, height: 0), screen: screen))
+    #expect(KeyboardNotice.isOnScreen(end: CGRect(x: 0, y: 600, width: 669, height: 351), screen: screen))
+    // Ending off screen with its height (a keyboard sliding away): not up.
+    #expect(!KeyboardNotice.isOnScreen(end: CGRect(x: 0, y: 951, width: 669, height: 351), screen: screen))
+    #expect(KeyboardNotice.isOnScreen(end: CGRect(x: 0, y: 600, width: 669, height: 351), screen: nil))
 }

@@ -6,7 +6,7 @@ import SwiftUI
 /// A list of asks as text-first links (`ItemRow`, every voice in one `VoicesRow`, an `items` block's matter a
 /// `MatterLinkRow`): the one list every run of asks goes through (the opening's parts, what Life brought, an `items`
 /// block, a matter's or a profile's asks), so rows sit the same distance apart everywhere. `more` asks held back end it
-/// as one pill, "Show N more"; its tap is `showMore`. A tap opens the ask's full-screen view; a card never unfolds in
+/// as one pill, "Show N more"; its tap is `showMore`, and once shown "Show less" folds them back (`showLess`). A tap opens the ask's full-screen view; a card never unfolds in
 /// the thread.
 struct CardList: View {
     let rows: [CardRow]
@@ -15,6 +15,8 @@ struct CardList: View {
     var isOnTheirMatter = false
     var more = 0
     var showMore: () -> Void = {}
+    /// Set once the held-back asks are shown: a "Show less" pill ends the list and folds them back.
+    var showLess: (() -> Void)?
     @Environment(LifeStore.self) private var life
 
     var body: some View {
@@ -38,6 +40,9 @@ struct CardList: View {
                 }
                 if more > 0 {
                     Button(action: showMore) { TintPill(title: "Show \(more) more") }
+                        .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
+                } else if let showLess {
+                    Button(action: showLess) { TintPill(title: "Show less") }
                         .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
                 }
             }

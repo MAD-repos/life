@@ -206,6 +206,7 @@ public final class LifeThread {
 
     /// Unfolds the rest of `part`'s asks and keeps it across a short relaunch.
     public func showMore(_ part: OpeningPart) { updateOpening { $0.showMore(part) } }
+    public func showLess(_ part: OpeningPart) { updateOpening { $0.showLess(part) } }
 
     /// The app is in front again: true when the screen opened clean (first launch, or after `cleanAfter` away).
     @discardableResult

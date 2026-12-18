@@ -687,8 +687,9 @@ import XCTest
 }
 
 @MainActor final class ComponentGalleryTests: FlowTest {
-    func testOpenAndCloseFromPaintbrush() {
-        launch("P1")
+    /// The gallery opens from Settings → Diagnostics, never from the thread's top bar.
+    func testOpenAndCloseFromDiagnostics() {
+        launch("P1", open: "life://open?screen=settings/diagnostics")
         app.buttons["Component gallery"].tap()
         appears(app.navigationBars["Component gallery"], "the component gallery")
         app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "AskList")).firstMatch.tap()
@@ -697,7 +698,7 @@ import XCTest
         app.navigationBars.buttons.element(boundBy: 0).tap()
         appears(app.navigationBars["Component gallery"], "back on the list")
         app.buttons["Close"].firstMatch.tap()
-        appears(app.buttons["Component gallery"], "the thread again")
+        appears(app.buttons["Component gallery"], "Diagnostics again")
     }
 }
 
