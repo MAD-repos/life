@@ -46,12 +46,6 @@ export interface AgentService {
   db: Database;
   /** The wide net's embedder (`close-over-matter-assignments.ts`); none given: voice's (`embedderNow`), null: none. */
   embedder?: Embedder | null;
-  /**
-   * Runs his own asks of the main session and nothing more (`isAgentWorkBeyondAsksOn` false, the T3 cutover's live
-   * admission): the tick skips every phase of workers and wakes (`isBeyondAsks`), told asks wait, and the main
-   * session forwards nothing, Siri's questions refused. Absent: all of it runs.
-   */
-  isHisAsksOnly?: true;
   runtimes: Record<string, Runtime>;
   sources?: ListenedSource[];
 }

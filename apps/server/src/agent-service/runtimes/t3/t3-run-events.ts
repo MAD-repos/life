@@ -54,13 +54,18 @@ export function providerTurnUsageOf(t: T3ProviderTurn): Usage | undefined {
   }
   const other = settled?.otherUsage;
   const context = running?.usedTokens ?? null;
+  // T3's input counts its cache reads (each adapter's `inputTokens` holds `cachedInputTokens`); the contract keeps them
+  // apart (`Usage.tokensIn`), so a cached token is never priced twice.
+  const input = settled?.inputTokens ?? running?.inputTokens ?? 0;
+  const cached = Math.min(
+    input,
+    settled?.cachedInputTokens ?? running?.cachedInputTokens ?? 0
+  );
   return {
     contextFirst: context,
     contextLast: context,
-    tokensCached: settled?.cachedInputTokens ?? running?.cachedInputTokens ?? 0,
-    tokensIn:
-      (settled?.inputTokens ?? running?.inputTokens ?? 0) +
-      (other?.inputTokens ?? 0),
+    tokensCached: cached,
+    tokensIn: input - cached + (other?.inputTokens ?? 0),
     tokensOut:
       (settled?.outputTokens ?? running?.outputTokens ?? 0) +
       (other?.outputTokens ?? 0),
@@ -81,6 +86,28 @@ export function runUsageOf(turns: Usage[]): Usage | undefined {
     tokensIn: sum("tokensIn"),
     tokensOut: sum("tokensOut"),
   };
+}
+
+/**
+ * Whether `now` reports the same model response as `before`, grown: the same input (or none yet) and no less output.
+ * Otherwise it is the next response. At the pin (t3code 180b54c5) a running report names no response (only its turn and
+ * T3's `updatedAt`, new per notification), so this rests on the numbers: Pi streams a message's usage as it grows, and
+ * Codex can repeat a response's `last` unchanged (a rate-limit update), each the same response; a new response reads a
+ * longer context, so its input differs. Pure.
+ */
+function isSameResponse(before: Usage, now: Usage) {
+  const inputBefore = before.tokensIn + before.tokensCached;
+  return (
+    now.tokensOut >= before.tokensOut &&
+    (inputBefore === 0 || inputBefore === now.tokensIn + now.tokensCached)
+  );
+}
+
+/** A provider turn's live usage: its finished responses' sum, the response it reports now and when T3 heard that. */
+interface LiveTurn {
+  at: string | undefined;
+  done: Usage | undefined;
+  now: Usage;
 }
 
 export interface RunEvents {
@@ -106,6 +133,8 @@ export function runFollowerOf(messageId: string, on: RunEvents) {
   const thinking = new Set<string>();
   const tools = new Map<string, string>();
   const turns = new Map<string, Usage>();
+  const live = new Map<string, LiveTurn>();
+  const settled = new Set<string>();
   let lastError: string | undefined;
 
   /** The item whose words were published last: another's start a new paragraph. */
@@ -174,16 +203,36 @@ export function runFollowerOf(messageId: string, on: RunEvents) {
       return;
     }
     const u = providerTurnUsageOf(t);
-    if (u) {
-      const before = turns.get(t.id);
-      turns.set(t.id, {
-        ...u,
-        contextFirst: before?.contextFirst ?? u.contextFirst,
-      });
-      const all = runUsageOf([...turns.values()]);
-      if (all) {
-        on.used(all);
+    if (!u) {
+      return;
+    }
+    const before = turns.get(t.id);
+    let usage = u;
+    if (t.turnTokenUsage) {
+      // The settled count is the turn's own, its helpers' with it: it replaces the live sum.
+      settled.add(t.id);
+    } else {
+      // A running report is one model response's (`tokenUsage`), so the turn's usage sums its responses; a replayed
+      // report (the same `updatedAt`) is no new one, and a response's growing report replaces its last.
+      const at = t.tokenUsage?.updatedAt;
+      const was = live.get(t.id);
+      if (settled.has(t.id) || (was && at !== undefined && at === was.at)) {
+        return;
       }
+      const done =
+        was && !isSameResponse(was.now, u)
+          ? runUsageOf([was.done, was.now].filter((x) => x !== undefined))
+          : was?.done;
+      live.set(t.id, { at, done, now: u });
+      usage = runUsageOf(done ? [done, u] : [u]) ?? u;
+    }
+    turns.set(t.id, {
+      ...usage,
+      contextFirst: before?.contextFirst ?? usage.contextFirst,
+    });
+    const all = runUsageOf([...turns.values()]);
+    if (all) {
+      on.used(all);
     }
   };
 
@@ -227,9 +276,13 @@ export function runFollowerOf(messageId: string, on: RunEvents) {
         return;
       }
       if (item.kind === "snapshot") {
-        // In order: the run first, so its items and turns are known as its.
-        for (const r of t3RowsOf(RunRow, item.projection.runs)) {
-          onRun(r);
+        // In order: the run first, so its items and turns are known as its; its end last, so a run that ended while
+        // Life was away settles with the usage the same snapshot carries (T3 replaces an oversized replay with it).
+        const runs = t3RowsOf(RunRow, item.projection.runs).filter(
+          (r) => r.userMessageId === messageId
+        );
+        for (const r of runs) {
+          run = r;
         }
         for (const i of t3RowsOf(TurnItemRow, item.projection.turnItems)) {
           onItem(i);
@@ -239,6 +292,9 @@ export function runFollowerOf(messageId: string, on: RunEvents) {
           item.projection.providerTurns
         )) {
           onTurn(t);
+        }
+        for (const r of runs) {
+          onRun(r);
         }
         return;
       }

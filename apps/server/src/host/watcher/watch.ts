@@ -3,7 +3,7 @@ import { fileAt, onFileChange } from "../../core/file-trigger";
 import { hold } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { isAgentWorkBeyondAsksOn } from "../../core/outputs";
+import { isOn } from "../../core/outputs";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { settings } from "../../core/settings";
 import type { Truth } from "../../memory/identity/read-truth";
@@ -189,7 +189,7 @@ const startArrivalReader = supervisedJob({
       people,
       { readers: hostObserverReaders() }
     );
-    if (!isAgentWorkBeyondAsksOn()) {
+    if (!isOn("agentService")) {
       recordInboxDelivered();
     }
     if (res.appointmentReads > 0) {

@@ -272,6 +272,35 @@ test("the hook's own command: exit 2 with the reason for a send, 0 for a read, 2
   ).toBe(2);
 });
 
+// Regression case: t3-orchestration-tools-listed. T3 gives every session its own server, whatever the runtime: no
+// agent launches, steers, waits on or reads a T3 thread, schedules, or changes T3's servers, under any form of the name.
+test("t3-orchestration-tools-listed: every T3 tool is refused on every runtime's name for it; Life's and other tools are not", () => {
+  for (const tool of [
+    "mcp__t3-code__t3_thread_launch",
+    "mcp__t3-code__delegate_task",
+    "mcp__t3-code__schedule_task",
+    "mcp__t3-code__t3_mcp_server_update",
+    "mcp__t3_code__t3_thread_read",
+    "mcp__t3_code_direct__delegate_task",
+    "mcp__t3-code-direct__t3_thread_wait",
+  ]) {
+    expect(sendRefusalOf({ tool_input: {}, tool_name: tool }, facts)).toContain(
+      "T3's own tools"
+    );
+    expect(new RegExp(`^(${SEND_GUARD_HOOK.matcher})$`).test(tool)).toBe(true);
+  }
+  for (const tool of [
+    "mcp__agent_service__finish_assignment",
+    "mcp__life_connector__read_day",
+    "mcp__t3docs__search",
+    "mcp__made_up_t3_code__read",
+  ]) {
+    expect(
+      sendRefusalOf({ tool_input: {}, tool_name: tool }, facts)
+    ).toBeUndefined();
+  }
+});
+
 test("a helper's call to the agent tool server is refused, the agent's own and a helper's other calls are not", () => {
   const agentToolConnection = {
     tool_input: {},

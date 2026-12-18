@@ -108,6 +108,13 @@ const othersIn = (text: string, own: string[]) =>
     (a) => !own.some((o) => o.toLowerCase() === a.toLowerCase())
   );
 
+/**
+ * T3's own servers, as every runtime names their tools (`mcp__t3-code__…`, `mcp__t3_code_direct__…`): launching,
+ * steering and reading threads, scheduling, changing T3's servers. Life's Codex home switches them off; this holds on
+ * every runtime, whatever its config.
+ */
+const T3_OWN_TOOL = /^mcp__t3[-_]code(?:[-_]direct)?__/i;
+
 /** Each rule: why it refuses the call, or undefined when it doesn't. */
 const SEND_RULES: {
   name: string;
@@ -119,6 +126,13 @@ const SEND_RULES: {
     why: (c) =>
       c.isHelper && c.tool_name.startsWith(AGENT_TOOL_PREFIX)
         ? "A helper can't use the agent tool server: give what you found to the agent that started you, which acts on it."
+        : undefined,
+  },
+  {
+    name: "T3's own tools",
+    why: (c) =>
+      T3_OWN_TOOL.test(c.tool_name)
+        ? "Agents don't start, steer or read T3 threads: work goes on only through Life (`forward_owner_ask_to_agent`, your assignment)."
         : undefined,
   },
   {

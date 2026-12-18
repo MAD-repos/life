@@ -43,9 +43,6 @@ import { sendThreadPush } from "./thread-pushes";
 /** What Siri says while his setting is off. */
 export const SIRI_OFF = "Siri is off in Life's settings.";
 /** What Siri says when a question comes while another is being answered. */
-export const SIRI_NOT_YET =
-  "Siri's questions don't reach Life's agents yet: ask in the Life app.";
-
 export const SIRI_BUSY = "Life is still on your last question from Siri.";
 
 /** Past it, his phone has likely stopped waiting (Siri gives an intent 30 s, the phone waits 20): the outcome is pushed. */
@@ -233,10 +230,6 @@ export async function askSiriSession(
 ): Promise<MainSessionAnswer> {
   if (!isSiriOn()) {
     return { kind: "error", what: SIRI_OFF };
-  }
-  // Its turns only read, and no read-only turn runs on the embedded T3 yet: refused before anything is stored.
-  if (agentService.isHisAsksOnly) {
-    return { kind: "error", what: SIRI_NOT_YET };
   }
   if (!(key && words)) {
     return { kind: "error", what: "Not done: Siri gave no words or no key." };

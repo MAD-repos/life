@@ -130,7 +130,7 @@ failure, Ctrl-C or SIGTERM too. A scenario is a list of steps in the script: add
 What the demo's agent can reach: the agent tool server, and nothing else of his (no connector reads: some reach the Mac's
 own stores, his contacts; `isReadingThisLife`). Its agents run on Codex through the embedded T3 (`t3-runtime.ts`), with
 his Codex login alone (none of his skills, servers or instructions: `writeCodexHome`); a demo runs the whole agent service,
-where a real install runs only his asks of the main session (`isAgentWorkBeyondAsksOn`). The demo's services
+as a real install does. The demo's services
 get only the variables a CLI needs and the demo's own, none of his keys.
 
 Run it after a change to the app's flows, the agent service or the inbox, through `HEAVY_LANE=sim tools/heavy.sh`, which runs

@@ -95,14 +95,14 @@ file, install software, browse, read his mail and messages, and read his secrets
 its matter passes the check above, `reads` otherwise. A turn of `reads` power is to get its two tool servers alone, no tool of
 its runtime's own, none of his settings, plugins, hooks, instruction files or memory. Agents run on the embedded T3
 alone, with Codex or Pi (the owner's ruling of 18 Dec 2026, `plan/2026-12-18-t3-cutover.md`; `RUNTIMES` holds `codex` and `pi`, `agent-service/runtimes/t3/t3-runtime.ts`),
-for his asks of the main session only so far: a worker's turn and a `reads` turn are refused on it before the prompt,
-since T3 does not yet hold a reader to that allowlist. On his own Life the agent service is live for those asks alone
-(the cutover's live admission, his yes of 18 Dec 2026): `isAgentWorkBeyondAsksOn` (`core/outputs.ts`) stays false there, so
-the helper runs as `isHisAsksOnly`: its tick skips every phase of workers and wakes (no polls, no wake, no automatic
-assignment, no agent change), his words told to an agent wait unqueued, the main session forwards nothing
-(`forward_owner_ask_to_agent` answers that no agent takes work yet), Siri's questions are refused before anything is
-stored, `change_registered_agent` and a matter's Start are refused or not offered, and the watcher and the night keep
-marking arrivals delivered as with agents off. His `agentService` switch off still stops all of it. That allowlist stands in for the send guard below, which reads calls such a turn can no longer make. Its agent tool
+for his asks of the main session and for workers' full-power turns, each on its own T3 thread under the send guard:
+a `reads` turn (a stranger's work, Siri's questions) is refused on it before the prompt, its claim rolled
+back and its work kept waiting, since T3 does not yet hold a reader to that allowlist. No agent gets T3's own tools
+or Codex's subagents: Life's Codex home switches off T3's servers (`t3-code`, and `t3-code-direct` with `delegate_task`
+and `t3_thread_wait`: launching, steering and reading other threads) and Codex's agents (`[agents] enabled = false`:
+`spawn_agent` and its collaboration tools), so work starts only through Life (`T3_OWN_SERVERS`, `t3-codex-home.ts`);
+T3 has no setting to withhold its server, so the send guard also refuses every T3 tool call (`mcp__t3-code__…`,
+`mcp__t3_code_direct__…`) on every runtime. That allowlist stands in for the send guard below, which reads calls such a turn can no longer make. Its agent tool
 server lists the reader's tools alone (`reader` role: a card, its own assignment's wait, notes, turn context and finish,
 and what he forwarded to or asked of that assignment, never another's),
 so Life's own tools stay that narrow even if a runtime's flag fails, and it reads the connector beside it at `/reads/<agent>`.
@@ -184,8 +184,8 @@ secret handed over a pipe at launch, never on disk, on a command line or in its 
 once it answers a fresh challenge with this launch's readiness secret, so a stale or foreign listener on the port is
 refused rather than trusted. It runs as Life's attached child with an allowlisted environment (none of Life's keys or
 the Keychain's) and its own home under `LIFE_STATE_DIR/agent-service/t3`, apart from any personal T3. Nothing sends it
-his asks once the agent service runs: on his own Life his asks of the main session alone (the cutover's live admission,
-above), on a second Life on other data (a demo, a synthetic proof) whatever its switch allows. The only other way in is for the owner's own T3 app to inspect it:
+his asks and his agents' full-power turns once the agent service runs, on his own Life and on a second Life on other
+data (a demo, a synthetic proof) alike. The only other way in is for the owner's own T3 app to inspect it:
 a one-use pairing code limited to `orchestration:read`, minted by T3's own `auth pairing create --scope
 orchestration:read` against that home and redeemed on loopback. Its session reads threads and their events, and
 cannot launch, steer or stop work, change settings, open a terminal, read project files or mint another code; asking

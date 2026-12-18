@@ -52,6 +52,7 @@ export interface Usage {
   contextFirst: number | null;
   contextLast: number | null;
   tokensCached: number;
+  /** Input tokens read fresh: cache reads (`tokensCached`) are never in it. */
   tokensIn: number;
   tokensOut: number;
 }

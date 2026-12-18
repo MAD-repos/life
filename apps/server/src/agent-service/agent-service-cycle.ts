@@ -110,8 +110,6 @@ interface TickInputs {
 interface TickPhase {
   readonly after: readonly string[];
   readonly isAutomatic?: true;
-  /** Workers' and wakes' work, skipped while the agent service runs his own asks alone (`AgentService.isHisAsksOnly`). */
-  readonly isBeyondAsks?: true;
   readonly isGuard?: true;
   readonly isPoll?: true;
   readonly name: string;
@@ -139,8 +137,7 @@ export async function runPhases(
     (p) =>
       !(
         (p.isPoll && !inputs.isPollDue) ||
-        (p.isAutomatic && requestedWorkSince() !== undefined) ||
-        (p.isBeyondAsks && agentService.isHisAsksOnly)
+        (p.isAutomatic && requestedWorkSince() !== undefined)
       )
   );
   for (const { name, run, isGuard } of due) {
@@ -187,22 +184,14 @@ export async function runPhases(
  *    brought for the running turns.
  */
 export const TICK_PHASES: readonly TickPhase[] = [
-  {
-    after: [],
-    isGuard: true,
-    isBeyondAsks: true,
-    name: "agent_changes",
-    run: applyAgentChanges,
-  },
+  { after: [], isGuard: true, name: "agent_changes", run: applyAgentChanges },
   {
     after: ["agent_changes"],
-    isBeyondAsks: true,
     name: "runtime_settings",
     run: followRuntimeSettings,
   },
   {
     after: ["agent_changes"],
-    isBeyondAsks: true,
     name: "moves",
     run: advanceReassignmentsAndRuntimeSwitches,
   },
@@ -238,27 +227,19 @@ export const TICK_PHASES: readonly TickPhase[] = [
   },
   {
     after: ["withdrawn"],
-    isBeyondAsks: true,
     name: "answers",
     run: pollAnswers,
   },
   {
     after: ["withdrawn"],
-    isBeyondAsks: true,
     name: "hand_backs",
     run: (agentService) => pollHandBacks(agentService),
   },
   { after: ["withdrawn"], name: "unbegun_turns", run: endUnbegunTurns },
   // What came for a running worker turn reaches it now, not at its next wake.
-  {
-    after: ["answers", "hand_backs"],
-    isBeyondAsks: true,
-    name: "steer",
-    run: steerRunningTurns,
-  },
+  { after: ["answers", "hand_backs"], name: "steer", run: steerRunningTurns },
   {
     after: ["moves", "stand_up", "spoken_asks", "unbegun_turns", "steer"],
-    isBeyondAsks: true,
     name: "wake_due",
     run: wakeDue,
   },
@@ -274,7 +255,6 @@ export const TICK_PHASES: readonly TickPhase[] = [
   {
     after: [],
     isPoll: true,
-    isBeyondAsks: true,
     name: "messages",
     run: async (agentService, { people }) => {
       if (await pollMessages(agentService, people)) {
@@ -285,14 +265,12 @@ export const TICK_PHASES: readonly TickPhase[] = [
   {
     after: ["messages"],
     isPoll: true,
-    isBeyondAsks: true,
     name: "calls",
     run: (agentService, { people }) => pollCalls(agentService, people),
   },
   {
     after: [],
     isPoll: true,
-    isBeyondAsks: true,
     name: "channels",
     run: (agentService, { people }) => pollChannels(agentService, people),
   },
@@ -300,7 +278,6 @@ export const TICK_PHASES: readonly TickPhase[] = [
     after: [],
     isPoll: true,
     isAutomatic: true,
-    isBeyondAsks: true,
     name: "over_matters",
     run: endAgentsOnOverMatters,
   },
@@ -309,7 +286,6 @@ export const TICK_PHASES: readonly TickPhase[] = [
   {
     after: ["messages", "calls", "channels", "lost_turns"],
     isPoll: true,
-    isBeyondAsks: true,
     name: "steer_after_polls",
     run: steerRunningTurns,
   },
