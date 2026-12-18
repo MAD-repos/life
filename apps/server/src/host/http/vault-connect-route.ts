@@ -48,7 +48,7 @@ const vaultConnectRoute = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
           { headers: HEADERS }
         );
       } catch (error: unknown) {
-        return signInRefusalOf(error, body.data.token);
+        return signInRefusalOf(error, body.data.token, body.data.token.trim());
       }
     }
   );

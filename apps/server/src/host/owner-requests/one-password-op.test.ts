@@ -314,6 +314,20 @@ describe("extractOnePasswordCredentials", () => {
 });
 
 describe("error classification and scrubbing", () => {
+  test("hides a password whole when a shorter field (the username) sits inside it, in any order", () => {
+    const username = "avery";
+    const password = "avery-synthetic-42!";
+    const pin = "42";
+    for (const order of [
+      [username, pin, password],
+      [password, username, pin],
+    ]) {
+      const clean = scrubOpText(`refused ${password} for ${username}`, order);
+      expect(clean).toBe("refused [hidden] for [hidden]");
+      expect(clean).not.toContain("synthetic");
+    }
+  });
+
   test("scrubs tokens and field values and classifies every planned failure", () => {
     const token = "ops_synthetic_secret_token_999";
     const fieldVal = "synthetic-revealed-pass-888";

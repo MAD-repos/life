@@ -189,13 +189,17 @@ const defaultOpRunner: OpRunner = {
   findBinary: (): string | undefined => findOpBinary(),
 };
 
-/** Scrubs every non-empty secret in `secrets` from `text`. */
+/**
+ * Scrubs every non-empty secret in `secrets` from `text`, longest first: a shorter value inside a longer one (a username
+ * inside the password) never cuts the longer one before it is hidden whole.
+ */
 const scrubOpText = (text: string, secrets: readonly string[]): string => {
   let clean = text;
-  for (const secret of secrets) {
-    if (secret !== "") {
-      clean = clean.replaceAll(secret, "[hidden]");
-    }
+  const longestFirst = secrets
+    .filter((secret: string): boolean => secret !== "")
+    .toSorted((a: string, b: string): number => b.length - a.length);
+  for (const secret of longestFirst) {
+    clean = clean.replaceAll(secret, "[hidden]");
   }
   return clean;
 };

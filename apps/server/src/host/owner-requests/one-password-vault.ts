@@ -285,13 +285,17 @@ const listOnePasswordMatchesForOrigin = async (
       items: parsed.data,
       vaultId: conn.vaultId,
     });
+    // A Disconnect or a new Connect while the list ran: its logins are no longer this connection's.
+    if (connectionGeneration !== gen) {
+      return { matches: [] };
+    }
     return { matches: matchesForOrigin(parsed.data, conn.vaultId, origin) };
   } catch (error: unknown) {
     const message =
       error instanceof OpError || error instanceof Error
         ? error.message
         : "1Password couldn't list saved logins.";
-    return { error: message, matches: [] };
+    return { error: scrubOpText(message, [conn.token]), matches: [] };
   }
 };
 
@@ -351,10 +355,19 @@ const fetchOnePasswordLogin = async ({
       itemId,
     ],
     { requireToken: true, runner, token: conn.token }
-  );
+  ).catch((error: unknown): never => {
+    throw notDone(
+      scrubOpText(
+        error instanceof Error
+          ? error.message
+          : "1Password couldn't read that login.",
+        [conn.token]
+      )
+    );
+  });
   if (result.code !== 0) {
     const failure = classifyOpFailure(result, [conn.token]);
-    if (failure.kind === "notFound") {
+    if (failure.kind === "notFound" || failure.kind === "revoked") {
       clearOnePasswordCache();
     }
     throw notDone(failure.message);

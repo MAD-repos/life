@@ -188,6 +188,7 @@ struct SignInForm: View {
     private func run(from: Step, _ call: @escaping () async throws -> SiteSignIn.Answer) {
         isBusy = true
         said = nil
+        let isOnePassword = busyMatchID != nil
         Task {
             defer {
                 isBusy = false
@@ -205,6 +206,9 @@ struct SignInForm: View {
             } catch {
                 let why = MCPError.of(error)
                 if from == .code, case .failed = why { back(said: why.reason) } else { said = why.reason }
+                // A 1Password login refused (changed, moved, deleted, the token revoked): its list is read again, so
+                // the next tap never resends what 1Password no longer holds.
+                if isOnePassword { onRefreshMatches?() }
             }
         }
     }

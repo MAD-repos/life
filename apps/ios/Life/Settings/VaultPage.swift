@@ -81,7 +81,8 @@ struct VaultPage: View {
             return "1Password CLI (op) not installed on your Mac"
         }
         if !status.opSupported {
-            return "1Password CLI \(status.opVersion ?? "") is too old"
+            return status.opVersion.map { "1Password CLI \($0) is too old" }
+                ?? "Couldn’t check the 1Password CLI on your Mac"
         }
         return "Not connected"
     }

@@ -4,7 +4,10 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { HEADERS, text } from "../connector/connector-http";
 import type { OpRunner } from "../owner-requests/one-password-op";
-import { defaultOpRunner } from "../owner-requests/one-password-op";
+import {
+  defaultOpRunner,
+  scrubOpText,
+} from "../owner-requests/one-password-op";
 import {
   enterCodeByHisWord,
   listSignInMatchesByHisWord,
@@ -72,13 +75,14 @@ const signInJsonOf = async (c: Context<Admitted>): Promise<unknown> => {
 };
 
 /** A refusal's words, Life's own: never the body's secret, scrubbed again should one ever reach them. */
-const signInRefusalOf = (error: unknown, secret = ""): Response => {
-  const message = error instanceof Error ? error.message : "not done";
-  return text(
-    secret === "" ? message : message.replaceAll(secret, "[hidden]"),
+const signInRefusalOf = (
+  error: unknown,
+  ...secrets: readonly string[]
+): Response =>
+  text(
+    scrubOpText(error instanceof Error ? error.message : "not done", secrets),
     CONFLICT
   );
-};
 
 /** Shared 8 KiB body limit for phone-only sign-in and vault routes. */
 const signInBodyLimit = () =>

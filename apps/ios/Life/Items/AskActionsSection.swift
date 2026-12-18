@@ -253,11 +253,21 @@ struct AskActionsSection: View {
                 .appears(Motion.fade)
             }
             if let signInMatchesError {
-                Text(signInMatchesError)
-                    .font(.line)
-                    .foregroundStyle(Palette.flag)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier(AID.signInSaid(requestForOwner.ref))
+                HStack(spacing: Metrics.Spacing.s) {
+                    Text(signInMatchesError)
+                        .font(.line)
+                        .foregroundStyle(Palette.flag)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier(AID.signInSaid(requestForOwner.ref))
+                    Button {
+                        Task { await loadSignInMatches(for: requestForOwner, refresh: true) }
+                    } label: {
+                        if isLoadingMatches { Spinner(size: .small) } else { Text("Retry") }
+                    }
+                    .buttonStyle(.pill(.quiet, size: .compact))
+                    .disabled(isLoadingMatches || life.isOutOfReach)
+                }
             }
         }
         if isSigningIn, ask.isAnswerable, let need = requestForOwner.needs?.first(where: { $0.kind == .signin }) {
