@@ -31,15 +31,21 @@ a new one. A build without the encrypted link needs a reachable HTTPS connector 
 Google sign-in requires the desktop registration in your build or [your own client](google.md).
 Apple desktop sources and live messaging bridges are unavailable on Windows.
 
-## Updates
+## Transcription
 
-The standalone pilot uses manual updates. Finish setup and save your backup key before quitting Life and
-running the next installer. Builds with a Windows release feed check at startup and every six hours.
+Choose **Skip for now** on the language screen to continue pairing without enabling cloud transcription.
+Windows pilot 0.12.2 cannot transcribe on your PC, regardless of its hardware. Signing in to Claude does
+not change this. See the [Windows local speech plan and test results](../../plan/2026-12-18-windows-local-speech.md).
 
 On Windows, choosing cloud speech sends entire pendant recordings, chat voice notes and eligible host dictation
 to Microsoft MAI via OpenRouter, billed per use. Apple dictation stays on the iPhone. Turning off
 **Transcribe what it hears** stops cloud transcription.
 See [what leaves your PC](../../SECURITY.md#what-leaves-the-mac).
+
+## Updates
+
+The standalone pilot uses manual updates. Finish setup and save your backup key before quitting Life and
+running the next installer. Builds with a Windows release feed check at startup and every six hours.
 
 ## When something does not work
 
