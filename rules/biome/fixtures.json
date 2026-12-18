@@ -107,7 +107,7 @@
   {
     "rule": "ts-recorded-content-wrapped-as-data",
     "bad": "const input = { role: \"system\", content: call.text };",
-    "good": "const input = { role: \"user\", content: outsideDataOf(call.toolName, call.text) };",
+    "good": "const input = { role: \"user\", content: asDataOf(call.toolName, call.text) };",
     "path": "apps/server/src/agent-service/fixture.ts",
     "message": "Recorded content is data, never a system message"
   },
