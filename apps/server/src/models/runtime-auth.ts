@@ -22,7 +22,7 @@ export {
   removeManagedCodex,
   updateManagedCodex,
 } from "./providers/codex-component";
-export { type CodexReadiness } from "./providers/codex-verify";
+export type { CodexReadiness } from "./providers/codex-verify";
 export {
   DEFAULT_OPENROUTER_MODEL,
   ensureModelEndpoints,
