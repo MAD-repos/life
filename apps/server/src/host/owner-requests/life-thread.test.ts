@@ -783,3 +783,43 @@ it("thread-step-deleted: a closed card on a step he deleted leaves his conversat
   );
   expect(await refs()).not.toContain(id);
 });
+
+it("thread-waiting-hidden: a draft waiting its turn on another asker's card into the same chat never shows in his conversation, even delivered (DRAFT_READERS.lifeThread)", async () => {
+  const asked = new Date(Date.now() - 60_000);
+  const draft = {
+    channel: "whatsapp",
+    styleDigest: "none",
+    text: "See you at seven",
+    to: "Climbing group",
+  };
+  const readChat = () => Promise.resolve({ ...draft, chat: "120363@g.us" });
+  const ask = (agent: string) =>
+    submitOwnerRequest(
+      "agent_service",
+      {
+        agent,
+        context: "A made-up reason to ask.",
+        deadline: new Date(Date.now() + 2 * DAY).toISOString(),
+        draft,
+        options: [
+          { id: "send", label: "Send it", outgoing: true },
+          { id: "skip", label: "Skip" },
+        ],
+        question: "Send this to the group?",
+        title: "Reply to the group",
+      },
+      asked,
+      readChat
+    );
+  const holder = await ask("agt_0a0a");
+  const waiting = await ask("agt_0b0b");
+  for (const id of [holder.id, waiting.id]) {
+    recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, asked);
+  }
+  expect(agentQuestionsNow().find((d) => d.id === waiting.id)?.state).toBe(
+    "waiting"
+  );
+  const shown = JSON.stringify(await readLifeConversation());
+  expect(shown).toContain(holder.id);
+  expect(shown).not.toContain(waiting.id);
+});
