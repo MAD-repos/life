@@ -5,7 +5,7 @@ import { buildAgentServiceCommand } from "../host/commands/agent-service-command
 import { runVelopackHook } from "../host/windows/velopack";
 import {
   postAgentServiceReportLine,
-  printT3ViewerCredential,
+  printT3OwnerPairingCredential,
   runAgentService,
 } from "./agent-service";
 
@@ -23,6 +23,6 @@ await main([
     buildAgentServiceCommand(slot, {
       reportLine: postAgentServiceReportLine,
       run: runAgentService,
-      t3Viewer: printT3ViewerCredential,
+      t3Pair: printT3OwnerPairingCredential,
     }),
 ]);
