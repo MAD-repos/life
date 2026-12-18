@@ -1,6 +1,6 @@
 import { htmlTextOf } from "../../core/html-text";
 
-// Runtime-neutral public web fetching as bounded text, for a runtime's web tools (none runs until agents return on the embedded T3).
+// Runtime-neutral public web fetching as bounded text, for a runtime's web tools (none uses it: Codex on the embedded T3 brings its own web search).
 
 /** The most a fetch reads of a body. */
 const FETCH_BYTES = 2_000_000;

@@ -8,7 +8,7 @@ import type { VoiceSpending } from "../../sources/voice-server/voice-server-spen
 
 // Model spending (decision 83): each record that used a paid or metered resource read as one spend, where it is
 // logged. A `model.run` line (every model call), a `model.local` line (the describer, Apple's model), an agent service turn (an
-// agent's models, and its web searches apart), an Apify run, Voice's rows. Pure; the one reading rule. A spend has one basis, never added to the other:
+// agent's models; `web_search` stays readable only in the spending days written before turns stopped carrying it), an Apify run, Voice's rows. Pure; the one reading rule. A spend has one basis, never added to the other:
 // `meteredUsageCost`, dollars a provider charges (the local models at $0); `estimatedListPriceCost`, his plans' tokens priced at list.
 
 const SPEND_PROVIDERS = [
@@ -172,8 +172,6 @@ export interface TurnSpent {
   model: string | null;
   /** Its session's runtime: who ran a turn from before `turn.model`. */
   runtime: string | null;
-  /** What its web searches cost (pi): 0 with none; null on a plan's runtime, or once a search came without its price. */
-  search_usd: number | null;
   tokens_cached: number | null;
   tokens_in: number | null;
   tokens_out: number | null;
@@ -213,7 +211,7 @@ export function spendOfTurn(t: Omit<TurnSpent, "id">): Spend {
   const provider = providerOfRuntime(t.model?.split(":")[0] ?? t.runtime);
   const isBilled =
     billingBasisOf(provider) === "meteredUsageCost" ||
-    (provider === "unknown" && (t.cost_usd !== null || t.search_usd !== null));
+    (provider === "unknown" && t.cost_usd !== null);
   return {
     agent: t.agent_id,
     assignment: t.assignment_id,
@@ -225,36 +223,6 @@ export function spendOfTurn(t: Omit<TurnSpent, "id">): Spend {
     ...(isUsed ? { tokens } : {}),
     ...turnCostOf(t, isBilled, isUsed ? tokens : null),
   };
-}
-
-/**
- * A turn's spends: its models' (`spendOfTurn`), and its web searches' apart when it ran on a billed runtime (pi) and
- * searched, or a search came without its price (not reported, never guessed).
- */
-export function spendsOfTurn(t: Omit<TurnSpent, "id">): Spend[] {
-  const model = spendOfTurn(t);
-  if (
-    model.basis !== "meteredUsageCost" ||
-    t.tokens_in === null ||
-    t.search_usd === 0
-  ) {
-    return [model];
-  }
-  return [
-    model,
-    {
-      agent: t.agent_id,
-      assignment: t.assignment_id,
-      at: t.ended_at,
-      basis: "meteredUsageCost",
-      calls: 1,
-      kind: "web_search",
-      provider: "web_search",
-      ...(t.search_usd === null
-        ? { hasCompleteCostData: false }
-        : { hasCompleteCostData: true, usd: t.search_usd }),
-    },
-  ];
 }
 
 /** The recorded route identifies the service, even when an older job settles after the switch. */
@@ -362,6 +330,6 @@ export function spendsOf(
     ...lines.flatMap((e) =>
       spendsOfLine(e, night.has(String(e.run)) ? "night" : "daytime")
     ),
-    ...turns.flatMap(spendsOfTurn),
+    ...turns.map(spendOfTurn),
   ];
 }

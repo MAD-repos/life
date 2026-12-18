@@ -13,12 +13,16 @@ import { errorOf } from "../core/log-line";
 import { off } from "../core/outputs";
 import { AGENT_SERVICE_PARKED } from "../core/paths";
 import type { RuntimeName } from "../core/runtimes";
+import { AGENT_TOOL_PORT } from "../host/connector/connector-http";
+import { localKey } from "../host/connector/local-key";
 import { convertInstructionsAtStart } from "../memory/ledger/convert-instructions-v2";
 import { dayNow } from "../memory/time/zone-store";
 import { tickIfOn, tickOnWrites } from "./agent-service-cycle";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
 import { startAgentToolServer } from "./registered-agent-tools/agent-tool-server";
 import type { Runtime } from "./runtimes/contract";
+import { T3_RUNTIME } from "./runtimes/t3/t3-runtime";
+import { T3_VIEWER_PATH } from "./runtimes/t3/t3-tool-wire";
 import type { AgentService } from "./store/agent-service-writes";
 import {
   openAgentServiceStore,
@@ -30,10 +34,13 @@ import { runStoreSteps } from "./store/store-step";
 // `MACHINE_DIR`, its own store and its agent tool server; never the memory lock. Off, it returns before any of them.
 
 /**
- * The runtimes the agent service drives, by name: none until agents run on the embedded T3 (the owner's ruling of
- * 18 Dec 2026). Every lookup answers absence (`runtimeFor`, `blockOf`: "no runtime X the agent service drives").
+ * The runtimes the agent service drives, by name: Codex through the embedded T3 server (the owner's ruling of
+ * 18 Dec 2026, `t3-runtime.ts`); any other name answers absence (`runtimeFor`, `blockOf`: "no runtime X the agent
+ * service drives").
  */
-export const RUNTIMES: Partial<Record<RuntimeName, Runtime>> = {};
+export const RUNTIMES: Partial<Record<RuntimeName, Runtime>> = {
+  codex: T3_RUNTIME,
+};
 
 /** A tick past this has hung: the helper exits, and the supervisor starts it again. */
 const HUNG_AFTER = 5 * MIN;
@@ -138,4 +145,30 @@ export async function openAgentService(): Promise<AgentService> {
   await reconcileAgentService(d);
   startAgentToolServer(d);
   return d;
+}
+
+/**
+ * `life agent-service t3-viewer`: a one-use pairing credential for his own T3 app on the embedded server, read-only
+ * (`orchestration:read`), on loopback: asked of the running helper's agent tool server by the local key, printed once
+ * for him to paste, never stored. 1 when the helper doesn't run or the server can't pair.
+ */
+export async function printT3ViewerCredential(): Promise<number> {
+  const r = await fetch(
+    `http://127.0.0.1:${AGENT_TOOL_PORT}${T3_VIEWER_PATH}`,
+    {
+      headers: { authorization: `Bearer ${localKey()}` },
+      method: "POST",
+      signal: AbortSignal.timeout(90_000),
+    }
+  ).catch((error: unknown) => errorOf(error).error);
+  if (typeof r === "string" || !r.ok) {
+    const why =
+      typeof r === "string"
+        ? `the agent service doesn't run, so there is no embedded T3 server to pair with (${r})`
+        : await r.text();
+    process.stderr.write(`${why}\n`);
+    return 1;
+  }
+  process.stdout.write(`${JSON.stringify(await r.json())}\n`);
+  return 0;
 }

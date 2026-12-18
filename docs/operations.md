@@ -126,10 +126,10 @@ a first pairing). Each step writes a numbered screenshot and a
 PASS or FAIL line to the folder it prints; the services, the agent, the simulator and the transcripts are removed, on
 failure, Ctrl-C or SIGTERM too. A scenario is a list of steps in the script: add one beside it.
 
-What the demo's agent can reach: the agent tool server (its five tools, approved), and nothing else of his (a frozen copy's
-agent also reads that copy: `isSecondLifeReading`; some reads reach the Mac's own stores, his
-contacts, so a demo's never). No runtime runs agents until they return on the embedded T3 (the owner's ruling of
-18 Dec 2026, `plan/2026-12-18-t3-cutover.md`), so the demo's agent turns wait for that. The demo's services
+What the demo's agent can reach: the agent tool server, and nothing else of his (no connector reads: some reach the Mac's
+own stores, his contacts; `isReadingThisLife`). Its agents run on Codex through the embedded T3 (`t3-runtime.ts`), with
+his Codex login alone (none of his skills, servers or instructions: `writeCodexHome`); a demo runs the agent service
+though a real install's stays off until the cutover's live admission (`agentServiceOnOf`). The demo's services
 get only the variables a CLI needs and the demo's own, none of his keys.
 
 Run it after a change to the app's flows, the agent service or the inbox, through `HEAVY_LANE=sim tools/heavy.sh`, which runs

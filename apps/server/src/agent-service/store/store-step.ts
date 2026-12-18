@@ -11,6 +11,7 @@ import { errorOf } from "../../core/log-line";
 import { AGENT_SERVICE_STORE, LIFE_STATE_DIR } from "../../core/paths";
 import { isAppState } from "../../core/platform";
 import { backUpDb, openWritable } from "../../core/sqlite";
+import { RETIRED_RUNTIMES } from "../runtimes/contract";
 import { writing } from "./agent-service-writes";
 
 // The agent service's store steps (.claude/rules/memory.md): post-v8 schema changes append one numbered step
@@ -23,6 +24,11 @@ export interface StoreStep {
   id: string;
   isBefore: (db: Database) => boolean;
 }
+
+const hasColumn = (db: Database, table: string, column: string): boolean =>
+  db
+    .query("select 1 from pragma_table_info(?) where name = ?")
+    .get(table, column) !== null;
 
 const RETIRED_T3_TABLES = [
   "t3_thread",
@@ -86,6 +92,27 @@ export const STORE_STEPS: readonly StoreStep[] = [
           "select 1 from pragma_table_info('thread_entry') where name = 'acts'"
         )
         .get() === null,
+  },
+  {
+    // The deleted Claude and pi drivers' leftovers (the owner's yes of 18 Dec 2026): their runtime blocks, which no
+    // runtime writes again, and `turn.search_usd`, which only pi wrote. Every turn keeps its row and other columns.
+    change: (db) => {
+      db.run(
+        `delete from runtime_block where runtime in (${RETIRED_RUNTIMES.map(() => "?").join(", ")})`,
+        [...RETIRED_RUNTIMES]
+      );
+      if (hasColumn(db, "turn", "search_usd")) {
+        db.run("alter table turn drop column search_usd");
+      }
+    },
+    id: "drop-retired-runtimes",
+    isBefore: (db) =>
+      hasColumn(db, "turn", "search_usd") ||
+      db
+        .query(
+          `select 1 from runtime_block where runtime in (${RETIRED_RUNTIMES.map(() => "?").join(", ")}) limit 1`
+        )
+        .get(...RETIRED_RUNTIMES) !== null,
   },
 ];
 

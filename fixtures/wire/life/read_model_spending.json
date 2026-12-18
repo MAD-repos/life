@@ -94,20 +94,20 @@
   ],
   "days": [
     {
+      "day": "2020-02-01",
       "meteredUsageCost": {
         "amount": 0.303,
         "basis": "meteredUsageCost",
         "currency": "USD"
-      },
-      "day": "2020-02-01"
+      }
     },
     {
+      "day": "2020-02-03",
       "meteredUsageCost": {
         "amount": 0.1,
         "basis": "meteredUsageCost",
         "currency": "USD"
-      },
-      "day": "2020-02-03"
+      }
     }
   ],
   "month": {
@@ -127,7 +127,7 @@
       "matter": "Test shop fit-out",
       "id": "matter_000000000001",
       "meteredUsageCost": {
-        "amount": 0.012,
+        "amount": 0.01,
         "basis": "meteredUsageCost",
         "currency": "USD"
       },

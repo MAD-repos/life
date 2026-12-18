@@ -140,9 +140,12 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   preference); `wakes/wake-due.ts` starts the turns it says are due,
   `wakes/agent-service-polls.ts` queues what the polls read, and the tick (`agent-service/agent-service-cycle.ts`) is a table of its phases, each naming the phases it runs after (`TICK_PHASES`; `agent-service-cycle.test.ts` checks the order).
 - `agent-service/runtimes/` is the layer every runtime shares (the contract, the send guard, the agent tool server's keys,
-  the runtime fallback). It holds no runtime: Life's Claude, pi and Codex drivers are deleted and `RUNTIMES` is empty, so
-  `runtimeFor` answers that no runtime runs an agent; agents return on the embedded T3 (the owner's ruling of 18 Dec 2026,
-  "still in building phase -> no legacy", `plan/2026-12-18-t3-cutover.md`). `agent-service/moves/` is where an
+  the runtime fallback) and its one runtime, `codex` on the embedded T3 (`runtimes/t3/`: the client, the run follower, the
+  tool bridge and its claims, Life's Codex home; Life's Claude, pi and own Codex drivers are deleted, the owner's ruling of
+  18 Dec 2026, "still in building phase -> no legacy", `plan/2026-12-18-t3-cutover.md`). It runs his asks of the main
+  session; a worker's turn and a `reads` turn fail before the prompt until the cutover brings them. A turn's Life tools reach its T3 thread only through the bridge,
+  which claims that turn's revocable key once per door (`t3-tool-claims.ts`); Life unloads the thread after each run, so
+  no bridge outlives its turn's key. `agent-service/moves/` is where an
   agent or its session changes where it runs (`agent-moves.ts`, what its new holder is told `moved-lines.ts`).
 - An assignment's lifecycle (register, open, re-point, wait, notes, close) is `agent-service/assignments/assignment-writes.ts`;
   a fresh session's packet and an agent's rules are `assignments/agent-packet.ts`; the standing roles `role-agents.ts`.
@@ -167,7 +170,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - The main session (`agent-service/main-session/main-session.ts`, one at most) wakes only on his words, never the clock, an
   event or automatic assignment; low-confidence words run no turn. His words are its prompt as he sent them (a fresh
   session's opens with his last exchanges, as data). Its conversation is its runtime's to keep and compact, whatever its length or idle time (his word of 17 Dec 2026, "unhobble this and give max freedom to native/default implementation"); never add a size, idle or compaction rule of Life's. Only a gone or full session, a missing or changed `session.rules_digest` or a deletion since it began starts a fresh one, told his exchanges, corrections and open work as data (`main-session-fresh.ts`). It stays quick (glossary, "main session"):
-  never give it his connectors, global instruction files, skills, or his own settings, plugins and hooks back (only shell, read and web tools; the web for a public fact he asks, his word of 8 Dec 2026).
+  on Codex on the embedded T3 it carries his Codex instruction file, skills and MCP servers, as his own sessions do (his decision of 17 Dec 2026, `runtimes/t3/t3-codex-home.ts`; Life's two server names reserved for Life's), never his own Codex settings, plugins or hooks (the web for a public fact he asks, his word of 8 Dec 2026).
   Its agent tool server's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`) are no other agent's.
 - The Siri session (`agent-service/main-session/siri-session.ts`, role `siri`, the owner's yes of 17 Dec 2026) answers what Siri hands over:
   always `reads` by its role (`isReadsOnlyRole`), no registered agent tool, a live turn's key alone, a fresh session per

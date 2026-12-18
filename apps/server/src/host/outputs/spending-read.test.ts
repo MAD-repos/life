@@ -108,7 +108,6 @@ it("read_model_spending: a past month's days as held, billed and equivalent apar
         ended_at: "2026-11-10T10:00:00.000Z",
         model: "claude:opus",
         runtime: "claude",
-        search_usd: null,
         tokens_cached: 0,
         tokens_in: 400_000,
         tokens_out: 100_000,
@@ -122,8 +121,6 @@ it("read_model_spending: a past month's days as held, billed and equivalent apar
         ended_at: "2026-11-10T11:00:00.000Z",
         model: "pi:flash",
         runtime: "pi",
-        // Its searches: billed apart from its models, in the agent's billed.
-        search_usd: 0.002,
         tokens_cached: 0,
         tokens_in: 900,
         tokens_out: 100,
@@ -164,7 +161,7 @@ it("read_model_spending: a past month's days as held, billed and equivalent apar
         id: "matter_000000000001",
         matter: "Test shop fit-out",
         meteredUsageCost: {
-          amount: 0.012,
+          amount: 0.01,
           basis: "meteredUsageCost",
           currency: "USD",
         },

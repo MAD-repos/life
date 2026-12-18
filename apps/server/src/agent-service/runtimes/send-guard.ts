@@ -3,8 +3,8 @@ import { FILE_TOOLS } from "../../../../claude-plugin/agent-tool-wire";
 // the tools that put words in front of another person in his name, outside a card, are refused; everything else keeps
 // full power). Pure: the rules over one tool call and the facts its row passes (`SendFacts`), and `agentActOf`, what a
 // call does for the action log. Its command hook (`send-guard-hook.ts`) runs it before every tool call whatever its
-// name, so a tool that comes later is guarded as it comes; nothing goes in his own config. No runtime runs it until
-// agents return on the embedded T3 (`plan/2026-12-18-t3-cutover.md`).
+// name, so a tool that comes later is guarded as it comes; nothing goes in his own config. The embedded T3's Codex
+// runs it on every tool call (`runtimes/t3/t3-codex-home.ts`).
 // Partial on purpose (SECURITY.md): it reads a call's text, so a tab already open on a messaging site, a script that
 // builds its address, `gh api` or `curl` to a service's API, or another program the agent starts get past it.
 

@@ -13,7 +13,7 @@ import {
 } from "./thread-reads";
 
 const PRICED_USD = 14.02;
-const TOTAL_USD = 16.27;
+const TOTAL_USD = 16.02;
 const LAST_PRICED_TURN = 1000;
 const SMALL_PAGE = 3;
 const dbOf = (): Database => {
@@ -25,9 +25,9 @@ const seedSpend = (db: Database): void => {
   db.run(`with recursive ids(id) as (select 1 union all select id + 1 from ids where id < 1000)
     insert into turn (id, agent_id, assignment_id, cause, started_at, ended_at, model, tokens_in, tokens_out, tokens_cached)
     select id, 'agent', 'work', 'tick', '2026-12-01T00:00:00Z', '2026-12-01T00:01:00Z', 'claude:opus', 1000, 500, 100 from ids`);
-  db.run(`insert into turn (id, agent_id, assignment_id, cause, started_at, ended_at, cost_usd, search_usd) values
-    (1001, 'agent', 'work', 'tick', '2026-12-01', '2026-12-01', 2, 0.25),
-    (1002, 'agent', 'work', 'tick', '2026-12-01', '2026-12-01', null, null)`);
+  db.run(`insert into turn (id, agent_id, assignment_id, cause, started_at, ended_at, cost_usd) values
+    (1001, 'agent', 'work', 'tick', '2026-12-01', '2026-12-01', 2),
+    (1002, 'agent', 'work', 'tick', '2026-12-01', '2026-12-01', null)`);
 };
 
 describe("desk-spend-thread-reads-bounded", () => {

@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test";
-import { firstLine } from "./proc";
+import { expect, spyOn, test } from "bun:test";
+import { exec, firstLine, killGroup } from "./proc";
 
 test("firstLine: stdin stays open until a whole line passes, then the server is killed; an exit is none", async () => {
   // Answers only after its input, in two writes: a half line must not pass.
@@ -22,3 +22,59 @@ test("firstLine: stdin stays open until a whole line passes, then the server is 
     await firstLine(["sh", "-c", "exit 0"], "x".repeat(2e6), () => true)
   ).toBeUndefined();
 });
+
+const isAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const goneSoon = async (pid: number): Promise<boolean> => {
+  for (let i = 0; i < 40; i++) {
+    if (!isAlive(pid)) {
+      return true;
+    }
+    // biome-ignore lint/performance/noAwaitInLoops: polls one process's end, bounded
+    await Bun.sleep(25);
+  }
+  return false;
+};
+
+test("killGroup never signals group 0, 1 or the caller's own, and answers false for a group that is gone", () => {
+  const kill = spyOn(process, "kill");
+  try {
+    expect([
+      killGroup(0, "SIGKILL"),
+      killGroup(1, "SIGKILL"),
+      killGroup(-5, "SIGKILL"),
+      killGroup(process.pid, "SIGKILL"),
+    ]).toStrictEqual([false, false, false, false]);
+    expect(kill).not.toHaveBeenCalled();
+  } finally {
+    kill.mockRestore();
+  }
+  // A pid no process leads: the signal fails and nothing throws.
+  expect(killGroup(2 ** 22 - 3, "SIGKILL")).toBe(false);
+});
+
+test.skipIf(process.platform === "win32")(
+  "exec with group: its timeout kills the leader's child too, and its end sweeps a child the leader left behind",
+  async () => {
+    const timed = await exec(
+      ["sh", "-c", "sleep 30 >/dev/null 2>&1 & echo $!; wait"],
+      { group: true, timeout: 300 }
+    );
+    expect(timed.timedOut).toBe(true);
+    expect(await goneSoon(Number(timed.stdout.trim()))).toBe(true);
+
+    const left = await exec(
+      ["sh", "-c", "sleep 30 >/dev/null 2>&1 & echo $!"],
+      { group: true, timeout: 5000 }
+    );
+    expect([left.code, left.timedOut]).toStrictEqual([0, false]);
+    expect(await goneSoon(Number(left.stdout.trim()))).toBe(true);
+  }
+);

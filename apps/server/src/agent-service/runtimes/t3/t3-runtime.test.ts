@@ -1,0 +1,492 @@
+import { expect, test } from "bun:test";
+import type { Agent, RunEnd, Update } from "../contract";
+import { PrePromptCancelled, SessionLive } from "../contract";
+import { CALLS_PAST_STOP } from "../spending-in-turn";
+import type { T3Client } from "./t3-client";
+import { T3CallFailed } from "./t3-client";
+import type { T3RuntimeDeps } from "./t3-runtime";
+import { REAL_T3_RUNTIME_DEPS, t3RuntimeOf, toolBridgesOf } from "./t3-runtime";
+import { claimT3Tools, t3BridgeSecret } from "./t3-tool-claims";
+import type { T3Run, T3StreamItem } from "./t3-wire";
+import { T3TurnItem } from "./t3-wire";
+
+// The `codex` runtime over a scripted T3 (no server, no Codex): what it dispatches, what it hears, and what it does at
+// a run's end, a stop, a steer, a spending stop and a lost server. Made-up agents and threads.
+
+type Heard = T3StreamItem | { kind: "ended"; why: string };
+
+/** A scripted T3: every call recorded, each followed thread's listener kept to play its stream. */
+function fakeT3(
+  o: {
+    launchDelayMs?: number;
+    refuseDispatch?: (c: Record<string, unknown>) => boolean;
+  } = {}
+) {
+  const calls: { kind: string; value: Record<string, unknown> }[] = [];
+  const listeners = new Map<string, (item: Heard) => void>();
+  const exited = Promise.withResolvers<number | null>();
+  const client: T3Client = {
+    close: () => undefined,
+    createProject: (projectId, title, workspaceRoot) => {
+      calls.push({
+        kind: "project",
+        value: { projectId, title, workspaceRoot },
+      });
+      return Promise.resolve();
+    },
+    dispatch: (command) => {
+      calls.push({ kind: "dispatch", value: command });
+      if (o.refuseDispatch?.(command) === true) {
+        return Promise.reject(new T3CallFailed("refused", "refused"));
+      }
+      return Promise.resolve({});
+    },
+    follow: (threadId, hear) => {
+      listeners.set(threadId, hear);
+      return () => listeners.delete(threadId);
+    },
+    launch: async (input) => {
+      calls.push({ kind: "launch", value: input });
+      await Bun.sleep(o.launchDelayMs ?? 0);
+      return { threadId: String(input.threadId) };
+    },
+    pairingCredential: () =>
+      Promise.resolve({ credential: "c", expiresAt: "e" }),
+    projection: () =>
+      Promise.resolve({
+        messages: [],
+        providerThreads: [
+          {
+            appThreadId: "x",
+            id: "pt_1",
+            providerSessionId: "provider-session:shared",
+            status: "idle",
+          },
+        ],
+        providerTurns: [],
+        runs: [],
+        turnItems: [],
+      }),
+  };
+  let n = 0;
+  const deps: T3RuntimeDeps = {
+    clientOf: () => client,
+    defaultModel: () => "test-model",
+    newId: () => `id_${++n}`,
+    prepare: () =>
+      Promise.resolve({
+        codexHome: "/nowhere",
+        mcpServers: {},
+        providerInstances: {},
+      }),
+    spendingStop: REAL_T3_RUNTIME_DEPS.spendingStop,
+    start: () =>
+      Promise.resolve({
+        bootstrapSecret: "s",
+        exited: exited.promise,
+        stop: () => Promise.resolve(),
+        url: "http://t3.test",
+      }),
+    usdOf: (_, u) => u.tokensIn / 1000,
+    writeRules: () => undefined,
+  };
+  const play = (threadId: string, item: Heard) =>
+    listeners.get(threadId)?.(item);
+  const run = (
+    threadId: string,
+    messageId: string,
+    status: T3Run["status"],
+    ordinal = 1
+  ) =>
+    play(threadId, {
+      event: {
+        payload: {
+          activeAttemptId: "att_1",
+          id: `run_${ordinal}`,
+          ordinal,
+          startedAt: null,
+          status,
+          threadId,
+          userMessageId: messageId,
+        },
+        type: "run.updated",
+      },
+      kind: "event",
+      sequence: 1,
+    });
+  const item = (threadId: string, value: Record<string, unknown>) =>
+    play(threadId, {
+      event: {
+        payload: T3TurnItem.parse({
+          providerTurnId: "pturn_1",
+          runId: "run_1",
+          status: "completed",
+          ...value,
+        }),
+        type: "turn-item.updated",
+      },
+      kind: "event",
+      sequence: 2,
+    });
+  const usage = (threadId: string, inputTokens: number, other?: number) =>
+    play(threadId, {
+      event: {
+        payload: {
+          id: "pturn_1",
+          providerThreadId: "pt_1",
+          runAttemptId: "att_1",
+          status: "completed",
+          turnTokenUsage: {
+            inputTokens,
+            outputTokens: 10,
+            ...(other === undefined
+              ? {}
+              : { otherUsage: { inputTokens: other, outputTokens: 0 } }),
+          },
+        },
+        type: "provider-turn.updated",
+      },
+      kind: "event",
+      sequence: 3,
+    });
+  return { calls, deps, exited, item, play, run, usage };
+}
+
+const agent = (over: Partial<Agent> = {}): Agent => ({
+  agentToolConnection: {
+    key: "trn_test_a",
+    url: "http://127.0.0.1:1/mcp/agt_test",
+  },
+  effort: "medium",
+  folder: "/tmp/life-test-folder",
+  id: "agt_test",
+  isMainSession: true,
+  model: "gpt-test",
+  power: "full",
+  rules: "Test rules.",
+  title: "Life",
+  ...over,
+});
+
+const dispatched = (f: ReturnType<typeof fakeT3>, type: string) =>
+  f.calls
+    .filter((c) => c.kind === "dispatch" && c.value.type === type)
+    .map((c) => c.value);
+
+test("a new session launches a thread at his model and effort, arms the turn's credential, and maps the run to the contract", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  const updates: Update[] = [];
+  const r = await rt.talk(agent(), null, "Who is my landlord?", (u) => {
+    updates.push(u);
+  });
+  expect(r.ref).toBe("id_1");
+  expect(r.link).toBe("t3-thread:id_1");
+  const launch = f.calls.find((c) => c.kind === "launch")?.value;
+  expect(launch).toMatchObject({
+    initialMessage: { messageId: "id_2", text: "Who is my landlord?" },
+    modelSelection: {
+      instanceId: "codex",
+      model: "gpt-test",
+      options: [{ id: "reasoningEffort", value: "medium" }],
+    },
+    runtimeMode: "full-access",
+    threadId: "id_1",
+  });
+  expect(claimT3Tools("id_1", "mcp", t3BridgeSecret())?.key).toBe("trn_test_a");
+  f.run("id_1", "id_2", "running");
+  f.item("id_1", {
+    id: "i1",
+    input: { cmd: "ls" },
+    status: "running",
+    type: "command_execution",
+  });
+  f.item("id_1", {
+    id: "i2",
+    status: "running",
+    toolName: "agent_service.create_matter",
+    type: "dynamic_tool",
+  });
+  f.item("id_1", {
+    id: "i3",
+    messageId: "m1",
+    text: "Jean Dupont.",
+    type: "assistant_message",
+  });
+  await r.begun;
+  f.usage("id_1", 100, 50);
+  f.run("id_1", "id_2", "completed");
+  const end = await r.ended;
+  expect(end).toMatchObject({
+    ok: true,
+    usage: { tokensIn: 150, tokensOut: 10 },
+  });
+  expect(updates).toEqual([
+    {
+      args: { cmd: "ls" },
+      id: "i1",
+      kind: "working",
+      state: "in_progress",
+      title: "shell",
+    },
+    {
+      id: "i2",
+      kind: "working",
+      state: "in_progress",
+      title: "mcp__agent_service__create_matter",
+    },
+    { kind: "words", text: "Jean Dupont." },
+  ]);
+  // The run's end disarms the thread and unloads its Codex, so the next turn's load starts a fresh bridge.
+  expect(claimT3Tools("id_1", "reads", t3BridgeSecret())).toBeUndefined();
+  await rt.stop("id_1");
+  expect(dispatched(f, "provider-session.detach")).toEqual([
+    expect.objectContaining({
+      providerSessionId: "provider-session:shared",
+      threadId: "id_1",
+    }),
+  ]);
+});
+
+test("codex-subagent-tokens-count: a native helper's tokens count toward the turn's usage and its spending stop", async () => {
+  const f = fakeT3();
+  const heard: number[] = [];
+  const rt = t3RuntimeOf({
+    ...f.deps,
+    usdOf: (_, u) => {
+      heard.push(u.tokensIn);
+      return 0;
+    },
+  });
+  const r = await rt.talk(agent(), null, "go", () => undefined);
+  f.run("id_1", "id_2", "running");
+  f.usage("id_1", 1000, 4000);
+  f.run("id_1", "id_2", "completed");
+  expect((await r.ended).usage?.tokensIn).toBe(5000);
+  expect(heard).toEqual([5000]);
+});
+
+test("a follow-up on the kept session dispatches into its thread, after the last run's unload, and a run of another message is not this turn's", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  const first = await rt.talk(agent(), null, "one", () => undefined);
+  f.run("id_1", "id_2", "running");
+  f.run("id_1", "id_2", "completed");
+  await first.ended;
+  const second = await rt.talk(
+    agent({ agentToolConnection: { key: "trn_test_b", url: "u" } }),
+    "id_1",
+    "two",
+    () => undefined
+  );
+  const calls = f.calls.map((c) =>
+    c.kind === "dispatch" ? String(c.value.type) : c.kind
+  );
+  expect(calls.indexOf("provider-session.detach")).toBeLessThan(
+    calls.indexOf("message.dispatch")
+  );
+  expect(dispatched(f, "message.dispatch")[0]).toMatchObject({
+    messageId: "id_3",
+    text: "two",
+    threadId: "id_1",
+  });
+  expect(claimT3Tools("id_1", "mcp", t3BridgeSecret())?.key).toBe("trn_test_b");
+  // The first run's late update is not the second's end.
+  f.run("id_1", "id_2", "completed");
+  let isEnded = false;
+  void second.ended.then(() => {
+    isEnded = true;
+  });
+  await Bun.sleep(5);
+  expect(isEnded).toBe(false);
+  f.run("id_1", "id_3", "completed", 2);
+  expect((await second.ended).ok).toBe(true);
+});
+
+test("a permanent manual key arms nothing: its bridge claims no turn", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  await rt.talk(
+    agent({ agentToolConnection: { key: "derived-manual-key", url: "u" } }),
+    null,
+    "hi",
+    () => undefined
+  );
+  expect(claimT3Tools("id_1", "mcp", t3BridgeSecret())).toBeUndefined();
+});
+
+test("codex-idle-closes-starting-server: a slow thread start still completes its turn", async () => {
+  const f = fakeT3({ launchDelayMs: 300 });
+  const rt = t3RuntimeOf(f.deps);
+  const r = await rt.talk(agent(), null, "slow", () => undefined);
+  await Bun.sleep(200);
+  f.run("id_1", "id_2", "starting");
+  f.run("id_1", "id_2", "running");
+  f.item("id_1", {
+    id: "i1",
+    messageId: "m1",
+    text: "Done.",
+    type: "assistant_message",
+  });
+  await r.begun;
+  f.run("id_1", "id_2", "completed");
+  expect((await r.ended).ok).toBe(true);
+});
+
+test("Stop and a cancelled signal stop the thread's run; a run Life stopped ends cancelled", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  const signal = new AbortController();
+  const r = await rt.talk(
+    agent(),
+    null,
+    "long",
+    () => undefined,
+    signal.signal
+  );
+  f.run("id_1", "id_2", "running");
+  await rt.cancel("id_1");
+  expect(dispatched(f, "thread.stop")).toEqual([
+    expect.objectContaining({ stopDelegatedTasks: true, threadId: "id_1" }),
+  ]);
+  signal.abort();
+  await Bun.sleep(1);
+  expect(dispatched(f, "thread.stop")).toHaveLength(2);
+  f.run("id_1", "id_2", "interrupted");
+  expect(await r.ended).toEqual({ ok: false, why: "cancelled" });
+  await expect(r.begun).rejects.toThrow("cancelled");
+});
+
+test("an aborted ask is cancelled before anything is dispatched, and a busy session refuses another prompt", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  const signal = new AbortController();
+  signal.abort();
+  await expect(
+    rt.talk(agent(), null, "x", () => undefined, signal.signal)
+  ).rejects.toBeInstanceOf(PrePromptCancelled);
+  const r = await rt.talk(agent(), null, "x", () => undefined);
+  await expect(
+    rt.talk(agent(), r.ref, "y", () => undefined)
+  ).rejects.toBeInstanceOf(SessionLive);
+  expect(await rt.state(r.ref)).toBe("running");
+});
+
+test("a steer goes into the running run by its id; none runs, or T3 refuses: false", async () => {
+  const f = fakeT3({
+    refuseDispatch: (c) =>
+      c.type === "message.dispatch" && c.text === "refused",
+  });
+  const rt = t3RuntimeOf(f.deps);
+  expect(await rt.steer("id_1", "early")).toBe(false);
+  await rt.talk(agent(), null, "go", () => undefined);
+  expect(await rt.steer("id_1", "before T3 named the run")).toBe(false);
+  f.run("id_1", "id_2", "running");
+  expect(await rt.steer("id_1", "also this")).toBe(true);
+  expect(dispatched(f, "message.dispatch").at(-1)).toMatchObject({
+    dispatchMode: { targetRunId: "run_1", type: "steer_active" },
+    text: "also this",
+  });
+  expect(await rt.steer("id_1", "refused")).toBe(false);
+});
+
+test("the spending stop tells the agent its line once, then stops a turn that keeps calling tools", async () => {
+  const f = fakeT3();
+  const asked: number[] = [];
+  const rt = t3RuntimeOf({
+    ...f.deps,
+    spendingStop: (conn) =>
+      REAL_T3_RUNTIME_DEPS.spendingStop(conn, (_, usd) => {
+        asked.push(usd);
+        return Promise.resolve(
+          usd > 1 ? "Stop: this turn passed its spending limit." : undefined
+        );
+      }),
+  });
+  const r = await rt.talk(agent(), null, "go", () => undefined);
+  f.run("id_1", "id_2", "running");
+  f.usage("id_1", 500);
+  await Bun.sleep(1);
+  expect(dispatched(f, "message.dispatch")).toHaveLength(0);
+  f.usage("id_1", 2000);
+  await Bun.sleep(1);
+  expect(dispatched(f, "message.dispatch")).toEqual([
+    expect.objectContaining({
+      dispatchMode: { targetRunId: "run_1", type: "steer_active" },
+      text: "Stop: this turn passed its spending limit.",
+    }),
+  ]);
+  for (let i = 0; i <= CALLS_PAST_STOP; i += 1) {
+    expect(dispatched(f, "thread.stop")).toHaveLength(0);
+    f.item("id_1", {
+      id: `tool_${i}`,
+      status: "running",
+      type: "command_execution",
+    });
+  }
+  await Bun.sleep(1);
+  expect(dispatched(f, "thread.stop")).toHaveLength(1);
+  f.run("id_1", "id_2", "cancelled");
+  expect((await r.ended).ok).toBe(false);
+});
+
+test("a lost T3 server cuts the turn it ran, and the next talk starts it again", async () => {
+  const f = fakeT3();
+  let starts = 0;
+  const rt = t3RuntimeOf({
+    ...f.deps,
+    start: (s) => {
+      starts += 1;
+      return f.deps.start(s);
+    },
+  });
+  const r = await rt.talk(agent(), null, "go", () => undefined);
+  f.exited.resolve(1);
+  const end: RunEnd = await r.ended;
+  expect(end).toMatchObject({
+    ok: false,
+    why: "the embedded T3 server ended (1)",
+  });
+  await rt.keep(agent(), r.ref);
+  expect(starts).toBe(2);
+});
+
+test("workers don't run on the embedded T3 yet", async () => {
+  const rt = t3RuntimeOf(fakeT3().deps);
+  await expect(rt.start(agent(), "brief")).rejects.toThrow("workers don't run");
+  await expect(rt.send(agent(), "id_1", "x")).rejects.toThrow(
+    "workers don't run"
+  );
+});
+
+test("every session gets the agent tool server's bridge, by the names its tools take", () => {
+  const bridges = toolBridgesOf(
+    "/bridge.js",
+    "http://127.0.0.1:9/t3-tools/claim"
+  );
+  expect(bridges.agent_service).toMatchObject({
+    enabled: true,
+    transport: {
+      args: ["/bridge.js"],
+      env: expect.arrayContaining([
+        { name: "LIFE_T3_TOOLS_DOOR", value: "mcp" },
+        // Sensitive, so T3 blanks it for every client, the read-only viewer included.
+        {
+          name: "LIFE_T3_TOOLS_SECRET",
+          sensitive: true,
+          value: t3BridgeSecret(),
+        },
+      ]),
+      type: "stdio",
+    },
+  });
+});
+
+test("a read-only turn is refused before anything is dispatched: the one Codex instance is a full ask's", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  await expect(
+    rt.talk(agent({ power: "reads" }), null, "x", () => undefined)
+  ).rejects.toThrow("read-only turn");
+  expect(f.calls).toEqual([]);
+});

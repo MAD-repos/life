@@ -13,7 +13,11 @@ import { repoFiles } from "../core/git";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { buildProgram } from "../host/cli";
 import { buildAgentServiceCommand } from "../host/commands/agent-service-command";
-import { postAgentServiceReportLine, runAgentService } from "./agent-service";
+import {
+  postAgentServiceReportLine,
+  printT3ViewerCredential,
+  runAgentService,
+} from "./agent-service";
 
 it("a frozen copy runs no agent service: its deadlines would never come", (): void => {
   const dir = mkdtempSync(join(tmpdir(), "frozen-agent-service-"));
@@ -110,6 +114,7 @@ function problemOf(example: string): string | undefined {
       buildAgentServiceCommand(slot, {
         run: runAgentService,
         reportLine: postAgentServiceReportLine,
+        t3Viewer: printT3ViewerCredential,
       }),
   ]);
   for (

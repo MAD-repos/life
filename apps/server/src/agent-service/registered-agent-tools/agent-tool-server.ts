@@ -1,5 +1,7 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
+import { z } from "zod";
 import {
+  agentToolUrlsOf,
   DOOR_PATH,
   parseGuardBody,
   parseSpend,
@@ -11,6 +13,8 @@ import {
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { clock, MIN } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { same } from "../../core/secret";
 import {
   newTraceId,
@@ -25,8 +29,6 @@ import {
 } from "../../host/connector/connector-http";
 import { localAdmission } from "../../host/connector/local-key";
 import type { LifeServer } from "../../host/http/mcp-tool";
-import { mailedTo } from "../../host/outputs/report";
-import { ownMailAddressesNow } from "../../memory/units/sources";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import { isAskOf, MainSessionAsk } from "../../wire/main-session-wire";
 import {
@@ -41,6 +43,7 @@ import { spendingStopInTurn } from "../owner-requests/spending-stop";
 import { isReadingThisLife } from "../runtimes/connector-reads";
 import type { SendFacts } from "../runtimes/send-guard";
 import { sendRefusalOf } from "../runtimes/send-guard";
+import { readSendFacts } from "../runtimes/send-guard-env";
 import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
 import {
   activeTurnCredentialOf,
@@ -49,6 +52,9 @@ import {
   TURN_CREDENTIAL_PREFIX,
   verifyTurnCredential,
 } from "../runtimes/session-tool-credentials";
+import { T3_RUNTIME } from "../runtimes/t3/t3-runtime";
+import { claimT3Tools } from "../runtimes/t3/t3-tool-claims";
+import { T3_CLAIM_PATH, T3_VIEWER_PATH } from "../runtimes/t3/t3-tool-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { readsServerOf, registeredAgentToolServer } from "./agent-tool-mcp";
 import { isReadsOnlyAgent } from "./registered-agent-tool";
@@ -66,11 +72,6 @@ const MCP_IDLE_S = 130;
 const FACTS_FOR_MS = 10 * MIN;
 let facts: { at: number; facts: SendFacts } | undefined;
 
-/** What the guard reads beside a call (`SendFacts`): his own addresses, as Mail and his Google accounts know them, and Life's mail to him. */
-const readSendFacts = (): SendFacts => {
-  const to = mailedTo();
-  return { ownAddresses: [...ownMailAddressesNow(), ...(to ? [to] : [])] };
-};
 /** The send guard's facts, read again every `FACTS_FOR_MS`: reading Mail on every guarded call would slow each one. */
 function guardFacts() {
   if (!facts || clock().getTime() - facts.at > FACTS_FOR_MS) {
@@ -160,6 +161,64 @@ async function mainSessionFetch(
   return new Response(stream, {
     headers: { "content-type": "application/x-ndjson" },
   });
+}
+
+/** A bridge's claim, as it asks. */
+const T3_CLAIM = z.object({
+  door: z.string(),
+  secret: z.string(),
+  thread: z.string(),
+});
+
+/**
+ * A T3 thread's tool bridge claiming its turn (`t3-tool-claims.ts`): `{ door, secret, thread }` by POST, with no
+ * `Origin` (no page asks); the door's address and the armed turn's credential, once, else 401.
+ */
+async function t3ClaimFetch(req: Request) {
+  if (req.method !== "POST" || req.headers.get("origin") !== null) {
+    return text("unauthorized", HTTP_UNAUTHORIZED);
+  }
+  const body = await bodyOf(req, (v) => T3_CLAIM.safeParse(v).data);
+  const c =
+    body === undefined
+      ? undefined
+      : claimT3Tools(body.thread, body.door, body.secret);
+  log("agent-service.runtime", {
+    agent: c?.agentId,
+    door: body?.door.slice(0, 10),
+    ok: c !== undefined,
+    what: "t3.tools_claimed",
+  });
+  if (!c) {
+    return text("unauthorized", HTTP_UNAUTHORIZED);
+  }
+  return Response.json({
+    key: c.key,
+    // The door on this server, as the bridge reached it (loopback only: no `Origin`, and the server listens on 127.0.0.1).
+    url: agentToolUrlsOf(new URL(req.url).origin, c.agentId)[c.door],
+  });
+}
+
+/**
+ * His own T3 app's one-use pairing credential for the embedded server (`T3_VIEWER_PATH`), by the local key: read-only
+ * (`T3_VIEWER_SCOPES`), on loopback (the server listens on 127.0.0.1 alone). Starts the server if it isn't running.
+ */
+async function t3ViewerFetch(req: Request) {
+  const refused = await admissionOf()(req);
+  if (refused) {
+    return refused;
+  }
+  if (req.method !== "POST") {
+    return text("POST only", 405);
+  }
+  try {
+    return Response.json(await T3_RUNTIME.viewerCredential());
+  } catch (error) {
+    return text(
+      `the embedded T3 server can't pair: ${errorOf(error).error}`,
+      503
+    );
+  }
 }
 
 /** A request's JSON body parsed by the agent tool server's wire (`parse`), or none (no JSON, or not its shape). */
@@ -318,6 +377,12 @@ export function agentToolRequestHandler(
     const url = new URL(req.url);
     if (url.pathname === MAIN_SESSION_PATH) {
       return await mainSessionFetch(agentService, req, server);
+    }
+    if (url.pathname === T3_CLAIM_PATH) {
+      return await t3ClaimFetch(req);
+    }
+    if (url.pathname === T3_VIEWER_PATH) {
+      return await t3ViewerFetch(req);
     }
     const [, path, id] = DOOR_PATH.exec(url.pathname) ?? [];
     const serve = path && paths[path];

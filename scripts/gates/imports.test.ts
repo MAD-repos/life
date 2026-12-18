@@ -71,6 +71,8 @@ const READS_LITERAL = new RegExp(
 );
 // Every file that calls a model (a spawn or a router's endpoint), in one list.
 const MODEL_CALL_FILES = [
+  // Asks Life's Codex for its hooks' trust (`hooks/list`), no model turn: the send guard's hashes.
+  "apps/server/src/agent-service/runtimes/t3/t3-codex-home.ts",
   "apps/server/src/models/providers/api-routes.ts",
   "apps/server/src/models/providers/claude.ts",
   "apps/server/src/models/providers/codex.ts",

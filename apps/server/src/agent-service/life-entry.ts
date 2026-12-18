@@ -3,7 +3,11 @@ import "../core/settings";
 import { main } from "../host/cli";
 import { buildAgentServiceCommand } from "../host/commands/agent-service-command";
 import { runVelopackHook } from "../host/windows/velopack";
-import { postAgentServiceReportLine, runAgentService } from "./agent-service";
+import {
+  postAgentServiceReportLine,
+  printT3ViewerCredential,
+  runAgentService,
+} from "./agent-service";
 
 // Velopack's installer and updater start the app with a `--veloapp-` hook: it runs that hook only and ends at once,
 // before Life's own start (the Windows host among them): the imports above, paths.ts' re-run included, have run.
@@ -19,5 +23,6 @@ await main([
     buildAgentServiceCommand(slot, {
       reportLine: postAgentServiceReportLine,
       run: runAgentService,
+      t3Viewer: printT3ViewerCredential,
     }),
 ]);
