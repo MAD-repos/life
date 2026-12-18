@@ -215,7 +215,9 @@ his asks and his agents' full-power turns once the agent service runs, on his ow
 data (a demo, a synthetic proof) alike. The only other way in is the owner's own T3 app (the owner's ruling of 18 Dec 2026): a one-use pairing code
 of `T3_OWNER_PAIRING_SCOPES` (`orchestration:read` and `orchestration:operate`), minted by T3's
 `/api/auth/pairing-token` and redeemed on loopback. Its session reads threads and their events and starts, steers and
-stops threads; it cannot change settings or providers, open a terminal, read or write project files or mint another
+stops threads, and with them T3's other operate acts: scheduled tasks (which T3 then runs on its own clock, his own
+schedule, outside Life's dispatcher), new projects and their folders, opening a file in his editor, simulators, session
+imports and workspace moves; it cannot change settings or providers, open a terminal, read or write project files through T3's file tools or mint another
 code, and asking for more scope at the exchange or at renewal is refused (proof in #3516). A thread he starts or steers
 there runs on the same providers and under the same send guard as Life's own turns, but outside Life's turn records
 and spending stop. Life mints one only on `bun life agent-service t3-pair`, a loopback call to the agent tool server
@@ -488,8 +490,8 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   manifest fetch, every default provider instance's probes, background `git fetch`, the preview tunnel, guest sharing,
   the MCP gateway, workflows, prompt suggestions and the continuation of runs cut by a restart; no T3 Connect or relay
   address is configured. Measured on a synthetic install: zero non-loopback connections, DNS lookups or UDP sends at
-  idle. Off: agents off, which never launches it. While the owner's own T3 app is attached to it with a read-only
-  code, T3 may fetch on that app's request what it serves to readers: its npm release record (`registry.npmjs.org`),
+  idle. Off: agents off, which never launches it. While the owner's own T3 app is attached to it with the owner
+  pairing code, T3 may fetch on that app's request (and, on his tap, upload a thread's feedback to its provider) what it serves to readers: its npm release record (`registry.npmjs.org`),
   its model manifest (GitHub) and the ACP registry (`cdn.agentclientprotocol.com`); none carries his data. Off: don't
   attach his T3 app.
 - On Windows, the update check: `life.exe` reads `releases.win.json` and downloads its package from `github.com`, at

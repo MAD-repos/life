@@ -393,9 +393,11 @@ interface Running {
 
 const linkOf = (threadId: string) => `t3-thread:${threadId}`;
 
-/** A thread's or project's title in the owner's T3 app, tagged as Life's ("Life · …"); a title already Life's kept. */
-export const lifeTitleOf = (title: string) =>
-  /^life\b/i.test(title.trim()) ? title.trim() : `Life · ${title.trim()}`;
+/** A thread's or project's title in the owner's T3 app, tagged as Life's ("Life · …"); a title already tagged, or Life's own name, kept. */
+export const lifeTitleOf = (title: string) => {
+  const t = title.trim();
+  return t === "Life" || t.startsWith("Life · ") ? t : `Life · ${t}`;
+};
 const projectIdOf = (folder: string) =>
   `life-${sha256Hex(folder).slice(0, 16)}`;
 

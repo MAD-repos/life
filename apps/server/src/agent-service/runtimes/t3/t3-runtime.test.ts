@@ -86,8 +86,10 @@ function fakeT3(
       }
       return { threadId: String(input.threadId) };
     },
-    pairingCredential: () =>
-      Promise.resolve({ credential: "c", expiresAt: "e" }),
+    pairingCredential: (scopes, label) => {
+      calls.push({ kind: "pairingCredential", value: { label, scopes } });
+      return Promise.resolve({ credential: "c", expiresAt: "e" });
+    },
     projection: (threadId) => {
       const failure = o.projectionFailure?.(threadId);
       return failure
@@ -1050,4 +1052,21 @@ test("Life's threads and projects show in the owner's T3 app tagged as Life's", 
     "Life · Book the dentist"
   );
   expect(lifeTitleOf("Lifestyle notes")).toBe("Life · Lifestyle notes");
+  expect(lifeTitleOf("Life's taxes")).toBe("Life · Life's taxes");
+  expect(lifeTitleOf("Life-coach call")).toBe("Life · Life-coach call");
+});
+
+test("the owner's T3 app is paired to read and operate threads, never settings, providers, access, terminal or files", async () => {
+  const f = fakeT3();
+  const c = await t3RuntimesOf(f.deps).ownerPairingCredential();
+  expect(c.credential).toBe("c");
+  expect(f.calls.filter((call) => call.kind === "pairingCredential")).toEqual([
+    {
+      kind: "pairingCredential",
+      value: {
+        label: "Life (owner)",
+        scopes: ["orchestration:read", "orchestration:operate"],
+      },
+    },
+  ]);
 });
