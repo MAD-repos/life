@@ -86,6 +86,7 @@ struct AskField: View {
 
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
+    @Environment(\.isTopLayer) private var isTopLayer
     @State private var dictationResetToken = 0
     private var isAttaching: Bool { canAttach && draftEdit == nil }
 
@@ -148,6 +149,12 @@ struct AskField: View {
         // Not `.interactive()`: it takes the taps meant for the +'s menu once the field grows.
         .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
         .motion(Motion.standard, value: attachments)
+        .onChange(of: draftEdit?.ref) { _, ref in
+            // A draft edit gives the words a field of their own (`textFieldID`): the focus asked with the edit went to
+            // the one it replaced, so the new one takes it once drawn (on the page he sees).
+            guard ref != nil, isTopLayer else { return }
+            Task { @MainActor in isFocused.wrappedValue = true }
+        }
         .onChange(of: owner) { old, new in
             if old != new, !old.resolvedInto(new) {
                 dictationResetToken += 1
