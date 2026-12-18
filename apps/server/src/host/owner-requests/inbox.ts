@@ -283,9 +283,9 @@ function refuseEditedSinceNotified(
 ) {
   const [card] = page;
   if (
-    o.pushId &&
-    !o.acceptsEdited &&
-    card &&
+    o.pushId !== undefined &&
+    o.acceptsEdited !== true &&
+    card !== undefined &&
     readAll().get(card.ref)?.handEditedAt !== undefined
   ) {
     throw editedSinceNotified(EDITED_SINCE_NOTIFIED);
