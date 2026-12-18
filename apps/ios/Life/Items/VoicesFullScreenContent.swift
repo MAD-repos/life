@@ -54,7 +54,9 @@ struct VoicesFullScreenContent: View {
 
     private var action: ActionState<ActionProof> { current.map { life.state(of: .answer(ref: $0.ref)) } ?? .idle }
     private var isRunning: Bool { action.isRunning }
-    private var isAnswered: Bool { if case .succeeded = action { true } else { false } }
+    /// His answer here went through and the voice is about to leave. An answer from before (an undo, Later, a reopened
+    /// voice) or one that leaves the card open never holds the voice's taps.
+    private var isAnswered: Bool { action.isConfirmed(isSend: false) }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -85,15 +87,23 @@ struct VoicesFullScreenContent: View {
             }
         }
         .onAppear {
+            if let ref = current?.ref { forgetEarlierAnswer(ref) }
             life.cards.registerOpenedAsk(id: presentationID)
             life.cards.changeOpenedAsk(id: presentationID, current.map { .open($0.ref) } ?? .clear)
         }
         .onChange(of: current?.ref) { previous, ref in
             if let previous, life.cards.naming == previous { life.cards.naming = nil }
             (clip, tapped, arrivedAt) = (0, nil, Date())
+            if let ref { forgetEarlierAnswer(ref) }
             life.cards.changeOpenedAsk(id: presentationID, ref.map { .open($0) } ?? .clear)
         }
         .onDisappear { life.cards.closeOpenedAsk(id: presentationID) }
+    }
+
+    /// A voice back after an answer that went through (an undo, Later, Life asking again) arrives fresh: its old done
+    /// would hold every tap, since a done answer holds the voice's taps until it leaves.
+    private func forgetEarlierAnswer(_ ref: String) {
+        if case .succeeded = life.state(of: .answer(ref: ref)) { life.forget(.answer(ref: ref)) }
     }
 
     private func show(_ next: Showing) {
@@ -160,7 +170,9 @@ struct VoicesFullScreenContent: View {
         .motion(Motion.standard, value: life.cards.naming)
         // A name picked or typed (the list, or Ask Life's Send) leaves the people: the pill that opened them spins.
         .onChange(of: life.cards.naming) { previous, current in
-            if previous == ownerRequest.ref, current == nil { tapped = ownerRequest.namingOption?.id }
+            if previous == ownerRequest.ref, current == nil {
+                tapped = ownerRequest.namingOption?.id
+            }
         }
         .onDisappear {
             if life.cards.naming == ownerRequest.ref { life.cards.naming = nil }
