@@ -30,6 +30,8 @@ private struct SoftScrollEdges: ViewModifier {
         var insets = EdgeInsets()
         var above: CGFloat = 0
         var below: CGFloat = 0
+        /// The height between the bars, where the page shows.
+        var shown: CGFloat = 0
     }
 
     @State private var reach = Reach()
@@ -44,7 +46,8 @@ private struct SoftScrollEdges: ViewModifier {
                 let visible = geometry.visibleRect
                 return Reach(
                     insets: insets, above: SoftEdge.clamped(visible.minY + insets.top),
-                    below: SoftEdge.clamped(geometry.contentSize.height - (visible.maxY - insets.bottom)))
+                    below: SoftEdge.clamped(geometry.contentSize.height - (visible.maxY - insets.bottom)),
+                    shown: max(0, visible.height - insets.top - insets.bottom).rounded())
             } action: { _, new in
                 reach = new
             }
@@ -58,12 +61,16 @@ private struct SoftScrollEdges: ViewModifier {
                     let top = headers.map { proxy[$0].offsetBy(dx: 0, dy: offset) }.filter { $0.maxY > 0 }.map(\.minY)
                         .min()
                     // Never shorter than the bar, so a header pushed out by the next doesn't flicker the band.
-                    SoftEdge(edge: .top, bar: reach.insets.top, end: top.map { max(reach.insets.top, $0) })
-                        .opacity(SoftEdge.shown(reach.above))
+                    SoftEdge(
+                        edge: .top, bar: reach.insets.top, shown: reach.shown,
+                        end: top.map { max(reach.insets.top, $0) }
+                    )
+                    .opacity(SoftEdge.shown(reach.above))
                 }
             }
             .overlay(alignment: .bottom) {
-                SoftEdge(edge: .bottom, bar: reach.insets.bottom).opacity(SoftEdge.shown(reach.below))
+                SoftEdge(edge: .bottom, bar: reach.insets.bottom, shown: reach.shown)
+                    .opacity(SoftEdge.shown(reach.below))
             }
     }
 }
@@ -74,10 +81,14 @@ private struct SoftEdge: View {
     @Environment(\.accessibilityReduceTransparency) private var reducesTransparency
     let edge: VerticalEdge
     let bar: CGFloat
+    /// The height between the bars: a short strip (the folded Duo with the keyboard up) keeps most of it clear.
+    let shown: CGFloat
     /// Where the band must end at the latest, from the screen's edge: a header that stays sharp.
     var end: CGFloat? = nil
 
     fileprivate static let leadIn = Metrics.Spacing.xl * 3
+    /// At most this share of the height between the bars softens at each edge.
+    private static let leadInShare: CGFloat = 0.25
 
     /// How much of the band shows when `reach` points of content run under the bar: none for the content's own end
     /// margin, so a control resting at the end of a page stays clear, then fully once a lead-in's worth does.
@@ -90,7 +101,8 @@ private struct SoftEdge: View {
 
     var body: some View {
         let bar = max(0, bar)
-        let height = max(1, min(bar + Self.leadIn, end ?? .infinity))
+        let leadIn = min(Self.leadIn, shown * Self.leadInShare)
+        let height = max(1, min(bar + leadIn, end ?? .infinity))
         let atBar = max(0.01, (height - bar) / height)
         // Blur and dim rise together on one eased curve, so the blur's grey never shows ahead of the dim as a stripe
         // and no letter stays sharp under the dim.
