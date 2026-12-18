@@ -54,6 +54,7 @@ import {
   actDueOf,
   actOf,
   actOutcomeOf,
+  draftReplyOutcomeOf,
   LOOK_LIMIT_MS,
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
@@ -258,12 +259,14 @@ async function ownerRequestResult(ref: string, key?: string) {
   const ended = tap.answer === d.answer ? d.end : undefined;
   const added = tap.answer === d.answer ? d.added : undefined;
   const ran = tap.answer === d.answer ? d.ran : undefined;
+  const outcome = tap.answer === d.answer ? draftReplyOutcomeOf(d) : undefined;
   return {
     asker: askerOf(d),
     changed: {
       added: shownOutcomeOf(added, "eventId"),
       ended: shownOutcomeOf(ended, null),
       options: tap.answer?.options ?? [],
+      ...(outcome === undefined ? {} : { outcome }),
       ran: shownOutcomeOf(ran, "runId"),
       requestForOwner: ref,
       state: d.state,
@@ -408,7 +411,7 @@ function planOf(
       "recorded",
       ...(act === "send" ? sendStepsOf(known.draft) : []),
       ...(act === "end" && closing.some((s) => s.kind === "todo_item")
-        ? [closedStepOf(false)]
+        ? [closedStepOf(isDropped)]
         : []),
       ...(act === "end" ? (["ended"] as const) : []),
       ...(act === "look" ? (["looking", "done_seen"] as const) : []),
@@ -432,11 +435,16 @@ function planOf(
 async function closingOf(
   d: {
     group?: RequestForOwner["group"];
+    hasDraft?: boolean;
     matter?: string;
     options?: readonly {
+      closesReply?: true;
       ends?: "matter" | "step";
       icon?: string;
       id: string;
+      label?: string;
+      outgoing?: true;
+      takesOver?: true;
     }[];
     subject?: string;
   },
@@ -449,6 +457,7 @@ async function closingOf(
   const resolved = resolveOptionClosureOf(
     {
       group: d.group,
+      hasDraft: d.hasDraft,
       matter: d.matter,
       options: d.options ?? [],
       subject: d.subject,
@@ -462,6 +471,7 @@ async function closingOf(
     resolved ?? {
       closeWhole: true,
       closing: emptyClosing,
+      closure: undefined,
       matterId: undefined,
       problem: undefined,
     }
@@ -488,25 +498,43 @@ async function ownerRequestActOf(
 ) {
   const act =
     known?.state === "open" ? actOf(known, a.options, a.note) : undefined;
-  const { closeWhole, closing, matterId, problem } =
+  const { closeWhole, closing, closure, matterId, problem } =
     known && act === "end"
-      ? await closingOf(known, a.options[0] ?? "")
+      ? await closingOf(
+          {
+            ...known,
+            hasDraft:
+              known.draft !== undefined && !isOwnerComposedMessage(known),
+          },
+          a.options[0] ?? ""
+        )
       : {
           closeWhole: true,
           closing: [],
+          closure: undefined,
           matterId: undefined,
           problem: undefined,
         };
+  const isDropped = closure?.action === "drop";
   const end: EndByHisWord = async (d) => {
     if (problem) {
       throw new Error(problem);
+    }
+    if (closing.length === 0 && matterId === undefined) {
+      return [];
     }
     return await endByHisWord(
       closing,
       `"${d.options.find((o) => o.id === a.options[0])?.label}" on "${d.title}" (${d.id})`,
       (ticked, of, key) =>
-        report({ at: at(), done: ticked, key, of, step: closedStepOf(false) }),
-      false,
+        report({
+          at: at(),
+          done: ticked,
+          key,
+          of,
+          step: closedStepOf(isDropped),
+        }),
+      isDropped,
       matterId,
       closeWhole
     );
@@ -519,6 +547,7 @@ async function ownerRequestActOf(
     act,
     closing,
     end,
+    isDropped,
     limitMs: sendMs + lookMs + addMs + runMs + ticksLimitMsOf(closing),
   };
 }
@@ -591,11 +620,13 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
   // Before its words are read: a deletion from here on hides them on his settled card.
   const wordsReadAt = at();
   const open = await readRequestForAnswer(ref, known);
-  const { act, closing, end, limitMs } = await ownerRequestActOf(
-    known,
-    a,
-    report
-  );
+  const {
+    act,
+    closing,
+    end,
+    isDropped: requestIsDropped,
+    limitMs,
+  } = await ownerRequestActOf(known, a, report);
   const starts =
     (open.group === "new matter" || open.group === "your move") &&
     a.options[0] === "start";
@@ -625,7 +656,13 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
         QUICK_MS) /
         1000
     ),
-    plan: planOf(known, act, known ? closing : moveClosing, starts, isDropped),
+    plan: planOf(
+      known,
+      act,
+      known ? closing : moveClosing,
+      starts,
+      known ? requestIsDropped : isDropped
+    ),
   });
   // A new matter's Start: the agent service's start, as `change_registered_agent` asks it; its own plan is in this one.
   let start: Awaited<ReturnType<typeof changeRegisteredAgent>> | null = null;

@@ -9,7 +9,7 @@ import { SubmittedRequestId } from "../refs/ref-kinds";
 import { time, wall } from "../time/zone-store";
 import { isDay, when } from "../time/zone-time";
 import type { DONE_SEEN_BY } from "./request-submission";
-import { Ask } from "./request-submission";
+import { Ask, Option } from "./request-submission";
 
 // The requests’ stored lines (`requests-for-owner.jsonl`, `submitted-requests.ts` reads and writes them) and a request as read: one
 // `asked` line and the lines after it, each kind's shape here.
@@ -20,6 +20,14 @@ export { OWNER_REQUESTS } from "../store/memory-paths";
 /** The version request records use; earlier lines (the old inbox's, the cards before titles) are skipped. */
 export const OWNER_REQUESTS_VERSION = 3;
 const optionalNonemptyText = z.string().min(1).optional();
+/** In-memory folded request option shape (adds read-time Life-owned flags for draft "I'll handle it" and "No reply needed"; never stored on disk). */
+export type FoldedOption = z.infer<typeof Option> & {
+  /** Life's read-time "No reply needed" option: closes only an open subject step, never sends, stripped from wire options in favor of `closes`. */
+  closesReply?: true;
+  /** Owner takes over handling this reply himself: nothing sent, obligation stays open, Life stops drafting (`role: "take-over"`). */
+  takesOver?: true;
+};
+
 export const SubmittedRequestDetails = Ask.extend({
   /** Persisted return time for when Life should ask again (strictly before any known future deadline). */
   askAgainAt: isoDateTime.optional(),
@@ -313,13 +321,20 @@ const NOT_COPIED = new Set([
   "seenUpTo",
   "since",
 ]);
-/** Card `d`'s own `asked` fields a copy of it keeps (never its contest, merge, old drafts or cursors): the copy sets the rest. */
-export const askedCopyOf = (d: object) =>
-  Object.fromEntries(
+/** Card `d`'s own `asked` fields a copy of it keeps (never its contest, merge, old drafts, cursors, or read-time synthesized options): the copy sets the rest. */
+export const askedCopyOf = (
+  d: { askedOptions?: SubmittedRequestDetails["options"] } & object
+) => {
+  const copy = Object.fromEntries(
     Object.entries(d).filter(
       ([k]) => k in SubmittedRequestDetails.shape && !NOT_COPIED.has(k)
     )
   );
+  if (d.askedOptions !== undefined) {
+    copy.options = d.askedOptions;
+  }
+  return copy;
+};
 export type Answered = z.infer<typeof Answered>;
 export type Withdrawn = z.infer<typeof Withdrawn>;
 /** A withdrawal of card `id` at `now`, and why (`more`: who answered in its chat, the card that replaced it). */
@@ -354,7 +369,13 @@ export type SubmittedRequestState =
   | "seen"
   | "waiting"
   | "withdrawn";
-export type SubmittedRequestForOwner = SubmittedRequestDetails & {
+export type SubmittedRequestForOwner = Omit<
+  SubmittedRequestDetails,
+  "options"
+> & {
+  /** Original stored `options` before read-time options (`take-over`, `no-reply`, `drop`) were appended, restored by `askedCopyOf` on hand-edit and remainder copies. */
+  askedOptions?: SubmittedRequestDetails["options"];
+  options: FoldedOption[];
   /** A lapsed card's newer card by its asker on its matter, step or chat, worked out when read: his answer goes there. */
   supersededBy?: string;
   /** His answer's `adds` outcome (`added`). */

@@ -10,13 +10,14 @@ import {
 } from "../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
 import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
-import { readSubmittedRequestVersion } from "../../memory/owner-requests/submitted-request-version-reads";
+import { readSubmittedRequestVersionAndClosures } from "../../memory/owner-requests/submitted-request-version-reads";
 import { chatRefOf } from "../../memory/refs/refs";
 import { decode, encode } from "../../memory/store/page-cursor";
 import { enabledSources } from "../../memory/units/sources";
 import type { SourceEvent } from "../../records/source";
 import { writtenContactKeyOf } from "../../sources/contacts/contacts";
 import type { Descriptor, MessagingReads } from "../../sources/shared/contract";
+import { answerIconOf, optionRoleOf } from "../../wire/answer-icon";
 import type { ChatMessage } from "../../wire/chat-message";
 import { ChatCursor, voiceNoteOf } from "../../wire/chat-message";
 import type { Card } from "./chat-draft-visibility";
@@ -499,7 +500,8 @@ const pageDraftOf = async (
   if (!card) {
     return null;
   }
-  const cardVersion = await readSubmittedRequestVersion(card);
+  const { cardVersion, closures } =
+    await readSubmittedRequestVersionAndClosures(card);
   // A person's newest network can change during an edit. Only the full card pins the destination.
   const isCardRequired = isPersonPage || isFullCardRequired(card);
   const translations = isCardRequired ? undefined : draftTranslationsOf(card);
@@ -519,12 +521,22 @@ const pageDraftOf = async (
     // Its answers, drawn under it with no `read_life_conversation` (a cold launch, a remainder card no thread shows).
     options: isCardRequired
       ? []
-      : card.options.map((o) => ({
-          id: o.id,
-          label: o.label,
-          outgoing: o.outgoing ?? null,
-          ...(o.takes ? { takes: o.takes } : {}),
-        })),
+      : card.options.map((o) => {
+          const icon = answerIconOf(o);
+          const shown = icon === undefined ? o : { ...o, icon };
+          const role = optionRoleOf({ group: "agent question" }, shown);
+          const closes = closures?.get(o.id);
+          return {
+            ...(closes === undefined ? {} : { closes }),
+            ...(icon === undefined ? {} : { icon }),
+            id: o.id,
+            label: o.label,
+            outgoing: o.outgoing ?? null,
+            ...(role === undefined ? {} : { role }),
+            ...(o.takes ? { takes: o.takes } : {}),
+            ...(o.takesOver === true ? { takesOver: true } : {}),
+          };
+        }),
     // A reaction has no words to change.
     reaction: card.draft?.reaction ?? null,
     remainderOf: card.remainderOf ?? null,
@@ -555,22 +567,36 @@ const pageDraftsOf = (fold: ChatFoldNow, members: Member[]) =>
   Promise.all(
     members
       .flatMap((x) => fold.cards.get(x.ref) ?? [])
-      .map(async (card) => ({
-        at: card.at,
-        cardVersion: await readSubmittedRequestVersion(card),
-        context: card.context,
-        deadline: card.deadline,
-        draft: card.draft ? shownDraftOf(card.draft) : null,
-        matter: card.matter ?? null,
-        multiSelect: card.multiSelect ?? false,
-        notSent: card.stoppedWhy ?? null,
-        options: card.options,
-        question: card.question,
-        remainderOf: card.remainderOf ?? null,
-        requestForOwner: card.id,
-        title: card.title,
-        typed: isOwnerComposedMessage(card),
-      }))
+      .map(async (card) => {
+        const { cardVersion, closures } =
+          await readSubmittedRequestVersionAndClosures(card);
+        return {
+          at: card.at,
+          cardVersion,
+          context: card.context,
+          deadline: card.deadline,
+          draft: card.draft ? shownDraftOf(card.draft) : null,
+          matter: card.matter ?? null,
+          multiSelect: card.multiSelect ?? false,
+          notSent: card.stoppedWhy ?? null,
+          options: card.options.map(({ closesReply: _closesReply, ...o }) => {
+            const icon = answerIconOf(o);
+            const shown = icon === undefined ? o : { ...o, icon };
+            const role = optionRoleOf({ group: "agent question" }, shown);
+            const closes = closures?.get(o.id);
+            return {
+              ...shown,
+              ...(closes === undefined ? {} : { closes }),
+              ...(role === undefined ? {} : { role }),
+            };
+          }),
+          question: card.question,
+          remainderOf: card.remainderOf ?? null,
+          requestForOwner: card.id,
+          title: card.title,
+          typed: isOwnerComposedMessage(card),
+        };
+      })
   );
 
 /** A page centred on one message (`around`, a message ref of that chat's source) of one chat, with the calls of the range it spans. */

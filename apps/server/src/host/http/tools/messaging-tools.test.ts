@@ -555,8 +555,13 @@ test("the chat page's wire: what a chat takes from its send path, and its open c
     notSent: null,
     onMessage: id("2"),
     options: [
-      { id: "send", label: "Send", outgoing: true },
-      { id: "drop", label: "Don't send", outgoing: null },
+      { icon: "send", id: "send", label: "Send", outgoing: true, role: "send" },
+      {
+        icon: "drop",
+        id: "drop",
+        label: "Don't send",
+        outgoing: null,
+      },
     ],
     reaction: null,
     remainderOf: null,

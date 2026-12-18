@@ -50,11 +50,14 @@
     "onMessage": "whatsapp:33600000001@s.whatsapp.net/2",
     "options": [
       {
+        "icon": "send",
         "id": "send",
         "label": "Send",
-        "outgoing": true
+        "outgoing": true,
+        "role": "send"
       },
       {
+        "icon": "drop",
         "id": "drop",
         "label": "Don't send",
         "outgoing": null
@@ -82,7 +85,9 @@
         {
           "id": "send",
           "label": "Send",
-          "outgoing": true
+          "outgoing": true,
+          "icon": "send",
+          "role": "send"
         },
         {
           "icon": "drop",

@@ -40,9 +40,11 @@
     "onMessage": null,
     "options": [
       {
+        "icon": "send",
         "id": "send",
         "label": "Send",
-        "outgoing": true
+        "outgoing": true,
+        "role": "send"
       },
       {
         "id": "drop",
@@ -78,7 +80,9 @@
         {
           "id": "send",
           "label": "Send",
-          "outgoing": true
+          "outgoing": true,
+          "icon": "send",
+          "role": "send"
         },
         {
           "id": "drop",

@@ -23,7 +23,10 @@ import {
   eventIdsOf,
   MARKS,
 } from "../../memory/owner-requests/submitted-request-events";
-import { actDueOf } from "../../memory/owner-requests/submitted-request-state";
+import {
+  actDueOf,
+  isTakenOverOf,
+} from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { undoMoveEnd } from "../matters/correct-matter";
 import {
@@ -65,6 +68,7 @@ export function undoOf(d: SubmittedRequestForOwner, now = clock()) {
     d.state !== "answered" ||
     isRunning ||
     d.end ||
+    (d.matter !== undefined && isTakenOverOf(d)) ||
     (d.added && !isRemovableOf(d)) ||
     d.ran ||
     d.doneSeen

@@ -164,6 +164,8 @@ export interface Ranked {
   >;
   /** For the order (`inboxOrderOf`): when a request was asked, else the newest day among the lines it rides on; a request's `matter` as its ask resolved it, the finder's pick on a tie. */
   day: string;
+  /** Option id of Life's read-time "No reply needed" option (`closesReply: true`) on a non-typed draft card, carried for closure resolution without leaking an internal flag onto the wire. */
+  draftNoReplyOptionId?: string;
   matter?: string;
   /** For the order: a your move card's matter's place in his ranking (`YourMoveInputs.matterRank`). */
   matterRank?: number;
@@ -340,12 +342,20 @@ const openClosingStepsOf = <S extends ClosingStep>(v: {
 };
 
 export interface ClosingCard {
+  /** Option id of Life's read-time "No reply needed" option when resolved through wire options that stripped `closesReply`. */
+  draftNoReplyOptionId?: string;
   group?: RequestForOwner["group"];
+  /** True on a non-typed draft card so its Life-owned "No reply needed" option exposes pre-tap `closes` (and binds into `cardVersion`). */
+  hasDraft?: boolean;
   matter?: string | null;
   options: readonly {
+    closesReply?: true;
     ends?: "matter" | "step";
     icon?: string;
     id: string;
+    label?: string;
+    outgoing?: true;
+    takesOver?: true;
   }[];
   subject?: string | null;
 }
@@ -360,19 +370,46 @@ export interface ResolvedOptionClosure<S extends ClosingStep = ClosingStep> {
 }
 
 const closureEndsOf = (
-  group: RequestForOwner["group"] | undefined,
+  d: Pick<
+    ClosingCard,
+    "draftNoReplyOptionId" | "group" | "hasDraft" | "matter" | "subject"
+  >,
   option: ClosingCard["options"][number] | undefined
-): { action: "done" | "drop"; ends: "matter" | "step" } | undefined => {
+):
+  | {
+      action: "done" | "drop";
+      ends: "matter" | "step";
+      isImplicitDraftClose?: true;
+    }
+  | undefined => {
   if (!option) {
     return undefined;
   }
-  if (group === "ending" && option.id === "outdated") {
+  if (d.group === "ending" && option.id === "outdated") {
     return { action: "done", ends: "matter" };
   }
   if (option.ends === "step" || option.ends === "matter") {
     const isDrop =
-      (group === "your move" && option.id === "drop") || option.icon === "drop";
+      (d.group === "your move" && option.id === "drop") ||
+      option.icon === "drop" ||
+      option.icon === "no";
     return { action: isDrop ? "drop" : "done", ends: option.ends };
+  }
+  const isLifeNoReply =
+    option.closesReply === true ||
+    (d.draftNoReplyOptionId !== undefined &&
+      option.id === d.draftNoReplyOptionId);
+  if (
+    d.hasDraft === true &&
+    isLifeNoReply &&
+    option.takesOver !== true &&
+    option.outgoing !== true
+  ) {
+    return {
+      action: "drop",
+      ends: "step",
+      isImplicitDraftClose: true,
+    };
   }
   return undefined;
 };
@@ -395,9 +432,11 @@ export function resolveOptionClosureOf<
     ownerStepByRef: ReadonlyMap<string, { steps: readonly S[] }>;
   }
 ): ResolvedOptionClosure<S> | undefined {
-  const option = d.options.find((o) => o.id === optionId);
+  const option =
+    d.options.find((o) => o.id === optionId && o.closesReply === true) ??
+    d.options.find((o) => o.id === optionId);
   const spec =
-    closureEndsOf(d.group, option) ??
+    closureEndsOf(d, option) ??
     (d.group === "ending" && optionId === "outdated"
       ? { action: "done" as const, ends: "matter" as const }
       : undefined);
@@ -435,8 +474,15 @@ export function resolveOptionClosureOf<
   const closing = isStepOnly
     ? allOpen.filter((s) => s.ref === subjectRef)
     : allOpen;
+  // An implicit draft close ("No reply needed") closes only the open subject step — never unrelated steps on the matter.
+  const hasAffectedMatter =
+    v !== undefined &&
+    (spec.isImplicitDraftClose !== true || closing.length > 0);
   const closeWhole =
-    !isStepOnly || (closing.length > 0 && closing.length === allOpen.length);
+    spec.isImplicitDraftClose === true
+      ? hasAffectedMatter && closing.length === allOpen.length
+      : !isStepOnly ||
+        (closing.length > 0 && closing.length === allOpen.length);
   const isEnded =
     subjectRef !== undefined &&
     matters.some((m) =>
@@ -452,7 +498,7 @@ export function resolveOptionClosureOf<
   const todoItems = sortedSteps
     .filter((s) => s.kind === "todo_item")
     .map(({ ref, text }) => ({ ref, text }));
-  const matterOutcome = v
+  const matterOutcome = hasAffectedMatter
     ? closeWhole
       ? ("closes_matter" as const)
       : ("keeps_matter_open" as const)
@@ -462,16 +508,21 @@ export function resolveOptionClosureOf<
     closing,
     closure: {
       action: spec.action,
-      matter: v ? { id: v.id, name: v.name ?? v.id } : null,
+      matter: hasAffectedMatter ? { id: v.id, name: v.name ?? v.id } : null,
       matterOutcome,
       remainingSteps:
-        v && !closeWhole ? Math.max(0, allOpen.length - closing.length) : 0,
+        hasAffectedMatter && !closeWhole
+          ? Math.max(0, allOpen.length - closing.length)
+          : 0,
       steps: sortedSteps,
       todoItems,
     },
-    matterId: v ? v.id : undefined,
+    matterId: hasAffectedMatter ? v.id : undefined,
     problem:
-      isStepOnly && closing.length === 0 && !isEnded
+      spec.isImplicitDraftClose !== true &&
+      isStepOnly &&
+      closing.length === 0 &&
+      !isEnded
         ? `Not done: no open matter holds ${d.subject} open; nothing was closed.`
         : undefined,
   };
@@ -496,7 +547,7 @@ export function optionClosuresLookupOf(
   return (d: ClosingCard): Map<string, AnswerClosure> | undefined => {
     const out = new Map<string, AnswerClosure>();
     for (const opt of d.options) {
-      if (!closureEndsOf(d.group, opt)) {
+      if (!closureEndsOf(d, opt)) {
         continue;
       }
       const resolved = resolveOptionClosureOf(

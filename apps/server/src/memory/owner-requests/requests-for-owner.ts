@@ -60,6 +60,8 @@ export interface OwnerAnswerOption {
   /** A sign-in card's one option his phone's sign-in form answers (`signInByHisWord`), never a tap of his. */
   signsIn?: true;
   takes: "note" | "person" | "person or name" | null;
+  /** Draft reply option where the owner takes over handling the reply himself (`role: "take-over"`): nothing is sent, obligation stays open, Life stops drafting. */
+  takesOver?: true;
 }
 
 /** One sentence as it was said: who (null: not known), to whom (the chat or thread), on which channel, when (a day or an instant), and its words, verbatim. */

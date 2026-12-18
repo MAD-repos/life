@@ -25,6 +25,7 @@ import {
   ownerRequestsHearingOf,
 } from "../../memory/owner-requests/draft-contest";
 import { answerRevisionOf } from "../../memory/owner-requests/submitted-request-events";
+import { draftReplyOutcomeOf } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -235,13 +236,19 @@ export function pollAnswers(agentService: AgentService) {
               ? hearingOf(card)
               : [];
           const canClaim = canClaimForCard(name, e.data);
+          const outcome =
+            name === OWNER_REQUEST_ANSWERED && card
+              ? draftReplyOutcomeOf(card)
+              : undefined;
+          const payload =
+            outcome === undefined ? e.data : { ...e.data, outcome };
           return [
-            ...wakesOf([e.data.id], deliveryId, e.data, canClaim),
+            ...wakesOf([e.data.id], deliveryId, payload, canClaim),
             // The merged card's agent hears his answer, never the holder's words or its `onSilence`.
             ...wakesOf(
               merged.map((m) => m.id),
               deliveryId,
-              { ...e.data, onSilence: null, question: undefined },
+              { ...payload, onSilence: null, question: undefined },
               canClaim
             ),
           ];

@@ -5,14 +5,24 @@ import { needsShownOf } from "../asks/needs";
 import { effectiveAskAgainAtOf } from "./later-time";
 import { notSentOf } from "./owner-request-after-answer";
 import type { MatterId } from "./owner-request-context";
-import { NO_SAID, ridingOf, sessionOf } from "./owner-request-context";
+import {
+  NO_SAID,
+  optionClosuresFor,
+  ridingOf,
+  sessionOf,
+  versionClosuresOf,
+} from "./owner-request-context";
 import type {
   RequestVersionAction,
   RequestVersionClosure,
 } from "./owner-request-version";
 import { cardVersionOf } from "./owner-request-version";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
-import { doneSeenByOf, doneSeenShownOf } from "./submitted-request-events";
+import {
+  doneSeenByOf,
+  doneSeenShownOf,
+  isOwnerComposedMessage,
+} from "./submitted-request-events";
 import { isPlainNoOf, isRevisingOf, readAll } from "./submitted-request-state";
 
 // An agent's card as the inbox and the thread show it, built from its stored question.
@@ -40,7 +50,7 @@ export const submittedRequestOf = (
   ...(d.multiSelect ? { multiSelect: true } : {}),
   needs: needsShownOf(d.needs, access, payWith),
   notSent: notSentOf(d),
-  options: d.options.map((o) => ({
+  options: d.options.map(({ closesReply: _closesReply, ...o }) => ({
     ...o,
     ...(d.multiSelect && isPlainNoOf(o) ? { plainNo: true } : {}),
     takes: o.takes ?? null,
@@ -81,6 +91,26 @@ export const agentQuestionVersionOf = (
 ) => {
   const doneSeen = doneSeenVersionOf(d);
   const askAgainAt = effectiveAskAgainAtOf(d.askAgainAt, d.deadline, clock());
+  const effectiveClosures =
+    closures ??
+    (d.draft !== undefined &&
+    !isOwnerComposedMessage(d) &&
+    (d.matter === undefined || d.matter === "") &&
+    (d.subject === undefined || d.subject === "")
+      ? versionClosuresOf(
+          optionClosuresFor(
+            {
+              group: "agent question",
+              hasDraft: true,
+              matter: undefined,
+              options: d.options,
+              subject: undefined,
+            },
+            [],
+            []
+          )
+        )
+      : undefined);
   return cardVersionOf(
     {
       about: [],
@@ -94,7 +124,9 @@ export const agentQuestionVersionOf = (
     },
     {
       ...(askAgainAt === null ? {} : { askAgainAt }),
-      ...(closures === undefined ? {} : { closures }),
+      ...(effectiveClosures === undefined
+        ? {}
+        : { closures: effectiveClosures }),
       ...(doneSeen ? { doneSeen } : {}),
     }
   );

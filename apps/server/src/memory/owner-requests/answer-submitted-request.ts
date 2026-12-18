@@ -37,6 +37,7 @@ import {
   actOfOption,
   isPlainNoOf,
   isRevisingOf,
+  isTakenOverOf,
   readAll,
 } from "./submitted-request-state";
 import { agentQuestionVersionOf } from "./submitted-request-summary";
@@ -418,6 +419,11 @@ async function actOnAnswer(
   now: Date
 ) {
   const act = actDueOf(stored);
+  if (act === undefined && isTakenOverOf(stored)) {
+    // Owner took over this reply ("I'll handle it"): obligation stays open, Life stops drafting on the matter.
+    takeMattersHeAnswered([stored.matter], now);
+    return [];
+  }
   // The acts that write outside Life once, each with its outcome line's kind and its host writer (given or not).
   const settles = {
     add: ["added", add],

@@ -13,7 +13,6 @@ import {
 import { deliveryOf } from "./owner-request-delivery";
 import type { CardAct, SubmittedRequestFold } from "./owner-request-store";
 import { readSubmittedRequestEventsSinceSeq } from "./owner-request-store";
-import type { Option } from "./request-submission";
 import { DROP_ICONS } from "./request-submission";
 import {
   ACT_GRACE,
@@ -25,6 +24,7 @@ import type {
   AnswerWithdrawn,
   DoneSeen,
   Ended,
+  FoldedOption,
   SendFailed,
   SubmittedRequestDetails,
   SubmittedRequestEvent,
@@ -34,6 +34,7 @@ import type {
 } from "./submitted-request-events";
 import {
   doneSeenByOf,
+  isOwnerComposedMessage,
   OWNER_REQUESTS_VERSION,
   Stored,
 } from "./submitted-request-events";
@@ -181,12 +182,65 @@ const PLAIN_NO_IDS = new Set([
   "skip",
   "stop",
 ]);
+/** Option ids reserved for Life's read-time draft options (`withRequiredOptionsOf`): an asker cannot submit these ids. */
+export const RESERVED_LIFE_OPTION_IDS: ReadonlySet<string> = new Set([
+  "handle-it",
+  "no-reply",
+  "take-over",
+]);
 
-/** Whether an option is the card's plain no: his drop, never ticked with others on a multi-select card. */
-export const isPlainNoOf = (o: Pick<z.infer<typeof Option>, "icon" | "id">) =>
-  PLAIN_NO_IDS.has(o.id) || (!!o.icon && DROP_ICONS.includes(o.icon));
+/** Picks a guaranteed-unique id starting from `base` so Life's synthesized options never collide with any existing option id on a stored card. */
+const uniqueLifeOptionId = (
+  options: readonly { id: string }[],
+  base: string
+): string => {
+  const used = new Set(options.map((o) => o.id));
+  if (!used.has(base)) {
+    return base;
+  }
+  let n = 2;
+  while (used.has(`${base}-${n}`)) {
+    n += 1;
+  }
+  return `${base}-${n}`;
+};
 
-/** Whether he answered card `d` with its plain no (`isPlainNoOf`: any of its ids or drop icons counts as his Drop). */
+/** Whether an option is the owner's "I'll handle it" take-over on a draft card (keeps obligation open, stops Life drafting; distinct from plain no / Drop). */
+export const isTakeOverOf = (o: Pick<FoldedOption, "takesOver">) =>
+  o.takesOver === true;
+
+/** Whether he answered card `d` with "I'll handle it" (`isTakeOverOf`: obligation stays open, Life stops drafting). */
+export const isTakenOverOf = (
+  d: Pick<SubmittedRequestForOwner, "answer" | "options">
+) =>
+  d.answer?.options.some((id) =>
+    d.options.some((o) => o.id === id && isTakeOverOf(o))
+  ) === true;
+
+/** Whether an option is the card's plain no: his drop or "No reply needed", never a `takesOver` option and never ticked with others on a multi-select card. */
+export const isPlainNoOf = (o: {
+  closesReply?: true;
+  icon?: string;
+  id: string;
+  takesOver?: true;
+}) =>
+  !isTakeOverOf(o) &&
+  (o.closesReply === true ||
+    PLAIN_NO_IDS.has(o.id) ||
+    (o.icon !== undefined && o.icon !== "" && DROP_ICONS.includes(o.icon)));
+
+/** Whether `o` is Life's explicit "No reply needed" option on a non-typed draft card (identified by Life-owned `closesReply`, never by an asker-supplied id). */
+export const isDraftNoReplyOptionOf = (
+  d: Pick<SubmittedRequestForOwner, "draft" | "origin">,
+  o: Pick<FoldedOption, "closesReply" | "outgoing" | "takesOver">
+) =>
+  d.draft !== undefined &&
+  !isOwnerComposedMessage(d) &&
+  !isTakeOverOf(o) &&
+  o.outgoing !== true &&
+  o.closesReply === true;
+
+/** Whether he answered card `d` with its plain no (`isPlainNoOf`: any of its ids or drop icons counts as his Drop / No reply needed; never `takesOver`). */
 export const isDroppedOf = (
   d: Pick<SubmittedRequestForOwner, "answer" | "options">
 ) =>
@@ -194,16 +248,75 @@ export const isDroppedOf = (
     d.options.some((o) => o.id === id && isPlainNoOf(o))
   ) === true;
 
-/** Every card can be dropped for good (his ask of 8 Dec 2026): one its asker gave no plain no gets Life's "Drop". */
-const withDropOf = <D extends { options: z.infer<typeof Option>[] }>(
-  d: D
-): D =>
-  d.options.some(isPlainNoOf)
+/** Whether he answered a non-typed draft card with Life's explicit "No reply needed" option (`isDraftNoReplyOptionOf`). */
+export const isNoReplyNeededAnsweredOf = (
+  d: Pick<SubmittedRequestForOwner, "answer" | "draft" | "options" | "origin">
+) =>
+  d.answer?.options.some((id) =>
+    d.options.some((o) => o.id === id && isDraftNoReplyOptionOf(d, o))
+  ) === true;
+
+/** Distinct semantic outcome for a draft card's non-sending negative answer: `"take_over"` ("I'll handle it") vs `"no_reply_needed"` ("No reply needed"); undefined otherwise. */
+export const draftReplyOutcomeOf = (
+  d: Pick<SubmittedRequestForOwner, "answer" | "draft" | "options" | "origin">
+): "no_reply_needed" | "take_over" | undefined => {
+  if (d.draft === undefined || isOwnerComposedMessage(d) || !d.answer) {
+    return undefined;
+  }
+  if (isTakenOverOf(d)) {
+    return "take_over";
+  }
+  if (isNoReplyNeededAnsweredOf(d)) {
+    return "no_reply_needed";
+  }
+  return undefined;
+};
+
+/**
+ * Every card can be dropped for good (his ask of 8 Dec 2026); on a non-typed draft card, Life also adds read-time
+ * non-outgoing options for "I'll handle it" (`role: "take-over"`) and "No reply needed" (`closes`) with guaranteed-unique
+ * ids so DraftAnswerBar binds by role and `closes` without relying on labels and never collides with an asker's option,
+ * while preserving original `askedOptions` for storage copies.
+ */
+const withRequiredOptionsOf = (
+  d: SubmittedRequestDetails
+): Omit<SubmittedRequestForOwner, "state"> => {
+  if (d.draft !== undefined && !isOwnerComposedMessage(d)) {
+    const options: FoldedOption[] = [...d.options];
+    if (!options.some(isTakeOverOf)) {
+      options.push({
+        id: uniqueLifeOptionId(options, "take-over"),
+        label: "I'll handle it",
+        takesOver: true,
+      });
+    }
+    if (!options.some((o) => isDraftNoReplyOptionOf(d, o))) {
+      options.push({
+        closesReply: true,
+        icon: "drop",
+        id: uniqueLifeOptionId(options, "no-reply"),
+        label: "No reply needed",
+      });
+    }
+    return options.length === d.options.length
+      ? d
+      : { ...d, askedOptions: d.options, options };
+  }
+  return d.options.some(isPlainNoOf)
     ? d
     : {
         ...d,
-        options: [...d.options, { icon: "drop", id: "drop", label: "Drop" }],
+        askedOptions: d.options,
+        options: [
+          ...d.options,
+          {
+            icon: "drop",
+            id: uniqueLifeOptionId(d.options, "drop"),
+            label: "Drop",
+          },
+        ],
       };
+};
 
 /** Whether his deletion (`deletionsNow().refs`) hides card `d`: its own ref, or the step it rests on. */
 export const isHiddenByDeletion = (
@@ -221,7 +334,7 @@ export function foldSubmittedRequestEvent(
   }
   const d = all.get(l.id);
   if (l.kind === "asked") {
-    all.set(l.id, withDropOf(l));
+    all.set(l.id, withRequiredOptionsOf(l));
   } else if (d) {
     all.set(l.id, withLine(d, l));
   }
@@ -364,11 +477,26 @@ export const askerStateOf = (
 
 export type Act = "add" | "end" | "look" | "run" | "send";
 
-/** What an option does when he picks it alone with no words: `send` the card's draft (its `outgoing` option), `look` for its step done (`looks`, while Life can), `end` its step or matter (`ends`), else nothing. */
+/** What an option does when he picks it alone with no words: Life's read-time draft options (`takesOver` -> none; `closesReply` -> `end` only on an open step subject, never `send`), else `send` (`outgoing`), `look` (`looks`), `end` (`ends`), `add`, `run`, or nothing. */
 export const actOfOption = (
-  d: Pick<SubmittedRequestForOwner, "doneSeenBy" | "draft" | "needs">,
-  o?: z.infer<typeof Option>
+  d: Pick<
+    SubmittedRequestForOwner,
+    "doneSeenBy" | "draft" | "matter" | "needs" | "origin" | "subject"
+  >,
+  o?: FoldedOption
 ) => {
+  if (o?.takesOver === true) {
+    return undefined;
+  }
+  if (o?.closesReply === true) {
+    return d.matter !== undefined &&
+      d.subject !== undefined &&
+      d.subject !== "" &&
+      d.subject !== d.matter &&
+      isDraftNoReplyOptionOf(d, o)
+      ? "end"
+      : undefined;
+  }
   if (o?.adds && eventOf(d.needs)) {
     return "add";
   }
@@ -381,24 +509,37 @@ export const actOfOption = (
   if (o?.looks && doneSeenByOf(d) !== "tap") {
     return "look";
   }
-  return o?.ends ? "end" : undefined;
+  if (o?.ends) {
+    return "end";
+  }
+  return undefined;
 };
 
-/** What an answer does besides being recorded: its one option picked alone, with no words of his changing it (`actOfOption`). */
+/** What an answer does besides being recorded: its one option picked alone, with no words of his changing it (`actOfOption`), resolving Life-owned read-time options before any asker id match. */
 export const actOf = (
   d: Pick<
     SubmittedRequestForOwner,
-    "doneSeenBy" | "draft" | "needs" | "options"
+    | "doneSeenBy"
+    | "draft"
+    | "matter"
+    | "needs"
+    | "options"
+    | "origin"
+    | "subject"
   >,
   options: string[],
   note?: string
-): Act | undefined =>
-  note || options.length !== 1
-    ? undefined
-    : actOfOption(
-        d,
-        d.options.find((o) => o.id === options[0])
-      );
+): Act | undefined => {
+  if ((note ?? "") !== "" || options.length !== 1) {
+    return undefined;
+  }
+  const picked =
+    d.options.find(
+      (o) =>
+        o.id === options[0] && (o.takesOver === true || o.closesReply === true)
+    ) ?? d.options.find((o) => o.id === options[0]);
+  return actOfOption(d, picked);
+};
 
 /** What his answer is due to do (`actOf`), if anything. */
 export const actDueOf = (d: Omit<SubmittedRequestForOwner, "state">) =>

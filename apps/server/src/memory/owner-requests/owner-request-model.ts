@@ -113,6 +113,8 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
             isOnMatter(d.subject) ? c.mattersByStep.get(d.subject) : []
           ),
           day: d.at,
+          draftNoReplyOptionId: d.options.find((o) => o.closesReply === true)
+            ?.id,
           matter: d.matter,
           versionAct: { doneSeen },
         };
@@ -406,64 +408,80 @@ export const requestsForOwnerOf = (
       .filter(
         ({ check }) => !inputs.dismissedChecks.has(requestSubjectOf(check.ref))
       )
-      .map(({ check, day, matter: pick, quote, matterRank, versionAct }) => {
-        const context = withQuoteOf(
-          check.context,
-          (id) => inputs.where.has(id),
-          quote
-        );
-        const resolvedMatter =
-          cardMatterOf(matterOf([check.subject ?? check.ref], pick)) ?? null;
-        const optionClosures = closuresOf({
-          group: check.group,
-          matter:
-            check.group === "agent question"
-              ? pick
-              : (pick ?? resolvedMatter?.id),
-          options: check.options,
-          subject: check.subject,
-        });
-        const askAgainAt = effectiveAskAgainAtOf(
-          check.askAgainAt,
-          check.deadline,
-          now
-        );
-        const baseShown = shownCardOf({ ...check, context });
-        const shownOptions: typeof baseShown.options = [];
-        for (const o of baseShown.options) {
-          const closes = optionClosures?.get(o.id);
-          const optionAskAgainAt =
-            askAgainAt !== null && (o.role === "not-yet" || o.role === "later")
-              ? askAgainAt
-              : undefined;
-          shownOptions.push({
-            ...o,
-            ...(closes === undefined ? {} : { closes }),
-            ...(optionAskAgainAt === undefined
-              ? {}
-              : { askAgainAt: optionAskAgainAt }),
+      .map(
+        ({
+          check,
+          day,
+          draftNoReplyOptionId,
+          matter: pick,
+          quote,
+          matterRank,
+          versionAct,
+        }) => {
+          const context = withQuoteOf(
+            check.context,
+            (id) => inputs.where.has(id),
+            quote
+          );
+          const resolvedMatter =
+            cardMatterOf(matterOf([check.subject ?? check.ref], pick)) ?? null;
+          const optionClosures = closuresOf({
+            draftNoReplyOptionId,
+            group: check.group,
+            hasDraft:
+              check.group === "agent question" &&
+              check.draft !== null &&
+              check.draft !== undefined,
+            matter:
+              check.group === "agent question"
+                ? pick
+                : (pick ?? resolvedMatter?.id),
+            options: check.options,
+            subject: check.subject,
+          });
+          const askAgainAt = effectiveAskAgainAtOf(
+            check.askAgainAt,
+            check.deadline,
+            now
+          );
+          const baseShown = shownCardOf({ ...check, context });
+          const shownOptions: typeof baseShown.options = [];
+          for (const o of baseShown.options) {
+            const closes = optionClosures?.get(o.id);
+            const optionAskAgainAt =
+              askAgainAt !== null &&
+              (o.role === "not-yet" || o.role === "later")
+                ? askAgainAt
+                : undefined;
+            shownOptions.push({
+              ...o,
+              ...(closes === undefined ? {} : { closes }),
+              ...(optionAskAgainAt === undefined
+                ? {}
+                : { askAgainAt: optionAskAgainAt }),
+            });
+          }
+          const shown = {
+            ...baseShown,
+            ...(askAgainAt === null ? {} : { askAgainAt }),
+            options: shownOptions,
+          };
+          const closures = versionClosuresOf(optionClosures);
+          return rankedRequestOf(shown, {
+            cardVersion: cardVersionOf(shown, {
+              ...versionAct,
+              ...(askAgainAt === null ? {} : { askAgainAt }),
+              ...(closures === undefined ? {} : { closures }),
+            }),
+            day,
+            matter: resolvedMatter,
+            matterRank,
+            onMatters: check.ridesOn.matterIds.flatMap(
+              (id) => cardMatterOf(byId.get(id)) ?? []
+            ),
           });
         }
-        const shown = {
-          ...baseShown,
-          ...(askAgainAt === null ? {} : { askAgainAt }),
-          options: shownOptions,
-        };
-        const closures = versionClosuresOf(optionClosures);
-        return rankedRequestOf(shown, {
-          cardVersion: cardVersionOf(shown, {
-            ...versionAct,
-            ...(askAgainAt === null ? {} : { askAgainAt }),
-            ...(closures === undefined ? {} : { closures }),
-          }),
-          day,
-          matter: resolvedMatter,
-          matterRank,
-          onMatters: check.ridesOn.matterIds.flatMap(
-            (id) => cardMatterOf(byId.get(id)) ?? []
-          ),
-        });
-      }),
+      ),
     // A deadline from today on still ranks: one passed before today no longer does.
     new Date(c.today)
   ).map(({ day: _, matterRank: __, ...check }) => check);
