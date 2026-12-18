@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SEND_GUARD_HOOK } from "../send-guard";
@@ -8,6 +15,9 @@ import {
   claudeInstanceOf,
   claudeLaunchArgsOf,
   claudeRulesFileOf,
+  readOwnerClaudeInstructions,
+  readOwnerClaudeServers,
+  writeClaudeHome,
   writeClaudeRules,
 } from "./t3-claude-home";
 
@@ -101,5 +111,113 @@ test("the rules are written private, in Life's folder", () => {
   // Readable by its owner alone: no bit for the group or others.
   expect(statSync(claudeRulesFileOf(home)).mode.toString(8).slice(-2)).toBe(
     "00"
+  );
+});
+
+test("on his own Life it carries his skills' plugin and his servers' file, and leaves slash commands on for his skills", () => {
+  const tokens = tokensOf(claudeLaunchArgsOf(HOME, true));
+  expect(tokens).toContain("--setting-sources=");
+  expect(tokens).toContain("--strict-mcp-config");
+  expect(tokens).not.toContain("--disable-slash-commands");
+  expect(tokens[tokens.indexOf("--plugin-dir") + 1]).toBe(
+    join(HOME, "personal")
+  );
+  expect(tokens[tokens.indexOf("--mcp-config") + 1]).toBe(
+    join(HOME, "mcp.json")
+  );
+  // A second Life's agents get none of his.
+  const theirs = tokensOf(claudeLaunchArgsOf(HOME));
+  expect(theirs).not.toContain("--plugin-dir");
+  expect(theirs).not.toContain("--mcp-config");
+});
+
+test("his servers keep none named as Life's or T3's, nor his personal life entry or one at its address", () => {
+  const login = mkdtempSync(join(tmpdir(), "life-claude-login-"));
+  writeFileSync(
+    join(login, ".claude.json"),
+    JSON.stringify({
+      mcpServers: {
+        agent_service: { command: "x" },
+        calendar: { args: ["serve"], command: "cal-mcp" },
+        "life-copy": { url: "https://life.example.test/mcp" },
+        life: { url: "https://life.example.test/mcp" },
+        life_connector: { command: "x" },
+        notes: {
+          headers: { Authorization: "Bearer made-up" },
+          url: "https://notes.example.test/mcp",
+        },
+        "t3-code": { url: "http://127.0.0.1:1" },
+        broken: "not a server",
+      },
+      oauthAccount: { emailAddress: "someone@example.test" },
+    })
+  );
+  expect(readOwnerClaudeServers(login)).toEqual({
+    calendar: { args: ["serve"], command: "cal-mcp" },
+    notes: {
+      headers: { Authorization: "Bearer made-up" },
+      url: "https://notes.example.test/mcp",
+    },
+  });
+  expect(readOwnerClaudeServers(join(login, "missing"))).toEqual({});
+});
+
+test("Life's folder gets his skills linked into a plugin of its own and his servers in a private file", () => {
+  const root = mkdtempSync(join(tmpdir(), "life-claude-home-"));
+  const login = join(root, "login");
+  mkdirSync(join(login, "skills", "alpha"), { recursive: true });
+  writeFileSync(
+    join(login, ".claude.json"),
+    JSON.stringify({ mcpServers: { calendar: { command: "cal-mcp" } } })
+  );
+  const home = join(root, "claude");
+  writeClaudeHome(home, login);
+  expect(readlinkSync(join(home, "personal", "skills"))).toBe(
+    join(login, "skills")
+  );
+  expect(
+    JSON.parse(
+      readFileSync(
+        join(home, "personal", ".claude-plugin", "plugin.json"),
+        "utf8"
+      )
+    )
+  ).toEqual({ name: "personal" });
+  expect(JSON.parse(readFileSync(join(home, "mcp.json"), "utf8"))).toEqual({
+    mcpServers: { calendar: { command: "cal-mcp" } },
+  });
+  expect(statSync(join(home, "mcp.json")).mode.toString(8).slice(-2)).toBe(
+    "00"
+  );
+  // A second Life: nothing of his.
+  const theirs = join(root, "theirs");
+  writeClaudeHome(theirs, login, false);
+  expect(() => statSync(join(theirs, "mcp.json"))).toThrow();
+});
+
+test("his instruction file follows the agent's rules, its imports read in; a second Life's rules carry none of it", () => {
+  const root = mkdtempSync(join(tmpdir(), "life-claude-md-"));
+  const login = join(root, "login");
+  mkdirSync(join(login, "more"), { recursive: true });
+  writeFileSync(
+    join(root, "shared.md"),
+    "Shared rule.\n@./login/more/deeper.md\n"
+  );
+  writeFileSync(join(login, "more", "deeper.md"), "Deeper rule.\n");
+  writeFileSync(
+    join(login, "CLAUDE.md"),
+    `Top rule.\n@${join(root, "shared.md")}\n@./missing.md\nMail @someone stays.\n`
+  );
+  expect(readOwnerClaudeInstructions(login)).toBe(
+    "Top rule.\nShared rule.\nDeeper rule.\n@./missing.md\nMail @someone stays.\n"
+  );
+  const home = join(root, "claude");
+  writeClaudeRules(home, "Answer briefly.", login, true);
+  expect(readFileSync(claudeRulesFileOf(home), "utf8")).toBe(
+    "Answer briefly.\n\n---\n\n# Personal Claude instructions\n\nTop rule.\nShared rule.\nDeeper rule.\n@./missing.md\nMail @someone stays.\n"
+  );
+  writeClaudeRules(home, "Answer briefly.", login, false);
+  expect(readFileSync(claudeRulesFileOf(home), "utf8")).toBe(
+    "Answer briefly.\n"
   );
 });

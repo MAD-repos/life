@@ -158,18 +158,25 @@ His Stop stops the thread and its descendants; the spending stop is that runtime
 A turn on Claude Code runs on T3's `claudeAgent` instance of the same server (`runtimes/t3/t3-claude-home.ts`): his
 Claude Code program on the login folder he chose (`agentService.claudeLogin`, T3's `homePath`; none, Claude Code's default
 login), whose account T3 reports. Life's launch flags and environment reach its sessions: Claude Code reads none of his
-settings files (`--setting-sources=`), so none of his hooks, plugins, permissions, `apiKeyHelper`, endpoint or
-instruction files apply, none of his MCP servers (`--strict-mcp-config`: his own `life` entry holds his key) nor his
-claude.ai account's connectors (`ENABLE_CLAUDEAI_MCP_SERVERS=false`); only Life's two tool servers through the same
-bridge and claim as Codex's. T3 itself still reads his user, project and local settings files each turn for its own
+settings files (`--setting-sources=`), so none of his hooks, plugins, permissions, `apiKeyHelper` or endpoint apply,
+nor his claude.ai account's connectors (`ENABLE_CLAUDEAI_MCP_SERVERS=false`). On his own Life it carries, as Life's
+Codex does (the owner's ruling of 18 Dec 2026, "Yes, like Codex"): his instruction file (his `CLAUDE.md`, its `@`
+imports read in by Life, after the agent's rules), his skills (his `skills` folder linked into a plugin folder of
+Life's holding nothing else, shown as `personal:<skill>`; his words may then run his skills and Claude Code's built-in
+commands, as in his own sessions) and his user-scope MCP servers (his `.claude.json`'s `mcpServers`, written to a
+private file of Life's), never one named as Life's or T3's, nor his own `life` entry (it holds his key) or one at its
+address; every other MCP server stays out (`--strict-mcp-config`). Such a server sees what the agent sends it, and its
+calls pass the send guard like any tool. Beside them, only Life's two tool servers, through the same bridge and claim
+as Codex's. A second Life's agents get none of his. T3 itself still reads his user, project and local settings files each turn for its own
 choices (tool search, whether bypassed permissions are allowed, the Chrome default; `ClaudeAdapter.ts` at the pin). The send
 guard runs there as Claude Code's `PreToolUse` and `PostToolUse` command hooks, in the flag settings T3 hands the SDK
 (above every settings file, `disableAllHooks` held false), never in his `~/.claude`. Those settings also deny T3's own
 servers (`t3-code`, `t3-code-direct`), which T3 gives every session it runs: through it a session could launch or message
 threads, delegate, schedule tasks or change T3's servers, work Life never started. Real Claude Code on Life's launch
 flags, with made-up settings in every file it reads (user, project and local: hooks, MCP servers, an `apiKeyHelper` and
-an endpoint), ran the guard before and after a call and Life's tool server, and none of them (`t3-claude-isolation.test.ts`, on any Mac
-with Claude Code). An isolated run on the embedded T3 (a made-up Life) wrote through `create_matter`, had `echo imsg send …`
+an endpoint, his personal `life` server), ran the guard before and after a call, Life's tool server, his instruction file
+(through an import), his skill and his user-scope MCP server, and none of the rest (`t3-claude-isolation.test.ts`, on any
+Mac with Claude Code). An isolated run on the embedded T3 (a made-up Life) wrote through `create_matter`, had `echo imsg send …`
 refused by the guard before it ran, and found no `t3-code` tool (18 Dec 2026).
 Not isolated: T3's capability check of the instance (`probeClaudeCapabilities` at the pin, at its start and each status
 refresh) loads that login folder's user settings whatever Life's launch arguments say. It sends no prompt and runs no
