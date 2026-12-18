@@ -125,7 +125,7 @@ export const readVisibleCards = (
   // His Later on an open agent draft, read only when one is open; its end is the next instant the page can change.
   const laterOf = (c: Card) => {
     if (c.state !== "open" || isOwnerComposedMessage(c)) {
-      return;
+      return undefined;
     }
     later ??= readLaterUntil(now);
     const until = later(c.id, c.deadline);

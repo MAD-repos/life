@@ -6,11 +6,11 @@ import { recordCorrection } from "../../../memory/corrections/record-corrections
 import { oneMatter } from "../../../memory/matters/matter-list";
 // biome-ignore lint/performance/noNamespaceImport: a test counts its whole-book reads
 import * as matters from "../../../memory/matters/matters";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as rule from "../../../memory/owner-requests/draft-visibility-reads";
 import { recordDelivered } from "../../../memory/owner-requests/owner-request-delivery";
 import { submitOwnerRequest } from "../../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../../memory/owner-requests/submitted-request-events";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as rule from "../../../memory/reads/draft-shown";
 import {
   CORRECTIONS,
   LEDGER,
@@ -226,36 +226,41 @@ describe("read_matter", () => {
   });
 
   it("read-matter-on-the-rule: read_matter and read_pending_owner_requests show a card only as the one rule says (`readMatter`, `inbox`)", async () => {
-    const card = (await readOpenRequests()).find(
-      (c) => c.group === "agent question" && c.matter?.id === DRAFTED
-    );
+    const ref =
+      (await readOpenRequests()).find(
+        (c) => c.group === "agent question" && c.matter?.id === DRAFTED
+      )?.ref ?? "no card";
     const refsOnMatter = async () => {
       const shown: { requestsForOwner: { ref: string }[] } = JSON.parse(
         (await read(DRAFTED)).text
       );
       return shown.requestsForOwner.map((c) => c.ref);
     };
-    const pendingRefs = async () =>
-      (await readPendingOwnerRequests(50)).requestsForOwner.map((c) => c.ref);
-    expect(await refsOnMatter()).toContain(card?.ref);
-    expect(await pendingRefs()).toContain(card?.ref);
+    const pendingRefs = async () => {
+      const page = await readPendingOwnerRequests(50);
+      return "requestsForOwner" in page
+        ? page.requestsForOwner.map((c) => c.ref)
+        : [];
+    };
+    expect(await refsOnMatter()).toContain(ref);
+    expect(await pendingRefs()).toContain(ref);
     // The rule hides it from one reader at a time: each read follows its own.
-    const real = rule.readIsShownTo;
+    const real = rule.readDraftShown;
     const hiding = (hidden: "inbox" | "readMatter") =>
-      spyOn(rule, "readIsShownTo").mockImplementation((reader, now) => {
+      spyOn(rule, "readDraftShown").mockImplementation((reader, now) => {
         const isShown = real(reader, now);
         return (d) => reader !== hidden && isShown(d);
       });
     const matterHides = hiding("readMatter");
     try {
-      expect(await refsOnMatter()).not.toContain(card?.ref);
-      expect(await pendingRefs()).toContain(card?.ref);
+      expect(await refsOnMatter()).not.toContain(ref);
+      expect(await pendingRefs()).toContain(ref);
     } finally {
       matterHides.mockRestore();
     }
     const inboxHides = hiding("inbox");
     try {
-      expect(await pendingRefs()).not.toContain(card?.ref);
+      expect(await pendingRefs()).not.toContain(ref);
     } finally {
       inboxHides.mockRestore();
     }

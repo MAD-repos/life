@@ -11,7 +11,6 @@ import { digest } from "../../core/hash";
 import { editedSinceNotified } from "../../core/refused";
 import { NO_LONGER_OPEN } from "../../memory/owner-requests/answer-owner-request";
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
-import { readIsShownTo } from "../../memory/owner-requests/draft-visibility-reads";
 import {
   byAsked,
   ownerRequestsAndKeyNow,
@@ -24,6 +23,7 @@ import type {
 } from "../../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
+import { readDraftShown } from "../../memory/reads/draft-shown";
 import {
   inboxOf,
   isInboxRequestForOwner,
@@ -95,7 +95,7 @@ export const readOpenRequests = async (
 };
 
 /**
- * Whether reader `reader` shows open request `c` now: an agent's card by the one visibility rule (`readIsShownTo`,
+ * Whether reader `reader` shows open request `c` now: an agent's card by the one visibility rule (`readDraftShown`,
  * its payment check included), any other by its payment check alone (`isSafePaymentCard`).
  */
 const readIsRequestShownTo = (
@@ -103,12 +103,14 @@ const readIsRequestShownTo = (
   now = clock()
 ) => {
   const stored = readAll();
-  const isShown = readIsShownTo(reader, now);
+  const isShown = readDraftShown(reader, now);
   return (
     c: { group?: string | null; ref?: string } & PaymentEvidenceCard
   ): boolean => {
     const d =
-      c.group === "agent question" && c.ref ? stored.get(c.ref) : undefined;
+      c.group === "agent question" && c.ref !== undefined
+        ? stored.get(c.ref)
+        : undefined;
     // Each card here is open by the inbox's own reading (an answer whose look never finished is voided); the rule
     // judges the rest.
     return d === undefined

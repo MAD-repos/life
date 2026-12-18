@@ -1,15 +1,15 @@
 import { clock } from "../../core/clock";
 import type { PaymentEvidenceCard } from "../asks/payment-card-prose";
 import { deletionsNow } from "../corrections/corrections";
-import { readPaymentEvidenceProblem } from "../reads/payment-evidence";
-import { readLaterUntil } from "./defer-owner-request";
+import { readLaterUntil } from "../owner-requests/defer-owner-request";
 import {
   DRAFT_READERS,
   draftVisibilityOf,
   isShownTo,
-} from "./draft-visibility";
-import type { SubmittedRequestForOwner } from "./submitted-request-events";
-import { isOwnerComposedMessage } from "./submitted-request-events";
+} from "../owner-requests/draft-visibility";
+import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
+import { isOwnerComposedMessage } from "../owner-requests/submitted-request-events";
+import { readPaymentEvidenceProblem } from "./payment-evidence";
 
 type DraftReader = keyof typeof DRAFT_READERS;
 const hides = (reader: DraftReader, why: string) => {
@@ -21,7 +21,7 @@ const hides = (reader: DraftReader, why: string) => {
  * Whether reader `reader` shows each card now (`draftVisibilityOf`, its `DRAFT_READERS` reasons), its reads done once:
  * his deletions; his Laters and the payment check only when this reader honours them and the card is open.
  */
-export function readIsShownTo(reader: DraftReader, now = clock()) {
+export function readDraftShown(reader: DraftReader, now = clock()) {
   const deleted = deletionsNow().refs;
   let later: ReturnType<typeof readLaterUntil> | undefined;
   return (

@@ -6,7 +6,6 @@ import { log } from "../../core/log";
 import { answeredAlready, cardMoved, notDone } from "../../core/refused";
 import { isNewMessageDraft } from "../asks/draft";
 import { signInNeedOf } from "../asks/needs";
-import { readPaymentEvidenceProblem } from "../reads/payment-evidence";
 import { takeMattersHeAnswered } from "./answered-himself";
 import { isPending, isSameChat } from "./draft-contest";
 import { sendDraft } from "./draft-send";
@@ -364,14 +363,6 @@ export async function answerSubmittedRequest(
     });
     if (problem) {
       throw notDone(`${problem}`);
-    }
-    // An agent's payment card whose cited evidence no longer holds shows nowhere (`DRAFT_READERS`), and never sends or
-    // pays on an answer that reached it anyway.
-    const unsafe = isOwnerComposedMessage(card)
-      ? undefined
-      : readPaymentEvidenceProblem(card);
-    if (unsafe) {
-      throw notDone(`${id}'s payment details no longer hold (${unsafe}).`);
     }
     const answered: Answered = {
       at: now.toISOString(),
