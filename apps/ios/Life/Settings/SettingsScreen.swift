@@ -125,7 +125,7 @@ struct SettingsScreen: View {
 
     private var vaultGroup: some View {
         group([SettingsPath.vault]) { _ in
-            Row(title: "Vault", icon: "key.horizontal", detail: "Saved logins", isInList: true) { RowValue() }
+            Row(title: "Vault", icon: "key.horizontal", detail: "1Password", isInList: true) { RowValue() }
         } open: {
             $0
         } identify: { _ in
