@@ -7,7 +7,7 @@ struct CanonicalWireTests {
     @Test func optionMeaningComesFromRoleAndNeverItsIdentifier() throws {
         for (role, putOff) in [
             ("later", true), ("put-off", true), ("not-yet", false), ("start", false), ("decline", false),
-            ("organization", false), ("send", false), ("take-over", false),
+            ("organization", false), ("send", false), ("show-on-computer", false), ("take-over", false),
         ] {
             let text = #"{"id":"unrelated-id","label":"An unrelated label","role":"\#(role)"}"#
             let option = try JSONDecoder.wire.decode(RequestForOwner.Option.self, from: Data(text.utf8))
@@ -168,5 +168,56 @@ extension CanonicalWireTests {
             #"{"ref":"dec_draft_1","kind":"agent question","changed":{"state":"answered","outcome":"no_reply_needed"}}"#
         let closeResult = try JSONDecoder.wire.decode(AnswerResult.self, from: Data(closePayload.utf8))
         #expect(closeResult.changed?.outcome == .noReplyNeeded)
+    }
+
+    @Test func computerHandoffDecodesOnCardAndAnswerResult() throws {
+        let cardJson = """
+            {
+              "ref": "fix:signed-out/messenger",
+              "cardVersion": "abcdef0123456789",
+              "group": "fix",
+              "title": "Sign Messenger back in",
+              "question": "Sign Messenger back in?",
+              "asker": "Life",
+              "doneSeenBy": "access",
+              "computerHandoff": {
+                "id": "fix:signed-out/messenger",
+                "title": "Sign Messenger back in",
+                "state": "shown",
+                "requestedAt": "2026-12-18T14:00:00.000Z",
+                "acknowledgedAt": "2026-12-18T14:00:01.000Z"
+              },
+              "options": [
+                { "id": "show-on-computer", "label": "Show on my computer", "looks": true, "role": "show-on-computer" },
+                { "id": "later", "label": "Later", "role": "later" }
+              ],
+              "clips": [],
+              "likelyPeople": [],
+              "links": []
+            }
+            """
+        let card = try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(cardJson.utf8))
+        #expect(card.options.first?.role == .showOnComputer)
+        #expect(card.computerHandoff?.state == .shown)
+        #expect(card.computerHandoff?.acknowledgedAt != nil)
+
+        let resultJson = """
+            {
+              "ref": "fix:signed-out/messenger",
+              "kind": "fix",
+              "changed": { "answer": "show-on-computer" },
+              "computerHandoff": {
+                "id": "fix:signed-out/messenger",
+                "title": "Sign Messenger back in",
+                "state": "shown",
+                "requestedAt": "2026-12-18T14:00:00.000Z",
+                "acknowledgedAt": "2026-12-18T14:00:01.000Z"
+              },
+              "doneSeen": { "state": "not_found", "line": "Shown in Life's menu bar on your computer" }
+            }
+            """
+        let result = try JSONDecoder.wire.decode(AnswerResult.self, from: Data(resultJson.utf8))
+        #expect(result.computerHandoff?.state == .shown)
+        #expect(result.leavesOpen)
     }
 }

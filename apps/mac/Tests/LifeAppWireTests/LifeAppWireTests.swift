@@ -210,3 +210,40 @@ func sharedIntegrationCompatibility() throws {
     #expect(row.value == nil && row.howFarBack == nil)
     #expect(row.requirements.first?.done == nil)
 }
+
+@Test("S6 computer handoffs decode every action kind and step list")
+func computerHandoffsDecode() throws {
+    let json = """
+        {
+          "version": "abcdef0123456789",
+          "handoffs": [
+            {
+              "id": "fix:signed-out/messenger",
+              "title": "Sign Messenger back in",
+              "detail": "Sign in from Life's menu bar",
+              "action": { "kind": "network-sign-in", "network": "messenger", "label": "Messenger" },
+              "requestedAt": "2026-12-18T14:00:00.000Z",
+              "acknowledgedAt": null
+            },
+            {
+              "id": "dec_access_1",
+              "title": "Give Life photo access",
+              "action": { "kind": "access", "check": "photos", "status": "missing" },
+              "steps": [
+                { "check": "photos", "status": "missing", "text": "Allow Life to see your photos" },
+                { "check": "contacts", "status": "done", "text": "Allow Life to read your contacts" }
+              ],
+              "requestedAt": "2026-12-18T14:01:00.000Z",
+              "acknowledgedAt": "2026-12-18T14:01:01.000Z"
+            }
+          ]
+        }
+        """
+    let reply = try JSONDecoder().decode(ComputerHandoffsReply.self, from: Data(json.utf8))
+    #expect(reply.version == "abcdef0123456789")
+    #expect(reply.handoffs.count == 2)
+    #expect(reply.handoffs[0].action == .networkSignIn(network: "messenger", label: "Messenger"))
+    #expect(reply.handoffs[0].acknowledgedAt == nil)
+    #expect(reply.handoffs[1].action == .access(check: "photos", status: "missing"))
+    #expect(reply.handoffs[1].steps?.map(\.status) == ["missing", "done"])
+}

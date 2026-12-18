@@ -5,7 +5,7 @@ import { answerWithResult } from "./answer-result";
 
 // The Messages fix ask's At my Mac, answered from his phone: its whole answer as the phone decodes it (`AnswerResult`).
 
-test("fix-at-mac-answer-decodes: the Messages fix's At my Mac answers in the phone's AnswerResult shape: the check started, or Accessibility asked on his Mac with the card left open", async () => {
+test("fix-at-mac-answer-decodes: the Messages fix's Show on my computer answers in the phone's AnswerResult shape: the check started, or Accessibility shown in Life's menu bar with the card left open", async () => {
   const ref = "fix:messages-automation/0.26.6 25B200";
   const listed = spyOn(
     await import("../../memory/owner-requests/owner-request-model"),
@@ -29,14 +29,21 @@ test("fix-at-mac-answer-decodes: the Messages fix's At my Mac answers in the pho
   });
   check.mockResolvedValueOnce({
     at: new Date().toISOString(),
+    computerHandoff: {
+      acknowledgedAt: "2026-12-18T14:00:01.000Z",
+      id: ref,
+      requestedAt: "2026-12-18T14:00:00.000Z",
+      state: "shown",
+      title: "Let Life react and reply in Messages again",
+    },
     kind: "done-seen",
-    line: "Asked on your Mac: allow Life under Accessibility, then tap again",
+    line: "Shown in Life's menu bar on your computer: allow Life under Accessibility, then tap again.",
     state: "not_found",
   });
   const tap = (key: string) =>
     answerWithResult(
       ref,
-      { cardVersion: "0000000000000000", options: ["mac"] },
+      { cardVersion: "0000000000000000", options: ["show-on-computer"] },
       {
         answerKey: key,
         isHisPhone: true,
@@ -48,7 +55,7 @@ test("fix-at-mac-answer-decodes: the Messages fix's At my Mac answers in the pho
     // Every `done` line is an object (the phone's `AnswerResult.Line`): a plain sentence there failed his whole answer.
     const started = await tap("tap-mac-1");
     expect(started).toMatchObject({
-      changed: { answer: "mac" },
+      changed: { answer: "show-on-computer" },
       done: [{ kind: "messages-check" }],
       doneSeen: null,
       kind: "fix",
@@ -56,10 +63,11 @@ test("fix-at-mac-answer-decodes: the Messages fix's At my Mac answers in the pho
     expectWire("answer_request_for_owner_fix_checking", started, true);
     const asked = await tap("tap-mac-2");
     expect(asked).toMatchObject({
+      computerHandoff: { id: ref, state: "shown" },
       done: [{ kind: "done-seen" }],
       doneSeen: { state: "not_found" },
     });
-    expectWire("answer_request_for_owner_fix_asked_on_mac", asked, true);
+    expectWire("answer_request_for_owner_fix_shown_on_computer", asked, true);
   } finally {
     check.mockRestore();
     listed.mockRestore();

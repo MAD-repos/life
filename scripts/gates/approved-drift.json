@@ -940,10 +940,10 @@
     "ruling": "Owner-approved agent service and registered tool terminology, 2026-12-12, D02 and D14"
   },
   {
-    "after": ["sha256:7e85936765ed7bda"],
+    "after": ["sha256:a06fa54853110305"],
     "before": ["sha256:fb5db671a1c8b417"],
     "key": "const:LIFE_OWNER_REQUESTS",
-    "ruling": "Owner-approved naming plan 2026-12-12 D07 owner step and action labels; owner's voice naming pick 2026-12-18 (voice-naming-list-walk): A stranger is one tap; owner's vertical 1 redesign go 2026-12-18 (BUILD-PLAN.md S2, SHARED-RULES.md rule 2): retire not-now on your move in favor of not-yet and mark ending outdated as ends: matter; vertical 1 redesign S5 (SHARED-RULES.md rule 10): voice option labels \"TV or video\" and \"Don't ask again\""
+    "ruling": "Owner-approved naming plan 2026-12-12 D07 owner step and action labels; owner's voice naming pick 2026-12-18 (voice-naming-list-walk): A stranger is one tap; owner's vertical 1 redesign go 2026-12-18 (BUILD-PLAN.md S2, SHARED-RULES.md rule 2): retire not-now on your move in favor of not-yet and mark ending outdated as ends: matter; vertical 1 redesign S5 (SHARED-RULES.md rule 10): voice option labels \"TV or video\" and \"Don't ask again\"; vertical 1 redesign S6 (SHARED-RULES.md rules 2 and 12): replace fix mac/\"At my Mac\" with show-on-computer/\"Show on my computer\""
   },
   {
     "after": [
@@ -2170,6 +2170,12 @@
     "before": ["1"],
     "key": "refusal:Not done: only his app opens an agent on his Mac.",
     "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: only his own app checks his Mac.",
+    "ruling": "Owner's vertical 1 redesign go 2026-12-18 (BUILD-PLAN.md S6, SHARED-RULES.md rule 12): wording uses \"computer\" instead of \"Mac\" (replaced by \"Not done: only his own app checks his computer.\")."
   },
   {
     "after": null,

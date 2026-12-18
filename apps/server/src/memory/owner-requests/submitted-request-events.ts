@@ -2,14 +2,15 @@ import { z } from "zod";
 import { permissionsHelperPath } from "../../core/platform";
 import { payments } from "../../payments/backend";
 import { InstructionId, isoDateTime } from "../../records/fields";
+import { computerHandoffShownLine } from "../asks/computer-handoff";
 import { Cursor, StoredDraft } from "../asks/draft";
 import type { RequestNeed } from "../asks/needs";
 import { accessOf, amountOf, isQrAskingOtherOf } from "../asks/needs";
 import { SubmittedRequestId } from "../refs/ref-kinds";
 import { time, wall } from "../time/zone-store";
 import { isDay, when } from "../time/zone-time";
-import type { DONE_SEEN_BY } from "./request-submission";
-import { Ask, Option } from "./request-submission";
+import type { DONE_SEEN_BY, Option } from "./request-submission";
+import { Ask } from "./request-submission";
 
 // The requests’ stored lines (`requests-for-owner.jsonl`, `submitted-requests.ts` reads and writes them) and a request as read: one
 // `asked` line and the lines after it, each kind's shape here.
@@ -432,11 +433,13 @@ export function doneSeenShownOf(l?: DoneSeen, needs?: readonly RequestNeed[]) {
   }
   if (accessOf(needs)) {
     const asked = l.error
-      ? `Life could not ask on your Mac: ${l.error}`
-      : "Asked on your Mac";
+      ? `Life could not show this on your computer: ${l.error}`
+      : computerHandoffShownLine();
     return {
       line:
-        l.state === "seen" ? "Done: Life sees every step on your Mac" : asked,
+        l.state === "seen"
+          ? "Done: Life sees every step on your computer"
+          : asked,
       state: l.state,
     };
   }

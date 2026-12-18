@@ -58,12 +58,6 @@ export const accessStepsOf = (
         : (s.statuses[step.check] ?? ("missing" as AccessStatus)),
   }));
 
-/** The first step not done, with its status; none when every step is done. */
-export const nextAccessStepOf = (
-  steps: readonly AccessStep[],
-  s: AccessStatuses
-) => accessStepsOf(steps, s).find((step) => step.status !== "done");
-
 /** The steps numbered in plain words, a status after each one not missing: what a phone that doesn't know the kind draws. */
 export const accessLineOf = (
   steps: readonly { status?: AccessStatus; text: string }[]

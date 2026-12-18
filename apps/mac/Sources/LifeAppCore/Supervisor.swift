@@ -50,6 +50,8 @@ public final class Supervisor {
     /// A failed gateway read leaves setup's known steps and the last successful list intact.
     public private(set) var integrations: [Integration] = []
     public private(set) var integrationsLoaded = false
+    /// Active steps sent from the phone ("Show on my computer") to Life's menu bar; acknowledged as soon as loaded.
+    public private(set) var handoffs: [ComputerHandoff] = []
     public private(set) var helperFailure: HelperReadFailure?
     public private(set) var integrationsFailure: HelperReadFailure?
     private var commands: [String: Command] = [:]
@@ -68,7 +70,14 @@ public final class Supervisor {
     private let now: @MainActor () -> Date
     private let makeTimer: @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Timer
     private let readIntegrations: @MainActor (Info) async -> Result<[Integration], HelperReadFailure>
+    private let readHandoffs: @MainActor (Info, String?, Int) async -> Result<ComputerHandoffsReply, HelperReadFailure>
+    private let ackHandoffs: @MainActor (Info, [String]) async -> Bool
+    private let openHandoffAction: @MainActor (Info, String) async -> Bool
+    private let dismissHandoffAction: @MainActor (Info, String) async -> Bool
+    private let handoffDelay: @MainActor (Int) async throws -> Void
     private var recovery: Task<Void, Never>?
+    private var handoffsWatcher: Task<Void, Never>?
+    private var handoffsVersion: String?
     private var readRetrySeconds = 1
     private var isReading = false
     private var hasPendingRefresh = false
@@ -112,7 +121,9 @@ public final class Supervisor {
         return rows
     }
 
-    public var isBroken: Bool { !failures.isEmpty || integrations.contains { $0.state == .broken } }
+    public var isBroken: Bool {
+        !failures.isEmpty || !handoffs.isEmpty || integrations.contains { $0.state == .broken }
+    }
 
     public init(
         readInfo: @escaping @MainActor () async -> Result<Info, HelperReadFailure>,
@@ -122,6 +133,20 @@ public final class Supervisor {
         readIntegrations: @escaping @MainActor (Info) async -> Result<[Integration], HelperReadFailure> = {
             await $0.status.integrations()
         },
+        readHandoffs:
+            @escaping @MainActor (Info, String?, Int) async -> Result<ComputerHandoffsReply, HelperReadFailure> = {
+                await $0.status.handoffs(after: $1, waitMs: $2)
+            },
+        ackHandoffs: @escaping @MainActor (Info, [String]) async -> Bool = {
+            await $0.status.acknowledgeHandoffs($1)
+        },
+        openHandoffAction: @escaping @MainActor (Info, String) async -> Bool = {
+            await $0.status.openHandoff($1)
+        },
+        dismissHandoffAction: @escaping @MainActor (Info, String) async -> Bool = {
+            await $0.status.dismissHandoff($1)
+        },
+        handoffDelay: @escaping @MainActor (Int) async throws -> Void = { try await Task.sleep(for: .seconds($0)) },
         now: @escaping @MainActor () -> Date = { Date() },
         runProcess: @escaping @MainActor (Process) throws -> Void = { try $0.run() },
         makeTimer: @escaping @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Timer = { interval, fire in
@@ -129,8 +154,10 @@ public final class Supervisor {
         }
     ) {
         self.readInfo = readInfo; self.process = process; self.refreshVoice = refreshVoice
-        self.delay = delay; self.readIntegrations = readIntegrations; self.now = now; self.runProcess = runProcess;
-        self.makeTimer = makeTimer
+        self.delay = delay; self.readIntegrations = readIntegrations; self.readHandoffs = readHandoffs
+        self.ackHandoffs = ackHandoffs; self.openHandoffAction = openHandoffAction
+        self.dismissHandoffAction = dismissHandoffAction; self.handoffDelay = handoffDelay
+        self.now = now; self.runProcess = runProcess; self.makeTimer = makeTimer
     }
 
     public func refresh() async {
@@ -176,6 +203,8 @@ public final class Supervisor {
             readRetrySeconds = min(readRetrySeconds * 2, 60)
         }
         await refreshIntegrations()
+        await refreshHandoffs()
+        startHandoffsWatcher()
     }
 
     private func scheduleRecovery(after seconds: Int) {
@@ -200,6 +229,79 @@ public final class Supervisor {
         case .failure(let failure): integrationsFailure = failure
         }
         if info.started { integrationsLoaded = true }
+    }
+
+    /// Reads active menu-bar handoffs now and immediately acknowledges any newly arrived steps back to the gateway.
+    public func refreshHandoffs() async {
+        guard !isStopped, !isAsleep, let info, info.started else {
+            handoffs = []
+            handoffsVersion = nil
+            return
+        }
+        let current = generation
+        if case .success(let reply) = await readHandoffs(info, nil, 0) {
+            guard !isStopped, !isAsleep, generation == current else { return }
+            await applyHandoffsReply(reply, info: info, generation: current)
+        }
+    }
+
+    /// Runs a handed-off step's action ONLY when the owner explicitly clicks it inside Life's menu bar.
+    public func openHandoff(_ id: String) async {
+        guard let info else { return }
+        _ = await openHandoffAction(info, id)
+        await refreshHandoffs()
+    }
+
+    /// Clears a handed-off step from Life's menu bar on the owner's click.
+    public func dismissHandoff(_ id: String) async {
+        guard let info else { return }
+        _ = await dismissHandoffAction(info, id)
+        handoffs.removeAll { $0.id == id }
+        await refreshHandoffs()
+    }
+
+    private func applyHandoffsReply(_ reply: ComputerHandoffsReply, info: Info, generation current: Int) async {
+        handoffs = reply.handoffs
+        handoffsVersion = reply.version
+        let unacked = reply.handoffs.filter { $0.acknowledgedAt == nil }.map(\.id)
+        if !unacked.isEmpty {
+            let didAck = await ackHandoffs(info, unacked)
+            guard didAck, !isStopped, !isAsleep, generation == current else { return }
+            let nowIso = ISO8601DateFormatter().string(from: now())
+            handoffs = handoffs.map { h in
+                unacked.contains(h.id) && h.acknowledgedAt == nil
+                    ? ComputerHandoff(
+                        id: h.id, title: h.title, detail: h.detail, action: h.action,
+                        steps: h.steps, requestedAt: h.requestedAt, acknowledgedAt: nowIso)
+                    : h
+            }
+        }
+    }
+
+    private func startHandoffsWatcher() {
+        guard !isStopped, !isAsleep, let info, info.started else {
+            handoffsWatcher?.cancel()
+            handoffsWatcher = nil
+            return
+        }
+        if handoffsWatcher != nil { return }
+        let current = generation
+        handoffsWatcher = Task { [weak self, handoffDelay] in
+            while !Task.isCancelled {
+                guard let self, !self.isStopped, !self.isAsleep, self.generation == current,
+                    let activeInfo = self.info, activeInfo.started
+                else { break }
+                let result = await self.readHandoffs(activeInfo, self.handoffsVersion, 25_000)
+                guard !Task.isCancelled, !self.isStopped, !self.isAsleep, self.generation == current else { break }
+                switch result {
+                case .success(let reply):
+                    await self.applyHandoffsReply(reply, info: activeInfo, generation: current)
+                case .failure:
+                    do { try await handoffDelay(2) } catch { break }
+                }
+            }
+            if let self, self.generation == current { self.handoffsWatcher = nil }
+        }
     }
 
     public func report(_ failure: HelperReadFailure?, for operation: Operation) {
@@ -258,6 +360,7 @@ public final class Supervisor {
     public func stop() {
         isStopped = true; hasPendingRefresh = false; generation += 1; integrationRead += 1
         recovery?.cancel(); recovery = nil
+        handoffsWatcher?.cancel(); handoffsWatcher = nil; handoffs = []; handoffsVersion = nil
         voiceRefresh?.cancel(); voiceRefresh = nil
         readRetrySeconds = 1
         timer?.invalidate(); timer = nil
@@ -276,6 +379,7 @@ public final class Supervisor {
     public func willSleep() {
         isAsleep = true; generation += 1; integrationRead += 1
         recovery?.cancel(); recovery = nil
+        handoffsWatcher?.cancel(); handoffsWatcher = nil
         timer?.invalidate(); timer = nil
         for name in Array(commands.keys) { commands[name]?.retry?.cancel(); commands[name]?.retry = nil }
     }

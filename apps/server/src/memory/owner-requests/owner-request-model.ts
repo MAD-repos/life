@@ -8,6 +8,10 @@ import { sourcesOfMatter, titleOfMatter } from "../../records/matter-event";
 import { readContactStores } from "../../sources/contacts/contacts";
 import { readNamingQueue } from "../../sources/voice-server/voice-server-speakers";
 import { readAccessStatuses } from "../asks/access";
+import {
+  handoffSummaryOf,
+  readComputerHandoffs,
+} from "../asks/computer-handoff";
 import { needsShownOf } from "../asks/needs";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
 import { readIconPicks, withIconPicks } from "../ledger/icon-picks";
@@ -95,6 +99,9 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
   /** Every open request, but one he deleted what it rests on (`deletionsOf`: its own ref or its step); one on a matter step leaves once the matters holding it have all ended (a step no matter holds now, after a re-group, keeps it). */
   "agent question": (c) => {
     const access = readAccessStatuses();
+    const handoffs = new Map(
+      readComputerHandoffs().map((h) => [h.id, handoffSummaryOf(h)])
+    );
     return c.requestsForOwner
       .filter(
         (d) =>
@@ -105,13 +112,17 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
       )
       .map((d) => {
         const doneSeen = doneSeenVersionOf(d);
+        const computerHandoff = handoffs.get(d.id);
         return {
-          check: agentQuestionCheckOf(
-            d,
-            access,
-            c.payWith,
-            isOnMatter(d.subject) ? c.mattersByStep.get(d.subject) : []
-          ),
+          check: {
+            ...agentQuestionCheckOf(
+              d,
+              access,
+              c.payWith,
+              isOnMatter(d.subject) ? c.mattersByStep.get(d.subject) : []
+            ),
+            ...(computerHandoff === undefined ? {} : { computerHandoff }),
+          },
           day: d.at,
           draftNoReplyOptionId: d.options.find((o) => o.closesReply === true)
             ?.id,
@@ -186,41 +197,51 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
     }),
   ],
   /** Each fix ask (`fixesOf`): what is broken and needs him, with only its own options. */
-  fix: (c) =>
-    (c.fixes ?? []).map((f) => ({
-      check: {
-        ...NO_SAID,
-        about: [],
-        asker: LIFE_ASKER,
-        at: null,
-        clips: [],
-        context: f.context,
-        deadline: null,
-        ...(f.options.includes("mac") ? { doneSeenBy: "access" as const } : {}),
-        draft: null,
-        goal: null,
-        group: "fix",
-        kind: "fix",
-        likelyPeople: [],
-        ...(f.needs ? { needs: needsShownOf(f.needs) } : {}),
-        links: [],
-        notSent: null,
-        onMatters: [],
-        onSilence: null,
-        options: LIFE_OWNER_REQUESTS.fix.options.filter((o) =>
-          (f.options as readonly string[]).includes(o.id)
-        ),
-        question: f.question,
-        ref: f.ref,
-        ridesOn: { ...ridingOf([]), observations: 0, pages: 0 },
-        subject: null,
-        title: f.title,
-      },
-      day: c.today,
-      ...(f.budgetMonthly === undefined
-        ? {}
-        : { versionAct: { budgetMonthly: f.budgetMonthly } }),
-    })),
+  fix: (c) => {
+    const handoffs = new Map(
+      readComputerHandoffs().map((h) => [h.id, handoffSummaryOf(h)])
+    );
+    return (c.fixes ?? []).map((f) => {
+      const computerHandoff = handoffs.get(f.ref);
+      return {
+        check: {
+          ...NO_SAID,
+          about: [],
+          asker: LIFE_ASKER,
+          at: null,
+          clips: [],
+          ...(computerHandoff === undefined ? {} : { computerHandoff }),
+          context: f.context,
+          deadline: null,
+          ...(f.options.includes("show-on-computer")
+            ? { doneSeenBy: "access" as const }
+            : {}),
+          draft: null,
+          goal: null,
+          group: "fix",
+          kind: "fix",
+          likelyPeople: [],
+          ...(f.needs ? { needs: needsShownOf(f.needs) } : {}),
+          links: [],
+          notSent: null,
+          onMatters: [],
+          onSilence: null,
+          options: LIFE_OWNER_REQUESTS.fix.options.filter((o) =>
+            f.options.some((id) => id === o.id)
+          ),
+          question: f.question,
+          ref: f.ref,
+          ridesOn: { ...ridingOf([]), observations: 0, pages: 0 },
+          subject: null,
+          title: f.title,
+        },
+        day: c.today,
+        ...(f.budgetMonthly === undefined
+          ? {}
+          : { versionAct: { budgetMonthly: f.budgetMonthly } }),
+      };
+    });
+  },
   /** Each new matter offer (`newMatterOffersOf`). No deadline: it never outranks an agent's request; on silence nothing starts and it leaves after its last day. */
   "new matter": (c) =>
     c.matters.flatMap((v) => {

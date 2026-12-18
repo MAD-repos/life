@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { z } from "zod";
 import { notDone, Refused } from "../../core/refused";
 import { HEADERS, LOCAL_PORT, text } from "../connector/connector-http";
 import { localAdmission } from "../connector/local-key";
@@ -6,7 +7,18 @@ import { integrationsNow } from "../integrations/integrations";
 import { NetworkSignIn, signInToNetwork } from "../messaging/network-sign-in";
 import { readSignedInSite } from "../owner-requests/sign-in-by-his-word";
 import { SiteUse } from "../owner-requests/signed-in-site-call";
+import {
+  acknowledgeComputerHandoffs,
+  clearComputerHandoff,
+  readComputerHandoffsReply,
+} from "../setup/computer-handoffs";
+import { openComputerHandoffAction } from "../setup/open-computer-handoff";
 import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
+
+const HandoffAckBody = z
+  .object({ ids: z.array(z.string().min(1)).max(100) })
+  .strict();
+const HandoffIdBody = z.object({ id: z.string().min(1).max(200) }).strict();
 
 // The Mac app's local port (`LOCAL_PORT`, loopback only, never exposed to any tunnel or MacLink):
 // - `GET /status/integrations`: the integrations (`host/integrations/integrations.ts`), as JSON for Life.app's setup window and menu.
@@ -23,14 +35,91 @@ export function createStatusReads(
   port = LOCAL_PORT,
   signIn = signInToNetwork,
   readIntegrations = integrationsNow,
-  readSite = readSignedInSite
+  readSite = readSignedInSite,
+  handoffOps: {
+    ack?: typeof acknowledgeComputerHandoffs;
+    clear?: typeof clearComputerHandoff;
+    open?: typeof openComputerHandoffAction;
+    read?: typeof readComputerHandoffsReply;
+  } = {}
 ) {
   const admit = localAdmission(port, refusal);
+  const readHandoffs = handoffOps.read ?? readComputerHandoffsReply;
+  const ackHandoffs = handoffOps.ack ?? acknowledgeComputerHandoffs;
+  const openHandoff = handoffOps.open ?? openComputerHandoffAction;
+  const clearHandoff = handoffOps.clear ?? clearComputerHandoff;
   return new Hono()
     .use("*", async (c, next) => (await admit(c.req.raw)) ?? (await next()))
     .get("/status/integrations", async () =>
       Response.json(await readIntegrations(), { headers: HEADERS })
     )
+    .get("/status/handoffs", async (c) => {
+      const after = c.req.query("after");
+      const rawWait = c.req.query("wait");
+      const waitMs =
+        rawWait !== undefined && /^\d+$/.test(rawWait)
+          ? Number.parseInt(rawWait, 10)
+          : 0;
+      return Response.json(
+        await readHandoffs(after, waitMs, c.req.raw.signal),
+        { headers: HEADERS }
+      );
+    })
+    .post("/status/handoffs/ack", async (c) => {
+      const parsed = HandoffAckBody.safeParse(
+        await c.req.json().catch(() => null)
+      );
+      if (!parsed.success) {
+        return Response.json(
+          { error: notDone("invalid handoff acknowledgement.").message },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+      return Response.json(
+        { acknowledged: ackHandoffs(parsed.data.ids) },
+        { headers: HEADERS }
+      );
+    })
+    .post("/status/handoffs/open", async (c) => {
+      const parsed = HandoffIdBody.safeParse(
+        await c.req.json().catch(() => null)
+      );
+      if (!parsed.success) {
+        return Response.json(
+          { error: notDone("invalid menu-bar step.").message },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+      try {
+        return Response.json(await openHandoff(parsed.data.id), {
+          headers: HEADERS,
+        });
+      } catch (e) {
+        const message =
+          e instanceof Refused
+            ? e.message
+            : notDone("Life couldn't open that step.").message;
+        return Response.json(
+          { error: message },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+    })
+    .post("/status/handoffs/dismiss", async (c) => {
+      const parsed = HandoffIdBody.safeParse(
+        await c.req.json().catch(() => null)
+      );
+      if (!parsed.success) {
+        return Response.json(
+          { error: notDone("invalid menu-bar step.").message },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+      return Response.json(
+        { cleared: clearHandoff(parsed.data.id), id: parsed.data.id },
+        { headers: HEADERS }
+      );
+    })
     .get("/web-address", () =>
       Response.json(webAddressStatus(), { headers: HEADERS })
     )

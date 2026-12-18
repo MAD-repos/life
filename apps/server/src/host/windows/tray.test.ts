@@ -1,7 +1,17 @@
 import { expect, test } from "bun:test";
+import { computerHandoffShownLine } from "../../memory/asks/computer-handoff";
 import type { IntegrationState } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
-import { clickOf, trayMenuOf, trayMessageOf, trayRowsOf } from "./tray";
+import { dispatchTrayLine, handleWindowsHandoffClick } from "./supervise";
+import {
+  clickOf,
+  handoffAckOf,
+  handoffClickOf,
+  handoffDismissOf,
+  trayMenuOf,
+  trayMessageOf,
+  trayRowsOf,
+} from "./tray";
 
 /** An integration as the tray sees it, with the parts a test changes. */
 const integration = (o: {
@@ -91,4 +101,125 @@ test("the menu the tray reads is one JSON line, and its clicks are the three it 
   // A child's own output is never a click.
   expect(clickOf("Compiling…")).toBeUndefined();
   expect(clickOf('{"click":"rm -rf"}')).toBeUndefined();
+});
+
+test("S6 Windows tray: handed-off steps sit first with flag dot and broken badge, and ack/click lines parse cleanly", () => {
+  const handoff = {
+    acknowledgedAt: null,
+    action: { kind: "setup-page" as const, page: "messaging" as const },
+    detail: "Sign in to Messenger from Life's tray",
+    id: "fix:signed-out/messenger",
+    requestedAt: "2026-12-18T14:00:00.000Z",
+    title: "Sign Messenger back in",
+  };
+  const menu = trayMenuOf(
+    [integration({ name: "Google", state: "working" })],
+    [handoff]
+  );
+  expect(menu).toEqual({
+    broken: true,
+    rows: [
+      {
+        dot: "broken",
+        handoffId: "fix:signed-out/messenger",
+        line: "Sign in to Messenger from Life's tray",
+        text: "Sign Messenger back in",
+      },
+      { dot: "ok", text: "Google" },
+    ],
+  });
+  expect(handoffAckOf('{"ack":["fix:signed-out/messenger"]}')).toEqual([
+    "fix:signed-out/messenger",
+  ]);
+  expect(handoffAckOf('{"ack":[]}')).toBeUndefined();
+  expect(handoffClickOf('{"click":"handoff:fix:signed-out/messenger"}')).toBe(
+    "fix:signed-out/messenger"
+  );
+  expect(handoffClickOf('{"click":"quit"}')).toBeUndefined();
+  expect(
+    handoffDismissOf('{"click":"handoff-dismiss:fix:signed-out/messenger"}')
+  ).toBe("fix:signed-out/messenger");
+  expect(handoffDismissOf('{"click":"handoff-dismiss:"}')).toBeUndefined();
+  expect(handoffDismissOf('{"click":"quit"}')).toBeUndefined();
+});
+
+test("S6 Windows supervisor wiring: tray lines dispatch clicks, acks, and dismiss; network-sign-in opens messaging setup; Windows copy never says menu bar", () => {
+  const clicks: string[] = [];
+  const acks: string[][] = [];
+  const handoffClicks: string[] = [];
+  const handoffDismisses: string[] = [];
+  const handlers = {
+    onClick: (c: string) => {
+      clicks.push(c);
+    },
+    onHandoffAck: (ids: string[]) => {
+      acks.push(ids);
+    },
+    onHandoffClick: (id: string) => {
+      handoffClicks.push(id);
+    },
+    onHandoffDismiss: (id: string) => {
+      handoffDismisses.push(id);
+    },
+  };
+
+  dispatchTrayLine('{"click":"pair-an-app"}', handlers);
+  dispatchTrayLine('{"ack":["fix:signed-out/messenger"]}', handlers);
+  dispatchTrayLine('{"click":"handoff:fix:signed-out/messenger"}', handlers);
+  dispatchTrayLine(
+    '{"click":"handoff-dismiss:fix:signed-out/messenger"}',
+    handlers
+  );
+
+  expect(clicks).toEqual(["pair-an-app"]);
+  expect(acks).toEqual([["fix:signed-out/messenger"]]);
+  expect(handoffClicks).toEqual(["fix:signed-out/messenger"]);
+  expect(handoffDismisses).toEqual(["fix:signed-out/messenger"]);
+
+  const pagesOpened: (string | undefined)[] = [];
+  const actionsOpened: string[] = [];
+  handleWindowsHandoffClick("fix:signed-out/messenger", {
+    openAction: (id) => {
+      actionsOpened.push(id);
+      return Promise.resolve();
+    },
+    openPage: (step) => {
+      pagesOpened.push(step);
+    },
+    readHandoff: () => ({
+      acknowledgedAt: "2026-12-18T14:00:01.000Z",
+      action: {
+        kind: "network-sign-in",
+        label: "Messenger",
+        network: "messenger",
+      },
+      id: "fix:signed-out/messenger",
+      requestedAt: "2026-12-18T14:00:00.000Z",
+      title: "Sign Messenger back in",
+    }),
+  });
+  handleWindowsHandoffClick("setup:ai", {
+    openAction: (id) => {
+      actionsOpened.push(id);
+      return Promise.resolve();
+    },
+    openPage: (step) => {
+      pagesOpened.push(step);
+    },
+    readHandoff: () => ({
+      acknowledgedAt: null,
+      action: { kind: "setup-page", page: "ai" },
+      id: "setup:ai",
+      requestedAt: "2026-12-18T14:00:00.000Z",
+      title: "Set up AI",
+    }),
+  });
+  expect(pagesOpened).toEqual(["messaging", "ai"]);
+  expect(actionsOpened).toEqual([]);
+
+  expect(computerHandoffShownLine(true)).toBe("Shown on your computer");
+  expect(computerHandoffShownLine(true)).not.toContain("menu bar");
+  expect(computerHandoffShownLine(false)).toBe(
+    "Shown in Life's menu bar on your computer"
+  );
 });

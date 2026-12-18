@@ -22,6 +22,10 @@ import {
 } from "../../events/events";
 import type { AccessStatuses } from "../../memory/asks/access";
 import { ACCESS_STATUSES, readAccessStatuses } from "../../memory/asks/access";
+import {
+  COMPUTER_HANDOFFS,
+  readComputerHandoff,
+} from "../../memory/asks/computer-handoff";
 import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
@@ -91,6 +95,7 @@ let listed: ReturnType<typeof spyOn>;
 beforeEach(async () => {
   rmSync(OWNER_REQUESTS, { force: true });
   rmSync(ACCESS_STATUSES, { force: true });
+  rmSync(COMPUTER_HANDOFFS, { force: true });
   rmSync(ASKED, { force: true });
   mkdirSync(HOME, { recursive: true });
   helperSays({ ...ALL_DONE, photos: "missing" });
@@ -123,9 +128,10 @@ afterEach(() => {
 afterAll(() => {
   rmSync(OWNER_REQUESTS, { force: true });
   rmSync(ACCESS_STATUSES, { force: true });
+  rmSync(COMPUTER_HANDOFFS, { force: true });
 });
 
-test("his I'm at my Mac: the missing step's prompt is shown there, his answer voided, the card open, its steps ticked", async () => {
+test("his Show on my computer: puts the missing step in Life's menu bar without opening prompts, voids his answer, ticks steps, and clears when seen", async () => {
   const from = new Date(Date.now() - 1000);
   const { id } = await ask();
   const r = await answerWithResult(
@@ -139,11 +145,21 @@ test("his I'm at my Mac: the missing step's prompt is shown there, his answer vo
   );
   expect(r).toMatchObject({
     changed: { state: "open" },
-    doneSeen: { line: "Asked on your Mac", state: "not_found" },
+    computerHandoff: {
+      acknowledgedAt: null,
+      id,
+      state: "pending",
+      title: "Give Life access on your Mac",
+    },
+    doneSeen: { line: "Waiting for your computer…", state: "not_found" },
   });
-  // The prompt runs unawaited, as on the Mac: wait for the fake helper to note it.
-  await untilAsked();
-  expect(await Bun.file(ASKED).text()).toBe("--of=photos\n");
+  // S6 invariant: done-seen never opens permission prompts or System Settings by itself.
+  expect(existsSync(ASKED)).toBe(false);
+  expect(readComputerHandoff(id)).toMatchObject({
+    action: { check: "photos", kind: "access", status: "missing" },
+    detail: "Allow Life to see your photos",
+    id,
+  });
   // The statuses the look read are what the card shows: contacts ticked, photos still to do.
   const card = agentQuestionsNow().find((d) => d.id === id);
   expect(card?.state).toBe("open");
@@ -155,13 +171,14 @@ test("his I'm at my Mac: the missing step's prompt is shown there, his answer vo
       { check: "contacts", status: "done" },
     ],
   });
-  // He allows it on the Mac: the watcher's minute sees every step done, the card ends with no answer of his.
-  // Not yet on: the watcher's minute writes nothing, the card stays asked.
+  // He allows it on the computer: the watcher's minute sees every step done, the card ends and clears the menu-bar handoff.
   await lookForAccessDone();
   expect(agentQuestionsNow().find((d) => d.id === id)?.state).toBe("open");
+  expect(readComputerHandoff(id)).toBeDefined();
   helperSays(ALL_DONE);
   await lookForAccessDone();
   expect(agentQuestionsNow().find((d) => d.id === id)?.state).toBe("seen");
+  expect(readComputerHandoff(id)).toBeUndefined();
   await Bun.sleep(5);
   const [told] = pollOwnerRequests(
     OWNER_REQUEST_ANSWERED,
@@ -180,33 +197,46 @@ test("his I'm at my Mac: the missing step's prompt is shown there, his answer vo
   ).toHaveLength(1);
 });
 
-test("a refused step, or one only System Settings turns on, opens its pane; free space is the step's own amount", async () => {
-  const shown: string[] = [];
+test("a refused step or disk_free step is placed in Life's menu bar without opening System Settings; free space is the step's own amount", async () => {
+  const placed: { check: string; status: string }[] = [];
   const need = (steps: object[]) => ({
     id: "dec_000000000001",
     needs: [{ kind: "access" as const, steps } as never],
   });
   const read = (s: AccessStatuses) => () => Promise.resolve(s);
-  const show = (check: string, status: string) => {
-    shown.push(`${check}:${status}`);
-    return Promise.resolve();
+  const place: typeof import("./computer-handoffs").placeComputerHandoff = (
+    input
+  ) => {
+    if (input.action.kind === "access") {
+      placed.push({ check: input.action.check, status: input.action.status });
+    }
+    return Promise.resolve({
+      acknowledgedAt: null,
+      action: { kind: "none" as const },
+      id: input.id,
+      requestedAt: "2026-12-18T10:00:00.000Z",
+      title: input.title,
+    });
   };
   await lookAtMac(
     need(STEPS),
     read({ statuses: { contacts: "done", photos: "refused" } }),
-    show
+    place
   );
   await lookAtMac(
     need([{ check: "disk_free", freeGb: 20, text: "Free 20 GB" }]),
     read({ freeGb: 12, statuses: {} }),
-    show
+    place
   );
-  expect(shown).toEqual(["photos:refused", "disk_free:missing"]);
+  expect(placed).toEqual([
+    { check: "photos", status: "refused" },
+    { check: "disk_free", status: "missing" },
+  ]);
   expect(
     await lookAtMac(
       need([{ check: "disk_free", freeGb: 20, text: "Free 20 GB" }]),
       read({ freeGb: 25, statuses: {} }),
-      show
+      place
     )
   ).toEqual({ state: "seen" });
 });
