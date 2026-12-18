@@ -63,7 +63,7 @@ struct FarStep: View {
                 OptionCard(
                     title: choice.label,
                     small: choice.hours < 8 ? "ready tonight" : "about \(Int(choice.hours.rounded())) hours",
-                    fig: choice.usd.map { "about $\(Int($0.rounded()))" } ?? "On your Claude plan",
+                    fig: choice.usd.map { "about $\(Int($0.rounded()))" } ?? "On your plan",
                     pick: choice.pick == true,
                     chosen: setup.farPicked?.from == choice.from
                 ) { setup.select(far: choice.from) }

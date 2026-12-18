@@ -415,7 +415,7 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   (`huggingface.co`, once, when `describePhotos` is on); RemCTL from its GitHub release (`github.com`, once, when
   Reminders is his to-do list's backend); `imessage-cli` from beeper/platform-imessage's GitHub release (`github.com`,
   once, when he turns iMessage automation on); Life.app's update check, Sparkle reading the latest release's
-  `appcast.xml` on `github.com`, while `updateChecks` is on (read at launch); and speaker recognition's model files from Hugging Face and its
+  `appcast.xml` on `github.com`, on an explicit menu check or hourly while `updateChecks` is on; and speaker recognition's model files from Hugging Face and its
   pinned code from GitHub, once, at the voice server's setup. Each pinned file is checked against its sha256. The
   bridges' homeserver, through uv (`homeserverInstallStepsOf`, `host/messaging/bridges.ts`), when he adds his first
   messaging network: uv's own Python, once, from releases.astral.sh (Astral's mirror of python-build-standalone),

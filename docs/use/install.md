@@ -26,6 +26,19 @@ You need an iPhone on iOS 27 or later.
    added you by your email instead. Press **Install** next to Life.
 3. Open Life. When Life's setup window on your Mac shows a QR code, scan it with the phone. The two now know each other.
 
+## Update Life
+
+On your Mac, open **L** in the menu bar and choose **Check for Updates…**. The number beside it is your installed
+version. If you see **Update available…**, choose it to bring the update forward. Follow the prompt when you’re ready
+to restart Life. Life checks hourly while it’s open. You can turn off **Update checks** and still check by hand.
+
+If an older copy has no update button, wait for its update prompt or download the disk image from the
+[latest release](https://github.com/eric-edouard/life/releases/latest). Quit Life, replace Life in Applications
+and open it again.
+
+On your iPhone, open **TestFlight**, choose **Life** and tap **Update**. Turn on **Automatic Updates** there to
+get future builds automatically.
+
 ## When something does not work
 
 - macOS says Life cannot be opened: you opened the copy inside the disk image. Drag it to **Applications** and open that one.

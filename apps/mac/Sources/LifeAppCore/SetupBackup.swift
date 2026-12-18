@@ -31,8 +31,10 @@ extension Setup {
 
     /// "I saved it": the key leaves the page, and the last step comes.
     public func savedKey() {
-        backupKey = nil
+        guard backupKey != nil else { return }
+        // Clearing the key removes Backup from the live steps. Move from Backup while it is still shown.
         advance()
+        backupKey = nil
     }
 
     /// A folder tapped: where the copy would go.

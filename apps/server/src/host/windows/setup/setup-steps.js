@@ -595,7 +595,7 @@ export function createStepsUI(ctx) {
             data: `data-far="${esc(choice.from)}"`,
             fig:
               choice.usd === undefined
-                ? "On your Claude plan"
+                ? "On your plan"
                 : `about $${Math.round(choice.usd)}`,
             pick: Boolean(choice.pick),
             text:

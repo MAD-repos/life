@@ -2,17 +2,8 @@ import AppKit
 import LifeAppCore
 import LifeAppWire
 import ServiceManagement
-import Sparkle
 import SwiftUI
 import os
-
-/// Sparkle, when the bundle carries the release key (`scripts/packaging/app.ts`, `LIFE_SPARKLE_KEY`): a build without one never
-/// looks for updates. Started once the helper answered, so his `updateChecks` setting decides, never Sparkle's own ask.
-@MainActor let updates: SPUStandardUpdaterController? = {
-    let key = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String ?? ""
-    return key.isEmpty
-        ? nil : SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
-}()
 
 /// The menu-bar app: starts Life when it launches (at login too), shows what needs him in its menu (`MenuBar`), and
 /// opens setup by itself while Life isn't set up or no phone is paired.
@@ -21,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var workspaceObservers: [any NSObjectProtocol] = []
     private var loginChange: Task<Void, Never>?
     let supervisor: Supervisor
+    let updates = MacUpdates.release()
 
     override init() {
         supervisor = Supervisor(
@@ -43,9 +35,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Unknown status never opens setup. Apply launch settings after the first successful read, including a retry.
         supervisor.onOpenAtLogin = { [weak self] on in self?.applyLoginSetting(on) }
+        supervisor.onUpdateChecks = { [weak self] on in self?.updates?.apply(automatic: on) }
         supervisor.onFirstInfo = { [weak self] info in
-            guard let self else { return }
-            self.applyLaunchSettings(info)
+            guard let self, !info.started || !info.phonePaired else { return }
+            SetupWindow.show(supervisor: self.supervisor)
         }
         let center = NSWorkspace.shared.notificationCenter
         workspaceObservers = [
@@ -57,17 +50,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
         ]
         Task { await supervisor.start() }
-    }
-
-    private func applyLaunchSettings(_ info: LifeAppWire.Info) {
-        Task {
-            // His setting, read at launch; it overwrites a "no" Sparkle stored before. No answer from the helper: no checks.
-            updates?.updater.automaticallyChecksForUpdates = info.updateChecks
-            updates?.startUpdater()
-            if !info.started || !info.phonePaired {
-                SetupWindow.show(supervisor: supervisor)
-            }
-        }
     }
 
     private func applyLoginSetting(_ on: Bool) {
@@ -105,7 +87,7 @@ struct LifeApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuBar(supervisor: supervisor)
+            MenuBar(supervisor: supervisor, updates: delegate.updates)
         } label: {
             MenuBarIcon(broken: supervisor.isBroken)
         }

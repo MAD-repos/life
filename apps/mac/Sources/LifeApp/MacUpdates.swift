@@ -1,0 +1,71 @@
+import Combine
+import Foundation
+import Sparkle
+import SwiftUI
+
+/// Privacy: Sparkle reads GitHub's latest release feed on request or while updateChecks is on.
+/// The signed app supplies the feed and public key. Local builds have neither.
+@MainActor final class MacUpdates: NSObject, ObservableObject, SPUStandardUserDriverDelegate {
+    static func release(in bundle: Bundle = .main) -> MacUpdates? {
+        guard let key = bundle.object(forInfoDictionaryKey: "SUPublicEDKey") as? String, !key.isEmpty,
+            let feed = bundle.object(forInfoDictionaryKey: "SUFeedURL") as? String,
+            let url = URL(string: feed), url.scheme == "https", url.host != nil
+        else { return nil }
+        return MacUpdates()
+    }
+
+    private lazy var controller = SPUStandardUpdaterController(
+        startingUpdater: false, updaterDelegate: nil, userDriverDelegate: self)
+    private var started = false
+    @Published private(set) var canCheck = true
+    @Published private(set) var hasUpdate = false
+
+    func apply(automatic: Bool) {
+        let updater = controller.updater
+        updater.automaticallyChecksForUpdates = automatic
+        guard !started else { return }
+        started = true
+        controller.startUpdater()
+        updater.publisher(for: \.canCheckForUpdates).assign(to: &$canCheck)
+    }
+
+    func check() {
+        // A broken helper must not strand an installation or opt it in to automatic checks.
+        if !started { apply(automatic: false) }
+        guard controller.updater.canCheckForUpdates else { return }
+        controller.checkForUpdates(nil)
+    }
+
+    // Sparkle still owns the prompt. A scheduled alert can sit behind other windows for a menu bar app.
+    nonisolated var supportsGentleScheduledUpdateReminders: Bool { true }
+
+    nonisolated func standardUserDriverWillHandleShowingUpdate(
+        _ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState
+    ) {
+        MainActor.assumeIsolated { hasUpdate = true }
+    }
+
+    nonisolated func standardUserDriverWillFinishUpdateSession() {
+        MainActor.assumeIsolated { hasUpdate = false }
+    }
+}
+
+struct UpdateRow: View {
+    @ObservedObject var updates: MacUpdates
+
+    var body: some View {
+        Button(action: updates.check) {
+            HStack {
+                Text(updates.hasUpdate ? "Update available…" : "Check for Updates…")
+                Spacer()
+                if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                    Text(version).foregroundStyle(Brand.muted).accessibilityLabel("Installed version \(version)")
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!updates.canCheck)
+        .menuRow()
+    }
+}
