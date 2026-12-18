@@ -1,0 +1,106 @@
+@testable import LifeWire
+import Foundation
+import Testing
+import Wire
+
+// Plan 2026-12-18-unified-draft: one draft everywhere. The chat page reads every draft whole (`drafts[]`), the answer
+// bar picks its answers by role, and one state machine says what the bar offers on every surface.
+
+private func option(_ json: String) throws -> RequestForOwner.Option {
+    try JSONDecoder.wire.decode(RequestForOwner.Option.self, from: Data(json.utf8))
+}
+
+@Test func aChatPageReadsEveryDraftWhole() throws {
+    let page = try JSONDecoder.wire.decode(
+        ChatPage.self, from: Data(wireText("life/read_messaging_chat_page_draft.json").utf8))
+    let card = try #require(page.drafts.first)
+    #expect(card.requestForOwner == page.draft?.requestForOwner && card.cardVersion == page.draft?.cardVersion)
+    #expect(card.draft?.bubbleWords == page.draft?.bubbles)
+    #expect(card.handEditedAt == nil && card.wroteSince == nil && card.bubblesByOwner.isEmpty && !card.isRedrafting)
+}
+
+@Test func aDraftCardCarriesItsEditLaterAndRedraft() throws {
+    let json = #"""
+        {"requestForOwner":"dec_9","cardVersion":"v2","typed":false,"multiSelect":false,"options":[],
+         "draft":{"to":"Ben","channel":"whatsapp","bubbles":["Hi","15h30"]},
+         "handEditedAt":"2026-12-18T10:00:00Z","bubblesByOwner":[1],"laterUntil":"2026-12-19T08:00:00Z",
+         "wroteSince":{"at":"2026-12-18T10:05:00Z"}}
+        """#
+    let card = try JSONDecoder.wire.decode(ChatPage.DraftCard.self, from: Data(json.utf8))
+    #expect(card.handEditedAt != nil && card.bubblesByOwner == [1] && card.laterUntil != nil && card.isRedrafting)
+    // His own typed card is never redrafted by Life.
+    let typed = ChatPage.DraftCard(
+        requestForOwner: "dec_1", cardVersion: "v", draft: card.draft, options: [],
+        wroteSince: .init(at: "2026-12-18T10:05:00Z"), typed: true)
+    #expect(!typed.isRedrafting)
+    // A draft shape this build doesn't know is no draft, never a failed page.
+    let odd = #"{"requestForOwner":"dec_2","cardVersion":"v","draft":{"bubbles":3}}"#
+    #expect(try JSONDecoder.wire.decode(ChatPage.DraftCard.self, from: Data(odd.utf8)).draft == nil)
+}
+
+@Test func theAnswerBarPicksItsAnswersByRoleNeverByLabel() throws {
+    let send = try option(#"{"id":"send","label":"Send","outgoing":true}"#)
+    let mine = try option(#"{"id":"mine","label":"Anything","role":"take-over"}"#)
+    let none = try option(#"{"id":"close","label":"Whatever","closes":true}"#)
+    let later = try option(#"{"id":"later","label":"Later","role":"later"}"#)
+    let answers = DraftAnswers(options: [send, none, mine, later])
+    #expect(answers.send == send && answers.takeOver == mine && answers.closes == none && answers.others.isEmpty)
+    // An older Life marks neither: today's options stay, in •••.
+    let drop = try option(#"{"id":"drop","label":"I'll handle it"}"#)
+    let old = DraftAnswers(options: [send, drop])
+    #expect(old.takeOver == nil && old.closes == nil && old.others == [drop])
+    // A take-over that would send is never "I'll handle it".
+    let sending = try option(#"{"id":"x","label":"x","role":"take-over","outgoing":true}"#)
+    #expect(DraftAnswers(options: [sending]).takeOver == nil)
+}
+
+@Test func theAnswerBarStateMachine() {
+    let failed = ActionFailure(reason: "Ben wrote since", retry: .allowed, mayHaveHappened: false)
+    // Open, then redrafting while they wrote again (Send waits), then under his Later.
+    #expect(DraftBarState.of(action: .idle, tapped: nil, send: "send", isRedrafting: false) == .open(failure: nil))
+    #expect(DraftBarState.of(action: .idle, tapped: nil, send: "send", isRedrafting: true) == .redrafting)
+    let until = Date(timeIntervalSince1970: 1000)
+    #expect(
+        DraftBarState.of(action: .idle, tapped: nil, send: "send", isRedrafting: false, laterUntil: until)
+            == .later(until: until))
+    // His Send: sending, then done or may have gone; a plain not sent reopens with its reason.
+    let running = ActionState<ActionProof>.running(steps: [], limit: nil)
+    #expect(DraftBarState.of(action: running, tapped: "send", send: "send", isRedrafting: false) == .sending)
+    #expect(
+        DraftBarState.of(action: .failed(failed, steps: []), tapped: "send", send: "send", isRedrafting: false)
+            == .open(failure: "Ben wrote since"))
+    let unsure = ActionFailure(reason: "Dropped", retry: .no, mayHaveHappened: true)
+    #expect(
+        DraftBarState.of(action: .failed(unsure, steps: []), tapped: "send", send: "send", isRedrafting: false)
+            == .mayHaveGone)
+    #expect(!DraftBarState.mayHaveGone.canSend && !DraftBarState.redrafting.canSend)
+    // Someone wrote while he sent and Life redrafts: "Updating reply…", never Send again on the old words.
+    var wrote = ActionFailure(reason: "Ben wrote since", retry: .allowed, mayHaveHappened: false)
+    wrote.wrote = try? JSONDecoder.wire.decode(ActionFailure.Wrote.self, from: Data(#"{"by":"Ben"}"#.utf8))
+    #expect(
+        DraftBarState.of(action: .failed(wrote, steps: []), tapped: "send", send: "send", isRedrafting: true)
+            == .redrafting)
+    // An answer that sends nothing spins its own pill.
+    #expect(
+        DraftBarState.of(action: .running(steps: [], limit: nil), tapped: "mine", send: "send", isRedrafting: false)
+            == .busy(option: "mine"))
+}
+
+@Test func whereADraftGoesInItsWords() throws {
+    let chat = DraftDestination(name: "Jonas Weber", network: "WhatsApp")
+    #expect(chat.goesTo == "Goes to Jonas Weber on WhatsApp" && chat.sendLabel == "Send to Jonas")
+    #expect(chat.sentTo == "To Jonas Weber on WhatsApp")
+    let group = DraftDestination(name: "Atelier Nord", network: "LINE", people: 6)
+    #expect(group.goesTo == "Goes to Atelier Nord on LINE, 6 people" && group.sendLabel == "Send to group")
+    let mail = DraftDestination(name: "nora@example.test", network: nil, cc: "pierre@example.test")
+    #expect(mail.goesTo == "Goes to nora@example.test cc pierre@example.test")
+    #expect(mail.sendLabel == "Send to nora@example.test + 1")
+}
+
+@Test func laterSaysWhenItComesBack() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+    let now = Date(timeIntervalSince1970: 1_766_044_800)  // Thu 18 Dec 2025 08:00 UTC
+    #expect(LaterWords.back(now.addingTimeInterval(3600 * 10), now: now, calendar: calendar).hasPrefix("today"))
+    #expect(LaterWords.back(now.addingTimeInterval(3600 * 25), now: now, calendar: calendar).hasPrefix("tomorrow"))
+}
