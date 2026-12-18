@@ -1322,15 +1322,15 @@
           "icon": "person"
         },
         {
-          "id": "not-anyone-i-know",
-          "label": "A stranger",
-          "takes": null
-        },
-        {
           "id": "not-this",
           "label": "Someone else…",
           "takes": "person or name",
           "icon": "person"
+        },
+        {
+          "id": "not-anyone-i-know",
+          "label": "A stranger",
+          "takes": null
         },
         {
           "id": "media",

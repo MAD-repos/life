@@ -70,7 +70,10 @@ extension LifeStore {
     /// or sending so a re-pair between tap and task execution never queues or sends to the new Mac, and returns the
     /// pairing-scoped action state captured immediately after send (before any post-send refresh).
     @discardableResult
-    func answer(_ request: AnswerRequest, for life: PairedLife? = nil, delivery: DeliveryMode) async
+    func answer(
+        _ request: AnswerRequest, for life: PairedLife? = nil, delivery: DeliveryMode,
+        settled: (ActionState<ActionProof>) -> Void = { _ in }
+    ) async
         -> ActionState<ActionProof>
     {
         let key = ActionKey.answer(ref: request.ref)
@@ -89,6 +92,7 @@ extension LifeStore {
         case .queued(let paired, let clientID):
             cards.queue(request, origin: paired.origin, clientID: clientID, at: now())
             updateBadge()
+            settled(.idle)
             return .idle
         case .sendNow(let paired): target = paired
         }
@@ -100,6 +104,7 @@ extension LifeStore {
         await send(request, for: target)
         let outcome: ActionState<ActionProof> = target.generation == runs.pairing ? state(of: key) : .idle
         awake.end()
+        settled(outcome)
         // The button shows its done for a moment; then, as the card closes, its row is settled at once, before Life's read.
         if let shown, ThreadRequests.settles(by: request, as: outcome) {
             if shouldQueue { try? await Task.sleep(for: .seconds(1)) }
@@ -133,12 +138,14 @@ extension LifeStore {
         let life = target ?? pairedLife
         guard let life, life.generation == parties.generation.current else { return }
         cards.endNaming()
-        await answer(request, for: life, delivery: .queueIfOutOfReach)
-        // Named only once Life took it or kept it for when it is back: a refused answer leaves the voice waiting.
-        if case .succeeded = state(of: .answer(ref: request.ref)) {
-            cards.named(requestForOwner, who: who)
-        } else if cards.isQueued(request.ref) {
-            cards.named(requestForOwner, who: who)
+        // Named once Life took it or kept it for when it is back, before the voice leaves (a refused answer leaves it
+        // waiting), so the list it returns to already shows it.
+        await answer(request, for: life, delivery: .queueIfOutOfReach) { [cards] outcome in
+            if case .succeeded = outcome {
+                cards.named(requestForOwner, who: who)
+            } else if cards.isQueued(request.ref) {
+                cards.named(requestForOwner, who: who)
+            }
         }
     }
 

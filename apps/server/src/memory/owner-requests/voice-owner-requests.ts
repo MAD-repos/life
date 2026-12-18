@@ -114,7 +114,10 @@ export const voiceConfirmationsOf = (
         .map(people.partyOf);
       const [first] = evidence;
       const who = known ? people.nameOf(known) : null;
-      const soundsLike = soundsLikeOf(people, item, who);
+      // Sure it is TV or a stranger only when no one he knows is among the people it may be.
+      const soundsLike = likely.length
+        ? undefined
+        : soundsLikeOf(people, item, who);
       // "Yes" only when a suggestion is in use; what it sounds like first when Life hears TV or a stranger, so the phone fills that answer.
       const offered = LIFE_OWNER_REQUESTS.voice.options.filter(
         (o) => who || o.id !== "is-them"

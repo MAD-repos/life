@@ -54,6 +54,7 @@ struct VoicesFullScreenContent: View {
 
     private var action: ActionState<ActionProof> { current.map { life.state(of: .answer(ref: $0.ref)) } ?? .idle }
     private var isRunning: Bool { action.isRunning }
+    private var isAnswered: Bool { if case .succeeded = action { true } else { false } }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -130,8 +131,9 @@ struct VoicesFullScreenContent: View {
                 Text(why).font(.line).foregroundStyle(Palette.ai)
             }
 
-            if !isNaming, isWhoCard(ownerRequest) {
-                // No guess: him first, then the people it may be. One tap names the voice.
+            if !isNaming, ownerRequest.suggestedParty == nil, ownerRequest.namingOption != nil {
+                // No guess, even when Life is sure it hears TV or a stranger: him first, then the people it may be.
+                // One tap names the voice.
                 let likely = ownerRequest.likelyPeople.filter { !$0.isOwner }.prefix(5)
                 PersonChips(people: [.owner] + likely) { party in
                     guard hasArrived else { return }
@@ -153,7 +155,8 @@ struct VoicesFullScreenContent: View {
                     .accessibilityIdentifier(AID.askFailure(ownerRequest.ref))
             }
         }
-        .allowsHitTesting(!isRunning)
+        // Nothing takes a tap while an answer goes, nor in the moment its done shows before the next voice.
+        .allowsHitTesting(!isRunning && !isAnswered)
         .motion(Motion.standard, value: life.cards.naming)
         // A name picked or typed (the list, or Ask Life's Send) leaves the people: the pill that opened them spins.
         .onChange(of: life.cards.naming) { previous, current in

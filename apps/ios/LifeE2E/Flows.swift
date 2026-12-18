@@ -785,6 +785,7 @@ import XCTest
         appears(element(AID.voicesAnswer("not-anyone-i-know")), "the next voice")
         appears(app.staticTexts["Who is this?"], "the question without a guess")
         XCTAssertFalse(element(AID.voicesAnswer("is-them")).exists, "a Yes with nobody guessed")
+        XCTAssertTrue(app.buttons["Me, It’s me"].exists, "him first when nobody is guessed")
         tapAtRest(element(AID.voicesAnswer("not-relevant")))
         appears(element(AID.askFailure("dec_000000000042")), "the reason it did not go")
         // Skip the rest (a voice takes no tap in its first half second): the walk ends on the list, the one Life took
@@ -805,6 +806,7 @@ import XCTest
             return named.exists
         }
         appears(element(AID.voicesListRow("dec_000000000042")), "the refused voice still waiting")
+        XCTAssertFalse(element(AID.voicesNamed("dec_000000000042")).exists, "a refused answer is never named")
     }
 }
 

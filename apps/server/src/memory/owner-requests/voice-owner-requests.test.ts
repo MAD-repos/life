@@ -163,6 +163,29 @@ test("a voice Life is sure is TV or a stranger asks that first, never names anyo
   expect(contested?.check.question).toBe("Who is this?");
   expect(ids(contested!.check)[0]).toBe("this-is");
 
+  // A strong sound match to him: the same.
+  const heardAsHim = {
+    ...heardAsDana,
+    personId: "spk-him",
+  } as GuessedQueueItem;
+  const ownerPeople = {
+    ...people,
+    resolve: (id: string) => (id === "spk-him" ? "person:me" : null),
+  } as unknown as typeof people;
+  const [him] = voiceConfirmationsOf(ownerPeople, [heardAsHim]);
+  expect(him?.check.question).toBe("Who is this?");
+  expect(ids(him!.check)[0]).toBe("this-is");
+
+  // Someone he knows among the people it may be, even a weak match: it asks who, never "Is this a stranger?".
+  const maybeDana = {
+    ...itemOf({ confidence: "sure", kind: "stranger" }),
+    likely: ["spk-dana"],
+  } as GuessedQueueItem;
+  const [maybe] = voiceConfirmationsOf(soundPeople, [maybeDana]);
+  expect(maybe?.check.likelyPeople.map((p) => p.ref)).toEqual(["person:dana"]);
+  expect(maybe?.check.question).toBe("Who is this?");
+  expect(ids(maybe!.check)[0]).toBe("this-is");
+
   const [dana] = voiceConfirmationsOf(people, [
     itemOf({ confidence: "sure", kind: "person", person: "person:dana" }),
   ]);

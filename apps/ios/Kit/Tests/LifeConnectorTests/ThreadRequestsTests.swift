@@ -130,24 +130,50 @@ private func cache() -> ReadCache {
     #expect(!cards.voiceAsks.contains { $0.ref == first.ref })
 }
 
-/// His pick of 18 Dec 2026: the list shows each voice he answered since the app started, once, with what he said,
-/// whatever the answer (a name or "TV, video or music"), and none after another pairing.
+/// His pick of 18 Dec 2026: the list shows each voice he answered since the app started, once, in the order he
+/// answered, with what he said whatever the answer (a name or "TV, video or music"); an undone answer leaves it, and
+/// none stays after another pairing.
 @MainActor @Test func everyVoiceHeAnswersStaysOnTheListOnceUntilStartOver() throws {
     let cards = ThreadRequests(cache: nil)
     cards.read.apply(.succeeded(try ThreadRead.parsed(wireText("../e2e/lab_asks.json")), at))
     let voices = cards.voiceAsks.compactMap(\.requestForOwner)
-    let first = try #require(voices.first)
+    try #require(voices.count >= 2)
+    let (first, second) = (voices[0], voices[1])
     cards.named(first, who: "Clara")
-    cards.named(first, who: "TV, video or music")
-    #expect(cards.namedVoices.map(\.who) == ["TV, video or music"])
+    cards.named(second, who: "TV, video or music")
+    #expect(cards.namedVoices.map(\.ref) == [first.ref, second.ref])
     #expect(
         cards.namedVoices.first?.heard?.text
             == first.clips.max { ($0.at ?? .distantPast) < ($1.at ?? .distantPast) }?.text)
-    // No answer said (a skip): nothing named.
-    if voices.count > 1 { cards.named(voices[1], who: nil) }
-    #expect(cards.namedVoices.count == 1)
+    // Answered again: once, with the newest words, last.
+    cards.named(first, who: "Me")
+    #expect(cards.namedVoices.map(\.ref) == [second.ref, first.ref])
+    #expect(cards.namedVoices.map(\.who) == ["TV, video or music", "Me"])
+    // No answer said (a skip): nothing more named.
+    cards.named(voices.last!, who: nil)
+    #expect(cards.namedVoices.count == 2)
+    cards.unsettle(second.ref)
+    #expect(cards.namedVoices.map(\.ref) == [first.ref])
     cards.startOver()
     #expect(cards.namedVoices.isEmpty)
+}
+
+/// A voice's Yes names only Life's guess (`subject`): the people it may be are never put in its mouth.
+@MainActor @Test func aVoiceSuggestsOnlyItsSubject() throws {
+    let text = try wireText("../e2e/lab_asks.json")
+    let card = { (read: ThreadRead) in
+        read.cards.compactMap(\RequestThreadItem.requestForOwner).first { $0.ref == "dec_000000000011" }
+    }
+    let guessed = try #require(card(try ThreadRead.parsed(text)))
+    let subject = try #require(guessed.subject)
+    #expect(guessed.suggestedParty?.ref == subject)
+    #expect(!guessed.likelyPeople.isEmpty)
+    let unguessed = try #require(
+        card(
+            try ThreadRead.parsed(
+                text.replacingOccurrences(of: "\"subject\": \"\(subject)\"", with: "\"subject\": null"))))
+    #expect(unguessed.subject == nil)
+    #expect(unguessed.suggestedParty == nil)
 }
 
 /// Another pairing while a queued answer was on its way: the old flush stops there and touches nothing of the new.

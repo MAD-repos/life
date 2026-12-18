@@ -60,6 +60,9 @@ Server (apps/server):
 - **The "Nobody you know" group clear is not built.** It would answer several voices he hasn't heard with one tap, and
   it needs a batch of N answers. With the sure answer first, each such voice is one tap on its big pill in the walk, which is
   nearly as fast. It goes in a follow-up issue.
+- **Sure TV or a stranger only with nobody he knows in view:** a card with any likely person asks "Who is this?".
+  "It's me" and the likely people show on every voice with no guess, the sure ones included, so a wrong consensus
+  is still one tap from the right answer.
 - **Me first** only when there is no guess. Me is one explicit tap that names the voice, as chips do today.
 - **No mis-taps during the slide:** the answers ignore taps from the tap until the next voice has fully entered (the
   existing `allowsHitTesting(!isRunning)` plus the transition). Reduce Motion cross-fades.

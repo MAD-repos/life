@@ -62,6 +62,7 @@ struct VoicesList: View {
                     Text("Named just now").font(.line).foregroundStyle(Palette.muted)
                     ForEach(named, id: \.ref) { voice in namedRow(voice) }
                 }
+                .padding(.top, Metrics.Spacing.xl - Metrics.Spacing.l)  // a section apart, not under the button
             }
         }
     }
