@@ -457,9 +457,26 @@ const checks: Record<string, () => void> = {
     expect(pills).not.toContain("laterChoices");
     const ask = askScreen();
     expect(ask).toContain("requestForOwner.laterEffect(now: now)");
-    expect(
-      phone("LifeWire/Sources/LifeWire/Cards/CardStanding.swift")
-    ).toContain('"Back \\(');
+    // Every "Back …" line is one formatter, on his own clock (`LaterWords.backLine`), never a hand-built string; only
+    // Life's answer for a day alone ("Back Tue 24 Nov.") is built in AnswerResult.
+    const wire = "LifeWire/Sources/LifeWire";
+    const formatters = [
+      "Cards/CardStanding",
+      "Cards/DraftAnswers",
+      "Models/AnswerResult",
+      "Models/RequestForOwner",
+    ].map((file) => phone(`${wire}/${file}.swift`));
+    expect({
+      handBuilt: formatters.filter(
+        (text, i) => i !== 2 && text.includes('"Back \\(')
+      ).length,
+      sharedInStanding: formatters[0]?.includes("LaterWords.backLine("),
+      sharedInAnswer: formatters[2]?.includes("LaterWords.backLine("),
+    }).toStrictEqual({
+      handBuilt: 0,
+      sharedInAnswer: true,
+      sharedInStanding: true,
+    });
   },
   "latest-suggestions": () => {
     expect(read(".claude/skills/life-design/SKILL.md")).toContain(

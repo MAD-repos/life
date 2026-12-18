@@ -157,7 +157,9 @@ struct DraftCard: View {
             whyNotSend: whyNotSend(draft), isHeld: life.isOutOfReach && context == .chat, quickEdits: edits,
             busyQuickEdit: busy, now: life.now(),
             pick: { pick($0) }, later: { later() }, change: change, quickEdit: { quickEdit($0) },
-            openChat: openChat, openCard: opensCard, isEditing: life.cards.draftEdits[card.ref] != nil)
+            openChat: openChat, openCard: opensCard,
+            // Only his edit open here: one left in a chat never dims this card's Send on its card or matter page.
+            isEditing: life.cards.isEditingDraft(card.ref, in: context == .chat ? card.chatTarget : nil))
     }
 
     /// The draft he sent from this chat page, standing in for its messages: its provenance stays, each bubble from

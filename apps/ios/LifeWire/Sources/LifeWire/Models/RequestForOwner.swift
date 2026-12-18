@@ -1018,7 +1018,7 @@ extension RequestForOwner {
             return "Life asks again \(when.relativeDay(now: now, withTime: true))"
         }
         if option.isPutOff, let when = option.askAgainAt ?? askAgainAt {
-            return "Back \(when.relativeDay(now: now, withTime: true))"
+            return LaterWords.backLine(when, now: now)
         }
         if isDrop, isDebt {
             return "The debt stays owed."

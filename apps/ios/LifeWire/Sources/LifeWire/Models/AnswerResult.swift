@@ -61,6 +61,13 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
             now: Date? = nil, locale: Locale = .current, timeZone: TimeZone = .current
         ) -> String? {
             guard let parsed = until.flatMap({ SaidWords.parse($0, timeZone: timeZone) }) else { return nil }
+            let isLater: Bool = answer == OwnerRequestNotification.later
+            if isLater, !parsed.isDay, let now {
+                // The same words as under Later before the tap, on his own clock (`LaterWords`).
+                var calendar = Calendar.autoupdatingCurrent
+                calendar.timeZone = timeZone
+                return LaterWords.backLine(parsed.date, now: now, calendar: calendar, locale: locale) + "."
+            }
             let when: String
             if parsed.isDay {
                 when = SaidWords.day(parsed.date, locale: locale, timeZone: timeZone)
@@ -69,7 +76,7 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
             } else {
                 when = SaidWords.moment(parsed.date, locale: locale, timeZone: timeZone)
             }
-            return answer == OwnerRequestNotification.later ? "Back \(when)." : "Life asks again \(when)."
+            return isLater ? "Back \(when)." : "Life asks again \(when)."
         }
     }
 
