@@ -1,8 +1,10 @@
-# Can Life use one headless T3 runtime? [BLOCKED]
+# Can Life use one headless T3 runtime? [SUPERSEDED]
 
 Created: 2026-12-17
-Updated: 2026-12-17
+Updated: 2026-12-18
 Branch: t3/life-runtime-p0-p1
+
+The [full switch plan](2026-12-18-t3-cutover.md) replaces this experiment. Its [evidence notes](2026-12-18-t3-cutover/evidence.md) include the subsequent P1 trials. The controls below still apply when replaying the lab.
 
 **Decision sought.** Can Life retire its Codex, Claude and Pi session drivers and rely on one local service for provider setup, authentication, upgrades, sessions and cross-provider delegation? The benefit must survive the cost of packaging, policy enforcement and tracking upstream. Users should encounter only Life and their chosen providers during normal use.
 

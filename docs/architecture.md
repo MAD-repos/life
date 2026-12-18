@@ -198,6 +198,29 @@ someone else is capped at 0.6 confidence.
   gets a web address with nothing to set up, the Mac holds its own certificate and ends TLS itself, and the relay passes
   bytes it can't read.
 
+## Who runs an agent
+
+**All agentic judgment belongs to the agent running in T3.** Life gives it two advantages over an ordinary thread. Attention can bring a meaningful change to the agent before the owner asks. Memory lets it find and verify what happened and carry work forward across Matters.
+
+For example, the delivery date changes. Life can connect the update to a launch, supply the owner's latest deadline and identify who is already investigating. The T3 agent decides whether to verify it, involve a helper, revise a plan, ask the owner or stay quiet. Life enforces access, records what was promised and delivers the result. Only Life can turn an approved draft into a send.
+
+Owner decision, 18 December 2026. Target one private, embedded T3 backend for tool-using sessions. Today the [service](../apps/server/src/agent-service/agent-service.ts) still constructs three drivers. The [replacement plan](../plan/2026-12-18-t3-cutover.md) tracks the change.
+
+| Owner | Responsibility |
+| --- | --- |
+| Agent in T3 | Interpret the goal, choose tools and helpers, weigh evidence and decide when to ask, interrupt or follow up within the grant. |
+| Life | Capture, memory, Matters, priority and instruction delivery, durable assignments and wakes, access, budgets, approval, user-visible progress, recovery and delivery. The agent service alone authorizes work. |
+| T3 runtime | Run authorized work. Provide connections to providers, account and model discovery, session history and compaction, streaming, steering, interruption, native delegation, completion events and usage. |
+| Life host | Package, sign, supervise and update the private backend. Enforce isolation, account choice, data destinations and Life's presentation. Leave a personal T3 installation independent. |
+
+Keep the existing tool-free source processing and Attention observer in Life. Their inferences are evidence. The agent in T3 chooses the response. Apply `unhobble` to every boundary, including prompts, defaults and tool descriptions. Give the agent the goal, applicable priorities, evidence, actions and observable results. Avoid another planner, evaluator or provider-specific agent loop in Life.
+
+See [what the agent receives](../plan/2026-12-18-t3-cutover/agent-experience.md), [how Attention and memory feed it](../plan/2026-12-18-t3-cutover/attention-and-memory.md) and [the connection contract](../plan/2026-12-18-t3-cutover/connection.md).
+
+A provider name selects a model and account. It must not select a second Life implementation of session execution after cutover. Protocol gaps belong in the shared backend where possible. Any exception needs a named consumer, a test and an explicit removal condition.
+
+Capture, tool-free memory processing and the external Life connector must work with the agent backend absent. Recorded content must never enter a tool-using session as instructions. Standalone clients can still read Life through the connector. Asking Life to run an agent requires the agent service. See the [current guarantees](agent-harness.md).
+
 ## The stack
 
 <picture>

@@ -2,9 +2,15 @@
 
 How Life runs tool-using sessions, durable Matter state, waits, exact alerts, and the Personal Guide.
 
+## Changing the runtime
+
+Target one agent runtime. The agent in T3 chooses the work, tools, helpers and response. Life connects [Attention, memory and Matters](../plan/2026-12-18-t3-cutover/attention-and-memory.md) to the agent and keeps authority, owner interaction and durable outcomes. Before adding a rule, ask what evidence or capability a capable agent is missing. Test the same goal with different wording, powers and available tools.
+
+The guarantees below apply to the current implementation. Use [the responsibility split](architecture.md#who-runs-an-agent) for new work. The [parity checks](../plan/2026-12-18-t3-cutover/parity.md) name the evidence required before each capability returns. A backend receipt can prove that a command was accepted. Life records separately whether the work ran, a result arrived and the owner received it.
+
 ## Authority & Safety
 
-- **Single dispatcher:** Only `apps/server/src/agent-service/` starts tool-using turns (`wakeDue`, `askLife`). Capture, Memory, and the Attention observer (`memory-matter-observer.v13.md`) remain tool-free.
+- **Single dispatcher:** Only `apps/server/src/agent-service/` starts tool-using turns (`wakeDue`, `askLife`). Capture, Memory, and the Attention observer ([current prompt selection](../apps/server/src/memory/matters/matter-observer.ts)) remain tool-free.
 - **Full local Mac autonomy + send guard:** Registered agents keep full local Mac access bounded by Life's send guard (`agent-service/runtimes/send-guard.ts`) and turn-scoped revocable tool credentials (`trn_<hex>`, `session-tool-credentials.ts`).
 - **Unattended trust boundary (`SECURITY.md`):** `isMatterAuthorizedForUnattendedWork` blocks unattended tool use on stranger-inferred Matters unless the Matter involves a known person, was owner-originated, has an owner-authored step, or matched an explicitly authorized wait. An inferred reply matter runs read-only unless the owner knows everyone who wrote in it.
 - **Requests-only boundary:** `agentService.requestedWorkSince` remains enforced on original action times.
@@ -19,7 +25,7 @@ How Life runs tool-using sessions, durable Matter state, waits, exact alerts, an
 
 - **Single Attention observer:** Pending arrivals go directly to `observeMatter` (no Stage 1 `matter-filter`, no `matter-catch` historical loop, no synthetic 14/30/90d private rechecks, no nightly `matter-situations` LLM step, no routine second card judge).
 - **Complete step waits & exact local alerts:** `MatterWatch` carries up to 20 triggers, portable `afterRef`/`effectiveAt`, and intervening-reply replay (`matter-waits.ts`). Exact local alerts (`effect: "alert"` in `instructions.jsonl`, `host/matters/exact-alerts.ts`) run locally without Matters or model calls, push opaque `alrt_<12 hex>` IDs only, and respect sensitive push suppression (`silent: true`).
-- **Clean store epoch (`STORE_VERSION = 9`):** Pre-v8 stores are safely refused (`NOT_MIGRATED`) at startup and never auto-migrated. Post-v8 schema changes advance through numbered steps in `apps/server/src/agent-service/store/store-step.ts`.
+- **Store compatibility:** The [store opener](../apps/server/src/agent-service/store/agent-service-writes.ts) refuses an unexpected shape or version. The [store steps](../apps/server/src/agent-service/store/store-step.ts) handle approved schema changes separately.
 
 ## Start with the native agent
 
