@@ -7,7 +7,7 @@ import {
   test as it,
   spyOn,
 } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
@@ -743,4 +743,45 @@ it("other-message-files-open: read_life_conversation mints recent and quoted cha
     .items.find((i) => i.ref === id)?.requestForOwner;
   expect(closed?.draft.recent[0]?.file.token).toStartWith("cf_");
   expect(closed?.draft.quoted.file.token).toStartWith("cf_");
+});
+
+it("thread-step-deleted: a closed card on a step he deleted leaves his conversation too, as the card itself would (DRAFT_READERS.lifeThread)", async () => {
+  const asked = new Date(Date.now() - 60_000);
+  const { id } = await submitOwnerRequest(
+    "agent_service",
+    {
+      context: "A made-up reason to ask.",
+      deadline: new Date(Date.now() + 2 * 86_400_000).toISOString(),
+      onSilence: null,
+      options: [
+        { id: "yes", label: "Yes" },
+        { icon: "drop", id: "no", label: "No" },
+      ],
+      question: "Order the cake?",
+      title: "Order the cake",
+    },
+    asked
+  );
+  // The card rests on a made-up step (no matter here to hold one, so it is written into its stored line).
+  writeFileSync(
+    OWNER_REQUESTS,
+    readFileSync(OWNER_REQUESTS, "utf8").replace(
+      `"id":"${id}",`,
+      `"id":"${id}","subject":"obs_0000000000c7",`
+    )
+  );
+  recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, asked);
+  await answerSubmittedRequest(id, ["yes"], undefined, { via: "connector" });
+  const refs = async () =>
+    ((await readLifeConversation()) as { items: { ref?: string }[] }).items.map(
+      (i) => i.ref
+    );
+  expect(await refs()).toContain(id);
+  spies.push(
+    spyOn(
+      await import("../../memory/corrections/corrections"),
+      "deletionsNow"
+    ).mockReturnValue({ refs: new Set(["obs_0000000000c7"]) } as never)
+  );
+  expect(await refs()).not.toContain(id);
 });

@@ -48,8 +48,9 @@ import {
 import type { MoveEnded } from "../../memory/matters/move-ended";
 import { shownMoveEndsOf } from "../../memory/matters/move-ended";
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
+import { isShownTo } from "../../memory/owner-requests/draft-visibility";
+import { readDraftVisibility } from "../../memory/owner-requests/draft-visibility-reads";
 import { rateOffersOf } from "../../memory/owner-requests/owner-request-after-answer";
-import { isVisibleToOwner } from "../../memory/owner-requests/owner-request-delivery";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
@@ -466,13 +467,20 @@ export async function readLifeConversation(
   );
   // Every card still open belongs to the first page, however old: what waits on him is never a page away.
   // Filter unsafe open payment cards before splitting `open` vs `closed` so withheld cards never reappear via `closedCardOf`.
+  // One visibility rule (`DRAFT_READERS.lifeThread`): his history shows, a card he put off stays as `later`; a card
+  // waiting its turn or deleted (its step's too) never shows, open or closed.
+  const visibility = readDraftVisibility(now);
   const cards = all.filter(
     (d) =>
       (open.has(d.id) ? !o.before : d.at >= from) &&
       d.at < to &&
-      isVisibleToOwner(d, now) &&
-      !gone.has(d.id) &&
-      !(d.state === "open" && readPaymentEvidenceProblem(d) !== undefined)
+      isShownTo(
+        "lifeThread",
+        visibility(
+          d,
+          d.state === "open" && readPaymentEvidenceProblem(d) !== undefined
+        )
+      )
   );
   const running = readAgentServiceStore(
     (db) =>
