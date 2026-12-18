@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
   cp,
@@ -6,17 +7,21 @@ import {
   realpath,
   rename,
   rm,
+  unlink,
   writeFile,
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
 import { sha256Hex, sha256Of } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { cachedDownload } from "@life/server/src/core/pinned";
 import { execOk } from "@life/server/src/core/proc";
+import { z } from "zod";
 import { parseScriptArgs } from "../shared/script-cli";
-import type { EmbeddedT3Pin } from "./embedded-t3-pin";
+import type { EmbeddedT3Pin, T3BuildHost } from "./embedded-t3-pin";
 import {
+  archiveKindProblems,
   archiveProblems,
   buildHostOf,
   EMBEDDED_T3_PATCHES,
@@ -31,10 +36,13 @@ import {
 
 // The embedded T3 server's build from its pin (`embedded-t3-pin.ts`), in staging outside Life's tree; it fails closed.
 // It fetches the pinned source archive, Node and pnpm (each checked against its sha256), unpacks the source into a
-// fresh staging folder, checks the lockfile, applies the pinned patches in order (each whole or the build stops), installs
-// the server package's dependencies from the frozen lock, builds only that package (`pnpm --filter t3 build:bundle`)
-// and writes `dist/`, upstream's licences and a build record into `<out>`, which appears only when everything passed.
-// Nothing launches it here, and Life.app doesn't carry it yet.
+// fresh staging folder of its own (`stage-<commit>-<run>`), checks the lockfile, applies the pinned patches in order (each
+// whole or the build stops), installs the server package's dependencies from the frozen lock, builds only that package
+// (`pnpm --filter t3 build:bundle`) and writes into `<out>` what runs it: the pinned Node (`bin/node`), `dist/`, the
+// packages the bundle loads from disk (`node_modules/`, upstream's own list of runtime externals), upstream's and Node's
+// licences and a build record. `<out>` appears only when everything passed; a failure leaves no staging and no
+// `<out>.partial`. Each long step runs as its own process group, killed whole on its timeout. Life.app carries `<out>` as
+// `Contents/Resources/t3` (`scripts/packaging/app.ts`); the agent service launches it (`agent-service/runtimes/t3/t3-server.ts`).
 // `bun scripts/packaging/embedded-t3-build.ts [--root <folder>] [--out <folder>]`.
 
 /** What the build keeps between runs: verified downloads and pnpm's content-addressed store. */
@@ -64,14 +72,166 @@ async function filesOf(dir: string) {
 const isInside = (child: string, parent: string) =>
   child === parent || child.startsWith(parent + sep);
 
-/** Staging is never Life's tree or a developer's T3 checkout. */
+/** Staging is never Life's tree. A run removes only the staging folder it made itself (`stage-<commit>-<run>`). */
 async function refuseStagingIn(root: string) {
   const real = existsSync(root) ? await realpath(root) : resolve(root);
-  for (const forbidden of [LIFE_CODE_DIR, join(homedir(), "Work", "t3code")]) {
-    if (isInside(real, forbidden)) {
-      throw new Error(`staging ${real} is inside ${forbidden}`);
+  if (isInside(real, LIFE_CODE_DIR)) {
+    throw new Error(`staging ${real} is inside ${LIFE_CODE_DIR}`);
+  }
+}
+
+/**
+ * Unpacked source holds only files and folders: each symbolic link (GitHub lists links in the repository) is removed
+ * before anything reads staging, and any other kind refuses the build. Returns how many links were removed.
+ */
+async function keepFilesAndFolders(dir: string) {
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  const links = entries.filter((e) => e.isSymbolicLink());
+  const others = entries.filter(
+    (e) => !(e.isSymbolicLink() || e.isFile() || e.isDirectory())
+  );
+  fail(
+    others.map(
+      (e) =>
+        `unpacked ${relative(dir, join(e.parentPath, e.name))} is neither a file nor a folder`
+    )
+  );
+  await Promise.all(links.map((e) => unlink(join(e.parentPath, e.name))));
+  return links.length;
+}
+
+/** Runs in the pinned Node, handed over as its source: the server's dependencies upstream's rule leaves on disk. */
+async function listRuntimeExternals(rule: string, manifest: string) {
+  const upstream: { isRuntimeExternalCliDependency: (id: string) => boolean } =
+    await import(rule);
+  const { readFileSync } = await import("node:fs");
+  const pkg: { dependencies?: Record<string, string> } = JSON.parse(
+    readFileSync(manifest, "utf8")
+  );
+  const names = Object.keys(pkg.dependencies ?? {}).filter((name) =>
+    upstream.isRuntimeExternalCliDependency(name)
+  );
+  process.stdout.write(JSON.stringify(names));
+}
+
+/**
+ * The server's dependencies the bundle leaves on disk, by upstream's own rule (`scripts/lib/cli-external-packages.ts`,
+ * the list its CLI archive stages), read by the pinned Node from the staged source.
+ */
+async function runtimeExternalsOf(
+  src: string,
+  env: Record<string, string>,
+  node: string
+): Promise<string[]> {
+  const rule = pathToFileURL(
+    join(src, "scripts", "lib", "cli-external-packages.ts")
+  ).href;
+  const manifest = join(src, "apps", "server", "package.json");
+  const code = `(${listRuntimeExternals.toString()})(${JSON.stringify(rule)}, ${JSON.stringify(manifest)})`;
+  const names = z.array(z.string()).parse(
+    JSON.parse(
+      await execOk([node, "--input-type=module", "-e", code], {
+        cwd: src,
+        env,
+        timeout: TOOL_TIMEOUT,
+      })
+    )
+  );
+  fail(names.length === 0 ? ["upstream lists no runtime externals"] : []);
+  return names;
+}
+
+const installedPackage = z.looseObject({
+  dependencies: z.record(z.string(), z.string()).optional(),
+  name: z.string(),
+  optionalDependencies: z.record(z.string(), z.string()).optional(),
+  version: z.string(),
+});
+
+/**
+ * Copies `names` and everything they depend on from a hoisted `node_modules` (`from`) into `to`, each package at its
+ * own path, without `.bin` folders or another platform's node-pty prebuilds; a missing optional dependency is skipped,
+ * a missing required one refuses the build. Returns each package copied, `name@version`, sorted.
+ */
+async function copyRuntimePackages(
+  from: string,
+  names: string[],
+  to: string,
+  host: T3BuildHost
+): Promise<string[]> {
+  const found = new Map<string, string>();
+  const resolveFrom = (name: string, pkgDir: string) => {
+    for (let dir = pkgDir; isInside(dir, from); dir = dirname(dir)) {
+      const candidate = join(dir, "node_modules", name);
+      if (existsSync(join(candidate, "package.json"))) {
+        return candidate;
+      }
+    }
+    const top = join(from, name);
+    return existsSync(join(top, "package.json")) ? top : undefined;
+  };
+  const queue = names.map((name) => ({ name, optional: false, parent: from }));
+  while (queue.length > 0) {
+    const next = queue.shift();
+    if (!next) {
+      break;
+    }
+    const dir = resolveFrom(next.name, next.parent);
+    fail(
+      dir || next.optional
+        ? []
+        : [`runtime package ${next.name} is not in the deploy`]
+    );
+    if (!dir || found.has(dir)) {
+      continue;
+    }
+    const pkg = installedPackage.parse(
+      await Bun.file(join(dir, "package.json")).json()
+    );
+    found.set(dir, `${pkg.name}@${pkg.version}`);
+    for (const dep of Object.keys(pkg.dependencies ?? {})) {
+      queue.push({ name: dep, optional: false, parent: dir });
+    }
+    for (const dep of Object.keys(pkg.optionalDependencies ?? {})) {
+      queue.push({ name: dep, optional: true, parent: dir });
     }
   }
+  // Outer packages before the ones nested in them, one at a time: a nested copy lands inside its parent's.
+  const dirs = [...found.keys()].sort(
+    (a, b) => a.split(sep).length - b.split(sep).length
+  );
+  for (const dir of dirs) {
+    // biome-ignore lint/performance/noAwaitInLoops: parents first
+    await cp(dir, join(to, relative(from, dir)), {
+      filter: (file) => {
+        const inside = relative(dir, file).split(sep);
+        return !(inside[0] === "node_modules" || inside.includes(".bin"));
+      },
+      recursive: true,
+      verbatimSymlinks: true,
+    });
+  }
+  // Another platform's native binaries, as upstream's archive prunes them (`scripts/build-cli-archive.ts`).
+  const [platform] = host.split("-");
+  const foreignIn = async (dir: string, keep: string) =>
+    existsSync(dir)
+      ? (await readdir(dir)).filter((d) => d !== keep).map((d) => join(dir, d))
+      : [];
+  const onnx = join(to, "onnxruntime-node", "bin");
+  const foreign = [
+    ...(await foreignIn(join(to, "node-pty", "prebuilds"), host)),
+    ...(
+      await Promise.all(
+        (existsSync(onnx) ? await readdir(onnx) : []).map((napi) =>
+          foreignIn(join(onnx, napi), platform ?? host)
+        )
+      )
+    ).flat(),
+  ];
+  await Promise.all(
+    foreign.map((d) => rm(d, { force: true, recursive: true }))
+  );
+  return [...found.values()].sort((a, b) => a.localeCompare(b));
 }
 
 const fail = (problems: string[]) => {
@@ -96,15 +256,16 @@ export async function buildEmbeddedT3(pin: EmbeddedT3Pin, o: BuildOptions) {
   const host = buildHostOf(process.platform, process.arch);
   const rev = pin.production;
   const downloads = join(root, "downloads");
-  const stage = join(root, `stage-${rev.commit}`);
+  const stage = join(root, `stage-${rev.commit}-${randomUUID().slice(0, 8)}`);
   const src = join(stage, "src");
   const tools = join(stage, "tools");
-  await rm(stage, { force: true, recursive: true });
-  await mkdir(src, { recursive: true });
-  await mkdir(join(tools, "node"), { recursive: true });
-  await mkdir(join(tools, "pnpm"), { recursive: true });
-  await mkdir(join(stage, "home"), { recursive: true });
+  const partial = `${out}.partial`;
+  let done = false;
   try {
+    await mkdir(src, { recursive: true });
+    await mkdir(join(tools, "node"), { recursive: true });
+    await mkdir(join(tools, "pnpm"), { recursive: true });
+    await mkdir(join(stage, "home"), { recursive: true });
     // `cachedDownload` keeps a file only once its sha256 matches; a cached one is checked again here.
     const [archive, nodeArchive, pnpmArchive] = await Promise.all([
       cachedDownload(rev.source, downloads),
@@ -127,14 +288,22 @@ export async function buildEmbeddedT3(pin: EmbeddedT3Pin, o: BuildOptions) {
       await sha256Of(pnpmArchive)
     );
 
-    const listing = await execOk(["tar", "-tzf", archive], {
-      timeout: TOOL_TIMEOUT,
-    });
-    fail(archiveProblems(listing.split("\n").filter(Boolean), rev.commit));
+    const lines = (text: string) => text.split("\n").filter(Boolean);
+    const listing = lines(
+      await execOk(["tar", "-tzf", archive], { timeout: TOOL_TIMEOUT })
+    );
+    const kinds = lines(
+      await execOk(["tar", "-tvzf", archive], { timeout: TOOL_TIMEOUT })
+    ).map((line) => line.charAt(0));
+    fail([
+      ...archiveProblems(listing, rev.commit),
+      ...archiveKindProblems(kinds, listing.length),
+    ]);
     await execOk(
       ["tar", "-xzf", archive, "-C", src, "--strip-components", "1"],
       { timeout: TOOL_TIMEOUT }
     );
+    const linksRemoved = await keepFilesAndFolders(src);
     await execOk(
       [
         "tar",
@@ -180,6 +349,12 @@ export async function buildEmbeddedT3(pin: EmbeddedT3Pin, o: BuildOptions) {
         )
       : [];
     fail(patchProblems(pin.patches, onDisk));
+    // The lockfile the pin names, checked before any patch touches the source.
+    refuseUnlessDigest(
+      "pnpm-lock.yaml",
+      rev.lockfileSha256,
+      await sha256Of(join(src, "pnpm-lock.yaml"))
+    );
     // `git apply` is all or nothing per patch; the ceiling keeps it from finding a repository above staging.
     const gitEnv = {
       GIT_CEILING_DIRECTORIES: stage,
@@ -197,11 +372,6 @@ export async function buildEmbeddedT3(pin: EmbeddedT3Pin, o: BuildOptions) {
       });
       await execOk(["git", "apply", file], { cwd: src, env: gitEnv });
     }
-    refuseUnlessDigest(
-      "pnpm-lock.yaml",
-      rev.lockfileSha256,
-      await sha256Of(join(src, "pnpm-lock.yaml"))
-    );
 
     // Only the pinned tools on the PATH, in a home of staging's own: no developer config, token or global store.
     const env = {
@@ -210,9 +380,8 @@ export async function buildEmbeddedT3(pin: EmbeddedT3Pin, o: BuildOptions) {
       PATH: `${join(tools, "node", "bin")}:/usr/bin:/bin`,
     };
     const pnpm = join(tools, "pnpm", "pnpm");
-    const nodeVersion = (
-      await execOk([join(tools, "node", "bin", "node"), "--version"], { env })
-    ).trim();
+    const nodeBin = join(tools, "node", "bin", "node");
+    const nodeVersion = (await execOk([nodeBin, "--version"], { env })).trim();
     const pnpmVersion = (await execOk([pnpm, "--version"], { env })).trim();
     fail([
       ...(nodeVersion === `v${pin.node.version}`
@@ -229,10 +398,30 @@ export async function buildEmbeddedT3(pin: EmbeddedT3Pin, o: BuildOptions) {
       "--config.manage-package-manager-versions=false",
     ];
     const build = [pnpm, "--filter", filter, pin.server.buildScript];
-    await execOk(install, { cwd: src, env, timeout: INSTALL_TIMEOUT });
-    await execOk(build, { cwd: src, env, timeout: BUILD_TIMEOUT });
+    await execOk(install, {
+      cwd: src,
+      env,
+      group: true,
+      timeout: INSTALL_TIMEOUT,
+    });
+    await execOk(build, { cwd: src, env, group: true, timeout: BUILD_TIMEOUT });
+    // The packages the bundle loads from disk, from a production deploy of the server package off the same frozen lock.
+    const deployed = join(stage, "deploy");
+    const deploy = [
+      ...[pnpm, "--filter", filter, "deploy", "--prod", "--frozen-lockfile"],
+      ...["--store-dir", join(root, "pnpm-store")],
+      "--config.node-linker=hoisted",
+      "--config.manage-package-manager-versions=false",
+      deployed,
+    ];
+    await execOk(deploy, {
+      cwd: src,
+      env,
+      group: true,
+      timeout: INSTALL_TIMEOUT,
+    });
+    const externals = await runtimeExternalsOf(src, env, nodeBin);
 
-    const partial = `${out}.partial`;
     await rm(partial, { force: true, recursive: true });
     await mkdir(dirname(partial), { recursive: true });
     await cp(join(src, "apps", "server", "dist"), join(partial, "dist"), {
@@ -243,6 +432,15 @@ export async function buildEmbeddedT3(pin: EmbeddedT3Pin, o: BuildOptions) {
       join(partial, "package.json")
     );
     await cp(join(src, "LICENSE"), join(partial, "LICENSE"));
+    await mkdir(join(partial, "bin"), { recursive: true });
+    await cp(nodeBin, join(partial, "bin", "node"));
+    await cp(join(tools, "node", "LICENSE"), join(partial, "node-LICENSE"));
+    const runtimePackages = await copyRuntimePackages(
+      join(deployed, "node_modules"),
+      externals,
+      join(partial, "node_modules"),
+      host
+    );
     if (existsSync(join(src, "third-party-licenses"))) {
       await cp(
         join(src, "third-party-licenses"),
@@ -257,14 +455,23 @@ export async function buildEmbeddedT3(pin: EmbeddedT3Pin, o: BuildOptions) {
         binSha256: await sha256Of(join(partial, pin.server.bin)),
         distFiles: dist.length,
         distSha256: treeDigestOf(dist, sha256Hex),
+        nodeSha256: await sha256Of(join(partial, "bin", "node")),
+        runtimePackages,
         licenses: (await filesOf(partial))
-          .filter((f) => !f.path.startsWith(`dist${sep}`))
+          .filter(
+            (f) =>
+              /(?:^|\/)(?:LICEN[CS]E|NOTICE|COPYING)[^/]*$/iu.test(f.path) ||
+              f.path.startsWith(`third-party-licenses${sep}`)
+          )
           .sort((a, b) => (a.path < b.path ? -1 : Number(a.path > b.path))),
       },
       // Paths in the record are staging-relative: it names no machine.
-      commands: [install, build].map((c) =>
-        c.slice(1).map((arg) => arg.replace(root, "<root>"))
+      commands: [install, build, deploy].map((c) =>
+        c
+          .slice(1)
+          .map((arg) => arg.replace(stage, "<stage>").replace(root, "<root>"))
       ),
+      linksNotUnpacked: linksRemoved,
       host,
       node: { ...pin.node.binaries[host], version: pin.node.version },
       packageManager: {
@@ -282,9 +489,13 @@ export async function buildEmbeddedT3(pin: EmbeddedT3Pin, o: BuildOptions) {
     );
     await rm(out, { force: true, recursive: true });
     await rename(partial, out);
+    done = true;
     return record;
   } finally {
     await rm(stage, { force: true, recursive: true });
+    if (!done) {
+      await rm(partial, { force: true, recursive: true });
+    }
   }
 }
 

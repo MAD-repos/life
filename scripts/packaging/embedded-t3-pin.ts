@@ -188,6 +188,20 @@ export function archiveProblems(entries: string[], commit: string): string[] {
     .map((e) => `archive entry outside ${root}: ${e}`);
 }
 
+/**
+ * What is wrong with the kinds of the archive's entries: `kinds` is the first character of each line of `tar -tv` (one
+ * per entry of `archiveProblems`' listing, `count`). A file (`-`) or folder (`d`) is unpacked; a symbolic link (`l`) is
+ * listed by GitHub for links in the repository and never unpacked (the build removes each before anything reads
+ * staging); any other kind (a hard link, a device, a pipe) refuses the build.
+ */
+export function archiveKindProblems(kinds: string[], count: number): string[] {
+  if (kinds.length !== count) {
+    return [`archive lists ${kinds.length} kinds for ${count} entries`];
+  }
+  const others = [...new Set(kinds.filter((k) => !"-dl".includes(k)))];
+  return others.map((k) => `archive holds an entry of kind ${k}`);
+}
+
 /** The keys of an upstream `package.json` the build checks; the rest is ignored. */
 export const upstreamPackageJson = z.looseObject({
   bin: z.union([z.string(), z.record(z.string(), z.string())]).optional(),

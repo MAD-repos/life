@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { EmbeddedT3Pin } from "./embedded-t3-pin";
 import {
+  archiveKindProblems,
   archiveProblems,
   buildHostOf,
   EMBEDDED_T3_PIN,
@@ -154,6 +155,18 @@ describe("the archive and upstream manifests", () => {
         commit
       )
     ).toHaveLength(3);
+  });
+
+  test("a hard link, device or pipe in the archive is refused; files, folders and links pass", () => {
+    expect(archiveKindProblems(["d", "-", "l"], 3)).toEqual([]);
+    expect(archiveKindProblems(["d", "h", "c", "p", "h"], 5)).toEqual([
+      "archive holds an entry of kind h",
+      "archive holds an entry of kind c",
+      "archive holds an entry of kind p",
+    ]);
+    expect(archiveKindProblems(["d"], 2)).toEqual([
+      "archive lists 1 kinds for 2 entries",
+    ]);
   });
 
   const root = {

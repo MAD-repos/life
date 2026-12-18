@@ -159,6 +159,13 @@ export const bundledBridge = (network: string) =>
     ? join(process.env.LIFE_BRIDGES_DIR, network)
     : undefined;
 
+/**
+ * The embedded T3 server built into the app (`LIFE_EMBEDDED_T3_DIR`: `Contents/Resources/t3`, by `scripts/packaging/app.ts`),
+ * or a checkout's build (`bun scripts/packaging/embedded-t3-build.ts --out <folder>`); none otherwise, never a personal T3.
+ */
+export const embeddedT3Dir = () =>
+  process.env.LIFE_EMBEDDED_T3_DIR || undefined;
+
 /** Google Chrome, for a bridge's sign-in window (`host/messaging/sign-in-browser.ts`): the Mac's; none elsewhere. */
 export const CHROME = WINDOWS
   ? undefined
