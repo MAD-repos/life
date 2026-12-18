@@ -1280,24 +1280,6 @@
       "value": "~/Work"
     },
     {
-      "control": {
-        "kind": "text"
-      },
-      "default": "/Applications/Claude.app",
-      "info": {
-        "default": "/Applications/Claude.app, the standard Mac Applications folder.",
-        "effect": "Change this if Claude lives outside your Applications folder or if you want sessions to open in a different Claude app.",
-        "title": "Claude app",
-        "what": "The path to the Claude app on your Mac that opens when you tap Continue on your Mac for a Claude agent session."
-      },
-      "isChanged": false,
-      "key": "agentService.claudeApp",
-      "label": "Claude app",
-      "rules": ["leaves"],
-      "section": "agents",
-      "value": null
-    },
-    {
       "caption": "Folder and expected account",
       "control": {
         "kind": "page"

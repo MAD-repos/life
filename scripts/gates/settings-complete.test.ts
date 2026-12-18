@@ -70,7 +70,6 @@ const MUST_LEAVE = [
   "backfillEngine",
   "connector.origin",
   "agentService.agentsRepo",
-  "agentService.claudeApp",
   "agentService.claudeLogin",
   "agentService.defaultRuntime",
   "agentService.roleRuntimes",

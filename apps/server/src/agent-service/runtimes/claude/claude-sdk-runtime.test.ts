@@ -138,39 +138,6 @@ cat "$CLAUDE_CONFIG_DIR/status.json"
   TEST_RUNTIME_TIMEOUT_MS
 );
 
-test("claude-login-app-link: on the agent service's own Claude login his app sees none of its sessions: no link", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-login-link-"));
-  writeFileSync(
-    join(dir, "settings.json"),
-    JSON.stringify({ enabledPlugins: { "life@life": true } })
-  );
-  const rt = claudeSdkRuntime(true, 5000, 5000, {
-    query: fakeQueryFactory([], { interrupts: 0 }),
-    readBlock: async () => undefined,
-    readProgram: () => "/usr/local/bin/claude",
-  });
-  const { agentService } = readSettings();
-  setSettings({
-    agentService: {
-      ...agentService,
-      claudeLogin: { configDir: dir, email: "sam@example.com" },
-      runtimes: agentService?.runtimes ?? {},
-    },
-  });
-
-  try {
-    const run = await rt.start(agent, "brief");
-    await run.ended;
-    expect(run.link).toBe("");
-  } finally {
-    setSettings({ agentService: agentService ?? null });
-  }
-  // Read at call time: back on his default login, the same runtime links his app.
-  const run = await rt.start(agent, "brief");
-  await run.ended;
-  expect(run.link).toBe(`claude://claude.ai/epitaxy/local_${run.ref}`);
-});
-
 test("a failed claude --version is asked again, never kept (a timeout after wake must not block agents until restart)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-flaky-claude-"));
   const flaky = join(dir, "claude");

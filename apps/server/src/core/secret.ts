@@ -77,19 +77,6 @@ type Secret = keyof typeof SECRETS;
 
 /** Every folder of secret files, each written only by `writePrivate` and left out of an export like `SECRETS`. */
 export const SECRET_DIRS = {
-  /** No longer written (pi's Terminal launches, retired 18 Dec 2026, #3502): kept out of exports while an older install still holds them. */
-  piTerminalLaunches: join(
-    LIFE_STATE_DIR,
-    "agent-service",
-    "pi",
-    "terminal-launches"
-  ),
-  /** No longer written (the Life plugin's session credential files, retired 18 Dec 2026, #3502): kept out of exports while an older install still holds them. */
-  sessionToolCredentials: join(
-    LIFE_STATE_DIR,
-    "agent-service",
-    "session-tool-credentials"
-  ),
   /**
    * The web address (`host/http/web-address.ts`): its ACME account key, its TLS key, its certificate and its state. It
    * stays on this Mac: TLS ends here, so no one else, the web relay included, can read what passes; a new Mac gets a new

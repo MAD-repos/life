@@ -664,7 +664,6 @@ test("settings-switches-preserve-config: pause/resume retains every configured s
   const { agentService } = SettingsSchema.parse({
     agentService: {
       agentsRepo: "/tmp/agents",
-      claudeApp: "/Applications/Example.app",
       claudeLogin: { configDir: "/tmp/claude", email: "owner@example.test" },
       defaultRuntime: "codex",
       roleRuntimes: { main: "codex" },
