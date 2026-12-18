@@ -97,7 +97,13 @@ its runtime's own, none of his settings, plugins, hooks, instruction files or me
 alone, with Codex (the owner's ruling of 18 Dec 2026, "still in building phase -> no legacy": Life's Claude, pi and Codex
 drivers are deleted, `plan/2026-12-18-t3-cutover.md`; `RUNTIMES` holds `codex`, `agent-service/runtimes/t3/t3-runtime.ts`),
 for his asks of the main session only so far: a worker's turn and a `reads` turn are refused on it before the prompt,
-since T3 does not yet hold a reader to that allowlist. That allowlist stands in for the send guard below, which reads calls such a turn can no longer make. Its agent tool
+since T3 does not yet hold a reader to that allowlist. On his own Life the agent service is live for those asks alone
+(the cutover's live admission, his yes of 18 Dec 2026): `isAgentWorkBeyondAsksOn` (`core/outputs.ts`) stays false there, so
+the helper runs as `isHisAsksOnly`: its tick skips every phase of workers and wakes (no polls, no wake, no automatic
+assignment, no agent change), his words told to an agent wait unqueued, the main session forwards nothing
+(`forward_owner_ask_to_agent` answers that no agent takes work yet), Siri's questions are refused before anything is
+stored, `change_registered_agent` and a matter's Start are refused or not offered, and the watcher and the night keep
+marking arrivals delivered as with agents off. His `agentService` switch off still stops all of it. That allowlist stands in for the send guard below, which reads calls such a turn can no longer make. Its agent tool
 server lists the reader's tools alone (`reader` role: a card, its own assignment's wait, notes, turn context and finish,
 and what he forwarded to or asked of that assignment, never another's),
 so Life's own tools stay that narrow even if a runtime's flag fails, and it reads the connector beside it at `/reads/<agent>`.
@@ -131,7 +137,10 @@ On the embedded T3 (`agent-service/runtimes/t3/`), a turn is one T3 thread run o
 Its Codex home is Life's own (`EMBEDDED_T3_BASE/codex`): his ChatGPT sign-in linked, never copied; on his own Life his
 instruction file, skills and MCP servers, as his full sessions have (the 17 Dec 2026 decision), with Life's two server
 names (`agent_service`, `life_connector`) reserved for Life's own; a second Life's gets none of his. The send guard runs
-there as Codex's `PreToolUse` hook, set by that runtime's launch arguments, never in his `~/.codex`. Codex's code-mode
+there as Codex's `PreToolUse` hook, set by that runtime's launch arguments, never in his `~/.codex`, on every tool call
+whatever its server: an isolated run of real Codex on the embedded T3 with a made-up personal MCP server refused its
+`send_message` before the server received it (18 Dec 2026). His servers and skill switches are top-level keys of Life's
+`config.toml`, before its `[features]` table: a file Codex refuses gives the guard no trust hash, so no ask starts. Codex's code-mode
 calls a tool from generated code: the guard reads each tool call Codex makes, but a call built inside a script it runs
 is as unguarded as any other script. Life's two tool servers reach the thread through a stdio bridge T3 starts at each
 load (`t3-tool-shim.ts`); the bridge claims the turn's revocable key from the agent tool server once per door
@@ -170,8 +179,8 @@ secret handed over a pipe at launch, never on disk, on a command line or in its 
 once it answers a fresh challenge with this launch's readiness secret, so a stale or foreign listener on the port is
 refused rather than trusted. It runs as Life's attached child with an allowlisted environment (none of Life's keys or
 the Keychain's) and its own home under `LIFE_STATE_DIR/agent-service/t3`, apart from any personal T3. Nothing sends it
-his asks once the agent service runs, and Life.app's data keeps it off whatever his setting until the cutover's live
-switch-on (`core/outputs.ts`; a second Life on other data, a demo or a synthetic proof, may run it). The only other way in is for the owner's own T3 app to inspect it:
+his asks once the agent service runs: on his own Life his asks of the main session alone (the cutover's live admission,
+above), on a second Life on other data (a demo, a synthetic proof) whatever its switch allows. The only other way in is for the owner's own T3 app to inspect it:
 a one-use pairing code limited to `orchestration:read`, minted by T3's own `auth pairing create --scope
 orchestration:read` against that home and redeemed on loopback. Its session reads threads and their events, and
 cannot launch, steer or stop work, change settings, open a terminal, read project files or mint another code; asking

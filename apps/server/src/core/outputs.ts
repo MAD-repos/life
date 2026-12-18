@@ -8,13 +8,15 @@ import {
 } from "./settings";
 
 /**
- * Whether the agent service may run: never on a real install until its live admission (the T3 cutover's switch-on step
- * removes this); as saved in a test or a second Life on made-up data (`isOwnLife` false: a demo, a synthetic proof).
+ * Whether the agent service runs more than his own asks of the main session (workers, wakes, the polls, automatic
+ * assignment, Start, read-only and Siri turns), given its switch and whether that work is admitted here: never on his own
+ * Life until the T3 cutover reopens it (P2, `plan/2026-12-18-t3-cutover.md`); in a test or a second Life on made-up data
+ * (`isOwnLife` false: a demo, a synthetic proof) as the switch says.
  */
-export const agentServiceOnOf = (
-  s: Parameters<typeof isAgentServiceOn>[0],
+export const agentWorkBeyondAsksOf = (
+  isServiceOn: boolean,
   isAdmitted: boolean
-): boolean => isAdmitted && isAgentServiceOn(s);
+): boolean => isServiceOn && isAdmitted;
 
 // The outputs Life can turn on or off (docs/tasks.md), one entry each: what he calls it and its
 // switch, read from settings here. Off, an output does nothing and says so (`off`); its own module does the work and
@@ -30,14 +32,13 @@ export const OUTPUTS = {
   /** The connector, its OAuth issuer and the Mac link (`server.ts`): on unless paused. */
   connector: { label: "Connector", on: () => isConnectorOn(settings()) },
   /**
-   * The agent service, which starts and wakes his registered agents (`apps/server/src/agent-service/`). Off on a real
-   * install whatever the saved preference says until the T3 cutover's live admission (`plan/2026-12-18-t3-cutover.md`):
-   * no host launches it and every reader takes its off path. The preference itself is kept for that step. Tests and a
-   * second Life on made-up data drive it.
+   * The agent service, which starts and wakes his registered agents (`apps/server/src/agent-service/`), as he set it. On
+   * his own Life it runs only his own asks of the main session until the T3 cutover reopens the rest
+   * (`isAgentWorkBeyondAsksOn`, the cutover's live admission, `plan/2026-12-18-t3-cutover.md`); off, nothing of it runs.
    */
   agentService: {
     label: "Run agents",
-    on: () => agentServiceOnOf(settings(), TEST || !isOwnLife()),
+    on: () => isAgentServiceOn(settings()),
   },
   /** The episodes on a calendar: Google's through `gog` with an account, else an Apple one through the app's EventKit tool (`host/outputs/past-calendar.ts`). */
   pastCalendar: {
@@ -62,3 +63,14 @@ export const off = (output: Output) =>
   isOn(output)
     ? undefined
     : `${OUTPUTS[output].label} is off (settings: ${output})`;
+
+/** Whether the agent service runs more than his own asks of the main session now (`agentWorkBeyondAsksOf`). */
+export const isAgentWorkBeyondAsksOn = () =>
+  agentWorkBeyondAsksOf(isOn("agentService"), TEST || !isOwnLife());
+
+/** Why the agent service runs nothing but his own asks now, when it doesn't run more. */
+export const offBeyondAsks = () =>
+  off("agentService") ??
+  (isAgentWorkBeyondAsksOn()
+    ? undefined
+    : "Life's agents only answer your own asks for now: other agents' work returns later in the T3 cutover");

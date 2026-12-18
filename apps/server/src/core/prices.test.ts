@@ -38,3 +38,14 @@ test("Scribe's rate by its evidenced days: $0.22 from 7 Oct, $0.20 from 11 Nov 2
   expect(rate("2026-11-10")).toBe(0.22);
   expect(rate("2026-11-11")).toBe(0.2);
 });
+
+test("GPT-6.3 Astra, Ask Life's model on the embedded T3: $8 in, $0.40 cached, $40 out per million from the day it was read, the dearest Codex row since", () => {
+  const tokens = { cached: 1e6, input: 2e6, output: 1e6 };
+  expect(listUsdOf("codex:gpt-6.3-astra", "2026-12-18", tokens)).toBeCloseTo(
+    8 + 0.4 + 40
+  );
+  const plain = { cached: 0, input: 1e6, output: 1e6 };
+  expect(listUsdOf("codex:made-up", "2026-12-18", plain)).toBeCloseTo(48);
+  // Before its row, an Astra turn is priced as any unpriced Codex model then: Sol's rate.
+  expect(listUsdOf("codex:gpt-6.3-astra", "2026-12-17", plain)).toBeCloseTo(12);
+});

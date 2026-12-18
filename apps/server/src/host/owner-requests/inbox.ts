@@ -8,6 +8,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
+import { isAgentWorkBeyondAsksOn } from "../../core/outputs";
 import { NO_LONGER_OPEN } from "../../memory/owner-requests/answer-owner-request";
 import {
   byAsked,
@@ -59,8 +60,14 @@ export const requestHoldersOf = (
   });
 };
 
-/** What agents hold (`HeldRead`); null while the agent service is off or unreadable (then no new matter is offered). */
+/**
+ * What agents hold (`HeldRead`); null while the agent service is off, unreadable or runs only his own asks (then no new
+ * matter is offered: no worker would take its Start).
+ */
 function readHeld(): HeldRead | null {
+  if (!isAgentWorkBeyondAsksOn()) {
+    return null;
+  }
   const stamp = readAgentServiceStore(heldStampOf, "");
   if (stamp.state !== "ok") {
     return null;

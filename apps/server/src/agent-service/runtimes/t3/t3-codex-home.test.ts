@@ -58,6 +58,18 @@ test("his MCP servers and skill switches pass; Life's names and his Life entry, 
   expect(readOwnerCodexTools(join(source, "missing"))).toEqual({ servers: {} });
 });
 
+// Regression case: codex-config-servers-under-features. His servers came after `[features]`, so TOML read them as
+// `features.mcp_servers`: Codex refused the whole file, gave the guard no hash, and every ask with any server of his failed.
+test("codex-config-servers-under-features: his servers and skills read as top-level keys, the features as booleans", () => {
+  const { source } = ownerHome();
+  const parsed = Bun.TOML.parse(codexConfigOf(readOwnerCodexTools(source)));
+  expect(parsed).toEqual({
+    features: { apps: false, memories: false, plugins: false },
+    mcp_servers: { github: { command: "gh-mcp" } },
+    skills: { disabled: ["x"] },
+  });
+});
+
 test("the home links his login and skills, never copies them", () => {
   const { dir, source } = ownerHome();
   const home = join(dir, "home");

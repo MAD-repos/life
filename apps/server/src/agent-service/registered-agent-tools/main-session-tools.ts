@@ -14,6 +14,10 @@ import { registeredAgentTool } from "./registered-agent-tool";
 // The main session's own tools at its agent tool server, beside the shared writes, on a turn of his words: his words to an agent
 // and its reads of an assignment.
 
+/** What forwarding answers while no worker runs (`AgentService.isHisAsksOnly`). */
+export const FORWARD_NOT_YET =
+  "Not done: no registered agent takes work yet (Life's agents run only his own asks for now). Do it yourself in this turn, or tell him what is left.";
+
 /** The main session's tools of the agent tool server. */
 export function mainSessionToolsOf(
   agentService: AgentService
@@ -49,6 +53,10 @@ export function mainSessionToolsOf(
         turn,
         caller
       ) => {
+        // No worker runs while the agent service runs his own asks alone: the main session does the work itself.
+        if (agentService.isHisAsksOnly) {
+          return { error: FORWARD_NOT_YET };
+        }
         const words = caller.hisWords(said, "quote");
         if (kind === "question") {
           return await askAgent(agentService, agent, words, turn?.id, to);
