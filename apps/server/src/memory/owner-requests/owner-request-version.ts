@@ -59,7 +59,7 @@ export const OwnerAnswerFields = {
     .regex(CARD_VERSION, "a 16-hex cardVersion")
     .optional()
     .describe(
-      "The `cardVersion` of the card you read (required for acting answers and `edit`; omitted for `later`, `revise`, `undo`, `rate`)."
+      "The `cardVersion` of the card you read (required for acting answers and `edit`; checked on `revise` when sent; omitted for `later`, `undo`, `rate`)."
     ),
   name: z
     .string()

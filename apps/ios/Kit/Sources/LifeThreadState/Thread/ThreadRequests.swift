@@ -570,7 +570,7 @@ public final class ThreadRequests {
         case .byWords:
             draftEdits[ref] = nil
             sentChange = SentChange(ref: ref, words: trimmed[0])
-            return .revising(ref, trimmed[0])
+            return .revising(ref, trimmed[0], cardVersion: open.edit.cardVersion)
         }
     }
 

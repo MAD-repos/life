@@ -91,8 +91,9 @@ struct ChatComposer: View {
     private var activeDraftSendOption: String? { draftEdit.flatMap { sendOption(of: $0.ref) } }
     private var isDraftEditSendReady: Bool {
         guard let submission = life.cards.captureDraftEditSubmission(in: target) else { return false }
+        // A change sends nothing: Life alone.
         let reachable: Bool =
-            activeDraftSendOption != nil
+            submission.edit.isByHand && activeDraftSendOption != nil
             ? life.messaging.canSendDraftEdit(submission.edit.ref, in: target) : !life.isOutOfReach
         return reachable && submission.isComplete && !sends.answeringDrafts.contains(submission.edit.ref)
     }
@@ -149,10 +150,21 @@ struct ChatComposer: View {
                 !sends.answeringDrafts.contains(submission.edit.ref)
             else { return }
             // His edit stands while its card is on the page at the version he opened.
-            let matches: Bool = page.draftCard(submission.edit.ref)?.cardVersion == submission.edit.cardVersion
-            guard !matches else { return }
+            let shown: LifeWire.ChatPage.DraftCard? = page.draftCard(submission.edit.ref)
+            guard shown?.cardVersion != submission.edit.cardVersion else { return }
+            // What to change stays his while the draft he sees moves: it names the version now on screen.
+            if !submission.edit.isByHand, let shown, shown.canRevise {
+                let edit = submission.edit
+                life.cards.beginDraftEdit(
+                    .init(
+                        ref: edit.ref, title: edit.title, matter: edit.matter, kind: .byWords,
+                        cardVersion: shown.cardVersion),
+                    in: target)
+                life.cards.setDraftEditWords(submission.words.first ?? "", in: target)
+                return
+            }
             life.cards.cancelDraftEdit(in: target)
-            if submission.hasHandEditChanges {
+            if submission.edit.isByHand, submission.hasHandEditChanges {
                 life.composers[target].giveBack(
                     [ReturnedSend(bubbles: submission.words.map { ComposerBubble(words: $0) })],
                     file: AskAttachment.init(returned:))
@@ -443,6 +455,10 @@ struct ChatComposer: View {
     /// keep his edited words as his own draft and release any held matter.
     private func sendDraft(_ submission: DraftEditSubmission) {
         guard submission.isComplete else { return }
+        if !submission.edit.isByHand {
+            changeDraft(submission)
+            return
+        }
         let ref = submission.edit.ref
         let sendOption: String? = sendOption(of: ref)
         let isChanged: Bool = submission.hasHandEditChanges
@@ -480,6 +496,26 @@ struct ChatComposer: View {
                     file: AskAttachment.init(returned:))
                 if let matter = submission.edit.matter { await life.cards.handBackMatter(matter) }
             }
+        }
+    }
+
+    /// "Change something…" sent: its words revise the draft's own card (`answer_request_for_owner` `revise`), never Ask
+    /// Life. Not taken (out of reach, refused, the card edited since), his words open here again on the card as the page
+    /// shows it now, Life's refusal over the field (`sends.refusal`); with the card gone, nothing is left to change.
+    private func changeDraft(_ submission: DraftEditSubmission) {
+        life.cards.cancelDraftEdit(in: target)
+        Task {
+            guard let end = await sends.change(submission), !end.isTaken,
+                let shown = page.draftCard(submission.edit.ref), shown.canRevise,
+                life.cards.draftEdit(in: target) == nil
+            else { return }
+            let edit = submission.edit
+            life.cards.beginDraftEdit(
+                .init(
+                    ref: edit.ref, title: edit.title, matter: edit.matter, kind: .byWords,
+                    cardVersion: shown.cardVersion),
+                in: target)
+            life.cards.setDraftEditWords(submission.words.first ?? "", in: target)
         }
     }
 

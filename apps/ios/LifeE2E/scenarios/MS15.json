@@ -1,0 +1,49 @@
+{
+  "name": "A draft changed from Ben's chat page through its own card: after a Send that didn't go, a quick edit is a revise (never Ask Life, never shown sending); then Change something… on the revised draft keeps it in view and revises it on the version he saw",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/chat-quote.json",
+        "read_chat_list": "wire/life/read_chat_list_draft_send.json",
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft_quick_edits.json"
+      }
+    },
+    {
+      "reads": {
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft_revising.json"
+      }
+    },
+    {
+      "reads": {
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft_revised.json"
+      },
+      "poll": "wire/life/events_poll_chat_changed_reread.json"
+    }
+  ],
+  "answers": [
+    {
+      "ref": "dec_000000000001",
+      "options": [
+        "send"
+      ],
+      "then": "wire/life/answer_request_for_owner_not_sent.json"
+    },
+    {
+      "ref": "dec_000000000001",
+      "options": [],
+      "revise": "Shorter",
+      "advance": true,
+      "then": "wire/life/answer_request_for_owner_revising.json"
+    },
+    {
+      "ref": "dec_000000000002",
+      "options": [],
+      "revise": "Mention Friday",
+      "then": "wire/life/answer_request_for_owner_revising.json"
+    }
+  ],
+  "items": []
+}

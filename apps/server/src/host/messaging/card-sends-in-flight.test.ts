@@ -7,6 +7,7 @@ import {
   spyOn,
 } from "bun:test";
 import { rm } from "node:fs/promises";
+import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
@@ -254,6 +255,64 @@ describe("card-sends-in-flight on a chat page", () => {
       requestForOwner: CARD,
     });
     expectWire("read_messaging_chat_page_draft_edited", page);
+  });
+
+  it("draft-revised-from-chat-wire: Ben's chat page offers the draft's quick edits, shows his change redoing, then the card that revised it", async () => {
+    const { pageNow, state } = pageFixture();
+    setSystemTime(new Date("2026-12-09T12:00:00.000Z"));
+    onTestFinished((): void => {
+      setSystemTime();
+    });
+    state.cards = [cardOf({ edits: ["Shorter", "Warmer"] })];
+    const offered = await pageNow();
+    expect(offered.drafts[0]).toMatchObject({
+      edits: ["Shorter", "Warmer"],
+      requestForOwner: CARD,
+      revision: null,
+    });
+    expectWire("read_messaging_chat_page_draft_quick_edits", offered);
+    expect(offered.drafts[0]?.isRevisable).toBe(true);
+    // A draft Life or his own app made has no agent to change it: the page offers no change.
+    for (const asker of [LIFE_ASKER, OWNER_ASKER]) {
+      state.cards = [cardOf({ asker, edits: ["Shorter"] })];
+      state.stamp = `own-${asker}`;
+      expect((await pageNow()).drafts[0]?.isRevisable).toBe(false);
+    }
+    state.cards = [
+      cardOf({
+        edits: ["Shorter", "Warmer"],
+        revision: {
+          at: "2026-12-09T11:59:30.000Z",
+          id: CARD,
+          kind: "revision-asked",
+          schemaVersion: OWNER_REQUESTS_VERSION,
+          words: "Shorter",
+        },
+      }),
+    ];
+    state.stamp = "d1";
+    const revising = await pageNow();
+    expect(revising.drafts[0]?.revision).toStrictEqual({
+      at: "2026-12-09T11:59:30.000Z",
+      state: "redoing",
+      words: "Shorter",
+    });
+    expectWire("read_messaging_chat_page_draft_revising", revising);
+    state.cards = [
+      cardOf({
+        draft: { bubbles: ["See you at 8!"], ...WHERE, to: "Ben" },
+        id: "dec_000000000002",
+        revises: CARD,
+      }),
+    ];
+    state.stamp = "d2";
+    const revised = await pageNow();
+    expect(revised.drafts).toHaveLength(1);
+    expect(revised.drafts[0]).toMatchObject({
+      requestForOwner: "dec_000000000002",
+      revision: null,
+    });
+    expectWire("read_messaging_chat_page_draft_revised", revised);
   });
 
   it("card-sends-in-flight-ignores-a-draft-with-no-chat: nothing is kept for a part with no chat or no ids", () => {

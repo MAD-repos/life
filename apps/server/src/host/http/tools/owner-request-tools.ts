@@ -2,7 +2,6 @@ import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
 import { notDone, Refused } from "../../../core/refused";
 import { OWNER_REQUEST_RULES } from "../../../memory/owner-requests/owner-request-pages";
-import { askRevision } from "../../../memory/owner-requests/owner-request-revision";
 import { OwnerAnswerFields } from "../../../memory/owner-requests/owner-request-version";
 import {
   OwnerRequestSubmission,
@@ -15,6 +14,7 @@ import { isoDateTime } from "../../../records/fields";
 import {
   answerWithResult,
   editDraftWithVersion,
+  reviseDraftWithVersion,
 } from "../../owner-requests/answer-result";
 import { AFTER_ANSWER, afterAnswer } from "../../owner-requests/answer-undo";
 import { ConnectorDraft } from "../../owner-requests/draft-files";
@@ -215,7 +215,7 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
           throw notDone("`edit` or `revise` comes alone.");
         }
         return revise
-          ? Promise.try(() => askRevision(ref, revise))
+          ? reviseDraftWithVersion(ref, revise, a.cardVersion)
           : editDraftWithVersion(
               ref,
               edit as NonNullable<typeof edit>,

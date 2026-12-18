@@ -26,8 +26,11 @@ struct ChatPageSends: View {
             // One draft card per draft: the same identity from open to sent, so it changes in place. Every draft of the
             // page's chats shows (a person's page: each network's), each as the card, chat and matter pages share it.
             ForEach(draftsShown, id: \.draft.requestForOwner) { shown in
-                DraftCard(pageDraft: shown.draft, chat: chat, target: target, active: shown.active)
-                    .transition(.identity)
+                DraftCard(
+                    pageDraft: shown.draft, chat: chat, target: target, active: shown.active,
+                    isAnswerable: shown.draft.requestForOwner != changing
+                )
+                .transition(.identity)
             }
         }
         .padding(.top, Metrics.Spacing.s)
@@ -38,15 +41,23 @@ struct ChatPageSends: View {
     private typealias ShownDraft = (draft: LifeWire.ChatPage.DraftCard, active: ChatSends.ActiveDraftSend?)
 
     /// The drafts he sent from here, standing in for their messages, then the page's open drafts that are not one of
-    /// them; never one he is changing in the field.
+    /// them; never one he is rewriting by hand in the field (its words are there). One he says what to change stays in
+    /// view while he types, its answers off (`changing`), as on the card page.
     private var draftsShown: [ShownDraft] {
         let active = sends.activeDrafts.values.sorted { $0.originalRef < $1.originalRef }
         let sending = Set(active.flatMap { [$0.originalRef, $0.activeRef] })
         let shown: [ShownDraft] =
             active.map { ($0.draft, $0) }
             + page.drafts.filter { !sending.contains($0.requestForOwner) }.map { ($0, nil) }
-        let editing = life.cards.draftEdit(in: target)?.ref
+        let edit = life.cards.draftEdit(in: target)
+        let editing: String? = edit?.isByHand == true ? edit?.ref : nil
         return shown.filter { $0.draft.requestForOwner != editing }
+    }
+
+    /// The draft he is saying what to change in the field ("Change something…"): shown, its answers off meanwhile.
+    private var changing: String? {
+        guard let edit = life.cards.draftEdit(in: target), !edit.isByHand else { return nil }
+        return edit.ref
     }
 
     /// The words the page shows on each message he is editing.

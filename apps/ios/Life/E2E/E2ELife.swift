@@ -158,6 +158,8 @@ import LifeTransport
         struct Answer: Decodable, Sendable {
             var ref: String
             var options: [String]
+            /// His "Change something…" or quick edit's words (`revise`): the answer matches only that change.
+            var revise: String?
             /// The steps Life reports before its result.
             var progress: [String]?
             /// `before_result`: the connection closes once the progress is sent (the answer was recorded all the same).
@@ -595,7 +597,7 @@ import LifeTransport
             return reply
         }
 
-        private func resolveAnswer(ref: String, options: [String]) -> E2EReplay.AnswerReply? {
+        private func resolveAnswer(ref: String, options: [String], revise: String?) -> E2EReplay.AnswerReply? {
             Self.state.withLock { held in
                 guard var now: Held = held else { return nil }
                 defer { held = now }
@@ -608,6 +610,7 @@ import LifeTransport
                     let idx: Int = now.scenario.answers.indices.first(where: {
                         !now.used.contains($0) && now.scenario.answers[$0].ref == ref
                             && now.scenario.answers[$0].options == options
+                            && now.scenario.answers[$0].revise == revise
                     })
                 else { return nil }
                 now.used.insert(idx)
@@ -660,11 +663,13 @@ import LifeTransport
             case "answer_request_for_owner":
                 let ref: String = arguments["ref"] as? String ?? ""
                 let options: [String] = arguments["options"] as? [String] ?? []
-                let reply: E2EReplay.AnswerReply? = resolveAnswer(ref: ref, options: options)
+                let revise: String? = arguments["revise"] as? String
+                let reply: E2EReplay.AnswerReply? = resolveAnswer(ref: ref, options: options, revise: revise)
                 log([
                     "tool": tool, "ref": ref, "options": options, "key": key ?? "",
                     "undo": arguments["undo"] as? Bool ?? false, "rate": arguments["rate"] as? String ?? "",
-                    "person": arguments["person"] as? String ?? "",
+                    "person": arguments["person"] as? String ?? "", "revise": revise ?? "",
+                    "cardVersion": arguments["cardVersion"] as? String ?? "",
                     "outcome": reply?.outcome ?? "unmatched",
                 ])
                 if reply?.advances == true {

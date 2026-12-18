@@ -607,6 +607,107 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> Ch
     #expect(answered.value.map(\.ref) == ["dec_2"])
 }
 
+/// The chat page changes its draft through the draft's own card (plan 2026-12-18-unified-draft, decision 8): a quick edit
+/// chip and "Change something…" sent from the chat's composer each answer that card with `revise` and their words
+/// (`answer_request_for_owner`), never Ask Life, never a hand edit; while one is on its way the card shows it redoing.
+@Test @MainActor func aChatPageQuickEditAndChangeSomethingReviseTheCardNeverAskLife() async {
+    let life = FakeLife()
+    let store = await messaging(life, outOfReach: Flag(false))
+    let sends = store.sends(page)
+    let answered = Box<[AnswerRequest]>([])
+    let revisingWhileAsked = Box<[String?]>([])
+    store.answer = { request in
+        answered.value.append(request)
+        revisingWhileAsked.value.append(sends.revising[request.ref])
+        return .idle
+    }
+    let edits = Box(0)
+    store.commitDraftEdit = { _ in
+        edits.value += 1
+        return nil
+    }
+    _ = await sends.reviseDraft("dec_000000000001", words: "Shorter", cardVersion: "0104321d383d0c65")
+    let change = DraftEditSubmission(
+        session: UUID(),
+        edit: .init(
+            ref: "dec_000000000001", title: "Ben", matter: "mat_000000000001", kind: .byWords,
+            cardVersion: "0104321d383d0c65"),
+        words: ["Mention Friday"])
+    #expect(await sends.change(change) == .answered(ref: "dec_000000000001", .idle))
+    #expect(
+        answered.value == [
+            .revising("dec_000000000001", "Shorter", cardVersion: "0104321d383d0c65"),
+            .revising("dec_000000000001", "Mention Friday", cardVersion: "0104321d383d0c65"),
+        ])
+    // Each names the version he saw: Life refuses a change to words edited since.
+    #expect(answered.value.allSatisfy { $0.cardVersion == "0104321d383d0c65" })
+    #expect(revisingWhileAsked.value == ["Shorter", "Mention Friday"])
+    #expect(sends.revising.isEmpty)
+    #expect(life.askedRequests.withLock { $0 }.isEmpty)
+    #expect(edits.value == 0)
+    // A hand edit is Send's, never a change.
+    let byHand = DraftEditSubmission(
+        session: UUID(),
+        edit: .init(ref: "dec_000000000001", title: "Ben", matter: nil, kind: .byHand(original: ["Hi"])),
+        words: ["Hello"])
+    #expect(await sends.change(byHand) == nil)
+    #expect(answered.value.count == 2)
+}
+
+/// Review of #3578: a change Life refuses (the card edited since he saw it, `card_moved`) says why over the field
+/// (`refusal`) and is not taken, so its chip stays; out of reach nothing is asked and it is not taken either; only a
+/// change Life took is.
+@Test @MainActor func aRefusedOrUnreachedChangeIsSaidAndNotTaken() async throws {
+    let life = FakeLife()
+    let outOfReach = Flag(false)
+    let store = await messaging(life, outOfReach: outOfReach)
+    let sends = store.sends(page)
+    let moved = "Not done: this card changed since you saw it."
+    store.answer = { _ in .failed(ActionFailure(reason: moved, retry: .allowed), steps: []) }
+    let refused = await sends.reviseDraft("dec_000000000001", words: "Shorter", cardVersion: "0000000000000000")
+    #expect(!refused.isTaken)
+    #expect(sends.refusal == moved)
+    outOfReach.value = true
+    let unreached = await sends.reviseDraft("dec_000000000001", words: "Shorter", cardVersion: "0104321d383d0c65")
+    #expect(unreached == .outOfReach && !unreached.isTaken)
+    outOfReach.value = false
+    store.answer = { _ in (try? sent()) ?? .idle }
+    let taken = await sends.reviseDraft("dec_000000000001", words: "Shorter", cardVersion: "0104321d383d0c65")
+    #expect(taken.isTaken)
+    #expect(sends.refusal == nil)
+}
+
+/// The chat page's draft carries its quick edits and his change's state (`edits`, `revision`), tolerant of a shape this
+/// build doesn't know.
+@Test func aChatPageDraftDecodesItsEditsAndRevision() throws {
+    func draft(_ edits: String, _ revision: String) throws -> ChatPage.DraftCard {
+        try JSONDecoder.wire.decode(
+            ChatPage.DraftCard.self,
+            from: Data(
+                #"{"requestForOwner":"dec_1","cardVersion":"v1","options":[],"draft":{"channel":"whatsapp","chat":"c","text":"Hi","to":"Ben"},"edits":\#(edits),"revision":\#(revision)}"#
+                    .utf8))
+    }
+    let redoing = try draft(
+        #"["Shorter","Warmer"]"#, #"{"at":"2026-12-18T10:00:00Z","state":"redoing","words":"Shorter"}"#)
+    #expect(redoing.edits == ["Shorter", "Warmer"])
+    #expect(redoing.change(sent: nil) == RequestForOwner.DraftChange(words: "Shorter", state: .redoing))
+    #expect(!redoing.canRevise)
+    let odd = try draft("7", "\"later\"")
+    #expect(odd.edits.isEmpty && odd.revision == nil)
+    // Revisable only where Life says so (an agent's draft): Life's or his own app's draft offers no change.
+    #expect(!odd.canRevise)
+    let agents = try JSONDecoder.wire.decode(
+        ChatPage.self, from: Data(wireText("life/read_messaging_chat_page_draft_quick_edits.json").utf8))
+    #expect(agents.drafts.first?.canRevise == true)
+    let lifes = try JSONDecoder.wire.decode(
+        ChatPage.self,
+        from: Data(
+            wireText("life/read_messaging_chat_page_draft_quick_edits.json").replacingOccurrences(
+                of: #""isRevisable": true"#, with: #""isRevisable": false"#
+            ).utf8))
+    #expect(lifes.drafts.first?.canRevise == false)
+}
+
 // MARK: The composer's words
 
 /// Regression case `outgoing-translation-exact` (the card's half): in a translated chat the card's `text` is the

@@ -44,10 +44,11 @@ struct DraftCard: View {
     /// One of a chat page's drafts, in its chat. `active` is his send of it from this page (`ChatSends.activeDraft`).
     init(
         pageDraft: LifeWire.ChatPage.DraftCard, chat: ChatPageChat, target: ChatPageTarget,
-        active: ChatSends.ActiveDraftSend?
+        active: ChatSends.ActiveDraftSend?, isAnswerable: Bool = true
     ) {
         card = .page(pageDraft, chat: chat, target: target, active: active)
         context = .chat
+        self.isAnswerable = isAnswerable
     }
 
     var body: some View {
@@ -66,12 +67,17 @@ struct DraftCard: View {
     private var answers: DraftAnswers {
         DraftAnswers(options: card.options, askAgainAt: card.askAgainAt, isDebt: card.isDebt)
     }
+    /// His "Change something…" or quick edit and where it stands: on its way (here, or from Ask Life's field), then Life's.
+    private var change: RequestForOwner.DraftChange? {
+        let sent: String? = sends?.revising[card.ref] ?? life.cards.sentChange(card.ref)
+        return card.change(sent: sent)
+    }
     private var actionRef: String { card.active?.activeRef ?? card.ref }
     private var action: ActionState<ActionProof> { life.state(of: .answer(ref: actionRef)) }
     private var sends: ChatSends? { card.chatTarget.map { life.messaging.sends($0) } }
     /// Life redrafts it (they wrote since), or redoes it on his words: Send waits.
     private var isRedrafting: Bool {
-        let isRedoing = card.request?.change(sent: life.cards.sentChange(card.ref))?.state == .redoing
+        let isRedoing = change?.state == .redoing
         return card.active == nil && (card.isRedrafting || isRedoing || sends?.redrafting.contains(card.ref) == true)
     }
     /// His answer out of reach waits for Life (never a send): the card says so, with Cancel.
@@ -93,7 +99,7 @@ struct DraftCard: View {
         let state = barState
         let isOpen = state.showsAnswers && !life.isOutOfReach
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            if let change = card.request?.change(sent: life.cards.sentChange(card.ref)) {
+            if let change {
                 changeAbove(change)
             }
             if let active = card.active {
@@ -139,10 +145,13 @@ struct DraftCard: View {
         let network: String? = draft.isMail ? nil : card.recipient.network
         let destination = DraftDestination(
             draft: draft, name: card.recipient.name, network: network, isGuessed: card.isGuessed)
-        let change: (() -> Void)? = context == .card && card.canRevise ? { beginChange() } : nil
+        // The chat page and the card change the draft; the matter page only hand edits it (decision 8).
+        let canChange: Bool = context != .matter && card.canRevise
+        let change: (() -> Void)? = canChange ? { beginChange() } : nil
         let opensCard: (() -> Void)? = context == .chat ? { openCard() } : nil
-        let edits: [String] = context == .card ? quickEdits : []
-        let busy: String? = life.thread.isWorking ? quickEditing : nil
+        // On the chat page a chip is a `revise` too: only where Life takes one.
+        let edits: [String] = context == .matter || (context == .chat && !card.canRevise) ? [] : quickEdits
+        let busy: String? = isQuickEditWorking ? quickEditing : nil
         return DraftAnswerBar(
             ref: card.ref, context: context, answers: answers, destination: destination, state: state,
             whyNotSend: whyNotSend(draft), isHeld: life.isOutOfReach && context == .chat, quickEdits: edits,
@@ -227,7 +236,13 @@ struct DraftCard: View {
     }
 
     private var quickEdits: [String] {
-        card.edits.filter { !usedQuickEdits.contains($0) || ($0 == quickEditing && life.thread.isWorking) }
+        card.edits.filter { !usedQuickEdits.contains($0) || ($0 == quickEditing && isQuickEditWorking) }
+    }
+
+    /// The quick edit he tapped is still on its way: the chat page's `revise`, else Ask Life's turn.
+    private var isQuickEditWorking: Bool {
+        if let sends, context == .chat { return sends.revising[card.ref] != nil }
+        return life.thread.isWorking
     }
 
     // MARK: His taps
@@ -289,15 +304,33 @@ struct DraftCard: View {
             in: context == .chat ? card.chatTarget : nil)
     }
 
-    /// "Change something…": his words about the whole draft, in Ask Life's field.
+    /// "Change something…": his words about the whole draft, in the chat's composer on the chat page (Send revises the
+    /// card there), else in Ask Life's field.
     private func beginChange() {
         tapped = nil
-        life.cards.beginDraftEdit(.init(ref: card.ref, title: card.title, matter: card.matter, kind: .byWords))
+        let isChat: Bool = context == .chat
+        life.cards.beginDraftEdit(
+            .init(
+                ref: card.ref, title: card.title, matter: card.matter, kind: .byWords,
+                cardVersion: card.cardVersion),
+            in: isChat ? card.chatTarget : nil)
     }
 
+    /// A quick edit: on the chat page the card's own `revise` with its words (never Ask Life), else Ask Life's turn.
     private func quickEdit(_ label: String) {
+        // A new answer on this card: an earlier tap here (a failed Send) no longer says where it stands.
+        tapped = nil
         quickEditing = label
         usedQuickEdits.insert(label)
+        if let sends, context == .chat {
+            let (ref, cardVersion) = (card.ref, card.cardVersion)
+            Task {
+                // Gone only once Life took it; out of reach or refused, the chip stays to try again.
+                let end = await sends.reviseDraft(ref, words: label, cardVersion: cardVersion)
+                if !end.isTaken { usedQuickEdits.remove(label) }
+            }
+            return
+        }
         _ = life.thread.ask(
             label, screen: MainSessionScreen(open: card.ref, tab: "thread"), tap: true, matter: card.matter)
     }
@@ -407,12 +440,22 @@ extension DraftCard {
         }
         var canHandEdit: Bool { draft.map { !$0.bubbleWords.isEmpty && $0.reaction == nil } ?? false }
         var canRevise: Bool {
-            if case .request(let card) = self { return card.canRevise }
-            return false
+            switch self {
+            case .request(let card): card.canRevise
+            case .page(let draft, _, _, _): draft.canRevise
+            }
         }
         var edits: [String] {
-            if case .request(let card) = self { return card.edits ?? [] }
-            return []
+            switch self {
+            case .request(let card): card.edits ?? []
+            case .page(let draft, _, _, _): draft.edits
+            }
+        }
+        func change(sent: String?) -> RequestForOwner.DraftChange? {
+            switch self {
+            case .request(let card): card.change(sent: sent)
+            case .page(let draft, _, _, _): draft.change(sent: sent)
+            }
         }
         var request: RequestForOwner? {
             if case .request(let card) = self { return card }
@@ -436,7 +479,9 @@ extension DraftCard {
                 LifeWire.ChatPage.DraftCard(
                     requestForOwner: card.ref, cardVersion: card.cardVersion, draft: card.draft,
                     options: card.options, matter: card.conversationMatter, title: card.title,
-                    handEditedAt: card.handEditedAt, wroteSince: card.wroteSince, askAgainAt: card.askAgainAt)
+                    handEditedAt: card.handEditedAt, wroteSince: card.wroteSince, askAgainAt: card.askAgainAt,
+                    edits: card.edits ?? [], revision: card.revision,
+                    isRevisable: card.draft != nil && !card.isLifesOwn)
             }
         }
     }

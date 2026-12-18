@@ -10,6 +10,7 @@ import {
 } from "../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
 import { effectiveAskAgainAtOf } from "../../memory/owner-requests/later-time";
+import { isRevisableOf } from "../../memory/owner-requests/owner-request-revision";
 import { sinceOf } from "../../memory/owner-requests/owner-request-send";
 import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
 import { isPlainNoOf } from "../../memory/owner-requests/submitted-request-state";
@@ -620,6 +621,8 @@ const pageDraftsOf = (fold: ChatFoldNow, members: Member[]) =>
           draft: card.draft ? shownDraftOf(card.draft) : null,
           // The chat page is the draft's richest place (decision 8): its quick edits and his ask to change it, as on its card.
           edits: card.edits ?? null,
+          // Whether his change can go to its asker (`revise`): the server's own rule, so the page never offers one it refuses.
+          isRevisable: isRevisableOf(card),
           handEditedAt: card.handEditedAt ?? null,
           matter: card.matter ?? null,
           multiSelect: card.multiSelect ?? false,

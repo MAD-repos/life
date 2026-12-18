@@ -161,6 +161,14 @@ private func cache() -> ReadCache {
     #expect(read.cards.allSatisfy { cards.ask($0.ref) == nil })
 }
 
+/// Review of #3578: "Change something…" names the version of the card he opened it on, so Life refuses it once his
+/// hand edit elsewhere moved the card (same ref, new `cardVersion`).
+@MainActor @Test func aChangeNamesTheCardVersionHeSaw() {
+    let cards = ThreadRequests(cache: nil)
+    cards.beginDraftEdit(.init(ref: "a", title: "Reply", matter: nil, kind: .byWords, cardVersion: "0104321d383d0c65"))
+    #expect(cards.commitDraftEdit("Shorter") == .revising("a", "Shorter", cardVersion: "0104321d383d0c65"))
+}
+
 /// His edit of a draft holds its matter while open; unchanged, it hands the matter back and sends nothing; changed,
 /// it is the answer replacing the card with his exact text.
 @MainActor @Test func aDraftEditHoldsItsMatterAndSendsOnlyAChange() async throws {

@@ -11,7 +11,8 @@ public enum RatingMark: String, UnknownTolerant, Encodable, Sendable {
 public struct AnswerRequest: Codable, Sendable, Equatable {
     public var ref: String
     public var options: [String]
-    /// Digest of the card's act-read fields (`RequestForOwner.cardVersion`), sent on acting answers and `edit`; nil on `later`, `revise`, `undo`, `rate`.
+    /// Digest of the card's act-read fields (`RequestForOwner.cardVersion`), sent on acting answers, `edit` and `revise`
+    /// (Life refuses a change to words he didn't see); nil on `later`, `undo`, `rate`.
     public var cardVersion: String?
     public var note: String?
     public var person: String?
@@ -67,9 +68,9 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     public static func editing(_ ref: String, bubbles: [Edit.Bubble], cardVersion: String? = nil) -> Self {
         Self(ref: ref, options: [], edit: Edit(bubbles: bubbles), cardVersion: cardVersion)
     }
-    /// His "Change something…" on the draft card `ref`: his words, alone.
-    public static func revising(_ ref: String, _ words: String) -> Self {
-        var request = Self(ref: ref, options: [])
+    /// His "Change something…" on the draft card `ref`: his words, alone, on the version he saw (`cardVersion`).
+    public static func revising(_ ref: String, _ words: String, cardVersion: String? = nil) -> Self {
+        var request = Self(ref: ref, options: [], cardVersion: cardVersion)
         request.revise = words
         return request
     }
