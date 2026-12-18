@@ -23,8 +23,26 @@ import { SEND_GUARD_HOOK } from "../send-guard";
 // entry, nor one at that entry's address; his instructions after the agent's standing rules; and none of his hooks,
 // plugins, account apps or Codex memories. SECURITY.md, "Agents", says what such a server can see.
 
+/**
+ * T3's own servers in every session it runs (`t3-code`, and `t3-code-direct` for `delegate_task` and `t3_thread_wait`):
+ * launching, steering, waiting on and reading other threads, worktrees, pull requests. Life's agents get none of them:
+ * work goes on only through Life (`forward_owner_ask_to_agent`, an assignment), never a thread of the agent's own.
+ * T3 sets their address per thread on Codex's session layer, which keeps this file's `enabled = false`. Codex refuses
+ * the whole file for a server with no transport, so each gets a loopback address it never calls (it is off) until T3's.
+ */
+export const T3_OWN_SERVERS = ["t3-code", "t3-code-direct"] as const;
+export const T3_OWN_SERVER_OFF = {
+  enabled: false,
+  url: "http://127.0.0.1:1/t3-off",
+} as const;
+
 /** The names Life's own servers take in a session, never his. */
-const RESERVED = new Set(["life", AGENT_SERVICE_ID, READS_SERVER]);
+const RESERVED = new Set<string>([
+  "life",
+  AGENT_SERVICE_ID,
+  READS_SERVER,
+  ...T3_OWN_SERVERS,
+]);
 
 /** His MCP servers and skill switches, from his `config.toml` in `source`; none when it is missing or unreadable. */
 export function readOwnerCodexTools(source: string): {
@@ -78,7 +96,8 @@ export function tomlOf(v: unknown): string {
 }
 
 /**
- * Life's `config.toml` for the home: his servers and skill switches, his plugins, apps and memories off. Pure. His
+ * Life's `config.toml` for the home: his servers and skill switches; T3's own servers, Codex's subagents, his plugins,
+ * apps and memories off. Pure. His
  * servers and skills are top-level keys, so they come before the first table header: after `[features]` they would be
  * its keys, and Codex refuses the whole file (then the guard's trust check, and every ask, fails).
  */
@@ -89,12 +108,21 @@ export function codexConfigOf(tools: ReturnType<typeof readOwnerCodexTools>) {
       ([name, server]) =>
         `mcp_servers.${JSON.stringify(name)} = ${tomlOf(server)}`
     ),
+    ...T3_OWN_SERVERS.map(
+      (name) =>
+        `mcp_servers.${JSON.stringify(name)} = ${tomlOf(T3_OWN_SERVER_OFF)}`
+    ),
     ...(tools.skills ? [`skills = ${tomlOf(tools.skills)}`] : []),
     "",
     "[features]",
     "apps = false",
     "memories = false",
     "plugins = false",
+    "",
+    // Codex's own subagents (`spawn_agent`, `followup_task`, `wait_agent`: its collaboration tools) stay off too: the
+    // model catalog turns them on whatever the `multi_agent` features say, and this alone removes them.
+    "[agents]",
+    "enabled = false",
     "",
   ].join("\n");
 }

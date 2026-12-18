@@ -14,6 +14,8 @@ import {
   codexHookArgsOf,
   codexInstructionsOf,
   readOwnerCodexTools,
+  T3_OWN_SERVER_OFF,
+  T3_OWN_SERVERS,
   writeCodexHome,
 } from "./t3-codex-home";
 
@@ -38,6 +40,8 @@ const ownerHome = () => {
       'command = "fake"',
       "[mcp_servers.LIFE_CONNECTOR]",
       'command = "fake"',
+      "[mcp_servers.t3-code]",
+      'url = "http://127.0.0.1:2/mcp"',
       "[mcp_servers.docs]",
       'url = "https://mcp.example.test/mcp"',
       "startup_timeout_sec = 20",
@@ -74,6 +78,7 @@ test("codex-config-servers-under-features: his servers and skills read as top-le
   const { source } = ownerHome();
   const parsed = Bun.TOML.parse(codexConfigOf(readOwnerCodexTools(source)));
   expect(parsed).toEqual({
+    agents: { enabled: false },
     features: { apps: false, memories: false, plugins: false },
     mcp_servers: {
       docs: {
@@ -87,8 +92,35 @@ test("codex-config-servers-under-features: his servers and skills read as top-le
         command: "notes",
         env: { NOTES_HOME: "/tmp/made-up-notes" },
       },
+      "t3-code": T3_OWN_SERVER_OFF,
+      "t3-code-direct": T3_OWN_SERVER_OFF,
     },
     skills: { disabled: ["x"] },
+  });
+});
+
+// Regression case: t3-orchestration-tools-listed. T3 gives every session it runs its own servers (`t3-code`; Codex's
+// direct-only `t3-code-direct` with `delegate_task` and `t3_thread_wait`), and Codex its own subagents: a Life agent
+// could start, steer and read threads outside Life. Life's home switches them all off, for the main session and
+// workers alike, and a server of his under T3's names never turns them back on.
+test("t3-orchestration-tools-listed: T3's own servers and Codex's subagents are off in the home every turn loads", () => {
+  const { dir, source } = ownerHome();
+  const home = join(dir, "home");
+  writeCodexHome(home, source);
+  // Each keeps a transport: Codex refuses the whole file for a server with none (then every turn fails).
+  const off = Object.fromEntries(
+    T3_OWN_SERVERS.map((name) => [name, T3_OWN_SERVER_OFF])
+  );
+  expect(
+    Bun.TOML.parse(readFileSync(join(home, "config.toml"), "utf8"))
+  ).toMatchObject({
+    agents: { enabled: false },
+    mcp_servers: off,
+  });
+  // A second Life's home (none of his servers) is held the same way.
+  expect(Bun.TOML.parse(codexConfigOf({ servers: {} }))).toMatchObject({
+    agents: { enabled: false },
+    mcp_servers: off,
   });
 });
 
