@@ -75,6 +75,12 @@ export function jobOf(kernel: () => JobKernel) {
   }
 
   return {
+    close() {
+      if (made?.job && made.kernel) {
+        made.kernel.close(made.job);
+        made.job = null;
+      }
+    },
     add(pid: number): Containment {
       const { job, kernel: k } = opened();
       if (!(job && k)) {
@@ -136,4 +142,5 @@ function windowsKernel(): JobKernel {
 }
 
 /** The supervisor's one job: its children, setup's helper commands and the tray go in it (`children.ts`, `superviseCommand`). */
-export const supervisorJob = jobOf(windowsKernel);
+export const windowsJob = () => jobOf(windowsKernel);
+export const supervisorJob = windowsJob();

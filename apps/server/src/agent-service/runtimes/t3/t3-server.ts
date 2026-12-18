@@ -8,15 +8,16 @@ import {
   writeSync,
 } from "node:fs";
 import { createServer } from "node:net";
-import { join } from "node:path";
+import { join, posix, win32 } from "node:path";
 import { z } from "zod";
 import { sameSecret } from "../../../core/hash";
 import { held, releasePath, takeOwned } from "../../../core/lock";
 import { LIFE_STATE_DIR } from "../../../core/paths";
-import { embeddedT3Dir } from "../../../core/platform";
+import { embeddedT3Dir, WINDOWS } from "../../../core/platform";
 import { allowlistEnv, killGroup } from "../../../core/proc";
 import { writePrivate } from "../../../core/secret";
 import { EMBEDDED_T3_PORT } from "../../../host/connector/connector-http";
+import { windowsJob } from "../../../host/windows/job-object";
 
 // The embedded T3 server: Life's private T3 backend, launched by the agent service as an attached foreground child
 // (plan/2026-12-18-t3-cutover/connection.md, "One permission experience"). One launcher at a time holds its base folder;
@@ -24,7 +25,7 @@ import { EMBEDDED_T3_PORT } from "../../../host/connector/connector-http";
 // its own port, in a private base folder under Life's state, with an allowlisted environment, and hands it its secrets
 // through a bootstrap pipe, never the command line or the environment. It counts as started only once it proves, over
 // a fresh challenge, that it holds this launch's readiness secret: a stale listener or another launch can't pass.
-// It leads its own process group: Stop ends the whole group, and T3's own launcher watch (`--bootstrap-fd` in desktop
+// Stop ends its Windows job or POSIX process group. T3’s launcher watch (`--bootstrap-fd` in desktop
 // mode: `apps/server/src/launcherWatch.ts` at the pin) ends it when the launcher is gone. Nothing sends it work here.
 // Privacy: the server listens on 127.0.0.1 only and reaches nothing at idle (SECURITY.md, "What leaves the Mac": the
 // embedded T3 server). Off: agents off (the `agentService` output), which never launches it.
@@ -127,11 +128,17 @@ export interface EmbeddedT3Files {
 }
 
 /** The bundled server in `dir` (`LIFE_EMBEDDED_T3_DIR`: Life.app's `Contents/Resources/t3`, or a build's `--out`). */
-export const embeddedT3FilesOf = (dir: string): EmbeddedT3Files => ({
-  bin: join(dir, "dist", "bin.mjs"),
-  dir,
-  node: join(dir, "bin", "node"),
-});
+export function embeddedT3FilesOf(
+  dir: string,
+  windows = WINDOWS
+): EmbeddedT3Files {
+  const path = windows ? win32 : posix;
+  return {
+    bin: path.join(dir, "dist", "bin.mjs"),
+    dir,
+    node: path.join(dir, "bin", windows ? "node.exe" : "node"),
+  };
+}
 
 /** The private base folder: T3's own home (`--base-dir`), never a personal T3's `~/.t3`. */
 export const EMBEDDED_T3_BASE = join(LIFE_STATE_DIR, "agent-service", "t3");
@@ -194,7 +201,7 @@ export const READINESS_PATH = "/.well-known/t3/desktop-readiness";
 
 export interface T3Launch {
   args: string[];
-  /** The one line written to the bootstrap pipe (fd 3), then closed. */
+  /** One line on the private pipe, then EOF. Windows uses stdin, macOS uses fd 3. */
   bootstrap: string;
   cwd: string;
   env: Record<string, string | undefined>;
@@ -212,21 +219,32 @@ export interface T3Launch {
  * - `T3CODE_TELEMETRY_ENABLED=false` and `DO_NOT_TRACK=1`: no product analytics;
  * - `shellEnvironmentPrepared: true`: it doesn't read his login shell's environment.
  */
-export function t3LaunchOf(input: {
-  base: string;
-  files: EmbeddedT3Files;
-  now: number;
-  port: number;
-  secrets: T3LaunchSecrets;
-}): T3Launch {
+export function t3LaunchOf(
+  input: {
+    base: string;
+    files: EmbeddedT3Files;
+    now: number;
+    port: number;
+    secrets: T3LaunchSecrets;
+  },
+  windows = WINDOWS
+): T3Launch {
+  const path = windows ? win32 : posix;
   const { base, files, port, secrets } = input;
-  const home = join(base, "home");
+  const home = path.join(base, "home");
+  const system = process.env.SystemRoot ?? "C:\\Windows";
   return {
     args: [
       files.node,
       files.bin,
       ...["--mode", "desktop", "--host", "127.0.0.1", "--port", String(port)],
-      ...["--base-dir", base, "--no-browser", "--bootstrap-fd", "3"],
+      ...[
+        "--base-dir",
+        base,
+        "--no-browser",
+        "--bootstrap-fd",
+        windows ? "0" : "3",
+      ],
     ],
     bootstrap: `${JSON.stringify({
       desktopAppUpdate: false,
@@ -245,24 +263,47 @@ export function t3LaunchOf(input: {
       tailscaleServeEnabled: false,
       tailscaleServePort: 443,
     })}\n`,
-    cwd: join(base, "work"),
+    cwd: path.join(base, "work"),
     env: allowlistEnv(T3_ENV_KEYS, {
       DO_NOT_TRACK: "1",
       HOME: home,
-      PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
+      PATH: windows
+        ? [
+            path.join(files.dir, "bin"),
+            path.join(files.dir, "..", "tools", "git", "cmd"),
+            path.join(system, "System32"),
+            path.join(system, "System32", "WindowsPowerShell", "v1.0"),
+            system,
+          ].join(";")
+        : "/usr/bin:/bin:/usr/sbin:/sbin",
+      ...(windows
+        ? {
+            APPDATA: path.join(home, "AppData", "Roaming"),
+            COMSPEC: path.join(system, "System32", "cmd.exe"),
+            LOCALAPPDATA: path.join(home, "AppData", "Local"),
+            PATHEXT: ".COM;.EXE;.BAT;.CMD",
+            SystemRoot: system,
+            TEMP: path.join(base, "tmp"),
+            TMP: path.join(base, "tmp"),
+            USERPROFILE: home,
+            WINDIR: system,
+          }
+        : {}),
       T3CODE_LAN: "false",
       T3CODE_TELEMETRY_ENABLED: "false",
-      TMPDIR: join(base, "tmp"),
+      TMPDIR: path.join(base, "tmp"),
     }),
   };
 }
 
-/** A started child: its pid (its process group's too), its end, and the parent's end of its bootstrap pipe. */
-export interface T3Child {
-  bootstrapFd: number;
+/** Windows hands off bootstrap inside spawn after containment. On macOS the caller writes to the extra pipe. */
+export type T3Child = {
   exited: Promise<number | null>;
   pid: number;
-}
+} & (
+  | { bootstrapFd: number; closeJob?: never }
+  | { bootstrapFd?: never; closeJob: () => void }
+);
 
 /** What a start touches outside itself; tests give fakes, so no unit test spawns a process or opens a port. */
 export interface T3ServerDeps {
@@ -286,12 +327,12 @@ export interface T3Server {
   exited: Promise<number | null>;
   pid: number;
   port: number;
-  /** Stops the whole process group: SIGTERM, then SIGKILL past the grace; releases the base folder. Idempotent. */
+  /** Closes the Windows job or stops the POSIX group (SIGTERM, then SIGKILL past the grace), releases the base folder. Idempotent. */
   stop: () => Promise<void>;
   url: string;
 }
 
-export const T3_READY_TIMEOUT_MS = 60_000;
+export const T3_READY_TIMEOUT_MS = WINDOWS ? 120_000 : 60_000;
 export const T3_STOP_GRACE_MS = 8000;
 const READY_EVERY_MS = 250;
 
@@ -366,8 +407,15 @@ export async function startT3Server(
   let ended: number | null | "running" = "running";
   // The moment the server ends, whatever it left in its group goes too; after that its id is never signalled again
   // (a pid that is free can be reused).
+  const stopTree = (signal: NodeJS.Signals) => {
+    if (child.closeJob) {
+      child.closeJob();
+    } else {
+      deps.killGroup(child.pid, signal);
+    }
+  };
   void child.exited.then((code) => {
-    deps.killGroup(child.pid, "SIGKILL");
+    stopTree("SIGKILL");
     ended = code;
   });
   const grace = o.stopGraceMs ?? T3_STOP_GRACE_MS;
@@ -375,24 +423,26 @@ export async function startT3Server(
   const stop = () => {
     stopping ??= (async () => {
       if (ended === "running") {
-        deps.killGroup(child.pid, "SIGTERM");
+        stopTree("SIGTERM");
         await Promise.race([child.exited, deps.sleep(grace)]);
       }
       if (ended === "running") {
         // The leader past its grace, and whatever its group still holds.
-        deps.killGroup(child.pid, "SIGKILL");
+        stopTree("SIGKILL");
         await Promise.race([child.exited, deps.sleep(grace)]);
       }
       release();
     })();
     return stopping;
   };
-  try {
-    writeSync(child.bootstrapFd, launch.bootstrap);
-  } catch {
-    // A child that died before reading: the wait below reports its exit.
-  } finally {
-    closeSync(child.bootstrapFd);
+  if (child.bootstrapFd !== undefined) {
+    try {
+      writeSync(child.bootstrapFd, launch.bootstrap);
+    } catch {
+      // A child that died before reading: the wait below reports its exit.
+    } finally {
+      closeSync(child.bootstrapFd);
+    }
   }
   const url = `http://127.0.0.1:${port}`;
   const deadline = deps.now() + (o.readyTimeoutMs ?? T3_READY_TIMEOUT_MS);
@@ -438,7 +488,38 @@ export const isLoopbackPortFree = (port: number) =>
     });
   });
 
-/** The real boundary: Bun's spawn in a new process group, a log file, the network. */
+/** No bootstrap until the server and its descendants belong to the launcher. */
+export function containWindowsT3(
+  proc: {
+    pid: number;
+    exited: Promise<number | null>;
+    kill(): void;
+    stdin: Pick<Bun.FileSink, "write" | "end">;
+  },
+  job: ReturnType<typeof windowsJob>,
+  bootstrap: string
+): T3Child {
+  try {
+    if (job.add(proc.pid) !== "contained") {
+      throw new Error("Windows could not contain Life’s T3 server");
+    }
+  } catch (error) {
+    try {
+      proc.kill();
+    } finally {
+      job.close();
+    }
+    throw error;
+  }
+  const handoff = async () => {
+    await proc.stdin.write(bootstrap);
+    await proc.stdin.end();
+  };
+  void handoff().catch(job.close);
+  return { closeJob: job.close, exited: proc.exited, pid: proc.pid };
+}
+
+/** The real boundary: Bun's spawn in a Windows job or POSIX process group, a log file, the network. */
 export const REAL_T3_SERVER_DEPS: T3ServerDeps = {
   askReadiness: async (url, challenge) => {
     const r = await fetch(`${url}${READINESS_PATH}?challenge=${challenge}`, {
@@ -454,6 +535,17 @@ export const REAL_T3_SERVER_DEPS: T3ServerDeps = {
   spawn: (launch, logFile) => {
     const out = openSync(logFile, "a", 0o600);
     try {
+      if (WINDOWS) {
+        // Own the complete tree before releasing the private stdin handshake.
+        const job = windowsJob();
+        const proc = Bun.spawn(launch.args, {
+          cwd: launch.cwd,
+          env: launch.env,
+          stdio: ["pipe", out, out],
+          windowsHide: true,
+        });
+        return containWindowsT3(proc, job, launch.bootstrap);
+      }
       const proc = Bun.spawn(launch.args, {
         cwd: launch.cwd,
         detached: true,

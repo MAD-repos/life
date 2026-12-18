@@ -113,3 +113,14 @@ test("no kernel32 to call (off Windows, or FFI refused) is no job, tried once, w
   expect(job.add(8)).toBe("no job");
   expect(tries).toBe(1);
 });
+
+test("closing the server job ends containment once and refuses later children", () => {
+  const { calls, kernel, made } = fakeKernel();
+  const job = jobOf(() => kernel);
+  expect(job.add(7)).toBe("contained");
+  job.close();
+  job.close();
+  expect(job.add(8)).toBe("no job");
+  expect(made()).toBe(1);
+  expect(calls.filter((call) => call === "close 100")).toHaveLength(1);
+});

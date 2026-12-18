@@ -21,6 +21,7 @@ import type { T3Client } from "./t3-client";
 import { T3CallFailed, t3ClientOf } from "./t3-client";
 import type { T3Prepared, T3RuntimeDeps } from "./t3-runtime";
 import {
+  prepareT3Providers,
   REAL_T3_RUNTIME_DEPS,
   t3RuntimeOf,
   t3RuntimesOf,
@@ -1022,4 +1023,21 @@ test("Pi refuses permanent keys and records the managed route's provider charge"
     tokensIn: 40,
     tokensOut: 10,
   });
+});
+
+test("Windows prepares no provider or tool bridge, even for an existing thread", async () => {
+  const f = fakeT3();
+  const prepared = await prepareT3Providers(true);
+  expect(prepared.homes).toEqual({});
+  expect(prepared.providerInstances).toEqual({});
+  expect(prepared.mcpServers).toEqual({});
+  const set = t3RuntimesOf({ ...f.deps, prepare: async () => prepared });
+  for (const name of ["claude", "codex", "pi"] as const) {
+    const runtime = set.runtime(name);
+    expect(await runtime.block()).toContain("Windows");
+    await expect(
+      runtime.talk(agent(), "existing", "go", () => undefined)
+    ).rejects.toBeInstanceOf(PrePromptCancelled);
+  }
+  expect(f.calls.filter((c) => c.kind === "launch")).toEqual([]);
 });

@@ -24,3 +24,11 @@ Do not claim an authenticated user turn from synthetic tests.
 
 Track Windows local transcription separately. The current host has no local speech service launcher on Windows.
 PostHog onboarding diagnostics are deferred. Keep both reporting choices opt-in and never collect login output.
+
+## Reusable Windows launcher
+
+The pilot's standalone server passed a synthetic Windows readiness challenge and process cleanup check.
+Keep the launch code and PowerShell guard checks. The hand-assembled server folder is excluded from the build.
+The next installer needs a reproducible Windows bundle from the current pin, with verified native dependencies.
+Before enabling agents, verify the installed hooks, a managed turn and restart on Windows. The earlier probe
+does not establish any of those results. Keep provider instances and tool bridges empty in the meantime.

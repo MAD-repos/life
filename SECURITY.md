@@ -126,7 +126,7 @@ instruction only, as does a one-off project's first look staying read-only on hi
 in, those lines may hold whatever the adapter printed. Its door
 is on loopback only; each agent's key is derived from the agent service's key and reaches the sessions the agent service starts in their environment: any process of his can derive it, as it can read `agent-service.key`. The key names an agent; it is no wall between his own processes.
 What an agent of his own did beyond reading is kept on his Mac as one line per call (`core/agent-acts.ts`, beside the
-guard on every runtime): the programs a shell ran with their subcommand, the files a writer changed, an outside tool's
+guard on every runtime): the programs a shell ran with their subcommand (for PowerShell, only the leading cmdlet name when recognized), the files a writer changed, an outside tool's
 name; never a command's arguments, a file's contents or a tool's input. Only his action log reads it; nothing leaves the Mac.
 When he tells Ask Life that Life got something in memory wrong, the main session investigates with its reads and corrects memory directly (`correct_memory`, requiring `said` verbatim from his ask); for an app or behavior bug it may offer an anonymized feedback mail draft to `DEVELOPER_CONTACT` (`submit_request_for_owner`), sent only on his Send. Paused exports (`pausedImportsNow`, `host/integrations/paused-import-requests.ts`) are offered deterministically by watcher code as an email draft card carrying only the zero-PII shape report, never run through a model.
 Besides the agent service, Life starts no agent. An agent run is outside Life's boundary: it has
@@ -207,7 +207,9 @@ The embedded T3 server (`apps/server/src/agent-service/runtimes/t3/t3-server.ts`
 tunnel (`--host 127.0.0.1`, `tailscaleServeEnabled: false`, `T3CODE_LAN=false`). Its admin sign-in is a bootstrap
 secret handed over a pipe at launch, never on disk, on a command line or in its environment; it counts as started only
 once it answers a fresh challenge with this launch's readiness secret, so a stale or foreign listener on the port is
-refused rather than trusted. It runs as Life's attached child with an allowlisted environment (none of Life's keys or
+refused rather than trusted. On Windows, Life requires a kill-on-close job before writing the bootstrap line to the
+child's stdin. The Windows launcher supplies no provider instances or tool bridges. Memory sign-in stays separate.
+It runs as Life's attached child with an allowlisted environment (none of Life's keys or
 the Keychain's) and its own home under `LIFE_STATE_DIR/agent-service/t3`, apart from any personal T3. Nothing sends it
 his asks and his agents' full-power turns once the agent service runs, on his own Life and on a second Life on other
 data (a demo, a synthetic proof) alike. The only other way in is for the owner's own T3 app to inspect it:

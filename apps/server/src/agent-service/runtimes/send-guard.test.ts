@@ -245,6 +245,13 @@ test("the hook's own command: exit 2 with the reason for a send, 0 for a read, 2
       stdin: JSON.stringify(call),
     });
   const withFacts = { LIFE_SEND_FACTS: JSON.stringify(facts) };
+  const powershell = {
+    tool_name: "PowerShell",
+    tool_input: { command: "GH.EXE PR COMMENT" },
+  };
+  expect((await run(powershell, withFacts)).code).toBe(2);
+  const post = { ...powershell, hook_event_name: "PostToolUse" };
+  expect((await run(post, withFacts)).stdout).toContain("additionalContext");
   const send = await run(bash("imsg send --to +15550100 hi"), withFacts);
   expect([send.code, send.stderr]).toEqual([
     2,
@@ -492,5 +499,26 @@ describe("tool-rename-authority", () => {
         sendRefusalOf(mcp(`life__${name.slice(0, -1)}_0123456789ab`), facts)
       ).toBeDefined();
     }
+  });
+});
+
+test("Windows Claude checks PowerShell commands and logs only their actions", () => {
+  const call = (command: string) => ({
+    tool_input: { command },
+    tool_name: "PowerShell",
+  });
+  for (const command of [
+    "GOG.EXE GMAIL SEND",
+    '& "C:\\Life App\\life.exe" sign-in claude',
+    "GH.exe pr comment",
+    "Send-MailMessage -Subject hello",
+    "resend.exe emails send --to other@example.com",
+  ]) {
+    expect(sendRefusalOf(call(command), facts)).toBeDefined();
+  }
+  expect(sendRefusalOf(call("Get-Location"), facts)).toBeUndefined();
+  expect(agentActOf(call("Set-Content confidential value"))).toEqual({
+    target: "Set-Content",
+    tool: "PowerShell",
   });
 });

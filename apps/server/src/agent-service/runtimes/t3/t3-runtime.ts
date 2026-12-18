@@ -9,7 +9,7 @@ import { sha256Hex } from "../../../core/hash";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { AGENT_ACTS, LIFE_CODE_DIR } from "../../../core/paths";
-import { isOwnLife } from "../../../core/platform";
+import { isOwnLife, WINDOWS } from "../../../core/platform";
 import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
 import {
   claudeInstalled,
@@ -246,7 +246,20 @@ function preparePi() {
 }
 
 /** The real preparation: each runtime's instance, one failing never keeping the other off; the tool bridges for both. */
-async function prepareReal(): Promise<T3Prepared> {
+export async function prepareT3Providers(
+  windows = WINDOWS
+): Promise<T3Prepared> {
+  // Setup's memory login is independent. No Windows agent probes, logins or tools
+  // until the packaged provider, its hooks and a full turn are verified together.
+  if (windows) {
+    const why = "Life’s agents aren’t available on Windows yet.";
+    return {
+      blocked: { claude: why, codex: why, pi: why },
+      homes: {},
+      mcpServers: {},
+      providerInstances: {},
+    };
+  }
   if (SHIM === undefined) {
     throw new Error(
       "Life's T3 tool bridge is missing: no agent starts without its tools"
@@ -343,7 +356,7 @@ export const REAL_T3_RUNTIME_DEPS: T3RuntimeDeps = {
       db.close();
     }
   },
-  prepare: prepareReal,
+  prepare: prepareT3Providers,
   spendingStop: inTurnSpendingStop,
   unnotedSessions: () => {
     const db = openAgentServiceStore();

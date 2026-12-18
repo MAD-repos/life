@@ -48,6 +48,7 @@ const SEND_TOOL = /(^|_)(send|reply|forward)(_|$)/i;
 const EVENT_TOOL = /(^|_)(create|update)_event$/;
 const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
 const SEND_COMMANDS = [
+  /\bsend-mailmessage\b/i,
   /\bgog\b[^\n|;&]*\bgmail\b[^\n|;&]*\b(send|reply|reply-all|replyall|forward|fwd|post)\b/,
   /\bgog\b[^\n|;&]*\bcalendar\b[^\n|;&]*--attendees?\b/,
   /\bimsg\s+send\b/,
@@ -232,9 +233,20 @@ export function sendRefusalOf(
   c: GuardedCall,
   f: SendFacts
 ): string | undefined {
-  const text = textOf(c);
+  // Windows shell commands are case insensitive. Treat a quoted path to
+  // life.exe or gh.exe like its bare command, including after the call operator.
+  const powershell = c.tool_name.toLowerCase() === "powershell";
+  const call = powershell ? { ...c, tool_name: "Bash" } : c;
+  const raw = textOf(call);
+  const text = powershell
+    ? raw
+        .toLowerCase()
+        .replace(/\b(life|gh|gog|resend)(?:\.exe)?["']?(?=\s)/g, "$1")
+    : raw;
   for (const rule of SEND_RULES) {
-    const why = rule.why(c, text, f);
+    const why =
+      rule.why(call, raw, f) ??
+      (powershell ? rule.why(call, text, f) : undefined);
     if (why) {
       return `Life's send guard refused this (${rule.name}): ${why}`;
     }
@@ -284,7 +296,7 @@ const FILE_REDIRECT = /(^|[^<>\d-])\d*>>?\s*(?!&|\/dev\/null\b)[^\s|;&]/;
 const QUOTED = /'[^']*'|"[^"]*"/g;
 /** How a redirection's write is named in the action log: never its path. */
 const REDIRECT_WRITE = "> file";
-const SHELL_TOOLS = new Set(["Bash", "bash", "powershell"]);
+const SHELL_TOOLS = new Set(["Bash", "bash"]);
 /** An outside tool that only reads, by its name's start. */
 const READ_TOOL =
   /^(read|get|list|search|find|fetch|query|describe|show|view)/i;
@@ -320,6 +332,14 @@ export function agentActOf(
     return undefined;
   }
   const input = (c.tool_input ?? {}) as { command?: unknown };
+  if (tool.toLowerCase() === "powershell") {
+    // A cmdlet's next word can be private data, not a subcommand. Record only its name.
+    const name =
+      typeof input.command === "string"
+        ? /^\s*([a-z]+-[a-z]+)(?=\s|$)/i.exec(input.command)?.[1]
+        : undefined;
+    return { target: name ?? "", tool };
+  }
   if (SHELL_TOOLS.has(tool)) {
     const programs =
       typeof input.command === "string" ? programsOf(input.command) : [];
