@@ -20,8 +20,8 @@ import { logEvents, logFileOf } from "../../core/log";
 import { pushIdOf } from "../../core/push-id";
 import { cursorAt } from "../../memory/asks/draft";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as corrections from "../../memory/corrections/corrections";
+import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
@@ -335,8 +335,9 @@ test("push-locked-deleted: while a run holds the lock, a card he deleted never p
   held.mockReturnValue(true);
   const { id } = await ask();
   const gone = spyOn(corrections, "deletionsNow").mockReturnValue({
+    ...NO_DELETIONS,
     refs: new Set([id]),
-  } as never);
+  });
   try {
     await pushNewRequestsIfChanged();
   } finally {

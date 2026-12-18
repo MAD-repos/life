@@ -18,6 +18,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { StoredDraft } from "../../memory/asks/draft";
+import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { rateSubmittedRequest } from "../../memory/owner-requests/owner-request-after-answer";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
@@ -772,16 +773,13 @@ it("thread-step-deleted: a closed card on a step he deleted leaves his conversat
   );
   recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, asked);
   await answerSubmittedRequest(id, ["yes"], undefined, { via: "connector" });
-  const refs = async () =>
-    ((await readLifeConversation()) as { items: { ref?: string }[] }).items.map(
-      (i) => i.ref
-    );
+  const refs = async () => JSON.stringify(await readLifeConversation());
   expect(await refs()).toContain(id);
   spies.push(
     spyOn(
       await import("../../memory/corrections/corrections"),
       "deletionsNow"
-    ).mockReturnValue({ refs: new Set(["obs_0000000000c7"]) } as never)
+    ).mockReturnValue({ ...NO_DELETIONS, refs: new Set(["obs_0000000000c7"]) })
   );
   expect(await refs()).not.toContain(id);
 });

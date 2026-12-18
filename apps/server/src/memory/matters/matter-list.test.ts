@@ -4,8 +4,8 @@ import { clock, DAY, HOUR } from "../../core/clock";
 import { INFERRED_PREFIX } from "../../records/inferred-person";
 import { gateMatterFixture } from "../../test-data/test-matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as corrections from "../corrections/corrections";
+import { NO_DELETIONS } from "../corrections/deletions";
 import * as icons from "../ledger/icon-picks";
 import { recordDelivered } from "../owner-requests/owner-request-delivery";
 import { submitOwnerRequest } from "../owner-requests/submit-owner-request";
@@ -608,8 +608,9 @@ test("matter-row-visibility: a row waits on his answer to a card its page shows;
   );
   expect(ids()).toContain(id);
   const gone = spyOn(corrections, "deletionsNow").mockReturnValue({
+    ...NO_DELETIONS,
     refs: new Set([id]),
-  } as never);
+  });
   try {
     expect(ids()).not.toContain(id);
   } finally {
