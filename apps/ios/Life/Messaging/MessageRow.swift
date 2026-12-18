@@ -184,7 +184,7 @@ struct MessageRow: View {
                 if let link = message.link, let url = link.url.flatMap(URL.init(string:)) {
                     LinkCard(
                         url: url, line: link.description, title: link.title,
-                        picture: link.image.flatMap { thumbnails[$0] }, time: time, delivery: page.delivery(of: message)
+                        picture: link.image.flatMap(thumbnail), time: time, delivery: page.delivery(of: message)
                     )
                     .overlay {
                         messageHighlight(Metrics.Radius.control, isHighlighted && shownText.isEmpty && captioned == nil)
@@ -291,13 +291,13 @@ struct MessageRow: View {
                 loadWords: { await life.messaging.voiceNoteWords(of: message.id) }, time: time,
                 isHighlighted: isHighlighted)
         } else {
-            let thumb = thumbnails[file.token]
+            let thumb = thumbnail(file.token)
             Button {
                 openFile(file)
             } label: {
                 FileBubble(
                     kind: Self.kind(of: file), name: file.name ?? ChatPage.word(of: file.kind), size: file.size,
-                    look: look, isMine: isMine, decodedThumb: thumb,
+                    look: look, isMine: isMine, decodedThumb: thumb, aspect: Self.aspect(of: file),
                     hasFailed: failedThumbnails.contains(file.token), isPresent: file.present, open: chat.open,
                     isCaptioned: isCaptioned,
                     time: isCaptioned ? nil : time,
@@ -487,16 +487,21 @@ struct MessageRow: View {
         }
     }
 
-    /// Decoded display images belong only to the visible row; URLCache is the sole byte cache.
+    /// A thumb decoded for this row, or kept from an earlier pass: a row scrolled back into view draws its picture at
+    /// once, never its spinner again.
+    private func thumbnail(_ token: String) -> UIImage? { thumbnails[token] ?? ChatThumbs.image(token) }
+
+    /// Each thumb read once and decoded once while the app runs (`ChatThumbs`); URLCache keeps the bytes.
     private func readThumbnails() async {
         let tokens =
             message.files.filter { $0.present && ($0.kind == .photo || $0.kind == .video) }.map(\.token)
             + [message.link?.image].compactMap(\.self)
-        for token in tokens {
+        for token in tokens where thumbnail(token) == nil {
             guard !Task.isCancelled else { return }
             if let data = try? await page.readFile(token: token, form: .thumb),
                 let image = await ImageDecoding.image(data, maxPixels: 512)
             {
+                ChatThumbs.keep(image, for: token)
                 thumbnails[token] = image
             } else if !Task.isCancelled {
                 failedThumbnails.insert(token)
@@ -552,4 +557,24 @@ struct MessageRow: View {
 extension ChatPicture {
     /// Its one picture's id; nil for a stack.
     fileprivate var oneID: String? { if case .one(let id) = self { id } else { nil } }
+}
+
+/// Decoded chat thumbs, in memory only and bounded: the system empties it under memory pressure.
+@MainActor private enum ChatThumbs {
+    private static let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 48 * 1024 * 1024
+        // Dropped with the file cache: a photo he hid, or another pairing's, is never kept decoded.
+        _ = NotificationCenter.default.addObserver(
+            forName: MessagingStore.decodedChatFilesDropped, object: nil, queue: .main
+        ) { _ in cache.removeAllObjects() }
+        return cache
+    }()
+
+    static func image(_ token: String) -> UIImage? { cache.object(forKey: token as NSString) }
+
+    static func keep(_ image: UIImage, for token: String) {
+        let pixels = image.size.width * image.scale * image.size.height * image.scale
+        cache.setObject(image, forKey: token as NSString, cost: Int(pixels) * 4)
+    }
 }

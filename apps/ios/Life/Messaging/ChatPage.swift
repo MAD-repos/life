@@ -26,6 +26,9 @@ struct ChatPage: View {
     @State private var didOpen = false
     @State private var position = ScrollPosition(idType: MessageRef.self)
     @State private var isAtBottom = true
+    /// The typing bubble's room at the foot: settled only when the page rests, so it never comes or goes under his
+    /// finger, and never while he reads above.
+    @State private var showsTyping = true
     /// The newest message drawn when he scrolled up from it: "3 new" counts what came after.
     @State private var leftAt: MessageRef?
     /// The message his long press lifted.
@@ -197,7 +200,9 @@ struct ChatPage: View {
                 if page.isReadingLater {
                     Spinner(size: .small).frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.m)
                 }
-                typing(in: chat)
+                // At the foot only while he is there: above, the dots coming and going would move what he reads (the
+                // head says who is typing).
+                if showsTyping { typing(in: chat) }
                 ChatPageSends(target: presentation.target, chat: chat)
             }
             .scrollTargetLayout()
@@ -214,21 +219,28 @@ struct ChatPage: View {
             isAtBottom = true
             position.scrollTo(edge: .bottom)
         }
-        .onScrollPhaseChange { _, phase in isScrolling = phase.isScrolling }
+        .onScrollPhaseChange { _, phase in
+            isScrolling = phase.isScrolling
+            if phase == .interacting { page.scrolled() }
+            if phase == .idle { showsTyping = isAtBottom }
+        }
         .onScrollGeometryChange(for: CGFloat.self) {
             $0.contentInsets.top
         } action: { _, top in
             topInset = top
         }
-        // Opened at the newest; at the bottom an arrival keeps it there, while above it nothing moves.
+        // Opened at the newest. Growth keeps the edge it didn't happen at still: an earlier page or a row measured above
+        // never moves what he reads, at the bottom an arrival keeps it there, and a later page (opened around an older
+        // message) lands under him.
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
-        .defaultScrollAnchor(isAtBottom ? .bottom : nil, for: .sizeChanges)
+        .defaultScrollAnchor(page.keepsBottomOnGrowth ? .bottom : .top, for: .sizeChanges)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.visibleRect.maxY >= geometry.contentSize.height - Metrics.tapTarget
         } action: { _, isAtBottom in
             self.isAtBottom = isAtBottom
+            page.isAtNewest = isAtBottom
             leftAt = isAtBottom ? nil : leftAt ?? newest
             if isAtBottom { Task { await page.readLater() } }
         }

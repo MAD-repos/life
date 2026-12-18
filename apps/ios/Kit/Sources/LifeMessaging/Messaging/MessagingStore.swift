@@ -402,6 +402,10 @@ public final class MessagingStore {
         }
     }
 
+    /// A message hidden in Life, or another pairing: screens holding decoded chat pictures drop them. Never an edit or
+    /// a marks change, which leave every file token's picture as it was.
+    public static let decodedChatFilesDropped = Notification.Name("life.decodedChatFilesDropped")
+
     /// Another pairing, or none: every list empties, and the loops start again under the new one.
     public func startOver(cache: ReadCache? = nil) {
         versionReads.startOver()
@@ -409,6 +413,7 @@ public final class MessagingStore {
         list.cache?.clear()
         list.cache = cache
         api.clearChatFileCache()
+        NotificationCenter.default.post(name: Self.decodedChatFilesDropped, object: nil)
         poll?.cancel()
         badge?.cancel()
         prefetch?.cancel()

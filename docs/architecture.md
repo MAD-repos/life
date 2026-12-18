@@ -354,7 +354,9 @@ archive schemas use their production openers. Source fixtures match the registry
 
 Messaging's phone stores own their reads: `ChatListStore` joins page-one reads of the same shape, independently of
 its callers' tasks; `MessagingStore` prefetches the top six newest chat pages sequentially into memory without read
-marks. Opening a page leaves list refreshes to the held poll while it runs.
+marks. A prefetched page shows at once on open, then reads its newest again (a draft or an arrival since). An open page
+holds every page it read until it closes, keeping only its newest after; its scroll keeps the edge growth didn't happen
+at still (`ChatPageStore.keepsBottomOnGrowth`). Opening a page leaves list refreshes to the held poll while it runs.
 Each chat is read by its enabled receipt act, which also records Life's read point, or by the marks writer, never both.
 `ChatSearchStore` shows loaded name matches immediately, cancels superseded searches and reads after a 150 ms pause.
 `LifeToken` caches Keychain credentials in process, invalidated on save, clear and a 401 reload.

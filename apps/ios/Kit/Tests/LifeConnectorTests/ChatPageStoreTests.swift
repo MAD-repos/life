@@ -73,7 +73,8 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
 
 // MARK: Pages
 
-@Test @MainActor func pagesKeepSixResumableWindowsAndCloseDropsAnOlderWindow() async throws {
+/// Regression: scrolled far up, the newest pages were dropped, so scrolling back down met a hole and a reload.
+@Test @MainActor func everyPageReadStaysHeldAndCloseKeepsTheNewest() async throws {
     let life = FakeLife()
     // 40 pages of 50: page k holds 2000 - 50k ... and its earlier cursor names page k + 1.
     life.paged = { ask in
@@ -84,12 +85,15 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let page = quietMessaging(life).page(.chat(ben))
     await page.open()
     while page.hasEarlier { await page.readEarlier() }
-    #expect(page.messages.count == 6 * 50)
-    #expect(Set(page.messages.map(\.id)).count == 6 * 50)
+    #expect(page.messages.count == 2000)
+    #expect(Set(page.messages.map(\.id)).count == 2000)
     #expect(page.messages.first?.id == msg(1) && page.holdsStart)
+    #expect(page.messages.last?.id == msg(2000) && !page.hasLater)
+    #expect(page.keepsBottomOnGrowth)
 
+    // Closed, only the newest page stays, for the next open to show at once.
     page.close()
-    #expect(page.messages.isEmpty)
+    #expect(page.messages.map(\.id) == (1951...2000).map { msg($0) })
     await page.open()
     #expect(page.messages.map(\.id) == (1951...2000).map { msg($0) })
     #expect(page.hasEarlier)
@@ -98,6 +102,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     life.paged = { _ in try wireText("life/read_messaging_chat_page_around.json") }
     await page.open(around: msg(3))
     #expect(page.hasLater)
+    #expect(page.keepsBottomOnGrowth)
     page.close()
     #expect(page.messages.isEmpty)
 }
@@ -674,7 +679,8 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(life.pageAsks.withLock { $0.first?.limit } == 20)
     #expect(life.chatActs.withLock { $0.isEmpty })
     await page.open()
-    #expect(life.pageAsks.withLock { $0.count } == count)
+    // Shown from the prefetch, then read again once: a draft or an arrival since the prefetch shows.
+    #expect(life.pageAsks.withLock { $0.count } == count + 1)
     #expect(page.unreadDividers == [msg(2)])
     #expect(life.markChanges.withLock { $0.isEmpty })
 }
@@ -700,4 +706,84 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let message = try #require(try ChatPage.parsed(pageText([1])).messages.first)
     #expect(await store.list.hide(message))
     #expect(life.chatFileCacheClears.withLock { $0 } == 3)
+}
+
+/// Regression: a page opened from its prefetch never read Life again, so a draft written since never showed.
+@Test @MainActor func aPrefetchedPageShowsADraftWrittenSince() async throws {
+    let life = FakeLife()
+    let withDraft = try wireText("life/read_messaging_chat_page_draft.json")
+    let bare = try edited("read_messaging_chat_page_draft") { page in page["draft"] = NSNull() }
+    life.paged = { _ in withDraft }
+    let page = quietMessaging(life).page(.chat(ben))
+    page.seed(try ChatPage.parsed(bare))
+    #expect(page.read.value?.draft == nil)
+    await page.open()
+    #expect(page.read.value?.draft != nil)
+}
+
+/// An arrival joins the newest held page: a close keeps it, with no second page of one message.
+@Test @MainActor func anArrivalStaysWithTheNewestPageOnClose() async throws {
+    let life = FakeLife()
+    let newest = Mutex(try pageText([1, 2], earlier: "c1"))
+    life.paged = { ask in ask.before == nil ? newest.withLock { $0 } : try pageText([0]) }
+    let store = quietMessaging(life)
+    let page = store.page(.chat(ben))
+    await page.open()
+    newest.withLock { $0 = try! pageText([2, 3], earlier: "c1") }
+    await store.apply(try fact(#""message""#))
+    page.close()
+    #expect(page.messages.map(\.id) == [msg(1), msg(2), msg(3)])
+    #expect(page.hasEarlier)
+}
+
+/// A later page (opened around an older message) grows below him: the view keeps the top still; an earlier page grows
+/// above him: the bottom.
+@Test @MainActor func growthSaysWhichEdgeToKeep() async throws {
+    let life = FakeLife()
+    life.paged = { ask in
+        if ask.after != nil { return try pageText([10, 11]) }
+        if ask.before != nil { return try pageText([1]) }
+        return try pageText([4, 5], earlier: "c0", later: "l1")
+    }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open(around: msg(4))
+    await page.readLater()
+    #expect(!page.keepsBottomOnGrowth && !page.hasLater)
+    page.scrolled()  // the newest is held now: growth from here keeps the bottom
+    #expect(page.keepsBottomOnGrowth)
+    await page.readLater()
+    await page.readEarlier()
+    #expect(page.keepsBottomOnGrowth)
+}
+
+/// A long chat read to its start and left keeps only its newest page, which is not the chat's start.
+@Test @MainActor func aCloseAfterReadingToTheStartForgetsTheStart() async throws {
+    let life = FakeLife()
+    life.paged = { ask in ask.before == nil ? try pageText([2, 3], earlier: "c1") : try pageText([1]) }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open()
+    await page.readEarlier()
+    #expect(page.holdsStart)
+    page.close()
+    #expect(!page.holdsStart)
+}
+
+/// Regression: an arrival while he reads above moved what he read; at the newest it keeps him there.
+@Test @MainActor func anArrivalKeepsTheBottomOnlyWhileHeIsThere() async throws {
+    let life = FakeLife()
+    let newest = Mutex(try pageText([1, 2], earlier: "c1"))
+    life.paged = { ask in ask.before == nil ? newest.withLock { $0 } : try pageText([0]) }
+    let store = quietMessaging(life)
+    let page = store.page(.chat(ben))
+    await page.open()
+    page.isAtNewest = false
+    newest.withLock { $0 = try! pageText([2, 3], earlier: "c1") }
+    await store.apply(try fact(#""message""#))
+    #expect(!page.keepsBottomOnGrowth)
+    page.scrolled()  // he scrolls on: an earlier page or a row measured above keeps the bottom again
+    #expect(page.keepsBottomOnGrowth)
+    page.isAtNewest = true
+    newest.withLock { $0 = try! pageText([3, 4], earlier: "c1") }
+    await store.apply(try fact(#""message""#))
+    #expect(page.keepsBottomOnGrowth)
 }
