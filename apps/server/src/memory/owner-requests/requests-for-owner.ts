@@ -151,7 +151,7 @@ export const LIFE_OWNER_REQUESTS = {
   voice: {
     context:
       "Heard in conversations: who it is goes to every turn of this voice.",
-    // The four it offers; "Yes" only when a guess is in use. `not-anyone-i-know` stays an accepted writer only (`answer-owner-request.ts`: installed builds send it).
+    // The five it offers; "Yes" only when a guess is in use, and what the voice sounds like first when Life hears TV or a stranger (`voiceConfirmationsOf`).
     options: [
       { icon: "done", id: "is-them", label: "Yes", takes: null },
       {
@@ -160,6 +160,7 @@ export const LIFE_OWNER_REQUESTS = {
         label: "Someone else…",
         takes: "person or name",
       },
+      { id: "not-anyone-i-know", label: "A stranger", takes: null },
       { id: "media", label: "TV, video or music", takes: null },
       {
         icon: "hide",

@@ -60,7 +60,9 @@ enum AID {
     static let peopleRow = "people.row"
     static func voicesAnswer(_ id: String) -> String { "voices.answer.\(id)" }
     static let voicesAnother = "voices.another"
-    static let voicesUndo = "voices.undo"
+    static func voicesListRow(_ ref: String) -> String { "voices.list.row.\(ref)" }
+    static func voicesNamed(_ ref: String) -> String { "voices.named.\(ref)" }
+    static let voicesOneByOne = "voices.oneByOne"
     static func personPick(_ ref: String) -> String { "person.pick.\(ref)" }
     static func askRate(_ ref: String, _ mark: String) -> String { "ask.rate.\(ref).\(mark)" }
 

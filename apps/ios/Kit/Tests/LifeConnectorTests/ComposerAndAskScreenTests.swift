@@ -45,7 +45,7 @@ import Testing
 @Test func goingThroughPeopleKeepsItsPlaceWhenTheCardShownIsReplaced() throws {
     let refs = ["dec_a", "dec_b", "dec_c", "dec_d"]
     var open: Set = ["dec_b", "dec_d"]
-    var walk = try #require(PeopleWalk(refs, isOpen: open.contains))
+    var walk = try #require(CardWalk(refs, isOpen: open.contains))
     #expect(walk.ref == "dec_b" && walk.counter == "2 of 4")
     // He answers; Life replaces dec_b by dec_b2, which the list never held.
     open = ["dec_b2", "dec_d"]
@@ -53,8 +53,17 @@ import Testing
     walk = try #require(walk.next(isOpen: open.contains))
     #expect(walk.ref == "dec_d" && walk.counter == "4 of 4")
     #expect(walk.next(isOpen: open.contains) == nil)
-    let noOpenRequests: PeopleWalk? = PeopleWalk(refs) { _ in false }
+    let noOpenRequests: CardWalk? = CardWalk(refs) { _ in false }
     #expect(noOpenRequests == nil)
+}
+
+/// "One by one" over the voices: a voice that comes during the walk joins its end, once, and the counter counts it.
+@Test func aWalkAddsCardsThatCameSinceAtItsEnd() throws {
+    var walk = try #require(CardWalk(["v1", "v2"], isOpen: { _ in true }))
+    walk = walk.adding(["v2", "v3", "v3", "v1"])
+    #expect(walk.refs == ["v1", "v2", "v3"] && walk.counter == "1 of 3")
+    walk = try #require(walk.next { $0 != "v2" })
+    #expect(walk.ref == "v3" && walk.counter == "3 of 3")
 }
 
 private func ask(_ state: String, card: String = "{}", at: String? = nil, later: String? = nil) throws

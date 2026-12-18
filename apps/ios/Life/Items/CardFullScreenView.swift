@@ -77,7 +77,7 @@ struct CardFullScreenView: View {
     // periphery:ignore - read through `$`, which Periphery misses on `@State`
     @State private var quickEdits = DraftChangeSection.QuickEdits()
     /// Going through guessed people: where he is in the list he opened.
-    @State private var walk: PeopleWalk?
+    @State private var walk: CardWalk?
 
     private var isEditingThisDraft: Bool {
         guard let ref = ask?.ref ?? activeRef else { return false }
@@ -259,7 +259,7 @@ struct CardFullScreenView: View {
                 resolution.isResolving = true
             }
         case .people(let refs):
-            walk = PeopleWalk(refs, isOpen: isOpen)
+            walk = CardWalk(refs, isOpen: isOpen)
             if let walk {
                 open(walk.ref)
             } else {
