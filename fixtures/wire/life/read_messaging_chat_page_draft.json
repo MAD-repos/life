@@ -71,6 +71,7 @@
   },
   "drafts": [
     {
+      "bubblesByOwner": [],
       "cardVersion": "0104321d383d0c65",
       "draft": {
         "channel": "whatsapp",
@@ -79,6 +80,7 @@
         "text": "Perfect, see you there",
         "to": "Ben"
       },
+      "handEditedAt": null,
       "matter": "mat_000000000001",
       "multiSelect": false,
       "notSent": null,
@@ -99,7 +101,8 @@
       ],
       "remainderOf": null,
       "requestForOwner": "dec_000000000001",
-      "typed": false
+      "typed": false,
+      "wroteSince": null
     }
   ],
   "earlier": null,

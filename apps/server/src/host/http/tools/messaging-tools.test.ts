@@ -625,6 +625,71 @@ test("multi-bubble-remainder-never-resends: the page's draft names a remainder c
   }
 });
 
+test("chat-page-drafts-hand-edit: a draft he edited by hand gives its edit time and his bubbles, no stale `notSent`; `wroteSince` names a message newer than the draft", async () => {
+  const draft = { channel: "whatsapp", chat: BEN, to: "Ben" };
+  const card = (over: object) =>
+    [
+      {
+        at: "2020-01-01T00:00:00.000Z",
+        bubblesByOwner: [1],
+        context: "A made-up reason.",
+        deadline: "2099-01-01T00:00:00.000Z",
+        draft: { ...draft, bubbles: ["Hi", "On my way now"] },
+        handEditedAt: "2020-01-01T00:05:00.000Z",
+        id: "dec_00000000000c",
+        links: [],
+        notSent: {
+          at: "2020-01-01T00:01:00.000Z",
+          error: "not sent: Ben wrote since",
+          id: "dec_00000000000c",
+          kind: "send-failed",
+          schemaVersion: 3,
+        },
+        options: [{ id: "send", label: "Send", outgoing: true }],
+        question: "Send this to Ben?",
+        state: "open",
+        title: "Reply to Ben",
+        ...over,
+      },
+    ] as unknown as ReturnType<ChatReadDeps["cards"]>;
+  const was = { cards: deps.cards, stamp: deps.ownerRequestsStamp };
+  try {
+    deps.cards = () => card({});
+    deps.ownerRequestsStamp = () => "d-edited";
+    const page = await toolAnswerOf(
+      "read_messaging_chat_page",
+      ARGS.read_messaging_chat_page as never
+    );
+    expect(page.drafts[0]).toMatchObject({
+      bubblesByOwner: [1],
+      handEditedAt: "2020-01-01T00:05:00.000Z",
+      notSent: null,
+      requestForOwner: "dec_00000000000c",
+      wroteSince: { at: expect.any(String) },
+    });
+    // Seen up to a moment after Ben's newest message: nobody wrote since.
+    deps.cards = () =>
+      card({
+        bubblesByOwner: undefined,
+        handEditedAt: undefined,
+        seenUpTo: { at: "2099-01-01T00:00:00.000Z", id: null, sameSecond: [] },
+      });
+    deps.ownerRequestsStamp = () => "d-seen";
+    const seen = await toolAnswerOf(
+      "read_messaging_chat_page",
+      ARGS.read_messaging_chat_page as never
+    );
+    expect(seen.drafts[0]).toMatchObject({
+      bubblesByOwner: [],
+      handEditedAt: null,
+      wroteSince: null,
+    });
+  } finally {
+    deps.cards = was.cards;
+    deps.ownerRequestsStamp = was.stamp;
+  }
+});
+
 describe("chat-page-draft-mentions", () => {
   it("chat-page-draft-mentions: exposes resolved draft mentions (names only) on the chat's open draft", async () => {
     const card: (typeof cards)[number] = {

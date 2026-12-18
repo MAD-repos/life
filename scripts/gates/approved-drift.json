@@ -820,10 +820,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:3162a3bf14da4639"],
+    "after": ["sha256:85c92b5338809baa"],
     "before": ["sha256:c05f37081180ec99"],
     "key": "tool:answer_request_for_owner",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30; and the owner's ask of 18 Dec 2026 (plan/2026-12-18-unified-draft.md, decision 1, PR B): his hand edit stays on the same card, so `edit` answers the same `ref` and its new `cardVersion`."
   },
   {
     "after": ["sha256:c5ec63f4bc5e62c9"],
@@ -2530,5 +2530,11 @@
     "before": ["sha256:fe457816b8cfbab9"],
     "key": "const:INVALID_CALL",
     "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): no runtime called it on the embedded T3; removed."
+  },
+  {
+    "after": null,
+    "before": ["\"he edited the draft himself; his text is the new card\""],
+    "key": "const:EDITED_BY_HAND",
+    "ruling": "Owner's ask of 18 Dec 2026 (plan/2026-12-18-unified-draft.md, decision 1, PR B): his hand edit stays on the same card, so no card is withdrawn for it and its withdrawal reason is gone."
   }
 ]

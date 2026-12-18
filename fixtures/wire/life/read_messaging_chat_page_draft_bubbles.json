@@ -61,6 +61,7 @@
   "drafts": [
     {
       "at": "2026-12-09T11:50:00.000Z",
+      "bubblesByOwner": [],
       "cardVersion": "06903de92fbba834",
       "context": "Reply to Ben",
       "deadline": "2026-12-10T09:00:00.000Z",
@@ -74,6 +75,7 @@
         "chat": "33600000001@s.whatsapp.net",
         "to": "Ben"
       },
+      "handEditedAt": null,
       "matter": "mat_000000000001",
       "multiSelect": false,
       "notSent": null,
@@ -95,7 +97,8 @@
       "remainderOf": null,
       "requestForOwner": "dec_000000000001",
       "title": "Reply to Ben",
-      "typed": false
+      "typed": false,
+      "wroteSince": null
     }
   ],
   "earlier": null,
