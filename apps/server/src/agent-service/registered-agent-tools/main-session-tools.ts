@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { HANDED_KINDS } from "../../agent-service-reads/agent-service-turn-reads";
+import { Refused } from "../../core/refused";
 import { RegisteredAgentChange } from "../../host/agents/change-registered-agent";
 import { answerFollowUp } from "../main-session/follow-up-answers";
 import {
   askAgent,
   assignmentRecordOf,
+  FORWARD_NOT_YET,
   forwardOwnerAskToAgent,
 } from "../main-session/main-session-handed-work";
 import type { AgentService } from "../store/agent-service-writes";
@@ -13,10 +15,6 @@ import { registeredAgentTool } from "./registered-agent-tool";
 
 // The main session's own tools at its agent tool server, beside the shared writes, on a turn of his words: his words to an agent
 // and its reads of an assignment.
-
-/** What forwarding answers while no worker runs (`AgentService.isHisAsksOnly`). */
-export const FORWARD_NOT_YET =
-  "Not done: no registered agent takes work yet (Life's agents run only his own asks for now). Do it yourself in this turn, or tell him what is left.";
 
 /** The main session's tools of the agent tool server. */
 export function mainSessionToolsOf(
@@ -55,7 +53,7 @@ export function mainSessionToolsOf(
       ) => {
         // No worker runs while the agent service runs his own asks alone: the main session does the work itself.
         if (agentService.isHisAsksOnly) {
-          return { error: FORWARD_NOT_YET };
+          throw new Refused("not_done", FORWARD_NOT_YET);
         }
         const words = caller.hisWords(said, "quote");
         if (kind === "question") {

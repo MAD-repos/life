@@ -11,8 +11,8 @@ import * as push from "../sources/voice-server/voice-server-push";
 import { tick } from "./agent-service-cycle";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
 import { askLife } from "./main-session/main-session";
+import { FORWARD_NOT_YET } from "./main-session/main-session-handed-work";
 import { askSiriSession, SIRI_NOT_YET } from "./main-session/siri-session";
-import { FORWARD_NOT_YET } from "./registered-agent-tools/main-session-tools";
 import type { AgentService } from "./store/agent-service-writes";
 import {
   openAgentServiceStore,
