@@ -93,7 +93,7 @@
     },
     {
       "title": "How much access does a local agent have?",
-      "trigger": "When a registered agent runs tools on the Mac under Claude, Codex, or pi",
+      "trigger": "When a registered agent runs tools on the Mac through the embedded T3 (Codex or pi)",
       "outcome": "Registered agents run in full-access no-ask mode with the owner's login environment (minus engine billing keys and gated keys like Apify), while a pre-tool send guard and CLI owner-write allowlist block outward sends, messaging apps and sites, non-owner calendar invites, connector writes outside the agent tool server, unapproved GitHub comments, and owner-only CLI commands.",
       "limits": "The send guard covers a defined set of tool calls. It is not a general boundary on what an account or application can do. Review local access independently.",
       "sources": [

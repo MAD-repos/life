@@ -13,7 +13,7 @@ and the 1 Dec comparison of Life, Nod and Cindy (summarized in `docs/research/20
 5. A spending check per task, in two strikes: `ledger.ts checkIn`, `runtime/index.ts` → `host/spending*.ts`, `agent-service/owner-requests/spending-stop.ts`.
 6. No background model work at a bad moment: `proactivity.ts due()`.
 
-## 2. How agents run (Nod), across pi, Claude SDK and Codex app-server (`agent-service/runtimes/`)
+## 2. How agents run (Nod), across every provider on the embedded T3 (`agent-service/runtimes/`)
 
 1. Large tool results kept outside the context, with a head-and-tail preview and a size cap from the model's window: `src/providers/pi/context-output.ts`, `context.ts`.
 2. Tool results wrapped as untrusted data, with the delimiter neutralised and a notice saying what the wrapper means: `src/shared/untrusted.ts`, `src/runtime/untrusted.ts`.

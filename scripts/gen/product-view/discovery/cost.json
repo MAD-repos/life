@@ -54,7 +54,7 @@
     },
     {
       "title": "When will a worker ask to keep going?",
-      "trigger": "Before starting an assignment wake via spendingGateOf, or during an active pi agent turn via stopAtSpendingStop.",
+      "trigger": "Before starting an assignment wake via spendingGateOf, or during an active agent turn on the embedded T3 (Codex or pi) via inTurnSpendingStop.",
       "outcome": "Caps routine assignments at 2 percent of the configured monthly cap (with 3x headroom intended for important ones), interrupts an active turn or blocks the next wake when spend hits the stop threshold, and posts an owner Keep going / Stop here card.",
       "limits": "The inspected call to spendingStopOf passes false for importance. Its higher allowance should not be assumed. Owner-triggered and background work can encounter different checks.",
       "sources": [
@@ -63,7 +63,8 @@
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:195",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:245",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:265",
-        "apps/server/src/agent-service-reads/agent-service-turn-reads.ts:107"
+        "apps/server/src/agent-service-reads/agent-service-turn-reads.ts:107",
+        "apps/server/src/agent-service/runtimes/spending-in-turn.ts:78"
       ],
       "tests": [
         "apps/server/src/agent-service/owner-requests/spending-stop.test.ts:1",
