@@ -39,6 +39,15 @@ if (IS_COMPILED_HELPER && process.platform === "win32") {
   process.env.LIFE_CODE_DIR ??= join(exe, "resources");
   process.env.LIFE_OWNER_DATA_DIR ??= join(app, "data");
   process.env.LIFE_STATE_DIR ??= join(app, "state");
+  const server = join(exe, "t3");
+  if (
+    existsSync(join(server, "bin", "node.exe")) &&
+    existsSync(join(server, "dist", "bin.mjs"))
+  ) {
+    process.env.LIFE_EMBEDDED_T3_DIR = server;
+  } else {
+    delete process.env.LIFE_EMBEDDED_T3_DIR;
+  }
   const startingPath = process.env.PATH;
   process.env.PATH = [tools, join(exe, "tools", "git", "cmd"), startingPath]
     .filter(Boolean)

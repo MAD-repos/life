@@ -17,7 +17,7 @@ import {
 // `runtimes/t3/t3-codex-home.ts`).
 
 /** A result the notice goes beside: a shell's or an MCP server's, never the agent tool server's or the connector's. */
-const OUTSIDE_RESULT = /^(Bash|mcp__.*)$/;
+const OUTSIDE_RESULT = /^(Bash|PowerShell|powershell|mcp__.*)$/;
 const NOTICE = JSON.stringify({
   hookSpecificOutput: {
     additionalContext: OUTSIDE_NOTICE,

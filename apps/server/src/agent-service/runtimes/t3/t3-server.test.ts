@@ -8,11 +8,12 @@ import {
   rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { held, takeOwned } from "../../../core/lock";
 import type { T3Launch, T3ServerDeps } from "./t3-server";
 import {
   bootstrapTokenOf,
+  containWindowsT3,
   embeddedT3FilesOf,
   isReadinessProof,
   readinessProofOf,
@@ -49,6 +50,7 @@ function fakeDeps(o: {
   answers?: "proof" | "wrong" | "none";
   exitsBeforeReady?: boolean;
   ignoresTerm?: boolean;
+  job?: boolean;
   portFree?: boolean;
   spawnThrows?: boolean;
 }) {
@@ -91,6 +93,16 @@ function fakeDeps(o: {
       if (o.exitsBeforeReady === true) {
         exit(1);
       }
+      if (o.job === true) {
+        return {
+          closeJob: () => {
+            signals.push("job closed");
+            exit(null);
+          },
+          exited,
+          pid: 4242,
+        };
+      }
       return { bootstrapFd: openSync(pipe, "w"), exited, pid: 4242 };
     },
   };
@@ -100,13 +112,16 @@ function fakeDeps(o: {
 describe("the launch", () => {
   test("desktop mode on loopback, its secrets only on the bootstrap pipe, no secret of Life's in its environment", () => {
     process.env.LIFE_TEST_SECRET = "must-not-leak";
-    const launch = t3LaunchOf({
-      base: "/state/t3",
-      files,
-      now: 0,
-      port: 46_204,
-      secrets,
-    });
+    const launch = t3LaunchOf(
+      {
+        base: "/state/t3",
+        files,
+        now: 0,
+        port: 46_204,
+        secrets,
+      },
+      false
+    );
     delete process.env.LIFE_TEST_SECRET;
     expect(launch.args).toEqual([
       files.node,
@@ -145,6 +160,39 @@ describe("the launch", () => {
     expect(launch.bootstrap.split("\n")).toHaveLength(2);
   });
 
+  test("Windows uses private folders and gives only stdin the launch secrets", () => {
+    const base = "C:\\Life data\\t3";
+    const dir = "C:\\Life app\\t3";
+    const winFiles = embeddedT3FilesOf(dir, true);
+    const launch = t3LaunchOf(
+      { base, files: winFiles, now: 0, port: 46204, secrets },
+      true
+    );
+    expect(launch.args.slice(0, 2)).toEqual([
+      win32.join(dir, "bin", "node.exe"),
+      win32.join(dir, "dist", "bin.mjs"),
+    ]);
+    expect(launch.args.slice(-2)).toEqual(["--bootstrap-fd", "0"]);
+    expect(launch.env.USERPROFILE).toBe(win32.join(base, "home"));
+    expect(launch.env.APPDATA).toBe(
+      win32.join(base, "home", "AppData", "Roaming")
+    );
+    expect(launch.env.LOCALAPPDATA).toBe(
+      win32.join(base, "home", "AppData", "Local")
+    );
+    expect(launch.env.TEMP).toBe(win32.join(base, "tmp"));
+    expect(launch.env.PATH?.split(";").slice(0, 2)).toEqual([
+      win32.join(dir, "bin"),
+      "C:\\Life app\\tools\\git\\cmd",
+    ]);
+    expect(launch.env.T3CODE_LAN).toBe("false");
+    for (const secret of Object.values(secrets)) {
+      expect(JSON.stringify([launch.env, launch.args])).not.toContain(secret);
+      expect(launch.bootstrap).toContain(secret);
+    }
+    expect(launch.bootstrap.split("\n")).toHaveLength(2);
+  });
+
   test("the bootstrap token and readiness proof match T3's derivation", () => {
     // Known answers: HMAC-SHA256("secret", "t3-desktop-bootstrap:0") and ("secret", "t3-desktop-readiness:abc").
     const window0 = bootstrapTokenOf("secret", 0);
@@ -160,6 +208,69 @@ describe("the launch", () => {
 });
 
 describe("starting and stopping", () => {
+  test("Windows refuses uncontained launches before handing over a secret", async () => {
+    const calls: string[] = [];
+    const child = {
+      exited: Promise.resolve(0),
+      kill: () => {
+        calls.push("kill");
+      },
+      pid: 7,
+      stdin: {
+        write: () => {
+          calls.push("write");
+          return 0;
+        },
+        end: () => {
+          calls.push("end");
+          return 0;
+        },
+      },
+    };
+    const close = () => {
+      calls.push("close");
+    };
+    for (const result of ["no job", "refused"] as const) {
+      expect(() =>
+        containWindowsT3(child, { add: () => result, close }, "private")
+      ).toThrow("could not contain");
+      expect(calls.splice(0)).toEqual(["kill", "close"]);
+    }
+    const job = {
+      add: () => {
+        calls.push("add");
+        return "contained" as const;
+      },
+      close,
+    };
+    containWindowsT3(child, job, "private");
+    await Promise.resolve();
+    expect(calls.splice(0)).toEqual(["add", "write", "end"]);
+    containWindowsT3(
+      {
+        ...child,
+        stdin: {
+          ...child.stdin,
+          end: () => Promise.reject(new Error("broken pipe")),
+        },
+      },
+      job,
+      "private"
+    );
+    await Bun.sleep(0);
+    expect(calls).toEqual(["add", "write", "close"]);
+  });
+
+  test("a contained child releases the job on a bad proof without signalling a process group", async () => {
+    const base = newBase();
+    const f = fakeDeps({ answers: "wrong", job: true });
+    await expect(
+      startT3Server(f.deps, { base, files, port: 1, readyTimeoutMs: 2000 })
+    ).rejects.toThrow("never proved it was this launch");
+    expect(new Set(f.signals)).toEqual(new Set(["job closed"]));
+    expect(existsSync(join(base, "launcher.lock"))).toBe(false);
+  });
+
   test("starts once it proves this launch, then Stop ends its whole group and frees the base folder", async () => {
     const base = newBase();
     const f = fakeDeps({});
