@@ -44,7 +44,7 @@ struct FilePage: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .some(.some(let url)):
                 if let photo {
-                    ZoomablePhoto(image: photo).ignoresSafeArea(edges: .bottom)
+                    ZoomablePhoto(image: photo, label: presentation.name).ignoresSafeArea(edges: .bottom)
                 } else {
                     QuickLookView(url: url).ignoresSafeArea(edges: .bottom)
                 }
@@ -64,20 +64,28 @@ struct FilePage: View {
 }
 
 extension FilePage {
-    /// The file as a photo ready to draw, when it is an image the phone decodes (an animated GIF stays Quick Look's).
+    /// The file as a photo ready to draw, when it is an image the phone decodes (an animated GIF stays Quick Look's):
+    /// decoded at most 4096 px on its long side, turned upright, so a 48 MP photo costs tens of MB, not hundreds.
     @concurrent nonisolated static func photo(at url: URL) async -> UIImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
             let identifier = CGImageSourceGetType(source) as String?,
-            let type = UTType(identifier), type.conforms(to: .image), !type.conforms(to: .gif),
-            let image = UIImage(contentsOfFile: url.path)
+            let type = UTType(identifier), type.conforms(to: .image), !type.conforms(to: .gif)
         else { return nil }
-        return await image.byPreparingForDisplay() ?? image
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: 4096,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: image)
     }
 }
 
 /// A photo fitted to the page, pinch or double-tap to zoom.
 private struct ZoomablePhoto: UIViewRepresentable {
     let image: UIImage
+    let label: String
 
     func makeUIView(context: Context) -> UIScrollView {
         let scroll = UIScrollView()
@@ -93,6 +101,7 @@ private struct ZoomablePhoto: UIViewRepresentable {
         view.translatesAutoresizingMaskIntoConstraints = false
         view.isAccessibilityElement = true
         view.accessibilityTraits = .image
+        view.accessibilityLabel = label
         scroll.addSubview(view)
         NSLayoutConstraint.activate([
             view.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
@@ -121,7 +130,7 @@ private struct ZoomablePhoto: UIViewRepresentable {
 
         func viewForZooming(in _: UIScrollView) -> UIView? { photo }
 
-        /// Twice in, around the tap; twice again, back to the whole photo.
+        /// Two and a half times in, around the tap; twice again, back to the whole photo.
         @objc func zoom(_ tap: UITapGestureRecognizer) {
             guard let scroll = tap.view as? UIScrollView else { return }
             if scroll.zoomScale > scroll.minimumZoomScale {

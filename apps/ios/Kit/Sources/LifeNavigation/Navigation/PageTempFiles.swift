@@ -25,7 +25,9 @@ public struct PageTempFiles: Sendable {
         let isNamedFully = !named.pathExtension.isEmpty
         if isNamedFully, FileManager.default.fileExists(atPath: named.path) { return named }
         if !isNamedFully,
-            let kept = try? FileManager.default.contentsOfDirectory(atPath: folder.path).first
+            let kept = try? FileManager.default.contentsOfDirectory(atPath: folder.path).first(where: {
+                !$0.hasPrefix(".")
+            })
         {
             return folder.appending(path: kept)
         }
@@ -49,7 +51,8 @@ public struct PageTempFiles: Sendable {
         if starts(Array("RIFF".utf8)), starts(Array("WEBP".utf8), at: 8) { return "webp" }
         if starts(Array("ftyp".utf8), at: 4) {
             let brand = String(decoding: head.dropFirst(8).prefix(4), as: UTF8.self)
-            if ["heic", "heix", "mif1", "msf1"].contains(brand) { return "heic" }
+            if ["avif", "avis"].contains(brand) { return "avif" }
+            if ["heic", "heix", "hevc", "hevx", "mif1", "msf1"].contains(brand) { return "heic" }
             return brand == "qt  " ? "mov" : "mp4"
         }
         if starts(Array("OggS".utf8)) { return "ogg" }
