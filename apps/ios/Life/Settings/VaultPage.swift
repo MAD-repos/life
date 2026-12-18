@@ -1,9 +1,10 @@
 import LifeTransport
 import LifeUI
+import LifeWire
 import SwiftUI
 
-/// Settings → Vault (slice 3a): shows 1Password CLI status on the paired Mac, lets the owner paste a read-only
-/// service account token scoped to one vault (D4 option (a)), or disconnect 1Password. The token field clears on
+/// Settings → Vault (slice 3a): the advanced 1Password option. Shows 1Password CLI status on the paired Mac, lets the owner paste a read-only
+/// service account token scoped to one vault (his ruling D4), or disconnect 1Password. The token field clears on
 /// submit and whenever this view disappears; nothing is cached on the phone or exposed in `read_settings`.
 struct VaultPage: View {
     @Environment(LifeStore.self) private var life
@@ -16,6 +17,13 @@ struct VaultPage: View {
 
     private static let cliDocsURL = "https://developer.1password.com/docs/cli/get-started/"
     private static let serviceAccountDocsURL = "https://developer.1password.com/docs/service-accounts/get-started/"
+    /// The service account guide, in order. A service account can never see the built-in Personal, Private or
+    /// Employee vaults, so step 1 is the one most people miss.
+    private static let connectSteps = [
+        "Put the logins you want Life to use in a vault other than Personal or Private. 1Password never lets a service account see those.",
+        "On 1password.com, open Developer, then Service Accounts, and create one with read access to that vault only.",
+        "Copy the token it shows once, and paste it below.",
+    ]
 
     var body: some View {
         SettingsScroll(spacing: Metrics.Spacing.l) {
@@ -57,7 +65,7 @@ struct VaultPage: View {
 
     private var headerRow: some View {
         Row(
-            title: "1Password",
+            title: "1Password (advanced)",
             icon: "key.horizontal",
             detail: headerDetail,
             state: isLoading || isSaving ? .saving : .known
@@ -69,7 +77,7 @@ struct VaultPage: View {
     }
 
     private var headerDetail: String {
-        guard let status else { return "Saved logins through 1Password CLI" }
+        guard let status else { return "For people who use the 1Password CLI" }
         if status.connected {
             let vault = status.vaultName ?? "1Password vault"
             if let version = status.opVersion {
@@ -133,12 +141,12 @@ struct VaultPage: View {
                     .buttonStyle(.pill(.quiet, size: .compact))
                     .disabled(isLoading || life.isOutOfReach)
             } else {
-                Text(
-                    "Create a 1Password service account with read-only (read_items) access to one vault, then paste its token below."
-                )
-                .font(.line)
-                .foregroundStyle(Palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
+                ForEach(Array(Self.connectSteps.enumerated()), id: \.offset) { index, step in
+                    Text("\(index + 1). \(step)")
+                        .font(.line)
+                        .foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let url = URL(string: Self.serviceAccountDocsURL) {
                     Link("Create a service account", destination: url)
                         .font(.line)

@@ -127,7 +127,7 @@ public enum VaultOnePassword {
         }
     }
 
-    /// Service account token sent once over the Mac link on Connect (D4 option (a)). Never logged or cached.
+    /// Service account token sent once over the Mac link on Connect (his ruling D4). Never logged or cached.
     public struct Connect: Encodable, Sendable {
         public let token: String
 

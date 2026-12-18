@@ -13,8 +13,7 @@ import {
   signInRefusalOf,
 } from "./sign-in-routes";
 
-// Isolated D4 Connect route (`POST /vault/1password/connect`): phone-only under D4 option (a) pending owner ruling.
-// Kept in its own small module so it can move to a `LOCAL_PORT` Mac setup step cleanly if he picks D4 option (b).
+// The Connect route (`POST /vault/1password/connect`): phone-only, his ruling D4 of 18 Dec 2026: the token is pasted on his phone.
 // The token is verified with `op vault list`, written only to `SECRETS.onePassword` (0600) on success, and scrubbed
 // from every error.
 
@@ -28,7 +27,7 @@ const ConnectBody = z
   })
   .strict();
 
-/** `POST /vault/1password/connect`, his phone's app only (D4 option (a)). */
+/** `POST /vault/1password/connect`, his phone's app only (his ruling D4). */
 const vaultConnectRoute = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
   const limit = signInBodyLimit();
   return new Hono<Admitted>().post(
