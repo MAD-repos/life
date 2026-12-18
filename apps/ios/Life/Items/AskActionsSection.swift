@@ -81,7 +81,7 @@ struct AskActionsSection: View {
         if life.cards.isQueued(ask.ref) {
             QueuedAnswerView(
                 chosenLabel: queuedLabel(on: requestForOwner),
-                isSending: life.cards.isSavingQueued(ask.ref) || action.isRunning,
+                isSending: life.cards.isSendingQueued(ask.ref, isAnswerRunning: action.isRunning),
                 cancelID: AID.askCancelQueued(ask.ref),
                 cancel: cancelQueued
             )

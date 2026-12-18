@@ -104,9 +104,13 @@ struct DraftCard: View {
             }
             if isQueued, context != .card {
                 // The card page draws its own (`AskActionsSection`).
+                // Once the flush is sending it, Cancel goes (it could only race the send), as on the card page.
                 QueuedAnswerView(
-                    chosenLabel: queuedLabel, cancelID: AID.askCancelQueued(card.ref),
+                    chosenLabel: queuedLabel,
+                    isSending: life.cards.isSendingQueued(card.ref, isAnswerRunning: action.isRunning),
+                    cancelID: AID.askCancelQueued(card.ref),
                     cancel: {
+                        guard !life.cards.isSavingQueued(card.ref) else { return }
                         tapped = nil
                         Motion.animate { life.cancelQueued(card.ref) }
                     }
