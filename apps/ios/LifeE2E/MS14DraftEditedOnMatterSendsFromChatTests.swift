@@ -2,11 +2,8 @@ import XCTest
 
 /// MS14: one draft everywhere (plan 2026-12-18-unified-draft). His hand edit of a draft on its matter page keeps the same
 /// card (`kind: "edited"`, the same ref, a new `cardVersion`); its chat page then shows that card, and its Send there
-/// sends it once. Made-up people and chats only.
-///
-/// Not yet run: step 1's chat page read is a stand-in (`read_messaging_chat_page_draft_bubbles.json`) until the server's
-/// tests write the edited page (`read_messaging_chat_page_draft_edited.json`, PR B's server half), which then names the
-/// edited words this flow checks.
+/// sends it once. Made-up people and chats only. Step 1's chat page is the server's edited page
+/// (`read_messaging_chat_page_draft_edited.json`): his words end its last bubble.
 @MainActor internal final class MS14DraftEditedOnMatterSendsFromChatTests: FlowTest {
     private static let card = "dec_000000000001"
 
@@ -39,6 +36,10 @@ import XCTest
         app.descendants(matching: .any).matching(identifier: AID.chatRow).firstMatch.tap()
         appears(element(AID.chatPage), "the chat page")
         appears(app.staticTexts["Life drafted this"], "the same draft, on its chat")
+        appears(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Table is at 8 Thanks!")).firstMatch,
+            "his edited words, on its chat"
+        )
         let draftSend: XCUIElement = element(AID.askAnswer(Self.card, "send"))
         appears(draftSend, "its Send on the chat page")
         draftSend.tap()

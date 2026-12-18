@@ -14,7 +14,7 @@
     },
     {
       "reads": {
-        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft_bubbles.json"
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft_edited.json"
       }
     }
   ],
