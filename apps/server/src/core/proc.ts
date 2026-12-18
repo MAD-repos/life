@@ -15,6 +15,8 @@ export async function exec(
   o: {
     cwd?: string;
     env?: Record<string, string | undefined>;
+    /** `cmd` leads its own process group: its timeout kills the whole group, and its end sweeps what it left in it. */
+    group?: boolean;
     stdin?: string;
     timeout?: number;
   } = {}
@@ -25,11 +27,13 @@ export async function exec(
   try {
     proc = Bun.spawn(cmd, {
       cwd: o.cwd,
+      detached: o.group === true,
       env: o.env,
       stderr: "pipe",
       stdin: o.stdin === undefined ? "ignore" : new Blob([o.stdin]),
       stdout: "pipe",
-      timeout,
+      // A group's timeout is the group's own (below): Bun's would end the leader alone.
+      timeout: o.group === true ? undefined : timeout,
       windowsHide: true,
     });
   } catch (e) {
@@ -41,14 +45,46 @@ export async function exec(
       timedOut: false,
     };
   }
+  const group = o.group === true ? proc.pid : undefined;
+  let groupTimedOut = false;
+  const timer =
+    group === undefined
+      ? undefined
+      : setTimeout(() => {
+          groupTimedOut = true;
+          killGroup(group, "SIGKILL");
+        }, timeout);
   const [stdout, stderr, code] = await Promise.all([
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
     proc.exited,
-  ]);
+  ]).finally(() => {
+    clearTimeout(timer);
+    if (group !== undefined) {
+      killGroup(group, "SIGKILL");
+    }
+  });
   const killed = proc.signalCode;
-  const timedOut = killed !== null && performance.now() - started >= timeout;
+  const timedOut =
+    groupTimedOut ||
+    (killed !== null && performance.now() - started >= timeout);
   return { code, killed, stderr, stdout, timedOut };
+}
+
+/**
+ * Sends `signal` to every process in the group `group` leads (a child spawned `detached`); whether any was there.
+ * Never the caller's own group, nor 0 or 1.
+ */
+export function killGroup(group: number, signal: NodeJS.Signals) {
+  if (group <= 1 || group === process.pid) {
+    return false;
+  }
+  try {
+    process.kill(-group, signal);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** `exec` for a step that must work: its output, or an error with what it said, named by its first two words. */

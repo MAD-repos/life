@@ -37,14 +37,14 @@ export const text = (
 const DIGITS = /^\d+$/;
 /** Life's own public port: the one its tunnel forwards to (`tailscale.ts`). */
 export const OWN_PORT = 46_200;
-/** `LIFE_PORT` as a port with room for the three after it; unset, Life's own. A second Life only: never with his own data. */
+/** `LIFE_PORT` as a port with room for the four after it; unset, Life's own. A second Life only: never with his own data. */
 export function portOf(set = process.env.LIFE_PORT, isOwn = isOwnLife()) {
   if (set === undefined) {
     return OWN_PORT;
   }
   const port = Number(set);
-  if (!(DIGITS.test(set) && port >= 1024 && port <= 65_532)) {
-    throw new Error(`LIFE_PORT ${set} is not a port from 1024 to 65532`);
+  if (!(DIGITS.test(set) && port >= 1024 && port <= 65_531)) {
+    throw new Error(`LIFE_PORT ${set} is not a port from 1024 to 65531`);
   }
   if (isOwn && port !== OWN_PORT) {
     throw new Error("LIFE_PORT is for a second Life, never his own data");
@@ -53,7 +53,7 @@ export function portOf(set = process.env.LIFE_PORT, isOwn = isOwnLife()) {
 }
 /**
  * Life's server on loopback: the port a tunnel forwards the connector's origin to (/mcp). `LIFE_PORT` moves it and the
- * three after it, for a second Life on this Mac (a demo, `scripts/e2e/demo.ts`).
+ * four after it, for a second Life on this Mac (a demo, `scripts/e2e/demo.ts`).
  */
 export const PUBLIC_PORT = portOf();
 /** The connector's origin when no tunnel set one: this Mac's loopback. */
@@ -146,5 +146,7 @@ export const LOCAL_PORT = PUBLIC_PORT + 1;
 export const AGENT_TOOL_PORT = PUBLIC_PORT + 2;
 /** The web address's TLS end (`web-address.ts`): the public port's routes behind its certificate, for the web relay's streams. */
 export const WEB_PORT = PUBLIC_PORT + 3;
+/** The embedded T3 server (`agent-service/runtimes/t3/t3-server.ts`): Life's private T3 backend, on loopback only, behind its launch's secrets. */
+export const EMBEDDED_T3_PORT = PUBLIC_PORT + 4;
 /** The agent tool server's one other path: the connector hands it his words to the main session (Ask Life), by the local key. */
 export const MAIN_SESSION_PATH = "/main-session";

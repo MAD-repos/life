@@ -49,6 +49,7 @@ enum Helper {
         env["LIFE_EVENTKIT"] = Bundle.main.bundleURL.appending(path: "Contents/Helpers/life-eventkit").path
         env["GIT_TEMPLATE_DIR"] = ""  // the bundled git carries no templates (a signed app holds only code)
         env["LIFE_BRIDGES_DIR"] = Bundle.main.bundleURL.appending(path: "Contents/Helpers/bridges").path
+        env["LIFE_EMBEDDED_T3_DIR"] = Bundle.main.bundleURL.appending(path: "Contents/Resources/t3").path
         env["LIFE_LLAMA_SERVER"] = Bundle.main.bundleURL.appending(path: "Contents/Helpers/llama/llama-server").path
         env.merge(Keychain.all()) { _, kept in kept }
         return env

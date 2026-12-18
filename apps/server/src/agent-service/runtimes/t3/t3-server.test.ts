@@ -1,0 +1,333 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { held, takeOwned } from "../../../core/lock";
+import type { T3Launch, T3ServerDeps } from "./t3-server";
+import {
+  bootstrapTokenOf,
+  embeddedT3FilesOf,
+  isReadinessProof,
+  readinessProofOf,
+  startT3Server,
+  T3_ENV_KEYS,
+  T3_SETTINGS_LIFE_HOLDS,
+  T3ServerRefused,
+  t3LaunchOf,
+  t3SettingsOf,
+} from "./t3-server";
+
+const files = embeddedT3FilesOf("/Applications/Life.app/Contents/Resources/t3");
+const secrets = {
+  bootstrapSecret: "b".repeat(64),
+  readinessSecret: "r".repeat(64),
+};
+const bases: string[] = [];
+const newBase = () => {
+  const base = mkdtempSync(join(tmpdir(), "t3-server-"));
+  bases.push(base);
+  return base;
+};
+afterEach(() => {
+  for (const b of bases.splice(0)) {
+    rmSync(b, { force: true, recursive: true });
+  }
+});
+
+/**
+ * A fake boundary: a "server" that proves itself (or not) and exits on SIGTERM (or not). No process, no port.
+ * `signals` records each group signal; `launches` each launch handed to spawn and what came down its bootstrap pipe.
+ */
+function fakeDeps(o: {
+  answers?: "proof" | "wrong" | "none";
+  exitsBeforeReady?: boolean;
+  ignoresTerm?: boolean;
+  portFree?: boolean;
+  spawnThrows?: boolean;
+}) {
+  let clock = 1_000_000;
+  let exit: (code: number | null) => void = () => undefined;
+  const exited = new Promise<number | null>((resolve) => {
+    exit = resolve;
+  });
+  const signals: string[] = [];
+  const launches: { bootstrap: string; launch: T3Launch }[] = [];
+  let readiness = "";
+  const pipe = join(newBase(), "pipe");
+  const deps: T3ServerDeps = {
+    askReadiness: (_url, challenge) => {
+      if (o.answers === "none") {
+        return Promise.resolve(undefined);
+      }
+      const secret = o.answers === "wrong" ? "not-this-launch" : readiness;
+      return Promise.resolve(readinessProofOf(secret, challenge));
+    },
+    isPortFree: () => Promise.resolve(o.portFree ?? true),
+    killGroup: (group, signal) => {
+      signals.push(`${group}:${signal}`);
+      if (signal === "SIGKILL" || o.ignoresTerm !== true) {
+        exit(signal === "SIGKILL" ? null : 0);
+      }
+      return true;
+    },
+    now: () => clock,
+    sleep: (ms) => {
+      clock += ms;
+      return Promise.resolve();
+    },
+    spawn: (launch) => {
+      if (o.spawnThrows === true) {
+        throw new Error("no node");
+      }
+      readiness = JSON.parse(launch.bootstrap).desktopReadinessSecret;
+      launches.push({ bootstrap: launch.bootstrap, launch });
+      if (o.exitsBeforeReady === true) {
+        exit(1);
+      }
+      return { bootstrapFd: openSync(pipe, "w"), exited, pid: 4242 };
+    },
+  };
+  return { deps, launches, pipe, signals };
+}
+
+describe("the launch", () => {
+  test("desktop mode on loopback, its secrets only on the bootstrap pipe, no secret of Life's in its environment", () => {
+    process.env.LIFE_TEST_SECRET = "must-not-leak";
+    const launch = t3LaunchOf({
+      base: "/state/t3",
+      files,
+      now: 0,
+      port: 46_204,
+      secrets,
+    });
+    delete process.env.LIFE_TEST_SECRET;
+    expect(launch.args).toEqual([
+      files.node,
+      files.bin,
+      ...["--mode", "desktop", "--host", "127.0.0.1", "--port", "46204"],
+      ...["--base-dir", "/state/t3", "--no-browser", "--bootstrap-fd", "3"],
+    ]);
+    expect(launch.args.join(" ")).not.toContain(secrets.bootstrapSecret);
+    const allowed = new Set<string>([
+      ...T3_ENV_KEYS,
+      "DO_NOT_TRACK",
+      "HOME",
+      "PATH",
+      "T3CODE_LAN",
+      "T3CODE_TELEMETRY_ENABLED",
+      "TMPDIR",
+    ]);
+    expect(Object.keys(launch.env).filter((k) => !allowed.has(k))).toEqual([]);
+    expect(launch.env.HOME).toBe("/state/t3/home");
+    expect(launch.env.T3CODE_TELEMETRY_ENABLED).toBe("false");
+    expect(launch.env.T3CODE_LAN).toBe("false");
+    expect(JSON.stringify(launch.env)).not.toContain(secrets.readinessSecret);
+    const bootstrap = JSON.parse(launch.bootstrap);
+    expect(bootstrap).toMatchObject({
+      desktopAppUpdate: false,
+      host: "127.0.0.1",
+      mode: "desktop",
+      noBrowser: true,
+      port: 46_204,
+      t3Home: "/state/t3",
+      tailscaleServeEnabled: false,
+    });
+    expect(bootstrap.desktopTelemetryFd).toBeUndefined();
+    expect(bootstrap.otlpTracesUrl).toBeUndefined();
+    expect(launch.bootstrap.endsWith("\n")).toBe(true);
+    expect(launch.bootstrap.split("\n")).toHaveLength(2);
+  });
+
+  test("the bootstrap token and readiness proof match T3's derivation", () => {
+    // Known answers: HMAC-SHA256("secret", "t3-desktop-bootstrap:0") and ("secret", "t3-desktop-readiness:abc").
+    const window0 = bootstrapTokenOf("secret", 0);
+    expect(window0).toBe(bootstrapTokenOf("secret", 12 * 60 * 60 * 1000 - 1));
+    expect(window0).not.toBe(bootstrapTokenOf("secret", 12 * 60 * 60 * 1000));
+    const proof = readinessProofOf("secret", "abc");
+    expect(isReadinessProof("secret", "abc", proof)).toBe(true);
+    expect(isReadinessProof("secret", "abc", ` ${proof}\n`)).toBe(true);
+    expect(isReadinessProof("secret", "abd", proof)).toBe(false);
+    expect(isReadinessProof("other", "abc", proof)).toBe(false);
+    expect(isReadinessProof("secret", "abc", "")).toBe(false);
+  });
+});
+
+describe("starting and stopping", () => {
+  test("starts once it proves this launch, then Stop ends its whole group and frees the base folder", async () => {
+    const base = newBase();
+    const f = fakeDeps({});
+    const server = await startT3Server(f.deps, { base, files, port: 46_204 });
+    expect(server.url).toBe("http://127.0.0.1:46204");
+    expect(readFileSync(f.pipe, "utf8")).toBe(
+      f.launches[0]?.bootstrap ?? "missing"
+    );
+    expect(held(join(base, "launcher.lock"))?.pid).toBe(String(process.pid));
+    await server.stop();
+    await server.stop();
+    expect(f.signals).toEqual(["4242:SIGTERM", "4242:SIGKILL"]);
+    expect(existsSync(join(base, "launcher.lock"))).toBe(false);
+    expect(existsSync(join(base, "userdata", "settings.json"))).toBe(true);
+  });
+
+  test("a server that ignores SIGTERM is killed past the grace, the group swept", async () => {
+    const f = fakeDeps({ ignoresTerm: true });
+    const server = await startT3Server(f.deps, {
+      base: newBase(),
+      files,
+      port: 1,
+    });
+    await server.stop();
+    // SIGTERM, SIGKILL past the grace, then the sweep at its exit.
+    expect(f.signals).toEqual(["4242:SIGTERM", "4242:SIGKILL", "4242:SIGKILL"]);
+    expect(await server.exited).toBeNull();
+  });
+
+  test("a listener that can't prove this launch never counts as started: stopped whole, lock released", async () => {
+    for (const answers of ["wrong", "none"] as const) {
+      const base = newBase();
+      const f = fakeDeps({ answers });
+      // biome-ignore lint/performance/noAwaitInLoops: one case at a time
+      await expect(
+        startT3Server(f.deps, { base, files, port: 1, readyTimeoutMs: 2000 })
+      ).rejects.toThrow("never proved it was this launch");
+      expect(f.signals).toEqual(["4242:SIGTERM", "4242:SIGKILL"]);
+      expect(existsSync(join(base, "launcher.lock"))).toBe(false);
+    }
+  });
+
+  test("a server that exits before it is ready fails the start, lock released", async () => {
+    const base = newBase();
+    const f = fakeDeps({ exitsBeforeReady: true });
+    await expect(
+      startT3Server(f.deps, { base, files, port: 1 })
+    ).rejects.toThrow("exited (1) before it was ready");
+    expect(existsSync(join(base, "launcher.lock"))).toBe(false);
+  });
+
+  test("a stale listener on the port is refused before anything runs", async () => {
+    const base = newBase();
+    const f = fakeDeps({ portFree: false });
+    await expect(
+      startT3Server(f.deps, { base, files, port: 1 })
+    ).rejects.toBeInstanceOf(T3ServerRefused);
+    expect(f.launches).toEqual([]);
+    expect(f.signals).toEqual([]);
+    expect(existsSync(join(base, "launcher.lock"))).toBe(false);
+  });
+
+  test("a second launcher is refused while the first holds the base folder, and starts once it lets go", async () => {
+    const base = newBase();
+    const first = fakeDeps({});
+    const server = await startT3Server(first.deps, { base, files, port: 1 });
+    const second = fakeDeps({});
+    await expect(
+      startT3Server(second.deps, { base, files, port: 1 })
+    ).rejects.toThrow(
+      `another launcher (pid ${process.pid}) holds the embedded T3 server`
+    );
+    expect(second.launches).toEqual([]);
+    await server.stop();
+    const again = await startT3Server(second.deps, { base, files, port: 1 });
+    await again.stop();
+  });
+
+  test("a lock left by a dead launcher is taken over, never a live one's", async () => {
+    const base = newBase();
+    // A live holder (this process, another acquisition) refuses.
+    expect(takeOwned(join(base, "launcher.lock"), "someone")).not.toBeNull();
+    await expect(
+      startT3Server(fakeDeps({}).deps, { base, files, port: 1 })
+    ).rejects.toBeInstanceOf(T3ServerRefused);
+  });
+
+  test("a server that exits on its own is swept at once, and a later Stop never signals its id again", async () => {
+    const f = fakeDeps({});
+    const server = await startT3Server(f.deps, {
+      base: newBase(),
+      files,
+      port: 1,
+    });
+    f.deps.killGroup(4242, "SIGINT"); // it exits on any signal but SIGKILL here
+    await server.exited;
+    await Bun.sleep(0);
+    f.signals.length = 0;
+    await server.stop();
+    expect(f.signals).toEqual([]);
+  });
+
+  test("a settings file that can't be written fails the start before anything runs, lock released", async () => {
+    const base = newBase();
+    mkdirSync(join(base, "userdata", "settings.json"), { recursive: true });
+    const f = fakeDeps({});
+    await expect(
+      startT3Server(f.deps, { base, files, port: 1 })
+    ).rejects.toThrow();
+    expect(f.launches).toEqual([]);
+    expect(existsSync(join(base, "launcher.lock"))).toBe(false);
+  });
+
+  test("a spawn that throws releases the base folder", async () => {
+    const base = newBase();
+    await expect(
+      startT3Server(fakeDeps({ spawnThrows: true }).deps, {
+        base,
+        files,
+        port: 1,
+      })
+    ).rejects.toThrow("no node");
+    expect(existsSync(join(base, "launcher.lock"))).toBe(false);
+  });
+
+  test("no build named: refused with how to make one", async () => {
+    const saved = process.env.LIFE_EMBEDDED_T3_DIR;
+    delete process.env.LIFE_EMBEDDED_T3_DIR;
+    await expect(
+      startT3Server(fakeDeps({}).deps, { base: newBase(), port: 1 })
+    ).rejects.toThrow("no embedded T3 server in this build");
+    if (saved !== undefined) {
+      process.env.LIFE_EMBEDDED_T3_DIR = saved;
+    }
+  });
+});
+
+describe("the settings Life holds", () => {
+  test("Life's keys win over what the server stored; the server's other keys stay; anything not an object is replaced", () => {
+    const stored = {
+      continueThreadsAfterServerUpdate: true,
+      enablePreviewTunnel: true,
+      keybindings: { x: 1 },
+      promptSuggestionsEnabled: true,
+    };
+    expect(t3SettingsOf(stored)).toEqual({
+      ...T3_SETTINGS_LIFE_HOLDS,
+      keybindings: { x: 1 },
+    });
+    for (const junk of [null, [], "text", 3]) {
+      expect(t3SettingsOf(junk)).toEqual({ ...T3_SETTINGS_LIFE_HOLDS });
+    }
+  });
+
+  test("every default provider instance is off, and each feature that acts or reaches out without a turn", () => {
+    expect(
+      Object.values(T3_SETTINGS_LIFE_HOLDS.providerInstances).every(
+        (p) => p.enabled === false
+      )
+    ).toBe(true);
+    expect(T3_SETTINGS_LIFE_HOLDS).toMatchObject({
+      autoResumeLimitedThreads: false,
+      autoUpdateProviders: false,
+      continueThreadsAfterServerUpdate: false,
+      enablePreviewTunnel: false,
+      enableProviderUpdateChecks: false,
+      promptSuggestionsEnabled: false,
+      workflowsEnabled: false,
+    });
+  });
+});

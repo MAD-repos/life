@@ -1,8 +1,18 @@
 import { existsSync } from "node:fs";
-import { cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import {
+  cp,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { EMBEDDER_FILE } from "@life/server/src/core/embedder";
+import { digest } from "@life/server/src/core/hash";
 import type { Pin } from "@life/server/src/core/pinned";
 import {
   bundleLlama,
@@ -22,13 +32,16 @@ import {
   bundleGit,
   bundleGog,
 } from "./bundled-tools";
+import { buildEmbeddedT3 } from "./embedded-t3-build";
+import { EMBEDDED_T3_PIN } from "./embedded-t3-pin";
 import { buildHelper, writeEntitlements } from "./helper";
 
 // Life.app, assembled: the menu-bar app (apps/mac/, Swift) as its executable, the helper (scripts/packaging/helper.ts) in
 // Contents/Helpers with its files in Contents/Resources/life, and what voice's launchd jobs run (`host/processes/voice.ts`): its
 // server, the Mac helper, restic and uv in Contents/Helpers, speaker recognition's files and the embedder's model in
 // Contents/Resources, llama.cpp's server shared with the describer, git and gog in
-// Helpers/tools/bin and the messaging bridges in Helpers/bridges (`scripts/packaging/bundled-tools.ts`). Signed: with `LIFE_SIGN_IDENTITY` (an Apple-issued
+// Helpers/tools/bin and the messaging bridges in Helpers/bridges (`scripts/packaging/bundled-tools.ts`), and the embedded
+// T3 server the agent service launches in Resources/t3 (`scripts/packaging/embedded-t3-build.ts`). Signed: with `LIFE_SIGN_IDENTITY` (an Apple-issued
 // certificate, Apple Development or Developer ID, by hash or name, from `.env`) under the hardened runtime, which
 // loads Sparkle only from the same team (so no self-signed one), else ad hoc. An ad hoc app is a new app to macOS at each build, so
 // it loses its Keychain items and Full Disk Access; one certificate keeps them (a Developer ID for a release).
@@ -324,6 +337,61 @@ const copyResources = async (): Promise<void> => {
   ]);
 };
 
+/** Mach-O's magic numbers, either byte order, and a universal binary's. */
+const MACH_O = new Set([
+  "feedface",
+  "feedfacf",
+  "cefaedfe",
+  "cffaedfe",
+  "cafebabe",
+  "bebafeca",
+]);
+const isMachO = async (file: string) => {
+  const f = await open(file, "r");
+  try {
+    const head = Buffer.alloc(4);
+    const { bytesRead } = await f.read(head, 0, 4, 0);
+    return bytesRead === 4 && MACH_O.has(head.toString("hex"));
+  } finally {
+    await f.close();
+  }
+};
+
+/**
+ * The embedded T3 server in Resources/t3: built from its pin once per pin, build script and chip into `BUILD_CACHE`
+ * (outside Life's tree, which the build refuses), copied in, then every Mach-O inside signed (its native modules, their
+ * helpers and libraries), its Node last under the helper's entitlements (V8's JIT; native modules this build signed).
+ * Never fetched or installed on the user's Mac: it ships only inside a signed Life.app.
+ */
+const bundleEmbeddedT3 = async (): Promise<void> => {
+  const key = digest(
+    "sha256",
+    JSON.stringify([
+      EMBEDDED_T3_PIN,
+      await readFile(join(import.meta.dir, "embedded-t3-build.ts"), "utf8"),
+      process.arch,
+    ]),
+    16
+  );
+  const root = join(BUILD_CACHE, "embedded-t3");
+  const built = join(root, "out", key);
+  if (!existsSync(join(built, "build-record.json"))) {
+    await buildEmbeddedT3(EMBEDDED_T3_PIN, { out: built, root });
+  }
+  const dest = join(resources, "t3");
+  await cp(built, dest, { recursive: true, verbatimSymlinks: true });
+  const node = join(dest, "bin", "node");
+  const files = (await readdir(dest, { recursive: true, withFileTypes: true }))
+    .filter((e) => e.isFile())
+    .map((e) => join(e.parentPath, e.name))
+    .filter((f) => f !== node);
+  const machOs = (
+    await Promise.all(files.map(async (f) => ((await isMachO(f)) ? f : "")))
+  ).filter(Boolean);
+  await Promise.all(machOs.map(sign));
+  await signWith(entitlements, node);
+};
+
 /** The menu bar's L at full size, in points: the height the bar's other icons are drawn at. */
 const MENU_BAR_L_FULL_HEIGHT = 18;
 
@@ -388,6 +456,7 @@ await Promise.all([
   ),
   unpackVoiceTools(),
   copyResources(),
+  bundleEmbeddedT3(),
   // git and gog on one PATH folder; bridges build after the Swift/Bun/Git wave so 3-core runners don't thrash.
   bundleGit(tools, BUILD_CACHE, sign),
   bundleGog(tools, BUILD_CACHE, sign),

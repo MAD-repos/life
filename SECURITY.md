@@ -150,6 +150,15 @@ group, and asks to use the local network so the path can go direct), the web add
 web relay, by its pinned id alone, on `life/web/1` to the TLS port and `life/acme/1` for Let's Encrypt's token), his
 tailnet, optionally a tunnel he controls.
 
+The embedded T3 server (`apps/server/src/agent-service/runtimes/t3/t3-server.ts`), when the agent service launches it, listens on
+`127.0.0.1` only, at the port after the web address's (`EMBEDDED_T3_PORT`), never a public or LAN address, Tailnet or
+tunnel (`--host 127.0.0.1`, `tailscaleServeEnabled: false`, `T3CODE_LAN=false`). Its admin sign-in is a bootstrap
+secret handed over a pipe at launch, never on disk, on a command line or in its environment; it counts as started only
+once it answers a fresh challenge with this launch's readiness secret, so a stale or foreign listener on the port is
+refused rather than trusted. It runs as Life's attached child with an allowlisted environment (none of Life's keys or
+the Keychain's) and its own home under `LIFE_STATE_DIR/agent-service/t3`, apart from any personal T3. Nothing sends it
+work yet, and agents are off on every real install.
+
 Life's helper reads voice's `secrets.json` (owner-only; `host/processes/voice.ts` its one writer): to start voice's launchd jobs
 with their keys and to call voice with Life's own scoped token (`lifeToken`, `LIFE_TOKEN_HASH`). His own Life.app's pairing QR (Life's menu, "Pair an app") (never a checkout's or a second
 Life's: `pairTokenOf`) carries the phone's device token and voice's address beside Life's pairing code, so one scan pairs both: anyone who sees the QR in its 5 minutes holds
@@ -399,6 +408,13 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   at run time) downloads T3's pinned source from `codeload.github.com`, Node from `nodejs.org` and pnpm with T3's
   locked packages from `registry.npmjs.org`, each checked against its pinned digest; they see the build machine's IP
   address, nothing of his. Off: don't build it.
+- The embedded T3 server, when launched, sends nothing at idle: Life keeps off by launch and by its settings file
+  (`apps/server/src/agent-service/runtimes/t3/t3-server.ts`, each with its upstream citation) T3's analytics (`T3CODE_TELEMETRY_ENABLED=false`,
+  `DO_NOT_TRACK=1`), OTLP export (no address given), its update hand-off and provider update checks, the model
+  manifest fetch, every default provider instance's probes, background `git fetch`, the preview tunnel, guest sharing,
+  the MCP gateway, workflows, prompt suggestions and the continuation of runs cut by a restart; no T3 Connect or relay
+  address is configured. Measured on a synthetic install: zero non-loopback connections, DNS lookups or UDP sends at
+  idle. Off: agents off, which never launches it.
 - On Windows, the update check: `life.exe` reads `releases.win.json` and downloads its package from `github.com`, at
   start and every 6 hours, while `updateChecks` is on (Velopack's `Update.exe` applies it on this PC; no Velopack server
   is involved). The file's sha256 and size are checked against the feed before it is installed.

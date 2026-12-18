@@ -1,0 +1,446 @@
+import { createHmac, randomBytes } from "node:crypto";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  writeSync,
+} from "node:fs";
+import { createServer } from "node:net";
+import { join } from "node:path";
+import { z } from "zod";
+import { sameSecret } from "../../../core/hash";
+import { held, releasePath, takeOwned } from "../../../core/lock";
+import { LIFE_STATE_DIR } from "../../../core/paths";
+import { embeddedT3Dir } from "../../../core/platform";
+import { allowlistEnv, killGroup } from "../../../core/proc";
+import { writePrivate } from "../../../core/secret";
+import { EMBEDDED_T3_PORT } from "../../../host/connector/connector-http";
+
+// The embedded T3 server: Life's private T3 backend, launched by the agent service as an attached foreground child
+// (plan/2026-12-18-t3-cutover/connection.md, "One permission experience"). One launcher at a time holds its base folder;
+// it runs the bundled Node on the pinned server (`scripts/packaging/embedded-t3-build.ts`) in desktop mode, on loopback at
+// its own port, in a private base folder under Life's state, with an allowlisted environment, and hands it its secrets
+// through a bootstrap pipe, never the command line or the environment. It counts as started only once it proves, over
+// a fresh challenge, that it holds this launch's readiness secret: a stale listener or another launch can't pass.
+// It leads its own process group: Stop ends the whole group, and T3's own launcher watch (`--bootstrap-fd` in desktop
+// mode: `apps/server/src/launcherWatch.ts` at the pin) ends it when the launcher is gone. Nothing sends it work here.
+// Privacy: the server listens on 127.0.0.1 only and reaches nothing at idle (SECURITY.md, "What leaves the Mac": the
+// embedded T3 server). Off: agents off (the `agentService` output), which never launches it.
+
+// The settings Life holds in the embedded T3 server's own settings file (`<base>/userdata/settings.json`, T3's server settings file,
+// `apps/server/src/config.ts` at the pin): each upstream feature that would start work without a turn Life authorized,
+// or reach the network at idle, kept off by configuration (no patch). Written before every launch over whatever the file
+// holds, so no client of the server can leave one on. Citations are to `packages/contracts/src/settings.ts` at the pin
+// (`ServerSettings`) unless named. Provider instances are step 1.3's to configure; until then every default one is off.
+
+/** Every provider T3 gives a default instance (`apps/server/src/provider/builtInDrivers.ts`), each off. */
+const DEFAULT_PROVIDERS = [
+  "antigravity",
+  "claudeAgent",
+  "codex",
+  "cursor",
+  "fx",
+  "kiro",
+  "muse",
+  "opencode",
+  "pi",
+] as const;
+
+/** Each key Life sets, and why. */
+export const T3_SETTINGS_LIFE_HOLDS = {
+  // Runs no provider's update or installer check, nor the model manifest fetch from GitHub (line 1501).
+  autoUpdateProviders: false,
+  // Usage-limit recovery never restarts a thread on its own (line 1586).
+  autoResumeLimitedThreads: false,
+  // No `git fetch` in the background: the battery-saver profile sets its interval to 0
+  // (`packages/shared/src/backgroundActivitySettings.ts:46-49`).
+  backgroundActivity: { profile: "battery-saver" },
+  // A run cut by a restart is never continued by T3 (line 1503, on by default upstream).
+  continueThreadsAfterServerUpdate: false,
+  enableProviderUpdateChecks: false,
+  // No authenticated client reaches other loopback ports through T3 (line 1515, on by default upstream).
+  enablePreviewTunnel: false,
+  // No guest sharing or MCP gateway (lines 1603, 1622).
+  guestSharingEnabled: false,
+  mcpGatewayEnabled: false,
+  // No extra model calls after a turn (line 1616, on by default upstream).
+  promptSuggestionsEnabled: false,
+  providerInstances: Object.fromEntries(
+    DEFAULT_PROVIDERS.map((driver) => [driver, { driver, enabled: false }])
+  ),
+  // No workflow runs (line 1610).
+  workflowsEnabled: false,
+} as const;
+
+/** What the server stored: any object; anything else is replaced whole. */
+const storedSettings = z.record(z.string(), z.unknown());
+
+/** `current` with every key Life holds set to Life's value; anything else the server stored is kept. Pure. */
+export function t3SettingsOf(current: unknown): Record<string, unknown> {
+  const parsed = storedSettings.safeParse(current);
+  return { ...(parsed.success ? parsed.data : {}), ...T3_SETTINGS_LIFE_HOLDS };
+}
+
+/** Writes Life's settings into the server's settings file `file`, private to this user. */
+function writeT3Settings(file: string) {
+  let current: unknown = {};
+  if (existsSync(file)) {
+    try {
+      current = JSON.parse(readFileSync(file, "utf8"));
+    } catch {
+      current = {};
+    }
+  }
+  writePrivate(file, `${JSON.stringify(t3SettingsOf(current), null, 2)}\n`);
+}
+
+/** Where the bundled server is: `bin/node`, `dist/bin.mjs` and the `node_modules` it loads from disk. */
+export interface EmbeddedT3Files {
+  bin: string;
+  dir: string;
+  node: string;
+}
+
+/** The bundled server in `dir` (`LIFE_EMBEDDED_T3_DIR`: Life.app's `Contents/Resources/t3`, or a build's `--out`). */
+export const embeddedT3FilesOf = (dir: string): EmbeddedT3Files => ({
+  bin: join(dir, "dist", "bin.mjs"),
+  dir,
+  node: join(dir, "bin", "node"),
+});
+
+/** The private base folder: T3's own home (`--base-dir`), never a personal T3's `~/.t3`. */
+export const EMBEDDED_T3_BASE = join(LIFE_STATE_DIR, "agent-service", "t3");
+
+/**
+ * The only variables of Life's environment the server sees; everything else (Life's keys, the Keychain's secrets the
+ * app hands the helper) stays out. Providers get their own credentials when step 1.3 configures them.
+ */
+export const T3_ENV_KEYS = [
+  "LANG",
+  "LC_ALL",
+  "LC_CTYPE",
+  "TZ",
+  "USER",
+  "LOGNAME",
+  "SHELL",
+] as const;
+
+/** Fresh secrets for one launch, never written to disk or a command line. */
+export interface T3LaunchSecrets {
+  /** Derives the rotating desktop bootstrap token the client signs in with (step 1.3). */
+  bootstrapSecret: string;
+  /** What the server proves it holds before it counts as started (`readinessProofOf`). */
+  readinessSecret: string;
+}
+
+export const newT3LaunchSecrets = (): T3LaunchSecrets => ({
+  bootstrapSecret: randomBytes(32).toString("hex"),
+  readinessSecret: randomBytes(32).toString("hex"),
+});
+
+const hmacHex = (secret: string, message: string) =>
+  createHmac("sha256", secret).update(message).digest("hex");
+
+/** T3's bootstrap window (`packages/shared/src/desktopBootstrapToken.ts` at the pin): 12 hours. */
+const BOOTSTRAP_WINDOW_MS = 12 * 60 * 60 * 1000;
+
+/** The desktop bootstrap token for `now`, as T3 derives it from the bootstrap secret. Pure. */
+export const bootstrapTokenOf = (secret: string, now: number) =>
+  hmacHex(
+    secret,
+    `t3-desktop-bootstrap:${Math.floor(now / BOOTSTRAP_WINDOW_MS)}`
+  );
+
+/** The answer only this launch's server gives to `challenge` (`packages/shared/src/desktopReadinessProof.ts`). Pure. */
+export const readinessProofOf = (secret: string, challenge: string) =>
+  hmacHex(secret, `t3-desktop-readiness:${challenge}`);
+
+/** Whether `answer` is this launch's proof for `challenge`, compared in constant time. Pure. */
+export function isReadinessProof(
+  secret: string,
+  challenge: string,
+  answer: string
+) {
+  return sameSecret(answer.trim(), readinessProofOf(secret, challenge));
+}
+
+/** T3's readiness route (`DESKTOP_READINESS_PROOF_PATH`). */
+export const READINESS_PATH = "/.well-known/t3/desktop-readiness";
+
+export interface T3Launch {
+  args: string[];
+  /** The one line written to the bootstrap pipe (fd 3), then closed. */
+  bootstrap: string;
+  cwd: string;
+  env: Record<string, string | undefined>;
+}
+
+/**
+ * The launch of the server in `files` at `port` with base folder `base` (pure but for `allowlistEnv`'s read of this
+ * process's environment). Every upstream feature Life keeps off by launch is here or in `T3_SETTINGS_LIFE_HOLDS`:
+ * - `--mode desktop` with `--bootstrap-fd`: T3's launcher watch ends the server when Life is gone;
+ * - `--host 127.0.0.1`, `tailscaleServeEnabled: false` and `T3CODE_LAN=false`: loopback only, no LAN or Tailnet;
+ * - `--no-browser`: no window; no `--auto-bootstrap-project-from-cwd`: no project opened on its own;
+ * - `desktopAppUpdate: false`: no update handed to a desktop app; no telemetry pipes or OTLP addresses given;
+ * - `T3CODE_TELEMETRY_ENABLED=false` and `DO_NOT_TRACK=1`: no product analytics;
+ * - `shellEnvironmentPrepared: true`: it doesn't read his login shell's environment.
+ */
+export function t3LaunchOf(input: {
+  base: string;
+  files: EmbeddedT3Files;
+  now: number;
+  port: number;
+  secrets: T3LaunchSecrets;
+}): T3Launch {
+  const { base, files, port, secrets } = input;
+  const home = join(base, "home");
+  return {
+    args: [
+      files.node,
+      files.bin,
+      ...["--mode", "desktop", "--host", "127.0.0.1", "--port", String(port)],
+      ...["--base-dir", base, "--no-browser", "--bootstrap-fd", "3"],
+    ],
+    bootstrap: `${JSON.stringify({
+      desktopAppUpdate: false,
+      desktopBootstrapSecret: secrets.bootstrapSecret,
+      desktopBootstrapToken: bootstrapTokenOf(
+        secrets.bootstrapSecret,
+        input.now
+      ),
+      desktopReadinessSecret: secrets.readinessSecret,
+      host: "127.0.0.1",
+      mode: "desktop",
+      noBrowser: true,
+      port,
+      shellEnvironmentPrepared: true,
+      t3Home: base,
+      tailscaleServeEnabled: false,
+      tailscaleServePort: 443,
+    })}\n`,
+    cwd: join(base, "work"),
+    env: allowlistEnv(T3_ENV_KEYS, {
+      DO_NOT_TRACK: "1",
+      HOME: home,
+      PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
+      T3CODE_LAN: "false",
+      T3CODE_TELEMETRY_ENABLED: "false",
+      TMPDIR: join(base, "tmp"),
+    }),
+  };
+}
+
+/** A started child: its pid (its process group's too), its end, and the parent's end of its bootstrap pipe. */
+export interface T3Child {
+  bootstrapFd: number;
+  exited: Promise<number | null>;
+  pid: number;
+}
+
+/** What a start touches outside itself; tests give fakes, so no unit test spawns a process or opens a port. */
+export interface T3ServerDeps {
+  /** Whether `answer` came back from `url`'s readiness route for `challenge`, or undefined when nothing answered. */
+  askReadiness: (url: string, challenge: string) => Promise<string | undefined>;
+  isPortFree: (port: number) => Promise<boolean>;
+  killGroup: (group: number, signal: NodeJS.Signals) => boolean;
+  now: () => number;
+  sleep: (ms: number) => Promise<void>;
+  spawn: (launch: T3Launch, logFile: string) => T3Child;
+}
+
+/** Why a start was refused, before anything ran. */
+export class T3ServerRefused extends Error {
+  override name = "T3ServerRefused";
+}
+
+export interface T3Server {
+  /** The bootstrap secret the client derives its sign-in token from (step 1.3). */
+  bootstrapSecret: string;
+  exited: Promise<number | null>;
+  pid: number;
+  port: number;
+  /** Stops the whole process group: SIGTERM, then SIGKILL past the grace; releases the base folder. Idempotent. */
+  stop: () => Promise<void>;
+  url: string;
+}
+
+export const T3_READY_TIMEOUT_MS = 60_000;
+export const T3_STOP_GRACE_MS = 8000;
+const READY_EVERY_MS = 250;
+
+const lockOf = (base: string) => join(base, "launcher.lock");
+
+/** What `work` gives, or `otherwise` when it fails: a probe that fails is a probe that found nothing. */
+async function answered<T, U>(work: Promise<T>, otherwise: U): Promise<T | U> {
+  try {
+    return await work;
+  } catch {
+    return otherwise;
+  }
+}
+
+/**
+ * Starts the embedded T3 server and waits, bounded, until it proves it is this launch. Refused, with nothing started,
+ * when another launcher holds the base folder or anything listens on the port (a stale server, whoever's it is: never
+ * killed, never doubled). A child that exits or never proves itself in time is stopped whole and the start fails;
+ * the base folder is released on every failure.
+ */
+export async function startT3Server(
+  deps: T3ServerDeps,
+  o: {
+    base?: string;
+    files?: EmbeddedT3Files;
+    port?: number;
+    readyTimeoutMs?: number;
+    stopGraceMs?: number;
+  } = {}
+): Promise<T3Server> {
+  const base = o.base ?? EMBEDDED_T3_BASE;
+  const port = o.port ?? EMBEDDED_T3_PORT;
+  const dir = embeddedT3Dir();
+  const files = o.files ?? (dir ? embeddedT3FilesOf(dir) : undefined);
+  if (!files) {
+    throw new T3ServerRefused(
+      "no embedded T3 server in this build: bun scripts/packaging/embedded-t3-build.ts --out <folder>, then LIFE_EMBEDDED_T3_DIR=<folder>"
+    );
+  }
+  for (const sub of ["home", "tmp", "work", "userdata"]) {
+    mkdirSync(join(base, sub), { mode: 0o700, recursive: true });
+  }
+  const lock = lockOf(base);
+  const owner = takeOwned(lock, "embedded T3 launcher");
+  if (owner === null) {
+    const holder = held(lock);
+    throw new T3ServerRefused(
+      `another launcher (pid ${holder?.pid ?? "unknown"}) holds the embedded T3 server`
+    );
+  }
+  const release = () => releasePath(lock, owner);
+  let child: T3Child;
+  let launch: T3Launch;
+  let secrets: T3LaunchSecrets;
+  try {
+    const isFree = await answered(deps.isPortFree(port), false);
+    if (isFree === false) {
+      throw new T3ServerRefused(
+        `port ${port} is taken: a stale listener, refused rather than doubled`
+      );
+    }
+    writeT3Settings(join(base, "userdata", "settings.json"));
+    secrets = newT3LaunchSecrets();
+    launch = t3LaunchOf({ base, files, now: deps.now(), port, secrets });
+    child = deps.spawn(launch, join(base, "server.log"));
+  } catch (e) {
+    release();
+    throw e;
+  }
+  let ended: number | null | "running" = "running";
+  // The moment the server ends, whatever it left in its group goes too; after that its id is never signalled again
+  // (a pid that is free can be reused).
+  void child.exited.then((code) => {
+    deps.killGroup(child.pid, "SIGKILL");
+    ended = code;
+  });
+  const grace = o.stopGraceMs ?? T3_STOP_GRACE_MS;
+  let stopping: Promise<void> | undefined;
+  const stop = () => {
+    stopping ??= (async () => {
+      if (ended === "running") {
+        deps.killGroup(child.pid, "SIGTERM");
+        await Promise.race([child.exited, deps.sleep(grace)]);
+      }
+      if (ended === "running") {
+        // The leader past its grace, and whatever its group still holds.
+        deps.killGroup(child.pid, "SIGKILL");
+        await Promise.race([child.exited, deps.sleep(grace)]);
+      }
+      release();
+    })();
+    return stopping;
+  };
+  try {
+    writeSync(child.bootstrapFd, launch.bootstrap);
+  } catch {
+    // A child that died before reading: the wait below reports its exit.
+  } finally {
+    closeSync(child.bootstrapFd);
+  }
+  const url = `http://127.0.0.1:${port}`;
+  const deadline = deps.now() + (o.readyTimeoutMs ?? T3_READY_TIMEOUT_MS);
+  while (true) {
+    const challenge = randomBytes(16).toString("hex");
+    // biome-ignore lint/performance/noAwaitInLoops: a probe, until it proves itself
+    const answer = await answered(deps.askReadiness(url, challenge), undefined);
+    if (ended !== "running") {
+      await stop();
+      throw new Error(
+        `the embedded T3 server exited (${ended}) before it was ready`
+      );
+    }
+    if (
+      answer !== undefined &&
+      isReadinessProof(secrets.readinessSecret, challenge, answer)
+    ) {
+      break;
+    }
+    if (deps.now() >= deadline) {
+      await stop();
+      throw new Error("the embedded T3 server never proved it was this launch");
+    }
+    await deps.sleep(READY_EVERY_MS);
+  }
+  return {
+    bootstrapSecret: secrets.bootstrapSecret,
+    exited: child.exited,
+    pid: child.pid,
+    port,
+    stop,
+    url,
+  };
+}
+
+/** Whether nothing listens on `port` on loopback: this process can bind it, then lets it go. */
+export const isLoopbackPortFree = (port: number) =>
+  new Promise<boolean>((resolve) => {
+    const server = createServer();
+    server.once("error", () => resolve(false));
+    server.listen({ exclusive: true, host: "127.0.0.1", port }, () => {
+      server.close(() => resolve(true));
+    });
+  });
+
+/** The real boundary: Bun's spawn in a new process group, a log file, the network. */
+export const REAL_T3_SERVER_DEPS: T3ServerDeps = {
+  askReadiness: async (url, challenge) => {
+    const r = await fetch(`${url}${READINESS_PATH}?challenge=${challenge}`, {
+      redirect: "error",
+      signal: AbortSignal.timeout(2000),
+    });
+    return r.ok ? await r.text() : undefined;
+  },
+  isPortFree: isLoopbackPortFree,
+  killGroup,
+  now: Date.now,
+  sleep: (ms) => Bun.sleep(ms),
+  spawn: (launch, logFile) => {
+    const out = openSync(logFile, "a", 0o600);
+    try {
+      const proc = Bun.spawn(launch.args, {
+        cwd: launch.cwd,
+        detached: true,
+        env: launch.env,
+        stdio: ["ignore", out, out, "pipe"],
+      });
+      const fd = proc.stdio[3];
+      if (typeof fd !== "number") {
+        killGroup(proc.pid, "SIGKILL");
+        throw new Error("no bootstrap pipe to the embedded T3 server");
+      }
+      return { bootstrapFd: fd, exited: proc.exited, pid: proc.pid };
+    } finally {
+      closeSync(out);
+    }
+  },
+};
