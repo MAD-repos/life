@@ -21,6 +21,8 @@ export function recordDeliveredIfPending(
     if (
       !d ||
       stateOf(d, now) !== "open" ||
+      // His hand edit is his own answer to its moment (amendment O): never delivered, so never pushed, by the gate.
+      d.handEditedAt !== undefined ||
       deliveryOf(d, now).state !== "pending"
     ) {
       return undefined;

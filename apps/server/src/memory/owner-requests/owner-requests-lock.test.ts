@@ -258,6 +258,26 @@ test("owner-requests-lock-submit-vs-edit-early: his edit landing while the redra
   expect(await other.exited).toBe(0);
 });
 
+test("owner-requests-gate-skips-hand-edited: a card carrying his hand edit is never delivered by the gate, even with no delivery stored beside the edit", async () => {
+  const { id } = await ask({ ask: "Send this to the group?" });
+  // His edit's line alone, as a copy stored before the edit wrote its own silent delivery.
+  appendFileSync(
+    OWNER_REQUESTS,
+    `${JSON.stringify({
+      at: new Date().toISOString(),
+      bubblesByOwner: [0],
+      draft: { ...readAll().get(id)?.draft, text: "See you at eight" },
+      id,
+      kind: "draft-edited",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+    })}\n`
+  );
+  expect(
+    await recordDeliveredIfPending(id, { verdict: "deliver" }, new Date())
+  ).toBeUndefined();
+  expect(linesOf(id).some((l) => l.kind === "delivered")).toBe(false);
+});
+
 test("owner-requests-lock-gate-vs-edit: the gate's verdict on a card another process edited meanwhile writes nothing", async () => {
   const { id } = await ask();
   const now = new Date();
