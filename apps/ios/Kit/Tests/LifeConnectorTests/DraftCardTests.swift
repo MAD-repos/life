@@ -84,7 +84,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(!bare.hasLater && bare.laterEffect(now: now) == nil && bare.others.isEmpty)
     let backed = DraftAnswers(options: [send, notYet, later], askAgainAt: back)
     #expect(backed.hasLater && backed.others == [notYet])
-    #expect(backed.laterEffect(now: now) == "Back \(back.relativeDay(now: now, withTime: true))")
+    #expect(backed.laterEffect(now: now) == LaterWords.backLine(back, now: now))
     #expect(backed.effect(of: notYet, now: now) == "Life asks again \(back.relativeDay(now: now, withTime: true))")
     // The put-off option's own time wins over the card's.
     let own = try option(#"{"id":"later","label":"Later","role":"later","askAgainAt":"2027-01-15T09:00:00Z"}"#)
@@ -220,6 +220,23 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     let now = Date(timeIntervalSince1970: 1_766_044_800)  // Thu 18 Dec 2025 08:00 UTC
     #expect(LaterWords.back(now.addingTimeInterval(3600 * 10), now: now, calendar: calendar).hasPrefix("today"))
     #expect(LaterWords.back(now.addingTimeInterval(3600 * 25), now: now, calendar: calendar).hasPrefix("tomorrow"))
+}
+
+/// U05 finding: "Back tomorrow 10:00" under Later and "Back tomorrow 10:00 AM" once put off were two formatters. One
+/// line now, on his phone's own 12- or 24-hour clock, whatever the place draws it.
+@Test func everyBackLineIsOneFormatOnHisClock() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+    let now = Date(timeIntervalSince1970: 1_766_044_800)  // Thu 18 Dec 2025 08:00 UTC
+    let back = now.addingTimeInterval(3600 * 26)  // Fri 10:00 UTC
+    let twelve = LaterWords.backLine(back, now: now, calendar: calendar, locale: Locale(identifier: "en_US"))
+    let twentyFour = LaterWords.backLine(back, now: now, calendar: calendar, locale: Locale(identifier: "en_GB"))
+    #expect(twelve.hasPrefix("Back tomorrow 10:00") && twelve.contains("AM"))
+    #expect(twentyFour == "Back tomorrow 10:00")
+    // The answer bar, the card's Later line and the put-off state all read the same formatter.
+    let answers = DraftAnswers(
+        options: [], askAgainAt: back)
+    #expect(answers.laterEffect(now: now) == LaterWords.backLine(back, now: now))
 }
 
 /// Review of PR B: an edited draft says whose words it is once, never "Life drafted this" over "Your own words"; the

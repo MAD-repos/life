@@ -31,6 +31,9 @@ struct DraftAnswerBar: View {
     var openChat: (() -> Void)?
     /// "See card" from the chat page: the whole card, its context and every answer.
     var openCard: (() -> Void)?
+    /// He is editing its words in the field: the field's send is the one primary, so this Send dims and waits (it would
+    /// send the words as stored, not his edit).
+    var isEditing = false
 
     @Environment(\.calendar) private var calendar
 
@@ -48,7 +51,7 @@ struct DraftAnswerBar: View {
                 if context != .matter { changes }
             case .later(let until):
                 if let until {
-                    Text(PhoneCopy.backAt(LaterWords.back(until, now: now, calendar: calendar)))
+                    Text(LaterWords.backLine(until, now: now, calendar: calendar))
                         .font(.line).foregroundStyle(Palette.muted)
                 }
             case .sending, .done, .mayHaveGone:
@@ -80,7 +83,7 @@ struct DraftAnswerBar: View {
                 Button(destination.sendLabel) { pick(option) }
                     .buttonStyle(.pill(.filled, size: .large))
                     .frame(maxWidth: .infinity)
-                    .disabled(whyNotSend != nil || isBusy)
+                    .disabled(whyNotSend != nil || isBusy || isEditing)
                     .accessibilityIdentifier(AID.askAnswer(ref, option.id))
                 if let whyNotSend {
                     Text(whyNotSend).font(.meta).foregroundStyle(Palette.muted)

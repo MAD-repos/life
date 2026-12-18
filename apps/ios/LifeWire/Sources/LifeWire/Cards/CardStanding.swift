@@ -6,7 +6,7 @@ extension RequestThreadItem {
     public func standingLine(now: Date, recipient: String?, waitingOn: String?) -> String? {
         switch state {
         case .needsYou, .unknown: nil
-        case .later: later.map { "Back \($0.relativeDay(now: now, withTime: true))" } ?? "Later"
+        case .later: later.map { LaterWords.backLine($0, now: now) } ?? "Later"
         case .waitingOnSomeone:
             [waitingOn.map { "Waiting on \($0)" } ?? "Waiting for a reply", at.map { $0.relativeDay(now: now) }]
                 .compactMap(\.self).joined(separator: " · ")

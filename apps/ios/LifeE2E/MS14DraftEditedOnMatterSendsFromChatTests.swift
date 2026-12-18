@@ -21,6 +21,8 @@ import XCTest
         let rows: XCUIElement = element(AID.askHandEdit(Self.card))
         appears(rows, "the draft's words in the field")
         app.typeText(" Thanks!")
+        // While he edits, the field's send is the one primary: the draft's own Send dims and waits.
+        XCTAssertFalse(element(AID.askAnswer(Self.card, "send")).isEnabled, "one primary while he edits")
         let send: XCUIElement = app.buttons["Send"]
         appears(send, "the field's Send")
         send.tap()

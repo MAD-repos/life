@@ -62,7 +62,7 @@ public struct DraftAnswers: Sendable, Equatable {
 
     /// "Back <when>" under Later: Life's return time; nil with no Later.
     public func laterEffect(now: Date) -> String? {
-        laterAt.map { "Back \($0.relativeDay(now: now, withTime: true))" }
+        laterAt.map { LaterWords.backLine($0, now: now) }
     }
 
     /// The answer an option's tap gives, naming `cardVersion` on anything but a put-off.

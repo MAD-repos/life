@@ -898,7 +898,7 @@ private func asks(
             nil,
             nil,
         ])
-    #expect(draftCard.laterEffect(now: now) == "Back \(expectedWhen)")
+    #expect(draftCard.laterEffect(now: now) == LaterWords.backLine(askAgain, now: now))
 
     // Your-move card: Done shows its wire closure (matter + to-dos), Not yet shows askAgainAt (never "snoozed"),
     // and Drop shows its wire closure (plus the debt notice on a payment/debt card).

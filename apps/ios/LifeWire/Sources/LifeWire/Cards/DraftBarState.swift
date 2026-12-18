@@ -60,17 +60,27 @@ public enum DraftBarState: Sendable, Equatable {
     }
 }
 
-/// When a Later brings a card back, in his words: "today 18:00", "tomorrow 9:00", "Mon 9:00".
+/// When a Later brings a card back, in his words: "today 18:00", "tomorrow 9:00", "Mon 9:00" (or "9:00 AM" where his
+/// phone uses a 12-hour clock). The one formatter of every "Back …" line: under Later, the put-off draft, the card.
 public enum LaterWords {
-    public static func back(_ until: Date, now: Date, calendar: Calendar) -> String {
-        let time = until.formatted(Date.FormatStyle(timeZone: calendar.timeZone).hour().minute())
+    public static func back(
+        _ until: Date, now: Date, calendar: Calendar = .autoupdatingCurrent, locale: Locale = .autoupdatingCurrent
+    ) -> String {
+        let time = until.formatted(Date.FormatStyle(locale: locale, timeZone: calendar.timeZone).hour().minute())
         if calendar.isDate(until, inSameDayAs: now) { return "today \(time)" }
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
             calendar.isDate(until, inSameDayAs: tomorrow)
         {
             return "tomorrow \(time)"
         }
-        let day = until.formatted(Date.FormatStyle(timeZone: calendar.timeZone).weekday(.abbreviated))
+        let day = until.formatted(Date.FormatStyle(locale: locale, timeZone: calendar.timeZone).weekday(.abbreviated))
         return "\(day) \(time)"
+    }
+
+    /// The whole line: "Back tomorrow 9:00".
+    public static func backLine(
+        _ until: Date, now: Date, calendar: Calendar = .autoupdatingCurrent, locale: Locale = .autoupdatingCurrent
+    ) -> String {
+        "Back \(back(until, now: now, calendar: calendar, locale: locale))"
     }
 }
