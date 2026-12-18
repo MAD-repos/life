@@ -60,6 +60,12 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     let marked = DraftAnswers(options: [closesReply, handles, send])
     #expect(marked.takeOver == handles && marked.closes == closesReply && marked.send == send)
     // An answer that only closes something (no role) is never "No reply needed".
+    // A put-off is picked by its role, whatever its id: never one of the other answers in •••.
+    let putOff = try option(#"{"id":"hold-it-9","label":"Hold","role":"put-off"}"#)
+    #expect(DraftAnswers(options: [send, putOff]).others.isEmpty)
+    // An id alone never makes a put-off: `not-now` with no role is an other answer.
+    let notNow = try option(#"{"id":"not-now","label":"Not now"}"#)
+    #expect(DraftAnswers(options: [send, notNow]).others == [notNow])
     let closesOnly = try option(
         #"{"id":"done","label":"Done","closes":{"action":"done","matterOutcome":"no_matter","remainingSteps":0,"steps":[],"todoItems":[]}}"#
     )
@@ -154,4 +160,15 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     let captioned = #"{"to":"Ben","channel":"whatsapp","text":"Look","files":[{"name":"a.jpg","size":3}]}"#
     #expect(try card(captioned).draft?.isWordsOnly == false)
     #expect(try card(#"{"to":"Ben","channel":"whatsapp","reaction":"👍"}"#).draft?.isWordsOnly == false)
+}
+
+@Test func aGuessedRecipientKeepsItsTildeOnEveryLine() throws {
+    // Life's guess of who it goes to is his only sign the name may be wrong: "~ " on Goes to, Send and Sent alike.
+    let draft = RequestForOwner.Draft(to: "Kit Moreau", channel: "whatsapp", words: ["See you at eight"])
+    let guessed = DraftDestination(draft: draft, name: "Kit Moreau", network: "WhatsApp", isGuessed: true)
+    #expect(guessed.goesTo == "Goes to ~ Kit Moreau on WhatsApp")
+    #expect(guessed.sendLabel == "Send to ~ Kit Moreau")
+    #expect(guessed.sentTo == "To ~ Kit Moreau on WhatsApp")
+    let known = DraftDestination(draft: draft, name: "Kit Moreau", network: "WhatsApp")
+    #expect(known.goesTo == "Goes to Kit Moreau on WhatsApp" && known.sendLabel == "Send to Kit")
 }

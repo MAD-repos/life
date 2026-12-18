@@ -126,6 +126,12 @@ public final class ChatSends {
     /// Fence double taps per card. If the chat moved, restore his edits and release the matter. An outgoing answer
     /// keeps `shown`, the card as he saw it, standing in for its messages (`activeDrafts[ref]`) from his tap until
     /// they land.
+    /// The draft a send stands in for as his sent bubbles (`answerDraft`'s `shown`): only from the chat page itself. Sent
+    /// from the card or matter page, no stand-in is kept for a chat page that isn't open (it would go stale at its foot).
+    public nonisolated static func standIn(_ draft: ChatPage.DraftCard?, isOnChatPage: Bool) -> ChatPage.DraftCard? {
+        isOnChatPage ? draft : nil
+    }
+
     public func answerDraft(
         _ answer: ChatAnswer, ref: String, shown: ChatPage.DraftCard? = nil, channel: String? = nil
     ) async -> ChatAnswerEnd {

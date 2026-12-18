@@ -82,9 +82,10 @@ public struct DraftView: View {
         delivery: DraftDelivery = .notSent, note: String? = nil, isHandEdited: Bool = false, isSending: Bool = false,
         check: String? = nil, isRedrafting: Bool = false, edit: (() -> Void)? = nil, thumbnails: DraftThumbnails? = nil,
         landed: Int = 0, isBoxed: Bool = false,
-        maxChatHeight: CGFloat? = nil, openChat: (() -> Void)? = nil, section: Section = .all
+        maxChatHeight: CGFloat? = nil, openChat: (() -> Void)? = nil, section: Section = .all, isGuessed: Bool = false
     ) {
         (self.card, self.draft, self.recipient, self.context) = (card, draft, recipient, context)
+        self.isGuessed = isGuessed
         self.section = section
         (self.delivery, self.note, self.check, self.isRedrafting) = (delivery, note, check, isRedrafting)
         (self.isHandEdited, self.isSending) = (isHandEdited, isSending)
@@ -104,9 +105,8 @@ public struct DraftView: View {
             card: requestForOwner.ref, draft: draft, recipient: .of(requestForOwner), context: context,
             delivery: delivery, note: DraftView.note(of: requestForOwner), isHandEdited: requestForOwner.isHandEdited,
             isRedrafting: isRedrafting || requestForOwner.wroteSince != nil, edit: edit, thumbnails: thumbnails,
-            isBoxed: isBoxed, maxChatHeight: maxChatHeight, openChat: openChat)
-        self.isGuessed = requestForOwner.isRecipientGuessed
-        self.section = section
+            isBoxed: isBoxed, maxChatHeight: maxChatHeight, openChat: openChat, section: section,
+            isGuessed: requestForOwner.isRecipientGuessed)
     }
 
     /// Words alone, for a draft-ready push read without its card: its bubbles, dashed, to whom (empty: unknown, so no
@@ -138,7 +138,7 @@ public struct DraftView: View {
     private var destination: DraftDestination {
         DraftDestination(draft: draft, name: shownName, network: draft.isMail ? nil : recipient.network)
     }
-    private var shownName: String { isGuessed ? "~ " + recipient.name : recipient.name }
+    private var shownName: String { DraftDestination.shownName(recipient.name, isGuessed: isGuessed) }
     /// The chat page draws his side's column: the draft sits right, as his messages do.
     private var isOnHisSide: Bool { context == .chat }
     /// Per-bubble translations paired with chat draft bubbles; mail drafts show a single translation block below.
@@ -153,7 +153,7 @@ public struct DraftView: View {
     public var body: some View {
         VStack(alignment: isOnHisSide ? .trailing : .leading, spacing: Metrics.Spacing.xs) {
             header
-            if showsOutgoing, let shownNote {
+            if showsOutgoing, !isNoteOverBubbles, let shownNote {
                 Text(shownNote).font(.line).foregroundStyle(Palette.muted)
             }
             if draft.isMail {
@@ -218,6 +218,8 @@ public struct DraftView: View {
     /// The card and the notification show the chat's last messages above the draft; the chat page and the matter
     /// page show none (the chat is right there, the matter is the minimal place).
     private var showsRecent: Bool { (context == .card || context == .notification) && section != .outgoing }
+    /// Where the chat's last messages show above a chat draft, its note sits right over the outgoing bubbles.
+    private var isNoteOverBubbles: Bool { showsRecent && !draft.isMail }
     /// What goes (the draft, its note, its line) is drawn: all but Duo's left pane.
     private var showsOutgoing: Bool { section != .context }
 
@@ -307,6 +309,12 @@ public struct DraftView: View {
         if showsRecent {
             let lines = draft.chatLines(calendar: calendar)
             ForEach(lines.indices, id: \.self) { i in line(lines[i]) }
+        }
+        if showsOutgoing, isNoteOverBubbles, let shownNote {
+            // Under the chat's last messages, right over his outgoing bubbles: it names them, never the message above.
+            Text(shownNote).font(.line).foregroundStyle(Palette.muted)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.top, Metrics.Spacing.s)
         }
         if !showsOutgoing {
             EmptyView()

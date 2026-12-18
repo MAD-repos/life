@@ -125,12 +125,14 @@ struct DraftCard: View {
             card: card.ref, draft: draft, recipient: card.recipient, context: context, delivery: delivery,
             note: card.note, isHandEdited: card.isHandEdited, isSending: state == .sending,
             isRedrafting: isRedrafting, edit: edit, thumbnails: life.draftThumbnails,
-            openChat: opensChat, section: context == .card && isDuoSplitPane ? .outgoing : .all)
+            openChat: opensChat, section: context == .card && isDuoSplitPane ? .outgoing : .all,
+            isGuessed: card.isGuessed)
     }
 
     private func answerBar(_ draft: RequestForOwner.Draft, state: DraftBarState) -> DraftAnswerBar {
         let network: String? = draft.isMail ? nil : card.recipient.network
-        let destination = DraftDestination(draft: draft, name: card.recipient.name, network: network)
+        let destination = DraftDestination(
+            draft: draft, name: card.recipient.name, network: network, isGuessed: card.isGuessed)
         let change: (() -> Void)? = context == .card && card.canRevise ? { beginChange() } : nil
         let opensCard: (() -> Void)? = context == .chat ? { openCard() } : nil
         let edits: [String] = context == .card ? quickEdits : []
@@ -247,7 +249,8 @@ struct DraftCard: View {
         if let sends {
             Task {
                 let end = await sends.answerDraft(
-                    .card(request), ref: card.ref, shown: card.pageDraft, channel: channel)
+                    .card(request), ref: card.ref,
+                    shown: ChatSends.standIn(card.pageDraft, isOnChatPage: context == .chat), channel: channel)
                 if case .outOfReach = end { tapped = nil }
             }
         } else {
@@ -377,6 +380,11 @@ extension DraftCard {
             case .page(let draft, let chat, _, _):
                 .init(name: chat.name, network: NetworkName.name(draft.draft?.channel))
             }
+        }
+        /// Life guessed who it goes to (a card's `isRecipientGuessed`); a chat page's draft goes into that chat itself.
+        var isGuessed: Bool {
+            if case .request(let card) = self { return card.isRecipientGuessed }
+            return false
         }
         var canHandEdit: Bool { draft.map { !$0.bubbleWords.isEmpty && $0.reaction == nil } ?? false }
         var canRevise: Bool {

@@ -787,3 +787,28 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> Ch
         #expect(sends.activeDraft(ref) == nil)
     }
 }
+
+@Test @MainActor func aSendFromTheCardOrMatterPageLeavesNoStandInOnTheChat() async throws {
+    let entry = Entry()
+    let sends = sends(entry)
+    let ref = "dec_c1"
+    let shown = try JSONDecoder.wire.decode(
+        ChatPage.DraftCard.self,
+        from: Data(
+            #"{"requestForOwner":"dec_c1","cardVersion":"v","options":[],"draft":{"to":"Ben","channel":"whatsapp","bubbles":["On my way"]}}"#
+                .utf8))
+    // From the card or matter page: no stand-in for a chat page that isn't open.
+    #expect(ChatSends.standIn(shown, isOnChatPage: false) == nil)
+    let answer = Task {
+        await sends.answerDraft(
+            .card(AnswerRequest(ref: ref, options: ["send"])), ref: ref,
+            shown: ChatSends.standIn(shown, isOnChatPage: false))
+    }
+    while entry.asked.isEmpty { await Task.yield() }
+    #expect(sends.activeDraft(ref) == nil)
+    await entry.end(.answered(ref: ref, try sent()))
+    _ = await answer.value
+    #expect(sends.activeDraft(ref) == nil)
+    // From the chat page itself: its words stand in as his sent bubbles.
+    #expect(ChatSends.standIn(shown, isOnChatPage: true) == shown)
+}

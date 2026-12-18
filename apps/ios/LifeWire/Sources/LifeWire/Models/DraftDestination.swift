@@ -16,14 +16,20 @@ public struct DraftDestination: Sendable, Equatable {
         (self.name, self.network, self.people, self.cc) = (name, network, people, cc)
     }
 
-    /// A draft's destination: mail by its address and copies, a chat by its name and network.
-    public init(draft: RequestForOwner.Draft, name: String, network: String?) {
+    /// A draft's destination: mail by its address and copies, a chat by its name and network. A recipient Life guessed
+    /// keeps its "~ " on every line (`goesTo`, `sendLabel`, `sentTo`): it is his only sign the name is a guess.
+    public init(draft: RequestForOwner.Draft, name: String, network: String?, isGuessed: Bool = false) {
         if draft.isMail {
             self.init(name: draft.to, network: nil, cc: draft.cc)
         } else {
-            self.init(name: name, network: network ?? NetworkName.name(draft.channel), people: draft.people)
+            self.init(
+                name: DraftDestination.shownName(name, isGuessed: isGuessed),
+                network: network ?? NetworkName.name(draft.channel), people: draft.people)
         }
     }
+
+    /// A recipient's name as every draft line shows it: "~ " before a guessed one.
+    public static func shownName(_ name: String, isGuessed: Bool) -> String { isGuessed ? "~ " + name : name }
 
     private var isGroup: Bool { (people ?? 0) > 2 }
 
