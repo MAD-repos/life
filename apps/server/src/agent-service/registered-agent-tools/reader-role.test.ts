@@ -142,11 +142,23 @@ describe("the reader role", () => {
     expect(said).toContain("create_matter");
   });
 
-  it("only scopes the turn's revocable read-only claim: the derived agent key keeps a worker's tools", async () => {
+  it("rejects an empty key while a full-power turn credential keeps a worker's tools", async () => {
     const { agentService } = setup();
     const reader = turnOf(agentService, "reads");
-    const manual = agentToolConnectionOf(reader.id).key;
-    expect(await namesOf(agentService, reader.id, manual)).toContain(
+    const full = turnOf(agentService, "full");
+    const ungranted = await agentToolRequestHandler(agentService)(
+      new Request(`http://127.0.0.1/mcp/${reader.id}`, {
+        body: JSON.stringify({ id: 1, jsonrpc: "2.0", method: "tools/list" }),
+        headers: {
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${agentToolConnectionOf(reader.id).key}`,
+          "content-type": "application/json",
+        },
+        method: "POST",
+      })
+    );
+    expect(ungranted.status).toBe(401);
+    expect(await namesOf(agentService, full.id, full.key)).toContain(
       "create_matter"
     );
   });

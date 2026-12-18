@@ -123,11 +123,34 @@ private func need(_ json: String) throws -> RequestForOwner.Need {
             #"{"ref":"move:m/s","kind":"your move","changed":{"answer":"not-yet","matter":"m","step":"s","until":"2026-11-24"}}"#
                 .utf8))
     #expect(
-        result.changed?.snoozed(locale: Locale(identifier: "en_GB"), timeZone: .gmt) == "Snoozed until Tue 24 Nov.")
-    // Held in the Inbox, its card gone, the toast says the same.
+        result.changed?.askAgainLine(locale: Locale(identifier: "en_GB"), timeZone: .gmt)
+            == "Life asks again Tue 24 Nov.")
+    // Held in the Inbox, its card gone, the toast says the same — never "Snoozed".
     let held = ActionState<ActionProof>.succeeded(.answered(result), steps: [])
     let said = try #require(held.heldAnswerWords(as: "Not yet"))
-    #expect(said.words == result.changed?.snoozed() && said.isDone)
+    #expect(said.words == result.changed?.askAgainLine() && said.isDone)
+    #expect(!said.words.localizedStandardContains("snooz"))
+
+    let later = try JSONDecoder().decode(
+        AnswerResult.self,
+        from: Data(
+            #"{"ref":"move:m/s","kind":"your move","changed":{"answer":"later","matter":"m","step":"s","until":"2026-11-24"}}"#
+                .utf8))
+    #expect(later.changed?.askAgainLine(locale: Locale(identifier: "en_GB"), timeZone: .gmt) == "Back Tue 24 Nov.")
+
+    // Server-chosen instant in `changed.until` (e.g. Later with no `until` sent): shows the returned time, not just day.
+    let laterInstant = try JSONDecoder().decode(
+        AnswerResult.self,
+        from: Data(
+            #"{"ref":"dec_1","kind":"agent question","changed":{"answer":"later","until":"2026-12-19T11:30:00Z"}}"#
+                .utf8))
+    #expect(
+        laterInstant.changed?.askAgainLine(locale: Locale(identifier: "en_GB"), timeZone: .gmt)
+            == "Back Sat 19 Dec, 11:30.")
+    let outcome = AnswerOutcome.of(
+        .succeeded(.answered(laterInstant), steps: []), option: nil, needs: nil,
+        locale: Locale(identifier: "en_GB"), timeZone: .gmt)
+    #expect(outcome == AnswerOutcome(state: .later, line: "Back Sat 19 Dec, 11:30"))
 }
 
 @Test func anAppShowsItsNameAndOpensOnlyAnHTTPSLink() throws {

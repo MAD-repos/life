@@ -15,11 +15,20 @@ import { HOME, permissionsHelperPath } from "../../core/platform";
 import { exec, execOk } from "../../core/proc";
 import type { AccessStatuses } from "../../memory/asks/access";
 import { ACCESS_STATUSES, AccessStatus } from "../../memory/asks/access";
+import type { ComputerHandoffStep } from "../../memory/asks/computer-handoff";
+import {
+  computerHandoffShownLine,
+  handoffSummaryOf,
+} from "../../memory/asks/computer-handoff";
 import { readOwnerHandles } from "../../memory/identity/read-truth";
 import type { CheckMessagesAutomation } from "../../memory/owner-requests/answer-owner-request";
 import { SOURCES } from "../../memory/units/sources";
 import type { AutomationProver } from "../../sources/shared/contract";
 import type { AccessCheck } from "../../wire/integration";
+import {
+  clearComputerHandoff,
+  placeComputerHandoff,
+} from "./computer-handoffs";
 
 // The Mac's side of an access card: its statuses read silently and a missing step shown to him. Every read and prompt
 // runs in the permissions helper (`life-eventkit access`), a process Life.app started, so the answer is Life's grant, never
@@ -113,7 +122,7 @@ export async function showAccessStepOnMac(
 }
 
 /**
- * His tap on "Check Messages" (the Mac's setup step, or the fix ask's "At my Mac"): Accessibility first, shown on
+ * His tap on "Check Messages" (the computer's setup step, or the fix ask's "Show on my computer"): Accessibility first, shown on
  * his Mac while it is off (undefined); else iMessage automation's live test in his note-to-self chat, started
  * (`proveAutomation`, up to a few minutes): its `proof`, still running; throws while another check runs. Never called on
  * its own.
@@ -142,19 +151,70 @@ export async function startMessagesAutomationCheck(
   return { proof: prove(readOwnerHandles()) };
 }
 
-/** The fix ask's "At my Mac": the check started, never awaited to its end; the card leaves once it passed. */
-export async function checkMessagesAutomation(): ReturnType<CheckMessagesAutomation> {
-  const started = await startMessagesAutomationCheck();
+/** Live Accessibility and Automation steps for the Messages automation handoff. Pure. */
+export const messagesAutomationStepsOf = (
+  access: AccessStatuses
+): ComputerHandoffStep[] => [
+  {
+    check: "accessibility",
+    status: access.statuses.accessibility ?? "missing",
+    text: "Accessibility",
+  },
+  {
+    check: "automation",
+    status: access.statuses.automation ?? "missing",
+    text: "Automation for Messages",
+  },
+];
+
+/** Detail line for the next missing Messages automation step, or undefined when both are granted. Pure. */
+export const messagesAutomationDetailOf = (
+  steps: readonly ComputerHandoffStep[]
+): string | undefined => {
+  const next = steps.find((s) => s.status !== "done");
+  return next === undefined
+    ? undefined
+    : `Allow Life under ${next.text}, then check Messages again`;
+};
+
+/**
+ * The fix ask's "Show on my computer" for Messages automation: if Accessibility or Automation is off, puts the
+ * live steps on his computer (never opening permission prompts or System Settings by itself); once both are on,
+ * starts the live test, never awaited to its end, and clears the handoff.
+ */
+export async function checkMessagesAutomation(
+  ref = "fix:messages-automation",
+  read = readAccessNow,
+  prove: AutomationProver = defaultProveAutomation,
+  place = placeComputerHandoff
+): ReturnType<CheckMessagesAutomation> {
+  const access = await read();
   const at = clock().toISOString();
-  if ("asked" in started) {
+  const steps = messagesAutomationStepsOf(access);
+  const next = steps.find((s) => s.status !== "done");
+  if (next !== undefined) {
+    const label = next.text;
+    const placed = await place({
+      action: { kind: "messages-automation" },
+      detail: messagesAutomationDetailOf(steps),
+      id: ref,
+      steps,
+      title: "Let Life react and reply in Messages again",
+    });
+    const computerHandoff = handoffSummaryOf(placed);
     return {
       at,
+      computerHandoff,
       kind: "done-seen",
-      line: `Allow Life under ${started.asked === "automation" ? "Automation for Messages" : "Accessibility"} on your Mac, then tap again.`,
+      line:
+        computerHandoff.state === "shown"
+          ? `${computerHandoffShownLine()}: allow Life under ${label}, then tap again.`
+          : `Waiting for your computer: allow Life under ${label}, then tap again.`,
       state: "not_found",
     };
   }
-  started.proof.catch((e: Error) =>
+  clearComputerHandoff(ref);
+  prove(readOwnerHandles()).catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "imessage-automation.check" })
   );
   return { at, kind: "messages-check" };

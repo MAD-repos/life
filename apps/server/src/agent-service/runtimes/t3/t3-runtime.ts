@@ -401,13 +401,17 @@ const projectIdOf = (folder: string) =>
   `life-${sha256Hex(folder).slice(0, 16)}`;
 
 /**
- * The scopes of the owner's own T3 app on the embedded server: it reads every thread and starts, steers and stops them
- * (the owner's ruling of 18 Dec 2026). Never `settings:write`, `providers:manage` or `access:write`: those would let a
- * client undo the settings Life holds (`T3_SETTINGS_LIFE_HOLDS`) or mint more access; never a terminal or files.
+ * The scopes of the owner's own T3 app on the embedded server: T3's full-access level (`mcpClientScopes("full-access")`
+ * at the pin), so it reads, starts, steers, stops and renames every thread, Life's own full-access ones included (the
+ * owner's rulings of 18 Dec 2026). Its `settings:write` can change a setting Life holds until Life next launches T3
+ * (`writeT3Settings` writes `T3_SETTINGS_LIFE_HOLDS` again at each launch). Never `providers:manage` or `access:write`:
+ * no provider instance changed and no more access minted; never a terminal or T3's file tools.
  */
 export const T3_OWNER_PAIRING_SCOPES = [
   "orchestration:read",
   "orchestration:operate",
+  "settings:write",
+  "source-control:write",
 ];
 
 /** Logs a side step's failure that the run carries on without (a stop, a steer, an unload). */
@@ -843,7 +847,6 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     keep: async () => {
       await up();
     },
-    readExchanges: () => Promise.resolve([]),
     // A worker's turn is a talk no one follows live: a new thread for its first, its own thread after.
     send: (agent, ref, message) =>
       talkOn(name)(agent, ref, message, () => undefined),

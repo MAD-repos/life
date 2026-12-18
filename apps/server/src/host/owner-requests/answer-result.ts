@@ -12,6 +12,13 @@ import { errorOf } from "../../core/log-line";
 import { cardMoved, notDone } from "../../core/refused";
 import { requestAnswerEventIdOf } from "../../events/events";
 import { readAccessStatuses } from "../../memory/asks/access";
+import type { ComputerHandoffSummary } from "../../memory/asks/computer-handoff";
+import {
+  ComputerHandoffSummarySchema,
+  computerHandoffShownLine,
+  handoffSummaryOf,
+  readComputerHandoff,
+} from "../../memory/asks/computer-handoff";
 import type { StoredDraft } from "../../memory/asks/draft";
 import { shownRecipientOf } from "../../memory/asks/draft";
 import type { MatterStepNow } from "../../memory/matters/matter-steps";
@@ -47,6 +54,7 @@ import type {
   SubmittedRequestForOwner,
 } from "../../memory/owner-requests/submitted-request-events";
 import {
+  doneSeenByOf,
   doneSeenShownOf,
   eventIdsOf,
   isOwnerComposedMessage,
@@ -93,6 +101,10 @@ import {
 } from "../messaging/card-sends-in-flight";
 import { freshenChannel } from "../messaging/chat-sync";
 import { changeSetting } from "../settings/settings-gate";
+import {
+  clearComputerHandoff,
+  showFixOnComputer,
+} from "../setup/computer-handoffs";
 import { checkMessagesAutomation } from "../setup/mac-access";
 import { lookForDone } from "./done-seen";
 import { readOpenRequestForOwner } from "./inbox";
@@ -263,6 +275,24 @@ async function ownerRequestResult(ref: string, key?: string) {
   const added = tap.answer === d.answer ? d.added : undefined;
   const ran = tap.answer === d.answer ? d.ran : undefined;
   const outcome = tap.answer === d.answer ? draftReplyOutcomeOf(d) : undefined;
+  const handoff =
+    doneSeenByOf(d) === "access" ? readComputerHandoff(ref) : undefined;
+  const computerHandoff =
+    handoff !== undefined ? handoffSummaryOf(handoff) : undefined;
+  const rawDoneSeen = doneSeenShownOf(tap.doneSeen, d.needs);
+  const doneSeen =
+    rawDoneSeen !== null &&
+    computerHandoff !== undefined &&
+    rawDoneSeen.state === "not_found" &&
+    tap.doneSeen?.error === undefined
+      ? {
+          ...rawDoneSeen,
+          line:
+            computerHandoff.state === "shown"
+              ? computerHandoffShownLine()
+              : "Waiting for your computer…",
+        }
+      : rawDoneSeen;
   return {
     asker: askerOf(d),
     changed: {
@@ -274,6 +304,7 @@ async function ownerRequestResult(ref: string, key?: string) {
       requestForOwner: ref,
       state: d.state,
     },
+    ...(computerHandoff === undefined ? {} : { computerHandoff }),
     done: [
       tap.answer,
       tap.notSent,
@@ -283,7 +314,7 @@ async function ownerRequestResult(ref: string, key?: string) {
       added,
       ran,
     ].filter(Boolean),
-    doneSeen: doneSeenShownOf(tap.doneSeen, d.needs),
+    doneSeen,
     kind: "agent question",
     ref,
     ...(await sendResultOf(d, tap)),
@@ -722,10 +753,11 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
     answerKey,
     changeSetting: (changes, allowedBy) =>
       changeSetting(changes, allowedBy, "card", { by: "card" }),
-    // His tap alone runs the live test: never a model on his token (claude.ai, ChatGPT).
+    // His tap alone runs the live test or places a step in Life's menu bar: never a model on his token.
     checkMessagesAutomation: call.isHisPhone
       ? checkMessagesAutomation
       : undefined,
+    showFixOnComputer: call.isHisPhone ? showFixOnComputer : undefined,
     end,
     endEnding:
       isEndingDone && moveClosing.length > 0
@@ -786,8 +818,16 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
     startAgent,
   }).finally(() => endCardSendInFlight(ref, answerId));
   if (isNonDeferredSubmittedRequestAnswer(check, asRead)) {
+    if (
+      known !== undefined &&
+      doneSeenByOf(known) === "access" &&
+      act !== "look"
+    ) {
+      clearComputerHandoff(ref);
+    }
     return ownerRequestResult(ref, answerKey);
   }
+  const computerHandoff = computerHandoffOfLines(done);
   const result = {
     asker: { name: LIFE_ASKER, told: "recorded" },
     changed: {
@@ -800,6 +840,7 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
           }
         : {}),
     },
+    ...(computerHandoff === undefined ? {} : { computerHandoff }),
     done,
     doneSeen: doneSeenOfLines(done),
     kind: check.group,
@@ -835,13 +876,34 @@ const isCurrentAnswerOf = (ref: string, done: unknown[]) => {
   );
 };
 
-/** A Life check's look on his Mac (the Messages fix's At my Mac, `CheckMessagesAutomation`), as an agent's card gives it: what it saw and Life's words; null when it looked for nothing. */
+/** A Life check's look on his computer (`CheckMessagesAutomation`, `showFixOnComputer`), as an agent's card gives it: what it saw and Life's words; null when it looked for nothing. */
 function doneSeenOfLines(done: unknown[]) {
   const seen = done.find(
     (l): l is { line: string; state: string } =>
       (l as { kind?: string } | null)?.kind === "done-seen"
   );
   return seen ? { line: seen.line, state: seen.state } : null;
+}
+
+/** Extracts the computer handoff acknowledgement from a fix answer's `done` lines, when present. */
+function computerHandoffOfLines(
+  done: unknown[]
+): ComputerHandoffSummary | undefined {
+  for (const entry of done) {
+    if (
+      typeof entry === "object" &&
+      entry !== null &&
+      "computerHandoff" in entry
+    ) {
+      const parsed = ComputerHandoffSummarySchema.safeParse(
+        entry.computerHandoff
+      );
+      if (parsed.success) {
+        return parsed.data;
+      }
+    }
+  }
+  return undefined;
 }
 
 /** The answers, edits and Undos being recorded now: an agent's card's by check and what each says, any other check's by check alone. */

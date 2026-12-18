@@ -117,6 +117,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
             case noReply = "no-reply"
             case notYet = "not-yet"
             case putOff = "put-off"
+            case showOnComputer = "show-on-computer"
             case takeOver = "take-over"
             case unknown
         }
@@ -124,20 +125,8 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// Whether this option is a put-off already covered by the dedicated Later control.
         public var isPutOff: Bool { role == .later || role == .putOff }
 
-        /// Whether this option is Drop (lives in the card’s ••• menu, never as a bottom pill; SHARED-RULES §2).
-        public var isDrop: Bool {
-            role != .noReply
-                && (icon == .drop || id == "drop" || label.caseInsensitiveCompare("Drop") == .orderedSame)
-        }
-
-        /// Whether this option is "No reply needed" (lives in the card’s ••• menu; SHARED-RULES §1 & §2).
-        public var isNoReplyNeeded: Bool {
-            role == .noReply || id == "no-reply" || id == "no_reply_needed"
-                || label.caseInsensitiveCompare("No reply needed") == .orderedSame
-        }
-
-        /// Whether this option lives in the card’s top-right ••• menu rather than the bottom pills (SHARED-RULES §2).
-        public var isOverflowMenuAction: Bool { isDrop || isNoReplyNeeded }
+        /// Whether this option is Life’s draft take-over ("I’ll handle it", `role == .takeOver` or `takesOver == true`).
+        public var isTakeOver: Bool { role == .takeOver || takesOver == true }
     }
 
     public struct Clip: Decodable, Sendable, Equatable {
@@ -527,6 +516,22 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         case unknown
     }
 
+    /// Active desktop handoff for this card (put in Life's menu bar on his computer, with acknowledgement state); nil when none.
+    public let computerHandoff: ComputerHandoff?
+
+    /// A card's step handed off from the phone ("Show on my computer") to Life's menu bar on his computer.
+    public struct ComputerHandoff: Decodable, Sendable, Equatable {
+        public enum State: String, UnknownTolerant, Sendable {
+            case pending, shown
+            case unknown
+        }
+        public let id: String
+        public let title: String
+        public let state: State
+        public let requestedAt: Date
+        public let acknowledgedAt: Date?
+    }
+
     /// Life's outcome on a step it sees done itself (`doneSeen`, the asks contract): never his answer.
     public struct DoneSeen: Decodable, Sendable, Equatable {
         public enum State: String, UnknownTolerant, Sendable {
@@ -746,19 +751,123 @@ extension RequestForOwner {
         return nil
     }
 
-    /// Plain consequence line for an option whose effect is invariant without extra server fields; nil when server data
-    /// is needed so a missing wire slot stays hidden (SHARED-RULES §2, BUILD-PLAN Lane U).
-    public func effect(for option: Option) -> String? {
-        if option.isNoReplyNeeded { return "Closes this. Nothing is sent." }
-        if option.isDrop {
-            let isDebtOrPayment = needs?.contains { [.amount, .account].contains($0.kind) } == true
-            return isDebtOrPayment ? "Life stops watching. The debt stays owed." : "Life stops watching."
+    /// Whether `option` is Life’s draft-closing "No reply needed" option, identified strictly by wire role (`no-reply`)
+    /// on a draft card (never by option id — minted ids can be `no-reply-2` — label text, or `closes.action == .drop`,
+    /// which can belong to an asker’s own Drop option).
+    public func isNoReplyNeeded(_ option: Option) -> Bool {
+        guard draft != nil, !option.isTakeOver, option.outgoing != true else { return false }
+        return option.role == .noReply
+    }
+
+    /// Whether `option` is an asker’s plain-no option on a draft card (identified strictly by the wire `plainNo` flag,
+    /// never by option id or label text), kept out of the main row so it never competes with "I’ll handle it".
+    public func isDraftPlainNo(_ option: Option) -> Bool {
+        guard draft != nil, !option.isTakeOver, option.outgoing != true, !isNoReplyNeeded(option) else { return false }
+        return option.plainNo == true
+    }
+
+    /// Whether `option` is a Drop action distinct from a draft card’s "No reply needed", identified strictly by wire
+    /// icon or non-draft drop closure (never by option id or label text).
+    public func isDrop(_ option: Option) -> Bool {
+        guard !isNoReplyNeeded(option) else { return false }
+        return option.icon == .drop || option.closes?.action == .drop
+    }
+
+    /// Whether `option` lives in the card’s top-right ••• menu rather than the bottom pills (SHARED-RULES §2).
+    public func isOverflowMenuAction(_ option: Option) -> Bool {
+        isNoReplyNeeded(option) || isDrop(option) || isDraftPlainNo(option)
+    }
+
+    /// Whether `option` is eligible to appear in the card’s main bottom answer row: put-offs belong to Later, overflow
+    /// actions live in •••, and `not-yet` stays hidden until the server supplies `askAgainAt` (SHARED-RULES §2, §11).
+    public func showsInMainRow(_ option: Option) -> Bool {
+        if option.isPutOff { return false }
+        if isOverflowMenuAction(option) { return false }
+        if option.role == .notYet, (option.askAgainAt ?? askAgainAt) == nil { return false }
+        return true
+    }
+
+    /// The options shown in the card’s top-right ••• menu (SHARED-RULES §2). On a draft card carrying Life’s canonical
+    /// "No reply needed" (`closes.action == .drop`), an asker’s plain "Drop" / `plainNo` is intentionally hidden from
+    /// both the bottom pills and ••• so the owner is never shown a redundant unclosed drop beside "No reply needed".
+    public var overflowMenuOptions: [Option] {
+        let items = options.filter { $0.takes != .person && !$0.isPutOff && isOverflowMenuAction($0) }
+        let hasNoReply = items.contains { isNoReplyNeeded($0) }
+        let applicable = hasNoReply ? items.filter { !isDrop($0) && !isDraftPlainNo($0) } : items
+        return applicable.filter { !isDrop($0) } + applicable.filter { isDrop($0) }
+    }
+
+    /// Plain consequence line built strictly from wire fields (`option.closes`, `role == .takeOver` / `takesOver`,
+    /// `askAgainAt`) plus the invariant debt notice. Returns `nil` when wire data is absent so missing slots stay
+    /// hidden and nothing is guessed from option labels (SHARED-RULES §2, §4, §11).
+    public func effect(for option: Option, now: Date = .now) -> String? {
+        let isDebt = needs?.contains { [.amount, .account].contains($0.kind) } == true
+        if let closure = option.closes {
+            return closureEffect(closure, isNoReply: isNoReplyNeeded(option), isDebt: isDebt)
         }
-        let normalized = option.label.replacingOccurrences(of: "\u{0027}", with: "’")
-        if draft != nil, normalized.caseInsensitiveCompare("I’ll handle it") == .orderedSame {
+        if draft != nil, option.isTakeOver {
             return "Nothing is sent. Life stops drafting."
         }
+        if option.role == .notYet, let when = option.askAgainAt ?? askAgainAt {
+            return "Life asks again \(when.relativeDay(now: now, withTime: true))"
+        }
+        if option.isPutOff, let when = option.askAgainAt ?? askAgainAt {
+            return "Back \(when.relativeDay(now: now, withTime: true))"
+        }
+        if isDrop(option), isDebt {
+            return "The debt stays owed."
+        }
         return nil
+    }
+
+    /// Return-time line under the implicit Later pill when the server provides `askAgainAt` (SHARED-RULES §11).
+    public func laterEffect(now: Date = .now) -> String? {
+        let returnAt = options.first(where: \.isPutOff)?.askAgainAt ?? askAgainAt
+        return returnAt.map { "Back \($0.relativeDay(now: now, withTime: true))" }
+    }
+
+    private func closureEffect(_ closure: Option.Closure, isNoReply: Bool, isDebt: Bool) -> String? {
+        let todoCount = closure.todoItems.count
+        let todoSuffix = todoCount == 0 ? "" : todoCount == 1 ? " and its to-do" : " and its \(todoCount) to-dos"
+        let matterName = closure.matter?.name.wordsOrNil
+        let remaining = closure.remainingSteps
+        let remainingSentence = remaining > 0 ? " \(remaining == 1 ? "1 step left" : "\(remaining) steps left")." : ""
+        switch closure.action {
+        case .done:
+            switch closure.matterOutcome {
+            case .closesMatter:
+                let target = matterName ?? "this"
+                return "Closes \(target)\(todoSuffix)."
+            case .keepsMatterOpen:
+                return "Closes this step\(todoSuffix).\(remainingSentence)"
+            case .noMatter, .unknown:
+                return "Closes this\(todoSuffix)."
+            }
+        case .drop:
+            if isNoReply {
+                switch closure.matterOutcome {
+                case .closesMatter:
+                    let target = matterName ?? "this"
+                    return "Closes \(target)\(todoSuffix). Nothing is sent."
+                case .keepsMatterOpen:
+                    return "Closes this step\(todoSuffix).\(remainingSentence) Nothing is sent."
+                case .noMatter, .unknown:
+                    return "Closes this\(todoSuffix). Nothing is sent."
+                }
+            }
+            let debtTail = isDebt ? " The debt stays owed." : ""
+            switch closure.matterOutcome {
+            case .closesMatter:
+                let target = matterName ?? "this"
+                return "Closes \(target)\(todoSuffix).\(debtTail)"
+            case .keepsMatterOpen:
+                return "Drops this step\(todoSuffix).\(remainingSentence)\(debtTail)"
+            case .noMatter, .unknown:
+                return "Drops this\(todoSuffix).\(debtTail)"
+            }
+        case .unknown:
+            return nil
+        }
     }
 }
 

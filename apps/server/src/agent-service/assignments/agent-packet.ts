@@ -91,7 +91,7 @@ export const readMainBrief = () =>
     recipientRule: RECIPIENT_RULE,
   });
 
-/** What every session of `a` must always hold, its brief (main session's `readMainBrief`, else `a.brief`) then the agent tool contract (workers): every agent service runtime pins it natively as standing instructions; `read_agent_turn_context` still includes it for a session outside an agent service turn. */
+/** What every session of `a` must always hold, its brief (main session's `readMainBrief`, else `a.brief`) then the agent tool contract (workers): every agent service runtime pins it natively as standing instructions; `read_agent_turn_context` includes it when called without a turn id. */
 export const rulesOf = (
   a: Pick<AgentRow, "brief" | "id" | "role">,
   isOwn: boolean
@@ -215,8 +215,7 @@ export async function readAgentTurnContext(
     subjectLineOf(matter, steps, intention),
     ...saidLineOf(s, matter?.goal?.text),
     ...projects.flat(),
-    // Every agent service runtime pins `rulesOf` natively (`turn !== undefined`); keep it in `read_agent_turn_context` (`turn === undefined`)
-    // for a session outside an agent service turn.
+    // Every agent service runtime pins `rulesOf` natively (`turn !== undefined`); include it when `turn === undefined`.
     ...(turn === undefined ? [rulesOf(a, isOwn)] : []),
     firstTurnOf(s).trim(),
     `Working document:\n${workingDocument ? asDataOf("notes", workingDocument) : "(none yet)"}`,

@@ -249,3 +249,92 @@ test("POST /sign-in/use takes only the local key on loopback, a card id and one 
   );
   expect(pub.status).not.toBe(200);
 });
+
+test("S6 /status/handoffs routes require local key, loopback Host, no Origin, and are absent on the public port", async () => {
+  const key = localKey();
+  const auth = { authorization: `Bearer ${key}` };
+  const jsonAuth = { ...auth, "content-type": "application/json" };
+  const sample = {
+    acknowledgedAt: null,
+    action: {
+      kind: "network-sign-in" as const,
+      label: "Messenger",
+      network: "messenger",
+    },
+    id: "fix:signed-out/messenger",
+    requestedAt: "2026-12-18T14:00:00.000Z",
+    title: "Sign Messenger back in",
+  };
+  const opened: string[] = [];
+  const acked: string[] = [];
+  const cleared: string[] = [];
+  const app = createStatusReads(
+    keyRefusal(),
+    LOCAL_PORT,
+    undefined,
+    readFastIntegrations,
+    undefined,
+    {
+      ack: (ids) => {
+        acked.push(...ids);
+        return [{ ...sample, acknowledgedAt: "2026-12-18T14:00:01.000Z" }];
+      },
+      clear: (id) => {
+        cleared.push(id);
+        return true;
+      },
+      open: (id) => {
+        opened.push(id);
+        return Promise.resolve({ id, opened: "network-sign-in" as const });
+      },
+      read: () => Promise.resolve({ handoffs: [sample], version: "v1" }),
+    }
+  );
+  const call = (path: string, init: RequestInit = {}) =>
+    app.request(new Request(`http://127.0.0.1:${LOCAL_PORT}${path}`, init));
+
+  expect((await call("/status/handoffs")).status).toBe(401);
+  expect(
+    (
+      await call("/status/handoffs", {
+        headers: { ...auth, origin: "https://evil.example" },
+      })
+    ).status
+  ).toBe(403);
+
+  const list = await call("/status/handoffs", { headers: auth });
+  expect(list.status).toBe(200);
+  expect(await list.json()).toStrictEqual({
+    handoffs: [sample],
+    version: "v1",
+  });
+
+  const ackRes = await call("/status/handoffs/ack", {
+    body: JSON.stringify({ ids: [sample.id] }),
+    headers: jsonAuth,
+    method: "POST",
+  });
+  expect(ackRes.status).toBe(200);
+  expect(acked).toStrictEqual([sample.id]);
+
+  const openRes = await call("/status/handoffs/open", {
+    body: JSON.stringify({ id: sample.id }),
+    headers: jsonAuth,
+    method: "POST",
+  });
+  expect(openRes.status).toBe(200);
+  expect(opened).toStrictEqual([sample.id]);
+
+  const dismissRes = await call("/status/handoffs/dismiss", {
+    body: JSON.stringify({ id: sample.id }),
+    headers: jsonAuth,
+    method: "POST",
+  });
+  expect(dismissRes.status).toBe(200);
+  expect(cleared).toStrictEqual([sample.id]);
+
+  const pub = await publicPortRoutes(undefined).request(
+    new Request("http://127.0.0.1:46200/status/handoffs", { headers: auth })
+  );
+  expect(pub.status).toBe(404);
+});

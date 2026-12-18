@@ -27,7 +27,7 @@ const budget = (spent: number, projected: number) => ({
   spent,
 });
 
-test("the fix list: a bridge to sign in (signed out, or never linked) points to the Mac, and the month's amount only while its pace would pass it and it is not passed yet", () => {
+test("the fix list: a bridge to sign in (signed out, or never linked) offers Show on my computer with computer wording, and the month's amount only while its pace would pass it and it is not passed yet", () => {
   const signIns = [
     { label: "LINE", name: "line", state: "signed-out" as const },
     { label: "Telegram", name: "telegram", state: "never-linked" as const },
@@ -35,17 +35,17 @@ test("the fix list: a bridge to sign in (signed out, or never linked) points to 
   expect(fixesOf(signIns, undefined, "2026-11")).toMatchObject([
     {
       context:
-        "LINE signed Life out, so its messages stop reaching Life until you sign back in from the Life menu bar on your Mac.",
+        "LINE signed Life out, so its messages stop reaching Life until you sign back in from the Life menu bar on your computer.",
       network: "line",
-      options: ["later"],
-      question: "Sign in to LINE again in Life on your Mac.",
+      options: ["show-on-computer", "later"],
+      question: "Sign LINE back in?",
       ref: "fix:signed-out/line",
       title: "Sign LINE back in",
     },
     {
       network: "telegram",
-      options: ["later"],
-      question: "Connect Telegram in Life on your Mac.",
+      options: ["show-on-computer", "later"],
+      question: "Connect Telegram in Life on your computer.",
       ref: "fix:not-linked/telegram",
     },
   ]);
@@ -61,14 +61,17 @@ test("the fix list: a bridge to sign in (signed out, or never linked) points to 
   expect(fixesOf([], undefined, "2026-11")).toEqual([]);
 });
 
-test("a messaging sign-in fix card offers Later only (cleared automatically once reconnected on Mac)", async () => {
+test("a messaging sign-in fix card offers Show on my computer and Later, rejecting unknown options", async () => {
   const fixes = fixesOf(
     [{ label: "LINE", name: "line", state: "signed-out" }],
     undefined,
     "2026-11"
   );
   const [card] = requestsForOwnerOf({ ...inputs([]), fixes });
-  expect(card?.options.map((o) => o.id)).toEqual(["later"]);
+  expect(card?.options.map((o) => [o.id, o.label, o.role])).toEqual([
+    ["show-on-computer", "Show on my computer", "show-on-computer"],
+    ["later", "Later", "later"],
+  ]);
   if (!card) {
     throw new Error("no sign-in card");
   }
@@ -182,24 +185,24 @@ test("his phone getting no pushes is a fix ask, first, gone once one reaches it"
   expect(fixesOf([], undefined, "2026-12")).toEqual([]);
 });
 
-test("imessage-automation-test-only-on-tap: a proof of another build asks the Messages fix with At my Mac, which runs the check only on his answer", async () => {
+test("imessage-automation-test-only-on-tap: a proof of another build asks the Messages fix with Show on my computer, which runs the check only on his answer", async () => {
   const fixes = fixesOf([], undefined, "2026-12", undefined, "0.26.6 25B200");
   expect(fixes).toMatchObject([
     {
-      options: ["mac", "later"],
+      options: ["show-on-computer", "later"],
       ref: "fix:messages-automation/0.26.6 25B200",
       title: "Let Life react and reply in Messages again?",
     },
   ]);
   const [card] = requestsForOwnerOf({ ...inputs([]), fixes });
   expect(card?.options.map((o) => [o.id, o.label])).toEqual([
-    ["mac", "At my Mac"],
+    ["show-on-computer", "Show on my computer"],
     ["later", "Later"],
   ]);
   if (!card) {
     throw new Error("no card");
   }
-  // Asked, nothing runs; his "At my Mac" runs it, and only from his own app's answer.
+  // Asked, nothing runs; his "Show on my computer" runs it, and only from his own app's answer.
   let checks = 0;
   const checkMessagesAutomation = () => {
     checks += 1;
@@ -212,21 +215,21 @@ test("imessage-automation-test-only-on-tap: a proof of another build asks the Me
   await expect(
     answerRequestForOwner(
       card,
-      { cardVersion: card.cardVersion, options: ["mac"] },
+      { cardVersion: card.cardVersion, options: ["show-on-computer"] },
       "session"
     )
-  ).rejects.toThrow("Not done: only his own app checks his Mac.");
+  ).rejects.toThrow("Not done: only his own app checks his computer.");
   // His token from a model (claude.ai, ChatGPT), not his phone: host gives no check, so it is refused too.
   await expect(
     answerRequestForOwner(
       card,
-      { cardVersion: card.cardVersion, options: ["mac"] },
+      { cardVersion: card.cardVersion, options: ["show-on-computer"] },
       "connector"
     )
-  ).rejects.toThrow("Not done: only his own app checks his Mac.");
+  ).rejects.toThrow("Not done: only his own app checks his computer.");
   const r = await answerRequestForOwner(
     card,
-    { cardVersion: card.cardVersion, options: ["mac"] },
+    { cardVersion: card.cardVersion, options: ["show-on-computer"] },
     "connector",
     {
       checkMessagesAutomation,

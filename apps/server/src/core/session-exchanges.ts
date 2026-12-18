@@ -1,8 +1,6 @@
 import { sliceWellFormedOf } from "./clip-words";
-// A session's exchanges as a session file holds them (Codex's rollout, pi's session file), read by code for a move's
-// delta (`moveDeltaOf`, `agent-service/moves/moved-lines.ts`; after Cindy's delta handoff) and Rakazo's replay logs
-// (`scripts/evals/replay-log.ts`): what the session was told, what its model said and each tool it called, with when.
-// No model reads or summarizes them here.
+// A pi session file's exchanges (`piExchangesOf`), read by code for Rakazo's replay logs (`scripts/evals/replay-log.ts`);
+// `changesOf` reads a tool call for the send guard.
 
 /**
  * One exchange of a session: `told` (a message it was sent), `said` (its model's words), `did` (a tool call: its name
@@ -30,7 +28,7 @@ interface ToolResult {
 /** A parsed line: an exchange (a `did` keeping its call's `id` until its result is matched) or a tool result. */
 type Parsed = (Exchange & { id?: string }) | ToolResult;
 
-/** An exchange's text past this is cut: one long paste or file write never fills the delta. */
+/** An exchange's text past this is cut. */
 const EXCHANGE_MAX = 600;
 
 const cut = (s: string) =>
@@ -137,9 +135,8 @@ const resultOf = (
       ]
     : [];
 
-/** A command's exit status as a runtime writes it: `Exit code N`, Codex's `Process exited with code N` (or its JSON `exit_code`), pi's `Command exited with code N`. */
-const EXIT =
-  /^(?:Exit code|Process exited with code|Command exited with code) (-?\d+)\b|"exit_code"\s*:\s*(-?\d+)/m;
+/** A command's exit status as pi writes it: `Command exited with code N`. */
+const EXIT = /^Command exited with code (-?\d+)\b/m;
 /** A failing test's path in a runner's output: a `FAIL <path>` line, or a test file's path (Cindy's `extractFailedPathHints`). */
 const FAILING = /\bFAIL\s+([^\s"']+)|([^\s"']+\.(?:test|spec)\.\w+)/;
 const FAILING_MAX = 3;
@@ -151,7 +148,7 @@ function outcomeOf(r: ToolResult): Pick<Exchange, "failing" | "outcome"> {
     return { outcome: "ok" };
   }
   const exit = r.text.match(EXIT);
-  const code = exit?.[1] ?? exit?.[2];
+  const code = exit?.[1];
   const outcome =
     code === undefined ? r.isError === true && "failed" : `exit ${code}`;
   if (!outcome) {
@@ -219,187 +216,6 @@ function blocksOf(at: unknown, isAgent: boolean, content: unknown): Parsed[] {
     return [];
   });
 }
-
-/** What Codex adds to a thread as a user message that no one told it (its environment, his instructions). */
-const CODEX_CONTEXT = /^<(environment_context|user_instructions|permissions)/;
-
-/** A Codex rollout item. */
-type CodexItem = Omit<Block, "content"> & {
-  action?: unknown;
-  call_id?: string;
-  content?: Block[];
-  output?: unknown;
-  role?: string;
-};
-
-const ESCAPED: Record<string, string> = { n: "\n", r: "\r", t: "\t" };
-
-/** The JavaScript string literal opening at `src[i]` (`"`, `'` or a backquote; a template's `${…}` kept as written): its value and closing index. */
-function literalAt(src: string, i: number) {
-  const quote = src[i];
-  if (!(quote === '"' || quote === "'" || quote === "`")) {
-    return;
-  }
-  let value = "";
-  let j = i + 1;
-  while (j < src.length && src[j] !== quote) {
-    const isEscape = src[j] === "\\";
-    const c = src[isEscape ? j + 1 : j] ?? "";
-    value += isEscape ? (ESCAPED[c] ?? c) : c;
-    j += isEscape ? 2 : 1;
-  }
-  return j < src.length ? { end: j, value } : undefined;
-}
-
-/** A JavaScript comment at the start: a line comment to its end, or a block comment to its close. */
-const COMMENT = /^(?:\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$))/;
-const COMMENT_OPEN = /^\/[/*]/;
-
-/** `src` with every comment and string literal's contents blanked, same length: what is left is code. */
-function codeOnlyOf(src: string) {
-  let code = "";
-  while (code.length < src.length) {
-    const i = code.length;
-    const rest = src.slice(i);
-    const comment = COMMENT_OPEN.test(rest)
-      ? COMMENT.exec(rest)?.[0]
-      : undefined;
-    const quoted = comment ? undefined : literalAt(src, i);
-    if (comment) {
-      code += " ".repeat(comment.length);
-    } else if (quoted) {
-      code += `${src[i]}${" ".repeat(quoted.end - i - 1)}${src[quoted.end]}`;
-    } else {
-      code += src[i];
-    }
-  }
-  return code;
-}
-
-/** The index of the `)` closing the parenthesis open just before `from` in `code` (string literals blanked). */
-function closingOf(code: string, from: number) {
-  let depth = 1;
-  let i = from;
-  while (i < code.length) {
-    depth += Number(code[i] === "(") - Number(code[i] === ")");
-    if (depth === 0) {
-      return i;
-    }
-    i += 1;
-  }
-  return i;
-}
-
-/** A key of an object literal followed by a string literal (`cmd:"…"`, `'path': '…'`), matched on code (`codeOnlyOf`): a quoted key's name is blanked there, read from the source at the same span. */
-const LITERAL_KEY = /(\w+|["'][^"'\n]*["'])\s*:\s*(?=["'`])/g;
-/** A tool call in code mode's script: `tools.<name>(`. */
-const TOOL_CALL = /(?<![\w.$])tools\.(\w+)\s*\(/g;
-
-/** A call's arguments as `changesOf` reads them, from its `source` and the same span of `code` (`codeOnlyOf`): a first string argument (a patch's text), else each key given a string literal (its first). */
-function literalArgsOf(source: string, code: string) {
-  const first = literalAt(source, code.search(NOT_SPACE));
-  if (first) {
-    return first.value;
-  }
-  const args: Record<string, string> = {};
-  for (const k of code.matchAll(LITERAL_KEY)) {
-    const at = k.index ?? 0;
-    const key = source.slice(at, at + (k[1] ?? "").length).replace(QUOTES, "");
-    const v = literalAt(source, at + k[0].length);
-    if (key && v && !Object.hasOwn(args, key)) {
-      args[key] = v.value;
-    }
-  }
-  return args;
-}
-const NOT_SPACE = /\S/;
-const QUOTES = /["']/g;
-
-/**
- * The tool calls a Codex code mode script makes (0.173: one `exec` call, its input JavaScript calling
- * `tools.<name>(…)`), read from its source with comments and string literals blanked, so a command's text never reads
- * as a call: each one's name, its arguments' source, and those arguments as `changesOf` reads them (`literalArgsOf`).
- */
-function scriptCallsOf(script: string) {
-  const code = codeOnlyOf(script);
-  return [...code.matchAll(TOOL_CALL)].map((m) => {
-    const from = (m.index ?? 0) + m[0].length;
-    const to = closingOf(code, from);
-    return {
-      args: literalArgsOf(script.slice(from, to), code.slice(from, to)),
-      name: m[1] ?? "",
-      source: script.slice(from, to).trim(),
-    };
-  });
-}
-
-/** A code mode `exec`'s exchanges: one per tool call its script makes (`scriptCallsOf`), the call id kept only by a lone command (its output can't say whose outcome it holds); the script whole when it calls none. */
-function codeModeOf(at: unknown, script: string, id: unknown): Parsed[] {
-  const calls = scriptCallsOf(script);
-  if (!calls.length) {
-    return didOf(at, "exec", script, id);
-  }
-  const dids = calls.flatMap((c) =>
-    didOf(at, c.name, c.args, undefined).map((d) => ({
-      ...d,
-      text: cut(`${c.name} ${c.source}`),
-    }))
-  );
-  const commands = dids.filter((d) => d.command);
-  return commands.length === 1 && typeof id === "string"
-    ? dids.map((d) => (d === commands[0] ? { ...d, id } : d))
-    : dids;
-}
-
-/** A Codex tool item: a call (`local_shell_call`'s command its `action`'s; code mode's `exec` read by `codeModeOf`) or its output (code mode's `Script failed` its error flag); none for anything else. */
-function codexToolOf(at: unknown, p: CodexItem): Parsed[] | undefined {
-  if (p.type === "custom_tool_call" && p.name === "exec") {
-    return codeModeOf(
-      at,
-      typeof p.input === "string" ? p.input : "",
-      p.call_id
-    );
-  }
-  if (p.type === "function_call" || p.type === "custom_tool_call") {
-    return didOf(at, p.name, p.arguments ?? p.input, p.call_id);
-  }
-  if (p.type === "local_shell_call") {
-    return didOf(at, p.type, p.action, p.call_id);
-  }
-  if (p.type === "function_call_output") {
-    return resultOf(p.call_id, p.output);
-  }
-  if (p.type === "custom_tool_call_output") {
-    const failed = resultTextOf(p.output).startsWith("Script failed");
-    return resultOf(p.call_id, p.output, failed || undefined);
-  }
-  return undefined;
-}
-
-/** Codex's rollout lines: its `response_item` messages (the developer's skipped), tool calls and their outputs (`codexToolOf`). */
-export const codexExchangesOf = (lines: string[]) =>
-  withOutcomes(
-    lines.flatMap((l): Parsed[] => {
-      const e = parsed(l);
-      const p = e?.payload as CodexItem | undefined;
-      if (!(e?.type === "response_item" && p)) {
-        return [];
-      }
-      const tool = codexToolOf(e.timestamp, p);
-      if (tool) {
-        return tool;
-      }
-      if (
-        !(p.type === "message" && (p.role === "user" || p.role === "assistant"))
-      ) {
-        return [];
-      }
-      const text = (p.content ?? []).map((c) => c.text ?? "").join("\n");
-      return CODEX_CONTEXT.test(text.trim())
-        ? []
-        : one(e.timestamp, p.role === "assistant" ? "said" : "told", text);
-    })
-  );
 
 /** pi's session lines: its `message` entries of role `user` and `assistant` (tool results carry no words, only a command's outcome). */
 export const piExchangesOf = (lines: string[]) =>

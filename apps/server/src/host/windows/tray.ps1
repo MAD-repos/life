@@ -30,7 +30,8 @@ public static class LifeStdin {
 $dots = @{ ok = "#6c6964"; connecting = "#33468f"; broken = "#b3412b" }
 
 function Click($what) {
-  [Console]::Out.WriteLine('{"click":"' + $what + '"}')
+  $json = (@{ click = $what } | ConvertTo-Json -Compress)
+  [Console]::Out.WriteLine($json)
   [Console]::Out.Flush()
 }
 
@@ -45,11 +46,17 @@ $notify.Visible = $true
 function Show($line) {
   $menu.Items.Clear()
   $state = $line | ConvertFrom-Json
+  $acked = @()
   foreach ($row in $state.rows) {
     $item = New-Object System.Windows.Forms.ToolStripMenuItem
     $item.Text = [char]0x25CF + " " + $row.text
     $item.ForeColor = [System.Drawing.ColorTranslator]::FromHtml($dots[$row.dot])
     $item.Enabled = $true
+    if ($row.handoffId) {
+      $item.Tag = [string]$row.handoffId
+      $item.add_Click({ param($sender, $e) Click ("handoff:" + $sender.Tag) })
+      $acked += [string]$row.handoffId
+    }
     [void]$menu.Items.Add($item)
     if ($row.line) {
       $under = New-Object System.Windows.Forms.ToolStripMenuItem
@@ -58,6 +65,19 @@ function Show($line) {
       $under.Enabled = $false
       [void]$menu.Items.Add($under)
     }
+    if ($row.handoffId) {
+      $dismiss = New-Object System.Windows.Forms.ToolStripMenuItem
+      $dismiss.Text = "      Dismiss"
+      $dismiss.ForeColor = [System.Drawing.ColorTranslator]::FromHtml($dots.ok)
+      $dismiss.Tag = [string]$row.handoffId
+      $dismiss.add_Click({ param($sender, $e) Click ("handoff-dismiss:" + $sender.Tag) })
+      [void]$menu.Items.Add($dismiss)
+    }
+  }
+  if ($acked.Count -gt 0) {
+    $ackJson = (@{ ack = $acked } | ConvertTo-Json -Compress)
+    [Console]::Out.WriteLine($ackJson)
+    [Console]::Out.Flush()
   }
   [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
   $setup = New-Object System.Windows.Forms.ToolStripMenuItem("Set up Life" + [char]0x2026)

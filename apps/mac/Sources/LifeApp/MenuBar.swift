@@ -14,6 +14,9 @@ struct MenuBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Brand.Spacing.none) {
+            ForEach(supervisor.handoffs) { handoff in
+                handoffRow(handoff)
+            }
             ForEach(supervisor.failures) { failure in
                 VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
                     Text(failure.reason).foregroundStyle(Brand.flag)
@@ -61,7 +64,78 @@ struct MenuBar: View {
         .font(Brand.sans(Brand.TextSize.line))
         .foregroundStyle(Brand.fg)
         .environment(\.colorScheme, .dark)
-        .task { await supervisor.refreshIntegrations() }
+        .task {
+            await supervisor.refreshIntegrations()
+            await supervisor.refreshHandoffs()
+        }
+    }
+
+    @ViewBuilder
+    private func handoffRow(_ handoff: ComputerHandoff) -> some View {
+        VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
+            HStack(alignment: .top, spacing: Brand.Spacing.row) {
+                Circle()
+                    .fill(Brand.flag)
+                    .frame(width: Brand.Size.statusDot, height: Brand.Size.statusDot)
+                    .padding(.top, Brand.Spacing.compact)
+                VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
+                    Text(handoff.title)
+                        .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                    if let detail = handoff.detail, !detail.isEmpty {
+                        Text(detail)
+                            .font(Brand.sans(Brand.FontSize.caption))
+                            .foregroundStyle(Brand.muted)
+                    }
+                    if let steps = handoff.steps, !steps.isEmpty {
+                        VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
+                            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                                HStack(alignment: .firstTextBaseline, spacing: Brand.Spacing.compact) {
+                                    Text(step.status == "done" ? "✓" : "\(index + 1).")
+                                        .font(Brand.sans(Brand.FontSize.caption, Brand.Weight.semibold))
+                                        .foregroundStyle(step.status == "done" ? Brand.ok : Brand.fg)
+                                    Text(step.text)
+                                        .font(Brand.sans(Brand.FontSize.caption))
+                                        .foregroundStyle(step.status == "done" ? Brand.muted : Brand.fg)
+                                }
+                            }
+                        }
+                        .padding(.top, Brand.Spacing.xs)
+                    }
+                    HStack(spacing: Brand.Spacing.s) {
+                        if let label = handoffActionLabel(handoff.action) {
+                            Chip(words: label, small: true) { triggerHandoff(handoff) }
+                        }
+                        QuietChip(words: "Dismiss") { Task { await supervisor.dismissHandoff(handoff.id) } }
+                    }
+                    .padding(.top, Brand.Spacing.xs)
+                }
+                Spacer(minLength: Brand.Size.none)
+            }
+        }
+        .menuRow()
+    }
+
+    private func handoffActionLabel(_ action: ComputerHandoff.Action) -> String? {
+        switch action {
+        case .networkSignIn: "Sign in"
+        case .access: "Open permission"
+        case .messagesAutomation: "Check Messages"
+        case .setupPage: "Open setup"
+        case .none: nil
+        }
+    }
+
+    private func triggerHandoff(_ handoff: ComputerHandoff) {
+        switch handoff.action {
+        case .networkSignIn(let network, let label):
+            NetworkSignInWindow.show(network: network, title: label, supervisor: supervisor)
+        case .setupPage(let page):
+            SetupWindow.show(supervisor: supervisor, step: page)
+        case .access, .messagesAutomation:
+            Task { await supervisor.openHandoff(handoff.id) }
+        case .none:
+            break
+        }
     }
 
     /// True right after launch while the supervisor is still reading Life's state or waiting for the gateway's first read.

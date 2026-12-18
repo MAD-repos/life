@@ -145,7 +145,7 @@ function answerProblemOf(
   );
 }
 
-/** Looks once for the card `d`'s step done (host: `lookForDone`): seen (with the event that shows it, when one does), a `maybe` to put to him, or undefined; throws when it could not look. On an access card, a step still missing is shown on his Mac (its prompt or its System Settings pane): what his "I'm at my Mac" asks. */
+/** Looks once for the card `d`'s step done (host: `lookForDone`): seen (with the event that shows it, when one does), a `maybe` to put to him, or undefined; throws when it could not look. On an access card, a step still missing is placed as a computer handoff (never opening permission prompts or System Settings by itself): what his "Show on my computer" asks. */
 export type LookForDone = (
   d: Omit<SubmittedRequestForOwner, "state">
 ) => Promise<

@@ -6,7 +6,6 @@ paths:
   - "apps/server/src/agent-service-reads/**"
   - "apps/server/src/memory/intake/arrival-*.ts"
   - "apps/server/src/memory/matters/matter-arrival*.ts"
-  - "apps/claude-plugin/**"
 ---
 
 # The agent service, registered agents and wakes
@@ -143,7 +142,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   the runtime fallback) and its runtimes, `codex`, `claude` and `pi` on the one embedded T3 (`runtimes/t3/`: the client, the
   run follower, the tool bridge and its claims, Life's Codex home, Life's Claude instance, Pi's extension; the owner's ruling
   of 18 Dec 2026, `plan/2026-12-18-t3-cutover.md`). Life's Claude sessions read none of his Claude settings, hooks, plugins or account connectors (his instruction file, skills and user-scope MCP servers only, below), run on
-  the login folder he chose (`agentService.claudeLogin`), and deny T3's own servers (`t3-claude-home.ts`; T3's capability check and its adapter still read that folder's settings, `SECURITY.md`). A hook names an act by its runtime's own session id; the T3 runtime notes it (`native_session`, read again when T3 comes up while an act finds no turn; the turn names its thread before T3 is handed the prompt) so the action log finds the turn. It runs his asks of the main
+  the login folder he chose (`agentService.claudeLogin`), and deny T3's own servers (`t3-claude-home.ts`; T3's capability check follows Life's `--setting-sources=` through the pin's setting sources patch, the owner's ruling of 18 Dec 2026; T3's adapter still reads that folder's settings for its own choices, `SECURITY.md`). A hook names an act by its runtime's own session id; the T3 runtime notes it (`native_session`, read again when T3 comes up while an act finds no turn; the turn names its thread before T3 is handed the prompt) so the action log finds the turn. It runs his asks of the main
   session and workers' full-power turns (`start`, `send`: the same path as `talk`, each worker on its own T3 thread); a
   `reads` turn is refused before the prompt (`PrePromptCancelled`: its claim rolls back, its work waits) until T3 holds a
   reader to its allowlist. A turn's Life tools reach its T3 thread only through the bridge,

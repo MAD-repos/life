@@ -152,24 +152,6 @@ export const endSpendOnlyTurn = (
   return changes;
 };
 
-/** Inserts an ended spend-only turn row (e.g. `compaction`, recorded until 17 Dec 2026) with its usage (`endSpendOnlyTurn`). */
-export function recordSpendOnlyTurn(
-  db: Database,
-  t: {
-    agentId: string;
-    assignmentId: string;
-    at: string;
-    cause: string;
-    model: string;
-    session: string | null;
-    usage: Usage;
-  }
-) {
-  const id = claimTurn(db, { ...t, move: null, startedAt: t.at });
-  endSpendOnlyTurn(db, id, t.at, t.usage);
-  return id;
-}
-
 /**
  * Closes open turn `turnId` once: stamps `ended_at` and `outcome`, commits or forgets its shown `step` inputs,
  * records `usage`, settles handed events (`consumed_at` or `dropped_at` at `maxHanded`), and prunes settled

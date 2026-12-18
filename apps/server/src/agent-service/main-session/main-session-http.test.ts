@@ -6,14 +6,15 @@ import {
 import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";
 import { localKey } from "../../host/connector/local-key";
 import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
-import { agentToolConnectionOf } from "../runtimes/session-tool-credentials";
+import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import { flush, reply, setup } from "../test-support/test-agent-service";
 
 const UNAUTHORIZED = 401;
 const INVALID_REQUEST = 400;
 const workerToolResponse = async (
   fetchAgentTool: ReturnType<typeof agentToolRequestHandler>,
-  id: string
+  id: string,
+  key: string
 ): Promise<string> => {
   const call = await fetchAgentTool(
     new Request(`http://127.0.0.1/mcp/${id}`, {
@@ -25,7 +26,7 @@ const workerToolResponse = async (
       }),
       headers: {
         accept: "application/json, text/event-stream",
-        authorization: `Bearer ${agentToolConnectionOf(id).key}`,
+        authorization: `Bearer ${key}`,
         "content-type": "application/json",
       },
       method: "POST",
@@ -65,10 +66,15 @@ describe("main session HTTP", (): void => {
     t.fake.hear(ref, { kind: "words", text: "Hello." });
     // Its agent tool server lists no worker's tool: `finish_assignment` is unknown to it.
     const id = agentInRole(t.agentService.db, "main")?.id ?? "";
-    expect(openTurn(t.agentService.db, id)?.cause).toBe("main_ask");
-    expect(await workerToolResponse(fetchAgentTool, id)).toContain(
-      "Tool finish_assignment not found"
-    );
+    const turn = openTurn(t.agentService.db, id);
+    expect(turn?.cause).toBe("main_ask");
+    const turnKey = activeTurnCredentialOf(
+      t.agentService.db,
+      turn?.id ?? 0
+    )?.key;
+    expect(
+      await workerToolResponse(fetchAgentTool, id, turnKey ?? "")
+    ).toContain("Tool finish_assignment not found");
     t.fake.exit(ref);
     const lines = (await res.text())
       .trim()

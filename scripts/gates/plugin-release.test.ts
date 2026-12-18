@@ -21,8 +21,8 @@ const ADD_ON_NAMING =
 const PLUGIN = "apps/claude-plugin/";
 // The released payload is bound to its version. A payload change requires a different version and a new digest here.
 const RELEASE = {
-  digest: "79bac07e0edd2d56407838b81712b44ed0de5cb2ea5d4860fc546690deb5d125",
-  version: "3.0.1",
+  digest: "0e92089df71235a3b2e43397c995a1c0b8023bbb760965b247ab2fb2e4220aae",
+  version: "3.0.2",
 };
 const payloadDigestOf = (files: [string, string][]) => {
   const hash = createHash("sha256");
@@ -115,7 +115,7 @@ const shippedOf = (file: string): string => {
 };
 
 it("the Claude plugin payload matches its release version and digest", () => {
-  // Every file the plugin ships: its hooks, skills, wire (`agent-tool-wire.ts`), manifest and marketplace; never a test.
+  // Every file the plugin ships: its skills, manifest, connector config and marketplace; never a test.
   const files = repoFiles(LIFE_CODE_DIR, [PLUGIN], [""]).filter(
     (file) => !file.endsWith(".test.ts")
   );

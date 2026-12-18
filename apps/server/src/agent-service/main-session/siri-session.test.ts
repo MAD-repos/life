@@ -263,10 +263,10 @@ describe("the Siri session's limits", () => {
           })
         )
       ).status;
-    const manual = agentToolConnectionOf(a.id).key;
+    const ungranted = agentToolConnectionOf(a.id).key;
     expect(await statusAt("mcp", key)).toBe(200);
-    expect(await statusAt("mcp", manual)).toBe(401);
-    expect(await statusAt("reads", manual)).toBe(401);
+    expect(await statusAt("mcp", ungranted)).toBe(401);
+    expect(await statusAt("reads", ungranted)).toBe(401);
     await one.says("Hi.");
     expect(await statusAt("mcp", key)).toBe(401);
   });

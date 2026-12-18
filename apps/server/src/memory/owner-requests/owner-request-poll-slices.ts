@@ -8,6 +8,7 @@ import { KEEP_AT } from "../../records/unit";
 import type { readNamingQueue } from "../../sources/voice-server/voice-server-speakers";
 import { storeFiles } from "../../sources/voice-server/voice-store";
 import { ACCESS_STATUSES } from "../asks/access";
+import { COMPUTER_HANDOFFS } from "../asks/computer-handoff";
 import { deletionsNow } from "../corrections/corrections";
 import { ICON_PICKS } from "../ledger/icon-picks";
 import { INSTRUCTIONS } from "../ledger/instructions";
@@ -59,6 +60,7 @@ export const POLL_SLICE_INPUTS = {
   exempt: ["memory/units/"],
   inbox: [
     ACCESS_STATUSES,
+    COMPUTER_HANDOFFS,
     OWNER_REQUESTS,
     ICON_PICKS,
     PROJECT_SITUATIONS,

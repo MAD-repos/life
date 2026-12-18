@@ -246,6 +246,48 @@ interface BuildOptions {
   root?: string;
 }
 
+/** Refuses the build unless `patchesDir` holds exactly the pinned `patches`, each at its pinned sha256. */
+export async function refuseChangedPatches(
+  patches: EmbeddedT3Pin["patches"],
+  patchesDir: string
+) {
+  const onDisk = existsSync(patchesDir)
+    ? await Promise.all(
+        (await readdir(patchesDir)).map(async (file) => ({
+          file,
+          sha256: await sha256Of(join(patchesDir, file)),
+        }))
+      )
+    : [];
+  fail(patchProblems(patches, onDisk));
+}
+
+/** Applies the pinned `patches` to `src` in their order, each whole or the build stops; `ceiling` bounds git's search. */
+export async function applyPatches(
+  src: string,
+  patches: EmbeddedT3Pin["patches"],
+  patchesDir: string,
+  ceiling: string
+) {
+  // `git apply` is all or nothing per patch; the ceiling keeps it from finding a repository above staging.
+  const gitEnv = {
+    GIT_CEILING_DIRECTORIES: ceiling,
+    HOME: join(ceiling, "home"),
+    PATH: "/usr/bin:/bin",
+  };
+  for (const p of patches) {
+    const file = join(patchesDir, p.file);
+    // biome-ignore lint/performance/noAwaitInLoops: patches apply in order
+    await execOk(["git", "apply", "--check", file], {
+      cwd: src,
+      env: gitEnv,
+    }).catch((e: Error) => {
+      throw new Error(`patch ${p.file} does not apply: ${e.message}`);
+    });
+    await execOk(["git", "apply", file], { cwd: src, env: gitEnv });
+  }
+}
+
 /** `pin`'s production revision built into `out` (see the file's header); returns the build record. */
 export async function buildEmbeddedT3(pin: EmbeddedT3Pin, o: BuildOptions) {
   fail(pinProblems(pin));
@@ -340,38 +382,14 @@ export async function buildEmbeddedT3(pin: EmbeddedT3Pin, o: BuildOptions) {
     );
 
     const patchesDir = o.patchesDir ?? EMBEDDED_T3_PATCHES;
-    const onDisk = existsSync(patchesDir)
-      ? await Promise.all(
-          (await readdir(patchesDir)).map(async (file) => ({
-            file,
-            sha256: await sha256Of(join(patchesDir, file)),
-          }))
-        )
-      : [];
-    fail(patchProblems(pin.patches, onDisk));
+    await refuseChangedPatches(pin.patches, patchesDir);
     // The lockfile the pin names, checked before any patch touches the source.
     refuseUnlessDigest(
       "pnpm-lock.yaml",
       rev.lockfileSha256,
       await sha256Of(join(src, "pnpm-lock.yaml"))
     );
-    // `git apply` is all or nothing per patch; the ceiling keeps it from finding a repository above staging.
-    const gitEnv = {
-      GIT_CEILING_DIRECTORIES: stage,
-      HOME: join(stage, "home"),
-      PATH: "/usr/bin:/bin",
-    };
-    for (const p of pin.patches) {
-      const file = join(patchesDir, p.file);
-      // biome-ignore lint/performance/noAwaitInLoops: patches apply in order
-      await execOk(["git", "apply", "--check", file], {
-        cwd: src,
-        env: gitEnv,
-      }).catch((e: Error) => {
-        throw new Error(`patch ${p.file} does not apply: ${e.message}`);
-      });
-      await execOk(["git", "apply", file], { cwd: src, env: gitEnv });
-    }
+    await applyPatches(src, pin.patches, patchesDir, stage);
 
     // Only the pinned tools on the PATH, in a home of staging's own: no developer config, token or global store.
     const env = {

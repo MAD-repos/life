@@ -3,8 +3,7 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { readCode, TEST_FILE } from "./gate-source.test";
 
-// The plugin and Life's runtimes share the agent tool contract (`apps/claude-plugin/agent-tool-wire.ts`) and nothing else
-// (`connector.modularity.door-wire`): the plugin imports nothing of the server, and the agent service builds an agent tool
+// The plugin imports nothing of the server (`connector.modularity.door-wire`), and the agent service builds an agent tool
 // server URL only with `agentToolUrlsOf`.
 
 const SERVER_IMPORT =
@@ -30,7 +29,7 @@ const foundIn = (
     .flatMap((f) => breachesOf(readCode(f), side).map((b) => `${f}: ${b}`));
 
 describe("the plugin's boundary", () => {
-  it("plugin-boundary: the server and the plugin share only the agent tool server's wire", () => {
+  it("plugin-boundary: the plugin imports nothing of the server", () => {
     expect([
       ...foundIn(["apps/server/src"], "server"),
       ...foundIn(["apps/claude-plugin"], "plugin"),

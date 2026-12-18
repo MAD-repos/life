@@ -9,7 +9,7 @@ import {
   PARKED_FOR,
   parkedSessionOf,
 } from "../../agent-service-reads/move-read";
-import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
+import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import type { AgentChange } from "../../records/registered-agent";
 import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
 import {
@@ -161,15 +161,6 @@ it("switching A -> B -> A resumes A's prior idle session with fresh NOTES.md on 
   const otherSession = agentOf(agentService.db, id)?.session;
   expect(otherSession).toBeTruthy();
 
-  // What the parked fake session last said, and other's session before and after it: the delta starts there.
-  const ago = (h: number) => iso(clock().getTime() - h * HOUR);
-  fake.exchanges.set(first?.session ?? "", [
-    { at: ago(3), kind: "said", text: "Test: fake's last words" },
-  ]);
-  other.exchanges.set(otherSession ?? "", [
-    { at: ago(4), kind: "said", text: "Test: before fake last spoke" },
-    { at: ago(2), kind: "said", text: "Test: other booked the plumber" },
-  ]);
   // Switch other -> fake: prior fake session is idle, so it is reopened and resumed.
   await commitRuntimeSwitch(
     agentService,
@@ -178,7 +169,6 @@ it("switching A -> B -> A resumes A's prior idle session with fresh NOTES.md on 
     "ask_back_to_fake",
     "Test notes: latest handoff from other"
   );
-  // The parked session's last word is the watermark for delta handoff.
   expect(agentOf(agentService.db, id)).toMatchObject({
     link: first?.link,
     runtime: "fake",
@@ -216,8 +206,8 @@ it("switching A -> B -> A resumes A's prior idle session with fresh NOTES.md on 
   await wakeDue(agentService);
   const resumed = fake.said.at(-1);
   expect(resumed?.ref).toBe(first?.session ?? "");
-  expect(resumed?.message).toContain("Test: other booked the plumber");
-  expect(resumed?.message).not.toContain("Test: before fake last spoke");
+  expect(resumed?.message).toContain("you now run on");
+  expect(resumed?.message).toContain("read `git status` and `git diff` first");
 });
 
 it.each(["gone", "running"] as const)(

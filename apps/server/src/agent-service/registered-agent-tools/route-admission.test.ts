@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
-import { agentToolUrlsOf } from "../../../../claude-plugin/agent-tool-wire";
+import { agentToolUrlsOf } from "../../core/agent-tool-wire";
 import {
   LOCAL_PORT,
   MAIN_SESSION_PATH,

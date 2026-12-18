@@ -4,7 +4,7 @@ import {
   assignmentOf,
 } from "../../agent-service-reads/agent-service-read";
 import { MOVE_REASONS } from "../../agent-service-reads/move-read";
-import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
+import { clock, DAY, iso, MIN } from "../../core/clock";
 import {
   register,
   replaceMatterWorkNotes,
@@ -35,10 +35,10 @@ import {
 import { wakeDue } from "../wakes/wake-due";
 import { advanceReassignmentsAndRuntimeSwitches } from "./agent-moves";
 
-// Moving a matter between runtimes (decision 78): the commit, the new agent's first turn told the move delta,
+// Moving a matter between runtimes (decision 78): the commit, the new agent's first turn told its move lines,
 // done or rolled back; never half-moved. Made-up agents and matters.
 
-it("a matter moves: a new agent on the other runtime takes it, told its notes and what the old session did since them, and the old one ends at done", async () => {
+it("a matter moves: a new agent on the other runtime takes it, told its notes and move lines, and the old one ends at done", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
     const { assignment, agentService, fake, old, other } = await holding();
     replaceMatterWorkNotes(
@@ -46,18 +46,6 @@ it("a matter moves: a new agent on the other runtime takes it, told its notes an
       on(agentService, old),
       "Test notes: the plumber comes Tuesday"
     );
-    const ref = agentOf(agentService.db, old)?.session ?? "";
-    const at = (ms: number) => iso(clock().getTime() + ms);
-    // A turn on the matter, after the notes: what the delta carries; one before them is not.
-    seeding(agentService.db).run(
-      "insert into turn (agent_id, assignment_id, cause, session, started_at, begun_at, ended_at) values (?, ?, 'deadline', ?, ?, ?, ?)",
-      [old, assignment, ref, at(-DAY), at(-DAY), at(2 * MIN)]
-    );
-    fake.exchanges.set(ref, [
-      { at: at(-HOUR), kind: "said", text: "Test: an old reply" },
-      { at: at(MIN), kind: "did", text: 'call_plumber {"day":"Tuesday"}' },
-      { at: at(MIN), kind: "said", text: "Test: the plumber said yes" },
-    ]);
     advance(3 * MIN);
     expect(move(agentService, { runtime: "other", steps: [STEP] })).toEqual({
       id: old,
@@ -75,10 +63,7 @@ it("a matter moves: a new agent on the other runtime takes it, told its notes an
     const first = other.said[0]?.message ?? "";
     expect(first).toContain("moved to you");
     expect(first).toContain("the plumber comes Tuesday");
-    expect(first).toContain("Test: the plumber said yes");
-    expect(first).toContain("call_plumber");
-    expect(first).toContain("<life-data");
-    expect(first).not.toContain("Test: an old reply");
+    expect(first).toContain("read `git status` and `git diff` first");
     // No turn of the old agent's was asked for its notes.
     expect(
       fake.said.some((x) => x.message.includes("replace_matter_work_notes"))

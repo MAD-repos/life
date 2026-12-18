@@ -120,11 +120,11 @@ send, reply or forward, `imsg send`, `imessage-cli` (any of its commands) and `l
 use on a messaging site or app, and any `gh` post (an issue, a comment, a review). A read-only turn reaches the connector's reads only, served by the agent tool server at `/reads/<agent>` on loopback under the same key as its agent tool server (`buildServer("reads")`: no write tool is registered there); no reader process is started and no secret goes into an agent's environment for them. It also refuses an agent's writes through his own Life connector, which its session carries with his token: `answer_request_for_owner`, `ask_life` (his words to the main session), `submit_request_for_owner`, `change_local_chat_state`, `change_design`, `change_directory_entry`, `change_registered_agent`, `change_todo_item`, `correct_memory`, `mint_pairing_code` (his phone's app only, never an agent or another paired app; mints only a 5-minute one-use ordinary-app code, never phone authority, his yes of 17 Dec 2026), `open_mac_setup_step`, `apply_owner_instruction`, `reconnect_messaging_network`, `revoke_paired_app` and `save_owner_words_to_memory`, on any server but its own `agent_service` agent tool server, named whole, and any name Codex shortened that could be one of them (the direction session's ruling, under his word of 20 Nov 2026); the reads stay free. Its shell twins, `bun life ask` (his session on his Mac relaying his words, his yes of 8 Dec 2026) `bun life instructions add|replace|end|delete|convert-v2`, `bun life settings set|reset|mac-step`, `bun life change-directory-entry`, `bun life setup-languages`, `bun life design set|reset-all|undo|save|publish`, `bun life agents change`, `bun life connect`, `bun life bridge add|link|remove`, `bun life backup start`, `bun life voice key|sign-in-chatgpt`, `bun life sign-in`, `bun life chat-sync join-proof|double-puppet`, `bun life imessage-automation off|check`, `bun life ai`, `bun life connect-google`, `bun life init`, `bun life pair` (including listing paired apps), and `bun life web-address pick|own-domain`, are refused too, by name and by the agent service's `LIFE_AGENT_SERVICE_AGENT` in their environment (`OWNER_WRITES`, `host/cli.ts`). A failure of the guard refuses the call. The guard is
 partial: it reads a call's text, so a tab already open on a messaging site, a script that builds an address or URL, `gh api`
 or `curl` to a service's API (the agent tool server's `/main-session` too, with the local key read from Life's state), `node_repl`, `javascript_tool`, full-screen computer use (it names no app), a shell the agent starts and then types into
-or another program the agent starts get past it, a turn he types himself into an agent's session outside Life runs without the guard, and the agent can edit the guard's file in a
+or another program the agent starts get past it, and the agent can edit the guard's file in a
 checkout. It also refuses a little too much: any call that names a messaging site, reading Gmail in a browser included. Submitting a form, booking, paying, `gh pr create` and pushes stay its
 instruction only, as does a one-off project's first look staying read-only on his things until he approves a preview (the owner's decision of 28 Nov 2026): the guard cannot tell a read from a change on his Mac. A turn that fails keeps the adapter's last error lines in the agent service's store; with his environment passed
 in, those lines may hold whatever the adapter printed. Its door
-is on loopback only; each agent's key is derived from the agent service's key and reaches the sessions the agent service starts in their environment: any process of his can derive it, as it can read `agent-service.key`. The key names an agent; it is no wall between his own processes.
+is on loopback only; each managed turn receives an ephemeral revocable bearer token (`trn_…`, claimed once by the embedded T3 bridge) bound to its turn, agent, assignment and subject, and revoked when the turn settles, cancels, rolls back or changes subject.
 What an agent of his own did beyond reading is kept on his Mac as one line per call (`core/agent-acts.ts`, beside the
 guard on every runtime): the programs a shell ran with their subcommand (for PowerShell, only the leading cmdlet name when recognized), the files a writer changed, an outside tool's
 name; never a command's arguments, a file's contents or a tool's input. Only his action log reads it; nothing leaves the Mac.
@@ -134,7 +134,7 @@ the Mac's access (his files, his accounts). The risk that remains: an agent acti
 refuses, a send by a path the guard can't read included; past the guard, the gate is its instruction, not enforcement. Between that and harm stand the model's judgment, wakes
 that hand facts and never words (a payment's category, the money app's own word, is a fact; a text can choose a wake, never ride on it), and Life's own send path (a card's draft, his answer). The risk is his, accepted.
 
-On the embedded T3 (`agent-service/runtimes/t3/`), a turn is one T3 thread run of Codex or Pi.
+On the embedded T3 (`agent-service/runtimes/t3/`), a turn is one T3 thread run of Codex, Claude or Pi.
 Pi uses Life's private Pi home and the installed CLI in offline mode with only explicit extensions. The pinned
 patch passes the session's resolved stdio servers to Life's extension. Using the bridge secret and thread, it
 claims the managed turn's rules and OpenRouter provider once over loopback. The key stays out of T3 settings.
@@ -152,7 +152,7 @@ calls a tool from generated code: the guard reads each tool call Codex makes, bu
 is as unguarded as any other script. Life's two tool servers reach the thread through a stdio bridge T3 starts at each
 load (`t3-tool-shim.ts`); the bridge claims the turn's revocable key from the agent tool server once per door
 (`t3-tool-claims.ts`, a secret only Life and T3's settings hold), and Life unloads the thread after every run, so a bridge
-outliving its turn holds a revoked key (401), never the next turn's. The permanent manual key is never handed to it.
+outliving its turn holds a revoked key (401), never the next turn's. A session with no claimed turn gets an empty key, which arms nothing and authenticates nowhere.
 His Stop stops the thread and its descendants; the spending stop is that runtime's own, on T3's usage reports.
 
 A turn on Claude Code runs on T3's `claudeAgent` instance of the same server (`runtimes/t3/t3-claude-home.ts`): his
@@ -178,11 +178,16 @@ an endpoint, his personal `life` server), ran the guard before and after a call,
 (through an import), his skill and his user-scope MCP server, and none of the rest (`t3-claude-isolation.test.ts`, on any
 Mac with Claude Code). An isolated run on the embedded T3 (a made-up Life) wrote through `create_matter`, had `echo imsg send …`
 refused by the guard before it ran, and found no `t3-code` tool (18 Dec 2026).
-Not isolated: T3's capability check of the instance (`probeClaudeCapabilities` at the pin, at its start and each status
-refresh) loads that login folder's user settings whatever Life's launch arguments say. It sends no prompt and runs no
-hook or MCP server there, but that file's `apiKeyHelper` runs and its `env` endpoint takes the check's account and usage
-reads; T3 also reads the file's `env` for its status and the sessions' `CLAUDE_CODE_ENTRYPOINT`. Project and local
-settings there come from Life's own folders. Closing it takes a T3 change or a login folder of Life's own.
+T3's capability check of the instance (`probeClaudeCapabilities`, at its start and each status refresh) follows the
+same launch flag through Life's patch of the pin (`scripts/packaging/embedded-t3-patches/0002-claude-setting-sources.patch`,
+the owner's ruling of 18 Dec 2026): it loads no settings file, so no `apiKeyHelper` in one runs and no endpoint in one
+takes its account and usage reads. With it, T3's own reads of the settings `env` (the endpoint its status shows, the
+sessions' `CLAUDE_CODE_ENTRYPOINT`) skip the login folder's user settings file; they still read the project and local
+`.claude/settings*.json` of the folder they are given (the check's, in Life's state; a turn's working folder, for the
+endpoint an error names) and the machine's managed settings (`managed-settings.json`, an administrator's), for that
+status, entrypoint and error only: nothing there runs or is sent. The real embedded T3 server and Claude Code, with made-up user and local settings
+holding both, ran neither, and without the patch ran the helper and sent the check to that endpoint
+(`t3-claude-probe.test.ts`, on a Mac with Claude Code and a built server).
 Claude Code still writes its session transcripts into that login folder, as his own sessions do.
 
 A card that asks him to pay (`doneSeenBy: "payment"`) makes Life read his payments on the Mac, on his "I've paid" and every 5 minutes while the card is open, and match by code (money out of the card's amount in its currency, on or after the card's day, whose merchant holds every word of the card's payee, in Latin or the bank's own script, its last word maybe cut short): its asker learns only which payment matched (its event id). Once a card is paid, its slip ref (`payment-slip:<id>`, `memory/owner-requests/payment-slip.ts`) gives any reader of the connector the paths of the images in his Photos that may be its bank's slip (saved by an app or a screenshot, from the card's asking to 15 minutes after it was paid, whose words Photos read show the amount or are not read yet), only while the `photos` source is on: a path, never the image; it leaves the Mac only as a card's draft file, on his Send. When the only payment of that amount names someone else, his card asks him whether it is his (its payee and time, shown to him only), and his "I've paid" on it is his yes. Nothing of it leaves the Mac.
@@ -219,14 +224,23 @@ child's stdin. The Windows launcher supplies no provider instances or tool bridg
 It runs as Life's attached child with an allowlisted environment (none of Life's keys or
 the Keychain's) and its own home under `LIFE_STATE_DIR/agent-service/t3`, apart from any personal T3. Nothing sends it
 his asks and his agents' full-power turns once the agent service runs, on his own Life and on a second Life on other
-data (a demo, a synthetic proof) alike. The only other way in is the owner's own T3 app (the owner's ruling of 18 Dec 2026): a one-use pairing code
-of `T3_OWNER_PAIRING_SCOPES` (`orchestration:read` and `orchestration:operate`), minted by T3's
-`/api/auth/pairing-token` and redeemed on loopback. Its session reads threads and their events and starts, steers and
-stops threads, and with them T3's other operate acts: scheduled tasks (which T3 then runs on its own clock, his own
-schedule, outside Life's dispatcher), new projects and their folders, opening a file in his editor, simulators, session
-imports and workspace moves; it cannot change settings or providers, open a terminal, read or write project files through T3's file tools or mint another
-code, and asking for more scope at the exchange or at renewal is refused (proof in #3516). A thread he starts or steers
-there runs on the same providers and under the same send guard as Life's own turns, but outside Life's turn records
+data (a demo, a synthetic proof) alike. The only other way in is the owner's own T3 app (the owner's rulings of 18 Dec 2026): a one-use pairing code
+of `T3_OWNER_PAIRING_SCOPES`, T3's full-access level (`orchestration:read`, `orchestration:operate`, `settings:write`,
+`source-control:write`), minted by T3's `/api/auth/pairing-token` and redeemed on loopback. Its session reads threads
+and their events and starts, steers, stops and renames threads, Life's own full-access ones included, and with them
+T3's other operate acts: scheduled tasks (which T3 then runs on its own clock, his own schedule, outside Life's
+dispatcher), new projects and their folders, opening a file in his editor, simulators, session imports and workspace
+moves. Its `settings:write` lets it change T3's settings on his tap. A setting Life holds (`T3_SETTINGS_LIFE_HOLDS`,
+OTLP addresses included) holds again when Life next launches T3, and Life then drops any project's own override of
+a held setting (`t3SettingsOf`), so no instance without the send guard and no continuation of cut runs stays on; every other setting he saves stays: a
+project's scripts (which T3 runs on the Mac when it makes a worktree or settles a thread), source control hosts and
+their credentials, a project's MCP servers (added, replaced or switched; an added one is a command T3 runs on the Mac for each session) and the models T3 writes titles and commit messages with. Its
+`source-control:write` lets T3, on his tap, commit and push in a thread's project, clone a repository, open pull
+requests and issues, change refs, and publish a folder as a new GitHub repository with a remote (his data repo
+included, so never point it there). It cannot open a terminal, read or write project files through T3's file tools or mint another code, and asking for more scope at the
+exchange or at renewal is refused (proof in #3516). A thread he starts or steers
+there runs on the same providers and under the same send guard as Life's own turns (unless he turns on another
+provider instance there himself, which runs without it until Life next launches T3), but outside Life's turn records
 and spending stop. Life mints one only on `bun life agent-service t3-pair`, a loopback call to the agent tool server
 behind the local key (`/t3-pair`), printed to the terminal that asked. Life never puts the server on a network; the
 owner may serve its loopback port to his own devices on his tailnet with his Mac's `tailscale serve` (his machine's
@@ -377,8 +391,8 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
 - To a registered agent's runtime on the embedded T3: Codex, which sends its turns to OpenAI on his ChatGPT sign-in, or
   Claude Code, which sends them to Anthropic on the Claude login he chose (`agentService.claudeLogin`) with Claude Code's
   own telemetry on (its sessions read none of his settings, so his telemetry switch there doesn't reach them), and T3's
-  check of that login asks Anthropic for its account and usage (at the endpoint that login folder's settings name, if
-  any); off: his
+  check of that login asks Anthropic for its account and usage (never at an endpoint that login folder's settings
+  name: Life's patch of the pin); off: his
   `agentService` switch, or another runtime for his agents: its brief and packet
   (his words, its notes, the facts of its queued events (for a payment: its amount, in EUR too, its currency, whether it is spending, the money app's category, and when; for an arrival at a place: when he arrived, and where: its coordinates), its open decision) (his yes to the agent service, 18 Nov 2026).
 - With Draft my replies (`messaging.agentReplies`) on, a reply matter opened when someone writes and a reply is owed
@@ -493,13 +507,15 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   address, nothing of his. Off: don't build it.
 - The embedded T3 server, when launched, sends nothing at idle: Life keeps off by launch and by its settings file
   (`apps/server/src/agent-service/runtimes/t3/t3-server.ts`, each with its upstream citation) T3's analytics (`T3CODE_TELEMETRY_ENABLED=false`,
-  `DO_NOT_TRACK=1`), OTLP export (no address given), its update hand-off and provider update checks, the model
+  `DO_NOT_TRACK=1`), OTLP export (no address, held at each launch), its update hand-off and provider update checks, the model
   manifest fetch, every default provider instance's probes, background `git fetch`, the preview tunnel, guest sharing,
   the MCP gateway, workflows, prompt suggestions and the continuation of runs cut by a restart; no T3 Connect or relay
   address is configured. Measured on a synthetic install: zero non-loopback connections, DNS lookups or UDP sends at
   idle. Off: agents off, which never launches it. While the owner's own T3 app is attached to it with the owner
   pairing code, T3 may fetch on that app's request (and, on his tap, upload a thread's feedback to its provider) what it serves to readers: its npm release record (`registry.npmjs.org`),
-  its model manifest (GitHub) and the ACP registry (`cdn.agentclientprotocol.com`); none carries his data. Off: don't
+  its model manifest (GitHub) and the ACP registry (`cdn.agentclientprotocol.com`); none carries his data. On his
+  tap it also talks to the source control hosts he sets there (GitHub: clone, push, pull requests, issues, new
+  repositories) and, until Life next launches T3, sends traces to an OTLP address he sets. Off: don't
   attach his T3 app.
 - On Windows, the update check: `life.exe` reads `releases.win.json` and downloads its package from `github.com`, at
   start and every 6 hours, while `updateChecks` is on (Velopack's `Update.exe` applies it on this PC; no Velopack server

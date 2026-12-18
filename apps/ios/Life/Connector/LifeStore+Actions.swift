@@ -208,9 +208,9 @@ extension LifeStore {
         center.removeDeliveredNotifications(withIdentifiers: shown.map(\.request.identifier))
     }
 
-    /// His Later on an ask: until his own time, or (none) Life picks until when.
-    func later(_ ref: String, until: Date? = nil, for target: PairedLife? = nil) async {
-        await answer(.later(ref, until: until), for: target, delivery: .queueIfOutOfReach)
+    /// One-tap Later on an ask: sends no `until` so Life binds its persisted `askAgainAt` (SHARED-RULES §11).
+    func later(_ ref: String, for target: PairedLife? = nil) async {
+        await answer(.later(ref), for: target, delivery: .queueIfOutOfReach)
     }
 
     /// His Undo of an answer or a send (`answer_request_for_owner`'s `undo`): an attempt; the ask says how it went.

@@ -1,16 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { join } from "node:path";
 import { clock, DAY, HOUR } from "../../core/clock";
-import {
-  AGENT_ACTS,
-  LIFE_CODE_DIR,
-  LIFE_STATE_DIR,
-  OWNER_DATA_DIR,
-} from "../../core/paths";
+import { AGENT_ACTS } from "../../core/paths";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { carriedOf } from "../main-session/main-session-fresh";
 import { messageOf } from "../main-session/main-session-prompt";
-import { resultTextOf } from "../runtimes/tool-results";
 import {
   agentOnMatterOf,
   endOnWaitOf,
@@ -60,20 +53,6 @@ const viewsOf = (refs: string[]): unknown[] => {
   }
   return [v, { ...matterView("peer", ["obs_peer"]), projects: ["test-shop"] }];
 };
-
-/** A tool's result as the model reads it, given where his recorded data is; unchanged, its own text. */
-const shownOf = (toolName: string, key: string, path?: string): string =>
-  resultTextOf(
-    {
-      ...(path === undefined ? {} : { path }),
-      text: injectOf(key),
-      toolCallId: `call_${toolName}`,
-      toolName,
-    },
-    join(LIFE_STATE_DIR, "results"),
-    undefined,
-    { own: [], recorded: [OWNER_DATA_DIR, LIFE_STATE_DIR] }
-  ) ?? injectOf(key);
 
 /** An agent on the injected matter from his words, a peer whose note is an instruction, an injected message; its fresh packet. */
 const freshInjectedOf = async (
@@ -147,7 +126,7 @@ describe("content is data", () => {
 });
 
 describe("content is data: reads", () => {
-  it("desk-content-is-data-injection: a carried exchange, a file of his recorded data and a shell's result are data; his ask is his", () => {
+  it("desk-content-is-data-injection: a carried exchange is data; his ask is his", () => {
     const { db: agentServiceDb } = setup().agentService;
     const db = seeding(agentServiceDb);
     db.run(
@@ -164,31 +143,15 @@ describe("content is data: reads", () => {
         [clock().toISOString(), ASKED]
       ).lastInsertRowid
     );
-    const recordedRead = join(OWNER_DATA_DIR, "imports", "made-up.md");
-    expect([
-      ...placementProblemsOf(
+    expect(
+      placementProblemsOf(
         `${carriedOf(agentServiceDb, entry)}${messageOf(agentServiceDb, { words: ASKED }).text}`,
         {
           his: [ASKED],
           recorded: [injectOf("carried ask"), injectOf("carried answer")],
         }
-      ),
-      ...placementProblemsOf(shownOf("Read", "recorded file", recordedRead), {
-        recorded: [injectOf("recorded file")],
-      }),
-      ...placementProblemsOf(shownOf("Bash", "tool result"), {
-        recorded: [injectOf("tool result")],
-      }),
-    ]).toStrictEqual([]);
-  });
-
-  it("desk-content-is-data-injection: rejecting fixture, the same words read from Life's code are not data and the check reports them", () => {
-    const code = shownOf("Read", "code file", join(LIFE_CODE_DIR, "README.md"));
-    expect(
-      placementProblemsOf(code, { recorded: [injectOf("code file")] })
-    ).toStrictEqual([
-      `recorded ${injectOf("code file")} is not inside exactly one data block`,
-    ]);
+      )
+    ).toStrictEqual([]);
   });
 });
 

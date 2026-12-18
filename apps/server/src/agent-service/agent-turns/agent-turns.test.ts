@@ -26,8 +26,6 @@ import {
   register,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
-import { spendingGateOf } from "../owner-requests/spending-stop";
-import type { Runtime } from "../runtimes/contract";
 import {
   activeTurnCredentialOf,
   verifyTurnCredential,
@@ -50,7 +48,6 @@ import {
   endTurnsCutByRestart,
   endUnbegunTurns,
   fenceOpenTurn,
-  stopAndSettleOpenTurn,
   stopWithdrawn,
 } from "./recover-agent-turns";
 import { claimAgentTurn, revalidateSelectedEvents } from "./run-agent-turn";
@@ -382,76 +379,6 @@ it("at the helper's start, the turns a restart cut are closed and their wake is 
   expect(turnOf(restarted.db, set)?.ended_at).toBeNull();
 });
 
-/** The agent service as the helper's next start opens it, its fake runtime reading a session's spend with `readSpentSince`. */
-const restartedWith = (
-  {
-    agentService,
-    fake,
-    path,
-  }: Pick<ReturnType<typeof setup>, "agentService" | "fake" | "path">,
-  readSpentSince: Required<Runtime>["readSpentSince"]
-) => ({
-  ...agentService,
-  db: openAgentServiceStore(path),
-  runtimes: { fake: { ...fake.runtime, readSpentSince } },
-});
-
-it("cut-turn-spend-lost: a turn a restart cut keeps what its session's file says it spent since it started, read once", () => {
-  const { agentService, fake, path, seed } = setup();
-  const { agent, open } = withTurn(agentService);
-  seed.run("update agent set session = 'ses_test' where id = ?", [agent]);
-  const cut = open();
-  seed.run("update turn set session = 'ses_test' where id = ?", [cut]);
-  const asked: string[] = [];
-  const restarted = restartedWith(
-    { agentService, fake, path },
-    (ref, since) => {
-      asked.push(`${ref} ${since}`);
-      return { ...usageOf(200), billedUsd: 0.4 };
-    }
-  );
-  endTurnsCutByRestart(restarted);
-  expect(asked).toStrictEqual([
-    `ses_test ${turnOf(agentService.db, cut)?.started_at}`,
-  ]);
-  expect(
-    restarted.db
-      .query<
-        { cost_usd: number; outcome: string; tokens_out: number },
-        [number]
-      >("select cost_usd, outcome, tokens_out from turn where id = ?")
-      .get(cut)
-  ).toStrictEqual({ cost_usd: 0.4, outcome: "cut", tokens_out: 200 });
-  // Already ended: a second start reads nothing again.
-  endTurnsCutByRestart(restarted);
-  expect(asked).toHaveLength(1);
-});
-
-it("a reminded turn a restart cut counts each run once: its first run was counted at the reminder", () => {
-  const { agentService, fake, path, seed } = setup();
-  const { agent, open } = withTurn(agentService);
-  seed.run("update agent set session = 'ses_test' where id = ?", [agent]);
-  const cut = open();
-  const remindedAt = new Date(clock().getTime() + 60_000).toISOString();
-  seed.run(
-    "update turn set session = 'ses_test', reminded_at = ?, tokens_in = 0, tokens_cached = 0, tokens_out = 100 where id = ?",
-    [remindedAt, cut]
-  );
-  const startedAt = turnOf(agentService.db, cut)?.started_at;
-  // The session's file holds both runs: 100 before the reminder, 50 after.
-  const restarted = restartedWith({ agentService, fake, path }, (_ref, since) =>
-    usageOf(since === startedAt ? 150 : 50)
-  );
-  endTurnsCutByRestart(restarted);
-  expect(
-    restarted.db
-      .query<{ tokens_out: number }, [number]>(
-        "select tokens_out from turn where id = ?"
-      )
-      .get(cut)
-  ).toStrictEqual({ tokens_out: 150 });
-});
-
 it("exact event selection & settlement: late same-instant events and replacement rows stay untouched, withdrawn rows stay out of dispatch", async () => {
   const { agentService, end, eventRow, fake, queue, seed, waiting } = setup();
   const id = await waiting(DAY);
@@ -678,95 +605,4 @@ it("SessionLive reminder park preserves handedEvents in-process so Run 2 still c
       )
       .get(turn)?.tokens_out
   ).toBe(8);
-});
-
-const usage = {
-  monthlyUsd: 100,
-  beforeUsd: 1,
-  recoveredUsd: 10,
-  totalUsd: 11,
-  tokens: 50,
-};
-const recoveredCost = (
-  db: ReturnType<typeof setup>["agentService"]["db"],
-  id: number
-): number | undefined =>
-  db
-    .query<{ cost: number }, [number]>(
-      "select cost_usd as cost from turn where id = ?"
-    )
-    .get(id)?.cost;
-const recovering = () => {
-  const made = setup();
-  const { agentService, seed } = made;
-  const row = withTurn(agentService);
-  const id = row.open();
-  const reminded = clock().toISOString();
-  const reads: string[] = [];
-  setSettings({ budget: { monthlyUsd: usage.monthlyUsd } });
-  seed.run(
-    "update turn set session = 'ses_test', begun_at = started_at, reminded_at = ?, tokens_in = 0, cost_usd = ? where id = ?",
-    [reminded, usage.beforeUsd, id]
-  );
-  return {
-    agentService: {
-      ...agentService,
-      runtimes: {
-        fake: {
-          ...made.fake.runtime,
-          state: (): Promise<"gone"> => Promise.resolve("gone"),
-          readSpentSince: (_session: string, since: string) => {
-            reads.push(since);
-            return {
-              ...usageOf(usage.tokens),
-              billedUsd: usage.recoveredUsd,
-            };
-          },
-        },
-      },
-    },
-    row,
-    id,
-    reminded,
-    reads,
-  };
-};
-describe("recovered spending", () => {
-  it.each(["fenced", "lost"])(
-    "recover-agent-turns-counts-spend: %s counts once and stops the next wake",
-    async (path) => {
-      const { agentService, row, id, reminded, reads } = recovering();
-      if (path === "fenced") {
-        await stopAndSettleOpenTurn(agentService, row.agent, { ok: false });
-      } else {
-        await endLostTurns(agentService);
-      }
-      const assignment = assignmentOf(agentService.db, row.s);
-      if (!assignment) {
-        throw new Error("Test: missing assignment");
-      }
-      expect({
-        cost: recoveredCost(agentService.db, id),
-        gate: spendingGateOf(agentService.db, assignment, {
-          cause: "deadline",
-          isHisAnswer: false,
-        }),
-      }).toMatchObject({
-        cost: usage.totalUsd,
-        gate: { line: expect.stringContaining("past its spending stop") },
-      });
-      await stopAndSettleOpenTurn(
-        agentService,
-        row.agent,
-        { ok: false },
-        turnOf(agentService.db, id)
-      );
-      expect({ reads, cost: recoveredCost(agentService.db, id) }).toStrictEqual(
-        {
-          reads: [reminded],
-          cost: usage.totalUsd,
-        }
-      );
-    }
-  );
 });

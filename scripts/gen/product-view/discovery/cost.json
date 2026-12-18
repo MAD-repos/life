@@ -54,7 +54,7 @@
     },
     {
       "title": "When will a worker ask to keep going?",
-      "trigger": "Before starting an assignment wake via spendingGateOf, or during an active agent turn on the embedded T3 (Codex or pi) via inTurnSpendingStop.",
+      "trigger": "Before starting an assignment wake via spendingGateOf, or during an active agent turn on the embedded T3 (Codex, Claude or pi) via inTurnSpendingStop.",
       "outcome": "Caps routine assignments at 2 percent of the configured monthly cap (with 3x headroom intended for important ones), interrupts an active turn or blocks the next wake when spend hits the stop threshold, and posts an owner Keep going / Stop here card.",
       "limits": "The inspected call to spendingStopOf passes false for importance. Its higher allowance should not be assumed. Owner-triggered and background work can encounter different checks.",
       "sources": [
@@ -145,21 +145,19 @@
     {
       "title": "Why did a short question use so much context?",
       "trigger": "When constructing a wake packet via readAgentTurnContext or processing tool results across turns on the embedded T3 runtime.",
-      "outcome": "Builds minimal resumed packets using up to 8 steps (200 chars each) and 1,500 chars of notes, appends rules every 20 steps via inForce, and defines shared tool-result bounds (20k chars threshold, 4k char preview) and outside-data wrapping in tool-results.ts.",
-      "limits": "Codex on embedded T3 truncates large tool outputs internally and cannot let Life hooks rewrite them, receiving the outside-data notice alone.",
+      "outcome": "Builds minimal resumed packets using up to 8 steps (200 chars each) and 1,500 chars of notes, appends rules every 20 steps via inForce, and adds `OUTSIDE_NOTICE` to shell and external MCP tool results through the send guard's PostToolUse hook.",
+      "limits": "Embedded T3 runtimes manage their own tool output truncation; Life hooks append the outside-data notice rather than rewriting or paging external tool outputs.",
       "sources": [
         "apps/server/src/agent-service/assignments/agent-packet.ts:176",
         "apps/server/src/agent-service/assignments/packet-records.ts:39",
         "apps/server/src/agent-service/assignments/packet-records.ts:250",
         "apps/server/src/agent-service/runtimes/contract.ts:31",
-        "apps/server/src/agent-service/runtimes/tool-results.ts:24",
-        "apps/server/src/agent-service/runtimes/tool-results.ts:35",
-        "apps/server/src/agent-service/runtimes/tool-results.ts:120"
+        "apps/server/src/agent-service/runtimes/send-guard-hook.ts:19"
       ],
       "tests": [
         "apps/server/src/agent-service/assignments/agent-packet.test.ts:1"
       ],
-      "proof": "Inspected tests check packet truncation limits and tool-result wrapping rules over synthetic fixtures.",
+      "proof": "Inspected tests check packet truncation limits and outside-data notices over synthetic fixtures.",
       "behaviors": ["agents", "ask", "steer"],
       "journeys": ["J049", "J032", "J034"],
       "answer": "A worker can receive its brief, recent steps, notes, queued events and results from tools. Distinguish the opening context, later context and total usage across calls."
@@ -182,14 +180,14 @@
         "apps/server/src/agent-service/runtimes/t3/t3-runtime.test.ts:1",
         "apps/server/src/agent-service/main-session/main-session-fresh.test.ts:1"
       ],
-      "proof": "Inspected tests verify compaction trigger thresholds and fresh session carry-over on fake session handles. Real multi-hour compaction quality is untested.",
+      "proof": "Inspected tests verify fresh session carry-over on fake session handles; compaction is the runtime's own. Real multi-hour session quality is untested.",
       "behaviors": ["ask", "agents", "wait"],
       "journeys": ["J032", "J049", "J050"],
       "answer": "Summarizing history can use another model call. The benefit is a smaller working context for subsequent turns. The amount retained depends on the runtime."
     },
     {
       "title": "Do helpers count against the parent’s budget?",
-      "trigger": "Whenever an agent on the embedded T3 runtime (Codex or Pi) incurs token usage during an active turn.",
+      "trigger": "Whenever an agent on the embedded T3 runtime (Codex, Claude or Pi) incurs token usage during an active turn.",
       "outcome": "The embedded T3 runtime tracks turn usage reported by the T3 backend, records provider-reported OpenRouter charges for Pi (`piBillOf`), and enforces `inTurnSpendingStop` against the running USD estimate.",
       "limits": "Usage attribution depends on the usage events reported by the embedded T3 backend for that run; subagent usage not folded into the run's usage stream is not counted separately, and a missing OpenRouter receipt settles Pi turn cost as unknown.",
       "sources": [
@@ -253,7 +251,7 @@
       "proof": "Inspected T3 runtime and turn-recovery tests verify interrupted turn settlement on stubbed streams. Full end-to-end daemon crash recovery under live kills remains unverified.",
       "behaviors": ["mac", "wait", "agents"],
       "journeys": ["J059", "J050", "J049"],
-      "answer": "Life can recover some usage from saved session records. A missing final report can leave the amount unknown even after the interruption is settled."
+      "answer": "Life records only the usage T3 reported before an interruption. A missing final report can leave the amount unknown even after the interruption is settled."
     },
     {
       "title": "How long will importing my history take?",

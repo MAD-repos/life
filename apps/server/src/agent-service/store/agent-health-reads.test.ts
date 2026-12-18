@@ -22,7 +22,7 @@ import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { seeding } from "../test-support/test-agent-service";
 import { openAgentServiceStore } from "./agent-service-writes";
-import { recordSpendOnlyTurn } from "./turn-writes";
+import { claimTurn, endSpendOnlyTurn } from "./turn-writes";
 
 const H1 = "2026-11-22T01:00:00.000Z";
 const H2 = "2026-11-22T02:00:00.000Z";
@@ -115,22 +115,23 @@ it("waiting since its oldest unheard event; failures in a row up to the first th
   turn("failed");
   turn("failed");
   expect(failedInARowOf(db, "agt_a")).toBe(2);
-  // A spend-only turn (a compaction) is no run of the agent service's: the streak, the agent's last turn and the
-  // assignment's last turns read past it; spending still counts it.
-  recordSpendOnlyTurn(db, {
+  // A stored spend-only turn (a compaction, recorded until 17 Dec 2026) is no run of the agent service's: the streak,
+  // the agent's last turn and the assignment's last turns read past it; spending still counts it.
+  const stored = claimTurn(db, {
     agentId: "agt_a",
     assignmentId: "asg_open",
-    at: at(6),
     cause: COMPACTION,
     model: "pi:made-up",
+    move: null,
     session: "s1",
-    usage: {
-      contextFirst: null,
-      contextLast: null,
-      tokensCached: 0,
-      tokensIn: 10,
-      tokensOut: 1,
-    },
+    startedAt: at(6),
+  });
+  endSpendOnlyTurn(db, stored, at(6), {
+    contextFirst: null,
+    contextLast: null,
+    tokensCached: 0,
+    tokensIn: 10,
+    tokensOut: 1,
   });
   expect(failedInARowOf(db, "agt_a")).toBe(2);
   expect(latestTurnOfAgent(db, "agt_a")?.outcome).toBe("failed");

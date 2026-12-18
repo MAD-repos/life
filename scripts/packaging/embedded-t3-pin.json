@@ -39,6 +39,11 @@
       "file": "0001-pi-session-servers.patch",
       "purpose": "Pass resolved session servers to Life's Pi extension.",
       "sha256": "bfd6399c4204d136fa980972b175993b25ece9351fa72f011662c017e831cf74"
+    },
+    {
+      "file": "0002-claude-setting-sources.patch",
+      "purpose": "Make T3's Claude capability probe and its reads of Claude's settings env follow the instance's --setting-sources launch argument.",
+      "sha256": "529166eadc8b489d565898245bf3c17c55379ac1b61dcbf23b694faf7f658353"
     }
   ],
   "production": {

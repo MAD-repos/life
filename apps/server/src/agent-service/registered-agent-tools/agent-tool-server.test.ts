@@ -26,10 +26,7 @@ import { readAgentTurnContext } from "../assignments/agent-packet";
 import { register } from "../assignments/assignment-writes";
 import type { AgentPower } from "../runtimes/contract";
 import { sendRefusalOf } from "../runtimes/send-guard";
-import {
-  agentToolConnectionOf,
-  issueTurnCredential,
-} from "../runtimes/session-tool-credentials";
+import { issueTurnCredential } from "../runtimes/session-tool-credentials";
 import {
   armT3Tools,
   disarmT3Tools,
@@ -56,11 +53,7 @@ const service: AgentService = {
 };
 const handle = agentToolRequestHandler(service);
 const ahead = (ms: number) => iso(clock().getTime() + ms);
-const spending = (
-  id: string,
-  usd: number,
-  key = agentToolConnectionOf(id).key
-) =>
+const spending = (id: string, usd: number, key = turnKeyOf(id)) =>
   handle(
     new Request(`http://127.0.0.1/spending/${id}`, {
       body: JSON.stringify({ usd }),
@@ -69,8 +62,7 @@ const spending = (
     })
   );
 const turnKeys = new Map<string, string>();
-const turnKeyOf = (id: string): string =>
-  turnKeys.get(id) ?? agentToolConnectionOf(id).key;
+const turnKeyOf = (id: string): string => turnKeys.get(id) ?? "";
 const agent = (brief = "Test brief: a made-up bakery's order"): string => {
   const id = register(service, { brief, folder: dir, runtime: "fake" });
   seeding(service.db).run("update agent set link = ? where id = ?", [
@@ -177,7 +169,7 @@ test("the agent tool server closes its request's server when the reader goes bef
       body: JSON.stringify({ id: 1, jsonrpc: "2.0", method: "tools/list" }),
       headers: {
         accept: "application/json, text/event-stream",
-        authorization: `Bearer ${agentToolConnectionOf(id).key}`,
+        authorization: `Bearer ${turnKeyOf(id)}`,
         "content-type": "application/json",
       },
       method: "POST",
@@ -346,10 +338,10 @@ test("his told words are read through the agent tool server only by the assignme
   );
 });
 
-test("an agent that finished may read its packet, nothing else", async () => {
+test("an ended turn's credential is revoked on every tool, while readAgentTurnContext drops its wait", async () => {
   const id = agent();
   const key = turnKeyOf(id);
-  const manualKey = agentToolConnectionOf(id).key;
+  const assignment = on(service, id);
   await submitRequestForOwner(id, key, planAsk("Test: plan?"));
   await call(id, key, "finish_assignment", { outcome: "Test: done" });
   seeding(service.db).run(
@@ -359,15 +351,12 @@ test("an agent that finished may read its packet, nothing else", async () => {
   expect(
     (await call(id, key, "replace_matter_work_notes", { text: "late" })).status
   ).toBe(401);
-  const notes = await call(id, manualKey, "replace_matter_work_notes", {
-    text: "late",
-  });
-  expect(notes.text).toContain("not active");
-  const packet = await call(id, manualKey, "read_agent_turn_context", {});
-  expect(packet.text).not.toContain("Your wait");
-  expect(packet.text).toContain("a made-up bakery");
-  expect(packet.text).toContain("set_assignment_wake_conditions");
-  expect(packet.text).toContain("The one gate");
+  expect((await call(id, key, "read_agent_turn_context", {})).status).toBe(401);
+  const packet = await readAgentTurnContext(service, assignment, true);
+  expect(packet).not.toContain("Your wait");
+  expect(packet).toContain("a made-up bakery");
+  expect(packet).toContain("set_assignment_wake_conditions");
+  expect(packet).toContain("The one gate");
 });
 
 test("a stopped agent's open assignment has no current wait", async () => {
@@ -439,20 +428,22 @@ test("the spending stop inside a turn: under it nothing; at it the line, the tur
       "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'dec_000000000001.answered', 'requestForOwner.answered', '{}', ?)",
       [s, clock().toISOString()]
     );
-    seeding(service.db).run(
+    const { lastInsertRowid } = seeding(service.db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'answer', ?)",
       [id, s, clock().toISOString()]
     );
+    const turnKey = issueTurnCredential(service.db, {
+      agentId: id,
+      assignmentId: s,
+      power: "full",
+      turnId: Number(lastInsertRowid),
+    }).key;
     const spent = (key: string, usd: number) => spending(id, usd, key);
     // 2% of the month's 100 dollars: a stop at 2.
-    expect(
-      await (await spent(agentToolConnectionOf(id).key, 1.5)).json()
-    ).toEqual({
+    expect(await (await spent(turnKey, 1.5)).json()).toEqual({
       stop: null,
     });
-    const { stop } = (await (
-      await spent(agentToolConnectionOf(id).key, 2.5)
-    ).json()) as {
+    const { stop } = (await (await spent(turnKey, 2.5)).json()) as {
       stop: string;
     };
     expect(stop).toContain("past its spending stop of 2.00");
@@ -509,11 +500,25 @@ test("a matter's cap is its latest budget: at it the line offers one more step f
             text,
           }).at;
         const at = cap("Up to 5 dollars");
-        const turn = (cause: string) =>
-          seeding(service.db).run(
-            "insert into turn (agent_id, assignment_id, matter_id, cause, started_at) values (?, ?, ?, ?, ?)",
-            [id, s.id, "matter_00000000b001", cause, at]
-          ).lastInsertRowid;
+        const turn = (cause: string) => {
+          const turnId = Number(
+            seeding(service.db).run(
+              "insert into turn (agent_id, assignment_id, matter_id, cause, started_at) values (?, ?, ?, ?, ?)",
+              [id, s.id, "matter_00000000b001", cause, at]
+            ).lastInsertRowid
+          );
+          turnKeys.set(
+            id,
+            issueTurnCredential(service.db, {
+              agentId: id,
+              assignmentId: s.id,
+              power: "full",
+              subjectId: "matter_00000000b001",
+              turnId,
+            }).key
+          );
+          return turnId;
+        };
         const end = (t: number | bigint, usd: number) =>
           seeding(service.db).run(
             "update turn set cost_usd = ?, ended_at = ? where id = ?",
@@ -589,10 +594,7 @@ test("the agent tool server serves the connector's reads beside an agent's tools
       windows.push(seconds);
     },
   };
-  const list = (
-    key = agentToolConnectionOf(id).key,
-    rpc: object = { method: "tools/list" }
-  ) =>
+  const list = (key = turnKeyOf(id), rpc: object = { method: "tools/list" }) =>
     handle(
       new Request(`http://127.0.0.1/reads/${id}`, {
         body: JSON.stringify({ id: 1, jsonrpc: "2.0", ...rpc }),

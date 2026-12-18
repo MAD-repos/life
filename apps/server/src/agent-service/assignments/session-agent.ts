@@ -1,4 +1,3 @@
-import { AGENT_TITLE } from "../../../../claude-plugin/agent-tool-wire";
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
 import { modelOf } from "../../agent-service-reads/agent-service-read";
 import { isRegistrationAssignment } from "../../agent-service-reads/requested-work";
@@ -65,7 +64,7 @@ interface SessionStart {
 
 /**
  * What a session of `a` may do: the main session's is his in full, a reads-only role's always `reads` and only on a
- * turn's own credential, any other's its turn's, or full when he runs it himself.
+ * turn's own credential, any other's its turn's (defaulting to `full` when no turn is claimed, as in `keepMainSession`).
  */
 function powerOfSession(
   { role }: Pick<AgentRow, "role">,
@@ -121,11 +120,10 @@ export function sessionAgentFor(
     folder: a.folder,
     id: a.id,
     inForce: readInForce(standingStepOf(a.role)),
-    // The turn's power, read as it was claimed (`readAssignmentPower`); a session he runs himself (no agent service turn: his Mac,
-    // a main session's warm-up or compaction) is his own.
+    // The turn's power, read as it was claimed (`readAssignmentPower`); a keep call has no turn grant and arms no tools.
     power: powerOfSession(a, grant),
     // The Siri session's brief is all it holds: no agent tool contract, for it has no agent tool.
     rules: a.role === "siri" ? readSiriBrief() : rulesOf(profile, isOwnLife()),
-    title: `${AGENT_TITLE}${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (profile.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,
+    title: a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? "Worker",
   };
 }

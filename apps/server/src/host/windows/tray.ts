@@ -1,3 +1,5 @@
+import { z } from "zod";
+import type { ComputerHandoff } from "../../memory/asks/computer-handoff";
 import type { IntegrationState } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
 
@@ -7,9 +9,11 @@ import type { Integration } from "../integrations/integrations";
 /** A row's dot: a state named, not a colour written, so the tray's own script paints it. */
 export type TrayDot = "ok" | "connecting" | "broken";
 
-/** One row of the tray's menu: the integration's name, its dot, and what it says under it. */
+/** One row of the tray's menu: the integration or handed-off step's name, its dot, and what it says under it. */
 export interface TrayRow {
   dot: TrayDot;
+  /** Present when this row is a step handed off from the phone; clicking it opens that step only on click. */
+  handoffId?: string;
   /** What it says under its name, when it says anything. */
   line?: string;
   text: string;
@@ -39,22 +43,45 @@ const needsHim = (i: Integration) =>
 const lineOf = (i: Integration) =>
   i.why ?? (i.state === "connecting" ? i.backfill : undefined);
 
-/** The rows: one per integration that is on, what needs him first, then the list's own order. */
-export function trayRowsOf(integrations: readonly Integration[]): TrayRow[] {
+/** The rows: any steps handed off from the phone first, then one per integration that is on (what needs him first). */
+export function trayRowsOf(
+  integrations: readonly Integration[],
+  handoffs: readonly ComputerHandoff[] = []
+): TrayRow[] {
+  const handoffRows: TrayRow[] = [];
+  for (const h of handoffs) {
+    handoffRows.push({
+      dot: "broken",
+      handoffId: h.id,
+      ...(h.detail !== undefined && h.detail !== "" ? { line: h.detail } : {}),
+      text: h.title,
+    });
+  }
   const on = integrations.filter((i) => i.state !== "off");
-  return [...on.filter(needsHim), ...on.filter((i) => !needsHim(i))].map(
-    (i) => {
-      const line = lineOf(i);
-      return { dot: dotOf(i.state), ...(line ? { line } : {}), text: i.name };
-    }
-  );
+  const integrationRows: TrayRow[] = [];
+  for (const i of [
+    ...on.filter(needsHim),
+    ...on.filter((item) => !needsHim(item)),
+  ]) {
+    const line = lineOf(i);
+    integrationRows.push({
+      dot: dotOf(i.state),
+      ...(line !== undefined && line !== "" ? { line } : {}),
+      text: i.name,
+    });
+  }
+  return [...handoffRows, ...integrationRows];
 }
 
 /** The menu the tray draws: its rows, and whether its icon carries the flag's dot. */
-export function trayMenuOf(integrations: readonly Integration[]): TrayMenu {
+export function trayMenuOf(
+  integrations: readonly Integration[],
+  handoffs: readonly ComputerHandoff[] = []
+): TrayMenu {
   return {
-    broken: integrations.some((i) => i.state === "broken"),
-    rows: trayRowsOf(integrations),
+    broken:
+      handoffs.length > 0 || integrations.some((i) => i.state === "broken"),
+    rows: trayRowsOf(integrations, handoffs),
   };
 }
 
@@ -69,4 +96,54 @@ const CLICK = /^\{"click":"(pair-an-app|quit|set-up-life)"\}$/;
 /** The step a line from the tray asks for, or none when it is not a click of its own. */
 export function clickOf(line: string): TrayClick | undefined {
   return CLICK.exec(line.trim())?.[1] as TrayClick | undefined;
+}
+
+const HandoffClickLine = z
+  .object({ click: z.string().startsWith("handoff:") })
+  .strict();
+
+const HandoffDismissLine = z
+  .object({ click: z.string().startsWith("handoff-dismiss:") })
+  .strict();
+
+const HandoffAckLine = z.object({ ack: z.array(z.string().min(1)) }).strict();
+
+/** A tray click on a handed-off step (`{"click":"handoff:<id>"}`), or undefined for any other line. */
+export function handoffClickOf(line: string): string | undefined {
+  try {
+    const parsed = HandoffClickLine.safeParse(JSON.parse(line.trim()));
+    if (!parsed.success) {
+      return undefined;
+    }
+    const id = parsed.data.click.slice("handoff:".length);
+    return id.length > 0 ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A tray Dismiss click for a handed-off step (`{"click":"handoff-dismiss:<id>"}`), or undefined. */
+export function handoffDismissOf(line: string): string | undefined {
+  try {
+    const parsed = HandoffDismissLine.safeParse(JSON.parse(line.trim()));
+    if (!parsed.success) {
+      return undefined;
+    }
+    const id = parsed.data.click.slice("handoff-dismiss:".length);
+    return id.length > 0 ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A tray acknowledgement line (`{"ack":[...]}`) emitted after drawing handed-off rows, or undefined. */
+export function handoffAckOf(line: string): string[] | undefined {
+  try {
+    const parsed = HandoffAckLine.safeParse(JSON.parse(line.trim()));
+    return parsed.success && parsed.data.ack.length > 0
+      ? parsed.data.ack
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }

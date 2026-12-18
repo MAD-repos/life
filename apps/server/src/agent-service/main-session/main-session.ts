@@ -413,7 +413,7 @@ async function answerNow(
   }
   const { s } = main;
   const a = await applyRuntimeFallbackIfNeeded(agentService, main.a);
-  // His switch of its runtime: this turn is its first there, told the old session's delta, as a worker's (`movedLinesOf`).
+  // His switch of its runtime: this turn is its first there, told its move lines, as a worker's (`movedLinesOf`).
   const m = moveOn(db, s);
   const move = m?.moved_at ? m.ask : null;
   const runtime = runtimeFor(agentService, a.runtime);
@@ -502,9 +502,7 @@ async function answerNow(
         }
         const isFresh = await freshenSession(db, runtime, a);
         const session = isFresh ? null : a.session;
-        const moved = (
-          await movedLinesOf(agentService, move, s, { ...a, session })
-        )
+        const moved = movedLinesOf(agentService, move, { ...a, session })
           .map((l) => `${l}\n\n`)
           .join("");
         if (signal.aborted) {

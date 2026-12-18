@@ -49,9 +49,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/agent-service/main-session/main-session-lines.ts": {
     "async:checkedTextOf": 1,
   },
-  "apps/server/src/agent-service/moves/moved-lines.ts": {
-    "async:movedLinesOf": 1,
-  },
   "apps/server/src/agent-service/runtimes/runtime-fallback.ts": {
     "async:blockOf": 1,
     "async:startBlockOf": 1,

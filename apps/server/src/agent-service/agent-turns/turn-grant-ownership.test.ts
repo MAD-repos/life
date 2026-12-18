@@ -11,7 +11,7 @@ import {
 import { setup } from "../test-support/test-agent-service";
 
 describe("managed turn ownership", () => {
-  it("equal turn numbers in two services never share grants or fall back to a manual key", () => {
+  it("equal turn numbers in two services never share grants or authenticate without a live grant", () => {
     const { agentService } = setup();
     const { db } = agentService;
     const other = setup().agentService.db;

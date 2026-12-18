@@ -7,6 +7,7 @@ import {
   isAutomationStaleOf,
   readImessageAutomation,
 } from "../../core/imessage-automation";
+import { WINDOWS } from "../../core/platform";
 import { writePrivate } from "../../core/secret";
 import type { MatrixLogin as Login } from "../../sources/matrix/matrix-service";
 import { matrixService } from "../../sources/matrix/matrix-service";
@@ -55,13 +56,16 @@ export interface Fix {
   /** What he needs in hand to do it: a sign-in's PIN, with its copy button. */
   needs?: readonly RequestNeed[];
   network?: string;
-  options: readonly ("keep" | "later" | "mac" | "raise")[];
+  options: readonly ("keep" | "later" | "raise" | "show-on-computer")[];
   question: string;
   ref: string;
   title: string;
 }
 
 const dollars = (n: number) => `$${n.toFixed(n < 10 ? 2 : 0)}`;
+
+const desktopSurfaceOf = (isWindows = WINDOWS) =>
+  isWindows ? "Life on your computer" : "the Life menu bar on your computer";
 
 /** A network's sign-in ask: signed out, or never linked since its bridge was added. */
 const signInFixOf = (n: SignIn): Fix => {
@@ -76,20 +80,21 @@ const signInFixOf = (n: SignIn): Fix => {
       title: `Sign ${n.label} back in`,
     };
   }
+  const where = desktopSurfaceOf();
   return n.state === "signed-out"
     ? {
-        context: `${n.label} signed Life out, so its messages stop reaching Life until you sign back in from the Life menu bar on your Mac.`,
+        context: `${n.label} signed Life out, so its messages stop reaching Life until you sign back in from ${where}.`,
         network: n.name,
-        options: ["later"],
-        question: `Sign in to ${n.label} again in Life on your Mac.`,
+        options: ["show-on-computer", "later"],
+        question: `Sign ${n.label} back in?`,
         ref: `fix:signed-out/${n.name}`,
         title: `Sign ${n.label} back in`,
       }
     : {
-        context: `Life reads and sends your ${n.label} messages once you sign in from the Life menu bar on your Mac.`,
+        context: `Life reads and sends your ${n.label} messages once you sign in from ${where}.`,
         network: n.name,
-        options: ["later"],
-        question: `Connect ${n.label} in Life on your Mac.`,
+        options: ["show-on-computer", "later"],
+        question: `Connect ${n.label} in Life on your computer.`,
         ref: `fix:not-linked/${n.name}`,
         title: `Connect ${n.label}`,
       };
@@ -114,7 +119,7 @@ export function fixesOf(
             // What he loses and what one tap does, no system named; the question is the title, so the card shows it once.
             context:
               "A macOS update stopped Life from reacting, replying and editing in Messages. Texts and files still go.\n\nThe check sends you one message to yourself, then unsends it.",
-            options: ["mac", "later"] as const,
+            options: ["show-on-computer", "later"] as const,
             question: "Let Life react and reply in Messages again?",
             ref: `fix:messages-automation/${automationBuild}`,
             title: "Let Life react and reply in Messages again?",

@@ -63,7 +63,7 @@ import { movedBriefOf } from "./moved-lines";
 
 // A move (decision 78, his `hand_over`): a matter's assignment to a new agent on another runtime or to the agent he
 // names (a matter move), or a whole agent to another runtime (a runtime switch). Every transition is here: apply, the
-// commit (once a turn running on what moves ends), the new holder's first turn told the move's delta, done, the rollback. Its phase is read, never stored (`movePhaseOf`). The holder
+// commit (once a turn running on what moves ends), the new holder's first turn told its move lines, done, the rollback. Its phase is read, never stored (`movePhaseOf`). The holder
 // changes only in a transaction (`moveAssignment`), so nothing is ever half-moved.
 
 /** How long a turn running on what moves may go on, from his ask: then it is fenced and the move commits. */

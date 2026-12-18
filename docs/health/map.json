@@ -336,7 +336,7 @@
       "from": "https://github.com/eric-edouard/life/pull/3132"
     },
     {
-      "command": "rg -n 'KEPT_OUT|SECRET_DIRS|agentServiceKey' apps/server/src/{core/secret,host/backups/export}.ts",
+      "command": "rg -n 'KEPT_OUT|SECRET_DIRS' apps/server/src/{core/secret,host/backups/export}.ts",
       "why": "Protect prior credentials at export boundaries",
       "from": "https://github.com/eric-edouard/life/pull/3141"
     },
@@ -6038,7 +6038,7 @@
           "apps/server/src/host/connector/*.ts",
           "apps/server/src/agent-service/registered-agent-tools/*.ts",
           "apps/server/src/events/*.ts",
-          "apps/claude-plugin/agent-tool-wire.ts",
+          "apps/server/src/core/agent-tool-wire.ts",
           "apps/server/src/host/http/mcp-tool.ts",
           "apps/server/src/host/connector/event-stream.ts",
           "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts",
@@ -6056,10 +6056,10 @@
       "id": "connector.modularity.door-wire",
       "area": "connector",
       "angle": "modularity",
-      "question": "Are the plugin's hooks and the shared door contract separate from runtime implementation?",
+      "question": "Is the shared agent-tool wire contract separate from runtime implementation?",
       "labels": {
-        "A": "plugin and runtimes share only the contract",
-        "B": "shared wire contract, hooks adapt",
+        "A": "agent tool server and runtimes share only the wire contract",
+        "B": "shared wire contract, thin client adapters",
         "C": "path and role semantics diverge",
         "D": "types duplicated",
         "E": "no contract"
@@ -6068,25 +6068,19 @@
         {
           "id": "types",
           "grade": "D",
-          "ask": "Are door wire types shared between the plugin and the server?",
+          "ask": "Are agent-tool wire types shared in apps/server/src/core/agent-tool-wire.ts across the agent tool server and runtimes?",
           "mode": "global"
         },
         {
           "id": "paths",
           "grade": "C",
-          "ask": "Are door paths and payloads defined in one contract?",
+          "ask": "Are agent-tool server paths and payloads defined in one contract?",
           "mode": "global"
-        },
-        {
-          "id": "hooks",
-          "grade": "B",
-          "ask": "Do the plugin's hooks only adapt that contract?",
-          "mode": "all"
         },
         {
           "id": "no-cross",
           "grade": "A",
-          "ask": "Are the plugin and the runtimes free of imports of each other's implementation?",
+          "ask": "Are apps/claude-plugin and the server free of cross-imports?",
           "mode": "all"
         }
       ]
@@ -6246,7 +6240,7 @@
           "apps/server/src/host/connector/*.ts",
           "apps/server/src/agent-service/registered-agent-tools/*.ts",
           "apps/server/src/events/*.ts",
-          "apps/claude-plugin/agent-tool-wire.ts",
+          "apps/server/src/core/agent-tool-wire.ts",
           "apps/server/src/host/http/mcp-tool.ts",
           "apps/server/src/host/connector/event-stream.ts",
           "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts",
@@ -6316,7 +6310,7 @@
           "apps/server/src/host/connector/*.ts",
           "apps/server/src/agent-service/registered-agent-tools/*.ts",
           "apps/server/src/events/*.ts",
-          "apps/claude-plugin/agent-tool-wire.ts",
+          "apps/server/src/core/agent-tool-wire.ts",
           "apps/server/src/host/http/mcp-tool.ts",
           "apps/server/src/host/connector/event-stream.ts",
           "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts",
@@ -6437,7 +6431,7 @@
           "apps/server/src/host/http/tools/reads-cannot-write.test.ts",
           "apps/server/src/host/http/mcp.ts",
           "apps/server/src/agent-service/registered-agent-tools/agent-tool-server.ts",
-          "apps/claude-plugin/agent-tool-wire.ts",
+          "apps/server/src/core/agent-tool-wire.ts",
           ".claude/rules/acts-and-sends.md",
           "apps/server/src/host/http/server.ts",
           "apps/server/src/host/http/auth.ts",
@@ -6609,7 +6603,7 @@
           "apps/server/src/host/connector/*.ts",
           "apps/server/src/agent-service/registered-agent-tools/*.ts",
           "apps/server/src/events/*.ts",
-          "apps/claude-plugin/agent-tool-wire.ts",
+          "apps/server/src/core/agent-tool-wire.ts",
           "apps/server/src/host/http/mcp-tool.ts",
           "apps/server/src/host/connector/event-stream.ts",
           "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts",

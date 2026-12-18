@@ -140,7 +140,7 @@ private let kBenPage: ChatPageTarget = .chat(kBen)
 
     hasDraft.withLock { $0 = true }
     await page.open()
-    let later: AnswerRequest = .later(delivered.requestForOwner, until: Date(timeIntervalSince1970: 1_800_003_600))
+    let later: AnswerRequest = .later(delivered.requestForOwner)
     let laterEnd: ChatAnswerEnd = await store.answerSend(.sendsNothing(later), in: kBenPage)
     #expect(laterEnd == .answered(ref: delivered.requestForOwner, .idle))
     #expect(later.cardVersion == nil)
