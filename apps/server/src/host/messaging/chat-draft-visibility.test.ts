@@ -1,10 +1,12 @@
-import { describe, expect, it, onTestFinished } from "bun:test";
+import { describe, expect, it, onTestFinished, spyOn } from "bun:test";
 import { MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import type { Deletions } from "../../memory/corrections/deletions";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as payments from "../../memory/reads/payment-evidence";
 import { chatRefOf } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
@@ -336,5 +338,34 @@ describe("chat list and page held, contested and typed draft visibility", () => 
       ["Translated reply"],
       { by: "agent", preview: "Typed reply", requestForOwner: "dec_typed" },
     ]);
+  });
+});
+
+describe("unsafe payment draft", () => {
+  it("warm-fold-unsafe-payment: a payment draft whose cited message its source deleted (no line of Life's) leaves a warm fold's page and list, and the stamp moves", async () => {
+    const { deps, state } = makeFoldFixture();
+    state.cards = deliveredAndContestedCards();
+    const fold = chatFoldReader(deps);
+    const page = chatPageReader(fold, (): CallSource[] => []);
+    let isSourceGone = false;
+    const check = spyOn(
+      payments,
+      "readPaymentEvidenceProblem"
+    ).mockImplementation((c) =>
+      isSourceGone && "id" in c && c.id === "dec_delivered"
+        ? "the cited message was deleted"
+        : undefined
+    );
+    onTestFinished(() => check.mockRestore());
+    const before = await fold();
+    expect((await page({ chat: REF })).draft).not.toBeNull();
+    // The message goes at its source: no request line, no correction, the same clock.
+    isSourceGone = true;
+    const after = await fold();
+    expect([...after.cards.values()].flat().map((c) => c.id)).not.toContain(
+      "dec_delivered"
+    );
+    expect(after.stamp).not.toBe(before.stamp);
+    expect((await page({ chat: REF })).draft).toBeNull();
   });
 });

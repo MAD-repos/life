@@ -37,7 +37,11 @@ import { cardSendsInFlight } from "./card-sends-in-flight";
 import type { SyncState } from "./chat-changes";
 import { readSyncState } from "./chat-changes";
 import type { Card, VisibleCards } from "./chat-draft-visibility";
-import { cardsStampOf, readVisibleCards } from "./chat-draft-visibility";
+import {
+  cardsStampOf,
+  readVisibleCards,
+  withoutUnsafeCardsOf,
+} from "./chat-draft-visibility";
 import { chatFiltersOf } from "./chat-filter-change";
 import { filteringOf, readFilterReadings } from "./chat-filters";
 import type { MessagingOf } from "./chat-marks";
@@ -623,6 +627,9 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
         const all = deps.cards();
         Object.assign(fold, readVisibleCards(all, now, d.refs));
         fold.sentBy = sentByCardOf(all, sources);
+      } else if (fold.cards.size > 0) {
+        // A payment draft's cited message deleted at its source writes nothing of Life's: re-check the cards kept.
+        fold.cards = withoutUnsafeCardsOf(fold.cards);
       }
       Object.assign(fold, {
         ownerRequestsStamp,
