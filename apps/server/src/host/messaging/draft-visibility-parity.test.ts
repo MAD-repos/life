@@ -12,7 +12,7 @@ import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-re
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import type { Card } from "./chat-draft-visibility";
-import { readVisibleCards } from "./chat-draft-visibility";
+import { cardsStampOf, readVisibleCards } from "./chat-draft-visibility";
 
 // One visibility function (plan 2026-12-18-unified-draft, decision 4): each case's reasons, and the chat page shows
 // exactly the cards the function's `chatPage` reasons leave. Made-up chats and cards throughout.
@@ -179,4 +179,13 @@ it("draft-visibility-parity: each case's reasons, and the chat page shows exactl
     isShownTo("chatPage", pending),
     isShownTo("readMatter", pending),
   ]).toEqual([false, true]);
+});
+
+it("cards-stamp-moves-on-edit: his hand edit moves the chat's card stamp (open pages and the chat list redraw it), with the same card id", () => {
+  const card = { id: "dec_0000000000e1" };
+  const before = cardsStampOf({ cards: new Map([["chat:a", [card]]]) });
+  const edited = { ...card, handEditedAt: NOW.toISOString() };
+  const after = cardsStampOf({ cards: new Map([["chat:a", [edited]]]) });
+  expect(after).not.toEqual(before);
+  expect(JSON.stringify(after)).toContain("dec_0000000000e1");
 });

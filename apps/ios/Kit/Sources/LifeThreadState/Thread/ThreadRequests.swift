@@ -28,6 +28,12 @@ public final class ThreadRequests {
     public func isSavingQueued(_ ref: String) -> Bool {
         flushingRef == ref || inFlightQueuedRefs.contains(ref)
     }
+    /// Whether the queued answer row of `ref` shows it going (a spinner, "Saving…", no Cancel): its flush is sending
+    /// it, or its answer is running. Every place that draws a queued answer reads it here: the card page and every
+    /// draft card (the matter page, the chat page).
+    public func isSendingQueued(_ ref: String, isAnswerRunning: Bool) -> Bool {
+        isSavingQueued(ref) || isAnswerRunning
+    }
     /// What the last flush of `queued` did, said once in the notice that settles: how many went, how many were dropped.
     public var caughtUp: Catchup?
     /// Reuse the tap key after a dropped connection so a retry cannot send twice.

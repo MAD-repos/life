@@ -44,8 +44,24 @@ nonisolated public enum PhoneCopy {
     public static let seeFullChat: String = "See full chat"
     /// A draft that replaced an older one.
     public static let replacesOlderDraft: String = "Replaces an older draft"
-    /// His words in a sent draft.
-    public static let yourOwnWords: String = "Your own words"
+    /// In place of Send while Life redrafts a draft: never tappable.
+    public static let updatingReply: String = "Updating reply…"
+    /// Under Later: when it comes back.
+    public static func backAt(_ when: String) -> String { "Back \(when)" }
+    /// A send its network didn't confirm: inspect only, never a second Send.
+    public static func mayHaveGoneLine(_ network: String) -> String {
+        "It may have gone. \(network) didn’t confirm it."
+    }
+    /// Opens the draft's chat in its network's app, to check a send.
+    public static let openTheChat: String = "Open the chat ↗"
+    /// Copies a draft's words, to send them himself.
+    public static let copyTheText: String = "Copy the text"
+    /// His words about the whole draft, in Ask Life's field.
+    public static let changeSomething: String = "Change something…"
+    /// ••• under a draft, for VoiceOver.
+    public static let moreAnswers: String = "More answers"
+    /// The chat page's way to a draft's whole card.
+    public static let seeCard: String = "See card"
     /// Translation attribution on a message.
     public static let translation: String = "Translation"
     /// A message hidden only in Life.

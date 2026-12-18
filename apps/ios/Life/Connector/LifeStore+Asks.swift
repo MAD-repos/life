@@ -1,5 +1,6 @@
 import LifeNavigation
 import LifeWire
+import LifeUI
 import Foundation
 import UIKit
 
@@ -66,6 +67,27 @@ extension LifeStore {
                 let data = try await messaging.readChatFile(token: token, form: .full)
                 guard generation == parties.generation.current else { throw CancellationError() }
                 return data
+            }
+        }
+    }
+
+    /// A draft's thumbnails (`DraftView`): a chat file's `thumb` form by its token, a draft's own file by its card and
+    /// index, each bound to the pairing it was asked under and decoded small. Nil when Life has none to give.
+    var draftThumbnails: DraftThumbnails {
+        DraftThumbnails { [weak self] source in
+            guard let self, let life = pairedLife else { return nil }
+            do {
+                let data =
+                    switch source {
+                    case .chatFile(let token): try await messaging.readChatFile(token: token, form: .thumb)
+                    case .draftFile(let card, let index):
+                        try await api.readCardFile(card, index: index, for: life.target)
+                    }
+                guard life.generation == parties.generation.current else { return nil }
+                return await ImageDecoding.image(data, maxPixels: 512)
+            } catch {
+                // No picture to give: the tile stays as it is drawn, waiting.
+                return nil
             }
         }
     }

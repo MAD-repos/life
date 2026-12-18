@@ -74,8 +74,6 @@ struct CardFullScreenView: View {
     @State private var earlierDraft: String?
     @State private var keptRequest: RequestForOwner?
     @State private var keptTo: String?
-    // periphery:ignore - read through `$`, which Periphery misses on `@State`
-    @State private var quickEdits = DraftChangeSection.QuickEdits()
     /// In-progress multi-select ticks and sign-in selection; kept above `PageShell` across Duo rotation.
     // periphery:ignore - read through `$`, which Periphery misses on `@State`
     @State private var inProgress = AskInProgressState()
@@ -257,8 +255,11 @@ struct CardFullScreenView: View {
     }
 
     /// Top-right ••• menu items (Drop, "No reply needed") while the card is open and not queued or being hand-edited.
+    /// A draft's own ••• is its answer bar's (`DraftAnswerBar`): none up here.
     private func overflowMenuItems(for ask: RequestThreadItem, card: RequestForOwner?) -> [CardMoreMenu.Item] {
-        guard let card, ask.isAnswerable, !life.cards.isQueued(ask.ref), !isEditingThisDraft else { return [] }
+        guard let card, card.draft == nil, ask.isAnswerable, !life.cards.isQueued(ask.ref), !isEditingThisDraft else {
+            return []
+        }
         let look = AskLook(requestForOwner: card)
         let action = life.state(of: .answer(ref: ask.ref))
         let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
@@ -445,9 +446,12 @@ struct CardFullScreenView: View {
 
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if let card, card.draft != nil {
-                DraftChangeSection(
-                    ask: ask, requestForOwner: card, action: action, isEditingThisDraft: isEditingThisDraft,
-                    isAnswered: isAnswered, tapped: $tapped, quickEdits: $quickEdits)
+                // The draft and its answers, the same card the chat and matter pages draw (`DraftCard`).
+                DraftCard(
+                    requestForOwner: card, context: .card,
+                    isAnswerable: (ask.isAnswerable || isAnswered) && !isQueued && !isEditingThisDraft,
+                    isSent: ask.closed?.sent != nil
+                ) { tapped = $0 }
                 if isShown {
                     askNoteField(ask: ask, requestForOwner: card, look: look)
                         .disabled(isAnswered || action.isRunning)
@@ -466,7 +470,8 @@ struct CardFullScreenView: View {
                 AskActionsSection(
                     ask: ask, requestForOwner: card, action: action, tapped: tapped, words: words,
                     isRedoing: card?.change(sent: life.cards.sentChange(ask.ref))?.state == .redoing,
-                    isEditingThisDraft: isEditingThisDraft, isConfirmingUndo: $isConfirmingUndo,
+                    isEditingThisDraft: isEditingThisDraft, drawsAnswers: card?.draft == nil,
+                    isConfirmingUndo: $isConfirmingUndo,
                     inProgress: $inProgress,
                     answer: { id in answer(id, ask: ask) },
                     answerPicks: { ids in answerPicks(ids, ask: ask) },
@@ -726,7 +731,7 @@ struct CardFullScreenView: View {
 }
 
 /// Left-pane chat identity and incoming messages for a draft card in iPhone Duo open landscape (`isDuoSplitPane`).
-/// In single-column layouts (`!isDuoSplitPane`), `DraftChangeSection` draws the whole strip intact.
+/// In single-column layouts (`!isDuoSplitPane`), `DraftCard` draws the whole strip intact.
 private struct DuoDraftContext: View {
     let requestForOwner: RequestForOwner
     @Environment(\.isDuoSplitPane) private var isDuoSplitPane
@@ -737,8 +742,8 @@ private struct DuoDraftContext: View {
             let openChat = requestForOwner.chatPage.map { target in
                 { door.open(.chatPage(ChatPagePresentation(target: target, name: requestForOwner.head?.name))) }
             }
-            if let draftContext = DraftBlock(
-                requestForOwner: requestForOwner, isBoxed: false, section: .context, openChat: openChat)
+            if let draftContext = DraftView(
+                requestForOwner: requestForOwner, context: .card, section: .context, openChat: openChat)
             {
                 draftContext
             }

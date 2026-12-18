@@ -4,12 +4,12 @@ import LifeUI
 import SwiftUI
 
 /// A chat page's foot (§10.5): his Sends standing in for their messages until the page shows them, and Life's open
-/// draft for the chat, dashed. A Send held behind the one going is drawn at 60%; the one going turns solid bubble by
+/// drafts for the chat, dashed. A Send held behind the one going is drawn at 60%; the one going turns solid bubble by
 /// bubble as each goes (its `notifications/progress`, never a timer), each bubble leaving as its message lands; one
-/// that did not go stays in place, Not sent with its reason and Try again, or May have gone with its app. The draft
-/// draws its normal options, Edit, Later and "See card"; a tap on its bubbles or Edit opens them in the field to change.
-/// Sent from here, the draft stays where it is (`ChatSends.activeDraft`), whatever the page's next read says, its
-/// bubbles changing in place until each message lands.
+/// that did not go stays in place, Not sent with its reason and Try again, or May have gone with its app. Each draft of
+/// the page (`ChatPageStore.drafts`) is its `DraftCard`, as on the card and matter pages; Edit opens it in the composer.
+/// Sent from here, a draft stays where it is (`ChatSends.activeDrafts`, by its card), whatever the page's next read
+/// says, its bubbles leaving as each message lands.
 struct ChatPageSends: View {
     let target: ChatPageTarget
     let chat: ChatPageChat
@@ -23,10 +23,10 @@ struct ChatPageSends: View {
             ForEach(sends.outgoing) { one in
                 outgoing(one).transition(.identity)
             }
-            // One draft view for the open draft and his send of it: the same identity, so it changes in place. A newer
-            // draft Life writes for the chat meanwhile shows under it, open.
+            // One draft card per draft: the same identity from open to sent, so it changes in place. Every draft of the
+            // page's chats shows (a person's page: each network's), each as the card, chat and matter pages share it.
             ForEach(draftsShown, id: \.draft.requestForOwner) { shown in
-                ChatAgentDraft(target: target, chat: chat, draft: shown.draft, active: shown.active)
+                DraftCard(pageDraft: shown.draft, chat: chat, target: target, active: shown.active)
                     .transition(.identity)
             }
         }
@@ -35,18 +35,16 @@ struct ChatPageSends: View {
         .onChange(of: editedTexts, initial: true) { _, texts in sends.shown(texts: texts) }
     }
 
-    private typealias ShownDraft = (draft: LifeWire.ChatPage.Draft, active: ChatSends.ActiveDraftSend?)
+    private typealias ShownDraft = (draft: LifeWire.ChatPage.DraftCard, active: ChatSends.ActiveDraftSend?)
 
-    /// The draft he sent from here, standing in for its messages, and the page's open draft when it is another one;
-    /// never one he is changing in the field.
+    /// The drafts he sent from here, standing in for their messages, then the page's open drafts that are not one of
+    /// them; never one he is changing in the field.
     private var draftsShown: [ShownDraft] {
-        let active = sends.activeDraft
-        var shown: [ShownDraft] = active.map { [($0.draft, $0)] } ?? []
-        if let open = page.read.value?.draft,
-            ![active?.originalRef, active?.activeRef].contains(open.requestForOwner)
-        {
-            shown.append((open, nil))
-        }
+        let active = sends.activeDrafts.values.sorted { $0.originalRef < $1.originalRef }
+        let sending = Set(active.flatMap { [$0.originalRef, $0.activeRef] })
+        let shown: [ShownDraft] =
+            active.map { ($0.draft, $0) }
+            + page.drafts.filter { !sending.contains($0.requestForOwner) }.map { ($0, nil) }
         let editing = life.cards.draftEdit(in: target)?.ref
         return shown.filter { $0.draft.requestForOwner != editing }
     }

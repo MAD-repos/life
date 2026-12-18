@@ -22,7 +22,7 @@
     {
       "ref": "dec_000000000001",
       "options": [
-        "wait"
+        "later"
       ],
       "then": "wire/life/answer_request_for_owner_sent.json"
     }

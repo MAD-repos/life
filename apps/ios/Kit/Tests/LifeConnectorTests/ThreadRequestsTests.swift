@@ -124,6 +124,19 @@ private func cache() -> ReadCache {
     #expect(!cards.isSavingQueued("a"))
 }
 
+/// The queued row every page draws (the card page, and a draft card on the matter or chat page) shows a queued Later or
+/// "I'll handle it" going, with no Cancel, once the flush sends it or its answer runs; before that it waits with Cancel.
+@MainActor @Test func everyQueuedRowShowsItsFlushGoing() async {
+    let cards = ThreadRequests(cache: cache())
+    cards.queue(AnswerRequest.later("a"), origin: lifeA, clientID: "client-a", at: at)
+    #expect(!cards.isSendingQueued("a", isAnswerRunning: false))
+    #expect(cards.isSendingQueued("a", isAnswerRunning: true))
+    await cards.flush(origin: lifeA, clientID: "client-a") { _ in .running(steps: [], limit: nil) }
+    #expect(cards.isSendingQueued("a", isAnswerRunning: false))
+    cards.cancelQueued("a")
+    #expect(cards.isQueued("a"))
+}
+
 /// Another Life, or none: nothing of the last one's cards or answers stays, and an edit's hold under way is let go.
 @MainActor @Test func startingOverForgetsEveryAskAndAnswer() throws {
     let cards = ThreadRequests(cache: cache())

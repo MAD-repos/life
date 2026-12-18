@@ -420,34 +420,13 @@ import Wire
 
         var askSamples: [Sample] {
             [
-                Sample("DraftBlock", route: ("asks", 1)) {
-                    ForEach(["whatsapp", "imessage", "mail"], id: \.self) { channel in
-                        let ownerRequest = Self.draft(channel, isMail: channel == "mail")
-                        ForEach(
-                            Array([DraftDelivery.notSent, .handed(bubbles: 1), .sent, .mayHaveGone].enumerated()),
-                            id: \.offset
-                        ) {
-                            _, phase in
-                            DraftBlock(requestForOwner: ownerRequest, delivery: phase)
-                        }
-                    }
-                    // A draft of three messages, each with its translation: waiting, then stopped after the first.
-                    let bubbles = Self.draft("whatsapp", hasBubbles: true)
-                    ForEach(
-                        Array([DraftDelivery.notSent, .partlySent(sent: 1, of: 3)].enumerated()), id: \.offset
-                    ) { _, phase in
-                        DraftBlock(requestForOwner: bubbles, delivery: phase) {}
-                    }
-                    // A draft with a resolved @mention: waiting, then sent.
-                    let mentioned: RequestForOwner = Self.mentionedDraft()
-                    ForEach(Array([DraftDelivery.notSent, .sent].enumerated()), id: \.offset) { _, phase in
-                        DraftBlock(requestForOwner: mentioned, delivery: phase)
-                    }
-                    // Drafts to copy: Life can't send into the chat, so each bubble (a mail's words) has its copy mark.
-                    ForEach(["whatsapp", "mail"], id: \.self) { channel in
-                        DraftBlock(
-                            requestForOwner: Self.draft(
-                                channel, isMail: channel == "mail", hasBubbles: channel != "mail", isToCopy: true))
+                Sample("DraftView", route: ("asks", 1)) {
+                    Self.draftsByDelivery
+                    Self.draftsByPlace
+                },
+                Sample("DraftAnswerBar", route: ("asks", 1)) {
+                    ForEach(Array(Self.barStates.enumerated()), id: \.offset) { _, state in
+                        Self.answerBars(state)
                     }
                 },
                 Sample("EditChips", route: ("asks", 4)) {
@@ -607,6 +586,91 @@ import Wire
         }
 
         /// A made-up card carrying a draft to Lena (or Helene, for mail), as the connector sends it.
+        /// Each network's draft through its sends, then three bubbles waiting and stopped after the first.
+        @ViewBuilder private static var draftsByDelivery: some View {
+            ForEach(["whatsapp", "imessage", "mail"], id: \.self) { channel in
+                let ownerRequest = draft(channel, isMail: channel == "mail")
+                ForEach(Array(deliveries.enumerated()), id: \.offset) { _, phase in
+                    DraftView(requestForOwner: ownerRequest, context: .card, delivery: phase)
+                }
+            }
+            let bubbles = draft("whatsapp", hasBubbles: true)
+            DraftView(requestForOwner: bubbles, context: .card, edit: sampleTap)
+            DraftView(requestForOwner: bubbles, context: .card, delivery: .partlySent(sent: 1, of: 3))
+        }
+
+        private static let deliveries: [DraftDelivery] = [.notSent, .handed(bubbles: 1), .sent, .mayHaveGone]
+
+        /// The same draft in each place, redrafting, with a photo, a mention, to copy, and words alone.
+        @ViewBuilder private static var draftsByPlace: some View {
+            let bubbles = draft("whatsapp", hasBubbles: true)
+            ForEach([DraftView.Context.chat, .matter, .notification], id: \.self) { context in
+                DraftView(requestForOwner: bubbles, context: context, edit: sampleTap)
+            }
+            DraftView(requestForOwner: bubbles, context: .card, isRedrafting: true)
+            // A draft with a photo: its thumbnail, at its final size while it loads.
+            DraftView(requestForOwner: photoDraft(), context: .card, edit: sampleTap)
+            DraftView(requestForOwner: mentionedDraft(), context: .card, delivery: .sent)
+            // Drafts to copy: Life can't send into the chat, so each bubble (a mail's words) has its copy mark.
+            DraftView(requestForOwner: draft("whatsapp", hasBubbles: true, isToCopy: true), context: .card)
+            DraftView(requestForOwner: draft("mail", isMail: true, isToCopy: true), context: .card)
+            // Words alone: a draft-ready push read without its card.
+            DraftView(words: ["Yes, I'll be there", "By 10:15"], to: "", channel: nil)
+        }
+
+        private static let barStates: [DraftBarState] = [
+            .open(failure: nil), .open(failure: "Lena wrote since."), .redrafting, .busy(option: "take-over"),
+            .later(until: Date(timeIntervalSinceNow: 3600 * 20)),
+        ]
+
+        /// One bar state on the chat page, the card and the matter page.
+        private static func answerBars(_ state: DraftBarState) -> some View {
+            ForEach([DraftView.Context.chat, .card, .matter], id: \.self) { context in
+                answerBar(state, context: context)
+            }
+        }
+
+        private static func answerBar(_ state: DraftBarState, context: DraftView.Context) -> DraftAnswerBar {
+            let tap: () -> Void = { sampleTap() }
+            let change: (() -> Void)? = context == .card ? tap : nil
+            let edits: [String] = context == .card ? ["Warmer", "Shorter"] : []
+            return DraftAnswerBar(
+                ref: "dec_catalog", context: context,
+                answers: DraftAnswers(options: draftOptions, askAgainAt: Date(timeIntervalSinceNow: 3600 * 20)),
+                destination: DraftDestination(name: "Lena", network: "WhatsApp"), state: state, whyNotSend: nil,
+                isHeld: false, quickEdits: edits, now: Date(), pick: { _ in tap() }, later: tap,
+                change: change, openChat: tap)
+        }
+
+        /// A sample's tap: the catalog answers nothing.
+        static func sampleTap() { _ = () }
+
+        /// A draft's answers as Life marks them: Send, I'll handle it (`take-over`), No reply needed (`closes`).
+        static let draftOptions: [RequestForOwner.Option] = {
+            let json =
+                #"[{"id":"send","label":"Send","outgoing":true},{"id":"take-over","label":"I'll handle it","role":"take-over"},"#
+                + #"{"id":"no-reply","label":"No reply needed","role":"no-reply","closes":{"action":"drop","matterOutcome":"no_matter","remainingSteps":0,"steps":[],"todoItems":[]}}]"#
+            do {
+                return try JSONDecoder.wire.decode([RequestForOwner.Option].self, from: Data(json.utf8))
+            } catch {
+                preconditionFailure("the catalog's own options do not decode: \(error)")
+            }
+        }()
+
+        /// A draft with a photo of its own (`GET /files/<card>/<n>`), drawn as its thumbnail.
+        private static func photoDraft() -> RequestForOwner {
+            let json: String =
+                #"{"ref":"dec_catalog_photo","group":"agent question","title":"Reply","question":"Send this?","#
+                + #""asker":"agent_service","options":[],"clips":[],"likelyPeople":[],"links":[],"#
+                + #""draft":{"to":"Lena","channel":"whatsapp","text":"Here's the view from the terrace","#
+                + #""files":[{"mime":"image/jpeg","name":"Photo","size":284000}]}}"#
+            do {
+                return try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(json.utf8))
+            } catch {
+                preconditionFailure("the catalog's own photo card does not decode: \(error)")
+            }
+        }
+
         private static func mentionedDraft() -> RequestForOwner {
             let who: String = #""sender":{"kind":"person","name":"Lena Moreau","ref":"person:inf_lena"}"#
             let recent: String = #"[{"at":"2026-11-25T09:00:00.000Z",\#(who),"text":"Are you still coming Sunday?"}]"#

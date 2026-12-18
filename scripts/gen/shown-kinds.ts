@@ -90,10 +90,11 @@ export const drawnAs: Record<string, RegExp> = {
   "answer block: table": /\bTableBlock\(/,
   "answer block: timeline": /\bTimelineBlock\(/u,
   "answer block: which_person": /\bWhichPersonBlock\(/,
-  "card change: edit:hand": /\.editHand\b/,
+  // Kit folds it with `handEditedAt` into `RequestForOwner.isHandEdited`, the draft's "Your own words".
+  "card change: edit:hand": /\.editHand\b|\.isHandEdited\b/,
   "card change: edit:tap": /\btap: true\b/,
   "card change: edit:words": /\blife\.cards\.threadScreen\b/,
-  "card change: message": /\bDraftBlock\(/,
+  "card change: message": /\bDraftView\(/,
   // Kit folds `text` and `bubbles` into `bubbleWords`, and `translation` and `translations` into `bubbleTranslations`.
   "draft field: bubbles": /\bdraft\??\.bubbleWords\b/,
   "draft field: channel": /\bdraft\.channel\b/,
@@ -101,7 +102,7 @@ export const drawnAs: Record<string, RegExp> = {
   "draft field: reaction": /\bdraft\.reaction\b/,
   "draft field: subject": /\bdraft\.subject\b/,
   "draft field: text": /\bdraft\??\.bubbleWords\b/,
-  "draft field: to": /\bdraft\.to\b/,
+  "draft field: to": /\bdraft\??\.to\b/,
   "draft field: translation": /\bdraft\??\.bubbleTranslations\b/,
   "draft field: translations": /\bdraft\??\.bubbleTranslations\b/,
   "item state: later": /case \.later:/,
@@ -149,7 +150,14 @@ export const drawnAs: Record<string, RegExp> = {
   "request group: new matter": /case \.newMatter:/,
   "request group: same person": /\.samePerson\b/,
   "request group: voice": /case \.voice:/,
+  "request line: draft-edited": /\.handEditedAt\b/,
   "request line: sent": /\bSentLine\(/,
+};
+
+/** Kinds the wire never names: the server folds each into a field of the card it reads (`submitted-request-state.ts`),
+ * so their fixture and decode are that field's. His hand edit (`draft-edited`) is the card's `handEditedAt`. */
+export const foldedInto: Record<string, string> = {
+  "request line: draft-edited": "handEditedAt",
 };
 
 const ROOT = join(import.meta.dir, "../..");

@@ -5,7 +5,7 @@ import { render as CardNotification } from "./Notifications/CardNotification.js"
 import { render as CatalogComponent } from "./DesignSystem/Blocks/CatalogComponent.js";
 import { render as CatalogGallery } from "./DesignSystem/Catalog/CatalogGallery.js";
 import { render as DocumentBlock } from "./DesignSystem/DocumentBlock.js";
-import { render as DraftBlock } from "./LifeUI/DraftBlock.js";
+import { render as DraftView } from "./LifeUI/DraftView.js";
 import { render as ItemRow } from "./Items/ItemRow.js";
 import { render as ItemsBlock } from "./Items/ItemsBlock.js";
 import { render as SettingsAnswerBlock } from "./Settings/SettingsAnswerBlock.js";
@@ -23,7 +23,7 @@ export {
   CatalogComponent,
   CatalogGallery,
   DocumentBlock,
-  DraftBlock,
+  DraftView,
   ItemRow,
   ItemsBlock,
   SettingsAnswerBlock,

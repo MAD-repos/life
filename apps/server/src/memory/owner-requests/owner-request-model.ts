@@ -70,7 +70,7 @@ import {
   saidOfQuote,
   stepQuoteOf,
 } from "./owner-request-sentences";
-import { cardVersionOf } from "./owner-request-version";
+import { cardVersionOf, draftVersionOf } from "./owner-request-version";
 import { guessQuestionOf, ownerRequestAskOf } from "./person-asks";
 import type {
   HeldRead,
@@ -637,7 +637,9 @@ const ownerRequestsKeyOf = (
     requestsForOwner.map((d) => [
       d.id,
       d.revision?.at ?? "",
-      d.draft?.text ?? "",
+      // The whole draft (every bubble, its files, its reply), and his newest edit of it in place.
+      d.draft ? draftVersionOf(d.draft) : "",
+      d.handEditedAt ?? "",
       d.askAgainAt ?? "",
     ]),
     held && [held.stamp, holders],

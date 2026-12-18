@@ -84,7 +84,7 @@ The historical table above records the initial comparison. The Components overvi
 
 - AskCard · All ten need kinds expose their supplied facts. The static QR shows its source, while the phone can encode its payload and save to Photos. The static renderer accepts busy/failed/input and spending feedback, but has no input session or Markdown engine. The full proposed kind-by-kind anatomy on the 1 December ask-cards board awaits a pick.
 - DocumentBlock · The wire supplies a source reference. The approved source/day label needs resolved human-readable provenance on both sides.
-- DraftBlock · File-size treatment, theme-specific colors and exact chat spacing still differ. The preview uses native network radii, tails and dark sent fills. Both surfaces show mail fields, mentions, group sender runs, quotes and delivery. The native recent-message wire does not distinguish unrelated messages, so no reliable unrelated count can be inferred.
+- DraftView · File-size treatment, theme-specific colors and exact chat spacing still differ. The preview uses native network radii, tails and dark sent fills. Both surfaces show mail fields, mentions, group sender runs, quotes and delivery. The native recent-message wire does not distinguish unrelated messages, so no reliable unrelated count can be inferred.
 - PhraseBlock · Nominal point sizes and the expanded phrase's fit still require a visual comparison across text sizes.
 - QuestionBlock · The question's answered-to-faded transition depends on its containing turn. A standalone static control cannot establish that transition.
 - StepsLine · The read step cannot show a person’s picture or retry without that information from its caller. Shimmer and motion have no visual comparison.

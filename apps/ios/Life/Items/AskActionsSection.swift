@@ -29,6 +29,8 @@ struct AskActionsSection: View {
     /// While his change to the draft is redone, Send waits.
     let isRedoing: Bool
     let isEditingThisDraft: Bool
+    /// A draft's answers are its `DraftAnswerBar`'s: here only Undo.
+    var drawsAnswers = true
     @Binding var isConfirmingUndo: Bool
     @Binding var inProgress: AskInProgressState
     let answer: (String) -> Void
@@ -68,7 +70,7 @@ struct AskActionsSection: View {
     }
 
     var body: some View {
-        if !isConfirmed, let failure {
+        if drawsAnswers, !isConfirmed, let failure {
             Text(failure.line(sends: isSend, checking: requestForOwner?.draft?.channel))
                 .font(.line)
                 .foregroundStyle(Palette.flag)
@@ -79,12 +81,14 @@ struct AskActionsSection: View {
         if life.cards.isQueued(ask.ref) {
             QueuedAnswerView(
                 chosenLabel: queuedLabel(on: requestForOwner),
-                isSending: life.cards.isSavingQueued(ask.ref) || action.isRunning,
+                isSending: life.cards.isSendingQueued(ask.ref, isAnswerRunning: action.isRunning),
                 cancelID: AID.askCancelQueued(ask.ref),
                 cancel: cancelQueued
             )
             .appears(Motion.fade)
-        } else if let requestForOwner, ask.isAnswerable || isConfirmed || picked != nil, !isEditingThisDraft {
+        } else if drawsAnswers, let requestForOwner, ask.isAnswerable || isConfirmed || picked != nil,
+            !isEditingThisDraft
+        {
             pills(requestForOwner)
                 .task(id: requestForOwner.ref) {
                     guard ask.isAnswerable,

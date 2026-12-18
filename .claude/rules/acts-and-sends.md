@@ -148,8 +148,8 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - reads; his corrections and fact-check answers; `save_owner_words_to_memory`; `submit_request_for_owner` (submitted directly with `shown`; an agent's mail draft warns first only when he recently emailed the recipients, overridden with `acknowledgeRecentMail: true`)
 - `answer_request_for_owner`, his token only, through each kind's own writer: a draft's send, Start on a new matter (asks the
   agent service), `adds` (`addEventByHisWord`), `runs` (`runApifyByHisWord`), an access card's `looks` (`lookAtMac`), `ends` and his Mark step done or Drop on a your move
-  card (`endByHisWord`) and his Undo of it (`undoMoveEnd`: exactly what its `move-ended` line closed, while nothing moved since), a new directory entry, his hand edit of a draft (`editDraftByHand`: the card's copy with his
-  words, every bubble he changed in one call, sent only on his later pick), his "Change something…" on a draft card (`askRevision`: his words to its asker,
+  card (`endByHisWord`) and his Undo of it (`undoMoveEnd`: exactly what its `move-ended` line closed, while nothing moved since), a new directory entry, his hand edit of a draft (`editDraftByHand`: his
+  words on the same card, every bubble he changed in one call, sent only on his later pick), his "Change something…" on a draft card (`askRevision`: his words to its asker,
   which may then ask a card that `revises` it, in its place)
 - `change_registered_agent`: his word, as an ask of the agent service
 - `change_todo_item`; `correct_memory` with `matter`, his token only: `correctMatter` ticks its to-do items, removes

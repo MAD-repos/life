@@ -181,10 +181,18 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   Off), then Pin, Mute, Archive, Unread and "Show hidden messages"). The Messaging tab's badge counts his
   chats with unread, read while Life is in front too; while Messaging is in front one held poll keeps the list and the
   open chat live. Messaging sends the exact draft shown on his Send; replies, reactions and edits use the same card flow.
-- A draft he sends from a chat page stays where it is, header and all: each bubble turns from dashed to pending to
-  sent in place ("Sending 2 of 3…", then "✓ Sent" where the chips were) and leaves the foot as its own message lands
-  above, so the page never jumps and no words show twice. A newer draft Life writes for the chat meanwhile shows
-  under it, open. A draft sent from another tab or a notification still leaves the page once answered.
+- A draft is one card wherever it shows (`DraftCard`): the chat page (every draft of its chats, a person's page every
+  network's), the card page and the matter page draw the same draft and answers, trimmed by place: the chat page and
+  the card offer everything, the matter page Send, Later, I'll handle it and Edit. "Goes to <name> on <network>" sits
+  right above "Send to <name>"; Later is one tap, offered only when Life names when it
+  comes back, and says so under it ("Back tomorrow 9:00"); each answer's line under it or in ••• comes from Life's
+  card alone ("I'll handle it": nothing is sent and Life stops drafting); ••• holds "No reply needed". While Life redrafts after someone wrote, "Updating reply…"
+  stands in Send's place. His edit anywhere is the draft everywhere, and takes back the notification that showed the
+  old words.
+- A draft he sends from a chat page stays where it is, header and all: each bubble turns from dashed to sent in place,
+  then "✓ Sent" with where it went, and leaves the foot as its own message lands above, so the page never jumps and no
+  words show twice. One that may have gone offers only "Open the chat ↗" and "Copy the text", never a second Send. A
+  draft sent from another page or a notification still leaves the page once answered.
 - A chat page has its composer and a failed send stays as "Not sent" with Try again. Long press lifts a message with
   its reaction bar; swipe replies, and the menu offers Forward and Translate. Voice notes light their words as they play.
 - Above the composer, “Pair again to send from Messaging” appears when this phone is not paired to send, with Pair again opening pairing in Settings.

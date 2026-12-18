@@ -175,9 +175,10 @@ test("owner-requests-lock-answer-vs-edit: his answer waits while another process
   // It waited for the other process's turn, then read the card as that process left it.
   expect(performance.now() - started).toBeGreaterThanOrEqual(300);
   await other.step("released");
-  expect(answered?.kind).toBe("no_longer_open");
+  // His edit changed the card his answer named: refused, nothing written, nothing sent.
+  expect(answered?.kind).toBe("card_moved");
   expect(sends).toEqual([]);
-  expect(linesOf(id).map((l) => l.kind)).toEqual(["asked", "withdrawn"]);
+  expect(linesOf(id).map((l) => l.kind)).toEqual(["asked", "draft-edited"]);
   expect(await other.exited).toBe(0);
 });
 
@@ -257,6 +258,26 @@ test("owner-requests-lock-submit-vs-edit-early: his edit landing while the redra
   expect(await other.exited).toBe(0);
 });
 
+test("owner-requests-gate-skips-hand-edited: a card carrying his hand edit is never delivered by the gate, even with no delivery stored beside the edit", async () => {
+  const { id } = await ask({ ask: "Send this to the group?" });
+  // His edit's line alone, as a copy stored before the edit wrote its own silent delivery.
+  appendFileSync(
+    OWNER_REQUESTS,
+    `${JSON.stringify({
+      at: new Date().toISOString(),
+      bubblesByOwner: [0],
+      draft: { ...readAll().get(id)?.draft, text: "See you at eight" },
+      id,
+      kind: "draft-edited",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+    })}\n`
+  );
+  expect(
+    await recordDeliveredIfPending(id, { verdict: "deliver" }, new Date())
+  ).toBeUndefined();
+  expect(linesOf(id).some((l) => l.kind === "delivered")).toBe(false);
+});
+
 test("owner-requests-lock-gate-vs-edit: the gate's verdict on a card another process edited meanwhile writes nothing", async () => {
   const { id } = await ask();
   const now = new Date();
@@ -322,12 +343,12 @@ test("owner-requests-lock-undo-then-send: a send whose answer was undone and ans
   appendFileSync(OWNER_REQUESTS, `${JSON.stringify(firstAnswer)}\n`);
   // His Undo while that first send still waits its turn: allowed, nothing started.
   await withdrawAnswer(id);
-  // He edits (a copy, today) and sends the copy.
-  const { id: copy } = await editDraftByHand(id, {
+  // He edits the same card and sends it.
+  await editDraftByHand(id, {
     bubbles: [{ i: 0, text: "See you at eight" }],
   });
-  const read = versionOf(copy);
-  await answerSubmittedRequest(copy, ["send"], undefined, {
+  const read = versionOf(id);
+  await answerSubmittedRequest(id, ["send"], undefined, {
     deliver,
     version: { named: read, shown: read },
     via: "connector",
@@ -337,6 +358,7 @@ test("owner-requests-lock-undo-then-send: a send whose answer was undone and ans
   if (!stored?.draft) {
     throw new Error("no stored draft");
   }
+  const linesBefore = linesOf(id).length;
   const late = await refusalOf(
     sendOnAnswer(
       { ...stored, answer: firstAnswer, draft: stored.draft },
@@ -349,8 +371,12 @@ test("owner-requests-lock-undo-then-send: a send whose answer was undone and ans
     "asked",
     "answered",
     "answer-withdrawn",
-    "withdrawn",
+    "draft-edited",
+    "answered",
+    "send-started",
+    "sent",
   ]);
+  expect(linesOf(id)).toHaveLength(linesBefore);
 });
 
 test("owner-requests-send-draft-changed: a standing answer whose stored draft is not the one it named never sends: not sent, the card open again", async () => {
@@ -389,4 +415,44 @@ test("owner-requests-send-draft-changed: a standing answer whose stored draft is
     agentQuestionsNow(new Date(Date.now() + MIN)).find((d) => d.id === id)
       ?.state
   ).toBe("open");
+});
+
+/** His Send on card `id` as his app's answer writes it, then its send's `not sent:` outcome `why`. */
+const sendThatFails = (id: string, why: string) => {
+  const stored = readAll().get(id);
+  const lines = [
+    {
+      at: new Date().toISOString(),
+      cardVersion: versionOf(id),
+      ...(stored?.draft ? { draftVersion: draftVersionOf(stored.draft) } : {}),
+      id,
+      kind: "answered",
+      options: ["send"],
+      schemaVersion: OWNER_REQUESTS_VERSION,
+      via: "connector",
+    },
+    {
+      at: new Date().toISOString(),
+      error: `not sent: ${why}`,
+      id,
+      kind: "send-failed",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+    },
+  ];
+  appendFileSync(
+    OWNER_REQUESTS,
+    lines.map((l) => `${JSON.stringify(l)}\n`).join("")
+  );
+};
+
+test("hand-edit-clears-not-sent: his edit clears a stale `not sent:` reason (kept in `voided` for since), and a send of his words that fails again shows its own", async () => {
+  const { id } = await ask();
+  sendThatFails(id, "Ben wrote since");
+  expect(readAll().get(id)?.notSent?.error).toBe("not sent: Ben wrote since");
+  await editDraftByHand(id, { bubbles: [{ i: 0, text: "See you at eight" }] });
+  const edited = readAll().get(id);
+  expect(edited?.notSent).toBeUndefined();
+  expect(edited?.voided?.[0]?.notSent?.error).toBe("not sent: Ben wrote since");
+  sendThatFails(id, "Kit wrote since");
+  expect(readAll().get(id)?.notSent?.error).toBe("not sent: Kit wrote since");
 });

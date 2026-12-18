@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   ASK_KINDS,
   drawnAs,
+  foldedInto,
   readAppViews,
   shownKindOf,
 } from "../gen/shown-kinds";
@@ -61,8 +62,10 @@ const camel = (k: string) =>
   k.replace(/[ :_-]+(.)/g, (_, c: string) => c.toUpperCase());
 const word = (k: string) => new RegExp(`\\b${camel(k)}\\b`, "i");
 const isDraftField = (list: string) => list === "draft field";
-const lacks = (list: string, k: string): string[] =>
-  [
+const lacks = (list: string, kind: string): string[] => {
+  // A kind folded into a card's field is on the wire, and decoded, as that field.
+  const k = foldedInto[shownKindOf(list, kind)] ?? kind;
+  return [
     (
       isDraftField(list)
         ? cardDraftKeys.has(k)
@@ -77,8 +80,9 @@ const lacks = (list: string, k: string): string[] =>
     )
       ? ""
       : "decode",
-    drawnAs[shownKindOf(list, k)]?.test(views) ? "" : "view",
+    drawnAs[shownKindOf(list, kind)]?.test(views) ? "" : "view",
   ].filter(Boolean);
+};
 
 interface Entry {
   issue: number;

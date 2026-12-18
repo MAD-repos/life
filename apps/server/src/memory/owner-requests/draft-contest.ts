@@ -238,7 +238,7 @@ export function heldChatOf(
  * The cards a redraft (`changed` says `edit:tap` or `edit:words`, `isRedraftOf`) by `asker` into its draft's chat
  * takes the place of at once: its asker's own pending cards there (no agent withdraws another's card). None, so it is
  * asked as any card, for a card that is no redraft, or while a send runs there, another asker's card is pending there,
- * or it has none of its own there.
+ * he edited one of its own there by hand, or it has none of its own there.
  */
 export function editReplacesOf(
   list: SubmittedRequestForOwner[],
@@ -257,8 +257,10 @@ export function editReplacesOf(
     (d) => isPending(d) && !isOwnPastDeadlineOf(d, asker, now)
   );
   const own = pending.filter((d) => isSameAsker(d, asker));
+  // His own words on a card are never replaced by an agent's: it is asked as any card, and his edited card holds the chat.
   return own.length > 0 &&
     own.length === pending.length &&
+    !own.some((d) => d.handEditedAt !== undefined) &&
     !same.some(isSending)
     ? own
     : undefined;

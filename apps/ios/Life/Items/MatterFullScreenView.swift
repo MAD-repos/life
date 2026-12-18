@@ -150,21 +150,10 @@ struct MatterFullScreenView: View {
 
         matterHeader(matter, draftRequest: draftRequest, remainingRequests: remainingRequests)
 
-        // 3. Current Draft (if one is waiting)
-        if let draftRequest, let draft = DraftBlock(requestForOwner: draftRequest, isBoxed: false) {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                HStack {
-                    MatterSectionHeading("Current draft")
-                    Spacer(minLength: 0)
-                    QuietChip("Review & edit") {
-                        door?.open(.ask(.ref(draftRequest.ref)), zoomFrom: zoomID(zoomScope)) {
-                            refreshMatter()
-                        }
-                    }
-                }
-                draft
-            }
-            .pageZoomSource(zoomID(zoomScope))
+        // 3. Current Draft (if one is waiting): the same card the chat and card pages draw, at its most minimal.
+        if let draftRequest {
+            DraftCard(requestForOwner: draftRequest, context: .matter)
+                .id(draftRequest.ref)
         }
 
         // 4. What it waits for

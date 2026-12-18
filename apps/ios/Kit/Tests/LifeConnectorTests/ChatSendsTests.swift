@@ -82,7 +82,7 @@ private typealias Flag = Box<Bool>
     _ entry: Entry, now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 0) },
     handBack: @escaping @MainActor (String) async -> Void = { _ in }
 ) -> ChatSends {
-    let answer: ChatSends.AnswerSend = { await entry.answer($0, $1) }
+    let answer: ChatSends.AnswerSend = { answer, _, asked in await entry.answer(answer, asked) }
     let sends = ChatSends(now: now, newest: { _ in msg(9) }, handBackMatter: handBack, answerSend: answer)
     sends.giveBack = { entry.returned.append($0) }
     return sends
@@ -282,10 +282,10 @@ private typealias Flag = Box<Bool>
     while entry.asked.isEmpty { await Task.yield() }
     await entry.end(.answered(ref: "dec_a", notSent("Not sent: Mai wrote since", wrote: "Mai")))
     _ = await answer.value
-    #expect(sends.movedBy == "Mai" && sends.redrafting == "dec_a")
+    #expect(sends.movedBy == "Mai" && sends.redrafting == ["dec_a"])
     #expect(entry.returned.isEmpty)
     sends.redrafted()
-    #expect(sends.redrafting == nil && sends.movedBy == nil)
+    #expect(sends.redrafting.isEmpty && sends.movedBy == nil)
 }
 
 @Test @MainActor internal func anEditedAgentDraftTracksEditedWordsAndReplacementRefUntilShown() async throws {
@@ -295,35 +295,39 @@ private typealias Flag = Box<Bool>
         session: UUID(),
         edit: .init(ref: "dec_a", title: "To Ben", matter: nil, kind: .byHand(original: ["Hi", "15h"])),
         words: ["Hi", "15h30"])
-    let shown: ChatPage.Draft = try agentDraft(["Hi", "15h"])
+    let shown: ChatPage.DraftCard = try agentDraft(["Hi", "15h"])
     let answer: Task<ChatAnswerEnd, Never> = Task {
         await chatSends.answerDraft(.editThenSend(submission, option: "send"), ref: "dec_a", shown: shown)
     }
     while entry.asked.isEmpty { await Task.yield() }
     #expect(
-        chatSends.activeDraft
+        chatSends.activeDraft("dec_a")
             == .init(originalRef: "dec_a", activeRef: "dec_a", draft: shown, words: ["Hi", "15h30"]))
     await entry.end(.answered(ref: "dec_a_edited", try sent()))
     _ = await answer.value
     #expect(
-        chatSends.activeDraft
+        chatSends.activeDraft("dec_a")
             == .init(originalRef: "dec_a", activeRef: "dec_a_edited", draft: shown, words: ["Hi", "15h30"]))
     chatSends.shown(byCards: ["dec_a_edited": 1])
-    #expect(chatSends.activeDraft?.activeRef == "dec_a_edited")
+    #expect(chatSends.activeDraft("dec_a")?.activeRef == "dec_a_edited")
     chatSends.shown(byCards: ["dec_a_edited": 2])
-    #expect(chatSends.activeDraft == nil)
+    #expect(chatSends.activeDraft("dec_a") == nil)
 }
 
-/// Life's draft of `bubbles` for Ben's chat, as a chat page reads it.
-private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> ChatPage.Draft {
+/// Life's draft of `bubbles` for Ben's chat, as a chat page reads it (`drafts[]`, whole).
+private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> ChatPage.DraftCard {
     let text: String = try wireText("life/read_messaging_chat_page_draft.json")
     var page: [String: Any] = try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
-    var draft: [String: Any] = try #require(page["draft"] as? [String: Any])
-    (draft["bubbles"], draft["requestForOwner"]) = (bubbles, ref)
-    page["draft"] = draft
+    var drafts: [[String: Any]] = try #require(page["drafts"] as? [[String: Any]])
+    var card: [String: Any] = try #require(drafts.first)
+    var draft: [String: Any] = try #require(card["draft"] as? [String: Any])
+    (draft["bubbles"], draft["text"]) = (bubbles, nil)
+    (card["draft"], card["requestForOwner"]) = (draft, ref)
+    drafts[0] = card
+    page["drafts"] = drafts
     let decoded: ChatPage = try JSONDecoder.wire.decode(
         ChatPage.self, from: JSONSerialization.data(withJSONObject: page))
-    return try #require(decoded.draft)
+    return try #require(decoded.drafts.first)
 }
 
 /// Regression case `draft-send-in-place`: a multi-bubble draft he sends stands in at the foot from his tap, as he saw
@@ -338,22 +342,24 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> Ch
     while entry.asked.isEmpty { await Task.yield() }
     // What is sent is the card's own answer, unchanged.
     #expect(entry.cards == [request])
-    #expect(sends.activeDraft == .init(originalRef: "dec_a", activeRef: "dec_a", draft: shown, words: shown.bubbles))
+    #expect(
+        sends.activeDraft("dec_a")
+            == .init(originalRef: "dec_a", activeRef: "dec_a", draft: shown, words: shown.draft?.bubbleWords ?? []))
     // The page read after his tap no longer has the draft, and his own Send goes meanwhile.
     sends.redrafted()
     sends.stopHolding()
     let typed = Task { await sends.send(card("Also")) }
     while entry.asked.count < 2 { await Task.yield() }
-    #expect(sends.activeDraft?.originalRef == "dec_a")
+    #expect(sends.activeDraft("dec_a")?.originalRef == "dec_a")
     sends.shown(byCards: ["dec_a": 1])
-    #expect(sends.landed("dec_a") == 1 && sends.activeDraft != nil)
+    #expect(sends.landed("dec_a") == 1 && sends.activeDraft("dec_a") != nil)
     await entry.end(.answered(ref: "dec_a", try sent()))
     _ = await answer.value
     sends.redrafted()
     sends.shown(byCards: ["dec_a": 2])
-    #expect(sends.activeDraft != nil)
+    #expect(sends.activeDraft("dec_a") != nil)
     sends.shown(byCards: ["dec_a": 3])
-    #expect(sends.activeDraft == nil)
+    #expect(sends.activeDraft("dec_a") == nil)
     await entry.end(.answered(ref: "dec_1", try sent()))
     await typed.value
 }
@@ -369,7 +375,7 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> Ch
     while entry.asked.isEmpty { await Task.yield() }
     await entry.end(.answered(ref: "dec_a", notSent()))
     _ = await first.value
-    #expect(sends.activeDraft == nil)
+    #expect(sends.activeDraft("dec_a") == nil)
     let second = Task {
         await sends.answerDraft(.card(AnswerRequest(ref: "dec_b", options: ["send"])), ref: "dec_b", shown: shown)
     }
@@ -377,9 +383,9 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> Ch
     await entry.end(.answered(ref: "dec_b", try sent()))
     _ = await second.value
     sends.shown(byCards: ["dec_b": 1])
-    #expect(sends.activeDraft != nil)
+    #expect(sends.activeDraft("dec_b") != nil)
     sends.stopHolding()
-    #expect(sends.activeDraft == nil)
+    #expect(sends.activeDraft("dec_b") == nil)
 }
 
 /// Case `try-again-after-block-sends` (an agent draft he changed): blocked, his changed words become his own draft
@@ -401,7 +407,7 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> Ch
     while entry.asked.isEmpty { await Task.yield() }
     await entry.end(.answered(ref: "dec_b", notSent("Not sent: Mai wrote since", wrote: "Mai")))
     _ = await answer.value
-    #expect(sends.redrafting == "dec_a")
+    #expect(sends.redrafting == ["dec_a"])
     #expect(handedBack.value == ["mat_1"])
     #expect(slot.value.bubbles.map(\.words) == ["Hello Ben", "hey"])
     let mine = try #require(slot.value.ownerComposedMessage(into: ben, isTranslated: false, files: [], newest: msg(9)))
@@ -756,4 +762,53 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> Ch
         as? [String: Any]
     #expect(draft?["text"] == nil && draft?["bubbles"] == nil)
     #expect((draft?["files"] as? [Any])?.count == 1)
+}
+
+/// Review of PR B: a file-only or reaction-only draft he sends never stands in as bubbles (it had none to draw, so the
+/// page went blank); it stays its draft, which says where its send stands.
+@Test @MainActor func aFileOrReactionDraftStaysItsDraftWhileItSends() async throws {
+    let entry = Entry()
+    let sends = sends(entry)
+    for (i, draft) in [
+        #"{"to":"Ben","channel":"whatsapp","files":[{"name":"a.jpg","size":3,"mime":"image/jpeg"}]}"#,
+        #"{"to":"Ben","channel":"whatsapp","reaction":"👍"}"#,
+    ].enumerated() {
+        let ref = "dec_f\(i)"
+        let shown = try JSONDecoder.wire.decode(
+            ChatPage.DraftCard.self,
+            from: Data(#"{"requestForOwner":"\#(ref)","cardVersion":"v","options":[],"draft":\#(draft)}"#.utf8))
+        let answer = Task {
+            await sends.answerDraft(.card(AnswerRequest(ref: ref, options: ["send"])), ref: ref, shown: shown)
+        }
+        while entry.asked.count <= i { await Task.yield() }
+        #expect(sends.activeDraft(ref) == nil)
+        await entry.end(.answered(ref: ref, try sent()))
+        _ = await answer.value
+        #expect(sends.activeDraft(ref) == nil)
+    }
+}
+
+@Test @MainActor func aSendFromTheCardOrMatterPageLeavesNoStandInOnTheChat() async throws {
+    let entry = Entry()
+    let sends = sends(entry)
+    let ref = "dec_c1"
+    let shown = try JSONDecoder.wire.decode(
+        ChatPage.DraftCard.self,
+        from: Data(
+            #"{"requestForOwner":"dec_c1","cardVersion":"v","options":[],"draft":{"to":"Ben","channel":"whatsapp","bubbles":["On my way"]}}"#
+                .utf8))
+    // From the card or matter page: no stand-in for a chat page that isn't open.
+    #expect(ChatSends.standIn(shown, isOnChatPage: false) == nil)
+    let answer = Task {
+        await sends.answerDraft(
+            .card(AnswerRequest(ref: ref, options: ["send"])), ref: ref,
+            shown: ChatSends.standIn(shown, isOnChatPage: false))
+    }
+    while entry.asked.isEmpty { await Task.yield() }
+    #expect(sends.activeDraft(ref) == nil)
+    await entry.end(.answered(ref: ref, try sent()))
+    _ = await answer.value
+    #expect(sends.activeDraft(ref) == nil)
+    // From the chat page itself: its words stand in as his sent bubbles.
+    #expect(ChatSends.standIn(shown, isOnChatPage: true) == shown)
 }

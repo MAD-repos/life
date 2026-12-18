@@ -25,7 +25,7 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `closeness.jsonl` | `memory/people/record-closeness.ts:recordCloseness` | always |
 | `communication-styles/*` | `memory/communication-styles/communication-styles.ts:writeStyle` | always |
 | `corrections.jsonl` | `memory/corrections/record-corrections.ts:recordCorrections` | single synchronous append calls |
-| `requests-for-owner.jsonl` | `memory/owner-requests/answer-submitted-request.ts:answerSubmittedRequest`, `memory/owner-requests/answer-submitted-request.ts:recordDoneSeen`, `memory/owner-requests/answer-submitted-request.ts:settleOnAnswer`, `memory/owner-requests/owner-request-after-answer.ts:rateSubmittedRequest`, `memory/owner-requests/owner-request-after-answer.ts:withdrawAnswerInTurn`, `memory/owner-requests/submit-owner-request.ts:appendWithdrawals`, `memory/owner-requests/submit-owner-request.ts:submitRequestForOwner`, `memory/owner-requests/submit-owner-request.ts:keepDraft`, `memory/owner-requests/owner-request-delivery.ts:recordDelivered`, `memory/owner-requests/owner-request-revision.ts:askRevision`, `memory/owner-requests/owner-request-send.ts:appendOutcome`, `memory/owner-requests/owner-request-send.ts:sendInTurn`, `memory/owner-requests/hand-edit.ts:editDraftByHand` | single synchronous append calls |
+| `requests-for-owner.jsonl` | `memory/owner-requests/answer-submitted-request.ts:answerSubmittedRequest`, `memory/owner-requests/answer-submitted-request.ts:recordDoneSeen`, `memory/owner-requests/answer-submitted-request.ts:settleOnAnswer`, `memory/owner-requests/answer-submitted-request.ts:storeReadTimeVoid`, `memory/owner-requests/owner-request-after-answer.ts:rateSubmittedRequest`, `memory/owner-requests/owner-request-after-answer.ts:withdrawAnswerInTurn`, `memory/owner-requests/submit-owner-request.ts:appendWithdrawals`, `memory/owner-requests/submit-owner-request.ts:submitRequestForOwner`, `memory/owner-requests/submit-owner-request.ts:keepDraft`, `memory/owner-requests/owner-request-delivery.ts:recordDelivered`, `memory/owner-requests/owner-request-revision.ts:askRevision`, `memory/owner-requests/owner-request-send.ts:appendOutcome`, `memory/owner-requests/owner-request-send.ts:sendInTurn`, `memory/owner-requests/hand-edit.ts:editDraftByHand` | single synchronous append calls |
 | `episodes/*` | `memory/episodes/episodes.ts:writeDay` | always |
 | `extracted.jsonl` | `memory/observations/record-reading.ts:recordReading` | always |
 | `files.jsonl` | `memory/units/record-files.ts:recordFiles` | single synchronous append calls |
@@ -98,7 +98,8 @@ What each writer is for, and a line is never rewritten:
   `withdrawAnswer` and `rateSubmittedRequest` (`memory/owner-requests/owner-request-after-answer.ts`), `submitOwnerRequest` and the withdrawals (`memory/owner-requests/submit-owner-request.ts`). Older schema
   versions' lines stay, skipped. His typed card's `asked` line carries `origin: typed` (written only from the
   connector's flag, never from a request's body) with its silent `delivered` line in the same append; a remainder card's
-  `asked` line its `remainderOf` and `since`, in the same append as its silent `delivered`; a hand-edit copy its `since`;
+  `asked` line its `remainderOf` and `since`, in the same append as its silent `delivered`; his hand edit a `draft-edited`
+  line on the same card, with a silent `delivered` when the gate had not delivered it;
   a send blocked by a message its `SendFailed.wrote.id` and `sameSecond`. No new `withdrawn` reason: his Send's
   preemption keeps "he sent a newer draft into its chat instead", for new-message drafts only. No `sends.jsonl`.
 

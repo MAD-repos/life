@@ -75,14 +75,23 @@ export const submittedRequestOf = (
   recommended: d.recommended ?? null,
   replaces: d.replaces ?? null,
   revised: revisedWordsOf(d),
-  revision: d.revision
+  revision: revisionShownOf(d),
+});
+
+/** His ask to change card `d`'s draft as every reader shows it: being redone, or not changed once `REVISION_WAIT` passed. */
+export const revisionShownOf = (
+  d: Pick<SubmittedRequestForOwner, "revision">,
+  now = clock()
+) =>
+  d.revision
     ? {
         at: d.revision.at,
-        state: isRevisingOf(d, clock()) ? "redoing" : "not_changed",
+        state: isRevisingOf(d, now)
+          ? ("redoing" as const)
+          : ("not_changed" as const),
         words: d.revision.words,
       }
-    : null,
-});
+    : null;
 
 /** Act-relevant `doneSeen` fields for `cardVersionOf` (mirrors `submittedRequestOf`'s payment suppression). */
 export function doneSeenVersionOf(

@@ -15,6 +15,7 @@ import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
 import { requestSubjectOf } from "../../memory/people/voice-guesses";
@@ -60,6 +61,8 @@ interface Seen {
   seen: Record<string, string>;
   /** Removal `pushId`s whose push the voice server did not take, keyed by first failure instant (idempotent retry, bounded to a day). */
   unsentRemovals?: Record<string, string>;
+  /** Each open card's `pushId` and his newest hand edit of it (`handEditedAt`): a newer edit removes its notification, once. */
+  edited?: Record<string, string>;
 }
 
 type Open = Pick<
@@ -97,9 +100,13 @@ function gateStatesOf(now: Date) {
     projects: new Map(
       open.flatMap((d) => (d.project ? [[d.id, d.project] as const] : []))
     ),
+    // His hand edit counts as silent (amendment O): a card he already wrote himself is never pushed as new.
     silent: new Set(
-      states.flatMap(([id, x]) =>
-        x.state === "delivered" && x.silent ? [id] : []
+      open.flatMap((d, i) =>
+        states[i]?.[1].state === "delivered" &&
+        (states[i]?.[1].silent === true || d.handEditedAt !== undefined)
+          ? [d.id]
+          : []
       )
     ),
   };
@@ -140,12 +147,45 @@ export function pushLevelOf(
 const seenStateOf = (
   seen: Seen["seen"],
   looked: string[] | undefined,
-  unsentRemovals: Record<string, string>
+  unsentRemovals: Record<string, string>,
+  edited: Record<string, string> = {}
 ): Seen => ({
+  ...(Object.keys(edited).length > 0 ? { edited } : {}),
   ...(looked === undefined ? {} : { open: looked }),
   seen,
   ...(Object.keys(unsentRemovals).length > 0 ? { unsentRemovals } : {}),
 });
+
+/** Each of `open`'s cards he edited by hand: its `pushId` and his newest edit (`handEditedAt`). */
+const editedOf = (open: readonly Open[]): Record<string, string> => {
+  const all = readAll();
+  return Object.fromEntries(
+    open.flatMap((c) => {
+      const at = all.get(c.ref)?.handEditedAt;
+      return at === undefined ? [] : [[c.pushId, at] as const];
+    })
+  );
+};
+
+/**
+ * His hand edit of a card already notified (amendment G): its notification may show his old words, so it is removed
+ * from his phone, best effort and once per edit; never a new push. Its Send is refused anyway (`edited_since_notified`).
+ */
+const removeEditedNotifications = async (
+  edited: Record<string, string>,
+  before: Seen
+) => {
+  // Only a notification he was shown: a card first seen after his edit was never pushed (it is silent), so nothing to remove.
+  const changed = Object.entries(edited).flatMap(([pushId, at]) =>
+    before.edited?.[pushId] === at || !(pushId in before.seen) ? [] : [pushId]
+  );
+  if (changed.length === 0) {
+    return;
+  }
+  await notifyRemovals(changed, notifyPhone).catch((e: unknown) =>
+    log("run.error", { ...errorOf(e), step: "push.remove-edited" })
+  );
+};
 
 /** Deduplicated removal timestamps to send on a whole look: fresh removals plus still-fresh failed ones. */
 const pendingRemovalsOf = (
@@ -187,7 +227,8 @@ const settlePendingRemovals = async (
   next: Seen,
   seen: Seen["seen"],
   looked: string[] | undefined,
-  nowIso: string
+  nowIso: string,
+  edited: Record<string, string>
 ): Promise<void> => {
   const toRemove: string[] = [...removalTimestamps.keys()];
   if (toRemove.length === 0) {
@@ -200,7 +241,7 @@ const settlePendingRemovals = async (
       removalTimestamps.get(id) ?? nowIso,
     ])
   );
-  const settled: Seen = seenStateOf(seen, looked, remaining);
+  const settled: Seen = seenStateOf(seen, looked, remaining, edited);
   if (!isDeepStrictEqual(next, settled)) {
     writeJson(SEEN, settled);
   }
@@ -268,10 +309,12 @@ async function pushNew(
     whole,
     now
   );
+  const edited = editedOf(open);
   const next: Seen = seenStateOf(
     seen,
     looked,
-    Object.fromEntries(removalTimestamps)
+    Object.fromEntries(removalTimestamps),
+    edited
   );
   // Written before the push, so a new card push that fails is not repeated every look while failed removals persist across crashes.
   if (!isDeepStrictEqual(before, next)) {
@@ -286,9 +329,11 @@ async function pushNew(
       next,
       seen,
       looked,
-      now.toISOString()
+      now.toISOString(),
+      edited
     );
   }
+  await removeEditedNotifications(edited, before);
   const fresh = open.filter(
     (c) =>
       c.group === "agent question" &&

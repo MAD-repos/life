@@ -43,7 +43,7 @@ function node(n, data) {
         .map((child) => node(child, data))
         .join("")}</div>`;
     default:
-      // The locked draft draws with DraftBlock: no component arranges it.
+      // The locked draft draws with DraftView: no component arranges it.
       return "";
   }
 }

@@ -1,0 +1,284 @@
+@testable import LifeWire
+import Foundation
+import Testing
+import Wire
+
+// Plan 2026-12-18-unified-draft: one draft everywhere. The chat page reads every draft whole (`drafts[]`), the answer
+// bar picks its answers by role, and one state machine says what the bar offers on every surface.
+
+private func option(_ json: String) throws -> RequestForOwner.Option {
+    try JSONDecoder.wire.decode(RequestForOwner.Option.self, from: Data(json.utf8))
+}
+
+@Test func aChatPageReadsEveryDraftWhole() throws {
+    let page = try JSONDecoder.wire.decode(
+        ChatPage.self, from: Data(wireText("life/read_messaging_chat_page_draft.json").utf8))
+    let card = try #require(page.drafts.first)
+    #expect(card.requestForOwner == page.draft?.requestForOwner && card.cardVersion == page.draft?.cardVersion)
+    #expect(card.draft?.bubbleWords == page.draft?.bubbles)
+    #expect(card.handEditedAt == nil && card.wroteSince == nil && card.bubblesByOwner.isEmpty && !card.isRedrafting)
+}
+
+@Test func aDraftCardCarriesItsEditLaterAndRedraft() throws {
+    let json = #"""
+        {"requestForOwner":"dec_9","cardVersion":"v2","typed":false,"multiSelect":false,"options":[],
+         "draft":{"to":"Ben","channel":"whatsapp","bubbles":["Hi","15h30"]},
+         "handEditedAt":"2026-12-18T10:00:00Z","bubblesByOwner":[1],"laterUntil":"2026-12-19T08:00:00Z",
+         "wroteSince":{"at":"2026-12-18T10:05:00Z"}}
+        """#
+    let card = try JSONDecoder.wire.decode(ChatPage.DraftCard.self, from: Data(json.utf8))
+    #expect(card.handEditedAt != nil && card.bubblesByOwner == [1] && card.laterUntil != nil && card.isRedrafting)
+    // His own typed card is never redrafted by Life.
+    let typed = ChatPage.DraftCard(
+        requestForOwner: "dec_1", cardVersion: "v", draft: card.draft, options: [],
+        wroteSince: .init(at: "2026-12-18T10:05:00Z"), typed: true)
+    #expect(!typed.isRedrafting)
+    // A draft shape this build doesn't know is no draft, never a failed page.
+    let odd = #"{"requestForOwner":"dec_2","cardVersion":"v","draft":{"bubbles":3}}"#
+    #expect(try JSONDecoder.wire.decode(ChatPage.DraftCard.self, from: Data(odd.utf8)).draft == nil)
+}
+
+@Test func theAnswerBarPicksItsAnswersByRoleNeverByLabel() throws {
+    let send = try option(#"{"id":"send","label":"Send","outgoing":true}"#)
+    let mine = try option(#"{"id":"mine","label":"Anything","role":"take-over"}"#)
+    let none = try option(
+        #"{"id":"no-reply-3","label":"Whatever","role":"no-reply","closes":{"action":"drop","matterOutcome":"no_matter","remainingSteps":0,"steps":[],"todoItems":[]}}"#
+    )
+    let later = try option(#"{"id":"later","label":"Later","role":"later"}"#)
+    let answers = DraftAnswers(options: [send, none, mine, later])
+    #expect(answers.send == send && answers.takeOver == mine && answers.closes == none && answers.others.isEmpty)
+    // An older Life marks neither: today's options stay, in •••.
+    let drop = try option(#"{"id":"drop","label":"I'll handle it"}"#)
+    let old = DraftAnswers(options: [send, drop])
+    #expect(old.takeOver == nil && old.closes == nil && old.others == [drop])
+    // A take-over that would send is never "I'll handle it".
+    let sending = try option(#"{"id":"x","label":"x","role":"take-over","outgoing":true}"#)
+    #expect(DraftAnswers(options: [sending]).takeOver == nil)
+    // A card's options as Life marks them (`takesOver`, `role: no-reply`), whatever their words or ids.
+    let handles = try option(#"{"id":"a","label":"Mine now","takesOver":true}"#)
+    let closesReply = try option(#"{"id":"no-reply-2","label":"Leave it","role":"no-reply"}"#)
+    let marked = DraftAnswers(options: [closesReply, handles, send])
+    #expect(marked.takeOver == handles && marked.closes == closesReply && marked.send == send)
+    // An answer that only closes something (no role) is never "No reply needed".
+    // A put-off is picked by its role, whatever its id: never one of the other answers in •••.
+    let putOff = try option(#"{"id":"hold-it-9","label":"Hold","role":"put-off"}"#)
+    #expect(DraftAnswers(options: [send, putOff]).others.isEmpty)
+    // An id alone never makes a put-off: `not-now` with no role is an other answer.
+    let notNow = try option(#"{"id":"not-now","label":"Not now"}"#)
+    #expect(DraftAnswers(options: [send, notNow]).others == [notNow])
+    let closesOnly = try option(
+        #"{"id":"done","label":"Done","closes":{"action":"done","matterOutcome":"no_matter","remainingSteps":0,"steps":[],"todoItems":[]}}"#
+    )
+    #expect(DraftAnswers(options: [closesOnly, send]).closes == nil)
+}
+
+/// Later is one tap with Life's time (#3557, SHARED-RULES §11): no `askAgainAt`, no Later and no "Not yet"; with it,
+/// "Back <when>" under Later. Each answer's line comes from the wire alone, the same line the card shows.
+@Test func theAnswerBarsLaterAndEffectsComeFromTheWire() throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let back = now.addingTimeInterval(3600 * 20)
+    let send = try option(#"{"id":"send","label":"Send","outgoing":true}"#)
+    let notYet = try option(#"{"id":"not-yet","label":"Not yet","role":"not-yet"}"#)
+    let later = try option(#"{"id":"later","label":"Later","role":"later"}"#)
+    let bare = DraftAnswers(options: [send, notYet, later])
+    #expect(!bare.hasLater && bare.laterEffect(now: now) == nil && bare.others.isEmpty)
+    let backed = DraftAnswers(options: [send, notYet, later], askAgainAt: back)
+    #expect(backed.hasLater && backed.others == [notYet])
+    #expect(backed.laterEffect(now: now) == "Back \(back.relativeDay(now: now, withTime: true))")
+    #expect(backed.effect(of: notYet, now: now) == "Life asks again \(back.relativeDay(now: now, withTime: true))")
+    // The put-off option's own time wins over the card's.
+    let own = try option(#"{"id":"later","label":"Later","role":"later","askAgainAt":"2027-01-15T09:00:00Z"}"#)
+    #expect(DraftAnswers(options: [send, own]).laterAt == own.askAgainAt)
+    // The chat page's draft carries the card's time, so its bar offers the same Later.
+    let page = try JSONDecoder.wire.decode(
+        ChatPage.DraftCard.self,
+        from: Data(#"{"requestForOwner":"dec_1","cardVersion":"v","askAgainAt":"2027-01-15T09:00:00Z"}"#.utf8))
+    #expect(page.askAgainAt == own.askAgainAt && own.askAgainAt != nil)
+
+    let mine = try option(#"{"id":"mine","label":"I'll handle it","role":"take-over"}"#)
+    let none = try option(
+        #"{"id":"no-reply-3","label":"No reply needed","role":"no-reply","closes":{"action":"drop","matterOutcome":"no_matter","remainingSteps":0,"steps":[],"todoItems":[]}}"#
+    )
+    let other = try option(#"{"id":"skip","label":"Skip"}"#)
+    let answers = DraftAnswers(options: [send, mine, none, other])
+    #expect(answers.effect(of: mine, now: now) == "Nothing is sent. Life stops drafting.")
+    #expect(answers.effect(of: none, now: now) == "Closes this. Nothing is sent.")
+    // The wire says nothing: no line, never one guessed from its words.
+    #expect(answers.effect(of: other, now: now) == nil)
+    let unmarked = try option(#"{"id":"no-reply","label":"No reply needed"}"#)
+    #expect(DraftAnswers(options: [send, unmarked]).effect(of: unmarked, now: now) == nil)
+}
+
+/// #3557's ••• rules on every draft bar, its own cases (`ModelsTests.wireDrivenEffectLinesAndOverflowClassification`):
+/// beside "No reply needed" the asker's Drop and plain no are gone; without it they live in ••• alone (Drop last and
+/// destructive), never promoted beside Later. The bar and the card read one rule (`RequestForOwner.overflowMenuOptions`).
+@Test func theDraftBarsMoreMenuFollowsTheCardsRules() throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    func options(_ json: String) throws -> [RequestForOwner.Option] {
+        try JSONDecoder.wire.decode([RequestForOwner.Option].self, from: Data(json.utf8))
+    }
+    let send = #"{"id":"send","label":"Send","outgoing":true,"role":"send"}"#
+    // `draftCard`: opaque labels classify by role; the unclosed Drop and the plain no vanish beside "No reply needed".
+    let draftCard = DraftAnswers(
+        options: try options(
+            "[" + send + ","
+                + #"{"id":"opaque-take","label":"Custom label","role":"take-over","takesOver":true},"#
+                + #"{"id":"label-only","label":"I’ll handle it"},{"id":"label-only-no-reply","label":"No reply needed"},"#
+                + #"{"id":"no-reply-2","label":"No reply needed","role":"no-reply","icon":"drop","closes":{"action":"drop","matter":{"id":"m_1","name":"Dinner with Jonas"},"matterOutcome":"closes_matter","remainingSteps":0,"steps":[{"kind":"promise","ref":"obs_1","text":"Reply"}],"todoItems":[]}},"#
+                + #"{"id":"drop","label":"Don’t send","icon":"drop"},{"id":"no","label":"Skip","icon":"no","plainNo":true}]"#
+        ))
+    #expect(draftCard.takeOver?.id == "opaque-take" && draftCard.closes?.id == "no-reply-2")
+    #expect(draftCard.menu.map(\.id) == ["no-reply-2"])
+    #expect(draftCard.others.map(\.id) == ["label-only", "label-only-no-reply"])
+    #expect(draftCard.effect(of: try #require(draftCard.takeOver), now: now) == "Nothing is sent. Life stops drafting.")
+    #expect(
+        draftCard.effect(of: try #require(draftCard.closes), now: now) == "Closes Dinner with Jonas. Nothing is sent.")
+    #expect(draftCard.others.map { draftCard.effect(of: $0, now: now) } == [nil, nil])
+    // `roleOnlyNoReply`: `role: no-reply` is "No reply needed" with no `closes` and a minted id.
+    let roleOnly = DraftAnswers(
+        options: try options(
+            "[" + send + ","
+                + #"{"id":"no-reply-2","label":"No reply needed","role":"no-reply"},{"id":"no","label":"Don’t send","icon":"no","plainNo":true}]"#
+        ))
+    #expect(roleOnly.closes?.id == "no-reply-2" && roleOnly.menu.map(\.id) == ["no-reply-2"] && roleOnly.others.isEmpty)
+    // `draftWithClosingDrop`: the asker's closing "Drop it" is never "No reply needed", and goes beside it.
+    let closingDrop = DraftAnswers(
+        options: try options(
+            "[" + send + ","
+                + #"{"id":"drop-it","label":"Drop it","icon":"drop","ends":"step","closes":{"action":"drop","matter":{"id":"m_1","name":"Dinner with Jonas"},"matterOutcome":"keeps_matter_open","remainingSteps":1,"steps":[{"kind":"promise","ref":"obs_1","text":"Reply"}],"todoItems":[]}},"#
+                + #"{"id":"take-over","label":"I’ll handle it","role":"take-over","takesOver":true},"#
+                + #"{"id":"no-reply-2","label":"No reply needed","role":"no-reply","icon":"drop","closes":{"action":"drop","matter":{"id":"m_1","name":"Dinner with Jonas"},"matterOutcome":"closes_matter","remainingSteps":0,"steps":[{"kind":"promise","ref":"obs_1","text":"Reply"}],"todoItems":[]}}]"#
+        ))
+    #expect(closingDrop.closes?.id == "no-reply-2" && closingDrop.menu.map(\.id) == ["no-reply-2"])
+    #expect(closingDrop.others.isEmpty)
+    let dropIt = try #require(
+        try options(
+            "["
+                + #"{"id":"drop-it","label":"Drop it","icon":"drop","closes":{"action":"drop","matter":{"id":"m_1","name":"Dinner with Jonas"},"matterOutcome":"keeps_matter_open","remainingSteps":1,"steps":[{"kind":"promise","ref":"obs_1","text":"Reply"}],"todoItems":[]}}"#
+                + "]"
+        ).first)
+    #expect(closingDrop.isDrop(dropIt) && closingDrop.effect(of: dropIt, now: now) == "Drops this step. 1 step left.")
+    #expect(
+        closingDrop.effect(of: try #require(closingDrop.closes), now: now)
+            == "Closes Dinner with Jonas. Nothing is sent.")
+    // `draftPlainNoOnly` and `draftDropOnly`: without "No reply needed" they stay, in ••• alone, never beside Later.
+    let plainNo = DraftAnswers(
+        options: try options("[" + send + "," + #"{"id":"no","label":"Don’t send","icon":"no","plainNo":true}]"#))
+    #expect(plainNo.menu.map(\.id) == ["no"] && plainNo.others.isEmpty && plainNo.closes == nil)
+    let dropOnly = DraftAnswers(
+        options: try options("[" + send + "," + #"{"id":"drop","label":"Don’t send","icon":"drop"}]"#))
+    #expect(dropOnly.menu.map(\.id) == ["drop"] && dropOnly.others.isEmpty)
+    #expect(dropOnly.menu.allSatisfy(dropOnly.isDrop))
+}
+
+@Test func theAnswerBarStateMachine() throws {
+    let failed = ActionFailure(reason: "Ben wrote since", retry: .allowed, mayHaveHappened: false)
+    // Open, then redrafting while they wrote again (Send waits), then under his Later.
+    #expect(DraftBarState.of(action: .idle, tapped: nil, send: "send", isRedrafting: false) == .open(failure: nil))
+    #expect(DraftBarState.of(action: .idle, tapped: nil, send: "send", isRedrafting: true) == .redrafting)
+    let until = Date(timeIntervalSince1970: 1000)
+    #expect(
+        DraftBarState.of(action: .idle, tapped: nil, send: "send", isRedrafting: false, laterUntil: until)
+            == .later(until: until))
+    // His Send: sending, then done or may have gone; a plain not sent reopens with its reason.
+    let running = ActionState<ActionProof>.running(steps: [], limit: nil)
+    #expect(DraftBarState.of(action: running, tapped: "send", send: "send", isRedrafting: false) == .sending)
+    #expect(
+        DraftBarState.of(action: .failed(failed, steps: []), tapped: "send", send: "send", isRedrafting: false)
+            == .open(failure: "Ben wrote since"))
+    let unsure = ActionFailure(reason: "Dropped", retry: .no, mayHaveHappened: true)
+    #expect(
+        DraftBarState.of(action: .failed(unsure, steps: []), tapped: "send", send: "send", isRedrafting: false)
+            == .mayHaveGone)
+    #expect(!DraftBarState.mayHaveGone.canSend && !DraftBarState.redrafting.canSend)
+    // Someone wrote while he sent and Life redrafts: "Updating reply…", never Send again on the old words.
+    var wrote = ActionFailure(reason: "Ben wrote since", retry: .allowed, mayHaveHappened: false)
+    wrote.wrote = try JSONDecoder.wire.decode(ActionFailure.Wrote.self, from: Data(#"{"by":"Ben"}"#.utf8))
+    #expect(
+        DraftBarState.of(action: .failed(wrote, steps: []), tapped: "send", send: "send", isRedrafting: true)
+            == .redrafting)
+    // An answer that sends nothing spins its own pill.
+    #expect(
+        DraftBarState.of(action: .running(steps: [], limit: nil), tapped: "mine", send: "send", isRedrafting: false)
+            == .busy(option: "mine"))
+}
+
+@Test func whereADraftGoesInItsWords() throws {
+    let chat = DraftDestination(name: "Jonas Weber", network: "WhatsApp")
+    #expect(chat.goesTo == "Goes to Jonas Weber on WhatsApp" && chat.sendLabel == "Send to Jonas")
+    #expect(chat.sentTo == "To Jonas Weber on WhatsApp")
+    let group = DraftDestination(name: "Atelier Nord", network: "LINE", people: 6)
+    #expect(group.goesTo == "Goes to Atelier Nord on LINE, 6 people" && group.sendLabel == "Send to group")
+    let mail = DraftDestination(name: "nora@example.test", network: nil, cc: "pierre@example.test")
+    #expect(mail.goesTo == "Goes to nora@example.test cc pierre@example.test")
+    #expect(mail.sendLabel == "Send to nora@example.test + 1")
+}
+
+@Test func laterSaysWhenItComesBack() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+    let now = Date(timeIntervalSince1970: 1_766_044_800)  // Thu 18 Dec 2025 08:00 UTC
+    #expect(LaterWords.back(now.addingTimeInterval(3600 * 10), now: now, calendar: calendar).hasPrefix("today"))
+    #expect(LaterWords.back(now.addingTimeInterval(3600 * 25), now: now, calendar: calendar).hasPrefix("tomorrow"))
+}
+
+/// Review of PR B: an edited draft says whose words it is once, never "Life drafted this" over "Your own words"; the
+/// matter page's "not sent" follows the send.
+@Test func anEditedDraftHasOneProvenanceAndTheMatterHeaderFollowsTheSend() throws {
+    let edited = DraftProvenance(isHandEdited: true, isRedrafting: false)
+    #expect(edited.headerLine(onMatter: false, delivery: .notSent) == "Your own words")
+    #expect(edited.headerLine(onMatter: true, delivery: .notSent) == "Your own words · not sent")
+    // The header says it on the chat and matter pages; the card's chat head says nothing, so its note does.
+    #expect(edited.note == "Your own words")
+    let life = DraftProvenance(isHandEdited: false, isRedrafting: false)
+    #expect(life.headerLine(onMatter: false, delivery: .notSent) == "Life drafted this" && life.note == nil)
+    #expect(life.headerLine(onMatter: true, delivery: .notSent) == "Life’s draft · not sent")
+    for went in [DraftDelivery.handed(bubbles: 1), .sent, .mayHaveGone, .partlySent(sent: 1, of: 2)] {
+        #expect(life.headerLine(onMatter: true, delivery: went) == "Life’s draft")
+        #expect(edited.headerLine(onMatter: true, delivery: went) == "Your own words")
+    }
+    #expect(
+        DraftProvenance(isHandEdited: true, isRedrafting: true).headerLine(onMatter: true, delivery: .notSent)
+            == "Life is redrafting…")
+    // The chat page's edited card is his own words.
+    let page = try JSONDecoder.wire.decode(
+        ChatPage.self, from: Data(wireText("life/read_messaging_chat_page_draft_edited.json").utf8))
+    #expect(try #require(page.drafts.first).handEditedAt != nil)
+}
+
+/// Only a draft of words stands in as his sent bubbles; a file or a reaction stays its draft.
+@Test func onlyAWordsDraftStandsInAsSentBubbles() throws {
+    let card = { (draft: String) in
+        try JSONDecoder.wire.decode(
+            ChatPage.DraftCard.self,
+            from: Data(#"{"requestForOwner":"dec_9","cardVersion":"v","options":[],"draft":\#(draft)}"#.utf8))
+    }
+    #expect(try card(#"{"to":"Ben","channel":"whatsapp","bubbles":["Hi","15h30"]}"#).draft?.isWordsOnly == true)
+    let file = #"{"to":"Ben","channel":"whatsapp","files":[{"name":"a.jpg","size":3,"mime":"image/jpeg"}]}"#
+    #expect(try card(file).draft?.isWordsOnly == false)
+    let captioned = #"{"to":"Ben","channel":"whatsapp","text":"Look","files":[{"name":"a.jpg","size":3}]}"#
+    #expect(try card(captioned).draft?.isWordsOnly == false)
+    #expect(try card(#"{"to":"Ben","channel":"whatsapp","reaction":"👍"}"#).draft?.isWordsOnly == false)
+}
+
+@Test func aGuessedRecipientKeepsItsTildeOnEveryLine() throws {
+    // Life's guess of who it goes to is his only sign the name may be wrong: "~ " on Goes to, Send and Sent alike.
+    let draft = RequestForOwner.Draft(to: "Kit Moreau", channel: "whatsapp", words: ["See you at eight"])
+    let guessed = DraftDestination(draft: draft, name: "Kit Moreau", network: "WhatsApp", isGuessed: true)
+    #expect(guessed.goesTo == "Goes to ~ Kit Moreau on WhatsApp")
+    #expect(guessed.sendLabel == "Send to ~ Kit Moreau")
+    #expect(guessed.sentTo == "To ~ Kit Moreau on WhatsApp")
+    let known = DraftDestination(draft: draft, name: "Kit Moreau", network: "WhatsApp")
+    #expect(known.goesTo == "Goes to Kit Moreau on WhatsApp" && known.sendLabel == "Send to Kit")
+    // A guessed mail recipient: the same "~ ", once, on every line and on the sheet's To.
+    let mail = try JSONDecoder.wire.decode(
+        RequestForOwner.Draft.self,
+        from: Data(
+            #"{"to":"nora@example.test","from":"me@example.test","text":"Hello","cc":"pierre@example.test"}"#.utf8))
+    let guessedMail = DraftDestination(draft: mail, name: "nora@example.test", network: nil, isGuessed: true)
+    #expect(guessedMail.goesTo == "Goes to ~ nora@example.test cc pierre@example.test")
+    #expect(guessedMail.sendLabel == "Send to ~ nora@example.test + 1")
+    #expect(guessedMail.sentTo == "To ~ nora@example.test")
+    let to = mail.mailSheet(isRecipientGuessed: true)?.fields.first { $0.label == "To" }?.value
+    #expect(to == "~ nora@example.test")
+}

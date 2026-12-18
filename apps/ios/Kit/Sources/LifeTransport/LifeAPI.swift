@@ -176,7 +176,10 @@ public struct MCPLifeAPI: LifeAPI {
     public func readPendingOwnerRequests(pushId: String, for target: PairingTarget, timeout: TimeInterval?) async throws
         -> String
     {
-        try await client.call("read_pending_owner_requests", ["pushId": pushId], for: target, timeout: timeout)
+        // `acceptsEdited`: this build binds the `cardVersion` its notification showed, so Life gives a card he edited
+        // since (an older build gets `edited_since_notified` instead and opens the card).
+        try await client.call(
+            "read_pending_owner_requests", PushRead(pushId: pushId, acceptsEdited: true), for: target, timeout: timeout)
     }
     public func readDesignCatalog(ifNot: String?) async throws -> VersionedReadResponse<DesignCatalog> {
         try await VersionedReadResponse.decoded(
@@ -514,4 +517,10 @@ public struct MatterHolderAnswer: Decodable, Sendable {
     public static func isWritten(_ text: String) -> Bool {
         (try? JSONDecoder.json().decode(Self.self, from: Data(text.utf8)))?.done.isEmpty == false
     }
+}
+
+/// `read_pending_owner_requests`' arguments for one push's card.
+private struct PushRead: Encodable, Sendable {
+    let pushId: String
+    let acceptsEdited: Bool
 }

@@ -40,12 +40,46 @@ public struct OwnerRequestNotification: Sendable, Equatable {
 
     /// Only used while rendering. Never include the recipient in the kept metadata.
     private var draftRecipient: String?
+    /// The card's id and the `cardVersion` of what the notification shows: its Send names that version, so it never
+    /// sends words he edited since (plan 2026-12-18-unified-draft, decision 5).
+    public var ref: String = ""
+    public var cardVersion: String = ""
 
-    /// What the notification's `userInfo` keeps beside the pairing stamp: the card, or a chat-draft card's ids alone.
+    /// What the notification's `userInfo` keeps beside the pairing stamp: the card, or a chat-draft card's ids alone,
+    /// with the card's id and the version shown.
     public var kept: [String: String] {
-        draftReady.map { [DraftReadyNotification.keptKey: DraftReadyNotification.keptText($0)] } ?? [
-            Self.userInfoKey: card
-        ]
+        let shown = [Self.refKey: ref, Self.cardVersionKey: cardVersion].filter { !$0.value.isEmpty }
+        let what =
+            draftReady.map { [DraftReadyNotification.keptKey: DraftReadyNotification.keptText($0)] } ?? [
+                Self.userInfoKey: card
+            ]
+        return what.merging(shown) { a, _ in a }
+    }
+
+    /// Where `kept` keeps the card's id (to remove the notification once he edits that card on the phone).
+    public static let refKey = "requestForOwnerRef"
+    /// Where `kept` keeps the `cardVersion` the notification showed.
+    public static let cardVersionKey = "requestForOwnerVersion"
+
+    /// The `cardVersion` a notification showed; nil when its extension stored none (timed out, offline).
+    public static func shownVersion(in userInfo: [AnyHashable: Any]) -> String? {
+        (userInfo[cardVersionKey] as? String).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// The card id a notification kept; nil for one that kept none.
+    public static func shownRef(in userInfo: [AnyHashable: Any]) -> String? {
+        (userInfo[refKey] as? String).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// His answer from a notification bound to what it showed: an acting answer (one naming a `cardVersion`) names the
+    /// version the notification stored, never the one read again; nil (open the card to answer) when it stored none.
+    /// Later and other answers that name no version go as they are.
+    public static func bound(_ answer: AnswerRequest, shown userInfo: [AnyHashable: Any]) -> AnswerRequest? {
+        guard answer.cardVersion != nil else { return answer }
+        guard let shown = shownVersion(in: userInfo) else { return nil }
+        var bound = answer
+        bound.cardVersion = shown
+        return bound
     }
 
     static let titleLimit = 40
@@ -74,6 +108,12 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     }
 
     static func of(_ requestForOwner: RequestForOwner, card: String) -> Self {
+        var shown = written(requestForOwner, card: card)
+        (shown.ref, shown.cardVersion) = (requestForOwner.ref, requestForOwner.cardVersion)
+        return shown
+    }
+
+    private static func written(_ requestForOwner: RequestForOwner, card: String) -> Self {
         let category =
             requestForOwner.isAboutWho
             ? whoCategory

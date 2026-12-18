@@ -133,7 +133,7 @@ a.prim{text-decoration:none}
 .qe{height:30px;padding:0 12px!important;border-radius:15px;background:var(--tint)!important;font-size:13px!important;color:var(--muted)!important;display:inline-flex!important;align-items:center;gap:6px}
 .qe:disabled{opacity:1}
 
-/* DraftBlock: the chat a draft goes into, its head, its last messages, then the draft dashed in the app's colour */
+/* DraftView: the chat a draft goes into, its head, its last messages, then the draft dashed in the app's colour */
 .cb-cc{display:flex;flex-direction:column;gap:10px}
 .cb-ch{display:flex;align-items:center;gap:12px}
 .cb-cf{flex:none;width:40px;height:40px;border-radius:20px;background:var(--tint);display:flex;align-items:center;justify-content:center;font-weight:650;font-size:15px;overflow:hidden}

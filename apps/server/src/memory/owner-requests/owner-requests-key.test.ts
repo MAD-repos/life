@@ -15,6 +15,7 @@ import * as iconPicks from "../ledger/icon-picks";
 import { projectSituationPath } from "../pages/situation-parts";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as who from "../people/read-people";
+import { editDraftByHand } from "./hand-edit";
 import {
   optionClosuresFor,
   optionClosuresLookupOf,
@@ -112,6 +113,44 @@ test("the owner request key moves when a project's situation is written", async 
     expect((await ownerRequestsAndKeyNow(held)).key).not.toBe(written);
   } finally {
     rmSync(path, { force: true });
+    queue.mockRestore();
+  }
+});
+
+test("owner-requests-key-hand-edit: his edit of a second bubble, on the same card, moves the inbox key", async () => {
+  const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
+  rmSync(OWNER_REQUESTS, { force: true });
+  try {
+    const draft = {
+      bubbles: ["Hi Noa", "See you at seven"],
+      channel: "whatsapp",
+      styleDigest: "none",
+      to: "Noa",
+    };
+    const { id } = await submitOwnerRequest(
+      "agent_service",
+      {
+        agent: "agt_0a0a",
+        context: "A made-up reason to ask.",
+        deadline: new Date(clock().getTime() + 2 * DAY).toISOString(),
+        draft,
+        options: [
+          { id: "send", label: "Send it", outgoing: true },
+          { id: "skip", label: "Skip" },
+        ],
+        question: "Send this to Noa?",
+        title: "Reply to Noa",
+      },
+      clock(),
+      () => Promise.resolve({ ...draft, chat: "155@s.whatsapp.net" })
+    );
+    const { key } = await ownerRequestsAndKeyNow(held);
+    await editDraftByHand(id, {
+      bubbles: [{ i: 1, text: "See you at eight" }],
+    });
+    expect((await ownerRequestsAndKeyNow(held)).key).not.toBe(key);
+  } finally {
+    rmSync(OWNER_REQUESTS, { force: true });
     queue.mockRestore();
   }
 });

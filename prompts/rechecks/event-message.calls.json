@@ -7,17 +7,17 @@
     },
     "log": {
       "engine": "openrouter",
-      "input": 194,
+      "input": 219,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 81,
+      "output": 90,
       "prompt": "event-message.v2",
-      "run": "prompt-case-b5fce66b-bb00-4e56-b814-c130df88f312"
+      "run": "prompt-case-f2e3bc09-6d1b-4dca-a943-4a2a96c9a7cd"
     },
     "output": {
       "both": true
     },
-    "run": "prompt-case-b5fce66b-bb00-4e56-b814-c130df88f312",
+    "run": "prompt-case-f2e3bc09-6d1b-4dca-a943-4a2a96c9a7cd",
     "system": "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). Matches both others' messages and Avery's own by default; `from_me: false` for only others', `true` for only Avery's own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never Avery's name or common words; when a wake brought nothing for your work, tighten the wait."
   },
   {
@@ -28,17 +28,17 @@
     },
     "log": {
       "engine": "openrouter",
-      "input": 200,
+      "input": 225,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 126,
+      "output": 168,
       "prompt": "event-message.v2",
-      "run": "prompt-case-0a2a9396-64de-4675-a7ba-c640ecd778e8"
+      "run": "prompt-case-394261da-b1c7-44ca-9ff1-112211599b51"
     },
     "output": {
       "appropriate": false
     },
-    "run": "prompt-case-0a2a9396-64de-4675-a7ba-c640ecd778e8",
+    "run": "prompt-case-394261da-b1c7-44ca-9ff1-112211599b51",
     "system": "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). Matches both others' messages and Avery's own by default; `from_me: false` for only others', `true` for only Avery's own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never Avery's name or common words; when a wake brought nothing for your work, tighten the wait."
   }
 ]

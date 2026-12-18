@@ -4,7 +4,7 @@
 // sends it, plus `state`: `ask` (default), `answered`, `skipped` (folded back to its row) or `later`; or, for a page that
 // composes a card itself, its `mark`, `title`, `line`, `body`, `answers` and `attrs` (see `pageOf`).
 import { uiCopy } from "../ui-copy.js";
-import { render as draftBlock } from "../LifeUI/DraftBlock.js";
+import { render as draftView } from "../LifeUI/DraftView.js";
 import { dayOf, esc, face, MARK, markOf, tick, whoOf } from "../parts.js";
 
 const money = (n) => `${n.value.toLocaleString("en-GB")} ${esc(n.currency)}`;
@@ -104,7 +104,7 @@ export function render(card) {
   const hero = `<div class="hero">${face(who, markOf(card))}<div><div class="htitle">${esc(card.title)}</div><div class="hline">${lineOf(card, state)}</div></div></div>`;
   const why = card.context ? `<div class="why">${esc(card.context)}</div>` : "";
   const body = card.draft
-    ? draftBlock({ ...card.draft, openUrl: card.networkIdentity?.openUrl, why: card.context }) + (card.edits?.length ? `<div class="qes">${card.edits.map((e) => `<button type="button" class="qe">${esc(e)}</button>`).join("")}</div>` : "")
+    ? draftView({ ...card.draft, openUrl: card.networkIdentity?.openUrl, why: card.context }) + (card.edits?.length ? `<div class="qes">${card.edits.map((e) => `<button type="button" class="qe">${esc(e)}</button>`).join("")}</div>` : "")
     : why;
   const details = needsOf(card.needs) + planOf(card.plan) + (card.amounts ? `<div class="foot">${esc(card.amounts)}</div>` : "");
   return `<article class="s-card"><div class="pg expanded ask">${card.embedded || (card.draft && isOpen) ? "" : hero}${isOpen ? body + details + answersOf(card) : ""}</div></article>`;

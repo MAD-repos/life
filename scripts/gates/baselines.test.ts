@@ -374,6 +374,15 @@ test("baselines: moved control symbols retain their allowance, new or increased 
   expect(changes([{ ...row, count: 2 }])).toHaveLength(1);
   expect(changes([{ ...row, detail: "other" }])).toHaveLength(1);
   expect(changes([])).toEqual([]);
+  // A renamed view keeps its allowance; a renamed view that also gains a symbol does not.
+  expect(changes([{ ...row, file: "after.swift", view: "Box" }])).toEqual([]);
+  expect(
+    changes([
+      { ...row, view: "Box" },
+      { ...row, detail: "other", view: "Box" },
+    ])
+  ).toHaveLength(2);
+  expect(changes([row, { ...row, view: "Box" }])).toHaveLength(1);
 });
 
 test("renaming the agent service SQL policy preserves the per-method ceiling", () => {

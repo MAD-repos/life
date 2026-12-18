@@ -85,7 +85,7 @@ export function readComponentOverview() {
   const card = inbox.requestsForOwner.find((c) => c.draft);
   const samples: Record<string, unknown> = {
     CardNotification: card,
-    DraftBlock: card?.draft,
+    DraftView: card?.draft,
   };
   const components = designs
     .map((design) => {

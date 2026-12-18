@@ -1,0 +1,39 @@
+{
+  "name": "A draft edited on its matter page is the same card on its chat, card and matter pages, its own words once, sent from its chat once",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/person_ask.json",
+        "read_matter": "wire/life/read_matter.json",
+        "read_chat_list": "wire/life/read_chat_list_draft_send.json",
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft_bubbles.json"
+      }
+    },
+    {
+      "reads": {
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft_edited.json",
+        "read_life_conversation": "e2e/person_ask_draft_edited.json",
+        "read_matter": "e2e/read_matter_draft_edited.json"
+      }
+    }
+  ],
+  "answers": [
+    {
+      "ref": "dec_000000000001",
+      "options": [],
+      "then": "wire/life/answer_request_for_owner_edited.json"
+    },
+    {
+      "ref": "dec_000000000001",
+      "options": [
+        "send"
+      ],
+      "then": "wire/life/answer_request_for_owner_sent.json"
+    }
+  ],
+  "items": [],
+  "text": "The quote is waiting on your reply.\n\n```life:timeline\n{\"items\":[{\"when\":\"2026-11-02\",\"title\":\"Asked the shop for a quote\",\"state\":\"success\"},{\"when\":\"2026-11-05T14:30\",\"title\":\"Quote sent\",\"detail\":\"Made-up quote\",\"ref\":\"life:matter_aaaaaaaaaaaa\"}]}\n```"
+}

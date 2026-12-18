@@ -236,6 +236,26 @@ describe("card-sends-in-flight on a chat page", () => {
     ]);
   });
 
+  it("draft-edited-in-place-wire: the card he edited by hand, as Ben's chat page reads it: the same card, his words in its last bubble", async () => {
+    const { pageNow, state } = pageFixture();
+    const edited = [BUBBLES[0], BUBBLES[1], `${BUBBLES[2]} Thanks!`];
+    state.cards = [
+      cardOf({
+        bubblesByOwner: [2],
+        draft: { bubbles: edited, ...WHERE, to: "Ben" },
+        handEditedAt: "2026-12-09T11:55:00.000Z",
+      }),
+    ];
+    const page = await pageNow();
+    expect(page.drafts).toHaveLength(1);
+    expect(page.drafts[0]).toMatchObject({
+      bubblesByOwner: [2],
+      handEditedAt: "2026-12-09T11:55:00.000Z",
+      requestForOwner: CARD,
+    });
+    expectWire("read_messaging_chat_page_draft_edited", page);
+  });
+
   it("card-sends-in-flight-ignores-a-draft-with-no-chat: nothing is kept for a part with no chat or no ids", () => {
     noteCardPartSent(CARD, { channel: "whatsapp" }, ["out1"]);
     noteCardPartSent(CARD, WHERE, []);

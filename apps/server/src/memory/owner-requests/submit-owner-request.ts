@@ -22,6 +22,8 @@ import {
 import { readHisMailTo, resolveDraft } from "./draft-ask";
 import {
   contestOfAskIn,
+  isSameAsker,
+  isSameChat,
   mergeWithdrawalsOf,
   revisionDeliveryOf,
   waitingOnOf,
@@ -437,6 +439,18 @@ async function submitRequestForOwner(
   // the agent reads again. The agent service's own writes (`claim`) run inside this turn, never the other way.
   return inOwnerRequestsTurn(() => {
     const cardsNow = readCards();
+    // Its own card into the same chat that changed since its read (his hand edit stays on it) is read again first,
+    // never a contest's "already asks": its asker answers the card he changed, not a stale one.
+    refuseChangedSince(
+      seen,
+      cardsNow
+        .filter(
+          (d) =>
+            isSameAsker(d, { agent: ask.agent, asker }) &&
+            isSameChat(d, { draft })
+        )
+        .map((d) => d.id)
+    );
     const { at, claims, contests, merged, replacing, revised } = askContestOf(
       ask,
       asker,

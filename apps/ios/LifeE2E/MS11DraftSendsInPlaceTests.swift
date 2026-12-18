@@ -37,9 +37,11 @@ import XCTest
         appears(element(AID.chatPage), "the chat page")
         appears(app.staticTexts["Life drafted this"], "Life's draft")
         eachOnce("drafted")
-        // The draft's own Send, on the page: the composer's Send key under it has the same label.
-        let send: XCUIElement = app.scrollViews[AID.chatPage].buttons["Send"].firstMatch
+        // The draft's own Send, the same answer bar as on its card and its matter: "Send to Ben".
+        let send: XCUIElement = element(AID.askAnswer("dec_000000000001", "send"))
         appears(send, "the draft's Send")
+        XCTAssertEqual(send.label, "Send to Ben", "Send names who it goes to")
+        appears(text("Goes to Ben on WhatsApp"), "where it goes, right above Send")
         send.tap()
         // His tap is answered; Life's next read no longer has the draft, and nothing landed yet.
         step(1)

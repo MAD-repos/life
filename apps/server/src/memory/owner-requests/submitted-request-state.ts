@@ -23,6 +23,7 @@ import {
 import type {
   AnswerWithdrawn,
   DoneSeen,
+  DraftEdited,
   Ended,
   FoldedOption,
   SendFailed,
@@ -164,10 +165,34 @@ function withLine(
       return isNothingSentOf(l) ? voidedBy(d, l) : { ...d, send: l };
     case "answer-withdrawn":
       return d.answer ? voidedBy(d, l) : d;
+    case "draft-edited":
+      return withHandEdit(d, l);
     default:
       // Only `ended` is left: the lines kept by their field went above.
       return d.end ? d : { ...d, end: l as Ended };
   }
+}
+
+/**
+ * `d` with his hand edit `l`: his words are its draft, Life's last kept (`agentDraft`); it says so (`edit:hand`), his
+ * ask to change it is spent (a late `revises` is refused), and an earlier `not sent:` no longer shows. Only an open card is edited (`editDraftByHand`).
+ */
+function withHandEdit(
+  d: Omit<SubmittedRequestForOwner, "state">,
+  l: DraftEdited
+): Omit<SubmittedRequestForOwner, "state"> {
+  // A `not sent:` reason was about Life's words, not his: cleared (decision 1); `voided` keeps it, so "since" still counts.
+  const { notSent: _stale, revision: _spent, ...rest } = d;
+  return {
+    ...rest,
+    agentDraft: d.agentDraft ?? d.draft,
+    bubblesByOwner: l.bubblesByOwner,
+    changed: d.changed?.includes("edit:hand")
+      ? d.changed
+      : [...(d.changed ?? []), "edit:hand"],
+    draft: l.draft,
+    handEditedAt: l.at,
+  };
 }
 
 /** The ids agents give their plain no without an icon. ponytail: a known list; an unusual id still gets Life's Drop beside it. */

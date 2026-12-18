@@ -15,10 +15,7 @@ import * as draftAsk from "../../memory/owner-requests/draft-ask";
 import { CHANGED_DRAFT } from "../../memory/owner-requests/draft-contest";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the send
 import * as draftSend from "../../memory/owner-requests/draft-send";
-import {
-  EDITED_BY_HAND,
-  editDraftByHand,
-} from "../../memory/owner-requests/hand-edit";
+import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import { askRevision } from "../../memory/owner-requests/owner-request-revision";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
@@ -293,8 +290,10 @@ it("the dispute, replayed: questions never withdraw drafts, explicit edits repla
     agentQuestionsNow().find((d) => d.id === editedTranslated)?.draft
       ?.translation
   ).toBeUndefined();
+  // His edit stays on the same card.
+  expect(editedTranslated).toBe(translated.id);
   expect(agentQuestionsNow().find((d) => d.id === translated.id)?.state).toBe(
-    "withdrawn"
+    "open"
   );
 
   advance(MIN);
@@ -309,32 +308,31 @@ it("the dispute, replayed: questions never withdraw drafts, explicit edits repla
     })
   ).id;
   const now = agentQuestionsNow();
-  expect(now.find((d) => d.id === third.id)?.withdrawn).toMatchObject({
-    replacedBy: edited,
-    why: EDITED_BY_HAND,
-  });
+  expect(edited).toBe(third.id);
   const mine = now.find((d) => d.id === edited);
+  // Field by field: `toMatchObject` would write its matchers into the cached card.
+  expect(mine?.changed).toContain("edit:hand");
   expect(mine).toMatchObject({
-    changed: ["edit:hand"],
+    bubblesByOwner: [0],
+    handEditedAt: expect.any(String),
     matter: MATTER,
     state: "open",
   });
+  expect(mine?.agentDraft?.text).not.toBe(mine?.draft?.text);
   expect(mine?.draft?.text).toBe(
     "Hi Ana, the photos show it clean. When does the deposit come back?"
   );
   expect(mine?.draft?.chat).toBe(CHATS.Ana);
   expect(readMatterById(MATTER)?.heldSince).toBeDefined();
-  // His own card is never gated or pushed; the worker's next wake lists every change and points at his text.
-  expect(deliveryOf(mine as never)).toEqual({
-    silent: true,
-    state: "delivered",
-  });
+  // His words are never pushed; the worker's next wake lists every change and points at his text.
+  expect(mine === undefined ? undefined : deliveryOf(mine).state).toBe(
+    "delivered"
+  );
   const record = hisDraftChangesOf(agentService.db, MATTER, s.id).join("\n");
   expect(record).toContain('"Mention the inspection photos"');
   expect(record).toContain('"And keep it short"');
   expect(record).toContain(`Its card ${edited} holds his own text`);
-  // The replaced card never sends; his pick sends exactly his text, "someone wrote since" counted from the card's ask.
-  await expect(answerSubmittedRequest(third.id, ["send"])).rejects.toThrow();
+  // His pick sends exactly his text, "someone wrote since" counted from the card's ask.
   const sent: { since: Cursor; text?: string }[] = [];
   await answerSubmittedRequest(edited, ["send"], undefined, {
     deliver: (d, _txn, { since }) => {
@@ -374,17 +372,13 @@ it("the dispute, replayed: questions never withdraw drafts, explicit edits repla
     )
   ).toEqual([]);
 
-  // Zero withdrawals for a slot: every card that left went for an explicit revision, his hand edit, or his own reply.
+  // Zero withdrawals for a slot: every card that left went for an explicit revision or his own reply; his edits stay.
   const reasons = agentQuestionsNow().flatMap((d) =>
     d.withdrawn ? [d.withdrawn.why] : []
   );
   expect(
     reasons.every((w) =>
-      [
-        CHANGED_DRAFT,
-        EDITED_BY_HAND,
-        "he answered in the chat himself",
-      ].includes(w)
+      [CHANGED_DRAFT, "he answered in the chat himself"].includes(w)
     )
   ).toBe(true);
   resolved.mockRestore();
@@ -466,9 +460,13 @@ it("no asker writes his hand edit; a worker never proposes past it; only one tex
       on(agentService, id)
     )?.message
   ).toContain("he said more");
-  await expect(
-    editDraftByHand(card.id, { bubbles: [{ i: 0, text: "again" }] })
-  ).rejects.toThrow("withdrawn");
-  expect(edited).toStartWith("dec_");
+  // A second edit stays on the same card: the newest words stand.
+  expect(
+    (await editDraftByHand(card.id, { bubbles: [{ i: 0, text: "again" }] })).id
+  ).toBe(card.id);
+  expect(edited).toBe(card.id);
+  expect(agentQuestionsNow().find((d) => d.id === card.id)?.draft?.text).toBe(
+    "again"
+  );
   resolved.mockRestore();
 });

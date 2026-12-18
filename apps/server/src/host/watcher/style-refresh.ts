@@ -298,8 +298,7 @@ function hisWritingIn(
       ? [chatRefOf(d.draft.channel, d.draft.chat)]
       : [];
   const edits = parsed.flatMap((l) =>
-    l.kind === "asked" &&
-    (l.changed as string[] | undefined)?.includes("edit:hand")
+    l.kind === "draft-edited"
       ? chatOf(l as { draft?: { channel?: string; chat?: string } })
       : []
   );

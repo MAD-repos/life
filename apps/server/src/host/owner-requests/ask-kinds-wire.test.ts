@@ -234,7 +234,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       { assignment: "asg_wire" }
     ),
   ];
-  // His hand edit: the card he edited is withdrawn, its copy with his text (`edit:hand`) asked last.
+  // His hand edit: his text on the same card (`edit:hand`), in its place.
   const handled = (
     await ask(
       "Edit by hand",
@@ -253,11 +253,9 @@ test("the card parts beyond its question: quick edits, what changed, and each op
         } as StoredDraft)
     )
   ).id;
-  const edited = (
-    await editDraftByHand(handled, {
-      bubbles: [{ i: 0, text: "Can you come Saturday?" }],
-    })
-  ).id;
+  await editDraftByHand(handled, {
+    bubbles: [{ i: 0, text: "Can you come Saturday?" }],
+  });
   // His "Change something…": one card being redone, and one its revision took the place of.
   const toChat = (chat: string) => (asked: MessageDraft) =>
     Promise.resolve({ ...asked, chat, to: "Kit Moreau" } as StoredDraft);
@@ -283,13 +281,11 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       toChat("158@s.whatsapp.net")
     )
   ).id;
-  // Every card but the ones his edit and his change replaced.
-  const open = agentQuestionsNow().filter(
-    (d) => d.id !== handled && d.id !== changed
-  );
+  // Every card but the one his change replaced.
+  const open = agentQuestionsNow().filter((d) => d.id !== changed);
   expect(open.map((d) => d.id)).toEqual([
     ...ids.map((a) => a.id),
-    edited,
+    handled,
     redoing,
     revised,
   ]);

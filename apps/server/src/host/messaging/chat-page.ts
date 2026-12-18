@@ -9,8 +9,11 @@ import {
   replyShownOf,
 } from "../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
+import { effectiveAskAgainAtOf } from "../../memory/owner-requests/later-time";
+import { sinceOf } from "../../memory/owner-requests/owner-request-send";
 import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
 import { isPlainNoOf } from "../../memory/owner-requests/submitted-request-state";
+import { revisionShownOf } from "../../memory/owner-requests/submitted-request-summary";
 import { readSubmittedRequestVersionAndClosures } from "../../memory/owner-requests/submitted-request-version-reads";
 import { chatRefOf } from "../../memory/refs/refs";
 import { decode, encode } from "../../memory/store/page-cursor";
@@ -570,27 +573,59 @@ const shownDraftOf = (draft: NonNullable<Card["draft"]>) => {
 };
 
 /**
- * Every draft the page shows, whole (plan 2026-12-18-unified-draft, decision 10, PR A): each visible open card of its
- * chats (`readVisibleCards`; on a person page every network's), newest chat first, each chat's oldest first, nothing
- * blanked: the stored draft, every option with its marks, and the `cardVersion` an answer names. Beside `draft`, which a
- * phone a build behind still reads.
+ * The newest message someone else wrote into `member`'s chat after card `card`'s draft was made (`sinceOf`, where
+ * "someone wrote since" counts from), or null: while it stands, the draft may be redone ("Updating reply…").
+ */
+const wroteSinceOf = (card: Card, member: Member) => {
+  const last = member.entry?.summary.lastIncoming;
+  // A card with no instant to count from (none stored) names no message.
+  if (!(last && (card.since ?? card.seenUpTo ?? card.at))) {
+    return null;
+  }
+  const since = sinceOf(card);
+  const lastMs = Date.parse(last.at);
+  const sinceMs = Date.parse(since.at);
+  const isSeen =
+    lastMs < sinceMs ||
+    (lastMs === sinceMs &&
+      (last.id === since.id || (since.sameSecond ?? []).includes(last.id)));
+  return isSeen ? null : { at: last.at };
+};
+
+/**
+ * Every draft the page shows, whole (plan 2026-12-18-unified-draft, decision 10): each visible open card of its chats
+ * (`readVisibleCards`; on a person page every network's), newest chat first, each chat's oldest first, nothing blanked:
+ * the stored draft, every option with its marks, the `cardVersion` an answer names, his hand edit (`handEditedAt`, the
+ * bubbles in his own words), and whether someone wrote since it was made (`wroteSince`). Beside `draft`, which a phone a
+ * build behind still reads.
  */
 const pageDraftsOf = (fold: ChatFoldNow, members: Member[]) =>
   Promise.all(
     members
-      .flatMap((x) => fold.cards.get(x.ref) ?? [])
-      .map(async (card) => {
+      .flatMap((x) =>
+        (fold.cards.get(x.ref) ?? []).map((card) => ({ card, x }))
+      )
+      .map(async ({ card, x }) => {
         const { cardVersion, closures } =
           await readSubmittedRequestVersionAndClosures(card);
         return {
+          // When a one-tap Later brings it back, as its card says it (SHARED-RULES §11); null: the phone offers no Later.
+          askAgainAt: effectiveAskAgainAtOf(card.askAgainAt, card.deadline),
           at: card.at,
+          // His own words, by bubble index; none until he edits it by hand.
+          bubblesByOwner: card.bubblesByOwner ?? [],
           cardVersion,
           context: card.context,
           deadline: card.deadline,
           draft: card.draft ? shownDraftOf(card.draft) : null,
+          // The chat page is the draft's richest place (decision 8): its quick edits and his ask to change it, as on its card.
+          edits: card.edits ?? null,
+          handEditedAt: card.handEditedAt ?? null,
           matter: card.matter ?? null,
           multiSelect: card.multiSelect ?? false,
-          notSent: card.stoppedWhy ?? null,
+          // His edit is a draft of his own: why its earlier send stopped no longer describes it.
+          notSent:
+            card.handEditedAt === undefined ? (card.stoppedWhy ?? null) : null,
           options: card.options.map((option) => {
             const { closesReply, ...o } = option;
             const icon = answerIconOf(o);
@@ -614,8 +649,10 @@ const pageDraftsOf = (fold: ChatFoldNow, members: Member[]) =>
           question: card.question,
           remainderOf: card.remainderOf ?? null,
           requestForOwner: card.id,
+          revision: revisionShownOf(card),
           title: card.title,
           typed: isOwnerComposedMessage(card),
+          wroteSince: wroteSinceOf(card, x),
         };
       })
   );

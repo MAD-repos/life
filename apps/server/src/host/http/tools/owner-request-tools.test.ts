@@ -383,7 +383,7 @@ const bubblesDraft = {
   to: CHAT,
 };
 
-test("hand-edit-one-call: his phone's `edit: {bubbles}` changing several bubbles is one call, answered with the copy's ref", async () => {
+test("hand-edit-one-call: his phone's `edit: {bubbles}` changing several bubbles is one call, answered with the same ref, still open", async () => {
   const { cardVersion, ref } = JSON.parse(
     (
       await call(
@@ -409,7 +409,11 @@ test("hand-edit-one-call: his phone's `edit: {bubbles}` changing several bubbles
   );
   expect(edited.isError, edited.content[0]?.text).toBe(false);
   const answer = JSON.parse(edited.content[0]?.text ?? "{}");
-  expect(answer.kind).toBe("edited");
+  expect(answer).toMatchObject({
+    changed: { state: "open" },
+    kind: "edited",
+    ref,
+  });
   expect(readAll().get(answer.ref)?.draft?.bubbles).toEqual([
     "Hi Mai!",
     "On my way",

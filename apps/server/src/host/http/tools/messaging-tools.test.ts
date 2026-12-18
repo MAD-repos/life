@@ -84,10 +84,7 @@ test("chat-list-offered-with-no-source: with no messaging source only read_chat_
 });
 
 test("read_messaging_chat_page gives every file, link image and sticker as a sealed token naming its message and part, never a Mac path", async () => {
-  const page = await toolAnswerOf(
-    "read_messaging_chat_page",
-    ARGS.read_messaging_chat_page as never
-  );
+  const page = await readChatPage();
   const text = JSON.stringify(page);
   expect(text).not.toContain("/made/up");
   const [sticker, photo] = page.messages;
@@ -129,10 +126,7 @@ test("chat-file-part-after-deleted-sibling: a file's token names its stored file
     text: "",
   });
   set.deletions({ ...NO_DELETIONS, refs: new Set([`file:${id("4")}#1`]) });
-  const page = await toolAnswerOf(
-    "read_messaging_chat_page",
-    ARGS.read_messaging_chat_page as never
-  );
+  const page = await readChatPage();
   const shown = page.messages.find(
     (m: { id: string }) => m.id === `msg:whatsapp|${id("4")}`
   );
@@ -542,10 +536,7 @@ test("the chat page's wire: what a chat takes from its send path, and its open c
       state: "open",
     } as unknown as (typeof cards)[number],
   ]);
-  const page = await toolAnswerOf(
-    "read_messaging_chat_page",
-    ARGS.read_messaging_chat_page as never
-  );
+  const page = await readChatPage();
   expect(page.chat.takes).toEqual(takes);
   expect(page.draft).toEqual({
     bubbles: ["Perfect, see you there"],
@@ -603,10 +594,7 @@ test("multi-bubble-remainder-never-resends: the page's draft names a remainder c
   deps.cards = () => remainderCards;
   deps.ownerRequestsStamp = () => "d-remainder";
   try {
-    const page = await toolAnswerOf(
-      "read_messaging_chat_page",
-      ARGS.read_messaging_chat_page as never
-    );
+    const page = await readChatPage();
     expect(page.draft).toMatchObject({
       bubbles: ["On my way", "5 min"],
       notSent: "Ben wrote since",
@@ -623,6 +611,132 @@ test("multi-bubble-remainder-never-resends: the page's draft names a remainder c
     deps.cards = was.cards;
     deps.ownerRequestsStamp = was.stamp;
   }
+});
+
+/** Ben's chat page, as the connector's tool answers it. */
+function readChatPage() {
+  return toolAnswerOf(
+    "read_messaging_chat_page",
+    ARGS.read_messaging_chat_page as never
+  );
+}
+
+/** A made-up open card into Ben's chat, as the store reads it, with `over`. */
+const benCard = (over: object): typeof cards => {
+  const list: typeof cards = JSON.parse(
+    JSON.stringify([
+      {
+        at: "2020-01-01T00:00:00.000Z",
+        bubblesByOwner: [1],
+        context: "A made-up reason.",
+        deadline: "2099-01-01T00:00:00.000Z",
+        draft: {
+          bubbles: ["Hi", "On my way now"],
+          channel: "whatsapp",
+          chat: BEN,
+          to: "Ben",
+        },
+        handEditedAt: "2020-01-01T00:05:00.000Z",
+        id: "dec_00000000000c",
+        links: [],
+        notSent: {
+          at: "2020-01-01T00:01:00.000Z",
+          error: "not sent: Ben wrote since",
+          id: "dec_00000000000c",
+          kind: "send-failed",
+          schemaVersion: 3,
+        },
+        options: [{ id: "send", label: "Send", outgoing: true }],
+        question: "Send this to Ben?",
+        state: "open",
+        title: "Reply to Ben",
+        ...over,
+      },
+    ])
+  );
+  return list;
+};
+
+/** A remainder of Ben's card `dec_00000000000a`, whose bubbles stopped because Ben wrote since: the page's `notSent` is its `stoppedWhy`. */
+const remainderOfStopped = (over: object): typeof cards => {
+  const original: typeof cards = JSON.parse(
+    JSON.stringify([
+      {
+        draft: {
+          bubbles: ["Hi", "On my way now"],
+          channel: "whatsapp",
+          chat: BEN,
+          to: "Ben",
+        },
+        id: "dec_00000000000a",
+        links: [],
+        send: {
+          error:
+            "may have gone: 1 of its 2 parts were sent, the next was not sent (Ben wrote since you started typing)",
+          kind: "send-failed",
+          stopped: { of: 2, sent: 1, why: "Ben wrote since" },
+        },
+        state: "answered",
+      },
+    ])
+  );
+  return [
+    ...original,
+    ...benCard({
+      notSent: undefined,
+      remainderOf: "dec_00000000000a",
+      ...over,
+    }),
+  ];
+};
+
+test("chat-page-drafts-hand-edit: a remainder he edited by hand gives its edit time and his bubbles, drops why its first send stopped (`notSent`), and `wroteSince` names a message newer than the draft", async () => {
+  set.cards(remainderOfStopped({ handEditedAt: undefined }));
+  const before = await readChatPage();
+  expect(before.drafts[0]?.notSent).toBe("Ben wrote since");
+  set.cards(remainderOfStopped({}));
+  const page = await readChatPage();
+  expect(page.drafts[0]).toMatchObject({
+    bubblesByOwner: [1],
+    handEditedAt: "2020-01-01T00:05:00.000Z",
+    notSent: null,
+    requestForOwner: "dec_00000000000c",
+    wroteSince: { at: expect.any(String) },
+  });
+});
+
+test("chat-page-drafts-edits: a draft on the chat page carries its card's quick edits and his ask to change it (decision 8)", async () => {
+  set.cards(
+    benCard({
+      edits: ["Warmer", "Shorter"],
+      revision: { at: new Date().toISOString(), words: "Say eight instead" },
+    })
+  );
+  const page = await readChatPage();
+  expect(page.drafts[0]?.edits).toEqual(["Warmer", "Shorter"]);
+  expect(page.drafts[0]?.revision).toMatchObject({
+    state: "redoing",
+    words: "Say eight instead",
+  });
+  set.cards(benCard({}));
+  const plain = await readChatPage();
+  expect(plain.drafts[0]).toMatchObject({ edits: null, revision: null });
+});
+
+test("chat-page-drafts-seen: a draft seen up to after Ben's newest message names nobody writing since, and no hand edit", async () => {
+  set.cards(
+    benCard({
+      bubblesByOwner: undefined,
+      handEditedAt: undefined,
+      seenUpTo: { at: "2099-01-01T00:00:00.000Z", id: null, sameSecond: [] },
+    })
+  );
+  const page = await readChatPage();
+  expect(page.drafts[0]).toMatchObject({
+    bubblesByOwner: [],
+    handEditedAt: null,
+    wroteSince: null,
+  });
 });
 
 describe("chat-page-draft-mentions", () => {

@@ -65,6 +65,13 @@ export const OWNER_REQUEST_LAPSED = "requestForOwner.lapsed";
 export const OWNER_REQUEST_WITHDRAWN = "requestForOwner.withdrawn";
 /** His "Change something…" on a draft card the caller asked: his words, to redo it as a card that `revises` it. */
 export const OWNER_REQUEST_REVISION_ASKED = "requestForOwner.revision_asked";
+/** The owner's own words on a draft card the caller asked (`draft-edited`), on the same card: the caller's card, never another's. */
+export const OWNER_REQUEST_DRAFT_EDITED = "requestForOwner.draft_edited";
+/** The request events heard by the card's own asker alone: a merged card's asker never hears them. */
+export const OWN_ASKER_EVENTS: readonly string[] = [
+  OWNER_REQUEST_REVISION_ASKED,
+  OWNER_REQUEST_DRAFT_EDITED,
+];
 /** A gate reassessment. The agent reads the original request using its id. */
 /** The event a card sent back wakes its agent with: the card's id only; the agent reads the gate's note at its agent tool server. */
 export const SENT_BACK = "requestForOwner.sent_back";
@@ -93,7 +100,8 @@ export const REPLY_REACTED = "reply.reacted";
 /** The result of work handed on, to the assignment it reports to: the agent service's event alone, facts only (whose, of which ask; `agent-service/store/handed-results.ts`). It wakes only an assignment that said it waits for it. */
 export const WORK_REPORTED = "work.reported";
 /**
- * The cards of request event `name` in [`from`, `to`), each with its instant: his change asked (a revision), a lapse
+ * The cards of request event `name` in [`from`, `to`), each with its instant: his change asked (a revision), his own
+ * words on its draft (his newest hand edit), a lapse
  * (`lapsedBetween`: past its deadline it is still his, its lapse its asker's alone, heard even once he answered, so told
  * with no answer of his), or a settling (`settledBetween`).
  */
@@ -103,9 +111,13 @@ function requestsOfEventIn(
   from: Date,
   to: Date
 ): { at: string; d: SubmittedRequestForOwner }[] {
-  if (name === OWNER_REQUEST_REVISION_ASKED) {
+  if (
+    name === OWNER_REQUEST_REVISION_ASKED ||
+    name === OWNER_REQUEST_DRAFT_EDITED
+  ) {
     return all.flatMap((d) => {
-      const at = d.revision?.at;
+      const at =
+        name === OWNER_REQUEST_DRAFT_EDITED ? d.handEditedAt : d.revision?.at;
       return at && Date.parse(at) >= +from && Date.parse(at) < +to
         ? [{ at, d }]
         : [];
@@ -155,6 +167,12 @@ const OWNER_REQUEST_EVENT_OF: Record<
     // Still open: the card waits for its revision in its place.
     states: ["open"],
   },
+  [OWNER_REQUEST_DRAFT_EDITED]: {
+    about:
+      "The owner put words of their own in the draft of a request you asked, by hand, on the same card (`id`): it stays open and stays theirs. Read the card again before anything else on its chat; never redraft over those words, and never withdraw it for them.",
+    // Still open: his words stand on it until he answers.
+    states: ["open"],
+  },
   [OWNER_REQUEST_WITHDRAWN]: {
     about:
       "A request you asked with a draft was withdrawn for you (`why`): he answered in its chat himself, or another card took its place (`replacedBy`: the newer card he sent, or the holder's card that merged yours, whose answer you hear too): read the chat again, then finish or ask something new.",
@@ -167,6 +185,7 @@ export const OWNER_REQUEST_EVENTS = [
   OWNER_REQUEST_LAPSED,
   OWNER_REQUEST_ANSWERED,
   OWNER_REQUEST_REVISION_ASKED,
+  OWNER_REQUEST_DRAFT_EDITED,
   OWNER_REQUEST_WITHDRAWN,
 ];
 /** How often an agent should poll when nothing is waiting. */
@@ -280,7 +299,7 @@ const OwnerRequestEventPayload = z.object({
   at: z.iso
     .datetime()
     .describe(
-      "When he answered, the deadline it lapsed at, or when Life withdrew it or saw its step done"
+      "When he answered, the deadline it lapsed at, when he edited its draft, or when Life withdrew it or saw its step done"
     ),
   doneSeen: z
     .object({ eventId: z.string().optional(), state: z.literal("seen") })
@@ -423,11 +442,12 @@ export function pollOwnerRequests(
   const all = cards ?? agentQuestionsNow(now);
   // Its own cards, and the cards that merged one of its own: their answer is its too.
   const isRevision = name === OWNER_REQUEST_REVISION_ASKED;
+  const isEdit = name === OWNER_REQUEST_DRAFT_EDITED;
   const settled = requestsOfEventIn(name, all, from, now).filter(
     ({ d }) =>
       states.includes(d.state) &&
-      // His change is for the card's own asker alone: a merged card's asker never hears the holder's words.
-      (isRevision
+      // His change and his edit are for the card's own asker alone: a merged card's asker never hears the holder's words.
+      (OWN_ASKER_EVENTS.includes(name)
         ? d.asker === agent
         : ownerRequestsHearingOf(d, all).some((c) => c.asker === agent))
   );
@@ -460,7 +480,12 @@ export function pollOwnerRequests(
           ...(revision ? { revision: { at, words: revision.words } } : {}),
         } satisfies z.infer<typeof OwnerRequestEventPayload>,
         // Each change he asks is its own event: he may ask again once one was not made.
-        eventId: revision ? `${d.id}.revision@${at}` : `${d.id}.${states[0]}`,
+        // Each edit too: he may edit again.
+        eventId: revision
+          ? `${d.id}.revision@${at}`
+          : isEdit
+            ? `${d.id}.draft_edited@${at}`
+            : `${d.id}.${states[0]}`,
         name,
         timestamp: at,
       };

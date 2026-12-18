@@ -114,6 +114,7 @@ type Card = Pick<
   | "ask"
   | "at"
   | "delivered"
+  | "handEditedAt"
   | "draft"
   | "end"
   | "id"
@@ -155,11 +156,12 @@ export const chatChangedReadsNow = (): ChatChangedReads => {
 /** `a` is after the cursor `b` (an empty cursor: everything is after). */
 const isAfter = (a: string, b: string) => !b || Date.parse(a) > Date.parse(b);
 
-/** When a card last moved: asked, delivered, held, withdrawn, answered, a part of its send confirmed, sent or ended. */
+/** When a card last moved: asked, delivered, held, edited by his hand, withdrawn, answered, a part of its send confirmed, sent or ended. */
 const movedAtOf = (c: Card, now: Date, later?: string) =>
   [
     c.at,
     later,
+    c.handEditedAt,
     cardSendsInFlight().get(c.id)?.at,
     c.answer?.at,
     c.delivered?.at,

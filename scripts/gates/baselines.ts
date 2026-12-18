@@ -207,6 +207,52 @@ const totalOf = (value: unknown): number => {
   return 0;
 };
 
+interface ControlRow {
+  count: number;
+  detail: string;
+  file?: string;
+  rule: string;
+  view: string;
+}
+
+/**
+ * The base's control exceptions with each renamed view under its new name: a view the head no longer has, whose rows
+ * (rule, detail, count) are exactly those of one view the base lacked, was renamed, not given a new allowance. Pure.
+ */
+export function renamedControlViewsOf(base: string, head: string): string {
+  const baseRows = JSON.parse(base) as ControlRow[];
+  const headRows = JSON.parse(head) as ControlRow[];
+  const rowsOf = (rows: ControlRow[], view: string) =>
+    JSON.stringify(
+      rows
+        .filter((r) => r.view === view)
+        .map((r) => JSON.stringify([r.rule, r.detail, r.count]))
+        .sort((a, b) => a.localeCompare(b))
+    );
+  const baseViews = new Set(baseRows.map((r) => r.view));
+  const headViews = new Set(headRows.map((r) => r.view));
+  const gone = [...baseViews].filter((v) => !headViews.has(v));
+  const added = [...headViews].filter((v) => !baseViews.has(v));
+  const renamed = new Map<string, string>();
+  for (const was of gone) {
+    const matches = added.filter(
+      (now) => rowsOf(baseRows, was) === rowsOf(headRows, now)
+    );
+    if (matches.length === 1 && matches[0] !== undefined) {
+      renamed.set(was, matches[0]);
+    }
+  }
+  return JSON.stringify(
+    baseRows.map((r) => ({
+      count: r.count,
+      detail: r.detail,
+      file: r.file,
+      rule: r.rule,
+      view: renamed.get(r.view) ?? r.view,
+    }))
+  );
+}
+
 /** The repo path an entry names (`apps/x.ts:take` or `rule:apps/x.ts:line` → `apps/x.ts`), or undefined when it names none. */
 const pathOf = (entry: string) =>
   entry.split(":").find((part) => part.includes("/"));
@@ -473,7 +519,7 @@ export function baselineRisesOf(
     };
     problems.push(
       ...risesOf(
-        counts(controls.base),
+        counts(renamedControlViewsOf(controls.base, controls.head)),
         counts(controls.head),
         controlsPath,
         existedAtBase

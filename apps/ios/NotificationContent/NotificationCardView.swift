@@ -3,15 +3,15 @@ import LifeUI
 import SwiftUI
 
 /// The expanded notification view for any Life card: its title, lead question (`leadQuestion`), context
-/// (`leadContext`) and draft (`DraftBlock`, its full chat or mail strip), then the card's body as the app draws it
+/// (`leadContext`) and draft (`DraftView`, its full chat or mail strip, as every surface draws it), then the card's body as the app draws it
 /// (`RequestCard`), less what only the app has (people to pick, a bank app), with no default text
 /// (`UNNotificationExtensionDefaultContentHidden`).
 /// The whole card scrolls when taller than the expanded viewport so long email drafts and attachments remain fully
 /// readable before Send.
 struct NotificationCardView: View {
     let requestForOwner: RequestForOwner?
-    /// A draft-ready notification: its title, then every bubble (`fallbackBody`, one per line) dashed, as `DraftBlock`
-    /// draws a draft, with no chat strip, picture or "See full chat" row.
+    /// A draft-ready notification: its title, then every bubble (`fallbackBody`, one per line) dashed, as `DraftView`
+    /// draws words alone, with no chat strip, picture or "See full chat" row.
     var isDraftReady = false
     let fallbackTitle: String
     let fallbackSubtitle: String
@@ -55,7 +55,7 @@ struct NotificationCardView: View {
             MarkdownView(text: context, paragraph: .line, tone: Palette.muted)
         }
 
-        if let draftView = DraftBlock(requestForOwner: requestForOwner, isBoxed: false) {
+        if let draftView = DraftView(requestForOwner: requestForOwner, context: .notification) {
             draftView
         }
         RequestCard(requestForOwner: requestForOwner)
@@ -111,14 +111,10 @@ struct NotificationCardView: View {
                 .foregroundStyle(Palette.fg)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, Metrics.Spacing.s)
-            // ponytail: a bubble holding a line break draws as two; the body is all that is kept (spec §8.1).
-            let bubbles = fallbackBody.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
-            ForEach(bubbles.indices, id: \.self) { i in
-                MessageBubble(tone: .washed, look: ChatLook.of(nil), isDashed: true) {
-                    Text(bubbles[i]).font(.line).textSelection(.enabled)
-                }
-                .messageSide(isMine: true)
-            }
+            // A bubble holding a line break draws as two; the body is all that is kept (spec §8.1).
+            DraftView(
+                words: fallbackBody.split(separator: "\n", omittingEmptySubsequences: true).map(String.init), to: "",
+                channel: nil)
         }
     }
 

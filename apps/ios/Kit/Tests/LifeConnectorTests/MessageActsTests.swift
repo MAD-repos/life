@@ -246,6 +246,22 @@ private final class Box<T>: @unchecked Sendable {
     #expect(await store.act(.unsend(try message(1))) == .outOfReach)
 }
 
+/// A draft card's Send is never off without its reason under it: Life out of reach, then the draft's network down.
+@Test @MainActor func aDraftsSendOffSaysWhy() async throws {
+    let life = FakeLife()
+    life.paged = { _ in
+        try wireText("life/read_messaging_chat_page.json").replacingOccurrences(
+            of: "\"state\": \"unknown\"", with: "\"state\": \"down\"")
+    }
+    let store = await messaging(life)
+    #expect(store.whyNotSendDraft(through: nil) == nil)
+    #expect(
+        store.whyNotSendDraft(through: "whatsapp", in: .chat(ben)) == "WhatsApp isn’t connected on your computer.")
+    store.isOutOfReach = { true }
+    #expect(store.whyNotSendDraft(through: nil) == "Sending needs your computer.")
+    #expect(store.whyNotSendDraft(through: "whatsapp", in: .chat(ben)) == "Sending needs your computer.")
+}
+
 @Test @MainActor func nothingGoesToAChatWhoseNetworkIsDown() async throws {
     let life = FakeLife()
     life.paged = { _ in
@@ -309,4 +325,51 @@ extension Array {
         let accepted: Bool = ["connecting", "ready"].contains(state)
         #expect(store.canSend(in: .chat(ben), through: "whatsapp") == accepted)
     }
+}
+
+/// An edited draft's Send on a merged person page follows the draft's own network, never the composer's `into`:
+/// WhatsApp (the draft's) up and Telegram down sends; flipped, it can't.
+@Test @MainActor func anEditedDraftOnAPersonPageChecksTheDraftsOwnNetwork() async throws {
+    func object(_ fixture: String) throws -> [String: Any] {
+        try #require(try JSONSerialization.jsonObject(with: Data(wireText(fixture).utf8)) as? [String: Any])
+    }
+    func text(_ object: [String: Any]) throws -> String {
+        try #require(String(data: try JSONSerialization.data(withJSONObject: object), encoding: .utf8))
+    }
+    func reach(whatsapp: String, telegram: String) throws -> String {
+        var list = try object("life/read_chat_list.json")
+        var up = try #require((list["networkReach"] as? [[String: Any]])?.first)
+        up["state"] = whatsapp
+        var other = up
+        (other["source"], other["label"], other["state"]) = ("telegram", "Telegram", telegram)
+        list["networkReach"] = [up, other]
+        var owner = list["owner"] as? [String: Any] ?? [:]
+        owner["sendsFromHere"] = true
+        list["owner"] = owner
+        return try text(list)
+    }
+    let person = ChatPageTarget.person("person:ben")
+    var page = try object("life/read_messaging_chat_page_person.json")
+    page["drafts"] = try object("life/read_messaging_chat_page_draft.json")["drafts"]
+    let pageText = try text(page)
+    let life = FakeLife()
+    life.paged = { _ in pageText }
+    let (draftsUp, draftsDown) = (
+        try reach(whatsapp: "ready", telegram: "down"), try reach(whatsapp: "down", telegram: "ready")
+    )
+    life.listed = { _ in draftsUp }
+    let store = await messaging(life)
+    await store.page(person).open()
+    let ref = "dec_000000000001"
+    #expect(store.page(person).draftCard(ref)?.draft?.channel == "whatsapp")
+    #expect(store.page(person).read.value?.chat.ref == nil)
+
+    await store.list.refresh()
+    #expect(store.canSendDraftEdit(ref, in: person))
+    #expect(store.canSend(in: person, through: "telegram") == false)
+
+    life.listed = { _ in draftsDown }
+    await store.list.refresh()
+    #expect(store.canSendDraftEdit(ref, in: person) == false)
+    #expect(store.canSend(in: person, through: "telegram"))
 }

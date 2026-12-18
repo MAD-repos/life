@@ -285,6 +285,21 @@ export const Rated = z
     schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
   })
   .strict();
+/**
+ * His own words in an open card's draft (`editDraftByHand`), on the same card: the latest stands, Life's last words kept
+ * apart (`agentDraft`). `bubblesByOwner`: the bubbles in his words now, measured against Life's (one he set back to
+ * Life's words counts as Life's). Destination, files and reply target never change.
+ */
+export const DraftEdited = z
+  .object({
+    at: isoDateTime,
+    bubblesByOwner: z.array(z.int().min(0)),
+    draft: StoredDraft,
+    id: SubmittedRequestId,
+    kind: z.literal("draft-edited"),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
+  })
+  .strict();
 export const SubmittedRequestEvent = z.discriminatedUnion("kind", [
   SubmittedRequestDetails,
   Answered,
@@ -301,6 +316,7 @@ export const SubmittedRequestEvent = z.discriminatedUnion("kind", [
   AnswerWithdrawn,
   Rated,
   RevisionAsked,
+  DraftEdited,
 ]);
 /** Every kind of line a card's `done` holds on the wire. */
 export const LINE_KINDS = SubmittedRequestEvent.options.map(
@@ -360,6 +376,7 @@ export type Ran = z.infer<typeof Ran>;
 export type DoneSeen = z.infer<typeof DoneSeen>;
 export type Delivered = z.infer<typeof Delivered>;
 export type AnswerWithdrawn = z.infer<typeof AnswerWithdrawn>;
+export type DraftEdited = z.infer<typeof DraftEdited>;
 
 export type SubmittedRequestState =
   | "answered"
@@ -393,6 +410,12 @@ export type SubmittedRequestForOwner = Omit<
   ran?: Ran;
   /** His latest mark on it. */
   rated?: z.infer<typeof Rated>;
+  /** Life's last words, once he edited the draft by hand (`draft-edited`): `draft` is then his. */
+  agentDraft?: StoredDraft;
+  /** The bubbles of `draft` in his own words (`draft-edited`), by index. */
+  bubblesByOwner?: number[];
+  /** When he last edited its draft by hand (`draft-edited`). */
+  handEditedAt?: string;
   /** His latest ask to change its draft (`revision-asked`). */
   revision?: z.infer<typeof RevisionAsked>;
   /** The newest `not sent:` outcome, which voided the answer in `voided` (the card is open again). */
