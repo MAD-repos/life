@@ -100,7 +100,8 @@ export function toolBridgesOf(
         { name: "BUN_BE_BUN", value: "1" },
         { name: T3_TOOL_ENV.claimUrl, value: claimUrl },
         { name: T3_TOOL_ENV.door, value: door },
-        { name: T3_TOOL_ENV.secret, value: t3BridgeSecret() },
+        // Sensitive: T3 keeps it from every client, its read-only viewer included.
+        { name: T3_TOOL_ENV.secret, sensitive: true, value: t3BridgeSecret() },
       ],
       type: "stdio",
     },

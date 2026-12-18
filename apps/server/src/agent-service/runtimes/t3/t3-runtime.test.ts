@@ -470,7 +470,12 @@ test("every session gets the agent tool server's bridge, by the names its tools 
       args: ["/bridge.js"],
       env: expect.arrayContaining([
         { name: "LIFE_T3_TOOLS_DOOR", value: "mcp" },
-        { name: "LIFE_T3_TOOLS_SECRET", value: t3BridgeSecret() },
+        // Sensitive, so T3 blanks it for every client, the read-only viewer included.
+        {
+          name: "LIFE_T3_TOOLS_SECRET",
+          sensitive: true,
+          value: t3BridgeSecret(),
+        },
       ]),
       type: "stdio",
     },

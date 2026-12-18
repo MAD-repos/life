@@ -8,7 +8,7 @@ import type { VoiceSpending } from "../../sources/voice-server/voice-server-spen
 
 // Model spending (decision 83): each record that used a paid or metered resource read as one spend, where it is
 // logged. A `model.run` line (every model call), a `model.local` line (the describer, Apple's model), an agent service turn (an
-// agent's models; `web_search` stays readable on days recorded before turns stopped carrying it), an Apify run, Voice's rows. Pure; the one reading rule. A spend has one basis, never added to the other:
+// agent's models; `web_search` stays readable only in the spending days written before turns stopped carrying it), an Apify run, Voice's rows. Pure; the one reading rule. A spend has one basis, never added to the other:
 // `meteredUsageCost`, dollars a provider charges (the local models at $0); `estimatedListPriceCost`, his plans' tokens priced at list.
 
 const SPEND_PROVIDERS = [

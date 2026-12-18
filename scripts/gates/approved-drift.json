@@ -2093,12 +2093,6 @@
   },
   {
     "after": null,
-    "before": ["\"/<session-flags>/\""],
-    "key": "const:SESSION_FLAGS",
-    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, Decision and P0.3): delete the old agent drivers, agents return on embedded T3. #3508 deleted the Codex driver (runtimes/codex/) with this value; no other caller."
-  },
-  {
-    "after": null,
     "before": ["\"Life Agents\""],
     "key": "const:AGENTS_SECTION",
     "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
