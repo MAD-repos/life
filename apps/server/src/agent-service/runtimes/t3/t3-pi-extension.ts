@@ -17,6 +17,7 @@ interface Pi {
   on: (
     name: string,
     handler: (event: {
+      content: readonly unknown[];
       toolName: string;
       input: unknown;
       message: {
@@ -91,29 +92,47 @@ export default async function install(
   pi.on("before_agent_start", (event) => {
     event.systemPromptOptions.sections.life = rules;
   });
-  pi.on("tool_call", (event) => {
+  const runGuard = (
+    event: { toolName: string; input: unknown },
+    phase: "PreToolUse" | "PostToolUse"
+  ) => {
     const tool = event.toolName;
-    if (!(env.LIFE_BUN && env.LIFE_SEND_GUARD)) {
-      return { block: true, reason: "Missing Life send guard" };
-    }
-    const result = spawnSync(env.LIFE_BUN, [env.LIFE_SEND_GUARD], {
+    if (!(env.LIFE_BUN && env.LIFE_SEND_GUARD)) return undefined;
+    return spawnSync(env.LIFE_BUN, [env.LIFE_SEND_GUARD], {
       encoding: "utf8",
       env: { ...env, BUN_BE_BUN: "1" },
       timeout: 10_000,
       input: JSON.stringify({
-        hook_event_name: "PreToolUse",
+        hook_event_name: phase,
         session_id: thread,
         tool_input: event.input,
         tool_name: tool === "bash" || tool === "powershell" ? "Bash" : tool,
       }),
     });
-    if (result.status !== 0) {
-      return {
-        block: true,
-        reason: result.stderr?.trim() || "Life's send guard failed",
-      };
+  };
+  pi.on("tool_call", (event) => {
+    const guard = runGuard(event, "PreToolUse");
+    return guard?.status === 0
+      ? undefined
+      : {
+          block: true,
+          reason: guard?.stderr?.trim() || "Life's send guard failed",
+        };
+  });
+  // Pi skips tool_result for blocked calls. Only an executed tool belongs in the action log.
+  pi.on("tool_result", (event) => {
+    const guard = runGuard(event, "PostToolUse");
+    if (guard?.status !== 0 || !guard.stdout) return undefined;
+    try {
+      const notice: unknown = JSON.parse(guard.stdout).hookSpecificOutput
+        ?.additionalContext;
+      return typeof notice === "string"
+        ? { content: [...event.content, { type: "text", text: notice }] }
+        : undefined;
+    } catch {
+      // The tool already ran. A malformed hook reply must never cause a retry.
+      return undefined;
     }
-    return undefined;
   });
   let billed: number | null = 0;
   pi.on("message_end", ({ message }) => {

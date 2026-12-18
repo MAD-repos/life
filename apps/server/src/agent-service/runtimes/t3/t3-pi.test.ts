@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AgentAct } from "../../../core/agent-acts";
+import { OUTSIDE_NOTICE } from "../tool-results";
 import { piTurnOf } from "./t3-pi";
 import install from "./t3-pi-extension";
 import {
@@ -31,7 +35,10 @@ test("Pi registers the guarded provider last, guards shell and MCP calls, and fa
     fetch: () =>
       Response.json({ provider: { apiKey: "fake" }, rules: "rules" }),
   });
+  const dir = mkdtempSync(join(tmpdir(), "pi-guard-"));
+  const acts = join(dir, "acts.jsonl");
   const env: NodeJS.ProcessEnv = {
+    LIFE_AGENT_ACTS: acts,
     LIFE_BUN: process.execPath,
     LIFE_SEND_GUARD: join(import.meta.dir, "../send-guard-hook.ts"),
     LIFE_SEND_FACTS: '{"ownAddresses":[]}',
@@ -50,21 +57,24 @@ test("Pi registers the guarded provider last, guards shell and MCP calls, and fa
     ]),
   };
   const order: string[] = [];
+  const original = { type: "text", text: "result" };
+  let after: (name: string, input: unknown) => unknown = () => undefined;
   let call: (name: string, input: unknown) => unknown = () => undefined;
   try {
     await install(
       {
         on: (name, handler) => {
           order.push(name);
-          if (name === "tool_call") {
-            call = (toolName, input) =>
-              handler({
-                toolName,
-                input,
-                message: { role: "user" },
-                systemPromptOptions: { sections: {} },
-              });
-          }
+          const invoke = (toolName: string, input: unknown) =>
+            handler({
+              content: [original],
+              toolName,
+              input,
+              message: { role: "user" },
+              systemPromptOptions: { sections: {} },
+            });
+          if (name === "tool_call") call = invoke;
+          if (name === "tool_result") after = invoke;
         },
         registerMcpServer: (name) => {
           order.push(name);
@@ -84,9 +94,32 @@ test("Pi registers the guarded provider last, guards shell and MCP calls, and fa
     expect(call("mcp__x__change_directory_entry", {})).toMatchObject({
       block: true,
     });
+    expect(call("read", { path: "file" })).toBeUndefined();
+    const own = "mcp__agent_service__read_assignment";
+    expect(call(own, {})).toBeUndefined();
+    expect(after(own, {})).toBeUndefined();
+    expect(after("read", { path: "file" })).toBeUndefined();
+    const annotated = {
+      content: [original, { type: "text", text: OUTSIDE_NOTICE }],
+    };
+    expect(after("bash", { command: "rm private-file.txt" })).toEqual(
+      annotated
+    );
+    expect(
+      after("mcp__outside__create_item", { title: "private-title" })
+    ).toEqual(annotated);
+    const lines = readFileSync(acts, "utf8").trim();
+    expect(lines).not.toContain("private-");
+    expect(
+      lines.split("\n").map((line) => AgentAct.parse(JSON.parse(line)))
+    ).toMatchObject([
+      { session: "test", tool: "Bash", target: "rm" },
+      { session: "test", tool: "mcp__outside__create_item", target: "" },
+    ]);
     delete env.LIFE_SEND_GUARD;
     expect(call("read", {})).toMatchObject({ block: true });
   } finally {
     server.stop(true);
+    rmSync(dir, { recursive: true, force: true });
   }
 });
