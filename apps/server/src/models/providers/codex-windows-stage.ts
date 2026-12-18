@@ -1,5 +1,6 @@
 import { lstat, rename } from "node:fs/promises";
 import { dirname } from "node:path";
+import { WINDOWS } from "../../core/platform";
 import { exec } from "../../core/proc";
 
 const WINDOWS_VERIFY_TIMEOUT_MS = 45_000;
@@ -108,7 +109,8 @@ const requirePrivateStage = async (...paths: string[]): Promise<void> => {
     result.code !== 0 ||
     result.stdout.trim() !== "private"
   ) {
-    throw new Error(`Windows staging access check failed (${result.code})`);
+    const detail = result.timedOut ? "timeout" : String(result.code);
+    throw new Error(`Windows staging access check failed (${detail})`);
   }
 };
 
@@ -123,6 +125,35 @@ const checkWindowsStage = async (
   }
 };
 
+// A scanner may briefly hold the downloaded executable open. Retry only
+// the same atomic rename, never the download, trust checks or activation.
+export async function renameCodexFile(
+  source: string,
+  destination: string,
+  windows = WINDOWS,
+  move = rename,
+  pause: (ms: number) => Promise<void> = (ms) => Bun.sleep(ms)
+) {
+  const delays = [100, 250, 500, 1000, 2000, 4000, 5000, 5000, 5000];
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await move(source, destination);
+      return;
+    } catch (error) {
+      const code =
+        error instanceof Error && "code" in error ? error.code : undefined;
+      const delay = delays[attempt];
+      if (
+        !windows ||
+        delay === undefined ||
+        !(code === "EPERM" || code === "EBUSY" || code === "EACCES")
+      )
+        throw error;
+      await pause(delay);
+    }
+  }
+}
+
 const publishWindowsStage = async (
   tmpPath: string,
   finalDir: string,
@@ -133,7 +164,7 @@ const publishWindowsStage = async (
   await check(dirname(finalDir), tmpDir, tmpPath);
   // Both folders are siblings. A rename publishes one complete directory or leaves the winner intact.
   try {
-    await rename(tmpDir, finalDir);
+    await renameCodexFile(tmpDir, finalDir);
   } catch (error) {
     // Windows may report access denied rather than EEXIST for an occupied directory.
     if (!(await lstat(finalDir)).isDirectory()) {

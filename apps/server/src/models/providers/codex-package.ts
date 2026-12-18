@@ -78,6 +78,25 @@ const latestCodexVersion = async (
     "Codex version"
   ).version;
 
+const UNPACK_SAFE_MESSAGES = new Set([
+  "Codex download exceeds the size limit.",
+  "Codex package does not contain both executables for this platform.",
+  "Invalid Codex executable entry.",
+  "Unsafe Codex archive.",
+  "Unsupported Codex platform.",
+]);
+
+class CodexUnpackError extends Error {
+  override name = "CodexUnpackError";
+
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+  }
+}
+
+const isCodexUnpackError = (error: unknown): error is CodexUnpackError =>
+  error instanceof CodexUnpackError;
+
 // Read archive members as data. Never use a member name as a destination.
 const unpackCodex = async (
   archive: string,
@@ -87,18 +106,29 @@ const unpackCodex = async (
 ): Promise<string> => {
   const target = targetTripleOf(platform, arch);
   if (!target) {
-    throw new Error("Unsupported Codex platform.");
+    throw new CodexUnpackError("Unsupported Codex platform.");
   }
   const prefix = `package/vendor/${target.triple}/bin/`;
   const output = join(folder, target.exe);
   const host = codexHostName(platform);
-  await extractNative(
-    archive,
-    new Map([
-      [prefix + target.exe, output],
-      [prefix + host, join(folder, host)],
-    ])
-  );
+  try {
+    await extractNative(
+      archive,
+      new Map([
+        [prefix + target.exe, output],
+        [prefix + host, join(folder, host)],
+      ])
+    );
+  } catch (error) {
+    if (error instanceof CodexUnpackError) {
+      throw error;
+    }
+    const raw = error instanceof Error ? error.message : "";
+    const message = UNPACK_SAFE_MESSAGES.has(raw)
+      ? raw
+      : "Could not unpack the Codex archive.";
+    throw new CodexUnpackError(message, { cause: error });
+  }
   return output;
 };
 
@@ -187,4 +217,11 @@ const releaseOf = async (
   return data;
 };
 
-export { codexVersion, downloadCodex, latestCodexVersion, unpackCodex };
+export {
+  CodexUnpackError,
+  codexVersion,
+  downloadCodex,
+  isCodexUnpackError,
+  latestCodexVersion,
+  unpackCodex,
+};

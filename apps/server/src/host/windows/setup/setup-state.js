@@ -57,6 +57,9 @@ export const S = {
   rowWhy: {},
   saveWhy: "",
   settings: {},
+  speechChoice: "",
+  speechProgress: "",
+  speechAbort: null,
   voiceKeySet: false,
 };
 

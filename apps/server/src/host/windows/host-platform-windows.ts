@@ -8,6 +8,12 @@ import { windowsCloudFolders } from "./backup-windows";
 import { openInBrowser, setupPageUrlOf } from "./children";
 import { readComputerOnWindows } from "./computer-windows";
 import { hasPhoneLink } from "./phone-link";
+import {
+  hasSpeechBundle,
+  installedSpeech,
+  installSpeech,
+  readSpeechModel,
+} from "./speech-windows";
 
 /** Pages implemented by the Windows setup application. */
 const WINDOWS_PAGES = new Set(["ai", "langs", "sources", "backup", "pair"]);
@@ -29,7 +35,12 @@ export const WINDOWS_HOST: HostPlatform = {
     "-Command",
     "irm https://claude.ai/install.ps1 | iex",
   ],
-  isCapableHere: () => false,
+  isCapableHere: () => !!readSpeechModel(),
+  speech: {
+    bundled: hasSpeechBundle,
+    install: installSpeech,
+    installed: installedSpeech,
+  },
   keepAppsOpen: () => Promise.resolve(),
   launchd: {
     ...MAC_JOBS,
@@ -72,6 +83,9 @@ export const WINDOWS_HOST: HostPlatform = {
     ["gateway"],
     ["watch"],
     ...(host.agentService ? [["agent-service"]] : []),
+    ...(host.canRunVoiceServer && host.useLocalSpeech && readSpeechModel()
+      ? [["voice", "run", "identity"]]
+      : []),
     ...(host.canRunVoiceServer ? [["voice", "run", "server"]] : []),
   ],
   voiceExecutable: "voice-server.exe",

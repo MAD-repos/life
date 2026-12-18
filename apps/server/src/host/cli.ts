@@ -72,6 +72,7 @@ import { duration } from "./outputs/report";
 import { timings } from "./owner-requests/asks";
 import { hostPlatform } from "./platform/host-platform";
 import {
+  mintVoiceSecrets,
   pairLinkOf,
   pairTokenOf,
   prepareVoiceSecrets,
@@ -548,13 +549,34 @@ export function buildProgram(
       )
     );
 
+  if (hostPlatform.speech) {
+    const speech = hostPlatform.speech;
+    addSub(program, "install-speech <model>", slot, (model: string) =>
+      refusingCommand(async () => {
+        if (settings().voice?.transcriber !== "local") {
+          throw new Error("Choose local transcription first.");
+        }
+        await speech.install(model, (step) => {
+          process.stdout.write(step + "\n");
+        });
+        return 0;
+      })
+    );
+  }
   addSub(
     program,
     "setup-languages [json] [mode]",
     slot,
     (raw = "", displayedMode = "") =>
       refusingCommand(() =>
-        setupLanguages(raw, displayedMode, () => voiceCommand(["start"]))
+        setupLanguages(raw, displayedMode, () => {
+          if (hostPlatform.windows) {
+            // The supervisor applies only the new choice after the write.
+            mintVoiceSecrets();
+            return Promise.resolve(0);
+          }
+          return voiceCommand(["start"]);
+        })
       )
   );
 

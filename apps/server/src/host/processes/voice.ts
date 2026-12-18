@@ -276,14 +276,22 @@ export const VOICE_LAUNCHES: Record<
       binary: join(at.helpers, "llama", "llama-server"),
       env: {},
     })),
-  identity: ({ at, capable, secrets }) =>
-    capable
-      ? {
-          args: [join(identityProjectOf(at), "app.py")],
-          binary: join(identityHomeOf(at), "venv", "bin", "python3"),
-          env: identityEnvOf(identityHomeOf(at), secrets),
-        }
-      : undefined,
+  identity: ({ at, capable, secrets, windows }) => {
+    if (!capable) {
+      return undefined;
+    }
+    const service = hostPlatformFor(windows).speech?.installed();
+    const env = identityEnvOf(identityHomeOf(at), secrets);
+    if (windows && !(service && env.IDENTITY_SECRET)) {
+      return undefined;
+    }
+    return {
+      args: [join(identityProjectOf(at), "app.py")],
+      binary:
+        service?.binary ?? join(identityHomeOf(at), "venv", "bin", "python3"),
+      env: { ...env, ...service?.env },
+    };
+  },
   quiet: ({ at, secrets, windows }) =>
     hostPlatformFor(windows).localVoiceLaunch(() => ({
       args: [],
@@ -546,7 +554,7 @@ export async function voiceRun(child: VoiceChild, at = voicePathsHere()) {
     return { reason: launch ?? "off", state: "refused" as const };
   }
   const env = passedWith(launch.env);
-  if (child === "identity") {
+  if (child === "identity" && !inputs.windows) {
     const project = identityProjectOf(at);
     await execOk(
       [join(at.helpers, "uv"), "sync", "--frozen", "--project", project],

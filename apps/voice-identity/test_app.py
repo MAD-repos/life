@@ -81,12 +81,16 @@ class Transcribe(unittest.TestCase):
         self.assertEqual([max(t["scores"], key=t["scores"].get) for t in heard["turns"]], ["en", "fr"])
         switch = heard["turns"][1]["start"]
         english = " ".join(w["text"] for w in heard["words"] if w["start"] < switch).lower()
-        french = " ".join(w["text"] for w in heard["words"] if w["start"] >= switch).lower()
+        french = app.fixture_french(" ".join(w["text"] for w in heard["words"] if w["start"] >= switch).lower())
         for said in ("weather", "mountains", "morning", "books", "window"):
             self.assertIn(said, english)
         for said in ("marché", "heures", "pain", "travail"):
             self.assertIn(said, french)
 
+
+    def test_check_proves_the_install_offline(self):
+        with patch.dict("os.environ"):
+            self.assertEqual(app.check(load=lambda: models), 0)
 
     @unittest.skipUnless(app.RUNTIME == "mlx", "only MLX decodes in pieces")
     def test_a_block_decoded_in_pieces_keeps_its_words_in_order_and_in_time(self):

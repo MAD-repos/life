@@ -41,6 +41,13 @@ export interface HostPlatform {
   /** The terminal shows what he types again (`true`) or hides it (a pasted secret). */
   setTerminalEcho: (isOn: boolean) => void;
   setupPage: (page: string) => boolean;
+  speech?: {
+    bundled: () => boolean;
+    install: (model: string, report: (step: string) => void) => Promise<void>;
+    installed: () =>
+      | { binary: string; env: Record<string, string> }
+      | undefined;
+  };
   startVoice: (
     job: string,
     dir: string,
@@ -59,6 +66,7 @@ export interface HostPlatform {
   supervised: (host: {
     agentService: boolean;
     canRunVoiceServer: boolean;
+    useLocalSpeech?: boolean;
   }) => string[][];
   voiceExecutable: string;
   windows: boolean;

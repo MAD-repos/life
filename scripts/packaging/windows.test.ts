@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resticBinaryPath } from "@life/server/src/core/platform";
 import { copyGoogleClient } from "./google-client";
-import { renameRestic, vpkArgs } from "./windows";
+import { renameRestic, stageLocalSpeech, vpkArgs } from "./windows";
 
 const args = {
   icon: "/b/life.ico",
@@ -110,5 +110,33 @@ test("windows-google-registration: allow a Desktop app registration, never an ac
     ).toEqual({ installed });
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("the Windows speech package contains the offline check and locked software without weights", async () => {
+  const root = await mkdtemp(join(tmpdir(), "life-win-speech-"));
+  try {
+    await stageLocalSpeech(root);
+    const at = join(root, "resources", "identity");
+    expect((await readdir(at)).sort()).toEqual([
+      "app.py",
+      "fixtures",
+      "pyproject.toml",
+      "uv.lock",
+      "version.json",
+    ]);
+    expect(
+      JSON.parse(await readFile(join(at, "version.json"), "utf8"))
+    ).toEqual({
+      build: expect.stringMatching(/^[a-f0-9]{16}$/),
+      runtime: expect.stringMatching(/^[a-f0-9]{16}$/),
+    });
+    expect(
+      (await readFile(join(at, "fixtures", "two-voices.ogg")))
+        .subarray(0, 4)
+        .toString()
+    ).toBe("OggS");
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });

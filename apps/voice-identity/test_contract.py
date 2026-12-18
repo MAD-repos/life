@@ -7,6 +7,12 @@ import threading
 import time
 import unittest
 import weakref
+import contextlib
+import io
+import os
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
 from concurrent.futures import Future
 import urllib.error
 import urllib.request
@@ -28,6 +34,15 @@ class Words(unittest.TestCase):
 
     def test_a_first_token_without_a_space_still_starts_a_word(self):
         self.assertEqual(app.words_of([("ok", 0.0, 0.2)]), [{"end": 0.2, "start": 0.0, "text": "ok"}])
+
+    def test_standalone_space_separates_the_hour_without_stealing_its_time(self):
+        tokens = [(" à", 6.24, 6.4), (" ", 6.4, 6.48), ("8", 6.48, 6.64), ("h", 6.64, 6.7), (",", 6.7, 6.8)]
+        words = app.words_of(tokens)
+        self.assertEqual(words, [
+            {"text": "à", "start": 6.24, "end": 6.4},
+            {"text": "8h,", "start": 6.48, "end": 6.8},
+        ])
+        self.assertEqual(app.fixture_french(" ".join(w["text"] for w in words)), "à 8 heures,")
 
 
 class Turns(unittest.TestCase):
@@ -492,6 +507,160 @@ class IdleUnload(unittest.TestCase):
 def stop(models):
     """Ends a test's worker thread: not an Exception, so not handed to the future."""
     raise SystemExit
+
+
+class ParakeetChoice(unittest.TestCase):
+    def test_no_choice_keeps_each_runtimes_default_in_the_shared_folder(self):
+        self.assertEqual(app.parakeet_pin("onnx", ""), (app.PARAKEET_ONNX["ultra"], "parakeet"))
+        self.assertEqual(app.parakeet_pin("mlx", ""), (app.PARAKEET_MLX, "parakeet"))
+
+    def test_a_chosen_onnx_model_is_pinned_fp32_in_a_folder_of_its_id_and_full_revision(self):
+        for choice, repo in (
+            ("ultra", "Masterx/parakeet-tdt-0.6b-ultra-onnx"),
+            ("v3", "istupakov/parakeet-tdt-0.6b-v3-onnx"),
+        ):
+            (found, revision, files), folder = app.parakeet_pin("onnx", choice)
+            self.assertEqual(found, repo)
+            self.assertRegex(revision, r"^[0-9a-f]{40}$")
+            self.assertEqual(folder, f"parakeet-{choice}-{revision}")
+            self.assertEqual(files, app.PARAKEET_ONNX_FILES)
+            self.assertFalse(any("int8" in f or "fp16" in f for f in files))
+        self.assertEqual(app.PARAKEET_ONNX["v3"][1], "12905fe4f1766394867ef901b8ef4673a1f4fe2b")
+
+    def test_an_unknown_choice_or_a_choice_off_onnx_fails_loudly(self):
+        for runtime, choice in (("onnx", "large"), ("mlx", "ultra"), ("mlx", "v3"), ("cuda", "")):
+            with self.assertRaises(ValueError):
+                app.parakeet_pin(runtime, choice)
+
+    def test_only_parakeet_moves_to_the_chosen_folder(self):
+        with patch.object(app, "MODEL_DIR", "/m"), patch.object(app, "PARAKEET_FOLDER", "parakeet-v3-abc"):
+            self.assertEqual(app.model_path("parakeet"), os.path.join("/m", "parakeet-v3-abc"))
+            self.assertEqual(app.model_path("voxlingua"), os.path.join("/m", "voxlingua"))
+
+
+def heard_fixture(**changes) -> dict:
+    heard = {
+        "durationSeconds": 10.6,
+        "models": {},
+        "turns": [
+            {"end": 5.0, "language": "en", "scores": {"en": 0.9, "fr": 0.05, "th": 0.0}, "speaker": "0", "start": 0.2},
+            {"end": 10.5, "language": "fr", "scores": {"en": 0.1, "fr": 0.8, "th": 0.0}, "speaker": "1", "start": 5.2},
+        ],
+        "words": [
+            {"end": 0.5 + i * 0.4, "start": 0.3 + i * 0.4, "text": w}
+            for i, w in enumerate("The weather mountains morning books window.".split())
+        ]
+        + [
+            {"end": 5.7 + i * 0.4, "start": 5.5 + i * 0.4, "text": w}
+            for i, w in enumerate("Au marché, heures pain travail.".split())
+        ],
+    }
+    heard.update(changes)
+    return heard
+
+
+class FixtureProof(unittest.TestCase):
+    def test_only_the_fixtures_spoken_hour_can_use_french_short_form(self):
+        for text in ("8h", "8 h", "8 H", "8h,", "9h", "18h", "8h30", "8", "h", ""):
+            heard = heard_fixture()
+            next(w for w in heard["words"] if w["text"] == "heures")["text"] = text
+            self.assertEqual(not app.fixture_problems(heard), text in ("8h", "8 h", "8 H", "8h,"), text)
+
+    def test_the_fixture_as_heard_passes(self):
+        self.assertEqual(app.fixture_problems(heard_fixture()), [])
+
+    def test_a_wrong_language_or_a_lost_word_fails_by_count_without_naming_words(self):
+        swapped = heard_fixture()
+        swapped["turns"][1]["language"] = "en"
+        self.assertTrue(app.fixture_problems(swapped))
+        lost = heard_fixture()
+        lost["words"] = [w for w in lost["words"] if w["text"] != "pain"]
+        problems = app.fixture_problems(lost)
+        self.assertEqual(problems, ["fr: 3 of 4 expected words"])
+        disagree = heard_fixture()
+        disagree["turns"][0]["scores"] = {"en": 0.1, "fr": 0.9, "th": 0.0}
+        self.assertEqual(app.fixture_problems(disagree), ["language scores disagree with the turns' languages"])
+
+    def test_times_outside_the_audio_backwards_or_overlapping_fail(self):
+        for change in (
+            lambda h: h["words"][0].update(start=-0.1),
+            lambda h: h["words"][0].update(end=0.1),
+            lambda h: h["words"][-1].update(end=11.0),
+            lambda h: h["words"][3].update(start=0.0, end=0.1),
+            lambda h: h["turns"][1].update(start=4.0),
+            lambda h: h["words"][0].update(start=float("nan")),
+        ):
+            heard = heard_fixture()
+            change(heard)
+            self.assertTrue(app.timing_problems(heard))
+
+
+class Check(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.TemporaryDirectory()
+        self.addCleanup(self.root.cleanup)
+        pin, folder = app.parakeet_pin("onnx", "v3")
+        for patcher in (
+            patch.object(app, "MODEL_DIR", self.root.name),
+            patch.dict(app.MODELS, parakeet=pin),
+            patch.object(app, "PARAKEET_FOLDER", folder),
+            patch.dict(os.environ),
+            patch.object(app, "self_check", lambda models: None),
+            patch.object(app, "read_audio", lambda data: data),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        for name, (_repo, _rev, files) in app.MODELS.items():
+            Path(app.model_path(name)).mkdir(parents=True)
+            for f in files:
+                (Path(app.model_path(name)) / f.replace("*", "model")).write_bytes(b"")
+        Path(app.antspeaker_path()).mkdir()
+
+    def run_check(self, heard=None):
+        out, err = io.StringIO(), io.StringIO()
+        with patch.object(app, "transcribe", lambda models, samples: heard or heard_fixture()):
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = app.check(load=object)
+        return code, out.getvalue() + err.getvalue()
+
+    def test_passes_offline_and_prints_no_word(self):
+        code, printed = self.run_check()
+        self.assertEqual(code, 0, printed)
+        self.assertIn("check passed", printed)
+        self.assertEqual(os.environ["HF_HUB_OFFLINE"], "1")
+        for word in ("weather", "marché", "travail", "window"):
+            self.assertNotIn(word, printed.lower())
+
+    def test_wrong_words_exit_nonzero_without_naming_them(self):
+        heard = heard_fixture()
+        heard["words"] = heard["words"][:2]
+        code, printed = self.run_check(heard)
+        self.assertEqual(code, 1)
+        self.assertIn("check failed", printed)
+        self.assertNotIn("weather", printed.lower())
+
+    def test_a_missing_model_file_fails_before_loading(self):
+        os.remove(Path(app.model_path("parakeet")) / "encoder-model.onnx.data")
+
+        def never():
+            raise AssertionError("loaded")
+
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(app.check(load=never), 1)
+        self.assertIn("parakeet", err.getvalue())
+
+    def test_a_model_that_raises_exits_nonzero(self):
+        def broken():
+            raise RuntimeError("no session")
+
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(app.check(load=broken), 1)
+        self.assertIn("RuntimeError", err.getvalue())
+        self.assertNotIn("no session", err.getvalue())
+
+    def test_the_fixture_ships_beside_app(self):
+        self.assertTrue(app.FIXTURE.is_file())
 
 
 if __name__ == "__main__":

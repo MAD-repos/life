@@ -30,6 +30,7 @@ import setupJs from "./setup/setup.js" with { type: "file" };
 import setupRunJs from "./setup/setup-run.js" with { type: "file" };
 import setupStateJs from "./setup/setup-state.js" with { type: "file" };
 import setupStepsJs from "./setup/setup-steps.js" with { type: "file" };
+import { hasSpeechBundle, isSpeechModel } from "./speech-windows";
 
 // Setup's page on Windows: the Mac's setup window, as a page the supervisor serves on 127.0.0.1 alone (`serveSetup`),
 // behind the local key (`http/local-key.ts`) and with its own origin checked, so no other page and no rebinding name reaches
@@ -158,7 +159,10 @@ const isSetupSetting = ([
  * Whether `args` is one of setup's commands, matched exactly: the page runs these and nothing else (`POST /run` refuses
  * the rest). One function, so the list has one home and one test.
  */
-export function isSetupCommand(args: readonly string[]): boolean {
+export function isSetupCommand(
+  args: readonly string[],
+  bundled = hasSpeechBundle
+): boolean {
   const [command = "", ...rest] = args;
   const words = args.join(" ");
   if (
@@ -167,7 +171,14 @@ export function isSetupCommand(args: readonly string[]): boolean {
   ) {
     return true;
   }
-  if (command === "setup-languages" && rest.length === 2 && rest[1] === "mai") {
+  if (command === "install-speech") {
+    return rest.length === 1 && isSpeechModel(rest[0]) && bundled();
+  }
+  if (
+    command === "setup-languages" &&
+    rest.length === 2 &&
+    (rest[1] === "mai" || (rest[1] === "local" && bundled()))
+  ) {
     try {
       parseSetupLanguages(rest[0] ?? "");
       return true;

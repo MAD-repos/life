@@ -165,6 +165,19 @@ export function stepAnswerOf(id, ctx) {
     case "far":
       return farAnswerOf(ctx);
     case "langs":
+      if (S.speechProgress) {
+        return null;
+      }
+      if (S.computer?.speech && S.speechChoice !== "mai") {
+        if (S.saveWhy) {
+          return "Try again";
+        }
+        if (S.speechChoice === S.computer.speech.recheck)
+          return "Check this model";
+        return S.speechChoice === S.computer.speech.model
+          ? "Use this model"
+          : "Install on this PC";
+      }
       return S.voiceKeySet ? "Use cloud transcription" : null;
     case "sources":
       return sourcesAnswerOf(sources(), S.picked);
@@ -651,7 +664,7 @@ export function createStepsUI(ctx) {
     },
     computer() {
       const pc = S.computer;
-      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? "Reading this PC…")}</b></div>${pc ? `<div class="say">${pc.capable ? "It can hear your voice itself." : "Life for Windows doesn’t support local transcription yet. If you turn on cloud transcription, whole recordings go to Microsoft Azure via OpenRouter with zero retention required."}</div>` : ""}</div>`;
+      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? "Reading this PC…")}</b></div>${pc ? `<div class="say">${pc.speech ? "You can transcribe recordings on this PC, even offline." : pc.capable ? "It can hear your voice itself." : "This build doesn’t include local transcription. If you turn on cloud transcription, whole recordings go to Microsoft Azure via OpenRouter with zero retention required."}</div>` : ""}</div>`;
     },
     far() {
       if (!hasEnabledSources()) {
@@ -688,6 +701,9 @@ export function createStepsUI(ctx) {
       return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first. You can use it from tonight.</p>${holding}<div class="opts">${cards}</div><div class="priv">Read by ${esc(aiIntegration()?.name ?? "the AI you chose")}, on your own account. Your pick is your OK: Life never asks again for this.</div>${whyLine(S.saveWhy)}`;
     },
     langs() {
+      if (S.speechProgress) {
+        return `${mark()}<h2 class="q">Setting up speech on this PC</h2><div class="tile" role="status"><span class="spin"></span> ${esc(S.speechProgress)}</div><div class="chips"><button class="chip" type="button" data-cancel="speech">Cancel</button></div>`;
+      }
       const pills = LANGS.map(
         (l) =>
           `<button type="button" class="val" data-lang="${l}" aria-pressed="${Boolean(S.langs[l])}">${l}</button>`
@@ -697,7 +713,27 @@ export function createStepsUI(ctx) {
         : S.flows.voice
           ? `${flowLines(S, "voice")}<div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`
           : `<div class="chips"><button type="button" class="chip" data-voice-openrouter>Connect OpenRouter</button><button type="button" class="chip" data-skip>Skip for now</button></div>`;
-      return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">Life for Windows offers cloud transcription only. If you choose it, Life sends whole recordings.</div>${key}<div class="priv">Sent to Microsoft Azure via OpenRouter with zero retention required, charged by use. Vocabulary hints may include names.</div></div>${whyLine(S.saveWhy)}`;
+      if (S.computer?.speech) {
+        const selected = S.speechChoice || "ultra";
+        const options = [
+          ["ultra", "Parakeet Ultra"],
+          ["v3", "Parakeet v3"],
+          ["mai", "Cloud"],
+        ]
+          .map(
+            ([value, label]) =>
+              `<button type="button" class="val" data-speech="${value}" aria-pressed="${selected === value}">${label}</button>`
+          )
+          .join("");
+        const notice =
+          selected === S.computer.speech.recheck
+            ? '<div class="say">Transcription is paused. Life needs to check your saved model again. If files are missing, Life will download them.</div>'
+            : "";
+        const local = `${notice}<div class="say">Transcribe on this PC in ${esc(S.computer.localLanguages.join(", "))}. Other languages stay on this PC too.</div><div class="priv">${selected === S.computer.speech.model ? "Installed. Life will check it offline." : "Keep 12 GB free for setup. Life downloads the speech software and your chosen model once, then works offline."}</div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`;
+        const cloud = `<div class="say">Life sends whole recordings to Microsoft Azure via OpenRouter.</div><div class="priv">Zero retention required. Charged by use. Vocabulary hints may include names.</div>${key}`;
+        return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><div class="vals">${pills}</div><p class="lead">Choose how Life transcribes recordings.</p><div class="vals">${options}</div><div class="tile">${selected === "mai" ? cloud : local}</div>${whyLine(S.saveWhy)}`;
+      }
+      return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">This build offers cloud transcription only. If you choose it, Life sends whole recordings.</div>${key}<div class="priv">Sent to Microsoft Azure via OpenRouter with zero retention required, charged by use. Vocabulary hints may include names.</div></div>${whyLine(S.saveWhy)}`;
     },
     pair() {
       if (S.app?.started !== true) {

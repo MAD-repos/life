@@ -25,10 +25,24 @@ test("Windows explains speech availability without grading the PC", () => {
   S.computer = { capable: false, line: "32 GB" };
   const page = createStepsUI({ LANGS, S });
   expect(page.computer()).toContain(
-    "Life for Windows doesn’t support local transcription yet"
+    "This build doesn’t include local transcription"
   );
   expect(page.langs()).toContain("If you choose it");
   expect(page.langs()).toContain("Skip for now");
+});
+
+test("A saved Windows model needs an explicit check after a speech update", () => {
+  S.computer = {
+    capable: false,
+    localLanguages: ["English"],
+    speech: { recheck: "v3" },
+  };
+  S.speechChoice = "v3";
+  const page = createStepsUI({ LANGS, S });
+  expect(page.langs()).toContain("Transcription is paused");
+  expect(stepAnswerOf("langs", { S })).toBe("Check this model");
+  S.speechChoice = "ultra";
+  expect(stepAnswerOf("langs", { S })).toBe("Install on this PC");
 });
 
 describe("windows-tray-pair", () => {
@@ -565,4 +579,48 @@ test("windows-answered-page: a refresh dropping the current step still advances 
   S.backupKey = null;
   expect(live()).not.toContain("backup");
   expect(nextStep()).toBe("pair");
+});
+
+test("choosing local stops cloud first and stays local if activation fails", async () => {
+  const calls: string[][] = [];
+  const state = {
+    computer: { speech: { model: "ultra" } },
+    speechChoice: "v3",
+    langs: { English: true },
+    settings: { voice: { transcriber: "mai" }, sources: ["voice"] },
+    saveWhy: "",
+    speechProgress: "",
+  };
+  let advanced = 0;
+  const start = (fails: boolean) =>
+    startVoice(
+      state,
+      (args: string[]) => {
+        calls.push(args);
+        return fails && args[0] === "install-speech"
+          ? { code: 1, error: "Disk full" }
+          : { code: 0 };
+      },
+      () => undefined,
+      () => {
+        throw new Error("unexpected write");
+      },
+      () => {
+        advanced += 1;
+      }
+    );
+  await start(true);
+  expect(calls).toEqual([
+    ["setup-languages", '["English"]', "local"],
+    ["install-speech", "v3"],
+  ]);
+  expect(state.saveWhy).toBe("Disk full");
+  expect(state.computer.speech.model).toBe("ultra");
+  expect(advanced).toBe(0);
+  await start(false);
+  expect(state.computer.speech.model).toBe("v3");
+  expect(advanced).toBe(1);
+  state.speechChoice = "mai";
+  await start(false);
+  expect(calls.at(-1)).toEqual(["setup-languages", '["English"]', "mai"]);
 });

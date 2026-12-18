@@ -1,5 +1,14 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, rename, rm } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { Pin } from "@life/server/src/core/pinned";
@@ -21,6 +30,8 @@ import { parseScriptArgs } from "../shared/script-cli";
 import { copyGoogleClient } from "./google-client";
 import { buildResources, COMPILE_FLAGS } from "./helper";
 import { REPORTING_FLAGS } from "./reporting-flags";
+import { copyWindowsT3 } from "./windows-t3";
+import UV_WINDOWS from "./windows-uv.json" with { type: "json" };
 
 // The Windows package, built from the Mac or Linux (packaging bundle W): `life.exe` (the supervisor, the helper commands
 // and the agent service in one Bun binary), the resources it reads beside it, its tools (`tools\bin`, MinGit's `tools\git\cmd`) and
@@ -111,7 +122,46 @@ export async function renameRestic(
   await rename(join(dir, only), join(dir, target));
 }
 
+/** The build only includes the service. Life installs the chosen weights on the PC. */
+export async function stageLocalSpeech(app: string, root = ROOT) {
+  const project = join(app, "resources", "identity");
+  await mkdir(join(project, "fixtures"), { recursive: true });
+  const hash = createHash("sha256");
+  const runtime = createHash("sha256");
+  for (const name of [
+    "app.py",
+    "pyproject.toml",
+    "uv.lock",
+    "fixtures/two-voices.ogg",
+  ]) {
+    const source = join(root, "apps", "voice-identity", name);
+    const bytes = await readFile(source);
+    hash.update(bytes);
+    if (name === "pyproject.toml" || name === "uv.lock") runtime.update(bytes);
+    await copyFile(source, join(project, name));
+  }
+  await writeFile(
+    join(project, "version.json"),
+    JSON.stringify({
+      build: hash.digest("hex").slice(0, 16),
+      runtime: runtime.digest("hex").slice(0, 16),
+    })
+  );
+}
+
 async function build(version: string) {
+  // Bun skips foreign optional dependencies on a normal Mac install. A bundle
+  // without the Windows binding would install but leave phone pairing unusable.
+  try {
+    Bun.resolveSync(
+      "@number0/iroh-win32-x64-msvc",
+      dirname(Bun.resolveSync("@number0/iroh", join(ROOT, "apps/server")))
+    );
+  } catch {
+    throw new Error(
+      "Install the locked Windows phone link with bun install --frozen-lockfile --ignore-scripts --os=win32 --cpu=x64 before packaging."
+    );
+  }
   await rm(OUT, { force: true, recursive: true });
   await mkdir(APP, { recursive: true });
 
@@ -166,6 +216,11 @@ async function build(version: string) {
   // on the PATH its children inherit).
   await buildResources(join(APP, "resources"));
   await copyGoogleClient(join(APP, "resources"));
+  await copyWindowsT3(
+    process.env.LIFE_WINDOWS_T3_BUNDLE,
+    join(APP, "t3"),
+    repo
+  );
   const resticDest = resticBinaryPath(APP, "win32");
   const bin = dirname(resticDest);
   const tools = join(APP, "tools");
@@ -173,6 +228,14 @@ async function build(version: string) {
   await renameRestic(bin, basename(resticDest));
   await unzip(GOG_WINDOWS, bin);
   await unzip(MIN_GIT_WINDOWS, join(tools, "git"));
+  if (process.env.LIFE_WINDOWS_LOCAL_SPEECH === "1") {
+    if (feed !== undefined) {
+      throw new Error("Windows local speech is a private pilot.");
+    }
+    await stageLocalSpeech(APP);
+    const uv = await cachedDownload(UV_WINDOWS, CACHE);
+    await execOk(["tar", "-xf", uv, "-C", APP, "uv.exe"], { timeout: 300_000 });
+  }
   await buildServer(APP, "bun-windows-x64");
 
   if (!existsSync(VPK)) {

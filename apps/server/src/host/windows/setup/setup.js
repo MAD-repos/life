@@ -139,6 +139,7 @@ function draw() {
   const back = document.getElementById("back");
   back.hidden =
     stepAt() <= 0 ||
+    Boolean(S.speechProgress) ||
     (stepNow() === "ai" && S.ai === "claude" && S.flows.ai?.running);
   /** @type {HTMLButtonElement} */
   const goButton = document.getElementById("go");
@@ -166,7 +167,7 @@ function wire() {
   const body = document.getElementById("body");
   /** @type {NodeListOf<HTMLElement>} */
   const all = body.querySelectorAll(
-    "[data-add-google],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-retry],[data-save-origin],[data-skip],[data-src],[data-voice-openrouter]"
+    "[data-add-google],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-src],[data-voice-openrouter]"
   );
   for (const el of all) {
     el.onclick = () => tap(el);
@@ -221,6 +222,16 @@ function wire() {
 }
 
 function tap(el) {
+  if (el.dataset.cancel === "speech") {
+    S.speechAbort?.abort();
+    return;
+  }
+  if (el.dataset.speech) {
+    S.speechChoice = el.dataset.speech;
+    S.saveWhy = "";
+    draw();
+    return;
+  }
   if (el.dataset.cancel === "ai" && S.ai === "claude") {
     const flow = S.flows.ai;
     flow?.lines[flow.at]?.controller?.abort();
@@ -421,11 +432,53 @@ async function readFrom() {
 
 async function startVoice() {
   S.saveWhy = "";
-  const saved = await command([
-    "setup-languages",
-    JSON.stringify(Object.keys(S.langs).filter((name) => S.langs[name])),
-    "mai",
-  ]);
+  if (Boolean(S.speechProgress)) {
+    return;
+  }
+  const local = S.computer?.speech && S.speechChoice !== "mai";
+  const model = String(S.speechChoice) || "ultra";
+  const names = JSON.stringify(
+    Object.keys(S.langs).filter((name) => S.langs[name])
+  );
+  let saved;
+  if (local) {
+    S.speechAbort = new AbortController();
+    const signal = S.speechAbort.signal;
+    S.speechProgress = "Choosing local transcription…";
+    draw();
+    try {
+      saved = await command(
+        ["setup-languages", names, "local"],
+        undefined,
+        undefined,
+        signal
+      );
+      if (saved.code === 0 && !signal.aborted) {
+        saved = await command(
+          ["install-speech", model],
+          undefined,
+          (line) => {
+            S.speechProgress = line;
+            draw();
+          },
+          signal
+        );
+        if (saved.code === 0) {
+          Object.assign(S.computer.speech, { model, recheck: undefined });
+        }
+      }
+      if (signal.aborted) {
+        saved = {
+          code: 1,
+          error: "Cancelled. You can try again or skip this step.",
+        };
+      }
+    } finally {
+      Object.assign(S, { speechProgress: "", speechAbort: null });
+    }
+  } else {
+    saved = await command(["setup-languages", names, "mai"]);
+  }
   if (saved.code !== 0) {
     S.saveWhy = saved.error || "Life could not save that.";
     draw();
@@ -727,6 +780,12 @@ async function start() {
   S.computer = computer.code === 0 ? json(computer.out) : null;
   draw();
   await Promise.all([readState(), readVoiceKey()]);
+  if (S.computer?.speech && !S.speechChoice) {
+    S.speechChoice =
+      S.settings.voice?.transcriber === "mai"
+        ? "mai"
+        : (S.computer.speech.model ?? S.computer.speech.recheck ?? "ultra");
+  }
   if (stepNow() === "backup") {
     await readFolders();
   }

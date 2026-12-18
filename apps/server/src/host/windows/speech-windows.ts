@@ -1,0 +1,283 @@
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  statfsSync,
+  statSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import { HOUR } from "../../core/clock";
+import { readJson, writeJson } from "../../core/files";
+import { releasePath, takeOwned } from "../../core/lock";
+import { UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
+import { APP_MACHINE_DIR } from "../../core/platform";
+import { exec } from "../../core/proc";
+
+// This receipt belongs to the installed models on this computer, separate from the
+// owner's transcription consent. A different service or lock requires a new check.
+type Model = "ultra" | "v3";
+export const isSpeechModel = (value: unknown): value is Model =>
+  value === "ultra" || value === "v3";
+
+export function speechPaths(
+  root = dirname(process.execPath),
+  home = join(APP_MACHINE_DIR, "voice", "identity")
+) {
+  const project = join(root, "resources", "identity");
+  const version = readJson<{ build?: string; runtime?: string }>(
+    join(project, "version.json")
+  );
+  const valid = (id: unknown): id is string =>
+    typeof id === "string" && /^[a-f0-9]{16}$/.test(id);
+  const build =
+    valid(version?.build) && valid(version?.runtime)
+      ? version.build
+      : undefined;
+  // Service and fixture updates need a new test but share the same locked Python environment.
+  const venv = join(
+    home,
+    build !== undefined ? `venv-${version?.runtime}` : "unavailable"
+  );
+  return {
+    active: join(home, "active.json"),
+    app: join(project, "app.py"),
+    build,
+    home,
+    project,
+    python: join(venv, "Scripts", "python.exe"),
+    uv: join(root, "uv.exe"),
+    venv,
+  };
+}
+type Paths = ReturnType<typeof speechPaths>;
+
+export const hasSpeechBundle = (at = speechPaths()) =>
+  !!at.build &&
+  [
+    at.uv,
+    at.app,
+    join(at.project, "uv.lock"),
+    join(at.project, "pyproject.toml"),
+    join(at.project, "fixtures", "two-voices.ogg"),
+  ].every(existsSync);
+
+export function readSpeechModel(at = speechPaths()): Model | undefined {
+  const saved = readJson<{ build?: string; model?: unknown; files?: unknown }>(
+    at.active
+  );
+  if (
+    !saved ||
+    saved.build !== at.build ||
+    !isSpeechModel(saved.model) ||
+    !hasSpeechBundle(at) ||
+    !existsSync(at.python)
+  ) {
+    return undefined;
+  }
+  if (!Array.isArray(saved.files) || saved.files.length === 0) {
+    return undefined;
+  }
+  try {
+    if (
+      saved.files.every(
+        ([file, size]) =>
+          typeof file === "string" &&
+          !file.includes("..") &&
+          !file.includes(":") &&
+          size > 0 &&
+          statSync(join(at.home, "model", file)).size === size
+      )
+    ) {
+      return saved.model;
+    }
+  } catch {
+    // Removed or incomplete model. Setup can repair it.
+  }
+  return undefined;
+}
+
+/** A remembered choice is a hint for setup, never permission to start an unchecked model. */
+export function speechToRecheck(at = speechPaths()) {
+  const model = readJson<{ model?: unknown }>(at.active)?.model;
+  return isSpeechModel(model) && hasSpeechBundle(at) && !readSpeechModel(at)
+    ? model
+    : undefined;
+}
+
+function removeSupersededEnvironments(at: Paths) {
+  try {
+    for (const entry of readdirSync(at.home, { withFileTypes: true })) {
+      if (!(entry.isDirectory() && /^venv-[a-f0-9]{16}$/.test(entry.name)))
+        continue;
+      const path = join(at.home, entry.name);
+      if (path !== at.venv && existsSync(join(path, "pyvenv.cfg"))) {
+        rmSync(path, { recursive: true, force: true });
+      }
+    }
+  } catch {
+    // An older helper may still hold the previous environment open. Retry at the next activation.
+  }
+}
+
+export function speechEnvironment(at: Paths, model: Model, offline: boolean) {
+  const env: Record<string, string> = {};
+  for (const key of [
+    "SystemRoot",
+    "USERPROFILE",
+    "LOCALAPPDATA",
+    "APPDATA",
+    "TEMP",
+    "TMP",
+    "PATH",
+    "COMSPEC",
+    "PATHEXT",
+    "PROGRAMDATA",
+    "WINDIR",
+  ]) {
+    const value = process.env[key];
+    if (value) {
+      env[key] = value;
+    }
+  }
+  return {
+    ...env,
+    ...UV_MANAGED_PYTHON_ENV,
+    HF_HOME: join(at.home, "hf"),
+    HF_HUB_DISABLE_IMPLICIT_TOKEN: "1",
+    HF_HUB_DISABLE_TELEMETRY: "1",
+    HF_HUB_DOWNLOAD_TIMEOUT: "120",
+    LIFE_SPEECH_MODEL: model,
+    MODEL_DIR: join(at.home, "model"),
+    PYTHONNOUSERSITE: "1",
+    PYTHONUTF8: "1",
+    SPEECH_RUNTIME: "onnx",
+    UV_CACHE_DIR: join(at.home, "cache"),
+    UV_LINK_MODE: "copy",
+    UV_NO_CONFIG: "1",
+    UV_NO_PROGRESS: "1",
+    UV_PROJECT_ENVIRONMENT: at.venv,
+    UV_PYTHON_INSTALL_DIR: join(at.home, "python"),
+    ...(offline && {
+      HF_HUB_OFFLINE: "1",
+      TRANSFORMERS_OFFLINE: "1",
+      UV_OFFLINE: "1",
+    }),
+  };
+}
+
+export function installedSpeech() {
+  const at = speechPaths();
+  const model = readSpeechModel(at);
+  if (model) {
+    return { binary: at.python, env: speechEnvironment(at, model, true) };
+  }
+  return undefined;
+}
+
+// Privacy: on the local setup tap only, uv downloads Python from Astral and locked
+// packages from PyPI. The service downloads pinned files from Hugging Face and
+// GitHub. No recordings, account credentials or model traffic during inference.
+export async function installSpeech(
+  model: string,
+  report: (step: string) => void,
+  at = speechPaths(),
+  run: (
+    args: string[],
+    opts: { env: Record<string, string>; timeout: number }
+  ) => Promise<{ code: number }> = exec,
+  space: () => { bavail: number; bsize: number } = () => statfsSync(at.home)
+) {
+  if (!(isSpeechModel(model) && hasSpeechBundle(at))) {
+    throw new Error("This build has no matching local speech model.");
+  }
+  mkdirSync(at.home, { recursive: true });
+  const lock = join(at.home, "install.lock");
+  const owner = takeOwned(lock);
+  if (owner === null) {
+    throw new Error(
+      "Life is already setting up speech. Wait a moment, then try again."
+    );
+  }
+  try {
+    const check = async () => {
+      report("Testing speech offline…");
+      return (
+        (
+          await run([at.python, at.app, "check"], {
+            env: speechEnvironment(at, model, true),
+            timeout: 600_000,
+          })
+        ).code === 0
+      );
+    };
+    const env = speechEnvironment(at, model, false);
+    const root = env.MODEL_DIR;
+    // A cached model must work even when offline or short on space.
+    const cached =
+      existsSync(at.python) &&
+      existsSync(root) &&
+      readdirSync(root).some((name) => name.startsWith(`parakeet-${model}-`));
+    if (!(cached && (await check()))) {
+      const { bavail, bsize } = space();
+      if (bavail * bsize < 12 * 1024 ** 3) {
+        throw new Error("Free 12 GB on this PC and try again.");
+      }
+      if (!readSpeechModel(at)) {
+        report("Preparing local speech…");
+        const synced = await run(
+          [
+            at.uv,
+            "sync",
+            "--frozen",
+            "--no-dev",
+            "--python",
+            "3.12",
+            "--project",
+            at.project,
+          ],
+          { env, timeout: HOUR }
+        );
+        if (synced.code !== 0) {
+          throw new Error(
+            "Life couldn’t install the speech software. Check your connection and free space, then try again."
+          );
+        }
+      }
+      report("Downloading speech models…");
+      const downloaded = await run([at.python, at.app, "download"], {
+        env,
+        timeout: HOUR,
+      });
+      if (downloaded.code !== 0) {
+        throw new Error(
+          "The speech download didn’t finish. Check your connection and try again."
+        );
+      }
+      if (!(await check())) {
+        throw new Error(
+          "The model failed its offline test. Try again or choose another model."
+        );
+      }
+    }
+    const files = Array.from(
+      new Bun.Glob("**/*").scanSync({ cwd: root, onlyFiles: true })
+    )
+      .filter(
+        (file) =>
+          !file.includes("__pycache__") &&
+          !file.includes(".cache") &&
+          (!file.startsWith("parakeet-") ||
+            file.startsWith(`parakeet-${model}-`))
+      )
+      .map((file) => [file, statSync(join(root, file)).size] as const)
+      .filter(([, size]) => size > 0);
+    if (!files.some(([name]) => name.startsWith(`parakeet-${model}-`))) {
+      throw new Error("Life couldn’t find the speech files. Try again.");
+    }
+    writeJson(at.active, { build: at.build, files, model });
+    removeSupersededEnvironments(at);
+  } finally {
+    releasePath(lock, owner);
+  }
+}

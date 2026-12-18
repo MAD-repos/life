@@ -35,3 +35,7 @@ MODEL_DIR=/tmp/speech uv run python -m unittest -v test_app
 In Docker: `docker build -t speech apps/voice-identity`, then `docker run -v speech-models:/models -e IDENTITY_SECRET=…
 speech` (the first start fetches about 3 GB), and the real test with `docker run --rm -v speech-models:/models speech
 python -m unittest -v test_app`. `THREADS` caps torch's and onnxruntime's threads (all cores by default).
+
+On Windows use `SPEECH_RUNTIME=onnx` and `LIFE_SPEECH_MODEL=ultra` or `v3`.
+Ship `fixtures/two-voices.ogg` beside the service and run `python app.py check` offline before activation.
+Each choice has a revision-specific directory. The default Mac and Linux directories stay unchanged.
