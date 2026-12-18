@@ -135,6 +135,11 @@ const HIS_DATA = [
   "/web-address/proof",
   "/sign-in",
   "/sign-in/code",
+  "/sign-in/matches",
+  "/sign-in/1password",
+  "/vault/1password",
+  "/vault/1password/connect",
+  "/vault/1password/disconnect",
 ];
 const NOT_FOUND = 404;
 

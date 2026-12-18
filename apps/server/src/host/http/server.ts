@@ -26,6 +26,8 @@ import { createIssuer } from "./oauth";
 import { signInRoutes } from "./sign-in-routes";
 import { createStatusReads } from "./status-reads";
 import { warmChatFold } from "./tools/messaging-tools";
+import { vaultConnectRoute } from "./vault-connect-route";
+import { vaultRoutes } from "./vault-routes";
 import { forwardToVoice } from "./voice-forward";
 import { startWebAddress, webAddressRoutes } from "./web-address";
 
@@ -222,6 +224,8 @@ export function publicPortRoutes(
     .route("/", chatFileRoutes())
     .route("/", webAddressRoutes())
     .route("/", signInRoutes())
+    .route("/", vaultRoutes())
+    .route("/", vaultConnectRoute())
     .use(bodyLimit({ maxSize: BODY }))
     .route("/", life.app)
     .route("/", createMcp(life.issuer))
