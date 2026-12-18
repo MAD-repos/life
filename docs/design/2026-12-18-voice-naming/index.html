@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Life · Naming voices</title>
+    <link rel="stylesheet" href="../../../assets/brand/tokens.css" />
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      body {
+        background: light-dark(#e1e3e7, #191a1d);
+        color: var(--fg);
+        font: 450 16px/1.36 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        padding: 32px 20px 64px;
+      }
+      header { max-width: 72ch; margin-bottom: 28px; }
+      header h1 { font: 600 26px/1.15 "DM Sans", system-ui, sans-serif; margin-bottom: 8px; }
+      header p { color: var(--muted); margin-bottom: 6px; }
+      .row { display: flex; flex-wrap: wrap; gap: 24px; }
+      figure { width: 320px; max-width: 100%; }
+      figcaption { color: var(--muted); font-size: 14px; margin-top: 10px; text-align: center; }
+      .ph {
+        background: var(--bg); border-radius: 40px; height: 660px; padding: 58px 20px 24px;
+        display: flex; flex-direction: column; gap: 20px; overflow: hidden;
+      }
+      .bar { display: flex; justify-content: space-between; color: var(--muted); font-size: 15px; margin-top: -24px; }
+      .q { font: 600 30px/1.1 "DM Sans", system-ui, sans-serif; letter-spacing: -0.01em; }
+      .meta { color: var(--muted); font-size: 15px; margin-top: 6px; }
+      .why { color: var(--ai); font-size: 15px; }
+      .clip { background: var(--tint); border-radius: 18px; padding: 14px; display: flex; gap: 12px; }
+      .clip p { font-size: 16px; }
+      .clip i { font-style: normal; color: var(--muted); }
+      .play { width: 44px; height: 44px; border-radius: 50%; background: var(--glass); display: grid; place-items: center; flex: none; }
+      .play:before { content: ""; border-left: 13px solid var(--fg); border-top: 8px solid transparent; border-bottom: 8px solid transparent; margin-left: 4px; }
+      .sp { display: inline-block; font-size: 13px; color: var(--fg); background: var(--tint); border-radius: 12px; padding: 2px 10px; margin-top: 8px; }
+      .more { font-size: 15px; font-weight: 600; margin-top: 6px; }
+      .end { margin-top: auto; display: grid; gap: 8px; }
+      .p { min-height: 50px; border-radius: 25px; background: var(--tint); display: grid; place-items: center; font-weight: 600; font-size: 15px; padding: 0 18px; text-align: center; }
+      .p.f { background: var(--fg); color: var(--on); }
+      .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .ch { display: flex; flex-wrap: wrap; gap: 8px; }
+      .c { height: 44px; border-radius: 22px; background: var(--tint); padding: 0 16px 0 6px; display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
+      .c.me { background: var(--fg); color: var(--on); }
+      .face { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 600; background: var(--glass); color: var(--fg); }
+      .c.me .face { background: var(--on); color: var(--fg); }
+      .li { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; }
+      .li .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--fg); margin-top: 9px; flex: none; }
+      .li b { font-weight: 500; color: var(--ai); }
+      .li small { display: block; color: var(--muted); font-size: 14px; margin-top: 2px; }
+      .li.done b { color: var(--muted); font-weight: 450; }
+      .li.done .dot { background: none; color: var(--ok); width: 14px; height: auto; margin-top: 0; font-size: 14px; }
+      .li.done .dot:before { content: "✓"; }
+      .undo { margin-left: auto; color: var(--fg); font-size: 14px; font-weight: 600; }
+      .sec { color: var(--muted); font-size: 14px; margin-top: 8px; }
+      .note { max-width: 72ch; color: var(--muted); margin-top: 36px; }
+      .note li { margin-bottom: 6px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Naming voices</h1>
+      <p>Picked by the owner on 18 Dec 2026: "A and B. B default not preticked and: click on one name or row -&gt; A; click on one by one and nice easy A flow".</p>
+      <p>B, the list, is the way in. A is one voice at a time. Made-up people and places.</p>
+    </header>
+
+    <div class="row">
+      <figure>
+        <div class="ph">
+          <div><div class="q">Name 4 voices</div><div class="meta">Tap one, or go one by one</div></div>
+          <div>
+            <div class="li"><span class="dot"></span><div><b>You?</b><small>The only other voice with Sam · Wed 16:24</small></div></div>
+            <div class="li"><span class="dot"></span><div><b>Who is this?</b><small>At the workshop · Fri 11:10</small></div></div>
+            <div class="li"><span class="dot"></span><div><b>TV or a video?</b><small>Sounds like a recording · Tue 22:40</small></div></div>
+            <div class="li"><span class="dot"></span><div><b>Clara?</b><small>Lunch with Clara in your calendar · Mon 13:05</small></div></div>
+          </div>
+          <div class="end"><div class="p f">One by one</div></div>
+        </div>
+        <figcaption>B: the list. Nothing ticked. A row opens that voice.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="ph">
+          <div class="bar"><span></span><span>1 of 4</span></div>
+          <div><div class="q">Is this you?</div><div class="meta">With Sam, Wednesday at 16:24</div></div>
+          <div class="clip"><div class="play"></div><div><p>So we keep the big table <i>and put the lamps on the left wall</i></p><span class="sp">1.5×</span><div class="more">Another moment</div></div></div>
+          <div class="why">You were the only other voice with Sam</div>
+          <div class="end">
+            <div class="p f">Yes</div>
+            <div class="two"><div class="p">Someone else…</div><div class="p">Someone I don't know</div></div>
+            <div class="two"><div class="p">TV, video or music</div><div class="p">Background voice</div></div>
+            <div class="p">Skip</div>
+          </div>
+        </div>
+        <figcaption>A with a guess: listen, then one big Yes.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="ph">
+          <div class="bar"><span></span><span>2 of 4</span></div>
+          <div><div class="q">Who is this?</div><div class="meta">At the workshop, Friday at 11:10</div></div>
+          <div class="clip"><div class="play"></div><div><p>I can send the samples <i>on Monday if that works</i></p><span class="sp">1.5×</span></div></div>
+          <div class="ch"><div class="c me"><span class="face">M</span>Me</div><div class="c"><span class="face">C</span>Clara</div><div class="c"><span class="face">T</span>Tom</div></div>
+          <div class="end">
+            <div class="two"><div class="p">Someone else…</div><div class="p">Someone I don't know</div></div>
+            <div class="two"><div class="p">TV, video or music</div><div class="p">Background voice</div></div>
+            <div class="p">Skip</div>
+          </div>
+        </div>
+        <figcaption>A with no guess: Me first, then likely people.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="ph">
+          <div class="bar"><span></span><span>3 of 4</span></div>
+          <div><div class="q">Is this TV or a video?</div><div class="meta">Tuesday at 22:40</div></div>
+          <div class="clip"><div class="play"></div><div><p>Coming up after the break <i>the weather for the weekend</i></p><span class="sp">1.5×</span></div></div>
+          <div class="end">
+            <div class="p f">TV, video or music</div>
+            <div class="two"><div class="p">Someone else…</div><div class="p">Someone I don't know</div></div>
+            <div class="two"><div class="p">Background voice</div><div class="p">Skip</div></div>
+          </div>
+        </div>
+        <figcaption>A when it sounds like TV: that answer is the big one.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="ph">
+          <div><div class="q">Name 1 voice</div><div class="meta">Tap it, or go one by one</div></div>
+          <div>
+            <div class="li"><span class="dot"></span><div><b>Clara?</b><small>Lunch with Clara in your calendar · Mon 13:05</small></div></div>
+            <div class="sec">Named just now</div>
+            <div class="li done"><span class="dot"></span><div><b>You</b><small>With Sam · Wed 16:24</small></div><span class="undo">Undo</span></div>
+            <div class="li done"><span class="dot"></span><div><b>Tom</b><small>At the workshop · Fri 11:10</small></div><span class="undo">Undo</span></div>
+            <div class="li done"><span class="dot"></span><div><b>TV, video or music</b><small>Tue 22:40</small></div><span class="undo">Undo</span></div>
+          </div>
+          <div class="end"><div class="p f">One by one</div></div>
+        </div>
+        <figcaption>Back on the list: what he named, each with Undo.</figcaption>
+      </figure>
+    </div>
+
+    <ul class="note">
+      <li>After an answer the next voice slides in. The answers take no tap until it has fully arrived. With Reduce Motion it cross-fades.</li>
+      <li>A row tap answers that one voice and comes back to the list. "One by one" goes through every voice, in list order, then comes back to the list.</li>
+      <li>Nothing is named without his own tap on that voice. There is no "confirm all".</li>
+      <li>When every voice is named, the list says so, with what was named and Undo.</li>
+    </ul>
+  </body>
+</html>

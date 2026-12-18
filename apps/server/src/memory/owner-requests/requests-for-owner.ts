@@ -151,7 +151,7 @@ export const LIFE_OWNER_REQUESTS = {
   voice: {
     context:
       "Heard in conversations: who it is goes to every turn of this voice.",
-    // The four it offers; "Yes" only when a guess is in use. `not-anyone-i-know` stays an accepted writer only (`answer-owner-request.ts`: installed builds send it).
+    // The five it offers; "Yes" only when a guess is in use, and what the voice sounds like first when Life hears TV or a stranger (`voiceConfirmationsOf`).
     options: [
       { icon: "done", id: "is-them", label: "Yes", takes: null },
       {
@@ -160,6 +160,7 @@ export const LIFE_OWNER_REQUESTS = {
         label: "Someone else…",
         takes: "person or name",
       },
+      { id: "not-anyone-i-know", label: "A stranger", takes: null },
       { id: "media", label: "TV, video or music", takes: null },
       {
         icon: "hide",
@@ -307,6 +308,8 @@ export interface RequestForOwner {
   session?: string;
   /** What follows the open step an ending check asks about, "since then": what makes Life think it is done, with who said it and when; null for every other kind. */
   since: Said | null;
+  /** A voice's: what Life hears it as when sure it is no one he knows (TV or a stranger), its answer then offered first; absent when it hears a person or is unsure, and on every other kind. */
+  soundsLike?: "media" | "stranger";
   /** What in his life it belongs to, when not `ref` itself: a matter step, `project:<id>`, `area:<id>`; for a voice, the person the voice server suggests; null: none. */
   subject: string | null;
   /** A guessed person's suggestions for "Someone else…": the people its matter is with, offered first; never who the card is about. Absent on other kinds. */
