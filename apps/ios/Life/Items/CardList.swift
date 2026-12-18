@@ -16,8 +16,8 @@ struct CardList: View {
     }
 
     let rows: [CardRow]
-    /// Optional labeled subsections rendered in order instead of a flat list (used by expanded "Done, or still on?"
-    /// to split "Looks done" and "Still open").
+    /// Optional labeled subsections rendered in order instead of a flat list (used by "Done, or still on?" in both
+    /// folded and expanded states to split "Looks done" and "Still open").
     var sections: [Subsection]? = nil
     /// Life brought them to the bottom of the thread on its own: each led by its context.
     var isBrought = false

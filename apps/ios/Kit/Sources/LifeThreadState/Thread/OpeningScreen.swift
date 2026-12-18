@@ -21,12 +21,24 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
         public let top, more: [CardRow]
     }
 
+    /// One labeled group inside the "Done, or still on?" opening part ("Looks done" before "Still open").
+    public struct DoneGroup: Equatable, Sendable {
+        public enum Kind: Equatable, Sendable {
+            case looksDone
+            case stillOpen
+        }
+        public let kind: Kind
+        public let rows: [CardRow]
+    }
+
     /// When the screen last opened clean: the greeting's time. Nil until the first opening.
     public private(set) var at: Date?
     /// From when the thread shows; Show earlier moves it back a day at a time.
     public private(set) var shownFrom: Date?
     /// Life's greeting of this opening; nil before its first read.
     public private(set) var greeting: String?
+    /// Optional calm subtitle sent by Life under the greeting (e.g. when nothing is waiting on him).
+    public private(set) var greetingSubtitle: String?
     /// The parts of this opening: they keep their rows while he answers them (each row shows its own state).
     public private(set) var parts: [Part] = []
     /// How many held-back rows of each part are currently unfolded (persisted across a short relaunch).
@@ -104,24 +116,38 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
     /// How many rows the next tap on "Show N more" will reveal (at most `pageStep`).
     public func nextPageCount(for part: Part) -> Int { min(Self.pageStep, remainingCount(for: part)) }
 
-    /// Large display headline of the opening greeting: splits an all-clear greeting like
-    /// `"Hi. Nothing's waiting on you."` into `"Hi"` + subtitle so the all-clear line never renders in 64pt type.
-    public var greetingHeadline: String { splitGreeting.headline }
+    /// Whether `part`'s pinned section header should offer "Show less" (expanded and actually had rows beyond `cap`).
+    public func showsPinnedShowLess(for part: Part) -> Bool {
+        showsMore.contains(part.part) && !part.more.isEmpty
+    }
 
-    /// Optional calm subtitle under the greeting headline when nothing is waiting on the owner.
-    public var greetingSubtitle: String? { splitGreeting.subtitle }
+    /// Stable scroll target id for an opening section's header (used when collapsing via pinned "Show less").
+    public static func partScrollTarget(_ part: OpeningPart) -> String { "opening-part:\(part.rawValue)" }
 
-    private var splitGreeting: (headline: String, subtitle: String?) {
-        let raw = greeting?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "Hi"
-        guard !raw.isEmpty else { return ("Hi", nil) }
-        let normalized = raw.replacingOccurrences(of: "'", with: "’")
-        let allClear = "Nothing’s waiting on you."
-        if let range = normalized.range(of: allClear) {
-            var head = String(normalized[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
-            if head.hasSuffix(".") { head.removeLast() }
-            return (head.isEmpty ? "Hi" : head, allClear)
+    /// Parses a scroll target id created by `partScrollTarget(_:)`.
+    public static func openingPart(fromScrollTarget id: String) -> OpeningPart? {
+        let prefix = "opening-part:"
+        guard id.hasPrefix(prefix) else { return nil }
+        let raw = String(id.dropFirst(prefix.count))
+        return OpeningPart(rawValue: raw)
+    }
+
+    /// Splits "Done, or still on?" rows into "Looks done" (`isEnding == true`) and "Still open" (remaining open steps)
+    /// in both folded and expanded states so expanding only reveals rows beneath without shifting already-shown rows.
+    public static func doneGroups(of rows: [CardRow], isEnding: (String) -> Bool) -> [DoneGroup] {
+        var looksDone: [CardRow] = []
+        var stillOpen: [CardRow] = []
+        for row in rows {
+            if case .ask(let ref) = row, isEnding(ref) {
+                looksDone.append(row)
+            } else {
+                stillOpen.append(row)
+            }
         }
-        return (raw, nil)
+        var groups: [DoneGroup] = []
+        if !looksDone.isEmpty { groups.append(DoneGroup(kind: .looksDone, rows: looksDone)) }
+        if !stillOpen.isEmpty { groups.append(DoneGroup(kind: .stillOpen, rows: stillOpen)) }
+        return groups
     }
 
     /// The app is in front again: true when the screen opened clean (the first time, or after `cleanAfter` away).
@@ -140,6 +166,7 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
         guard let opening = read.opening else { return }
         guard hasRows else {
             greeting = opening.greeting
+            greetingSubtitle = opening.subtitle
             parts = opening.parts.compactMap { part in
                 let rows = CardRow.rows(of: part.refs.filter { read.ask($0)?.isAnswerable == true }, ask: read.ask)
                 guard !rows.isEmpty else { return nil }
@@ -162,6 +189,7 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
             let part = Part(
                 part: .questions, says: questions.says, top: (had?.top ?? []) + [.voices], more: had?.more ?? [])
             greeting = opening.greeting
+            greetingSubtitle = opening.subtitle
             if let at = parts.firstIndex(where: { $0.part == .questions }) {
                 parts[at] = part
             } else {

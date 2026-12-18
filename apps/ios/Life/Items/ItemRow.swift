@@ -44,9 +44,7 @@ struct ItemRow: View {
     /// Long press on any row: Later (with its server-chosen return time when `askAgainAt` is present; works online and
     /// offline) or Copy title. Done and Drop live only on the card, where their closure scope shows first (Group 1 Home).
     @ViewBuilder private var menu: some View {
-        if let ownerRequest = ask.requestForOwner, ask.isAnswerable, !life.cards.isQueued(ask.ref),
-            !ownerRequest.isAboutWho, let laterEffect = ownerRequest.laterEffect(now: life.now())
-        {
+        if let laterEffect = ask.rowLongPressLaterEffect(isQueued: life.cards.isQueued(ask.ref), now: life.now()) {
             Button {
                 let target = life.pairedLife
                 Task { await life.later(ask.ref, for: target) }

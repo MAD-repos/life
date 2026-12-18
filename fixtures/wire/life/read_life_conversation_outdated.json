@@ -133,8 +133,9 @@
   ],
   "opening": {
     "asks": [],
-    "greeting": "Hi. Nothing's waiting on you.",
-    "parts": []
+    "greeting": "Hi",
+    "parts": [],
+    "subtitle": "Nothing's waiting on you."
   },
   "version": "fixed"
 }

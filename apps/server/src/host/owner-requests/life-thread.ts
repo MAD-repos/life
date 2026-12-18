@@ -658,6 +658,7 @@ const OPENING_PARTS: readonly { part: OpeningPart; says: string }[] = [
 
 /**
  * What his phone's opening screen shows (his ask of 4 Dec 2026), as Life says it: `greeting` ("Hi", his pick of 5 Dec 2026);
+ * `subtitle` ("Nothing's waiting on you." when `parts` is empty, omitted otherwise);
  * `parts`, each of `OPENING_PARTS` with its line and the refs of the open checks in it (`openingPartOf`), in his inbox's
  * order (`inboxOrderOf`), an empty one left out; `asks`, the item (`itemOf`) of each of those refs `inThread` lacks (a
  * your move card, an ending check), so the phone draws every row from this read, then his your move cards he ended
@@ -693,8 +694,9 @@ const openingOf = <I, E>(
       .filter((c) => !inThread.has(c.ref))
       .map((c): I | E => itemOf(c))
       .concat(ended),
-    greeting: parts.length ? "Hi" : "Hi. Nothing's waiting on you.",
+    greeting: "Hi",
     parts,
+    ...(parts.length === 0 ? { subtitle: "Nothing's waiting on you." } : {}),
   };
 };
 

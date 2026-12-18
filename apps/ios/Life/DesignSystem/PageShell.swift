@@ -59,12 +59,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
     /// Top inset below the navigation bar applied outside the scroll viewport so a floating toast (`ToastHost`) stays
     /// clear of a page’s title at rest and throughout scrolling on every device height (SHARED-RULES §5).
     private var toastClearance: CGFloat {
-        guard let toasts, !toasts.stack.shown.isEmpty else { return Metrics.Spacing.zero }
-        if toasts.shownBottom > 0, pageTopY > 0 {
-            return max(Metrics.Spacing.zero, toasts.shownBottom - pageTopY + Metrics.Spacing.m)
-        }
-        let toastHeight = toasts.shownHeight > 0 ? toasts.shownHeight : Metrics.tapTarget
-        return toastHeight + Metrics.Spacing.m
+        toasts?.clearance(above: pageTopY) ?? Metrics.Spacing.zero
     }
 
     /// Bottom padding tall enough that the last answer and its effect line scroll completely clear of `BottomBarFade`.

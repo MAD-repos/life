@@ -9,22 +9,26 @@ import Testing
 private let t0 = Date(timeIntervalSince1970: 1_795_111_200)
 private let minute: TimeInterval = 60
 
-/// A first page: `refs` as its asks, `opening` the refs of what waits on him now, `questions` Life's questions.
+/// A first page: `refs` as its asks, `opening` the refs of what waits on him now, `questions` Life's questions,
+/// `done` done or still on.
 private func read(
-    _ refs: [(String, String)], opening: [String], questions: [String] = [],
-    state: (String) -> String = { _ in "needs_you" }
+    _ refs: [(String, String)], opening: [String], questions: [String] = [], done: [String] = [],
+    state: (String) -> String = { _ in "needs_you" },
+    askAgainAt: (String) -> String? = { _ in nil }
 ) throws -> ThreadRead {
     let items = refs.map { ref, group in
-        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state(ref))","isOpen":\#(state(ref) != "settled"),"requestForOwner":{"ref":"\#(ref)","cardVersion":"0000000000000000","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
+        let askAgainField = askAgainAt(ref).map { #","askAgainAt":"\#($0)""# } ?? ""
+        return
+            #"{"kind":"ask","ref":"\#(ref)","state":"\#(state(ref))","isOpen":\#(state(ref) != "settled"),"requestForOwner":{"ref":"\#(ref)","cardVersion":"0000000000000000","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]\#(askAgainField)}}"#
     }
     func part(_ name: String, _ refs: [String]) -> String {
         #"{"part":"\#(name)","says":"\#(name)","refs":[\#(refs.map { #""\#($0)""# }.joined(separator: ","))]}"#
     }
     // As Life sends it: an empty part left out, and with none, nothing waits.
-    let parts = [("now", opening), ("questions", questions)].filter { !$0.1.isEmpty }.map(part)
-    let greeting = parts.isEmpty ? "Hi Kit! Nothing's waiting on you." : "Hi Kit!"
+    let parts = [("now", opening), ("questions", questions), ("done", done)].filter { !$0.1.isEmpty }.map(part)
+    let subtitleField = parts.isEmpty ? #","subtitle":"Nothing's waiting on you.""# : ""
     return try ThreadRead.parsed(
-        #"{"opening":{"greeting":"\#(greeting)","asks":[],"parts":[\#(parts.joined(separator: ","))]},"items":[\#(items.joined(separator: ","))]}"#
+        #"{"opening":{"greeting":"Hi Kit!","asks":[],"parts":[\#(parts.joined(separator: ","))]\#(subtitleField)},"items":[\#(items.joined(separator: ","))]}"#
     )
 }
 
@@ -140,10 +144,10 @@ private extension OpeningScreen {
     var late = OpeningScreen()
     late.came(at: t0)
     late.take(try read([], opening: []), at: t0)
-    #expect(late.parts.isEmpty && late.greeting == "Hi Kit! Nothing's waiting on you.")
+    #expect(late.parts.isEmpty && late.greeting == "Hi Kit!" && late.greetingSubtitle == "Nothing's waiting on you.")
     late.take(try read([("v1", "voice")], opening: [], questions: ["v1"]), at: t0 + minute)
-    // Something waits now: the greeting no longer says nothing does.
-    #expect(late.rows(.questions).top == ["voices"] && late.greeting == "Hi Kit!")
+    // Something waits now: the subtitle clears.
+    #expect(late.rows(.questions).top == ["voices"] && late.greeting == "Hi Kit!" && late.greetingSubtitle == nil)
     late.take(
         try read([("v1", "voice"), ("v2", "voice")], opening: [], questions: ["v1", "v2"]), at: t0 + 2 * minute)
     #expect(late.rows(.questions).top == ["voices"] && late.brought.isEmpty)
@@ -419,26 +423,127 @@ private extension OpeningScreen {
     #expect(!opening.showsMore.contains(.now))
 }
 
-@Test func greetingHeadlineSplitsAllClearSubtitleCleanly() throws {
+@Test func greetingAndSubtitleBindDirectlyToWireFields() throws {
     var empty = OpeningScreen()
-    #expect(empty.greetingHeadline == "Hi" && empty.greetingSubtitle == nil)
+    #expect(empty.greeting == nil && empty.greetingSubtitle == nil)
 
     empty.came(at: t0)
     empty.take(try read([], opening: []), at: t0)
-    #expect(empty.greeting == "Hi Kit! Nothing's waiting on you.")
-    #expect(empty.greetingHeadline == "Hi Kit!")
-    #expect(empty.greetingSubtitle == "Nothing’s waiting on you.")
+    #expect(empty.greeting == "Hi Kit!")
+    #expect(empty.greetingSubtitle == "Nothing's waiting on you.")
 
-    var plainAllClear = OpeningScreen()
-    plainAllClear.came(at: t0)
-    let wire = try ThreadRead.parsed(
-        #"{"opening":{"greeting":"Hi. Nothing's waiting on you.","asks":[],"parts":[]},"items":[]}"#)
-    plainAllClear.take(wire, at: t0)
-    #expect(plainAllClear.greetingHeadline == "Hi")
-    #expect(plainAllClear.greetingSubtitle == "Nothing’s waiting on you.")
+    let encoded = try JSONEncoder().encode(empty)
+    let decoded = try JSONDecoder().decode(OpeningScreen.self, from: encoded)
+    #expect(decoded.greeting == "Hi Kit!" && decoded.greetingSubtitle == "Nothing's waiting on you.")
+
+    // Real wire fixture for empty opening carries separate greeting and subtitle fields.
+    let fixture = try ThreadRead.parsed(try wireText("life/read_life_conversation.json"))
+    var fromFixture = OpeningScreen()
+    fromFixture.came(at: t0)
+    fromFixture.take(fixture, at: t0)
+    #expect(fromFixture.greeting == "Hi")
+    #expect(fromFixture.greetingSubtitle == "Nothing's waiting on you.")
 
     var active = OpeningScreen()
     active.came(at: t0)
     active.take(try read([("d1", "agent question")], opening: ["d1"]), at: t0)
-    #expect(active.greetingHeadline == "Hi Kit!" && active.greetingSubtitle == nil)
+    #expect(active.greeting == "Hi Kit!" && active.greetingSubtitle == nil)
+}
+
+@Test func longPressLaterAppearsOnlyWithAskAgainAt() throws {
+    let askAgainISO = "2026-11-21T09:00:00Z"
+    let page = try read(
+        [
+            ("with-time", "agent question"),
+            ("no-time", "agent question"),
+            ("settled", "agent question"),
+            ("voice-ask", "voice"),
+            ("guessed", "guessed person"),
+        ],
+        opening: ["with-time", "no-time"],
+        questions: ["voice-ask", "guessed"],
+        state: { $0 == "settled" ? "settled" : "needs_you" },
+        askAgainAt: { $0 == "no-time" ? nil : askAgainISO }
+    )
+    let withTime = try #require(page.ask("with-time"))
+    let noTime = try #require(page.ask("no-time"))
+    let settled = try #require(page.ask("settled"))
+    let voice = try #require(page.ask("voice-ask"))
+    let guessed = try #require(page.ask("guessed"))
+
+    // Answerable card with askAgainAt gets Later in its row long-press menu.
+    #expect(withTime.rowLongPressLaterEffect(isQueued: false, now: t0) != nil)
+    // Queued, missing askAgainAt, settled, or identity checks hide Later.
+    #expect(withTime.rowLongPressLaterEffect(isQueued: true, now: t0) == nil)
+    #expect(noTime.rowLongPressLaterEffect(isQueued: false, now: t0) == nil)
+    #expect(settled.rowLongPressLaterEffect(isQueued: false, now: t0) == nil)
+    #expect(voice.rowLongPressLaterEffect(isQueued: false, now: t0) == nil)
+    #expect(guessed.rowLongPressLaterEffect(isQueued: false, now: t0) == nil)
+}
+
+@Test func donePartGroupsLooksDoneAndStillOpenInFoldedAndExpandedStates() throws {
+    let refs: [(String, String)] = [
+        ("end:1", "ending"),
+        ("end:2", "ending"),
+        ("open:1", "your move"),
+        ("open:2", "your move"),
+        ("open:3", "your move"),
+    ]
+    let page = try read(refs, opening: [], done: refs.map(\.0))
+    var opening = OpeningScreen()
+    opening.came(at: t0)
+    opening.take(page, at: t0)
+    let donePart = try #require(opening.parts.first { $0.part == .done })
+    let isEnding: (String) -> Bool = { page.ask($0)?.requestForOwner?.group == .ending }
+
+    // Folded state is already grouped so existing rows stay stationary when expanded.
+    let foldedGroups = OpeningScreen.doneGroups(of: opening.visibleRows(for: donePart), isEnding: isEnding)
+    #expect(
+        foldedGroups == [
+            .init(kind: .looksDone, rows: [.ask("end:1"), .ask("end:2")]),
+            .init(kind: .stillOpen, rows: [.ask("open:1")]),
+        ])
+
+    // Expanded state keeps the exact folded rows in place and reveals the rest beneath.
+    opening.showMore(.done)
+    let expandedGroups = OpeningScreen.doneGroups(of: opening.visibleRows(for: donePart), isEnding: isEnding)
+    #expect(
+        expandedGroups == [
+            .init(kind: .looksDone, rows: [.ask("end:1"), .ask("end:2")]),
+            .init(kind: .stillOpen, rows: [.ask("open:1"), .ask("open:2"), .ask("open:3")]),
+        ])
+}
+
+@MainActor @Test func pinnedShowLessAppearsOnlyWhenExpandedWithMoreAndScrollsBackToSectionHeader() throws {
+    let shortRefs = [("q1", "new matter"), ("q2", "new matter")]
+    let longRefs = (1...6).map { ("d\($0)", "agent question") }
+    let page = try read(shortRefs + longRefs, opening: longRefs.map(\.0), questions: shortRefs.map(\.0))
+    let thread = LifeThread(api: FakeLife(), cache: nil, now: { t0 })
+    #expect(thread.came())
+    thread.takeOpening(page, at: t0)
+
+    let nowPart = try #require(thread.opening.parts.first { $0.part == .now })
+    let questionsPart = try #require(thread.opening.parts.first { $0.part == .questions })
+
+    // Folded: neither section shows a pinned Show less.
+    #expect(!thread.opening.showsPinnedShowLess(for: nowPart))
+    #expect(!thread.opening.showsPinnedShowLess(for: questionsPart))
+
+    // A short section with no hidden rows never shows Show less even if showMore is called.
+    thread.showMore(.questions)
+    #expect(!thread.opening.showsPinnedShowLess(for: questionsPart))
+
+    // Expanding a section with hidden rows shows pinned Show less; manual scroll pauses auto-follow.
+    thread.showMore(.now)
+    #expect(thread.opening.showsPinnedShowLess(for: nowPart))
+    thread.scroll.paused = true
+
+    // Tapping pinned Show less collapses the section and aims ThreadScroll back at that section's header.
+    thread.showLess(.now)
+    #expect(!thread.opening.showsPinnedShowLess(for: nowPart))
+    #expect(!thread.scroll.paused)
+    #expect(thread.scroll.target == .focus(OpeningScreen.partScrollTarget(.now)))
+    #expect(OpeningScreen.openingPart(fromScrollTarget: OpeningScreen.partScrollTarget(.now)) == .now)
+    let move = thread.scroll.move(latest: nil, frame: .init(top: 120, height: 44), viewport: 600)
+    #expect(move?.destination == .offset(120))
 }

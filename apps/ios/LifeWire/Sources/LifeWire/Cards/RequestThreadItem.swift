@@ -149,6 +149,13 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
         case .needsYou, .unknown: return .bullet
         }
     }
+
+    /// Subtitle under "Later" in a thread row's long-press menu: non-nil only when the card is answerable, not queued,
+    /// not an identity check, and carries a server-chosen `askAgainAt` (SHARED-RULES §11, Group 1 Home).
+    public func rowLongPressLaterEffect(isQueued: Bool, now: Date) -> String? {
+        guard isAnswerable, !isQueued, let ownerRequest = requestForOwner, !ownerRequest.isAboutWho else { return nil }
+        return ownerRequest.laterEffect(now: now)
+    }
 }
 
 /// The mark before an ask's row (`RequestThreadItem.marker`).
@@ -283,6 +290,7 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
             public let says: String
         }
         public let greeting: String
+        public let subtitle: String?
         public let parts: [Part]
     }
 

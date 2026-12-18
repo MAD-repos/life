@@ -13,6 +13,8 @@ struct ThreadView: View {
     @State private var viewport: CGFloat = 0
     @State private var isKeyboardShown = false
     @State private var measured: TargetFrame?
+    @State private var partFrames: [OpeningPart: ThreadScroll.Frame] = [:]
+    @State private var partHeaderHeights: [OpeningPart: CGFloat] = [:]
     @State private var threadTopY: CGFloat = 0
     @Environment(\.designCatalog) private var catalog
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
@@ -26,18 +28,10 @@ struct ThreadView: View {
     /// Top inset applied outside the scroll viewport so floating toasts (`ToastHost`) stay clear of "Hi", rows, and
     /// pinned section headers both at rest and when tapped open (SHARED-RULES §5, Group 1 Home).
     private var toastClearance: CGFloat {
-        guard let toasts, !toasts.stack.shown.isEmpty else { return Metrics.Spacing.zero }
-        if toasts.shownBottom > 0, threadTopY > 0 {
-            return max(Metrics.Spacing.zero, toasts.shownBottom - threadTopY + Metrics.Spacing.m)
-        }
-        let toastHeight = toasts.shownHeight > 0 ? toasts.shownHeight : Metrics.tapTarget
-        return toastHeight + Metrics.Spacing.m
+        toasts?.clearance(above: threadTopY) ?? Metrics.Spacing.zero
     }
 
     private var opening: OpeningScreen { thread.opening }
-    private var isAnyPartExpanded: Bool {
-        opening.parts.contains { opening.showsMore.contains($0.part) && !$0.more.isEmpty }
-    }
     /// A quick answer is sent as his words.
     private var actions: BlockActions {
         BlockActions(say: { words in
@@ -64,8 +58,7 @@ struct ThreadView: View {
             )
         }
         ForEach(opening.parts, id: \.part) { part in
-            let isOpen = opening.showsMore.contains(part.part)
-            let isExpanded = isOpen && !part.more.isEmpty
+            let isExpanded = opening.showsPinnedShowLess(for: part)
             let visible = opening.visibleRows(for: part)
             // Keep one stable Section per part with a constant-height header and update expansion without
             // `withAnimation` so `LazyVStack` never cross-fades newly revealed rows over sections sliding down below;
@@ -73,11 +66,18 @@ struct ThreadView: View {
             Section {
                 CardList(
                     rows: visible,
-                    sections: part.part == .done && isOpen ? doneSubsections(of: visible) : nil,
+                    sections: part.part == .done ? doneSubsections(of: visible) : nil,
                     more: opening.nextPageCount(for: part),
                     moreLeft: opening.remainingCount(for: part),
                     showMore: { thread.showMore(part.part) }
                 )
+                .onGeometryChange(for: CGRect.self) {
+                    $0.frame(in: .named("threadContent"))
+                } action: { rect in
+                    let height = partHeaderHeights[part.part] ?? Metrics.tapTarget
+                    let top = max(0, rect.minY - height - catalog.number("thread.itemGap"))
+                    partFrames[part.part] = ThreadScroll.Frame(top: top, height: height)
+                }
             } header: {
                 HStack(spacing: Metrics.Spacing.s) {
                     Text(part.says)
@@ -85,6 +85,7 @@ struct ThreadView: View {
                         .fontWeight(.semibold)
                         .foregroundStyle(Palette.fg)
                         .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: Metrics.Spacing.s)
                     if isExpanded {
                         Button {
@@ -98,18 +99,22 @@ struct ThreadView: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget, alignment: .leading)
                 .background(Palette.bg)
-                .accessibilityAddTraits(.isHeader)
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: { height in
+                    partHeaderHeights[part.part] = height
+                }
             }
         }
     }
 
     @ViewBuilder private var openingGreeting: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            Text(opening.greetingHeadline)
+            Text(opening.greeting ?? "Hi")
                 .font(.greeting)
                 .foregroundStyle(Palette.fg)
                 .accessibilityAddTraits(.isHeader)
-            if let subtitle = opening.greetingSubtitle {
+            if let subtitle = opening.greetingSubtitle, !subtitle.isEmpty {
                 Text(subtitle)
                     .font(.threadBody)
                     .foregroundStyle(Palette.fg.opacity(Metrics.Opacity.notSent))
@@ -120,23 +125,19 @@ struct ThreadView: View {
         .padding(.top, Metrics.Spacing.xs)
     }
 
-    /// Splits expanded "Done, or still on?" rows into "Looks done" (`group == .ending`) and "Still open"
-    /// (remaining open steps), matching the server's order (`life-thread.ts`).
+    /// Splits "Done, or still on?" rows into "Looks done" (`group == .ending`) and "Still open"
+    /// (remaining open steps) in both folded and expanded states, matching the server's order (`life-thread.ts`).
     private func doneSubsections(of rows: [CardRow]) -> [CardList.Subsection]? {
-        var looksDone: [CardRow] = []
-        var stillOpen: [CardRow] = []
-        for row in rows {
-            if case .ask(let ref) = row, life.cards.ask(ref)?.requestForOwner?.group == .ending {
-                looksDone.append(row)
-            } else {
-                stillOpen.append(row)
-            }
+        let groups = OpeningScreen.doneGroups(of: rows) {
+            life.cards.ask($0)?.requestForOwner?.group == .ending
         }
-        guard !looksDone.isEmpty || !stillOpen.isEmpty else { return nil }
-        return [
-            CardList.Subsection(title: PhoneCopy.looksDone, rows: looksDone),
-            CardList.Subsection(title: PhoneCopy.stillOpen, rows: stillOpen),
-        ].filter { !$0.rows.isEmpty }
+        guard !groups.isEmpty else { return nil }
+        return groups.map { group in
+            CardList.Subsection(
+                title: group.kind == .looksDone ? PhoneCopy.looksDone : PhoneCopy.stillOpen,
+                rows: group.rows
+            )
+        }
     }
 
     private func target(latest: UUID?) -> ThreadScroll.Target {
@@ -144,10 +145,17 @@ struct ThreadView: View {
         return thread.scroll.target
     }
 
+    private func frame(for target: ThreadScroll.Target) -> ThreadScroll.Frame? {
+        if measured?.target == target { return measured?.frame }
+        if case .focus(let id) = target, let part = OpeningScreen.openingPart(fromScrollTarget: id) {
+            return partFrames[part]
+        }
+        return nil
+    }
+
     private func move(latest: UUID?) -> ThreadScroll.Move? {
         let target = target(latest: latest)
-        return thread.scroll.move(
-            latest: latest, frame: measured?.target == target ? measured?.frame : nil, viewport: viewport)
+        return thread.scroll.move(latest: latest, frame: frame(for: target), viewport: viewport)
     }
 
     /// The one coordinate space for explicit moves; keyboard and bar insets remain SwiftUI's.
@@ -340,9 +348,6 @@ struct ThreadView: View {
             }
         }
         .fadesBelowToast(isShown: toastClearance > 0)
-        .mask {
-            Rectangle().ignoresSafeArea(edges: isAnyPartExpanded && toastClearance == 0 ? .bottom : .all)
-        }
         .padding(.top, toastClearance)
         .motion(Motion.toast, value: toastClearance)
         .onGeometryChange(for: CGFloat.self) {

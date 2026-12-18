@@ -227,8 +227,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - Out of reach, one toast says so for the whole app,
   over both tabs and every page pushed on them, the thread included ("You're offline" when the phone
   has no network, "Your computer isn't answering" when it has one but Life doesn't answer, with "since 5:00 PM"). A tap
-  shows what that means where he is: on the Life tab that messages in his name aren't sent until the computer answers, how many of
-  his answers wait ("2 answers wait for your computer.") and "Nothing is lost."; on Messaging
+  shows what that means where he is: on the Life tab that Life can't send messages while his computer is offline
+  ("Life can't send messages while your computer is offline. You'll still choose what to send."), how many of his
+  answers wait ("2 answers wait for your computer. If anything changed, Life shows it again before closing it.") and
+  "Nothing is lost."; on Messaging
   that chat changes wait for the computer. Once Life answers it reads "Back online" (with "· 1 sent" when his waiting
   answers went, or "Back · caught up" when they were dropped) for 4 s, then goes. A sheet covers it, so a Messaging
   sheet (forward, chat info, edited versions, Messaging's settings) repeats the notice inline at its top. On Messaging
