@@ -560,7 +560,7 @@ const RUNS_PROGRAMS =
 const isUsingClaudeSdk = (text: string) =>
   text.includes("@anthropic-ai/claude-agent-sdk");
 
-// Life's own model calls are its providers' (`models/providers/`); the agent service drives no runtime until agents return on the embedded T3;
+// Life's own model calls are its providers' (`models/providers/`); the agent service's runtimes run inside the embedded T3, never a model CLI of their own;
 // voice.ts starts voice's Mac helper (its summaries on managed Codex) and that Codex's own sign-in;
 // host/messaging/sign-in.ts installs Claude Code and runs its own sign-in, never a model call.
 test("only Life's providers and voice start the model CLIs", async () => {
