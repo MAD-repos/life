@@ -32,6 +32,10 @@ import {
   isTakenOverOf,
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
+import {
+  readSubmittedRequestVersion,
+  readSubmittedRequestVersionAndClosures,
+} from "../../memory/owner-requests/submitted-request-version-reads";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import {
   CORRECTIONS,
@@ -45,10 +49,6 @@ import { readVisibleCards } from "../messaging/chat-draft-visibility";
 import { answerWithResult } from "./answer-result";
 import { undoOf } from "./answer-undo";
 import { readPendingOwnerRequests } from "./inbox";
-import {
-  readSubmittedRequestVersion,
-  readSubmittedRequestVersionAndClosures,
-} from "../../memory/owner-requests/submitted-request-version-reads";
 
 // Consumer-level tests for vertical 1 S2b:
 // 1. Draft cards expose distinct non-outgoing options for "I'll handle it" (role: "take-over") and "No reply needed"
@@ -655,7 +655,7 @@ test("S2b P1 safety: draft card whose subject is the matter with several steps c
   }
 });
 
-test("S2b P2 hand edit: 3-option draft card folds to 5 options on read, edits cleanly without hitting max-4 storage cap, and keeps take-over + no-reply on the copy", async () => {
+test("S2b P2 hand edit: 3-option draft card folds to 5 options on read, edits in place without hitting max-4 storage cap, and keeps take-over + no-reply on the same card", async () => {
   const cardId = "dec_2b0000000009";
   seedDraftCard({
     id: cardId,
@@ -675,17 +675,18 @@ test("S2b P2 hand edit: 3-option draft card folds to 5 options on read, edits cl
     { bubbles: [{ i: 0, text: "See you at seven instead." }] },
     NOW
   );
-  expect(edited.id).not.toBe(cardId);
+  expect(edited.id).toBe(cardId);
   expect(edited.cardVersion).toMatch(/^[0-9a-f]{16}$/);
 
-  const copy = readAll().get(edited.id);
+  const copy = readAll().get(cardId);
+  expect(copy?.handEditedAt).toBe(NOW.toISOString());
   expect(copy?.askedOptions).toHaveLength(3);
   expect(copy?.options.some((o) => o.takesOver === true)).toBe(true);
   expect(copy?.options.some((o) => o.id === "no-reply")).toBe(true);
 
-  // The hand-edited copy is answerable in inbox with the returned cardVersion.
+  // The hand-edited card is answerable in inbox with the returned cardVersion.
   const cards = await readInboxCards();
-  const inboxCopy = cards.find((c) => c.ref === edited.id);
+  const inboxCopy = cards.find((c) => c.ref === cardId);
   expect(inboxCopy?.cardVersion).toBe(edited.cardVersion);
   expect(inboxCopy?.options.some((o) => o.role === "take-over")).toBe(true);
   expect(inboxCopy?.options.some((o) => o.closes !== undefined)).toBe(true);
