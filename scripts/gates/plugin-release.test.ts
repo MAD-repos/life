@@ -115,7 +115,7 @@ const shippedOf = (file: string): string => {
 };
 
 it("the Claude plugin payload matches its release version and digest", () => {
-  // Every file the plugin ships: its hooks, skills, wire (`agent-tool-wire.ts`), manifest and marketplace; never a test.
+  // Every file the plugin ships: its skills, wire (`agent-tool-wire.ts`), manifest, connector config and marketplace; never a test.
   const files = repoFiles(LIFE_CODE_DIR, [PLUGIN], [""]).filter(
     (file) => !file.endsWith(".test.ts")
   );

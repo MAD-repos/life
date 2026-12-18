@@ -9,15 +9,13 @@ import { sha256Hex } from "../../../core/hash";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { AGENT_ACTS, LIFE_CODE_DIR } from "../../../core/paths";
-import { isOwnLife } from "../../../core/platform";
+import { isOwnLife, WINDOWS } from "../../../core/platform";
 import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
 import {
   claudeInstalled,
   claudeProgram,
-  readClaudeLoginDir,
-} from "../../../models/providers/claude";
-import {
   managedModelOf,
+  readClaudeLoginDir,
   resolveManagedCodex,
 } from "../../../models/runtime-auth";
 import { openAgentServiceStore } from "../../store/agent-service-writes";
@@ -39,6 +37,7 @@ import {
   CLAUDE_INSTANCE,
   claudeInstanceOf,
   claudeLaunchArgsOf,
+  writeClaudeHome,
   writeClaudeRules,
 } from "./t3-claude-home";
 import type { T3Client, T3Endpoint } from "./t3-client";
@@ -129,8 +128,6 @@ export interface T3RuntimeDeps {
   writeRules: (runtime: T3RuntimeName, home: string, rules: string) => void;
 }
 
-/** How far back a crash-cut native note is read again when T3 comes up: past the agent service's longest outage worth healing. */
-
 /** The bridge script: bundled under the app's resources (`scripts/packaging/helper.ts`), the source in a checkout. */
 const SHIM = ["js", "ts"]
   .map((e) =>
@@ -161,7 +158,7 @@ export function toolBridgesOf(
         { name: "BUN_BE_BUN", value: "1" },
         { name: T3_TOOL_ENV.claimUrl, value: claimUrl },
         { name: T3_TOOL_ENV.door, value: door },
-        // Sensitive: T3 keeps it from every client, its read-only viewer included.
+        // Sensitive: T3 keeps it from every client, the owner's own T3 app included.
         { name: T3_TOOL_ENV.secret, sensitive: true, value: t3BridgeSecret() },
       ],
       type: "stdio",
@@ -225,13 +222,15 @@ function prepareClaude(guardEnv: Record<string, string>) {
     throw new Error("Claude Code is not installed on this machine");
   }
   const home = join(EMBEDDED_T3_BASE, "claude");
+  const loginDir = readClaudeLoginDir();
+  writeClaudeHome(home, loginDir, isOwnLife());
   return {
     home,
     instance: claudeInstanceOf({
       binary,
       env: { ...cliEnv(), ...guardEnv },
-      launchArgs: claudeLaunchArgsOf(home),
-      loginDir: readClaudeLoginDir(),
+      launchArgs: claudeLaunchArgsOf(home, isOwnLife()),
+      loginDir,
     }),
   };
 }
@@ -246,7 +245,20 @@ function preparePi() {
 }
 
 /** The real preparation: each runtime's instance, one failing never keeping the other off; the tool bridges for both. */
-async function prepareReal(): Promise<T3Prepared> {
+export async function prepareT3Providers(
+  windows = WINDOWS
+): Promise<T3Prepared> {
+  // Setup's memory login is independent. No Windows agent probes, logins or tools
+  // until the packaged provider, its hooks and a full turn are verified together.
+  if (windows) {
+    const why = "Life’s agents aren’t available on Windows yet.";
+    return {
+      blocked: { claude: why, codex: why, pi: why },
+      homes: {},
+      mcpServers: {},
+      providerInstances: {},
+    };
+  }
   if (SHIM === undefined) {
     throw new Error(
       "Life's T3 tool bridge is missing: no agent starts without its tools"
@@ -343,7 +355,7 @@ export const REAL_T3_RUNTIME_DEPS: T3RuntimeDeps = {
       db.close();
     }
   },
-  prepare: prepareReal,
+  prepare: prepareT3Providers,
   spendingStop: inTurnSpendingStop,
   unnotedSessions: () => {
     const db = openAgentServiceStore();
@@ -358,7 +370,7 @@ export const REAL_T3_RUNTIME_DEPS: T3RuntimeDeps = {
   writeRules: (runtime, home, rules) =>
     runtime === "codex"
       ? writeCodexInstructions(home, rules, undefined, isOwnLife())
-      : writeClaudeRules(home, rules),
+      : writeClaudeRules(home, rules, readClaudeLoginDir(), isOwnLife()),
 };
 
 /** A turn under way on a thread. */
@@ -379,11 +391,24 @@ interface Running {
 }
 
 const linkOf = (threadId: string) => `t3-thread:${threadId}`;
+
+/** A thread's or project's title in the owner's T3 app, tagged as Life's ("Life · …"); a title already tagged, or Life's own name, kept. */
+export const lifeTitleOf = (title: string) => {
+  const t = title.trim();
+  return t === "Life" || t.startsWith("Life · ") ? t : `Life · ${t}`;
+};
 const projectIdOf = (folder: string) =>
   `life-${sha256Hex(folder).slice(0, 16)}`;
 
-/** The scope of the owner's own T3 app on the embedded server: it reads every thread, and acts in none. */
-export const T3_VIEWER_SCOPES = ["orchestration:read"];
+/**
+ * The scopes of the owner's own T3 app on the embedded server: it reads every thread and starts, steers and stops them
+ * (the owner's ruling of 18 Dec 2026). Never `settings:write`, `providers:manage` or `access:write`: those would let a
+ * client undo the settings Life holds (`T3_SETTINGS_LIFE_HOLDS`) or mint more access; never a terminal or files.
+ */
+export const T3_OWNER_PAIRING_SCOPES = [
+  "orchestration:read",
+  "orchestration:operate",
+];
 
 /** Logs a side step's failure that the run carries on without (a stop, a steer, an unload). */
 const observed = (what: string) => (error: unknown) => {
@@ -395,10 +420,10 @@ const observed = (what: string) => (error: unknown) => {
   });
 };
 
-/** The embedded T3 server's runtimes, sharing its one server, its threads and their unloads; and the one-use pairing credential for his own T3 app, read-only. */
+/** The embedded T3 server's runtimes, sharing its one server, its threads and their unloads; and the one-use pairing credential for his own T3 app (`T3_OWNER_PAIRING_SCOPES`). */
 export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   runtime: (name: T3RuntimeName) => Runtime;
-  viewerCredential: () => Promise<{
+  ownerPairingCredential: () => Promise<{
     credential: string;
     expiresAt: string;
     url: string;
@@ -735,7 +760,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
           if (!r.projects.has(projectId)) {
             await r.client.createProject(
               projectId,
-              basename(agent.folder) || "Life",
+              lifeTitleOf(basename(agent.folder) || "Life"),
               agent.folder
             );
             r.projects.add(projectId);
@@ -748,7 +773,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
             projectId,
             runtimeMode: "full-access",
             threadId,
-            title: agent.title,
+            title: lifeTitleOf(agent.title),
             workspaceStrategy: { type: "root" },
           });
         }
@@ -849,11 +874,11 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
 
   return {
     runtime,
-    viewerCredential: async () => {
+    ownerPairingCredential: async () => {
       const r = await up();
       const c = await r.client.pairingCredential(
-        T3_VIEWER_SCOPES,
-        "Life (read-only)"
+        T3_OWNER_PAIRING_SCOPES,
+        "Life (owner)"
       );
       return { ...c, url: r.server.url };
     },

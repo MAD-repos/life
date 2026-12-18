@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -10,23 +11,15 @@ extension EnvironmentValues {
     @Entry var isDuoSplitPane = false
 }
 
-/// Pure geometry rule for the iPhone Duo card contract (SHARED-RULES §9):
-/// - Folded and open portrait: one column, capped at `Metrics.cardReadingWidth` (560 pt).
-/// - Open landscape (wide and tall enough not to be a folded phone held sideways): two panes side by side — left pane
-///   for question, context and proof; right pane for outgoing words or decision and all answers together.
-enum DuoCardLayout {
-    static func isSplit(width: CGFloat, height: CGFloat) -> Bool {
-        width >= Metrics.duoSplitMinWidth && height >= Metrics.duoSplitMinHeight && width > height
-    }
-}
-
 /// The scroll of a page pushed over the thread (Asks, Matters, People): full-bleed, so its content glides behind the
 /// system's top bar and the persistent `AskField` (`.scrollEdgeEffectStyle(.soft, for: .vertical)`).
 ///
-/// Supports the shared iPhone Duo card contract (SHARED-RULES §9):
+/// Supports the shared iPhone Duo card contract (SHARED-RULES §9) with one stable view tree (`PagePanesLayout`):
 /// - Folded and open portrait: one column, capped around 560 pt wide and centred.
-/// - Open landscape (when a `decision` pane is provided): left pane = question, context and proof; right pane =
-///   outgoing words or decision with destination and all answers together. Scroll positions survive rotation.
+/// - Open landscape (when an `actions` pane is provided): left pane = question, context and proof; right pane =
+///   outgoing words or decision with destination and all answers together.
+/// - Because the view tree never swaps branches across rotation, child `@State` (including `SignInForm` and
+///   in-progress picks) stays intact and scroll offsets map cleanly via `DuoCardLayout`.
 struct PageShell<Content: View, Actions: View, Trailing: View>: View {
     var trailingLabel: String?
     private let hasActionsPane: Bool
@@ -35,17 +28,41 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
     @ViewBuilder var actions: () -> Actions
     @ViewBuilder var trailing: () -> Trailing
     // periphery:ignore - read through `$`, which Periphery misses on `@State`
+    @State private var singlePosition = ScrollPosition()
+    // periphery:ignore - read through `$`, which Periphery misses on `@State`
     @State private var contextPosition = ScrollPosition()
     // periphery:ignore - read through `$`, which Periphery misses on `@State`
     @State private var actionsPosition = ScrollPosition()
     @State private var containerSize: CGSize = .zero
+    @State private var pageTopY: CGFloat = 0
+    @State private var contextHeight: CGFloat = 0
+    @State private var actionsHeight: CGFloat = 0
+    @State private var scrollState = DuoCardLayout.ScrollState()
+    @State private var liveContextOffset: CGFloat = 0
+    @State private var liveActionsOffset: CGFloat = 0
+    @State private var pendingRestore: PendingScrollRestore?
+    @State private var scrollRestoreTask: Task<Void, Never>?
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(Toasts.self) private var toasts: Toasts?
 
+    private enum PendingScrollRestore: Equatable {
+        case toSplit(context: Double, actions: Double)
+        case toSingle(y: Double, needsContextHeight: Bool)
+    }
+
+    private struct ScrollMetrics: Equatable {
+        let offsetY: CGFloat
+        let contentHeight: CGFloat
+        let containerHeight: CGFloat
+    }
+
     /// Top inset below the navigation bar applied outside the scroll viewport so a floating toast (`ToastHost`) stays
-    /// clear of a page’s title at rest and throughout scrolling (SHARED-RULES §5).
+    /// clear of a page’s title at rest and throughout scrolling on every device height (SHARED-RULES §5).
     private var toastClearance: CGFloat {
         guard let toasts, !toasts.stack.shown.isEmpty else { return Metrics.Spacing.zero }
+        if toasts.shownBottom > 0, pageTopY > 0 {
+            return max(Metrics.Spacing.zero, toasts.shownBottom - pageTopY + Metrics.Spacing.m)
+        }
         let toastHeight = toasts.shownHeight > 0 ? toasts.shownHeight : Metrics.tapTarget
         return toastHeight + Metrics.Spacing.m
     }
@@ -95,59 +112,120 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
     }
 
     private var isSplit: Bool {
-        hasActionsPane && DuoCardLayout.isSplit(width: containerSize.width, height: containerSize.height)
+        hasActionsPane
+            && DuoCardLayout.isSplit(
+                width: Double(containerSize.width),
+                height: Double(containerSize.height),
+                minWidth: Double(Metrics.duoSplitMinWidth),
+                minHeight: Double(Metrics.duoSplitMinHeight)
+            )
     }
 
     var body: some View {
-        Group {
-            if isSplit {
-                HStack(alignment: .top, spacing: Metrics.Spacing.xl) {
-                    paneScroll(position: $contextPosition, followsKeyboard: false) {
-                        content()
+        ScrollView(.vertical) {
+            PagePanesLayout(
+                isSplit: isSplit,
+                columnSpacing: Metrics.Spacing.xl,
+                stackSpacing: Metrics.Spacing.l,
+                readingWidth: Metrics.cardReadingWidth,
+                splitHeight: max(0, containerSize.height - toastClearance)
+            ) {
+                paneScroll(
+                    position: $contextPosition,
+                    followsKeyboard: false,
+                    isScrolled: liveContextOffset > 1,
+                    measuredHeight: $contextHeight,
+                    onMetrics: { metrics in
+                        liveContextOffset = metrics.offsetY
+                        if !isSplit {
+                            if metrics.offsetY > 0.5 { contextPosition.scrollTo(y: 0) }
+                            return
+                        }
+                        if pendingRestore != nil {
+                            reapplyPendingRestoreIfReady(metrics: metrics)
+                            return
+                        }
+                        scrollState.recordSplitScroll(pane: .context, offset: Double(metrics.offsetY))
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ) {
+                    content()
+                }
 
-                    paneScroll(position: $actionsPosition, followsKeyboard: true) {
+                if hasActionsPane {
+                    paneScroll(
+                        position: $actionsPosition,
+                        followsKeyboard: isSplit,
+                        isScrolled: liveActionsOffset > 1,
+                        measuredHeight: $actionsHeight,
+                        onMetrics: { metrics in
+                            liveActionsOffset = metrics.offsetY
+                            if !isSplit {
+                                if metrics.offsetY > 0.5 { actionsPosition.scrollTo(y: 0) }
+                                return
+                            }
+                            if pendingRestore != nil {
+                                reapplyPendingRestoreIfReady(metrics: metrics)
+                                return
+                            }
+                            scrollState.recordSplitScroll(pane: .actions, offset: Double(metrics.offsetY))
+                        }
+                    ) {
                         actions()
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .padding(.leading, Metrics.Spacing.l)
-                .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : Metrics.Spacing.l)
-                .environment(\.isDuoSplitPane, true)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                        content()
-                        if hasActionsPane {
-                            actions()
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .readingWidth(Metrics.cardReadingWidth)
-                    .padding(.leading, Metrics.Spacing.l)
-                    .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : Metrics.Spacing.l)
-                    .padding(.top, Metrics.Spacing.s)
-                    .padding(.bottom, bottomClearance)
-                }
-                .environment(\.isDuoSplitPane, false)
-                // Even a short page drags, so a drag down pulls the keyboard away, as on the thread.
-                .scrollBounceBehavior(.always, axes: .vertical)
-                .scrollContentBackground(.hidden)
-                .scrollEdgeEffectStyle(.soft, for: .vertical)
-                .fadesAboveBottomBar()
-                .scrollDismissesKeyboard(.interactively)
-                .scrollPosition($contextPosition)
-                .scrollsToBottomWithKeyboard($contextPosition)
-                .fadesBelowToast(isShown: toastClearance > 0)
-                .padding(.top, toastClearance)
-                .motion(Motion.toast, value: toastClearance)
             }
+            .padding(.leading, Metrics.Spacing.l)
+            .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : Metrics.Spacing.l)
+            .padding(.top, isSplit ? Metrics.Spacing.zero : Metrics.Spacing.s)
+            .padding(.bottom, isSplit ? Metrics.Spacing.zero : bottomClearance)
         }
-        .onGeometryChange(for: CGSize.self) {
-            $0.size
-        } action: {
-            containerSize = $0
+        .scrollDisabled(isSplit)
+        // Even a short page drags in single-column mode, so a drag down pulls the keyboard away, as on the thread.
+        .scrollBounceBehavior(isSplit ? .basedOnSize : .always, axes: .vertical)
+        .scrollContentBackground(.hidden)
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
+        .fadesAboveBottomBar()
+        .scrollDismissesKeyboard(.interactively)
+        .scrollPosition($singlePosition)
+        .modifier(OptionalKeyboardScroll(position: $singlePosition, isEnabled: !isSplit))
+        .onScrollGeometryChange(for: ScrollMetrics.self) {
+            ScrollMetrics(
+                offsetY: max(0, $0.contentOffset.y + $0.contentInsets.top),
+                contentHeight: $0.contentSize.height,
+                containerHeight: $0.containerSize.height
+            )
+        } action: { _, metrics in
+            if isSplit {
+                if metrics.offsetY > 0.5 { singlePosition.scrollTo(y: 0) }
+                return
+            }
+            if pendingRestore != nil {
+                reapplyPendingRestoreIfReady(metrics: metrics)
+                return
+            }
+            scrollState.recordSingleScroll(Double(metrics.offsetY))
+        }
+        .fadesBelowToast(isShown: toastClearance > 0)
+        .padding(.top, toastClearance)
+        .motion(Motion.toast, value: toastClearance)
+        .environment(\.isDuoSplitPane, isSplit)
+        .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .global)
+        } action: { frame in
+            containerSize = frame.size
+            pageTopY = frame.minY
+        }
+        .onChange(of: isSplit) { wasSplit, nowSplit in
+            restoreScrollAfterRotation(wasSplit: wasSplit, nowSplit: nowSplit)
+        }
+        .onChange(of: contextHeight) { _, newHeight in
+            guard !isSplit, newHeight > 0, case .toSingle(_, let needsHeight) = pendingRestore, needsHeight else {
+                return
+            }
+            let targetY = scrollState.recomputeSingleOffset(
+                contextHeight: Double(newHeight), spacing: Double(Metrics.Spacing.l))
+            pendingRestore = .toSingle(y: targetY, needsContextHeight: false)
+            scheduleScrollRestore()
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -168,27 +246,157 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         }
     }
 
+    private func restoreScrollAfterRotation(wasSplit: Bool, nowSplit: Bool) {
+        let spacing = Double(Metrics.Spacing.l)
+        let measuredContext = Double(contextHeight)
+        if !wasSplit, nowSplit {
+            let target = scrollState.enterSplit(contextHeight: measuredContext, spacing: spacing)
+            pendingRestore = .toSplit(context: target.context, actions: target.actions)
+            // Immediately clear any portrait offset on the now-disabled outer scroll view.
+            singlePosition.scrollTo(y: 0)
+            scheduleScrollRestore()
+        } else if wasSplit, !nowSplit {
+            let targetY = scrollState.leaveSplit(contextHeight: measuredContext, spacing: spacing)
+            pendingRestore = .toSingle(y: targetY, needsContextHeight: contextHeight <= 0)
+            // Immediately clear any split-pane offsets on the now-disabled inner scroll views.
+            contextPosition.scrollTo(y: 0)
+            actionsPosition.scrollTo(y: 0)
+            scheduleScrollRestore()
+        } else {
+            scrollRestoreTask?.cancel()
+            pendingRestore = nil
+        }
+    }
+
+    private func reapplyPendingRestoreIfReady(metrics: ScrollMetrics) {
+        guard metrics.contentHeight > 0, metrics.containerHeight > 0 else { return }
+        if case .toSingle(let y, _) = pendingRestore, y > 1, metrics.contentHeight <= metrics.containerHeight + 1 {
+            // Wait until portrait layout expands the outer scroll view past its split-mode viewport height.
+            return
+        }
+        applyPendingRestore()
+        scheduleScrollRestore()
+    }
+
+    private func applyPendingRestore() {
+        switch pendingRestore {
+        case .toSplit(let context, let actions):
+            singlePosition.scrollTo(y: 0)
+            contextPosition.scrollTo(y: context)
+            actionsPosition.scrollTo(y: actions)
+        case .toSingle(let y, _):
+            contextPosition.scrollTo(y: 0)
+            actionsPosition.scrollTo(y: 0)
+            singlePosition.scrollTo(y: y)
+        case nil:
+            break
+        }
+    }
+
+    private func scheduleScrollRestore() {
+        scrollRestoreTask?.cancel()
+        scrollRestoreTask = Task { @MainActor in
+            // Wait two main-actor turns so UIScrollView finishes updating its post-rotation contentSize before settling.
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            applyPendingRestore()
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            applyPendingRestore()
+            if case .toSplit = pendingRestore {
+                scrollState.settleSplitScroll(
+                    context: Double(liveContextOffset), actions: Double(liveActionsOffset))
+            }
+            pendingRestore = nil
+        }
+    }
+
     private func paneScroll<Pane: View>(
-        position: Binding<ScrollPosition>, followsKeyboard: Bool, @ViewBuilder body: () -> Pane
+        position: Binding<ScrollPosition>, followsKeyboard: Bool, isScrolled: Bool,
+        measuredHeight: Binding<CGFloat>,
+        onMetrics: @escaping (ScrollMetrics) -> Void, @ViewBuilder body: () -> Pane
     ) -> some View {
-        ScrollView {
+        let splitTopPadding = hasTrailingSideBar ? Metrics.Spacing.l : Metrics.Spacing.s
+        return ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 body()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, Metrics.Spacing.s)
-            .padding(.bottom, bottomClearance)
+            .padding(.top, isSplit ? splitTopPadding : Metrics.Spacing.zero)
+            .padding(.bottom, isSplit ? Metrics.Spacing.l : Metrics.Spacing.zero)
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: { height in
+                if !isSplit, height > 0 { measuredHeight.wrappedValue = height }
+            }
         }
-        .scrollBounceBehavior(.always, axes: .vertical)
+        // In single-column mode the inner scroll is disabled and sized to its content's natural height so the outer
+        // ScrollView drives one unified vertical scroll without changing SwiftUI view identity on rotation.
+        .frame(height: isSplit ? nil : (measuredHeight.wrappedValue > 0 ? measuredHeight.wrappedValue : nil))
+        .scrollDisabled(!isSplit)
+        .scrollBounceBehavior(isSplit ? .always : .basedOnSize, axes: .vertical)
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
-        .fadesAboveBottomBar()
+        .fadesBelowToast(isShown: isSplit && isScrolled)
         .scrollDismissesKeyboard(.interactively)
         .scrollPosition(position)
         .modifier(OptionalKeyboardScroll(position: position, isEnabled: followsKeyboard))
-        .fadesBelowToast(isShown: toastClearance > 0)
-        .padding(.top, toastClearance)
-        .motion(Motion.toast, value: toastClearance)
+        .onScrollGeometryChange(for: ScrollMetrics.self) {
+            ScrollMetrics(
+                offsetY: max(0, $0.contentOffset.y + $0.contentInsets.top),
+                contentHeight: $0.contentSize.height,
+                containerHeight: $0.containerSize.height
+            )
+        } action: { _, metrics in
+            onMetrics(metrics)
+        }
+    }
+}
+
+/// Single-tree layout that stacks context and actions centred at `readingWidth` in portrait/folded layouts and places
+/// them side by side in Duo open landscape without rebuilding child view identity (SHARED-RULES §9).
+private struct PagePanesLayout: Layout {
+    let isSplit: Bool
+    let columnSpacing: CGFloat
+    let stackSpacing: CGFloat
+    let readingWidth: CGFloat
+    let splitHeight: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = max(0, proposal.width ?? readingWidth)
+        if isSplit, subviews.count >= 2 {
+            let height = max(0, proposal.height ?? splitHeight)
+            return CGSize(width: width, height: height)
+        }
+        let columnWidth = min(width, readingWidth)
+        var totalHeight: CGFloat = 0
+        for (index, subview) in subviews.enumerated() {
+            if index > 0 { totalHeight += stackSpacing }
+            totalHeight += subview.sizeThatFits(ProposedViewSize(width: columnWidth, height: nil)).height
+        }
+        return CGSize(width: width, height: totalHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        if isSplit, subviews.count >= 2 {
+            let paneWidth = max(0, (bounds.width - columnSpacing) / 2)
+            let paneProposal = ProposedViewSize(width: paneWidth, height: bounds.height)
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading, proposal: paneProposal)
+            subviews[1].place(
+                at: CGPoint(x: bounds.minX + paneWidth + columnSpacing, y: bounds.minY), anchor: .topLeading,
+                proposal: paneProposal)
+            return
+        }
+        let columnWidth = min(bounds.width, readingWidth)
+        let originX = bounds.minX + (bounds.width - columnWidth) / 2
+        var cursorY = bounds.minY
+        for subview in subviews {
+            let measured = subview.sizeThatFits(ProposedViewSize(width: columnWidth, height: nil))
+            subview.place(
+                at: CGPoint(x: originX, y: cursorY), anchor: .topLeading,
+                proposal: ProposedViewSize(width: columnWidth, height: measured.height))
+            cursorY += measured.height + stackSpacing
+        }
     }
 }
 

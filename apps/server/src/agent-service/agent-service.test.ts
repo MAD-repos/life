@@ -15,7 +15,7 @@ import { buildProgram } from "../host/cli";
 import { buildAgentServiceCommand } from "../host/commands/agent-service-command";
 import {
   postAgentServiceReportLine,
-  printT3ViewerCredential,
+  printT3OwnerPairingCredential,
   runAgentService,
 } from "./agent-service";
 
@@ -114,7 +114,7 @@ function problemOf(example: string): string | undefined {
       buildAgentServiceCommand(slot, {
         run: runAgentService,
         reportLine: postAgentServiceReportLine,
-        t3Viewer: printT3ViewerCredential,
+        t3Pair: printT3OwnerPairingCredential,
       }),
   ]);
   for (

@@ -50,6 +50,7 @@
             "icon": "drop",
             "id": "drop",
             "label": "Drop",
+            "plainNo": true,
             "takes": null
           }
         ],

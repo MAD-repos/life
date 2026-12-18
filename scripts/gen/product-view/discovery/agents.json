@@ -5,7 +5,7 @@
     {
       "title": "Who answers when I ask Life?",
       "trigger": "The owner sends an ask from the phone thread or says the wake phrase aloud when no active matter worker owns the topic.",
-      "outcome": "The agent service routes the ask to the auto-created standing main agent (`askLife`), keeps a single warm session carrying current screen context, and exposes owner-word-gated agent-server tools to forward work, mutate agents, correct memory, manage to-dos or calendar entries, or draft anonymized feedback email cards. A follow-up ask sent mid-turn joins the running session via `steer` (`priority: \"next\"`) or interrupts a background compaction cleanly.",
+      "outcome": "The agent service routes the ask to the auto-created standing main agent (`askLife`), keeps a single session carrying current screen context, and exposes owner-word-gated agent-server tools to forward work, mutate agents, correct memory, manage to-dos or calendar entries, or draft anonymized feedback email cards. A follow-up ask sent mid-turn joins the running session via embedded T3 steer (`t3-runtime.ts`).",
       "limits": "The main session takes no other subject (`re_point` is refused), holds no clock or event wakes (`isWokenOnlyByHisWords`), uses `MAIN_EFFORT = \"low\"` by default, accepts retry keys only within 10 seconds if unclaimed, and returns a plain error line without leaking raw runtime stderr on failure.",
       "sources": [
         "apps/server/src/agent-service/main-session/main-session.ts:703",
@@ -127,8 +127,8 @@
     {
       "title": "Can I use my Claude subscription?",
       "trigger": "Life runs single-shot memory or model calls on the `claude` provider.",
-      "outcome": "Life's own model provider runs `claude -p` with tools disabled and clean login isolation (`claude.ts`). Registered agents run through the embedded T3 runtime (`t3-runtime.ts`) on Codex or Pi, with `send-guard` enforcing PreToolUse send blocking and PostToolUse act logging.",
-      "limits": "The embedded T3 runtime runs Codex and Pi agents; Claude serves Life's single-shot model calls. `send-guard` relies on string matching and fails closed on hook error, leaving `gh api`, `curl`, scripts, and full-screen GUI outside hard enforcement.",
+      "outcome": "Life's own model provider runs `claude -p` with tools disabled and clean login isolation (`claude.ts`). Registered agents run through the embedded T3 runtime (`t3-runtime.ts`) on Codex, Claude or Pi, with `send-guard` enforcing PreToolUse send blocking and PostToolUse act logging.",
+      "limits": "The embedded T3 runtime runs Codex, Claude and Pi agents; Claude also serves Life's single-shot model calls. `send-guard` relies on string matching and fails closed on hook error, leaving `gh api`, `curl`, scripts, and full-screen GUI outside hard enforcement.",
       "sources": [
         "apps/server/src/models/providers/claude.ts:1",
         "apps/server/src/agent-service/runtimes/t3/t3-runtime.ts:46",
@@ -234,9 +234,9 @@
         "apps/server/src/agent-service/moves/agent-moves-reuse.test.ts:356"
       ],
       "proof": "Move-reuse tests validate 24-hour parked session reuse and delta handoff across runtime switches with fake runtimes.",
-      "behaviors": ["mac", "history"],
-      "journeys": ["J051", "J059"],
-      "answer": "Switching runtime starts a different session. Do not assume the old transcript moves with the assignment. Continuing on Mac is available only on supported paths."
+      "behaviors": ["history"],
+      "journeys": ["J051"],
+      "answer": "Switching runtime starts a different session. Do not assume the old transcript moves with the assignment."
     },
     {
       "title": "What happens when the main thread gets long?",

@@ -80,12 +80,51 @@ private func optionsDraft() throws -> ChatPage.Draft {
 
     #expect(draft.answer(for: noteOption) == nil)
 
-    let until: Date = .init(timeIntervalSince1970: 1_800_003_600)
-    let later: AnswerRequest = draft.laterAnswer(until: until)
-    #expect(later == AnswerRequest.later("dec_reply_1", until: until))
+    let later: AnswerRequest = draft.laterAnswer()
+    #expect(later == AnswerRequest.later("dec_reply_1"))
+    #expect(later.until == nil)
     #expect(later.cardVersion == nil)
     #expect(!draft.isOutgoing(later))
 
+    // `actionOptions` hides a `role: "not-yet"` chip when no `askAgainAt` is present, and shows it when backed.
+    let unbackedNotYet: ChatPage.Draft = try decodeDraft(
+        #"""
+        {
+          "requestForOwner": "dec_no_ask_again",
+          "cardVersion": "0123456789abcdef",
+          "by": "agent",
+          "bubbles": ["Ready to send"],
+          "onMessage": null, "translations": null,
+          "notSent": null, "remainderOf": null,
+          "options": [
+            {"id": "send", "label": "Send", "outgoing": true},
+            {"id": "not-yet", "label": "Not yet", "role": "not-yet"}
+          ],
+          "matter": null, "reaction": null
+        }
+        """#)
+    #expect(unbackedNotYet.actionOptions.map(\.id) == ["send"])
+    #expect(unbackedNotYet.effectiveAskAgainAt == nil)
+
+    let backedNotYet: ChatPage.Draft = try decodeDraft(
+        #"""
+        {
+          "requestForOwner": "dec_with_ask_again",
+          "cardVersion": "0123456789abcdef",
+          "by": "agent",
+          "bubbles": ["Ready to send"],
+          "onMessage": null, "translations": null,
+          "notSent": null, "remainderOf": null,
+          "askAgainAt": "2026-12-19T09:00:00Z",
+          "options": [
+            {"id": "send", "label": "Send", "outgoing": true},
+            {"id": "not-yet", "label": "Not yet", "role": "not-yet"}
+          ],
+          "matter": null, "reaction": null
+        }
+        """#)
+    #expect(backedNotYet.actionOptions.map(\.id) == ["send", "not-yet"])
+    #expect(backedNotYet.effectiveAskAgainAt != nil)
 }
 
 @Test internal func copyOnlyAndLegacyOptions() throws {
@@ -359,7 +398,7 @@ private func actionDraft() throws -> ChatPage.Draft {
 
     hasDraft.withLock { $0 = true }
     await page.open()
-    let later: AnswerRequest = delivered.laterAnswer(until: Date(timeIntervalSince1970: 1_800_003_600))
+    let later: AnswerRequest = delivered.laterAnswer()
     let laterEnd: ChatAnswerEnd = await store.answerSend(.sendsNothing(later), in: kBenPage)
     #expect(laterEnd == .answered(ref: delivered.requestForOwner, .idle))
     #expect(later.cardVersion == nil)

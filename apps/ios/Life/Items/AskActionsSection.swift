@@ -4,8 +4,19 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// In-progress answer state lifted above `PageShell` so Duo portrait ↔ landscape rotation never drops multi-select
+/// ticks or an open sign-in selection (SHARED-RULES §9).
+struct AskInProgressState {
+    var ticked: Set<String>?
+    var isSigningIn = false
+    var signInMatches: [SiteSignIn.Match] = []
+    var signInMatchesError: String?
+    var isLoadingMatches = false
+    var selectedMatch: SiteSignIn.Match?
+}
+
 /// An ask's answers inline under its card (Option A): why his last tap failed, the pills with their live progress
-/// (`Sending…` / `Confirming…`, then `✓ Sent` / `✓ Done`), Later's time picker, and Undo. Every pill is an option's id;
+/// (`Sending…` / `Confirming…`, then `✓ Sent` / `✓ Done`), one-tap Later, and Undo. Every pill is an option's id;
 /// the screen answers it.
 struct AskActionsSection: View {
     let ask: RequestThreadItem
@@ -19,28 +30,17 @@ struct AskActionsSection: View {
     let isRedoing: Bool
     let isEditingThisDraft: Bool
     @Binding var isConfirmingUndo: Bool
+    @Binding var inProgress: AskInProgressState
     let answer: (String) -> Void
     /// Done on a multi-select card: the options he ticked, sent together.
     let answerPicks: ([String]) -> Void
-    let later: (Date?) -> Void
+    /// One-tap Later with no `until`: Life returns at the card's persisted `askAgainAt` (SHARED-RULES §11).
+    let later: () -> Void
     /// The next card, with no answer: Skip on a card about who someone is.
     let skip: () -> Void
     let cancelQueued: () -> Void
     let undo: () -> Void
     @Environment(LifeStore.self) private var life
-
-    /// "Pick a time…" on Later: the date picker in place under the answers, and the time he is picking.
-    @State private var isPickingLater = false
-    @State private var laterPick = Date()
-    /// On a multi-select card, the options he ticked (the recommended one at first).
-    @State private var ticked: Set<String>?
-    /// Sign in on a sign-in card: its own form open under the answers (`SignInForm`), never an answer by tap.
-    @State private var isSigningIn = false
-    /// Saved 1Password logins matching an open sign-in card, loaded in memory on open (never cached on disk).
-    @State private var signInMatches: [SiteSignIn.Match] = []
-    @State private var signInMatchesError: String?
-    @State private var isLoadingMatches = false
-    @State private var selectedMatch: SiteSignIn.Match?
 
     private var isSend: Bool { requestForOwner?.options.first { $0.id == tapped }?.outgoing == true }
     /// His tap acts once outside Life (sends, adds an event, starts a run): a failure that may have done it is never
@@ -79,6 +79,7 @@ struct AskActionsSection: View {
         if life.cards.isQueued(ask.ref) {
             QueuedAnswerView(
                 chosenLabel: queuedLabel(on: requestForOwner),
+                isSending: life.cards.isSavingQueued(ask.ref) || action.isRunning,
                 cancelID: AID.askCancelQueued(ask.ref),
                 cancel: cancelQueued
             )
@@ -113,7 +114,7 @@ struct AskActionsSection: View {
         if let answered = ask.closed?.answer?.options, !ask.isAnswerable { return Set(answered) }
         // The recommended one comes ticked only when it is a row he can untick (never the plain no or a hidden one).
         let rows = AskLook(requestForOwner: requestForOwner).answers.filter { $0.plainNo != true }.map(\.id)
-        return ticked ?? Set([requestForOwner.recommended].compactMap(\.self).filter(rows.contains))
+        return inProgress.ticked ?? Set([requestForOwner.recommended].compactMap(\.self).filter(rows.contains))
     }
 
     /// A multi-select card's options, each ticked or not by his tap, one to a line, before Done.
@@ -124,7 +125,7 @@ struct AskActionsSection: View {
             ForEach(look.answers.filter { $0.plainNo != true }, id: \.id) { option in
                 let isOn = on.contains(option.id)
                 Button {
-                    ticked = isOn ? on.subtracting([option.id]) : on.union([option.id])
+                    inProgress.ticked = isOn ? on.subtracting([option.id]) : on.union([option.id])
                 } label: {
                     HStack(spacing: Metrics.Spacing.s) {
                         Text(look.label(option)).frame(maxWidth: .infinity, alignment: .leading)
@@ -147,22 +148,12 @@ struct AskActionsSection: View {
         return failure.mayHaveHappened ? GlanceCopy.mayHaveGone : GlanceCopy.notSent
     }
 
-    private func pickLater(_ choice: LaterChoice?) {
-        let now = life.now()
-        if let current = choice?.atTap(now: now, calendar: .current) {
-            later(current.until)
-        } else {
-            laterPick = now.addingTimeInterval(3600)
-            isPickingLater = true
-        }
-    }
-
     @ViewBuilder private func pills(_ requestForOwner: RequestForOwner) -> some View {
         let look = AskLook(requestForOwner: requestForOwner)
         if requestForOwner.isMultiSelect { toggles(requestForOwner, look: look) }
         // His sign-in form open: its own Sign in stands in for the card's.
         let options = (requestForOwner.isMultiSelect ? look.answers.filter { $0.plainNo == true } : look.answers)
-            .filter { !(isSigningIn && ask.isAnswerable && $0.signsIn == true) }
+            .filter { !(inProgress.isSigningIn && ask.isAnswerable && $0.signsIn == true) }
         let multi =
             requestForOwner.isMultiSelect ? [AnswerPills.Answer(id: AppPillID.donePicks, label: GlanceCopy.done)] : []
         let hasGuess = look.guess != nil
@@ -198,6 +189,8 @@ struct AskActionsSection: View {
             option.id == AppPillID.skip || option.label.caseInsensitiveCompare(UICopy.skip) == .orderedSame
         }
 
+        let now = life.now()
+        let laterEffect = isConfirmed ? nil : requestForOwner.laterEffect(now: now)
         AnswerPills(
             answers: (hasGuess ? [.init(id: AppPillID.guess, label: GlanceCopy.yes)] : []) + multi
                 + options.map { option in
@@ -206,18 +199,21 @@ struct AskActionsSection: View {
                     return AnswerPills.Answer(
                         id: option.id,
                         label: label(option, look: look),
-                        effect: requestForOwner.effect(for: option),
+                        effect: requestForOwner.effect(for: option, now: now),
                         disabledReason: outOfReachWhy
                     )
                 }
                 + (requestForOwner.isAboutWho && !hasSkipOption ? [.init(id: AppPillID.skip, label: UICopy.skip)] : []),
             recommended: hasGuess ? AppPillID.guess : pick,
             sends: sends,
-            hasLater: !requestForOwner.isAboutWho,
+            // Hide Later when the server has not supplied a return time (`askAgainAt`; SHARED-RULES §11).
+            hasLater: !requestForOwner.isAboutWho && requestForOwner.laterEffect(now: now) != nil,
+            laterEffect: laterEffect,
             isOneRow: look.isYesNo,
             busy: action.isRunning ? tappedPill : nil,
             busyLabel: isSend && action.isRunning ? (handedPassed ? GlanceCopy.confirming : UICopy.sending) : nil,
-            confirmed: (isConfirmed && tappedPill != AnswerPills.later ? tappedPill : picked).map { id in
+            confirmed: (isConfirmed ? tappedPill : picked).map { id in
+                if id == AnswerPills.later { return (id: id, label: UICopy.later) }
                 if id == AppPillID.donePicks { return (id: id, label: GlanceCopy.done) }
                 let option = requestForOwner.options.first { $0.id == id }
                 // A send Life never saw go keeps its own words, never "Sent".
@@ -232,6 +228,7 @@ struct AskActionsSection: View {
                 id == AppPillID.donePicks || options.contains { $0.id == id } ? AID.askAnswer(ask.ref, id) : nil
             },
             say: { id in
+                if id == AnswerPills.later { return later() }
                 if id == AppPillID.skip { return skip() }
                 if id == AppPillID.donePicks {
                     let all = ticked(requestForOwner)
@@ -239,25 +236,21 @@ struct AskActionsSection: View {
                 }
                 // A sign-in card's Sign in opens its form: only the site, signed in, answers it.
                 if requestForOwner.options.contains(where: { $0.id == id && $0.signsIn == true }) {
-                    selectedMatch = nil
-                    return isSigningIn.toggle()
+                    inProgress.selectedMatch = nil
+                    return inProgress.isSigningIn.toggle()
                 }
                 answer(id)
-            },
-            laterChoices: LaterChoice.choices(
-                now: life.now(), calendar: .current,
-                canWaitForChange: requestForOwner.matter != nil && requestForOwner.deadline == nil),
-            pickLater: pickLater
+            }
         )
-        if !isSigningIn, ask.isAnswerable,
+        if !inProgress.isSigningIn, ask.isAnswerable,
             requestForOwner.needs?.contains(where: { $0.kind == .signin }) == true
         {
-            if !signInMatches.isEmpty {
+            if !inProgress.signInMatches.isEmpty {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                    ForEach(signInMatches) { match in
+                    ForEach(inProgress.signInMatches) { match in
                         Button {
-                            selectedMatch = match
-                            isSigningIn = true
+                            inProgress.selectedMatch = match
+                            inProgress.isSigningIn = true
                         } label: {
                             Text(match.buttonLabel).frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -268,7 +261,7 @@ struct AskActionsSection: View {
                 }
                 .appears(Motion.fade)
             }
-            if let signInMatchesError {
+            if let signInMatchesError = inProgress.signInMatchesError {
                 HStack(spacing: Metrics.Spacing.s) {
                     Text(signInMatchesError)
                         .font(.line)
@@ -279,52 +272,41 @@ struct AskActionsSection: View {
                     Button {
                         Task { await loadSignInMatches(for: requestForOwner, refresh: true) }
                     } label: {
-                        if isLoadingMatches { Spinner(size: .small) } else { Text("Retry") }
+                        if inProgress.isLoadingMatches { Spinner(size: .small) } else { Text("Retry") }
                     }
                     .buttonStyle(.pill(.quiet, size: .compact))
-                    .disabled(isLoadingMatches || life.isOutOfReach)
+                    .disabled(inProgress.isLoadingMatches || life.isOutOfReach)
                 }
             }
         }
-        if isSigningIn, ask.isAnswerable, let need = requestForOwner.needs?.first(where: { $0.kind == .signin }) {
+        if inProgress.isSigningIn, ask.isAnswerable,
+            let need = requestForOwner.needs?.first(where: { $0.kind == .signin })
+        {
             SignInForm(
-                requestForOwner: requestForOwner, need: need, matches: signInMatches,
-                matchesError: signInMatchesError, isLoadingMatches: isLoadingMatches,
-                initialMatch: selectedMatch,
+                requestForOwner: requestForOwner, need: need, matches: inProgress.signInMatches,
+                matchesError: inProgress.signInMatchesError, isLoadingMatches: inProgress.isLoadingMatches,
+                initialMatch: inProgress.selectedMatch,
                 onRefreshMatches: {
                     Task { await loadSignInMatches(for: requestForOwner, refresh: true) }
                 }
             )
             .appears(Motion.fade)
         }
-        if isPickingLater {
-            HStack(spacing: Metrics.Spacing.s) {
-                DatePicker(UICopy.pickTime, selection: $laterPick, in: life.now()...)
-                    .labelsHidden()
-                Button(UICopy.later) {
-                    guard laterPick > life.now() else { return pickLater(nil) }
-                    isPickingLater = false
-                    later(laterPick)
-                }
-                .buttonStyle(.pill(.filled, size: .compact))
-            }
-            .appears(Motion.fade)
-        }
     }
 
     private func loadSignInMatches(for requestForOwner: RequestForOwner, refresh: Bool) async {
         guard !life.isOutOfReach, let paired = life.pairedLife else { return }
-        isLoadingMatches = true
-        defer { isLoadingMatches = false }
+        inProgress.isLoadingMatches = true
+        defer { inProgress.isLoadingMatches = false }
         do {
             let answer = try await life.signInMatches(
                 SiteSignIn.MatchesRequest(ref: requestForOwner.ref, refresh: refresh ? true : nil), for: paired)
-            signInMatches = answer.matches
-            signInMatchesError = answer.error
+            inProgress.signInMatches = answer.matches
+            inProgress.signInMatchesError = answer.error
         } catch {
             let failure = MCPError.of(error)
             if failure != .cancelled {
-                signInMatchesError = failure.reason
+                inProgress.signInMatchesError = failure.reason
             }
         }
     }

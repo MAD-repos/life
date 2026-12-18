@@ -55,9 +55,9 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     /// His mark on how Life did on the answered card `ref`.
     public static func rating(_ ref: String, _ mark: RatingMark) -> Self { Self(ref: ref, options: [], rate: mark) }
 
-    /// His Later on an ask: until his own time, or (none) Life picks until when.
-    public static func later(_ ref: String, until: Date? = nil) -> Self {
-        Self(ref: ref, options: ["later"], until: until)
+    /// One-tap Later on an ask: sends no `until` so Life binds its chosen return time (SHARED-RULES §11).
+    public static func later(_ ref: String) -> Self {
+        Self(ref: ref, options: ["later"])
     }
     public var isUndo: Bool { undo == true }
     /// Whether the card stays as it was or open after it: his Undo, Later, hand edit, rating or change.

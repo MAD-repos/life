@@ -576,6 +576,13 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         @DefaultEmpty public var mentions: [RequestForOwner.Draft.Mention]
         /// Its one emoji when it is a reaction, which has no words to change.
         public let reaction: String?
+        /// Persisted return time when Life should ask again on Later (`askAgainAt`); nil hides Later (SHARED-RULES §11).
+        public let askAgainAt: Date?
+
+        /// Effective return time for Later on this draft, from its put-off option or the draft itself.
+        public var effectiveAskAgainAt: Date? {
+            options?.first(where: \.isPutOff)?.askAgainAt ?? askAgainAt
+        }
 
         /// Whether he can write its words himself: any draft with words, never a reaction.
         public var canHandEdit: Bool { reaction == nil && !bubbles.isEmpty }
@@ -583,7 +590,13 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         public var sendOption: String? { options?.first { $0.outgoing == true }?.id }
         /// Older servers omit options. Explicit options with no send mean copy only.
         public var composerSendOption: String? { options == nil ? OwnerRequestNotification.send : sendOption }
-        public var actionOptions: [RequestForOwner.Option] { (options ?? []).filter { !Self.isPutOff($0) } }
+        public var actionOptions: [RequestForOwner.Option] {
+            (options ?? []).filter { option in
+                if Self.isPutOff(option) { return false }
+                if option.role == .notYet, (option.askAgainAt ?? askAgainAt) == nil { return false }
+                return true
+            }
+        }
 
         public static func isOnce(_ option: RequestForOwner.Option) -> Bool {
             option.outgoing == true || option.adds == true || option.runs == true
@@ -595,7 +608,7 @@ public struct ChatPage: Decodable, Sendable, Equatable {
             guard option.takes == nil, !Self.isPutOff(option) else { return nil }
             return AnswerRequest(ref: requestForOwner, options: [option.id], cardVersion: cardVersion)
         }
-        public func laterAnswer(until: Date? = nil) -> AnswerRequest { .later(requestForOwner, until: until) }
+        public func laterAnswer() -> AnswerRequest { .later(requestForOwner) }
         public func isOutgoing(_ request: AnswerRequest) -> Bool {
             guard request.edit == nil, request.undo != true, request.revise == nil, request.rate == nil else {
                 return false

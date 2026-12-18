@@ -64,6 +64,7 @@ export const answerIconOf = (o: Marked): AnswerIcon | undefined =>
 export type OptionRole =
   | "decline"
   | "later"
+  | "no-reply"
   | "not-yet"
   | "organization"
   | "put-off"
@@ -72,10 +73,14 @@ export type OptionRole =
   | "start"
   | "take-over";
 
+/** Whether `role` is a put-off role (`later` or `put-off`), which always takes precedence over `plainNo`. */
+export const isPutOffRole = (role?: OptionRole): boolean =>
+  role === "later" || role === "put-off";
+
 const PUT_OFF_IDS = new Set(["not-now", "wait"]);
 const PUT_OFF_LABELS = new Set(["Later", "Not now", "Not yet"]);
 
-/** The one rule for an option's role on the wire: a plan's start or decline, the start of a new matter or a your move, a name card's organization, "Not yet" on a step or ending card, "Show on my computer" on a fix or access card, "I'll handle it" (`takesOver` -> `take-over`), the Later pick (`isLaterOptions` on his app's side), any other put-off (by icon, id or label), a send. Pure. */
+/** The one rule for an option's role on the wire: a plan's start or decline, the start of a new matter or a your move, a name card's organization, "Not yet" on a step or ending card, "Show on my computer" on a fix or access card, "I'll handle it" (`takesOver` -> `take-over`), Life's "No reply needed" (`closesReply` -> `no-reply`), the Later pick (`isLaterOptions` on his app's side), any other put-off (by icon, id or label), a send. Pure. */
 export const optionRoleOf = (
   card: {
     doneSeenBy?: "access" | "payment" | "tap";
@@ -83,11 +88,13 @@ export const optionRoleOf = (
     plan?: unknown;
   },
   o: {
+    closesReply?: true;
     icon?: string;
     id: string;
     label: string;
     looks?: true;
     outgoing?: true;
+    role?: OptionRole;
     takesOver?: true;
   }
 ): OptionRole | undefined => {
@@ -117,6 +124,9 @@ export const optionRoleOf = (
   }
   if (o.takesOver === true) {
     return "take-over";
+  }
+  if (o.closesReply === true || o.role === "no-reply") {
+    return "no-reply";
   }
   if (o.id === "later") {
     return "later";

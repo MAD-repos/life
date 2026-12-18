@@ -43,6 +43,9 @@ struct Toast: Equatable {
     private(set) var arrival: Arrival?
     /// Rendered height of the shown toast stack, reported by `ToastHost` so pushed pages keep titles clear of it.
     var shownHeight: CGFloat = 0
+    /// Global bottom edge (`maxY`) of the shown toast stack, reported by `ToastHost` so pushed pages clear it on every
+    /// navigation bar height (iPhone 18 Pro, Duo folded, and Duo open).
+    var shownBottom: CGFloat = 0
 
     func post(_ toast: Toast, about subject: Toast.Subject, stay: Stack.Stay) {
         let said = stack.content(about: subject)

@@ -9,14 +9,16 @@ import {
   parseGuardBody,
   parseSpendingAnswer,
 } from "../../../../claude-plugin/agent-tool-wire";
+import { clock } from "../../core/clock";
 import { register } from "../assignments/assignment-writes";
-import { agentToolConnectionOf } from "../runtimes/session-tool-credentials";
+import { issueTurnCredential } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
+import { on, seeding } from "../test-support/test-agent-service";
 import { agentToolRequestHandler } from "./agent-tool-server";
 
-// The agent tool contract (`agent-tool-wire.ts`): the agent service parses each body and the plugin each answer with the same parsers, and
+// The agent tool contract (`agent-tool-wire.ts`): the agent service parses each body and its callers (the T3 tool bridge, the send guard's hook, the in-turn spending check) each answer with the same parsers, and
 // every agent tool server path the agent service serves is one the wire names. Made-up agents.
 
 const dir = await mkdtemp(join(tmpdir(), "life-door-contract-"));
@@ -26,15 +28,34 @@ const agentService: AgentService = {
 };
 const fetchAgentTool = agentToolRequestHandler(agentService);
 
-/** One `POST` to agent `id`'s agent tool server path `path` with body `body`, under its key. */
-const post = (path: string, id: string, body: unknown): Promise<Response> =>
+/** One `POST` to agent `id`'s agent tool server path `path` with body `body`, under its live turn credential. */
+const post = (
+  path: string,
+  id: string,
+  key: string,
+  body: unknown
+): Promise<Response> =>
   fetchAgentTool(
     new Request(`http://127.0.0.1/${path}/${id}`, {
       body: JSON.stringify(body),
-      headers: { authorization: `Bearer ${agentToolConnectionOf(id).key}` },
+      headers: { authorization: `Bearer ${key}` },
       method: "POST",
     })
   );
+
+const turnKeyFor = (id: string): string => {
+  const assignment = on(agentService, id).id;
+  const { lastInsertRowid } = seeding(agentService.db).run(
+    "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'first turn', ?)",
+    [id, assignment, clock().toISOString()]
+  );
+  return issueTurnCredential(agentService.db, {
+    agentId: id,
+    assignmentId: assignment,
+    power: "full",
+    turnId: Number(lastInsertRowid),
+  }).key;
+};
 
 const OK = 200;
 const NOT_A_BODY = 400;
@@ -50,21 +71,22 @@ const unnamedOf = (pattern: RegExp, served: readonly string[]): string[] =>
   served.filter((p) => !pattern.test(`/${p}/agt_0a`));
 
 describe("the agent tool contract", () => {
-  it("door-contract: the agent service answers each body the wire parses, with an answer the plugin parses", async () => {
+  it("door-contract: the agent service answers each body the wire parses, with an answer its callers parse", async () => {
     const id = register(agentService, {
       brief: "Test brief",
       folder: dir,
       runtime: "fake",
     });
-    const guard = await post("guard", id, CALL);
+    const key = turnKeyFor(id);
+    const guard = await post("guard", id, key, CALL);
     expect(guard.status).toBe(OK);
     expect(parseGuardAnswer(await guard.json())).toBeDefined();
-    const spend = await post("spending", id, { usd: 0 });
+    const spend = await post("spending", id, key, { usd: 0 });
     expect(spend.status).toBe(OK);
     expect(parseSpendingAnswer(await spend.json())).toBeDefined();
-    // A renamed field (`toolName`) is no call on either side: the plugin's parser and the agent service refuse it alike.
+    // A renamed field (`toolName`) is no call on either side: the wire's parser and the agent service refuse it alike.
     expect(parseGuardBody(RENAMED)).toBeUndefined();
-    expect((await post("guard", id, RENAMED)).status).toBe(NOT_A_BODY);
+    expect((await post("guard", id, key, RENAMED)).status).toBe(NOT_A_BODY);
   });
 
   it("door-contract: every path the agent service serves is named on the wire", () => {

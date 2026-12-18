@@ -216,7 +216,7 @@ describe("the old shape", () => {
   });
 
   it("native-session adds the runtimes' own session ids, keeping every turn", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 1);
+    const { dir, path } = freshAt(STORE_VERSION - 2);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run("drop table native_session");
     db.run(
@@ -242,7 +242,7 @@ describe("the old shape", () => {
   });
 
   it("drop-retired-runtimes drops the Claude and pi runtime blocks and turn.search_usd, keeping every turn, the open one untouched", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 2);
+    const { dir, path } = freshAt(STORE_VERSION - 3);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run("alter table turn add column search_usd real");
     db.run(
@@ -280,6 +280,85 @@ describe("the old shape", () => {
     } finally {
       upgraded.close();
       clean.close();
+    }
+  });
+
+  // Regression case t3-cached-input-counted-twice: turns T3 ran on Codex before the fix stored their cache reads in
+  // `tokens_in` too. Made-up agents, sessions and counts.
+  it("t3-cache-counted-once takes the cache reads out of the input of T3 Codex turns before the fix, and of no other turn", () => {
+    const { dir, path } = freshAt(STORE_VERSION - 1);
+    const db = openWritable(path, WAIT_MS, { strict: true });
+    db.run(
+      `insert into session (agent_id, runtime, ref, link, started_at) values
+        ('agt_a', 'codex', 'thr_before', 't3-thread:thr_before', '2026-12-18T15:00:00Z'),
+        ('agt_a', 'codex', 'thr_after', 't3-thread:thr_after', '2026-12-18T16:48:00Z'),
+        ('agt_a', 'codex', 'own_codex', 'codex://threads/own_codex', '2026-12-18T10:00:00Z'),
+        ('agt_b', 'pi', 'thr_pi', 't3-thread:thr_pi', '2026-12-18T16:00:00Z')`
+    );
+    const turn = (
+      id: number,
+      session: string,
+      ended: string | null,
+      tokens: [number, number] | null
+    ) =>
+      db.run(
+        "insert into turn (id, agent_id, assignment_id, cause, started_at, ended_at, session, tokens_in, tokens_cached, tokens_out) values (?, 'agt_a', 'asg_a', 'tick', '2026-12-18T09:00:00Z', ?, ?, ?, ?, 1)",
+        [id, ended, session, tokens?.[0] ?? null, tokens?.[1] ?? null]
+      );
+    // Before the fix on T3's Codex: the one kind rewritten (with heavy and light cache reads, an offset instant too).
+    turn(1, "thr_before", "2026-12-18T15:17:43Z", [162_028, 138_844]);
+    turn(2, "thr_before", "2026-12-18T17:30:00+01:00", [5000, 1000]);
+    // After the fix, Life's own Codex driver before T3, Pi, no cache reads, and an open turn: left as they are. The
+    // driver's and Pi's rows hold input no smaller than their cache reads, so only the runtime and link tell them apart.
+    turn(3, "thr_after", "2026-12-18T16:50:32Z", [36_537, 443_403]);
+    turn(4, "thr_after", "2026-12-18T16:51:00Z", [9000, 3000]);
+    turn(5, "own_codex", "2026-12-18T10:01:26Z", [9000, 3000]);
+    turn(6, "thr_pi", "2026-12-18T16:10:00Z", [9000, 3000]);
+    turn(7, "thr_before", "2026-12-18T15:20:00Z", [700, 0]);
+    turn(8, "thr_before", null, null);
+    db.close();
+
+    runStoreSteps(path, dir, STORE_STEPS);
+    runStoreSteps(path, dir, STORE_STEPS);
+
+    const upgraded = openWritable(path, WAIT_MS, { strict: true });
+    try {
+      expect(storeVersionOf(upgraded)).toBe(STORE_VERSION);
+      expect(
+        upgraded
+          .query("select id, tokens_in, tokens_cached from turn order by id")
+          .all()
+      ).toEqual([
+        { id: 1, tokens_cached: 138_844, tokens_in: 23_184 },
+        { id: 2, tokens_cached: 1000, tokens_in: 4000 },
+        { id: 3, tokens_cached: 443_403, tokens_in: 36_537 },
+        { id: 4, tokens_cached: 3000, tokens_in: 9000 },
+        { id: 5, tokens_cached: 3000, tokens_in: 9000 },
+        { id: 6, tokens_cached: 3000, tokens_in: 9000 },
+        { id: 7, tokens_cached: 0, tokens_in: 700 },
+        { id: 8, tokens_cached: null, tokens_in: null },
+      ]);
+      expect(
+        readdirSync(dir).filter((f) =>
+          f.startsWith("agent-service-before-t3-cache-counted-once-")
+        )
+      ).toHaveLength(1);
+    } finally {
+      upgraded.close();
+    }
+  });
+
+  it("a fresh store has nothing to rewrite", () => {
+    const { dir, path } = fresh();
+    runStoreSteps(path, dir, STORE_STEPS);
+    const db = openWritable(path, WAIT_MS, { strict: true });
+    try {
+      expect(storeVersionOf(db)).toBe(STORE_VERSION);
+      expect(
+        readdirSync(dir).filter((f) => f.startsWith("agent-service-before-"))
+      ).toEqual([]);
+    } finally {
+      db.close();
     }
   });
 

@@ -256,7 +256,7 @@ export const spendingGateOf = (
  * what the turn was billed so far: the stop's line, which ends the turn (the extension then runs only the registered agent tools,
  * for its notes and its card), when its assignment reached its stop, or the waiting line while its stop card is open;
  * null otherwise, and for his own words (his asks,
- * `HIS_ASK_CAUSES`, and his answer to the main session: its background turns stop like any agent's), no turn, or a
+ * `HIS_ASK_CAUSES`, and his answer to the main session), no turn, or a
  * turn already stopped for spending. The turn keeps its cause and records `stopped_spending = 1` so its
  * `submit_request_for_owner` call binds its card in `spending_stop_request`.
  */

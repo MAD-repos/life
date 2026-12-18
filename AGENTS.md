@@ -2,7 +2,9 @@
 
 ## Development phase
 
-Life is pre-release. There are no external users or commitments to support earlier Life versions.
+Life is in private pilot. There is no commitment to support earlier Life versions.
+Windows and macOS are first-class hosts. For shared host changes, check both paths and report any untested platform.
+Keep platform differences explicit. See [the Windows host](docs/architecture.md#the-windows-host) and [pilot checks](docs/roadmap.md#the-pilot).
 Design for a fresh installation. A converted installation must run the same code.
 
 - Remove superseded implementations and update all clients together. Prefer deletion even when the change is larger.
@@ -12,9 +14,9 @@ Design for a fresh installation. A converted installation must run the same code
 
 ## Project
 
-A self-running memory of one person's life (the owner), built on his Mac from his voice, chats, iMessage, mail, Apple
+A self-running memory of one person's life (the owner), built on the owner's Mac or Windows PC from voice, chats, iMessage, mail, Apple
 Notes, git and imported assistant chats: sources → units → episodes → observations → people and area pages, plus an
-always-on archive of deleted messages and old note versions. Shipped as Life.app; a checkout is for development.
+always-on archive of deleted messages and old note versions. The host runs as Life.app on macOS and life.exe on Windows. A checkout is for development.
 
 Voice, Life's voice layer (the pendant pipeline: the phone app, the voice server, the Mac helper), lives in
 `apps/ios`, `apps/voice-server`, `apps/voice-identity`, `apps/voice-quiet`, `apps/android` and `packages/voice-db`.

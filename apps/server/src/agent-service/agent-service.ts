@@ -22,7 +22,7 @@ import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
 import { startAgentToolServer } from "./registered-agent-tools/agent-tool-server";
 import type { Runtime } from "./runtimes/contract";
 import { T3_RUNTIMES } from "./runtimes/t3/t3-runtime";
-import { T3_VIEWER_PATH } from "./runtimes/t3/t3-tool-wire";
+import { T3_OWNER_PAIRING_PATH } from "./runtimes/t3/t3-tool-wire";
 import type { AgentService } from "./store/agent-service-writes";
 import {
   openAgentServiceStore,
@@ -150,13 +150,13 @@ export async function openAgentService(): Promise<AgentService> {
 }
 
 /**
- * `life agent-service t3-viewer`: a one-use pairing credential for his own T3 app on the embedded server, read-only
- * (`orchestration:read`), on loopback: asked of the running helper's agent tool server by the local key, printed once
+ * `life agent-service t3-pair`: a one-use pairing credential for his own T3 app on the embedded server
+ * (`T3_OWNER_PAIRING_SCOPES`: reads and operates threads), on loopback: asked of the running helper's agent tool server by the local key, printed once
  * for him to paste, never stored. 1 when the helper doesn't run or the server can't pair.
  */
-export async function printT3ViewerCredential(): Promise<number> {
+export async function printT3OwnerPairingCredential(): Promise<number> {
   const r = await fetch(
-    `http://127.0.0.1:${AGENT_TOOL_PORT}${T3_VIEWER_PATH}`,
+    `http://127.0.0.1:${AGENT_TOOL_PORT}${T3_OWNER_PAIRING_PATH}`,
     {
       headers: { authorization: `Bearer ${localKey()}` },
       method: "POST",

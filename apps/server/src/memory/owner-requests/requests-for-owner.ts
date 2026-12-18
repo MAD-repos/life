@@ -55,6 +55,8 @@ export interface OwnerAnswerOption {
   label: string;
   looks?: true;
   outgoing?: true;
+  /** Whether this option is an asker's plain no (`isPlainNoOf`: drop/skip/cancel/no/etc., never put-off or Life's `"no-reply"` role), emitted on every submitted request card so clients never guess from ids. */
+  plainNo?: true;
   /** What the option is to his app (`optionRoleOf`), set on the way out. */
   role?: OptionRole;
   runs?: true;

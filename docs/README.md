@@ -4,7 +4,7 @@ Reference: every page, by what you want to do. Start with the [README](../README
 
 Use Life:
 
-- [Install Life](use/install.md): from source today, and the download once it ships. [On Windows](use/windows.md).
+- Install Life on [Windows](use/windows.md), [Mac](use/install.md#on-your-mac) and [iPhone](use/install.md#on-your-iphone).
 - [Examples](examples.md): questions to ask, with full answers.
 - [Connect your assistant](use/connect.md): ChatGPT, Claude, Claude Code and any MCP client.
 - [Set up voice](use/voice.md): a pendant, your conversations, and "hey Life".

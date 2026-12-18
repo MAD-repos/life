@@ -25,11 +25,7 @@ import {
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { repointAssignmentToMatter } from "../store/agent-session-writes";
-import {
-  claimTurn,
-  endSpendOnlyTurn,
-  recordSpendOnlyTurn,
-} from "../store/turn-writes";
+import { claimTurn, endSpendOnlyTurn } from "../store/turn-writes";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   ANA,
@@ -234,15 +230,18 @@ const spendOnCompaction = (
   billedUsd: number
 ): void => {
   repointAssignmentToMatter(agentService.db, id, b);
-  recordSpendOnlyTurn(agentService.db, {
+  // A stored spend-only turn (`compaction`, recorded until 17 Dec 2026): spending still counts it.
+  const at = clock().toISOString();
+  const stored = claimTurn(agentService.db, {
     agentId: agent,
     assignmentId: id,
-    model: "pi:flash",
-    session: "session",
-    at: clock().toISOString(),
     cause: "compaction",
-    usage: { ...usage, billedUsd },
+    model: "pi:flash",
+    move: null,
+    session: "session",
+    startedAt: at,
   });
+  endSpendOnlyTurn(agentService.db, stored, at, { ...usage, billedUsd });
 };
 const claimOnA = ({ agentService, agent, id }: Work): number => {
   const { db } = agentService;

@@ -50,6 +50,80 @@ private func cache() -> ReadCache {
     #expect(ThreadRequests(cache: kept).queued.entries.map(\.request.ref) == ["b"])
 }
 
+/// Cancelling card B while card A is in flight during reconnect flush prevents B from being sent, and trying to cancel
+/// A while `flushingRef == "a"` is ignored so A stays queued until its send completes. Replacing C with a new tap key
+/// during flush also skips the stale snapshot entry.
+@MainActor @Test func cancelingQueuedAnswerDuringReconnectFlushPreventsSend() async {
+    let kept = cache()
+    let cards = ThreadRequests(cache: kept)
+    cards.queue(AnswerRequest(ref: "a", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
+    cards.queue(AnswerRequest(ref: "b", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
+    cards.queue(AnswerRequest(ref: "c", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
+    var sent: [String] = []
+    var sawFlushingA = false
+    var aRemainedQueuedAfterCancelAttempt = false
+    await cards.flush(origin: lifeA, clientID: "client-a") { entry in
+        sent.append(entry.request.ref)
+        if entry.request.ref == "a" {
+            sawFlushingA = cards.flushingRef == "a"
+            // Cancelling the entry currently in flight is refused.
+            cards.cancelQueued("a")
+            aRemainedQueuedAfterCancelAttempt = cards.isQueued("a")
+            // Cancelling a later queued entry removes it before the loop reaches it.
+            cards.cancelQueued("b")
+            // Replacing another queued entry with a different answer/key skips the stale snapshot entry.
+            cards.queue(AnswerRequest(ref: "c", options: ["not-yet"]), origin: lifeA, clientID: "client-a", at: at)
+        }
+        return .succeeded(.recorded, steps: [])
+    }
+    #expect(sawFlushingA)
+    #expect(aRemainedQueuedAfterCancelAttempt)
+    #expect(cards.flushingRef == nil)
+    #expect(sent == ["a"])
+    #expect(!cards.isQueued("a"))
+    #expect(!cards.isQueued("b"))
+    // The newly queued replacement for C remains for the next flush instead of being dropped or sent stale.
+    #expect(cards.queued.entries.map(\.request.ref) == ["c"])
+    #expect(cards.queued.entry(for: "c")?.request.options == ["not-yet"])
+    #expect(ThreadRequests(cache: kept).queued.entries.map(\.request.ref) == ["c"])
+}
+
+/// When `flush` sees `.running` (an answer already in flight on the same card), the entry stays in the saving state
+/// after `flush` returns so Cancel never reappears while that send lands; a retryable failure clears saving and allows
+/// Cancel again.
+@MainActor @Test func flushRunningKeepsSavingStateAndRetryableFailureAllowsCancel() async {
+    let kept = cache()
+    let cards = ThreadRequests(cache: kept)
+    cards.queue(AnswerRequest(ref: "a", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
+    cards.queue(AnswerRequest(ref: "b", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
+
+    await cards.flush(origin: lifeA, clientID: "client-a") { entry in
+        if entry.request.ref == "a" {
+            return .running(steps: [], limit: nil)
+        }
+        return .failed(ActionFailure(.unreachable), steps: [])
+    }
+
+    // Card A was `.running`: stays queued AND saving, so Cancel is refused.
+    #expect(cards.isQueued("a"))
+    #expect(cards.isSavingQueued("a"))
+    cards.cancelQueued("a")
+    #expect(cards.isQueued("a"))
+
+    // Card B had a retryable failure (`retry == .allowed && mayHaveHappened == false`): stays queued, not saving, and
+    // Cancel succeeds and persists.
+    #expect(cards.isQueued("b"))
+    #expect(!cards.isSavingQueued("b"))
+    cards.cancelQueued("b")
+    #expect(!cards.isQueued("b"))
+    #expect(ThreadRequests(cache: kept).queued.entries.map(\.request.ref) == ["a"])
+
+    // Once card A succeeds on a subsequent flush, saving clears and the entry leaves the queue.
+    await cards.flush(origin: lifeA, clientID: "client-a") { _ in .succeeded(.recorded, steps: []) }
+    #expect(!cards.isQueued("a"))
+    #expect(!cards.isSavingQueued("a"))
+}
+
 /// Another Life, or none: nothing of the last one's cards or answers stays, and an edit's hold under way is let go.
 @MainActor @Test func startingOverForgetsEveryAskAndAnswer() throws {
     let cards = ThreadRequests(cache: cache())
@@ -276,10 +350,10 @@ private func cache() -> ReadCache {
     #expect(legacyLaunch.queued.entries.isEmpty)
     #expect(legacyLaunch.caughtUp == ThreadRequests.Catchup(sent: 0, dropped: 1))
 
-    // Queued Later (with custom `until`) and draft revision (`revise`) round-trip cleanly across cold start without
+    // Queued Later (with no `until`) and draft revision (`revise`) round-trip cleanly across cold start without
     // losing their payload fields.
     let roundTripCache = cache()
-    let laterRequest = AnswerRequest.later("later_card", until: at.addingTimeInterval(3600))
+    let laterRequest = AnswerRequest.later("later_card")
     let reviseRequest = AnswerRequest.revising("revise_card", "Make it warmer")
     let beforeCrash = ThreadRequests(cache: roundTripCache)
     beforeCrash.queue(laterRequest, origin: loopback, clientID: "client-b", at: at)

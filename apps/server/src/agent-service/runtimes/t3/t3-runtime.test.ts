@@ -21,6 +21,8 @@ import type { T3Client } from "./t3-client";
 import { T3CallFailed, t3ClientOf } from "./t3-client";
 import type { T3Prepared, T3RuntimeDeps } from "./t3-runtime";
 import {
+  lifeTitleOf,
+  prepareT3Providers,
   REAL_T3_RUNTIME_DEPS,
   t3RuntimeOf,
   t3RuntimesOf,
@@ -84,8 +86,10 @@ function fakeT3(
       }
       return { threadId: String(input.threadId) };
     },
-    pairingCredential: () =>
-      Promise.resolve({ credential: "c", expiresAt: "e" }),
+    pairingCredential: (scopes, label) => {
+      calls.push({ kind: "pairingCredential", value: { label, scopes } });
+      return Promise.resolve({ credential: "c", expiresAt: "e" });
+    },
     projection: (threadId) => {
       const failure = o.projectionFailure?.(threadId);
       return failure
@@ -550,11 +554,11 @@ test("a follow-up on the kept session dispatches into its thread, after the last
   expect((await second.ended).ok).toBe(true);
 });
 
-test("a permanent manual key arms nothing: its bridge claims no turn", async () => {
+test("a non-turn key arms nothing: its bridge claims no turn", async () => {
   const f = fakeT3();
   const rt = t3RuntimeOf(f.deps);
   await rt.talk(
-    agent({ agentToolConnection: { key: "derived-manual-key", url: "u" } }),
+    agent({ agentToolConnection: { key: "non-turn-key", url: "u" } }),
     null,
     "hi",
     () => undefined
@@ -904,7 +908,7 @@ test("every session gets the agent tool server's bridge, by the names its tools 
       args: ["/bridge.js"],
       env: expect.arrayContaining([
         { name: "LIFE_T3_TOOLS_DOOR", value: "mcp" },
-        // Sensitive, so T3 blanks it for every client, the read-only viewer included.
+        // Sensitive, so T3 blanks it for every client, the owner's own T3 app included.
         {
           name: "LIFE_T3_TOOLS_SECRET",
           sensitive: true,
@@ -1022,4 +1026,47 @@ test("Pi refuses permanent keys and records the managed route's provider charge"
     tokensIn: 40,
     tokensOut: 10,
   });
+});
+
+test("Windows prepares no provider or tool bridge, even for an existing thread", async () => {
+  const f = fakeT3();
+  const prepared = await prepareT3Providers(true);
+  expect(prepared.homes).toEqual({});
+  expect(prepared.providerInstances).toEqual({});
+  expect(prepared.mcpServers).toEqual({});
+  const set = t3RuntimesOf({ ...f.deps, prepare: async () => prepared });
+  for (const name of ["claude", "codex", "pi"] as const) {
+    const runtime = set.runtime(name);
+    expect(await runtime.block()).toContain("Windows");
+    await expect(
+      runtime.talk(agent(), "existing", "go", () => undefined)
+    ).rejects.toBeInstanceOf(PrePromptCancelled);
+  }
+  expect(f.calls.filter((c) => c.kind === "launch")).toEqual([]);
+});
+
+test("Life's threads and projects show in the owner's T3 app tagged as Life's", () => {
+  expect(lifeTitleOf("Book the dentist")).toBe("Life · Book the dentist");
+  expect(lifeTitleOf("Life")).toBe("Life");
+  expect(lifeTitleOf("Life · Book the dentist")).toBe(
+    "Life · Book the dentist"
+  );
+  expect(lifeTitleOf("Lifestyle notes")).toBe("Life · Lifestyle notes");
+  expect(lifeTitleOf("Life's taxes")).toBe("Life · Life's taxes");
+  expect(lifeTitleOf("Life-coach call")).toBe("Life · Life-coach call");
+});
+
+test("the owner's T3 app is paired to read and operate threads, never settings, providers, access, terminal or files", async () => {
+  const f = fakeT3();
+  const c = await t3RuntimesOf(f.deps).ownerPairingCredential();
+  expect(c.credential).toBe("c");
+  expect(f.calls.filter((call) => call.kind === "pairingCredential")).toEqual([
+    {
+      kind: "pairingCredential",
+      value: {
+        label: "Life (owner)",
+        scopes: ["orchestration:read", "orchestration:operate"],
+      },
+    },
+  ]);
 });

@@ -16,10 +16,13 @@ struct ToastHost: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .onGeometryChange(for: CGFloat.self) {
-                $0.size.height
-            } action: { height in
-                Motion.animate(Motion.toast) { toasts.shownHeight = height }
+            .onGeometryChange(for: CGRect.self) {
+                $0.frame(in: .global)
+            } action: { frame in
+                Motion.animate(Motion.toast) {
+                    toasts.shownHeight = frame.height
+                    toasts.shownBottom = frame.height > 0 ? frame.maxY : 0
+                }
             }
         }
         .padding(.top, Metrics.tapTarget + Metrics.Spacing.m)

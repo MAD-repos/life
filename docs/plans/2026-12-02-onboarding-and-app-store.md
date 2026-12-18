@@ -32,7 +32,7 @@ Six PR bundles, ordered by dependency and shared-file ownership. Strict paths (`
 | **O3. History imports in host setup** | Drop dead `claude`/`chatgpt` checkboxes; add export drop zone / picker (WhatsApp `.txt`, Instagram, ChatGPT, Claude) on Mac and Windows setup | Fast | O1 | `apps/mac/Sources/LifeApp/SetupSteps.swift`, `apps/server/src/host/windows/setup/setup.js` |
 | **O4. iOS App Store compliance** | `PrivacyInfo.xcprivacy` across all targets, drop `bootedAt` upload, export compliance, remove `audio` background mode and unused Photos keys, HealthKit/AI consent copy, Focus check, App Review demo host + video | Fast (iOS) | O2 | `apps/ios/project.yml`, `Info.plist`, `LifeApp.swift`, `Onboarding.swift` |
 | **O5. Post-onboarding doors and pendant check** | Expose personal add-ons, `pastCalendar`, `todoList` switcher, `voiceNaming`, `desk.handOut`, `webSearch`, export/restore, backup-key re-show (`#1679`, `#1684`), Mac Automation/Contacts/Calendar prompts, pendant first-sentence transcription (`#1676`) | Strict (`host/http/`, `core/settings.ts`) | O1 | `apps/server/src/core/settings.ts`, `apps/mac/Sources/LifeApp/MenuBar.swift` |
-| **O6. Windows reachability and full rehearsal** | Wire Windows phone pairing through `#1747` web relay (no raw tunnel URL), Windows voice backfill cap (`#1715`), fresh Mac + real Windows 11 (`#1695`) + TestFlight + App Store rehearsal (`#1582`) | Release / rehearsal | O1–O5, `#1747` | `apps/server/src/host/windows/setup-server.ts` |
+| **O6. Windows reachability and full rehearsal** | Verify the encrypted Windows phone link (no manual URL when iroh is available), Windows voice backfill cap (`#1715`), fresh Mac + real Windows 11 (`#1695`) + TestFlight + App Store rehearsal (`#1582`) | Release / rehearsal | O1–O5, `#1747` | `apps/server/src/host/windows/setup-server.ts` |
 
 ---
 
@@ -137,9 +137,9 @@ Six PR bundles, ordered by dependency and shared-file ownership. Strict paths (`
 
 ---
 
-### Bundle O6. Windows reachability and full rehearsal (`#1747`, `#1695`, `#1582`)
+### Bundle O6. Windows reachability and full rehearsal (`#1695`, `#1582`)
 
-1. **Replace the Windows manual tunnel-URL prompt.** Once `#1747` (web relay) lands, `setup-server.ts` reports the relay-backed reachability so Windows Step 8 shows the scannable QR code directly with no manual HTTPS URL entry.
+1. **Check Windows phone pairing.** Verify that **Show the code** creates a scannable QR code using the encrypted phone link. Only builds without the native module need a reachable HTTPS address. See [Windows setup](../use/windows.md#pair-your-phone).
 2. **Enforce Windows voice-note backfill cost cap (`#1715`).**
 3. **Full rehearsals before shipping to pilots and App Store:**
    - Fresh macOS user account: download notarized DMG → setup window (all steps including Messaging and History import) → TestFlight/App Store install → QR pair → pendant → first night.

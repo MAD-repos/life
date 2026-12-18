@@ -11,15 +11,14 @@ import type {
   TurnRules,
   WriteCaller,
 } from "../../host/http/tools/shared-write";
-import { isReadsOnlyRole } from "../../records/registered-agent";
 import type { AgentPower } from "../runtimes/contract";
 
 // One tool of the agent tool server (`agent-tool-mcp.ts` registers each): its definition, the roles whose agent tool server lists it, and its
 // run, given the assignment its call acts on, that call's agent service turn and its caller.
 
 /**
- * A registered agent tool: a `ToolDefinition` but its run, which takes the assignment the call is on (`s`), its agent service turn (none
- * outside one) and its caller (`agentToolCallerOf`); `allowedAgentRoles`, the agents whose agent tool server lists it (`agentToolRoleOf`);
+ * A registered agent tool: a `ToolDefinition` but its run, which takes the assignment the call is on (`s`), its agent service turn
+ * and its caller (`agentToolCallerOf`); `allowedAgentRoles`, the agents whose agent tool server lists it (`agentToolRoleOf`);
  * `turnRules`, what it is to its agent's turn (none: `ANY_TURN`).
  */
 export interface RegisteredAgentTool<S extends z.ZodObject>
@@ -89,7 +88,3 @@ export const capabilitiesOfRole: Record<AgentToolRole, CallerCapabilities> = {
 export const agentToolCapabilitiesOf = (
   a: AgentRow | null
 ): CallerCapabilities => capabilitiesOfRole[agentToolRoleOf(a)];
-
-/** Whether agent `a` runs only on a live turn's credential, never its derived agent key (`isReadsOnlyRole`). */
-export const isReadsOnlyAgent = (a: Pick<AgentRow, "role">): boolean =>
-  isReadsOnlyRole(a.role);

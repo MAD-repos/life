@@ -2,9 +2,8 @@
 
 Note: Beeper was removed on 30 Oct 2026 ([no more Beeper](2026-10-29-no-beeper.md)); where this plan reads from Beeper, Life now reads through its own connectors.
 
-The modules rework (phase 0, done), the move to Better-T-Stack (phase 1), and Windows, parked on 22 Oct ("scope out
-Windows for now"): what exists for it and what a restart would need are at the end. Life only:
-lifelog is one of Life's inputs and has its own report (its phone apps, the Android MVP, its desktop host, and
+This plan records the October modules rework and Better-T-Stack move. The [current Windows host](#windows-host)
+section reflects the December pilot. The separate lifelog project is one of Life's inputs and has its own report (its phone apps, the Android MVP, its desktop host, and
 transcription). Line numbers are from `main` at 3baf0e6. The long-form scope report is
 https://claude.ai/artifact/3abEKt6ftnbG59DiYgTTkc. Facts marked "verify" need a real Windows 11 machine.
 
@@ -18,9 +17,9 @@ https://claude.ai/artifact/3abEKt6ftnbG59DiYgTTkc. Facts marked "verify" need a 
 | Database | None: the memory stays files and JSONL in its git repo; `index.sqlite` stays raw `bun:sqlite` |
 | Auth | Life's own OAuth issuer (`apps/server/src/host/http/oauth.ts`) |
 | Add-ons | Biome with Ultracite; Turborepo with `apps/web`; the hand-written `.githooks` stay |
-| Desktop | SwiftUI on the Mac (Life.app as it is). No Windows UI: a Windows Life, when it comes back, is a headless host |
+| Desktop | Life.app with SwiftUI on macOS. Life.exe with a tray menu and local browser setup on Windows. |
 | Actions | One actions backend per install, behind the outputs contract: Apple Reminders (remctl) or Google Tasks (`gog`) |
-| Windows | Parked (22 Oct). The seams built for it stay (below) |
+| Hosts | Windows and macOS are first-class hosts. See [Windows setup](../use/windows.md). |
 | Verification | No GitHub Actions (no build in CI). The pre-push hook's `bun run check` is the gate |
 | Sessions | Phase 0 here; phase 1 in a session of its own, briefed from this doc. lifelog's phases have their own sessions and report |
 
@@ -94,7 +93,7 @@ Done (#153): `apps/server/src/core/platform.ts` holds every difference between m
 `%LOCALAPPDATA%\Life` on Windows; it was `MAC`), `APP_DATA` (where Beeper keeps its store), Codex's binary for this
 system and architecture, the model CLIs' environment, the system time zone (`Intl` on Windows) and the notification
 (none on Windows). A source whose store exists only on the Mac (iMessage, WhatsApp's own app, Mail,
-Notes) is `macOnly` and reads "macOS only" elsewhere. Left for a Windows restart (below): the plate's host
+Notes) is `macOnly` and reads "macOS only" elsewhere. The October audit identified platform differences in host
 state (`mac.ts`: `launchctl`, `pmset`, `sysctl`, `df`), keeping store apps open (`archive.ts`: `ps`, `open`), the
 Cloudflare tunnel's restart (`tunnel.ts`), the Contacts reader (`contacts.ts`: no address book on Windows), Tailscale's
 binary (`tailscale.ts`: falls back to `tailscale` on PATH), the archive alert's log path (`report.ts`), remctl's path
@@ -159,23 +158,9 @@ sections and urgent flag, Google Tasks' none) the contract says by capability, n
 connector's tools keep their names; phase 1 (#159), in one batch (one reconnect), let `reminders`'s `target` take
 a string id (`idOf`, `apps/server/src/actions/backend.ts`) and changed the descriptions from "Reminders" to "actions".
 
-## Windows: parked
+## Windows host
 
-The owner scoped Windows out on 22 Oct, after deciding it would be a headless host only (no Windows UI: the WinUI 3 tray
-of #154 was removed). What exists and stays, as clean seams:
-
-- `apps/server/src/core/platform.ts`: `MACHINE` under `%LOCALAPPDATA%\Life`, `APP_DATA`, Codex's win32 binary, the model CLIs'
-  environment, the time zone; `macOnly` sources (iMessage, Mail) never read there; WhatsApp and Notes read from an
-  archive copied on a Mac, never copied there.
-- The check's Windows fixes (#151): exports with `/` paths, every store in an archive on any system, ICU-proof dates.
-- Google Tasks as an actions backend (#155); its string ids go through the connector since phase 1.
-
-What a restart needs, as a headless host: services started by a setup script and Task Scheduler (or a Windows
-service), secrets in Credential Manager or `.env`, setup and status through the CLI, the connector over Tailscale
-Funnel; Gmail through `gog` as a mail input; Beeper (with WhatsApp through its bridge) and its archive; the helper
-compiled for `bun-windows-x64`; the Mac-only spots listed under the platform module through `platform.ts`. Hand checks
-on a Windows 11 PC (over SSH through Tailscale, key `~/.ssh/life_windows` on his Mac): `bun run check` there (four tests
-ran past 5 s on GitHub's runner: brand's colour scan and three Notes tests), Beeper's
-`%APPDATA%\BeeperTexts\index.db` read-only while Beeper runs, a headless night with zero sources, the connector
-answering, Gmail signing in, Google Tasks' real JSON against the hand-written fixture. What cannot run there: iMessage,
-Apple Notes and Mail (except an archive copied on a Mac), Apple Reminders, the Mac's Contacts.
+As of 18 December, Windows and macOS are first-class Life hosts. The October headless proposal is superseded.
+The [Windows supervisor](../architecture.md#the-windows-host) runs the helper, serves setup on loopback and
+shows a tray menu. The [Windows guide](../use/windows.md) covers installation and encrypted phone pairing.
+The [pilot checklist](2026-12-06-pilot-go-live-checklist.md) tracks checks that require a Windows PC.

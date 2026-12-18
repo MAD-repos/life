@@ -3,7 +3,7 @@ import type { ExitSlot } from "./cli-output";
 import { setExit } from "./cli-output";
 /**
  * Builds `life agent-service`: the helper kept running by the app, `life agent-service report-line '<json>'` which posts a line for
- * the nightly report's Agents section, and `life agent-service t3-viewer`, his own T3 app's read-only pairing credential
+ * the nightly report's Agents section, and `life agent-service t3-pair`, his own T3 app's pairing credential
  * for the embedded T3 server. Zero options on `agent-service` itself.
  */
 export function buildAgentServiceCommand(
@@ -11,7 +11,7 @@ export function buildAgentServiceCommand(
   actions: {
     run: () => Promise<number>;
     reportLine: (json: string) => number;
-    t3Viewer: () => Promise<number>;
+    t3Pair: () => Promise<number>;
   }
 ): Command {
   const cmd = new Command("agent-service").description(
@@ -27,10 +27,10 @@ export function buildAgentServiceCommand(
     .argument("<json>", "ReportLinePosted JSON")
     .action(setExit(slot, actions.reportLine));
   cmd
-    .command("t3-viewer")
+    .command("t3-pair")
     .description(
-      "A one-use, read-only pairing credential for your own T3 app on Life's embedded T3 server (loopback only)"
+      "A one-use pairing credential for your own T3 app on Life's embedded T3 server: reads and operates its threads (loopback only)"
     )
-    .action(setExit(slot, actions.t3Viewer));
+    .action(setExit(slot, actions.t3Pair));
   return cmd;
 }

@@ -956,12 +956,10 @@
     "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
   },
   {
-    "after": [
-      "\"The agent service is not running your turn. Your tools act on the assignment you name with `assignment`, or on your one open assignment.\""
-    ],
+    "after": null,
     "before": ["sha256:848eadd3ad540bef"],
     "key": "const:NO_TURN",
-    "ruling": "Owner-approved service, tool and request terminology (D02, D14); owner nuke ruling (18 Dec 2026) drops retired Life plugin manual-session tools wording"
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): manual off-turn sessions removed; only managed trn_ turns arm tools."
   },
   {
     "after": ["sha256:6703745c63299094"],
@@ -2238,16 +2236,10 @@
     "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): agents run on the embedded T3; this value's code, process plumbing and the pi-only web search had no other caller and were removed."
   },
   {
-    "after": null,
-    "before": ["5"],
-    "key": "const:IMPORT_DEPTH",
-    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): agents run on the embedded T3; this value's code, process plumbing and the pi-only web search had no other caller and were removed."
-  },
-  {
-    "after": null,
+    "after": ["\"/^@((?:~|\\\\.{1,2})?\\\\/\\\\S+)$/u\""],
     "before": ["\"/^@(\\\\S+)$/\""],
     "key": "const:IMPORT_LINE",
-    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): agents run on the embedded T3; this value's code, process plumbing and the pi-only web search had no other caller and were removed."
+    "ruling": "Owner ruling 18 Dec 2026 (\"Yes, like Codex\": Life's Claude carries his CLAUDE.md and skills, #3567): Life reads his CLAUDE.md's whole-line path imports itself (`t3-claude-home.ts`), since Claude Code loads none under `--setting-sources=`; the old driver's import rule was removed in step 0.3c."
   },
   {
     "after": ["130", "5"],
@@ -2324,6 +2316,24 @@
     ],
     "key": "const:OLDER_IMAGE",
     "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): agents run on the embedded T3; this value's code, process plumbing and the pi-only web search had no other caller and were removed."
+  },
+  {
+    "after": ["\"/^(Bash|PowerShell|powershell|mcp__.*)$/\""],
+    "before": ["\"/^(Bash|mcp__.*)$/\""],
+    "key": "const:OUTSIDE_RESULT",
+    "ruling": "Owner request, 18 Dec 2026: support Windows as a first-class host (plan/2026-12-18-windows-t3-pilot.md, reviewed in #3564). Treat PowerShell results as outside content, like Bash."
+  },
+  {
+    "after": ["sha256:3eac3c64131dbd53"],
+    "before": ["sha256:f0e9f881740bdcc9"],
+    "key": "const:SEND_COMMANDS",
+    "ruling": "Owner request, 18 Dec 2026: support Windows as a first-class host (plan/2026-12-18-windows-t3-pilot.md, reviewed in #3564). Refuse direct sends through Send-MailMessage under the existing send guard."
+  },
+  {
+    "after": ["[\"Bash\",\"bash\"]"],
+    "before": ["[\"Bash\",\"bash\",\"powershell\"]"],
+    "key": "const:SHELL_TOOLS",
+    "ruling": "Owner request, 18 Dec 2026: support Windows as a first-class host (plan/2026-12-18-windows-t3-pilot.md, reviewed in #3564). Handle PowerShell separately so cmdlet arguments stay out of the action log."
   },
   {
     "after": null,
@@ -2527,6 +2537,12 @@
   },
   {
     "after": null,
+    "before": ["Pick a time…"],
+    "key": "copy:UICopy.pickTime",
+    "ruling": "Owner go 18 Dec 2026 (2026-12-18-vertical-1 SHARED-RULES §11, #3557): Later is one tap with no menu or time picker; superseded Pick a time… copy removed."
+  },
+  {
+    "after": null,
     "before": ["5"],
     "key": "const:FAILED_CALLS_STOP",
     "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): no runtime called it on the embedded T3; removed."
@@ -2536,5 +2552,11 @@
     "before": ["sha256:fe457816b8cfbab9"],
     "key": "const:INVALID_CALL",
     "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): no runtime called it on the embedded T3; removed."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: this desk turn is on ${turn.assignment_id}.",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): manual off-turn assignment parameter removed; only managed trn_ turns arm tools."
   }
 ]

@@ -328,10 +328,16 @@ const VOICE_ANSWER: Record<string, string> = {
 };
 
 const untilOfDone = (entry: unknown): string | undefined => {
-  if (typeof entry !== "object" || entry === null || !("until" in entry)) {
+  if (typeof entry !== "object" || entry === null) {
     return undefined;
   }
-  return typeof entry.until === "string" ? entry.until : undefined;
+  if ("until" in entry && typeof entry.until === "string") {
+    return entry.until;
+  }
+  if ("snoozedUntil" in entry && typeof entry.snoozedUntil === "string") {
+    return entry.snoozedUntil;
+  }
+  return undefined;
 };
 
 const isStepNotYetDone = (

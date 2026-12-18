@@ -9,13 +9,11 @@ import {
 import {
   agentOf,
   assignmentOf,
-  openTurn,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { same } from "../../core/secret";
 import {
   newTraceId,
   parseTraceId,
@@ -46,22 +44,22 @@ import { sendRefusalOf } from "../runtimes/send-guard";
 import { readSendFacts } from "../runtimes/send-guard-env";
 import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
 import {
-  activeTurnCredentialOf,
-  keyOf,
   revokeTurnCredential,
   TURN_CREDENTIAL_PREFIX,
   verifyTurnCredential,
 } from "../runtimes/session-tool-credentials";
 import { T3_RUNTIMES } from "../runtimes/t3/t3-runtime";
 import { claimPiTurn, claimT3Tools } from "../runtimes/t3/t3-tool-claims";
-import { T3_CLAIM_PATH, T3_VIEWER_PATH } from "../runtimes/t3/t3-tool-wire";
+import {
+  T3_CLAIM_PATH,
+  T3_OWNER_PAIRING_PATH,
+} from "../runtimes/t3/t3-tool-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { readsServerOf, registeredAgentToolServer } from "./agent-tool-mcp";
-import { isReadsOnlyAgent } from "./registered-agent-tool";
 
 // The agent tool server (the agent service spec, 5.2): the agent service's HTTP server for its registered agents, on loopback only, at `/mcp/<agt_…>`
-// (its MCP tools in `agent-tool-mcp.ts`). An agent is known by its key alone, `HMAC(agentServiceKey, its id)` (`session-tool-credentials.ts`):
-// derived, given to the sessions the agent service starts in the runtime's environment. Its other path is the main session's
+// (its MCP tools in `agent-tool-mcp.ts`). Each managed turn authenticates with its ephemeral revocable turn credential
+// (`trn_…`, `session-tool-credentials.ts`), claimed once by the embedded T3 bridge (`t3-tool-claims.ts`). Its other path is the main session's
 // (`MAIN_SESSION_PATH`, `main-session.ts`), for the connector, by the local key. It is the one MCP bridge of the
 // sessions the agent service starts: their agent tool server and the connector's reads (`READS_SERVER`), on every runtime alike.
 
@@ -206,10 +204,10 @@ async function t3ClaimFetch(req: Request) {
 }
 
 /**
- * His own T3 app's one-use pairing credential for the embedded server (`T3_VIEWER_PATH`), by the local key: read-only
- * (`T3_VIEWER_SCOPES`), on loopback (the server listens on 127.0.0.1 alone). Starts the server if it isn't running.
+ * His own T3 app's one-use pairing credential for the embedded server (`T3_OWNER_PAIRING_PATH`), by the local key
+ * (`T3_OWNER_PAIRING_SCOPES`), on loopback (the server listens on 127.0.0.1 alone). Starts the server if it isn't running.
  */
-async function t3ViewerFetch(req: Request) {
+async function t3OwnerPairingFetch(req: Request) {
   const refused = await admissionOf()(req);
   if (refused) {
     return refused;
@@ -218,7 +216,7 @@ async function t3ViewerFetch(req: Request) {
     return text("POST only", 405);
   }
   try {
-    return Response.json(await T3_RUNTIMES.viewerCredential());
+    return Response.json(await T3_RUNTIMES.ownerPairingCredential());
   } catch (error) {
     return text(
       `the embedded T3 server can't pair: ${errorOf(error).error}`,
@@ -240,66 +238,51 @@ async function spendingFetch(
   agentService: AgentService,
   id: string,
   req: Request,
-  grant?: TurnCredentialGrant
+  grant: TurnCredentialGrant
 ) {
   const spend = await bodyOf(req, parseSpend);
   if (spend === undefined) {
     return text("not a spend", 400);
   }
-  const open = openTurn(agentService.db, id);
-  if (
-    grant === undefined &&
-    open &&
-    activeTurnCredentialOf(agentService.db, open.id)
-  ) {
-    return text("unauthorized", HTTP_UNAUTHORIZED);
-  }
   return Response.json({
-    stop: await spendingStopInTurn(agentService, id, spend.usd, grant?.turnId),
+    stop: await spendingStopInTurn(agentService, id, spend.usd, grant.turnId),
   });
 }
 
-/** Authenticates a bearer token for agent `id`: either a live turn-scoped grant (`trn_…`) or the derived agent key. */
+/** Authenticates a bearer token for agent `id`: requires a live turn-scoped grant (`trn_…`). */
 function authenticateAgentRequest(
   agentService: AgentService,
   id: string,
   given: string
-): { grant?: TurnCredentialGrant; ok: true } | { ok: false } {
+): { grant: TurnCredentialGrant; ok: true } | { ok: false } {
   const a = agentOf(agentService.db, id);
-  if (!a) {
+  if (!(a && given.startsWith(TURN_CREDENTIAL_PREFIX))) {
     return { ok: false };
   }
-  if (given.startsWith(TURN_CREDENTIAL_PREFIX)) {
-    const grant = verifyTurnCredential(agentService.db, id, given);
-    if (!grant) {
-      return { ok: false };
-    }
-    const t = turnOf(agentService.db, grant.turnId);
-    const s = assignmentOf(agentService.db, grant.assignmentId);
-    if (
-      !t ||
-      t.ended_at !== null ||
-      t.agent_id !== id ||
-      t.assignment_id !== grant.assignmentId ||
-      !s ||
-      s.closed_at !== null ||
-      (s.matter_id ?? undefined) !== (grant.subjectId ?? undefined)
-    ) {
-      revokeTurnCredential(agentService.db, grant.turnId);
-      return { ok: false };
-    }
-    return { grant, ok: true };
-  }
-  // A reads-only role runs only on a live turn's claim: its derived agent key opens nothing.
-  if (isReadsOnlyAgent(a)) {
+  const grant = verifyTurnCredential(agentService.db, id, given);
+  if (!grant) {
     return { ok: false };
   }
-  return same(given, keyOf(id)) ? { ok: true } : { ok: false };
+  const t = turnOf(agentService.db, grant.turnId);
+  const s = assignmentOf(agentService.db, grant.assignmentId);
+  if (
+    !t ||
+    t.ended_at !== null ||
+    t.agent_id !== id ||
+    t.assignment_id !== grant.assignmentId ||
+    !s ||
+    s.closed_at !== null ||
+    (s.matter_id ?? undefined) !== (grant.subjectId ?? undefined)
+  ) {
+    revokeTurnCredential(agentService.db, grant.turnId);
+    return { ok: false };
+  }
+  return { grant, ok: true };
 }
 
 /**
- * The agent tool server's requests, each with either that turn's revocable bearer token (`trn_…`) or that agent's
- * derived agent key (else 401, the same for an unknown agent, wrong key, or revoked turn):
+ * The agent tool server's requests, each carrying its live turn's revocable bearer token (`trn_…`; else 401, the same
+ * for an unknown agent, wrong key, or revoked turn):
  * `/mcp/<agt_…>`, its tools (`agent-tool-mcp.ts`); `/reads/<agt_…>`, the connector's reads and its shared writes' tool pages
  * (`readsServerOf`: no tool that writes is registered), on his own Life and a frozen copy only (`isReadingThisLife`); `POST /guard/<agt_…>`, the send guard's answer for one tool call (`{ refusal }`, null when
  * it may run); `POST /spending/<agt_…>`, `{ usd }` its running turn was billed so far, the spending stop's answer
@@ -312,7 +295,7 @@ export function agentToolRequestHandler(
 ) {
   const paths: Record<
     string,
-    (req: Request, id: string, grant?: TurnCredentialGrant) => Promise<Response>
+    (req: Request, id: string, grant: TurnCredentialGrant) => Promise<Response>
   > = {
     guard: async (req) => {
       const call = await bodyOf(req, parseGuardBody);
@@ -324,7 +307,7 @@ export function agentToolRequestHandler(
     },
     mcp: (req, id, grant) => {
       const traceId =
-        grant?.traceId ??
+        grant.traceId ??
         parseTraceId(req.headers.get(TRACE_HEADER)) ??
         newTraceId();
       return servedOnce(
@@ -334,7 +317,7 @@ export function agentToolRequestHandler(
         {
           agent: id,
           traceId,
-          ...(grant ? { turn: String(grant.turnId) } : {}),
+          turn: String(grant.turnId),
         }
       );
     },
@@ -343,7 +326,7 @@ export function agentToolRequestHandler(
         return text("not found", 404);
       }
       const traceId =
-        grant?.traceId ??
+        grant.traceId ??
         parseTraceId(req.headers.get(TRACE_HEADER)) ??
         newTraceId();
       const spanId = newTraceId();
@@ -387,8 +370,8 @@ export function agentToolRequestHandler(
     if (url.pathname === T3_CLAIM_PATH) {
       return await t3ClaimFetch(req);
     }
-    if (url.pathname === T3_VIEWER_PATH) {
-      return await t3ViewerFetch(req);
+    if (url.pathname === T3_OWNER_PAIRING_PATH) {
+      return await t3OwnerPairingFetch(req);
     }
     const [, path, id] = DOOR_PATH.exec(url.pathname) ?? [];
     const serve = path && paths[path];

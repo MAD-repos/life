@@ -204,17 +204,13 @@ You pay for the AI Life thinks with: your Claude or ChatGPT plan, or OpenRouter.
 
 ## Install
 
-> [!NOTE]
-> Life is in a private pilot. Its author uses it every day; the signed download and the TestFlight app come with the
-> first release.
+Life is in a private pilot. Choose the computer that will stay on.
 
-Until then you build it from source on a Mac with Apple silicon. Paste this to your coding agent:
+- [Windows PC](docs/use/windows.md) · Install the pilot from your invitation and open setup from the system tray.
+- [Mac](docs/use/install.md#on-your-mac) · Open the disk image and finish setup from the menu bar.
 
-```text
-Install Life from https://github.com/eric-edouard/life on this Mac, following docs/use/install.md.
-```
-
-Then open Life on your phone, and ask it the first thing: **"What did I do this week?"**
+Then [install Life on your iPhone](docs/use/install.md#on-your-iphone) through TestFlight and scan the code on your computer.
+For development, follow the [Mac source build](docs/use/install.md#from-source) or [Windows packaging instructions](docs/releasing.md#windows-pilot-builds).
 
 ## Product map
 
@@ -228,7 +224,7 @@ The journey guide links each goal to its source files and related checks.
 
 ## Learn more
 
-- [Install Life](docs/use/install.md): from source today, and the download once it ships.
+- [Install and update Life](docs/use/install.md) on your computer and iPhone.
 - [Connect your assistant](docs/use/connect.md): ChatGPT, Claude, Claude Code and any MCP client.
 - [Set up voice](docs/use/voice.md): a pendant, your conversations, and "hey Life".
 - [What leaves your computer](SECURITY.md#what-leaves-the-mac), and how to report a vulnerability.

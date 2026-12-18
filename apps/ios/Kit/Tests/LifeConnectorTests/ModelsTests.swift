@@ -740,22 +740,241 @@ private func asks(
     #expect(!old.isMultiSelect)
 }
 
-/// SHARED-RULES §2: Drop and "No reply needed" belong in the ••• menu; invariant effect lines are supplied only when known.
-@Test func overflowMenuOptionsAndKnownEffects() throws {
+/// SHARED-RULES §2, §4, §11: effect lines come strictly from wire fields (`closes`, `role: take-over` / `takesOver`,
+/// `askAgainAt`) plus the invariant debt notice — never guessed from option labels.
+@Test func wireDrivenEffectLinesAndOverflowClassification() throws {
+    let now = try #require(Date(wire: "2026-12-18T10:00:00Z"))
+    let askAgain = try #require(Date(wire: "2026-12-19T09:00:00Z"))
+    let expectedWhen = askAgain.relativeDay(now: now, withTime: true)
+
+    // S2b draft card: opaque labels still classify and show wire-backed effects; an unclosed Drop stays hidden when
+    // "No reply needed" is present, and an option with only label text produces no effect.
     let draftCard = try decoded(
         RequestForOwner.self,
-        #"{"group":"agent question","ref":"d","cardVersion":"0000000000000000","title":"Reply","question":"Send?","asker":"a","draft":{"to":"Jonas","text":"Hi"},"options":[{"id":"send","label":"Send to Jonas","outgoing":true},{"id":"handle","label":"I’ll handle it"},{"id":"no-reply","label":"No reply needed"},{"id":"drop","label":"Drop","icon":"drop"}],"clips":[],"likelyPeople":[],"links":[]}"#
+        """
+        {
+          "group": "agent question",
+          "ref": "d_draft",
+          "cardVersion": "0000000000000000",
+          "title": "Reply to Jonas",
+          "question": "Send?",
+          "asker": "a",
+          "askAgainAt": "2026-12-19T09:00:00Z",
+          "draft": { "to": "Jonas", "text": "Hi" },
+          "options": [
+            { "id": "send", "label": "Send to Jonas", "outgoing": true, "role": "send" },
+            { "id": "opaque-take", "label": "Custom label", "role": "take-over", "takesOver": true },
+            { "id": "label-only", "label": "I’ll handle it" },
+            { "id": "label-only-no-reply", "label": "No reply needed" },
+            {
+              "id": "no-reply-2",
+              "label": "No reply needed",
+              "role": "no-reply",
+              "icon": "drop",
+              "closes": {
+                "action": "drop",
+                "matter": { "id": "m_1", "name": "Dinner with Jonas" },
+                "matterOutcome": "closes_matter",
+                "remainingSteps": 0,
+                "steps": [{ "kind": "promise", "ref": "obs_1", "text": "Reply" }],
+                "todoItems": []
+              }
+            },
+            { "id": "drop", "label": "Don’t send", "icon": "drop" },
+            { "id": "no", "label": "Skip", "icon": "no", "plainNo": true }
+          ],
+          "clips": [],
+          "likelyPeople": [],
+          "links": []
+        }
+        """
     )
-    #expect(draftCard.options.map(\.isOverflowMenuAction) == [false, false, true, true])
-    #expect(draftCard.options.map(\.isDrop) == [false, false, false, true])
-    #expect(draftCard.options.map(\.isNoReplyNeeded) == [false, false, true, false])
     #expect(
-        draftCard.options.map { draftCard.effect(for: $0) } == [
-            nil, "Nothing is sent. Life stops drafting.", "Closes this. Nothing is sent.", "Life stops watching.",
-        ])
-    let debtCard = try decoded(
+        draftCard.options.map { draftCard.isNoReplyNeeded($0) } == [false, false, false, false, true, false, false])
+    #expect(draftCard.options.map { draftCard.isDrop($0) } == [false, false, false, false, false, true, false])
+    #expect(
+        draftCard.options.map { draftCard.isDraftPlainNo($0) } == [false, false, false, false, false, false, true])
+    #expect(
+        draftCard.options.map { draftCard.isOverflowMenuAction($0) } == [false, false, false, false, true, true, true])
+    #expect(draftCard.options.map { draftCard.showsInMainRow($0) } == [true, true, true, true, false, false, false])
+    // Deliberate: on a draft card with "No reply needed" (even with minted id `no-reply-2`), an asker's plain Drop /
+    // plainNo is omitted beside it in •••.
+    #expect(draftCard.overflowMenuOptions.map(\.id) == ["no-reply-2"])
+    // `role: "no-reply"` classifies as "No reply needed" even without `closes` and with a minted id.
+    let roleOnlyNoReply = try decoded(
         RequestForOwner.self,
-        #"{"group":"ending","ref":"d2","cardVersion":"0000000000000000","title":"Did you pay the bailiff?","question":"Did you pay?","asker":"a","needs":[{"kind":"amount","line":"€420","value":420,"currency":"EUR"}],"options":[{"id":"done","label":"Done"},{"id":"drop","label":"Drop","icon":"drop"}],"clips":[],"likelyPeople":[],"links":[]}"#
+        #"{"group":"agent question","ref":"d_role_no_reply","cardVersion":"0000000000000000","title":"Reply","question":"Send?","asker":"a","draft":{"to":"Jonas","text":"Hi"},"options":[{"id":"send","label":"Send","outgoing":true,"role":"send"},{"id":"no-reply-2","label":"No reply needed","role":"no-reply"},{"id":"no","label":"Don’t send","icon":"no","plainNo":true}],"clips":[],"likelyPeople":[],"links":[]}"#
     )
-    #expect(debtCard.options.map { debtCard.effect(for: $0) } == [nil, "Life stops watching. The debt stays owed."])
+    #expect(roleOnlyNoReply.options.map { roleOnlyNoReply.isNoReplyNeeded($0) } == [false, true, false])
+    #expect(roleOnlyNoReply.options.map { roleOnlyNoReply.showsInMainRow($0) } == [true, false, false])
+    #expect(roleOnlyNoReply.overflowMenuOptions.map(\.id) == ["no-reply-2"])
+    // An asker's closing "Drop it" (`icon: "drop"`, `ends: "step"`, `closes.action == .drop`) never masquerades as
+    // Life's "No reply needed": with `no-reply-2` present, only `no-reply-2` appears in •••; without `no-reply-2`,
+    // "Drop it" stays destructive (`isDrop`) with its own drop effect (never "Nothing is sent.").
+    let draftWithClosingDrop = try decoded(
+        RequestForOwner.self,
+        """
+        {
+          "group": "agent question",
+          "ref": "d_drop_and_no_reply",
+          "cardVersion": "0000000000000000",
+          "title": "Reply to Jonas",
+          "question": "Send?",
+          "asker": "a",
+          "draft": { "to": "Jonas", "text": "Hi" },
+          "options": [
+            { "id": "send", "label": "Send", "outgoing": true, "role": "send" },
+            {
+              "id": "drop-it",
+              "label": "Drop it",
+              "icon": "drop",
+              "ends": "step",
+              "closes": {
+                "action": "drop",
+                "matter": { "id": "m_1", "name": "Dinner with Jonas" },
+                "matterOutcome": "keeps_matter_open",
+                "remainingSteps": 1,
+                "steps": [{ "kind": "promise", "ref": "obs_1", "text": "Reply" }],
+                "todoItems": []
+              }
+            },
+            { "id": "take-over", "label": "I’ll handle it", "role": "take-over", "takesOver": true },
+            {
+              "id": "no-reply-2",
+              "label": "No reply needed",
+              "role": "no-reply",
+              "icon": "drop",
+              "closes": {
+                "action": "drop",
+                "matter": { "id": "m_1", "name": "Dinner with Jonas" },
+                "matterOutcome": "closes_matter",
+                "remainingSteps": 0,
+                "steps": [{ "kind": "promise", "ref": "obs_1", "text": "Reply" }],
+                "todoItems": []
+              }
+            }
+          ],
+          "clips": [],
+          "likelyPeople": [],
+          "links": []
+        }
+        """
+    )
+    #expect(
+        draftWithClosingDrop.options.map { draftWithClosingDrop.isNoReplyNeeded($0) } == [false, false, false, true])
+    #expect(draftWithClosingDrop.options.map { draftWithClosingDrop.isDrop($0) } == [false, true, false, false])
+    #expect(draftWithClosingDrop.overflowMenuOptions.map(\.id) == ["no-reply-2"])
+    #expect(
+        draftWithClosingDrop.effect(for: draftWithClosingDrop.options[1], now: now)
+            == "Drops this step. 1 step left.")
+    #expect(
+        draftWithClosingDrop.effect(for: draftWithClosingDrop.options[3], now: now)
+            == "Closes Dinner with Jonas. Nothing is sent.")
+    let draftPlainNoOnly = try decoded(
+        RequestForOwner.self,
+        #"{"group":"agent question","ref":"d_plain_no","cardVersion":"0000000000000000","title":"Reply","question":"Send?","asker":"a","draft":{"to":"Jonas","text":"Hi"},"options":[{"id":"send","label":"Send","outgoing":true,"role":"send"},{"id":"no","label":"Don’t send","icon":"no","plainNo":true}],"clips":[],"likelyPeople":[],"links":[]}"#
+    )
+    #expect(draftPlainNoOnly.options.map { draftPlainNoOnly.showsInMainRow($0) } == [true, false])
+    #expect(draftPlainNoOnly.overflowMenuOptions.map(\.id) == ["no"])
+    // Non-draft multi-select plainNo stays in the main row (e.g. "None of these"), never moved to •••.
+    let multiPlainNo = try decoded(
+        RequestForOwner.self,
+        #"{"group":"agent question","ref":"d_multi","cardVersion":"0000000000000000","title":"Venues","question":"Which?","asker":"a","multiSelect":true,"options":[{"id":"park","label":"Park"},{"id":"none","label":"None of these","icon":"no","plainNo":true}],"clips":[],"likelyPeople":[],"links":[]}"#
+    )
+    #expect(multiPlainNo.options.map { multiPlainNo.showsInMainRow($0) } == [true, true])
+    #expect(multiPlainNo.overflowMenuOptions.isEmpty)
+    let draftDropOnly = try decoded(
+        RequestForOwner.self,
+        #"{"group":"agent question","ref":"d_drop_only","cardVersion":"0000000000000000","title":"Reply","question":"Send?","asker":"a","draft":{"to":"Jonas","text":"Hi"},"options":[{"id":"send","label":"Send","outgoing":true,"role":"send"},{"id":"drop","label":"Don’t send","icon":"drop"}],"clips":[],"likelyPeople":[],"links":[]}"#
+    )
+    #expect(draftDropOnly.overflowMenuOptions.map(\.id) == ["drop"])
+    #expect(
+        draftCard.options.map { draftCard.effect(for: $0, now: now) } == [
+            nil,
+            "Nothing is sent. Life stops drafting.",
+            nil,
+            nil,
+            "Closes Dinner with Jonas. Nothing is sent.",
+            nil,
+            nil,
+        ])
+    #expect(draftCard.laterEffect(now: now) == "Back \(expectedWhen)")
+
+    // Your-move card: Done shows its wire closure (matter + to-dos), Not yet shows askAgainAt (never "snoozed"),
+    // and Drop shows its wire closure (plus the debt notice on a payment/debt card).
+    let moveCard = try decoded(
+        RequestForOwner.self,
+        """
+        {
+          "group": "your move",
+          "ref": "move:m_car/s_1",
+          "cardVersion": "0000000000000000",
+          "title": "Pay the garage",
+          "question": "Did you pay the garage?",
+          "asker": "Life",
+          "needs": [{ "kind": "amount", "line": "€420", "value": 420, "currency": "EUR" }],
+          "options": [
+            {
+              "id": "done",
+              "label": "Done",
+              "ends": "step",
+              "closes": {
+                "action": "done",
+                "matter": { "id": "m_car", "name": "the car repair" },
+                "matterOutcome": "closes_matter",
+                "remainingSteps": 0,
+                "steps": [{ "kind": "promise", "ref": "s_1", "text": "Pay" }],
+                "todoItems": [
+                  { "ref": "t_1", "text": "Pay" },
+                  { "ref": "t_2", "text": "File receipt" }
+                ]
+              }
+            },
+            { "id": "not-yet", "label": "Not yet", "role": "not-yet", "askAgainAt": "2026-12-19T09:00:00Z" },
+            {
+              "id": "drop",
+              "label": "Drop",
+              "icon": "drop",
+              "ends": "step",
+              "closes": {
+                "action": "drop",
+                "matter": { "id": "m_car", "name": "the car repair" },
+                "matterOutcome": "keeps_matter_open",
+                "remainingSteps": 1,
+                "steps": [{ "kind": "promise", "ref": "s_1", "text": "Pay" }],
+                "todoItems": []
+              }
+            }
+          ],
+          "clips": [],
+          "likelyPeople": [],
+          "links": []
+        }
+        """
+    )
+    #expect(
+        moveCard.options.map { moveCard.effect(for: $0, now: now) } == [
+            "Closes the car repair and its 2 to-dos.",
+            "Life asks again \(expectedWhen)",
+            "Drops this step. 1 step left. The debt stays owed.",
+        ])
+    // Backed `not-yet` shows in the main row when `askAgainAt` is present.
+    #expect(moveCard.options.map { moveCard.showsInMainRow($0) } == [true, true, false])
+
+    // Debt Drop without wire `closes` keeps only "The debt stays owed."; non-debt Drop without `closes` stays hidden.
+    let unclosedDebt = try decoded(
+        RequestForOwner.self,
+        #"{"group":"ending","ref":"d_debt","cardVersion":"0000000000000000","title":"Did you pay?","question":"Did you pay?","asker":"a","needs":[{"kind":"amount","line":"€420","value":420,"currency":"EUR"}],"options":[{"id":"done","label":"Done"},{"id":"drop","label":"Drop","icon":"drop"}],"clips":[],"likelyPeople":[],"links":[]}"#
+    )
+    #expect(unclosedDebt.options.map { unclosedDebt.effect(for: $0, now: now) } == [nil, "The debt stays owed."])
+    #expect(unclosedDebt.laterEffect(now: now) == nil)
+
+    // Without `askAgainAt`, both `role: "not-yet"` and Later stay hidden (SHARED-RULES §11).
+    let unclosedPlain = try decoded(
+        RequestForOwner.self,
+        #"{"group":"ending","ref":"d_plain","cardVersion":"0000000000000000","title":"Still on?","question":"Still on?","asker":"a","options":[{"id":"done","label":"Done"},{"id":"not-yet","label":"Not yet","role":"not-yet"},{"id":"drop","label":"Drop","icon":"drop"}],"clips":[],"likelyPeople":[],"links":[]}"#
+    )
+    #expect(unclosedPlain.options.map { unclosedPlain.effect(for: $0, now: now) } == [nil, nil, nil])
+    #expect(unclosedPlain.options.map { unclosedPlain.showsInMainRow($0) } == [true, false, false])
+    #expect(unclosedPlain.laterEffect(now: now) == nil)
 }

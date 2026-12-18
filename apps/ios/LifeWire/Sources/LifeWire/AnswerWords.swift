@@ -9,7 +9,7 @@ extension ActionState where Proof == ActionProof {
             if let error = result.changed?.ended?.error ?? result.changed?.added?.error ?? result.changed?.ran?.error {
                 return ("Your answer was recorded. \(error)", false)
             }
-            return (result.changed?.snoozed() ?? label, true)
+            return (result.changed?.askAgainLine() ?? label, true)
         case .succeeded: return (label, true)
         default: return nil
         }
@@ -43,6 +43,7 @@ extension ActionState where Proof == ActionProof {
                 case .settled: "Done"
                 case .running, .looking: "Under way"
                 case .waitingOnSomeone: "Still open"
+                case .later: request.options == [OwnerRequestNotification.later] ? "Later" : "Still open"
                 }
             return (word, outcome.line)
         }

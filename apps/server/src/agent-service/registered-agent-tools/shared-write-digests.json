@@ -1,58 +1,58 @@
 {
   "remove_or_restore_life_appointment": {
     "connector": "defbab0da31fcf53",
-    "agentTool": "47f1fde2d621304b"
+    "agentTool": "58d2216fd766e04e"
   },
   "change_local_chat_state": {
     "connector": "6edf663bb07b9dbd",
-    "agentTool": "24aa6ecf211dd222"
+    "agentTool": "70b267d4ec390619"
   },
   "change_design": {
     "connector": "371eb2a55cb5fbab",
-    "agentTool": "d757e5699cdef202"
+    "agentTool": "f9906bb83d545663"
   },
   "change_directory_entry": {
     "connector": "45a66a72a9552649",
-    "agentTool": "545c954349ef3af7"
+    "agentTool": "cd7f9b483bdea39e"
   },
   "change_registered_agent": {
     "connector": "b0ba6c725307b270",
-    "agentTool": "5460d25ab2dd33ef"
+    "agentTool": "3b7a4690f3b280de"
   },
   "change_setting": {
     "connector": "72bba2d4d1eb32c3",
-    "agentTool": "a7dbe53603fd884c"
+    "agentTool": "218a8251ee2c1288"
   },
   "change_todo_item": {
     "connector": "2e1826c58bd6e3c0",
-    "agentTool": "b337123bea560a84"
+    "agentTool": "217fbce8bca0e226"
   },
   "correct_memory": {
     "connector": "02282b86d0b724fa",
-    "agentTool": "c6abc4e2e67ae895"
+    "agentTool": "f7379004ecc0ad1a"
   },
   "delete_from_memory": {
     "connector": "f5c3224766a79d7c",
-    "agentTool": "6d4bfea203ce6865"
+    "agentTool": "f18d2c888cec7be3"
   },
   "open_mac_setup_step": {
     "connector": "46c5c01237d45895",
-    "agentTool": "797092050011dcea"
+    "agentTool": "ab15bffaf591d3f0"
   },
   "apply_owner_instruction": {
     "connector": "a2687adfabb9edf0",
-    "agentTool": "93a65b7662e3c81d"
+    "agentTool": "6dd766ed68b108c0"
   },
   "submit_request_for_owner": {
     "connector": "3b1f583f09dfce3c",
-    "agentTool": "d889f654387875ea"
+    "agentTool": "8e65ed0b440ebc11"
   },
   "revoke_paired_app": {
     "connector": "718c7d3092860c8c",
-    "agentTool": "fdc7939638d539fb"
+    "agentTool": "ded92441265970e4"
   },
   "save_owner_words_to_memory": {
     "connector": "e35601b97390c331",
-    "agentTool": "7e8bfd4ec6e70547"
+    "agentTool": "15c50a8e521551c7"
   }
 }
