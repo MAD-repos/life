@@ -44,8 +44,9 @@ struct FilePage: View {
                     // The thumb it grew from, fitted as the file will be; the file fades in over it.
                     Image(uiImage: preview).resizable().scaledToFit()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .overlay(alignment: .bottom) { Spinner(size: .small).padding(Metrics.Spacing.l) }
                         .ignoresSafeArea(edges: .bottom)
+                        // Under the title, clear of the photo's middle and of the tabs at the foot.
+                        .overlay(alignment: .top) { Spinner(size: .small).padding(Metrics.Spacing.s) }
                         .accessibilityLabel(presentation.name)
                 } else {
                     Spinner().frame(maxWidth: .infinity, maxHeight: .infinity)

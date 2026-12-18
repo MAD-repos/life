@@ -427,27 +427,11 @@ private actor FirstDialFails {
     }
 }
 
-/// Regression case `messaging-phone-speed`: only a caller's explicit memory-only cache is installed.
-@Test func sessionsKeepChatFilesInMemoryOnly() {
-    let uncached = MacLinkURLProtocol.makeURLSession()
-    defer { uncached.invalidateAndCancel() }
-    #expect(uncached.configuration.urlCache == nil)
-    let cache = URLCache(memoryCapacity: 64 * 1024 * 1024, diskCapacity: 0, directory: nil)
-    let files = MacLinkURLProtocol.makeURLSession(cache: cache)
-    defer { files.invalidateAndCancel() }
-    #expect(files.configuration.urlCache === cache)
-    #expect(files.configuration.urlCache?.diskCapacity == 0)
-    #expect(files.configuration.urlCache?.memoryCapacity == 64 * 1024 * 1024)
-}
-
-/// Regression case `messaging-phone-speed`: the Mac-link protocol permits only chat-file responses into RAM.
-@Test func onlyChatFilesUseTheMemoryCacheStoragePolicy() throws {
-    let files = URLRequest(url: try #require(URL(string: "https://life.example/chat-files/token?form=full")))
-    #expect(MacLinkURLProtocol.cacheStoragePolicy(for: files) == .allowedInMemoryOnly)
-    for path in ["/mcp", "/files/token", "/chat-files", "/chat-files-other/token"] {
-        let request = URLRequest(url: try #require(URL(string: "https://life.example" + path)))
-        #expect(MacLinkURLProtocol.cacheStoragePolicy(for: request) == .notAllowed)
-    }
+/// Regression case `messaging-phone-speed`: no session caches anything; chat files are kept by their reader.
+@Test func sessionsCacheNothing() {
+    let session = MacLinkURLProtocol.makeURLSession()
+    defer { session.invalidateAndCancel() }
+    #expect(session.configuration.urlCache == nil)
 }
 
 @Test func phoneProofIsPartOfTheTransportProof() {

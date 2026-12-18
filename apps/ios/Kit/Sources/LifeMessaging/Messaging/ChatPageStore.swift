@@ -70,9 +70,11 @@ public final class ChatPageStore {
     @ObservationIgnored private let list: ChatListStore
     @ObservationIgnored private let archived: ChatListStore
     @ObservationIgnored private let api: any LifeAPI
-    /// The thumbs asked ahead while open (`warmThumbs`), and the runs asking them; both end on close.
+    /// The thumbs asked ahead while open (`warmThumbs`): every one queued, those still waiting, and the one run asking
+    /// them; all end on close.
     @ObservationIgnored private var warmed: Set<String> = []
-    @ObservationIgnored private var warming: [Task<Void, Never>] = []
+    @ObservationIgnored private var thumbsToWarm: [String] = []
+    @ObservationIgnored private var warming: Task<Void, Never>?
     @ObservationIgnored private let reads: LatestRead
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
@@ -325,8 +327,8 @@ public final class ChatPageStore {
         (isOpen, onScreen, isReadingEarlier, isReadingLater) = (false, [], false, false)
         window?.cancel()
         window = nil
-        for run in warming { run.cancel() }
-        (warming, warmed) = ([], [])
+        warming?.cancel()
+        (warming, warmed, thumbsToWarm) = (nil, [], [])
         (loops, unreadLoops) = ([:], [])
         (reacting, actFailures, unsending) = ([:], [:], [:])
         if pages.count > 1 { isStart = false }  // only the newest page stays: the chat's start is no longer held
@@ -648,30 +650,38 @@ public final class ChatPageStore {
     /// Thumbs read at once in a row, so many at a time.
     static let thumbsAtOnce = 4
 
-    /// The thumbs a page brings (its photos, videos and links' pictures), read as soon as it comes, newest first and
-    /// `thumbsAtOnce` at a time, so a row scrolling in finds its picture already here: the file cache keeps the bytes
-    /// (`MCPClient.fileCache`, memory only). Each token once; a failure is the row's own read to show.
+    /// The thumbs a page brings (its photos, videos and links' pictures), read as soon as it comes so a row scrolling in
+    /// finds its picture already here (`MCPClient.readChatFile` keeps the bytes in memory and shares a read under way).
+    /// One run per page store, `thumbsAtOnce` at a time; the newest page's first, as the page he is heading to. Each token
+    /// once; a failure is the row's own read to show.
     private func warmThumbs(of page: ChatPage) {
         guard isOpen else { return }  // a prefetched page waits for its open
         let tokens = page.messages.flatMap(Self.thumbTokens).filter { warmed.insert($0).inserted }
         guard !tokens.isEmpty else { return }
-        warming.append(
-            Task { [api] in
-                await withTaskGroup(of: Void.self) { group in
-                    var next = tokens.makeIterator()
-                    func ask() -> Bool {
-                        guard !Task.isCancelled, let token = next.next() else { return false }
+        thumbsToWarm.insert(contentsOf: tokens, at: 0)
+        guard warming == nil else { return }
+        warming = Task { @MainActor [weak self, api] in
+            await withTaskGroup(of: Void.self) { group in
+                var running = 0
+                while true {
+                    while running < ChatPageStore.thumbsAtOnce, !Task.isCancelled,
+                        let token = self?.nextThumbToWarm()
+                    {
+                        running += 1
                         group.addTask {
                             // Only the cache matters here: a thumb that failed is read and shown by its row.
                             do { _ = try await api.readChatFile(token: token, form: .thumb) } catch {}
                         }
-                        return true
                     }
-                    for _ in 0..<Self.thumbsAtOnce where !ask() { break }
-                    while await group.next() != nil { _ = ask() }
+                    guard running > 0, await group.next() != nil else { break }
+                    running -= 1
                 }
-            })
+            }
+            if !Task.isCancelled { self?.warming = nil }
+        }
     }
+
+    private func nextThumbToWarm() -> String? { thumbsToWarm.isEmpty ? nil : thumbsToWarm.removeFirst() }
 
     static func thumbTokens(of message: ChatMessage) -> [String] {
         message.files.filter { $0.present && ($0.kind == .photo || $0.kind == .video) }.map(\.token)

@@ -321,6 +321,27 @@ private func header(_ seen: Seen, _ name: String) -> String? {
     await #expect(throws: MCPError.gone) { try await mcp.readChatFile("cf_offloaded", form: .full) }
 }
 
+/// Regression case `messaging-phone-speed`: a chat file is read from the Mac once per form, a second ask under way
+/// waits for the first, and the bytes stay in memory until the cache is cleared (a hide, a deletion, a new pairing).
+@Test func aChatFileIsReadOnceAndKeptUntilCleared() async throws {
+    let asked = Mutex<[String]>([])
+    let mcp = client(host: newHost()) { request in
+        asked.withLock { $0.append("\(request.url.lastPathComponent) \(request.url.query ?? "")") }
+        usleep(100_000)  // slow enough for the second ask to find the first under way
+        return Reply(chunks: [Data("jpg".utf8)])
+    }
+    async let row = mcp.readChatFile("cf_abc", form: .thumb)
+    async let ahead = mcp.readChatFile("cf_abc", form: .thumb)
+    #expect(try await [row, ahead] == [Data("jpg".utf8), Data("jpg".utf8)])
+    #expect(try await mcp.readChatFile("cf_abc", form: .thumb) == Data("jpg".utf8))
+    #expect(asked.withLock { $0 } == ["cf_abc form=thumb"])
+    _ = try await mcp.readChatFile("cf_abc", form: .full)
+    #expect(asked.withLock { $0.count } == 2)
+    mcp.clearChatFileCache()
+    _ = try await mcp.readChatFile("cf_abc", form: .thumb)
+    #expect(asked.withLock { $0.count } == 3)
+}
+
 @Test func aHeldPollIsAnEventsPollWithItsOwnTimeoutAndSharesTheBearerRefresh() async throws {
     let seen = Mutex<[Seen]>([])
     let poll = try wireText("life/events_poll_chat_changed.json")

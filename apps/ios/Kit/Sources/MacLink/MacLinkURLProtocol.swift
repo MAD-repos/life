@@ -17,12 +17,11 @@ public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {
     /// The one session maker for every client of Life and the voice server. A direct request with no path fails at
     /// once, never waits for one; one over the Mac link may wait while the Mac is dialed (up to 10 s, `MacLinkDialer`).
     /// Ephemeral: nothing is cached or kept on disk.
-    public static func makeURLSession() -> URLSession { makeURLSession(cache: nil) }
-
-    public static func makeURLSession(cache: URLCache?) -> URLSession {
+    /// Chat files are kept by their reader (`MCPClient.readChatFile`), never by the session.
+    public static func makeURLSession() -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.waitsForConnectivity = false
-        configuration.urlCache = cache
+        configuration.urlCache = nil
         var protocols: [AnyClass] = [MacLinkURLProtocol.self]
         #if DEBUG
             protocols = protocolsOfTests + protocols
@@ -44,10 +43,6 @@ public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {
 
     override public static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
-    static func cacheStoragePolicy(for request: URLRequest) -> URLCache.StoragePolicy {
-        request.url?.path.hasPrefix("/chat-files/") == true ? .allowedInMemoryOnly : .notAllowed
-    }
-
     override public func startLoading() {
         let request = request
         loading.withLock {
@@ -59,9 +54,7 @@ public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {
                 guard let address = request.macLink else { throw URLError(.unsupportedURL) }
                 try await MacLinkDialer.shared.exchange(request, with: address) { response in
                     toClient {
-                        $0.urlProtocol(
-                            self, didReceive: response,
-                            cacheStoragePolicy: Self.cacheStoragePolicy(for: request))
+                        $0.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
                     }
                 } body: { data in
                     toClient { $0.urlProtocol(self, didLoad: data) }

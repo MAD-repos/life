@@ -702,8 +702,6 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     // A file the Mac lacks and a document have no thumb; full size waits for his tap.
     try await until { life.chatFileAsks.withLock { $0.count } == 3 }
     #expect(Set(life.chatFileAsks.withLock { $0 }) == ["cf_3 thumb", "cf_1 thumb", "cf_link thumb"])
-    await page.readEarlier()
-    #expect(life.chatFileAsks.withLock { $0.count } == 3)
 }
 
 /// Regression case `messaging-phone-speed`: an edit to a closed prefetched page forces a fresh open read.
