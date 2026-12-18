@@ -189,6 +189,11 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   card alone ("I'll handle it": nothing is sent and Life stops drafting); ••• holds "No reply needed". While Life redrafts after someone wrote, "Updating reply…"
   stands in Send's place. His edit anywhere is the draft everywhere, and takes back the notification that showed the
   old words.
+- Where a draft shows follows one rule (`DRAFT_READERS`): the chat page hides a card he put off; its matter's page
+  and row keep it, saying when it comes back, and his conversation keeps it as put off; its notification leaves his
+  phone and none comes while it is put off. A card he deleted, or one on a step he deleted, shows nowhere, his
+  conversation's history included. Notifications stay quieter than any screen: a card the gate holds for a better
+  moment shows on his screens but never buzzes.
 - A draft he sends from a chat page stays where it is, header and all: each bubble turns from dashed to sent in place,
   then "✓ Sent" with where it went, and leaves the foot as its own message lands above, so the page never jumps and no
   words show twice. One that may have gone offers only "Open the chat ↗" and "Copy the text", never a second Send. A

@@ -211,8 +211,8 @@ S. A hand edit forgets cached taps for its ref (`forgetTaps`), so a retry never 
 
 - [x] Plan council passes · U01
 - [x] PR A: lock, send binding, visibility, additive wire · U02 (#3544, 9dcb301f19)
-- [x] PR B: in-place hand edits + shared components on chat, card, matter, notification · U03 (#3570, PR open)
-- [ ] Gates, catalog, glossary, product.md, memory.md, E2E updated with the PRs · U04
+- [x] PR B: in-place hand edits + shared components on chat, card, matter, notification · U03 (#3570, 9bc12c4c04)
+- [x] Gates, catalog, glossary, product.md, memory.md, E2E updated with the PRs; every reader on `DRAFT_READERS` · U04 (t3/unified-draft-visibility)
 - [ ] Proof on iPhone 18 + Duo sims, review, merge · U05
 
 ## Checks that would expose a wrong result
