@@ -4,6 +4,8 @@
 
 Life `191b223b5e1b75f2118b93337274657354a61033` · [T3 Code `180b54c5`](https://github.com/pingdotgg/t3code/tree/180b54c5c5e6feb4aa983a6cee352e86e5b36bd1)
 
+The removal estimates below assumed uninterrupted operation. The [cutover inventory](2026-12-18-t3-cutover/inventory.md) accounts for accepted agent downtime. See also the [later trials](2026-12-18-t3-cutover/evidence.md).
+
 ## Written gate
 
 **Proceed to isolated tests.** A single Life check before provider work is plausible. Unmodified T3 cannot serve as the source of Life authority. A callback that looks up the current grant by thread alone would give a delayed tool call from turn one the rights of turn two.

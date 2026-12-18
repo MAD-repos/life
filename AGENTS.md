@@ -33,6 +33,8 @@ Apply the `unhobble` skill when designing or changing model behavior, agent capa
 - Let models interpret meaning and choose how to reach the goal. Keep permissions, invariants, validation and rendering in deterministic code.
 - Expose verified capabilities of the user’s environment and registered agents. Leave unknowns explicit so agents can investigate.
 
+Follow [the runtime boundary](docs/architecture.md#who-runs-an-agent). Target one embedded T3 backend for all agentic judgment. Life supplies Attention, memory, Matters and tools, enforces authority and keeps commitments.
+
 ## Where to look
 
 | For                                                                                                              | Read                                                                                                                                                                                                                                                                                                                                                                                 |
