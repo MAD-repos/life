@@ -661,3 +661,21 @@ test("Windows setup flow sets flow.done on completion and unlocks AI Continue, v
     "I saved it"
   );
 });
+
+test("local speech requires the bundled service and a single known model", () => {
+  for (const args of [
+    ["install-speech", "v3"],
+    ["install-speech", "ultra"],
+    ["setup-languages", '["English"]', "local"],
+  ]) {
+    expect(isSetupCommand(args, () => true)).toBe(true);
+    expect(isSetupCommand(args, () => false)).toBe(false);
+  }
+  for (const args of [
+    ["install-speech"],
+    ["install-speech", "other"],
+    ["install-speech", "ultra", "other"],
+  ]) {
+    expect(isSetupCommand(args, () => true)).toBe(false);
+  }
+});

@@ -488,6 +488,11 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
 - The connector's sign-in page (`host/http/oauth.ts`, where an assistant is paired) loads Life's font from Google
   Fonts (its stylesheet starts with `assets/brand/tokens.css`, which imports it: `fonts.googleapis.com`, `fonts.gstatic.com`): the browser that opens it tells Google its IP address and
   the font, nothing of his.
+- On Windows, choosing to install a local speech model downloads managed Python from Astral
+  (`releases.astral.sh` or `github.com`), frozen packages from PyPI (`pypi.org`, `files.pythonhosted.org`),
+  pinned model files from Hugging Face and speaker code from GitHub. These requests expose the PC's IP
+  and requested files. The offline check uses a bundled sample. Inference uses local files.
+  Skip the speech step to avoid these downloads. Cloud transcription requires its own selection.
 - Downloads, which carry nothing of his but the Mac's IP address: the describer's model files from Hugging Face
   (`huggingface.co`, once, when `describePhotos` is on); RemCTL from its GitHub release (`github.com`, once, when
   Reminders is his to-do list's backend); `imessage-cli` from beeper/platform-imessage's GitHub release (`github.com`,

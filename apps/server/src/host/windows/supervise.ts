@@ -34,6 +34,7 @@ import {
 import { supervisorJob } from "./job-object";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
 import { serveSetup } from "./setup-server";
+import { readSpeechModel } from "./speech-windows";
 import type { TrayClick, TrayMenu } from "./tray";
 import {
   clickOf,
@@ -452,7 +453,11 @@ export async function superviseCommand(): Promise<number> {
     },
     fingerprints: async () => {
       const voice = await readVoiceServerFingerprint();
-      return voice ? { "voice run server": voice } : {};
+      const model = readSpeechModel();
+      return {
+        ...(voice !== undefined && { "voice run server": voice }),
+        ...(model && { "voice run identity": model }),
+      };
     },
     menu: async () =>
       trayMenuOf(await integrationsNow(), readComputerHandoffs()),

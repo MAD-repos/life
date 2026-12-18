@@ -120,9 +120,32 @@ jobs:
           $env:LIFE_STATE_DIR = Join-Path $env:RUNNER_TEMP 'proof-state'
           $component = Join-Path $env:LIFE_MACHINE_DIR 'codex-component'
           $manifest = Join-Path $component 'active.json'
-          function Invoke-LifeProof([string[]]$Arguments) {
-            $task = Start-Process -FilePath $app -ArgumentList $Arguments -PassThru -Wait
-            if ($task.ExitCode -ne 0) { throw "Life failed ($($task.ExitCode)) $Arguments" }
+          $stagePattern = '\[stage:(lock|latest|prepare|download|unpack|stage|version|catalog|isolation|preflight|idle|publish|confirm|prune) reason:(acl|archive|busy|catalog|downgrade|identity|integrity|isolation|network|reused|signature|timeout|unknown|version)\]'
+          function Invoke-LifeProof([string[]]$Arguments, [int]$TimeoutSeconds = 540) {
+            $prefix = Join-Path $env:RUNNER_TEMP ("life-proof-" + [guid]::NewGuid().ToString('N'))
+            $stdoutFile = "$prefix.out"
+            $stderrFile = "$prefix.err"
+            $task = Start-Process -FilePath $app -ArgumentList $Arguments -RedirectStandardOutput $stdoutFile -RedirectStandardError $stderrFile -PassThru
+            $null = $task.Handle
+            try {
+              if (-not $task.WaitForExit($TimeoutSeconds * 1000)) {
+                $task.Kill($true)
+                $task.WaitForExit(10000) | Out-Null
+                throw "Life timed out (${TimeoutSeconds}s) $Arguments [stage:unknown reason:timeout]"
+              }
+              $task.WaitForExit()
+              if ($task.ExitCode -ne 0) {
+                $errText = [string]($(if (Test-Path -LiteralPath $stderrFile) { Get-Content -LiteralPath $stderrFile -Raw -ErrorAction SilentlyContinue }))
+                $outText = [string]($(if (Test-Path -LiteralPath $stdoutFile) { Get-Content -LiteralPath $stdoutFile -Raw -ErrorAction SilentlyContinue }))
+                $match = [regex]::Match($errText, $stagePattern)
+                $stage = if ($match.Success) { $match.Groups[1].Value } else { 'unknown' }
+                $reason = if ($match.Success) { $match.Groups[2].Value } else { 'unknown' }
+                $started = if ($outText -match '(?m)^(installing|updating|removing)\r?$') { $Matches[1] } else { 'none' }
+                throw "Life failed ($($task.ExitCode)) $Arguments [stage:$stage reason:$reason started:$started]"
+              }
+            } finally {
+              Remove-Item -LiteralPath $stdoutFile, $stderrFile -Force -ErrorAction SilentlyContinue
+            }
           }
           Invoke-LifeProof @('--help')
           if (Test-Path $manifest) { throw 'Unrequested Codex installation' }
@@ -135,7 +158,9 @@ jobs:
           bun -e '
             import { readCodexReadiness } from "./apps/server/src/models/runtime-auth";
             const result = await readCodexReadiness();
-            if (!result.verified || result.failure !== "signed_out") throw new Error(JSON.stringify(result));
+            if (!result.verified || result.failure !== "signed_out") {
+              throw new Error(`Managed signed-out check failed (installed=${result.installed} trusted=${result.trusted} verified=${result.verified} signedIn=${result.signedIn} failure=${result.failure ?? "none"})`);
+            }
           '
           if ($LASTEXITCODE -ne 0) { throw 'Managed signed-out check failed' }
           Invoke-LifeProof @('sign-in','codex','remove')

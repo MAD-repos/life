@@ -1,4 +1,4 @@
-import { lstat, mkdir, mkdtemp, readdir, rename, rm } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { DAY, realTime } from "../../core/clock";
@@ -11,6 +11,11 @@ import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
 import { codexHostName, hostPlatform } from "./codex-binary";
 import { supportedCodexModels } from "./codex-catalog";
 import {
+  inStage,
+  stageError,
+  stageRejectionError,
+} from "./codex-component-stage";
+import {
   codexVersion,
   downloadCodex,
   latestCodexVersion,
@@ -22,7 +27,11 @@ import {
   whileCodexIsIdle,
 } from "./codex-use";
 import { verifyCodexBinary } from "./codex-verify";
-import { requirePrivateStage, runWindowsCheck } from "./codex-windows-stage";
+import {
+  renameCodexFile,
+  requirePrivateStage,
+  runWindowsCheck,
+} from "./codex-windows-stage";
 
 const CODEX_COMPONENT_ROOT = join(MACHINE_DIR, "codex-component");
 const SHA = /^[a-f0-9]{64}$/u;
@@ -99,6 +108,9 @@ const requireIdle = async (root: string): Promise<void> => {
         exec
       )
     : await exec(["/bin/ps", "-axww", "-o", "comm="]);
+  if (result.timedOut) {
+    throw stageError("idle", "timeout", "Codex idle check timed out.");
+  }
   if (
     result.code !== 0 ||
     (WINDOWS
@@ -115,32 +127,44 @@ const preflight = async (
   binary: StagedCodexBinary,
   { version, model, folder }: { version: string; model: string; folder: string }
 ): Promise<void> => {
-  await checkVersion(binary, folder, version);
-  if (
-    !(await supportedCodexModels(binary.stagedPath, [model])).includes(model)
-  ) {
-    throw new Error(
-      `This Codex version cannot use the selected model ${model}.`
-    );
-  }
-  const memory = await verifyCodexBinary(binary, {
-    callerMode: "memory",
-    model,
+  await inStage("version", () => checkVersion(binary, folder, version));
+  await inStage("catalog", async () => {
+    if (
+      !(await supportedCodexModels(binary.stagedPath, [model])).includes(model)
+    ) {
+      throw stageError(
+        "catalog",
+        "catalog",
+        `This Codex version cannot use the selected model ${model}.`
+      );
+    }
   });
-  if (!memory.ok) {
-    throw new Error(`Codex failed the memory isolation check for ${model}.`);
-  }
-  if (
-    isMac &&
-    !(
-      await verifyCodexBinary(binary, {
+  await inStage("isolation", async () => {
+    const memory = await verifyCodexBinary(binary, {
+      callerMode: "memory",
+      model,
+    });
+    if (!memory.ok) {
+      throw stageError(
+        "isolation",
+        memory.failure === "timed_out" ? "timeout" : "isolation",
+        `Codex failed the memory isolation check for ${model}.`
+      );
+    }
+    if (isMac) {
+      const voice = await verifyCodexBinary(binary, {
         callerMode: "voice",
         model: "gpt-6.1-sol",
-      })
-    ).ok
-  ) {
-    throw new Error("Codex failed the voice isolation check.");
-  }
+      });
+      if (!voice.ok) {
+        throw stageError(
+          "isolation",
+          voice.failure === "timed_out" ? "timeout" : "isolation",
+          "Codex failed the voice isolation check."
+        );
+      }
+    }
+  });
 };
 
 const PRIVATE_MODE = 0o700;
@@ -160,9 +184,12 @@ const checkDirectory = async (dir: string): Promise<void> => {
   }
 };
 const locked = async <T>(root: string, run: () => Promise<T>): Promise<T> => {
-  await mkdir(root, { recursive: true, mode: 0o700 });
-  await checkDirectory(root);
-  return await oneAtATimeAcross(join(root, "install.lock"))(run);
+  const acquire = await inStage("lock", async () => {
+    await mkdir(root, { recursive: true, mode: 0o700 });
+    await checkDirectory(root);
+    return oneAtATimeAcross(join(root, "install.lock"));
+  });
+  return await acquire(run);
 };
 const discard = async (path: string): Promise<void> =>
   await rm(path, { recursive: true, force: true });
@@ -205,6 +232,7 @@ interface InstallOptions {
   download?: (folder: string, version: string) => Promise<string>;
   idle?: typeof requireIdle;
   latest?: () => Promise<string>;
+  resolve?: typeof resolveManagedCodex;
   root?: string;
   stage?: typeof stageManagedPair;
 }
@@ -223,7 +251,7 @@ const repairMissingHost = async (
     if (!state || state.active.hostSha256) {
       return state?.active.version ?? "";
     }
-    const current = await resolveManagedCodex(root);
+    const current = await (options.resolve ?? resolveManagedCodex)(root);
     return await activate({
       root,
       version: state.active.version,
@@ -250,15 +278,24 @@ const installCodex = async (
     if (mode === "daily" && !shouldCheckDaily(root, state)) {
       return state?.active.version ?? "";
     }
-    const current = await resolveManagedCodex(root);
+    const current = await (options.resolve ?? resolveManagedCodex)(root);
     if (mode === "install" && current.ok && state) {
       return state.active.version;
     }
-    const version = codexVersion.parse(
-      await (options.latest ?? latestCodexVersion)()
-    );
-    if (state && shouldKeep(state, version, current.ok, mode === "daily")) {
-      return state.active.version;
+    const version = await inStage("latest", async () => {
+      const nextVersion = codexVersion.parse(
+        await (options.latest ?? latestCodexVersion)()
+      );
+      if (
+        state &&
+        shouldKeep(state, nextVersion, current.ok, mode === "daily")
+      ) {
+        return "";
+      }
+      return nextVersion;
+    });
+    if (version === "") {
+      return state?.active.version ?? "";
     }
     try {
       return await activate({ root, version, current, state, options });
@@ -303,15 +340,13 @@ const stageManagedPair = async (
     stagingRoot: folder,
   });
   if (!stage.ok) {
-    throw new Error(
-      `Could not verify the Codex publisher. ${stage.rejection.detail}`
-    );
+    throw stageRejectionError(stage.rejection);
   }
   const host = codexHostName(hostPlatform());
   const path = join(folder, host);
   const hostSha256 = await sha256Of(path);
   const digest = stage.binary.identity.sha256;
-  await rename(path, join(folder, digest, host));
+  await renameCodexFile(path, join(folder, digest, host));
   const binary = await readPublishedCodex(folder, digest, hostSha256);
   return { ...binary, hostSha256 };
 };
@@ -321,14 +356,20 @@ const checkCandidate = async (
   folder: string
 ): Promise<ManagedPair> => {
   const { state, version, options, root } = upgrade;
-  const source = await (options.download ?? downloadCodex)(folder, version);
-  const binary = await (options.stage ?? stageManagedPair)(source, folder);
+  const source = await inStage("download", () =>
+    (options.download ?? downloadCodex)(folder, version)
+  );
+  const binary = await inStage("stage", () =>
+    (options.stage ?? stageManagedPair)(source, folder)
+  );
   try {
-    await (options.check ?? preflight)(binary, {
-      version,
-      model: managedModelOf(root),
-      folder,
-    });
+    await inStage("preflight", () =>
+      (options.check ?? preflight)(binary, {
+        version,
+        model: managedModelOf(root),
+        folder,
+      })
+    );
   } catch (error) {
     if (state) {
       writeJson(statePath(root), {
@@ -353,16 +394,20 @@ const confirmSelection = async (
     await confirm(versions(root), next.active.sha256, next.active.hostSha256);
   } catch (error) {
     if (state && current.ok) {
-      await confirm(
-        versions(root),
-        state.active.sha256,
-        state.active.hostSha256
-      );
-      writeJson(statePath(root), {
-        ...state,
-        blocked: version,
-        checkedAt: realTime(),
-      });
+      try {
+        await confirm(
+          versions(root),
+          state.active.sha256,
+          state.active.hostSha256
+        );
+        writeJson(statePath(root), {
+          ...state,
+          blocked: version,
+          checkedAt: realTime(),
+        });
+      } catch {
+        writeJson(statePath(root), state);
+      }
     } else if (state) {
       writeJson(statePath(root), state);
     } else {
@@ -386,46 +431,63 @@ const publishSelection = async (
     model: managedModelOf(root),
     previous: current.ok ? state?.active : state?.previous,
   };
-  await whileCodexIsIdle(root, async () => {
-    if (state) {
-      await (options.idle ?? requireIdle)(root);
-    }
-    const target = versions(root);
-    await mkdir(target, { mode: PRIVATE_MODE, recursive: true });
-    await checkDirectory(target);
-    const dir = join(target, next.active.sha256);
-    const candidate = dirname(binary.stagedPath);
-    if (current.ok && state?.active.sha256 === next.active.sha256) {
-      throw new Error("Codex update reused the active executable.");
-    }
-    const replaced = join(dirname(candidate), "replaced");
-    const hadDirectory = isThere(dir);
-    if (hadDirectory) {
-      await rename(dir, replaced);
-    }
-    try {
-      await rename(candidate, dir);
-      await confirmSelection(upgrade, next);
-    } catch (error) {
-      if (isThere(dir)) {
-        await rename(dir, candidate);
+  await inStage("idle", () =>
+    whileCodexIsIdle(root, async () => {
+      if (state) {
+        await inStage("idle", () => (options.idle ?? requireIdle)(root));
       }
-      if (hadDirectory) {
-        await rename(replaced, dir);
+      const { dir, candidate, replaced, hadDirectory } = await inStage(
+        "publish",
+        async () => {
+          const target = versions(root);
+          await mkdir(target, { mode: PRIVATE_MODE, recursive: true });
+          await checkDirectory(target);
+          const dest = join(target, next.active.sha256);
+          const sourceDir = dirname(binary.stagedPath);
+          if (current.ok && state?.active.sha256 === next.active.sha256) {
+            throw new Error("Codex update reused the active executable.");
+          }
+          const backup = join(dirname(sourceDir), "replaced");
+          const existed = isThere(dest);
+          if (existed) {
+            await renameCodexFile(dest, backup);
+          }
+          return {
+            candidate: sourceDir,
+            dir: dest,
+            hadDirectory: existed,
+            replaced: backup,
+          };
+        }
+      );
+      try {
+        await inStage("publish", () => renameCodexFile(candidate, dir));
+        await inStage("confirm", () => confirmSelection(upgrade, next));
+      } catch (error) {
+        if (isThere(dir)) {
+          await renameCodexFile(dir, candidate);
+        }
+        if (hadDirectory) {
+          await renameCodexFile(replaced, dir);
+        }
+        throw error;
       }
-      throw error;
-    }
+    })
+  );
+  await inStage("prune", async () => {
+    await Promise.all([
+      prune(versions(root), next),
+      prune(join(root, "voice"), next),
+    ]);
   });
-  await Promise.all([
-    prune(versions(root), next),
-    prune(join(root, "voice"), next),
-  ]);
   return version;
 };
 const activate = async (upgrade: Upgrade): Promise<string> => {
   const { root } = upgrade;
-  await clearDownloads(root);
-  const folder = await mkdtemp(join(root, ".download-"));
+  const folder = await inStage("prepare", async () => {
+    await clearDownloads(root);
+    return await mkdtemp(join(root, ".download-"));
+  });
   try {
     const binary = await checkCandidate(upgrade, folder);
     return await publishSelection(upgrade, binary);
@@ -485,8 +547,11 @@ const checkVersion = async (
     ]),
     timeout: 10_000,
   });
+  if (result.timedOut) {
+    throw stageError("version", "timeout", "Codex version check timed out.");
+  }
   if (result.code !== 0 || result.stdout.trim() !== `codex-cli ${version}`) {
-    throw new Error("Unexpected Codex version.");
+    throw stageError("version", "version", "Unexpected Codex version.");
   }
 };
 

@@ -19,5 +19,6 @@ export const NIGHTLY_COMMAND: readonly string[] = ["memory", "nightly"];
 export const supervisedOf = (host: {
   agentService: boolean;
   canRunVoiceServer: boolean;
+  useLocalSpeech?: boolean;
   windows: boolean;
 }) => hostPlatformFor(host.windows).supervised(host);

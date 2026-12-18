@@ -32,7 +32,13 @@ Parakeet has two runtimes, picked by the host with SPEECH_RUNTIME: "onnx" (onnx-
 never int8, it drops words) and "mlx" (Apple silicon). The default is mlx on macOS, onnx elsewhere.
 Everything else runs on torch's CPU.
 
+LIFE_SPEECH_MODEL (onnx only) chooses the recognition model: "ultra" (Parakeet Ultra) or "v3" (Parakeet TDT
+0.6b v3), each fp32 in MODEL_DIR/parakeet-<id>-<revision>; unset keeps the runtime's default in MODEL_DIR/parakeet.
+The speaker, language and turn models are shared by every choice; the answers' shape never changes.
+
   python app.py download   fetch the pinned models into MODEL_DIR (once; the server's volume)
+  python app.py check      offline: every pinned file present, self-check, and fixtures/two-voices.ogg heard as
+                           its two voices, languages and words in valid time; prints outcomes only, exits 1 on failure
   python app.py            load, self-check, serve on HOST (default "::", every address) and PORT
 """
 
@@ -72,15 +78,40 @@ MODELS = {
         "f667ed73aee57d40cc39428eb768b4fd87a0a29e",
         ["config.json", "processor_config.json", "model.safetensors"],
     ),
-    "parakeet": {
-        "onnx": (
-            "Masterx/parakeet-tdt-0.6b-ultra-onnx",
-            "99b09f030a5a6efeaa13cf2cf54592100ce2c3f1",
-            ["config.json", "vocab.txt", "encoder-model.onnx", "encoder-model.onnx.data", "decoder_joint-model.onnx"],
-        ),
-        "mlx": ("selcukkubur/parakeet-ultra-mlx", "b554592c50b2a48471add2daa3d46fa9f00fef5e", None),
-    }[RUNTIME],
 }
+# The ONNX Parakeets a host may choose with LIFE_SPEECH_MODEL, all fp32 and read with the same five files.
+PARAKEET_ONNX_FILES = [
+    "config.json",
+    "vocab.txt",
+    "encoder-model.onnx",
+    "encoder-model.onnx.data",
+    "decoder_joint-model.onnx",
+]
+PARAKEET_ONNX = {
+    "ultra": ("Masterx/parakeet-tdt-0.6b-ultra-onnx", "99b09f030a5a6efeaa13cf2cf54592100ce2c3f1", PARAKEET_ONNX_FILES),
+    "v3": ("istupakov/parakeet-tdt-0.6b-v3-onnx", "12905fe4f1766394867ef901b8ef4673a1f4fe2b", PARAKEET_ONNX_FILES),
+}
+PARAKEET_MLX = ("selcukkubur/parakeet-ultra-mlx", "b554592c50b2a48471add2daa3d46fa9f00fef5e", None)
+
+
+def parakeet_pin(runtime: str, choice: str) -> tuple[tuple, str]:
+    """The pinned Parakeet (repo, revision, files) and its folder under MODEL_DIR. Without a choice it is the
+    runtime's default in the shared "parakeet" folder; a chosen one lives in a folder of its own named by its
+    id and full revision, so two choices or revisions never share weights. Anything unknown fails loudly."""
+    if not choice:
+        if runtime not in ("onnx", "mlx"):
+            raise ValueError(f"SPEECH_RUNTIME must be onnx or mlx, not {runtime!r}")
+        return (PARAKEET_ONNX["ultra"] if runtime == "onnx" else PARAKEET_MLX), "parakeet"
+    if runtime != "onnx":
+        raise ValueError(f"LIFE_SPEECH_MODEL needs SPEECH_RUNTIME=onnx, not {runtime!r}")
+    if choice not in PARAKEET_ONNX:
+        raise ValueError(f"LIFE_SPEECH_MODEL must be one of {sorted(PARAKEET_ONNX)}, not {choice!r}")
+    pin = PARAKEET_ONNX[choice]
+    return pin, f"parakeet-{choice}-{pin[1]}"
+
+
+SPEECH_MODEL = os.environ.get("LIFE_SPEECH_MODEL", "")
+MODELS["parakeet"], PARAKEET_FOLDER = parakeet_pin(RUNTIME, SPEECH_MODEL)
 SAMPLE_RATE = 16_000
 DIMENSIONS = 192
 MIN_SECONDS, MAX_SECONDS = 0.5, 30.0
@@ -159,7 +190,7 @@ def wait_for_interactive_clear():
 
 
 def model_path(name: str) -> str:
-    return os.path.join(MODEL_DIR, name)
+    return os.path.join(MODEL_DIR, PARAKEET_FOLDER if name == "parakeet" else name)
 
 
 def provenance(name: str) -> str:
@@ -652,6 +683,116 @@ def self_check(models: Models):
     assert set(heard) == {"durationSeconds", "models", "turns", "words"}, heard.keys()
 
 
+# The fixture `check` proves on (made-up speech, macOS `say`): an American voice in English, then a French voice
+# in French, and words each of them says. A host that runs `check` ships it beside app.py.
+FIXTURE = Path(__file__).parent / "fixtures" / "two-voices.ogg"
+FIXTURE_TURNS = [("0", "en"), ("1", "fr")]
+FIXTURE_WORDS = {
+    "en": ("weather", "mountains", "morning", "books", "window"),
+    "fr": ("marché", "heures", "pain", "travail"),
+}
+# A word or turn may end this far past the audio (MLX's last token) and still be in time.
+TIMING_SLACK_SECONDS = 0.1
+
+
+def missing_models() -> list[str]:
+    """The pinned models whose files are not all in MODEL_DIR: an install that never ran or was cut."""
+    import glob
+
+    missing = []
+    for name, (_repo, _revision, files) in MODELS.items():
+        folder = model_path(name)
+        if files is None:
+            present = os.path.isdir(folder) and any(not f.startswith(".") for f in os.listdir(folder))
+        else:
+            present = all(glob.glob(os.path.join(glob.escape(folder), pattern)) for pattern in files)
+        if name == "mect-b2":
+            present = present and os.path.isdir(antspeaker_path())
+        if not present:
+            missing.append(name)
+    return missing
+
+
+def timing_problems(heard: dict) -> list[str]:
+    """What is wrong with a transcription's times: each within the audio, start <= end, words and turns in order,
+    turns never overlapping. Names the problem only, never a word."""
+    import math
+
+    duration = heard["durationSeconds"]
+    problems = []
+    for kind in ("words", "turns"):
+        last_start, last_end = 0.0, 0.0
+        for item in heard[kind]:
+            start, end = item["start"], item["end"]
+            if not (
+                math.isfinite(start) and math.isfinite(end) and 0 <= start <= end <= duration + TIMING_SLACK_SECONDS
+            ):
+                problems.append(f"a {kind[:-1]} outside the audio or ending before it starts")
+            elif start < last_start or (kind == "turns" and start < last_end):
+                problems.append(f"{kind} out of order or overlapping")
+            last_start, last_end = start, end
+    return sorted(set(problems))
+
+
+def fixture_problems(heard: dict) -> list[str]:
+    """What the fixture's transcription gets wrong: its speakers and languages, words each says, and their times.
+    Counts only: no word heard is ever named."""
+    problems = timing_problems(heard)
+    turns = heard["turns"]
+    if [(t["speaker"], t["language"]) for t in turns] != FIXTURE_TURNS:
+        problems.append(f"expected 2 turns, speakers 0 then 1 in en then fr; got {len(turns)} turns")
+    elif [max(t["scores"], key=t["scores"].get) for t in turns] != [lang for _, lang in FIXTURE_TURNS]:
+        problems.append("language scores disagree with the turns' languages")
+    if len(turns) == len(FIXTURE_TURNS):
+        switch = turns[1]["start"]
+        said = {
+            "en": " ".join(w["text"] for w in heard["words"] if w["start"] < switch).lower(),
+            "fr": " ".join(w["text"] for w in heard["words"] if w["start"] >= switch).lower(),
+        }
+        for lang, expected in FIXTURE_WORDS.items():
+            found = sum(word in said[lang] for word in expected)
+            if found < len(expected):
+                problems.append(f"{lang}: {found} of {len(expected)} expected words")
+    return problems
+
+
+def check(*, load=None) -> int:
+    """Offline proof of an install: every pinned file present, the models' self-check, and the bundled fixture
+    heard as its two voices, languages and words in valid time. Prints only outcomes (never a word or any audio);
+    0 when all pass."""
+    # Inference never reaches the network: a missing file is a failure here, never a download.
+    for flag in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "HF_DATASETS_OFFLINE"):
+        os.environ[flag] = "1"
+    parakeet = f"{provenance('parakeet')} in {PARAKEET_FOLDER}"
+    print(f"check: {RUNTIME}, parakeet {parakeet}", flush=True)
+
+    def fail(reason: str) -> int:
+        print(f"check failed: {reason}", file=sys.stderr, flush=True)
+        return 1
+
+    if missing := missing_models():
+        return fail(f"missing model files for {', '.join(missing)} under MODEL_DIR (run download)")
+    if not FIXTURE.is_file():
+        return fail(f"missing fixture {FIXTURE.name}")
+    try:
+        began = time.monotonic()
+        models = (load or Models)()
+        self_check(models)
+        loaded = time.monotonic()
+        heard = transcribe(models, read_audio(FIXTURE.read_bytes()))
+        heard_at = time.monotonic()
+    except Exception as error:  # noqa: BLE001  any failure is the check's answer, without its traceback's locals
+        return fail(type(error).__name__)
+    if problems := fixture_problems(heard):
+        return fail("; ".join(problems))
+    print(
+        f"check passed: load and self-check {loaded - began:.1f} s, fixture {heard['durationSeconds']:.1f} s heard in "
+        f"{heard_at - loaded:.1f} s, {len(heard['turns'])} turns, {len(heard['words'])} words",
+        flush=True,
+    )
+    return 0
+
+
 def enqueue(priority: str, work, future: Future, gone=lambda: False) -> bool:
     """False when that priority's queue is full."""
     try:
@@ -823,6 +964,8 @@ class Server(ThreadingHTTPServer):
 def main():
     if sys.argv[1:] == ["download"]:
         return download()
+    if sys.argv[1:] == ["check"]:
+        sys.exit(check())
     secret = os.environ.get("IDENTITY_SECRET", "")
     if len(secret) < 16:
         sys.exit("IDENTITY_SECRET must be set (16+ characters)")

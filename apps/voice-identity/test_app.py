@@ -88,6 +88,10 @@ class Transcribe(unittest.TestCase):
             self.assertIn(said, french)
 
 
+    def test_check_proves_the_install_offline(self):
+        with patch.dict("os.environ"):
+            self.assertEqual(app.check(load=lambda: models), 0)
+
     @unittest.skipUnless(app.RUNTIME == "mlx", "only MLX decodes in pieces")
     def test_a_block_decoded_in_pieces_keeps_its_words_in_order_and_in_time(self):
         samples = app.read_audio(TWO_VOICES)

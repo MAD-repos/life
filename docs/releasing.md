@@ -213,6 +213,13 @@ This signs and notarizes into `dist/`. Only the approved GitHub tag job publishe
 
 ### Windows pilot builds
 
+For a private x64 pilot, install the locked Windows iroh dependency before cross-compiling.
+Use `LIFE_WINDOWS_LOCAL_SPEECH=1` to include the offline service and its test recording.
+For embedded T3, run `bun scripts/packaging/windows-t3.ts` with the matching Mac build cached,
+then pass its output directory as `LIFE_WINDOWS_T3_BUNDLE` to the Windows packager. Both options
+refuse a public feed. Packaging the runtime does not enable Windows agent routes.
+
+
 Windows and macOS are first-class hosts with separate distribution checks. Use the
 [Windows diagnostic](../.github/workflows/windows-codex.yml) for a synthetic install and phone-link check.
 Record real pairing, provider sign-in and restart separately. Windows signing and the update feed still need

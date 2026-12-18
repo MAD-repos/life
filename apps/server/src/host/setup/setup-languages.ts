@@ -99,7 +99,14 @@ export async function setupLanguages(
   const names = parseSetupLanguages(text);
   const capable = opts.capable ?? hostPlatform.isCapableHere();
   const windows = opts.windows ?? hostPlatform.windows;
-  const mode = setupLanguageModeOf(names, capable);
+  // Windows presents two explicit scopes even before the selected model is ready.
+  // Local never authorizes other languages for cloud processing.
+  const mode =
+    windows && hostPlatform.speech?.bundled() === true
+      ? displayedMode === "mai"
+        ? "mai"
+        : "local"
+      : setupLanguageModeOf(names, capable);
   if (mode !== displayedMode) {
     throw new Error(
       "Transcription settings changed. Review your languages and try again."

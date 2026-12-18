@@ -79,6 +79,7 @@ export function appAnswer() {
     supervised: supervisedOf({
       agentService,
       canRunVoiceServer: canRunVoiceServer(),
+      useLocalSpeech: settings().voice?.transcriber !== "mai",
       windows: hostPlatform.windows,
     }),
     updateChecks: settings().updateChecks !== false,
