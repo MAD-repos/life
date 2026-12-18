@@ -7,7 +7,7 @@ import {
   test,
 } from "bun:test";
 import { rmSync } from "node:fs";
-import { HOUR, iso } from "../../core/clock";
+import { DAY, HOUR, iso } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { logEvents, logFileOf } from "../../core/log";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
@@ -25,7 +25,10 @@ import {
 import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { observeMatter } from "../../memory/matters/matter-observer";
 import type { ObserverReaders } from "../../memory/matters/matter-observer-readers";
-import { sweepMatters } from "../../memory/matters/matter-sweep";
+import {
+  quietSteplessClosuresOf,
+  sweepMatters,
+} from "../../memory/matters/matter-sweep";
 import { appendMatterEvents } from "../../memory/matters/matter-writer";
 import { laterUntilOf } from "../../memory/owner-requests/defer-owner-request";
 import {
@@ -538,7 +541,9 @@ test("S1 structured paidBy guard: reminder/unproved claims refused without dropp
     })
   );
 
-  // 4. Partial payment: booked outgoing 200 EUR deposit recorded via `paidBy`; matter stays open with remaining 450 EUR step & due.
+  // 4. Partial payment: booked outgoing 200 EUR deposit recorded via `isPartialPayment: true` + `paidBy`;
+  //    stored in `partialPaidBy` (not `paidBy`), keeps matter open with remaining 450 EUR step & due,
+  //    and CANNOT be reused to end the remaining-balance step or close `"done"`.
   const partialDue = "2026-12-19T18:00:00.000Z";
   const partialPayment = await observeMatter(
     { items: [], matters: [existing] },
@@ -554,6 +559,7 @@ test("S1 structured paidBy guard: reminder/unproved claims refused without dropp
                     askAgainAt: "2026-12-18T16:00:00.000Z",
                     body: "Avery paid 200 EUR deposit toward North Coast Bailiffs; 450 EUR balance remains due.",
                     id: existing.id,
+                    isPartialPayment: true,
                     paidBy: "pay_partial_200",
                     sources: [
                       {
@@ -600,9 +606,191 @@ test("S1 structured paidBy guard: reminder/unproved claims refused without dropp
       }),
     }
   );
+  const afterPartial = partialPayment.applied[0];
   expect(partialPayment.rejected).toEqual([]);
-  expect(partialPayment.applied[0]?.lifecycle).toBe("open");
-  expect(partialPayment.applied[0]?.paidBy).toBe("pay_partial_200");
+  expect(afterPartial?.lifecycle).toBe("open");
+  expect(afterPartial?.paidBy).toBeUndefined();
+  expect(afterPartial?.partialPaidBy).toEqual(["pay_partial_200"]);
+  if (!afterPartial) {
+    throw new Error("expected partial-payment matter");
+  }
+  // Reusing the partial-payment ref (or omitting paidBy) to close "done" or end the remaining-balance step "done" is refused.
+  const partialReuseClose = await observeMatter(
+    { items: [], matters: [afterPartial] },
+    {
+      ask: (_input, round) =>
+        Promise.resolve(
+          round === 1
+            ? { need: [{ kind: "payments", query: "North Coast" }] }
+            : {
+                actions: [
+                  {
+                    action: "close",
+                    ending: "done",
+                    id: afterPartial.id,
+                    paidBy: "pay_partial_200",
+                    refs: [
+                      {
+                        at: "2026-12-18T13:30:00.000Z",
+                        channel: "payments",
+                        ref: "pay_partial_200",
+                      },
+                    ],
+                  },
+                ],
+              }
+        ),
+      now,
+      readers: emptyReaders({
+        payments: (req) =>
+          Promise.resolve({
+            fresh: {
+              pay_partial_200: {
+                payment: {
+                  amount: -200,
+                  at: "2026-12-18T13:30:00.000Z",
+                  currency: "EUR",
+                  merchant: "NORTH COAST BAILIFFS",
+                  signed: true,
+                },
+                record: "raw",
+                text: "2026-12-18 NORTH COAST BAILIFFS -200 EUR",
+              },
+            },
+            payload: [],
+            request: req,
+            status: "ok",
+          }),
+      }),
+    }
+  );
+  expect(partialReuseClose.applied).toEqual([]);
+  expect(partialReuseClose.rejected).toContainEqual(
+    expect.objectContaining({
+      id: afterPartial.id,
+      reason: "unsupported_payment_claim",
+    })
+  );
+
+  const partialReuseStep = await observeMatter(
+    { items: [], matters: [afterPartial] },
+    {
+      ask: (_input, round) =>
+        Promise.resolve(
+          round === 1
+            ? { need: [{ kind: "payments", query: "North Coast" }] }
+            : {
+                actions: [
+                  {
+                    action: "revise",
+                    id: afterPartial.id,
+                    sources: [
+                      {
+                        at: "2026-12-18T13:30:00.000Z",
+                        channel: "payments",
+                        ref: "pay_partial_200",
+                      },
+                    ],
+                    steps: [
+                      {
+                        ending: "done",
+                        kind: "to_do",
+                        paidBy: "pay_partial_200",
+                        ref: "pay_partial_200",
+                      },
+                    ],
+                  },
+                ],
+              }
+        ),
+      now,
+      readers: emptyReaders({
+        payments: (req) =>
+          Promise.resolve({
+            fresh: {
+              pay_partial_200: {
+                payment: {
+                  amount: -200,
+                  at: "2026-12-18T13:30:00.000Z",
+                  currency: "EUR",
+                  merchant: "NORTH COAST BAILIFFS",
+                  signed: true,
+                },
+                record: "raw",
+                text: "2026-12-18 NORTH COAST BAILIFFS -200 EUR",
+              },
+            },
+            payload: [],
+            request: req,
+            status: "ok",
+          }),
+      }),
+    }
+  );
+  expect(partialReuseStep.rejected).toContainEqual(
+    expect.objectContaining({
+      id: afterPartial.id,
+      partial: true,
+      reason: "unsupported_payment_claim",
+    })
+  );
+  expect(partialReuseStep.applied[0]?.lifecycle).toBe("open");
+
+  // A fresh payment ref (distinct from the partial ref) closes the remainder cleanly.
+  const freshRemainderClose = await observeMatter(
+    { items: [], matters: [afterPartial] },
+    {
+      ask: (_input, round) =>
+        Promise.resolve(
+          round === 1
+            ? { need: [{ kind: "payments", query: "North Coast" }] }
+            : {
+                actions: [
+                  {
+                    action: "close",
+                    ending: "done",
+                    id: afterPartial.id,
+                    paidBy: "pay_balance_450",
+                    refs: [
+                      {
+                        at: "2026-12-18T15:00:00.000Z",
+                        channel: "payments",
+                        ref: "pay_balance_450",
+                      },
+                    ],
+                  },
+                ],
+              }
+        ),
+      now,
+      readers: emptyReaders({
+        payments: (req) =>
+          Promise.resolve({
+            fresh: {
+              pay_balance_450: {
+                payment: {
+                  amount: -450,
+                  at: "2026-12-18T15:00:00.000Z",
+                  currency: "EUR",
+                  merchant: "NORTH COAST BAILIFFS",
+                  signed: true,
+                },
+                record: "raw",
+                text: "2026-12-18 NORTH COAST BAILIFFS -450 EUR",
+              },
+            },
+            payload: [],
+            request: req,
+            status: "ok",
+          }),
+      }),
+    }
+  );
+  expect(freshRemainderClose.rejected).toEqual([]);
+  expect(freshRemainderClose.applied[0]?.lifecycle).toBe("closed");
+  expect(freshRemainderClose.applied[0]?.closed?.paidBy).toBe(
+    "pay_balance_450"
+  );
   expect(
     partialPayment.applied[0]?.steps.find((s) => s.due === partialDue)?.text
   ).toBe("Pay remaining 450 EUR balance to North Coast Bailiffs");
@@ -1131,6 +1319,48 @@ test("S1 fold-close guard: dropping Pay 450 and ending the waiting step done wit
     NO_DELETIONS
   );
   expect(directFold.byId.get(matter.id)?.lifecycle).toBe("open");
+  expect(directFold.refused).toContain("mev_000000000005");
+  const foldLogged = logEvents<{
+    at: string;
+    matter?: string;
+    reason: string;
+    rejectionKind?: string;
+  }>(logFileOf(now.toISOString()), "matter.observer_rejected");
+  expect(foldLogged).toContainEqual(
+    expect.objectContaining({
+      matter: matter.id,
+      reason: "unsupported_payment_claim",
+      rejectionKind: "fold",
+    })
+  );
+
+  // Reviewer's 4-step scenario through +8 quiet days: even if an unproved payment matter sits with every step ended
+  // (e.g., Pay 450 dropped and waiting step ended without full paidBy), quietSteplessClosuresOf and sweepMatters at +8 days
+  // NEVER close it "done" (nor "dropped") — it stays open so it surfaces to the owner.
+  const steplessUnproved = {
+    ...matter,
+    steps: matter.steps.map((s) => ({
+      ...s,
+      endedBy: "model" as const,
+      ending: "dropped" as const,
+    })),
+  };
+  const eightDaysLater = new Date(now.getTime() + 8 * DAY);
+  expect(quietSteplessClosuresOf([steplessUnproved], eightDaysLater)).toEqual(
+    []
+  );
+  appendMatterEvents(opened.events, { evidence: opened.readInRun });
+  appendMatterEvents(probe.events, { evidence: probe.readInRun });
+  setSystemTime(eightDaysLater);
+  const quietSweep = await sweepMatters({
+    ask: () => Promise.resolve({ actions: [] }),
+    now: eightDaysLater,
+    persist: true,
+    readers: emptyReaders(),
+  });
+  expect(quietSweep.failed).toEqual([]);
+  expect(readMatterById(matter.id)?.lifecycle).toBe("open");
+  setSystemTime(now);
 
   // Accepting `paidBy` from the revise action itself fold-closes the payment matter cleanly when the steps end done.
   const revisePaid = await observeMatter(
@@ -1422,4 +1652,63 @@ test("S1 unit-ref remapping for paidBy, partial rejection arrival handling, and 
   expect(unitRemappedClose.applied[0]?.lifecycle).toBe("closed");
   expect(unitRemappedClose.applied[0]?.closed?.ending).toBe("done");
   expect(unitRemappedClose.applied[0]?.closed?.paidBy).toBe(rawReceiptRef);
+
+  // 4. Step-level `paidBy` remap: citing `unitId` on a step ending `"done"` remaps `steps[].paidBy` to `rawReceiptRef`.
+  const unitRemappedStep = await observeMatter(
+    { items: [], matters: [openedMatter] },
+    {
+      ask: (_input, round) =>
+        Promise.resolve(
+          round === 1
+            ? { need: [{ kind: "unit", unitId }] }
+            : {
+                actions: [
+                  {
+                    action: "revise",
+                    id: openedMatter.id,
+                    sources: [
+                      {
+                        at: "2026-12-18T14:30:00.000Z",
+                        channel: "gmail",
+                        quote: "Receipt #77-paid: 120 EUR received",
+                        receipt: true,
+                        ref: unitId,
+                      },
+                    ],
+                    steps: [
+                      {
+                        ending: "done",
+                        kind: "to_do",
+                        paidBy: unitId,
+                        ref: demandRef,
+                      },
+                    ],
+                  },
+                ],
+              }
+        ),
+      now,
+      readers: emptyReaders({
+        unit: (req) =>
+          Promise.resolve({
+            fresh: {
+              [rawReceiptRef]: {
+                record: "raw",
+                text: "Harbor Clinic: Receipt #77-paid: 120 EUR received.",
+              },
+            },
+            payload: {
+              text: "Harbor Clinic: Receipt #77-paid: 120 EUR received.",
+              unitId: req.unitId,
+            },
+            request: req,
+            status: "ok",
+          }),
+      }),
+    }
+  );
+  expect(unitRemappedStep.rejected).toEqual([]);
+  expect(unitRemappedStep.applied[0]?.lifecycle).toBe("closed");
+  expect(unitRemappedStep.applied[0]?.closed?.paidBy).toBe(rawReceiptRef);
+  expect(unitRemappedStep.applied[0]?.steps[0]?.paidBy).toBe(rawReceiptRef);
 });

@@ -1,4 +1,5 @@
 import { readAppended } from "../../core/jsonl";
+import { log } from "../../core/log";
 import type {
   MatterClosureProof,
   MatterNow,
@@ -127,7 +128,85 @@ const ACTIONABLE_STEP_KINDS = new Set([
 export const isActionableStepKind = (kind?: string) =>
   kind === undefined || ACTIONABLE_STEP_KINDS.has(kind);
 
-/** Applies `step_ended` and fold-closes an open matter once its last actionable step ends, obeying the same guards as `closed` (`rejectedClosures`, `isOnRaisingLineOnly`, and `isPastHold` after his reopen). Pure. */
+/** Whether `m` tracks a payment obligation whose `"done"` completion requires full (non-partial) `paidBy` proof. Pure. */
+export const isPaymentMatterState = (m: MatterNow): boolean =>
+  m.isPayment === true ||
+  (m.watch?.triggers.some((t) => t.channels?.includes("payments")) ?? false);
+
+const withPartialPaidBy = (
+  existing: readonly string[] | undefined,
+  ref: string
+): string[] => [...new Set([...(existing ?? []), ref])];
+
+/** Returns the full (non-partial) settlement proof ref on `m` (or from `candidatePaidBy` when not marked partial), or undefined. Pure. */
+export function fullPaymentProofOf(
+  m: MatterNow,
+  candidatePaidBy?: string,
+  isCandidatePartial?: boolean
+): string | undefined {
+  const partials = new Set(m.partialPaidBy ?? []);
+  if (
+    isCandidatePartial !== true &&
+    typeof candidatePaidBy === "string" &&
+    !partials.has(candidatePaidBy)
+  ) {
+    return candidatePaidBy;
+  }
+  if (typeof m.paidBy === "string" && !partials.has(m.paidBy)) {
+    return m.paidBy;
+  }
+  const doneStepProof = m.steps.find(
+    (s) =>
+      s.ending === "done" &&
+      s.isPartialPayment !== true &&
+      typeof s.paidBy === "string" &&
+      !partials.has(s.paidBy)
+  )?.paidBy;
+  return doneStepProof;
+}
+
+/** Whether `m` (plus an optional candidate event ref) carries a verified non-partial payment proof. Pure. */
+export const hasFullPaymentProof = (
+  m: MatterNow,
+  candidatePaidBy?: string,
+  isCandidatePartial?: boolean
+): boolean =>
+  fullPaymentProofOf(m, candidatePaidBy, isCandidatePartial) !== undefined;
+
+/** Whether `e` would close an open payment matter `"done"` (directly or by fold-closing its last actionable step) without non-partial `paidBy` proof. Pure. */
+function isUnprovedPaymentClose(m: MatterNow, e: MatterEvent): boolean {
+  if (e.by === "owner" || !isPaymentMatterState(m)) {
+    return false;
+  }
+  if (e.kind === "closed" && e.ending === "done") {
+    return !hasFullPaymentProof(m, e.paidBy, false);
+  }
+  if (e.kind === "step_ended" && e.ending === "done" && isOpenMatter(m)) {
+    const steps = m.steps.map((s) =>
+      s.id === e.step
+        ? {
+            ...s,
+            endedBy: e.by,
+            ending: e.ending,
+            ...(e.isPartialPayment === true ? { isPartialPayment: true } : {}),
+            ...(e.paidBy !== undefined ? { paidBy: e.paidBy } : {}),
+          }
+        : s
+    );
+    const actionable = steps.filter((s) => isActionableStepKind(s.kind));
+    if (actionable.length === 0 || actionable.some((s) => !s.ending)) {
+      return false;
+    }
+    const wouldCloseDone = !actionable.every((s) => s.ending === "dropped");
+    if (!wouldCloseDone) {
+      return false;
+    }
+    return !hasFullPaymentProof(m, e.paidBy, e.isPartialPayment);
+  }
+  return false;
+}
+
+/** Applies `step_ended` and fold-closes an open matter once its last actionable step ends, obeying the same guards as `closed` (`rejectedClosures`, `isOnRaisingLineOnly`, `isPastHold`, and non-partial `paidBy` proof on payment matters). Pure. */
 function foldStepEnded(
   m: MatterNow,
   e: EventOf<"step_ended">,
@@ -140,11 +219,20 @@ function foldStepEnded(
           ...s,
           endedBy: e.by,
           ending: e.ending,
+          ...(e.isPartialPayment === true ? { isPartialPayment: true } : {}),
           ...(e.paidBy !== undefined ? { paidBy: e.paidBy } : {}),
         }
       : s
   );
-  const next = { ...m, steps };
+  const partialPaidBy =
+    e.isPartialPayment === true && typeof e.paidBy === "string"
+      ? withPartialPaidBy(m.partialPaidBy, e.paidBy)
+      : m.partialPaidBy;
+  const next: MatterNow = {
+    ...m,
+    ...(partialPaidBy !== undefined ? { partialPaidBy } : {}),
+    steps,
+  };
   if (!isOpenMatter(m)) {
     return next;
   }
@@ -155,16 +243,13 @@ function foldStepEnded(
   const ending = actionable.every((s) => s.ending === "dropped")
     ? ("dropped" as const)
     : ("done" as const);
-  const requiresPaidBy =
-    m.isPayment === true ||
-    (m.watch?.triggers.some((t) => t.channels?.includes("payments")) ?? false);
-  const foldPaidBy =
-    e.paidBy ??
-    (typeof m.paidBy === "string" ? m.paidBy : undefined) ??
-    steps.find((s) => s.ending === "done" && typeof s.paidBy === "string")
-      ?.paidBy;
+  const foldPaidBy = fullPaymentProofOf(next, e.paidBy, e.isPartialPayment);
   if (e.by !== "owner") {
-    if (ending === "done" && requiresPaidBy && foldPaidBy === undefined) {
+    if (
+      ending === "done" &&
+      isPaymentMatterState(next) &&
+      foldPaidBy === undefined
+    ) {
       return next;
     }
     const rejected = new Set(m.rejectedClosures ?? []);
@@ -290,19 +375,34 @@ const APPLY: {
       body,
       by,
       id: _i,
+      isPartialPayment,
       kind: _k,
       matterId: _m,
       opId: _o,
+      paidBy,
       refs,
       said: _s,
       ...read
     }
   ) => {
     const base = body === undefined ? m : without(m, "bodySuppressed");
+    const partialPaidBy =
+      isPartialPayment === true && typeof paidBy === "string"
+        ? withPartialPaidBy(m.partialPaidBy, paidBy)
+        : m.partialPaidBy;
+    const partialSet = new Set(partialPaidBy ?? []);
+    const nextPaidBy =
+      isPartialPayment === true
+        ? m.paidBy
+        : paidBy !== undefined && (paidBy === null || !partialSet.has(paidBy))
+          ? paidBy
+          : m.paidBy;
     return {
       ...base,
       ...read,
       ...(body === undefined ? {} : { body, bodyAt: at, bodyBy: by }),
+      ...(nextPaidBy !== undefined ? { paidBy: nextPaidBy } : {}),
+      ...(partialPaidBy !== undefined ? { partialPaidBy } : {}),
       ...(refs.length > 0 ? { sources: refs } : {}),
     };
   },
@@ -310,22 +410,30 @@ const APPLY: {
     ...m,
     splitInto: [...new Set([...m.splitInto, ...e.into])],
   }),
-  step: (m, e) => ({
-    ...m,
-    steps: [
-      ...m.steps,
-      {
-        ...(e.askAgainAt && { askAgainAt: e.askAgainAt }),
-        id: e.id,
-        owes: e.owes,
-        ...(e.paidBy !== undefined && { paidBy: e.paidBy }),
-        refs: e.refs,
-        text: e.text,
-        ...(e.due && { due: e.due }),
-        ...(e.stepKind && { kind: e.stepKind }),
-      },
-    ],
-  }),
+  step: (m, e) => {
+    const partialPaidBy =
+      e.isPartialPayment === true && typeof e.paidBy === "string"
+        ? withPartialPaidBy(m.partialPaidBy, e.paidBy)
+        : m.partialPaidBy;
+    return {
+      ...m,
+      ...(partialPaidBy !== undefined ? { partialPaidBy } : {}),
+      steps: [
+        ...m.steps,
+        {
+          ...(e.askAgainAt && { askAgainAt: e.askAgainAt }),
+          id: e.id,
+          ...(e.isPartialPayment === true ? { isPartialPayment: true } : {}),
+          owes: e.owes,
+          ...(e.paidBy !== undefined && { paidBy: e.paidBy }),
+          refs: e.refs,
+          text: e.text,
+          ...(e.due && { due: e.due }),
+          ...(e.stepKind && { kind: e.stepKind }),
+        },
+      ],
+    };
+  },
   step_ended: (m, e) =>
     withWaits(
       {
@@ -393,9 +501,11 @@ const openedOf = ({
   body,
   by,
   id: _i,
+  isPartialPayment,
   kind: _k,
   matterId,
   opId: _o,
+  paidBy,
   said: _s,
   ...e
 }: EventOf<"opened">): MatterNow => ({
@@ -406,6 +516,11 @@ const openedOf = ({
   lastEventAt: at,
   lifecycle: "open",
   openedAt: at,
+  ...(isPartialPayment === true && typeof paidBy === "string"
+    ? { partialPaidBy: [paidBy] }
+    : paidBy !== undefined
+      ? { paidBy }
+      : {}),
   revision: 1,
   splitInto: [],
   steps: [],
@@ -466,6 +581,7 @@ function isAcceptedOf(
     (e.by === "owner" ||
       (hasRawRef(e) &&
         !(m && isOnRaisingLineOnly(m, e)) &&
+        !(m && isUnprovedPaymentClose(m, e)) &&
         holds.every((h) => isPastHold(e, h, instants))))
   );
 }
@@ -541,6 +657,13 @@ export function foldMatterEvents(
     const keys = fieldsOf(e).map((f) => `${e.matterId} ${f}`);
     const held = keys.flatMap((k) => holds.get(k) ?? []);
     if (!isAcceptedOf(m, e, held, instants)) {
+      if (m !== undefined && isUnprovedPaymentClose(m, e)) {
+        log("matter.observer_rejected", {
+          matter: e.matterId,
+          reason: "unsupported_payment_claim",
+          rejectionKind: "fold",
+        });
+      }
       refused.push(e.id);
       continue;
     }

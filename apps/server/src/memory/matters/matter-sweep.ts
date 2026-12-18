@@ -17,10 +17,12 @@ import { localDate } from "../time/zone-store";
 import type { AskPreferences, GateMatter } from "./matter-delivery";
 import { askLookOf, readGateMatters } from "./matter-delivery";
 import {
+  hasFullPaymentProof,
   isActionableStepKind,
   isClosingMatter,
   isEligibleForMatterReview,
   isOpenMatter,
+  isPaymentMatterState,
 } from "./matter-events";
 import {
   readMatterById,
@@ -117,6 +119,9 @@ export function quietSteplessClosuresOf(
   const out: MatterEventDraft[] = [];
   for (const m of matters) {
     if (!isOpenMatter(m) || m.watch || m.control === "owner") {
+      continue;
+    }
+    if (isPaymentMatterState(m) && !hasFullPaymentProof(m)) {
       continue;
     }
     if (m.steps.some((s) => !s.ending && isActionableStepKind(s.kind))) {

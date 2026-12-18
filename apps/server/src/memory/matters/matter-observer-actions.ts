@@ -143,6 +143,7 @@ const ObserverStep = z.strictObject({
   askAgainAt: isoDateTime.optional(),
   due: z.union([isoDateTime, isoDate]).optional(),
   ending: MatterEnding.optional(),
+  isPartialPayment: z.boolean().optional(),
   kind: MatterStepKind,
   paidBy: str(400).optional(),
   ref: str(200),
@@ -160,6 +161,7 @@ const sharedFields = {
   evidence: MatterEvidence.optional(),
   goal: goalStr.optional(),
   impact: MatterImpact.optional(),
+  isPartialPayment: z.boolean().optional(),
   isPayment: z.boolean().optional(),
   materialChange: MaterialChange.optional(),
   matterKey: str(120).optional(),
@@ -398,6 +400,8 @@ function isPaymentMatter(
   if (
     existing !== undefined &&
     ((existing.paidBy !== undefined && existing.paidBy !== null) ||
+      (existing.partialPaidBy !== undefined &&
+        existing.partialPaidBy.length > 0) ||
       existing.steps.some((s) => s.paidBy !== undefined) ||
       (existing.watch?.triggers.some((t) => t.channels?.includes("payments")) ??
         false))
@@ -410,6 +414,7 @@ function isPaymentMatter(
 }
 
 function stepDraftsOf(params: {
+  actionIsPartialPayment?: boolean;
   actionPaidBy?: string;
   at: string;
   demandRefs: ReadonlySet<string>;
@@ -420,6 +425,7 @@ function stepDraftsOf(params: {
   matterId: string;
   nowMs: number;
   openStepDues: readonly (string | undefined)[];
+  partialRefs: ReadonlySet<string>;
   readInRun: ReadonlyMap<string, FreshRead>;
   refAt: string;
   rejections: ObserveRejection[];
@@ -427,6 +433,7 @@ function stepDraftsOf(params: {
   steps: readonly z.infer<typeof ObserverStep>[] | undefined;
 }): MatterEventDraft[] {
   const {
+    actionIsPartialPayment,
     actionPaidBy,
     at,
     demandRefs,
@@ -437,6 +444,7 @@ function stepDraftsOf(params: {
     matterId,
     nowMs,
     openStepDues,
+    partialRefs,
     readInRun,
     refAt,
     rejections,
@@ -470,10 +478,19 @@ function stepDraftsOf(params: {
           ...(found.refs[0]?.ref ? [found.refs[0].ref] : []),
         ]);
         let resolvedPaidBy: string | undefined;
+        let resolvedPartial: boolean | undefined;
         if (s.ending === "done") {
-          if (
+          const isStepPartial =
+            s.isPartialPayment === true ||
+            (s.paidBy === undefined && actionIsPartialPayment === true);
+          const blockedPartialRef =
+            !isStepPartial &&
             s.paidBy !== undefined &&
-            !isValidPaidBy(s.paidBy, sources, stepDemandRefs, readInRun)
+            partialRefs.has(s.paidBy);
+          if (
+            blockedPartialRef ||
+            (s.paidBy !== undefined &&
+              !isValidPaidBy(s.paidBy, sources, stepDemandRefs, readInRun))
           ) {
             rejections.push({
               id: matterId,
@@ -485,18 +502,30 @@ function stepDraftsOf(params: {
           }
           const inheritedActionPaidBy =
             actionPaidBy !== undefined &&
+            (isStepPartial || !partialRefs.has(actionPaidBy)) &&
             isValidPaidBy(actionPaidBy, sources, stepDemandRefs, readInRun)
               ? actionPaidBy
               : undefined;
           const existingMatterPaidBy =
-            typeof existing?.paidBy === "string" ? existing.paidBy : undefined;
+            typeof existing?.paidBy === "string" &&
+            !partialRefs.has(existing.paidBy)
+              ? existing.paidBy
+              : undefined;
           resolvedPaidBy =
-            s.paidBy ?? inheritedActionPaidBy ?? existingMatterPaidBy;
+            s.paidBy ??
+            inheritedActionPaidBy ??
+            (isStepPartial ? undefined : existingMatterPaidBy);
+          resolvedPartial = isStepPartial ? true : undefined;
           const requiresPaidBy =
             isPayment &&
             (found.owes === "owner" ||
               (wouldFoldClose && isActionableStepKind(found.kind)));
-          if (requiresPaidBy && resolvedPaidBy === undefined) {
+          // A partial payment cannot fold-close the whole payment matter `"done"`.
+          if (
+            requiresPaidBy &&
+            (resolvedPaidBy === undefined ||
+              (wouldFoldClose && resolvedPartial === true))
+          ) {
             rejections.push({
               id: matterId,
               kind: "action",
@@ -510,6 +539,7 @@ function stepDraftsOf(params: {
           at,
           by: "model",
           ending: s.ending,
+          ...(resolvedPartial === true ? { isPartialPayment: true } : {}),
           kind: "step_ended",
           matterId,
           ...(resolvedPaidBy !== undefined ? { paidBy: resolvedPaidBy } : {}),
@@ -550,6 +580,9 @@ function stepDraftsOf(params: {
       by: "model",
       ...(typeof askAgainAt === "string" ? { askAgainAt } : {}),
       ...(typeof normalizedDue === "string" ? { due: normalizedDue } : {}),
+      ...(s.isPartialPayment === true && stepPaidBy !== undefined
+        ? { isPartialPayment: true }
+        : {}),
       kind: "step",
       matterId,
       owes: isOwedByHim(s.kind) ? "owner" : "life",
@@ -627,15 +660,22 @@ function buildCloseOrClosing(
     return reject("raising_line_only", a.id);
   }
   const demandRefs = new Set([existing.primary.ref]);
+  const partialRefs = new Set(existing.partialPaidBy ?? []);
   let resolvedClosePaidBy = a.paidBy;
   if (a.action === "close" && a.ending === "done") {
     const requiresPaidBy = isPaymentMatter(existing, sources, ctx.readInRun);
     if (a.paidBy !== undefined) {
-      if (!isValidPaidBy(a.paidBy, sources, demandRefs, ctx.readInRun)) {
+      if (
+        partialRefs.has(a.paidBy) ||
+        !isValidPaidBy(a.paidBy, sources, demandRefs, ctx.readInRun)
+      ) {
         return reject("unsupported_payment_claim", a.id);
       }
     } else if (requiresPaidBy) {
-      if (typeof existing.paidBy === "string") {
+      if (
+        typeof existing.paidBy === "string" &&
+        !partialRefs.has(existing.paidBy)
+      ) {
         resolvedClosePaidBy = existing.paidBy;
       } else {
         return reject("unsupported_payment_claim", a.id);
@@ -645,7 +685,8 @@ function buildCloseOrClosing(
   if (
     a.action === "closing" &&
     a.paidBy !== undefined &&
-    !isValidPaidBy(a.paidBy, sources, demandRefs, ctx.readInRun)
+    (partialRefs.has(a.paidBy) ||
+      !isValidPaidBy(a.paidBy, sources, demandRefs, ctx.readInRun))
   ) {
     return reject("unsupported_payment_claim", a.id);
   }
@@ -825,10 +866,12 @@ function buildMutateDrafts(params: {
     readInRun,
     a.isPayment
   );
+  const partialRefs = new Set(existing?.partialPaidBy ?? []);
   let validActionPaidBy = a.paidBy;
   if (
     typeof validActionPaidBy === "string" &&
-    !isValidPaidBy(validActionPaidBy, sources, demandRefs, readInRun)
+    ((a.isPartialPayment !== true && partialRefs.has(validActionPaidBy)) ||
+      !isValidPaidBy(validActionPaidBy, sources, demandRefs, readInRun))
   ) {
     rejections.push({
       id: matterId,
@@ -837,6 +880,9 @@ function buildMutateDrafts(params: {
       reason: "unsupported_payment_claim",
     });
     validActionPaidBy = undefined;
+  }
+  if (a.isPartialPayment === true && typeof validActionPaidBy === "string") {
+    partialRefs.add(validActionPaidBy);
   }
   const endingStepRefs = new Set(
     (a.steps ?? []).filter((s) => s.ending !== undefined).map((s) => s.ref)
@@ -866,6 +912,10 @@ function buildMutateDrafts(params: {
     askAgainAt,
     deadline: normalizedDeadline,
     delivery: a.delivery,
+    isPartialPayment:
+      a.isPartialPayment === true && typeof validActionPaidBy === "string"
+        ? true
+        : undefined,
     isPayment: a.isPayment,
     materialChange: a.materialChange,
     nextLook: a.nextLook,
@@ -928,6 +978,7 @@ function buildMutateDrafts(params: {
   }
   drafts.push(
     ...stepDraftsOf({
+      actionIsPartialPayment: a.isPartialPayment,
       actionPaidBy:
         typeof validActionPaidBy === "string" ? validActionPaidBy : undefined,
       at,
@@ -939,6 +990,7 @@ function buildMutateDrafts(params: {
       matterId,
       nowMs,
       openStepDues,
+      partialRefs,
       readInRun,
       refAt,
       rejections,

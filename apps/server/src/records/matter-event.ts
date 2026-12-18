@@ -132,6 +132,8 @@ const READING = {
   delivery: MatterDelivery.optional(),
   evidence: MatterEvidence.optional(),
   impact: MatterImpact.optional(),
+  /** True when `paidBy` proves only a partial payment (recorded in `partialPaidBy`, never enough to close `"done"`). */
+  isPartialPayment: z.boolean().optional(),
   /** Whether this matter tracks a payment/bill/debt obligation whose completion requires `paidBy` proof. */
   isPayment: z.boolean().optional(),
   materialChange: MaterialChange.optional(),
@@ -233,6 +235,7 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
       /** Model-chosen return time for when Life should ask again on this step (strictly before any future deadline). */
       askAgainAt: isoDateTime.optional(),
       due: z.union([isoDateTime, isoDate]).optional(),
+      isPartialPayment: z.boolean().optional(),
       kind: z.literal("step"),
       owes: z.enum(["owner", "life"]),
       /** Verified payment proof ref when this step records a payment (e.g. a partial payment). */
@@ -270,6 +273,7 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
     .object({
       ...head,
       ending: MatterEnding,
+      isPartialPayment: z.boolean().optional(),
       kind: z.literal("step_ended"),
       /** Verified payment proof ref when ending a payment step as done. */
       paidBy: text(400).optional(),
@@ -411,6 +415,7 @@ export interface MatterNowStep {
   endedBy?: MatterClosureProof;
   ending?: MatterEnding;
   id: string;
+  isPartialPayment?: boolean;
   /** What it is; absent on an older step (defaults to a to-do). */
   kind?: MatterStepKind;
   owes: "owner" | "life";
@@ -473,6 +478,8 @@ export interface MatterNow
   /** Independent owner corrections/notes on the matter: never overwritten by model prose or wiped by prose suppression. */
   ownerNotes?: { at: string; id: string; text: string }[];
   paidBy?: string | null;
+  /** Verified refs already used as partial-payment proof; none of them can close the remainder `"done"`. */
+  partialPaidBy?: string[];
   policyHash?: string;
   /** The closing refs his reopen rejected for good: none of them closes it again. */
   rejectedClosures?: string[];
