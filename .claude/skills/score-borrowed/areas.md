@@ -60,8 +60,8 @@ Also check the live log counts: items per run, matters per run, run time, runs t
 Life: `agent-service/runtimes/`, `agent-service/moves/agent-moves.ts`, `agent-service-reads/move-read.ts`. Cindy: `packages/maker-core/src/agents/`,
 `sessionAgentSwitchHandler.ts`, `agentHandoff.ts`, `codex/app-server/client.ts`, `maker-ipc/agent-input-coordinator.ts`.
 
-1. Native Claude SDK adapter.
-2. Native Codex app-server, one warm daemon.
+1. Each provider driven through its native protocol (Life: through the embedded T3's provider adapters).
+2. One warm server for every turn, no cold start per turn (Life: the one embedded T3 child).
 3. One MCP bridge for every runtime, no keyless route.
 4. A capabilities object in place of branches on runtime names.
 5. Parked sessions reused, with an age and model watermark.

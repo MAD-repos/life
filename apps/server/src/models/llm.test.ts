@@ -556,7 +556,7 @@ const STARTS_MODEL = [
 ];
 const RUNS_PROGRAMS =
   /Bun\.spawn|Bun\.\$|\bexec(?:ve)?\(|spawnSync|child_process|\brunModelCli\(|\bfirstLine\(/;
-// Any mention of the removed Claude Agent SDK counts as starting `claude`.
+// Any mention of the Claude Agent SDK counts as starting `claude`.
 const isUsingClaudeSdk = (text: string) =>
   text.includes("@anthropic-ai/claude-agent-sdk");
 

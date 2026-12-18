@@ -2077,19 +2077,19 @@
       "{\"end\":{\"ok\":false,\"why\":\"cancelled\"},\"isProviderError\":false,\"logged\":{\"error\":\"cancelled\"}}"
     ],
     "key": "const:CANCELLED",
-    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, Decision and P0.3): delete the old agent drivers, agents return on embedded T3. #3508 deleted the Codex driver (runtimes/codex/) with this value; no other caller."
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, Decision and P0.3): agents run on the embedded T3. #3508 removed runtimes/codex/, the only caller of this value."
   },
   {
     "after": null,
     "before": ["[\"CODEX_API_KEY\",\"OPENAI_API_KEY\"]"],
     "key": "const:CODEX_ENGINE_KEYS",
-    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, Decision and P0.3): delete the old agent drivers, agents return on embedded T3. #3508 deleted the Codex driver (runtimes/codex/) with this value; no other caller."
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, Decision and P0.3): agents run on the embedded T3. #3508 removed runtimes/codex/, the only caller of this value."
   },
   {
     "after": null,
     "before": ["sha256:3f2389c6d358b05b"],
     "key": "const:CODEX_PROVIDER_ERRORS",
-    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, Decision and P0.3): delete the old agent drivers, agents return on embedded T3. #3508 deleted the Codex driver (runtimes/codex/) with this value; no other caller."
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, Decision and P0.3): agents run on the embedded T3. #3508 removed runtimes/codex/, the only caller of this value."
   },
   {
     "after": null,

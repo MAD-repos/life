@@ -8,8 +8,8 @@ where the pass gave only a range; check the file before relying on one.
 ## What Nod is, next to Life
 
 Nod runs pi in process through its SDK (pi 1.5.2 with two patches) and hangs most of its mechanisms on SDK hooks.
-Life's own pi driver is deleted (the owner's ruling of 18 Dec 2026); its agents return on the embedded T3
-(`plan/2026-12-18-t3-cutover.md`). Score what Life wants from Nod against the agent service and that cutover.
+Life runs pi, like every provider, through the embedded T3 (`agent-service/runtimes/t3/`, `t3-pi-extension.ts`).
+Score what Life wants from Nod against the agent service on the embedded T3.
 Nod's strongest idea is a split: a model proposes structured fields, and code decides. Its weakest parts, from
 the owner's seat, are its dials: settings pages, free-text rules with no scope or end, and status lines that show
 its insides.
