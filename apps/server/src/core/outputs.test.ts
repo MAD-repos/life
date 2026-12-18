@@ -56,7 +56,7 @@ describe("the agent service's switch at live admission", () => {
       "host/owner-requests/inbox.ts",
       "agent-service/agent-service.ts",
     ]) {
-      expect(await read(f)).toContain("isAgentWorkBeyondAsksOn()");
+      expect(await read(f)).toContain(`${isAgentWorkBeyondAsksOn.name}()`);
     }
     expect(await read("host/agents/change-registered-agent.ts")).toContain(
       "offBeyondAsks()"

@@ -98,8 +98,7 @@ test("live-admission-dispatches-no-stale-work: a restart into his asks alone sta
     ).toContain(told);
 
     // The same store with the rest admitted: the worker wakes and his words reach it (the test bites).
-    const all: AgentService = { ...restarted };
-    delete all.isHisAsksOnly;
+    const { isHisAsksOnly: _, ...all } = restarted;
     await tick(all, true);
     await flush();
     expect(t.turns(worker).length).toBeGreaterThan(turns);
