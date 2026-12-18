@@ -1041,6 +1041,8 @@ test("Windows prepares no provider or tool bridge, even for an existing thread",
     ).rejects.toBeInstanceOf(PrePromptCancelled);
   }
   expect(f.calls.filter((c) => c.kind === "launch")).toEqual([]);
+});
+
 test("Life's threads and projects show in the owner's T3 app tagged as Life's", () => {
   expect(lifeTitleOf("Book the dentist")).toBe("Life · Book the dentist");
   expect(lifeTitleOf("Life")).toBe("Life");
