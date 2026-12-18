@@ -114,6 +114,7 @@ type Card = Pick<
   | "ask"
   | "at"
   | "delivered"
+  | "handEditedAt"
   | "draft"
   | "end"
   | "id"
