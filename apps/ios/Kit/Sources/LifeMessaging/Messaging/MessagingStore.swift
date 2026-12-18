@@ -199,7 +199,7 @@ public final class MessagingStore {
     @preconcurrency
     public func answerSend(
         _ answer: ChatAnswer, in target: ChatPageTarget?, channel: String? = nil,
-        asked: @MainActor (String, String) -> Void = { _, _ in }
+        asked: @MainActor (String, String) -> Void = { _, _ in /* no one waits on the new ref */ }
     ) async -> ChatAnswerEnd {
         func isReachable() -> Bool {
             switch answer {

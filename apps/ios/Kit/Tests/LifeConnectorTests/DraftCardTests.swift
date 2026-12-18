@@ -41,7 +41,9 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
 @Test func theAnswerBarPicksItsAnswersByRoleNeverByLabel() throws {
     let send = try option(#"{"id":"send","label":"Send","outgoing":true}"#)
     let mine = try option(#"{"id":"mine","label":"Anything","role":"take-over"}"#)
-    let none = try option(#"{"id":"close","label":"Whatever","closes":true}"#)
+    let none = try option(
+        #"{"id":"close","label":"Whatever","closes":{"action":"drop","matterOutcome":"no_matter","remainingSteps":0,"steps":[],"todoItems":[]}}"#
+    )
     let later = try option(#"{"id":"later","label":"Later","role":"later"}"#)
     let answers = DraftAnswers(options: [send, none, mine, later])
     #expect(answers.send == send && answers.takeOver == mine && answers.closes == none && answers.others.isEmpty)
@@ -54,7 +56,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(DraftAnswers(options: [sending]).takeOver == nil)
 }
 
-@Test func theAnswerBarStateMachine() {
+@Test func theAnswerBarStateMachine() throws {
     let failed = ActionFailure(reason: "Ben wrote since", retry: .allowed, mayHaveHappened: false)
     // Open, then redrafting while they wrote again (Send waits), then under his Later.
     #expect(DraftBarState.of(action: .idle, tapped: nil, send: "send", isRedrafting: false) == .open(failure: nil))
@@ -76,7 +78,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(!DraftBarState.mayHaveGone.canSend && !DraftBarState.redrafting.canSend)
     // Someone wrote while he sent and Life redrafts: "Updating reply…", never Send again on the old words.
     var wrote = ActionFailure(reason: "Ben wrote since", retry: .allowed, mayHaveHappened: false)
-    wrote.wrote = try? JSONDecoder.wire.decode(ActionFailure.Wrote.self, from: Data(#"{"by":"Ben"}"#.utf8))
+    wrote.wrote = try JSONDecoder.wire.decode(ActionFailure.Wrote.self, from: Data(#"{"by":"Ben"}"#.utf8))
     #expect(
         DraftBarState.of(action: .failed(wrote, steps: []), tapped: "send", send: "send", isRedrafting: true)
             == .redrafting)

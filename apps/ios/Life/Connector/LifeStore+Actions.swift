@@ -4,6 +4,7 @@ import LifeWire
 import Foundation
 import os
 import UIKit
+import UserNotifications
 
 extension LifeStore {
     // MARK: Actions
@@ -189,7 +190,22 @@ extension LifeStore {
         let outcome = await answer(request, for: target, delivery: delivery)
         cards.changeSettled(request.ref)
         guard case .succeeded(.answered(let result), _) = outcome else { return nil }
+        // The push showed the words before his edit: it goes, so no Send there names the old version (plan
+        // 2026-12-18-unified-draft, decision 7).
+        await Self.removeNotifications(ofCard: submission.edit.ref)
         return result.editedCard
+    }
+
+    /// Takes back every delivered push of the card `ref` (`OwnerRequestNotification.refKey`).
+    @concurrent nonisolated static func removeNotifications(ofCard ref: String) async {
+        #if DEBUG
+            if E2E.isOn { return }  // the simulator's notification center may never answer
+        #endif
+        let center = UNUserNotificationCenter.current()
+        let shown = await center.deliveredNotifications().filter {
+            OwnerRequestNotification.shownRef(in: $0.request.content.userInfo) == ref
+        }
+        center.removeDeliveredNotifications(withIdentifiers: shown.map(\.request.identifier))
     }
 
     /// His Later on an ask: until his own time, or (none) Life picks until when.

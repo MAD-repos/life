@@ -576,33 +576,6 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         @DefaultEmpty public var mentions: [RequestForOwner.Draft.Mention]
         /// Its one emoji when it is a reaction, which has no words to change.
         public let reaction: String?
-
-        /// Whether he can write its words himself: any draft with words, never a reaction.
-        public var canHandEdit: Bool { reaction == nil && !bubbles.isEmpty }
-        /// The id of the answer that sends it, as drafted or as he changed it.
-        public var sendOption: String? { options?.first { $0.outgoing == true }?.id }
-        /// Older servers omit options. Explicit options with no send mean copy only.
-        public var composerSendOption: String? { options == nil ? OwnerRequestNotification.send : sendOption }
-        public var actionOptions: [RequestForOwner.Option] { (options ?? []).filter { !Self.isPutOff($0) } }
-
-        public static func isOnce(_ option: RequestForOwner.Option) -> Bool {
-            option.outgoing == true || option.adds == true || option.runs == true
-        }
-        private static func isPutOff(_ option: RequestForOwner.Option) -> Bool {
-            option.isPutOff || option.id == OwnerRequestNotification.later
-        }
-        public func answer(for option: RequestForOwner.Option) -> AnswerRequest? {
-            guard option.takes == nil, !Self.isPutOff(option) else { return nil }
-            return AnswerRequest(ref: requestForOwner, options: [option.id], cardVersion: cardVersion)
-        }
-        public func laterAnswer(until: Date? = nil) -> AnswerRequest { .later(requestForOwner, until: until) }
-        public func isOutgoing(_ request: AnswerRequest) -> Bool {
-            guard request.edit == nil, request.undo != true, request.revise == nil, request.rate == nil else {
-                return false
-            }
-            guard let options else { return request.options == [OwnerRequestNotification.send] }
-            return options.contains { $0.outgoing == true && request.options.contains($0.id) }
-        }
     }
 
     /// One visible draft card of the page's chats, whole (`drafts[]`): the stored draft, every option with its marks,
@@ -644,23 +617,23 @@ public struct ChatPage: Decodable, Sendable, Equatable {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             requestForOwner = try c.decode(String.self, forKey: .requestForOwner)
             cardVersion = try c.decode(String.self, forKey: .cardVersion)
-            at = try? c.decodeIfPresent(Date.self, forKey: .at)
-            title = try? c.decodeIfPresent(String.self, forKey: .title)
-            question = try? c.decodeIfPresent(String.self, forKey: .question)
-            context = try? c.decodeIfPresent(String.self, forKey: .context)
-            deadline = try? c.decodeIfPresent(Date.self, forKey: .deadline)
+            at = try c.decodeIfPresent(Date.self, forKey: .at)
+            title = try c.decodeIfPresent(String.self, forKey: .title)
+            question = try c.decodeIfPresent(String.self, forKey: .question)
+            context = try c.decodeIfPresent(String.self, forKey: .context)
+            deadline = try c.decodeIfPresent(Date.self, forKey: .deadline)
             // A draft shape this build doesn't know is no draft here, never a failed page.
             draft = try? c.decodeIfPresent(RequestForOwner.Draft.self, forKey: .draft)
-            matter = try? c.decodeIfPresent(String.self, forKey: .matter)
-            multiSelect = (try? c.decodeIfPresent(Bool.self, forKey: .multiSelect)) ?? false
-            notSent = try? c.decodeIfPresent(String.self, forKey: .notSent)
-            options = (try? c.decodeIfPresent([RequestForOwner.Option].self, forKey: .options)) ?? []
-            remainderOf = try? c.decodeIfPresent(String.self, forKey: .remainderOf)
-            typed = (try? c.decodeIfPresent(Bool.self, forKey: .typed)) ?? false
-            handEditedAt = try? c.decodeIfPresent(String.self, forKey: .handEditedAt)
-            bubblesByOwner = (try? c.decodeIfPresent([Int].self, forKey: .bubblesByOwner)) ?? []
-            laterUntil = try? c.decodeIfPresent(Date.self, forKey: .laterUntil)
-            wroteSince = try? c.decodeIfPresent(RequestForOwner.WroteSince.self, forKey: .wroteSince)
+            matter = try c.decodeIfPresent(String.self, forKey: .matter)
+            multiSelect = try c.decodeIfPresent(Bool.self, forKey: .multiSelect) ?? false
+            notSent = try c.decodeIfPresent(String.self, forKey: .notSent)
+            options = try c.decodeIfPresent([RequestForOwner.Option].self, forKey: .options) ?? []
+            remainderOf = try c.decodeIfPresent(String.self, forKey: .remainderOf)
+            typed = try c.decodeIfPresent(Bool.self, forKey: .typed) ?? false
+            handEditedAt = try c.decodeIfPresent(String.self, forKey: .handEditedAt)
+            bubblesByOwner = try c.decodeIfPresent([Int].self, forKey: .bubblesByOwner) ?? []
+            laterUntil = try c.decodeIfPresent(Date.self, forKey: .laterUntil)
+            wroteSince = try c.decodeIfPresent(RequestForOwner.WroteSince.self, forKey: .wroteSince)
         }
 
         public init(
