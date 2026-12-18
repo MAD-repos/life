@@ -6,7 +6,10 @@ import type { z } from "zod";
 import type { RequestForOwnerGroup } from "../../core/request-for-owner-group";
 import type { AnswerIcon, OptionRole } from "../../wire/answer-icon";
 import type { LifeIconKey } from "../../wire/life-icons";
-import type { ComputerHandoffSummary } from "../asks/computer-handoff";
+import type {
+  ComputerHandoffSummary,
+  DesktopSurface,
+} from "../asks/computer-handoff";
 import type { StoredDraft } from "../asks/draft";
 import type { needsShownOf } from "../asks/needs";
 import type { Party } from "../identity/party";
@@ -281,6 +284,8 @@ export interface RequestForOwner {
   conversations?: number;
   /** By when he answers; null: no deadline. */
   deadline: string | null;
+  /** Where Life shows a computer handoff on the owner's desktop (`menu-bar` on macOS, `tray` on Windows); present on cards with a `show-on-computer` option or active `computerHandoff`. */
+  desktopSurface?: DesktopSurface;
   /** Life's outcome on a request whose step it looks for (`doneSeenBy`): while the card is open, a look that found nothing (`not_found`) or one payment it puts to him (`maybe`), with Life's words; absent on every other kind or when it never looked. */
   doneSeen?: ReturnType<typeof doneSeenShownOf>;
   /** How Life sees a request's step done now (`doneSeenByOf`): `payment`, `access` (its Mac steps), or `tap` (only his word); absent on every other kind. */

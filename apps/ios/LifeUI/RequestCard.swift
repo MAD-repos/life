@@ -45,6 +45,8 @@ public struct RequestCard<People: View, Link: View, Bank: View>: View {
                 case .payCode(let code, let rows):
                     PayCodeBox(code: code)
                     if !rows.isEmpty { NeedRows(rows: rows) }
+                case .code(let text, let label, let canCopy):
+                    FixCodeBox(text: text, label: label, canCopy: canCopy)
                 case .link(let need): link(need)
                 case .event(let rows): EventBox(rows: rows)
                 case .spend(let line): SpendLine(line: line)
@@ -90,5 +92,43 @@ extension RequestCard where People == EmptyView, Link == NeedRows, Bank == Empty
         self.init(
             requestForOwner: requestForOwner, people: { EmptyView() }, link: { NeedRows(rows: $0.rows) },
             bankApp: { _ in EmptyView() })
+    }
+}
+
+/// Prominent centered code tile for a fix card’s copyable PIN or confirmation code (Group 2 Fix; never invents an expiry).
+private struct FixCodeBox: View {
+    let text: String
+    let label: String?
+    let canCopy: Bool
+
+    private var spokenCode: AttributedString {
+        var attributed = AttributedString(text)
+        attributed.accessibilitySpeechSpellsOutCharacters = true
+        return attributed
+    }
+
+    var body: some View {
+        VStack(spacing: Metrics.Spacing.s) {
+            if let label, !label.isEmpty {
+                Text(label)
+                    .font(.heading)
+                    .foregroundStyle(Palette.muted)
+            }
+            Text(text)
+                .font(.pairingCode)
+                .foregroundStyle(Palette.fg)
+                .tracking(Metrics.Spacing.optical)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+                .accessibilityLabel(Text(spokenCode))
+            if canCopy {
+                CopyButton(text: text, label: PhoneCopy.copyCode(label))
+            }
+        }
+        .padding(.horizontal, Metrics.Spacing.l)
+        .padding(.vertical, Metrics.Spacing.l)
+        .frame(maxWidth: .infinity)
+        .cardGlass()
     }
 }

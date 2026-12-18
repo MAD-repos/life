@@ -7,7 +7,6 @@ import {
   isAutomationStaleOf,
   readImessageAutomation,
 } from "../../core/imessage-automation";
-import { WINDOWS } from "../../core/platform";
 import { writePrivate } from "../../core/secret";
 import type { MatrixLogin as Login } from "../../sources/matrix/matrix-service";
 import { matrixService } from "../../sources/matrix/matrix-service";
@@ -17,6 +16,7 @@ const { BRIDGES, isBridgeAdded, readLogins, readPin, signInOf } = matrixService;
 
 import type { PhonePushFailing } from "../../sources/voice-server/voice-server-push";
 import { readPhonePushFailing } from "../../sources/voice-server/voice-server-push";
+import { desktopSurfaceOf } from "../asks/computer-handoff";
 import type { RequestNeed } from "../asks/needs";
 import { localDate } from "../time/zone-store";
 
@@ -64,23 +64,25 @@ export interface Fix {
 
 const dollars = (n: number) => `$${n.toFixed(n < 10 ? 2 : 0)}`;
 
-const desktopSurfaceOf = (isWindows = WINDOWS) =>
-  isWindows ? "Life on your computer" : "the Life menu bar on your computer";
+const desktopSurfaceWordsOf = (surface = desktopSurfaceOf()) =>
+  surface === "tray"
+    ? "Life on your computer"
+    : "the Life menu bar on your computer";
 
 /** A network's sign-in ask: signed out, or never linked since its bridge was added. */
 const signInFixOf = (n: SignIn): Fix => {
   if (n.state === "signed-out" && n.pin) {
     return {
-      context: `${n.label} signed Life out. Life is signing back in with the email and password you gave it; ${n.label} asks you to confirm with this PIN in the next 2 minutes.`,
+      context: `${n.label} signed Life out. Life is signing back in with the email and password you gave it; confirm with this PIN in ${n.label}.`,
       needs: [{ copy: true, kind: "text", label: "PIN", text: n.pin }],
       network: n.name,
       options: ["later"],
-      question: `Open ${n.label} on your phone and enter ${n.pin}.`,
+      question: `Open ${n.label} on your phone and enter this PIN.`,
       ref: `fix:signed-out/${n.name}`,
       title: `Sign ${n.label} back in`,
     };
   }
-  const where = desktopSurfaceOf();
+  const where = desktopSurfaceWordsOf();
   return n.state === "signed-out"
     ? {
         context: `${n.label} signed Life out, so its messages stop reaching Life until you sign back in from ${where}.`,
@@ -91,7 +93,7 @@ const signInFixOf = (n: SignIn): Fix => {
         title: `Sign ${n.label} back in`,
       }
     : {
-        context: `Life reads and sends your ${n.label} messages once you sign in from ${where}.`,
+        context: `Life can read your ${n.label} messages and draft replies. You decide what to send.`,
         network: n.name,
         options: ["show-on-computer", "later"],
         question: `Connect ${n.label} in Life on your computer.`,

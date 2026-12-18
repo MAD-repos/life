@@ -9,6 +9,7 @@ import { readContactStores } from "../../sources/contacts/contacts";
 import { readNamingQueue } from "../../sources/voice-server/voice-server-speakers";
 import { readAccessStatuses } from "../asks/access";
 import {
+  desktopSurfaceOf,
   handoffSummaryOf,
   readComputerHandoffs,
 } from "../asks/computer-handoff";
@@ -482,9 +483,15 @@ export const requestsForOwnerOf = (
                 : { askAgainAt: optionAskAgainAt }),
             });
           }
+          const hasComputerHandoff =
+            shownOptions.some((o) => o.role === "show-on-computer") ||
+            baseShown.computerHandoff !== undefined;
           const shown = {
             ...baseShown,
             ...(askAgainAt === null ? {} : { askAgainAt }),
+            ...(hasComputerHandoff
+              ? { desktopSurface: desktopSurfaceOf() }
+              : {}),
             options: shownOptions,
           };
           const closures = versionClosuresOf(optionClosures);

@@ -9,6 +9,8 @@ export const uiCopy = {
   openChat: (app) => `Open in ${app}`,
   queued: "Waiting for your computer…",
   queuedToast: "Answer saved on this phone. Waiting for your computer…",
+  waitingForComputer: "Waiting for your computer…",
+  shownOnComputer: "Shown on your computer",
   savingAnswer: "Saving your answer…",
   settled: "Settled",
   underWay: "Under way",

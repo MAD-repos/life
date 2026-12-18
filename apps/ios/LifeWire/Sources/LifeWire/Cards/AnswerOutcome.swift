@@ -14,11 +14,26 @@ public struct AnswerOutcome: Sendable, Equatable {
         doneSeenBy: RequestForOwner.DoneSeenBy? = nil, now: Date? = nil,
         locale: Locale = .current, timeZone: TimeZone = .current
     ) -> Self? {
-        if action.isRunning, option?.looks == true {
-            let line = doneSeenBy == .access ? "Checking your computer…" : "Looking in your bank…"
-            return Self(state: .looking, line: line)
+        if action.isRunning {
+            if option?.role == .showOnComputer {
+                return Self(state: .looking, line: "Waiting for your computer…")
+            }
+            if option?.looks == true {
+                let line = doneSeenBy == .access ? "Checking your computer…" : "Looking in your bank…"
+                return Self(state: .looking, line: line)
+            }
         }
         guard case .succeeded(.answered(let result), _) = action else { return nil }
+        if let handoff = result.computerHandoff, handoff.state != .unknown, result.doneSeen?.state != .seen {
+            switch handoff.state {
+            case .pending:
+                return Self(state: .looking, line: result.doneSeen?.line ?? "Waiting for your computer…")
+            case .shown:
+                return Self(state: .waitingOnSomeone, line: result.doneSeen?.line ?? "Shown on your computer")
+            case .unknown:
+                break
+            }
+        }
         if let outcome = of(
             added: result.changed?.added, ran: result.changed?.ran, doneSeen: result.doneSeen, needs: needs)
         {

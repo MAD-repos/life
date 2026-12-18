@@ -143,8 +143,9 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
         kind == "edited" ? cardVersion.map { EditedCard(ref: ref, cardVersion: $0) } : nil
     }
 
-    /// Whether Life kept the ask open after it: a look that saw nothing sure (he reads its line and may tap again).
-    public var leavesOpen: Bool { doneSeen.map { $0.state != .seen } ?? false }
+    /// Whether Life kept the ask open after it: a look that saw nothing sure, or a computer menu-bar handoff still
+    /// waiting on the computer (he reads its status and the card stays open until resolved).
+    public var leavesOpen: Bool { doneSeen.map { $0.state != .seen } ?? (computerHandoff != nil) }
     /// A retained result must not hide a draft when the server shows its ID again after Later or Undo.
     public var keepsDraftOpen: Bool { leavesOpen || changed?.answer == "later" || changed?.state == "open" }
 }

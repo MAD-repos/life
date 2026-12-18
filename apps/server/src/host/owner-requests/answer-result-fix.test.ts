@@ -32,6 +32,7 @@ test("fix-at-mac-answer-decodes: the Messages fix's Show on my computer answers 
     computerHandoff: {
       acknowledgedAt: "2026-12-18T14:00:01.000Z",
       id: ref,
+      nextStep: "Allow Life under Accessibility, then check Messages again",
       requestedAt: "2026-12-18T14:00:00.000Z",
       state: "shown",
       title: "Let Life react and reply in Messages again",

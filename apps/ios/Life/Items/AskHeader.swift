@@ -50,7 +50,12 @@ struct AskHeader: View {
                             .foregroundStyle(Palette.muted)
                     }
                 } else if case .network(let network)? = look?.face {
-                    NetworkMark(network: network, size: Metrics.Spacing.xl)
+                    HStack(spacing: Metrics.Spacing.s) {
+                        NetworkMark(network: network, size: Metrics.Spacing.l)
+                        Text(NetworkName.name(network))
+                            .font(.line)
+                            .foregroundStyle(Palette.muted)
+                    }
                 }
             }
 

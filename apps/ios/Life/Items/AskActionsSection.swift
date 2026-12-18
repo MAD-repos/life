@@ -31,6 +31,12 @@ struct AskActionsSection: View {
     let isEditingThisDraft: Bool
     /// A draft's answers are its `DraftAnswerBar`'s: here only Undo.
     var drawsAnswers = true
+    /// Active desktop handoff for a `show-on-computer` card (wire `computerHandoff` or live answer result).
+    var activeHandoff: RequestForOwner.ComputerHandoff? = nil
+    /// True while a `show-on-computer` tap is in flight waiting for the computer to acknowledge.
+    var isRequestingHandoff = false
+    /// Optional structured next-step guidance once shown (from `computerHandoff.nextStep`).
+    var handoffDetailLine: String? = nil
     @Binding var isConfirmingUndo: Bool
     @Binding var inProgress: AskInProgressState
     let answer: (String) -> Void
@@ -86,6 +92,25 @@ struct AskActionsSection: View {
                 cancel: cancelQueued
             )
             .appears(Motion.fade)
+        } else if drawsAnswers, let requestForOwner, ask.isAnswerable, !isEditingThisDraft,
+            isRequestingHandoff || activeHandoff != nil
+        {
+            let handoffState: RequestForOwner.ComputerHandoff.State =
+                isRequestingHandoff ? .pending : (activeHandoff?.state ?? .pending)
+            ComputerHandoffStatusView(
+                state: handoffState,
+                desktopSurface: requestForOwner.desktopSurface,
+                detailLine: handoffDetailLine
+            )
+            .appears(Motion.fade)
+            // Keep answers (including Later and "Show on my computer") visible while pending so he can defer or retry,
+            // and when shown on access / multi-step permission cards that ask him to tap again after toggling access.
+            let needsReverify =
+                requestForOwner.needs?.contains(where: { $0.kind == .access }) == true
+                || handoffDetailLine != nil
+            if handoffState == .pending || needsReverify {
+                pills(requestForOwner, allowRecommendation: false)
+            }
         } else if drawsAnswers, let requestForOwner, ask.isAnswerable || isConfirmed || picked != nil,
             !isEditingThisDraft
         {
@@ -152,7 +177,7 @@ struct AskActionsSection: View {
         return failure.mayHaveHappened ? GlanceCopy.mayHaveGone : GlanceCopy.notSent
     }
 
-    @ViewBuilder private func pills(_ requestForOwner: RequestForOwner) -> some View {
+    @ViewBuilder private func pills(_ requestForOwner: RequestForOwner, allowRecommendation: Bool = true) -> some View {
         let look = AskLook(requestForOwner: requestForOwner)
         if requestForOwner.isMultiSelect { toggles(requestForOwner, look: look) }
         // His sign-in form open: its own Sign in stands in for the card's.
@@ -162,10 +187,12 @@ struct AskActionsSection: View {
             requestForOwner.isMultiSelect ? [AnswerPills.Answer(id: AppPillID.donePicks, label: GlanceCopy.done)] : []
         let hasGuess = look.guess != nil
         let pick: String? =
-            requestForOwner.isMultiSelect
-            ? AppPillID.donePicks
-            // Cream only when Life has an evidence-backed recommendation (SHARED-RULES §3); never default to first.
-            : requestForOwner.recommended
+            !allowRecommendation
+            ? nil
+            : requestForOwner.isMultiSelect
+                ? AppPillID.donePicks
+                // Cream only when the server sends an explicit recommendation (SHARED-RULES §3).
+                : requestForOwner.recommended
         let handedPassed = action.steps.contains { $0.kind == .handed && $0.passedAt != nil }
         let blocked = !isConfirmed && isOnce && failure?.canTryAgain == false ? tapped : nil
         let isOutOfReach = life.isOutOfReach
@@ -203,6 +230,7 @@ struct AskActionsSection: View {
                     return AnswerPills.Answer(
                         id: option.id,
                         label: label(option, look: look),
+                        icon: option.role == .showOnComputer ? .computer : nil,
                         effect: requestForOwner.effect(for: option, now: now),
                         disabledReason: outOfReachWhy
                     )

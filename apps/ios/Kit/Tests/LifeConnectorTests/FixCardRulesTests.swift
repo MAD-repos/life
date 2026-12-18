@@ -1,0 +1,181 @@
+import Foundation
+@testable import LifeWire
+import Testing
+import Wire
+
+private struct FixFixtureEnvelope: Decodable {
+    let requestsForOwner: [RequestForOwner]
+}
+
+private func realFixCards() throws -> [RequestForOwner] {
+    try JSONDecoder.wire.decode(
+        FixFixtureEnvelope.self, from: Data(try wireText("life/read_pending_owner_requests_fix.json").utf8)
+    ).requestsForOwner
+}
+
+private func decodeFixCard(
+    ref: String = "fix:signed-out/messenger",
+    group: String = "fix",
+    options: String,
+    doneSeenBy: String? = "access",
+    desktopSurface: String? = nil,
+    recommended: String? = nil,
+    needs: String? = nil,
+    computerHandoff: String? = nil
+) throws -> RequestForOwner {
+    let json =
+        #"{"ref":"\#(ref)","cardVersion":"0000000000000000","group":"\#(group)","title":"Sign Messenger back in","#
+        + #""question":"Sign Messenger back in?","asker":"life","options":\#(options),"clips":[],"likelyPeople":[],"links":[]"#
+        + (doneSeenBy.map { #","doneSeenBy":"\#($0)""# } ?? "")
+        + (desktopSurface.map { #","desktopSurface":"\#($0)""# } ?? "")
+        + (recommended.map { #","recommended":"\#($0)""# } ?? "")
+        + (needs.map { #","needs":\#($0)"# } ?? "")
+        + (computerHandoff.map { #","computerHandoff":\#($0)"# } ?? "") + "}"
+    return try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(json.utf8))
+}
+
+@Test func realFixWireFixtureDecodesDesktopSurfaceRoleFirstInFlightAndNoInventedRecommendation() throws {
+    let cards = try realFixCards()
+    let messenger = try #require(cards.first { $0.ref == "fix:signed-out/messenger" })
+    let instagram = try #require(cards.first { $0.ref == "fix:not-linked/instagram" })
+    let whatsapp = try #require(cards.first { $0.ref == "fix:signed-out/whatsapp" })
+    let messages = try #require(cards.first { $0.ref.hasPrefix("fix:messages-automation/") })
+
+    // Real server fix cards carry both `doneSeenBy: "access"` and `looks: true` alongside `role: "show-on-computer"`.
+    #expect(messenger.doneSeenBy == .access)
+    #expect(messenger.desktopSurface == .menuBar)
+    #expect(messenger.recommended == nil)
+    let showOption = try #require(messenger.options.first { $0.role == .showOnComputer })
+    #expect(showOption.looks == true)
+    #expect(messenger.effect(for: showOption) == "Puts this in Life’s menu bar on your computer.")
+    #expect(SendTap.isOutwardAction(showOption, on: messenger))
+    #expect(SendTap.outOfReachReason(for: showOption, on: messenger) == "Needs your computer to answer.")
+    #expect(messenger.laterEffect() == nil)
+
+    // In-flight state keys on `role == .showOnComputer` BEFORE `looks: true` / `doneSeenBy: "access"`.
+    let running = AnswerOutcome.of(
+        .running(steps: [], limit: nil), option: showOption, needs: messenger.needs, doneSeenBy: messenger.doneSeenBy)
+    #expect(running == AnswerOutcome(state: .looking, line: "Waiting for your computer…"))
+
+    // Instagram uses the real server copy without inventing a recommendation.
+    #expect(instagram.desktopSurface == .menuBar)
+    #expect(instagram.recommended == nil)
+    #expect(instagram.context == "Life can read your Instagram messages and draft replies. You decide what to send.")
+
+    // Messages automation fix also takes the `show-on-computer` in-flight branch despite `doneSeenBy: "access"`.
+    let msgShow = try #require(messages.options.first { $0.role == .showOnComputer })
+    #expect(
+        AnswerOutcome.of(
+            .running(steps: [], limit: nil), option: msgShow, needs: messages.needs, doneSeenBy: messages.doneSeenBy)
+            == AnswerOutcome(state: .looking, line: "Waiting for your computer…"))
+
+    // WhatsApp PIN fix card produces a prominent `.code` tile and omits `desktopSurface`.
+    #expect(whatsapp.desktopSurface == nil)
+    #expect(whatsapp.needParts == [.code(text: "K7TQ 92HD", label: "PIN", canCopy: true)])
+}
+
+@Test func showOnComputerUsesDesktopSurfaceWordsAndBindsByRoleNeverLabel() throws {
+    let trayCard = try decodeFixCard(
+        options:
+            #"[{"id":"opt_handoff_1","label":"Open on desktop","looks":true,"role":"show-on-computer"},{"id":"later","label":"Later","role":"later"}]"#,
+        desktopSurface: "tray"
+    )
+    let trayOption = try #require(trayCard.options.first { $0.id == "opt_handoff_1" })
+    #expect(trayCard.desktopSurface == .tray)
+    #expect(trayCard.effect(for: trayOption) == "Puts this in Life’s tray on your computer.")
+
+    let neutralCard = try decodeFixCard(
+        options: #"[{"id":"opt_handoff_1","label":"Open on desktop","looks":true,"role":"show-on-computer"}]"#,
+        desktopSurface: nil
+    )
+    let neutralOption = try #require(neutralCard.options.first { $0.id == "opt_handoff_1" })
+    #expect(neutralCard.effect(for: neutralOption) == "Puts this in Life on your computer.")
+
+    // Matching label text without `role: "show-on-computer"` must NOT trigger handoff effect or offline lock.
+    let labelOnlyCard = try decodeFixCard(
+        ref: "fix:budget/2026-12",
+        options: #"[{"id":"raise","label":"Show on my computer"},{"id":"keep","label":"Keep"}]"#,
+        doneSeenBy: nil
+    )
+    let labelOnlyOption = try #require(labelOnlyCard.options.first { $0.id == "raise" })
+    #expect(labelOnlyCard.recommended == nil)
+    #expect(labelOnlyCard.effect(for: labelOnlyOption) == nil)
+    #expect(!SendTap.isOutwardAction(labelOnlyOption, on: labelOnlyCard))
+    #expect(SendTap.outOfReachReason(for: labelOnlyOption, on: labelOnlyCard) == nil)
+}
+
+@Test func realShownAnswerFixtureDecodesStructuredNextStepAndServerWinsResolution() throws {
+    let shownResult = try JSONDecoder.wire.decode(
+        AnswerResult.self,
+        from: Data(try wireText("life/answer_request_for_owner_fix_shown_on_computer.json").utf8))
+    let handoff = try #require(shownResult.computerHandoff)
+    #expect(handoff.state == .shown)
+    #expect(handoff.nextStep == "Allow Life under Accessibility, then check Messages again")
+    #expect(shownResult.leavesOpen)
+    #expect(!ActionState<ActionProof>.succeeded(.answered(shownResult), steps: []).isConfirmed(isSend: false))
+
+    let cardWithNoWireHandoff = try decodeFixCard(
+        ref: handoff.id,
+        options: #"[{"id":"show-on-computer","label":"Show on my computer","looks":true,"role":"show-on-computer"}]"#,
+        desktopSurface: "menu-bar",
+        computerHandoff: nil
+    )
+    // Once the server wire has `computerHandoff == nil` (cleared), a stale local `.shown` NEVER resurrects it.
+    #expect(cardWithNoWireHandoff.resolvedComputerHandoff(live: handoff) == nil)
+    // Only before the first post-tap refresh does a live result bridge a nil wire handoff.
+    #expect(cardWithNoWireHandoff.resolvedComputerHandoff(live: handoff, isBeforeFirstRefresh: true) == handoff)
+
+    // Same handoff (`id` and `requestedAt`): local `.shown` bridges wire `.pending` until the next refresh.
+    let pendingSameJSON =
+        #"{"id":"\#(handoff.id)","title":"Let Life react and reply in Messages again","state":"pending","requestedAt":"2026-11-18T10:00:00.000Z","acknowledgedAt":null}"#
+    let pendingSameCard = try decodeFixCard(
+        ref: handoff.id,
+        options: #"[{"id":"show-on-computer","label":"Show on my computer","looks":true,"role":"show-on-computer"}]"#,
+        computerHandoff: pendingSameJSON
+    )
+    #expect(pendingSameCard.resolvedComputerHandoff(live: handoff)?.state == .shown)
+
+    // Different `requestedAt` (a newer re-tap): server `.pending` wins over the older local `.shown`.
+    let pendingNewerJSON =
+        #"{"id":"\#(handoff.id)","title":"Let Life react and reply in Messages again","state":"pending","requestedAt":"2026-11-18T10:05:00.000Z","acknowledgedAt":null}"#
+    let pendingNewerCard = try decodeFixCard(
+        ref: handoff.id,
+        options: #"[{"id":"show-on-computer","label":"Show on my computer","looks":true,"role":"show-on-computer"}]"#,
+        computerHandoff: pendingNewerJSON
+    )
+    #expect(pendingNewerCard.resolvedComputerHandoff(live: handoff)?.state == .pending)
+
+    // Server `.shown` wins over stale local `.pending`; `.unknown` is ignored.
+    let shownJSON =
+        #"{"id":"\#(handoff.id)","title":"Let Life react and reply in Messages again","state":"shown","requestedAt":"2026-11-18T10:00:00.000Z","acknowledgedAt":"2026-11-18T10:00:01.000Z"}"#
+    let pendingLocal = try JSONDecoder.wire.decode(
+        RequestForOwner.ComputerHandoff.self, from: Data(pendingSameJSON.utf8))
+    let shownCard = try decodeFixCard(
+        ref: handoff.id,
+        options: #"[{"id":"show-on-computer","label":"Show on my computer","looks":true,"role":"show-on-computer"}]"#,
+        computerHandoff: shownJSON
+    )
+    #expect(shownCard.resolvedComputerHandoff(live: pendingLocal)?.state == .shown)
+
+    let unknownHandoff = try JSONDecoder.wire.decode(
+        RequestForOwner.ComputerHandoff.self,
+        from: Data(
+            #"{"id":"\#(handoff.id)","title":"T","state":"future-state","requestedAt":"2026-11-18T10:00:00.000Z","acknowledgedAt":null}"#
+                .utf8))
+    #expect(cardWithNoWireHandoff.resolvedComputerHandoff(live: unknownHandoff, isBeforeFirstRefresh: true) == nil)
+}
+
+@Test func agentTextNeedStaysInRowsWhileFixPinNeedProducesCodeTile() throws {
+    let pinNeeds = #"[{"kind":"text","label":"PIN","text":"K7TQ 92HD","copy":true,"line":"PIN: K7TQ 92HD"}]"#
+    let agentCard = try decodeFixCard(
+        ref: "dec_text_1",
+        group: "agent question",
+        options: #"[{"id":"done","label":"Done"}]"#,
+        doneSeenBy: nil,
+        needs: pinNeeds)
+    guard case .rows(let rows)? = agentCard.needParts.first, agentCard.needParts.count == 1 else {
+        Issue.record("Expected agent text need to stay in .rows, got \(agentCard.needParts)")
+        return
+    }
+    #expect(rows.first?.text == "PIN: K7TQ 92HD")
+}

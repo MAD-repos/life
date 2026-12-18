@@ -8,7 +8,9 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
+import { expectWire } from "../../test-data/connector/wire-fixture";
 import { inputs } from "../../test-data/owner-requests-test-inputs";
+import { desktopSurfaceOf } from "../asks/computer-handoff";
 import { answerRequestForOwner } from "./answer-owner-request";
 import {
   fixesNow,
@@ -109,12 +111,21 @@ test("a sign-in Life started itself puts its PIN on the card, under the same ref
     undefined,
     "2026-12"
   );
-  expect(fix?.question).toBe("Open LINE on your phone and enter 482913.");
+  expect(fix?.question).toBe("Open LINE on your phone and enter this PIN.");
+  expect(fix?.context).not.toContain("2 minutes");
   expect(fix?.ref).toBe("fix:signed-out/line");
   // The PIN alone, with its copy button: one tap copies the digits, never the sentence.
   expect(fix?.needs).toEqual([
     { copy: true, kind: "text", label: "PIN", text: "482913" },
   ]);
+  const [notLinked] = fixesOf(
+    [{ label: "Instagram", name: "instagram", state: "never-linked" }],
+    undefined,
+    "2026-12"
+  );
+  expect(notLinked?.context).toBe(
+    "Life can read your Instagram messages and draft replies. You decide what to send."
+  );
 });
 
 test("a PIN the watcher got shows at once, before the bridges' read sees LINE signed out", () => {
@@ -242,4 +253,42 @@ test("imessage-automation-test-only-on-tap: a proof of another build asks the Me
   expect(checks).toBe(1);
   // Proven on this build, or never proven: no fix.
   expect(fixesOf([], undefined, "2026-12")).toEqual([]);
+});
+
+test("fix-wire-fixture: fix cards emit desktopSurface from desktopSurfaceOf on show-on-computer cards and match the phone wire fixture", () => {
+  expect(desktopSurfaceOf(false)).toBe("menu-bar");
+  expect(desktopSurfaceOf(true)).toBe("tray");
+  const fixes = fixesOf(
+    [
+      { label: "Messenger", name: "messenger", state: "signed-out" },
+      { label: "Instagram", name: "instagram", state: "never-linked" },
+      {
+        label: "WhatsApp",
+        name: "whatsapp",
+        pin: "K7TQ 92HD",
+        state: "signed-out",
+      },
+    ],
+    undefined,
+    "2026-12",
+    undefined,
+    "0.26.6 25B200"
+  );
+  const cards = requestsForOwnerOf({ ...inputs([]), fixes });
+  const messenger = cards.find((c) => c.ref === "fix:signed-out/messenger");
+  const whatsapp = cards.find((c) => c.ref === "fix:signed-out/whatsapp");
+  expect(messenger?.desktopSurface).toBe(desktopSurfaceOf());
+  expect(messenger?.doneSeenBy).toBe("access");
+  expect(
+    messenger?.options.find((o) => o.id === "show-on-computer")
+  ).toMatchObject({
+    looks: true,
+    role: "show-on-computer",
+  });
+  expect(whatsapp?.desktopSurface).toBeUndefined();
+  expectWire(
+    "read_pending_owner_requests_fix",
+    { requestsForOwner: cards },
+    true
+  );
 });

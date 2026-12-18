@@ -79,6 +79,9 @@ struct CardFullScreenView: View {
     @State private var inProgress = AskInProgressState()
     /// Going through guessed people: where he is in the list he opened.
     @State private var walk: CardWalk?
+    /// `life.cards.read.loadedAt` when the owner tapped a `show-on-computer` option: clears on the first refresh so a
+    /// cleared wire handoff is never resurrected by a stale local answer result.
+    @State private var handoffTapLoadedAt: Date?
 
     private var isEditingThisDraft: Bool {
         guard let ref = ask?.ref ?? activeRef else { return false }
@@ -170,8 +173,14 @@ struct CardFullScreenView: View {
                 .onChange(of: activeRef.map(life.cards.latestRef(from:)), initial: true) { _, latest in
                     guard let latest, latest != resolution.ref else { return }
                     tapped = nil
+                    handoffTapLoadedAt = nil
                     inProgress = AskInProgressState()
                     open(latest)
+                }
+                .onChange(of: life.cards.read.loadedAt) { _, loadedAt in
+                    if let tapAt = handoffTapLoadedAt, tapAt != (loadedAt ?? .distantPast) {
+                        handoffTapLoadedAt = nil
+                    }
                 }
                 // A new draft on the same card or on the card that replaced it: the one before stays above it.
                 .onChange(of: ask?.requestForOwner?.draft?.bubbleWords ?? keptRequest?.draft?.bubbleWords) {
@@ -410,6 +419,12 @@ struct CardFullScreenView: View {
                     askCardBody(requestForOwner: ownerRequest, look: look)
                         .disabled(!isInteractive)
                 }
+                if let handoff = activeHandoff(for: ask, card: ownerRequest), handoff.state == .shown,
+                    let surface = ownerRequest.desktopSurface, surface != .unknown
+                {
+                    ComputerSurfacePreview(title: handoff.title, surface: surface)
+                        .appears(Motion.fade)
+                }
             } else if let card {
                 // Answered: what it was and what raised it, as the card showed it, its answers off.
                 nonDraftLead(requestForOwner: card, title: title)
@@ -471,6 +486,9 @@ struct CardFullScreenView: View {
                     ask: ask, requestForOwner: card, action: action, tapped: tapped, words: words,
                     isRedoing: card?.change(sent: life.cards.sentChange(ask.ref))?.state == .redoing,
                     isEditingThisDraft: isEditingThisDraft, drawsAnswers: card?.draft == nil,
+                    activeHandoff: activeHandoff(for: ask, card: card),
+                    isRequestingHandoff: isRequestingHandoff(for: ask, card: card),
+                    handoffDetailLine: handoffDetailLine(for: ask, card: card),
                     isConfirmingUndo: $isConfirmingUndo,
                     inProgress: $inProgress,
                     answer: { id in answer(id, ask: ask) },
@@ -597,6 +615,9 @@ struct CardFullScreenView: View {
             return
         }
         let isLater = option.role == .later || option.role == .putOff
+        if option.role == .showOnComputer {
+            handoffTapLoadedAt = life.cards.read.loadedAt ?? .distantPast
+        }
         tap(
             AnswerRequest(
                 ref: ask.ref, options: [option.id], note: option.takes == .note ? words : nil,
@@ -656,13 +677,47 @@ struct CardFullScreenView: View {
         }
     }
 
-    /// What the header says of his answer (`AnswerOutcome.shown`).
+    /// What the header says of his answer (`AnswerOutcome.shown`). A stale live `computerHandoff` result never
+    /// lingers in the header once the post-tap refresh confirms the wire handoff is gone.
     private func outcome(of ask: RequestThreadItem) -> AnswerOutcome? {
-        AnswerOutcome.shown(
-            live: AnswerOutcome.of(
-                life.state(of: .answer(ref: ask.ref)), option: keptRequest?.options.first { $0.id == tapped },
-                needs: keptRequest?.needs, doneSeenBy: keptRequest?.doneSeenBy, now: life.now()),
-            ask: ask)
+        let action = life.state(of: .answer(ref: ask.ref))
+        let card = ask.requestForOwner ?? ask.asked ?? keptRequest
+        let isClearedHandoff =
+            !action.isRunning && liveAnswerResult(of: ask)?.computerHandoff != nil
+            && activeHandoff(for: ask, card: card) == nil
+        let live: AnswerOutcome? =
+            isClearedHandoff
+            ? nil
+            : AnswerOutcome.of(
+                action, option: keptRequest?.options.first { $0.id == tapped },
+                needs: keptRequest?.needs, doneSeenBy: keptRequest?.doneSeenBy, now: life.now())
+        return AnswerOutcome.shown(live: live, ask: ask)
+    }
+
+    private func liveAnswerResult(of ask: RequestThreadItem) -> AnswerResult? {
+        if case .succeeded(.answered(let result), _) = life.state(of: .answer(ref: ask.ref)) { return result }
+        return nil
+    }
+
+    private var isBeforeFirstHandoffRefresh: Bool {
+        guard let tapAt = handoffTapLoadedAt else { return false }
+        return tapAt == (life.cards.read.loadedAt ?? .distantPast)
+    }
+
+    private func activeHandoff(for ask: RequestThreadItem, card: RequestForOwner?) -> RequestForOwner.ComputerHandoff? {
+        guard ask.isAnswerable else { return nil }
+        return card?.resolvedComputerHandoff(
+            live: liveAnswerResult(of: ask)?.computerHandoff,
+            isBeforeFirstRefresh: isBeforeFirstHandoffRefresh)
+    }
+
+    private func isRequestingHandoff(for ask: RequestThreadItem, card: RequestForOwner?) -> Bool {
+        guard ask.isAnswerable, life.state(of: .answer(ref: ask.ref)).isRunning else { return false }
+        return card?.options.first { $0.id == tapped }?.role == .showOnComputer
+    }
+
+    private func handoffDetailLine(for ask: RequestThreadItem, card: RequestForOwner?) -> String? {
+        activeHandoff(for: ask, card: card)?.nextStep
     }
 
     private func itemState(of ask: RequestThreadItem, outcome: AnswerOutcome?) -> ItemState {
@@ -690,6 +745,8 @@ struct CardFullScreenView: View {
     /// Never duplicates `request.question` under the title.
     private func stateBadgeLine(of ask: RequestThreadItem, look: AskLook?, outcome: AnswerOutcome?) -> String? {
         if life.cards.isQueued(ask.ref) { return nil }
+        let card = ask.requestForOwner ?? ask.asked ?? keptRequest
+        if isRequestingHandoff(for: ask, card: card) || activeHandoff(for: ask, card: card) != nil { return nil }
         // A look that keeps the card open says what it saw; Later / Not yet show the server's chosen return time.
         if let outcome,
             outcome.state == .looking || outcome.state == .waitingOnSomeone || outcome.state == .later

@@ -14,6 +14,8 @@ public enum UICopy {
     public static func openChat(_ app: String) -> String { "Open in \(app)" }
     public static let queued = "Waiting for your computer…"
     public static let queuedToast = "Answer saved on this phone. Waiting for your computer…"
+    public static let waitingForComputer = "Waiting for your computer…"
+    public static let shownOnComputer = "Shown on your computer"
     public static let savingAnswer = "Saving your answer…"
     public static let settled = "Settled"
     public static let underWay = "Under way"

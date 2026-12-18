@@ -15,24 +15,26 @@ struct AnswerPills: View {
     struct Answer: Hashable {
         let id: String
         let label: String
+        var icon: Glyph.Mark?
         var effect: String?
         var effectHighlight: String?
         var disabledReason: String?
 
         init(
-            id: String, label: String, effect: String? = nil, effectHighlight: String? = nil,
+            id: String, label: String, icon: Glyph.Mark? = nil, effect: String? = nil, effectHighlight: String? = nil,
             disabledReason: String? = nil
         ) {
-            (self.id, self.label) = (id, label)
+            (self.id, self.label, self.icon) = (id, label, icon)
             (self.effect, self.effectHighlight, self.disabledReason) = (effect, effectHighlight, disabledReason)
         }
 
         /// An answer whose words are its id (the gallery's samples).
         init(
-            _ label: String, effect: String? = nil, effectHighlight: String? = nil, disabledReason: String? = nil
+            _ label: String, icon: Glyph.Mark? = nil, effect: String? = nil, effectHighlight: String? = nil,
+            disabledReason: String? = nil
         ) {
             self.init(
-                id: label, label: label, effect: effect, effectHighlight: effectHighlight,
+                id: label, label: label, icon: icon, effect: effect, effectHighlight: effectHighlight,
                 disabledReason: disabledReason)
         }
     }
@@ -166,6 +168,7 @@ struct AnswerPills: View {
                     Glyph(.tick, size: 14).accessibilityHidden(true)
                     Text(confirmed?.label ?? answer.label)
                 } else {
+                    if !isBusy, let icon = answer.icon { Glyph(icon, size: 16).accessibilityHidden(true) }
                     Text(isBusy ? (busyLabel ?? answer.label) : answer.label)
                     if !isBusy, answer.id == sends { Glyph(.send, size: 14).accessibilityHidden(true) }
                 }

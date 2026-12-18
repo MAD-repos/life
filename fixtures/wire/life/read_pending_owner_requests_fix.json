@@ -1,0 +1,211 @@
+{
+  "requestsForOwner": [
+    {
+      "said": null,
+      "since": null,
+      "about": [],
+      "asker": "life",
+      "at": null,
+      "clips": [],
+      "context": "A macOS update stopped Life from reacting, replying and editing in Messages. Texts and files still go.\n\nThe check sends you one message to yourself, then unsends it.",
+      "deadline": null,
+      "doneSeenBy": "access",
+      "draft": null,
+      "goal": null,
+      "group": "fix",
+      "kind": "fix",
+      "likelyPeople": [],
+      "links": [],
+      "notSent": null,
+      "onMatters": [],
+      "onSilence": null,
+      "options": [
+        {
+          "id": "show-on-computer",
+          "label": "Show on my computer",
+          "looks": true,
+          "takes": null,
+          "icon": "done",
+          "role": "show-on-computer"
+        },
+        {
+          "icon": "later",
+          "id": "later",
+          "label": "Later",
+          "takes": null,
+          "role": "later"
+        }
+      ],
+      "question": "Let Life react and reply in Messages again?",
+      "ref": "fix:messages-automation/0.26.6 25B200",
+      "ridesOn": {
+        "matterIds": [],
+        "matters": 0,
+        "observations": 0,
+        "pages": 0
+      },
+      "subject": null,
+      "title": "Let Life react and reply in Messages again?",
+      "lifeLinks": [],
+      "desktopSurface": "menu-bar",
+      "cardVersion": "0000000000000001",
+      "matter": null,
+      "confirm": []
+    },
+    {
+      "said": null,
+      "since": null,
+      "about": [],
+      "asker": "life",
+      "at": null,
+      "clips": [],
+      "context": "Life can read your Instagram messages and draft replies. You decide what to send.",
+      "deadline": null,
+      "doneSeenBy": "access",
+      "draft": null,
+      "goal": null,
+      "group": "fix",
+      "kind": "fix",
+      "likelyPeople": [],
+      "links": [],
+      "notSent": null,
+      "onMatters": [],
+      "onSilence": null,
+      "options": [
+        {
+          "id": "show-on-computer",
+          "label": "Show on my computer",
+          "looks": true,
+          "takes": null,
+          "icon": "done",
+          "role": "show-on-computer"
+        },
+        {
+          "icon": "later",
+          "id": "later",
+          "label": "Later",
+          "takes": null,
+          "role": "later"
+        }
+      ],
+      "question": "Connect Instagram in Life on your computer.",
+      "ref": "fix:not-linked/instagram",
+      "ridesOn": {
+        "matterIds": [],
+        "matters": 0,
+        "observations": 0,
+        "pages": 0
+      },
+      "subject": null,
+      "title": "Connect Instagram",
+      "lifeLinks": [],
+      "desktopSurface": "menu-bar",
+      "cardVersion": "0000000000000002",
+      "matter": null,
+      "confirm": []
+    },
+    {
+      "said": null,
+      "since": null,
+      "about": [],
+      "asker": "life",
+      "at": null,
+      "clips": [],
+      "context": "Messenger signed Life out, so its messages stop reaching Life until you sign back in from the Life menu bar on your computer.",
+      "deadline": null,
+      "doneSeenBy": "access",
+      "draft": null,
+      "goal": null,
+      "group": "fix",
+      "kind": "fix",
+      "likelyPeople": [],
+      "links": [],
+      "notSent": null,
+      "onMatters": [],
+      "onSilence": null,
+      "options": [
+        {
+          "id": "show-on-computer",
+          "label": "Show on my computer",
+          "looks": true,
+          "takes": null,
+          "icon": "done",
+          "role": "show-on-computer"
+        },
+        {
+          "icon": "later",
+          "id": "later",
+          "label": "Later",
+          "takes": null,
+          "role": "later"
+        }
+      ],
+      "question": "Sign Messenger back in?",
+      "ref": "fix:signed-out/messenger",
+      "ridesOn": {
+        "matterIds": [],
+        "matters": 0,
+        "observations": 0,
+        "pages": 0
+      },
+      "subject": null,
+      "title": "Sign Messenger back in",
+      "lifeLinks": [],
+      "desktopSurface": "menu-bar",
+      "cardVersion": "0000000000000003",
+      "matter": null,
+      "confirm": []
+    },
+    {
+      "said": null,
+      "since": null,
+      "about": [],
+      "asker": "life",
+      "at": null,
+      "clips": [],
+      "context": "WhatsApp signed Life out. Life is signing back in with the email and password you gave it; confirm with this PIN in WhatsApp.",
+      "deadline": null,
+      "draft": null,
+      "goal": null,
+      "group": "fix",
+      "kind": "fix",
+      "likelyPeople": [],
+      "needs": [
+        {
+          "copy": true,
+          "kind": "text",
+          "label": "PIN",
+          "text": "K7TQ 92HD",
+          "line": "PIN: K7TQ 92HD"
+        }
+      ],
+      "links": [],
+      "notSent": null,
+      "onMatters": [],
+      "onSilence": null,
+      "options": [
+        {
+          "icon": "later",
+          "id": "later",
+          "label": "Later",
+          "takes": null,
+          "role": "later"
+        }
+      ],
+      "question": "Open WhatsApp on your phone and enter this PIN.",
+      "ref": "fix:signed-out/whatsapp",
+      "ridesOn": {
+        "matterIds": [],
+        "matters": 0,
+        "observations": 0,
+        "pages": 0
+      },
+      "subject": null,
+      "title": "Sign WhatsApp back in",
+      "lifeLinks": [],
+      "cardVersion": "0000000000000004",
+      "matter": null,
+      "confirm": []
+    }
+  ]
+}

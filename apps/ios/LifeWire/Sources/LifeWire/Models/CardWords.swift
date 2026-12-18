@@ -16,6 +16,7 @@ public enum CardWord: Sendable, Equatable {
 /// run, then the amounts, then the other rows.
 public enum NeedPart: Sendable, Equatable {
     case payCode(PayCode, rows: [NeedRow])
+    case code(text: String, label: String?, canCopy: Bool)
     case link(RequestForOwner.Need)
     case event([NeedRow])
     case spend(String)
@@ -65,10 +66,14 @@ extension RequestForOwner {
             case .link: NeedPart.link($0)
             case .event: NeedPart.event($0.rows)
             case .apify: NeedPart.spend($0.line)
+            case .text where group == .fix:
+                $0.codeNeed.map { NeedPart.code(text: $0.text, label: $0.label, canCopy: $0.canCopy) }
             default: nil
             }
         }
-        let rows = needs.filter { ![.link, .event, .apify].contains($0.kind) }.flatMap(\.rows)
+        let rows = needs.filter {
+            ![.link, .event, .apify].contains($0.kind) && !(group == .fix && $0.codeNeed != nil)
+        }.flatMap(\.rows)
         let others = rows.filter { $0.glyph != .amount }
         let amounts = rows.filter { $0.glyph == .amount }.map(NeedPart.amount)
         return specials + amounts + (others.isEmpty ? [] : [.rows(others)])

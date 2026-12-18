@@ -39,7 +39,8 @@ private func card(
         #"{"id":"signin","label":"Sign in","signsIn":true},"#
         + #"{"id":"cal","label":"Add to calendar","adds":true},"#
         + #"{"id":"run","label":"Run it","runs":true},"#
-        + #"{"id":"access","label":"Show on my computer","looks":true}"#
+        + #"{"id":"access","label":"Show on my computer","looks":true},"#
+        + #"{"id":"opaque-handoff","label":"Open elsewhere","role":"show-on-computer"}"#
     let chatCard = try card(extraOptions: extra)
     let mailCard = try card(draft: mail, extraOptions: extra)
     let accessCard = try card(draft: nil, doneSeenBy: "access", extraOptions: extra)
@@ -52,12 +53,13 @@ private func card(
     #expect(SendTap.isOutwardAction(sendOption, on: mailCard))
     #expect(SendTap.outOfReachReason(for: sendOption, on: mailCard) == "Sending needs your computer.")
 
-    // Sign-in, calendar add, external run, and computer access check are all outward and never queued.
+    // Sign-in, calendar add, external run, computer access check, and show-on-computer handoff are never queued.
     for (id, onCard, expectedReason) in [
         ("signin", chatCard, "Signing in needs your computer."),
         ("cal", chatCard, "Adding to Calendar needs your computer."),
         ("run", chatCard, "Running this needs your computer."),
         ("access", accessCard, "Checking this needs your computer."),
+        ("opaque-handoff", chatCard, "Needs your computer to answer."),
     ] {
         let req = AnswerRequest(ref: "dec_1", options: [id])
         #expect(SendTap.delivery(for: req, on: onCard) == .sendNow)
