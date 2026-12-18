@@ -367,7 +367,7 @@ function synthesizeStep(
     quote: source?.quote ?? titleOfMatter(m),
     ref,
     text: m.goal,
-    when: step?.due ?? (m.deadline ? localDate(m.deadline) : undefined),
+    when: step?.due ?? m.deadline ?? undefined,
     with: m.people[0],
   };
 }
@@ -388,6 +388,7 @@ function resolveSteps(
       ...(step?.askAgainAt === undefined
         ? {}
         : { askAgainAt: step.askAgainAt }),
+      ...(step?.due === undefined ? {} : { when: step.due }),
       // Its own stored ending (the observer's), else the matter's.
       ending: s.ending ?? stepEndingFromMatter(m, step),
     });

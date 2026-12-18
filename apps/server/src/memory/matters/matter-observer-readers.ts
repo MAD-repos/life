@@ -25,6 +25,7 @@ import { readMatterBook } from "./matters";
 // by default (offline-safe, no network).
 
 export interface ShownStep {
+  askAgainAt?: string;
   due?: string;
   kind: MatterStepKind;
   ref: string;
@@ -60,6 +61,7 @@ const openStepsOf = (book: readonly MatterView[]) =>
       v.id,
       v.openSteps.map(
         (s): ShownStep => ({
+          ...(s.askAgainAt ? { askAgainAt: s.askAgainAt } : {}),
           kind: s.kind as MatterStepKind,
           ref: s.ref,
           text: s.text,
@@ -137,7 +139,22 @@ export function defaultObserverReaders(
           : list;
         const sliced = filtered.slice(0, 30).map(sanitizePaymentAccount);
         const fresh: Record<string, FreshRead> = Object.fromEntries(
-          sliced.map((p) => [p.id, { record: "raw", text: paymentLineOf(p) }])
+          sliced.map((p) => [
+            p.id,
+            {
+              payment: {
+                amount: p.amount,
+                ...(p.paidAt ? { at: p.paidAt } : {}),
+                currency: p.currency,
+                day: p.date,
+                merchant: p.merchant,
+                ...(p.note ? { note: p.note } : {}),
+                signed: true,
+              },
+              record: "raw",
+              text: paymentLineOf(p),
+            },
+          ])
         );
         return { fresh, payload: sliced, request: req, status: "ok" };
       } catch {

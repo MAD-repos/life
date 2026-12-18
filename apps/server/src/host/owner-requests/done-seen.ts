@@ -9,10 +9,10 @@ import { readComputerHandoffs } from "../../memory/asks/computer-handoff";
 import {
   accessOf,
   amountOf,
-  HALF_CENT,
   isToPayee,
   payeeNamesOf,
 } from "../../memory/asks/needs";
+import { paymentFilterOf } from "../../memory/asks/payment-match";
 import type { LookForDone } from "../../memory/owner-requests/answer-submitted-request";
 import { recordDoneSeenIfOpen } from "../../memory/owner-requests/checked-background-writes";
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
@@ -55,14 +55,7 @@ function doneSeenFilterOf(
   d: Pick<SubmittedRequestForOwner, "needs">
 ): EventFilter | undefined {
   const amount = amountOf(d.needs);
-  return (
-    amount && {
-      above: amount.value - HALF_CENT,
-      below: amount.value + HALF_CENT,
-      channels: [PAYMENTS.name],
-      quantity: `${amount.currency.toLowerCase()}_out`,
-    }
-  );
+  return amount && paymentFilterOf(amount);
 }
 
 /**

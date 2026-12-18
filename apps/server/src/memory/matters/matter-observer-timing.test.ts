@@ -57,11 +57,15 @@ const nextLook = (
 
 describe("observer timing validation", () => {
   it.each(["2026-12-02T09:59:00Z", AT])(
-    "matter-deadline-passed: refuse %s",
+    "matter-deadline-passed: preserve overdue deadline %s without writing a past nextLook",
     (deadline) => {
-      expect(build({ deadline })).toMatchObject({
-        rejection: { reason: "deadline_passed" },
-      });
+      const result = build({ deadline });
+      if ("rejection" in result) {
+        throw new Error(result.rejection.reason);
+      }
+      const opened = result.drafts.find((e) => e.kind === "opened");
+      expect(opened?.deadline).toBe(deadline);
+      expect(opened?.nextLook).toBeUndefined();
     }
   );
   it.each(["2026-12-02T09:59:00Z", AT, "2027-01-01T10:01:00Z"])(
@@ -143,5 +147,24 @@ describe("observer timing on revisions", () => {
         { ...existing, snoozedUntil: "2026-12-04T10:00:00Z" }
       )
     ).toBe("2026-12-04T10:00:00Z");
+  });
+  it("normalizes a date-only observer deadline into an ISO instant", () => {
+    const parsed = ObserverAction.parse({
+      action: "open",
+      deadline: "2026-12-04",
+      evidence: "strong",
+      goal: "Send the signed form",
+      impact: "medium",
+      matterKey: "signed-form",
+      sources: [source],
+      title: "Send the signed form",
+    });
+    expect(parsed.action).toBe("open");
+    if (parsed.action !== "open") {
+      throw new Error("expected open");
+    }
+    expect(parsed.deadline).toMatch(
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
+    );
   });
 });

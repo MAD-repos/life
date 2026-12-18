@@ -70,7 +70,11 @@ export const matterItems = (
     }
     const open = v.openSteps;
     const since = daysBefore(date, OVERDUE_DAYS);
-    const dates = open.flatMap((s) => (s.when ? [s.when] : [])).toSorted();
+    const dates = open
+      .flatMap((s) =>
+        s.when ? [s.when.includes("T") ? localDate(s.when) : s.when] : []
+      )
+      .toSorted();
     // A date too old to list stays its date (never said again as undated).
     const due = dates.find((d) => d >= since) ?? dates.at(0);
     const people = matterPeopleOf(v);

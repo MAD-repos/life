@@ -257,7 +257,7 @@ export function readLaterUntil(now = clock()) {
     const until = cards.deferred.get(key);
     if (until && Date.parse(until) > nowMs) {
       const home = cards.deferredHome.get(key);
-      if (home && arrived > home) {
+      if (home && arrived !== "" && Date.parse(arrived) > Date.parse(home)) {
         if (!m || m.snoozedUntil === until) {
           return undefined;
         }

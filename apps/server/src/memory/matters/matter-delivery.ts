@@ -10,6 +10,7 @@ import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
+import { readLiftedHomeSnoozes } from "../intake/arrival-home";
 import { matterOverridesNow } from "../ledger/instructions";
 import { MATTER_LOG, OUT } from "../store/memory-paths";
 import type { MatterOverrides, MinImpact } from "./matter-attention";
@@ -24,6 +25,7 @@ import { isOwedByHim } from "./matter-due";
 import { isOpenMatter } from "./matter-events";
 import {
   readHiddenClosures,
+  readMergedInto,
   readOpenMatters,
   resolveMatterPeople,
 } from "./matter-index-reads";
@@ -233,10 +235,18 @@ export function readGateMatters(
     people: resolve(c.people),
   }));
   const marks = readMatterDeliveries(file);
+  const liftedHomeSnoozes =
+    file === MATTER_LOG
+      ? readLiftedHomeSnoozes(readMergedInto(d, file))
+      : new Map<string, string>();
   return storedMatters.map((stored) => {
     const resolved = refOf ? resolveMatterPeople(stored, refOf) : stored;
+    const isHomeSnoozeLifted =
+      resolved.snoozedUntil !== undefined &&
+      liftedHomeSnoozes.get(resolved.id) === resolved.snoozedUntil;
+    const { snoozedUntil: _lifted, ...withoutSnooze } = resolved;
     const m: GateMatter = {
-      ...resolved,
+      ...(isHomeSnoozeLifted ? withoutSnooze : resolved),
       delivered:
         marks === undefined ? baselineMarkOf(stored, now) : marks[stored.id],
     };

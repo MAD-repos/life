@@ -29,7 +29,7 @@ import {
   moveGateNow,
 } from "../reads/your-move";
 import { MATTER_LOG } from "../store/memory-paths";
-import { dayNow } from "../time/zone-store";
+import { dayNow, localDate } from "../time/zone-store";
 import type { AgentHold, StandingAgent } from "./held-matters";
 import { isHeldOf, selectWorkerOf } from "./held-matters";
 import { nextLookOfMatter } from "./matter-attention";
@@ -137,7 +137,9 @@ function rowOf(
   return {
     areas: some(v.areas.map((id) => nameIn(truth.areas, id))),
     dueOn: v.openSteps
-      .flatMap((s) => (s.when ? [s.when] : []))
+      .flatMap((s) =>
+        s.when ? [s.when.includes("T") ? localDate(s.when) : s.when] : []
+      )
       .toSorted()
       .at(0),
     endedAt: end?.at,

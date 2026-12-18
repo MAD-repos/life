@@ -1,0 +1,30 @@
+{
+  "id": "bank-demand-avant-18h",
+  "name": "A bank/bailiff demand stating avant 18h opens a critical offered matter with exact due time and askAgainAt",
+  "now": "2026-12-18T12:00:00Z",
+  "batches": [
+    [
+      {
+        "at": "2026-12-18T11:00:00Z",
+        "channel": "gmail",
+        "people": [],
+        "ref": "msg:gmail|synth-bailiff-18h",
+        "text": "North Coast Bailiffs: Mise en demeure (dossier 2026-9914): merci de régler 450 EUR avant 18h00 aujourd'hui (18 décembre 2026, UTC) pour éviter la saisie."
+      }
+    ]
+  ],
+  "expectedMatters": [
+    {
+      "critical": true,
+      "id": "bailiff-demand-18h",
+      "refs": ["msg:gmail|synth-bailiff-18h"],
+      "shouldOffer": true
+    }
+  ],
+  "readers": {
+    "appointments": [],
+    "payments": [],
+    "search": {},
+    "units": {}
+  }
+}

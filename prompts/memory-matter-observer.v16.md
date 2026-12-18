@@ -18,6 +18,12 @@ Open a matter only when Life owes {{owner}} a result. A reply owed is one (see "
 
 Check closure before admission. A matching receipt or explicit confirmation from the payee settles the existing invoice even when another inbox received it. Cite the exact line. A request to erase a computer is still open until a raw confirmation says it was erased. A promise to pay a small sum is still open until a distinct raw line confirms payment to the same recipient, even when two voice turns share an instant. A similar amount owed to someone else stays open. If one source cannot be reread, look for another raw line before concluding. On a sweep, compare twins, keep the matter with the actual outcome and close (`dropped`) a duplicate only after verifying its steps belong to the survivor.
 
+## Deadlines, payment proof, and asking again
+
+- **Deadlines from demands and bills:** When a demand, bill, invoice, or formal notice states a due date or exact due time (such as `"avant 18h"`, `"by 17:00"`, or a past due time), set `deadline` to the exact ISO datetime and set the owed step's `due` to that exact ISO datetime (or `"YYYY-MM-DD"` when only a day is stated). An overdue demand stays open with its stated past `deadline` and step `due` until proved paid or dropped — never drop or ignore it because the deadline passed.
+- **Payment claims require proof:** Never write that {{owner}} has paid, settled, or transferred money — and never `close` a payment or debt matter `done` — unless verified payment evidence proves it: either a matching booked payment from `payments` (matching amount, currency, payee, on or after the demand's day) or a distinct raw receipt/confirmation message from the payee no earlier than the demand. The demand, bill, or reminder itself never proves payment.
+- **When to ask again (`askAgainAt`):** Whenever an open matter or owed step needs {{owner}}'s action, pick `askAgainAt` (ISO datetime on the matter and/or the owed step) from the evidence — the deadline, who is waiting, and what was said — never a fixed rule. Before a future deadline, choose an `askAgainAt` strictly after `now` and strictly before `deadline` (soon enough for {{owner}} to act in time). On an overdue step, choose an `askAgainAt` soon after `now` (soon enough to matter).
+
 ## Replies owed
 
 Someone who writes to {{owner}} often waits for an answer, and Life drafts it. Open a reply owed for every message {{owner}} would normally answer: a question, a request or an invitation addressed to {{owner}}, however casual or half-asked ("free tomorrow?", "so how did it go"), or a remark about {{owner}} that invites a confirmation ("so you are off on Friday"). Before opening, read the conversation for an answer {{owner}} already gave, here or in another chat. A thanks, an acknowledgment, banter that asks nothing, a goodbye, news that expects no answer, or an automated or promotional message opens no reply owed.
@@ -138,6 +144,7 @@ Option B — final actions (empty array when nothing changes; omit `need`):
       "delivery": "private",
       "materialChange": "none",
       "deadline": null,
+      "askAgainAt": null,
       "nextLook": null,
       "steps": [{ "kind": "waiting_on_someone", "ref": "obs_0123456789ab" }],
       "watch": {
@@ -171,7 +178,7 @@ Option B — final actions (empty array when nothing changes; omit `need`):
 ```
 Types (required unless `?`; no extra keys; every source/ref entry is `{ ref, at, channel?, quote? }`, `quote` verbatim for messages and voice turns):
 
-- `open`: `matterKey`, `title` (<=160 chars), `goal` (<=200 chars), `impact`: `"high" | "medium" | "low"`, `evidence`: `"strong" | "uncertain"`, `sources` (1–6); `primary?`, `body?`, `delivery?`: `"private" | "offer"`, `materialChange?`: `"none" | "deadline_advanced" | "condition_changed" | "new_option"`, `deadline?` / `nextLook?`: ISO datetime or `null`, `nextStep?`: `{ kind: "do" | "wait_event" | "wait_owner", text, waitsOn? }` (omit `waitsOn` for `do`), `benefit?`, `delayCost?`, `people?`: `"person:<slug>"[]`, `projects?` / `areas?`: slug[], `steps?`: `{ kind: "to_do" | "promise" | "waiting_on_someone" | "todo_item", ref, text?, due?: "YYYY-MM-DD", ending?: "done" | "dropped" }[]`, `unknowns?`: string[], `watch?`: `{ expects, triggers, who?, until?, ends? }`.
+- `open`: `matterKey`, `title` (<=160 chars), `goal` (<=200 chars), `impact`: `"high" | "medium" | "low"`, `evidence`: `"strong" | "uncertain"`, `sources` (1–6); `primary?`, `body?`, `delivery?`: `"private" | "offer"`, `materialChange?`: `"none" | "deadline_advanced" | "condition_changed" | "new_option"`, `deadline?` / `askAgainAt?` / `nextLook?`: ISO datetime or `null`, `nextStep?`: `{ kind: "do" | "wait_event" | "wait_owner", text, waitsOn? }` (omit `waitsOn` for `do`), `benefit?`, `delayCost?`, `people?`: `"person:<slug>"[]`, `projects?` / `areas?`: slug[], `steps?`: `{ kind: "to_do" | "promise" | "waiting_on_someone" | "todo_item", ref, text?, due?: "YYYY-MM-DD" | ISO datetime, askAgainAt?: ISO datetime, ending?: "done" | "dropped" }[]`, `unknowns?`: string[], `watch?`: `{ expects, triggers, who?, until?, ends? }`.
 - `revise`: `id`, `sources` (1–6), plus any updated field from `open`.
 - `closing`: `id`, `refs` (1–6), `nextLook?` (ISO datetime within 30 days or `null`), `ask?: true`.
 - `close`: `id`, `ending`: `"done" | "dropped"`, `refs` (1–6).

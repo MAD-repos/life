@@ -226,7 +226,7 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
       ...head,
       /** Model-chosen return time for when Life should ask again on this step (strictly before any future deadline). */
       askAgainAt: isoDateTime.optional(),
-      due: isoDate.optional(),
+      due: z.union([isoDateTime, isoDate]).optional(),
       kind: z.literal("step"),
       owes: z.enum(["owner", "life"]),
       refs,

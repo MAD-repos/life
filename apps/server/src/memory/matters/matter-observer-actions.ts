@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DAY, iso, MIN } from "../../core/clock";
+import { DAY, daysBefore, iso, MIN } from "../../core/clock";
 import { isObject } from "../../core/settings";
 import { isoDate, isoDateTime, PersonRef, slug } from "../../records/fields";
 import { isAnswerWord, NextStep } from "../../records/matter";
@@ -17,11 +17,20 @@ import {
   sourcesOfMatter,
 } from "../../records/matter-event";
 import { MatterId } from "../../wire/matter-id";
+import { isToPayee, parseAmount, payeeNamesOf } from "../asks/needs";
+import type { ExpectedPayment } from "../asks/payment-match";
+import {
+  isPaymentClaimText,
+  isPaymentReceiptText,
+  matchesBookedPayment,
+  paymentPayeeOf,
+} from "../asks/payment-match";
 import {
   isSameOpeningOf,
   replyPeopleOf,
   replyRejectionOf,
 } from "../replies/reply-matter";
+import { dayStart, zoneNow } from "../time/zone-store";
 import type { MatterBatchItem } from "./matter-candidates";
 import { isOwedByHim } from "./matter-due";
 import {
@@ -111,18 +120,31 @@ const withWatchFixed = ({
     : watch;
 
 const ObserverStep = z.strictObject({
-  due: isoDate.optional(),
+  askAgainAt: isoDateTime.optional(),
+  due: z.union([isoDateTime, isoDate]).optional(),
   ending: MatterEnding.optional(),
   kind: MatterStepKind,
   ref: str(200),
   text: str(200).optional(),
 });
 
+/** A matter deadline from the observer: ISO datetime as given, or a whole date normalized to the end of the owner's local day. */
+const observerDeadline = z
+  .union([isoDateTime, isoDate])
+  .transform((value) =>
+    value.includes("T")
+      ? value
+      : new Date(
+          dayStart(daysBefore(value, -1), zoneNow()).getTime() - 1
+        ).toISOString()
+  );
+
 const sharedFields = {
   areas: z.array(slug).max(8).optional(),
+  askAgainAt: isoDateTime.nullable().optional(),
   benefit: str(240).nullable().optional(),
   body: str(20_000).optional(),
-  deadline: isoDateTime.nullable().optional(),
+  deadline: observerDeadline.nullable().optional(),
   delayCost: str(240).nullable().optional(),
   delivery: MatterDelivery.optional(),
   evidence: MatterEvidence.optional(),
@@ -273,13 +295,147 @@ const sameMatterOf = (
         b.lastEventAt.localeCompare(a.lastEventAt)
     )[0];
 
+/** Instant in ms for an ISO datetime or date-only deadline (end of owner's local day). Pure. */
+const deadlineInstantOf = (
+  raw: string | null | undefined
+): number | undefined => {
+  if (raw === null || raw === undefined || raw === "") {
+    return undefined;
+  }
+  const ms = raw.includes("T")
+    ? Date.parse(raw)
+    : dayStart(daysBefore(raw, -1), zoneNow()).getTime() - 1;
+  return Number.isFinite(ms) ? ms : undefined;
+};
+
+/** Validates a model-chosen `askAgainAt`: strictly in future, within `MAX_LOOK_MS`, and strictly before any known future deadline. Pure. */
+function validatedAskAgainAtOf(
+  raw: string | null | undefined,
+  deadline: string | null | undefined,
+  nowMs: number
+): string | null | undefined {
+  if (raw === undefined || raw === null) {
+    return raw;
+  }
+  const askMs = Date.parse(raw);
+  if (
+    !Number.isFinite(askMs) ||
+    askMs <= nowMs ||
+    askMs > nowMs + MAX_LOOK_MS
+  ) {
+    return undefined;
+  }
+  const deadlineMs = deadlineInstantOf(deadline);
+  if (deadlineMs !== undefined && deadlineMs > nowMs && askMs >= deadlineMs) {
+    return undefined;
+  }
+  return raw;
+}
+
+/** Expected payment facts extracted from the matter's demand/invoice text for shared `payment-match.ts` verification. */
+function expectedPaymentOf(
+  existing: MatterNow | undefined,
+  primary: RawRef | undefined,
+  extraTexts: readonly (string | undefined)[],
+  readInRun: ReadonlyMap<string, FreshRead>,
+  at: string
+): { demandText: string; expected: ExpectedPayment; primaryRef?: string } {
+  const primaryRef = existing?.primary.ref ?? primary?.ref;
+  const primaryReadText = primaryRef
+    ? readInRun.get(primaryRef)?.text
+    : undefined;
+  const candidates = [
+    existing?.primary.quote,
+    primaryReadText,
+    primary?.quote,
+    existing?.goal,
+    existing?.title,
+    ...extraTexts,
+  ].filter((t): t is string => t !== undefined && t.trim() !== "");
+  const amount = candidates.map(parseAmount).find((a) => a !== undefined);
+  return {
+    demandText: candidates.join("\n"),
+    expected: {
+      ...(amount !== undefined ? { amount } : {}),
+      since: existing?.primary.at ?? primary?.at ?? at,
+    },
+    primaryRef,
+  };
+}
+
+/** Whether a fresh booked payment satisfies the shared payment matcher (amount/currency/date + payee words when known). */
+function isVerifiedBookedPayment(
+  read: FreshRead | undefined,
+  expected: ExpectedPayment,
+  demandText: string
+): boolean {
+  const payment = read?.payment;
+  if (payment === undefined) {
+    return false;
+  }
+  if (!matchesBookedPayment(payment, expected)) {
+    return false;
+  }
+  const payeeNames = payeeNamesOf([
+    {
+      kind: "link",
+      url: "https://example.invalid",
+      vendor: paymentPayeeOf(payment.merchant),
+    },
+  ]);
+  return payeeNames.length === 0 || isToPayee(demandText, payeeNames);
+}
+
+/** Whether cited sources contain verified payment proof (matched booked payment, or distinct raw payment receipt). */
+function hasVerifiedPaymentEvidence(
+  sources: readonly RawRef[],
+  readInRun: ReadonlyMap<string, FreshRead>,
+  existing: MatterNow | undefined,
+  primary: RawRef | undefined,
+  extraTexts: readonly (string | undefined)[],
+  at: string
+): boolean {
+  const { demandText, expected, primaryRef } = expectedPaymentOf(
+    existing,
+    primary,
+    extraTexts,
+    readInRun,
+    at
+  );
+  const sinceMs = Date.parse(expected.since);
+  return sources.some((s) => {
+    const read = readInRun.get(s.ref);
+    if (isVerifiedBookedPayment(read, expected, demandText)) {
+      return true;
+    }
+    if (
+      read?.payment !== undefined ||
+      s.ref === primaryRef ||
+      !isRawReadOf(s.ref, read)
+    ) {
+      return false;
+    }
+    const sourceMs = Date.parse(s.at);
+    if (
+      Number.isFinite(sinceMs) &&
+      Number.isFinite(sourceMs) &&
+      sourceMs < sinceMs
+    ) {
+      return false;
+    }
+    return read?.text !== undefined && isPaymentReceiptText(read.text);
+  });
+}
+
 function stepDraftsOf(
   matterId: string,
   existing: MatterNow | undefined,
   steps: readonly z.infer<typeof ObserverStep>[] | undefined,
   sources: readonly RawRef[],
   at: string,
-  goal: string
+  goal: string,
+  matterDeadline: string | null | undefined,
+  nowMs: number
 ): MatterEventDraft[] {
   const out: MatterEventDraft[] = [];
   for (const s of steps ?? []) {
@@ -302,9 +458,15 @@ function stepDraftsOf(
       continue;
     }
     const matched = sources.find((r) => r.ref === s.ref);
+    const askAgainAt = validatedAskAgainAtOf(
+      s.askAgainAt,
+      s.due ?? matterDeadline,
+      nowMs
+    );
     out.push({
       at,
       by: "model",
+      ...(typeof askAgainAt === "string" ? { askAgainAt } : {}),
       ...(s.due ? { due: s.due } : {}),
       kind: "step",
       matterId,
@@ -382,6 +544,26 @@ function buildCloseOrClosing(
     return reject("raising_line_only", a.id);
   }
   if (
+    a.action === "close" &&
+    a.ending === "done" &&
+    sources.some((s) => ctx.readInRun.get(s.ref)?.payment !== undefined) &&
+    sources.every(
+      (s) =>
+        ctx.readInRun.get(s.ref)?.payment !== undefined ||
+        s.ref === existing.primary.ref
+    ) &&
+    !hasVerifiedPaymentEvidence(
+      sources,
+      ctx.readInRun,
+      existing,
+      existing.primary,
+      [],
+      ctx.at
+    )
+  ) {
+    return reject("unsupported_payment_claim", a.id);
+  }
+  if (
     a.action === "closing" &&
     typeof a.nextLook === "string" &&
     Date.parse(a.nextLook) - ctx.nowMs > MAX_LOOK_MS
@@ -412,7 +594,7 @@ const existingOf = (a: MutateAction, ctx: BuildContext) =>
       ])
     : ctx.byId.get(a.id);
 
-/** Restores the observer's timing bounds without overriding his active snooze. */
+/** Restores the observer's timing bounds without overriding his active snooze. Overdue deadlines are preserved without clamping a future look. */
 const nextLookOf = (
   a: MutateAction,
   existing: MatterNow | undefined,
@@ -423,9 +605,6 @@ const nextLookOf = (
   const deadlineMs = Date.parse(
     (a.deadline === undefined ? deadline : a.deadline) ?? ""
   );
-  if (typeof a.deadline === "string" && deadlineMs <= now) {
-    return reject("deadline_passed", id);
-  }
   const requested =
     typeof a.nextLook === "string" ? Date.parse(a.nextLook) : undefined;
   if (
@@ -484,6 +663,32 @@ function validateMutateAction(
   if (replyRejection) {
     return reject(replyRejection, existing?.id);
   }
+  const writtenTexts = [
+    a.title,
+    a.goal,
+    a.body,
+    a.nextStep?.text,
+    ...(a.steps ?? []).map((s) => s.text),
+  ];
+  if (writtenTexts.some((t) => t !== undefined && isPaymentClaimText(t))) {
+    const primaryRef = a.action === "open" ? a.primary : undefined;
+    const primary =
+      existing?.primary ??
+      sources.find((s) => s.ref === primaryRef) ??
+      sources[0];
+    if (
+      !hasVerifiedPaymentEvidence(
+        sources,
+        ctx.readInRun,
+        existing,
+        primary,
+        [a.goal, a.title],
+        ctx.at
+      )
+    ) {
+      return reject("unsupported_payment_claim", existing?.id);
+    }
+  }
   const bad = unsupportedOf(sources, ctx.readInRun, {
     at: ctx.at,
     existing,
@@ -514,11 +719,20 @@ function buildMutateDrafts(
   projects: string[],
   policyHash: string,
   sources: RawRef[],
-  at: string
+  at: string,
+  nowMs: number
 ): MatterEventDraft[] {
   const drafts: MatterEventDraft[] = [];
   const base = { at, by: "model" as const, matterId };
+  const effectiveDeadline =
+    a.deadline === undefined ? existing?.deadline : a.deadline;
+  const askAgainAt = validatedAskAgainAtOf(
+    a.askAgainAt,
+    effectiveDeadline,
+    nowMs
+  );
   const timing = defined({
+    askAgainAt,
     deadline: a.deadline,
     delivery: a.delivery,
     materialChange: a.materialChange,
@@ -579,7 +793,18 @@ function buildMutateDrafts(
       refs: sources,
     } as MatterEventDraft);
   }
-  drafts.push(...stepDraftsOf(matterId, existing, a.steps, sources, at, goal));
+  drafts.push(
+    ...stepDraftsOf(
+      matterId,
+      existing,
+      a.steps,
+      sources,
+      at,
+      goal,
+      effectiveDeadline,
+      nowMs
+    )
+  );
   if (a.watch !== undefined) {
     drafts.push({ at, by: "model", kind: "watch", matterId, watch: a.watch });
   }
@@ -655,7 +880,8 @@ export function buildObserverAction(
     projects,
     policyHash,
     sources,
-    ctx.at
+    ctx.at,
+    ctx.nowMs
   );
   const hasCarrier =
     Boolean(watchNow) ||

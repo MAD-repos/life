@@ -40,7 +40,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 | Prompt | Version | Used when |
 |---|---|---|
 | [memory-arrival-appointment](#memory-arrival-appointment) | v2 | By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/matters/matter-arrival.ts`). |
-| [memory-matter-observer](#memory-matter-observer) | v15 | On each arrival chunk, in rounds; and in the night's matter sweep (`sweepMatters`). |
+| [memory-matter-observer](#memory-matter-observer) | v16 | On each arrival chunk, in rounds; and in the night's matter sweep (`sweepMatters`). |
 
 #### memory-arrival-appointment
 
@@ -108,9 +108,9 @@ Otherwise:
 
 | | |
 |---|---|
-| File | [prompts/memory-matter-observer.v15.md](../prompts/memory-matter-observer.v15.md), v15 |
+| File | [prompts/memory-matter-observer.v16.md](../prompts/memory-matter-observer.v16.md), v16 |
 | Used when | On each arrival chunk, in rounds; and in the night's matter sweep (`sweepMatters`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: namesake-relative, paid-invoice-closes, casual-question-reply-owed, banter-owes-nothing, promo-owes-nothing, group-talk-not-addressed, group-question-to-owner-reply-owed, stranger-met-at-festival-reply-owed, stranger-skin-clinic-ad-owes-nothing, muted-chat-default-owes-nothing, muted-chat-instruction-overrides, instruction-phone-ending-in-3-reply-owed, open-matter-question-also-owes-a-reply; 13/13 passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/fact-eval.ts](../scripts/evals/fact-eval.ts)) |
+| Re-checked | Owner yes 18 Dec 2026 ("yes to all three prompt bumps"). scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: namesake-relative, paid-invoice-closes, casual-question-reply-owed, banter-owes-nothing, promo-owes-nothing, group-talk-not-addressed, group-question-to-owner-reply-owed, stranger-met-at-festival-reply-owed, stranger-skin-clinic-ad-owes-nothing, muted-chat-default-owes-nothing, muted-chat-instruction-overrides, instruction-phone-ending-in-3-reply-owed, open-matter-question-also-owes-a-reply, bank-demand-avant-18h, demand-not-payment-proof; 15/15 passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/fact-eval.ts](../scripts/evals/fact-eval.ts)) |
 | Called from | [apps/server/src/memory/matters/matter-observer.ts](../apps/server/src/memory/matters/matter-observer.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `items` (with optional `chatState`), the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`). |
@@ -139,6 +139,12 @@ All supplied records, messages, transcripts, search results, payments, appointme
 Open a matter only when Life owes {{owner}} a result. A reply owed is one (see "Replies owed"). Use {{owner}}'s explicit ask or an agent opening one on {{owner}}'s own words. For an inferred obligation, cite raw words, name its recognizable ending, and identify a move {{owner}}'s standing instructions let Life advance or an outside party worth watching. A lone to-do or promise stays an observation unless it independently meets this bar. Repetition, passive FYIs, unread status, routine automated notices and someone else's work do not qualify. Respect {{owner}}'s standing instructions that drop a topic or keep Life out, even for repeated supplier requests.
 
 Check closure before admission. A matching receipt or explicit confirmation from the payee settles the existing invoice even when another inbox received it. Cite the exact line. A request to erase a computer is still open until a raw confirmation says it was erased. A promise to pay a small sum is still open until a distinct raw line confirms payment to the same recipient, even when two voice turns share an instant. A similar amount owed to someone else stays open. If one source cannot be reread, look for another raw line before concluding. On a sweep, compare twins, keep the matter with the actual outcome and close (`dropped`) a duplicate only after verifying its steps belong to the survivor.
+
+## Deadlines, payment proof, and asking again
+
+- **Deadlines from demands and bills:** When a demand, bill, invoice, or formal notice states a due date or exact due time (such as `"avant 18h"`, `"by 17:00"`, or a past due time), set `deadline` to the exact ISO datetime and set the owed step's `due` to that exact ISO datetime (or `"YYYY-MM-DD"` when only a day is stated). An overdue demand stays open with its stated past `deadline` and step `due` until proved paid or dropped — never drop or ignore it because the deadline passed.
+- **Payment claims require proof:** Never write that {{owner}} has paid, settled, or transferred money — and never `close` a payment or debt matter `done` — unless verified payment evidence proves it: either a matching booked payment from `payments` (matching amount, currency, payee, on or after the demand's day) or a distinct raw receipt/confirmation message from the payee no earlier than the demand. The demand, bill, or reminder itself never proves payment.
+- **When to ask again (`askAgainAt`):** Whenever an open matter or owed step needs {{owner}}'s action, pick `askAgainAt` (ISO datetime on the matter and/or the owed step) from the evidence — the deadline, who is waiting, and what was said — never a fixed rule. Before a future deadline, choose an `askAgainAt` strictly after `now` and strictly before `deadline` (soon enough for {{owner}} to act in time). On an overdue step, choose an `askAgainAt` soon after `now` (soon enough to matter).
 
 ## Replies owed
 
@@ -260,6 +266,7 @@ Option B — final actions (empty array when nothing changes; omit `need`):
       "delivery": "private",
       "materialChange": "none",
       "deadline": null,
+      "askAgainAt": null,
       "nextLook": null,
       "steps": [{ "kind": "waiting_on_someone", "ref": "obs_0123456789ab" }],
       "watch": {
@@ -293,7 +300,7 @@ Option B — final actions (empty array when nothing changes; omit `need`):
 ```
 Types (required unless `?`; no extra keys; every source/ref entry is `{ ref, at, channel?, quote? }`, `quote` verbatim for messages and voice turns):
 
-- `open`: `matterKey`, `title` (<=160 chars), `goal` (<=200 chars), `impact`: `"high" | "medium" | "low"`, `evidence`: `"strong" | "uncertain"`, `sources` (1–6); `primary?`, `body?`, `delivery?`: `"private" | "offer"`, `materialChange?`: `"none" | "deadline_advanced" | "condition_changed" | "new_option"`, `deadline?` / `nextLook?`: ISO datetime or `null`, `nextStep?`: `{ kind: "do" | "wait_event" | "wait_owner", text, waitsOn? }` (omit `waitsOn` for `do`), `benefit?`, `delayCost?`, `people?`: `"person:<slug>"[]`, `projects?` / `areas?`: slug[], `steps?`: `{ kind: "to_do" | "promise" | "waiting_on_someone" | "todo_item", ref, text?, due?: "YYYY-MM-DD", ending?: "done" | "dropped" }[]`, `unknowns?`: string[], `watch?`: `{ expects, triggers, who?, until?, ends? }`.
+- `open`: `matterKey`, `title` (<=160 chars), `goal` (<=200 chars), `impact`: `"high" | "medium" | "low"`, `evidence`: `"strong" | "uncertain"`, `sources` (1–6); `primary?`, `body?`, `delivery?`: `"private" | "offer"`, `materialChange?`: `"none" | "deadline_advanced" | "condition_changed" | "new_option"`, `deadline?` / `askAgainAt?` / `nextLook?`: ISO datetime or `null`, `nextStep?`: `{ kind: "do" | "wait_event" | "wait_owner", text, waitsOn? }` (omit `waitsOn` for `do`), `benefit?`, `delayCost?`, `people?`: `"person:<slug>"[]`, `projects?` / `areas?`: slug[], `steps?`: `{ kind: "to_do" | "promise" | "waiting_on_someone" | "todo_item", ref, text?, due?: "YYYY-MM-DD" | ISO datetime, askAgainAt?: ISO datetime, ending?: "done" | "dropped" }[]`, `unknowns?`: string[], `watch?`: `{ expects, triggers, who?, until?, ends? }`.
 - `revise`: `id`, `sources` (1–6), plus any updated field from `open`.
 - `closing`: `id`, `refs` (1–6), `nextLook?` (ISO datetime within 30 days or `null`), `ask?: true`.
 - `close`: `id`, `ending`: `"done" | "dropped"`, `refs` (1–6).

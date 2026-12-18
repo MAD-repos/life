@@ -41,7 +41,7 @@ import { projectMatterDrafts } from "./matter-writer";
 
 // The v12 observer has no native tools: at most 3 rounds / 12 reads, writing MatterNow events.
 
-export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v15";
+export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v16";
 export const MAX_OBSERVER_ROUNDS = 3;
 export const MAX_READS = 12;
 export const MAX_LOOKED_UP_MATTERS = 8;
@@ -80,6 +80,7 @@ const stepSummary = (m: MatterNow, onlyOpen: boolean): ShownStep[] =>
   m.steps
     .filter((s) => !(onlyOpen && s.ending))
     .map((s) => ({
+      ...(s.askAgainAt ? { askAgainAt: s.askAgainAt } : {}),
       ...(s.due ? { due: s.due } : {}),
       kind: s.kind ?? "to_do",
       ref: s.refs[0]?.ref ?? s.id,
@@ -92,6 +93,7 @@ const matterViewOf = (
   notes?: { benefit?: string; delayCost?: string }
 ) => ({
   areas: m.areas ?? [],
+  askAgainAt: m.askAgainAt ?? null,
   benefit: notes?.benefit ?? null,
   closed: m.closed ?? null,
   closingAskedAt: m.closingAskedAt ?? null,

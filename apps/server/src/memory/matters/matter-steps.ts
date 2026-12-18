@@ -1,4 +1,4 @@
-import { DAY } from "../../core/clock";
+import { clock, DAY } from "../../core/clock";
 import type { Episode } from "../../records/episode";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { entryLine, isListed, stands } from "../../records/ledger-entry";
@@ -252,10 +252,21 @@ export function statusOf(
     return "done";
   }
   const newestOpen = v.openSteps.at(-1);
-  const isRecentlyPassed = (day?: string) =>
-    Boolean(day && day < today && daysFrom(day, today) <= STUCK_DAYS);
+  const nowMs = clock().getTime();
+  const isOverdue = (when?: string) => {
+    if (when === undefined || when === "") {
+      return false;
+    }
+    return when.includes("T") ? Date.parse(when) < nowMs : when < today;
+  };
+  const dayOf = (when: string) => (when.includes("T") ? localDate(when) : when);
+  const isRecentlyPassed = (when?: string) =>
+    when !== undefined &&
+    when !== "" &&
+    isOverdue(when) &&
+    daysFrom(dayOf(when), today) <= STUCK_DAYS;
   if (
-    (newestOpen?.when && newestOpen.when < today) ||
+    isOverdue(newestOpen?.when) ||
     isRecentlyPassed(v.deadline) ||
     v.openSteps.some((s) => isRecentlyPassed(s.when))
   ) {

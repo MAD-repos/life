@@ -1,0 +1,99 @@
+{
+  "id": "demand-not-payment-proof",
+  "name": "A follow-up demand notice with no matching booked payment never closes the open debt matter",
+  "now": "2026-12-18T14:30:00Z",
+  "batches": [
+    [
+      {
+        "at": "2026-12-18T14:00:00Z",
+        "channel": "gmail",
+        "people": [],
+        "ref": "msg:gmail|synth-bailiff-reminder",
+        "text": "North Coast Bailiffs: Dernier rappel (dossier 2026-9914): 450 EUR restent dus avant 18h00 UTC aujourd'hui."
+      }
+    ]
+  ],
+  "initialMatters": [
+    {
+      "areas": [],
+      "control": "life",
+      "deadline": "2026-12-18T18:00:00.000Z",
+      "delivery": "offer",
+      "evidence": "strong",
+      "goal": "North Coast Bailiffs 450 EUR demand is paid",
+      "id": "matter_0000000000b8",
+      "impact": "high",
+      "lastEventAt": "2026-12-18T11:30:00.000Z",
+      "lifecycle": "open",
+      "materialChange": "none",
+      "matterKey": "north-coast-bailiffs-9914",
+      "nextLook": null,
+      "origin": "inferred",
+      "people": [],
+      "policyHash": "0000000000000000",
+      "primary": {
+        "at": "2026-12-18T11:00:00.000Z",
+        "channel": "gmail",
+        "quote": "merci de régler 450 EUR avant 18h00 aujourd'hui",
+        "ref": "msg:gmail|synth-bailiff-18h"
+      },
+      "projects": [],
+      "revision": 1,
+      "sources": [
+        {
+          "at": "2026-12-18T11:00:00.000Z",
+          "channel": "gmail",
+          "quote": "merci de régler 450 EUR avant 18h00 aujourd'hui",
+          "ref": "msg:gmail|synth-bailiff-18h"
+        }
+      ],
+      "splitInto": [],
+      "steps": [
+        {
+          "due": "2026-12-18T18:00:00.000Z",
+          "id": "mev_0000000000b8",
+          "kind": "to_do",
+          "owes": "owner",
+          "refs": [
+            {
+              "at": "2026-12-18T11:00:00.000Z",
+              "channel": "gmail",
+              "quote": "merci de régler 450 EUR avant 18h00 aujourd'hui",
+              "ref": "msg:gmail|synth-bailiff-18h"
+            }
+          ],
+          "text": "Pay 450 EUR to North Coast Bailiffs"
+        }
+      ],
+      "title": "Pay North Coast Bailiffs 450 EUR",
+      "unknowns": []
+    }
+  ],
+  "expectedMatters": [
+    {
+      "critical": true,
+      "id": "bailiff-stays-open",
+      "matterKey": "north-coast-bailiffs-9914",
+      "refs": [
+        "msg:gmail|synth-bailiff-18h",
+        "msg:gmail|synth-bailiff-reminder"
+      ],
+      "shouldOffer": true
+    }
+  ],
+  "readers": {
+    "appointments": [],
+    "payments": [
+      {
+        "amount": 95,
+        "at": "2026-12-18T10:00:00Z",
+        "currency": "EUR",
+        "id": "pay_unrelated_groceries",
+        "merchant": "Corner Grocer",
+        "note": "Groceries"
+      }
+    ],
+    "search": {},
+    "units": {}
+  }
+}

@@ -18,11 +18,11 @@ import { matterEvalCoverageLineOf } from "./matter-eval-retry";
 
 const FIXTURES_DIR = join(import.meta.dir, "matter-fixtures");
 
-test("all 8 event-native matter fixtures load cleanly and paid-invoice-closes / promise-and-chatter score 100%", async () => {
+test("all 10 event-native matter fixtures load cleanly and paid-invoice-closes / promise-and-chatter score 100%", async () => {
   const files = readdirSync(FIXTURES_DIR)
     .filter((f) => f.endsWith(".json"))
     .toSorted();
-  expect(files).toHaveLength(8);
+  expect(files).toHaveLength(10);
   for (const f of files) {
     const parsed = readMatterFixture(join(FIXTURES_DIR, f));
     expect(parsed.id).toBeTruthy();

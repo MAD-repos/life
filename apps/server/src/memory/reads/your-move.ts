@@ -3,7 +3,7 @@ import { LIFE_ASKER } from "../../core/life-names";
 import { parseIban } from "../../core/redact";
 import type { PayWith } from "../../core/settings";
 import { readPreferences } from "../../core/settings";
-import { isoDate } from "../../records/fields";
+import { isoDate, isoDateTime } from "../../records/fields";
 import { readStoredAppointments } from "../appointments/appointments";
 import { locationOf, mapUrlsOf } from "../appointments/calendar-events";
 import type { RequestNeed } from "../asks/needs";
@@ -17,7 +17,10 @@ import type { MatterStepNow } from "../matters/matter-steps";
 import { isOpenAndNotDormant } from "../matters/matter-steps";
 import type { MatterView } from "../matters/matters";
 import { matterGatesOf, nextStepNow } from "../matters/matters";
-import { effectiveAskAgainAtOf } from "../owner-requests/later-time";
+import {
+  deadlineInstantMsOf,
+  effectiveAskAgainAtOf,
+} from "../owner-requests/later-time";
 import { literalOf } from "../owner-requests/owner-request-quotes";
 import {
   saidOfLine,
@@ -28,7 +31,7 @@ import type { RequestForOwner } from "../owner-requests/requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "../owner-requests/requests-for-owner";
 import { plain } from "../pages/doubts";
 import type { People } from "../people/read-people";
-import { dayStart, zoneNow } from "../time/zone-store";
+import { dayStart, localDate, zoneNow } from "../time/zone-store";
 import { isOpenableRef } from "./find-refs";
 import type { HowAsked } from "./opening-part";
 import { askOfStep, HOW_ASKED } from "./opening-part";
@@ -39,9 +42,12 @@ import { askOfStep, HOW_ASKED } from "./opening-part";
 // on its matter's page alone, and never a promise, a date or money without his words (`askOfStep`, his words of
 // 28 Nov 2026). A check of Life's like the others (`owner-request-model.ts`), worked out when read.
 
-/** The day a step is due: its `when` as a whole date (never a yearly one), past or ahead; none otherwise. */
+/** When a step is due: an ISO instant or whole date (never a yearly one), past or ahead; none otherwise. */
 const dueOf = (when?: string) =>
-  when && isoDate.safeParse(when).success ? when : undefined;
+  when !== undefined &&
+  (isoDateTime.safeParse(when).success || isoDate.safeParse(when).success)
+    ? when
+    : undefined;
 
 type MoveStep = Pick<MatterStepNow, "at" | "day" | "kind" | "when" | "with">;
 
@@ -81,7 +87,8 @@ type AskedMatter = Pick<MatterView, "id"> & {
 const askOf =
   (c: MoveGate, v: AskedMatter) =>
   (_s: Step & MoveStep, due: string | undefined) => {
-    const base = askOfStep(due, c.today, c.askWithinDays);
+    const dueDay = due?.includes("T") ? localDate(due) : due;
+    const base = askOfStep(dueDay, c.today, c.askWithinDays);
     const gate = c.matterGateOf?.(v.id);
     if (v.nextStep?.kind === "wait_event" || gate === "hidden") {
       return { ...base, isBlocking: false, isMoveHidden: true };
@@ -124,7 +131,8 @@ export function yourMoveOf<S extends MoveStep>(
     (a, b) =>
       Number(a.isMoveHidden) - Number(b.isMoveHidden) ||
       Number(a.due === undefined) - Number(b.due === undefined) ||
-      (a.due ?? "").localeCompare(b.due ?? "") ||
+      (deadlineInstantMsOf(a.due) ?? Number.POSITIVE_INFINITY) -
+        (deadlineInstantMsOf(b.due) ?? Number.POSITIVE_INFINITY) ||
       b.step.at.localeCompare(a.step.at)
   );
   const [since] = his.map((h) => h.step.day).toSorted();

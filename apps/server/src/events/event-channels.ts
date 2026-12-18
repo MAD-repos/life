@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { DAY, daysBefore, HOUR, iso, MIN } from "../core/clock";
+import { paymentPayeeOf } from "../memory/asks/payment-match";
 import { deletionsNow } from "../memory/corrections/corrections";
 import type { Deletions } from "../memory/corrections/deletions";
 import { deletedWordsOf } from "../memory/corrections/deletions";
@@ -90,36 +91,6 @@ const PAYMENTS_BACK_DAYS = 35;
  * look-back (payments') and a day of zones. */
 export const SEEN_FOR = (PAYMENTS_BACK_DAYS + 1) * DAY;
 
-/** A bank's own account-name field, which names the payee when the merchant is a shop's name ("SHOP (A/C Name: SHOP CO.,LTD.)"). */
-const ACCOUNT_NAME = /\bA\/C Name:/i;
-
-/**
- * Who a payment went to, as its bank line names it: its account-name field when the bank gives one, its own brackets
- * kept ("North (UK) Services Ltd"), to the bracket that closes the one it sits in; else the whole line. A field given
- * blank, or one whose bracket never closes, names no one: its end is not known.
- */
-const payeeOf = (merchant: string) => {
-  const field = ACCOUNT_NAME.exec(merchant);
-  if (!field) {
-    return merchant;
-  }
-  let open = 0;
-  for (const ch of merchant.slice(0, field.index)) {
-    open = Math.max(0, open + (ch === "(" ? 1 : 0) - (ch === ")" ? 1 : 0));
-  }
-  let depth = 0;
-  let name = "";
-  for (const ch of merchant.slice(field.index + field[0].length)) {
-    depth += ch === "(" ? 1 : 0;
-    depth -= ch === ")" ? 1 : 0;
-    if (depth < 0) {
-      return name.trim();
-    }
-    name += ch;
-  }
-  return open > 0 ? "" : name.trim();
-};
-
 /**
  * A payment as an event: money out or in by its sign, as `<currency>_out` or `_in` in its own currency (`thb_out`, what a
  * card's look matches, `host/owner-requests/done-seen.ts`) and in EUR (`eur_out`, what a wait may name), its words to match, its facts
@@ -146,7 +117,7 @@ function paymentEventOf(p: Payment): ChannelEvent {
       quantities,
       text: [merchant, category, note].filter(Boolean).join("\n"),
     },
-    payee: payeeOf(p.merchant),
+    payee: paymentPayeeOf(p.merchant),
     payload: {
       amount: p.amount,
       at: at ?? null,

@@ -8,6 +8,7 @@ import type {
   RawRef,
 } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
+import type { BookedPaymentEvidence } from "../asks/payment-match";
 import { sourceRefOf } from "../corrections/deletions";
 import { isDerivedRefOf } from "../refs/refs";
 import { isReplyMatterKeyOf } from "../replies/reply-matter";
@@ -17,6 +18,8 @@ import { writtenLinesOfMatter } from "./matter-document";
 
 /** One source verified as read fresh in the current Observer run. */
 export interface FreshRead {
+  /** Structured booked payment facts when this read came from the payments reader (verified by `payment-match.ts`). */
+  payment?: BookedPaymentEvidence;
   /**
    * A record verified by its id, with no quote needed: `raw` for his own records (a payment, a to-do item), `derived`
    * for Life's reading (an episode, an appointment, a source whose quote was found only in Life's summary). Unknown is

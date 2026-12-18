@@ -130,6 +130,29 @@ function readersForFixture(f: MatterEvalFixture): ObserverReaders {
   ];
   const payText = (p: { merchant: string; note?: string }) =>
     `${p.merchant} ${p.note ?? ""}`;
+  const payFresh = (p: {
+    id: string;
+    merchant: string;
+    note?: string;
+    [k: string]: unknown;
+  }): FreshRead => ({
+    ...(typeof p.amount === "number"
+      ? {
+          payment: {
+            amount: p.amount,
+            ...(typeof p.at === "string" ? { at: p.at } : {}),
+            ...(typeof p.paidAt === "string" ? { at: p.paidAt } : {}),
+            ...(typeof p.currency === "string" ? { currency: p.currency } : {}),
+            ...(typeof p.date === "string" ? { day: p.date } : {}),
+            merchant: p.merchant,
+            ...(typeof p.note === "string" ? { note: p.note } : {}),
+            ...(typeof p.signed === "boolean" ? { signed: p.signed } : {}),
+          },
+        }
+      : {}),
+    record: "raw",
+    text: payText(p),
+  });
   return {
     appointments: () =>
       okRead(
@@ -146,9 +169,7 @@ function readersForFixture(f: MatterEvalFixture): ObserverReaders {
       return okRead(
         req,
         hits,
-        Object.fromEntries(
-          hits.map((p) => [p.id, { record: "raw", text: payText(p) }])
-        )
+        Object.fromEntries(hits.map((p) => [p.id, payFresh(p)]))
       );
     },
     projects: (ids) =>
@@ -168,9 +189,7 @@ function readersForFixture(f: MatterEvalFixture): ObserverReaders {
         return Promise.resolve({ text: fromUnit });
       }
       const pay = pays.find((p) => p.id === ref);
-      return Promise.resolve(
-        pay ? { record: "raw", text: payText(pay) } : undefined
-      );
+      return Promise.resolve(pay ? payFresh(pay) : undefined);
     },
     unit: (req) => {
       const u = units[req.unitId];
