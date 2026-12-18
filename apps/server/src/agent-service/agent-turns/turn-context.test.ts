@@ -100,7 +100,6 @@ test("a reminded turn's billed cost and search cost each add up over its runs, a
           billedUsd,
           contextFirst: 1,
           contextLast: 1,
-          searchUsd: billedUsd === null ? null : billedUsd / 10,
           tokensCached: 0,
           tokensIn: 1,
           tokensOut: 1,
@@ -109,19 +108,16 @@ test("a reminded turn's billed cost and search cost each add up over its runs, a
       await flush();
     }
     return agentService.db
-      .query("select cost_usd, search_usd from turn where agent_id = ?")
+      .query("select cost_usd from turn where agent_id = ?")
       .get(id);
   };
   expect(await billedOver("obs_00000000b017", [0.1, 0.2])).toEqual({
     cost_usd: expect.closeTo(0.3),
-    search_usd: expect.closeTo(0.03),
   });
   expect(await billedOver("obs_00000000b018", [null, 0.2])).toEqual({
     cost_usd: null,
-    search_usd: null,
   });
   expect(await billedOver("obs_00000000b019", [0.1, null])).toEqual({
     cost_usd: null,
-    search_usd: null,
   });
 });

@@ -394,17 +394,6 @@ test("the contract: his own Life's agent is told the Mac is its own; a second Li
     expect(text).not.toContain("Reaching Test");
     expect(text).not.toContain("never the chore");
   }
-  process.env.LIFE_NOW = "2026-03-01T09:30:00.000Z";
-  try {
-    // A frozen copy's is told it reads that Life too.
-    expect(
-      await readAgentTurnContext(service, on(service, id), false)
-    ).toContain(
-      "You have your registered agent tools and this Life's reads (the `life_connector` server) only."
-    );
-  } finally {
-    delete process.env.LIFE_NOW;
-  }
   for (const text of [own, second]) {
     expect(text).toContain("The one gate");
     // No plan card (his yes of 25 Nov 2026): work first, ask only what is his; Life's voice on every card.
@@ -586,7 +575,7 @@ test("a matter's cap is its latest budget: at it the line offers one more step f
   }
 });
 
-test("the agent tool server serves the connector's reads beside an agent's tools, by its key, on a frozen copy (or his own Life) only, none of the connector's writes", async () => {
+test("the agent tool server serves the connector's reads beside an agent's tools, by its key, on his own Life only, none of the connector's writes", async () => {
   const id = agent();
   const windows: number[] = [];
   const server = {
@@ -612,9 +601,9 @@ test("the agent tool server serves the connector's reads beside an agent's tools
     );
   expect((await list("not-its-key")).status).toBe(401);
   expect(windows).toStrictEqual([]);
-  // A demo's made-up Life: its reads would reach the Mac's own stores.
+  // A second Life's (a demo's made-up one): its reads would reach the Mac's own stores.
   expect((await list()).status).toBe(404);
-  process.env.LIFE_NOW = "2026-11-10T09:00:00Z";
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
   try {
     const r = await list();
     expect(windows.at(-1)).toBe(60);
@@ -635,7 +624,7 @@ test("the agent tool server serves the connector's reads beside an agent's tools
       calls.findLast((e) => e.tool === "read_life_status")?.agent
     ).toBeUndefined();
   } finally {
-    delete process.env.LIFE_NOW;
+    own.mockRestore();
   }
 });
 

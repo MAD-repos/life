@@ -305,13 +305,30 @@ describe("the settings Life holds", () => {
       keybindings: { x: 1 },
       promptSuggestionsEnabled: true,
     };
-    expect(t3SettingsOf(stored)).toEqual({
+    expect(t3SettingsOf({ ...stored, mcpServers: { his: {} } })).toEqual({
       ...T3_SETTINGS_LIFE_HOLDS,
       keybindings: { x: 1 },
+      mcpServers: {},
     });
     for (const junk of [null, [], "text", 3]) {
-      expect(t3SettingsOf(junk)).toEqual({ ...T3_SETTINGS_LIFE_HOLDS });
+      expect(t3SettingsOf(junk)).toEqual({
+        ...T3_SETTINGS_LIFE_HOLDS,
+        mcpServers: {},
+      });
     }
+  });
+
+  test("Life's provider instances and MCP servers replace the stored ones; the other providers stay off", () => {
+    const life = {
+      mcpServers: { agent_service: { enabled: true } },
+      providerInstances: { codex: { driver: "codex", enabled: true } },
+    };
+    const s = t3SettingsOf({ mcpServers: { stale: {} } }, life);
+    expect(s.mcpServers).toEqual(life.mcpServers);
+    expect(s.providerInstances).toEqual({
+      ...T3_SETTINGS_LIFE_HOLDS.providerInstances,
+      codex: { driver: "codex", enabled: true },
+    });
   });
 
   test("every default provider instance is off, and each feature that acts or reaches out without a turn", () => {

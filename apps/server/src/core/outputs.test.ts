@@ -10,7 +10,7 @@ describe("the agent service's switch during the T3 cutover", () => {
     };
     expect(agentServiceOnOf(savedOn, false)).toBe(false);
     expect(agentServiceOnOf({}, false)).toBe(false);
-    // Tests still drive the kept agent service, and its own off switch still holds there.
+    // Tests and a second Life on made-up data drive it, and its own off switch still holds there.
     expect(agentServiceOnOf(savedOn, true)).toBe(true);
     expect(
       agentServiceOnOf({ agentService: { off: true, runtimes: {} } }, true)
@@ -38,7 +38,7 @@ describe("the agent service's switch during the T3 cutover", () => {
       "host/setup/init.ts",
     ]);
     expect(await Bun.file(join(root, "core/outputs.ts")).text()).toContain(
-      "agentServiceOnOf(settings(), TEST)"
+      "TEST || !isOwnLife()"
     );
   });
 });

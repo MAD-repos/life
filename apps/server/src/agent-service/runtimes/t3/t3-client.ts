@@ -1,0 +1,426 @@
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { log } from "../../../core/log";
+import { errorOf } from "../../../core/log-line";
+import { bootstrapTokenOf } from "./t3-server";
+import type { T3StreamItem } from "./t3-wire";
+import {
+  streamItemOf,
+  T3_METHODS,
+  T3_ORCHESTRATION_PROTOCOL,
+  T3Frame,
+  T3LaunchResult,
+  T3Projection,
+} from "./t3-wire";
+
+// Life's one client of the embedded T3 server (plan/2026-12-18-t3-cutover/connection.md, "One executable, one client"):
+// it signs in with this launch's desktop bootstrap token, holds one WebSocket to the orchestration RPC and speaks the
+// pinned protocol (`t3-wire.ts`): launch a thread, dispatch a command (a message, a steer, Stop, a provider session's
+// detach), read a projection, follow a thread's stream. A lost socket fails the calls in flight (never retried: a
+// command may have landed) and every followed thread resumes, on the next socket, after the last sequence it saw. It
+// holds no state of Life's and makes no decision: the runtime (`t3-runtime.ts`) does.
+
+/** Why a call failed: the server's answer (`refused`), or none came (`lost`: the socket, a timeout; it may have landed). */
+export class T3CallFailed extends Error {
+  override name = "T3CallFailed";
+  readonly kind: "lost" | "refused";
+  constructor(message: string, kind: "lost" | "refused" = "lost") {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+/** The server a client signs in to: its address and this launch's bootstrap secret (`T3Server`). */
+export interface T3Endpoint {
+  bootstrapSecret: string;
+  url: string;
+}
+
+/** A WebSocket as the client uses it (Bun's, or a test's). */
+export interface T3Socket {
+  close: () => void;
+  onclose: ((e: unknown) => void) | null;
+  onerror: ((e: unknown) => void) | null;
+  onmessage: ((e: { data: unknown }) => void) | null;
+  onopen: ((e: unknown) => void) | null;
+  readyState: number;
+  send: (data: string) => void;
+}
+
+export interface T3ClientDeps {
+  fetch: (url: string, init: RequestInit) => Promise<Response>;
+  now: () => number;
+  openSocket: (url: string) => T3Socket;
+}
+
+/** Logs a socket step that failed after its calls were already answered or failed. */
+const observed = (what: string) => (error: unknown) => {
+  log("agent-service.runtime", {
+    runtime: "codex",
+    step: what,
+    what: "t3.socket_step_failed",
+    ...errorOf(error),
+  });
+};
+
+/** Bun's WebSocket as a `T3Socket`: its events handed to the client's handlers as they are set. */
+function socketOf(ws: WebSocket): T3Socket {
+  const s: T3Socket = {
+    close: () => ws.close(),
+    onclose: null,
+    onerror: null,
+    onmessage: null,
+    onopen: null,
+    get readyState() {
+      return ws.readyState;
+    },
+    send: (data) => ws.send(data),
+  };
+  ws.onclose = (e) => s.onclose?.(e);
+  ws.onerror = (e) => s.onerror?.(e);
+  ws.onmessage = (e) => s.onmessage?.({ data: e.data });
+  ws.onopen = (e) => s.onopen?.(e);
+  return s;
+}
+
+export const REAL_T3_CLIENT_DEPS: T3ClientDeps = {
+  fetch: (url, init) => fetch(url, { redirect: "error", ...init }),
+  now: Date.now,
+  openSocket: (url) => socketOf(new WebSocket(url)),
+};
+
+const OPEN = 1;
+const CALL_TIMEOUT_MS = 60_000;
+
+/** One followed thread: what it heard last, and who hears it. */
+interface Following {
+  afterSequence: number | undefined;
+  hear: (item: T3StreamItem | { kind: "ended"; why: string }) => void;
+  /** The socket it is subscribed on: subscribed once per socket. */
+  on?: T3Socket;
+  requestId: string;
+  threadId: string;
+}
+
+export interface T3Client {
+  /** Closes the socket for good: calls in flight fail, followed threads stop. */
+  close: () => void;
+  /** Creates project `projectId` on folder `workspaceRoot`; an existing one is kept. */
+  createProject: (
+    projectId: string,
+    title: string,
+    workspaceRoot: string
+  ) => Promise<void>;
+  /** Dispatches `command` (`OrchestrationV2Command`), its command id added. */
+  dispatch: (
+    command: Record<string, unknown> & { type: string }
+  ) => Promise<unknown>;
+  /**
+   * Follows `threadId`'s stream from after `afterSequence` (none: a snapshot first), the thread made already; undoes
+   * with the function. `ended` when the server ends the stream.
+   */
+  follow: (
+    threadId: string,
+    hear: (item: T3StreamItem | { kind: "ended"; why: string }) => void,
+    afterSequence?: number
+  ) => () => void;
+  /** Launches a thread (`launchThread`): its id. */
+  launch: (input: Record<string, unknown>) => Promise<{ threadId: string }>;
+  /** A one-use pairing credential for `scopes` (`/api/auth/pairing-token`). */
+  pairingCredential: (
+    scopes: string[],
+    label: string
+  ) => Promise<{ credential: string; expiresAt: string }>;
+  /** Thread `threadId`'s projection now. */
+  projection: (threadId: string) => Promise<T3Projection>;
+}
+
+const AccessToken = z.object({ access_token: z.string() });
+const Ticket = z.object({ ticket: z.string() });
+
+/** The client of `endpoint`, connecting on its first call. */
+export function t3ClientOf(
+  endpoint: T3Endpoint,
+  deps: T3ClientDeps = REAL_T3_CLIENT_DEPS
+): T3Client {
+  let token: Promise<string> | undefined;
+  let socket: Promise<T3Socket> | undefined;
+  let isClosed = false;
+  let next = 0;
+  const calls = new Map<
+    string,
+    { reject: (e: Error) => void; resolve: (v: unknown) => void; timer: Timer }
+  >();
+  const following = new Map<string, Following>();
+
+  const headersOf = (access: string) => ({
+    authorization: `Bearer ${access}`,
+    "content-type": "application/json",
+    "x-t3-orchestration-protocol": T3_ORCHESTRATION_PROTOCOL,
+  });
+
+  const accessToken = () => {
+    token ??= (async () => {
+      const r = await deps.fetch(`${endpoint.url}/oauth/token`, {
+        body: new URLSearchParams({
+          grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+          requested_token_type: "urn:ietf:params:oauth:token-type:access_token",
+          subject_token: bootstrapTokenOf(endpoint.bootstrapSecret, deps.now()),
+          subject_token_type:
+            "urn:t3:params:oauth:token-type:environment-bootstrap",
+        }),
+        method: "POST",
+      });
+      if (!r.ok) {
+        throw new T3CallFailed(
+          `T3 refused Life's sign-in (${r.status})`,
+          "refused"
+        );
+      }
+      return AccessToken.parse(await r.json()).access_token;
+    })();
+    token.catch(() => {
+      token = undefined;
+    });
+    return token;
+  };
+
+  const post = async (path: string, body?: unknown) => {
+    const r = await deps.fetch(`${endpoint.url}${path}`, {
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      headers: headersOf(await accessToken()),
+      method: "POST",
+    });
+    if (!r.ok) {
+      throw new T3CallFailed(
+        `${path}: ${r.status} ${(await r.text()).slice(0, 300)}`,
+        "refused"
+      );
+    }
+    const answer: unknown = await r.json();
+    return answer;
+  };
+
+  const lost = (why: string) => {
+    socket = undefined;
+    for (const [id, call] of calls) {
+      clearTimeout(call.timer);
+      call.reject(new T3CallFailed(why));
+      calls.delete(id);
+    }
+    // Followed threads go on, on the next socket, after what they heard.
+    if (!isClosed && following.size > 0) {
+      setTimeout(() => {
+        connect().catch(() => lost("the embedded T3 server is unreachable"));
+      }, 500);
+    }
+  };
+
+  const subscribe = (s: T3Socket, f: Following) => {
+    if (f.on === s) {
+      return;
+    }
+    f.on = s;
+    s.send(
+      JSON.stringify({
+        _tag: "Request",
+        headers: [],
+        id: f.requestId,
+        payload: {
+          acceptTextDeltas: true,
+          threadId: f.threadId,
+          ...(f.afterSequence === undefined
+            ? {}
+            : { afterSequence: f.afterSequence }),
+        },
+        tag: T3_METHODS.subscribeThread,
+      })
+    );
+  };
+
+  const onFrame = (s: T3Socket, raw: unknown) => {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(String(raw));
+    } catch {
+      return;
+    }
+    const f = T3Frame.safeParse(parsed);
+    if (!f.success) {
+      return;
+    }
+    const frame = f.data;
+    if (frame._tag === "Ping") {
+      s.send(JSON.stringify({ _tag: "Pong" }));
+      return;
+    }
+    if (frame._tag === "Chunk") {
+      s.send(JSON.stringify({ _tag: "Ack", requestId: frame.requestId }));
+      const follow = following.get(frame.requestId);
+      for (const v of frame.values) {
+        const item = streamItemOf(v);
+        if (follow && item.kind !== "other") {
+          // Never heard twice: a resumed stream may repeat what came before its gap.
+          if (
+            follow.afterSequence !== undefined &&
+            item.sequence <= follow.afterSequence
+          ) {
+            continue;
+          }
+          follow.afterSequence = item.sequence;
+          follow.hear(item);
+        }
+      }
+      return;
+    }
+    if (frame._tag === "Exit") {
+      const ended = following.get(frame.requestId);
+      if (ended) {
+        // The server ended the stream (a thread it doesn't know, a refusal): it is not followed again.
+        following.delete(frame.requestId);
+        ended.hear({
+          kind: "ended",
+          why: JSON.stringify(frame.exit).slice(0, 600),
+        });
+        return;
+      }
+      const call = calls.get(frame.requestId);
+      if (!call) {
+        return;
+      }
+      calls.delete(frame.requestId);
+      clearTimeout(call.timer);
+      if (frame.exit._tag === "Success") {
+        call.resolve(frame.exit.value);
+      } else {
+        call.reject(
+          new T3CallFailed(
+            JSON.stringify(frame.exit.cause).slice(0, 600),
+            "refused"
+          )
+        );
+      }
+    }
+  };
+
+  const connect = () => {
+    socket ??= (async () => {
+      const { ticket } = Ticket.parse(await post("/api/auth/websocket-ticket"));
+      const s = deps.openSocket(
+        `${endpoint.url.replace(/^http/u, "ws")}/ws?orchestrationProtocol=${T3_ORCHESTRATION_PROTOCOL}&wsTicket=${encodeURIComponent(ticket)}`
+      );
+      await new Promise<void>((resolve, reject) => {
+        s.onopen = () => resolve();
+        s.onerror = () =>
+          reject(new T3CallFailed("the embedded T3 server refused the socket"));
+      });
+      s.onmessage = (e) => onFrame(s, e.data);
+      s.onclose = () => lost("the socket to the embedded T3 server closed");
+      s.onerror = () => s.close();
+      for (const f of following.values()) {
+        subscribe(s, f);
+      }
+      return s;
+    })();
+    socket.catch(() => {
+      socket = undefined;
+    });
+    return socket;
+  };
+
+  const call = async (tag: string, payload: unknown): Promise<unknown> => {
+    if (isClosed) {
+      throw new T3CallFailed("the client is closed");
+    }
+    const s = await connect();
+    const id = `c${++next}`;
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        calls.delete(id);
+        reject(
+          new T3CallFailed(
+            `${tag} gave no answer in ${CALL_TIMEOUT_MS / 1000} s`
+          )
+        );
+      }, CALL_TIMEOUT_MS);
+      calls.set(id, { reject, resolve, timer });
+      s.send(
+        JSON.stringify({ _tag: "Request", headers: [], id, payload, tag })
+      );
+    });
+  };
+
+  return {
+    close() {
+      isClosed = true;
+      following.clear();
+      // A socket that never opened has nothing to close: `connect` already failed its calls.
+      socket?.then((s) => s.close()).catch(observed("close"));
+      lost("the client is closed");
+    },
+    async createProject(projectId, title, workspaceRoot) {
+      await post("/api/projects/mutate", {
+        commandId: randomUUID(),
+        projectId,
+        title,
+        type: "project.create",
+        workspaceRoot,
+      }).catch((e: Error) => {
+        // T3 refuses a second create of an id as an invalid command: the project Life made before, kept (a launch on
+        // a project that is truly missing fails on its own).
+        if (!e.message.includes("invalid_command")) {
+          throw e;
+        }
+      });
+    },
+    dispatch: (command) =>
+      call(T3_METHODS.dispatchCommand, { commandId: randomUUID(), ...command }),
+    follow(threadId, hear, afterSequence) {
+      const f: Following = {
+        afterSequence,
+        hear,
+        requestId: `s${++next}`,
+        threadId,
+      };
+      following.set(f.requestId, f);
+      connect()
+        .then((s) => {
+          if (following.has(f.requestId) && s.readyState === OPEN) {
+            subscribe(s, f);
+          }
+        })
+        .catch(() => lost("the embedded T3 server is unreachable"));
+      return () => {
+        following.delete(f.requestId);
+        socket
+          ?.then((s) => {
+            if (s.readyState === OPEN) {
+              s.send(
+                JSON.stringify({ _tag: "Interrupt", requestId: f.requestId })
+              );
+            }
+          })
+          .catch(observed("unfollow"));
+      };
+    },
+    async launch(input) {
+      const r = T3LaunchResult.parse(
+        await call(T3_METHODS.launchThread, {
+          commandId: randomUUID(),
+          ...input,
+        })
+      );
+      return { threadId: r.threadId };
+    },
+    async pairingCredential(scopes, label) {
+      return z
+        .object({ credential: z.string(), expiresAt: z.string() })
+        .parse(await post("/api/auth/pairing-token", { label, scopes }));
+    },
+    async projection(threadId) {
+      return T3Projection.parse(
+        await call(T3_METHODS.getThreadProjection, { threadId })
+      );
+    },
+  };
+}

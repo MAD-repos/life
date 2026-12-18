@@ -188,7 +188,7 @@ describe("the old shape", () => {
   });
 
   it("thread-entry-acts gives a v10 store's thread entries an empty acts list, keeping their rows, at schema parity", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 1);
+    const { dir, path } = freshAt(10);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run(
       "insert into thread_entry (asked_at, words, answer) values ('2026-12-17T11:11:53Z', 'made-up words', 'made-up answer')"
@@ -209,6 +209,48 @@ describe("the old shape", () => {
         { acts: "[]", answer: "made-up answer", words: "made-up words" },
       ]);
       expect(columnsOf(upgraded)).toEqual(columnsOf(clean));
+    } finally {
+      upgraded.close();
+      clean.close();
+    }
+  });
+
+  it("drop-retired-runtimes drops the Claude and pi runtime blocks and turn.search_usd, keeping every turn, the open one untouched", () => {
+    const { dir, path } = freshAt(STORE_VERSION - 1);
+    const db = openWritable(path, WAIT_MS, { strict: true });
+    db.run("alter table turn add column search_usd real");
+    db.run(
+      "insert into runtime_block (runtime, why, checked_at) values ('claude', 'gone', '2026-12-01T00:00:00Z'), ('pi', null, '2026-12-01T00:00:00Z'), ('codex', 'signed out', '2026-12-01T00:00:00Z')"
+    );
+    db.run(
+      "insert into turn (id, agent_id, assignment_id, cause, started_at, ended_at, cost_usd, search_usd) values (1, 'agt_a', 'asg_a', 'tick', '2026-12-01T00:00:00Z', '2026-12-01T00:01:00Z', 0.5, 0.25), (2, 'agt_a', 'asg_a', 'tick', '2026-12-01T00:02:00Z', null, null, null)"
+    );
+    db.close();
+    expect(isRefused(path)).toBe(true);
+
+    runStoreSteps(path, dir, STORE_STEPS);
+
+    const upgraded = openWritable(path, WAIT_MS, { strict: true });
+    const clean = openAgentServiceStore(join(dir, "clean.sqlite"));
+    try {
+      expect(storeVersionOf(upgraded)).toBe(STORE_VERSION);
+      expect(
+        upgraded.query("select runtime, why from runtime_block").all()
+      ).toEqual([{ runtime: "codex", why: "signed out" }]);
+      expect(
+        upgraded
+          .query("select id, ended_at, cost_usd from turn order by id")
+          .all()
+      ).toEqual([
+        { cost_usd: 0.5, ended_at: "2026-12-01T00:01:00Z", id: 1 },
+        { cost_usd: null, ended_at: null, id: 2 },
+      ]);
+      expect(columnsOf(upgraded)).toEqual(columnsOf(clean));
+      expect(
+        readdirSync(dir).some((f) =>
+          f.startsWith("agent-service-before-drop-retired-runtimes-")
+        )
+      ).toBe(true);
     } finally {
       upgraded.close();
       clean.close();

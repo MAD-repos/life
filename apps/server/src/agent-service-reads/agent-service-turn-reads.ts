@@ -14,7 +14,7 @@ import {
 
 /** Historical runtime is frozen at conversion, including unknown providers. */
 const SPENT_COLS =
-  "turn.id, agent_id, assignment_id, matter_id, cost_usd, ended_at, model, search_usd, runtime, tokens_cached, tokens_in, tokens_out";
+  "turn.id, agent_id, assignment_id, matter_id, cost_usd, ended_at, model, runtime, tokens_cached, tokens_in, tokens_out";
 
 type TurnSpendWithMatter = TurnSpent & Pick<TurnRow, "matter_id">;
 
@@ -105,7 +105,7 @@ export function assignmentSpendOf(
   >(
     `select agent_id, assignment_id, model, substr(ended_at, 1, 10) as ended_at,
       runtime,
-      sum(cost_usd) as cost_usd, sum(search_usd) as search_usd,
+      sum(cost_usd) as cost_usd,
       sum(tokens_in) as tokens_in, sum(tokens_out) as tokens_out, sum(tokens_cached) as tokens_cached,
       id <= ?3 as stopped
       from turn where ${COUNTED_TURNS}
@@ -116,9 +116,7 @@ export function assignmentSpendOf(
   let stoppedAtUsd = 0;
   // Price aggregated usage with the same historical model/runtime rule as every other spend reader.
   for (const group of groups.iterate(id, matter, through)) {
-    const amount =
-      (group.cost_usd ?? spendOfTurn(group).equivalentUsd ?? 0) +
-      (group.search_usd ?? 0);
+    const amount = group.cost_usd ?? spendOfTurn(group).equivalentUsd ?? 0;
     usd += amount;
     if (group.stopped) {
       stoppedAtUsd += amount;
@@ -148,7 +146,7 @@ export const spendStampOf = (
 ): { bound: z.infer<typeof BoundRows>; stamp: string } => {
   const row = db
     .query<{ bound: string; stamp: string }, [string, string | null]>(
-      `select count(*) || ':' || coalesce(max(id), 0) || ':' || total(cost_usd) || ':' || total(search_usd) || ':' || total(coalesce(tokens_in, 0) + coalesce(tokens_out, 0) + coalesce(tokens_cached, 0)) as stamp, (select json_group_array(json_object('approveOption', approve_option, 'askedAt', asked_at, 'requestId', request_id, 'turnId', turn_id)) from spending_stop_request d join turn t on t.id = d.turn_id
+      `select count(*) || ':' || coalesce(max(id), 0) || ':' || total(cost_usd) || ':' || total(coalesce(tokens_in, 0) + coalesce(tokens_out, 0) + coalesce(tokens_cached, 0)) as stamp, (select json_group_array(json_object('approveOption', approve_option, 'askedAt', asked_at, 'requestId', request_id, 'turnId', turn_id)) from spending_stop_request d join turn t on t.id = d.turn_id
         where d.assignment_id = ?1 and t.assignment_id = ?1 and t.matter_id is ?2) as bound from turn where ${COUNTED_TURNS}`
     )
     .get(id, matter);

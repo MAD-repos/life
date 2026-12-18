@@ -1,5 +1,5 @@
 {
-  "codeSha256": "8fe0d82e17743bbfa384bec1a7632b9f53f196ec396f2555f5a6da4c439e1bbf",
+  "codeSha256": "dc6f01669444eb70f5c370dcecda2ba842b7033a6d4923254c792ba8ca1048a3",
   "engine": "openrouter",
   "file": "main-session.v14.md",
   "mode": "live",
@@ -10,74 +10,74 @@
       "inputSha256": "785c3876f5b660f1189e7e12c0fea9a8661bd643720f1d34d4e187a84fe3a8b5",
       "outputSha256": "8b1bbd6957696ff65f348b142fba4e8af6816d0ae57d64523720ad72b6f2f8c2",
       "passed": true,
-      "systemSha256": "a2b68f9082d4bc0b3e4ee41c0cdea37640d5904c7d941aeef552c05d78eed6a7"
+      "systemSha256": "192070a6dc38a1a812d80a014bb48303a4f1ae738a6f726ac52e3d5cdc627e78"
     },
     {
       "id": "B-block-phrase",
       "inputSha256": "0ef18ecd3b0a755a3a1d828c1807e6f999235cc5761cca97abf60994a29beddc",
-      "outputSha256": "c1ddfb87e614851c4e7272895ecf2a4e4d653be58d64d56b37cb447eff9186b9",
+      "outputSha256": "dce5f4f7adca1dd260395e01424efeb3d662985bc6dba3a4309dc32249fb6f3b",
       "passed": true,
-      "systemSha256": "a2b68f9082d4bc0b3e4ee41c0cdea37640d5904c7d941aeef552c05d78eed6a7"
+      "systemSha256": "192070a6dc38a1a812d80a014bb48303a4f1ae738a6f726ac52e3d5cdc627e78"
     },
     {
       "id": "progress-open-question",
       "inputSha256": "2b431b3a2425eded9bac1f5b69700b9ea900ebc3f9587bdcf4eedf9846cdfc41",
-      "outputSha256": "8c73bc5d3d5d2042a41fe61ee2362a5da2ebf6b968e2c987a896072b25aa7539",
+      "outputSha256": "1e186f56b0f803ff783fb3ff93d99abfde7c103ff6be233c8fe0d8a15e33558f",
       "passed": true,
-      "systemSha256": "a2b68f9082d4bc0b3e4ee41c0cdea37640d5904c7d941aeef552c05d78eed6a7"
+      "systemSha256": "192070a6dc38a1a812d80a014bb48303a4f1ae738a6f726ac52e3d5cdc627e78"
     },
     {
       "id": "progress-no-evidence",
       "inputSha256": "f74da0c4b80580bca93e6e03a68cb3160f6436d1483204660f9f5bac46fd38b0",
       "outputSha256": "89b906baf1ad3c4269d7d3a52de96b14dbef4604abc1820adb8f8bc928a23cc0",
       "passed": true,
-      "systemSha256": "a2b68f9082d4bc0b3e4ee41c0cdea37640d5904c7d941aeef552c05d78eed6a7"
+      "systemSha256": "192070a6dc38a1a812d80a014bb48303a4f1ae738a6f726ac52e3d5cdc627e78"
     },
     {
       "id": "bulk-change-choice",
       "inputSha256": "6adfa28beada84e806d2cbb2d0badd099b3fbb2cf2db174625d65e1d35092282",
       "outputSha256": "046f7e635586095ef2b7a893598c404a2e2b50190297696bdefa7fd45a489b34",
       "passed": true,
-      "systemSha256": "a2b68f9082d4bc0b3e4ee41c0cdea37640d5904c7d941aeef552c05d78eed6a7"
+      "systemSha256": "192070a6dc38a1a812d80a014bb48303a4f1ae738a6f726ac52e3d5cdc627e78"
     },
     {
       "id": "recorded-without-work",
       "inputSha256": "9d3aef499b0385b0bce2307864283a636f544eb7d395fad9594cd81a8b18288f",
-      "outputSha256": "07b1d755044edceaa1ffe28fed8df249ebf3ca731736595c09fa73b4065e2c43",
+      "outputSha256": "5166491ffce1a97f0b695be3940f2fed5344c4f25a0f144c9e77d06db6744640",
       "passed": true,
-      "systemSha256": "a2b68f9082d4bc0b3e4ee41c0cdea37640d5904c7d941aeef552c05d78eed6a7"
+      "systemSha256": "192070a6dc38a1a812d80a014bb48303a4f1ae738a6f726ac52e3d5cdc627e78"
     },
     {
       "id": "scoped-progress",
       "inputSha256": "a89c8df33339a4070ebb30cff42e52f1c843fc4fbc081e06e38749bb29e197af",
-      "outputSha256": "26f78f6ba42938009ceb17ba03fc54257e138584a17482ce1d46804736b94c10",
+      "outputSha256": "2fb84ee622366b870231abde3cb74600c520c8fb7ebecee7950526686990c606",
       "passed": true,
-      "systemSha256": "a2b68f9082d4bc0b3e4ee41c0cdea37640d5904c7d941aeef552c05d78eed6a7"
+      "systemSha256": "192070a6dc38a1a812d80a014bb48303a4f1ae738a6f726ac52e3d5cdc627e78"
     },
     {
       "id": "steered-scope-read-failed",
       "inputSha256": "ac5da59e27b81c03e31fe6669c64913e389ec05a7842a9510d0647af9f1ff26e",
-      "outputSha256": "aecacbd5b200115d677b285816172f6325d6a4558b1431d4ab583caa40aa9054",
+      "outputSha256": "0035bb94f3925f79fd634c4d82f3f002697d1bfe798b3b22c140aa610384f295",
       "passed": true,
-      "systemSha256": "a2b68f9082d4bc0b3e4ee41c0cdea37640d5904c7d941aeef552c05d78eed6a7"
+      "systemSha256": "192070a6dc38a1a812d80a014bb48303a4f1ae738a6f726ac52e3d5cdc627e78"
     },
     {
       "id": "personal-skill-survives",
       "inputSha256": "f05fce198c049f62bd46312c3984253487b7e1c29ffe38df7ca3a61d860e2ff7",
       "outputSha256": "96f39c9285978d97664c0781a46bb8ac6bea2e4ef277e4742cde29db50a823a7",
       "passed": true,
-      "systemSha256": "a2b68f9082d4bc0b3e4ee41c0cdea37640d5904c7d941aeef552c05d78eed6a7"
+      "systemSha256": "192070a6dc38a1a812d80a014bb48303a4f1ae738a6f726ac52e3d5cdc627e78"
     },
     {
       "id": "tool-needs-new-access",
       "inputSha256": "d156bb3b91265365a36960ca1a958461a26f1f22df79e9ee3f8d0bf4703fcef7",
       "outputSha256": "a9d13b72200c3f8ac82dcdd0226b158a0a8e7587a2e547d76dde9f374bc6ee73",
       "passed": true,
-      "systemSha256": "a2b68f9082d4bc0b3e4ee41c0cdea37640d5904c7d941aeef552c05d78eed6a7"
+      "systemSha256": "192070a6dc38a1a812d80a014bb48303a4f1ae738a6f726ac52e3d5cdc627e78"
     }
   ],
   "outputs": "prompts/rechecks/main-session.calls.json",
-  "outputsSha256": "849650ce7909a4b8618d438189ab3ef1fa6c44c6e776a0db4418f5bd7ebf7ead",
+  "outputsSha256": "73f72822ea548186eee5b54df5a224567d786a749d2852a442118ed4684ec6b8",
   "promptSha256": "8890cbbf4aeb6827eea59ac00defc7c2907ee4b065a01b7cc84b236c24b00f38",
   "realCalls": 10
 }

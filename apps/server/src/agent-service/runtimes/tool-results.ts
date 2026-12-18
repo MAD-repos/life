@@ -15,7 +15,7 @@ import { READS_SERVER } from "./contract";
 // with its `imports/`, the archive, Life's state), never of code, a skill or the agent's own folders. The agent tool server's answers are Life's own words (its refusals are instructions), so they stay as
 // they are. A runtime rewrites results through this file with its running model's window; one whose hooks can't rewrite
 // a result (Codex's: 0.173 refuses `updatedMCPToolOutput`) gets the notice alone (`OUTSIDE_NOTICE`, `send-guard-hook.ts`).
-// No runtime calls it until agents return on the embedded T3 (`plan/2026-12-18-t3-cutover.md`).
+// The embedded T3's Codex rewrites no result: it gets the notice alone.
 
 /** The registered agent tools (`mcp__agent_service__…`). */
 export const AGENT_TOOL_PREFIX = "mcp__agent_service__";

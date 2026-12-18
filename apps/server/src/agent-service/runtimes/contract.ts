@@ -1,11 +1,14 @@
-// The runtime contract: what the agent service needs from the program a registered agent's sessions run in. No runtime
-// implements it until agents return on the embedded T3 (`plan/2026-12-18-t3-cutover.md`): `RUNTIMES` is empty and every
-// lookup answers absence (`runtimeFor`). Each turn is one run the runtime starts, whose turn end (`ended`) the agent
+// The runtime contract: what the agent service needs from the program a registered agent's sessions run in. One runtime
+// implements it, `codex` on the embedded T3 (`runtimes/t3/t3-runtime.ts`, `plan/2026-12-18-t3-cutover.md`); any other
+// name answers absence (`runtimeFor`). Each turn is one run the runtime starts, whose turn end (`ended`) the agent
 // service's turn lifecycle settles (`settleAgentTurn`, `agent-service/agent-turns/settle-agent-turn.ts`). The main
 // session's runs (`talk`) share one session kept open across them.
 
 import type { LinePage } from "../../core/file-lines";
 import type { Exchange } from "../../core/session-exchanges";
+
+/** The runtimes whose drivers are deleted (the owner's ruling of 18 Dec 2026): only the store step that drops their rows names them. */
+export const RETIRED_RUNTIMES = ["claude", "pi"] as const;
 
 /**
  * The context a worker's session holds before it compacts, on every runtime (the owner's word of 4 Dec 2026: 300k,
@@ -48,8 +51,6 @@ export interface Usage {
   billedUsd?: number | null;
   contextFirst: number | null;
   contextLast: number | null;
-  /** Dollars its paid web searches cost: none on a runtime without them; null when a search came without its price. */
-  searchUsd?: number | null;
   tokensCached: number;
   tokensIn: number;
   tokensOut: number;

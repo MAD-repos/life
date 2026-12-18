@@ -738,12 +738,14 @@
     "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
   },
   {
-    "after": ["[\"agent-service/runtimes/send-guard-hook\"]"],
+    "after": [
+      "[\"agent-service/runtimes/send-guard-hook\",\"agent-service/runtimes/t3/t3-tool-shim\"]"
+    ],
     "before": [
       "[\"desk/runtimes/send-guard-hook\",\"desk/runtimes/pi/pi-extension\",\"desk/runtimes/pi/pi-terminal\"]"
     ],
     "key": "const:BUNDLES",
-    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller. Step 1.3 (same ruling) bundles the embedded T3's tool bridge beside the send guard."
   },
   {
     "after": [
@@ -1608,10 +1610,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:f91f11b1a597770a"],
+    "after": ["sha256:4237ca5f06e8cc20"],
     "before": ["sha256:a9d2940c4aec06c0"],
-    "key": "prompt:prompts/agent-service-brief.v7.md",
-    "ruling": "Owner approved capability acquisition within existing authority and both playbook versions on 17 Dec 2026. Native agent baseline and prompt simplification approved 17 Dec 2026. Owner approved optional sign-in recovery within existing permissions and honoring refusals (17 Dec 2026), retaining the 15 Dec removal of hardcoded project plumbing"
+    "key": "prompt:prompts/agent-service-brief.v8.md",
+    "ruling": "Owner approved capability acquisition within existing authority and both playbook versions on 17 Dec 2026. Native agent baseline and prompt simplification approved 17 Dec 2026. Owner approved optional sign-in recovery within existing permissions and honoring refusals (17 Dec 2026), retaining the 15 Dec removal of hardcoded project plumbing. Owner approved a new brief version for the embedded T3 cutover, dropping the frozen-copy reads part (18 Dec 2026)"
   },
   {
     "after": null,

@@ -12,8 +12,8 @@ import {
 // Run again after the call (`PostToolUse`), it never fails it: it records the call as an agent's act
 // (`core/agent-acts.ts`) under its session, once it ran, never when it was asked; and gives a shell's or an MCP
 // server's result but the agent tool server's `OUTSIDE_NOTICE` beside it (`tool-results.ts`). The connector's reads
-// come wrapped from their source: none. No runtime spawns it until agents return on the embedded T3
-// (`plan/2026-12-18-t3-cutover.md`).
+// come wrapped from their source: none. The embedded T3's Codex runs it as both hooks (`codexHookArgsOf`,
+// `runtimes/t3/t3-codex-home.ts`).
 
 /** A result the notice goes beside: a shell's or an MCP server's, never the agent tool server's or the connector's. */
 const OUTSIDE_RESULT = /^(Bash|mcp__.*)$/;

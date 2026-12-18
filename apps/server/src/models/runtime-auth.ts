@@ -19,7 +19,9 @@ export {
   CODEX_COMPONENT_ROOT,
   ensureManagedCodex,
   installCodex,
+  managedModelOf,
   removeManagedCodex,
+  resolveManagedCodex,
   updateManagedCodex,
 } from "./providers/codex-component";
 export type { CodexReadiness } from "./providers/codex-verify";

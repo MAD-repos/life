@@ -35,7 +35,6 @@ import { RECIPIENT_RULE } from "../../memory/owner-requests/owner-request-pages"
 import { clip } from "../../memory/units/units";
 import { briefText } from "../../models/prompt-parts";
 import { BLOCKS } from "../../wire/answer-blocks";
-import { isSecondLifeReading } from "../runtimes/connector-reads";
 import type { AgentService } from "../store/agent-service-writes";
 import { eventsDataOf } from "../wakes/wake-rule";
 import { firstTurnOf } from "./first-turns";
@@ -49,7 +48,7 @@ import {
 // hold (`rulesOf`): its brief, then the agent tool contract.
 
 /**
- * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v7.md`): the
+ * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v8.md`): the
  * agent tool contract, his one gate (what waits on his yes), Life's voice for its cards, where it may write and how it
  * waits; on his own Life, the send guard (`send-guard.ts`); while he connected Apify
  * (his word of 22 Nov 2026), how to use it.
@@ -57,10 +56,9 @@ import {
 function contractOf(id: string, isOwn: boolean) {
   const on = [
     isOwn ? "ownLife" : "otherLife",
-    ...(!isOwn && isSecondLifeReading() ? ["secondLifeReading"] : []),
     ...(apifyToken() === undefined ? [] : ["apify"]),
   ];
-  return briefText("agent-service-brief.v7", on, {
+  return briefText("agent-service-brief.v8", on, {
     id,
     lifeVoice: lifeVoice(),
     recipientRule: RECIPIENT_RULE,

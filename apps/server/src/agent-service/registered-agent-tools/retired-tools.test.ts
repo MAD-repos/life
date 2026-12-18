@@ -44,9 +44,10 @@ describe("retired tool dispatch", (): void => {
         role,
         runtime: "fake",
       });
+      // The reads door is served on his own Life only.
       const frozen = spyOn(
-        await import("../../core/clock"),
-        "isMeasuredCopy"
+        await import("../../core/platform"),
+        "isOwnLife"
       ).mockReturnValue(true);
       try {
         await Promise.all(

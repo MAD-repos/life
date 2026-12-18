@@ -14,7 +14,7 @@ import type {
   SpendProvider,
   TurnSpent,
 } from "../../memory/runs/spends";
-import { providerOfRuntime, spendsOfTurn } from "../../memory/runs/spends";
+import { providerOfRuntime, spendOfTurn } from "../../memory/runs/spends";
 import { dayNow, dayRange } from "../../memory/time/zone-store";
 import type { RegisteredAgents } from "../agents/registered-agents";
 import type { DaySpending, KindSpending, ProviderSpending } from "./spending";
@@ -99,11 +99,11 @@ const meteredUsageCostWhenPositive = (usd: number) =>
   usd > 0 ? { meteredUsageCost: amountOf(usd, "meteredUsageCost") } : {};
 
 /**
- * Turns as `{tokens, estimatedListPriceCost, meteredUsageCost?, hasCompleteCostData}`: `meteredUsageCost` when any was metered (pi: models and web searches); `hasCompleteCostData` false when one has
+ * Turns as `{tokens, estimatedListPriceCost, meteredUsageCost?, hasCompleteCostData}`: `meteredUsageCost` when any was metered (a metered provider's billed dollars); `hasCompleteCostData` false when one has
  * no price, cost or usage (its amounts a floor).
  */
 const turnSpendingOf = (turns: TurnSpent[]) => {
-  const spends = turns.flatMap(spendsOfTurn);
+  const spends = turns.map(spendOfTurn);
   const meteredUsageCost = spends.reduce((n, s) => n + (s.usd ?? 0), 0);
   const estimatedListPriceCost = spends.reduce(
     (n, s) => n + (s.equivalentUsd ?? 0),

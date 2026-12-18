@@ -77,14 +77,34 @@ export const T3_SETTINGS_LIFE_HOLDS = {
 /** What the server stored: any object; anything else is replaced whole. */
 const storedSettings = z.record(z.string(), z.unknown());
 
-/** `current` with every key Life holds set to Life's value; anything else the server stored is kept. Pure. */
-export function t3SettingsOf(current: unknown): Record<string, unknown> {
+/**
+ * What Life runs on the server beyond keeping features off (`t3-runtime.ts` gives it): the provider instances it turns
+ * on (T3's `ProviderInstanceConfig`, keyed by instance id) and the MCP servers every session gets (T3's `McpServers`).
+ */
+export interface T3LifeSettings {
+  mcpServers: Record<string, unknown>;
+  providerInstances: Record<string, unknown>;
+}
+
+/** `current` with every key Life holds set to Life's value (`life`'s instances over the defaults, all off); anything else the server stored is kept. Pure. */
+export function t3SettingsOf(
+  current: unknown,
+  life: T3LifeSettings = { mcpServers: {}, providerInstances: {} }
+): Record<string, unknown> {
   const parsed = storedSettings.safeParse(current);
-  return { ...(parsed.success ? parsed.data : {}), ...T3_SETTINGS_LIFE_HOLDS };
+  return {
+    ...(parsed.success ? parsed.data : {}),
+    ...T3_SETTINGS_LIFE_HOLDS,
+    mcpServers: life.mcpServers,
+    providerInstances: {
+      ...T3_SETTINGS_LIFE_HOLDS.providerInstances,
+      ...life.providerInstances,
+    },
+  };
 }
 
 /** Writes Life's settings into the server's settings file `file`, private to this user. */
-function writeT3Settings(file: string) {
+function writeT3Settings(file: string, life?: T3LifeSettings) {
   let current: unknown = {};
   if (existsSync(file)) {
     try {
@@ -93,7 +113,10 @@ function writeT3Settings(file: string) {
       current = {};
     }
   }
-  writePrivate(file, `${JSON.stringify(t3SettingsOf(current), null, 2)}\n`);
+  writePrivate(
+    file,
+    `${JSON.stringify(t3SettingsOf(current, life), null, 2)}\n`
+  );
 }
 
 /** Where the bundled server is: `bin/node`, `dist/bin.mjs` and the `node_modules` it loads from disk. */
@@ -296,6 +319,8 @@ export async function startT3Server(
     files?: EmbeddedT3Files;
     port?: number;
     readyTimeoutMs?: number;
+    /** Life's provider instances and MCP servers (`T3LifeSettings`): none, every provider stays off. */
+    settings?: T3LifeSettings;
     stopGraceMs?: number;
   } = {}
 ): Promise<T3Server> {
@@ -330,7 +355,7 @@ export async function startT3Server(
         `port ${port} is taken: a stale listener, refused rather than doubled`
       );
     }
-    writeT3Settings(join(base, "userdata", "settings.json"));
+    writeT3Settings(join(base, "userdata", "settings.json"), o.settings);
     secrets = newT3LaunchSecrets();
     launch = t3LaunchOf({ base, files, now: deps.now(), port, secrets });
     child = deps.spawn(launch, join(base, "server.log"));
