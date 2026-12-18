@@ -22,9 +22,9 @@ private func keys(in value: Any) -> Set<String> {
     }
 }
 
-/// Keys the phone leaves unread on purpose: a done line's internals (`via`, `schemaVersion`, `seenAt`: the result's own
-/// fields say the outcome) and an apify need's money (`estimateUsd`, `maxUsd`: its `line` says them in Life's words).
-private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimateUsd", "maxUsd"]
+/// Keys the phone leaves unread on purpose: a done line's internals (`via`, `schemaVersion`, `seenAt`, and
+/// `draftVersion`, the server's own send check: the result's own fields say the outcome) and an apify need's money (`estimateUsd`, `maxUsd`: its `line` says them in Life's words).
+private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVersion", "estimateUsd", "maxUsd"]
 
 /// A fixture the server wrote holds a key no Kit type names: the phone would drop what Life sent.
 @Test func noAskFixtureKeyIsDroppedByTheKit() throws {
