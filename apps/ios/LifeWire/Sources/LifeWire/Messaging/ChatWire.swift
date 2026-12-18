@@ -605,6 +605,83 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         }
     }
 
+    /// One visible draft card of the page's chats, whole (`drafts[]`): the stored draft, every option with its marks,
+    /// and the `cardVersion` an answer names. The same card the card page, the matter page and the notification show.
+    public struct DraftCard: Decodable, Sendable, Equatable, Identifiable {
+        public let requestForOwner: String
+        public let cardVersion: String
+        public let at: Date?
+        public let title: String?
+        public let question: String?
+        public let context: String?
+        public let deadline: Date?
+        /// The draft as stored; nil when this build can't read it (then the card page draws it).
+        public let draft: RequestForOwner.Draft?
+        public let matter: String?
+        public let multiSelect: Bool
+        public let notSent: String?
+        public let options: [RequestForOwner.Option]
+        public let remainderOf: String?
+        /// His own typed card (the composer's), never Life's draft.
+        public let typed: Bool
+        /// When he last wrote its words himself; nil when never.
+        public let handEditedAt: String?
+        /// The bubbles (by index) whose words are his own.
+        public let bubblesByOwner: [Int]
+        /// The end of his Later on it; nil when not put off.
+        public let laterUntil: Date?
+        /// Someone wrote in the chat since: Life redrafts it and Send waits.
+        public let wroteSince: RequestForOwner.WroteSince?
+
+        public var id: String { requestForOwner }
+
+        private enum CodingKeys: String, CodingKey {
+            case requestForOwner, cardVersion, at, title, question, context, deadline, draft, matter, multiSelect,
+                notSent, options, remainderOf, typed, handEditedAt, bubblesByOwner, laterUntil, wroteSince
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            requestForOwner = try c.decode(String.self, forKey: .requestForOwner)
+            cardVersion = try c.decode(String.self, forKey: .cardVersion)
+            at = try? c.decodeIfPresent(Date.self, forKey: .at)
+            title = try? c.decodeIfPresent(String.self, forKey: .title)
+            question = try? c.decodeIfPresent(String.self, forKey: .question)
+            context = try? c.decodeIfPresent(String.self, forKey: .context)
+            deadline = try? c.decodeIfPresent(Date.self, forKey: .deadline)
+            // A draft shape this build doesn't know is no draft here, never a failed page.
+            draft = try? c.decodeIfPresent(RequestForOwner.Draft.self, forKey: .draft)
+            matter = try? c.decodeIfPresent(String.self, forKey: .matter)
+            multiSelect = (try? c.decodeIfPresent(Bool.self, forKey: .multiSelect)) ?? false
+            notSent = try? c.decodeIfPresent(String.self, forKey: .notSent)
+            options = (try? c.decodeIfPresent([RequestForOwner.Option].self, forKey: .options)) ?? []
+            remainderOf = try? c.decodeIfPresent(String.self, forKey: .remainderOf)
+            typed = (try? c.decodeIfPresent(Bool.self, forKey: .typed)) ?? false
+            handEditedAt = try? c.decodeIfPresent(String.self, forKey: .handEditedAt)
+            bubblesByOwner = (try? c.decodeIfPresent([Int].self, forKey: .bubblesByOwner)) ?? []
+            laterUntil = try? c.decodeIfPresent(Date.self, forKey: .laterUntil)
+            wroteSince = try? c.decodeIfPresent(RequestForOwner.WroteSince.self, forKey: .wroteSince)
+        }
+
+        public init(
+            requestForOwner: String, cardVersion: String, draft: RequestForOwner.Draft?,
+            options: [RequestForOwner.Option], matter: String? = nil, title: String? = nil,
+            handEditedAt: String? = nil, wroteSince: RequestForOwner.WroteSince? = nil, typed: Bool = false
+        ) {
+            (self.requestForOwner, self.cardVersion, self.draft, self.options, self.matter, self.title) = (
+                requestForOwner, cardVersion, draft, options, matter, title
+            )
+            (self.handEditedAt, self.wroteSince, self.typed) = (handEditedAt, wroteSince, typed)
+            (at, question, context, deadline, multiSelect, notSent, remainderOf) = (
+                nil, nil, nil, nil, false, nil, nil
+            )
+            (bubblesByOwner, laterUntil) = ([], nil)
+        }
+
+        /// Whether Send waits while Life redrafts it: someone wrote since, and it is not his own typed card.
+        public var isRedrafting: Bool { wroteSince != nil && !typed }
+    }
+
     public let chat: ChatPageChat
     public let messages: [ChatMessage]
     /// Older and newer pages' cursors; nil where nothing is left that way.
@@ -615,7 +692,10 @@ public struct ChatPage: Decodable, Sendable, Equatable {
     /// The archive's first message is on this page.
     public let isStart: Bool
     public let readThrough: ReadThrough
+    /// The legacy flat draft (kept on the wire until PR C); nothing draws it once `drafts` is there.
     public let draft: Draft?
+    /// Every visible draft card of the page's chats (a person page: every network's), whole; empty from an older Life.
+    @DefaultEmpty public var drafts: [DraftCard]
 }
 
 extension ChatPage: ParsedRead {}

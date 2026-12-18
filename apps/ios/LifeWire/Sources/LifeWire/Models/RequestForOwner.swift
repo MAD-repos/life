@@ -502,6 +502,19 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     public let edits: [String]?
     /// What a card that replaces an earlier one on its subject says changed; a redraft says how he asked it.
     public let changed: [Change]?
+    /// When he last wrote the draft's words himself (`draft-edited`, kept on the same card); nil when never.
+    public let handEditedAt: String?
+    /// The bubbles (by index) whose words are his own; empty when none.
+    public let bubblesByOwner: [Int]?
+    /// The end of his Later on it ("Back at <time>"); nil when not put off.
+    public let laterUntil: Date?
+    /// Someone wrote in the chat since the draft: Life is redrafting it, Send waits; nil otherwise.
+    public let wroteSince: WroteSince?
+
+    /// Someone wrote in the draft's chat since it was drafted.
+    public struct WroteSince: Decodable, Sendable, Equatable {
+        public let at: String
+    }
 
     /// What changed on a replacing card (`CHANGES`, `memory/owner-requests/request-submission.ts`): `edit:tap` and `edit:words` mark a redraft,
     /// `edit:hand` his own text in the draft.
