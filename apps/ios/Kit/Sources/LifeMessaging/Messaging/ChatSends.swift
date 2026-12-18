@@ -86,6 +86,9 @@ public final class ChatSends {
     public static let lapse: TimeInterval = 3600
     /// The draft cards being answered: double taps are fenced per card.
     public private(set) var answeringDrafts: Set<String> = []
+    /// His change to a draft on its way (a quick edit or "Change something…"), his words by the card's ref, until Life
+    /// answers it; then the page's `revision` says where it stands.
+    public private(set) var revising: [String: String] = [:]
     private let answerSend: AnswerSend
     private let now: @Sendable () -> Date
     private let newest: @MainActor (ChatRef) -> MessageRef?
@@ -177,6 +180,23 @@ public final class ChatSends {
             activeDrafts[ref] = nil
         }
         return end
+    }
+
+    /// His change to one of the page's drafts, a quick edit's words or what he typed under "Change something…": the
+    /// card's own `revise` (`answer_request_for_owner`), never Ask Life. It sends nothing, so it needs Life alone.
+    public func reviseDraft(_ ref: String, words: String) async -> ChatAnswerEnd {
+        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return .notAsked("Say what to change.") }
+        guard !answeringDrafts.contains(ref) else { return .answered(ref: ref, .anotherAnswerRunning) }
+        revising[ref] = words
+        defer { revising[ref] = nil }
+        return await answerDraft(.sendsNothing(.revising(ref, words)), ref: ref)
+    }
+
+    /// His "Change something…" sent from the chat's composer: its words revise the card; nil for a hand edit (Send's).
+    public func change(_ submission: DraftEditSubmission) async -> ChatAnswerEnd? {
+        guard case .byWords = submission.edit.kind else { return nil }
+        return await reviseDraft(submission.edit.ref, words: submission.words.first ?? "")
     }
 
     /// Life wrote new words for the cards the page shows: their redraft is over. A draft he sent stands in until its

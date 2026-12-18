@@ -607,6 +607,67 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> Ch
     #expect(answered.value.map(\.ref) == ["dec_2"])
 }
 
+/// The chat page changes its draft through the draft's own card (plan 2026-12-18-unified-draft, decision 8): a quick edit
+/// chip and "Change something…" sent from the chat's composer each answer that card with `revise` and their words
+/// (`answer_request_for_owner`), never Ask Life, never a hand edit; while one is on its way the card shows it redoing.
+@Test @MainActor func aChatPageQuickEditAndChangeSomethingReviseTheCardNeverAskLife() async {
+    let life = FakeLife()
+    let store = await messaging(life, outOfReach: Flag(false))
+    let sends = store.sends(page)
+    let answered = Box<[AnswerRequest]>([])
+    let revisingWhileAsked = Box<[String?]>([])
+    store.answer = { request in
+        answered.value.append(request)
+        revisingWhileAsked.value.append(sends.revising[request.ref])
+        return .idle
+    }
+    let edits = Box(0)
+    store.commitDraftEdit = { _ in
+        edits.value += 1
+        return nil
+    }
+    _ = await sends.reviseDraft("dec_000000000001", words: "Shorter")
+    let change = DraftEditSubmission(
+        session: UUID(),
+        edit: .init(ref: "dec_000000000001", title: "Ben", matter: "mat_000000000001", kind: .byWords),
+        words: ["Mention Friday"])
+    #expect(await sends.change(change) == .answered(ref: "dec_000000000001", .idle))
+    #expect(
+        answered.value == [
+            .revising("dec_000000000001", "Shorter"), .revising("dec_000000000001", "Mention Friday"),
+        ])
+    #expect(revisingWhileAsked.value == ["Shorter", "Mention Friday"])
+    #expect(sends.revising.isEmpty)
+    #expect(life.askedRequests.withLock { $0 }.isEmpty)
+    #expect(edits.value == 0)
+    // A hand edit is Send's, never a change.
+    let byHand = DraftEditSubmission(
+        session: UUID(),
+        edit: .init(ref: "dec_000000000001", title: "Ben", matter: nil, kind: .byHand(original: ["Hi"])),
+        words: ["Hello"])
+    #expect(await sends.change(byHand) == nil)
+    #expect(answered.value.count == 2)
+}
+
+/// The chat page's draft carries its quick edits and his change's state (`edits`, `revision`), tolerant of a shape this
+/// build doesn't know.
+@Test func aChatPageDraftDecodesItsEditsAndRevision() throws {
+    func draft(_ edits: String, _ revision: String) throws -> ChatPage.DraftCard {
+        try JSONDecoder.wire.decode(
+            ChatPage.DraftCard.self,
+            from: Data(
+                #"{"requestForOwner":"dec_1","cardVersion":"v1","options":[],"draft":{"channel":"whatsapp","chat":"c","text":"Hi","to":"Ben"},"edits":\#(edits),"revision":\#(revision)}"#
+                    .utf8))
+    }
+    let redoing = try draft(
+        #"["Shorter","Warmer"]"#, #"{"at":"2026-12-18T10:00:00Z","state":"redoing","words":"Shorter"}"#)
+    #expect(redoing.edits == ["Shorter", "Warmer"])
+    #expect(redoing.change(sent: nil) == RequestForOwner.DraftChange(words: "Shorter", state: .redoing))
+    #expect(!redoing.canRevise)
+    let odd = try draft("7", "\"later\"")
+    #expect(odd.edits.isEmpty && odd.revision == nil && odd.canRevise)
+}
+
 // MARK: The composer's words
 
 /// Regression case `outgoing-translation-exact` (the card's half): in a translated chat the card's `text` is the
