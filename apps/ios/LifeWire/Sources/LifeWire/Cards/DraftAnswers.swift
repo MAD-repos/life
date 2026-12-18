@@ -19,7 +19,7 @@ public struct DraftAnswers: Sendable, Equatable {
         }
         let send = options.first { $0.outgoing == true && $0.takes == nil }
         let takeOver = options.first { $0.role == .takeOver && $0.outgoing != true }
-        let closes = options.first { $0.closes == true && $0.outgoing != true && $0.id != takeOver?.id }
+        let closes = options.first { $0.closes != nil && $0.outgoing != true && $0.id != takeOver?.id }
         let picked = Set([send?.id, takeOver?.id, closes?.id].compactMap(\.self))
         (self.send, self.takeOver, self.closes) = (send, takeOver, closes)
         others = options.filter { !picked.contains($0.id) && !isPutOff($0) && $0.outgoing != true && $0.takes == nil }

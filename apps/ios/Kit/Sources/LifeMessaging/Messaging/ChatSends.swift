@@ -224,7 +224,7 @@ public final class ChatSends {
     }
     private func edit(_ message: MessageRef, _ card: OwnerComposedMessage) async {
         edits[message] = Edit(words: card.words.first ?? "", isSent: false)
-        let end = await answerSend(.typed(card), nil) { _, _ in }
+        let end = await answerSend(.typed(card), nil) { _, _ in /* his typed card: its ref is the send's own */ }
         guard let why = end.whyNotSent else {
             edits[message]?.isSent = true
             dropShown()

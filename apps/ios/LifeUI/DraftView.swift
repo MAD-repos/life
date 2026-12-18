@@ -91,7 +91,8 @@ public struct DraftView: View {
         self.isGuessed = requestForOwner.isRecipientGuessed
     }
 
-    /// Words alone, for a draft-ready push read without its card: its bubbles, dashed, to whom, on which network.
+    /// Words alone, for a draft-ready push read without its card: its bubbles, dashed, to whom (empty: unknown, so no
+    /// head and no "Goes to" line), on which network.
     public init(words: [String], to: String, channel: String?, context: Context = .notification) {
         self.init(
             card: "", draft: RequestForOwner.Draft(to: to, channel: channel, words: words),
@@ -166,6 +167,9 @@ public struct DraftView: View {
 
     @ViewBuilder private var header: some View {
         switch context {
+        case .card where recipient.name.isEmpty, .notification where recipient.name.isEmpty:
+            // Words alone (a draft-ready push read without its card): no chat to head it.
+            EmptyView()
         case .card, .notification:
             ChatHead(
                 draft: draft, name: shownName, recipient: recipient, isGuessed: isGuessed, look: look,
@@ -177,7 +181,7 @@ public struct DraftView: View {
                 Text(isRedrafting ? PhoneCopy.lifeIsRedrafting : PhoneCopy.lifesDraftNotSent)
                     .font(.metaStrong).foregroundStyle(Palette.muted)
                 Spacer(minLength: 0)
-                if delivery == .notSent, let edit { EditChip(edit: edit) }
+                if delivery == .notSent, let edit { EditChip(card: card, edit: edit) }
             }
         case .chat:
             Text(isRedrafting ? PhoneCopy.lifeIsRedrafting : PhoneCopy.lifeDraftedThis)
@@ -193,12 +197,14 @@ public struct DraftView: View {
 
     @ViewBuilder private var under: some View {
         switch delivery {
+        case .notSent where recipient.name.isEmpty:
+            EmptyView()
         case .notSent:
             HStack(spacing: Metrics.Spacing.s) {
                 Text(destination.goesTo).font(.line).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                if context != .matter, let edit { EditChip(edit: edit) }
+                if context != .matter, let edit { EditChip(card: card, edit: edit) }
             }
             .padding(.top, Metrics.Spacing.s)
         case .handed:
@@ -582,7 +588,7 @@ public struct DraftThumbnails {
 
     public let load: @MainActor (Source) async -> UIImage?
 
-    public init(load: @escaping @MainActor (Source) async -> UIImage?) { self.load = load }
+    @preconcurrency public init(load: @escaping @MainActor (Source) async -> UIImage?) { self.load = load }
 }
 
 /// One thumbnail, at its final size from the start (a row never grows when its picture lands): the picture once loaded,
@@ -619,21 +625,21 @@ private struct DraftThumb: View {
 
 /// The Edit chip: his hand edit of the draft, in the one field.
 private struct EditChip: View {
+    let card: String
     let edit: () -> Void
 
     var body: some View {
         Button(action: edit) {
-            HStack(spacing: Metrics.Spacing.xs) {
-                Image(systemName: "pencil").font(.meta)
-                Text(GlanceCopy.edit)
-            }
-            .font(.heading).foregroundStyle(Palette.fg)
-            .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: Metrics.chip)
-            .pillFill(Palette.tint)
-            .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
+            Text(GlanceCopy.edit)
+                .font(.heading).foregroundStyle(Palette.fg)
+                .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: Metrics.chip)
+                .pillFill(Palette.tint)
+                .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityHint("Change it before it goes")
+        // `AID.draftEdit` in the app.
+        .accessibilityIdentifier("draft.edit.\(card)")
     }
 }
 

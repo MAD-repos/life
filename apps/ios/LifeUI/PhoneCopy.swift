@@ -68,6 +68,12 @@ nonisolated public enum PhoneCopy {
     public static let openTheChat: String = "Open the chat ↗"
     /// Copies a draft's words, to send them himself.
     public static let copyTheText: String = "Copy the text"
+    /// His words about the whole draft, in Ask Life's field.
+    public static let changeSomething: String = "Change something…"
+    /// ••• under a draft, for VoiceOver.
+    public static let moreAnswers: String = "More answers"
+    /// The chat page's way to a draft's whole card.
+    public static let seeCard: String = "See card"
     /// Translation attribution on a message.
     public static let translation: String = "Translation"
     /// A message hidden only in Life.
