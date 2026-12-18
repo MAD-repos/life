@@ -384,9 +384,11 @@ import LifeTransport
                     "access_token": "e2e-access-\(name)", "refresh_token": "e2e-refresh-\(name)", "expires_in": 3600,
                 ])
             case "/mcp": return tool(held: held, step: step, steps: Array(steps), log: log)
+            case "/sign-in/matches":
+                return Self.json(["matches": []])
             // His card's sign-in form: the password asks a code, the code signs him in and the card settles (the
             // scenario's next step). Only the field names are logged, never a value.
-            case "/sign-in", "/sign-in/code":
+            case "/sign-in", "/sign-in/code", "/sign-in/1password":
                 let body = request.httpBody ?? request.httpBodyStream.map(Self.read) ?? Data()
                 let fields = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
                 log(["signIn": url.path(), "fields": fields.keys.sorted()])

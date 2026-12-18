@@ -117,6 +117,18 @@ public protocol LifeAPI: Sendable {
     func signIn(_ form: SiteSignIn.Form, for target: PairingTarget) async throws -> SiteSignIn.Answer
     /// The one-use code a sign-in waits on (`POST /sign-in/code`): what the site showed.
     func enterSignInCode(_ code: SiteSignIn.Code, for target: PairingTarget) async throws -> SiteSignIn.Answer
+    /// Saved logins matching an open sign-in card (`POST /sign-in/matches`).
+    func signInMatches(_ request: SiteSignIn.MatchesRequest, for target: PairingTarget) async throws
+        -> SiteSignIn.MatchesAnswer
+    /// Sign in with one matched 1Password login (`POST /sign-in/1password`).
+    func signInWithOnePassword(_ request: SiteSignIn.OnePasswordSignIn, for target: PairingTarget) async throws
+        -> SiteSignIn.Answer
+    /// Settings → Vault 1Password status (`GET /vault/1password`).
+    func readOnePasswordStatus() async throws -> VaultOnePassword.Status
+    /// Connect a 1Password service account token (`POST /vault/1password/connect`).
+    func connectOnePassword(_ connect: VaultOnePassword.Connect) async throws -> VaultOnePassword.Status
+    /// Disconnect 1Password (`POST /vault/1password/disconnect`).
+    func disconnectOnePassword() async throws -> VaultOnePassword.Status
 }
 
 extension LifeAPI {
@@ -129,6 +141,25 @@ extension LifeAPI {
         case .value(let read, _): return read
         case .unchanged: return try ThreadRead.parsed(#"{"items":[]}"#)
         }
+    }
+    public func signInMatches(_: SiteSignIn.MatchesRequest, for _: PairingTarget) async throws
+        -> SiteSignIn.MatchesAnswer
+    {
+        SiteSignIn.MatchesAnswer(matches: [])
+    }
+    public func signInWithOnePassword(_: SiteSignIn.OnePasswordSignIn, for _: PairingTarget) async throws
+        -> SiteSignIn.Answer
+    {
+        SiteSignIn.Answer(outcome: .signedIn, why: "signed in")
+    }
+    public func readOnePasswordStatus() async throws -> VaultOnePassword.Status {
+        VaultOnePassword.Status(connected: false, opFound: false, opSupported: false)
+    }
+    public func connectOnePassword(_: VaultOnePassword.Connect) async throws -> VaultOnePassword.Status {
+        VaultOnePassword.Status(connected: false, opFound: false, opSupported: false)
+    }
+    public func disconnectOnePassword() async throws -> VaultOnePassword.Status {
+        VaultOnePassword.Status(connected: false, opFound: false, opSupported: false)
     }
 }
 
@@ -395,6 +426,30 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func enterSignInCode(_ code: SiteSignIn.Code, for target: PairingTarget) async throws -> SiteSignIn.Answer {
         try await client.signIn(code, path: "sign-in/code", for: target)
+    }
+
+    public func signInMatches(_ request: SiteSignIn.MatchesRequest, for target: PairingTarget) async throws
+        -> SiteSignIn.MatchesAnswer
+    {
+        try await client.signInMatches(request, for: target)
+    }
+
+    public func signInWithOnePassword(_ request: SiteSignIn.OnePasswordSignIn, for target: PairingTarget) async throws
+        -> SiteSignIn.Answer
+    {
+        try await client.signIn(request, path: "sign-in/1password", for: target)
+    }
+
+    public func readOnePasswordStatus() async throws -> VaultOnePassword.Status {
+        try await client.readOnePasswordStatus()
+    }
+
+    public func connectOnePassword(_ connect: VaultOnePassword.Connect) async throws -> VaultOnePassword.Status {
+        try await client.connectOnePassword(connect)
+    }
+
+    public func disconnectOnePassword() async throws -> VaultOnePassword.Status {
+        try await client.disconnectOnePassword()
     }
 
     public func submitOwnerComposedMessage(_ card: OwnerComposedMessage, for target: PairingTarget) async throws

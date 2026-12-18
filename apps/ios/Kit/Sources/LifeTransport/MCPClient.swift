@@ -214,13 +214,44 @@ public struct MCPClient: Sendable {
         return WebAddressProof.Answer(data)
     }
 
-    /// One step of his card's sign-in form (`POST /sign-in`, then `POST /sign-in/code`), at 120 s: the Mac starts a clean
-    /// browser and waits on the site. A refusal comes back in Life's own words.
+    /// One step of his card's sign-in form (`POST /sign-in`, `POST /sign-in/code`, `POST /sign-in/1password`), at 120 s:
+    /// the Mac starts a clean browser and waits on the site. A refusal comes back in Life's own words.
     func signIn(_ body: some Encodable, path: String, for target: PairingTarget) async throws -> SiteSignIn.Answer {
         let data = try await files(
             method: "POST", path: path, body: try JSONEncoder().encode(body), type: "application/json", timeout: 120,
             for: target)
         return try JSONDecoder.json().decode(SiteSignIn.Answer.self, from: data)
+    }
+
+    /// Saved logins matching an open sign-in card (`POST /sign-in/matches`). Never cached on disk.
+    func signInMatches(_ body: SiteSignIn.MatchesRequest, for target: PairingTarget)
+        async throws -> SiteSignIn.MatchesAnswer
+    {
+        let data = try await files(
+            method: "POST", path: "sign-in/matches", body: try JSONEncoder().encode(body), type: "application/json",
+            timeout: 30, for: target)
+        return try JSONDecoder.json().decode(SiteSignIn.MatchesAnswer.self, from: data)
+    }
+
+    /// Settings → Vault 1Password status (`GET /vault/1password`). Never in `read_settings`.
+    func readOnePasswordStatus() async throws -> VaultOnePassword.Status {
+        let data = try await files(method: "GET", path: "vault/1password", body: nil, type: nil, timeout: 15)
+        return try JSONDecoder.json().decode(VaultOnePassword.Status.self, from: data)
+    }
+
+    /// Connects a 1Password service account token (`POST /vault/1password/connect`).
+    func connectOnePassword(_ body: VaultOnePassword.Connect) async throws -> VaultOnePassword.Status {
+        let data = try await files(
+            method: "POST", path: "vault/1password/connect", body: try JSONEncoder().encode(body),
+            type: "application/json", timeout: 30)
+        return try JSONDecoder.json().decode(VaultOnePassword.Status.self, from: data)
+    }
+
+    /// Disconnects 1Password (`POST /vault/1password/disconnect`).
+    func disconnectOnePassword() async throws -> VaultOnePassword.Status {
+        let data = try await files(
+            method: "POST", path: "vault/1password/disconnect", body: Data(), type: "application/json", timeout: 15)
+        return try JSONDecoder.json().decode(VaultOnePassword.Status.self, from: data)
     }
 
     /// One exchange with Life's file door, with the pairing's bearer, again once with a fresh one after a 401.
@@ -246,11 +277,15 @@ public struct MCPClient: Sendable {
             case 401:
                 guard attempt == 0 else { throw MCPError.notPaired }
                 bearer = try await session.refreshed(rejecting: bearer, of: pairing)
-            // His sign-in form's refusals are Life's own words (`sign-in-routes.ts`): never his password or code.
-            case let status where path.hasPrefix("sign-in") && [400, 403, 409, 413].contains(status):
+            // His sign-in and vault refusals are Life's own words (`sign-in-routes.ts`, `vault-routes.ts`): never secrets.
+            case let status
+            where (path.hasPrefix("sign-in") || path.hasPrefix("vault/"))
+                && [400, 403, 409, 413].contains(status):
                 throw MCPError.failed(String(decoding: data.prefix(400), as: UTF8.self))
             case 404 where path.hasPrefix("sign-in"):
                 throw MCPError.failed("Life on your computer can’t sign in to websites yet: update it.")
+            case 404 where path.hasPrefix("vault/"):
+                throw MCPError.failed("Life on your computer doesn’t support Vault yet: update it.")
             case 413: throw MCPError.failed("Too large: Life takes files up to 25 MB.")
             case 404: throw MCPError.failed("Life no longer has this file.")
             case 410: throw MCPError.gone
