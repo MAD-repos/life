@@ -1,5 +1,6 @@
 import { newId } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
+import { log } from "../../core/log";
 import type { MatterNow } from "../../records/matter-event";
 import { MatterEvent } from "../../records/matter-event";
 import { deletionsNow } from "../corrections/corrections";
@@ -10,6 +11,7 @@ import type { InstantOf, MatterFold } from "./matter-events";
 import {
   emptyMatterFold,
   foldMatterEvents,
+  isUnprovedPaymentClose,
   recordInstantsNow,
   uncarriedOpenMattersOf,
 } from "./matter-events";
@@ -27,6 +29,7 @@ const tryMatterGroup = (
   opts: AppendEventsOptions
 ) => {
   const refused: AppendedMatterEvents["refused"] = [];
+  const unprovedPaymentMatters: string[] = [];
   const expected = opts.expectedRevisions?.get(matterId);
   if (
     expected !== undefined &&
@@ -36,6 +39,7 @@ const tryMatterGroup = (
       pending: [] as MatterEvent[],
       refused: group.map((draft) => ({ draft, reason: "stale" as const })),
       trial: state,
+      unprovedPaymentMatters,
     };
   }
   const trial: MatterFold = {
@@ -66,8 +70,13 @@ const tryMatterGroup = (
       continue;
     }
     const n = trial.refused.length;
-    foldMatterEvents(trial, [event], instants, d);
+    foldMatterEvents(trial, [event], instants, d, {
+      enforcePaymentProof: true,
+    });
     if (trial.refused.length > n) {
+      if (before !== undefined && isUnprovedPaymentClose(before, event)) {
+        unprovedPaymentMatters.push(matterId);
+      }
       refused.push({ draft, reason: "not_accepted" });
     } else {
       pending.push(event);
@@ -88,9 +97,10 @@ const tryMatterGroup = (
         ...group.map((draft) => ({ draft, reason: "uncarried" as const })),
       ],
       trial: state,
+      unprovedPaymentMatters,
     };
   }
-  return { after, pending, refused, trial };
+  return { after, pending, refused, trial, unprovedPaymentMatters };
 };
 
 const HEX = 16;
@@ -142,7 +152,9 @@ export const projectMatterDrafts = (
   const events = drafts.map((d, i) =>
     MatterEvent.parse({ ...d, id: draftEventIdOf(i + 1) })
   );
-  foldMatterEvents(fold, events, instants, NO_DELETIONS);
+  foldMatterEvents(fold, events, instants, NO_DELETIONS, {
+    enforcePaymentProof: true,
+  });
   const id = drafts[0]?.matterId ?? existing?.id;
   return id ? fold.byId.get(id) : undefined;
 };
@@ -166,6 +178,13 @@ export function appendMatterEvents(
       const matters = new Map<string, MatterNow>();
       for (const [matterId, group] of groups) {
         const res = tryMatterGroup(matterId, group, state, instants, d, opts);
+        for (const rejectedMatter of res.unprovedPaymentMatters) {
+          log("matter.observer_rejected", {
+            matter: rejectedMatter,
+            reason: "unsupported_payment_claim",
+            rejectionKind: "fold",
+          });
+        }
         refused.push(...res.refused);
         if (!(res.pending.length > 0 && res.after)) {
           continue;

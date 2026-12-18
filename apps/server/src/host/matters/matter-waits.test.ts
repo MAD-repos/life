@@ -296,6 +296,7 @@ test("one-watch-narrow-code-close: narrow ends:true watch closes by code with ra
   expect(closedLog?.closed).toEqual({
     at: now.toISOString(),
     ending: "done",
+    paidBy: "payments:p-deposit",
     proof: "code",
     refs: [
       {

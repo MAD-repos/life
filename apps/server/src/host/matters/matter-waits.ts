@@ -342,6 +342,7 @@ function isClosedByCode(w: Waiting, source: RawRef, at: string, file: string) {
       ending: "done",
       kind: "closed",
       matterId: w.id,
+      ...(source.channel === "payments" ? { paidBy: source.ref } : {}),
       refs: [
         {
           at: source.at,

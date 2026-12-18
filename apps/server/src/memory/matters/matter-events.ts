@@ -1,5 +1,4 @@
 import { readAppended } from "../../core/jsonl";
-import { log } from "../../core/log";
 import type {
   MatterClosureProof,
   MatterNow,
@@ -173,8 +172,15 @@ export const hasFullPaymentProof = (
 ): boolean =>
   fullPaymentProofOf(m, candidatePaidBy, isCandidatePartial) !== undefined;
 
+/** Whether `m` is an open payment matter with a deadline and no full payment proof yet: kept due in sweep so an unpaid demand never goes silent. Pure. */
+export const isUnprovedDatedPaymentMatter = (m: MatterNow): boolean =>
+  isOpenMatter(m) &&
+  isPaymentMatterState(m) &&
+  !hasFullPaymentProof(m) &&
+  Boolean(m.deadline);
+
 /** Whether `e` would close an open payment matter `"done"` (directly or by fold-closing its last actionable step) without non-partial `paidBy` proof. Pure. */
-function isUnprovedPaymentClose(m: MatterNow, e: MatterEvent): boolean {
+export function isUnprovedPaymentClose(m: MatterNow, e: MatterEvent): boolean {
   if (e.by === "owner" || !isPaymentMatterState(m)) {
     return false;
   }
@@ -206,12 +212,13 @@ function isUnprovedPaymentClose(m: MatterNow, e: MatterEvent): boolean {
   return false;
 }
 
-/** Applies `step_ended` and fold-closes an open matter once its last actionable step ends, obeying the same guards as `closed` (`rejectedClosures`, `isOnRaisingLineOnly`, `isPastHold`, and non-partial `paidBy` proof on payment matters). Pure. */
+/** Applies `step_ended` and fold-closes an open matter once its last actionable step ends, obeying the same guards as `closed` (`rejectedClosures`, `isOnRaisingLineOnly`, `isPastHold`, and on new writes non-partial `paidBy` proof on payment matters). Pure. */
 function foldStepEnded(
   m: MatterNow,
   e: EventOf<"step_ended">,
   holds: ReadonlyMap<string, MatterEvent>,
-  instants: InstantOf
+  instants: InstantOf,
+  enforcePaymentProof = false
 ): MatterNow {
   const steps = m.steps.map((s) =>
     s.id === e.step
@@ -246,6 +253,7 @@ function foldStepEnded(
   const foldPaidBy = fullPaymentProofOf(next, e.paidBy, e.isPartialPayment);
   if (e.by !== "owner") {
     if (
+      enforcePaymentProof &&
       ending === "done" &&
       isPaymentMatterState(next) &&
       foldPaidBy === undefined
@@ -565,12 +573,13 @@ const isOnRaisingLineOnly = (m: MatterNow, e: MatterEvent) =>
     (e.kind === "closed" && e.ending === "done" && !e.why)) &&
   e.refs.every((r) => isDerivedRefOf(r.ref) || r.ref === m.primary.ref);
 
-/** Whether `e` applies to `m` (none yet: only an `opened`), given his holds on its fields. */
+/** Whether `e` applies to `m` (none yet: only an `opened`), given his holds on its fields. `enforcePaymentProof` applies only on new writes, never when replaying stored historical events. */
 function isAcceptedOf(
   m: MatterNow | undefined,
   e: MatterEvent,
   holds: readonly MatterEvent[],
-  instants: InstantOf
+  instants: InstantOf,
+  enforcePaymentProof = false
 ) {
   const isValid = m
     ? (VALID[e.kind] as (m: MatterNow, e: MatterEvent) => boolean)(m, e)
@@ -580,7 +589,7 @@ function isAcceptedOf(
     (e.by === "owner" ||
       (hasRawRef(e) &&
         !(m && isOnRaisingLineOnly(m, e)) &&
-        !(m && isUnprovedPaymentClose(m, e)) &&
+        !(enforcePaymentProof && m && isUnprovedPaymentClose(m, e)) &&
         holds.every((h) => isPastHold(e, h, instants))))
   );
 }
@@ -626,7 +635,8 @@ function applyOneEvent(
   e: MatterEvent,
   holds: ReadonlyMap<string, MatterEvent>,
   instants: InstantOf,
-  d: Deletions
+  d: Deletions,
+  enforcePaymentProof = false
 ): MatterNow {
   if (!m) {
     return openedOf(e as EventOf<"opened">);
@@ -638,37 +648,35 @@ function applyOneEvent(
   ) => MatterNow;
   const next =
     e.kind === "step_ended"
-      ? foldStepEnded(m, e, holds, instants)
+      ? foldStepEnded(m, e, holds, instants, enforcePaymentProof)
       : apply(m, e, d);
   return { ...next, lastEventAt: e.at, revision: m.revision + 1 };
 }
 
-/** `events` (in log order) folded into `fold`, in place, and returned. The combining rule: his event on a field beats every later event of Life's (a model's, code's) on it until his next one on it (his hand-back gives control back), and his ending corrects Life's; Life's events rest on raw evidence (an opening's primary too), a close or closing on Life's needs a record newer than it by `instants`, the record's own instant; a merged matter is never reopened; an event that changes nothing valid is refused. Resumable: the matter index (`matter-index.ts`) folds only new lines. */
+/** `events` (in log order) folded into `fold`, in place, and returned. The combining rule: his event on a field beats every later event of Life's (a model's, code's) on it until his next one on it (his hand-back gives control back), and his ending corrects Life's; Life's events rest on raw evidence (an opening's primary too), a close or closing on Life's needs a record newer than it by `instants`, the record's own instant; a merged matter is never reopened; an event that changes nothing valid is refused. Resumable: the matter index (`matter-index.ts`) folds only new lines. Pass `enforcePaymentProof: true` on new writes only so historical log replays never reinterpret stored closes. */
 export function foldMatterEvents(
   fold: MatterFold,
   events: readonly MatterEvent[],
   instants: InstantOf,
-  d: Deletions
+  d: Deletions,
+  opts?: { enforcePaymentProof?: boolean }
 ) {
+  const enforcePaymentProof = opts?.enforcePaymentProof === true;
   const { accepted, byId, holds, refused } = fold;
   for (const e of events) {
     const m = byId.get(e.matterId);
     const keys = fieldsOf(e).map((f) => `${e.matterId} ${f}`);
     const held = keys.flatMap((k) => holds.get(k) ?? []);
-    if (!isAcceptedOf(m, e, held, instants)) {
-      if (m !== undefined && isUnprovedPaymentClose(m, e)) {
-        log("matter.observer_rejected", {
-          matter: e.matterId,
-          reason: "unsupported_payment_claim",
-          rejectionKind: "fold",
-        });
-      }
+    if (!isAcceptedOf(m, e, held, instants, enforcePaymentProof)) {
       refused.push(e.id);
       continue;
     }
     byId.set(
       e.matterId,
-      withWritersOf(applyOneEvent(m, e, holds, instants, d), e)
+      withWritersOf(
+        applyOneEvent(m, e, holds, instants, d, enforcePaymentProof),
+        e
+      )
     );
     const list = accepted.get(e.matterId);
     if (list) {
@@ -728,6 +736,7 @@ export const uncarriedOpenMattersOf = (
       isOpenMatter(m) &&
       !m.watch &&
       !m.steps.some((s) => s.owes === "owner" && isOwed(s)) &&
+      !isUnprovedDatedPaymentMatter(m) &&
       !hasLiveLease(m.id)
   );
 /** The log's events in order, each line parsed once per process (`readAppended`). */

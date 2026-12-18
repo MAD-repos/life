@@ -21,15 +21,22 @@ import {
 import {
   emptyMatterFold,
   foldMatterEvents,
+  uncarriedOpenMattersOf,
 } from "../../memory/matters/matter-events";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { observeMatter } from "../../memory/matters/matter-observer";
 import type { ObserverReaders } from "../../memory/matters/matter-observer-readers";
 import {
+  dueAtOf,
+  dueMatters,
   quietSteplessClosuresOf,
   sweepMatters,
 } from "../../memory/matters/matter-sweep";
-import { appendMatterEvents } from "../../memory/matters/matter-writer";
+import {
+  appendMatterEvent,
+  appendMatterEvents,
+  projectMatterDrafts,
+} from "../../memory/matters/matter-writer";
 import { laterUntilOf } from "../../memory/owner-requests/defer-owner-request";
 import {
   CORRECTIONS,
@@ -1250,7 +1257,57 @@ test("S1 fold-close guard: dropping Pay 450 and ending the waiting step done wit
     probe.applied[0]?.steps.find((s) => s.kind === "waiting_on_someone")?.ending
   ).toBeUndefined();
 
-  // Defense-in-depth: even raw `step_ended` events in foldMatterEvents cannot fold-close a payment matter without `paidBy`.
+  // Stored historical replay vs new-write guard:
+  // 1. Replaying a stored historical unproved `closed` "done" event (or step fold-close) keeps the matter closed
+  //    (never reinterpreting historical logs on rebuild) and emits zero rejection logs.
+  const replayLogsBefore = logEvents<{
+    matter?: string;
+    reason: string;
+    rejectionKind?: string;
+  }>(logFileOf(now.toISOString()), "matter.observer_rejected").filter(
+    (e) => e.rejectionKind === "fold"
+  ).length;
+  const historicalFold = emptyMatterFold();
+  foldMatterEvents(
+    historicalFold,
+    [
+      {
+        at: "2026-12-18T08:00:00.000Z",
+        by: "model",
+        evidence: "strong",
+        goal: "450 EUR paid",
+        id: "mev_0000000000a1",
+        impact: "high",
+        isPayment: true,
+        kind: "opened",
+        matterId: "matter_0000000000a1",
+        matterKey: "historical-unproved-payment",
+        origin: "inferred",
+        people: [],
+        primary: { at: "2026-12-18T08:00:00.000Z", ref: demandRef },
+        projects: [],
+        title: "Historical payment",
+      },
+      {
+        at: "2026-12-18T14:30:00.000Z",
+        by: "model",
+        ending: "done",
+        id: "mev_0000000000a2",
+        kind: "closed",
+        matterId: "matter_0000000000a1",
+        refs: [{ at: "2026-12-18T14:30:00.000Z", ref: reminderRef }],
+      },
+    ],
+    () => undefined,
+    NO_DELETIONS
+  );
+  expect(historicalFold.byId.get("matter_0000000000a1")?.lifecycle).toBe(
+    "closed"
+  );
+  expect(historicalFold.refused).toEqual([]);
+
+  // 2. Under `enforcePaymentProof: true` (new writes / projectMatterDrafts), raw `step_ended` events cannot fold-close
+  //    a payment matter without `paidBy`, and pure fold/draft projection emits zero logs.
   const directFold = emptyMatterFold();
   foldMatterEvents(
     directFold,
@@ -1316,45 +1373,97 @@ test("S1 fold-close guard: dropping Pay 450 and ending the waiting step done wit
       },
     ],
     () => undefined,
-    NO_DELETIONS
+    NO_DELETIONS,
+    { enforcePaymentProof: true }
   );
   expect(directFold.byId.get(matter.id)?.lifecycle).toBe("open");
   expect(directFold.refused).toContain("mev_000000000005");
+  projectMatterDrafts(matter, [
+    {
+      at: "2026-12-18T14:30:00.000Z",
+      by: "model",
+      ending: "done",
+      kind: "closed",
+      matterId: matter.id,
+      refs: [{ at: "2026-12-18T14:30:00.000Z", ref: reminderRef }],
+    },
+  ]);
+  const foldLogsAfterPure = logEvents<{
+    matter?: string;
+    reason: string;
+    rejectionKind?: string;
+  }>(logFileOf(now.toISOString()), "matter.observer_rejected").filter(
+    (e) => e.rejectionKind === "fold"
+  ).length;
+  expect(foldLogsAfterPure).toBe(replayLogsBefore);
+
+  // 3. The writer path (`appendMatterEvent`) enforces the guard and logs the fold refusal ONCE.
+  appendMatterEvents(opened.events, { evidence: opened.readInRun });
+  const refusedWrite = appendMatterEvent(
+    {
+      at: "2026-12-18T14:30:00.000Z",
+      by: "model",
+      ending: "done",
+      kind: "closed",
+      matterId: matter.id,
+      refs: [{ at: "2026-12-18T14:30:00.000Z", ref: reminderRef }],
+    },
+    {
+      evidence: new Map([
+        [reminderRef, { record: "raw", text: "Dernier rappel: 450 EUR." }],
+      ]),
+    }
+  );
+  expect(refusedWrite).toEqual({ refused: "not_accepted" });
   const foldLogged = logEvents<{
     at: string;
     matter?: string;
     reason: string;
     rejectionKind?: string;
-  }>(logFileOf(now.toISOString()), "matter.observer_rejected");
-  expect(foldLogged).toContainEqual(
-    expect.objectContaining({
-      matter: matter.id,
-      reason: "unsupported_payment_claim",
-      rejectionKind: "fold",
-    })
+  }>(logFileOf(now.toISOString()), "matter.observer_rejected").filter(
+    (e) => e.rejectionKind === "fold" && e.matter === matter.id
   );
+  expect(foldLogged).toHaveLength(1);
+  expect(foldLogged[0]).toMatchObject({
+    matter: matter.id,
+    reason: "unsupported_payment_claim",
+    rejectionKind: "fold",
+  });
 
-  // Reviewer's 4-step scenario through +8 quiet days: even if an unproved payment matter sits with every step ended
-  // (e.g., Pay 450 dropped and waiting step ended without full paidBy), quietSteplessClosuresOf and sweepMatters at +8 days
-  // NEVER close it "done" (nor "dropped") — it stays open so it surfaces to the owner.
+  // 4. Reviewer's 4-step scenario past QUIET_DAYS (+10 days): even when an unproved payment matter sits with every
+  //    step ended and no watch/nextLook, `quietSteplessClosuresOf` and `sweepMatters` at +10 days NEVER close it "done"
+  //    (nor "dropped"). Instead, `dueAtOf` and `dueMatters` keep it due for sweep re-review at its deadline and
+  //    `uncarriedOpenMattersOf` treats it as carried rather than silent/uncarried.
   const steplessUnproved = {
     ...matter,
+    nextLook: null,
     steps: matter.steps.map((s) => ({
       ...s,
       endedBy: "model" as const,
       ending: "dropped" as const,
     })),
+    watch: undefined,
   };
-  const eightDaysLater = new Date(now.getTime() + 8 * DAY);
-  expect(quietSteplessClosuresOf([steplessUnproved], eightDaysLater)).toEqual(
-    []
+  expect(uncarriedOpenMattersOf([steplessUnproved], () => false)).toEqual([]);
+  expect(dueAtOf(steplessUnproved)).toBe(
+    deadlineInstantMsOf(
+      steplessUnproved.deadline as string,
+      steplessUnproved.lastEventAt
+    ) as number
   );
-  appendMatterEvents(opened.events, { evidence: opened.readInRun });
+  const tenDaysLater = new Date(now.getTime() + 10 * DAY);
+  expect(
+    dueMatters([steplessUnproved], {
+      now: tenDaysLater,
+      policyHashFor: () => steplessUnproved.policyHash,
+    }).map((m) => m.id)
+  ).toEqual([matter.id]);
+  expect(quietSteplessClosuresOf([steplessUnproved], tenDaysLater)).toEqual([]);
   appendMatterEvents(probe.events, { evidence: probe.readInRun });
-  setSystemTime(eightDaysLater);
+  setSystemTime(tenDaysLater);
   const quietSweep = await sweepMatters({
     ask: () => Promise.resolve({ actions: [] }),
-    now: eightDaysLater,
+    now: tenDaysLater,
     persist: true,
     readers: emptyReaders(),
   });

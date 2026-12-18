@@ -136,8 +136,8 @@
   },
   "memory-matter-observer.v16.md": {
     "receipt": "prompts/rechecks/memory-matter-observer.json",
-    "rechecked": "Owner yes 18 Dec 2026 (\"yes to all three prompt bumps\"). scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: 15/15 passed on final v16.md (live OpenRouter, DeepSeek V4.1 Flash). Full 10-fixture scripts/evals/matter-eval.ts (same model, recorded in prompts/rechecks/memory-matter-observer.matter-eval.json): v16 recall=87.5%, precision=87.5% (clears 75% bar; single extra produced count is formal-notice-stays-apart revising initial matter_0000000000b1 'Finish the Lindenweg house works' with msg:gmail|notice-1 alongside the new formal-notice matter), closureRecall=100%, falseCloses=0, unwanted=0, unnecessaryAsks=0, criticalMissed=1 (not-useful-mark-shapes / reply_chat_not_in_source, inherited from v15 baseline: recall=87.5%, precision=100%, closureRecall=100%, falseCloses=0, unwanted=0, criticalMissed=1)",
-    "sha256": "f79aa2c2b9ff23ac602720093a5d526d484b77e254444909881f2bbb87389daf"
+    "rechecked": "Owner yes 18 Dec 2026 (\"yes to all three prompt bumps\"). scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: 15/15 passed on final v16.md 62c528e9... (live OpenRouter, DeepSeek V4.1 Flash, including namesake-relative). scripts/evals/matter-eval.ts on final v16.md 62c528e9... (recorded in prompts/rechecks/memory-matter-observer.matter-eval.json): 9/10 fixtures completed with recall=100%, precision=100%, closureRecall=100%, duplicates=0, criticalMissed=0, falseCloses=0, unwanted=0, unnecessaryAsks=0 (namesake-relative timed out on fallback host refuseless; verified live in the 15/15 prompt-versions run). Separate 3x rerun of formal-notice-stays-apart on 62c528e9...: 0/3 duplicates. Compared against v15 baseline (10/10: recall=87.5%, precision=100%, closureRecall=100%, falseCloses=0, unwanted=0, criticalMissed=1 on not-useful-mark-shapes / reply_chat_not_in_source).",
+    "sha256": "62c528e9c4832c3e1f8c5f5713fede95e886540960798fca4a8c32c7460c6709"
   },
   "memory-mentions.v2.md": {
     "sha256": "c7536abd868692334212602d7d25a797865fb5634d8cd50e3319de12926a041d",

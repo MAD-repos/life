@@ -13,6 +13,7 @@ import {
 } from "../ledger/instructions";
 import { readPeople } from "../people/read-people";
 import { MATTER_LOG } from "../store/memory-paths";
+import { deadlineInstantMsOf } from "../time/deadlines";
 import { localDate } from "../time/zone-store";
 import type { AskPreferences, GateMatter } from "./matter-delivery";
 import { askLookOf, readGateMatters } from "./matter-delivery";
@@ -23,6 +24,7 @@ import {
   isEligibleForMatterReview,
   isOpenMatter,
   isPaymentMatterState,
+  isUnprovedDatedPaymentMatter,
 } from "./matter-events";
 import {
   readMatterById,
@@ -46,12 +48,16 @@ export const MIN_SWEEP_MATTERS = 25;
 export const SWEEP_NIGHTS = 7;
 const RETRY_AFTER = DAY;
 
-/** When an active matter is next due: only its explicit `nextLook`, active watch fallback, or `askLookOf` (no synthetic 14/30/90d private rechecks). */
+/** When an active matter is next due: its explicit `nextLook`, active watch fallback, `askLookOf`, or deadline for an unproved open payment matter (so an unpaid demand never goes silent). */
 export const dueAtOf = (m: GateMatter, prefs?: AskPreferences) =>
   Math.min(
     m.nextLook ? Date.parse(m.nextLook) : Number.POSITIVE_INFINITY,
     m.watch?.until ? Date.parse(m.watch.until) : Number.POSITIVE_INFINITY,
-    askLookOf(m, prefs) ?? Number.POSITIVE_INFINITY
+    askLookOf(m, prefs) ?? Number.POSITIVE_INFINITY,
+    isUnprovedDatedPaymentMatter(m) && m.deadline
+      ? (deadlineInstantMsOf(m.deadline, m.lastEventAt) ??
+          Number.POSITIVE_INFINITY)
+      : Number.POSITIVE_INFINITY
   );
 
 /** Due active matters: owed tonight first, open before closing, oldest due before policy-stale; the dynamic cap drains within `SWEEP_NIGHTS`. */
@@ -84,6 +90,7 @@ export function dueMatters(
         isNextLook,
         isOwedTonight:
           (askLookOf(m, opts.prefs) ?? Number.POSITIVE_INFINITY) <= nowMs ||
+          (isUnprovedDatedPaymentMatter(m) && dueAt <= nowMs) ||
           dueAt <= owedBefore,
         m,
       });
