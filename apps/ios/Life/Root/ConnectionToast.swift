@@ -87,11 +87,12 @@ private struct ConnectionToast: ViewModifier {
         if door?.selectedTab == .messaging { return notice.messagingWords }
         let waiting = life.cards.queued.entries.count
         let answers = waiting == 1 ? "1 answer waits" : "\(waiting) answers wait"
-        return [
-            "Messages in your name aren’t sent until your computer answers.",
-            waiting > 0 ? "\(answers) for your computer." : nil,
+        let lines: [String?] = [
+            UICopy.offlineNoSend,
+            waiting > 0 ? "\(answers) for your computer. \(PhoneCopy.offlineChangedNote)" : nil,
             "Nothing is lost.",
-        ].compactMap(\.self).joined(separator: "\n")
+        ]
+        return lines.compactMap(\.self).joined(separator: "\n")
     }
 }
 

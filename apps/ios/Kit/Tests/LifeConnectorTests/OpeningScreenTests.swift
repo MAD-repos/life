@@ -378,3 +378,67 @@ private extension OpeningScreen {
     opening.showLess(.now)
     #expect(!opening.showsMore.contains(.now))
 }
+
+@Test func showMoreUnfoldsTenRowsAtATimeAndPersistsAcrossEncodeDecode() throws {
+    let refs = (1...25).map { ("d\($0)", "agent question") }
+    var opening = OpeningScreen()
+    opening.came(at: t0)
+    opening.take(try read(refs, opening: refs.map(\.0)), at: t0)
+    let part = try #require(opening.parts.first { $0.part == .now })
+
+    #expect(opening.visibleRows(for: part).count == 3)
+    #expect(opening.remainingCount(for: part) == 22)
+    #expect(opening.nextPageCount(for: part) == 10)
+    #expect(!opening.showsMore.contains(.now))
+
+    opening.showMore(.now)
+    #expect(opening.visibleRows(for: part).count == 13)
+    #expect(opening.remainingCount(for: part) == 12)
+    #expect(opening.nextPageCount(for: part) == 10)
+    #expect(opening.showsMore.contains(.now))
+
+    opening.showMore(.now)
+    #expect(opening.visibleRows(for: part).count == 23)
+    #expect(opening.remainingCount(for: part) == 2)
+    #expect(opening.nextPageCount(for: part) == 2)
+
+    let encoded = try JSONEncoder().encode(opening)
+    let decoded = try JSONDecoder().decode(OpeningScreen.self, from: encoded)
+    let decodedPart = try #require(decoded.parts.first { $0.part == .now })
+    #expect(decoded.visibleRows(for: decodedPart).count == 23)
+    #expect(decoded.remainingCount(for: decodedPart) == 2)
+
+    opening.showMore(.now)
+    #expect(opening.visibleRows(for: part).count == 25)
+    #expect(opening.remainingCount(for: part) == 0)
+    #expect(opening.nextPageCount(for: part) == 0)
+
+    opening.showLess(.now)
+    #expect(opening.visibleRows(for: part).count == 3)
+    #expect(opening.remainingCount(for: part) == 22)
+    #expect(!opening.showsMore.contains(.now))
+}
+
+@Test func greetingHeadlineSplitsAllClearSubtitleCleanly() throws {
+    var empty = OpeningScreen()
+    #expect(empty.greetingHeadline == "Hi" && empty.greetingSubtitle == nil)
+
+    empty.came(at: t0)
+    empty.take(try read([], opening: []), at: t0)
+    #expect(empty.greeting == "Hi Kit! Nothing's waiting on you.")
+    #expect(empty.greetingHeadline == "Hi Kit!")
+    #expect(empty.greetingSubtitle == "Nothing’s waiting on you.")
+
+    var plainAllClear = OpeningScreen()
+    plainAllClear.came(at: t0)
+    let wire = try ThreadRead.parsed(
+        #"{"opening":{"greeting":"Hi. Nothing's waiting on you.","asks":[],"parts":[]},"items":[]}"#)
+    plainAllClear.take(wire, at: t0)
+    #expect(plainAllClear.greetingHeadline == "Hi")
+    #expect(plainAllClear.greetingSubtitle == "Nothing’s waiting on you.")
+
+    var active = OpeningScreen()
+    active.came(at: t0)
+    active.take(try read([("d1", "agent question")], opening: ["d1"]), at: t0)
+    #expect(active.greetingHeadline == "Hi Kit!" && active.greetingSubtitle == nil)
+}

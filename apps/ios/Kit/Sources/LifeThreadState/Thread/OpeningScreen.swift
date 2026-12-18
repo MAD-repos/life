@@ -10,6 +10,8 @@ import Foundation
 public struct OpeningScreen: Codable, Equatable, Sendable {
     public static let cleanAfter: TimeInterval = 5 * 60
     public static let cap = 3
+    /// How many additional rows each tap on "Show N more" unfolds (Group 1 Home).
+    public static let pageStep = 10
     private static let keptGreetings = 100
 
     /// One part of this opening as Life says it: its line, its first `cap` rows and the rest behind the pill.
@@ -27,8 +29,10 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
     public private(set) var greeting: String?
     /// The parts of this opening: they keep their rows while he answers them (each row shows its own state).
     public private(set) var parts: [Part] = []
-    /// The parts whose rest of asks shows, on their "Show N more" tap.
-    public private(set) var showsMore: Set<OpeningPart> = []
+    /// How many held-back rows of each part are currently unfolded (persisted across a short relaunch).
+    private var shownExtra: [OpeningPart: Int] = [:]
+    /// The parts with at least one unfolded page on their "Show N more" tap.
+    public var showsMore: Set<OpeningPart> { Set(shownExtra.filter { $0.value > 0 }.keys) }
     /// What waits on him that Life brought since the opening (new to the `now` part in a later read, never a your move
     /// card), each with when it came: the newest shows unfolded at the bottom of the thread, led by its context (the
     /// prototype's `bring`).
@@ -73,10 +77,52 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
     /// inactive -> background transitions never extend a sitting.
     public mutating func left(at now: Date) { if leftAt == nil { leftAt = now } }
 
-    /// Unfolds the rest of `part`'s asks in place.
-    public mutating func showMore(_ part: OpeningPart) { showsMore.insert(part) }
+    /// Unfolds up to `pageStep` more of `part`'s asks in place.
+    public mutating func showMore(_ part: OpeningPart) {
+        let current = shownExtra[part] ?? 0
+        if let available = parts.first(where: { $0.part == part })?.more.count, available > 0 {
+            shownExtra[part] = min(available, current + Self.pageStep)
+        } else {
+            shownExtra[part] = current + Self.pageStep
+        }
+    }
     /// Folds `part` back to its first asks.
-    public mutating func showLess(_ part: OpeningPart) { showsMore.remove(part) }
+    public mutating func showLess(_ part: OpeningPart) { shownExtra.removeValue(forKey: part) }
+
+    /// How many held-back rows of `part` are currently unfolded.
+    public func shownMoreCount(for part: Part) -> Int { min(part.more.count, shownExtra[part.part] ?? 0) }
+
+    /// The rows currently shown for `part`: its first `cap` plus any unfolded pages.
+    public func visibleRows(for part: Part) -> [CardRow] {
+        let extra = shownMoreCount(for: part)
+        return extra > 0 ? part.top + Array(part.more.prefix(extra)) : part.top
+    }
+
+    /// How many rows of `part` remain hidden behind "Show N more".
+    public func remainingCount(for part: Part) -> Int { max(0, part.more.count - shownMoreCount(for: part)) }
+
+    /// How many rows the next tap on "Show N more" will reveal (at most `pageStep`).
+    public func nextPageCount(for part: Part) -> Int { min(Self.pageStep, remainingCount(for: part)) }
+
+    /// Large display headline of the opening greeting: splits an all-clear greeting like
+    /// `"Hi. Nothing's waiting on you."` into `"Hi"` + subtitle so the all-clear line never renders in 64pt type.
+    public var greetingHeadline: String { splitGreeting.headline }
+
+    /// Optional calm subtitle under the greeting headline when nothing is waiting on the owner.
+    public var greetingSubtitle: String? { splitGreeting.subtitle }
+
+    private var splitGreeting: (headline: String, subtitle: String?) {
+        let raw = greeting?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "Hi"
+        guard !raw.isEmpty else { return ("Hi", nil) }
+        let normalized = raw.replacingOccurrences(of: "'", with: "’")
+        let allClear = "Nothing’s waiting on you."
+        if let range = normalized.range(of: allClear) {
+            var head = String(normalized[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if head.hasSuffix(".") { head.removeLast() }
+            return (head.isEmpty ? "Hi" : head, allClear)
+        }
+        return (raw, nil)
+    }
 
     /// The app is in front again: true when the screen opened clean (the first time, or after `cleanAfter` away).
     @discardableResult

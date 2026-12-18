@@ -148,6 +148,17 @@ nonisolated public enum PhoneCopy {
     public static func inTrayOnComputer(_ title: String) -> String {
         "In Life’s tray on your computer: \(title)"
     }
+    /// Row long-press menu action that copies the row’s title.
+    public static let copyTitle: String = "Copy title"
+    /// Subheadings inside the expanded "Done, or still on?" Home section.
+    public static let looksDone: String = "Looks done"
+    public static let stillOpen: String = "Still open"
+    /// Pinned header pill that folds an expanded Home section back to its first rows.
+    public static let showLess: String = "Show less"
+    /// Remaining row count inside the "Show 10 more" pill.
+    public static func moreLeft(_ count: Int) -> String { "\(count) left" }
+    /// Expanded offline toast reassurance for queued answers (SHARED-RULES §5).
+    public static let offlineChangedNote: String = "If anything changed, Life shows it again before closing it."
 
     /// How long a mute lasts, as its choice says it.
     public static func mute(_ mute: ChatMarkTap.Mute) -> String {

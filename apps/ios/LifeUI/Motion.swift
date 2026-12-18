@@ -43,11 +43,16 @@ public enum Motion {
     /// A cross-fade (`standard`), carrying its own animation: what every transition becomes under Reduce Motion, where
     /// `motion(_:value:)` gives none, and the way a read's faces change.
     public static let fade = AnyTransition.opacity.animation(standard)
+    /// Fades in without an outgoing fade, so collapsing rows never overlap sections moving up beneath them.
+    public static let fadeInOnly = AnyTransition.asymmetric(insertion: fade, removal: .identity)
     /// Something landing in the thread (a row, one of Life's blocks): rises 8 pt from blur, as the prototype's `rise`;
     /// leaves with `leave`. A cross-fade under Reduce Motion (`appears`).
     public static let arrives = AnyTransition.modifier(
         active: Blurred(amount: 1), identity: Blurred(amount: 0)
     ).animation(rise)
+    /// A list row that rises from blur on insertion and vanishes immediately on collapse so sections returning below
+    /// never overlap outgoing rows.
+    public static let arrivesRow = AnyTransition.asymmetric(insertion: arrives, removal: .identity)
     /// A face landing where a voice was unknown: it pops into its disc.
     public static let lands = AnyTransition.scale(scale: 0.6).combined(with: .opacity).animation(react)
     /// One run of light along the path sound is taking (the Pendant's page).
@@ -126,17 +131,20 @@ private struct ReduceMotionAnimation<Value: Equatable>: ViewModifier {
 private struct Appears: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let transition: AnyTransition
+    let reduced: AnyTransition
 
     func body(content: Content) -> some View {
-        content.transition(reduceMotion ? Motion.fade : transition)
+        content.transition(reduceMotion ? reduced : transition)
     }
 }
 
 extension View {
     /// How a view comes and goes (`Motion.appears` for a row or group), a cross-fade under Reduce Motion: the one way to
     /// give a view a transition.
-    public func appears(_ transition: AnyTransition = Motion.appears) -> some View {
-        modifier(Appears(transition: transition))
+    public func appears(_ transition: AnyTransition = Motion.appears, reduced: AnyTransition = Motion.fade)
+        -> some View
+    {
+        modifier(Appears(transition: transition, reduced: reduced))
     }
 
     /// A view whose face changes with `face` (a sheet's phase, an action's state): the old face fades out as the new

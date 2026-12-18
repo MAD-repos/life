@@ -13,6 +13,7 @@ struct ThreadView: View {
     @State private var viewport: CGFloat = 0
     @State private var isKeyboardShown = false
     @State private var measured: TargetFrame?
+    @State private var threadTopY: CGFloat = 0
     @Environment(\.designCatalog) private var catalog
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.calendar) private var calendar
@@ -20,8 +21,23 @@ struct ThreadView: View {
     @Environment(LifeStore.self) private var life
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(Toasts.self) private var toasts: Toasts?
+
+    /// Top inset applied outside the scroll viewport so floating toasts (`ToastHost`) stay clear of "Hi", rows, and
+    /// pinned section headers both at rest and when tapped open (SHARED-RULES §5, Group 1 Home).
+    private var toastClearance: CGFloat {
+        guard let toasts, !toasts.stack.shown.isEmpty else { return Metrics.Spacing.zero }
+        if toasts.shownBottom > 0, threadTopY > 0 {
+            return max(Metrics.Spacing.zero, toasts.shownBottom - threadTopY + Metrics.Spacing.m)
+        }
+        let toastHeight = toasts.shownHeight > 0 ? toasts.shownHeight : Metrics.tapTarget
+        return toastHeight + Metrics.Spacing.m
+    }
 
     private var opening: OpeningScreen { thread.opening }
+    private var isAnyPartExpanded: Bool {
+        opening.parts.contains { opening.showsMore.contains($0.part) && !$0.more.isEmpty }
+    }
     /// A quick answer is sent as his words.
     private var actions: BlockActions {
         BlockActions(say: { words in
@@ -37,10 +53,9 @@ struct ThreadView: View {
     }
 
     /// The greeting, optional post-pair setup, and each part as Life says it: its line, its first asks, and "Show N
-    /// more" for the rest.
+    /// more" for the rest. Expanded parts pin their heading + "Show less" while scrolled (Group 1 Home).
     @ViewBuilder private var openingRows: some View {
-        Text(opening.greeting ?? "Hi").font(.greeting).foregroundStyle(Palette.fg).id(Self.greeting)
-            .padding(.top, Metrics.Spacing.xs).accessibilityAddTraits(.isHeader)
+        openingGreeting
         if onboarding.record.isBegun {
             OnboardingView(
                 isCompactByDefault: !thread.entries.isEmpty || !onboarding.record.answered.isEmpty,
@@ -50,16 +65,78 @@ struct ThreadView: View {
         }
         ForEach(opening.parts, id: \.part) { part in
             let isOpen = opening.showsMore.contains(part.part)
-            Text(part.says)
-                .font(.threadBody)
-                .fontWeight(.semibold)
-                .foregroundStyle(Palette.fg)
-                .padding(.top, part.part == opening.parts.first?.part ? Metrics.Spacing.xs : Metrics.Spacing.m)
-            CardList(
-                rows: part.top + (isOpen ? part.more : []), more: isOpen ? 0 : part.more.count,
-                showMore: { Motion.animate { thread.showMore(part.part) } },
-                showLess: isOpen && !part.more.isEmpty ? { Motion.animate { thread.showLess(part.part) } } : nil)
+            let isExpanded = isOpen && !part.more.isEmpty
+            let visible = opening.visibleRows(for: part)
+            // Keep one stable Section per part with a constant-height header and update expansion without
+            // `withAnimation` so `LazyVStack` never cross-fades newly revealed rows over sections sliding down below;
+            // existing rows stay stationary and new rows appear cleanly beneath them in one layout pass.
+            Section {
+                CardList(
+                    rows: visible,
+                    sections: part.part == .done && isOpen ? doneSubsections(of: visible) : nil,
+                    more: opening.nextPageCount(for: part),
+                    moreLeft: opening.remainingCount(for: part),
+                    showMore: { thread.showMore(part.part) }
+                )
+            } header: {
+                HStack(spacing: Metrics.Spacing.s) {
+                    Text(part.says)
+                        .font(.threadBody)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Palette.fg)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: Metrics.Spacing.s)
+                    if isExpanded {
+                        Button {
+                            thread.showLess(part.part)
+                        } label: {
+                            TintPill(title: PhoneCopy.showLess)
+                        }
+                        .buttonStyle(.plain)
+                        .frame(minHeight: Metrics.tapTarget)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget, alignment: .leading)
+                .background(Palette.bg)
+                .accessibilityAddTraits(.isHeader)
+            }
         }
+    }
+
+    @ViewBuilder private var openingGreeting: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            Text(opening.greetingHeadline)
+                .font(.greeting)
+                .foregroundStyle(Palette.fg)
+                .accessibilityAddTraits(.isHeader)
+            if let subtitle = opening.greetingSubtitle {
+                Text(subtitle)
+                    .font(.threadBody)
+                    .foregroundStyle(Palette.fg.opacity(Metrics.Opacity.notSent))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .id(Self.greeting)
+        .padding(.top, Metrics.Spacing.xs)
+    }
+
+    /// Splits expanded "Done, or still on?" rows into "Looks done" (`group == .ending`) and "Still open"
+    /// (remaining open steps), matching the server's order (`life-thread.ts`).
+    private func doneSubsections(of rows: [CardRow]) -> [CardList.Subsection]? {
+        var looksDone: [CardRow] = []
+        var stillOpen: [CardRow] = []
+        for row in rows {
+            if case .ask(let ref) = row, life.cards.ask(ref)?.requestForOwner?.group == .ending {
+                looksDone.append(row)
+            } else {
+                stillOpen.append(row)
+            }
+        }
+        guard !looksDone.isEmpty || !stillOpen.isEmpty else { return nil }
+        return [
+            CardList.Subsection(title: PhoneCopy.looksDone, rows: looksDone),
+            CardList.Subsection(title: PhoneCopy.stillOpen, rows: stillOpen),
+        ].filter { !$0.rows.isEmpty }
     }
 
     private func target(latest: UUID?) -> ThreadScroll.Target {
@@ -200,11 +277,12 @@ struct ThreadView: View {
         let target = target(latest: timeline.latest)
         let move = move(latest: timeline.latest)
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
+            LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap"), pinnedViews: [.sectionHeaders]) {
                 ForEach(timeline.lines) { line($0, of: timeline, target: target) }
                 Notices()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: Metrics.cardReadingWidth, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
             .padding(.leading, catalog.number("thread.gutter"))
             .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : catalog.number("thread.gutter"))
             .padding(.vertical, catalog.number("thread.gutter"))
@@ -260,6 +338,17 @@ struct ThreadView: View {
             case .bottom: position.scrollTo(edge: .bottom)
             case .offset(let y): position.scrollTo(y: y)
             }
+        }
+        .fadesBelowToast(isShown: toastClearance > 0)
+        .mask {
+            Rectangle().ignoresSafeArea(edges: isAnyPartExpanded && toastClearance == 0 ? .bottom : .all)
+        }
+        .padding(.top, toastClearance)
+        .motion(Motion.toast, value: toastClearance)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.frame(in: .global).minY
+        } action: { topY in
+            threadTopY = topY
         }
     }
 }
