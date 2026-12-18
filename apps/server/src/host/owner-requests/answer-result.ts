@@ -6,7 +6,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { clock, MIN } from "../../core/clock";
 import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
-import { cardMoved } from "../../core/refused";
+import { cardMoved, notDone } from "../../core/refused";
 import { requestAnswerEventIdOf } from "../../events/events";
 import { readAccessStatuses } from "../../memory/asks/access";
 import type { StoredDraft } from "../../memory/asks/draft";
@@ -687,7 +687,7 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
               true
             );
             if (ended.length === 0) {
-              throw new Error(`Not done: no open ending question ${open.ref}.`);
+              throw notDone(`no open ending question ${open.ref}.`);
             }
             return ended;
           }

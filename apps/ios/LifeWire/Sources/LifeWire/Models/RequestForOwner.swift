@@ -584,9 +584,8 @@ extension RequestForOwner {
         guard option.takes == nil else { return nil }
         let goal = isHandOver(option) ? self.goal : nil
         let isLater = option.role == .later || option.role == .putOff
-        let until = option.role == .notYet ? option.askAgainAt : nil
         return AnswerRequest(
-            ref: ref, options: [option.id], note: goal, until: until, cardVersion: isLater ? nil : cardVersion)
+            ref: ref, options: [option.id], note: goal, cardVersion: isLater ? nil : cardVersion)
     }
 
     /// Whether `option` starts an agent on the card's matter: a new matter's Start, a your move's Hand over.

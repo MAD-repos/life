@@ -75,7 +75,9 @@ export const OwnerAnswerFields = {
     .describe("person:<id>, or a name Life knows"),
   until: isoDateTime
     .optional()
-    .describe("With `later`: his own time, in the future"),
+    .describe(
+      "With `later` or `not-yet`: his own return time, in the future and strictly before any known deadline"
+    ),
 };
 
 /** Whether `options` is a Later pick (`later` on any card), which needs no `cardVersion`. ("Not yet" is an acting answer and requires `cardVersion`.) */

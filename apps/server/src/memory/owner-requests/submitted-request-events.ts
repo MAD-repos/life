@@ -21,6 +21,8 @@ export { OWNER_REQUESTS } from "../store/memory-paths";
 export const OWNER_REQUESTS_VERSION = 3;
 const optionalNonemptyText = z.string().min(1).optional();
 export const SubmittedRequestDetails = Ask.extend({
+  /** Persisted return time for when Life should ask again (strictly before any known future deadline). */
+  askAgainAt: isoDateTime.optional(),
   asker: z.string().min(1),
   /** The agent service's assignment that asked it (`submitAgentRequest`), which owns it when the agent service's own row of it is missing; cards before it have none. */
   assignment: optionalNonemptyText,

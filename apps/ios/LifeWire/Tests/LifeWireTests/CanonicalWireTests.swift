@@ -103,6 +103,6 @@ extension CanonicalWireTests {
         let answer = try #require(decoded.answer(notYet))
         #expect(answer.cardVersion == "abcdef0123456789")
         #expect(answer.options == ["not-yet"])
-        #expect(answer.until == "2026-12-18T16:00:00Z")
+        #expect(answer.until == nil)
     }
 }

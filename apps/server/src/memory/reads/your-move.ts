@@ -262,13 +262,18 @@ export function yourMovesOf(c: YourMoveInputs) {
   );
 }
 
-/** The last instant of the local day his step is due (`dueOf`), as a deadline; none when it has no due day. */
-const deadlineOf = (due?: string) =>
-  due
-    ? new Date(
-        dayStart(daysBefore(due, -1), zoneNow()).getTime() - 1
-      ).toISOString()
-    : null;
+/** The deadline instant for `due`: exact ISO instant if given, else the last instant of the local day his step is due (`dueOf`); none when it has no due day. */
+const deadlineOf = (due?: string) => {
+  if (due === undefined || due === "") {
+    return null;
+  }
+  if (due.includes("T")) {
+    return due;
+  }
+  return new Date(
+    dayStart(daysBefore(due, -1), zoneNow()).getTime() - 1
+  ).toISOString();
+};
 
 /** What the card says beside its step: what the matter also waits on, and when it was last mentioned. Never the matter's next step: its title is his step, and memory's next step names him in the third person (his word, 4 Dec 2026). */
 function contextOf(

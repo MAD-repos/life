@@ -54,6 +54,43 @@ export const laterOnOf = (c: RequestForOwner): LaterOn => ({
       : undefined,
 });
 
+/** Local day pattern (`YYYY-MM-DD`). */
+const LOCAL_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Deadline instant in ms for either an ISO datetime or a local day (`YYYY-MM-DD`, end of that local day). Pure. */
+export function deadlineInstantMsOf(
+  raw: string | null | undefined
+): number | undefined {
+  if (raw === null || raw === undefined || raw === "") {
+    return undefined;
+  }
+  if (LOCAL_DAY.test(raw)) {
+    const ms = dayStart(daysBefore(raw, -1), zoneNow()).getTime() - 1;
+    return Number.isFinite(ms) ? ms : undefined;
+  }
+  const ms = Date.parse(raw);
+  return Number.isFinite(ms) ? ms : undefined;
+}
+
+/** Earliest future deadline instant (strictly after `nowMs`) among `deadlines`, or undefined when none is in the future. Pure. */
+export function earliestFutureDeadlineMsOf(
+  deadlines: readonly (string | null | undefined)[],
+  nowMs: number
+): number | undefined {
+  let earliest: number | undefined;
+  for (const raw of deadlines) {
+    const ms = deadlineInstantMsOf(raw);
+    if (
+      ms !== undefined &&
+      ms > nowMs &&
+      (earliest === undefined || ms < earliest)
+    ) {
+      earliest = ms;
+    }
+  }
+  return earliest;
+}
+
 /**
  * A card's persisted return time (`askAgainAt`) as shown on the wire and bound into `cardVersion`:
  * returns the exact ISO instant when it is strictly in the future and strictly before any known future `deadline`;
@@ -72,15 +109,9 @@ export function effectiveAskAgainAtOf(
   if (!Number.isFinite(atMs) || atMs <= nowMs) {
     return null;
   }
-  if (deadline !== null && deadline !== undefined && deadline !== "") {
-    const deadlineMs = Date.parse(deadline);
-    if (
-      Number.isFinite(deadlineMs) &&
-      deadlineMs > nowMs &&
-      atMs >= deadlineMs
-    ) {
-      return null;
-    }
+  const deadlineMs = deadlineInstantMsOf(deadline);
+  if (deadlineMs !== undefined && deadlineMs > nowMs && atMs >= deadlineMs) {
+    return null;
   }
   return askAgainAt;
 }
@@ -103,16 +134,37 @@ export function laterInstructionOf(c: LaterOn, now = clock()) {
 }
 
 /** Life's time for his Later before a deadline: 3 hours before it, never sooner than 30 minutes from now, and strictly before any known future deadline. */
-const BEFORE_DEADLINE_MS = 3 * 3_600_000;
+export const BEFORE_DEADLINE_MS = 3 * 3_600_000;
 const SOONEST_MS = 30 * 60_000;
+
+/**
+ * Caps a stored hold `until` at read time against the card/step's current future `deadlineMs`: returns `undefined` once
+ * expired or once `nowMs` has reached the pre-deadline window (`deadlineMs - BEFORE_DEADLINE_MS`) of a deadline the hold
+ * would otherwise outlast. Keeps `until` unchanged when it is already strictly before `deadlineMs`. Pure.
+ */
+export function capHoldByDeadline(
+  until: string | undefined,
+  deadlineMs: number | undefined,
+  nowMs: number
+): string | undefined {
+  if (until === undefined || until === "") {
+    return undefined;
+  }
+  const untilMs = Date.parse(until);
+  if (!Number.isFinite(untilMs) || untilMs <= nowMs) {
+    return undefined;
+  }
+  if (deadlineMs === undefined || deadlineMs <= nowMs || untilMs < deadlineMs) {
+    return until;
+  }
+  const capMs = deadlineMs - BEFORE_DEADLINE_MS;
+  return capMs > nowMs ? new Date(capMs).toISOString() : undefined;
+}
 
 /** Strict upper bound before a known future `deadline`, or `+Infinity` when there is none or it is already overdue. Pure. */
 const deadlineCapOf = (deadline: string | null | undefined, nowMs: number) => {
-  if (deadline === null || deadline === undefined || deadline === "") {
-    return Number.POSITIVE_INFINITY;
-  }
-  const deadlineMs = Date.parse(deadline);
-  if (!Number.isFinite(deadlineMs) || deadlineMs <= nowMs) {
+  const deadlineMs = deadlineInstantMsOf(deadline);
+  if (deadlineMs === undefined || deadlineMs <= nowMs) {
     return Number.POSITIVE_INFINITY;
   }
   const preferred = Math.max(

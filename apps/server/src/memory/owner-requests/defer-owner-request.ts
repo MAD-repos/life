@@ -11,6 +11,7 @@ import {
 } from "../matters/matter-delivery";
 import { readMergedInto, readOpenMatters } from "../matters/matter-index-reads";
 import { CORRECTIONS } from "../store/memory-paths";
+import { capHoldByDeadline, earliestFutureDeadlineMsOf } from "./later-time";
 
 // His Later (`deferred`) and "Not yet" (`step-not-yet`) on cards and questions in `corrections.jsonl`: one cached fold,
 // outside `matters.ts`. A matter's own card (`move:<id>/…`, `matter_<id>`) reads its Later from the matter log's
@@ -159,9 +160,42 @@ export const laterMatterOf = (ref: string, matterNow = readMergedInto()) => {
     : matterIdOfRef(laterKeyOf(ref, matterNow), matterNow);
 };
 
-/** Until when his Later or "Not yet" holds check `ref` at `now` (its latest `step-not-yet`, `deferred`, or its matter's log hold), or undefined once it passed. */
-export const laterUntilOf = (ref: string, now = clock()) =>
-  readLaterUntil(now)(ref);
+/** Until when his Later or "Not yet" holds check `ref` at `now` (its latest `step-not-yet`, `deferred`, or its matter's log hold, capped by its current future deadline), or undefined once it passed. */
+export const laterUntilOf = (
+  ref: string,
+  now = clock(),
+  deadline?: string | null
+) => readLaterUntil(now)(ref, deadline);
+
+/** Current future deadline instant for `ref` from any caller-supplied `deadline` plus the live open matter's deadline and step `due` dates. */
+function currentDeadlineMsOf(
+  ref: string,
+  matter: ReturnType<typeof readOpenMatters>[number] | undefined,
+  explicitDeadline: string | null | undefined,
+  nowMs: number
+): number | undefined {
+  const candidates: (string | null | undefined)[] = [explicitDeadline];
+  if (matter !== undefined) {
+    candidates.push(matter.deadline);
+    const moveMatch = MOVE_PARTS.exec(ref);
+    if (moveMatch?.[2] !== undefined) {
+      const stepRef = moveMatch[2];
+      const step = matter.steps.find(
+        (s) => s.id === stepRef || s.refs.some((r) => r.ref === stepRef)
+      );
+      if (step !== undefined && step.ending === undefined) {
+        candidates.push(step.due);
+      }
+    } else if (ref.startsWith("matter_")) {
+      for (const step of matter.steps) {
+        if (step.ending === undefined) {
+          candidates.push(step.due);
+        }
+      }
+    }
+  }
+  return earliestFutureDeadlineMsOf(candidates, nowMs);
+}
 
 function matterHoldUntil(
   m: ReturnType<typeof readOpenMatters>[number],
@@ -198,33 +232,37 @@ export function readLaterUntil(now = clock()) {
     readOpenMatters(deletionsNow()).map((m) => [m.id, m])
   );
   const marks = readMatterDeliveries();
-  return (ref: string) => {
-    const notYetKey = stepNotYetKeyOf(ref, matterNow);
-    const notYetUntil = cards.stepNotYet.get(notYetKey);
-    if (notYetUntil !== undefined && Date.parse(notYetUntil) > now.getTime()) {
-      return notYetUntil;
-    }
+  const nowMs = now.getTime();
+  return (ref: string, deadline?: string | null) => {
     const key = laterKeyOf(ref, matterNow);
     const matterId = matterIdOfRef(key, matterNow);
-    // An ending card's "Not yet" (`matter_<id>`) also holds its reopened `move:<id>/*` step until its return time.
+    const m = matterId ? openMatters.get(matterId) : undefined;
+    const deadlineMs = currentDeadlineMsOf(ref, m, deadline, nowMs);
+    const notYetKey = stepNotYetKeyOf(ref, matterNow);
+    const notYetUntil = cards.stepNotYet.get(notYetKey);
+    if (notYetUntil !== undefined && Date.parse(notYetUntil) > nowMs) {
+      return capHoldByDeadline(notYetUntil, deadlineMs, nowMs);
+    }
+    // An ending card's "Not yet" (`matter_<id>`) also holds its reopened `move:<id>/*` step until its return time (capped by that step's own current deadline).
     const matterNotYetUntil =
       matterId && ref.startsWith(MOVE)
         ? cards.stepNotYet.get(matterId)
         : undefined;
     if (
       matterNotYetUntil !== undefined &&
-      Date.parse(matterNotYetUntil) > now.getTime()
+      Date.parse(matterNotYetUntil) > nowMs
     ) {
-      return matterNotYetUntil;
+      return capHoldByDeadline(matterNotYetUntil, deadlineMs, nowMs);
     }
     const until = cards.deferred.get(key);
-    if (until && Date.parse(until) > now.getTime()) {
+    if (until && Date.parse(until) > nowMs) {
       const home = cards.deferredHome.get(key);
       if (!(home && arrived > home)) {
-        return until;
+        return capHoldByDeadline(until, deadlineMs, nowMs);
       }
     }
-    const m = matterId ? openMatters.get(matterId) : undefined;
-    return m ? matterHoldUntil(m, marks, now) : undefined;
+    return m
+      ? capHoldByDeadline(matterHoldUntil(m, marks, now), deadlineMs, nowMs)
+      : undefined;
   };
 }

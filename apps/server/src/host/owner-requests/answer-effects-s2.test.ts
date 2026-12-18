@@ -14,7 +14,12 @@ import { deliveriesFileOf } from "../../memory/matters/matter-delivery";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { answerRequestForOwner } from "../../memory/owner-requests/answer-owner-request";
-import { laterUntilOf } from "../../memory/owner-requests/defer-owner-request";
+import {
+  laterUntilOf,
+  readLaterUntil,
+} from "../../memory/owner-requests/defer-owner-request";
+import { effectiveAskAgainAtOf } from "../../memory/owner-requests/later-time";
+import { ownerRequestsAndKeyNow } from "../../memory/owner-requests/owner-request-model";
 import {
   cardVersionOf,
   STALE_OWNER_REQUEST,
@@ -32,7 +37,7 @@ import { LedgerEntry } from "../../records/ledger-entry";
 import { action } from "../../test-data/record-fixtures";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { answerWithResult } from "./answer-result";
-import { readPendingOwnerRequests } from "./inbox";
+import { readOpenRequestForOwner, readPendingOwnerRequests } from "./inbox";
 import { readSubmittedRequestVersion } from "./read-submitted-request-version";
 
 // Consumer-level tests for vertical 1 S2:
@@ -116,7 +121,6 @@ test("S2 closure on wire + cardVersion binding: stale replay rejected when linke
   try {
     const { id } = await submitOwnerRequest("planner", {
       ask: "Close the clutch repair?",
-      askAgainAt: "2026-12-18T16:00:00.000Z",
       context: `Garage confirmed receipt for [Pay Garage Lenoir](life:${todo1}).`,
       deadline: "2026-12-18T18:00:00.000Z",
       onSilence: null,
@@ -130,10 +134,10 @@ test("S2 closure on wire + cardVersion binding: stale replay rejected when linke
       title: "Clutch repair",
     });
 
-    // 1. Pre-tap wire exposes `closes` (step, linked to-dos, matter outcome) and `askAgainAt`.
+    // 1. Pre-tap wire exposes `closes` (step, linked to-dos, matter outcome); `askAgainAt` stays hidden when not persisted.
     const cardV1 = (await readInboxCards()).find((c) => c.ref === id);
     expect(cardV1).toBeDefined();
-    expect(cardV1?.askAgainAt).toBe("2026-12-18T16:00:00.000Z");
+    expect(cardV1?.askAgainAt).toBeUndefined();
     expect(cardV1?.options.find((o) => o.id === "done")?.closes).toEqual({
       action: "done",
       matter: { id: matterId, name: "Clutch repair" },
@@ -374,40 +378,28 @@ test("S2 return time validation: refuses askAgainAt after deadline, allows futur
   });
   expect(readMatterById(matterId)?.askAgainAt).toBe(revisedAskAgainAt);
 
-  // `submitOwnerRequest` refuses `askAgainAt` at or after `deadline`, and in the past.
-  await expect(
-    submitOwnerRequest("planner", {
-      ask: "Pay bailiff?",
-      askAgainAt: "2026-12-18T18:00:00.000Z",
-      context: "Due today by 18:00.",
-      deadline: "2026-12-18T18:00:00.000Z",
-      onSilence: null,
-      options: [
-        { id: "done", label: "Done" },
-        { id: "drop", label: "Drop" },
-      ],
-      question: "Did you pay the bailiff?",
-      recommended: "done",
-      title: "Banque Nova arrears",
-    })
-  ).rejects.toThrow("`askAgainAt` must be before the deadline");
-
-  await expect(
-    submitOwnerRequest("planner", {
-      ask: "Pay bailiff?",
-      askAgainAt: "2026-12-18T09:00:00.000Z",
-      context: "Due today by 18:00.",
-      deadline: "2026-12-18T18:00:00.000Z",
-      onSilence: null,
-      options: [
-        { id: "done", label: "Done" },
-        { id: "drop", label: "Drop" },
-      ],
-      question: "Did you pay the bailiff?",
-      recommended: "done",
-      title: "Banque Nova arrears",
-    })
-  ).rejects.toThrow("`askAgainAt` must be in the future");
+  // `effectiveAskAgainAtOf` filters out `askAgainAt` at/after `deadline` or in the past.
+  expect(
+    effectiveAskAgainAtOf(
+      "2026-12-18T18:00:00.000Z",
+      "2026-12-18T18:00:00.000Z",
+      NOW
+    )
+  ).toBeNull();
+  expect(
+    effectiveAskAgainAtOf(
+      "2026-12-18T09:00:00.000Z",
+      "2026-12-18T18:00:00.000Z",
+      NOW
+    )
+  ).toBeNull();
+  expect(
+    effectiveAskAgainAtOf(
+      "2026-12-18T15:30:00.000Z",
+      "2026-12-18T18:00:00.000Z",
+      NOW
+    )
+  ).toBe("2026-12-18T15:30:00.000Z");
 
   // Overdue ending card: future return time IS allowed, reopens matter, keeps deadline intact.
   const overdueId = "matter_200000000003";
@@ -491,4 +483,315 @@ test("S2 return time validation: refuses askAgainAt after deadline, allows futur
   expect(Date.parse("2026-12-19T09:00:00.000Z") - NOW.getTime()).toBeLessThan(
     DAY
   );
+});
+
+test("S2 read-time deadline cap: Not yet with no deadline is cut short when a deadline later arrives, and ending Not yet respects each step's own due", async () => {
+  // Trigger 1 (bank-and-bailiff): tap Not yet at 10:00 with no deadline -> stored until tomorrow 09:00.
+  const matterId = "matter_200000000004";
+  const stepRef = "entry_200000000041";
+  const moveRef = `move:${matterId}/${stepRef}`;
+  appendJsonl(LEDGER, LedgerEntry, [
+    action({
+      after: { list: "Home", title: "Pay Banque Nova arrears" },
+      at: "2026-12-18T09:00:00.000Z",
+      id: stepRef,
+      target: "reminder:bn41",
+    }),
+  ]);
+  seedMatterEvents([
+    {
+      at: "2026-12-18T09:00:00.000Z",
+      goal: "Pay Banque Nova",
+      id: matterId,
+      matterKey: matterId,
+      primary: { at: "2026-12-18T09:00:00.000Z", ref: stepRef },
+      steps: [
+        {
+          kind: "todo_item",
+          ref: stepRef,
+          text: "Pay Banque Nova arrears",
+        },
+      ],
+      title: "Banque Nova arrears",
+    },
+  ]);
+
+  const cards = await readInboxCards();
+  const moveCard = cards.find((c) => c.ref === moveRef);
+  expect(moveCard).toBeDefined();
+  await call(moveRef, {
+    cardVersion: moveCard?.cardVersion,
+    options: ["not-yet"],
+  });
+  const storedUntil = laterUntilOf(moveRef, NOW);
+  expect(storedUntil).toBeDefined();
+  expect(Date.parse(storedUntil ?? "")).toBeGreaterThan(
+    Date.parse("2026-12-18T18:00:00.000Z")
+  );
+
+  // At 12:00 a demand arrives: "avant 18h" today -> deadline lands on the matter.
+  const demandDeadline = "2026-12-18T18:00:00.000Z";
+  appendMatterEvent({
+    at: "2026-12-18T12:00:00.000Z",
+    by: "owner",
+    deadline: demandDeadline,
+    kind: "revised",
+    matterId,
+    refs: [],
+  });
+  // At 12:00, readLaterUntil caps the hold 3h before 18:00 (15:00) instead of tomorrow 09:00.
+  expect(readLaterUntil(new Date("2026-12-18T12:00:00.000Z"))(moveRef)).toBe(
+    "2026-12-18T15:00:00.000Z"
+  );
+  // At 15:00 (and 16:00), the hold ends so the card shows BEFORE 18:00.
+  expect(
+    readLaterUntil(new Date("2026-12-18T15:00:00.000Z"))(moveRef)
+  ).toBeUndefined();
+
+  // Trigger 2: ending card with overdue matter deadline, but an open step due today -> ending Not yet cannot outlast that step's due.
+  const endingId = "matter_200000000005";
+  const urgentStep = "entry_200000000051";
+  appendJsonl(LEDGER, LedgerEntry, [
+    action({
+      after: {
+        due: "2026-12-18",
+        list: "Home",
+        title: "Upload tax receipt today",
+      },
+      at: "2026-12-17T08:00:00.000Z",
+      id: urgentStep,
+      target: "reminder:tx51",
+    }),
+  ]);
+  seedMatterEvents([
+    {
+      at: "2026-12-10T09:00:00.000Z",
+      deadline: "2026-12-12T23:59:59.000Z",
+      goal: "Send tax papers",
+      id: endingId,
+      matterKey: endingId,
+      primary: { at: "2026-12-10T09:00:00.000Z", ref: urgentStep },
+      steps: [
+        {
+          due: "2026-12-18",
+          kind: "todo_item",
+          ref: urgentStep,
+          text: "Upload tax receipt today",
+        },
+      ],
+      title: "Tax papers",
+    },
+  ]);
+  appendMatterEvent({
+    ask: true,
+    at: "2026-12-17T09:00:00.000Z",
+    by: "owner",
+    kind: "closing",
+    matterId: endingId,
+    refs: [{ at: "2026-12-17T09:00:00.000Z", ref: "msg:whatsapp|e2" }],
+  });
+
+  const endingCard = await readOpenRequestForOwner(endingId);
+  expect(endingCard.group).toBe("ending");
+  // Write-time: refuses `until` past the open step's today due date.
+  await expect(
+    call(endingId, {
+      cardVersion: endingCard.cardVersion,
+      options: ["false"],
+      until: "2026-12-19T12:00:00.000Z",
+    })
+  ).rejects.toThrow("`until` must be before the deadline");
+  // Default Not yet on that ending card writes an `until` strictly before the step's due date.
+  await call(endingId, {
+    cardVersion: endingCard.cardVersion,
+    options: ["false"],
+  });
+  const stepHold = readLaterUntil(NOW)(`move:${endingId}/${urgentStep}`);
+  expect(stepHold).toBeDefined();
+  expect(Date.parse(stepHold ?? "")).toBeLessThan(
+    Date.parse("2026-12-19T00:00:00.000Z")
+  );
+});
+
+test("S2 ending Yes, done through readPendingOwnerRequests + answerWithResult: exposes closes.todoItems, rejects stale version, ticks exact to-dos and closes matter", async () => {
+  const matterId = "matter_200000000006";
+  const todo1Ref = "entry_200000000061";
+  const todo2Ref = "entry_200000000062";
+  appendJsonl(LEDGER, LedgerEntry, [
+    action({
+      after: { list: "Home", title: "Send signed quote" },
+      at: "2026-12-15T09:00:00.000Z",
+      id: todo1Ref,
+      target: "reminder:end01",
+    }),
+  ]);
+  seedMatterEvents([
+    {
+      at: "2026-12-15T09:00:00.000Z",
+      goal: "Sign garage quote",
+      id: matterId,
+      matterKey: matterId,
+      primary: { at: "2026-12-15T09:00:00.000Z", ref: todo1Ref },
+      steps: [
+        {
+          kind: "todo_item",
+          ref: todo1Ref,
+          text: "Send signed quote",
+        },
+      ],
+      title: "Garage quote",
+    },
+  ]);
+  appendMatterEvent({
+    ask: true,
+    at: "2026-12-18T09:00:00.000Z",
+    by: "owner",
+    kind: "closing",
+    matterId,
+    refs: [{ at: "2026-12-18T09:00:00.000Z", ref: "msg:whatsapp|q2" }],
+  });
+
+  const tickSpy = spyOn(
+    await import("../acts/change-todo-item"),
+    "changeMatterTodoItems"
+  ).mockResolvedValue([]);
+
+  try {
+    const endingV1 = await readOpenRequestForOwner(matterId);
+    expect(endingV1.group).toBe("ending");
+    const outdatedV1 = endingV1.options.find((o) => o.id === "outdated");
+    expect(outdatedV1?.closes).toEqual({
+      action: "done",
+      matter: { id: matterId, name: "Garage quote" },
+      matterOutcome: "closes_matter",
+      remainingSteps: 0,
+      steps: [{ kind: "todo_item", ref: todo1Ref, text: "Send signed quote" }],
+      todoItems: [{ ref: todo1Ref, text: "Send signed quote" }],
+    });
+    expect(endingV1.options.find((o) => o.id === "false")?.role).toBe(
+      "not-yet"
+    );
+
+    // A second linked to-do arrives before his tap -> stale version must refuse with zero side effects.
+    appendJsonl(LEDGER, LedgerEntry, [
+      action({
+        after: { list: "Home", title: "Pay garage deposit" },
+        at: "2026-12-18T09:30:00.000Z",
+        id: todo2Ref,
+        target: "reminder:end02",
+      }),
+    ]);
+    appendMatterEvent({
+      at: "2026-12-18T09:30:00.000Z",
+      by: "owner",
+      kind: "step",
+      matterId,
+      owes: "owner",
+      refs: [{ at: "2026-12-18T09:30:00.000Z", ref: todo2Ref }],
+      stepKind: "todo_item",
+      text: "Pay garage deposit",
+    });
+
+    await expect(
+      call(matterId, {
+        cardVersion: endingV1.cardVersion,
+        options: ["outdated"],
+      })
+    ).rejects.toThrow(STALE_OWNER_REQUEST);
+    expect(tickSpy).not.toHaveBeenCalled();
+    expect(readMatterById(matterId)?.lifecycle).toBe("closing");
+
+    // Re-read shows both to-dos; answering with fresh cardVersion ticks exactly those two and closes the matter.
+    const endingV2 = await readOpenRequestForOwner(matterId);
+    expect(endingV2.cardVersion).not.toBe(endingV1.cardVersion);
+    expect(
+      endingV2.options.find((o) => o.id === "outdated")?.closes?.todoItems
+    ).toEqual([
+      { ref: todo1Ref, text: "Send signed quote" },
+      { ref: todo2Ref, text: "Pay garage deposit" },
+    ]);
+
+    await call(matterId, {
+      cardVersion: endingV2.cardVersion,
+      options: ["outdated"],
+    });
+    expect(tickSpy).toHaveBeenCalledTimes(1);
+    const [tickedKeys, , tickedKind] = tickSpy.mock.calls[0] ?? [];
+    expect([...(tickedKeys ?? [])].sort((a, b) => a.localeCompare(b))).toEqual([
+      todo1Ref,
+      todo2Ref,
+    ]);
+    expect(tickedKind).toBe("done");
+    expect(readMatterById(matterId)?.lifecycle).toBe("closed");
+  } finally {
+    tickSpy.mockRestore();
+  }
+});
+
+test("S2 Not yet tapped after shown askAgainAt passes: inbox cache key rotates and stale tap returns STALE_OWNER_REQUEST instead of past-time error", async () => {
+  const matterId = "matter_200000000007";
+  const stepRef = "entry_200000000071";
+  const moveRef = `move:${matterId}/${stepRef}`;
+  const askAgainAt = "2026-12-18T14:00:00.000Z";
+  appendJsonl(LEDGER, LedgerEntry, [
+    action({
+      after: {
+        due: "2026-12-18",
+        list: "Home",
+        title: "Email signed contract",
+      },
+      at: "2026-12-18T09:00:00.000Z",
+      id: stepRef,
+      target: "reminder:ct71",
+    }),
+  ]);
+  seedMatterEvents([
+    {
+      askAgainAt,
+      at: "2026-12-18T09:00:00.000Z",
+      deadline: "2026-12-18T18:00:00.000Z",
+      goal: "Send contract",
+      id: matterId,
+      matterKey: matterId,
+      primary: { at: "2026-12-18T09:00:00.000Z", ref: stepRef },
+      steps: [
+        {
+          askAgainAt,
+          due: "2026-12-18",
+          kind: "todo_item",
+          ref: stepRef,
+          text: "Email signed contract",
+        },
+      ],
+      title: "Signed contract",
+    },
+  ]);
+
+  const readAt10 = await ownerRequestsAndKeyNow(null);
+  const cardAt10 = readAt10.requestsForOwner.find((c) => c.ref === moveRef);
+  expect(cardAt10?.askAgainAt).toBe(askAgainAt);
+
+  // Advance clock past `askAgainAt` (15:00) with zero disk writes: cache key must rotate and `askAgainAt` drops off.
+  setSystemTime(new Date("2026-12-18T15:00:00.000Z"));
+  const readAt15 = await ownerRequestsAndKeyNow(null);
+  expect(readAt15.key).not.toBe(readAt10.key);
+  const cardAt15 = readAt15.requestsForOwner.find((c) => c.ref === moveRef);
+  expect(cardAt15?.askAgainAt).toBeUndefined();
+  expect(cardAt15?.cardVersion).not.toBe(cardAt10?.cardVersion);
+
+  // Tapping Not yet with the stale 10:00 version (with or without echoed past `until`) returns `card_moved` (re-show), never a past-time error.
+  await expect(
+    call(moveRef, {
+      cardVersion: cardAt10?.cardVersion,
+      options: ["not-yet"],
+    })
+  ).rejects.toThrow(STALE_OWNER_REQUEST);
+  await expect(
+    call(moveRef, {
+      cardVersion: cardAt10?.cardVersion,
+      options: ["not-yet"],
+      until: askAgainAt,
+    })
+  ).rejects.toThrow(STALE_OWNER_REQUEST);
+  expect(readCorrections()).toEqual([]);
 });

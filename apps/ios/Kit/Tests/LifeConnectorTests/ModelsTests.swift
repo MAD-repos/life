@@ -617,14 +617,13 @@ private func asks(
 }
 
 @Test func answerStaleRevisionCardVersionWireContract() throws {
-    let move = try JSONDecoder().decode(
+    let move = try decoded(
         RequestForOwner.self,
-        from: Data(
-            #"{"ref":"move:m1/s1","cardVersion":"abcdef0123456789","group":"your move","title":"Pay","question":"Done?","asker":"Life","options":[{"id":"done","label":"Mark step done","ends":"step"},{"id":"not-yet","label":"Not yet","role":"not-yet","askAgainAt":"2026-11-19T14:00:00.000Z"},{"id":"wait","label":"Wait","role":"put-off"}],"clips":[],"likelyPeople":[],"links":[]}"#
-                .utf8))
+        #"{"ref":"move:m1/s1","cardVersion":"abcdef0123456789","group":"your move","title":"Pay","question":"Done?","asker":"Life","options":[{"id":"done","label":"Mark step done","ends":"step"},{"id":"not-yet","label":"Not yet","role":"not-yet","askAgainAt":"2026-11-19T14:00:00.000Z"},{"id":"wait","label":"Wait","role":"put-off"}],"clips":[],"likelyPeople":[],"links":[]}"#
+    )
     #expect(move.answer(move.options[0])?.cardVersion == "abcdef0123456789")
     #expect(move.answer(move.options[1])?.cardVersion == "abcdef0123456789")
-    #expect(move.answer(move.options[1])?.until == "2026-11-19T14:00:00.000Z")
+    #expect(move.answer(move.options[1])?.until == nil)
     #expect(move.answer(move.options[2])?.cardVersion == nil)
     #expect(AnswerRequest.later(move.ref).cardVersion == nil)
     #expect(AnswerRequest.revising(move.ref, "shorter").cardVersion == nil)

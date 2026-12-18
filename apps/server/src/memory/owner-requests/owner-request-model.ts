@@ -416,7 +416,10 @@ export const requestsForOwnerOf = (
           cardMatterOf(matterOf([check.subject ?? check.ref], pick)) ?? null;
         const optionClosures = closuresOf({
           group: check.group,
-          matter: pick ?? resolvedMatter?.id,
+          matter:
+            check.group === "agent question"
+              ? pick
+              : (pick ?? resolvedMatter?.id),
           options: check.options,
           subject: check.subject,
         });
@@ -549,6 +552,36 @@ const didRefreshInboxViews = (isWriting: boolean, now: number): boolean => {
   return shouldRefresh;
 };
 
+/** Currently-future `askAgainAt` timestamps across open matters, steps, and submitted requests so the inbox cache key rotates once the earliest shown `askAgainAt` passes. */
+const activeAskAgainKeyOf = (
+  storedMatters: readonly BaseProjection["storedMatters"][number][],
+  requestsForOwner: readonly SubmittedRequestForOwner[],
+  now: Date
+) => {
+  const nowMs = now.getTime();
+  const active = new Set<string>();
+  const add = (at: string | null | undefined) => {
+    if (at !== null && at !== undefined && at !== "") {
+      const ms = Date.parse(at);
+      if (Number.isFinite(ms) && ms > nowMs) {
+        active.add(at);
+      }
+    }
+  };
+  for (const m of storedMatters) {
+    add(m.askAgainAt);
+    for (const s of m.steps) {
+      if (s.ending === undefined) {
+        add(s.askAgainAt);
+      }
+    }
+  }
+  for (const d of requestsForOwner) {
+    add(d.askAgainAt);
+  }
+  return [...active].sort((a, b) => a.localeCompare(b)).join(",");
+};
+
 const ownerRequestsKeyOf = (
   held: HeldRead | null,
   requestsForOwner: readonly SubmittedRequestForOwner[],
@@ -609,9 +642,16 @@ export async function ownerRequestsAndKeyNow(
   const { full, matters } = views;
   const cache = voices ? full : matters;
   const base = await readBaseScoped(today, shouldRefresh);
-  const waiting = waitingIdsOf(base.storedMatters, clock());
-  const waitingKey = [...waiting].sort().join(",");
-  const baseKey = waitingKey ? `${key}#${waitingKey}` : key;
+  const nowAt = clock();
+  const waiting = waitingIdsOf(base.storedMatters, nowAt);
+  const waitingKey = [...waiting].sort((a, b) => a.localeCompare(b)).join(",");
+  const askAgainKey = activeAskAgainKeyOf(
+    base.storedMatters,
+    requestsForOwner,
+    nowAt
+  );
+  const dynamicSuffix = [waitingKey, askAgainKey].filter(Boolean).join("|");
+  const baseKey = dynamicSuffix ? `${key}#${dynamicSuffix}` : key;
   const viewKey = voices ? JSON.stringify([baseKey, voices]) : baseKey;
   let list = cache.get(viewKey);
   if (!list) {
