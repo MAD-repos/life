@@ -151,9 +151,9 @@ struct VoicesList: View {
         .disabled(isFetching)
         .accessibilityLabel(
             isFetching
-                ? "Loading \(voiceTitle)"
+                ? PhoneCopy.loadingVoice(voiceTitle)
                 : hasFailed
-                    ? "Couldn’t load \(voiceTitle)"
+                    ? PhoneCopy.couldntLoadVoice(voiceTitle)
                     : isPlaying ? "\(GlanceCopy.pause) \(voiceTitle)" : "\(GlanceCopy.play) \(voiceTitle)"
         )
     }

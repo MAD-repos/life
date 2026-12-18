@@ -114,6 +114,10 @@ struct VoicesFullScreenContent: View {
             if let ref = current?.ref { forgetEarlierAnswer(ref) }
             life.cards.registerOpenedAsk(id: presentationID)
             life.cards.changeOpenedAsk(id: presentationID, current.map { .open($0.ref) } ?? .clear)
+            life.voiceNameTypedHandler = (
+                id: presentationID,
+                handle: { target in await submitTypedVoiceName(for: target) }
+            )
         }
         .onChange(of: current?.ref) { previous, ref in
             if let previous, life.cards.naming == previous { life.cards.naming = nil }
@@ -121,7 +125,10 @@ struct VoicesFullScreenContent: View {
             if let ref { forgetEarlierAnswer(ref) }
             life.cards.changeOpenedAsk(id: presentationID, ref.map { .open($0) } ?? .clear)
         }
-        .onDisappear { life.cards.closeOpenedAsk(id: presentationID) }
+        .onDisappear {
+            if life.voiceNameTypedHandler?.id == presentationID { life.voiceNameTypedHandler = nil }
+            life.cards.closeOpenedAsk(id: presentationID)
+        }
     }
 
     private func skipButton(_ ref: String) -> some View {
@@ -348,22 +355,35 @@ struct VoicesFullScreenContent: View {
     private func pickVoiceCandidate(_ party: Party, on ownerRequest: RequestForOwner) {
         let who = party.isOwner ? "You" : party.name
         let target = life.pairedLife
-        let previousShowing = showing
         Task {
-            await life.answerNaming(
-                ownerRequest, ownerRequest.answer(naming: .person(party.ref)), who: who, for: target)
-            notifyVoiceAnswer(previousShowing: previousShowing, ref: ownerRequest.ref, confirmedTitle: who)
+            await answerVoiceNaming(
+                ownerRequest, request: ownerRequest.answer(naming: .person(party.ref)), who: who, for: target)
         }
     }
 
     private func createVoiceCandidate(_ name: String, on ownerRequest: RequestForOwner) {
         let target = life.pairedLife
-        let previousShowing = showing
         Task {
-            await life.answerNaming(
-                ownerRequest, ownerRequest.answer(naming: .name(name)), who: name, for: target)
-            notifyVoiceAnswer(previousShowing: previousShowing, ref: ownerRequest.ref, confirmedTitle: name)
+            await answerVoiceNaming(
+                ownerRequest, request: ownerRequest.answer(naming: .name(name)), who: name, for: target)
         }
+    }
+
+    private func submitTypedVoiceName(for target: PairedLife?) async -> Bool {
+        guard let active = current, life.cards.naming == active.ref,
+            let (ownerRequest, request, who) = life.cards.typedName(among: life.people.value),
+            ownerRequest.ref == active.ref
+        else { return false }
+        await answerVoiceNaming(ownerRequest, request: request, who: who, for: target)
+        return true
+    }
+
+    private func answerVoiceNaming(
+        _ ownerRequest: RequestForOwner, request: AnswerRequest?, who: String, for target: PairedLife?
+    ) async {
+        let previousShowing = showing
+        await life.answerNaming(ownerRequest, request, who: who, for: target)
+        notifyVoiceAnswer(previousShowing: previousShowing, ref: ownerRequest.ref, confirmedTitle: who)
     }
 
     /// Posts a brief confirmation toast with Undo via `ToastHost` for both single voices and walks.

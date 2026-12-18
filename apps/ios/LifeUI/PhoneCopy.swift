@@ -108,6 +108,10 @@ nonisolated public enum PhoneCopy {
     public static let youSaid: String = "You said"
     /// Title of the Voices list page.
     public static let voices: String = "Voices"
+    /// Accessibility label while an inline voice clip is loading.
+    public static func loadingVoice(_ title: String) -> String { "Loading \(title)" }
+    /// Accessibility label when an inline voice clip failed to load.
+    public static func couldntLoadVoice(_ title: String) -> String { "Couldn’t load \(title)" }
 
     /// How long a mute lasts, as its choice says it.
     public static func mute(_ mute: ChatMarkTap.Mute) -> String {
