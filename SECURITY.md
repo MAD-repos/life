@@ -178,11 +178,16 @@ an endpoint, his personal `life` server), ran the guard before and after a call,
 (through an import), his skill and his user-scope MCP server, and none of the rest (`t3-claude-isolation.test.ts`, on any
 Mac with Claude Code). An isolated run on the embedded T3 (a made-up Life) wrote through `create_matter`, had `echo imsg send …`
 refused by the guard before it ran, and found no `t3-code` tool (18 Dec 2026).
-Not isolated: T3's capability check of the instance (`probeClaudeCapabilities` at the pin, at its start and each status
-refresh) loads that login folder's user settings whatever Life's launch arguments say. It sends no prompt and runs no
-hook or MCP server there, but that file's `apiKeyHelper` runs and its `env` endpoint takes the check's account and usage
-reads; T3 also reads the file's `env` for its status and the sessions' `CLAUDE_CODE_ENTRYPOINT`. Project and local
-settings there come from Life's own folders. Closing it takes a T3 change or a login folder of Life's own.
+T3's capability check of the instance (`probeClaudeCapabilities`, at its start and each status refresh) follows the
+same launch flag through Life's patch of the pin (`scripts/packaging/embedded-t3-patches/0002-claude-setting-sources.patch`,
+the owner's ruling of 18 Dec 2026): it loads no settings file, so no `apiKeyHelper` in one runs and no endpoint in one
+takes its account and usage reads. With it, T3's own reads of the settings `env` (the endpoint its status shows, the
+sessions' `CLAUDE_CODE_ENTRYPOINT`) skip the login folder's user settings file; they still read the project and local
+`.claude/settings*.json` of the folder they are given (the check's, in Life's state; a turn's working folder, for the
+endpoint an error names) and the machine's managed settings (`managed-settings.json`, an administrator's), for that
+status, entrypoint and error only: nothing there runs or is sent. The real embedded T3 server and Claude Code, with made-up user and local settings
+holding both, ran neither, and without the patch ran the helper and sent the check to that endpoint
+(`t3-claude-probe.test.ts`, on a Mac with Claude Code and a built server).
 Claude Code still writes its session transcripts into that login folder, as his own sessions do.
 
 A card that asks him to pay (`doneSeenBy: "payment"`) makes Life read his payments on the Mac, on his "I've paid" and every 5 minutes while the card is open, and match by code (money out of the card's amount in its currency, on or after the card's day, whose merchant holds every word of the card's payee, in Latin or the bank's own script, its last word maybe cut short): its asker learns only which payment matched (its event id). Once a card is paid, its slip ref (`payment-slip:<id>`, `memory/owner-requests/payment-slip.ts`) gives any reader of the connector the paths of the images in his Photos that may be its bank's slip (saved by an app or a screenshot, from the card's asking to 15 minutes after it was paid, whose words Photos read show the amount or are not read yet), only while the `photos` source is on: a path, never the image; it leaves the Mac only as a card's draft file, on his Send. When the only payment of that amount names someone else, his card asks him whether it is his (its payee and time, shown to him only), and his "I've paid" on it is his yes. Nothing of it leaves the Mac.
@@ -377,8 +382,8 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
 - To a registered agent's runtime on the embedded T3: Codex, which sends its turns to OpenAI on his ChatGPT sign-in, or
   Claude Code, which sends them to Anthropic on the Claude login he chose (`agentService.claudeLogin`) with Claude Code's
   own telemetry on (its sessions read none of his settings, so his telemetry switch there doesn't reach them), and T3's
-  check of that login asks Anthropic for its account and usage (at the endpoint that login folder's settings name, if
-  any); off: his
+  check of that login asks Anthropic for its account and usage (never at an endpoint that login folder's settings
+  name: Life's patch of the pin); off: his
   `agentService` switch, or another runtime for his agents: its brief and packet
   (his words, its notes, the facts of its queued events (for a payment: its amount, in EUR too, its currency, whether it is spending, the money app's category, and when; for an arrival at a place: when he arrived, and where: its coordinates), its open decision) (his yes to the agent service, 18 Nov 2026).
 - With Draft my replies (`messaging.agentReplies`) on, a reply matter opened when someone writes and a reply is owed
