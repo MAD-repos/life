@@ -37,8 +37,8 @@ struct ChatPage: View {
     @State private var flashed: MessageRef?
     /// The page moves under his finger or its fling: the pinned day pill shows only then, as WhatsApp's does.
     @State private var isScrolling = false
-    /// The scroll's top inset (under the bar): where a pinned day pill sits.
-    @State private var topInset: CGFloat = 0
+    /// The visible top, under the bar, in the content's space: where a pinned day pill sits.
+    @State private var visibleTop = VisibleTop()
 
     private var page: ChatPageStore { life.messaging.page(presentation.target) }
     /// The chats Messaging's path still shows a page of.
@@ -201,7 +201,7 @@ struct ChatPage: View {
                     } header: {
                         DayPill(
                             day: chatDayOf(day.day, now: life.now(), calendar: .autoupdatingCurrent),
-                            pinnedAt: topInset, isScrolling: isScrolling)
+                            visibleTop: visibleTop, isScrolling: isScrolling)
                     }
                 }
                 if page.isReadingLater {
@@ -216,6 +216,7 @@ struct ChatPage: View {
             .padding(.horizontal, Metrics.Spacing.l)
             .padding(.bottom, Metrics.Spacing.m)
             .motion(Motion.standard, value: page.showsHidden)
+            .coordinateSpace(.named(DayPill.content))
         }
         .contentMargins(.top, Metrics.Spacing.l, for: .scrollContent)
         .scrollDismissesKeyboard(.interactively)
@@ -231,10 +232,11 @@ struct ChatPage: View {
             if phase == .interacting { page.scrolled() }
             if phase == .idle { showsTyping = isAtBottom }
         }
-        .onScrollGeometryChange(for: CGFloat.self) {
-            $0.contentInsets.top
+        // In the content's space: a short chat's bottom anchoring pads the top inset, which alone would hide its day pill.
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top
         } action: { _, top in
-            topInset = top
+            visibleTop.minY = top
         }
         // Opened at the newest. Growth keeps the edge it didn't happen at still: an earlier page or a row measured above
         // never moves what he reads, at the bottom an arrival keeps it there, and a later page (opened around an older
@@ -373,19 +375,26 @@ struct ChatPage: View {
 /// fading once it rests, so it never sits on the message under it (as WhatsApp's floats).
 private struct DayPill: View {
     let day: String
-    /// The scroll's top inset: a header held there is pinned.
-    let pinnedAt: CGFloat
+    /// The visible top: a header held there is pinned.
+    let visibleTop: VisibleTop
     let isScrolling: Bool
-    @State private var isPinned = false
+    /// Its top in the content's space (`content`, the chat's content).
+    @State private var top: CGFloat = .infinity
+    static let content = "chatContent"
+
+    private var isPinned: Bool { top <= visibleTop.minY + 1 }
 
     var body: some View {
         DateSeparator(day: day)
-            .onGeometryChange(for: Bool.self) {
-                $0.frame(in: .scrollView).minY <= pinnedAt + 1
-            } action: {
-                isPinned = $0
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.frame(in: .named(Self.content)).minY
+            } action: { minY in
+                top = minY
             }
             .opacity(isPinned && !isScrolling ? 0 : 1)
             .animation(Motion.standard.delay(isScrolling ? 0 : 0.8), value: isPinned && !isScrolling)
     }
 }
+
+/// The chat's visible top in its content's space, new every scroll frame: only day pills read it, not the page.
+@Observable private final class VisibleTop { var minY: CGFloat = 0 }
