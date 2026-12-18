@@ -7,6 +7,8 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { clock, MIN } from "../../core/clock";
 import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { cardMoved, notDone } from "../../core/refused";
 import { requestAnswerEventIdOf } from "../../events/events";
 import { readAccessStatuses } from "../../memory/asks/access";
@@ -21,6 +23,7 @@ import type {
 import {
   answerRequestForOwner,
   LATER,
+  liftLaterOf,
 } from "../../memory/owner-requests/answer-owner-request";
 import type { EndByHisWord } from "../../memory/owner-requests/answer-submitted-request";
 import {
@@ -906,8 +909,8 @@ export const answerWithResult = (
 ) => oneAnswerAtATime(ref, saidOf(a), () => answer(ref, a, call));
 
 /**
- * Hand edit of card `ref`'s draft inside `oneAnswerAtATime`: verifies `cardVersion` against the re-read open card
- * before replacing it, and returns the new card's `ref` and `cardVersion`.
+ * Hand edit of card `ref`'s draft inside `oneAnswerAtATime`: verifies `cardVersion` against the re-read open card,
+ * writes his words on the same card (ending any Later on it), and returns its `ref` and new `cardVersion`.
  */
 export const editDraftWithVersion = (
   ref: string,
@@ -937,8 +940,13 @@ export const editDraftWithVersion = (
         forgetInFlight(ref, said);
       }
     );
+    // His edit ends a Later on it: the card is his to answer now. Side work: a failure leaves the edit standing.
+    await liftLaterOf(ref).catch((e: unknown) =>
+      log("run.error", { ...errorOf(e), step: "edit.lift-later" })
+    );
     return {
       cardVersion: next.cardVersion,
+      changed: { state: "open" },
       kind: "edited",
       ref: next.id,
     };

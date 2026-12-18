@@ -3,12 +3,14 @@ import { rmSync } from "node:fs";
 import { DAY, MIN } from "../../core/clock";
 import {
   OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_DRAFT_EDITED,
   OWNER_REQUEST_REVISION_ASKED,
   OWNER_REQUEST_WITHDRAWN,
   ownerRequestCursorOf,
   pollOwnerRequests,
 } from "../../events/events";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
+import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
 import { askRevision } from "../../memory/owner-requests/owner-request-revision";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
@@ -186,4 +188,36 @@ test("his change of a card that merged another agent's is heard by its own asker
       "another-agent"
     ).events.map((e) => e.data.id)
   ).toEqual([revised.id]);
+});
+
+test('hand-edit-after-change: his edit after his "Change something…" stands at once (his Send goes), the late `revises` is refused, and only its asker hears each edit', async () => {
+  const cursor = ownerRequestCursorOf(START);
+  const { id } = await card(AGENT);
+  setSystemTime(at(1));
+  await askRevision(id, "In Thai, please");
+  setSystemTime(at(2));
+  await editDraftByHand(id, { bubbles: [{ i: 0, text: "สวัสดีครับ" }] });
+  setSystemTime(at(3));
+  await editDraftByHand(id, { bubbles: [{ i: 0, text: "สวัสดีครับ Niran" }] });
+  setSystemTime(at(4));
+  const edits = (agent: string) =>
+    pollOwnerRequests(OWNER_REQUEST_DRAFT_EDITED, cursor, agent).events;
+  expect(edits(AGENT).map((e) => e.eventId)).toEqual([
+    `${id}.draft_edited@${at(3).toISOString()}`,
+  ]);
+  expect(edits("another-agent")).toEqual([]);
+  // His change is spent: the revision the agent was making is refused.
+  await expect(
+    card(AGENT, { changed: ["edit:words"], revises: id })
+  ).rejects.toThrow();
+  // His Send goes at once, with his words.
+  const sent: string[] = [];
+  await answerSubmittedRequest(id, ["send"], undefined, {
+    deliver: (d: { text?: string }) => {
+      sent.push(d.text ?? "");
+      return Promise.resolve(["$ev"]);
+    },
+    via: "connector",
+  });
+  expect(sent).toEqual(["สวัสดีครับ Niran"]);
 });
