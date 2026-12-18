@@ -9,7 +9,7 @@ import { SubmittedRequestId } from "../refs/ref-kinds";
 import { time, wall } from "../time/zone-store";
 import { isDay, when } from "../time/zone-time";
 import type { DONE_SEEN_BY } from "./request-submission";
-import { Ask } from "./request-submission";
+import { Ask, Option } from "./request-submission";
 
 // The requests’ stored lines (`requests-for-owner.jsonl`, `submitted-requests.ts` reads and writes them) and a request as read: one
 // `asked` line and the lines after it, each kind's shape here.
@@ -20,6 +20,12 @@ export { OWNER_REQUESTS } from "../store/memory-paths";
 /** The version request records use; earlier lines (the old inbox's, the cards before titles) are skipped. */
 export const OWNER_REQUESTS_VERSION = 3;
 const optionalNonemptyText = z.string().min(1).optional();
+/** Stored request option shape (additive `takesOver` for draft "I'll handle it" options). */
+export const StoredOption = Option.extend({
+  /** Owner takes over handling this reply himself: nothing sent, obligation stays open, Life stops drafting (`role: "take-over"`). */
+  takesOver: z.literal(true).optional(),
+}).strict();
+
 export const SubmittedRequestDetails = Ask.extend({
   /** Persisted return time for when Life should ask again (strictly before any known future deadline). */
   askAgainAt: isoDateTime.optional(),
@@ -39,6 +45,7 @@ export const SubmittedRequestDetails = Ask.extend({
   kind: z.literal("asked"),
   /** The matter it was asked on, as the ask resolved it: the finder's pick (`prefer`) among the matters its `subject` step rides on; cards before it, or off a matter, have none. */
   matter: optionalNonemptyText,
+  options: z.array(StoredOption).min(2).max(4),
   /** `typed`: his own card from his phone's composer (a typed card), written only from the connector's `typed` flag for his phone's token (`submitOwnerRequest`'s `typed`), never from an asker's words. */
   origin: z.literal("typed").optional(),
   /** The asking agent's project, on cards from 4 to 8 Dec 2026 only (no new card carries it): his instructions on it still hold on them at the gate and the push (`requestInstructionsOf`). */

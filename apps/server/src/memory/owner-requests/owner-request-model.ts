@@ -416,6 +416,10 @@ export const requestsForOwnerOf = (
           cardMatterOf(matterOf([check.subject ?? check.ref], pick)) ?? null;
         const optionClosures = closuresOf({
           group: check.group,
+          hasDraft:
+            check.group === "agent question" &&
+            check.draft !== null &&
+            check.draft !== undefined,
           matter:
             check.group === "agent question"
               ? pick

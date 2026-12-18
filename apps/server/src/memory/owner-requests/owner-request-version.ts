@@ -170,6 +170,7 @@ export function cardVersionOf(
         ...(o.outgoing ? { outgoing: true } : {}),
         ...(o.runs ? { runs: true } : {}),
         ...(o.signsIn ? { signsIn: true } : {}),
+        ...(o.takesOver === true ? { takesOver: true } : {}),
       })),
       ref: d.ref,
       subject: d.subject,

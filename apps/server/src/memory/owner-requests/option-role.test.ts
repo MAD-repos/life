@@ -58,6 +58,7 @@ test("option-role-matches-kit: one fixture per group", () => {
       { icon: "later", id: "snooze", label: "Snooze" },
       { id: "x", label: "Not yet" },
       { id: "send", label: "Send it", outgoing: true },
+      { id: "handle", label: "I'll handle it", takesOver: true },
       { id: "y", label: "Yes" },
     ])
   ).toEqual([
@@ -68,6 +69,7 @@ test("option-role-matches-kit: one fixture per group", () => {
     ["snooze", "put-off"],
     ["x", "put-off"],
     ["send", "send"],
+    ["handle", "take-over"],
     ["y", null],
   ]);
 });

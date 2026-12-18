@@ -7,7 +7,7 @@ struct CanonicalWireTests {
     @Test func optionMeaningComesFromRoleAndNeverItsIdentifier() throws {
         for (role, putOff) in [
             ("later", true), ("put-off", true), ("not-yet", false), ("start", false), ("decline", false),
-            ("organization", false), ("send", false),
+            ("organization", false), ("send", false), ("take-over", false),
         ] {
             let text = #"{"id":"unrelated-id","label":"An unrelated label","role":"\#(role)"}"#
             let option = try JSONDecoder.wire.decode(RequestForOwner.Option.self, from: Data(text.utf8))
@@ -104,5 +104,65 @@ extension CanonicalWireTests {
         #expect(answer.cardVersion == "abcdef0123456789")
         #expect(answer.options == ["not-yet"])
         #expect(answer.until == nil)
+    }
+
+    @Test func draftTakeOverAndNoReplyNeededDecodeByRoleAndClosure() throws {
+        let json = """
+            {
+              "ref": "dec_draft_1",
+              "cardVersion": "0123456789abcdef",
+              "group": "agent question",
+              "title": "Reply to Nora",
+              "question": "Send this reply to Nora?",
+              "asker": "agent_1",
+              "draft": { "to": "Nora", "channel": "whatsapp", "text": "See you at six" },
+              "options": [
+                { "id": "send", "label": "Send", "outgoing": true, "role": "send" },
+                { "id": "opaque-take", "label": "Custom take label", "role": "take-over", "takesOver": true },
+                {
+                  "id": "opaque-close",
+                  "label": "Custom close label",
+                  "icon": "drop",
+                  "closes": {
+                    "action": "drop",
+                    "matter": { "id": "matter_1", "name": "Dinner with Nora" },
+                    "matterOutcome": "closes_matter",
+                    "remainingSteps": 0,
+                    "steps": [{ "kind": "promise", "ref": "obs_1", "text": "Confirm dinner time" }],
+                    "todoItems": []
+                  }
+                }
+              ],
+              "clips": [],
+              "likelyPeople": [],
+              "links": []
+            }
+            """
+        let decoded = try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(json.utf8))
+        let takeOver = try #require(decoded.options.first { $0.role == .takeOver })
+        #expect(takeOver.id == "opaque-take")
+        #expect(takeOver.takesOver == true)
+        #expect(takeOver.closes == nil)
+        #expect(!takeOver.isPutOff)
+        let takeAnswer = try #require(decoded.answer(takeOver))
+        #expect(takeAnswer.cardVersion == "0123456789abcdef")
+        #expect(takeAnswer.options == ["opaque-take"])
+
+        let noReply = try #require(decoded.options.first { $0.closes != nil })
+        #expect(noReply.id == "opaque-close")
+        #expect(noReply.closes?.action == .drop)
+        #expect(noReply.closes?.matterOutcome == .closesMatter)
+        let closeAnswer = try #require(decoded.answer(noReply))
+        #expect(closeAnswer.cardVersion == "0123456789abcdef")
+        #expect(closeAnswer.options == ["opaque-close"])
+
+        let takePayload =
+            #"{"ref":"dec_draft_1","kind":"agent question","changed":{"state":"answered","outcome":"take_over"}}"#
+        let takeResult = try JSONDecoder.wire.decode(AnswerResult.self, from: Data(takePayload.utf8))
+        #expect(takeResult.changed?.outcome == .takeOver)
+        let closePayload =
+            #"{"ref":"dec_draft_1","kind":"agent question","changed":{"state":"answered","outcome":"no_reply_needed"}}"#
+        let closeResult = try JSONDecoder.wire.decode(AnswerResult.self, from: Data(closePayload.utf8))
+        #expect(closeResult.changed?.outcome == .noReplyNeeded)
     }
 }

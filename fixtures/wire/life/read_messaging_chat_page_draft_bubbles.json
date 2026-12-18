@@ -34,17 +34,27 @@
       "Table is at 8"
     ],
     "by": "agent",
-    "cardVersion": "06903de92fbba834",
+    "cardVersion": "85a78c74e9b0d1e5",
     "matter": "mat_000000000001",
     "notSent": null,
     "onMessage": null,
     "options": [
       {
+        "icon": "send",
         "id": "send",
         "label": "Send",
-        "outgoing": true
+        "outgoing": true,
+        "role": "send"
       },
       {
+        "closes": {
+          "action": "drop",
+          "matter": null,
+          "matterOutcome": "no_matter",
+          "remainingSteps": 0,
+          "steps": [],
+          "todoItems": []
+        },
         "id": "drop",
         "label": "Don't send",
         "outgoing": null
@@ -58,7 +68,7 @@
   "drafts": [
     {
       "at": "2026-12-09T11:50:00.000Z",
-      "cardVersion": "06903de92fbba834",
+      "cardVersion": "85a78c74e9b0d1e5",
       "context": "Reply to Ben",
       "deadline": "2026-12-10T09:00:00.000Z",
       "draft": {
@@ -78,11 +88,21 @@
         {
           "id": "send",
           "label": "Send",
-          "outgoing": true
+          "outgoing": true,
+          "icon": "send",
+          "role": "send"
         },
         {
           "id": "drop",
-          "label": "Don't send"
+          "label": "Don't send",
+          "closes": {
+            "action": "drop",
+            "matter": null,
+            "matterOutcome": "no_matter",
+            "remainingSteps": 0,
+            "steps": [],
+            "todoItems": []
+          }
         }
       ],
       "question": "Send this?",

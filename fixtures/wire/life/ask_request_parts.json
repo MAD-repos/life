@@ -40,6 +40,12 @@
         "id": "no",
         "label": "No",
         "takes": null
+      },
+      {
+        "id": "take-over",
+        "label": "I'll handle it",
+        "takesOver": true,
+        "takes": null
       }
     ],
     "plan": null,
@@ -93,6 +99,12 @@
       {
         "id": "no",
         "label": "No",
+        "takes": null
+      },
+      {
+        "id": "take-over",
+        "label": "I'll handle it",
+        "takesOver": true,
         "takes": null
       }
     ],
@@ -387,6 +399,12 @@
         "id": "no",
         "label": "No",
         "takes": null
+      },
+      {
+        "id": "take-over",
+        "label": "I'll handle it",
+        "takesOver": true,
+        "takes": null
       }
     ],
     "plan": null,
@@ -440,6 +458,12 @@
       {
         "id": "no",
         "label": "No",
+        "takes": null
+      },
+      {
+        "id": "take-over",
+        "label": "I'll handle it",
+        "takesOver": true,
         "takes": null
       }
     ],
@@ -498,6 +522,12 @@
       {
         "id": "no",
         "label": "No",
+        "takes": null
+      },
+      {
+        "id": "take-over",
+        "label": "I'll handle it",
+        "takesOver": true,
         "takes": null
       }
     ],

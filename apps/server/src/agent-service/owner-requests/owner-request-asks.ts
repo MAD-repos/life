@@ -26,6 +26,7 @@ import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submi
 import {
   askerStateOf,
   isDroppedOf,
+  isTakenOverOf,
 } from "../../memory/owner-requests/submitted-request-state";
 import {
   agentQuestionsNow,
@@ -236,7 +237,13 @@ export async function submitAgentRequest(
       ask,
       all
         .map((d) => ({ ...d, state: askerStateOf(d, clock()) }))
-        .filter((d) => d.state === "lapsed" || own.has(d.id) || isDroppedOf(d)),
+        .filter(
+          (d) =>
+            d.state === "lapsed" ||
+            own.has(d.id) ||
+            isDroppedOf(d) ||
+            isTakenOverOf(d)
+        ),
       { matter, chat }
     );
     if (problem) {

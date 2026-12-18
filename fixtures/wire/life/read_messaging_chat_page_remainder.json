@@ -7,14 +7,17 @@
   "onMessage": null,
   "options": [
     {
+      "icon": "send",
       "id": "send",
       "label": "Send",
-      "outgoing": true
+      "outgoing": true,
+      "role": "send"
     },
     {
       "id": "later",
       "label": "Later",
-      "outgoing": null
+      "outgoing": null,
+      "role": "later"
     }
   ],
   "reaction": null,

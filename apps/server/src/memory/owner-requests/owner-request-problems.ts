@@ -20,7 +20,11 @@ import { lifeRefsOf } from "../refs/refs";
 import type { Ask } from "./request-submission";
 import { DROP_ICONS, isRedraftOf, Option } from "./request-submission";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
-import { isDroppedOf, isPlainNoOf } from "./submitted-request-state";
+import {
+  isDroppedOf,
+  isPlainNoOf,
+  isTakenOverOf,
+} from "./submitted-request-state";
 
 // What breaks a card's rules beyond its shape (`submitOwnerRequest`), in words the asking agent can fix, each naming the
 // ask page that explains it (`fetch("ask/<name>")`, `request-submission.ts`).
@@ -445,7 +449,7 @@ export function askFieldsProblemOf(ask: {
  * does.
  */
 function repeatProblemOf(
-  ask: Pick<z.infer<typeof Ask>, "changed" | "subject">,
+  ask: Pick<z.infer<typeof Ask>, "changed" | "draft" | "subject">,
   earlier: readonly Pick<
     SubmittedRequestForOwner,
     | "answer"
@@ -466,7 +470,7 @@ function repeatProblemOf(
     (matter !== undefined && d.matter === matter);
   const sources = matterNow && sourcesOfMatter(matterNow);
   const versions = matterNow && sourceVersionsOfMatter(matterNow);
-  // After his Drop, his edit is no change: only what the agent says changed besides it.
+  // After his Drop or Take-over, his edit is no change: only what the agent says changed besides it.
   const isUnchanged = (
     d: Pick<SubmittedRequestForOwner, "at" | "sourceVersions">,
     isDropped = false
@@ -478,11 +482,30 @@ function repeatProblemOf(
       ? !sources.some((s) => Date.parse(s.at) > Date.parse(d.at))
       : d.sourceVersions === versions;
   };
+  const isHandedBackSince = (
+    d: Pick<SubmittedRequestForOwner, "answer" | "at">
+  ) =>
+    matterNow?.handBack !== undefined &&
+    Date.parse(matterNow.handBack.at) >= Date.parse(d.answer?.at ?? d.at);
   // A card replaced by a newer one, or withdrawn because he wrote in its chat, is not his silence.
   const isSilence = (d: (typeof earlier)[number]) =>
     d.state === "lapsed" ||
     (d.state === "withdrawn" &&
       !(d.withdrawn?.replacedBy || d.withdrawn?.answeredInChatAt));
+  if (
+    ask.draft !== undefined &&
+    earlier.some(
+      (d) =>
+        isTakenOverOf(d) &&
+        isSame(d) &&
+        !isHandedBackSince(d) &&
+        isUnchanged(d, true)
+    )
+  ) {
+    return sources
+      ? "he said he will handle this reply himself: stop drafting on this matter until a source changes or he hands it back"
+      : "he said he will handle this reply himself: do not draft again on this subject unless `changed` names a real change";
+  }
   if (
     earlier.some((d) => isDroppedOf(d) && isSame(d) && isUnchanged(d, true))
   ) {

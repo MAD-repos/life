@@ -119,7 +119,7 @@ export const readVisibleCards = (
       return undefined;
     }
     later ??= readLaterUntil(now);
-    const until = later(c.id);
+    const until = later(c.id, c.deadline);
     if (until !== undefined) {
       cardsUntil = Math.min(cardsUntil, Date.parse(until));
     }
