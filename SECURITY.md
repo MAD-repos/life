@@ -224,13 +224,17 @@ child's stdin. The Windows launcher supplies no provider instances or tool bridg
 It runs as Life's attached child with an allowlisted environment (none of Life's keys or
 the Keychain's) and its own home under `LIFE_STATE_DIR/agent-service/t3`, apart from any personal T3. Nothing sends it
 his asks and his agents' full-power turns once the agent service runs, on his own Life and on a second Life on other
-data (a demo, a synthetic proof) alike. The only other way in is the owner's own T3 app (the owner's ruling of 18 Dec 2026): a one-use pairing code
-of `T3_OWNER_PAIRING_SCOPES` (`orchestration:read` and `orchestration:operate`), minted by T3's
-`/api/auth/pairing-token` and redeemed on loopback. Its session reads threads and their events and starts, steers and
-stops threads, and with them T3's other operate acts: scheduled tasks (which T3 then runs on its own clock, his own
-schedule, outside Life's dispatcher), new projects and their folders, opening a file in his editor, simulators, session
-imports and workspace moves; it cannot change settings or providers, open a terminal, read or write project files through T3's file tools or mint another
-code, and asking for more scope at the exchange or at renewal is refused (proof in #3516). A thread he starts or steers
+data (a demo, a synthetic proof) alike. The only other way in is the owner's own T3 app (the owner's rulings of 18 Dec 2026): a one-use pairing code
+of `T3_OWNER_PAIRING_SCOPES`, T3's full-access level (`orchestration:read`, `orchestration:operate`, `settings:write`,
+`source-control:write`), minted by T3's `/api/auth/pairing-token` and redeemed on loopback. Its session reads threads
+and their events and starts, steers, stops and renames threads, Life's own full-access ones included, and with them
+T3's other operate acts: scheduled tasks (which T3 then runs on its own clock, his own schedule, outside Life's
+dispatcher), new projects and their folders, opening a file in his editor, simulators, session imports and workspace
+moves. Its `settings:write` lets it change T3's settings, a setting Life holds (`T3_SETTINGS_LIFE_HOLDS`) included,
+until Life next launches T3, which writes them again; and run a project's own scripts on the Mac. Its
+`source-control:write` lets T3 commit and push in a thread's project. It cannot change a provider instance, open a
+terminal, read or write project files through T3's file tools or mint another code, and asking for more scope at the
+exchange or at renewal is refused (proof in #3516). A thread he starts or steers
 there runs on the same providers and under the same send guard as Life's own turns, but outside Life's turn records
 and spending stop. Life mints one only on `bun life agent-service t3-pair`, a loopback call to the agent tool server
 behind the local key (`/t3-pair`), printed to the terminal that asked. Life never puts the server on a network; the

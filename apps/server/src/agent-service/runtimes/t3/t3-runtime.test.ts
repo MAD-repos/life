@@ -1065,7 +1065,12 @@ test("the owner's T3 app is paired to read and operate threads, never settings, 
       kind: "pairingCredential",
       value: {
         label: "Life (owner)",
-        scopes: ["orchestration:read", "orchestration:operate"],
+        scopes: [
+          "orchestration:read",
+          "orchestration:operate",
+          "settings:write",
+          "source-control:write",
+        ],
       },
     },
   ]);
