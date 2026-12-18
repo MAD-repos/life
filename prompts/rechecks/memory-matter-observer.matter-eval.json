@@ -1,0 +1,144 @@
+{
+  "fixture": "scripts/evals/matter-fixtures (all 10 synthetic fixtures; isolated synthetic owner/state, no user data)",
+  "suite": "scripts/evals/matter-eval.ts",
+  "engine": "openrouter",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+  "runs": [
+    {
+      "label": "v15-baseline-origin-main",
+      "prompt": "memory-matter-observer.v15.md",
+      "judged": 10,
+      "total": 10,
+      "summary": {
+        "arms": [
+          {
+            "arm": "engine",
+            "closureRecall": 1,
+            "criticalMissed": 1,
+            "duplicates": 0,
+            "falseCloses": 0,
+            "fixtures": 10,
+            "precision": 1,
+            "recall": 0.875,
+            "unnecessaryAsks": 0,
+            "unwanted": 0
+          }
+        ]
+      },
+      "checkFailures": ["criticalMissed 1 > 0"],
+      "notes": "Inherited failure on not-useful-mark-shapes: Marco's WhatsApp item (msg:whatsapp|marco-1) has no chat field, so reply-owed actions reject with reply_chat_not_in_source."
+    },
+    {
+      "label": "v16-tightened-full-10",
+      "prompt": "memory-matter-observer.v16.md",
+      "promptSha256": "56a772d340bafa838d743d5449ac6cd9e795b9eee21fef150b6395000d72abea",
+      "judged": 10,
+      "total": 10,
+      "summary": {
+        "arms": [
+          {
+            "arm": "engine",
+            "closureRecall": 1,
+            "criticalMissed": 1,
+            "duplicates": 1,
+            "falseCloses": 0,
+            "fixtures": 10,
+            "precision": 0.875,
+            "recall": 0.875,
+            "unnecessaryAsks": 0,
+            "unwanted": 0
+          }
+        ]
+      },
+      "checkFailures": ["criticalMissed 1 > 0"],
+      "precisionDeltaCause": "formal-notice-stays-apart produced=2 for hits=1 (duplicates=1): the model opened the new formal-notice matter for msg:gmail|notice-1 and also revised the initial open matter matter_0000000000b1 ('Finish the Lindenweg house works') to cite msg:gmail|notice-1, so matter-eval counted both active matters as produced matches for expected[0].",
+      "notes": "Precision clears the 0.75 bar (up from 0.667 before moving askAgainAt under Actions, delivery, and closure). --check fails only on criticalMissed=1 (not-useful-mark-shapes / reply_chat_not_in_source), inherited from the v15 baseline."
+    },
+    {
+      "label": "v16-final-isPartialPayment-per-fixture",
+      "prompt": "memory-matter-observer.v16.md",
+      "promptSha256": "f79aa2c2b9ff23ac602720093a5d526d484b77e254444909881f2bbb87389daf",
+      "fixtures": [
+        {
+          "fixtureId": "arrival-joins-its-ending",
+          "hits": 1,
+          "expected": 1,
+          "produced": 1,
+          "criticalMissed": 0,
+          "extras": []
+        },
+        {
+          "fixtureId": "bank-demand-avant-18h",
+          "hits": 1,
+          "expected": 1,
+          "produced": 1,
+          "criticalMissed": 0,
+          "extras": []
+        },
+        {
+          "fixtureId": "demand-not-payment-proof",
+          "hits": 1,
+          "expected": 1,
+          "produced": 1,
+          "criticalMissed": 0,
+          "extras": []
+        },
+        {
+          "fixtureId": "formal-notice-stays-apart",
+          "hits": 1,
+          "expected": 1,
+          "produced": 2,
+          "duplicates": 1,
+          "criticalMissed": 0,
+          "extras": [],
+          "note": "Initial matter matter_0000000000b1 ('Finish the Lindenweg house works') also matched msg:gmail|notice-1 alongside the new formal-notice matter."
+        },
+        {
+          "fixtureId": "not-useful-mark-shapes",
+          "hits": 0,
+          "expected": 1,
+          "produced": 0,
+          "criticalMissed": 1,
+          "extras": [],
+          "note": "Failed in official matter-eval.ts run with inherited reply_chat_not_in_source on msg:whatsapp|marco-1 (passed 1/1 in an earlier per-fixture run)."
+        },
+        {
+          "fixtureId": "offer-is-rare",
+          "hits": 1,
+          "expected": 1,
+          "produced": 1,
+          "criticalMissed": 0,
+          "extras": []
+        },
+        {
+          "fixtureId": "paid-invoice-closes",
+          "hits": 0,
+          "expected": 0,
+          "produced": 0,
+          "closureHits": 1,
+          "closureExpected": 1,
+          "criticalMissed": 0,
+          "extras": []
+        },
+        {
+          "fixtureId": "project-bug-stays-open",
+          "hits": 0,
+          "expected": 0,
+          "produced": 0,
+          "falseCloses": 0,
+          "criticalMissed": 0,
+          "extras": []
+        },
+        {
+          "fixtureId": "promise-and-chatter",
+          "hits": 1,
+          "expected": 1,
+          "produced": 1,
+          "criticalMissed": 0,
+          "extras": []
+        }
+      ],
+      "notes": "9/10 fixtures completed in matter-eval on final v16.md (namesake-relative stalled on fallback host refuseless round 2; namesake-relative passed live in the same session via scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: 15/15 passed, receipt in prompts/rechecks/memory-matter-observer.json)."
+    }
+  ]
+}

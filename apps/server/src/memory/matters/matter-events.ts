@@ -391,12 +391,11 @@ const APPLY: {
         ? withPartialPaidBy(m.partialPaidBy, paidBy)
         : m.partialPaidBy;
     const partialSet = new Set(partialPaidBy ?? []);
-    const nextPaidBy =
-      isPartialPayment === true
-        ? m.paidBy
-        : paidBy !== undefined && (paidBy === null || !partialSet.has(paidBy))
-          ? paidBy
-          : m.paidBy;
+    const canSetPaidBy =
+      isPartialPayment !== true &&
+      paidBy !== undefined &&
+      (paidBy === null || !partialSet.has(paidBy));
+    const nextPaidBy = canSetPaidBy ? paidBy : m.paidBy;
     return {
       ...base,
       ...read,
