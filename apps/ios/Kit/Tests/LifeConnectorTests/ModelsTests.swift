@@ -755,7 +755,7 @@ private func asks(
         ])
     let debtCard = try decoded(
         RequestForOwner.self,
-        #"{"group":"ending","ref":"d2","cardVersion":"0000000000000000","title":"Did you pay the bailiff?","question":"Did you pay?","asker":"a","needs":[{"kind":"amount","rows":[{"text":"€420"}]}],"options":[{"id":"done","label":"Done"},{"id":"drop","label":"Drop","icon":"drop"}],"clips":[],"likelyPeople":[],"links":[]}"#
+        #"{"group":"ending","ref":"d2","cardVersion":"0000000000000000","title":"Did you pay the bailiff?","question":"Did you pay?","asker":"a","needs":[{"kind":"amount","line":"€420","value":420,"currency":"EUR"}],"options":[{"id":"done","label":"Done"},{"id":"drop","label":"Drop","icon":"drop"}],"clips":[],"likelyPeople":[],"links":[]}"#
     )
     #expect(debtCard.options.map { debtCard.effect(for: $0) } == [nil, "Life stops watching. The debt stays owed."])
 }
