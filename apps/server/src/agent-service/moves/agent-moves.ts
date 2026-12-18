@@ -118,6 +118,14 @@ function toAgentRefusalOf(to: AgentRow | null, from: AgentRow) {
   return to.id === from.id ? MOVE_REASONS.withAgent(shortNameOf(to)) : null;
 }
 
+/** The refusal for a runtime the agent service doesn't drive: the ones it does, or that none runs agents until they return on the embedded T3. */
+export const runtimeChoiceError = (agentService: AgentService): string => {
+  const names = Object.keys(agentService.runtimes);
+  return names.length > 0
+    ? `name a runtime: ${names.join(", ")}`
+    : "no runtime runs agents until they return on the embedded T3";
+};
+
 /** Why a matter or an agent can't move to runtime `m.to_runtime`: not the agent service's, already on it, blocked; a switch of an agent not active; a new agent past the agent service's cap. */
 function toRuntimeRefusalOf(
   agentService: AgentService,
@@ -127,7 +135,7 @@ function toRuntimeRefusalOf(
 ) {
   const runtime = m.to_runtime ?? "";
   if (!runtimeFor(agentService, runtime)) {
-    return `name a runtime: ${Object.keys(agentService.runtimes).join(", ")}`;
+    return runtimeChoiceError(agentService);
   }
   if (runtime === from.runtime) {
     return MOVE_REASONS.already(runtime);

@@ -1241,10 +1241,10 @@
       "hasLiveDefault": true,
       "info": {
         "default": "Claude Code's default login on your Mac.",
-        "effect": "Keeps your agents and Life's Claude calls on one account. If that login is signed out or switched to another account, no Claude agent starts.",
+        "effect": "Keeps Life's Claude calls on that login instead of Claude Code's default one.",
         "note": "Needs your Mac to sign in or switch accounts.",
         "title": "Claude login",
-        "what": "The Claude Code login folder and the account it must be signed into for your agents' Claude sessions and Life's own Claude calls."
+        "what": "The Claude Code login folder Life's own Claude calls run on, and the account it is signed into."
       },
       "isChanged": false,
       "key": "agentService.claudeLogin",

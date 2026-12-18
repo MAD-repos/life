@@ -476,8 +476,8 @@ first.
   replayed copy in Life's folder on this Mac (`MACHINE_DIR/replay/<run>/`, removed after unless `--keep`): memory/
   from his data repo's nightly commit at or before its clock (`git archive`, .git read only), truth/ from the window's
   last (never migrated, an older one may not parse), each morning brought to today's shape (`scripts/evals/replay-upgrade.ts`:
-  the deleted steps its window spans, then today's), his `deleted` corrections of today laid over, the question-case
-  snapshot's settings strip, the index, passages and vectors copied (a replayed copy's `search` ends at the clock's
+  the deleted steps its window spans, then today's), his `deleted` corrections of today laid over, the measured copy's
+  settings strip (`scripts/evals/measured-copy.ts`), the index, passages and vectors copied (a replayed copy's `search` ends at the clock's
   day), and the archive's stores without media (today's, read only up to the clock). Its driver walks the window's arrivals (the last commit's units
   but the screen's, each once quiet past its end, `ARRIVAL_QUIET`) and his answers at their recorded instant, in time order: each morning's commit
   swapped in, the clock file moved, each agent's command run on the event (JSON on stdin; the copy's
