@@ -73,3 +73,26 @@ import Testing
     #expect(!exists(root.appending(path: "page-files")))
     #expect(!exists(root.appending(path: "card-files")))
 }
+
+/// Regression case `chat-file-named-by-kind`: a chat's photo shown as "Photo" (no name of its own) is kept with the
+/// extension its bytes say, so Quick Look knows it, read once.
+@MainActor @Test func aFileNamedByItsKindTakesTheExtensionItsBytesSay() async throws {
+    let root = URL.temporaryDirectory.appending(path: "page-temp-files-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let files = PageTempFiles(root: root)
+    var reads = 0
+    let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10]) + Data("JFIF".utf8)
+    let page = UUID()
+    let read = { () async throws -> Data in
+        reads += 1
+        return jpeg
+    }
+    let photo = try await files.file("tok", named: "Photo", page: page, read: read)
+    #expect(photo.lastPathComponent == "Photo.jpg")
+    #expect(try await files.file("tok", named: "Photo", page: page, read: read) == photo)
+    #expect(reads == 1)
+    let video = Data([0, 0, 0, 0x18]) + Data("ftypqt  ".utf8)
+    #expect(PageTempFiles.fileExtension(of: video) == "mov")
+    #expect(PageTempFiles.fileExtension(of: Data("%PDF-1.7".utf8)) == "pdf")
+    #expect(PageTempFiles.fileExtension(of: Data("plain words".utf8)) == nil)
+}
