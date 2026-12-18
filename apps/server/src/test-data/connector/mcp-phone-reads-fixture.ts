@@ -496,6 +496,13 @@ export const madeUpBase: Omit<RequestInputs, "nameGroups"> = {
         {
           at: "2026-10-14T08:00:00.000Z",
           audio: { end: 4.5, jobId: "job-1", start: 1.2 },
+          before: {
+            at: "2026-10-14T07:59:52.000Z",
+            jobId: "job-1",
+            personId: "voice-partner",
+            text: "Hello, is that the watch shop?",
+            turnIndex: 0,
+          },
           text: "It's the shop, about the watch.",
           until: "2026-10-14T08:00:04.000Z",
           words: [
@@ -521,6 +528,7 @@ export const madeUpBase: Omit<RequestInputs, "nameGroups"> = {
       kind: "new_person",
       likely: [GRAN_VOICE],
       name: null,
+      names: { "voice-partner": "Partner" },
       personId: null,
       voices: [{ conversationId: "c1", jobId: "job-1", speakerLabel: "A" }],
       words: 40,

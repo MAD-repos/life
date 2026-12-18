@@ -6,13 +6,20 @@ import {
   conversationsHoldingJob,
   jobAudioMap,
 } from "../store/index";
-import type { LoadedTurn } from "../transcribe/index";
-import { keptAt, loadTurns, textOf, timedWords } from "../transcribe/index";
+import type { LoadedTurn, TurnBefore } from "../transcribe/index";
+import {
+  keptAt,
+  loadTurns,
+  readConversationBefores,
+  textOf,
+  timedWords,
+} from "../transcribe/index";
 import { NAMING } from "./naming-thresholds";
 
 export interface Clip {
   at: string | null;
   audio: { end: number; jobId: string; start: number } | null;
+  before?: TurnBefore | null;
   conversationId: string;
   jobId: string;
   personId: string | null;
@@ -31,7 +38,8 @@ export function clipOf(
   conversationId: string,
   turn: LoadedTurn,
   // The job's map when it has audio store audio.
-  map: JobMap | null
+  map: JobMap | null,
+  before: TurnBefore | null = null
 ): Clip {
   const at = turn.ref.capturedAt;
   const from = turn.startSeconds * 1000;
@@ -51,6 +59,7 @@ export function clipOf(
           start: kept.prepared / 1000,
         }
       : null,
+    ...(before !== null ? { before } : {}),
     conversationId,
     jobId: turn.ref.jobId,
     personId: turn.person?.id ?? null,
@@ -69,12 +78,21 @@ export function clipOf(
 // (RECOGNITION.notThem) only when nothing else is left.
 export function readClip(db: Db) {
   const loaded = new Map<string, LoadedTurn[]>();
+  const befores = new Map<string, Map<string, TurnBefore>>();
   const audioStore = new Map<string, JobMap | null>();
   const turnsOf = (conversationId: string) => {
     const turns =
       loaded.get(conversationId) ?? loadTurns(db, conversationId)?.turns ?? [];
     loaded.set(conversationId, turns);
     return turns;
+  };
+  const beforesOf = (conversationId: string) => {
+    let map = befores.get(conversationId);
+    if (!map) {
+      map = readConversationBefores(db, conversationId);
+      befores.set(conversationId, map);
+    }
+    return map;
   };
   // The turn in the live conversations that hold its job now (a regroup can split a job).
   const turnOf = (jobId: string, turnIndex: number) => {
@@ -106,7 +124,10 @@ export function readClip(db: Db) {
           clip: clipOf(
             found.conversationId,
             found.turn,
-            storedAudioMap(ref.jobId)
+            storedAudioMap(ref.jobId),
+            beforesOf(found.conversationId).get(
+              `${ref.jobId}:${ref.turnIndex}`
+            ) ?? null
           ),
         }
       : null;

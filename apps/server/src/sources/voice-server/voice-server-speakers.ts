@@ -215,13 +215,27 @@ export function isTurnNamed(store: Store, ref: string) {
   );
 }
 
+/** The immediately preceding visible turn in the same conversation, as the voice server's REST contract exposes it (IDs only; Life resolves display labels). */
+export const ClipBefore = z.object({
+  at: z.string(),
+  jobId: z.string(),
+  personId: z.string().nullable(),
+  text: z.string(),
+  turnIndex: z.number(),
+});
+export type ClipBefore = z.infer<typeof ClipBefore>;
+
 /** A clip of a recording: where it is in the job's audio (`audio`), when, its words and their timings (`TimedWords`: each word's [start, end] in ms from the clip's start and its length in `text`, with the spacing before it). */
 export const Clip = z.object({
   at: z.string().nullable(),
   audio: z
     .object({ end: z.number(), jobId: z.string(), start: z.number() })
     .nullable(),
+  before: ClipBefore.nullable().optional(),
+  conversationId: z.string().optional(),
+  jobId: z.string().optional(),
   text: z.string(),
+  turnIndex: z.number().optional(),
   until: z.string().nullable(),
   words: z.array(z.array(z.number())),
 });

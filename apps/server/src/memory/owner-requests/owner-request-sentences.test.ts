@@ -164,6 +164,85 @@ test("a spoken sentence carries its clip; a clip the voice server cannot give le
   }
 });
 
+test("a spoken name-card clip strips internal ids from before and omits it when the preceding turn is deleted or cut", async () => {
+  let held = [
+    unit({
+      hash: "h-before-1",
+      key: "conv-b1",
+      source: "voice",
+      title: "conv-b1",
+    }),
+  ];
+  const spoken = spyOn(unitWords, "spokenLines").mockResolvedValue(
+    new Map([
+      [
+        "unit_000000000001",
+        [
+          {
+            ...turnOf(1, "unknown:speaker", "ask Bastien about the tiles"),
+            ref: "job-b1:1@2026-11-01T09:00:00.000Z",
+          },
+        ],
+      ],
+    ])
+  );
+  const clipRead = spyOn(voiceSpeakers, "readTurnClip").mockResolvedValue({
+    at: "2026-11-01T09:00:05.000Z",
+    audio: { end: 4, jobId: "job-b1", start: 1 },
+    before: {
+      at: "2026-11-01T09:00:00.000Z",
+      jobId: "job-b1",
+      personId: "vs-paul",
+      text: "Paul says Bastien is coming",
+      turnIndex: 0,
+    },
+    text: "ask Bastien about the tiles",
+    until: null,
+    words: [[0, 300, 3]],
+  });
+  const voiceNamesRead = spyOn(
+    voiceSpeakers,
+    "readVoiceNames"
+  ).mockResolvedValue({ "vs-paul": "Paul" });
+  try {
+    const [kept] = [...(await readNameContexts(wanted, people, held)).values()];
+    expect(kept?.clips[0]?.before).toEqual({
+      by: "Paul",
+      text: "Paul says Bastien is coming",
+    });
+
+    writeFileSync(
+      CORRECTIONS,
+      `${JSON.stringify({
+        at: "2026-11-02T00:00:00Z",
+        cuts: [],
+        kind: "deleted",
+        note: "remove preceding turn",
+        oldHashes: [],
+        refs: ["job-b1:0"],
+        shown: [],
+      })}\n`
+    );
+    held = [
+      unit({
+        hash: "h-before-2",
+        key: "conv-b1",
+        source: "voice",
+        title: "conv-b1",
+      }),
+    ];
+    const [omitted] = [
+      ...(await readNameContexts(wanted, people, held)).values(),
+    ];
+    expect(omitted?.clips[0]?.before).toBeUndefined();
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
+    spoken.mockRestore();
+    clipRead.mockRestore();
+    voiceNamesRead.mockRestore();
+  }
+});
+
 test("a name's card shows a line that holds the name, never the newest line when it does not; who it could be, the matters it rides on, its sentence's lines", () => {
   const held = line({
     date: "2026-10-01",

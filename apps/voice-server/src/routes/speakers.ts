@@ -88,6 +88,18 @@ const Voice = z.object({
   speakerLabel: z.string(),
 });
 
+// Immediately preceding visible turn in the same conversation (IDs only; clients resolve display labels).
+// Omitted when none, marked media/TV, hidden in a quiet range, spoken by the same voice/person, or >45 s before the clip.
+const ClipBefore = z
+  .object({
+    at: z.iso.datetime(),
+    jobId: z.uuid(),
+    personId: z.uuid().nullable(),
+    text: z.string(),
+    turnIndex: z.int(),
+  })
+  .openapi("ClipBefore");
+
 // One clip a card plays (naming-clips.ts `clipOf`).
 const Clip = z
   .object({
@@ -97,6 +109,7 @@ const Clip = z
     audio: z
       .object({ end: z.number(), jobId: z.uuid(), start: z.number() })
       .nullable(),
+    before: ClipBefore.nullable().optional(),
     conversationId: z.uuid(),
     // The turn, for "several people" to name it in place, and who it reads as now.
     jobId: z.uuid(),
