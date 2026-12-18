@@ -729,6 +729,10 @@ extension RequestForOwner {
     /// is needed so a missing wire slot stays hidden (SHARED-RULES §2, BUILD-PLAN Lane U).
     public func effect(for option: Option) -> String? {
         if option.isNoReplyNeeded { return "Closes this. Nothing is sent." }
+        if option.isDrop {
+            let isDebtOrPayment = needs?.contains { [.amount, .account].contains($0.kind) } == true
+            return isDebtOrPayment ? "Life stops watching. The debt stays owed." : "Life stops watching."
+        }
         let normalized = option.label.replacingOccurrences(of: "\u{0027}", with: "’")
         if draft != nil, normalized.caseInsensitiveCompare("I’ll handle it") == .orderedSame {
             return "Nothing is sent. Life stops drafting."

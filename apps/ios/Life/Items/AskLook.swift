@@ -90,10 +90,12 @@ struct AskLook {
         requestForOwner.options.filter { $0.takes != .person && shows($0) }
     }
 
-    /// The answers that live in the card’s top-right ••• menu (SHARED-RULES §2: "No reply needed" before Drop).
+    /// The answers that live in the card’s top-right ••• menu (SHARED-RULES §2). On a card with "No reply needed",
+    /// Drop does not apply alongside it; otherwise Drop sits last with its consequence shown before committing.
     var overflowAnswers: [RequestForOwner.Option] {
         let items = requestForOwner.options.filter { $0.takes != .person && !$0.isPutOff && $0.isOverflowMenuAction }
-        return items.filter { !$0.isDrop } + items.filter(\.isDrop)
+        let applicable = items.contains(\.isNoReplyNeeded) ? items.filter { !$0.isDrop } : items
+        return applicable.filter { !$0.isDrop } + applicable.filter(\.isDrop)
     }
 
     /// A contacts card's guess of who it is, drawn as its "Yes".

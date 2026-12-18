@@ -751,6 +751,11 @@ private func asks(
     #expect(draftCard.options.map(\.isNoReplyNeeded) == [false, false, true, false])
     #expect(
         draftCard.options.map { draftCard.effect(for: $0) } == [
-            nil, "Nothing is sent. Life stops drafting.", "Closes this. Nothing is sent.", nil,
+            nil, "Nothing is sent. Life stops drafting.", "Closes this. Nothing is sent.", "Life stops watching.",
         ])
+    let debtCard = try decoded(
+        RequestForOwner.self,
+        #"{"group":"ending","ref":"d2","cardVersion":"0000000000000000","title":"Did you pay the bailiff?","question":"Did you pay?","asker":"a","needs":[{"kind":"amount","rows":[{"text":"€420"}]}],"options":[{"id":"done","label":"Done"},{"id":"drop","label":"Drop","icon":"drop"}],"clips":[],"likelyPeople":[],"links":[]}"#
+    )
+    #expect(debtCard.options.map { debtCard.effect(for: $0) } == [nil, "Life stops watching. The debt stays owed."])
 }

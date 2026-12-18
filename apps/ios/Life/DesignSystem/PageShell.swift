@@ -6,6 +6,8 @@ import UIKit
 extension EnvironmentValues {
     /// The system bar stands on the right (iPhone Duo): the thread and pages end near it, as the ask field does.
     @Entry var hasTrailingSideBar = false
+    /// Whether `PageShell` is currently rendering its iPhone Duo open-landscape two-pane split (SHARED-RULES §9).
+    @Entry var isDuoSplitPane = false
 }
 
 /// Pure geometry rule for the iPhone Duo card contract (SHARED-RULES §9):
@@ -42,10 +44,13 @@ struct PageShell<Content: View, Decision: View, Trailing: View>: View {
 
     /// Top inset below the navigation bar so a floating toast (`ToastHost`) never covers a page’s title (SHARED-RULES §5).
     private var topPadding: CGFloat {
-        guard let toasts, !toasts.stack.shown.isEmpty else { return Metrics.Spacing.xs }
+        guard let toasts, !toasts.stack.shown.isEmpty else { return Metrics.Spacing.s }
         let toastHeight = toasts.shownHeight > 0 ? toasts.shownHeight : Metrics.tapTarget
-        return toastHeight + Metrics.Spacing.l
+        return toastHeight + Metrics.Spacing.m
     }
+
+    /// Bottom padding tall enough that the last answer and its effect line scroll completely clear of `BottomBarFade`.
+    private var bottomClearance: CGFloat { Metrics.tapTarget + Metrics.Spacing.s }
 
     init(
         trailingLabel: String? = nil,
@@ -108,6 +113,7 @@ struct PageShell<Content: View, Decision: View, Trailing: View>: View {
                 }
                 .padding(.leading, Metrics.Spacing.l)
                 .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : Metrics.Spacing.l)
+                .environment(\.isDuoSplitPane, true)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
@@ -121,9 +127,10 @@ struct PageShell<Content: View, Decision: View, Trailing: View>: View {
                     .padding(.leading, Metrics.Spacing.l)
                     .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : Metrics.Spacing.l)
                     .padding(.top, topPadding)
-                    .padding(.bottom, Metrics.Spacing.xxl)
+                    .padding(.bottom, bottomClearance)
                     .motion(Motion.toast, value: topPadding)
                 }
+                .environment(\.isDuoSplitPane, false)
                 // Even a short page drags, so a drag down pulls the keyboard away, as on the thread.
                 .scrollBounceBehavior(.always, axes: .vertical)
                 .scrollContentBackground(.hidden)
@@ -167,7 +174,7 @@ struct PageShell<Content: View, Decision: View, Trailing: View>: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, topPadding)
-            .padding(.bottom, Metrics.Spacing.xxl)
+            .padding(.bottom, bottomClearance)
             .motion(Motion.toast, value: topPadding)
         }
         .scrollBounceBehavior(.always, axes: .vertical)

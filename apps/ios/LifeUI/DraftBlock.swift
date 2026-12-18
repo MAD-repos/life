@@ -9,6 +9,15 @@ import UIKit
 /// each line is (`chatLines`, `textRuns`, `DraftDelivery`); a reply, a reaction, mentions or a file show only when the
 /// draft carries them, never by network. The look alone is the network's (`ChatLook`).
 public struct DraftBlock: View {
+    /// Which portion of the draft strip to draw: `.all` (default) draws the complete strip; `.context` and `.outgoing`
+    /// let iPhone Duo open landscape split the recipient + incoming messages (left pane) from the outgoing draft
+    /// bubbles and delivery line (right pane) without changing any bubble styling (SHARED-RULES §9).
+    public enum Section: Sendable {
+        case all
+        case context
+        case outgoing
+    }
+
     public let requestForOwner: RequestForOwner
     public let draft: RequestForOwner.Draft
     /// Where the send stands: the outline goes once the app has it, and the line under the draft says each step. A
@@ -18,6 +27,8 @@ public struct DraftBlock: View {
     public var isBoxed = true
     /// The chat's own scroll, for a notification that cannot scroll; none on a page, which scrolls once, whole.
     public var maxChatHeight: CGFloat?
+    /// Which portion of the strip to show (`all` by default).
+    public var section: Section = .all
     /// Opens the draft's chat page ("See full chat", the head): only the app hands it; the notification can push none.
     public var openChat: (() -> Void)?
 
@@ -28,10 +39,10 @@ public struct DraftBlock: View {
 
     public init?(
         requestForOwner: RequestForOwner, delivery: DraftDelivery = .notSent, isBoxed: Bool = true,
-        maxChatHeight: CGFloat? = nil, openChat: (() -> Void)? = nil
+        maxChatHeight: CGFloat? = nil, section: Section = .all, openChat: (() -> Void)? = nil
     ) {
         guard let draft = requestForOwner.draft else { return nil }
-        (self.maxChatHeight, self.openChat) = (maxChatHeight, openChat)
+        (self.maxChatHeight, self.section, self.openChat) = (maxChatHeight, section, openChat)
         (self.requestForOwner, self.draft, self.delivery, self.isBoxed) = (
             requestForOwner, draft, delivery, isBoxed
         )
@@ -51,15 +62,19 @@ public struct DraftBlock: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            ChatHead(requestForOwner: requestForOwner, draft: draft, look: look, openChat: openChat).padding(
-                .bottom, Metrics.Spacing.s)
-            if requestForOwner.replaces != nil {
-                // ponytail: the plain muted line until the final design pass draws it.
-                Text(PhoneCopy.replacesOlderDraft).font(.line).foregroundStyle(Palette.muted)
+            if section != .outgoing {
+                ChatHead(requestForOwner: requestForOwner, draft: draft, look: look, openChat: openChat).padding(
+                    .bottom, Metrics.Spacing.s)
             }
-            if requestForOwner.changed?.contains(.editHand) == true {
-                // His hand edit: the words below are his, sent exactly so.
-                Text(PhoneCopy.yourOwnWords).font(.line).foregroundStyle(Palette.muted)
+            if section != .context {
+                if requestForOwner.replaces != nil {
+                    // ponytail: the plain muted line until the final design pass draws it.
+                    Text(PhoneCopy.replacesOlderDraft).font(.line).foregroundStyle(Palette.muted)
+                }
+                if requestForOwner.changed?.contains(.editHand) == true {
+                    // His hand edit: the words below are his, sent exactly so.
+                    Text(PhoneCopy.yourOwnWords).font(.line).foregroundStyle(Palette.muted)
+                }
             }
             if draft.isMail {
                 mail
@@ -73,22 +88,24 @@ public struct DraftBlock: View {
             } else {
                 chat
             }
-            deliveryLine
-            if !hasInlineChatTranslations, !translations.isEmpty {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    Text(PhoneCopy.translation)
-                        .font(.metaStrong)
-                        .foregroundStyle(Palette.muted)
-                    // One paragraph per bubble, as they go.
-                    Text(translations.joined(separator: "\n\n"))
-                        .font(.body15)
-                        .foregroundStyle(Palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
+            if section != .context {
+                deliveryLine
+                if !hasInlineChatTranslations, !translations.isEmpty {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                        Text(PhoneCopy.translation)
+                            .font(.metaStrong)
+                            .foregroundStyle(Palette.muted)
+                        // One paragraph per bubble, as they go.
+                        Text(translations.joined(separator: "\n\n"))
+                            .font(.body15)
+                            .foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Metrics.Spacing.m)
+                    .background(Palette.paper, in: .rect(cornerRadius: Metrics.Radius.control))
+                    .padding(.top, Metrics.Spacing.s)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(Metrics.Spacing.m)
-                .background(Palette.paper, in: .rect(cornerRadius: Metrics.Radius.control))
-                .padding(.top, Metrics.Spacing.s)
             }
         }
         .padding(isBoxed ? Metrics.Spacing.l : Metrics.Spacing.zero)
@@ -112,34 +129,38 @@ public struct DraftBlock: View {
     }
 
     @ViewBuilder private var chatLines: some View {
-        let lines = draft.chatLines(calendar: calendar)
-        ForEach(lines.indices, id: \.self) { i in line(lines[i]) }
-        if let reaction = draft.reaction, let quoted = draft.quoted {
-            // Nothing proves which of the last messages it is: the message reacted to shows apart, as Life stamped
-            // it, the emoji on its corner.
-            quote(quoted).padding(.top, Metrics.Spacing.s)
-                .overlay(alignment: .bottomTrailing) {
-                    Text(reaction).font(.line).padding(.horizontal, Metrics.Spacing.s).padding(
-                        .vertical, Metrics.Spacing.hairlineGap
-                    )
-                    .pillFill(look.sent)
-                    .offset(x: -Metrics.Spacing.s, y: Metrics.Spacing.m)
-                }
-                .padding(.bottom, Metrics.Spacing.m)
-        } else {
-            // As each path sends it: where a caption goes apart (iMessage), each file then the words; else the words
-            // on the first file, then each next file alone.
-            let files = draft.files ?? []
-            if look.isCaptionApart, !files.isEmpty, !draft.bubbleWords.isEmpty {
-                fileBubbles(files[...])
-                copyable(drafted(draftBubbleText(words, index: 0)), draft.bubbleWords.first)
+        if section != .outgoing {
+            let lines = draft.chatLines(calendar: calendar)
+            ForEach(lines.indices, id: \.self) { i in line(lines[i]) }
+        }
+        if section != .context {
+            if let reaction = draft.reaction, let quoted = draft.quoted {
+                // Nothing proves which of the last messages it is: the message reacted to shows apart, as Life stamped
+                // it, the emoji on its corner.
+                quote(quoted).padding(.top, Metrics.Spacing.s)
+                    .overlay(alignment: .bottomTrailing) {
+                        Text(reaction).font(.line).padding(.horizontal, Metrics.Spacing.s).padding(
+                            .vertical, Metrics.Spacing.hairlineGap
+                        )
+                        .pillFill(look.sent)
+                        .offset(x: -Metrics.Spacing.s, y: Metrics.Spacing.m)
+                    }
+                    .padding(.bottom, Metrics.Spacing.m)
             } else {
-                copyable(drafted(draftContent), draft.bubbleWords.first)
-                fileBubbles(files.dropFirst())
-            }
-            // Each next bubble whole, in order, as it goes.
-            ForEach(Array(draft.bubbleWords.enumerated().dropFirst()), id: \.offset) { i, bubble in
-                copyable(drafted(draftBubbleText(Text(bubble), index: i), bubble: i), bubble)
+                // As each path sends it: where a caption goes apart (iMessage), each file then the words; else the words
+                // on the first file, then each next file alone.
+                let files = draft.files ?? []
+                if look.isCaptionApart, !files.isEmpty, !draft.bubbleWords.isEmpty {
+                    fileBubbles(files[...])
+                    copyable(drafted(draftBubbleText(words, index: 0)), draft.bubbleWords.first)
+                } else {
+                    copyable(drafted(draftContent), draft.bubbleWords.first)
+                    fileBubbles(files.dropFirst())
+                }
+                // Each next bubble whole, in order, as it goes.
+                ForEach(Array(draft.bubbleWords.enumerated().dropFirst()), id: \.offset) { i, bubble in
+                    copyable(drafted(draftBubbleText(Text(bubble), index: i), bubble: i), bubble)
+                }
             }
         }
     }
@@ -338,7 +359,7 @@ public struct DraftBlock: View {
 
     @ViewBuilder private var mail: some View {
         let sheet = requestForOwner.mailSheet
-        if let thread = sheet?.thread {
+        if section != .outgoing, let thread = sheet?.thread {
             let who = Text(thread.sender).foregroundStyle(Palette.fg).bold()
             let when =
                 thread.at.map {
@@ -350,32 +371,38 @@ public struct DraftBlock: View {
             Text("\(who)\(when) · \(thread.text)").font(.line).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            ForEach(sheet?.fields ?? [], id: \.label) { field in
-                mailFieldRow(field)
-            }
-            if !draft.bubbleWords.isEmpty {
-                copyable(
-                    words.font(.body15).padding(.top, Metrics.Spacing.optical).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading),
-                    draft.bubbleWords.first, beside: .trailing)
-            }
-            ForEach(Array((draft.files ?? []).enumerated()), id: \.offset) { index, file in
-                opens(index, file) {
-                    Label("\(file.name) · \(file.size.formatted(.byteCount(style: .file)))", systemImage: file.glyph)
+        if section != .context {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                ForEach(sheet?.fields ?? [], id: \.label) { field in
+                    mailFieldRow(field)
+                }
+                if !draft.bubbleWords.isEmpty {
+                    copyable(
+                        words.font(.body15).padding(.top, Metrics.Spacing.optical).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading),
+                        draft.bubbleWords.first, beside: .trailing)
+                }
+                ForEach(Array((draft.files ?? []).enumerated()), id: \.offset) { index, file in
+                    opens(index, file) {
+                        Label(
+                            "\(file.name) · \(file.size.formatted(.byteCount(style: .file)))", systemImage: file.glyph
+                        )
                         .font(.line)
                         .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
                         .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.control))
+                    }
                 }
             }
-        }
-        .foregroundStyle(Palette.fg).padding(Metrics.Spacing.content).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.glass, in: .rect(cornerRadius: Metrics.Radius.control))
-        .overlay {
-            if isDrafted {
-                // The same dashes as a chat's draft: Life's own look takes `fg`, softened.
-                RoundedRectangle(cornerRadius: Metrics.Radius.control).strokeBorder(
-                    look.accent.opacity(Metrics.Opacity.earlier), style: ChatLook.dashed)
+            .foregroundStyle(Palette.fg).padding(Metrics.Spacing.content).frame(
+                maxWidth: .infinity, alignment: .leading
+            )
+            .background(Palette.glass, in: .rect(cornerRadius: Metrics.Radius.control))
+            .overlay {
+                if isDrafted {
+                    // The same dashes as a chat's draft: Life's own look takes `fg`, softened.
+                    RoundedRectangle(cornerRadius: Metrics.Radius.control).strokeBorder(
+                        look.accent.opacity(Metrics.Opacity.earlier), style: ChatLook.dashed)
+                }
             }
         }
     }

@@ -385,11 +385,14 @@ struct CardFullScreenView: View {
                 line: stateBadgeLine(of: ask, look: look, outcome: outcome),
                 ended: endedBlock(of: ask, outcome: outcome))
 
-            // What and why first: a draft's reason sits under its title, then its supporting context.
+            // What and why first: a draft's reason sits under its title, then its supporting context. On iPhone Duo
+            // open landscape (`isDuoSplitPane`), the recipient identity and incoming messages join the left pane with
+            // the question while the outgoing draft and answers stay together on the right (SHARED-RULES §9).
             if let card, card.draft != nil {
                 if let why = card.leadContext(beside: title) {
                     MarkdownView(text: why, paragraph: .threadBody, tone: Palette.fg)
                 }
+                DuoDraftContext(requestForOwner: card)
                 if let earlierDraft, ask.isAnswerable {
                     EarlierDraftRow(words: earlierDraft, face: look?.face, icon: .bubble)
                 }
@@ -420,7 +423,6 @@ struct CardFullScreenView: View {
                 }
             }
         }
-        .padding(.top, Metrics.Spacing.s)
         .accessibilityValue(isQueued ? UICopy.queued : "")
         .motion(Motion.standard, value: ask.state)
         .motion(Motion.standard, value: action.isRunning)
@@ -712,4 +714,25 @@ struct CardFullScreenView: View {
 
     private func resolveCard() { Task { await resolveIfNeeded() } }
 
+}
+
+/// Left-pane chat identity and incoming messages for a draft card in iPhone Duo open landscape (`isDuoSplitPane`).
+/// In single-column layouts (`!isDuoSplitPane`), `DraftChangeSection` draws the whole strip intact.
+private struct DuoDraftContext: View {
+    let requestForOwner: RequestForOwner
+    @Environment(\.isDuoSplitPane) private var isDuoSplitPane
+    @Environment(OutsideThreadDoor.self) private var door
+
+    var body: some View {
+        if isDuoSplitPane {
+            let openChat = requestForOwner.chatPage.map { target in
+                { door.open(.chatPage(ChatPagePresentation(target: target, name: requestForOwner.head?.name))) }
+            }
+            if let draftContext = DraftBlock(
+                requestForOwner: requestForOwner, isBoxed: false, section: .context, openChat: openChat)
+            {
+                draftContext
+            }
+        }
+    }
 }
