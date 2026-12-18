@@ -24,13 +24,7 @@ public struct PageTempFiles: Sendable {
         let named = folder.appending(path: [".", "..", ""].contains(last) ? "file" : last)
         let isNamedFully = !named.pathExtension.isEmpty
         if isNamedFully, FileManager.default.fileExists(atPath: named.path) { return named }
-        if !isNamedFully,
-            let kept = try? FileManager.default.contentsOfDirectory(atPath: folder.path).first(where: {
-                !$0.hasPrefix(".")
-            })
-        {
-            return folder.appending(path: kept)
-        }
+        if !isNamedFully, let kept = keptFileName(in: folder) { return folder.appending(path: kept) }
         let data = try await read()
         let url = isNamedFully ? named : Self.fileExtension(of: data).map { named.appendingPathExtension($0) } ?? named
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -50,7 +44,8 @@ public struct PageTempFiles: Sendable {
         if starts(Array("%PDF".utf8)) { return "pdf" }
         if starts(Array("RIFF".utf8)), starts(Array("WEBP".utf8), at: 8) { return "webp" }
         if starts(Array("ftyp".utf8), at: 4) {
-            let brand = String(decoding: head.dropFirst(8).prefix(4), as: UTF8.self)
+            let brand =
+                String(bytes: Array(head.dropFirst(8).prefix(4)), encoding: .utf8) ?? ""
             if ["avif", "avis"].contains(brand) { return "avif" }
             if ["heic", "heix", "hevc", "hevx", "mif1", "msf1"].contains(brand) { return "heic" }
             return brand == "qt  " ? "mov" : "mp4"
@@ -75,4 +70,14 @@ public struct PageTempFiles: Sendable {
     #endif
 
     private func folder(of page: UUID) -> URL { root.appending(path: "page-files").appending(path: page.uuidString) }
+
+    private func keptFileName(in folder: URL) -> String? {
+        do {
+            return try FileManager.default.contentsOfDirectory(atPath: folder.path).first { name in
+                !name.hasPrefix(".")
+            }
+        } catch {
+            return nil
+        }
+    }
 }
