@@ -10,8 +10,9 @@ extension View {
     /// keyboard. Replaces the system's soft edge, which leaves the words under the field readable.
     func softScrollEdges() -> some View { modifier(SoftScrollEdges()) }
 
-    /// A pinned header the top soft edge leaves sharp: the band's lead-in ends where the header begins, so only the bar
-    /// itself softens what slides above it (Home's section headers and their "Show less").
+    /// An opaque pinned header the top soft edge leaves sharp: the band's lead-in ends where the header begins, so only
+    /// the bar itself softens what slides above it (Home's section headers and their "Show less"). Only for a header
+    /// drawn on the page's own colour: content would show through a clear one at the band's cut edge.
     func keepsSharpUnderSoftEdge() -> some View {
         anchorPreference(key: SharpHeaders.self, value: .bounds) { [$0] }
     }
@@ -100,7 +101,12 @@ private struct SoftEdge: View {
             ]
         ZStack {
             // With Reduce Transparency, no material: the dim alone, opaque at the edge, so no grey band on black.
-            if !reducesTransparency { EdgeBlur(ramp: blur, edge: edge) }
+            // Two passes of the system's blur: one leaves letterforms sharp under the dim (checked on screen, 18 Dec
+            // 2026, in a chat at both edges).
+            if !reducesTransparency {
+                EdgeBlur(ramp: blur, edge: edge)
+                EdgeBlur(ramp: blur, edge: edge)
+            }
             Palette.bg.opacity(reducesTransparency ? 1 : Metrics.Opacity.edgeDim)
                 .mask {
                     LinearGradient(

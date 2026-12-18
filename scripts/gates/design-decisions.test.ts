@@ -285,7 +285,6 @@ const checks: Record<string, () => void> = {
     }
     // Home's pinned section headers and their "Show less" stay sharp: the top band ends where they begin.
     expect(app("Thread/ThreadView")).toContain(".keepsSharpUnderSoftEdge()");
-    expect(app("Messaging/ChatPage")).toContain(".keepsSharpUnderSoftEdge()");
     const rootView = app("Root/RootView");
     const bar = rootView.slice(
       rootView.indexOf("private func bottomBar"),
