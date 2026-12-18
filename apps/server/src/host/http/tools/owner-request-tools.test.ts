@@ -480,9 +480,11 @@ test("revise-names-the-card-version: his change on a card edited since he saw it
     question: "Tell Mai you are on your way?",
     title: "Answer Mai",
   });
-  const seen = await readSubmittedRequestVersion(
-    agentQuestionsNow(new Date()).find((d) => d.id === card.id) ?? card
-  );
+  const asked = agentQuestionsNow(new Date()).find((d) => d.id === card.id);
+  if (!asked) {
+    throw new Error(`expected open card ${card.id}`);
+  }
+  const seen = await readSubmittedRequestVersion(asked);
   // His hand edit elsewhere keeps the ref and moves its version.
   const edited = await call(
     "answer_request_for_owner",

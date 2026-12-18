@@ -506,7 +506,8 @@ struct ChatComposer: View {
         life.cards.cancelDraftEdit(in: target)
         Task {
             guard let end = await sends.change(submission), !end.isTaken,
-                let shown = page.draftCard(submission.edit.ref)
+                let shown = page.draftCard(submission.edit.ref), shown.canRevise,
+                life.cards.draftEdit(in: target) == nil
             else { return }
             let edit = submission.edit
             life.cards.beginDraftEdit(
