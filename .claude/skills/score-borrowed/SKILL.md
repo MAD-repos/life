@@ -36,7 +36,7 @@ vocabulary.
 For each item: read the reference's real code and Life's real code. Judge parity of **feature and logic**, not 1:1
 code: same behaviour, the same important edge cases and invariants, adapted soundly to Life. Check it is wired into
 the live path (called in production, not just defined or tested), on **every runtime it applies to** (each
-provider on the embedded T3: Codex, pi), and tested.
+provider on the embedded T3: Codex, Claude, pi), and tested.
 
 Scale:
 - **10:** the same behaviour and edge cases, live everywhere it applies, tested.

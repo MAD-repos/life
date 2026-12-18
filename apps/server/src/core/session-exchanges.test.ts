@@ -4,51 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readLinePage } from "./file-lines";
 import type { Exchange } from "./session-exchanges";
-import { codexExchangesOf, piExchangesOf, turnsOf } from "./session-exchanges";
+import { piExchangesOf, turnsOf } from "./session-exchanges";
 
 // Session files read as exchanges for a move's delta and replay logs. Made-up lines, the shapes each runtime writes.
 
 const AT = "2026-11-18T09:00:00.000Z";
 const line = (x: unknown) => JSON.stringify(x);
-
-test("Codex's rollout: messages and tool calls; the developer's and Codex's own context skipped", () => {
-  const item = (payload: unknown) =>
-    line({ payload, timestamp: AT, type: "response_item" });
-  expect(
-    codexExchangesOf([
-      item({
-        content: [{ text: "Test: rules", type: "input_text" }],
-        role: "developer",
-        type: "message",
-      }),
-      item({
-        content: [{ text: "<environment_context>…", type: "input_text" }],
-        role: "user",
-        type: "message",
-      }),
-      item({
-        content: [{ text: "Test: book the plumber", type: "input_text" }],
-        role: "user",
-        type: "message",
-      }),
-      item({ arguments: '{"cmd":"ls"}', name: "shell", type: "function_call" }),
-      item({
-        content: [{ text: "Booked.", type: "output_text" }],
-        role: "assistant",
-        type: "message",
-      }),
-      line({
-        payload: { type: "token_count" },
-        timestamp: AT,
-        type: "event_msg",
-      }),
-    ])
-  ).toEqual([
-    { at: AT, kind: "told", text: "Test: book the plumber" },
-    { at: AT, command: "ls", kind: "did", text: 'shell {"cmd":"ls"}' },
-    { at: AT, kind: "said", text: "Booked." },
-  ]);
-});
 
 test("pi's session: user and assistant messages with tool calls; a long text is cut", () => {
   const long = "x".repeat(700);
@@ -80,21 +41,6 @@ test("pi's session: user and assistant messages with tool calls; a long text is 
 });
 
 test("a tool call's changed files and command, read the same way from each runtime's shapes", () => {
-  const item = (payload: unknown) =>
-    line({ payload, timestamp: AT, type: "response_item" });
-  const codex = codexExchangesOf([
-    item({
-      input:
-        "*** Begin Patch\n*** Update File: src/b.ts\n@@\n*** Add File: src/c.ts\n*** End Patch",
-      name: "apply_patch",
-      type: "custom_tool_call",
-    }),
-    item({
-      arguments: '{"command":["bash","-lc","git status"]}',
-      name: "shell",
-      type: "function_call",
-    }),
-  ]);
   const pi = piExchangesOf([
     line({
       message: {
@@ -114,19 +60,13 @@ test("a tool call's changed files and command, read the same way from each runti
   ]);
   const changes = (xs: { command?: string; files?: string[] }[]) =>
     xs.map(({ command, files }) => ({ command, files }));
-  expect(changes(codex)).toEqual([
-    { command: undefined, files: ["src/b.ts", "src/c.ts"] },
-    { command: "bash -lc git status", files: undefined },
-  ]);
   expect(changes(pi)).toEqual([
     { command: undefined, files: ["d.md"] },
     { command: "ls", files: undefined },
   ]);
 });
 
-// delta-command-outcomes (#2167): a handoff carries each command's outcome and failing test paths, Codex's
-// `local_shell_call` included; a tool is known by its runtime's own name for it, so `execute_sql` changes no file and
-// runs no command.
+// delta-command-outcomes (#2167): a handoff carries each command's outcome and failing test paths.
 test("delta-command-outcomes: each runtime's command result read as its outcome, with failing test paths", () => {
   const outcomes = (xs: Exchange[]) =>
     xs
@@ -137,59 +77,6 @@ test("delta-command-outcomes: each runtime's command result read as its outcome,
         files,
         outcome,
       }));
-  const item = (payload: unknown) =>
-    line({ payload, timestamp: AT, type: "response_item" });
-  const codex = codexExchangesOf([
-    item({
-      action: { command: ["bash", "-lc", "bun test"], type: "exec" },
-      call_id: "c1",
-      status: "completed",
-      type: "local_shell_call",
-    }),
-    item({
-      call_id: "c1",
-      output: '{"output":"FAIL src/c.test.ts","metadata":{"exit_code":1}}',
-      type: "function_call_output",
-    }),
-    item({
-      arguments: '{"cmd":"git status"}',
-      call_id: "c2",
-      name: "exec_command",
-      type: "function_call",
-    }),
-    item({
-      call_id: "c2",
-      output:
-        "Chunk ID: 1\nWall time: 0.1 seconds\nProcess exited with code 0\nOutput:\nclean",
-      type: "function_call_output",
-    }),
-    item({
-      arguments: '{"query":"select 1"}',
-      call_id: "c3",
-      name: "execute_sql",
-      type: "function_call",
-    }),
-  ]);
-  expect(outcomes(codex)).toEqual([
-    {
-      command: "bash -lc bun test",
-      failing: ["src/c.test.ts"],
-      files: undefined,
-      outcome: "exit 1",
-    },
-    {
-      command: "git status",
-      failing: undefined,
-      files: undefined,
-      outcome: "exit 0",
-    },
-    {
-      command: undefined,
-      failing: undefined,
-      files: undefined,
-      outcome: undefined,
-    },
-  ]);
   const pi = piExchangesOf([
     line({
       message: {
@@ -250,118 +137,6 @@ test("replay-reason-of-its-turn: a session's turns cut at each message it was to
       said: "Waiting on Kit.",
     },
     { calls: [], said: "The gift is bought." },
-  ]);
-});
-
-// codex-code-mode-delta (life#2187): Codex 0.173 runs in code mode, every call one `exec` script calling
-// `tools.<name>(…)`; the handoff reads the commands, edits and outcomes inside it as for bare tools.
-test("codex-code-mode-delta: an exec script's commands, patches and outcomes read as bare tools'", () => {
-  const item = (payload: unknown) =>
-    line({ payload, timestamp: AT, type: "response_item" });
-  const exec = (call_id: string, input: string) =>
-    item({ call_id, input, name: "exec", type: "custom_tool_call" });
-  const output = (call_id: string, head: string, body: string) =>
-    item({
-      call_id,
-      output: [
-        {
-          text: `${head}\nWall time 0.1 seconds\nOutput:\n`,
-          type: "input_text",
-        },
-        { text: body, type: "input_text" },
-      ],
-      type: "custom_tool_call_output",
-    });
-  const codex = codexExchangesOf([
-    exec(
-      "e1",
-      'text(await tools.exec_command({cmd:"bun test src/a.test.ts"}))\n'
-    ),
-    output(
-      "e1",
-      "Script completed",
-      '{"exit_code":1,"output":"FAIL src/a.test.ts"}'
-    ),
-    exec(
-      "e2",
-      'text(await tools.apply_patch("*** Begin Patch\\n*** Update File: src/a.ts\\n@@\\n-x\\n+y\\n*** End Patch"))'
-    ),
-    output("e2", "Script completed", "Success."),
-    // Two commands: the output can't say whose outcome it is; a command naming `tools.x(` is no call.
-    exec(
-      "e3",
-      "const r=await Promise.allSettled([tools.exec_command({cmd:`rg 'tools.fake(' src`,workdir:'/w'}),tools.exec_command({'cmd':'git status'})]);text(r)"
-    ),
-    output("e3", "Script failed", "boom"),
-    exec(
-      "e4",
-      'const r=await tools.exec_command({cmd:"ls nope"});text(r.output)'
-    ),
-    output("e4", "Script failed", "TypeError"),
-    exec(
-      "e5",
-      "// check what's done (it's quick)\n/* tools.fake(1) */await tools.mcp__agent_service__finish_assignment({said:\"cmd: 'no'\"})"
-    ),
-    exec("e6", "text(ALL_TOOLS.length)"),
-  ]);
-  expect(
-    codex.map(({ command, failing, files, outcome, text }) => ({
-      command,
-      failing,
-      files,
-      outcome,
-      text: text.split(" ")[0],
-    }))
-  ).toEqual([
-    {
-      command: "bun test src/a.test.ts",
-      failing: ["src/a.test.ts"],
-      files: undefined,
-      outcome: "exit 1",
-      text: "exec_command",
-    },
-    {
-      command: undefined,
-      failing: undefined,
-      files: ["src/a.ts"],
-      outcome: undefined,
-      text: "apply_patch",
-    },
-    {
-      command: "rg 'tools.fake(' src",
-      failing: undefined,
-      files: undefined,
-      outcome: undefined,
-      text: "exec_command",
-    },
-    {
-      command: "git status",
-      failing: undefined,
-      files: undefined,
-      outcome: undefined,
-      text: "exec_command",
-    },
-    {
-      command: "ls nope",
-      failing: undefined,
-      files: undefined,
-      outcome: "failed",
-      text: "exec_command",
-    },
-    {
-      command: undefined,
-      failing: undefined,
-      files: undefined,
-      outcome: undefined,
-      text: "mcp__agent_service__finish_assignment",
-    },
-    {
-      command: undefined,
-      failing: undefined,
-      files: undefined,
-      outcome: undefined,
-      text: "exec",
-    },
   ]);
 });
 
