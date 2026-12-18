@@ -31,7 +31,7 @@ import { daysMeet, inDays } from "../time/zone-time";
 import { readPassageCandidates } from "../units/passages";
 import { listening } from "../units/sources";
 import { chatHits, MAIL_HITS, mailHits } from "./chat-hits";
-import type { Row, UnitRow } from "./index-rows";
+import type { IndexRow, UnitRow } from "./index-rows";
 import {
   COLUMNS,
   CURRENT,
@@ -208,7 +208,7 @@ function matchedLines(
   unitIds: string[],
   d: Deletions = deletionsNow()
 ) {
-  const observations = rowsFor<Row>(
+  const observations = rowsFor<IndexRow>(
     db,
     `select ${COLUMNS} from observations o where o.id in (select value from json_each(?)) and ${CURRENT}`,
     obsIds
