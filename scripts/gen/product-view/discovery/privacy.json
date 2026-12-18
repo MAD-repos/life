@@ -133,16 +133,22 @@
     },
     {
       "title": "Is Pi the same as fully local AI?",
-      "trigger": "A registered agent runs under Life's agent service or hands deep work off to a T3 thread.",
-      "outcome": "Pi runs locally and checks the permitted model route. Its model requests go to selected remote hosts. Search can send a query elsewhere and a coding handoff can start a separate session.",
-      "limits": "Web searches and delegated work can contact additional services. The restrictions for a model endpoint do not automatically apply to those services or all local tools.",
+      "trigger": "A registered agent runs Pi through the embedded T3 runtime.",
+      "outcome": "Pi runs locally under the embedded T3 server (`t3-pi.ts`, `t3-pi-extension.ts`) with isolated `PI_CODING_AGENT_DIR` and sends model requests through OpenRouter on Life's zero-retention hosts (`piRouteOf`).",
+      "limits": "External tools and Apify runs can contact additional services outside the model endpoint's zero-retention policy.",
       "sources": [
+        "apps/server/src/agent-service/runtimes/t3/t3-pi.ts:11",
+        "apps/server/src/agent-service/runtimes/t3/t3-pi-extension.ts:34",
         "apps/server/src/agent-service/runtimes/send-guard.ts:141",
-        "apps/server/src/agent-service/t3/t3-thread.ts:109",
+        "apps/server/src/models/providers/api-engines.ts:208",
         "apps/server/src/apify/backend.ts:15"
       ],
-      "tests": ["apps/server/src/agent-service/runtimes/send-guard.test.ts:38"],
-      "proof": "pi-runtime-spawn.test.ts confirms refusal on routes without ZDR or with data_collection allowed; send-guard.test.ts tests blocked connector, mail, browser, and calendar send calls.",
+      "tests": [
+        "apps/server/src/agent-service/runtimes/t3/t3-pi.test.ts:1",
+        "apps/server/src/agent-service/runtimes/send-guard.test.ts:38",
+        "apps/server/src/models/llm.test.ts:766"
+      ],
+      "proof": "t3-pi.test.ts and llm.test.ts verify Pi per-turn grants, send-guard enforcement, and OpenRouter zero-data-retention host routing; send-guard.test.ts tests blocked connector, mail, browser, and calendar send calls.",
       "behaviors": ["wake", "authority", "ask"],
       "journeys": ["J002", "J030", "J044", "J048"],
       "answer": "No. Life runs Pi on the computer, but its model calls use remote infrastructure. External search, tools and delegated coding have their own destinations."
@@ -390,7 +396,7 @@
     "A restricted model route does not constrain every tool the agent can use. Review each helper and its destinations separately. See SECURITY.md:99."
   ],
   "outside": [
-    "Third-party data handling, subprocessor retention, and zero-data-retention compliance at runtime for OpenRouter endpoints, Allmodels providers, Anthropic, OpenAI Codex, Azure Speech, Tavily, Serper, Brave, Perplexity, SerpAPI, Resend, PostHog EU, Cert Spotter, Apple APNs, fly.io, and n0 iroh relays.",
+    "Third-party data handling, subprocessor retention, and zero-data-retention compliance at runtime for OpenRouter endpoints, Allmodels providers, Anthropic, OpenAI Codex, Azure Speech, Resend, PostHog EU, Cert Spotter, Apple APNs, fly.io, and n0 iroh relays.",
     "Runtime packet inspection, iOS sandbox/Keychain inspection on physical hardware, and cloud sync behavior inside iCloud Drive, Google Drive, and OneDrive desktop clients.",
     "OS-level firewall settings, FileVault disk encryption state on the owner's Mac/Windows machines, and network behavior of user-installed external MCP tools or browser extensions."
   ]

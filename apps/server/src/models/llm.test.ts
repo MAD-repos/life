@@ -556,13 +556,11 @@ const STARTS_MODEL = [
 ];
 const RUNS_PROGRAMS =
   /Bun\.spawn|Bun\.\$|\bexec(?:ve)?\(|spawnSync|child_process|\brunModelCli\(|\bfirstLine\(/;
-// Any use of the Claude Agent SDK but a type-only import starts `claude`, found by the SDK itself or given.
-const SDK_TYPES =
-  /^(?:import|export)\s+type\s+(?:\{[^{};]*\}|\*(?:\s+as\s+\w+)?|\w+)\s+from\s+"@anthropic-ai\/claude-agent-sdk";?/gm;
+// Any mention of the Claude Agent SDK counts as starting `claude`.
 const isUsingClaudeSdk = (text: string) =>
-  text.replaceAll(SDK_TYPES, "").includes("@anthropic-ai/claude-agent-sdk");
+  text.includes("@anthropic-ai/claude-agent-sdk");
 
-// Life's own model calls are its providers' (`models/providers/`); the agent service drives no runtime until agents return on the embedded T3;
+// Life's own model calls are its providers' (`models/providers/`); the agent service's runtimes run inside the embedded T3, never a model CLI of their own;
 // voice.ts starts voice's Mac helper (its summaries on managed Codex) and that Codex's own sign-in;
 // host/messaging/sign-in.ts installs Claude Code and runs its own sign-in, never a model call.
 test("only Life's providers and voice start the model CLIs", async () => {

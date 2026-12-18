@@ -204,7 +204,7 @@ someone else is capped at 0.6 confidence.
 
 For example, the delivery date changes. Life can connect the update to a launch, supply the owner's latest deadline and identify who is already investigating. The T3 agent decides whether to verify it, involve a helper, revise a plan, ask the owner or stay quiet. Life enforces access, records what was promised and delivers the result. Only Life can turn an approved draft into a send.
 
-Owner decision, 18 December 2026. Target one private, embedded T3 backend for tool-using sessions. The [service](../apps/server/src/agent-service/agent-service.ts) runs Codex on the embedded T3. On his own Life it runs his asks of the main session alone until workers, wakes and read-only turns return on T3 (`isAgentWorkBeyondAsksOn`, `core/outputs.ts`). The [replacement plan](../plan/2026-12-18-t3-cutover.md) tracks the change.
+Owner decision, 18 December 2026. Target one private, embedded T3 backend for tool-using sessions. The [service](../apps/server/src/agent-service/agent-service.ts) runs Codex and pi on the embedded T3. On his own Life it runs his asks of the main session alone until workers, wakes and read-only turns return on T3 (`isAgentWorkBeyondAsksOn`, `core/outputs.ts`). The [replacement plan](../plan/2026-12-18-t3-cutover.md) tracks the change.
 
 | Owner | Responsibility |
 | --- | --- |
@@ -254,7 +254,7 @@ Capture, tool-free memory processing and the external Life connector must work w
 The server's code (`apps/server/src`) is in layers, and dependencies point one way:
 
 ```
-core  ←  wire  ←  records  ←  models, sources, todo-list, payments, web-search, apify  ←  memory  ←  personal, events  ←  agent-service-reads  ←  host  ←  agent service
+core  ←  wire  ←  records  ←  models, sources, todo-list, payments, apify  ←  memory  ←  personal, events  ←  agent-service-reads  ←  host  ←  agent service
 ```
 
 | Folder                 | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -297,7 +297,7 @@ The agent service's folders, bottom up: each imports only the ones before it (on
 1. `runtimes/contract.ts`: the contract every runtime implements.
 2. `store/`: the store's writes and its one opener, query-only outside `writing` (`agent-service-writes.ts`, `turn-writes.ts`, `agent-session-writes.ts`, `thread-writes.ts`; callers own every transaction boundary; enforced by `scripts/gates/zones-and-cycles.test.ts`; its shape changed only by the numbered `STORE_STEPS`, `store-step.ts`).
 3. `wakes/wake-rule.ts`: the wake rule and wait contract, pure: a file of `wakes/` in its own zone, below the turns.
-4. `runtimes/`: the layer every runtime shares (the send guard, the agent tool server's keys, the runtime fallback), one folder per runtime (`claude/`, `codex/`, `pi/`).
+4. `runtimes/`: the layer shared across runtimes (the send guard, tool results, in-memory session tool credentials, spending and provider-pause guards, runtime fallback) and the embedded T3 runtime (`t3/`).
 5. `owner-requests/`: every rule about a card: asking, its home, the gate, the spending stop, his answers polled.
 6. `assignments/`: an assignment's lifecycle (`assignment-writes.ts`), a fresh session's packet and an agent's rules (`agent-packet.ts`), packet records, first turns and the standing roles (`role-agents.ts`).
 7. `agent-turns/`: the turn lifecycle: run, settle, recover.

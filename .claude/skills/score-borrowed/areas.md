@@ -13,7 +13,7 @@ and the 1 Dec comparison of Life, Nod and Cindy (summarized in `docs/research/20
 5. A spending check per task, in two strikes: `ledger.ts checkIn`, `runtime/index.ts` → `host/spending*.ts`, `agent-service/owner-requests/spending-stop.ts`.
 6. No background model work at a bad moment: `proactivity.ts due()`.
 
-## 2. How agents run (Nod), across pi, Claude SDK and Codex app-server (`agent-service/runtimes/`)
+## 2. How agents run (Nod), across every provider on the embedded T3 (`agent-service/runtimes/`)
 
 1. Large tool results kept outside the context, with a head-and-tail preview and a size cap from the model's window: `src/providers/pi/context-output.ts`, `context.ts`.
 2. Tool results wrapped as untrusted data, with the delimiter neutralised and a notice saying what the wrapper means: `src/shared/untrusted.ts`, `src/runtime/untrusted.ts`.
@@ -60,8 +60,8 @@ Also check the live log counts: items per run, matters per run, run time, runs t
 Life: `agent-service/runtimes/`, `agent-service/moves/agent-moves.ts`, `agent-service-reads/move-read.ts`. Cindy: `packages/maker-core/src/agents/`,
 `sessionAgentSwitchHandler.ts`, `agentHandoff.ts`, `codex/app-server/client.ts`, `maker-ipc/agent-input-coordinator.ts`.
 
-1. Native Claude SDK adapter.
-2. Native Codex app-server, one warm daemon.
+1. Each provider driven through its native protocol (Life: through the embedded T3's provider adapters).
+2. One warm server for every turn, no cold start per turn (Life: the one embedded T3 child).
 3. One MCP bridge for every runtime, no keyless route.
 4. A capabilities object in place of branches on runtime names.
 5. Parked sessions reused, with an age and model watermark.

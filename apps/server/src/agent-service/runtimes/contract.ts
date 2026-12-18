@@ -1,5 +1,5 @@
-// The runtime contract: what the agent service needs from the program a registered agent's sessions run in. One runtime
-// implements it, `codex` on the embedded T3 (`runtimes/t3/t3-runtime.ts`, `plan/2026-12-18-t3-cutover.md`); any other
+// The runtime contract: what the agent service needs from the program a registered agent's sessions run in. The embedded
+// T3 implements it for `codex` and `pi` (`runtimes/t3/t3-runtime.ts`, `plan/2026-12-18-t3-cutover.md`); any other
 // name answers absence (`runtimeFor`). Each turn is one run the runtime starts, whose turn end (`ended`) the agent
 // service's turn lifecycle settles (`settleAgentTurn`, `agent-service/agent-turns/settle-agent-turn.ts`). The main
 // session's runs (`talk`) share one session kept open across them.
@@ -7,7 +7,7 @@
 import type { LinePage } from "../../core/file-lines";
 import type { Exchange } from "../../core/session-exchanges";
 
-/** The runtimes whose drivers are deleted (the owner's ruling of 18 Dec 2026): only the store step that drops their rows names them. */
+/** The runtimes whose stored rows the store step `drop-retired-runtimes` removes once, from stores written before agents ran on the embedded T3. */
 export const RETIRED_RUNTIMES = ["claude", "pi"] as const;
 
 /**

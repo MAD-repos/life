@@ -421,7 +421,7 @@
   ],
   "outside": [
     "ChatPage composer draft routing (apps/ios/Life/Messaging/ChatComposer.swift) was only cross-referenced for typed card submission and could hold additional intent/draft preemption edges.",
-    "Live runtime steering internals across Claude SDK, Codex App Server, and Pi extension (apps/server/src/agent-service/runtimes/) were only searched for steer signatures; per-runtime steer refusal timing and step-id reporting differences were not audited in detail.",
+    "Live steering through the embedded T3 runtime (apps/server/src/agent-service/runtimes/t3/) was only searched for steer signatures; steer refusal timing and step-id reporting per provider (Codex, pi) were not audited in detail.",
     "Card delivery gate heuristics (apps/server/src/agent-service/owner-requests/gate.ts) and bad-moment visibility overrides were only partially inspected via owner-request-delivery.ts."
   ]
 }
