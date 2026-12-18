@@ -94,8 +94,8 @@ struct AskLook {
     /// Drop does not apply alongside it; otherwise Drop sits last with its consequence shown before committing.
     var overflowAnswers: [RequestForOwner.Option] {
         let items = requestForOwner.options.filter { $0.takes != .person && !$0.isPutOff && $0.isOverflowMenuAction }
-        let applicable = items.contains(\.isNoReplyNeeded) ? items.filter { !$0.isDrop } : items
-        return applicable.filter { !$0.isDrop } + applicable.filter(\.isDrop)
+        let applicable = items.contains(where: \.isNoReplyNeeded) ? items.filter { !$0.isDrop } : items
+        return applicable.filter { !$0.isDrop } + applicable.filter { $0.isDrop }
     }
 
     /// A contacts card's guess of who it is, drawn as its "Yes".
