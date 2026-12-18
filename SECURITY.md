@@ -231,15 +231,16 @@ and their events and starts, steers, stops and renames threads, Life's own full-
 T3's other operate acts: scheduled tasks (which T3 then runs on its own clock, his own schedule, outside Life's
 dispatcher), new projects and their folders, opening a file in his editor, simulators, session imports and workspace
 moves. Its `settings:write` lets it change T3's settings on his tap. A setting Life holds (`T3_SETTINGS_LIFE_HOLDS`,
-OTLP addresses included) holds again when Life next launches T3, and Life then drops any project's own provider
-instances (`t3SettingsOf`), so no instance without the send guard stays on; every other setting he saves stays: a
+OTLP addresses included) holds again when Life next launches T3, and Life then drops any project's own override of
+a held setting (`t3SettingsOf`), so no instance without the send guard and no continuation of cut runs stays on; every other setting he saves stays: a
 project's scripts (which T3 runs on the Mac when it makes a worktree or settles a thread), source control hosts and
-their credentials, a project's MCP server switches and the models T3 writes titles and commit messages with. Its
+their credentials, a project's MCP servers (added, replaced or switched; an added one is a command T3 runs on the Mac for each session) and the models T3 writes titles and commit messages with. Its
 `source-control:write` lets T3, on his tap, commit and push in a thread's project, clone a repository, open pull
 requests and issues, change refs, and publish a folder as a new GitHub repository with a remote (his data repo
 included, so never point it there). It cannot open a terminal, read or write project files through T3's file tools or mint another code, and asking for more scope at the
 exchange or at renewal is refused (proof in #3516). A thread he starts or steers
-there runs on the same providers and under the same send guard as Life's own turns, but outside Life's turn records
+there runs on the same providers and under the same send guard as Life's own turns (unless he turns on another
+provider instance there himself, which runs without it until Life next launches T3), but outside Life's turn records
 and spending stop. Life mints one only on `bun life agent-service t3-pair`, a loopback call to the agent tool server
 behind the local key (`/t3-pair`), printed to the terminal that asked. Life never puts the server on a network; the
 owner may serve its loopback port to his own devices on his tailnet with his Mac's `tailscale serve` (his machine's

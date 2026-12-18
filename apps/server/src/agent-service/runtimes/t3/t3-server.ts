@@ -90,9 +90,10 @@ export interface T3LifeSettings {
 }
 
 /**
- * `overrides` (T3's `projectSettingsOverrides`) without any project's own `providerInstances`: a project's override
- * could turn on an instance Life holds off, which runs with none of Life's send guard (the owner's app may write
- * project settings, `T3_OWNER_PAIRING_SCOPES`). Pure.
+ * `overrides` (T3's `projectSettingsOverrides`) without any key Life holds in any project: a project's override
+ * could otherwise undo a hold, like turning on an instance Life holds off (none of Life's send guard) or continuing
+ * runs cut by a restart (`PROJECT_SCOPED_SERVER_SETTING_KEYS`; the owner's app may write project settings,
+ * `T3_OWNER_PAIRING_SCOPES`). Pure.
  */
 const projectOverridesOf = (overrides: unknown): unknown => {
   const parsed = storedSettings.safeParse(overrides);
@@ -105,8 +106,14 @@ const projectOverridesOf = (overrides: unknown): unknown => {
       if (!each.success) {
         return [project, o];
       }
-      const { providerInstances: _held, ...rest } = each.data;
-      return [project, rest];
+      return [
+        project,
+        Object.fromEntries(
+          Object.entries(each.data).filter(
+            ([key]) => !(key in T3_SETTINGS_LIFE_HOLDS)
+          )
+        ),
+      ];
     })
   );
 };

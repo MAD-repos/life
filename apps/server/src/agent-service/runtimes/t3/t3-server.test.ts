@@ -429,10 +429,11 @@ describe("the settings Life holds", () => {
     }
   });
 
-  test("no project's own override turns on a provider instance Life holds off; its other project settings stay", () => {
+  test("no project's own override undoes a setting Life holds (an instance turned on, cut runs continued); its other project settings stay", () => {
     const s = t3SettingsOf({
       projectSettingsOverrides: {
         "proj-a": {
+          continueThreadsAfterServerUpdate: true,
           providerInstances: { opencode: { enabled: true } },
           scripts: [{ name: "x" }],
         },
