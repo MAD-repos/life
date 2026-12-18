@@ -5,6 +5,12 @@ import {
   assignmentOf,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
+import {
+  agentToolUrlsOf,
+  DOOR_PATH,
+  parseGuardBody,
+  parseSpend,
+} from "../../core/agent-tool-wire";
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -50,12 +56,6 @@ import {
 } from "../runtimes/t3/t3-tool-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { readsServerOf, registeredAgentToolServer } from "./agent-tool-mcp";
-import {
-  agentToolUrlsOf,
-  DOOR_PATH,
-  parseGuardBody,
-  parseSpend,
-} from "./agent-tool-wire";
 
 // The agent tool server (the agent service spec, 5.2): the agent service's HTTP server for its registered agents, on loopback only, at `/mcp/<agt_…>`
 // (its MCP tools in `agent-tool-mcp.ts`). Each managed turn authenticates with its ephemeral revocable turn credential

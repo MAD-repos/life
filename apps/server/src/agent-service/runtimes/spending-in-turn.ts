@@ -1,11 +1,11 @@
+import {
+  agentToolUrlsAt,
+  parseSpendingAnswer,
+} from "../../core/agent-tool-wire";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isPricedOn, listUsdOf } from "../../core/prices";
 import { dayNow } from "../../memory/time/zone-store";
-import {
-  agentToolUrlsAt,
-  parseSpendingAnswer,
-} from "../registered-agent-tools/agent-tool-wire";
 import type { Usage } from "./contract";
 
 // The spending stop inside a turn (the v4.1 plan, owed before live admission on the embedded T3): as a turn runs, what

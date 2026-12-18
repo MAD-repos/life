@@ -2,6 +2,13 @@ import { describe, expect, it } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  agentToolUrlsAt,
+  DOOR_PATH,
+  parseGuardAnswer,
+  parseGuardBody,
+  parseSpendingAnswer,
+} from "../../core/agent-tool-wire";
 import { clock } from "../../core/clock";
 import { register } from "../assignments/assignment-writes";
 import { issueTurnCredential } from "../runtimes/session-tool-credentials";
@@ -10,13 +17,6 @@ import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { on, seeding } from "../test-support/test-agent-service";
 import { agentToolRequestHandler } from "./agent-tool-server";
-import {
-  agentToolUrlsAt,
-  DOOR_PATH,
-  parseGuardAnswer,
-  parseGuardBody,
-  parseSpendingAnswer,
-} from "./agent-tool-wire";
 
 // The agent tool contract (`agent-tool-wire.ts`): the agent service parses each body and its callers (the T3 tool bridge, the send guard's hook, the in-turn spending check) each answer with the same parsers, and
 // every agent tool server path the agent service serves is one the wire names. Made-up agents.

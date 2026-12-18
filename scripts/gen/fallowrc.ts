@@ -9,7 +9,7 @@ const MEMORY_BASE = words(
 const AGENT_SERVICE_BASE = words(
   `core-pure core-clock core-io models sources todo-list payments apify memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units
 memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters
-memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events agent-service-reads runtime-contract agent-tool-wire agent-service-store-writes wake-rule`
+memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events agent-service-reads runtime-contract agent-service-store-writes wake-rule`
 );
 const AGENT_SERVICE_WITH_RUNTIMES: string[] = [
   ...AGENT_SERVICE_BASE,
@@ -452,13 +452,6 @@ host-platform host-setup host-agents host-status host-acts host-search host-inte
     "runtime-contract",
     words("apps/server/src/agent-service/runtimes/contract.ts"),
     words("core-pure core-clock core-io"),
-  ],
-  [
-    "agent-tool-wire",
-    words(
-      "apps/server/src/agent-service/registered-agent-tools/agent-tool-wire.ts"
-    ),
-    [],
   ],
   [
     "agent-service-store-writes",
