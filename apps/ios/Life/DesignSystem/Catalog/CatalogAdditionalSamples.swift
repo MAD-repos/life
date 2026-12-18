@@ -359,7 +359,9 @@ import LifeWire
             RowButton(title: "Out of reach") {
                 toasts.post(
                     Toast(
-                        mark: .offline, title: PhoneCopy.offline, detail: "since 5:00 PM", more: "2 waiting to go"),
+                        mark: .offline, title: PhoneCopy.offline, detail: "since 5:00 PM",
+                        more: "Messages in your name are never sent until it’s back.\n"
+                            + "2 answers wait for your computer.\nNothing is lost."),
                     about: .sample(0), stay: .untilWithdrawn)
             }
             RowButton(title: "Back") {
