@@ -98,6 +98,11 @@ export type T3ProviderTurn = z.infer<typeof T3ProviderTurn>;
 export const T3ProviderThread = z.object({
   appThreadId: z.string().nullable(),
   id: z.string(),
+  /** The runtime's own id of the thread (`OrchestrationV2ProviderRef`): Claude's session id, Codex's thread id. */
+  nativeThreadRef: z
+    .object({ nativeId: z.string().nullable() })
+    .nullable()
+    .optional(),
   providerSessionId: z.string().nullable(),
   status: z.string(),
 });

@@ -10,7 +10,8 @@ import {
 // exits 2 with the refusal on stderr, which the runtime shows the agent. Any failure refuses (fails closed). Kept apart
 // from Life's command line so a tool call waits for this file alone (`scripts/packaging/helper.ts` bundles it).
 // Run again after the call (`PostToolUse`), it never fails it: it records the call as an agent's act
-// (`core/agent-acts.ts`) under its session, once it ran, never when it was asked; and gives a shell's or an MCP
+// (`core/agent-acts.ts`) under its runtime's own session id (the T3 runtime notes its thread, `native_session`), once it
+// ran, never when it was asked; and gives a shell's or an MCP
 // server's result but the agent tool server's `OUTSIDE_NOTICE` beside it (`tool-results.ts`). The connector's reads
 // come wrapped from their source: none. The embedded T3's Codex runs it as both hooks (`codexHookArgsOf`,
 // `runtimes/t3/t3-codex-home.ts`).

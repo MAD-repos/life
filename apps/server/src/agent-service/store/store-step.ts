@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
+import { NATIVE_SESSION_TABLE } from "../../agent-service-reads/agent-service-schema";
 import {
   hasTable,
   STORE_VERSION,
@@ -113,6 +114,15 @@ export const STORE_STEPS: readonly StoreStep[] = [
           `select 1 from runtime_block where runtime in (${RETIRED_RUNTIMES.map(() => "?").join(", ")}) limit 1`
         )
         .get(...RETIRED_RUNTIMES) !== null,
+  },
+  {
+    // Runtimes' own session ids, so the action log finds an act's turn (`NATIVE_SESSION_TABLE`). Earlier acts on the
+    // embedded T3 named only a native id no row holds: they stay unmatched, as before.
+    change: (db) => {
+      db.run(NATIVE_SESSION_TABLE);
+    },
+    id: "native-session",
+    isBefore: (db) => !hasTable(db, "native_session"),
   },
 ];
 

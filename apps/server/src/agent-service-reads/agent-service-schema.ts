@@ -250,4 +250,19 @@ create index if not exists assignment_by_closed_matter on assignment (closed_at,
 
 export const TURN_MATTER_INDEX =
   "create index if not exists turn_by_matter on turn (matter_id);";
-export const SCHEMA: string = SCHEMA_BEFORE_TURN_INDEX + TURN_MATTER_INDEX;
+/**
+ * Store step 13: a runtime's own id of a session (Claude's session id, Codex's thread id) and the session it belongs to
+ * (`turn.session`, the T3 thread). Its hooks name the native id (`AgentAct.session`); the action log reads it back
+ * through this table (`actTurnsOf`). Written by the T3 runtime as each run begins and ends, and again when T3 comes up
+ * while an act finds no turn, for every turn's thread with no row, whatever its age; that sweep also notes the thread
+ * under its own id, so each is asked once (`noteNativeSessions`, `unnotedSessionsOf`). A native id keeps its first session.
+ */
+export const NATIVE_SESSION_TABLE = `
+create table if not exists native_session (
+  native_id text primary key,
+  session text not null,
+  seen_at text not null
+);
+create index if not exists native_session_by_session on native_session (session);`;
+export const SCHEMA: string =
+  SCHEMA_BEFORE_TURN_INDEX + TURN_MATTER_INDEX + NATIVE_SESSION_TABLE;

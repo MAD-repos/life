@@ -321,6 +321,53 @@ test("what his agents did beyond reading is an act, with the words he gave its a
   }
 });
 
+test("acts-keep-their-turn: an act a runtime's hook named by its own session id (Claude's session, Codex's thread) is found through the T3 thread it ran in", () => {
+  setSettings({
+    agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
+  });
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
+  mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
+  const db = new Database(AGENT_SERVICE_STORE, { create: true, strict: true });
+  db.run(SCHEMA);
+  db.run(
+    "insert into agent (id, name, brief, runtime, folder, status, created_at) values ('agt_0m', 'Life', '', 'claude', '', 'active', '')"
+  );
+  db.run(
+    "insert into assignment (id, said, matter_id, agent_id, opened_at, opened_by, wait_until) values ('asg_m', 'open a matter for the boiler', null, '', '', 'owner', '')"
+  );
+  db.run(
+    "insert into turn (agent_id, assignment_id, session, started_at, cause) values ('agt_0m', 'asg_m', 't3-thread-1', '2026-12-03T09:00:00.000Z', 'start')"
+  );
+  db.run(
+    "insert into native_session (native_id, session, seen_at) values ('claude-native-1', 't3-thread-1', ''), ('codex-native-1', 't3-thread-1', '')"
+  );
+  db.close();
+  const act = (session: string, at: string) => ({
+    at,
+    schemaVersion: 1 as const,
+    session,
+    target: "",
+    tool: "mcp__agent_service__create_matter",
+  });
+  appendJsonl(AGENT_ACTS, AgentAct, [
+    act("claude-native-1", "2026-12-03T09:30:00.000Z"),
+    act("codex-native-1", "2026-12-03T09:31:00.000Z"),
+    act("unknown-native", "2026-12-03T09:32:00.000Z"),
+  ]);
+  try {
+    expect(
+      readActionLog({}, deletionsOf([]))
+        .acts.filter((a) => a.act === "agent act")
+        .map((a) => [a.at, a.ref, a.allowedBy])
+    ).toEqual([
+      ["2026-12-03T09:31:00.000Z", "asg_m", "open a matter for the boiler"],
+      ["2026-12-03T09:30:00.000Z", "asg_m", "open a matter for the boiler"],
+    ]);
+  } finally {
+    rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
+  }
+});
+
 test("an act stamped before a later-appended line still sorts in at order and is never dropped by before paging", () => {
   const baseMs = Date.parse("2026-12-01T10:00:00.000Z");
   const older = Array.from({ length: 40 }, (_, i) =>

@@ -21,7 +21,7 @@ import { tickIfOn, tickOnWrites } from "./agent-service-cycle";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
 import { startAgentToolServer } from "./registered-agent-tools/agent-tool-server";
 import type { Runtime } from "./runtimes/contract";
-import { T3_RUNTIME } from "./runtimes/t3/t3-runtime";
+import { T3_RUNTIMES } from "./runtimes/t3/t3-runtime";
 import { T3_VIEWER_PATH } from "./runtimes/t3/t3-tool-wire";
 import type { AgentService } from "./store/agent-service-writes";
 import {
@@ -34,13 +34,14 @@ import { runStoreSteps } from "./store/store-step";
 // `MACHINE_DIR`, its own store and its agent tool server; never the memory lock. Off, it returns before any of them.
 
 /**
- * The runtimes the agent service drives, by name: Codex and Pi through the embedded T3 server (the owner's ruling of
- * 18 Dec 2026, `t3-runtime.ts`); any other name answers absence (`runtimeFor`, `blockOf`: "no runtime X the agent
- * service drives").
+ * The runtimes the agent service drives, by name: Codex, Claude Code and Pi through the one embedded T3 server (the
+ * owner's ruling of 18 Dec 2026, `t3-runtime.ts`); any other name answers absence (`runtimeFor`, `blockOf`: "no runtime
+ * X the agent service drives").
  */
 export const RUNTIMES: Partial<Record<RuntimeName, Runtime>> = {
-  codex: T3_RUNTIME,
-  pi: T3_RUNTIME.pi,
+  claude: T3_RUNTIMES.runtime("claude"),
+  codex: T3_RUNTIMES.runtime("codex"),
+  pi: T3_RUNTIMES.runtime("pi"),
 };
 
 /** A tick past this has hung: the helper exits, and the supervisor starts it again. */

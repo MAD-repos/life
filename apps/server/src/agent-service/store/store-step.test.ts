@@ -215,8 +215,34 @@ describe("the old shape", () => {
     }
   });
 
-  it("drop-retired-runtimes drops the Claude and pi runtime blocks and turn.search_usd, keeping every turn, the open one untouched", () => {
+  it("native-session adds the runtimes' own session ids, keeping every turn", () => {
     const { dir, path } = freshAt(STORE_VERSION - 1);
+    const db = openWritable(path, WAIT_MS, { strict: true });
+    db.run("drop table native_session");
+    db.run(
+      "insert into turn (id, agent_id, assignment_id, cause, started_at, session) values (1, 'agt_a', 'asg_a', 'tick', '2026-12-01T00:00:00Z', 't3-thread-1')"
+    );
+    db.close();
+    expect(isRefused(path)).toBe(true);
+
+    runStoreSteps(path, dir, STORE_STEPS);
+
+    const upgraded = openWritable(path, WAIT_MS, { strict: true });
+    const clean = openAgentServiceStore(join(dir, "clean.sqlite"));
+    try {
+      expect(storeVersionOf(upgraded)).toBe(STORE_VERSION);
+      expect(upgraded.query("select session from turn").all()).toEqual([
+        { session: "t3-thread-1" },
+      ]);
+      expect(columnsOf(upgraded)).toEqual(columnsOf(clean));
+    } finally {
+      upgraded.close();
+      clean.close();
+    }
+  });
+
+  it("drop-retired-runtimes drops the Claude and pi runtime blocks and turn.search_usd, keeping every turn, the open one untouched", () => {
+    const { dir, path } = freshAt(STORE_VERSION - 2);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run("alter table turn add column search_usd real");
     db.run(

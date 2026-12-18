@@ -157,9 +157,10 @@ export const Settings = z
      * `agentsRepo`: his agents' git repo (an absolute path): each assignment's notes file, under `assignments/`, and each
      * agent's home, committed by the agent service after each turn; absent, the notes files live under the agent service's own folders and
      * nothing is committed.
-     * `claudeLogin`: the Claude Code login Life's own claude engine calls (pipeline, quota, evals:
-     * `models/providers/claude.ts`) run on (`CLAUDE_CONFIG_DIR`), and the account it is signed in as. Left out,
-     * Claude Code's default login (`~/.claude`).
+     * `claudeLogin`: the Claude Code login folder (`CLAUDE_CONFIG_DIR`) Life's own claude engine calls (pipeline, quota,
+     * evals: `models/providers/claude.ts`) and its agents' Claude Code on the embedded T3 (`runtimes/t3/t3-claude-home.ts`,
+     * T3's `homePath`) run on; which account it is signed in as is T3's to report. Left out, Claude Code's default login
+     * (`~/.claude`). `email` is retired and read by nothing: the next write of the key drops it, then it leaves the schema.
      */
     agentService: z
       .object({
@@ -170,7 +171,7 @@ export const Settings = z
         claudeLogin: z
           .object({
             configDir: z.string().refine(isAbsolute, "an absolute path"),
-            email: z.email(),
+            email: z.email().optional(),
           })
           .strict()
           .optional(),
