@@ -100,7 +100,9 @@ a `reads` turn (a stranger's work, Siri's questions) is refused on it before the
 back and its work kept waiting, since T3 does not yet hold a reader to that allowlist. No agent gets T3's own tools
 or Codex's subagents: Life's Codex home switches off T3's servers (`t3-code`, and `t3-code-direct` with `delegate_task`
 and `t3_thread_wait`: launching, steering and reading other threads) and Codex's agents (`[agents] enabled = false`:
-`spawn_agent` and its collaboration tools), so work starts only through Life (`T3_OWN_SERVERS`, `t3-codex-home.ts`). That allowlist stands in for the send guard below, which reads calls such a turn can no longer make. Its agent tool
+`spawn_agent` and its collaboration tools), so work starts only through Life (`T3_OWN_SERVERS`, `t3-codex-home.ts`);
+T3 has no setting to withhold its server, so the send guard also refuses every T3 tool call (`mcp__t3-code__…`,
+`mcp__t3_code_direct__…`) on every runtime. That allowlist stands in for the send guard below, which reads calls such a turn can no longer make. Its agent tool
 server lists the reader's tools alone (`reader` role: a card, its own assignment's wait, notes, turn context and finish,
 and what he forwarded to or asked of that assignment, never another's),
 so Life's own tools stay that narrow even if a runtime's flag fails, and it reads the connector beside it at `/reads/<agent>`.
