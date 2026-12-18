@@ -81,12 +81,17 @@ private struct ConnectionToast: ViewModifier {
             accessibilityID: AID.noticeBack)
     }
 
-    /// What being out of reach means where he is: on Messaging, chat changes wait for the computer; elsewhere what he
-    /// does waits (and how many answers wait), or, with a network, that nothing is lost.
+    /// What being out of reach means where he is: on Messaging, chat changes wait for the computer; elsewhere that
+    /// nothing goes out in his name, how many of his answers wait, and that nothing is lost (SHARED-RULES §5, 18 Dec).
     private func more(_ notice: OutOfReachNotice) -> String {
         if door?.selectedTab == .messaging { return notice.messagingWords }
         let waiting = life.cards.queued.entries.count
-        return life.isOffline ? (waiting > 0 ? "\(waiting) waiting to go" : "What you do waits") : "Nothing is lost"
+        let answers = waiting == 1 ? "1 answer waits" : "\(waiting) answers wait"
+        return [
+            "Messages in your name aren’t sent until your computer answers.",
+            waiting > 0 ? "\(answers) for your computer." : nil,
+            "Nothing is lost.",
+        ].compactMap(\.self).joined(separator: "\n")
     }
 }
 

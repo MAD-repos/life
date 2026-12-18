@@ -27,7 +27,7 @@ struct ToastView: View {
             .padding(.horizontal, Metrics.Spacing.l)
             .padding(.vertical, Metrics.Spacing.s)
             .frame(minHeight: Metrics.tapTarget)
-            // A capsule on one line; its corners stay as it opens to two.
+            // A capsule on one line; its corners stay as it opens to more lines.
             .glassEffect(.bar.interactive(), in: .rect(cornerRadius: Metrics.tapTarget / 2))
             // Formed in place: the morph out of a neighbour (the default) starts a narrow capsule off to one side.
             .glassEffectTransition(.materialize)
