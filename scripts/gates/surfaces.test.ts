@@ -59,7 +59,7 @@ const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
   "apps/server/src/core/session-exchanges": {
     layer: "agent-service",
     reason:
-      "The agent service records agent exchanges; scripts/replay-log reads them back, and scripts may not import the agent service.",
+      "Parses pi session files (pi on the embedded T3 writes them) for scripts/replay-log and the send guard's changes; scripts may not import the agent service.",
   },
 };
 
