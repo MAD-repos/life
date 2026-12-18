@@ -104,10 +104,10 @@ struct AskActionsSection: View {
             )
             .appears(Motion.fade)
             // Keep answers (including Later and "Show on my computer") visible while pending so he can defer or retry,
-            // and when shown on access / multi-step permission cards that ask him to tap again after toggling access.
+            // and when shown on access cards or `run-check` cards that ask him to tap again to verify/run the check.
             let needsReverify =
                 requestForOwner.needs?.contains(where: { $0.kind == .access }) == true
-                || handoffDetailLine != nil
+                || requestForOwner.options.contains { $0.role == .runCheck }
             if handoffState == .pending || needsReverify {
                 pills(requestForOwner, allowRecommendation: false)
             }

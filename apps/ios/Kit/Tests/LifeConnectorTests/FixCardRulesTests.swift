@@ -39,7 +39,6 @@ private func decodeFixCard(
     let messenger = try #require(cards.first { $0.ref == "fix:signed-out/messenger" })
     let instagram = try #require(cards.first { $0.ref == "fix:not-linked/instagram" })
     let whatsapp = try #require(cards.first { $0.ref == "fix:signed-out/whatsapp" })
-    let messages = try #require(cards.first { $0.ref.hasPrefix("fix:messages-automation/") })
 
     // Real server fix cards carry both `doneSeenBy: "access"` and `looks: true` alongside `role: "show-on-computer"`.
     #expect(messenger.doneSeenBy == .access)
@@ -62,12 +61,37 @@ private func decodeFixCard(
     #expect(instagram.recommended == nil)
     #expect(instagram.context == "Life can read your Instagram messages and draft replies. You decide what to send.")
 
-    // Messages automation fix also takes the `show-on-computer` in-flight branch despite `doneSeenBy: "access"`.
-    let msgShow = try #require(messages.options.first { $0.role == .showOnComputer })
+    // Messages automation fix (permissions missing) takes `show-on-computer` in-flight branch despite `doneSeenBy: "access"`.
+    let msgMissing = try #require(cards.first { $0.ref == "fix:messages-automation/0.26.6 25B200" })
+    let msgShow = try #require(msgMissing.options.first { $0.role == .showOnComputer })
     #expect(
         AnswerOutcome.of(
-            .running(steps: [], limit: nil), option: msgShow, needs: messages.needs, doneSeenBy: messages.doneSeenBy)
+            .running(steps: [], limit: nil), option: msgShow, needs: msgMissing.needs,
+            doneSeenBy: msgMissing.doneSeenBy)
             == AnswerOutcome(state: .looking, line: "Waiting for your computer…"))
+
+    // Messages automation fix (permissions ready) carries `role: "run-check"` with explicit test-message effect,
+    // is never queued offline, and takes `"Checking your computer…"` while running (bound strictly to role, never label).
+    let msgReady = try #require(cards.first { $0.ref == "fix:messages-automation/0.26.6 25B201" })
+    let runCheck = try #require(msgReady.options.first { $0.role == .runCheck })
+    #expect(runCheck.label == "Check Messages again")
+    #expect(msgReady.effect(for: runCheck) == "If access is ready, Life sends you a test message and unsends it.")
+    #expect(SendTap.isOutwardAction(runCheck, on: msgReady))
+    #expect(SendTap.outOfReachReason(for: runCheck, on: msgReady) == "Checking this needs your computer.")
+    #expect(
+        AnswerOutcome.of(
+            .running(steps: [], limit: nil), option: runCheck, needs: msgReady.needs, doneSeenBy: msgReady.doneSeenBy)
+            == AnswerOutcome(state: .looking, line: "Checking your computer…"))
+
+    // Opaque label on `role: "run-check"` still binds cleanly by role; label "Check Messages again" without role does not.
+    let opaqueRunCheck = try decodeFixCard(
+        ref: "fix:messages-automation/test",
+        options: #"[{"id":"opaque_check","label":"Run it now","looks":true,"role":"run-check"}]"#,
+        doneSeenBy: "access")
+    let opaqueOpt = try #require(opaqueRunCheck.options.first)
+    #expect(
+        opaqueRunCheck.effect(for: opaqueOpt) == "If access is ready, Life sends you a test message and unsends it.")
+    #expect(SendTap.isOutwardAction(opaqueOpt, on: opaqueRunCheck))
 
     // WhatsApp PIN fix card produces a prominent `.code` tile and omits `desktopSurface`.
     #expect(whatsapp.desktopSurface == nil)

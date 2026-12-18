@@ -51,6 +51,7 @@ test("option-role-matches-kit: one fixture per group", () => {
   expect(rolesOf({ group: "fix" }, LIFE_OWNER_REQUESTS.fix.options)).toEqual([
     ["raise", null],
     ["show-on-computer", "show-on-computer"],
+    ["run-check", "run-check"],
     ["keep", null],
     ["later", "later"],
   ]);

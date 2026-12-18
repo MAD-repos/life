@@ -59,6 +59,57 @@
       "asker": "life",
       "at": null,
       "clips": [],
+      "context": "A macOS update stopped Life from reacting, replying and editing in Messages. Texts and files still go.\n\nThe check sends you one message to yourself, then unsends it.",
+      "deadline": null,
+      "doneSeenBy": "access",
+      "draft": null,
+      "goal": null,
+      "group": "fix",
+      "kind": "fix",
+      "likelyPeople": [],
+      "links": [],
+      "notSent": null,
+      "onMatters": [],
+      "onSilence": null,
+      "options": [
+        {
+          "icon": "done",
+          "id": "run-check",
+          "label": "Check Messages again",
+          "looks": true,
+          "takes": null,
+          "role": "run-check"
+        },
+        {
+          "icon": "later",
+          "id": "later",
+          "label": "Later",
+          "takes": null,
+          "role": "later"
+        }
+      ],
+      "question": "Let Life react and reply in Messages again?",
+      "ref": "fix:messages-automation/0.26.6 25B201",
+      "ridesOn": {
+        "matterIds": [],
+        "matters": 0,
+        "observations": 0,
+        "pages": 0
+      },
+      "subject": null,
+      "title": "Let Life react and reply in Messages again?",
+      "lifeLinks": [],
+      "cardVersion": "0000000000000002",
+      "matter": null,
+      "confirm": []
+    },
+    {
+      "said": null,
+      "since": null,
+      "about": [],
+      "asker": "life",
+      "at": null,
+      "clips": [],
       "context": "Life can read your Instagram messages and draft replies. You decide what to send.",
       "deadline": null,
       "doneSeenBy": "access",
@@ -100,7 +151,7 @@
       "title": "Connect Instagram",
       "lifeLinks": [],
       "desktopSurface": "menu-bar",
-      "cardVersion": "0000000000000002",
+      "cardVersion": "0000000000000003",
       "matter": null,
       "confirm": []
     },
@@ -152,7 +203,7 @@
       "title": "Sign Messenger back in",
       "lifeLinks": [],
       "desktopSurface": "menu-bar",
-      "cardVersion": "0000000000000003",
+      "cardVersion": "0000000000000004",
       "matter": null,
       "confirm": []
     },
@@ -203,7 +254,7 @@
       "subject": null,
       "title": "Sign WhatsApp back in",
       "lifeLinks": [],
-      "cardVersion": "0000000000000004",
+      "cardVersion": "0000000000000005",
       "matter": null,
       "confirm": []
     }

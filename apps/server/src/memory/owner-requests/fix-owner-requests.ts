@@ -16,6 +16,7 @@ const { BRIDGES, isBridgeAdded, readLogins, readPin, signInOf } = matrixService;
 
 import type { PhonePushFailing } from "../../sources/voice-server/voice-server-push";
 import { readPhonePushFailing } from "../../sources/voice-server/voice-server-push";
+import { readAccessStatuses } from "../asks/access";
 import { desktopSurfaceOf } from "../asks/computer-handoff";
 import type { RequestNeed } from "../asks/needs";
 import { localDate } from "../time/zone-store";
@@ -56,7 +57,13 @@ export interface Fix {
   /** What he needs in hand to do it: a sign-in's PIN, with its copy button. */
   needs?: readonly RequestNeed[];
   network?: string;
-  options: readonly ("keep" | "later" | "raise" | "show-on-computer")[];
+  options: readonly (
+    | "keep"
+    | "later"
+    | "raise"
+    | "run-check"
+    | "show-on-computer"
+  )[];
   question: string;
   ref: string;
   title: string;
@@ -112,7 +119,8 @@ export function fixesOf(
   budget: MonthBudget | undefined,
   month: string,
   phonePush?: PhonePushFailing,
-  automationBuild?: string
+  automationBuild?: string,
+  isAutomationAccessReady = false
 ): Fix[] {
   return [
     ...(automationBuild
@@ -121,7 +129,10 @@ export function fixesOf(
             // What he loses and what one tap does, no system named; the question is the title, so the card shows it once.
             context:
               "A macOS update stopped Life from reacting, replying and editing in Messages. Texts and files still go.\n\nThe check sends you one message to yourself, then unsends it.",
-            options: ["show-on-computer", "later"] as const,
+            options: [
+              isAutomationAccessReady ? "run-check" : "show-on-computer",
+              "later",
+            ] as const,
             question: "Let Life react and reply in Messages again?",
             ref: `fix:messages-automation/${automationBuild}`,
             title: "Let Life react and reply in Messages again?",
@@ -209,6 +220,11 @@ export async function recordSignIns() {
   writeSignIns(signInsOf(readStoredSignIns(), reads));
 }
 
+const isAutomationAccessReadyNow = () => {
+  const { statuses } = readAccessStatuses();
+  return statuses.accessibility === "done" && statuses.automation === "done";
+};
+
 /** The fix asks now (`fixesOf`), read only: whether the last push reached his phone, the sign-ins the watcher stored, the month's spending host read (`budget`), the PIN of a sign-in it started (`readPin`) and iMessage automation's proof. */
 export const fixesNow = (budget: MonthBudget | undefined, today: string) =>
   fixesOf(
@@ -216,7 +232,8 @@ export const fixesNow = (budget: MonthBudget | undefined, today: string) =>
     budget,
     today.slice(0, 7),
     readPhonePushFailing(),
-    staleAutomationBuild()
+    staleAutomationBuild(),
+    isAutomationAccessReadyNow()
   );
 
 /** This Mac's build when iMessage automation was proven on another one (macOS or the tool changed); nothing re-tests on its own. */

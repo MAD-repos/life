@@ -18,6 +18,9 @@ public struct AnswerOutcome: Sendable, Equatable {
             if option?.role == .showOnComputer {
                 return Self(state: .looking, line: "Waiting for your computer…")
             }
+            if option?.role == .runCheck {
+                return Self(state: .looking, line: "Checking your computer…")
+            }
             if option?.looks == true {
                 let line = doneSeenBy == .access ? "Checking your computer…" : "Looking in your bank…"
                 return Self(state: .looking, line: line)

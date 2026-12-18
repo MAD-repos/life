@@ -214,7 +214,8 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
           ...(computerHandoff === undefined ? {} : { computerHandoff }),
           context: f.context,
           deadline: null,
-          ...(f.options.includes("show-on-computer")
+          ...(f.options.includes("show-on-computer") ||
+          f.options.includes("run-check")
             ? { doneSeenBy: "access" as const }
             : {}),
           draft: null,

@@ -251,6 +251,48 @@ test("imessage-automation-test-only-on-tap: a proof of another build asks the Me
     { at: "2026-12-05T16:31:28.000Z", kind: "messages-check" },
   ]);
   expect(checks).toBe(1);
+  // When Accessibility + Automation are both granted, the Messages fix switches to "Check Messages again" (role run-check),
+  // still running the live check ONLY on his tap.
+  const readyFixes = fixesOf(
+    [],
+    undefined,
+    "2026-12",
+    undefined,
+    "0.26.6 25B200",
+    true
+  );
+  expect(readyFixes).toMatchObject([
+    {
+      options: ["run-check", "later"],
+      ref: "fix:messages-automation/0.26.6 25B200",
+    },
+  ]);
+  const [readyCard] = requestsForOwnerOf({ ...inputs([]), fixes: readyFixes });
+  expect(readyCard?.options.map((o) => [o.id, o.label, o.role])).toEqual([
+    ["run-check", "Check Messages again", "run-check"],
+    ["later", "Later", "later"],
+  ]);
+  expect(checks).toBe(1);
+  if (!readyCard) {
+    throw new Error("no ready card");
+  }
+  await expect(
+    answerRequestForOwner(
+      readyCard,
+      { cardVersion: readyCard.cardVersion, options: ["run-check"] },
+      "session"
+    )
+  ).rejects.toThrow("Not done: only his own app checks his computer.");
+  const readyResult = await answerRequestForOwner(
+    readyCard,
+    { cardVersion: readyCard.cardVersion, options: ["run-check"] },
+    "connector",
+    { checkMessagesAutomation }
+  );
+  expect(readyResult.done).toEqual([
+    { at: "2026-12-05T16:31:28.000Z", kind: "messages-check" },
+  ]);
+  expect(checks).toBe(2);
   // Proven on this build, or never proven: no fix.
   expect(fixesOf([], undefined, "2026-12")).toEqual([]);
 });
@@ -258,22 +300,26 @@ test("imessage-automation-test-only-on-tap: a proof of another build asks the Me
 test("fix-wire-fixture: fix cards emit desktopSurface from desktopSurfaceOf on show-on-computer cards and match the phone wire fixture", () => {
   expect(desktopSurfaceOf(false)).toBe("menu-bar");
   expect(desktopSurfaceOf(true)).toBe("tray");
-  const fixes = fixesOf(
-    [
-      { label: "Messenger", name: "messenger", state: "signed-out" },
-      { label: "Instagram", name: "instagram", state: "never-linked" },
-      {
-        label: "WhatsApp",
-        name: "whatsapp",
-        pin: "K7TQ 92HD",
-        state: "signed-out",
-      },
-    ],
-    undefined,
-    "2026-12",
-    undefined,
-    "0.26.6 25B200"
-  );
+  const fixes = [
+    ...fixesOf(
+      [
+        { label: "Messenger", name: "messenger", state: "signed-out" },
+        { label: "Instagram", name: "instagram", state: "never-linked" },
+        {
+          label: "WhatsApp",
+          name: "whatsapp",
+          pin: "K7TQ 92HD",
+          state: "signed-out",
+        },
+      ],
+      undefined,
+      "2026-12",
+      undefined,
+      "0.26.6 25B200",
+      false
+    ),
+    ...fixesOf([], undefined, "2026-12", undefined, "0.26.6 25B201", true),
+  ];
   const cards = requestsForOwnerOf({ ...inputs([]), fixes });
   const messenger = cards.find((c) => c.ref === "fix:signed-out/messenger");
   const whatsapp = cards.find((c) => c.ref === "fix:signed-out/whatsapp");

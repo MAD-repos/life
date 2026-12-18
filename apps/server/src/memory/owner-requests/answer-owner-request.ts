@@ -667,6 +667,12 @@ const WRITERS: {
         ),
       ];
     },
+    "run-check": async (c, _a, x) => {
+      if (x.checkMessagesAutomation === undefined) {
+        throw notDone("only his own app checks his computer.");
+      }
+      return [await x.checkMessagesAutomation(c.ref)];
+    },
     "show-on-computer": async (c, _a, x) => {
       if (c.ref.startsWith("fix:messages-automation/")) {
         if (x.checkMessagesAutomation === undefined) {

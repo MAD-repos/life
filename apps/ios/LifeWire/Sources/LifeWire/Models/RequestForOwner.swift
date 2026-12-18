@@ -117,6 +117,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
             case noReply = "no-reply"
             case notYet = "not-yet"
             case putOff = "put-off"
+            case runCheck = "run-check"
             case showOnComputer = "show-on-computer"
             case takeOver = "take-over"
             case unknown
@@ -1002,6 +1003,9 @@ extension RequestForOwner {
         }
         if isTakeOver {
             return "Nothing is sent. Life stops drafting."
+        }
+        if option.role == .runCheck {
+            return "If access is ready, Life sends you a test message and unsends it."
         }
         if option.role == .showOnComputer {
             switch desktopSurface {

@@ -127,6 +127,13 @@ export const LIFE_OWNER_REQUESTS = {
         looks: true,
         takes: null,
       },
+      {
+        icon: "done",
+        id: "run-check",
+        label: "Check Messages again",
+        looks: true,
+        takes: null,
+      },
       { icon: "no", id: "keep", label: "Keep it", takes: null },
       { icon: "later", id: "later", label: "Later", takes: null },
     ],
