@@ -210,8 +210,6 @@ def scan(pairs, paths):
         data, text = loaded
         if path.endswith("-tools.ts") and path.startswith("apps/server/src/"):
             definitions.update(REGISTRATION.findall(text))
-            if path.endswith("/pi/web-tools.ts") and "name: WEB_SEARCH," in text:
-                definitions.update(re.findall(r'const WEB_SEARCH = "([a-z_]+)"', text) * text.count("name: WEB_SEARCH,"))
         if not pattern.search(text):
             continue
         hits, output = [], []
@@ -664,7 +662,8 @@ def main():
         return bool(result["changedEvidence"])
     pairs, kept = mapping(Path(PLAN).read_text())
     files, skipped, changes, definitions = scan(pairs, paths)
-    # Retired tools removed after the naming switch (follow_life_work, lifeWork/T3 seat tools, and caretaker tools).
+    # Retired tools removed after the naming switch (follow_life_work, lifeWork/T3 seat tools, caretaker tools,
+    # and pi's web tools, deleted with the pi driver in #3513).
     retired_tools = {
         pairs["follow_life_work"],
         "delegate_life_change_to_t3",
@@ -673,6 +672,8 @@ def main():
         "read_t3_thread",
         "report_life_problem",
         "send_coding_brief_to_t3",
+        "web_fetch",
+        "web_search",
     }
     # Tools added after plan/2026-12-12-life-naming.md (which keeps its frozen 35/37 inventory).
     added_tools = {
@@ -685,7 +686,7 @@ def main():
     }
     current = set(pairs.values()) - retired_tools
     switched = current <= definitions.keys()
-    expected = (set(kept) - retired_tools) | {"web_search", "web_fetch"} | added_tools | (current if args.verify or args.check_all or switched else set(pairs))
+    expected = (set(kept) - retired_tools) | added_tools | (current if args.verify or args.check_all or switched else set(pairs))
     unexpected = sorted(definitions.keys() - expected)
     duplicates = sorted(name for name, count in definitions.items() if count > 1)
     missing = sorted(expected - definitions.keys())
