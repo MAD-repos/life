@@ -1775,7 +1775,7 @@
     "id": "coding",
     "group": "delegate",
     "title": "Run agents on the embedded T3 runtime",
-    "outcome": "Life runs registered Codex and Pi agents inside its child embedded T3 server with per-turn tool claims, send-guard enforcement and in-turn spending stops.",
+    "outcome": "Life runs registered Codex, Claude and Pi agents inside its child embedded T3 server with per-turn tool claims, send-guard enforcement and in-turn spending stops.",
     "limit": "A missing runtime login or provider block can stop a turn. Check the turn outcome for actual progress.",
     "journeys": [],
     "sources": [

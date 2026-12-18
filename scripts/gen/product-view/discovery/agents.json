@@ -127,8 +127,8 @@
     {
       "title": "Can I use my Claude subscription?",
       "trigger": "Life runs single-shot memory or model calls on the `claude` provider.",
-      "outcome": "Life's own model provider runs `claude -p` with tools disabled and clean login isolation (`claude.ts`). Registered agents run through the embedded T3 runtime (`t3-runtime.ts`) on Codex or Pi, with `send-guard` enforcing PreToolUse send blocking and PostToolUse act logging.",
-      "limits": "The embedded T3 runtime runs Codex and Pi agents; Claude serves Life's single-shot model calls. `send-guard` relies on string matching and fails closed on hook error, leaving `gh api`, `curl`, scripts, and full-screen GUI outside hard enforcement.",
+      "outcome": "Life's own model provider runs `claude -p` with tools disabled and clean login isolation (`claude.ts`). Registered agents run through the embedded T3 runtime (`t3-runtime.ts`) on Codex, Claude or Pi, with `send-guard` enforcing PreToolUse send blocking and PostToolUse act logging.",
+      "limits": "The embedded T3 runtime runs Codex, Claude and Pi agents; Claude also serves Life's single-shot model calls. `send-guard` relies on string matching and fails closed on hook error, leaving `gh api`, `curl`, scripts, and full-screen GUI outside hard enforcement.",
       "sources": [
         "apps/server/src/models/providers/claude.ts:1",
         "apps/server/src/agent-service/runtimes/t3/t3-runtime.ts:46",

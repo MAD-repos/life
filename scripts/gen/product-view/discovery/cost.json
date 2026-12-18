@@ -54,7 +54,7 @@
     },
     {
       "title": "When will a worker ask to keep going?",
-      "trigger": "Before starting an assignment wake via spendingGateOf, or during an active agent turn on the embedded T3 (Codex or pi) via inTurnSpendingStop.",
+      "trigger": "Before starting an assignment wake via spendingGateOf, or during an active agent turn on the embedded T3 (Codex, Claude or pi) via inTurnSpendingStop.",
       "outcome": "Caps routine assignments at 2 percent of the configured monthly cap (with 3x headroom intended for important ones), interrupts an active turn or blocks the next wake when spend hits the stop threshold, and posts an owner Keep going / Stop here card.",
       "limits": "The inspected call to spendingStopOf passes false for importance. Its higher allowance should not be assumed. Owner-triggered and background work can encounter different checks.",
       "sources": [
@@ -189,7 +189,7 @@
     },
     {
       "title": "Do helpers count against the parent’s budget?",
-      "trigger": "Whenever an agent on the embedded T3 runtime (Codex or Pi) incurs token usage during an active turn.",
+      "trigger": "Whenever an agent on the embedded T3 runtime (Codex, Claude or Pi) incurs token usage during an active turn.",
       "outcome": "The embedded T3 runtime tracks turn usage reported by the T3 backend, records provider-reported OpenRouter charges for Pi (`piBillOf`), and enforces `inTurnSpendingStop` against the running USD estimate.",
       "limits": "Usage attribution depends on the usage events reported by the embedded T3 backend for that run; subagent usage not folded into the run's usage stream is not counted separately, and a missing OpenRouter receipt settles Pi turn cost as unknown.",
       "sources": [

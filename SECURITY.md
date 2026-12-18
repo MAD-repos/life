@@ -134,7 +134,7 @@ the Mac's access (his files, his accounts). The risk that remains: an agent acti
 refuses, a send by a path the guard can't read included; past the guard, the gate is its instruction, not enforcement. Between that and harm stand the model's judgment, wakes
 that hand facts and never words (a payment's category, the money app's own word, is a fact; a text can choose a wake, never ride on it), and Life's own send path (a card's draft, his answer). The risk is his, accepted.
 
-On the embedded T3 (`agent-service/runtimes/t3/`), a turn is one T3 thread run of Codex or Pi.
+On the embedded T3 (`agent-service/runtimes/t3/`), a turn is one T3 thread run of Codex, Claude or Pi.
 Pi uses Life's private Pi home and the installed CLI in offline mode with only explicit extensions. The pinned
 patch passes the session's resolved stdio servers to Life's extension. Using the bridge secret and thread, it
 claims the managed turn's rules and OpenRouter provider once over loopback. The key stays out of T3 settings.
