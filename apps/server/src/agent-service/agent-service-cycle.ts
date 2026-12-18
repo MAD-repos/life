@@ -32,7 +32,6 @@ import {
   advanceReassignmentsAndRuntimeSwitches,
   writeRuntimeBlocks,
 } from "./moves/agent-moves";
-import { takeBackMainIfLeft } from "./moves/continue-on-mac";
 import { pollAnswers } from "./owner-requests/answer-poll";
 import { checkPendingOwnerRequests } from "./owner-requests/gate";
 import { recordArrivalHome } from "./owner-requests/later-home";
@@ -232,8 +231,6 @@ export const TICK_PHASES: readonly TickPhase[] = [
       }
     },
   },
-  // Ask Life may come at any moment: the main session is taken back from his Mac whenever he left it, no wake needed.
-  { after: ["stand_up"], name: "take_back_main", run: takeBackMainIfLeft },
   {
     after: ["stand_up"],
     name: "spoken_asks",

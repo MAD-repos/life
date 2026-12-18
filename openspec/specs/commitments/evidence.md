@@ -52,16 +52,6 @@ Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-p
 
 Case notes: [Reconciliation](../../../docs/research/2026-12-12-product-discovery/reconciliation.md#life-j006).
 
-## LIFE-J059
-
-Continue an agent session on the computer and release it
-
-Evidence: [agent-tools.ts](../../../apps/server/src/host/http/tools/agent-tools.ts), [continue-on-mac.ts](../../../apps/server/src/agent-service/moves/continue-on-mac.ts)
-
-Related tests: [mac-session-handoff.test.ts](../../../apps/server/src/agent-service/moves/mac-session-handoff.test.ts)
-
-Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `continue-on-mac.test.ts`.
-
 ## LIFE-J050
 
 Resume work on a reply, a visit or a payment

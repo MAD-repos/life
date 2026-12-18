@@ -158,12 +158,10 @@ export const Settings = z
      * `agentsRepo`: his agents' git repo (an absolute path): each assignment's notes file, under `assignments/`, and each
      * agent's home, committed by the agent service after each turn; absent, the notes files live under the agent service's own folders and
      * nothing is committed.
-     * `claudeApp`: the Claude app (an absolute path to its `.app`) his "Continue on your Mac" opens a Claude agent's session in; left out,
-     * `/Applications/Claude.app`. Two Claude apps share one bundle id, so it is named by path (22 Nov 2026).
      * `claudeLogin`: the Claude Code login his own agents' Claude sessions, and Life's own claude engine calls (pipeline,
      * quota, evals: `models/providers/claude.ts`), run on (`CLAUDE_CONFIG_DIR`),
      * and the account it must be signed in as: on another, or signed out, no Claude session
-     * starts (`readClaudeBlock`); his Claude app then neither lists nor opens them (`isUsingOwnerClaudeLogin`). Left out,
+     * starts (`readClaudeBlock`). Left out,
      * Claude Code's default login (`~/.claude`).
      * `webSearch`: the providers `web_search` asks, in order, for an agent of his own Life on pi (`web-search/`); one
      * whose key his environment lacks is skipped. Left out, Life's chain (`WEB_SEARCH_CHAIN`, the owner's word of 22 Nov
@@ -175,7 +173,6 @@ export const Settings = z
           .string()
           .refine(isAbsolute, "an absolute path")
           .optional(),
-        claudeApp: z.string().refine(isAbsolute, "an absolute path").optional(),
         claudeLogin: z
           .object({
             configDir: z.string().refine(isAbsolute, "an absolute path"),
@@ -440,10 +437,6 @@ export const isConnectorOn = (s: Pick<Settings, "connector">) =>
 /** The Claude Code folder his own agents' Claude sessions live in (`agentService.claudeLogin`), else Claude Code's default. */
 export const agentServiceClaudeHome = () =>
   settings().agentService?.claudeLogin?.configDir ?? CLAUDE_HOME;
-
-/** Whether his Claude app sees the agent service's Claude sessions: only on Claude Code's default login (no `agentService.claudeLogin`), the one it reads. */
-export const isUsingOwnerClaudeLogin = () =>
-  !settings().agentService?.claudeLogin;
 
 type SettingsInput = z.input<typeof Settings>;
 type SettingsParts = {

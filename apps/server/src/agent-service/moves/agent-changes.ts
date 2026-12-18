@@ -4,7 +4,6 @@ import {
   activeAgentIdForBrief,
   agentForMatterInStore,
   openAssignmentsOfStoppedAgents,
-  readCursorPair,
 } from "../../agent-service-reads/agent-reads";
 import {
   agentChangeOf,
@@ -12,6 +11,7 @@ import {
   currentAssignmentOf,
   isFull,
   openAssignmentOfMatter,
+  readCursor,
   runtimeOf,
 } from "../../agent-service-reads/agent-service-read";
 import { holderOfMatter } from "../../agent-service-reads/move-read";
@@ -62,13 +62,6 @@ import {
 } from "../store/agent-session-writes";
 import type { ReassignmentOrRuntimeSwitchFacts } from "./agent-moves";
 import { recordReassignmentOrRuntimeSwitch } from "./agent-moves";
-import {
-  continueOnMac,
-  hasPendingContinueAsk,
-  hydratePendingContinues,
-  PENDING_CONTINUE_CURSOR,
-  settlePendingContinues,
-} from "./continue-on-mac";
 
 // His word about his registered agents (`change_registered_agent`): each is an ask of the agent service (`AGENT_SERVICE_ID`) in the
 // ledger, read here every tick from the agent service's own cursor and applied once, in code. What was done, or why not, is the
@@ -79,9 +72,8 @@ const CURSOR = "asks";
 /** An ask older than this when first read is refused, not applied late (the agent service was off or stopped meanwhile); a stop applies at any age. */
 const STALE_AFTER = 10 * MIN;
 
-/** What a change reads before its transaction: a start's taker, a move's facts, and a continue on his Mac done (`continueOnMac`). */
+/** What a change reads before its transaction: a start's taker and a move's facts. */
 type ChangeFacts = ReassignmentOrRuntimeSwitchFacts & {
-  continued?: { error: string } | { id: string; pending?: true };
   taker?: string;
 };
 
@@ -271,9 +263,6 @@ function apply(
       });
     case "hand_over":
       return recordReassignmentOrRuntimeSwitch(agentService, ask.id, c, facts);
-    case "continue_on_mac":
-      // Opened, or refused, before this transaction (`prepareAgentChange`).
-      return facts.continued ?? { error: "not opened" };
     case "stop":
       refused = refusal(["active"]);
       if (!refused) {
@@ -336,8 +325,7 @@ const isBeforeRestart = (at: string): boolean => {
 
 /**
  * What a change does before its transaction (a process, a book): a start on a matter, the agent that takes it
- * (`readTakerOf`); else whether the runtime it names answers; a continue on his Mac, opened there (once: never for an
- * ask already applied or stale).
+ * (`readTakerOf`); else whether the runtime it names answers.
  */
 async function prepareAgentChange(
   agentService: AgentService,
@@ -347,16 +335,6 @@ async function prepareAgentChange(
     return {};
   }
   const c = AgentChange.safeParse(ask.agentChange);
-  if (
-    c.success &&
-    c.data.action === "continue_on_mac" &&
-    !agentChangeOf(agentService.db, ask.id) &&
-    clock().getTime() - Date.parse(ask.at) <= STALE_AFTER
-  ) {
-    return {
-      continued: await continueOnMac(agentService, c.data.agent, ask.id),
-    };
-  }
   if (!(c.success && ["start", "hand_over"].includes(c.data.action))) {
     return {};
   }
@@ -483,13 +461,7 @@ const applyOneAgentAsk = async (
   ask: ReturnType<typeof asksFor>["asks"][number]
 ): Promise<void> => {
   const { db } = agentService;
-  if (hasPendingContinueAsk(db, ask.id)) {
-    return;
-  }
   const facts = await prepareAgentChange(agentService, ask);
-  if (facts.continued && "pending" in facts.continued) {
-    return;
-  }
   const r = db.transaction(() => {
     if (agentChangeOf(db, ask.id)) {
       return;
@@ -516,10 +488,7 @@ const applyOneAgentAsk = async (
  */
 export async function applyAgentChanges(agentService: AgentService) {
   const { db } = agentService;
-  const cursors = readCursorPair(db, CURSOR, PENDING_CONTINUE_CURSOR);
-  hydratePendingContinues(db, cursors.get(PENDING_CONTINUE_CURSOR));
-  await settlePendingContinues(agentService);
-  const page = asksFor(AGENT_SERVICE_ID, cursors.get(CURSOR) ?? undefined);
+  const page = asksFor(AGENT_SERVICE_ID, readCursor(db, CURSOR) ?? undefined);
   for (const ask of page.asks) {
     // biome-ignore lint/performance/noAwaitInLoops: his asks apply in the order he gave them
     await applyOneAgentAsk(agentService, ask);

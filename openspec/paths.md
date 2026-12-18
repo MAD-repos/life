@@ -71,7 +71,6 @@ These are example paths through Life. The linked domains define the outcomes, ex
 - J048 · Open a payment → Inspect the evidence → Check a possible match
 - J049 · Choose registered help → Inspect its access → Start the work → Follow progress
 - J006 · Open a matter → Take control → Handle the work → Hand it back
-- J059 · Locate the session → Continue on the computer → Release control
 - J050 · Set a waiting condition → Receive a matching event → Check eligibility → Resume work
 - J051 · Find the activity → Open its history → Inspect the recorded outcome
 

@@ -1,45 +1,5 @@
-// The agent tool server's wire: what the agent service writes and serves and the Life plugin reads, said once. The agent service's session credential files
-// (`apps/server/src/agent-service/runtimes/session-tool-credentials.ts` writes them, the plugin's hooks read them), its paths
-// (`apps/server/src/agent-service/registered-agent-tools/agent-tool-server.ts` serves them) and the names his Claude app's sidebar files agents under.
-// Imports nothing: Claude Code runs a copy of the plugin's folder.
-
-/** An agent's agent tool server, as its session credential file holds it (`matcher`: the tools its send guard reads): never shown to the model. */
-export interface SessionToolCredentials {
-  agent: string;
-  key: string;
-  matcher: string;
-  url: string;
-}
-
-/** A session credential file's text as its `SessionToolCredentials`, or null when it is not one. */
-export function parseSessionToolCredentials(
-  text: string
-): SessionToolCredentials | null {
-  let d: unknown;
-  try {
-    d = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  const { agent, key, matcher, url } = (d ?? {}) as Record<string, unknown>;
-  return typeof agent === "string" &&
-    typeof key === "string" &&
-    typeof matcher === "string" &&
-    typeof url === "string"
-    ? { agent, key, matcher, url }
-    : null;
-}
-
-/** Where the session credential files sit under Life's state folder: one per session of an agent, `<session id>.json`. */
-export const SESSION_CREDENTIALS_SUBDIR =
-  "agent-service/session-tool-credentials";
-
-/** His own Life's session credential files under `home`: in Life.app's state folder (`SESSION_CREDENTIALS_SUBDIR`). */
-export const sessionCredentialsDirOf = (home: string): string =>
-  `${home}/Library/Application Support/Life/state/${SESSION_CREDENTIALS_SUBDIR}`;
-
-/** A session id a session credential file may be named by: a runtime's session id. */
-export const SESSION_ID = /^[\w-]{1,100}$/;
+// The agent tool server's wire, said once: its paths (`apps/server/src/agent-service/registered-agent-tools/agent-tool-server.ts`
+// serves them), its answers and its callers' helpers, shared by the agent service and its runtimes. Imports nothing.
 
 /** The agent tool server's paths for one agent (`/<path>/<agt_…>`), as the agent service serves them. */
 export const DOOR_PATH =
@@ -110,20 +70,26 @@ export const parseSpendingAnswer = (
   return typeof stop === "string" || stop === null ? { stop } : undefined;
 };
 
-/** A fetch as the plugin's `$.http.fetch` answers: the status and the body read as text. */
+/** A fetch as a caller of the agent tool server answers: the status and the body read as text. */
 export type Fetch = (
   url: string,
   init?: { body?: string; headers?: Record<string, string>; method?: string }
 ) => Promise<{ status: number; text: string }>;
 
 const OK = 200;
+/** Where an agent's session reaches its agent tool server, and the bearer key it shows. */
+export interface AgentToolConnection {
+  key: string;
+  url: string;
+}
+
 /** An event's `data:` prefix, before its JSON. */
 const DATA = "data:";
 
 /** One JSON-RPC call to the agent tool server (stateless MCP over HTTP): its result. Throws on any failure. */
 export const rpc = async (
   fetch: Fetch,
-  agentToolConnection: Pick<SessionToolCredentials, "key" | "url">,
+  agentToolConnection: AgentToolConnection,
   method: string,
   params: object
 ): Promise<unknown> => {
@@ -153,7 +119,7 @@ export const rpc = async (
 /** Calls registered agent tool `name`: its text, and whether the agent tool server refused it. */
 export const callRegisteredAgentTool = async (
   fetch: Fetch,
-  agentToolConnection: Pick<SessionToolCredentials, "key" | "url">,
+  agentToolConnection: AgentToolConnection,
   name: string,
   args: object
 ): Promise<{ isError: boolean; text: string }> => {
@@ -177,7 +143,7 @@ export const callRegisteredAgentTool = async (
 
 /**
  * The tools that only read or write his files (Claude's, Codex's and pi's names): what they hold is never sent, so the
- * guard reads none of it (`send-guard.ts`), and the plugin passes them even while Life is down. A script one writes is
+ * guard reads none of it (`send-guard.ts`). A script one writes is
  * guarded when a shell runs it.
  */
 export const FILE_TOOLS = new Set([
@@ -198,8 +164,5 @@ export const FILE_TOOLS = new Set([
   "write",
 ]);
 
-/** His Claude app's sidebar section his agents' sessions sit in (`host/agents/claude-app-listing.ts` reads it). */
-export const AGENTS_SECTION = "Life Agents";
-
-/** How the agent service titles an agent's session (`settle-agent-turn.ts`): the sidebar files every such session. */
+/** How the agent service titles an agent's session (`settle-agent-turn.ts`). */
 export const AGENT_TITLE = "Agent: ";

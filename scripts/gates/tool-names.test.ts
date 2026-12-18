@@ -29,9 +29,6 @@ const TOOL_PROSE = /\bsays\s*:|\bdescription\s*:|\binstructions\s*=/;
 const SWIFT_TEST_FILE = /\/Tests\/|\/Fixtures\//;
 // A tool the phone calls by name (`client.call("read_pending_owner_requests", …)`, `readPages("read_instructions", …)`).
 const SWIFT_TOOL_CALL = /\b(?:call|readPages)\(\s*"(?<tool>[a-z][a-z0-9_]*)"/gu;
-// A registered agent tool a plugin hook calls (`callRegisteredAgentTool(fetch, agentToolConnection, "read_agent_turn_context", …)`).
-const HOOK_TOOL_CALL =
-  /\bcallRegisteredAgentTool\(\s*[^,]+,\s*[^,]+,\s*"(?<tool>[a-z][a-z0-9_]*)"/gu;
 
 // These registries are parsed, never imported: scripts may not reach into agent-service/.
 const REGISTERED_AGENT_TOOL_FILES = [
@@ -54,7 +51,6 @@ const VALUES = new Set([
   "wait_until",
   "follow_up",
   "ask_key",
-  "continue_on_mac",
   "end_standing",
   "move_hidden",
   "end_offset",
@@ -312,7 +308,7 @@ const unregisteredCallsOf = (
     .filter((name) => !knownNames.has(name));
 
 describe("shipped calls", () => {
-  it("tool-names-shipped-calls: every tool the phone and the plugin's hooks call by name is registered", () => {
+  it("tool-names-shipped-calls: every tool the phone calls by name is registered", () => {
     const swift = repoFiles(LIFE_CODE_DIR, ["apps/ios"], [".swift"])
       .filter((path) => !SWIFT_TEST_FILE.test(path))
       .flatMap((file) =>
@@ -322,19 +318,8 @@ describe("shipped calls", () => {
           registered
         ).map((name) => `${file}: ${name}`)
       );
-    const hooks = repoFiles(
-      LIFE_CODE_DIR,
-      ["apps/claude-plugin/hooks"],
-      [".ts"]
-    )
-      .filter((path) => !SERVER_TEST_FILE.test(path))
-      .flatMap((file) =>
-        unregisteredCallsOf(readCode(file), HOOK_TOOL_CALL, registered).map(
-          (name) => `${file}: ${name}`
-        )
-      );
-    expect([...swift, ...hooks]).toStrictEqual([]);
-    // Rejecting fixtures: a misspelled read the phone calls; a misspelled registered agent tool a hook calls.
+    expect(swift).toStrictEqual([]);
+    // Rejecting fixture: a misspelled read the phone calls.
     expect(
       unregisteredCallsOf(
         'try await client.call("read_inbx", [:])',
@@ -342,14 +327,7 @@ describe("shipped calls", () => {
         registered
       )
     ).toStrictEqual(["read_inbx"]);
-    expect(
-      unregisteredCallsOf(
-        'callRegisteredAgentTool(f, s, "read_typo", {});',
-        HOOK_TOOL_CALL,
-        registered
-      )
-    ).toStrictEqual(["read_typo"]);
-    // The live calls are read at all: the phone's inbox, the hook's packet.
+    // The live calls are read at all: the phone's inbox.
     expect(
       unregisteredCallsOf(
         'client.call("read_pending_owner_requests", [:])',

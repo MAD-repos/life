@@ -93,7 +93,7 @@ export const readMainBrief = () =>
     recipientRule: RECIPIENT_RULE,
   });
 
-/** What every session of `a` must always hold, its brief (main session's `readMainBrief`, else `a.brief`) then the agent tool contract (workers): every agent service runtime pins it natively as standing instructions; `read_agent_turn_context` still includes it for sessions opened outside the agent service (`apps/claude-plugin/hooks/life.ts`). */
+/** What every session of `a` must always hold, its brief (main session's `readMainBrief`, else `a.brief`) then the agent tool contract (workers): every agent service runtime pins it natively as standing instructions; `read_agent_turn_context` still includes it for a session outside an agent service turn. */
 export const rulesOf = (
   a: Pick<AgentRow, "brief" | "id" | "role">,
   isOwn: boolean
@@ -218,7 +218,7 @@ export async function readAgentTurnContext(
     ...saidLineOf(s, matter?.goal?.text),
     ...projects.flat(),
     // Every agent service runtime pins `rulesOf` natively (`turn !== undefined`); keep it in `read_agent_turn_context` (`turn === undefined`)
-    // for sessions opened outside the agent service (`apps/claude-plugin/hooks/life.ts`).
+    // for a session outside an agent service turn.
     ...(turn === undefined ? [rulesOf(a, isOwn)] : []),
     firstTurnOf(s).trim(),
     `Working document:\n${workingDocument ? asDataOf("notes", workingDocument) : "(none yet)"}`,

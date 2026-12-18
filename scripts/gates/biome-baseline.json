@@ -1,7 +1,4 @@
 {
-  "apps/claude-plugin/hooks/life.ts:An xOf function is pure and synchronous": 1,
-  "apps/claude-plugin/hooks/life.ts:Observe or propagate rejected work": 2,
-  "apps/claude-plugin/hooks/session-tools.ts:An xOf function is pure and synchronous": 1,
   "apps/server/src/agent-service/agent-turns/run-agent-turn.ts:Observe or propagate rejected work": 1,
   "apps/server/src/agent-service/assignments/packet-records.ts:An xOf function is pure and synchronous": 2,
   "apps/server/src/agent-service/assignments/role-agents.ts:An xOf function is pure and synchronous": 2,

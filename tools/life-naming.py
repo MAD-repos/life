@@ -124,7 +124,6 @@ DECISION_WIRE_PATH = re.compile(
     r"ChatStripTests|QuotedFileTests|ThreadRequestsTests|WakeLineTests|life-thread|"
     r"submit-owner-request|answer-submitted-request|submitted-request"
 )
-CLAUDE_HOOK_DECISION = re.compile(r'verdict\.decision|decision:\s*"(?:allow|ask|deny|block)"|\{\s*decision:\s*string\s*\}')
 
 
 def git(*args):
@@ -514,8 +513,6 @@ def classify_contract_hit(path, line, start, token, contract, context, drift_fie
             return "active", desk_surface(path)
         return "investigate", "contextual-cost-field"
     if contract == "n4-decision-payload":
-        if path.startswith("apps/claude-plugin/hooks/") and line is not None and CLAUDE_HOOK_DECISION.search(line):
-            return "unrelated_domain", "claude-hook-verdict"
         if DECISION_WIRE_PATH.search(path) or (line is not None and ("read_contested_request" in line or "CodingKeys" in line)):
             return "active", desk_surface(path)
         return "investigate", "contextual-decision-key"

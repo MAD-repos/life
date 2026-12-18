@@ -7,7 +7,7 @@ import {
   rmSync,
   statSync,
 } from "node:fs";
-import { rm, writeFile } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { AGENT_ACTS_ENV } from "../../../core/agent-acts";
 import { clock, DAY } from "../../../core/clock";
@@ -15,15 +15,8 @@ import { readLinePage } from "../../../core/file-lines";
 import { writeWhole } from "../../../core/files";
 import { AGENT_ACTS, LIFE_CODE_DIR, PI_DIR } from "../../../core/paths";
 import { CLAUDE_HOME, HOME, isOwnLife } from "../../../core/platform";
-import { exec } from "../../../core/proc";
-import { SECRET_DIRS, writePrivate } from "../../../core/secret";
 import { piExchangesOf } from "../../../core/session-exchanges";
 import { settings } from "../../../core/settings";
-import {
-  readOpenSessionRecords,
-  TERMINAL_ENTRYPOINT,
-  TERMINAL_SESSIONS,
-} from "../../../host/agents/open-session-records";
 import type { RouteSpeed } from "../../../models/runtime-auth";
 import {
   MAX_TOKENS,
@@ -33,7 +26,7 @@ import {
 } from "../../../models/runtime-auth";
 import { WEB_SEARCH_CHAIN } from "../../../web-search/backend";
 import { connectorReadsOf, isSecondLifeReading } from "../connector-reads";
-import type { Agent, PendingContinueOnMac, Runtime } from "../contract";
+import type { Agent, Runtime } from "../contract";
 import {
   AGENT_TOOL_KEY_ENV,
   agentWindowOf,
@@ -42,12 +35,7 @@ import {
   SILENT_MODEL_MS,
 } from "../contract";
 import type { SessionState } from "../host-sessions";
-import {
-  GATED_KEYS,
-  isRunByAnother,
-  loginEnvLess,
-  readSendFacts,
-} from "../host-sessions";
+import { isRunByAnother, loginEnvLess, readSendFacts } from "../host-sessions";
 import { providerPause } from "../provider-pause";
 import { RECORDED_ROOTS } from "../recorded-roots";
 import { LAUNCH_WITHIN_MS, sessionRuntime } from "../session-runtime";
@@ -57,7 +45,6 @@ import { piOpenOf, readPiSpentSince } from "./pi-connection";
 import type { PiProvider } from "./pi-extension";
 import { PI_EXTENSION_ENV, PI_PROVIDER } from "./pi-extension";
 import { closeDanglingCalls } from "./pi-session-repair";
-import type { PiTerminalLaunch } from "./pi-terminal";
 
 /** The session file of `ref` under `sessions`, if pi wrote one (`<time>_<ref>.jsonl`). */
 const piSessionFileOf = (sessions: string, ref: string): string | undefined => {
@@ -107,108 +94,9 @@ const besidePi = (name: string) =>
     .find(existsSync);
 /** Life's pi extension. */
 const PI_EXTENSION = besidePi("pi-extension");
-/** Life's Terminal launcher (`pi-terminal.ts`). */
-const PI_TERMINAL = besidePi("pi-terminal");
-/** How long the Mac has to say pi runs in Terminal (the launcher's record) before the open counts as failed. */
-const TERMINAL_WITHIN_MS = 10_000;
+/** The random bytes in a control command's name. */
+const CONTROL_TOKEN_BYTES = 8;
 
-/** `w` single-quoted for `sh`, as one word. */
-const shellQuoted = (w: string) => `'${w.replaceAll("'", "'\\''")}'`;
-
-const LAUNCH_TOKEN_BYTES = 8;
-
-const removeLaunchFiles = async (paths: readonly string[]): Promise<void> => {
-  await Promise.all(paths.map((path) => rm(path, { force: true })));
-};
-
-const writeTerminalLaunch = async (
-  launch: PiTerminalLaunch,
-  dir: string,
-  launchDir: string
-): Promise<{ ackFile: string; launchFile: string; scriptFile: string }> => {
-  const token = randomBytes(LAUNCH_TOKEN_BYTES).toString("hex");
-  const files = {
-    ackFile: join(dir, `continue-on-mac-${token}.ack`),
-    launchFile: join(launchDir, `${token}.json`),
-    scriptFile: join(dir, `continue-on-mac-${token}.command`),
-  };
-  writePrivate(
-    files.launchFile,
-    JSON.stringify({ ...launch, ack: files.ackFile })
-  );
-  try {
-    const words = [process.execPath, PI_TERMINAL ?? "", files.launchFile];
-    await writeFile(
-      files.scriptFile,
-      `#!/bin/sh\nexec env BUN_BE_BUN=1 ${words.map(shellQuoted).join(" ")}\n`,
-      { mode: 0o700 }
-    );
-  } catch (error) {
-    await removeLaunchFiles([
-      files.launchFile,
-      files.scriptFile,
-      files.ackFile,
-    ]);
-    throw error;
-  }
-  return files;
-};
-
-const runTerminalOpen = async (
-  files: { ackFile: string; launchFile: string; scriptFile: string },
-  runOpen: (command: string[]) => Promise<{ code: number }>
-): Promise<void> => {
-  try {
-    if (
-      (await runOpen(["open", "-a", "Terminal", files.scriptFile])).code !== 0
-    ) {
-      throw new Error("No answer from your Mac");
-    }
-  } catch (error) {
-    await removeLaunchFiles([
-      files.launchFile,
-      files.scriptFile,
-      files.ackFile,
-    ]);
-    throw error;
-  }
-};
-
-/**
- * Opens pi's own interface on a session in a new Terminal window on his Mac (`continueOnMac`): each launch gets its own
- * private payload file (deleted by the launcher on read or on timeout), its own `.command` file, and its own `.ack`
- * marker so concurrent launches never overwrite each other and short sessions closing between ticks still confirm.
- */
-export async function openInTerminal(
-  launch: PiTerminalLaunch,
-  dir: string,
-  options: {
-    launchDir?: string;
-    runOpen?: (command: string[]) => Promise<{ code: number }>;
-  } = {}
-): Promise<PendingContinueOnMac | undefined> {
-  if (!PI_TERMINAL) {
-    throw new Error("Life's Terminal launcher is missing");
-  }
-  const files = await writeTerminalLaunch(
-    launch,
-    dir,
-    options.launchDir ?? SECRET_DIRS.piTerminalLaunches
-  );
-  await runTerminalOpen(files, options.runOpen ?? exec);
-  if (
-    readOpenSessionRecords([launch.records]).has(launch.ref) ||
-    (await Bun.file(files.ackFile).exists())
-  ) {
-    await removeLaunchFiles([files.ackFile, files.scriptFile]);
-    return undefined;
-  }
-  return {
-    ...files,
-    recordsDir: launch.records,
-    timeoutMs: TERMINAL_WITHIN_MS,
-  };
-}
 /** The key pi's provider takes: Life's own, from its environment. */
 const KEY = "OPENROUTER_API_KEY";
 
@@ -532,25 +420,6 @@ export function piRowOf(isOwn = isOwnLife(), place?: PiPlace): PiRow {
         ].find(([isMissing]) => isMissing)?.[1] as string | undefined
       ),
     canRotateMainGrant: isOwn,
-    continueOnMac: isOwn
-      ? async (a, ref) => {
-          const run = await runOfMode(a, ref, false, false);
-          // Not a record (`.json`): the launcher reads it into its record and removes it at its end.
-          const status = join(TERMINAL_SESSIONS, `${ref}.status`);
-          const launch: PiTerminalLaunch = {
-            command: run.command,
-            drop: [KEY, ...GATED_KEYS],
-            entrypoint: TERMINAL_ENTRYPOINT,
-            env: { ...run.env, [PI_EXTENSION_ENV.status]: status },
-            file: run.file ?? "",
-            folder: a.folder,
-            records: TERMINAL_SESSIONS,
-            ref,
-            status,
-          };
-          return await openInTerminal(launch, dir);
-        }
-      : undefined,
     // pi has no app to open: its session stays in pi's own file on the Mac.
     link: () => "",
     // biome-ignore lint/suspicious/useAwait: async, so a read that throws is a rejected read
@@ -625,7 +494,7 @@ export function piRowOf(isOwn = isOwnLife(), place?: PiPlace): PiRow {
     const search = settings().agentService?.webSearch ?? WEB_SEARCH_CHAIN;
     const control = isDynamicMcp
       ? {
-          cmd: `life-ctl-${randomBytes(LAUNCH_TOKEN_BYTES).toString("hex")}`,
+          cmd: `life-ctl-${randomBytes(CONTROL_TOKEN_BYTES).toString("hex")}`,
           key: randomBytes(32).toString("hex"),
         }
       : undefined;

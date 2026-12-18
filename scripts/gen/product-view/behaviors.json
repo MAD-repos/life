@@ -1769,25 +1769,7 @@
       "apps/server/src/agent-service/wakes/requested-hand-back.test.ts"
     ],
     "evidence": "Ownership changes and hand-back with simulated events.",
-    "related": ["history", "mac"]
-  },
-  {
-    "id": "mac",
-    "group": "delegate",
-    "title": "Continue an agent session on the Mac",
-    "outcome": "Ask to open a supported session in Terminal or the Claude app. A pending launch survives a service restart. Wakes wait while you are using the session.",
-    "limit": "A busy or unsupported runtime can refuse. A launch request can time out. After you leave, a due wake can resume the work.",
-    "journeys": ["J059"],
-    "sources": [
-      "apps/server/src/agent-service/moves/continue-on-mac.ts",
-      "apps/server/src/agent-service/wakes/wake-due.ts",
-      "apps/server/src/agent-service/runtimes/pi/pi-terminal.ts"
-    ],
-    "tests": [
-      "apps/server/src/agent-service/moves/mac-session-handoff.test.ts"
-    ],
-    "evidence": "Pending launches, timeout, busy sessions and release. No interactive desktop session was opened.",
-    "related": ["takeover"]
+    "related": ["history"]
   },
   {
     "id": "coding",

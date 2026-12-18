@@ -7,9 +7,8 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { errorOf, fromModel } from "../../../core/log-line";
-import { isOwnLife, WINDOWS } from "../../../core/platform";
+import { isOwnLife } from "../../../core/platform";
 import { readProgram } from "../../../core/proc";
-import { isUsingOwnerClaudeLogin } from "../../../core/settings";
 import type { Runtime, Update, Usage } from "../contract";
 import type { SessionState } from "../host-sessions";
 import { readSendFacts } from "../host-sessions";
@@ -39,8 +38,6 @@ import { windowOfSession } from "./claude-result-hook";
 import type { AnswerUsage } from "./claude-sessions";
 import {
   answerSpentOf,
-  continueInClaudeApp,
-  listInClaudeApp,
   readClaudeExchanges,
   readClaudeSessionState,
   readClaudeSpentSince,
@@ -593,11 +590,8 @@ const claudeSessionRow = (
 ): SessionRow => ({
   block: () => readClaudeBlock(readProgram("claude")),
   canRotateMainGrant: isOwn,
-  continueOnMac: isOwn && !WINDOWS ? continueInClaudeApp : undefined,
-  // His app opens the link only when it sees the agent service's sessions; else no link, as pi's.
-  link: (ref) =>
-    isUsingOwnerClaudeLogin() ? `claude://claude.ai/epitaxy/local_${ref}` : "",
-  listInApp: isOwn && !WINDOWS ? listInClaudeApp : undefined,
+  // No app opens an agent's session (takeover is retired until T3, #3502).
+  link: () => "",
   readExchanges: readClaudeExchanges,
   readSessionState: deps.readSessionState ?? readClaudeSessionState,
   readSpentSince: readClaudeSpentSince,

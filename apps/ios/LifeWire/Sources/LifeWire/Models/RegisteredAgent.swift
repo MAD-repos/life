@@ -57,14 +57,6 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
         case unknown
     }
 
-    /// An external session temporarily takes over from Life.
-    public enum SessionOpenIn: String, UnknownTolerant, Sendable {
-        case claudeApp = "claude_app"
-        case claudeCode = "claude_code"
-        case terminal
-        case unknown
-    }
-
     public struct Matter: Decodable, Sendable, Equatable {
         public let id: String
         public let name: String
@@ -106,9 +98,6 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
     public let statusSince: Date?
     public let wakesOn: [WakeLine]
     public let amber: [String]
-    /// Life waits for the external session to release the agent before waking it.
-    public let sessionOpenIn: SessionOpenIn?
-    public let sessionOpenSince: Date?
     /// Whether it does its job, in plain words (`agentHealthOf`); nil from an older Life.
     public let health: AgentHealth?
     public let name, model, effort: String?
@@ -116,7 +105,7 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id, title, status, runtime, link, notes, outcome, notStarted, role, matter, wait, statusSince, wakesOn,
-            amber, sessionOpenIn, sessionOpenSince, health, name, model, effort
+            amber, health, name, model, effort
         case runtimeSwitch = "switch"
     }
 

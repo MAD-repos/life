@@ -28,7 +28,7 @@ import { readSiriBrief, readWorkerBrief } from "./role-agents";
 const standingStepOf = (role: AgentRole | null): "agent" | "main" =>
   role === null ? "agent" : "main";
 
-// Single session-agent builder for every agent service runtime call (`wakeDue`, `tryRemind`, `continueOnMac`, `main-session`):
+// Single session-agent builder for every agent service runtime call (`wakeDue`, `tryRemind`, `main-session`):
 // resolves sticky routing speed and standing rules (`rulesOf`, including `main`) in one place.
 
 const now = () => clock().toISOString();

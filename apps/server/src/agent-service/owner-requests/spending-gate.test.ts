@@ -229,7 +229,7 @@ const setupWork = (): TestAgentService & { agent: string; id: string } => {
   return { ...t, agent, id };
 };
 type Work = ReturnType<typeof setupWork>;
-const spendOnMac = (
+const spendOnCompaction = (
   { agentService, agent, id }: Work,
   billedUsd: number
 ): void => {
@@ -240,7 +240,7 @@ const spendOnMac = (
     model: "pi:flash",
     session: "session",
     at: clock().toISOString(),
-    cause: "continued_on_mac",
+    cause: "compaction",
     usage: { ...usage, billedUsd },
   });
 };
@@ -268,7 +268,7 @@ const stoppedWork = (): Work & { first: number } => {
   onTestFinished(() => rm(INSTRUCTIONS, { force: true }));
   budget(a, "$2");
   budget(b, "$3");
-  spendOnMac(t, 1);
+  spendOnCompaction(t, 1);
   const first = claimOnA(t);
   spendingStopInTurn(t.agentService, t.agent, usage.billedUsd);
   return { ...t, first };
@@ -308,7 +308,7 @@ describe("agent-service-turn-matter", () => {
   });
   it("approval cannot raise the new matter's cap or override a later budget", async () => {
     const t = await askedWork();
-    spendOnMac(t, 2);
+    spendOnCompaction(t, 2);
     await answerSubmittedRequest(t.card, ["keep_going"]);
     expect(gate(t)).toMatchObject({ line: expect.stringContaining("3.00") });
     repointAssignmentToMatter(t.agentService.db, t.id, a);
@@ -329,7 +329,7 @@ describe("agent-service-turn-matter", () => {
 describe("agent-service-turn-matter persistence", () => {
   it("keeps spend-only turns on their original matter after restart and switching back", () => {
     const t = setupWork();
-    spendOnMac(t, 2);
+    spendOnCompaction(t, 2);
     repointAssignmentToMatter(t.agentService.db, t.id, a);
     t.agentService.db.close();
     const db = openAgentServiceStore(t.path);

@@ -306,7 +306,7 @@ function referenceActionLog(
           },
           [string, string]
         >(
-          "select t.agent_id as agent, t.assignment_id as assignment, s.matter_id as matter, g.name, s.said from turn t join assignment s on s.id = t.assignment_id join agent g on g.id = t.agent_id where t.session = ? and t.started_at <= ? and cause not in ('compaction', 'continued_on_mac') order by t.id desc limit 1"
+          "select t.agent_id as agent, t.assignment_id as assignment, s.matter_id as matter, g.name, s.said from turn t join assignment s on s.id = t.assignment_id join agent g on g.id = t.agent_id where t.session = ? and t.started_at <= ? and cause not in ('compaction') order by t.id desc limit 1"
         )
         .get(a.session, a.at);
       if (!t || (t.matter && isGone(t.matter, deleted))) {

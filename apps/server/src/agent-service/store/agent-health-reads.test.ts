@@ -9,7 +9,7 @@ import {
   waitingSinceOf,
 } from "../../agent-service-reads/agent-reads";
 import {
-  CONTINUED_ON_MAC,
+  COMPACTION,
   lastTurns,
 } from "../../agent-service-reads/agent-service-read";
 import { tokensSince } from "../../agent-service-reads/agent-service-turn-reads";
@@ -20,9 +20,9 @@ import {
 } from "../../events/events";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
-import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
 import { seeding } from "../test-support/test-agent-service";
 import { openAgentServiceStore } from "./agent-service-writes";
+import { recordSpendOnlyTurn } from "./turn-writes";
 
 const H1 = "2026-11-22T01:00:00.000Z";
 const H2 = "2026-11-22T02:00:00.000Z";
@@ -115,23 +115,27 @@ it("waiting since its oldest unheard event; failures in a row up to the first th
   turn("failed");
   turn("failed");
   expect(failedInARowOf(db, "agt_a")).toBe(2);
-  // A spend-only turn (his run on his Mac) is no run of the agent service's: the streak, the agent's last turn and the
+  // A spend-only turn (a compaction) is no run of the agent service's: the streak, the agent's last turn and the
   // assignment's last turns read past it; spending still counts it.
-  recordSpendTurn(
-    db,
-    { effort: null, id: "agt_a", model: null, runtime: "pi", session: "s1" },
-    {
+  recordSpendOnlyTurn(db, {
+    agentId: "agt_a",
+    assignmentId: "asg_open",
+    at: at(6),
+    cause: COMPACTION,
+    model: "pi:made-up",
+    session: "s1",
+    usage: {
       contextFirst: null,
       contextLast: null,
       tokensCached: 0,
       tokensIn: 10,
       tokensOut: 1,
-    }
-  );
+    },
+  });
   expect(failedInARowOf(db, "agt_a")).toBe(2);
   expect(latestTurnOfAgent(db, "agt_a")?.outcome).toBe("failed");
   expect(lastTurns(db, "asg_open").map((t) => t.cause)).not.toContain(
-    CONTINUED_ON_MAC
+    COMPACTION
   );
   expect(tokensSince(db, at(0)).map((t) => t.tokens_in)).toContain(10);
 });

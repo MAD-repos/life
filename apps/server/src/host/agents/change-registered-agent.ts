@@ -31,7 +31,7 @@ export const RegisteredAgentChange = AgentChange.omit({
   steps: true,
 }).extend({
   action: AgentChange.shape.action.describe(
-    "start (on `step`: the matter goes to a capable registered agent profile; with no subject: registers a new runtime-profile registered agent), stop, resume, re_point (onto a new `step`), rename (`name`), change_model, hand_over (a move: `step` with `runtime`, the matter to a new agent on that runtime; `step` with `agent`, the matter to that agent; or `agent` with `runtime`, the whole agent to that runtime; answered at once with the move's id, its phase then on `read_matter`'s `move` or the agent's `switch`), continue_on_mac (his app only: opens the `agent`'s session on his Mac, pi in Terminal, Claude in his Claude app; refused while a turn runs; while open there its wakes wait, and resume once he closes it)"
+    "start (on `step`: the matter goes to a capable registered agent profile; with no subject: registers a new runtime-profile registered agent), stop, resume, re_point (onto a new `step`), rename (`name`), change_model, hand_over (a move: `step` with `runtime`, the matter to a new agent on that runtime; `step` with `agent`, the matter to that agent; or `agent` with `runtime`, the whole agent to that runtime; answered at once with the move's id, its phase then on `read_matter`'s `move` or the agent's `switch`)"
   ),
   agent: AgentChange.shape.agent.describe(
     "The agent (agt_…), all but start; with hand_over and a `step`, the agent the matter moves to; with start and a `step`, his explicit pick of registered agent"

@@ -1,25 +1,19 @@
 import type { Database } from "bun:sqlite";
 import { createHmac, randomBytes } from "node:crypto";
-import { join } from "node:path";
-import type { SessionToolCredentials } from "../../../../claude-plugin/agent-tool-wire";
-import {
-  agentToolUrlsOf,
-  SESSION_ID,
-} from "../../../../claude-plugin/agent-tool-wire";
-import { SECRET_DIRS, same, secretIn, writePrivate } from "../../core/secret";
+import { agentToolUrlsOf } from "../../../../claude-plugin/agent-tool-wire";
+import { same, secretIn } from "../../core/secret";
 import { newTraceId } from "../../core/trace";
 import { AGENT_TOOL_PORT } from "../../host/connector/connector-http";
 import type { AgentPower } from "./contract";
-import { SEND_GUARD_HOOK } from "./send-guard";
 
 // Each registered agent's tool-server credentials:
 // 1. Managed turns started by the agent service receive an ephemeral random turn token (`trn_<hex>`) bound to
 //    `(turnId, agentId, assignmentId, subjectId)` and revoked immediately when the turn settles, cancels, rolls back,
 //    is taken over, or changes subject.
-// 2. Manual owner-opened Mac sessions (Continue on your Mac) use the derived key `HMAC(agentServiceKey, agentId)`
-//    stored in `<session ref>.json` for the Life plugin (`writeSessionToolCredentialFile`).
+// 2. A session with no live turn grant (the main session's warm-up or compaction) uses the derived key
+//    `HMAC(agentServiceKey, agentId)` (`keyOf`).
 
-/** Prefix identifying a turn-scoped revocable bearer token (distinct from a manual session key). */
+/** Prefix identifying a turn-scoped revocable bearer token (distinct from the derived key). */
 export const TURN_CREDENTIAL_PREFIX = "trn_";
 const TURN_TOKEN_BYTES = 32;
 
@@ -107,11 +101,11 @@ export function verifyTurnCredential(
   return undefined;
 }
 
-/** The derived manual-session key of agent `id`'s agent tool server (for Continue on your Mac plugin files). */
+/** The derived key of agent `id`'s agent tool server, for a session with no live turn grant. */
 export const keyOf = (id: string) =>
   createHmac("sha256", secretIn("agentServiceKey")).update(id).digest("hex");
 
-/** Where agent `id`'s session reaches its agent tool server, and the bearer key it shows (`token` for a managed turn, else manual key). */
+/** Where agent `id`'s session reaches its agent tool server, and the bearer key it shows (`token` for a managed turn, else the derived key). */
 export const agentToolConnectionOf = (
   id: string,
   token?: string,
@@ -121,27 +115,3 @@ export const agentToolConnectionOf = (
   ...(traceId ? { traceId } : {}),
   url: agentToolUrlsOf(`http://127.0.0.1:${AGENT_TOOL_PORT}`, id).mcp,
 });
-
-/**
- * The agent tool server files: one per session of an agent, `<session ref>.json`, beside the agent service's key and as private (0600): its
- * agent's agent tool server (`{ agent, key, url, matcher }`, the send guard's tool matcher), which the Life plugin reads in a session
- * he opens himself (`apps/claude-plugin/hooks/session-tools.ts`). Derived from the agent service's key: deleting one loses nothing, the
- * agent tool server rewrites them all at its start (`startAgentToolServer`); a secret, never exported (`SECRET_DIRS`).
- */
-export const SESSION_TOOL_CREDENTIALS_DIR = SECRET_DIRS.sessionToolCredentials;
-/** Writes the session credential file of agent `agent`'s session `ref` (`SESSION_TOOL_CREDENTIALS_DIR`); a ref no file can be named by gets none. */
-export function writeSessionToolCredentialFile(
-  agent: string,
-  ref: string,
-  dir = SESSION_TOOL_CREDENTIALS_DIR
-) {
-  if (!SESSION_ID.test(ref)) {
-    return;
-  }
-  const agentToolConnection: SessionToolCredentials = {
-    agent,
-    ...agentToolConnectionOf(agent),
-    matcher: SEND_GUARD_HOOK.matcher,
-  };
-  writePrivate(join(dir, `${ref}.json`), JSON.stringify(agentToolConnection));
-}

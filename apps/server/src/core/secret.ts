@@ -52,13 +52,6 @@ export const SECRETS = {
   oauth: join(LIFE_STATE_DIR, "oauth", "state.json"),
   /** Connected 1Password service account (`{token, vaultId, vaultName}`, `host/owner-requests/one-password-vault.ts`): never exported or backed up. */
   onePassword: join(LIFE_STATE_DIR, "1password.json"),
-  /** A pi session's launch in Terminal (`continue_on_mac`): Life's part of its environment, deleted by the launcher as it reads it (`agent-service/runtimes/pi/pi-terminal.ts`). */
-  piTerminalLaunch: join(
-    LIFE_STATE_DIR,
-    "agent-service",
-    "pi",
-    "terminal-launch.json"
-  ),
   /** The key a card's push id is made with (`pushIdOf`, `core/push-id.ts`); it never leaves the Mac. */
   pushIdKey: join(LIFE_STATE_DIR, "push-id.key"),
   /**
@@ -77,19 +70,6 @@ type Secret = keyof typeof SECRETS;
 
 /** Every folder of secret files, each written only by `writePrivate` and left out of an export like `SECRETS`. */
 export const SECRET_DIRS = {
-  /** Per-launch Terminal payloads for pi `continue_on_mac` (`agent-service/runtimes/pi/pi-runtime.ts`): deleted by the launcher on read or on timeout. */
-  piTerminalLaunches: join(
-    LIFE_STATE_DIR,
-    "agent-service",
-    "pi",
-    "terminal-launches"
-  ),
-  /** The agent tool server files, each agent session's agent tool server key (`agent-service/runtimes/session-tool-credentials.ts`): the agent tool server rewrites them at its start. */
-  sessionToolCredentials: join(
-    LIFE_STATE_DIR,
-    "agent-service",
-    "session-tool-credentials"
-  ),
   /**
    * The web address (`host/http/web-address.ts`): its ACME account key, its TLS key, its certificate and its state. It
    * stays on this Mac: TLS ends here, so no one else, the web relay included, can read what passes; a new Mac gets a new

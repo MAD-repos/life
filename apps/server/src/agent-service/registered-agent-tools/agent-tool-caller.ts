@@ -121,7 +121,6 @@ export function agentToolCallerOf(
       from: isSpoken(said ?? "") ? "spoken" : "typed",
       said: hisWords(said),
     }),
-    canContinueOnMac: false,
     hisWords,
     isSpoken,
     needsTapConfirm: false,

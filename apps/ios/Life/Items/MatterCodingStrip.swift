@@ -11,14 +11,6 @@ struct MatterCodingStrip: View {
     let openLink: ((URL) -> Void)?
 
     private var statusLine: String {
-        if let openIn = agent.sessionOpenIn {
-            switch openIn {
-            case .terminal: return "Open in Terminal on your computer"
-            case .claudeApp: return "Open in Claude app"
-            case .claudeCode: return "Open in Claude Code"
-            case .unknown: return "Open outside Life"
-            }
-        }
         if isOwnerHolding { return "Paused while you’re handling it" }
         switch work.lease {
         case .running: return "Working now"

@@ -40,8 +40,6 @@ export const openingOf = (): Opening => {
 
 /** A session kept open across prompts, reserved in `kept` before it opens (`ready`). */
 interface Kept {
-  /** Its agent, while its session is new: listed in his app (`listInApp`) once Life's process lets it go. ponytail: in memory, so a restart before that close drops this one listing. */
-  agentToList?: Agent;
   c?: Connection;
   /** Whether a managed main ask slot can rotate its per-turn grant in place once ready. */
   canRotate: boolean;
@@ -254,14 +252,12 @@ export function turnSlot<T extends ActiveTurnBase>(
   };
 }
 
-/** What the one runtime reads of a runtime's host row: whether it can run, a session's state when no run of the agent service holds it, its link, its open on his Mac, its listing in his app. */
+/** What the one runtime reads of a runtime's host row: whether it can run, a session's state when no run of the agent service holds it, its link. */
 export interface SessionRow {
   block: () => Promise<string | undefined>;
   /** Whether a managed main ask connection rotates per-turn grants in place (`Connection.rotateGrant`). */
   canRotateMainGrant?: boolean;
-  continueOnMac?: Runtime["continueOnMac"];
   link: (ref: string) => string;
-  listInApp?: (a: Agent, ref: string) => Promise<void>;
   readExchanges: Runtime["readExchanges"];
   readSessionState: (ref: string) => Promise<SessionState>;
   readSpentSince?: Runtime["readSpentSince"];
@@ -556,7 +552,6 @@ export function sessionRuntime(
     }
     const made = {
       // Only a session this call makes is new; one resumed was listed when it was.
-      agentToList: ref === null ? a : undefined,
       canRotate: Boolean(isAsk && a.isMainSession && row.canRotateMainGrant),
       credentialKey: credKey,
       id: a.id,
@@ -580,14 +575,8 @@ export function sessionRuntime(
         await c.close();
         throw new SessionLive(`session ${c.ref} was closed while it opened`);
       }
-      // A process gone (closed, crashed, killed) is no longer kept: the next run opens another. A new session is listed
-      // in his app then, once no process of Life's runs it (a resumed one is listed already).
-      c.exited.then(async () => {
-        forget(made);
-        if (made.agentToList) {
-          await row.listInApp?.(made.agentToList, c.ref);
-        }
-      });
+      // A process gone (closed, crashed, killed) is no longer kept: the next run opens another.
+      c.exited.then(() => forget(made));
       return c;
     })();
     made.ready.catch(() => forget(made));
@@ -677,17 +666,6 @@ export function sessionRuntime(
     async cancel(ref) {
       await answeringOn(ref)?.c?.stop();
     },
-    continueOnMac:
-      row.continueOnMac &&
-      (async (a, ref) => {
-        // His app takes the session: Life's warm process lets it go first.
-        const k = keptOn(ref);
-        if (k) {
-          await closeKept(k);
-        }
-        const pending = await row.continueOnMac?.(a, ref);
-        return pending ?? undefined;
-      }),
     async keep(a, ref) {
       const slotKey = slotKeyOf(a);
       const existing = kept.get(slotKey);

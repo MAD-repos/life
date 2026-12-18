@@ -718,7 +718,6 @@ const config = {
     "apps/server/src/agent-service/replay-agent-service.ts",
     "apps/server/src/host/search/search-worker.ts",
     "apps/server/src/agent-service/runtimes/pi/pi-extension.ts",
-    "apps/claude-plugin/hooks/life.ts",
   ],
   ignoreUnresolvedImports: ["./tokens.css", "./cloud.js", "./plotly.js"],
   ignoreDependencies: [

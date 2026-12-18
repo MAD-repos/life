@@ -7,7 +7,6 @@ import type {
 import {
   AGENT_SERVICE_RUN,
   COMPACTION,
-  CONTINUED_ON_MAC,
   filtersOf,
   handedCountOf,
   lastTurns,
@@ -179,12 +178,7 @@ export const WAKE_CAUSES = [
 export type WakeCause = (typeof WAKE_CAUSES)[number];
 
 /** Every `turn.cause` the store holds: a wake's, his ask of the main session, and the spend-only turns. */
-export const TURN_CAUSES = [
-  ...WAKE_CAUSES,
-  MAIN_ASK,
-  COMPACTION,
-  CONTINUED_ON_MAC,
-] as const;
+export const TURN_CAUSES = [...WAKE_CAUSES, MAIN_ASK, COMPACTION] as const;
 export type TurnCause = (typeof TURN_CAUSES)[number];
 
 /** A queued event as an agent reads it: its name and its facts. */

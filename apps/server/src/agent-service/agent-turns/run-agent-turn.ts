@@ -24,7 +24,6 @@ import {
   activeTurnCredentialOf,
   issueTurnCredential,
   setTurnCredentialPower,
-  writeSessionToolCredentialFile,
 } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { recordSession } from "../store/agent-service-writes";
@@ -213,7 +212,7 @@ export type RunAgentTurnResult =
   | { kind: "started"; turn: number }
   | { end: RunEnd; kind: "settled"; turn: number };
 
-/** Records a fresh session (`recordSession`), then writes its session credential file; a session credential file that fails is logged like the record. */
+/** Records a fresh session (`recordSession`). */
 function startSession(
   agentService: AgentService,
   agent: RunAgentTurnOptions["agent"],
@@ -222,19 +221,7 @@ function startSession(
 ) {
   const isReads =
     activeTurnCredentialOf(agentService.db, turn)?.power === "reads";
-  if (!recordSession(agentService, agent, turn, session, isReads)) {
-    return;
-  }
-  try {
-    writeSessionToolCredentialFile(agent.id, session.ref);
-  } catch (error) {
-    log("agent-service.runtime", {
-      agent: agent.id,
-      ...errorOf(error),
-      ok: false,
-      what: "session",
-    });
-  }
+  recordSession(agentService, agent, turn, session, isReads);
 }
 
 /** How a turn ended: its run's end, and whether the failure was Life's own (dispatch or its follow-up threw). */

@@ -8,11 +8,8 @@ import {
   agentHomeOf,
   agentOf,
   assignmentOf,
-  CONTINUED_ON_MAC,
-  currentAssignmentOf,
   isWaiting,
   lastTurns,
-  turnModelOf,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { isReadsSession } from "../../agent-service-reads/agent-service-turn-reads";
@@ -42,7 +39,6 @@ import {
   beginTurn,
   clearTurnReminded,
   closeTurn,
-  recordSpendOnlyTurn,
   recordTurnInputEvents,
   recordTurnUsage,
   setTurnReminded,
@@ -206,34 +202,6 @@ function applyUsage(
     return;
   }
   recordTurnUsage(db, t.id, t.session, usage);
-}
-
-/**
- * Records what agent `a`'s session spent in his own run of it on his Mac as one ended spend-only turn on its current assignment: never run, waited on or woken (no `begun_at`, no
- * outcome, no context), so the readers of the agent service's runs skip it (`AGENT_SERVICE_RUN`) and spending counts it. None without
- * usage or an assignment.
- */
-export function recordSpendTurn(
-  db: AgentService["db"],
-  a: Pick<AgentRow, "effort" | "id" | "model" | "runtime" | "session">,
-  usage: Usage | undefined
-) {
-  const s = usage && currentAssignmentOf(db, a.id);
-  if (!s) {
-    return;
-  }
-  const at = now();
-  db.transaction(() => {
-    recordSpendOnlyTurn(db, {
-      agentId: a.id,
-      assignmentId: s.id,
-      at,
-      cause: CONTINUED_ON_MAC,
-      model: turnModelOf(a),
-      session: a.session,
-      usage,
-    });
-  })();
 }
 
 export interface SettleOptions {

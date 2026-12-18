@@ -10,7 +10,7 @@ Ideas, parked features, long-term research, and deferred cleanups moved out of G
 
 ## Parked features & architecture
 
-- **Multi-harness 1:1 assignment threads & clean native pickup** — "Continue on your Mac" across native runtimes (`#1912`).
+- **Multi-harness 1:1 assignment threads & clean native pickup** — taking over an agent's thread, through T3 (`#3502`; the old "Continue on your Mac" was retired on 18 Dec 2026).
 - **Mini projects** — Artifact system (previews, done page, live results), public pages through the relay's Mac side, phone access card (`need` kind `access`), and live trials (`#1664`, `#1665`, `#1666`, `#1558`).
 - **Semantic waits on-device** — Judge semantic waits with Apple's on-device model (`#983`).
 - **Instinct-style closed loop** — First end-to-end loop: book a flight talked about (`#982`).
