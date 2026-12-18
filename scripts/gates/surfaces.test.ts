@@ -54,8 +54,7 @@ const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
   },
   "apps/server/src/core/html-text": {
     layer: "sources",
-    reason:
-      "Pure HTML-to-text helper kept in core; mail-mime is its only remaining caller after deleting unused agent-service/runtimes/web-fetch.ts.",
+    reason: "Pure HTML-to-text helper in core used by mail-mime.",
   },
   "apps/server/src/core/session-exchanges": {
     layer: "agent-service",

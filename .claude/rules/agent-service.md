@@ -216,11 +216,6 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 his thread entry, a receipt and a separate outcome push (opaque IDs only), then the answer or why
 not. One over an hour old (`SPOKEN_ASK_FRESH`) or already received never runs (`askLife`, `spoken-and-told-asks.test.ts`).
 
-## Sessions on his Mac
-
-- Taking over an agent's session on his Mac (Continue on your Mac, the Claude app's sidebar listing, the plugin's
-  manual-session hooks) is retired (his ruling of 18 Dec 2026); it returns through T3 (#3502).
-
 ## Hearing a conversation
 
 The watcher and the agent service take a conversation's or call's words only once the voice server's own signals say they are complete

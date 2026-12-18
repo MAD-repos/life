@@ -215,25 +215,22 @@
     },
     {
       "title": "What if I say “always do this”?",
-      "trigger": "Owner gives scoped rules, standing intentions, memory corrections, deletions, matter control changes, or T3 fix choice",
-      "outcome": "apply_owner_instruction enforces scoped effects (suppress/out immediately close covered matters; intention opens one anchored assignment via openIntentions); save_owner_words_to_memory records verbatim quotes when told-life is enabled; delete_from_memory requires an exact preview digest confirmation; MatterControlBar hand-back queues matter.handed_back; delegate_life_change_to_t3 requires a prior T3 provider question block.",
+      "trigger": "Owner gives scoped rules, standing intentions, memory corrections, deletions, or matter control changes",
+      "outcome": "apply_owner_instruction enforces scoped effects (suppress/out immediately close covered matters); save_owner_words_to_memory records verbatim quotes when told-life is enabled; delete_from_memory requires an exact preview digest confirmation; MatterControlBar hand-back queues matter.handed_back.",
       "limits": "Main-session tool calls fail unless said matches owner words of that turn; caretaking cannot run owner-only matter control or dismissal corrections; told-life saves nothing unless the source is enabled.",
       "sources": [
         "apps/server/src/host/http/tools/instruction-tools.ts:46",
         "apps/server/src/host/http/tools/memory-correction-tools.ts:35",
         "apps/server/src/host/http/tools/memory-correction-tools.ts:94",
-        "apps/server/src/agent-service/wakes/assign-next-matters.ts:61",
         "apps/server/src/agent-service/wakes/hand-back.ts:59",
-        "apps/server/src/agent-service/main-session/life-work-live.ts:26",
         "apps/ios/Life/Items/MatterFullScreenView.swift:65"
       ],
       "tests": [
-        "apps/server/src/agent-service/wakes/intentions.test.ts:27",
         "apps/server/src/agent-service/main-session/main-session.test.ts:694",
         "apps/server/src/agent-service/wakes/requested-hand-back.test.ts:23"
       ],
-      "proof": "Inspected tests verify intention lifecycle, verbatim memory save/directory/deletion gating, and requested hand-back event delivery before/after activation.",
-      "behaviors": ["rules", "remember", "correct-fact", "takeover", "coding"],
+      "proof": "Inspected tests verify verbatim memory save/directory/deletion gating and requested hand-back event delivery before/after activation.",
+      "behaviors": ["rules", "remember", "correct-fact", "takeover"],
       "journeys": ["J013", "J029", "J030", "J006"],
       "answer": "Life can apply an instruction to a scope, save your words or create ongoing work. A rule can affect existing Matters as well as future ones."
     },

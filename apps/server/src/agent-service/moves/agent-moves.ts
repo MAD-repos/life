@@ -347,7 +347,7 @@ async function advanceCommit(agentService: AgentService, m: MoveRow) {
         ? prior
         : null;
     if (commitSwitch(agentService, m, a, reusable) && a.session) {
-      // The old runtime's kept process for that session would idle on for its keep-warm time: closed now.
+      // Stop the old runtime's session at commit so nothing stays open on it.
       await runtimeFor(agentService, a.runtime)
         ?.stop(a.session)
         .catch((e) =>

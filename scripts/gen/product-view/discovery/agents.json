@@ -353,7 +353,7 @@
       "proof": "Assistants tests check branch-only owner message pruning and latest-version deduplication across multiple export zips with fixture data.",
       "behaviors": ["coding", "assistants", "reports"],
       "journeys": ["J023"],
-      "answer": "Coding work can continue in a separate T3 session. Importing past chats brings in a copy of those conversations without creating a live worker."
+      "answer": "Registered agents run through the embedded T3 runtime. Importing past chats brings in a copy of those conversations without creating a live worker."
     }
   ],
   "gaps": [

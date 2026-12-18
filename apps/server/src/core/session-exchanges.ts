@@ -1,7 +1,7 @@
 import { sliceWellFormedOf } from "./clip-words";
-// A session's exchanges as its runtime's own file holds them (Claude's transcript, Codex's rollout, pi's session file),
-// read by code for a move's delta (`moveDeltaOf`, `agent-service/moves/moved-lines.ts`; after Cindy's delta handoff): what the session was told, what
-// its model said and each tool it called, with when. No model reads or summarizes them here.
+// A session's exchanges as a session file holds them (Codex's rollout, pi's session file), read by code for a move's
+// delta (`moveDeltaOf`, `agent-service/moves/moved-lines.ts`; after Cindy's delta handoff) and `scripts/evals/replay-log.ts`:
+// what the session was told, what its model said and each tool it called, with when. No model reads or summarizes them here.
 
 /**
  * One exchange of a session: `told` (a message it was sent), `said` (its model's words), `did` (a tool call: its name
@@ -46,7 +46,7 @@ const parsed = (line: string): Record<string, unknown> | undefined => {
 const argsOf = (args: unknown) =>
   typeof args === "string" ? args : JSON.stringify(args ?? {});
 
-/** Each runtime's own tools that change files or run a command (Claude's, Codex's, pi's); any other tool is neither. */
+/** Tool names that change files or run a command; any other tool is neither. */
 const TOOL_KINDS: Record<string, "changes_files" | "runs_command"> = {
   apply_patch: "changes_files",
   Bash: "runs_command",
@@ -136,7 +136,7 @@ const resultOf = (
       ]
     : [];
 
-/** A command's exit status as each runtime writes it: Claude's `Exit code N`, Codex's `Process exited with code N` (or its old shell's JSON `exit_code`), pi's `Command exited with code N`. */
+/** A command's exit status as a runtime writes it: `Exit code N`, Codex's `Process exited with code N` (or its JSON `exit_code`), pi's `Command exited with code N`. */
 const EXIT =
   /^(?:Exit code|Process exited with code|Command exited with code) (-?\d+)\b|"exit_code"\s*:\s*(-?\d+)/m;
 /** A failing test's path in a runner's output: a `FAIL <path>` line, or a test file's path (Cindy's `extractFailedPathHints`). */
@@ -193,17 +193,14 @@ const one = (at: unknown, kind: Exchange["kind"], text: string): Exchange[] =>
 
 interface Block {
   arguments?: unknown;
-  content?: unknown;
   id?: string;
   input?: unknown;
-  is_error?: boolean;
   name?: string;
   text?: string;
-  tool_use_id?: string;
   type: string;
 }
 
-/** The text, tool calls and tool results of a message's `content` (a string, or blocks of `text`, Claude's `tool_use` and `tool_result`, pi's `toolCall`). */
+/** The text and tool calls of a message's `content` (a string, or blocks of `text` and pi's `toolCall`). */
 function blocksOf(at: unknown, isAgent: boolean, content: unknown): Parsed[] {
   if (typeof content === "string") {
     return one(at, isAgent ? "said" : "told", content);
@@ -215,31 +212,12 @@ function blocksOf(at: unknown, isAgent: boolean, content: unknown): Parsed[] {
     if (b.type === "text") {
       return one(at, isAgent ? "said" : "told", b.text ?? "");
     }
-    if (b.type === "tool_use" || b.type === "toolCall") {
-      return didOf(at, b.name, b.input ?? b.arguments, b.id);
-    }
-    if (b.type === "tool_result") {
-      return resultOf(b.tool_use_id, b.content, b.is_error ?? false);
+    if (b.type === "toolCall") {
+      return didOf(at, b.name, b.arguments ?? b.input, b.id);
     }
     return [];
   });
 }
-
-/** Claude's transcript lines: its top-level `user` and `assistant` messages (a sidechain's skipped; tool results carry no words, only a command's outcome). */
-export const claudeExchangesOf = (lines: string[]) =>
-  withOutcomes(
-    lines.flatMap((l) => {
-      const e = parsed(l);
-      if (
-        !(e && (e.type === "user" || e.type === "assistant")) ||
-        e.isSidechain
-      ) {
-        return [];
-      }
-      const m = e.message as { content?: unknown } | undefined;
-      return blocksOf(e.timestamp, e.type === "assistant", m?.content);
-    })
-  );
 
 /** What Codex adds to a thread as a user message that no one told it (its environment, his instructions). */
 const CODEX_CONTEXT = /^<(environment_context|user_instructions|permissions)/;

@@ -14,7 +14,6 @@
   "apps/server/src/agent-service/registered-agent-tools/agent-tool-server.ts:Observe or propagate rejected work": 2,
   "apps/server/src/agent-service/runtimes/runtime-fallback.ts:An xOf function is pure and synchronous": 1,
   "apps/server/src/agent-service/runtimes/send-guard-hook.ts:Observe or propagate rejected work": 1,
-  "apps/server/src/agent-service/t3/t3-thread.ts:An xOf function is pure and synchronous": 1,
   "apps/server/src/agent-service/test-support/test-agent-service.ts:An xOf function is pure and synchronous": 2,
   "apps/server/src/core/hash.ts:An xOf function is pure and synchronous": 1,
   "apps/server/src/core/helper-environment.ts:Read the platform through its seam": 2,

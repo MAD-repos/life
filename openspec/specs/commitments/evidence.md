@@ -34,11 +34,11 @@ Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-p
 
 Start, stop or redirect work and inspect an agent’s permissions
 
-Evidence: [registered-agent.ts](../../../apps/server/src/records/registered-agent.ts), [change-registered-agent.ts](../../../apps/server/src/host/agents/change-registered-agent.ts), [AgentPostRepos.swift](../../../apps/ios/Life/Settings/AgentPostRepos.swift), [AgentPage.swift](../../../apps/ios/Life/Settings/AgentPage.swift), [agent-tools.ts](../../../apps/server/src/host/http/tools/agent-tools.ts), [automatic-matter-assignment.ts](../../../apps/server/src/agent-service/wakes/automatic-matter-assignment.ts)
+Evidence: [registered-agent.ts](../../../apps/server/src/records/registered-agent.ts), [change-registered-agent.ts](../../../apps/server/src/host/agents/change-registered-agent.ts), [AgentPage.swift](../../../apps/ios/Life/Settings/AgentPage.swift), [agent-tools.ts](../../../apps/server/src/host/http/tools/agent-tools.ts), [automatic-matter-assignment.ts](../../../apps/server/src/agent-service/wakes/automatic-matter-assignment.ts)
 
-Related tests: [automatic-matter-assignment.test.ts](../../../apps/server/src/agent-service/wakes/automatic-matter-assignment.test.ts), [agent-post-repos.test.ts](../../../apps/server/src/host/agents/agent-post-repos.test.ts)
+Related tests: [automatic-matter-assignment.test.ts](../../../apps/server/src/agent-service/wakes/automatic-matter-assignment.test.ts)
 
-Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `automatic-matter-assignment.test.ts`, `agent-post-repos.test.ts`.
+Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `automatic-matter-assignment.test.ts`.
 
 ## LIFE-J006
 

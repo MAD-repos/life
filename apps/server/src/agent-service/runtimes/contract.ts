@@ -124,8 +124,7 @@ export interface Runtime {
   /** Session `ref`'s exchanges as its own file holds them (`session-exchanges.ts`), read for a move's delta; none when it has no file. */
   readExchanges: (ref: string, page?: LinePage) => Promise<Exchange[]>;
   /**
-   * What session `ref` spent after `since` (ISO), as its own file holds it (Claude's transcript, Codex's rollout, pi's
-   * session file): read once his own run of it on his Mac let go, when the agent service ran none meanwhile, and for an agent service turn a
+   * What session `ref` spent after `since` (ISO), as the runtime records it: read for an agent service turn a
    * restart cut (from its start); none when nothing was spent.
    */
   readSpentSince?: (ref: string, since: string) => Usage | undefined;
@@ -140,7 +139,7 @@ export interface Runtime {
   state: (ref: string) => Promise<"running" | "idle" | "gone">;
   /**
    * Gives the agent service's run on session `ref` (`start`, `send` or `talk`: workers and the main session alike) `text` mid-run,
-   * as Nod steers (3 Dec 2026): Claude at its next step (`priority: "next"`), Codex by `turn/steer`, pi by its `steer`.
+   * through the embedded T3 runtime (`t3-runtime.ts`).
    * True once the runtime took it; false when none runs or it refused. Throws when it can't tell: never given twice.
    */
   steer: (ref: string, text: string) => Promise<boolean>;

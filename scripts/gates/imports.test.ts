@@ -599,7 +599,7 @@ describe("the agent service's runtime choice", () => {
 });
 
 // Claude Code runs a copy of the plugin (`~/.claude/plugins/cache/life/life/<version>/`), so it imports nothing outside its
-// folder but Claude Code's own types; the server reads only its wire contract, agent-tool-wire.ts.
+// folder; the server reads only its wire contract, agent-tool-wire.ts.
 test("the Claude plugin is self-contained, and the server imports only its agent tool protocol", () => {
   const Plugin = "apps/claude-plugin";
   const outside = repoFiles(LIFE_CODE_DIR, [Plugin], [".ts"]).flatMap((f) =>
@@ -607,7 +607,7 @@ test("the Claude plugin is self-contained, and the server imports only its agent
       .map(([, spec = ""]) =>
         spec.startsWith(".") ? join(dirname(f), spec) : spec
       )
-      .filter((to) => to !== "claude-code" && !to.startsWith(`${Plugin}/`))
+      .filter((to) => !to.startsWith(`${Plugin}/`))
       .map((to) => `${f} → ${to}`)
   );
   expect(outside).toEqual([]);

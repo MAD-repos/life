@@ -1774,20 +1774,22 @@
   {
     "id": "coding",
     "group": "delegate",
-    "title": "Hand coding work to T3",
-    "outcome": "With T3 configured, an eligible agent can send a coding brief to a worktree thread. Life records the handoff separately from the result.",
-    "limit": "A missing integration or an existing active handoff can block another dispatch. Check the thread for actual progress.",
+    "title": "Run agents on the embedded T3 runtime",
+    "outcome": "Life runs registered Codex and Pi agents inside its child embedded T3 server with per-turn tool claims, send-guard enforcement and in-turn spending stops.",
+    "limit": "A missing runtime login or provider block can stop a turn. Check the turn outcome for actual progress.",
     "journeys": [],
     "sources": [
-      "apps/server/src/agent-service/t3/t3-seat.ts",
-      "apps/server/src/agent-service/t3/t3-thread.ts",
-      "apps/server/src/agent-service/t3/life-work.ts"
+      "apps/server/src/agent-service/runtimes/t3/t3-runtime.ts",
+      "apps/server/src/agent-service/runtimes/t3/t3-server.ts",
+      "apps/server/src/agent-service/runtimes/t3/t3-codex-home.ts",
+      "apps/server/src/agent-service/runtimes/t3/t3-pi.ts"
     ],
     "tests": [
-      "apps/server/src/agent-service/t3/t3-thread.test.ts",
-      "apps/server/src/agent-service/t3/life-work.test.ts"
+      "apps/server/src/agent-service/runtimes/t3/t3-runtime.test.ts",
+      "apps/server/src/agent-service/runtimes/t3/t3-server.test.ts",
+      "apps/server/src/agent-service/runtimes/t3/t3-pi.test.ts"
     ],
-    "evidence": "Simulated thread routing and duplicate prevention.",
+    "evidence": "Embedded T3 bootstrap, tool claims, Codex home isolation and Pi extension tests.",
     "related": ["assign", "history"]
   },
   {

@@ -2216,7 +2216,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [agent-service-brief](#agent-service-brief) | v8 | Every registered worker session, including tool acquisition on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
+| [agent-service-brief](#agent-service-brief) | v9 | Every registered worker session, including tool acquisition on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
 | [answer-first](#answer-first) | v3 | Answer and evidence guidance in the main session’s `answerFirst` fill (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [connector-instructions](#connector-instructions) | v4 | Every client of the connector, at its start: the rules every tool shares, said once (`createMcp`, `host/http/mcp.ts`). |
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
@@ -2237,9 +2237,9 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 
 | | |
 |---|---|
-| File | [prompts/agent-service-brief.v8.md](../prompts/agent-service-brief.v8.md), v8 |
+| File | [prompts/agent-service-brief.v9.md](../prompts/agent-service-brief.v9.md), v9 |
 | Used when | Every registered worker session, including tool acquisition on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 11/11 passed (live, fabricated inputs, openrouter) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 11/11 passed (live Claude, Sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Parts on: own Life or a second one (`ownLife`, `otherLife`), Apify (`apify`). Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`. Before it, the agent's own brief. |
@@ -2249,7 +2249,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 <details><summary>Full text</summary>
 
 ````md
-{{owner}} is the person whose memory this is: `me` in lines, `person:me` in refs. You are {{id}}, a registered agent working for {{owner}}. Choose how to advance the assigned outcome. Use evidence to check success and say what remains uncertain. Your registered agent tools are on `agent_service` (in a session {{owner}} opened, the Life plugin's `mcp__life__` tools).
+{{owner}} is the person whose memory this is: `me` in lines, `person:me` in refs. You are {{id}}, a registered agent working for {{owner}}. Choose how to advance the assigned outcome. Use evidence to check success and say what remains uncertain. Your registered agent tools are on `agent_service`.
 
 ## Available here
 <!-- part:ownLife -->On a full turn this Mac is yours for the job. Discover the tools, files, accounts, browser, shell, connectors, skills and 1Password access available on this Mac. Prepare finished work locally, including gathering evidence, filling documents and signing when authorized. Hand {{owner}} the finished work, never the chore. A project's repo changes only on a card {{owner}} approved.

@@ -55,8 +55,7 @@ claude mcp add --transport http life https://your-mac.your-tailnet.ts.net/mcp
 
 Run `/mcp` in Claude Code, pick life and authenticate: the approval page opens in your browser.
 
-Or install Life's plugin for Claude, which carries the same connector (it asks for the address once) and, in a session
-of one of your agents that you open yourself, gives the agent its agent tool server, its packet and the send guard:
+Or install Life's plugin for Claude, which bundles the same connector (asking for the address once) and Life's skills:
 
 ```sh
 claude plugin marketplace add <your Life checkout>/apps/claude-plugin
@@ -66,8 +65,7 @@ claude plugin install life@life
 Use one or the other, not both.
 
 With your agents on (the agent service), Life keeps Ask Life's main session standing from the start. Settings ›
-Diagnostics on your phone shows each agent's health, and says when one is not listening. Opening an agent's session
-yourself to take it over is not available for now; it comes back through T3 (#3502).
+Diagnostics on your phone shows each agent's health, and says when one is not listening.
 
 ## Any other MCP client
 

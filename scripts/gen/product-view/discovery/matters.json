@@ -190,14 +190,13 @@
     },
     {
       "title": "How do I take over?",
-      "trigger": "Owner tapping I'm handling it / Let Life handle it, calling correct_memory matter-holder, sending a chat/mail reply himself or typing in a linked T3 thread",
-      "outcome": "Sets control to owner with heldSince, pausing automatic assignment, arrival interruptions, non-ending watch wakes and T3 sends while still letting owner answers, revisions and told words wake the worker. Hand-back returns control to life and queues matter.handed_back for the open assignment",
+      "trigger": "Owner tapping I'm handling it / Let Life handle it, calling correct_memory matter-holder, or sending a chat/mail reply himself",
+      "outcome": "Sets control to owner with heldSince, pausing automatic assignment, arrival interruptions and non-ending watch wakes while still letting owner answers, revisions and told words wake the worker. Hand-back returns control to life and queues matter.handed_back for the open assignment",
       "limits": "Taking control does not reverse actions already executed or close the assignment; only explicit hand-back (never idle timeout or process release) returns control. Refuses take on already held or closed matters.",
       "sources": [
         "apps/server/src/host/matters/correct-matter.ts:362",
         "apps/server/src/memory/matters/matter-controls.ts:153",
         "apps/server/src/memory/owner-requests/answered-himself.ts:71",
-        "apps/server/src/agent-service/t3/t3-thread.ts:80",
         "apps/server/src/agent-service/wakes/hand-back.ts:59",
         "apps/server/src/agent-service/wakes/wake-rule.ts:249",
         "apps/ios/Life/Items/MatterControlBar.swift:52"
@@ -208,7 +207,7 @@
         "apps/server/src/agent-service/wakes/owner-holds.test.ts:1",
         "apps/server/src/agent-service/wakes/requested-hand-back.test.ts:1"
       ],
-      "proof": "Inspected tests verify log take/hand-back events, no-op duplicate takes, queue suppression during owner hold and requested hand-back wakes; live T3 typing detection is checked against mocked T3 store state.",
+      "proof": "Inspected tests verify log take/hand-back events, no-op duplicate takes, queue suppression during owner hold and requested hand-back wakes.",
       "behaviors": ["takeover"],
       "journeys": ["J006"],
       "answer": "Take control to hold the worker back. Hand it back explicitly when you want the worker to continue. Taking over cannot undo an action already completed."
@@ -239,26 +238,24 @@
     },
     {
       "title": "Can someone else take over this work?",
-      "trigger": "Owner issuing hand_over via change_registered_agent, focus shift across matters, or repo worker calling send_coding_brief_to_t3",
-      "outcome": "hand_over fences any running turn after 10 minutes, moves the matter assignment (creating a runtime agent if requested) in one transaction and rolls back if the new holder fails to begin within 30 minutes. Workers in repo folders can launch one T3 thread per assignment while T3 seat is configured and owner does not hold the matter",
-      "limits": "Refuses moves to stopped, ended, fixed-subject (main) or already-holding agents, blocked runtimes or overlapping unfinished moves. Moved assignments stay pinned against automatic folding; T3 runs without Life's send guard.",
+      "trigger": "Owner issuing hand_over via change_registered_agent or focus shift across matters",
+      "outcome": "hand_over fences any running turn after 10 minutes, moves the matter assignment (creating a runtime agent if requested) in one transaction and rolls back if the new holder fails to begin within 30 minutes.",
+      "limits": "Refuses moves to stopped, ended, fixed-subject (main) or already-holding agents, blocked runtimes or overlapping unfinished moves. Moved assignments stay pinned against automatic folding.",
       "sources": [
         "apps/server/src/agent-service/moves/agent-moves.ts:173",
         "apps/server/src/agent-service/moves/agent-moves.ts:221",
         "apps/server/src/agent-service/assignments/assignment-writes.ts:154",
-        "apps/server/src/agent-service/t3/t3-thread.ts:63",
         "apps/server/src/agent-service/wakes/close-over-matter-assignments.ts:66"
       ],
       "tests": [
         "apps/server/src/agent-service/moves/matter-reassignment.test.ts:43",
         "apps/server/src/agent-service/moves/matter-reassignment.test.ts:176",
-        "apps/server/src/agent-service/wakes/requested-matter-ownership.test.ts:95",
-        "apps/server/src/agent-service/t3/t3-thread.test.ts:1"
+        "apps/server/src/agent-service/wakes/requested-matter-ownership.test.ts:95"
       ],
-      "proof": "Inspected tests verify atomic handoff, 10m fence, 30m startup rollback, move refusals and requested-work isolation; live T3 Code server round-trips are mocked.",
-      "behaviors": ["agents", "coding"],
+      "proof": "Inspected tests verify atomic handoff, 10m fence, 30m startup rollback, move refusals and requested-work isolation.",
+      "behaviors": ["agents"],
       "journeys": ["J049"],
-      "answer": "A handoff moves responsibility for the assignment. Sending a coding step to T3 is a separate operation with its own result."
+      "answer": "A handoff moves responsibility for the assignment to another registered agent, rolling back if the new holder never starts."
     },
     {
       "title": "How do standing rules affect open work?",

@@ -61,7 +61,7 @@ test("Ask Life reads the catalog with the helper and changes it only on his word
   }
 });
 
-test("the installed helper reads the catalog under pi's Bun environment", () => {
+test("the installed helper reads the catalog under BUN_BE_BUN", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-design-helper-"));
   try {
     const helper = join(
