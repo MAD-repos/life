@@ -320,6 +320,21 @@ export const recordNativeSessions = (
     })
   );
 
+/**
+ * Sets agent `agentId`'s open turn (one at most) on session `session` before its runtime is handed the prompt, so a
+ * reply lost on the way still leaves the turn naming the thread its acts ran in. False when no turn is open.
+ */
+export const holdTurnSession = (
+  db: Database,
+  agentId: string,
+  session: string
+): boolean =>
+  runWrite(
+    db,
+    "update turn set session = ? where agent_id = ? and ended_at is null",
+    [session, agentId]
+  ).changes > 0;
+
 /** Records the latest block probe for `runtime`. */
 export const upsertRuntimeBlock = (
   db: Database,

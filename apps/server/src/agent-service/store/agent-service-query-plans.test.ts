@@ -127,9 +127,7 @@ const readEveryAgentServiceRead = (
   read("undeletedThreadEntriesOf", () => threads.undeletedThreadEntriesOf(db));
   read("latestAskedAtOf", () => threads.latestAskedAtOf(db));
   read(threads.toldOnMatterOf.name, () => threads.toldOnMatterOf(db, "matter"));
-  read("unnotedSessionsOf", () =>
-    unnotedSessionsOf(db, "2026-12-01T00:00:00.000Z")
-  );
+  read("unnotedSessionsOf", () => unnotedSessionsOf(db, ["ses_unmatched"]));
   read("actTurnsOf", () =>
     actTurnsOf(db, [{ at: "2026-12-01T00:00:00.000Z", session: "s1" }])
   );

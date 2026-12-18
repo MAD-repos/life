@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { unnotedSessionsOf } from "../../../agent-service-reads/agent-reads";
+import { AgentAct } from "../../../core/agent-acts";
 import { cliEnv } from "../../../core/cli-env";
-import { clock, DAY } from "../../../core/clock";
+import { clock } from "../../../core/clock";
 import { sha256Hex } from "../../../core/hash";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
-import { LIFE_CODE_DIR } from "../../../core/paths";
+import { AGENT_ACTS, LIFE_CODE_DIR } from "../../../core/paths";
 import { isOwnLife } from "../../../core/platform";
 import { readProgram } from "../../../core/proc";
 import { settings } from "../../../core/settings";
@@ -17,7 +18,10 @@ import {
   resolveManagedCodex,
 } from "../../../models/runtime-auth";
 import { openAgentServiceStore } from "../../store/agent-service-writes";
-import { recordNativeSessions } from "../../store/agent-session-writes";
+import {
+  holdTurnSession,
+  recordNativeSessions,
+} from "../../store/agent-session-writes";
 import { isReadingThisLife } from "../connector-reads";
 import type { Run, RunEnd, Runtime, Update } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
@@ -89,6 +93,11 @@ export interface T3RuntimeDeps {
   clientOf: (endpoint: T3Endpoint) => T3Client;
   /** The default model of `runtime` when the agent names none. */
   defaultModel: (runtime: T3RuntimeName) => string;
+  /**
+   * Puts agent `agentId`'s open turn on thread `threadId` before the prompt goes (`holdTurnSession`), so a launch whose
+   * reply is lost still leaves the turn naming its thread. False when it has none open.
+   */
+  holdTurnSession: (agentId: string, threadId: string) => boolean;
   newId: () => string;
   /**
    * Notes `nativeIds`, the runtimes' own ids of thread `threadId` (Claude's session id, Codex's thread id), which their
@@ -98,8 +107,6 @@ export interface T3RuntimeDeps {
     threadId: string,
     nativeIds: readonly string[]
   ) => { nativeId: string; session: string }[];
-  /** The threads of recent turns with no native id noted: a crash cut their note (`unnotedSessionsOf`). */
-  unnotedSessions: () => string[];
   /** What the server runs for Life (its provider instances and Life's tool bridges), prepared once per server start. */
   prepare: () => Promise<T3Prepared>;
   /** The in-turn spending stop of a turn under `agentToolConnection`. */
@@ -107,6 +114,8 @@ export interface T3RuntimeDeps {
   start: (
     settings: T3LifeSettings
   ) => Promise<Pick<T3Server, "bootstrapSecret" | "exited" | "stop" | "url">>;
+  /** The threads of turns with no native id noted, while an act finds no turn: a crash cut their note (`unnotedSessionsOf`). */
+  unnotedSessions: () => string[];
   /** What a running turn cost so far at its model's list price. */
   usdOf: (
     runtime: T3RuntimeName,
@@ -118,7 +127,6 @@ export interface T3RuntimeDeps {
 }
 
 /** How far back a crash-cut native note is read again when T3 comes up: past the agent service's longest outage worth healing. */
-const NOTE_AGAIN_WITHIN_MS = 7 * DAY;
 
 /** The bridge script: bundled under the app's resources (`scripts/packaging/helper.ts`), the source in a checkout. */
 const SHIM = ["js", "ts"]
@@ -275,11 +283,41 @@ async function prepareReal(): Promise<T3Prepared> {
   return prepared;
 }
 
+/** The distinct sessions acts were recorded under in `file` (`AgentAct.session`); none when it is missing. */
+const readActSessions = (file: string): string[] => {
+  if (!existsSync(file)) {
+    return [];
+  }
+  const sessions = new Set<string>();
+  for (const line of readFileSync(file, "utf8").split("\n")) {
+    if (line === "") {
+      continue;
+    }
+    try {
+      const act = AgentAct.safeParse(JSON.parse(line));
+      if (act.success) {
+        sessions.add(act.data.session);
+      }
+    } catch {
+      // a torn line names no session
+    }
+  }
+  return [...sessions];
+};
+
 export const REAL_T3_RUNTIME_DEPS: T3RuntimeDeps = {
   clientOf: (endpoint) => t3ClientOf(endpoint, REAL_T3_CLIENT_DEPS),
   // Claude Code's own alias for its strongest model, as T3's catalog takes it.
   defaultModel: (runtime) => (runtime === "codex" ? managedModelOf() : "opus"),
   newId: randomUUID,
+  holdTurnSession: (agentId, threadId) => {
+    const db = openAgentServiceStore();
+    try {
+      return holdTurnSession(db, agentId, threadId);
+    } finally {
+      db.close();
+    }
+  },
   noteNativeSessions: (threadId, nativeIds) => {
     const db = openAgentServiceStore();
     try {
@@ -298,10 +336,7 @@ export const REAL_T3_RUNTIME_DEPS: T3RuntimeDeps = {
   unnotedSessions: () => {
     const db = openAgentServiceStore();
     try {
-      return unnotedSessionsOf(
-        db,
-        new Date(clock().getTime() - NOTE_AGAIN_WITHIN_MS).toISOString()
-      );
+      return unnotedSessionsOf(db, readActSessions(AGENT_ACTS));
     } finally {
       db.close();
     }
@@ -390,7 +425,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       });
       // A run a crash cut before its native id was noted: noted now, from T3's own record of its thread.
       for (const threadId of deps.unnotedSessions()) {
-        noteNative(client, threadId).catch(observed("native note again"));
+        noteNative(client, threadId, true).catch(observed("native note again"));
       }
       return r;
     })();
@@ -404,17 +439,32 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
    * Thread `threadId`'s provider threads, their native ids noted (`noteNativeSessions`): an act's hook names that id,
    * never T3's. A failed note is logged and never fails the run: its acts then stay unmatched in the action log.
    */
-  const noteNative = async (client: T3Client, threadId: string) => {
-    const threads = t3RowsOf(
-      T3ProviderThread,
-      (await client.projection(threadId)).providerThreads
-    );
+  const noteNative = async (
+    client: T3Client,
+    threadId: string,
+    isSweep = false
+  ) => {
+    // The crash sweep also notes the thread as its own id once T3 answered for it, so it is asked once, whatever it held.
+    let threads: T3ProviderThread[] = [];
+    try {
+      threads = t3RowsOf(
+        T3ProviderThread,
+        (await client.projection(threadId)).providerThreads
+      );
+    } catch (error) {
+      if (
+        !(isSweep && error instanceof T3CallFailed && error.kind === "refused")
+      ) {
+        throw error;
+      }
+    }
     const nativeIds = [
-      ...new Set(
-        threads.flatMap((t) =>
+      ...new Set([
+        ...threads.flatMap((t) =>
           t.nativeThreadRef?.nativeId ? [t.nativeThreadRef.nativeId] : []
-        )
-      ),
+        ),
+        ...(isSweep ? [threadId] : []),
+      ]),
     ];
     if (nativeIds.length > 0) {
       try {
@@ -534,6 +584,14 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         TURN_CREDENTIAL_PREFIX
       );
       if (isManaged) {
+        // The turn names its thread before T3 is handed the prompt: a launch whose reply is lost still leaves its acts a turn.
+        try {
+          deps.holdTurnSession(agent.id, threadId);
+        } catch (error) {
+          throw new PrePromptCancelled(
+            `the turn's thread was not recorded: ${whyOf(error)}`
+          );
+        }
         armT3Tools(
           threadId,
           agent.id,

@@ -1,9 +1,19 @@
+import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  actTurnsOf,
+  unnotedSessionsOf,
+} from "../../../agent-service-reads/agent-reads";
+import { SCHEMA } from "../../../agent-service-reads/agent-service-schema";
 import { listUsdOf } from "../../../core/prices";
 import { dayNow } from "../../../memory/time/zone-store";
 import { piRouteOf } from "../../../models/runtime-auth";
+import {
+  holdTurnSession,
+  recordNativeSessions,
+} from "../../store/agent-session-writes";
 import type { Agent, RunEnd, Update } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
 import { CALLS_PAST_STOP, runningUsdOf } from "../spending-in-turn";
@@ -32,6 +42,10 @@ function fakeT3(
     blocked?: T3Prepared["blocked"];
     unnoted?: string[];
     launchDelayMs?: number;
+    /** The launch reaches T3 but its reply is lost (a crash or a disconnect). */
+    isLaunchLost?: boolean;
+    /** The native session id T3 holds for a thread; one for every thread by default. */
+    nativeIdOf?: (threadId: string) => string;
     refuseDispatch?: (c: Record<string, unknown>) => boolean;
   } = {}
 ) {
@@ -63,11 +77,14 @@ function fakeT3(
     launch: async (input) => {
       calls.push({ kind: "launch", value: input });
       await Bun.sleep(o.launchDelayMs ?? 0);
+      if (o.isLaunchLost === true) {
+        throw new T3CallFailed("the connection closed");
+      }
       return { threadId: String(input.threadId) };
     },
     pairingCredential: () =>
       Promise.resolve({ credential: "c", expiresAt: "e" }),
-    projection: () =>
+    projection: (threadId) =>
       Promise.resolve({
         messages: [],
         providerThreads: [
@@ -76,7 +93,7 @@ function fakeT3(
             id: "pt_1",
             nativeThreadRef: {
               driver: "claudeAgent",
-              nativeId: "native-session-1",
+              nativeId: o.nativeIdOf?.(threadId) ?? "native-session-1",
               strength: "strong",
             },
             providerSessionId: "provider-session:shared",
@@ -92,6 +109,7 @@ function fakeT3(
   const deps: T3RuntimeDeps = {
     clientOf: () => client,
     defaultModel: () => "test-model",
+    holdTurnSession: () => true,
     newId: () => `id_${++n}`,
     noteNativeSessions: (threadId, nativeIds) => {
       nativeNoted.push({ nativeIds, threadId });
@@ -352,8 +370,65 @@ test("acts-keep-their-turn: a run a crash cut before its native note is noted fr
   expect(await rt.block()).toBeUndefined();
   await Bun.sleep(0);
   expect(f.nativeNoted).toEqual([
-    { nativeIds: ["native-session-1"], threadId: "thread-cut-by-crash" },
+    {
+      nativeIds: ["native-session-1", "thread-cut-by-crash"],
+      threadId: "thread-cut-by-crash",
+    },
   ]);
+});
+
+test("acts-keep-their-turn: a launch whose reply is lost still leaves the turn on its thread, and its acts find the turn once T3 comes up again", async () => {
+  const db = new Database(":memory:", { strict: true });
+  db.run(SCHEMA);
+  db.run(
+    "insert into agent (id, name, brief, runtime, folder, status, created_at, session) values ('agt_test', 'Life', '', 'claude', '', 'active', '', 'thread-before')"
+  );
+  db.run(
+    "insert into assignment (id, said, matter_id, agent_id, opened_at, opened_by, wait_until) values ('asg_lost', 'renew the boiler contract', null, 'agt_test', '', 'owner', '')"
+  );
+  // Claimed on the agent's last session, as every turn is (`claimTurn`).
+  db.run(
+    "insert into turn (agent_id, assignment_id, session, started_at, cause) values ('agt_test', 'asg_lost', 'thread-before', '2026-12-03T09:00:00.000Z', 'start')"
+  );
+  const nativeIdOf = (threadId: string) =>
+    threadId === "id_1" ? "native-session-1" : `native-of-${threadId}`;
+  const storeDeps = (f: ReturnType<typeof fakeT3>): T3RuntimeDeps => ({
+    ...f.deps,
+    holdTurnSession: (agentId, threadId) =>
+      holdTurnSession(db, agentId, threadId),
+    noteNativeSessions: (threadId, nativeIds) =>
+      recordNativeSessions(db, threadId, nativeIds, "2026-12-03T09:05:00.000Z"),
+    unnotedSessions: () => unnotedSessionsOf(db, ["native-session-1"]),
+  });
+  const before = fakeT3({ isLaunchLost: true, nativeIdOf });
+  await expect(
+    t3RuntimeOf(storeDeps(before), "claude").talk(
+      agent(),
+      null,
+      "go",
+      () => undefined
+    )
+  ).rejects.toThrow("the connection closed");
+  // T3 took it and ran it: its hook recorded an act under Claude's own session id. Life restarts and T3 comes up.
+  db.run("update turn set ended_at = '2026-12-03T09:10:00.000Z'");
+  const after = fakeT3({ nativeIdOf });
+  expect(await t3RuntimeOf(storeDeps(after), "claude").block()).toBeUndefined();
+  await Bun.sleep(0);
+  expect(
+    actTurnsOf(db, [
+      { at: "2026-12-03T09:02:00.000Z", session: "native-session-1" },
+    ])
+  ).toEqual([
+    expect.objectContaining({
+      assignment: "asg_lost",
+      said: "renew the boiler contract",
+    }),
+  ]);
+  // Every act finds its turn now: the next start asks T3 for nothing. Each thread is asked once, even while an act
+  // (one before the store held native ids) stays unmatched.
+  expect(unnotedSessionsOf(db, ["native-session-1"])).toEqual([]);
+  expect(unnotedSessionsOf(db, ["native-of-an-older-run"])).toEqual([]);
+  db.close();
 });
 
 test("codex-subagent-tokens-count: a native helper's tokens count toward the turn's usage and its spending stop", async () => {

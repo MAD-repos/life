@@ -383,16 +383,32 @@ export const recoverableAgentTurns = (
     .all(JSON.stringify(cutCauses));
 
 /**
- * The sessions (T3 threads) of turns open or ended since `since` that hold no runtime id in `native_session`: a run
- * whose note a crash cut, read again from T3 when it next comes up (`t3-runtime.ts`), so its acts still find their turn.
+ * The sessions (T3 threads) of turns that hold no runtime id in `native_session`, whatever their age, when any of
+ * `actSessions` (the sessions acts were recorded under, `AgentAct.session`) finds no turn: a run whose note a crash
+ * cut, read again from T3 when it next comes up (`t3-runtime.ts`), so its acts still find their turn. None while
+ * every act finds its turn.
  */
-export function unnotedSessionsOf(db: Database, since: string): string[] {
+export function unnotedSessionsOf(
+  db: Database,
+  actSessions: readonly string[]
+): string[] {
+  const unmatched = db
+    .query<{ n: number }, [string]>(
+      `select count(*) as n from (select distinct value as session from json_each(?)) a
+       left join native_session x on x.native_id = a.session
+       left join turn y on y.session = a.session
+       where x.native_id is null and y.id is null`
+    )
+    .get(JSON.stringify(actSessions));
+  if (!unmatched?.n) {
+    return [];
+  }
   return db
-    .query<{ session: string }, [string]>(
+    .query<{ session: string }, []>(
       `select distinct t.session from turn t
        left join native_session n on n.session = t.session
-       where t.session is not null and (t.ended_at is null or t.ended_at >= ?) and n.native_id is null`
+       where t.session is not null and n.native_id is null`
     )
-    .all(since)
+    .all()
     .map((r) => r.session);
 }

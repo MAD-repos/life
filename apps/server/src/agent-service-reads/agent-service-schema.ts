@@ -253,8 +253,9 @@ export const TURN_MATTER_INDEX =
 /**
  * Store step 13: a runtime's own id of a session (Claude's session id, Codex's thread id) and the session it belongs to
  * (`turn.session`, the T3 thread). Its hooks name the native id (`AgentAct.session`); the action log reads it back
- * through this table (`actTurnsOf`). Written by the T3 runtime as each run begins and ends, and again when T3 comes up for a run a crash cut first
- * (`noteNativeSessions`, `unnotedSessionsOf`); a native id keeps its first session.
+ * through this table (`actTurnsOf`). Written by the T3 runtime as each run begins and ends, and again when T3 comes up
+ * while an act finds no turn, for every turn's thread with no row, whatever its age; that sweep also notes the thread
+ * under its own id, so each is asked once (`noteNativeSessions`, `unnotedSessionsOf`). A native id keeps its first session.
  */
 export const NATIVE_SESSION_TABLE = `
 create table if not exists native_session (
