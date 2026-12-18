@@ -142,10 +142,9 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - `agent-service/runtimes/` is the layer every runtime shares (the contract, the send guard, the agent tool server's keys,
   the runtime fallback) and its runtimes, `codex` and `pi` on the embedded T3 (`runtimes/t3/`: the client, the run follower, the
   tool bridge and its claims, Life's Codex home; the owner's ruling of 18 Dec 2026, `plan/2026-12-18-t3-cutover.md`). It runs his asks of the main
-  session; a worker's turn and a `reads` turn fail before the prompt until the cutover brings them. On his own Life the
-  helper runs as `isHisAsksOnly` (`isAgentWorkBeyondAsksOn` false, the cutover's live admission): the tick skips its
-  `isBeyondAsks` phases, told asks wait, forwarding and Siri are refused; every reader of worker work (the watcher's and
-  the night's inbox marks, Start, `change_registered_agent`) asks `isAgentWorkBeyondAsksOn`, never `isOn("agentService")`. A turn's Life tools reach its T3 thread only through the bridge,
+  session and workers' full-power turns (`start`, `send`: the same path as `talk`, each worker on its own T3 thread); a
+  `reads` turn is refused before the prompt (`PrePromptCancelled`: its claim rolls back, its work waits) until T3 holds a
+  reader to its allowlist. A turn's Life tools reach its T3 thread only through the bridge,
   which claims that turn's revocable key once per door (`t3-tool-claims.ts`); Life unloads the thread after each run, so
   no bridge outlives its turn's key. `agent-service/moves/` is where an
   agent or its session changes where it runs (`agent-moves.ts`, what its new holder is told `moved-lines.ts`).

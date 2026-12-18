@@ -33,10 +33,14 @@ test("t3-cached-input-counted-twice: a provider turn's cache reads leave its fre
     tokens_cached: usage?.tokensCached ?? null,
     tokens_in: usage?.tokensIn ?? null,
     tokens_out: usage?.tokensOut ?? null,
-  } as Parameters<typeof spendOfTurn>[0]);
+  });
   expect(spend.tokens?.input).toBe(162_028 + 1000);
-  // A cache read is cheaper than its fresh read, never counted at both.
+  // A cache read is priced as one, never also as a fresh read.
   expect(spend.tokens?.cached).toBe(138_844);
+  expect(spend.equivalentUsd).toBeCloseTo(
+    ((162_028 - 138_844 + 1000) * 8 + 138_844 * 0.4 + 276 * 40) / 1e6,
+    6
+  );
 });
 
 test("cache reads never exceed the input they are part of", () => {
