@@ -14,10 +14,8 @@ import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
 import {
   claudeInstalled,
   claudeProgram,
-  readClaudeLoginDir,
-} from "../../../models/providers/claude";
-import {
   managedModelOf,
+  readClaudeLoginDir,
   resolveManagedCodex,
 } from "../../../models/runtime-auth";
 import { openAgentServiceStore } from "../../store/agent-service-writes";
