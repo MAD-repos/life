@@ -54,13 +54,18 @@ struct FilePage: View {
                 Text("Life couldn’t open this file.").font(.line).foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .some(.some(let url)):
-                if let photo {
-                    ZoomablePhoto(image: photo, label: presentation.name).ignoresSafeArea(edges: .bottom)
-                } else {
-                    QuickLookView(url: url).ignoresSafeArea(edges: .bottom)
+                Group {
+                    if let photo {
+                        ZoomablePhoto(image: photo, label: presentation.name)
+                    } else {
+                        QuickLookView(url: url)
+                    }
                 }
+                .ignoresSafeArea(edges: .bottom)
+                .transition(.opacity)
             }
         }
+        .motion(Motion.standard, value: url == nil)
         .padding(.top, Metrics.Spacing.s)
         .background(Palette.bg.ignoresSafeArea())
         .navigationTitle(presentation.name)
