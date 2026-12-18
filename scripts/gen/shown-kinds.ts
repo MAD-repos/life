@@ -93,7 +93,7 @@ export const drawnAs: Record<string, RegExp> = {
   "card change: edit:hand": /\.editHand\b/,
   "card change: edit:tap": /\btap: true\b/,
   "card change: edit:words": /\blife\.cards\.threadScreen\b/,
-  "card change: message": /\bDraftBlock\(/,
+  "card change: message": /\bDraftView\(/,
   // Kit folds `text` and `bubbles` into `bubbleWords`, and `translation` and `translations` into `bubbleTranslations`.
   "draft field: bubbles": /\bdraft\??\.bubbleWords\b/,
   "draft field: channel": /\bdraft\.channel\b/,

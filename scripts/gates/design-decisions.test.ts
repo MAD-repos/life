@@ -43,9 +43,15 @@ const phone = (path: string) =>
 const app = (path: string) => phone(`Life/${path}.swift`);
 /** The card UI the app and the expanded notification share (`LifeUI/`). */
 const ui = (name: string) => phone(`LifeUI/${name}.swift`);
-/** The Ask screen, its head and its two sections. */
+/** The Ask screen, its head, its answers and its draft (`DraftCard`, the one draft every surface draws). */
 const askScreen = () =>
-  ["CardFullScreenView", "AskHeader", "AskActionsSection", "DraftChangeSection"]
+  [
+    "CardFullScreenView",
+    "AskHeader",
+    "AskActionsSection",
+    "DraftCard",
+    "DraftAnswerBar",
+  ]
     .map((name) => app(`Items/${name}`))
     .join("\n");
 
@@ -130,7 +136,7 @@ const checks: Record<string, () => void> = {
     expect(strip).toContain("flex-direction:column-reverse");
     expect(strip).toContain("overflow-y:auto");
     expect(strip).toContain("max-height:");
-    const chat = ui("DraftBlock");
+    const chat = ui("DraftView");
     expect(chat).toContain("ScrollView { chat }.defaultScrollAnchor(.bottom)");
     expect(chat).toMatch(CHAT_HEIGHT);
     expect(chat).toContain("openURL(url)");
@@ -320,7 +326,7 @@ const checks: Record<string, () => void> = {
   },
   "files-open-full-page": () => {
     expect(app("Items/FilePage")).toContain("QLPreviewController");
-    expect(ui("DraftBlock")).toContain(".matchedTransitionSource(");
+    expect(ui("DraftView")).toContain(".matchedTransitionSource(");
     expect(app("Field/AskAttachment")).toContain(".file(FilePresentation(");
   },
   "first-design-variants": () => {
@@ -335,7 +341,7 @@ const checks: Record<string, () => void> = {
   },
   "full-conversation-both": () => {
     // The card's head opens the chat page; the page's open link and a message's menu open the real app.
-    expect(phone("LifeUI/DraftBlock.swift")).toContain(
+    expect(phone("LifeUI/DraftView.swift")).toContain(
       "Button(PhoneCopy.seeFullChat"
     );
     expect(app("Messaging/MessagingComponents")).toContain(
