@@ -64,7 +64,6 @@ struct VoicesList: View {
                 }
             }
         }
-        .padding(.top, Metrics.Spacing.l)
     }
 
     /// Life's reason for its guess, else the conversation it was heard in, then when.
