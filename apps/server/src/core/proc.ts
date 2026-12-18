@@ -148,7 +148,7 @@ export async function untilAnswers<T>(
   every = 1000
 ): Promise<T> {
   const end = performance.now() + ms;
-  for (;;) {
+  while (true) {
     // biome-ignore lint/performance/noAwaitInLoops: a try, until it answers
     const answer = await probe().catch(() => undefined);
     if (answer !== undefined) {
