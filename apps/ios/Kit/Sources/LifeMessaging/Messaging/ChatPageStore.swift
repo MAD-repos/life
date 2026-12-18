@@ -121,8 +121,13 @@ public final class ChatPageStore {
             languages: read.value?.chat.languages)
     }
 
-    /// He reached the newest message: growth from here on keeps the bottom still, as at any open on the newest.
-    public func reachedNewest() {
+    /// Whether he is at the newest drawn (the view says so as he scrolls): an arrival keeps the bottom still only then,
+    /// so above it nothing he reads moves.
+    public var isAtNewest = true
+
+    /// He scrolled: with the chat's newest held, nothing will grow below him unasked, so growth keeps the bottom still
+    /// again (an earlier page, a row measured above).
+    public func scrolled() {
         if later == nil, !keepsBottomOnGrowth { keepsBottomOnGrowth = true }
     }
 
@@ -436,7 +441,7 @@ public final class ChatPageStore {
             // Arrivals join the newest held page, so a close keeps them with it.
             let added = page.messages.reversed().filter { fresh[$0.id] != nil }
             if !added.isEmpty, !pages.isEmpty {
-                keepsBottomOnGrowth = true
+                keepsBottomOnGrowth = isAtNewest
                 pages[pages.count - 1].messages += added
             }
         }

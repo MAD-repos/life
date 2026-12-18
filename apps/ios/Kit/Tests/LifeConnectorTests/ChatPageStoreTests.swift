@@ -747,11 +747,9 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     }
     let page = quietMessaging(life).page(.chat(ben))
     await page.open(around: msg(4))
-    page.reachedNewest()  // the newest isn't held yet: nothing changes
-    #expect(page.keepsBottomOnGrowth)
     await page.readLater()
     #expect(!page.keepsBottomOnGrowth && !page.hasLater)
-    page.reachedNewest()  // he scrolled down to the newest: arrivals from here keep the bottom
+    page.scrolled()  // the newest is held now: growth from here keeps the bottom
     #expect(page.keepsBottomOnGrowth)
     await page.readLater()
     await page.readEarlier()
@@ -768,4 +766,24 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(page.holdsStart)
     page.close()
     #expect(!page.holdsStart)
+}
+
+/// Regression: an arrival while he reads above moved what he read; at the newest it keeps him there.
+@Test @MainActor func anArrivalKeepsTheBottomOnlyWhileHeIsThere() async throws {
+    let life = FakeLife()
+    let newest = Mutex(try pageText([1, 2], earlier: "c1"))
+    life.paged = { ask in ask.before == nil ? newest.withLock { $0 } : try pageText([0]) }
+    let store = quietMessaging(life)
+    let page = store.page(.chat(ben))
+    await page.open()
+    page.isAtNewest = false
+    newest.withLock { $0 = try! pageText([2, 3], earlier: "c1") }
+    await store.apply(try fact(#""message""#))
+    #expect(!page.keepsBottomOnGrowth)
+    page.scrolled()  // he scrolls on: an earlier page or a row measured above keeps the bottom again
+    #expect(page.keepsBottomOnGrowth)
+    page.isAtNewest = true
+    newest.withLock { $0 = try! pageText([3, 4], earlier: "c1") }
+    await store.apply(try fact(#""message""#))
+    #expect(page.keepsBottomOnGrowth)
 }

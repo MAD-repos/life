@@ -26,6 +26,9 @@ struct ChatPage: View {
     @State private var didOpen = false
     @State private var position = ScrollPosition(idType: MessageRef.self)
     @State private var isAtBottom = true
+    /// The typing bubble's room at the foot: settled only when the page rests, so it never comes or goes under his
+    /// finger, and never while he reads above.
+    @State private var showsTyping = true
     /// The newest message drawn when he scrolled up from it: "3 new" counts what came after.
     @State private var leftAt: MessageRef?
     /// The message his long press lifted.
@@ -199,7 +202,7 @@ struct ChatPage: View {
                 }
                 // At the foot only while he is there: above, the dots coming and going would move what he reads (the
                 // head says who is typing).
-                if isAtBottom { typing(in: chat) }
+                if showsTyping { typing(in: chat) }
                 ChatPageSends(target: presentation.target, chat: chat)
             }
             .scrollTargetLayout()
@@ -216,7 +219,11 @@ struct ChatPage: View {
             isAtBottom = true
             position.scrollTo(edge: .bottom)
         }
-        .onScrollPhaseChange { _, phase in isScrolling = phase.isScrolling }
+        .onScrollPhaseChange { _, phase in
+            isScrolling = phase.isScrolling
+            if phase == .interacting { page.scrolled() }
+            if phase == .idle { showsTyping = isAtBottom }
+        }
         .onScrollGeometryChange(for: CGFloat.self) {
             $0.contentInsets.top
         } action: { _, top in
@@ -233,11 +240,9 @@ struct ChatPage: View {
             geometry.visibleRect.maxY >= geometry.contentSize.height - Metrics.tapTarget
         } action: { _, isAtBottom in
             self.isAtBottom = isAtBottom
+            page.isAtNewest = isAtBottom
             leftAt = isAtBottom ? nil : leftAt ?? newest
-            if isAtBottom {
-                page.reachedNewest()
-                Task { await page.readLater() }
-            }
+            if isAtBottom { Task { await page.readLater() } }
         }
         .scrollDisabled(focus != nil)
         .overlay(alignment: .bottom) { newPill }

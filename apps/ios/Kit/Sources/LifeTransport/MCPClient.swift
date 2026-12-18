@@ -201,14 +201,7 @@ public struct MCPClient: Sendable {
             body: nil, type: nil, timeout: 60)
     }
 
-    /// Every chat file's bytes dropped (a hide, a pairing change, an edit or reread): screens holding decoded copies
-    /// drop them too, on `chatFilesCleared`.
-    public func clearChatFileCache() {
-        fileCache.removeAllCachedResponses()
-        NotificationCenter.default.post(name: Self.chatFilesCleared, object: nil)
-    }
-
-    public static let chatFilesCleared = Notification.Name("life.chatFilesCleared")
+    public func clearChatFileCache() { fileCache.removeAllCachedResponses() }
 
     /// One `POST /web-address/proof` (`WebAddressProof`): this install's proof, or nil to ask what to prove.
     func webAddressProof(_ proof: WebAddressProof.Proof?, for target: PairingTarget)

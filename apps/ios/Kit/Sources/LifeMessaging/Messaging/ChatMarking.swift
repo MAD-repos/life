@@ -119,6 +119,7 @@ extension ChatListStore {
         var change = ChatMarksChange(.chats([ChatMarksChange.Chat(message.chat)]))
         if isHidden {
             cache?.clear(); api.clearChatFileCache(); change.hide = [message.id]
+            NotificationCenter.default.post(name: MessagingStore.decodedChatFilesDropped, object: nil)
         } else {
             change.unhide = [message.id]
         }
