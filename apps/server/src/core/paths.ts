@@ -29,9 +29,17 @@ export const selfCommandOf = (args: string[]): [string, ...string[]] => {
   const program = process.execPath;
   return [program, ...(IS_COMPILED_HELPER ? [] : [LIFE_ENTRY]), ...args];
 };
-/** `bun test` sets NODE_ENV=test: tests never touch the real log or data, nor mail with his key (a test sets its own). */
-export const TEST = process.env.NODE_ENV === "test";
+/**
+ * Whether this process is Bun's test runner: its entry (`Bun.main`) is a test file. Read apart from NODE_ENV, which
+ * `bun test` sets only when the shell left it unset: a test run under an inherited NODE_ENV (any value, even empty)
+ * once resolved his real `~/Life` and a test's cleanup deleted `memory/corrections.jsonl` (Dec 2026).
+ */
+export const isTestRunnerOf = (main: string) =>
+  /[._](?:test|spec)\.[cm]?[jt]sx?$/u.test(main);
+/** `bun test`: tests never touch the real log or data, nor mail with his key (a test sets its own). */
+export const TEST = process.env.NODE_ENV === "test" || isTestRunnerOf(Bun.main);
 if (TEST) {
+  process.env.NODE_ENV = "test";
   delete process.env.RESEND_PERSONAL_API_KEY;
 }
 /** The made-up data tests read (apps/server/src/test-data). */
@@ -72,6 +80,11 @@ export const LIFE_STATE_DIR = real(
     ? join(OWNER_DATA_DIR, "state")
     : (process.env.LIFE_STATE_DIR ?? join(LIFE_CODE_DIR, "derived"))
 );
+if (TEST) {
+  // A child a test spawns with its own NODE_ENV resolves the copy too, unless it names its own folders.
+  process.env.LIFE_OWNER_DATA_DIR = OWNER_DATA_DIR;
+  process.env.LIFE_STATE_DIR = LIFE_STATE_DIR;
+}
 const stateFile = (name: string): string => join(LIFE_STATE_DIR, name);
 const agentServicePath = (name: string): string =>
   join(LIFE_STATE_DIR, "agent-service", name);
