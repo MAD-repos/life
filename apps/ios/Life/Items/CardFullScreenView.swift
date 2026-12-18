@@ -228,7 +228,7 @@ struct CardFullScreenView: View {
                 hasTrailing: !moreItems.isEmpty,
                 trailing: { CardMoreMenu(items: moreItems) },
                 content: { askContextPane(ask) },
-                decision: { askDecisionPane(ask) }
+                actions: { askActionsPane(ask) }
             )
         } else {
             PageShell(
@@ -431,7 +431,7 @@ struct CardFullScreenView: View {
     /// Right pane on iPhone Duo open landscape (and directly below context in portrait/folded):
     /// outgoing draft words + destination + edit chips + all answers (or queued bar) stay together in one pane so
     /// Send never sits apart from the words it sends (SHARED-RULES §9).
-    @ViewBuilder private func askDecisionPane(_ ask: RequestThreadItem) -> some View {
+    @ViewBuilder private func askActionsPane(_ ask: RequestThreadItem) -> some View {
         let ownerRequest = ask.requestForOwner
         let card = ownerRequest ?? ask.asked ?? keptRequest
         let look = card.map(AskLook.init)

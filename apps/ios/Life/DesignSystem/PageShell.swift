@@ -27,17 +27,17 @@ enum DuoCardLayout {
 /// - Folded and open portrait: one column, capped around 560 pt wide and centred.
 /// - Open landscape (when a `decision` pane is provided): left pane = question, context and proof; right pane =
 ///   outgoing words or decision with destination and all answers together. Scroll positions survive rotation.
-struct PageShell<Content: View, Decision: View, Trailing: View>: View {
+struct PageShell<Content: View, Actions: View, Trailing: View>: View {
     var trailingLabel: String?
-    private let hasDecisionPane: Bool
+    private let hasActionsPane: Bool
     private let hasTrailing: Bool
     @ViewBuilder var content: () -> Content
-    @ViewBuilder var decision: () -> Decision
+    @ViewBuilder var actions: () -> Actions
     @ViewBuilder var trailing: () -> Trailing
     // periphery:ignore - read through `$`, which Periphery misses on `@State`
     @State private var contextPosition = ScrollPosition()
     // periphery:ignore - read through `$`, which Periphery misses on `@State`
-    @State private var decisionPosition = ScrollPosition()
+    @State private var actionsPosition = ScrollPosition()
     @State private var containerSize: CGSize = .zero
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(Toasts.self) private var toasts: Toasts?
@@ -55,12 +55,12 @@ struct PageShell<Content: View, Decision: View, Trailing: View>: View {
     init(
         trailingLabel: String? = nil,
         @ViewBuilder content: @escaping () -> Content
-    ) where Decision == EmptyView, Trailing == EmptyView {
+    ) where Actions == EmptyView, Trailing == EmptyView {
         self.trailingLabel = trailingLabel
-        self.hasDecisionPane = false
+        self.hasActionsPane = false
         self.hasTrailing = false
         self.content = content
-        self.decision = { EmptyView() }
+        self.actions = { EmptyView() }
         self.trailing = { EmptyView() }
     }
 
@@ -69,12 +69,12 @@ struct PageShell<Content: View, Decision: View, Trailing: View>: View {
         hasTrailing: Bool = true,
         @ViewBuilder trailing: @escaping () -> Trailing,
         @ViewBuilder content: @escaping () -> Content
-    ) where Decision == EmptyView {
+    ) where Actions == EmptyView {
         self.trailingLabel = trailingLabel
-        self.hasDecisionPane = false
+        self.hasActionsPane = false
         self.hasTrailing = hasTrailing
         self.content = content
-        self.decision = { EmptyView() }
+        self.actions = { EmptyView() }
         self.trailing = trailing
     }
 
@@ -83,18 +83,18 @@ struct PageShell<Content: View, Decision: View, Trailing: View>: View {
         hasTrailing: Bool = true,
         @ViewBuilder trailing: @escaping () -> Trailing,
         @ViewBuilder content: @escaping () -> Content,
-        @ViewBuilder decision: @escaping () -> Decision
+        @ViewBuilder actions: @escaping () -> Actions
     ) {
         self.trailingLabel = trailingLabel
-        self.hasDecisionPane = true
+        self.hasActionsPane = true
         self.hasTrailing = hasTrailing
         self.content = content
-        self.decision = decision
+        self.actions = actions
         self.trailing = trailing
     }
 
     private var isSplit: Bool {
-        hasDecisionPane && DuoCardLayout.isSplit(width: containerSize.width, height: containerSize.height)
+        hasActionsPane && DuoCardLayout.isSplit(width: containerSize.width, height: containerSize.height)
     }
 
     var body: some View {
@@ -106,8 +106,8 @@ struct PageShell<Content: View, Decision: View, Trailing: View>: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                    paneScroll(position: $decisionPosition, followsKeyboard: true) {
-                        decision()
+                    paneScroll(position: $actionsPosition, followsKeyboard: true) {
+                        actions()
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -118,8 +118,8 @@ struct PageShell<Content: View, Decision: View, Trailing: View>: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                         content()
-                        if hasDecisionPane {
-                            decision()
+                        if hasActionsPane {
+                            actions()
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
