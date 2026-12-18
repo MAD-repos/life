@@ -561,20 +561,22 @@ extension ChatPicture {
 
 /// Decoded chat thumbs, in memory only and bounded: the system empties it under memory pressure.
 @MainActor private enum ChatThumbs {
-    private static let cache: NSCache<NSString, UIImage> = {
+    private static let storage: (cache: NSCache<NSString, UIImage>, observer: NSObjectProtocol) = {
         let cache = NSCache<NSString, UIImage>()
         cache.totalCostLimit = 48 * 1024 * 1024
         // Dropped with the file cache: a photo he hid, or another pairing's, is never kept decoded.
-        _ = NotificationCenter.default.addObserver(
+        let observer: NSObjectProtocol = NotificationCenter.default.addObserver(
             forName: MessagingStore.decodedChatFilesDropped, object: nil, queue: .main
-        ) { _ in cache.removeAllObjects() }
-        return cache
+        ) { _ in
+            MainActor.assumeIsolated { Self.storage.cache.removeAllObjects() }
+        }
+        return (cache, observer)
     }()
 
-    static func image(_ token: String) -> UIImage? { cache.object(forKey: token as NSString) }
+    static func image(_ token: String) -> UIImage? { storage.cache.object(forKey: token as NSString) }
 
     static func keep(_ image: UIImage, for token: String) {
         let pixels = image.size.width * image.scale * image.size.height * image.scale
-        cache.setObject(image, forKey: token as NSString, cost: Int(pixels) * 4)
+        storage.cache.setObject(image, forKey: token as NSString, cost: Int(pixels) * 4)
     }
 }
