@@ -128,7 +128,7 @@ public final class ChatSends {
     /// they land.
     /// The draft a send stands in for as his sent bubbles (`answerDraft`'s `shown`): only from the chat page itself. Sent
     /// from the card or matter page, no stand-in is kept for a chat page that isn't open (it would go stale at its foot).
-    public nonisolated static func standIn(_ draft: ChatPage.DraftCard?, isOnChatPage: Bool) -> ChatPage.DraftCard? {
+    nonisolated public static func standIn(_ draft: ChatPage.DraftCard?, isOnChatPage: Bool) -> ChatPage.DraftCard? {
         isOnChatPage ? draft : nil
     }
 
