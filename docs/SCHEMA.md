@@ -918,6 +918,10 @@ redirects, phone?}}`; `phone: true` when a pairing a Mac-link phone proved signe
 by the client's removal, carried as the `phone` claim on its tokens), the signing `key`, the live `pairing`, `refresh` (each refresh token's `{agent?, client, expires, uses?}`), and
 `phoneIds` (the endpoint ids of the phones that proved a pairing code).
 
+`LIFE_STATE_DIR/1password.json` (`SECRETS.onePassword`, mode 0600, out of every export and backup; written by
+`connectOnePassword` in `host/owner-requests/one-password-vault.ts` and deleted on Disconnect): `{token, vaultId,
+vaultName}`, the connected read-only 1Password service account scoped to one vault.
+
 ## The agent service's store (not in memory/)
 
 `LIFE_STATE_DIR/agent-service/agent-service.sqlite` (WAL; backed up whole with Life's state) is the agent service's one state, written only by the
