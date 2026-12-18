@@ -33,6 +33,8 @@ test("a test's cleanup", () => {
     { env: { ...process.env, NODE_ENV: "" } }
   );
   expect(child.stdout.toString().trim()).toBe(OWNER_DATA_DIR);
+  // The run is a test whatever it inherited, so test-only skips (a developer report, for one) hold too.
+  expect(Bun.env.NODE_ENV).toBe("test");
   console.log("RESOLVED " + OWNER_DATA_DIR);
 });
 `;
@@ -69,6 +71,8 @@ for (const inherited of ["production", "development", ""]) {
             LIFE_STATE_DIR: join(root, "state"),
             NODE_ENV: inherited,
           },
+          // spawnSync blocks the event loop, so the test timeout cannot cut a hung run.
+          timeout: 50_000,
         }
       );
       const out = `${run.stdout.toString()}${run.stderr.toString()}`;

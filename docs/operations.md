@@ -28,7 +28,7 @@ Four folders, defined in `apps/server/src/core/paths.ts` and `apps/server/src/co
   a copy to experiment, and copy `derived/settings.json` into a worktree before model runs (without it, calls go to the
   default engine); copy settings.json again after a rename. Never point a trial's `LIFE_STATE_DIR` at the app's state for
   its settings: its log, runs and caches land in his; copy `settings.json` into the worktree's `derived/` instead.
-- Each `bun test` run (a test file as Bun's entry, whatever `NODE_ENV` it inherits; `TEST` in `core/paths.ts`) reads its own copy of the made-up data (`apps/server/src/test-data`) in a temp folder
+- Each `bun test` run (a test file as Bun's entry, whatever `NODE_ENV` it inherits; `TEST` in `core/paths.ts`; a file passed by path whose name is not `*.test.*` or `*_spec.*` is not covered, so name every test file that way) reads its own copy of the made-up data (`apps/server/src/test-data`) in a temp folder
   outside any repo, its lock and log there too: two runs at once share nothing. Children it spawns inherit that copy's
   `LIFE_OWNER_DATA_DIR` and `LIFE_STATE_DIR` unless they name their own. It has its own home folder too (`HOME`,
   `apps/server/src/core/platform.ts`), so no store path, repos folder or `~` in its settings reaches this computer's messages, mail,
