@@ -54,6 +54,11 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     // A take-over that would send is never "I'll handle it".
     let sending = try option(#"{"id":"x","label":"x","role":"take-over","outgoing":true}"#)
     #expect(DraftAnswers(options: [sending]).takeOver == nil)
+    // A card's options as Life marks them (`takesOver`, `closesReply`), whatever their words or ids.
+    let handles = try option(#"{"id":"a","label":"Mine now","takesOver":true}"#)
+    let closesReply = try option(#"{"id":"b","label":"Leave it","closesReply":true}"#)
+    let marked = DraftAnswers(options: [closesReply, handles, send])
+    #expect(marked.takeOver == handles && marked.closes == closesReply && marked.send == send)
 }
 
 @Test func theAnswerBarStateMachine() throws {

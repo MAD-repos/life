@@ -77,9 +77,10 @@ public struct DraftView: View {
         card: String, draft: RequestForOwner.Draft, recipient: Recipient, context: Context,
         delivery: DraftDelivery = .notSent, note: String? = nil, check: String? = nil, isRedrafting: Bool = false,
         edit: (() -> Void)? = nil, thumbnails: DraftThumbnails? = nil, landed: Int = 0, isBoxed: Bool = false,
-        maxChatHeight: CGFloat? = nil, openChat: (() -> Void)? = nil
+        maxChatHeight: CGFloat? = nil, openChat: (() -> Void)? = nil, section: Section = .all
     ) {
         (self.card, self.draft, self.recipient, self.context) = (card, draft, recipient, context)
+        self.section = section
         (self.delivery, self.note, self.check, self.isRedrafting) = (delivery, note, check, isRedrafting)
         (self.edit, self.thumbnails, self.landed, self.isBoxed) = (edit, thumbnails, landed, isBoxed)
         (self.maxChatHeight, self.openChat) = (maxChatHeight, openChat)

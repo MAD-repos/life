@@ -92,8 +92,11 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         public let ends: Ends?
         /// On a multi-select card, its plain no: one tap that answers alone, never ticked with others.
         public let plainNo: Bool?
-        /// On a draft card, the owner's "I'll handle it" take-over option (keeps obligation open, stops Life drafting).
+        /// Life's own "I'll handle it" on a draft: he takes the reply over, nothing is sent and Life stops drafting
+        /// (its role, `take-over`, where Life names roles).
         public let takesOver: Bool?
+        /// Life's own "No reply needed" on a draft: it closes the reply with no send.
+        public let closesReply: Bool?
 
         public enum Ends: String, UnknownTolerant, Sendable {
             case step, matter
