@@ -266,9 +266,13 @@ const checks: Record<string, () => void> = {
     const edges = app("DesignSystem/SoftScrollEdges");
     for (const part of [
       ".scrollEdgeEffectHidden(true, for: .vertical)",
-      "SoftEdge(edge: .top, bar: reach.insets.top, end: top.map { max(reach.insets.top, $0) })",
+      "edge: .top, bar: reach.insets.top, shown: reach.shown,",
+      "end: top.map { max(reach.insets.top, $0) }",
       ".opacity(SoftEdge.shown(reach.above))",
-      "SoftEdge(edge: .bottom, bar: reach.insets.bottom).opacity(SoftEdge.shown(reach.below))",
+      "SoftEdge(edge: .bottom, bar: reach.insets.bottom, shown: reach.shown)",
+      ".opacity(SoftEdge.shown(reach.below))",
+      // A short strip between the bars (the folded Duo with the keyboard up) stays mostly clear.
+      "let leadIn = min(Self.leadIn, shown * Self.leadInShare)",
       "mask = gradient",
     ]) {
       expect(edges).toContain(part);
