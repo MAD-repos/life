@@ -21,6 +21,7 @@ import type { T3Client } from "./t3-client";
 import { T3CallFailed, t3ClientOf } from "./t3-client";
 import type { T3Prepared, T3RuntimeDeps } from "./t3-runtime";
 import {
+  lifeTitleOf,
   prepareT3Providers,
   REAL_T3_RUNTIME_DEPS,
   t3RuntimeOf,
@@ -1040,4 +1041,11 @@ test("Windows prepares no provider or tool bridge, even for an existing thread",
     ).rejects.toBeInstanceOf(PrePromptCancelled);
   }
   expect(f.calls.filter((c) => c.kind === "launch")).toEqual([]);
+test("Life's threads and projects show in the owner's T3 app tagged as Life's", () => {
+  expect(lifeTitleOf("Book the dentist")).toBe("Life · Book the dentist");
+  expect(lifeTitleOf("Life")).toBe("Life");
+  expect(lifeTitleOf("Life · Book the dentist")).toBe(
+    "Life · Book the dentist"
+  );
+  expect(lifeTitleOf("Lifestyle notes")).toBe("Life · Lifestyle notes");
 });

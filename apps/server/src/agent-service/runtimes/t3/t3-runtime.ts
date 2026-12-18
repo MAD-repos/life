@@ -392,6 +392,10 @@ interface Running {
 }
 
 const linkOf = (threadId: string) => `t3-thread:${threadId}`;
+
+/** A thread's or project's title in the owner's T3 app, tagged as Life's ("Life · …"); a title already Life's kept. */
+export const lifeTitleOf = (title: string) =>
+  /^life\b/i.test(title.trim()) ? title.trim() : `Life · ${title.trim()}`;
 const projectIdOf = (folder: string) =>
   `life-${sha256Hex(folder).slice(0, 16)}`;
 
@@ -755,7 +759,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
           if (!r.projects.has(projectId)) {
             await r.client.createProject(
               projectId,
-              basename(agent.folder) || "Life",
+              lifeTitleOf(basename(agent.folder) || "Life"),
               agent.folder
             );
             r.projects.add(projectId);
@@ -768,7 +772,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
             projectId,
             runtimeMode: "full-access",
             threadId,
-            title: agent.title,
+            title: lifeTitleOf(agent.title),
             workspaceStrategy: { type: "root" },
           });
         }
