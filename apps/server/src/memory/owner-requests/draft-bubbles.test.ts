@@ -288,7 +288,7 @@ test("multi-bubble-remainder-never-resends: answering the remainder sends only t
   expect(all().find((d) => d.id === other.id)?.state).toBe("answered");
 });
 
-test("hand-edit-one-call: three changed bubbles are one withdrawn line and one copy, each changed bubble's translation set; a copy made after a block on a second shared by two messages is refused by neither", async () => {
+test("hand-edit-one-call: three changed bubbles are one edit on the same card, each changed bubble's translation set; after a block on a second shared by two messages, neither refuses its send", async () => {
   const card = await submitOwnerRequest(
     OWNER_ASKER,
     typedRequestOf(
@@ -312,7 +312,7 @@ test("hand-edit-one-call: three changed bubbles are one withdrawn line and one c
   await freshen();
   await send(card.id);
   const before = readAll().size;
-  const copy = (
+  const edit = (
     await editDraftByHand(card.id, {
       bubbles: [
         { i: 0, text: "Hi", translation: "Hi" },
@@ -321,19 +321,17 @@ test("hand-edit-one-call: three changed bubbles are one withdrawn line and one c
       ],
     })
   ).id;
-  expect(readAll().size).toBe(before + 1);
-  expect(all().filter((d) => d.withdrawn?.replacedBy === copy)).toHaveLength(1);
-  const edited = all().find((d) => d.id === copy);
+  // One card still: his words on it, its id kept.
+  expect(edit).toBe(card.id);
+  expect(readAll().size).toBe(before);
+  const edited = all().find((d) => d.id === card.id);
+  expect(edited?.bubblesByOwner).toEqual([0, 1, 3]);
   expect(edited?.draft).toMatchObject({
     bubbles: ["Hi", "Here", "อีก 5 นาที", "ok!"],
     translations: ["Hi", "Here", "5 more min", "ok!"],
   });
-  // Its cursor holds both of Mai's messages of that second: neither blocks the copy.
-  const since = edited?.since;
-  expect([since?.id, ...(since?.sameSecond ?? [])]).toEqual(
-    expect.arrayContaining(archived.filter((e) => !e.fromMe).map((e) => e.id))
-  );
-  const [, sent] = await send(copy);
+  // Both of Mai's messages of that second were seen at the block: neither blocks his edited send.
+  const [, sent] = await send(card.id);
   expect(sent).toMatchObject({ kind: "sent" });
   expect(texts().slice(-4)).toEqual(["Hi", "Here", "อีก 5 นาที", "ok!"]);
 });

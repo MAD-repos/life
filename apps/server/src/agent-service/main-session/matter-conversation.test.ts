@@ -310,8 +310,9 @@ it("the dispute, replayed: questions never withdraw drafts, explicit edits repla
   const now = agentQuestionsNow();
   expect(edited).toBe(third.id);
   const mine = now.find((d) => d.id === edited);
+  // Field by field: `toMatchObject` would write its matchers into the cached card.
+  expect(mine?.changed).toContain("edit:hand");
   expect(mine).toMatchObject({
-    changed: expect.arrayContaining(["edit:hand"]),
     bubblesByOwner: [0],
     handEditedAt: expect.any(String),
     matter: MATTER,
@@ -457,9 +458,13 @@ it("no asker writes his hand edit; a worker never proposes past it; only one tex
       on(agentService, id)
     )?.message
   ).toContain("he said more");
-  await expect(
-    editDraftByHand(card.id, { bubbles: [{ i: 0, text: "again" }] })
-  ).rejects.toThrow("withdrawn");
-  expect(edited).toStartWith("dec_");
+  // A second edit stays on the same card: the newest words stand.
+  expect(
+    (await editDraftByHand(card.id, { bubbles: [{ i: 0, text: "again" }] })).id
+  ).toBe(card.id);
+  expect(edited).toBe(card.id);
+  expect(agentQuestionsNow().find((d) => d.id === card.id)?.draft?.text).toBe(
+    "again"
+  );
   resolved.mockRestore();
 });
