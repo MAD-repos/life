@@ -54,7 +54,10 @@ import {
 } from "../runtimes/session-tool-credentials";
 import { T3_RUNTIMES } from "../runtimes/t3/t3-runtime";
 import { claimPiTurn, claimT3Tools } from "../runtimes/t3/t3-tool-claims";
-import { T3_CLAIM_PATH, T3_VIEWER_PATH } from "../runtimes/t3/t3-tool-wire";
+import {
+  T3_CLAIM_PATH,
+  T3_OWNER_PAIRING_PATH,
+} from "../runtimes/t3/t3-tool-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { readsServerOf, registeredAgentToolServer } from "./agent-tool-mcp";
 import { isReadsOnlyAgent } from "./registered-agent-tool";
@@ -206,10 +209,10 @@ async function t3ClaimFetch(req: Request) {
 }
 
 /**
- * His own T3 app's one-use pairing credential for the embedded server (`T3_VIEWER_PATH`), by the local key: read-only
- * (`T3_VIEWER_SCOPES`), on loopback (the server listens on 127.0.0.1 alone). Starts the server if it isn't running.
+ * His own T3 app's one-use pairing credential for the embedded server (`T3_OWNER_PAIRING_PATH`), by the local key
+ * (`T3_OWNER_PAIRING_SCOPES`), on loopback (the server listens on 127.0.0.1 alone). Starts the server if it isn't running.
  */
-async function t3ViewerFetch(req: Request) {
+async function t3OwnerPairingFetch(req: Request) {
   const refused = await admissionOf()(req);
   if (refused) {
     return refused;
@@ -218,7 +221,7 @@ async function t3ViewerFetch(req: Request) {
     return text("POST only", 405);
   }
   try {
-    return Response.json(await T3_RUNTIMES.viewerCredential());
+    return Response.json(await T3_RUNTIMES.ownerPairingCredential());
   } catch (error) {
     return text(
       `the embedded T3 server can't pair: ${errorOf(error).error}`,
@@ -387,8 +390,8 @@ export function agentToolRequestHandler(
     if (url.pathname === T3_CLAIM_PATH) {
       return await t3ClaimFetch(req);
     }
-    if (url.pathname === T3_VIEWER_PATH) {
-      return await t3ViewerFetch(req);
+    if (url.pathname === T3_OWNER_PAIRING_PATH) {
+      return await t3OwnerPairingFetch(req);
     }
     const [, path, id] = DOOR_PATH.exec(url.pathname) ?? [];
     const serve = path && paths[path];

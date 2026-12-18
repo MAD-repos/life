@@ -212,13 +212,16 @@ child's stdin. The Windows launcher supplies no provider instances or tool bridg
 It runs as Life's attached child with an allowlisted environment (none of Life's keys or
 the Keychain's) and its own home under `LIFE_STATE_DIR/agent-service/t3`, apart from any personal T3. Nothing sends it
 his asks and his agents' full-power turns once the agent service runs, on his own Life and on a second Life on other
-data (a demo, a synthetic proof) alike. The only other way in is for the owner's own T3 app to inspect it:
-a one-use pairing code limited to `orchestration:read`, minted by T3's own `auth pairing create --scope
-orchestration:read` against that home and redeemed on loopback. Its session reads threads and their events, and
-cannot launch, steer or stop work, change settings, open a terminal, read project files or mint another code; asking
-for more scope at the exchange or at renewal is refused (proof in #3516). Life mints one only on `bun life
-agent-service t3-viewer`, a loopback call to the agent tool server behind the local key (`/t3-viewer`), printed to
-the terminal that asked.
+data (a demo, a synthetic proof) alike. The only other way in is the owner's own T3 app (the owner's ruling of 18 Dec 2026): a one-use pairing code
+of `T3_OWNER_PAIRING_SCOPES` (`orchestration:read` and `orchestration:operate`), minted by T3's
+`/api/auth/pairing-token` and redeemed on loopback. Its session reads threads and their events and starts, steers and
+stops threads; it cannot change settings or providers, open a terminal, read or write project files or mint another
+code, and asking for more scope at the exchange or at renewal is refused (proof in #3516). A thread he starts or steers
+there runs on the same providers and under the same send guard as Life's own turns, but outside Life's turn records
+and spending stop. Life mints one only on `bun life agent-service t3-pair`, a loopback call to the agent tool server
+behind the local key (`/t3-pair`), printed to the terminal that asked. Life never puts the server on a network; the
+owner may serve its loopback port to his own devices on his tailnet with his Mac's `tailscale serve` (his machine's
+setting, outside Life; `tailscale serve --https=<port> off` turns it off), where a client still needs that code.
 
 Life's helper reads voice's `secrets.json` (owner-only; `host/processes/voice.ts` its one writer): to start voice's launchd jobs
 with their keys and to call voice with Life's own scoped token (`lifeToken`, `LIFE_TOKEN_HASH`). His own Life.app's pairing QR (Life's menu, "Pair an app") (never a checkout's or a second
