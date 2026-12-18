@@ -5,8 +5,6 @@ import { join } from "node:path";
 import { AGENT_ACTS_ENV } from "../../core/agent-acts";
 import { exec } from "../../core/proc";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
-import { CODEX } from "../../test-data/codex-fixture";
-import { CODEX_GUARD_KEY, readCodexHooksTrust } from "./codex/codex-sessions";
 import { markTurnStopped } from "./plan-spending";
 import type { GuardedCall } from "./send-guard";
 import {
@@ -16,8 +14,6 @@ import {
   SPENDING_STOPS_ENV,
   sendRefusalOf,
 } from "./send-guard";
-
-const SHA256 = /^sha256:[0-9a-f]{64}$/;
 
 // The send guard over a table of made-up tool calls: each kind of send refused, reads, drafts and his own mail let through.
 
@@ -402,25 +398,6 @@ test("a Codex turn past its spending stop has every call but the agent tool serv
   expect((await run({ ...ls, turn_id: "turn-2" })).code).toBe(0);
   expect((await run({ ...ls, turn_id: "../turn-1" })).code).toBe(0);
 });
-
-test.skipIf(!(await Bun.file(CODEX).exists()))(
-  "the pinned Codex gives the guard's hooks before and after a call a hash to trust, from an empty home",
-  async () => {
-    const home = mkdtempSync(join(tmpdir(), "life-codex-"));
-    const trust = await readCodexHooksTrust(CODEX, {
-      CODEX_HOME: home,
-      HOME: home,
-    });
-    expect(Object.keys(trust)).toEqual([
-      CODEX_GUARD_KEY,
-      CODEX_GUARD_KEY.replace("pre_tool_use", "post_tool_use"),
-    ]);
-    expect(Object.values(trust)).toEqual(
-      new Array(2).fill({ trusted_hash: expect.stringMatching(SHA256) })
-    );
-  },
-  30_000
-);
 
 test("an agent's act names the programs a shell ran and the files written, never an argument; reads are no act", () => {
   expect(

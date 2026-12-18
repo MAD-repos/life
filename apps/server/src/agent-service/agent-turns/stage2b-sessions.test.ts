@@ -39,7 +39,7 @@ test("a new session whose process is gone before its run ended is listed in his 
       tokensOut: number;
     };
   }>();
-  // Mirror codex-app-runtime's 2-hop chain: exited.then -> resolve -> done.then -> tracked.then.
+  // Mirror a runtime's 2-hop chain: exited.then -> resolve -> done.then -> tracked.then.
   const ended = done.promise.then((r) => r).then((r) => r);
   exited.promise.then(() => {
     done.resolve({

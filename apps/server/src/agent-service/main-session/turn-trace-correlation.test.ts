@@ -13,7 +13,6 @@ import {
 } from "../../test-data/record-fixtures";
 import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
 import { claudeMcpServersOf } from "../runtimes/claude/claude-query-options";
-import { codexThreadParamsOf } from "../runtimes/codex/codex-thread-params";
 import { hostReadsOf } from "../runtimes/connector-reads";
 import type { Agent, Runtime } from "../runtimes/contract";
 import type { AgentService } from "../store/agent-service-writes";
@@ -92,13 +91,7 @@ const collectRuntimeTraceHeaders = (agent: Agent): (string | undefined)[] => {
   const claudeIds = Object.values(claudeMcpServersOf(agent, reads)).map((cfg) =>
     headerValueOf(cfg, "headers")
   );
-  const codexParams = codexThreadParamsOf(agent, true);
-  const config = isRecord(codexParams.config) ? codexParams.config : {};
-  const servers = isRecord(config.mcp_servers) ? config.mcp_servers : {};
-  const codexIds = Object.values(servers).map((cfg) =>
-    headerValueOf(cfg, "http_headers")
-  );
-  return [...claudeIds, ...codexIds];
+  return claudeIds;
 };
 
 const collectCorrelatedLogSpans = async (
@@ -191,7 +184,7 @@ const runTraceTurn = async () => {
 };
 
 describe("end-to-end managed turn trace correlation", (): void => {
-  test("one ephemeral traceId connects claim, Claude/Codex headers, /reads, search worker, block check, and settlement", async (): Promise<void> => {
+  test("one ephemeral traceId connects claim, Claude headers, /reads, search worker, block check, and settlement", async (): Promise<void> => {
     const { answer, capturedAgent, readStatuses } = await runTraceTurn();
     expect(answer.kind).toBe("reply");
     expect(readStatuses).toStrictEqual([true, true]);
@@ -201,8 +194,6 @@ describe("end-to-end managed turn trace correlation", (): void => {
       throw new Error("missing turn traceId");
     }
     expect(collectRuntimeTraceHeaders(capturedAgent)).toStrictEqual([
-      traceId,
-      traceId,
       traceId,
       traceId,
     ]);

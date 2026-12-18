@@ -19,7 +19,6 @@ import { tickIfOn, tickOnWrites } from "./agent-service-cycle";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
 import { startAgentToolServer } from "./registered-agent-tools/agent-tool-server";
 import { claudeSdkRuntime } from "./runtimes/claude/claude-sdk-runtime";
-import { codexAppRuntime } from "./runtimes/codex/codex-app-runtime";
 import type { Runtime } from "./runtimes/contract";
 import { piRuntime } from "./runtimes/pi/pi-runtime";
 import type { AgentService } from "./store/agent-service-writes";
@@ -33,16 +32,14 @@ import { runStoreSteps } from "./store/store-step";
 // `MACHINE_DIR`, its own store and its agent tool server; never the memory lock. Off, it returns before any of them.
 
 /** The runtimes the agent service drives, by name. */
-export const RUNTIMES: Record<RuntimeName, Runtime> = {
-  claude: claudeSdkRuntime(),
-  codex: codexAppRuntime(),
+const claude = claudeSdkRuntime();
+export const RUNTIMES: Partial<Record<RuntimeName, Runtime>> = {
+  claude,
   pi: piRuntime(),
 };
 
 /** The runtime map for frozen question-case runs (`ask-in-copy.ts`): Claude alone, whose requests route through the replay proxy. */
-export const replayRuntimes = (): Record<string, Runtime> => ({
-  claude: RUNTIMES.claude,
-});
+export const replayRuntimes = (): Record<string, Runtime> => ({ claude });
 /** A tick past this has hung: the helper exits, and the supervisor starts it again. */
 const HUNG_AFTER = 5 * MIN;
 

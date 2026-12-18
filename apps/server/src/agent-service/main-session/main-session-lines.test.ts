@@ -1,9 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import type { MainSessionLine } from "../../wire/main-session-wire";
-import {
-  codexThinkingOf,
-  itemUpdateOf,
-} from "../runtimes/codex/codex-turn-watch";
 import type { AgentService } from "../store/agent-service-writes";
 import { checkedBlockOf, hearAnswer, stepOf } from "./main-session-lines";
 
@@ -116,24 +112,6 @@ describe("public progress", () => {
     ] as const) {
       expect(stepOf(title, args).what).toBe(what);
     }
-    for (const [type, what] of [
-      ["read", "a file"],
-      ["search", "files"],
-      ["listFiles", "a folder"],
-      ["unknown", "a command"],
-    ] as const) {
-      const u = itemUpdateOf(
-        {
-          type: "commandExecution",
-          id: "1",
-          command: hidden,
-          commandActions: [{ type, path: hidden }],
-        },
-        "in_progress"
-      );
-      expect(u?.kind === "working" && stepOf(u.title).what).toBe(what);
-      expect(JSON.stringify(u)).not.toContain(hidden);
-    }
   });
 });
 
@@ -184,18 +162,14 @@ describe("matter read progress", () => {
       },
       () => undefined
     );
-    const item = {
-      type: "mcpToolCall",
-      server: "life_connector",
-      tool: "read_matters",
-      id: "read",
-      arguments: { state: "open", person: "hidden" },
-    };
     for (const state of ["in_progress", "failed"]) {
-      const update = itemUpdateOf(item, state);
-      if (update) {
-        h.hear(update);
-      }
+      h.hear({
+        args: { state: "open", person: "hidden" },
+        id: "read",
+        kind: "working",
+        state,
+        title: "mcp__life_connector__read_matters",
+      });
     }
     h.hear({ kind: "thinking" });
     expect(lines).toStrictEqual([
@@ -213,174 +187,5 @@ describe("matter read progress", () => {
       })
     ).toStrictEqual({ kind: "step", verb: "Creating", what: "a project" });
     expect(await h.text()).toBe("");
-  });
-});
-
-const summaryStream = (): {
-  h: ReturnType<typeof hearAnswer>;
-  said: MainSessionLine[];
-  summary: (delta: string, summaryIndex?: number, itemId?: string) => void;
-  turn: Parameters<typeof codexThinkingOf>[0];
-} => {
-  const turn = {};
-  const said: MainSessionLine[] = [];
-  const h = hearAnswer(
-    service,
-    1,
-    undefined,
-    (line) => {
-      said.push(line);
-    },
-    () => undefined
-  );
-  const summary = (delta: string, summaryIndex = 0, itemId = "r1"): void =>
-    h.hear(
-      codexThinkingOf(turn, "item/reasoning/summaryTextDelta", {
-        delta,
-        itemId,
-        summaryIndex,
-      })
-    );
-  return { h, said, summary, turn };
-};
-
-describe("provider summaries", () => {
-  test("only complete public headings become activity, never raw reasoning, bodies or reply text", async () => {
-    const { h, said, summary, turn } = summaryStream();
-    h.hear(
-      codexThinkingOf(turn, "item/reasoning/textDelta", {
-        delta: "**Private**",
-        itemId: "r1",
-        summaryIndex: 0,
-      })
-    );
-    summary("**Matching ");
-    expect(said).toStrictEqual([]);
-    summary("April invoices**\n\nBody text.");
-    summary("**Another paragraph**");
-    summary("**Incomplete", 1);
-    summary(" heading**", 2);
-    summary("**Unrelated", 0);
-    summary(" item**", 0, "r2");
-    summary("**https://example.org**", 0, "link");
-    summary(
-      "**This title carries far too much detail to be a useful activity line on the phone screen**",
-      0,
-      "long"
-    );
-    h.hear({
-      id: "1",
-      kind: "working",
-      title: "read_day",
-      state: "in_progress",
-    });
-    summary("**Still working**", 0, "during");
-    h.hear({ id: "1", kind: "working", title: "read_day", state: "completed" });
-    summary("**Checking the totals**", 0, "totals");
-    h.hear({ kind: "words", text: "Twen" });
-    summary("**Late heading**", 0, "late");
-    h.hear({ kind: "words", text: "ty." });
-    expect(await h.text()).toBe("Twenty.");
-    expect(said.filter((l) => l.kind === "step")).toStrictEqual([
-      {
-        kind: "step",
-        summary: true,
-        verb: "Matching April invoices",
-        what: "",
-      },
-      { kind: "step", verb: "Checking", what: "your schedule" },
-      { kind: "step", summary: true, verb: "Checking the totals", what: "" },
-    ]);
-  });
-});
-
-describe("one-line public activity", () => {
-  test("a complete first sentence or line survives every split, without later prose", () => {
-    const checking = "確認中";
-    for (const [text, title] of [
-      ["Checking April invoices. More detail.", "Checking April invoices"],
-      ["### Avril: factures à vérifier\nDetails", "Avril: factures à vérifier"],
-      [`${checking}。次`, checking],
-      ["**April: matching invoices**\nMore", "April: matching invoices"],
-    ] as const) {
-      for (let split = 0; split <= text.length; split += 1) {
-        const { said, summary } = summaryStream();
-        summary(text.slice(0, split));
-        summary(text.slice(split));
-        expect(said).toStrictEqual([
-          { kind: "step", summary: true, verb: title, what: "" },
-        ]);
-      }
-    }
-  });
-
-  test("never expose a partial sentence as single characters arrive", () => {
-    const { said, summary } = summaryStream();
-    for (const character of "Checking the April receipts.") {
-      summary(character);
-      expect(said).toStrictEqual([]);
-    }
-    summary(" Next sentence");
-    expect(said).toStrictEqual([
-      {
-        kind: "step",
-        summary: true,
-        verb: "Checking the April receipts",
-        what: "",
-      },
-    ]);
-  });
-});
-
-describe("public activity boundaries", () => {
-  test("an unpunctuated public line settles once and only from the public field", () => {
-    const { h, said, summary, turn } = summaryStream();
-    const item = {
-      id: "r1",
-      type: "reasoning",
-      summary: ["Reviewing April payments"],
-      content: ["Private text"],
-    };
-    summary("Reviewing April");
-    expect(said).toStrictEqual([]);
-    const finish = (record: typeof item): void => {
-      const u = itemUpdateOf(record, "completed", turn);
-      if (u) {
-        h.hear(u);
-      }
-    };
-    finish(item);
-    finish(item);
-    finish({ ...item, id: "r2", summary: [] });
-    summary("Checking receipts. Details", 0, "r3");
-    finish({ ...item, id: "r3", summary: ["Checking receipts. Details"] });
-    finish({ ...item, id: "r4", summary: ["Checking the March total."] });
-    expect(said).toStrictEqual(
-      [
-        "Reviewing April payments",
-        "Checking receipts",
-        "Checking the March total",
-      ].map((verb) => ({ kind: "step", summary: true, verb, what: "" }))
-    );
-  });
-
-  test("never try another line after an unsafe or oversized first line", () => {
-    const prefixLimit = 170;
-    for (const text of [
-      "Run `pwd`",
-      "Review https://example.org",
-      "Check example.org",
-      "Read /tmp/file",
-      "Checking user@example.org",
-      "**Incomplete",
-      "a".repeat(prefixLimit),
-      `${" ".repeat(prefixLimit - "An incom".length)}An incomplete sentence`,
-      "Checking\u202e files",
-    ]) {
-      const { said, summary } = summaryStream();
-      summary(`${text}\n`);
-      summary("Second line. More");
-      expect(said).toStrictEqual([]);
-    }
   });
 });

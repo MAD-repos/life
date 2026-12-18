@@ -288,7 +288,6 @@
   "const:CLOSING_EVIDENCE": [
     "{\"done\":\"strong\",\"ending_unconfirmed\":\"uncertain\"}"
   ],
-  "const:CODEX_AGENT_OFF": ["[\"shell_tool\",\"unified_exec\",\"sleep_tool\"]"],
   "const:CODEX_CONTEXT": [
     "\"/^<(environment_context|user_instructions|permissions)/\""
   ],

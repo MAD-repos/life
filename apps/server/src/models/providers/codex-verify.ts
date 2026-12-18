@@ -34,8 +34,6 @@ const CODEX_TOOLS: string[] = [
   "view_image",
   "sleep_tool",
 ];
-// A second Life's Codex agents keep code mode for their connector, but no shell or sleep tool.
-const CODEX_AGENT_OFF: string[] = ["shell_tool", "unified_exec", "sleep_tool"];
 const CODEX_OFF: string[] =
   "plugins apps browser_use browser_use_external computer_use image_generation multi_agent multi_agent_v2 hooks goals in_app_browser skill_search tool_suggest memories".split(
     " "
@@ -600,7 +598,6 @@ export type {
   CodexVerificationReport,
 };
 export {
-  CODEX_AGENT_OFF,
   CODEX_OFF,
   CODEX_TOOLS,
   classifyCodexError,

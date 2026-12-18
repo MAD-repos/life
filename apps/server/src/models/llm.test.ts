@@ -583,7 +583,6 @@ test("only Life's providers, the agent service's runtimes and voice start the mo
     )
   ).toEqual([
     "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.ts",
-    "apps/server/src/agent-service/runtimes/codex/codex-sessions.ts",
     "apps/server/src/agent-service/runtimes/pi/pi-runtime.ts",
     "apps/server/src/host/commands/voice-command.ts",
     "apps/server/src/host/messaging/sign-in.ts",

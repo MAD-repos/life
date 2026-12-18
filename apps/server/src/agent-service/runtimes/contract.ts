@@ -1,5 +1,5 @@
 // The runtime contract: what the agent service needs from the program a registered agent's sessions run in (`claude` via
-// `claude-sdk-runtime.ts`, `codex` via `codex-app-runtime.ts`, `pi` via `pi-runtime.ts`, all driven by
+// `claude-sdk-runtime.ts`, `pi` via `pi-runtime.ts`, all driven by
 // `session-runtime.ts`). Each turn is one run the runtime starts: one subprocess whose turn end (`ended`) the agent service's
 // turn lifecycle settles (`settleAgentTurn`, `agent-service/agent-turns/settle-agent-turn.ts`). The main session's runs (`talk`) share one process kept open across them.
 
@@ -12,8 +12,7 @@ export const AGENT_TOOL_KEY_ENV = "LIFE_AGENT_SERVICE_KEY";
 /**
  * A model silent this long on a request (no header) fails it, which the runtime's own retry asks again (the v4 plan,
  * bundle C): pi's `httpIdleTimeoutMs`, Claude's `CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS` (its stream-idle watchdog is on
- * by default, 5 min at least). Codex keeps its own `stream_idle_timeout_ms` (5 min): 0.172 refuses to change a
- * built-in provider's, so its runtime times a silent model itself (`SILENT_CODEX_MS`).
+ * by default, 5 min at least).
  */
 export const SILENT_MODEL_MS = 30_000;
 
