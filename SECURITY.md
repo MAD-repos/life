@@ -94,8 +94,7 @@ file, install software, browse, read his mail and messages, and read his secrets
 `agent-service/assignments/assignment-power.ts`, read at every turn, never stored): full when he opened the assignment or
 its matter passes the check above, `reads` otherwise. A turn of `reads` power is to get its two tool servers alone, no tool of
 its runtime's own, none of his settings, plugins, hooks, instruction files or memory. Agents run on the embedded T3
-alone, with Codex or Pi (the owner's ruling of 18 Dec 2026, "still in building phase -> no legacy": Life's Claude, pi and Codex
-drivers are deleted, `plan/2026-12-18-t3-cutover.md`; `RUNTIMES` holds `codex` and `pi`, `agent-service/runtimes/t3/t3-runtime.ts`),
+alone, with Codex or Pi (the owner's ruling of 18 Dec 2026, `plan/2026-12-18-t3-cutover.md`; `RUNTIMES` holds `codex` and `pi`, `agent-service/runtimes/t3/t3-runtime.ts`),
 for his asks of the main session only so far: a worker's turn and a `reads` turn are refused on it before the prompt,
 since T3 does not yet hold a reader to that allowlist. On his own Life the agent service is live for those asks alone
 (the cutover's live admission, his yes of 18 Dec 2026): `isAgentWorkBeyondAsksOn` (`core/outputs.ts`) stays false there, so

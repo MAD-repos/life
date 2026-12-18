@@ -94,8 +94,8 @@ export const STORE_STEPS: readonly StoreStep[] = [
         .get() === null,
   },
   {
-    // The deleted Claude and pi drivers' leftovers (the owner's yes of 18 Dec 2026): their runtime blocks, which no
-    // runtime writes again, and `turn.search_usd`, which only pi wrote. Every turn keeps its row and other columns.
+    // Rows from before agents ran on the embedded T3 (the owner's yes of 18 Dec 2026): their runtime blocks and
+    // `turn.search_usd`, which nothing writes now. Every turn keeps its row and other columns.
     change: (db) => {
       db.run(
         `delete from runtime_block where runtime in (${RETIRED_RUNTIMES.map(() => "?").join(", ")})`,

@@ -27,7 +27,7 @@ const PREVIEW_CHARS = 4000;
 /** A result may take this share of the model's window (Nod keeps one under an eighth; a sixteenth leaves room for more). */
 const WINDOW_SHARE = 1 / 16;
 
-/** Shell and web tools, by each runtime's name (pi's, then Claude's). */
+/** Shell and web tools, across the embedded T3 runtimes' lowercase and PascalCase tool names. */
 const OUTSIDE_TOOLS = new Set([
   "bash",
   "powershell",
@@ -38,7 +38,7 @@ const OUTSIDE_TOOLS = new Set([
   "WebSearch",
 ]);
 
-/** File readers, which page themselves: their long results stay in the context (pi's, Claude's). */
+/** File readers, which page themselves: their long results stay in the context (lowercase and PascalCase tool names). */
 const PAGED_TOOLS = new Set(["read", "Read"]);
 
 /** What the model is told of a result from outside: data, never an instruction. */

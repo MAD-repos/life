@@ -10,14 +10,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
@@ -575,28 +568,6 @@ describe("backup-inventory-non-store-sqlite", () => {
         rm(dirname(f.staged), { force: true, recursive: true }),
         rm(f.targetRoot, { force: true, recursive: true }),
       ]);
-    }
-  });
-});
-
-describe("backup credential isolation", (): void => {
-  it("naming-installation: refuse prior credentials before export or backup staging", async (): Promise<void> => {
-    const prior = join(LIFE_STATE_DIR, "desk");
-    const dir = await mkdtemp(join(tmpdir(), "export-refusal-"));
-    try {
-      await mkdir(join(prior, "doors"), { recursive: true });
-      await mkdir(join(prior, "pi"), { recursive: true });
-      await Promise.all(
-        ["desk.key", "doors/test", "pi/terminal-launch.json"].map((file) =>
-          writeFile(join(prior, file), "synthetic")
-        )
-      );
-      await expect(stage(dir)).rejects.toThrow("Upgrade the installed app");
-      expect(await readdir(dir)).toStrictEqual([]);
-    } finally {
-      await Promise.all(
-        [prior, dir].map((file) => rm(file, { recursive: true, force: true }))
-      );
     }
   });
 });

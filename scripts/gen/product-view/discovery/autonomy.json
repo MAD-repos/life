@@ -32,18 +32,15 @@
       "outcome": "assignNextMatters ranks open matters via readMattersForAutomaticAssignment, checks automaticAssignmentBlockOf gates (do next step, not parked project, not out mode, not hidden move, not dismissed, not held by agent, not owner-held, not waiting, isOneOfHis, active worker available), and opens assignments up to MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS (3) using selectWorkerOf.",
       "limits": "Paused if monthBudgetOf().isPassed is true or no standing worker exists. Automatic assignments that neither ask a card nor set an explicit wait within 2 hours of first_begun_at are closed by closeOverdueAutomaticAssignments; ended holds block re-assignment until a newer step lands.",
       "sources": [
-        "apps/server/src/agent-service/wakes/automatic-matter-assignment.ts:16",
-        "apps/server/src/agent-service/wakes/automatic-matter-assignment.ts:33",
-        "apps/server/src/agent-service/wakes/assign-next-matters.ts:94",
-        "apps/server/src/agent-service/wakes/assign-next-matters.ts:145",
+        "apps/server/src/agent-service/wakes/arrival-route.ts:1",
+        "apps/server/src/agent-service/wakes/wake-due.ts:1",
         "apps/server/src/memory/matters/matter-list.ts:327",
         "apps/server/src/memory/matters/matter-list.ts:387",
         "apps/server/src/memory/matters/held-matters.ts:26"
       ],
       "tests": [
-        "apps/server/src/agent-service/wakes/automatic-matter-assignment.test.ts:107",
-        "apps/server/src/agent-service/wakes/assign-next-matters.test.ts:171",
-        "apps/server/src/agent-service/wakes/assign-next-matters.test.ts:586",
+        "apps/server/src/agent-service/wakes/arrival-route.test.ts:1",
+        "apps/server/src/agent-service/assignments/matter-work.test.ts:1",
         "apps/server/src/memory/matters/held-matters.test.ts:34"
       ],
       "proof": "Inspected tests verify 3-slot concurrency cap, 10-minute cadence, 2-hour no-card closure (exempting owner-started work and unread owner words), and indefinite hold until a newer step arrives. Real book ranking with live model data is not run here.",
@@ -84,14 +81,10 @@
       "sources": [
         "apps/server/src/memory/ledger/instructions.ts:166",
         "apps/server/src/agent-service/agent-service-cycle.ts:242",
-        "apps/server/src/agent-service/wakes/assign-next-matters.ts:61",
         "apps/server/src/agent-service/assignments/agent-packet.ts:154",
         "apps/server/src/agent-service/assignments/packet-records.ts:53"
       ],
-      "tests": [
-        "apps/server/src/agent-service/wakes/intentions.test.ts:27",
-        "apps/server/src/agent-service/wakes/intentions.test.ts:73"
-      ],
+      "tests": ["apps/server/src/memory/ledger/instructions.test.ts:1"],
       "proof": "Inspected tests verify one-time assignment creation anchored on ins_..., closure on replacement without reopening, and Matter association on card submission using a fake runtime. Behavior when requestedWorkSince is active is established from cycle code inspection only.",
       "behaviors": ["agents", "rules", "wait"],
       "journeys": ["J013", "J049"],
@@ -134,7 +127,7 @@
         "apps/server/src/agent-service-reads/requested-work.ts:236",
         "apps/server/src/agent-service/assignments/assignment-writes.ts:260",
         "apps/server/src/agent-service/wakes/agent-service-polls.ts:113",
-        "apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts:207"
+        "apps/server/src/agent-service/runtimes/t3/t3-runtime.ts:45"
       ],
       "tests": [
         "apps/server/src/agent-service/wakes/requested-work.test.ts:254",
@@ -143,7 +136,7 @@
         "apps/server/src/agent-service/wakes/requested-repoint.test.ts:50",
         "apps/server/src/agent-service/wakes/requested-repoint.test.ts:74"
       ],
-      "proof": "Inspected tests verify dormant inherited waits, inbox outage recovery from wait start, registration-brief scoping, re-point standing-filter isolation, and PreToolUse send-guard checks. Codex and pi runtime sandboxes were verified by code inspection and unit session tests.",
+      "proof": "Inspected tests verify dormant inherited waits, inbox outage recovery from wait start, registration-brief scoping, re-point standing-filter isolation, and PreToolUse send-guard checks. Embedded T3 runtime isolation was verified by code inspection and unit session tests.",
       "behaviors": ["authority", "agents", "wait"],
       "journeys": ["J049", "J050"],
       "answer": "An inherited wait alone cannot restart work. A new explicit wait on the current subject can admit a matching event or deadline."
@@ -192,8 +185,7 @@
         "apps/server/src/agent-service/wakes/arrival-route.test.ts:245",
         "apps/server/src/agent-service/wakes/arrival-route.test.ts:512",
         "apps/server/src/agent-service/wakes/requested-hand-back.test.ts:24",
-        "apps/server/src/agent-service/wakes/close-over-matter-assignments.test.ts:229",
-        "apps/server/src/agent-service/wakes/assign-next-matters.test.ts:717"
+        "apps/server/src/agent-service/wakes/close-over-matter-assignments.test.ts:229"
       ],
       "proof": "Inspected tests verify owner-hold blocking until hand-back, out-mode automatic pause vs owner-started continuation, late-polled hand-back gating under requestedWorkSince, and closing/missing/merged assignment cleanup. Live UI Take/Hand-back round-trips are not run here.",
       "behaviors": ["takeover", "rules", "agents"],
@@ -379,7 +371,6 @@
   ],
   "outside": [
     "Android client parity (apps/android/) for agentReplies, requestedWorkSince, and push notification handling (top-level grep showed no requestedWorkSince or agentReplies references in apps/android/).",
-    "Runtime-specific adapter internals in apps/server/src/agent-service/runtimes/claude/, codex/, and pi/ (exact steer vs send failure modes, hook enforcement scripts, and session compaction details).",
-    "T3 Code coding handoff lifecycle (agentService.t3Seat and agentService.lifeWork in apps/server/src/agent-service/t3/)."
+    "Embedded T3 runtime internals in apps/server/src/agent-service/runtimes/t3/ (exact steer vs send failure modes, hook enforcement scripts, and session compaction details)."
   ]
 }

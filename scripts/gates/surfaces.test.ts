@@ -52,6 +52,11 @@ const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
     reason:
       "Process bootstrap for core/paths and core/platform, host compiled-worker selection and the voice development build; it must run before path constants, below every caller.",
   },
+  "apps/server/src/core/html-text": {
+    layer: "sources",
+    reason:
+      "Pure HTML-to-text helper kept in core; mail-mime is its only remaining caller after deleting unused agent-service/runtimes/web-fetch.ts.",
+  },
   "apps/server/src/core/session-exchanges": {
     layer: "agent-service",
     reason:

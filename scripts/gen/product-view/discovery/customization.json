@@ -146,17 +146,17 @@
     },
     {
       "title": "Can memory and agents use different providers?",
-      "trigger": "The owner changes engine, backfillEngine, agentService.defaultRuntime, roleRuntimes, runtimes (model and effort), claudeLogin, t3Seat, lifeWork, or voice.transcriber.",
+      "trigger": "The owner changes engine, backfillEngine, agentService.defaultRuntime, roleRuntimes, runtimes (model and effort), claudeLogin, or voice.transcriber.",
       "outcome": "Memory pipelines read engine and backfillEngine (falling back to engine). Agent runtime selection follows explicit start/handover > agentService.roleRuntimes[role] > agentService.defaultRuntime > runtimeOfEngine(engine). followRuntimeSettings switches standing roles once when their effective setting changes. Agent model and effort resolve from agent row > agentService.runtimes[runtime] > runtime default. voice.transcriber updates voice switches and restarts voice jobs when changed outside setup.",
-      "limits": "All AI/runtime/account settings carry the leaves rule (require typed/tap and confirmation when widening). claudeLogin blocks Claude sessions if signed into another email or signed out. Fresh Claude agents without a session fall back to pi if Claude is blocked (unless requestedWorkSince is set) and return home once unblocked; agents with an existing session never fall back. voice.transcriber hybrid or mai requires an OpenRouter key, and hybrid requires a locally capable Mac. t3Seat and lifeWork only operate on isOwnLife installs.",
+      "limits": "All AI/runtime/account settings carry the leaves rule (require typed/tap and confirmation when widening). claudeLogin blocks Claude sessions if signed into another email or signed out. Fresh Claude agents without a session fall back to pi if Claude is blocked (unless requestedWorkSince is set) and return home once unblocked; agents with an existing session never fall back. voice.transcriber hybrid or mai requires an OpenRouter key, and hybrid requires a locally capable Mac.",
       "sources": [
         "apps/server/src/agent-service-reads/agent-service-read.ts:681",
         "apps/server/src/agent-service-reads/agent-service-read.ts:690",
         "apps/server/src/agent-service/moves/agent-changes.ts:536",
         "apps/server/src/agent-service/runtimes/runtime-fallback.ts:109",
-        "apps/server/src/host/setup/computer.ts:24",
-        "apps/server/src/agent-service/t3/t3-seat.ts:36",
-        "apps/server/src/agent-service/t3/life-work.ts:21"
+        "apps/server/src/agent-service/runtimes/t3/t3-runtime.ts:46",
+        "apps/server/src/agent-service/runtimes/t3/t3-pi.ts:11",
+        "apps/server/src/host/setup/computer.ts:24"
       ],
       "tests": [
         "apps/server/src/agent-service/moves/setting-runtimes.test.ts:43",
@@ -172,9 +172,9 @@
     },
     {
       "title": "Can I give a worker a different setup?",
-      "trigger": "The owner starts, stops, resumes, renames, re-points, changes model/effort, hands over, or opens on Mac a registered agent via iOS AgentPage, Ask Life, change_registered_agent, or bun life agents.",
-      "outcome": "changeRegisteredAgent records an ask for AGENT_SERVICE_ID in memory/ledger.jsonl; the agent service applies it in applyAgentChanges, updating agent status, columns, assignments, or runtime handovers. standUp keeps main registered. When agentService.agentsRepo is set, assignment notes and agent homes are saved and git-committed there after each turn. continue_on_mac opens Claude sessions in agentService.claudeApp or pi sessions in Terminal.",
-      "limits": "Requires agentService enabled; maximum 50 active agents. Stopping an agent on iOS asks confirmation and withdraws its open requests. Main session refuses change_registered_agent calls targeting itself; non-app tokens cannot invoke continue_on_mac. Spoken asks and agent tokens cannot run bun life agents change. Model/effort edits via change_model update the agent row for future turns rather than interrupting a running turn.",
+      "trigger": "The owner starts, stops, resumes, renames, re-points, changes model/effort, or hands over a registered agent via iOS AgentPage, Ask Life, change_registered_agent, or bun life agents.",
+      "outcome": "changeRegisteredAgent records an ask for AGENT_SERVICE_ID in memory/ledger.jsonl; the agent service applies it in applyAgentChanges, updating agent status, columns, assignments, or runtime handovers. standUp keeps main registered. When agentService.agentsRepo is set, assignment notes and agent homes are saved and git-committed there after each turn.",
+      "limits": "Requires agentService enabled; maximum 50 active agents. Stopping an agent on iOS asks confirmation and withdraws its open requests. Main session refuses change_registered_agent calls targeting itself. Spoken asks and agent tokens cannot run bun life agents change. Model/effort edits via change_model update the agent row for future turns rather than interrupting a running turn.",
       "sources": [
         "apps/server/src/host/agents/change-registered-agent.ts:271",
         "apps/server/src/agent-service/moves/agent-changes.ts:242",
@@ -186,44 +186,41 @@
       "tests": [
         "apps/server/src/agent-service/moves/oversight.test.ts:43",
         "apps/server/src/agent-service/moves/oversight.test.ts:117",
-        "apps/server/src/agent-service/moves/mac-session-handoff.test.ts:67",
         "apps/server/src/host/http/tools/pairing-tools.test.ts:194"
       ],
-      "proof": "Tests inspect agent lifecycle mutations, turn cancellation on stop, Mac handoff state, and terminal CLI ledger recording against an in-memory/temp agent service store.",
+      "proof": "Tests inspect agent lifecycle mutations, turn cancellation on stop, and terminal CLI ledger recording against an in-memory/temp agent service store.",
       "behaviors": ["agents", "mac"],
       "journeys": ["J049", "J059"],
       "answer": "A registered worker can have its own brief and runtime. A change has to reach the service. Check its status before relying on the new setup."
     },
     {
       "title": "How do I keep Life from starting work on its own?",
-      "trigger": "The owner toggles agentService, Only what I ask for (requestedWorkSince), updates agentPostRepos, revokes a paired OAuth client, or opts into PostHog diagnostics/analytics.",
-      "outcome": "Disabling agentService stops background agent turns while memory keeps recording. Turning on requestedWorkSince stamps an ISO boundary so agents only act on asks/answers from that time forward without automatic assignment or fallback. sendGuard enforces PreToolUse hooks blocking external sends, connector writes, and unlisted GitHub posts (must be in agentPostRepos and end with AGENT_POST_SIGNATURE). revokePairedApp immediately invalidates an app's tokens. reporting.diagnostics and analytics store random UUID + timestamp consent tuples for PostHog EU.",
-      "limits": "agentPostRepos is excluded from SETTING_DEFINITIONS and writable only via bun life send-guard repos (never Ask Life or agents). Revoking a paired app requires confirmation on the phone tap or typed words plus --yes on terminal (never spoken). Main session isolates personal hooks, skills, and CLAUDE.md/settingSources; second-Life agents receive no host tools or environment. Send guard is text-based and cannot inspect opaque scripts or open browser tabs.",
+      "trigger": "The owner toggles agentService, Only what I ask for (requestedWorkSince), revokes a paired OAuth client, or opts into PostHog diagnostics/analytics.",
+      "outcome": "Disabling agentService stops background agent turns while memory keeps recording. Turning on requestedWorkSince stamps an ISO boundary so agents only act on asks/answers from that time forward without automatic assignment or fallback. sendGuard enforces PreToolUse hooks blocking external sends, connector writes, and GitHub posts. revokePairedApp immediately invalidates an app's tokens. reporting.diagnostics and analytics store random UUID + timestamp consent tuples for PostHog EU.",
+      "limits": "Revoking a paired app requires confirmation on the phone tap or typed words plus --yes on terminal (never spoken). Main session isolates personal hooks, plugins, and account apps; second-Life agents receive no host tools or environment. Send guard is text-based and cannot inspect opaque scripts or open browser tabs.",
       "sources": [
         "apps/server/src/core/settings.ts:158",
-        "apps/server/src/host/agents/agent-post-repos.ts:22",
         "apps/server/src/agent-service/runtimes/send-guard.ts:247",
         "apps/server/src/host/http/tools/pairing-tools.ts:10",
         "apps/server/src/core/developer-reporting.ts:41",
-        "apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts:157"
+        "apps/server/src/agent-service/runtimes/t3/t3-codex-home.ts:18"
       ],
       "tests": [
-        "apps/server/src/host/agents/agent-post-repos.test.ts:20",
         "apps/server/src/agent-service/runtimes/send-guard.test.ts:38",
         "apps/server/src/host/http/oauth.test.ts:497",
         "apps/server/src/host/http/tools/pairing-tools.test.ts:71",
         "apps/server/src/core/developer-reporting.test.ts:13"
       ],
-      "proof": "Tests verify send guard rules against synthetic MCP/Bash inputs, agentPostRepos exclusion from settings-gate, immediate token revocation, and consent timestamp filtering for PostHog payloads.",
+      "proof": "Tests verify send guard rules against synthetic MCP/Bash inputs, immediate token revocation, and consent timestamp filtering for PostHog payloads.",
       "behaviors": ["authority", "assistant", "assign"],
       "journeys": ["J009", "J049"],
       "answer": "Use requests-only to limit initiative. Stopping the service is a broader change. Review paired client access separately."
     },
     {
       "title": "Can I choose where Life looks and writes?",
-      "trigger": "The owner selects sources, backfillFrom date, todoList backend, appointmentsCalendar, pastCalendar, payments backend or payWith app links, webSearch order, reposFolder, or githubRepos, or opens a Mac setup step.",
-      "outcome": "Settings store one to-do backend (Apple Reminders or Google Tasks), Google/Apple calendars for Life events, currency/payer universal links in payWith, ordered webSearch fallback chain (defaulting to tavily, serper, brave, perplexity-search), code repository root for agent worktrees, and archived repo allowlist (max 5). Adding photos in sources automatically initializes describePhotos.from to today if unset. Credentials and OS permissions open on the computer via open_mac_setup_step without crossing the phone wire.",
-      "limits": "Most integration settings carry leaves or confirm rules and reject spoken words. API keys and sign-ins are never accepted as settings values and must be entered on the Mac/Windows setup UI (Windows omits macOS permission, messaging, and address steps). webSearch skips providers lacking environment keys and bills every answered search call. Turning a source off stops new reads while preserving existing memory.",
+      "trigger": "The owner selects sources, backfillFrom date, todoList backend, appointmentsCalendar, pastCalendar, payments backend or payWith app links, reposFolder, or githubRepos, or opens a Mac setup step.",
+      "outcome": "Settings store one to-do backend (Apple Reminders or Google Tasks), Google/Apple calendars for Life events, currency/payer universal links in payWith, code repository root for agent worktrees, and archived repo allowlist (max 5). Adding photos in sources automatically initializes describePhotos.from to today if unset. Credentials and OS permissions open on the computer via open_mac_setup_step without crossing the phone wire.",
+      "limits": "Most integration settings carry leaves or confirm rules and reject spoken words. API keys and sign-ins are never accepted as settings values and must be entered on the Mac/Windows setup UI (Windows omits macOS permission, messaging, and address steps). Turning a source off stops new reads while preserving existing memory.",
       "sources": [
         "apps/server/src/core/settings.ts:34",
         "apps/server/src/core/settings.ts:309",
@@ -236,7 +233,7 @@
         "apps/server/src/host/setup/mac-steps.test.ts:37",
         "apps/server/src/host/settings/settings-gate.test.ts:101"
       ],
-      "proof": "Tests verify search fallback ordering and unpaid failure fallthrough, Mac step status/waiting timeouts, and source widening confirmation. Actual macOS TCC dialogs and live Google/Reminders writes are unexecuted.",
+      "proof": "Tests verify Mac step status/waiting timeouts and source widening confirmation. Actual macOS TCC dialogs and live Google/Reminders writes are unexecuted.",
       "behaviors": ["sources", "tasks", "appointments", "past", "setup"],
       "journeys": ["J007", "J022", "J046", "J047"],
       "answer": "Choose sources, search providers, calendars and a task backend. Connecting something to read and authorizing a change are separate decisions."
@@ -413,7 +410,6 @@
     }
   ],
   "gaps": [
-    "Stale agentService.lifeWork schema vs runtime: apps/server/src/core/settings.ts:176 defines lifeWork with optional core and ui strings and StructuredSettingEditor renders text fields for them, whereas apps/server/src/agent-service/t3/life-work.ts:20 notes old core/ui values only enable the toggle and never pick a destination, and apps/server/src/wire/settings/setting-rows.json:1247 directs the user to pick Gemini or Astra in chat.",
     "No user-facing writer for memory/labels.jsonl: apps/server/src/memory/corrections/corrections.ts:22 and apps/server/src/memory/episodes/episodes.ts:201 read memory/labels.jsonl for episode agreement scoring, but neither apps/server/src/host/commands/memory-command.ts, apps/server/src/host/http/mcp.ts, nor iOS UI exposes a command or tool to write labels.",
     "Hardcoded agent model and effort lists on iOS: apps/ios/Life/Settings/AgentPage.swift:59 and apps/ios/LifeWire/Sources/LifeWire/Models/RegisteredAgent.swift:128 hardcode RuntimeName.offered, per-runtime model arrays, and efforts (low, medium, high), whereas apps/server/src/core/settings.ts:189 accepts arbitrary unvalidated model/effort strings in agentService.runtimes with no live model catalog endpoint.",
     "Instruction restore drops history link and original words: apps/ios/Life/Settings/InstructionsHistoryPage.swift:16 creates a fresh InstructionRequest with replaces: nil and said: line.text when tapping Turn on again, disconnecting the restored rule from the prior instruction's id and original said quote.",

@@ -28,7 +28,7 @@
     {
       "title": "How do I put a worker in charge?",
       "trigger": "The owner asks Ask Life to spin up or modify help, adjusts an agent in iOS Settings, or runs `bun life agents change` from the Mac shell.",
-      "outcome": "Worker agents (`role: null`) are created with an `AgentStatus` (`active`, `stopped`, `handed_over`, `ended`) and mutated via `AgentChange` actions (`start`, `stop`, `resume`, `re_point`, `rename`, `change_model`, `hand_over`, `continue_on_mac`) applied once through `applyAgentChanges`. `read_registered_agents` and `agents-now` report status, health, current assignment, waits, and recent turns.",
+      "outcome": "Worker agents (`role: null`) are created with an `AgentStatus` (`active`, `stopped`, `handed_over`, `ended`) and mutated via `AgentChange` actions (`start`, `stop`, `resume`, `re_point`, `rename`, `change_model`, `hand_over`) applied once through `applyAgentChanges`. `read_registered_agents` and `agents-now` report status, health, current assignment, waits, and recent turns.",
       "limits": "Active agents are capped at 50 (`MAX_ACTIVE`); resuming past 50 is refused. Non-stop changes older than `STALE_AFTER = 10 * MIN` expire. Spoken asks cannot mutate agents, `change_registered_agent` refuses self-modification and is restricted to `main`, and agent shells block all `OWNER_WRITES` agent-mutation CLI commands.",
       "sources": [
         "apps/server/src/core/agent-lifecycle.ts:2",
@@ -60,11 +60,11 @@
         "apps/server/src/records/registered-agent.ts:185",
         "apps/server/src/agent-service/assignments/assignment-writes.ts:1",
         "apps/server/src/agent-service/wakes/wake-due.ts:339",
-        "apps/server/src/agent-service/wakes/assign-next-matters.ts:1",
+        "apps/server/src/agent-service/wakes/arrival-route.ts:1",
         "apps/server/src/host/matters/correct-matter.ts:1"
       ],
       "tests": [
-        "apps/server/src/agent-service/wakes/assign-next-matters.test.ts:1",
+        "apps/server/src/agent-service/wakes/arrival-route.test.ts:1",
         "apps/server/src/agent-service/wakes/wait-on-words.test.ts:1",
         "apps/server/src/agent-service/wakes/owner-holds.test.ts:1",
         "apps/server/src/agent-service/wakes/requested-hand-back.test.ts:1"
@@ -126,14 +126,19 @@
     },
     {
       "title": "Can I use my Claude subscription?",
-      "trigger": "An agent configured on the `claude` runtime launches or resumes a turn via `claudeSdkRuntime`.",
-      "outcome": "`readClaudeBlock` checks Claude Code version `>= 2.1.261` and verifies optional `agentService.claudeLogin` (`configDir` and `email`). Turns launch with `bypassPermissions`, login env stripped of `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, and `APIFY_TOKEN`, and `sendGuardHookOf` enforcing PreToolUse send blocking and PostToolUse act logging. On Mac with the owner's Claude login, sessions appear in Claude.app (`claude://claude.ai/epitaxy/local_<ref>`).",
-      "limits": "Main sessions restrict Claude tools to `[\"Bash\", \"Read\", \"WebSearch\", \"WebFetch\"]` with `settingSources: []` and slash commands disabled outside compaction, whereas owner workers inherit the owner's Claude settings, hooks, and plugins. On Windows or a non-owner `claudeLogin`, Claude.app listing and handoff are disabled. `send-guard` relies on string matching and fails closed on hook error, leaving `gh api`, `curl`, scripts, and full-screen GUI outside hard enforcement.",
-      "sources": ["apps/server/src/agent-service/runtimes/send-guard.ts:1"],
+      "trigger": "Life runs single-shot memory or model calls on the `claude` provider.",
+      "outcome": "Life's own model provider runs `claude -p` with tools disabled and clean login isolation (`claude.ts`). Registered agents run through the embedded T3 runtime (`t3-runtime.ts`) on Codex or Pi, with `send-guard` enforcing PreToolUse send blocking and PostToolUse act logging.",
+      "limits": "The embedded T3 runtime runs Codex and Pi agents; Claude serves Life's single-shot model calls. `send-guard` relies on string matching and fails closed on hook error, leaving `gh api`, `curl`, scripts, and full-screen GUI outside hard enforcement.",
+      "sources": [
+        "apps/server/src/models/providers/claude.ts:1",
+        "apps/server/src/agent-service/runtimes/t3/t3-runtime.ts:46",
+        "apps/server/src/agent-service/runtimes/send-guard.ts:1"
+      ],
       "tests": [
+        "apps/server/src/agent-service/runtimes/t3/t3-runtime.test.ts:1",
         "apps/server/src/agent-service/runtimes/send-guard.test.ts:234"
       ],
-      "proof": "Claude SDK and send-guard suites check version gating, login isolation, main-session vs worker options, slash-command suppression, and fail-closed hook verdicts using stubbed SDK streams.",
+      "proof": "T3 runtime and send-guard suites check embedded T3 turn orchestration, per-turn tool claims, and fail-closed hook verdicts using stubbed transports.",
       "behaviors": ["agents", "authority"],
       "journeys": ["J001"],
       "answer": "Life can run Claude Code with a selected login. Check the account and the agent’s role because a worker can have broader access to your computer than the main conversation."
@@ -141,15 +146,15 @@
     {
       "title": "Can I use my ChatGPT subscription?",
       "trigger": "The user chooses ChatGPT/Codex in setup or `bun life sign-in codex [install|update|remove|models|model]`, or an agent runs on the `codex` runtime.",
-      "outcome": "`codex-component` stages the Codex binary into `MACHINE_DIR/codex-component` only after verifying publisher signature, release version, model compatibility, memory isolation and voice isolation, and runs daily update checks when `updateChecks` is on. `codexAppRuntime` isolates memory calls and second-Life agents into private `MACHINE_DIR/codex` (`codexLoginEnvOf(false)`), runs owner agents in `~/.codex` with trusted hooks, and runs full Ask Life in a private home with linked personal instructions and persistent skills, configured MCP servers and scoped Life endpoints. Plugins, account apps and independent memory are disabled.",
-      "limits": "Codex is an optional component defaulting to `gpt-6.1-sol`: it can be removed while retaining login credentials and chosen model, never supports `continue_on_mac`, and has `fallsBackToBuiltIn: false` so blocked Codex agents stall instead of falling back to `pi`. Untrusted local binaries are rejected (`untrusted_cli`), and `codexQuota` reads private `CODEX_HOME` rather than owner `~/.codex`.",
+      "outcome": "`codex-component` stages the Codex binary into `MACHINE_DIR/codex-component` only after verifying publisher signature, release version, model compatibility, memory isolation and voice isolation, and runs daily update checks when `updateChecks` is on. `t3-runtime` runs Codex through the embedded T3 server with `t3-codex-home` linking owner `auth.json` and `skills/`, writing `config.toml` and `AGENTS.md` with trusted send-guard hooks and configured MCP servers (excluding Life's reserved servers), and disabling plugins, account apps and Codex memory.",
+      "limits": "Codex is an optional component defaulting to `gpt-6.1-sol`: it can be removed while retaining login credentials and chosen model, and has `fallsBackToBuiltIn: false` so blocked Codex agents stall instead of falling back to `pi`. Untrusted local binaries are rejected (`untrusted_cli`), and `codexQuota` reads private `CODEX_HOME` rather than owner `~/.codex`.",
       "sources": [
         "apps/server/src/models/providers/codex-component.ts:45",
         "apps/server/src/models/providers/codex-component.ts:106",
         "apps/server/src/models/providers/codex.ts:200",
         "apps/server/src/models/providers/codex.ts:553",
-        "apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts:756",
-        "apps/server/src/agent-service/runtimes/codex/codex-sessions.ts:282",
+        "apps/server/src/agent-service/runtimes/t3/t3-runtime.ts:45",
+        "apps/server/src/agent-service/runtimes/t3/t3-codex-home.ts:18",
         "apps/server/src/host/commands/sign-in-command.ts:282",
         "apps/server/src/models/providers/codex.ts:587"
       ],
@@ -161,11 +166,10 @@
         "apps/server/src/host/commands/sign-in-command.test.ts:50",
         "apps/server/src/host/commands/sign-in-command.test.ts:90",
         "apps/server/src/host/integrations/integrations-codex.test.ts:33",
-        "apps/server/src/agent-service/runtimes/codex/codex-app-auth.test.ts:22",
-        "apps/server/src/agent-service/runtimes/codex/codex-sessions.test.ts:234",
-        "apps/server/src/agent-service/runtimes/codex/codex-app-auth.test.ts:118"
+        "apps/server/src/agent-service/runtimes/t3/t3-runtime.test.ts:1",
+        "apps/server/src/agent-service/runtimes/t3/t3-codex-home.test.ts:1"
       ],
-      "proof": "Codex component, readiness, CLI, integration, and runtime tests check archive path traversal protection, signature rejection, lease deferral during update/removal, per-home isolation, and main-session tool discovery with fake binaries and JSON-RPC stubs. Session tests cover first-skill persistence and reader isolation.",
+      "proof": "Codex component, readiness, CLI, integration, and T3 runtime tests check archive path traversal protection, signature rejection, lease deferral during update/removal, Codex home generation, and per-turn tool isolation with fake binaries and stubbed T3 endpoints.",
       "behaviors": ["agents", "setup", "reconnect"],
       "journeys": ["J007", "J011"],
       "answer": "Yes. Life can use your ChatGPT subscription through Codex. OpenAI receives the material sent for processing. Check which account the worker uses, since the main conversation and other jobs can use different sign-ins."
@@ -197,40 +201,39 @@
     {
       "title": "Does built-in Pi keep my prompts on my computer?",
       "trigger": "An agent is configured on `pi`, falls back to `pi`, or the user signs in to OpenRouter via PKCE OAuth (`sign-in.ts`).",
-      "outcome": "The built-in `pi` runtime launches pinned `@earendil-works/pi-coding-agent` in JSON RPC mode with isolated per-session `PI_CODING_AGENT_DIR`, telemetry off, and `openrouter` API routes. `piRowOf` locks interactive or main sessions to `fast` ZDR provider lists and background sessions to `cheap` ZDR lists; `refuseKeepingData` rejects any OpenRouter response where `zdr !== true` or `data_collection !== \"deny\"`. OpenRouter setup OAuth defaults to a $20 key cap.",
-      "limits": "Pi requires access to the configured provider. Its model choices and context limit differ from the subscription runtimes. The main session has different tool and instruction access from a worker.",
+      "outcome": "Pi runs through the embedded T3 runtime (`t3-runtime.ts`, `t3-pi.ts`, `t3-pi-extension.ts`) with isolated `PI_CODING_AGENT_DIR`, `--offline --no-extensions --no-context-files --no-skills`, and `piRouteOf` (`api-engines.ts`) restricting OpenRouter requests to selected zero-data-retention hosts (`routingOf(route.hosts)`). The Pi extension claims per-turn credentials and provider grants from Life, enforces the send guard, and records provider-reported OpenRouter charges (`piBillOf`). OpenRouter setup OAuth defaults to a $20 key cap.",
+      "limits": "Pi requires `pi` on PATH and `OPENROUTER_API_KEY`. Its model choices and context window come from `piRouteOf`, and a missing provider receipt settles turn cost as unknown.",
       "sources": [
-        "apps/server/src/models/providers/api-engines.ts:151",
+        "apps/server/src/agent-service/runtimes/t3/t3-pi.ts:11",
+        "apps/server/src/agent-service/runtimes/t3/t3-pi-extension.ts:34",
+        "apps/server/src/models/providers/api-engines.ts:208",
         "apps/server/src/host/messaging/sign-in.ts:82"
       ],
-      "tests": [],
-      "proof": "Pi spawn and compaction tests verify strict `zdr` and `data_collection: deny` enforcement, `fast` vs `cheap` sticky routing, main vs worker isolation, and overflow compaction using fake OpenRouter/RPC streams.",
+      "tests": [
+        "apps/server/src/agent-service/runtimes/t3/t3-pi.test.ts:1",
+        "apps/server/src/models/llm.test.ts:766"
+      ],
+      "proof": "T3 Pi and LLM provider tests verify per-turn claim grants, send-guard enforcement, OpenRouter billing capture, and zero-data-retention host routing on `piRouteOf`.",
       "behaviors": ["agents", "authority"],
       "journeys": ["J001", "J011"],
       "answer": "Pi runs on the host and sends model requests through OpenRouter to selected remote endpoints. Life requests zero retention. This still involves remote processing."
     },
     {
       "title": "Will my conversation move to a new runtime?",
-      "trigger": "Between agent turns, when the owner selects \"Continue on your Mac\" (`continue_on_mac`), or when switching an agent's runtime or repo worktree.",
-      "outcome": "`sessionRuntime` keeps idle agent processes warm for 5 minutes and polls OS session liveness (`state()`) so Life never double-drives a live session. `continueOnMac` opens Claude sessions in Claude.app (`!WINDOWS`) or Pi sessions in macOS Terminal (`openInTerminal`, deleting temporary launch payloads on startup), holding wakes while active, taking control back via `SIGTERM` after 10 minutes idle (`takeBackIfLeft`), and attributing owner spend to `continued_on_mac`. Runtime switches (`hand_over`) park the old session for up to 24 hours (`PARKED_FOR`) to reopen it if switched back, or seed the new runtime with `NOTES.md` and `movedLinesOf` deltas.",
-      "limits": "Transcripts never migrate across runtimes (Claude, Codex, Pi). Codex does not support `continue_on_mac`, Windows disables Claude.app handoff, and moving work into a repository worktree starts a fresh session rather than reusing a session opened outside the worktree.",
+      "trigger": "Between agent turns when switching an agent's runtime (`hand_over`) or moving work into a repository worktree.",
+      "outcome": "Runtime switches (`hand_over`) park the old session for up to 24 hours (`PARKED_FOR`) to reopen it if switched back, or seed the new runtime with `NOTES.md` and `movedLinesOf` deltas.",
+      "limits": "Transcripts never migrate across runtimes (Claude, Codex, Pi), and moving work into a repository worktree starts a fresh session rather than reusing a session opened outside the worktree.",
       "sources": [
-        "apps/server/src/agent-service/moves/continue-on-mac.ts:204",
-        "apps/server/src/agent-service/moves/continue-on-mac.ts:431",
         "apps/server/src/agent-service/moves/agent-moves.ts:386",
         "apps/server/src/agent-service-reads/move-read.ts:203",
         "apps/server/src/agent-service/moves/moved-lines.ts:30",
         "apps/server/src/agent-service/wakes/wake-due.ts:273"
       ],
       "tests": [
-        "apps/server/src/agent-service/moves/mac-session-handoff.test.ts:120",
-        "apps/server/src/agent-service/moves/mac-session-handoff.test.ts:285",
-        "apps/server/src/agent-service/moves/mac-session-handoff.test.ts:395",
-        "apps/server/src/agent-service/moves/mac-session-handoff.test.ts:528",
         "apps/server/src/agent-service/moves/agent-moves-reuse.test.ts:128",
         "apps/server/src/agent-service/moves/agent-moves-reuse.test.ts:356"
       ],
-      "proof": "Handoff and move-reuse tests validate launch durability across restarts, 10-minute idle take-back, `continued_on_mac` spend recovery, Terminal launch cleanup, and 24-hour parked session reuse with simulated processes.",
+      "proof": "Move-reuse tests validate 24-hour parked session reuse and delta handoff across runtime switches with fake runtimes.",
       "behaviors": ["mac", "history"],
       "journeys": ["J051", "J059"],
       "answer": "Switching runtime starts a different session. Do not assume the old transcript moves with the assignment. Continuing on Mac is available only on supported paths."
@@ -239,19 +242,19 @@
       "title": "What happens when the main thread gets long?",
       "trigger": "The main session's conversation grows, sits idle, or its process restarts.",
       "outcome": "The runtime resumes and compacts the same conversation itself, at its own limit. `freshenSession` starts a fresh one only when the session is gone or full, its brief changed, or something was deleted since it began; the fresh one is told the earlier exchanges, the owner's corrections whole, and the cards and handed work still open (`carriedOf`).",
-      "limits": "A fresh session carries up to 48,000 characters of exchanges; older ones stay readable through `read_life_conversation`. On pi the main session still uses Life's window settings.",
+      "limits": "A fresh session carries up to 48,000 characters of exchanges; older ones stay readable through `read_life_conversation`.",
       "sources": [
         "apps/server/src/agent-service/main-session/main-session-fresh.ts:23",
         "apps/server/src/agent-service/main-session/main-session-fresh.ts:188",
         "apps/server/src/agent-service/main-session/main-session.ts:191",
-        "apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts:1"
+        "apps/server/src/agent-service/runtimes/t3/t3-runtime.ts:45"
       ],
       "tests": [
         "apps/server/src/agent-service/main-session/main-session-fresh.test.ts:64",
         "apps/server/src/agent-service/main-session/main-session-fresh.test.ts:95",
         "apps/server/src/agent-service/main-session/main-session-fresh.test.ts:249",
         "apps/server/src/agent-service/main-session/main-session-fresh.test.ts:268",
-        "apps/server/src/agent-service/runtimes/codex/codex-app-auth.test.ts:22"
+        "apps/server/src/agent-service/runtimes/t3/t3-runtime.test.ts:1"
       ],
       "proof": "Tests cover past the old thresholds, idle time, a changed brief, deletions, a full session and restart, with stubbed runtimes. A loopback run of the real Codex CLI verified native compaction and that a resumed thread keeps its old brief.",
       "behaviors": ["ask"],
@@ -278,8 +281,7 @@
         "apps/server/src/test-data/model-policy.test.ts:80",
         "apps/server/src/host/outputs/spending.test.ts:42",
         "apps/server/src/host/outputs/spending.test.ts:157",
-        "apps/server/src/agent-service/owner-requests/spending-stop.test.ts:27",
-        "apps/ios/Kit/Tests/LifeConnectorTests/ModelSpendingTests.swift:16"
+        "apps/server/src/agent-service/owner-requests/spending-stop.test.ts:27"
       ],
       "proof": "Policy, spending, and iOS tests confirm 75% weekly cutoff, `undefined` quota bypass in `spareQuota`, 2%/6% turn stops bypassed by direct asks, metered vs estimated separation, and nightly backfill deferral on quota exhaustion.",
       "behaviors": ["budget", "backfill"],
@@ -312,15 +314,14 @@
     },
     {
       "title": "Is a paired assistant one of my workers?",
-      "trigger": "An iPhone/Android app pairs via QR/link proof, Claude.ai or ChatGPT pairs via OAuth PKCE (`oauth.ts`) and 6-char code, an external agent pairs (`bun life pair`), or the owner opens a Life agent session inside Claude Desktop/Code.",
-      "outcome": "OAuth issues EdDSA JWT tokens with distinct authority: phone clients (`phone: true` via `phoneProof` or native Mac-link proof) can submit typed draft cards, chat acts (`act_in_chat`), and UI setting confirmations; ordinary owner clients (`claude.ai`, `claude.com`, `chatgpt.com`, desktop loopback) can read Messaging and `/files/*`; paired external `agent` tokens are rejected (`403`) by `isHisAppOnly` on file uploads, owner-only connector tools (`isHisOnly`), unredacted Messaging, people pictures, and IBANs. The `apps/claude-plugin` reads mode-600 per-session credential files to register agent tools, inject `read_agent_turn_context`, and fail-closed `/guard` checks when the owner steps into an agent session manually.",
+      "trigger": "An iPhone/Android app pairs via QR/link proof, Claude.ai or ChatGPT pairs via OAuth PKCE (`oauth.ts`) and 6-char code, or an external agent pairs (`bun life pair`).",
+      "outcome": "OAuth issues EdDSA JWT tokens with distinct authority: phone clients (`phone: true` via `phoneProof` or native Mac-link proof) can submit typed draft cards, chat acts (`act_in_chat`), and UI setting confirmations; ordinary owner clients (`claude.ai`, `claude.com`, `chatgpt.com`, desktop loopback) can read Messaging and `/files/*`; paired external `agent` tokens are rejected (`403`) by `isHisAppOnly` on file uploads, owner-only connector tools (`isHisOnly`), unredacted Messaging, people pictures, and IBANs.",
       "limits": "The available actions depend on the type of pairing, its current validity and which tool the client calls. Review and revoke access separately for each paired client.",
       "sources": [
         "apps/server/src/host/http/oauth.ts:54",
         "apps/server/src/host/http/oauth.ts:136",
         "apps/server/src/host/http/auth.ts:77",
         "apps/server/src/host/http/auth.ts:190",
-        "apps/claude-plugin/hooks/life.ts:1",
         "SECURITY.md:66"
       ],
       "tests": [
@@ -328,36 +329,28 @@
         "apps/server/src/host/http/oauth.test.ts:429",
         "apps/server/src/host/http/oauth.test.ts:480",
         "apps/server/src/host/http/oauth.test.ts:656",
-        "apps/server/src/agent-service/registered-agent-tools/route-admission.test.ts:76",
-        "apps/server/src/agent-service/registered-agent-tools/life-plugin.test.ts:87",
-        "apps/server/src/agent-service/registered-agent-tools/life-plugin.test.ts:297"
+        "apps/server/src/agent-service/registered-agent-tools/route-admission.test.ts:76"
       ],
-      "proof": "OAuth, route-admission, and plugin tests verify code expiry/retry caps, `phone` vs `agent` claim boundaries, immediate revocation, unauthenticated `401`/`403` isolation, and fail-closed Claude Desktop plugin behavior.",
+      "proof": "OAuth and route-admission tests verify code expiry/retry caps, `phone` vs `agent` claim boundaries, immediate revocation, and unauthenticated `401`/`403` isolation.",
       "behaviors": ["assistant", "pair-phone", "authority"],
       "journeys": ["J008", "J009"],
       "answer": "Pairing an assistant gives it specific connector access. Its identity and permissions differ from those of a registered worker or your phone."
     },
     {
       "title": "What lives outside the Life conversation?",
-      "trigger": "An eligible coding worker invokes `send_coding_brief_to_t3` (`agentService.t3Seat`), `main` invokes `delegate_life_change_to_t3` (`agentService.lifeWork`), or the owner imports `claude.ai`/`ChatGPT` export archives or configures `agentReportSenders`.",
-      "outcome": "`sendCodingBriefToT3` dispatches briefs to local `t3` worktree threads and polls T3's read-only store (`pollT3Threads`); `delegateLifeChangeToT3` launches Life repo changes on `codex` (`gpt-6.3-astra`) or `antigravity` (`gemini-4-neon`). Export ingestion (`assistants.ts`) keeps original zips untouched in `imports/`, indexes full turns for retrieval, but strips pasted docs, code blocks, and assistant prose so only clean owner messages feed memory extraction. Email from `agentReportSenders` is segregated as external agent report mail.",
-      "limits": "T3 Code threads run outside Life's agent tool server and `send-guard` (`SECURITY.md`), second-Life test hosts never receive T3 seats, and unconfirmed T3 launches refuse automatic retry. Imported assistant turns require explicit owner export placement.",
+      "trigger": "The owner imports `claude.ai`/`ChatGPT` export archives or configures `agentReportSenders`.",
+      "outcome": "Export ingestion (`assistants.ts`) keeps original zips untouched in `imports/`, indexes full turns for retrieval, and strips pasted docs, code blocks, and assistant prose so only clean owner messages feed memory extraction. Email from `agentReportSenders` is segregated as external agent report mail.",
+      "limits": "Imported assistant turns require explicit owner export placement, and external agents run outside Life's agent tool server and `send-guard` (`SECURITY.md`).",
       "sources": [
-        "apps/server/src/agent-service/t3/t3-thread.ts:109",
-        "apps/server/src/agent-service/t3/life-work.ts:38",
-        "apps/server/src/models/providers/t3-models.ts:2",
         "apps/server/src/sources/assistants/assistants.ts:17",
         "apps/server/src/sources/assistants/assistants.ts:157",
         "SECURITY.md:199"
       ],
       "tests": [
-        "apps/server/src/agent-service/t3/t3-thread.test.ts:179",
-        "apps/server/src/agent-service/t3/t3-thread.test.ts:285",
-        "apps/server/src/agent-service/t3/life-work.test.ts:66",
         "apps/server/src/sources/assistants/assistants.test.ts:83",
         "apps/server/src/sources/assistants/assistants.test.ts:111"
       ],
-      "proof": "T3 and assistants tests check single-dispatch idempotency, second-Life T3 seat refusal, branch-only owner message pruning, and latest-version deduplication across multiple export zips with fixture data.",
+      "proof": "Assistants tests check branch-only owner message pruning and latest-version deduplication across multiple export zips with fixture data.",
       "behaviors": ["coding", "assistants", "reports"],
       "journeys": ["J023"],
       "answer": "Coding work can continue in a separate T3 session. Importing past chats brings in a copy of those conversations without creating a live worker."
@@ -373,7 +366,7 @@
   ],
   "outside": [
     "Android thread, settings, and pairing client implementations (apps/android/app/src/main/kotlin/com/ericedouard/life/ThreadScreen.kt) beyond cross-referenced behavior IDs.",
-    "Interactive T3 Code server internals and workspace hook behavior outside Life's dispatch/poll wrapper (apps/server/src/agent-service/t3/t3-thread.ts).",
+    "Embedded T3 server process internals beyond Life's runtime wrapper (apps/server/src/agent-service/runtimes/t3/t3-server.ts).",
     "Windows setup UI edge cases and process supervision for headless hosts beyond setup-steps.js parity inspection (apps/server/src/host/windows/setup-server.ts).",
     "Voice server live transcription accuracy, local Silero VAD tuning, and speaker clustering thresholds (apps/voice-server/src/cut/grouping.ts)."
   ]

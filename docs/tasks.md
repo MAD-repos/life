@@ -22,7 +22,7 @@ When a default runtime is set, a worker waits for its configured runtime, model 
 - Only these become asks: a "hey Life" turn that isn't someone else's and his word about a registered agent,
   both asks of the agent service. Nothing else Life reads ever does.
 
-- The [Codex parity plan](plans/2026-12-12-codex-parity.md) excludes native Mac continuation.
+- Life does not hand off an agent session to a native Mac terminal or desktop app.
   Any client that reopens an agent’s chat must preserve assignment boundaries.
   When the owner types in a chat that holds several matters, the agent identifies the intended matter, names
   it before acting, and asks in the same chat when the words leave several. The agent service must bind any change to that

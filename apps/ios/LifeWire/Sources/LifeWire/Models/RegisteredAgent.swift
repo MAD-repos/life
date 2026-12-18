@@ -35,7 +35,7 @@ public enum RuntimeName: String, UnknownTolerant, Sendable {
                 Model(id: "gpt-6.2-astra", name: "GPT-6.2 Astra"), Model(id: "gpt-6.2-sol", name: "GPT-6.2 Sol"),
                 Model(id: "gpt-6-luna", name: "GPT-6 Luna"),
             ]
-        // pi runs one model, the memory's, by the agent service's word for it (`PI_MODEL_WORD`, `pi-runtime.ts`).
+        // pi runs one model, Life's OpenRouter pi route (`piRouteOf`, `api-engines.ts`).
         case .pi: [Model(id: "flash", name: "DeepSeek Flash")]
         case .unknown: []
         }
