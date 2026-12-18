@@ -52,6 +52,7 @@ import time
 from concurrent.futures import CancelledError, Future
 from concurrent.futures import TimeoutError as FutureTimeout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 MODEL_DIR = os.environ.get("MODEL_DIR", "/models")
 RUNTIME = os.environ.get("SPEECH_RUNTIME", "mlx" if sys.platform == "darwin" else "onnx")
@@ -263,11 +264,24 @@ def _default_loaders(runtime: str):
 
     def load_voxlingua():
         from speechbrain.inference.classifiers import EncoderClassifier as Classifier
+        from speechbrain.utils.fetching import FetchConfig, LocalStrategy
 
         _ensure_torch_threads()
-        return Classifier.from_hparams(
-            model_path("voxlingua"), savedir=model_path("voxlingua"), run_opts={"device": "cpu"}
+        # The pinned YAML otherwise points back to the Hub. Read label_encoder.txt in place,
+        # without requiring a writable model folder or Windows symlink privileges.
+        folder = Path(model_path("voxlingua")).absolute().as_posix()
+        classifier = Classifier.from_hparams(
+            folder,
+            overrides={"pretrained_path": folder},
+            local_strategy=LocalStrategy.NO_LINK,
+            fetch_config=FetchConfig(allow_network=False),
+            run_opts={"device": "cpu"},
         )
+        # SpeechBrain silently accepts a missing or unreadable label file. Reject an
+        # incomplete installation at startup, before a recording needs language scores.
+        if len(classifier.hparams.label_encoder.ind2lab) != classifier.hparams.out_n_neurons:
+            raise RuntimeError("Missing or incomplete VoxLingua label_encoder.txt")
+        return classifier
 
     def load_nemotron():
         from transformers import AutoModelForAudioFrameClassification, AutoProcessor

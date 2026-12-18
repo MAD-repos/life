@@ -2,11 +2,14 @@
 
 import io
 import json
+import shutil
 import socket
+import tempfile
 import threading
 import unittest
 import urllib.request
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -20,6 +23,28 @@ TWO_VOICES = (Path(__file__).parent / "fixtures/two-voices.ogg").read_bytes()
 class SelfCheck(unittest.TestCase):
     def test_models_pass_self_check(self):
         app.self_check(models)
+
+    def test_language_loads_from_pinned_files_without_hub_or_symlink(self):
+        source = Path(app.model_path("voxlingua"))
+        with tempfile.TemporaryDirectory(prefix="speech models ") as root:
+            folder = Path(root) / "voxlingua"
+            folder.mkdir()
+            for name in ("hyperparams.yaml", "embedding_model.ckpt", "classifier.ckpt", "label_encoder.txt"):
+                shutil.copyfile(source / name, folder / name)
+            with (
+                patch.object(app, "MODEL_DIR", root),
+                patch("huggingface_hub.hf_hub_download", side_effect=AssertionError("Hub lookup")),
+                patch("os.symlink", side_effect=PermissionError("No symlink privileges")),
+            ):
+                samples = app.read_audio(TWO_VOICES)[: 3 * app.SAMPLE_RATE]
+                code, scores = app.language(app.Models(eager=False), samples)
+                self.assertEqual(code, "en")
+                self.assertGreater(scores["en"], scores["fr"])
+                self.assertFalse((folder / "label_encoder.ckpt").exists())
+                # Even a leftover file from an earlier load cannot mask a missing pinned label file.
+                (folder / "label_encoder.txt").rename(folder / "label_encoder.ckpt")
+                with self.assertRaisesRegex(RuntimeError, "label_encoder.txt"):
+                    app.language(app.Models(eager=False), samples)
 
 
 def ogg(samples: np.ndarray, rate: int = app.SAMPLE_RATE) -> bytes:
