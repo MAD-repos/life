@@ -3,6 +3,7 @@ import { z } from "zod";
 import { readJson } from "../../core/files";
 import { sha256Hex } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { WINDOWS } from "../../core/platform";
 import { ACCESS_CHECKS } from "../../wire/integration";
 import { SETUP_PAGES } from "../../wire/settings/mac-step-catalog";
 import { AccessStatus } from "./access";
@@ -100,6 +101,12 @@ export const handoffSummaryOf = (
   state: h.acknowledgedAt === null ? "pending" : "shown",
   title: h.title,
 });
+
+/** Platform-appropriate confirmation line once the computer's menu bar / tray acknowledges a handoff. Pure. */
+export const computerHandoffShownLine = (isWindows = WINDOWS): string =>
+  isWindows
+    ? "Shown on your computer"
+    : "Shown in Life's menu bar on your computer";
 
 /** Stable short digest of the current handoff list for conditional long-poll (`GET /status/handoffs`). Pure. */
 export const computerHandoffsVersionOf = (

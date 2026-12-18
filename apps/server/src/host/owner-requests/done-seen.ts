@@ -4,7 +4,8 @@ import { errorOf } from "../../core/log-line";
 import type { ChannelEvent, EventChannel } from "../../events/event-channels";
 import { EVENT_CHANNELS, isOnOrAfter } from "../../events/event-channels";
 import { matcherOf } from "../../events/event-match";
-import { accessStepsOf, nextAccessStepOf } from "../../memory/asks/access";
+import { accessStepsOf } from "../../memory/asks/access";
+import { readComputerHandoffs } from "../../memory/asks/computer-handoff";
 import {
   accessOf,
   amountOf,
@@ -14,6 +15,8 @@ import {
 } from "../../memory/asks/needs";
 import type { LookForDone } from "../../memory/owner-requests/answer-submitted-request";
 import { recordDoneSeenIfOpen } from "../../memory/owner-requests/checked-background-writes";
+import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
+import { fixesNow } from "../../memory/owner-requests/fix-owner-requests";
 import type {
   DoneSeen,
   SubmittedRequestForOwner,
@@ -24,9 +27,15 @@ import { dayStart, localDate } from "../../memory/time/zone-store";
 import type { EventFilter } from "../../records/registered-agent";
 import {
   clearComputerHandoff,
+  clearComputerHandoffs,
   placeComputerHandoff,
+  updateComputerHandoff,
 } from "../setup/computer-handoffs";
-import { readAccessNow } from "../setup/mac-access";
+import {
+  messagesAutomationDetailOf,
+  messagesAutomationStepsOf,
+  readAccessNow,
+} from "../setup/mac-access";
 
 // Life seeing a card's step done itself (`doneSeenBy`, the asks contract): the card's filter, built from its needs, is
 // tested by the one matcher (`matcherOf`) over the payments channel's events, never a second matcher (amendment 1). Two
@@ -230,34 +239,101 @@ export async function lookForPaymentsDone(now = clock().getTime()) {
 
 let accessLooking = false;
 
+/** Whether a `fix:*` handoff id still belongs to an open fix card in `openFixRefs`. */
+const isFixHandoffOpen = (id: string, openFixRefs: ReadonlySet<string>) =>
+  openFixRefs.has(id) ||
+  (id === "fix:messages-automation" &&
+    [...openFixRefs].some((ref) => ref.startsWith("fix:messages-automation/")));
+
 /**
- * The watcher's minute for access cards: while one is open, one read of the Mac (`readAccessNow`, which also keeps the
- * statuses the cards show), and a `seen` line for each card whose steps are all done. A step refused or ignored
- * writes nothing: the card stays asked, never chased.
+ * The watcher's minute for computer handoffs and access cards:
+ * 1. Clears any stale handoff whose underlying card is no longer open (lapsed, withdrawn, answered, deferred,
+ *    fixed from the computer's own setup step, or carrying an outdated Messages automation build ref).
+ * 2. When open access cards or Messages automation handoffs remain, reads permission statuses once (`read`),
+ *    rewriting each active handoff's steps/detail/action as they change and marking access cards `seen` once all
+ *    steps are done.
  */
-export async function lookForAccessDone(read = readAccessNow) {
-  const open = agentQuestionsNow().filter(
+export async function lookForAccessDone(read = readAccessNow, now = clock()) {
+  const open = agentQuestionsNow(now).filter(
     (d) => d.state === "open" && doneSeenByOf(d) === "access"
   );
-  if (accessLooking || open.length === 0) {
+  const handoffs = readComputerHandoffs();
+  if (accessLooking || (open.length === 0 && handoffs.length === 0)) {
     return;
   }
   accessLooking = true;
   try {
+    const laterUntil = readLaterUntil(now);
+    const openAccessIds = new Set(open.map((d) => d.id));
+    const hasFixHandoff = handoffs.some((h) => h.id.startsWith("fix:"));
+    const openFixRefs = hasFixHandoff
+      ? new Set(
+          fixesNow(undefined, localDate(now.toISOString())).map((f) => f.ref)
+        )
+      : new Set<string>();
+    const staleIds: string[] = [];
+    const liveHandoffIds = new Set<string>();
+    const liveMessagesHandoffIds: string[] = [];
+    for (const h of handoffs) {
+      const deferred = laterUntil(h.id) !== undefined;
+      const isOpen = h.id.startsWith("fix:")
+        ? !deferred && isFixHandoffOpen(h.id, openFixRefs)
+        : !deferred && openAccessIds.has(h.id);
+      if (!isOpen) {
+        staleIds.push(h.id);
+        continue;
+      }
+      liveHandoffIds.add(h.id);
+      if (
+        h.action.kind === "messages-automation" ||
+        h.id === "fix:messages-automation" ||
+        h.id.startsWith("fix:messages-automation/")
+      ) {
+        liveMessagesHandoffIds.push(h.id);
+      }
+    }
+    clearComputerHandoffs(staleIds);
+    if (open.length === 0 && liveMessagesHandoffIds.length === 0) {
+      return;
+    }
     const statuses = await read();
     await Promise.allSettled(
       open.map((d) => {
         const need = accessOf(d.needs);
-        if (
-          need !== undefined &&
-          nextAccessStepOf(need.steps, statuses) === undefined
-        ) {
+        if (need === undefined) {
+          return undefined;
+        }
+        const steps = accessStepsOf(need.steps, statuses);
+        const next = steps.find((step) => step.status !== "done");
+        if (next === undefined) {
           clearComputerHandoff(d.id);
           return recordDoneSeenIfOpen(d.id, { state: "seen" });
+        }
+        if (liveHandoffIds.has(d.id)) {
+          updateComputerHandoff(d.id, {
+            action: { check: next.check, kind: "access", status: next.status },
+            detail: next.text,
+            steps: steps.map(({ check, status, text }) => ({
+              check,
+              status,
+              text,
+            })),
+          });
         }
         return undefined;
       })
     );
+    if (liveMessagesHandoffIds.length > 0) {
+      const steps = messagesAutomationStepsOf(statuses);
+      const detail = messagesAutomationDetailOf(steps);
+      for (const id of liveMessagesHandoffIds) {
+        updateComputerHandoff(id, {
+          action: { kind: "messages-automation" },
+          ...(detail !== undefined ? { detail } : {}),
+          steps,
+        });
+      }
+    }
   } finally {
     accessLooking = false;
   }

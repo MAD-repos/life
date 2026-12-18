@@ -1,5 +1,9 @@
+import { mkdirSync, watch } from "node:fs";
+import { basename, dirname } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { clock } from "../../core/clock";
 import { writeJson } from "../../core/files";
+import { withSyncLock } from "../../core/lock";
 import type {
   ComputerHandoff,
   ComputerHandoffAction,
@@ -7,6 +11,7 @@ import type {
 } from "../../memory/asks/computer-handoff";
 import {
   COMPUTER_HANDOFFS,
+  computerHandoffShownLine,
   computerHandoffsVersionOf,
   handoffSummaryOf,
   readComputerHandoff,
@@ -15,13 +20,17 @@ import {
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { NETWORKS } from "../../sources/shared/networks";
 
-// Writers and waiters for Life's menu-bar handoffs (`memory/asks/computer-handoff.ts`). Placing a step writes it to
-// `COMPUTER_HANDOFFS` and wakes any watching menu bar; it never opens an app, System Settings or a permission prompt.
-// Only an explicit click inside Life's menu bar (`openComputerHandoffAction`) runs its action.
+// Writers and waiters for Life's desktop handoffs (`memory/asks/computer-handoff.ts`). Every mutation runs through
+// `mutateHandoffs` under `COMPUTER_HANDOFFS_LOCK` so concurrent writers (gateway, watcher, Windows supervisor) never
+// lose updates. Long polls and ack waiters watch the file directory as well as in-process notifications so writes from
+// another process wake them promptly. Placing a step never opens an app, System Settings or a permission prompt; only
+// an explicit click on this computer (`openComputerHandoffAction`) runs its action.
 
+const COMPUTER_HANDOFFS_LOCK = `${COMPUTER_HANDOFFS}.lock`;
 const DEFAULT_ACK_WAIT_MS = 2500;
 const MAX_LONG_POLL_MS = 25_000;
 const MENU_BAR_LIVE_MS = 60_000;
+const CROSS_PROCESS_POLL_MS = 200;
 
 let lastMenuBarSeenAt = 0;
 
@@ -32,6 +41,10 @@ export interface ComputerHandoffInput {
   steps?: ComputerHandoffStep[];
   title: string;
 }
+
+export type ComputerHandoffPatch = Partial<
+  Pick<ComputerHandoff, "action" | "detail" | "steps" | "title">
+>;
 
 const changeWaiters = new Set<() => void>();
 const ackWaiters = new Map<string, Set<(handoff: ComputerHandoff) => void>>();
@@ -55,14 +68,52 @@ const notifyAck = (handoff: ComputerHandoff): void => {
   }
 };
 
-const writeHandoffs = (handoffs: readonly ComputerHandoff[]): void => {
-  writeJson(COMPUTER_HANDOFFS, handoffs);
-  notifyChange();
-};
+/** One locked read-modify-write door for `COMPUTER_HANDOFFS` across every Life process. */
+function mutateHandoffs<T>(
+  mutate: (current: ComputerHandoff[]) => {
+    changed: boolean;
+    next: ComputerHandoff[];
+    result: T;
+  }
+): T {
+  return withSyncLock(COMPUTER_HANDOFFS_LOCK, () => {
+    const current = readComputerHandoffs();
+    const { changed, next, result } = mutate(current);
+    if (changed) {
+      writeJson(COMPUTER_HANDOFFS, next);
+      notifyChange();
+    }
+    return result;
+  });
+}
+
+/** Watches `COMPUTER_HANDOFFS` for cross-process changes until the returned cleanup runs. */
+function watchHandoffsFile(onMaybeChanged: () => void): () => void {
+  const dir = dirname(COMPUTER_HANDOFFS);
+  const file = basename(COMPUTER_HANDOFFS);
+  let watcher: ReturnType<typeof watch> | undefined;
+  try {
+    mkdirSync(dir, { recursive: true });
+    watcher = watch(dir, (_event, name) => {
+      if (name === null || name === undefined || name === file) {
+        onMaybeChanged();
+      }
+    });
+    watcher.unref?.();
+  } catch {
+    watcher = undefined;
+  }
+  const poll = setInterval(onMaybeChanged, CROSS_PROCESS_POLL_MS);
+  poll.unref?.();
+  return () => {
+    clearInterval(poll);
+    watcher?.close();
+  };
+}
 
 /**
- * Places (or refreshes) a step in Life's menu bar on this computer. Resets `acknowledgedAt` to null so the menu bar
- * confirms it holds the updated step. Opens no app, prompt or System Settings pane.
+ * Places (or refreshes) a step on this computer. Resets `acknowledgedAt` to null so the desktop UI confirms it holds
+ * the updated step. Opens no app, prompt or System Settings pane.
  */
 export function putComputerHandoff(
   input: ComputerHandoffInput,
@@ -81,14 +132,56 @@ export function putComputerHandoff(
       : {}),
     title: input.title,
   };
-  const rest = readComputerHandoffs().filter((h) => h.id !== input.id);
-  writeHandoffs([entry, ...rest]);
-  return entry;
+  return mutateHandoffs((current) => ({
+    changed: true,
+    next: [entry, ...current.filter((h) => h.id !== input.id)],
+    result: entry,
+  }));
 }
 
 /**
- * Marks the named handoffs acknowledged by Life's menu bar (Mac app or Windows tray) and wakes any in-flight phone
- * answer waiting for confirmation. Returns the acknowledged entries.
+ * Updates an active handoff's live steps, detail, title, or action in place while preserving its `acknowledgedAt` and
+ * `requestedAt`. Writes nothing when unchanged; returns the updated entry or undefined when absent.
+ */
+export function updateComputerHandoff(
+  id: string,
+  patch: ComputerHandoffPatch
+): ComputerHandoff | undefined {
+  return mutateHandoffs((current) => {
+    const idx = current.findIndex((h) => h.id === id);
+    if (idx < 0) {
+      return { changed: false, next: current, result: undefined };
+    }
+    const existing = current[idx] as ComputerHandoff;
+    const nextDetail =
+      patch.detail === undefined ? existing.detail : patch.detail || undefined;
+    const nextSteps =
+      patch.steps === undefined
+        ? existing.steps
+        : patch.steps.length > 0
+          ? patch.steps
+          : undefined;
+    const updated: ComputerHandoff = {
+      acknowledgedAt: existing.acknowledgedAt,
+      action: patch.action ?? existing.action,
+      ...(nextDetail !== undefined ? { detail: nextDetail } : {}),
+      id: existing.id,
+      requestedAt: existing.requestedAt,
+      ...(nextSteps !== undefined ? { steps: nextSteps } : {}),
+      title: patch.title ?? existing.title,
+    };
+    if (isDeepStrictEqual(existing, updated)) {
+      return { changed: false, next: current, result: existing };
+    }
+    const next = [...current];
+    next[idx] = updated;
+    return { changed: true, next, result: updated };
+  });
+}
+
+/**
+ * Marks the named handoffs acknowledged by Life's menu bar / tray and wakes any in-flight phone answer waiting for
+ * confirmation. Returns the acknowledged entries.
  */
 export function acknowledgeComputerHandoffs(
   ids: readonly string[],
@@ -99,48 +192,54 @@ export function acknowledgeComputerHandoffs(
   }
   const wanted = new Set(ids);
   const at = now.toISOString();
-  const current = readComputerHandoffs();
-  const acknowledged: ComputerHandoff[] = [];
-  let changed = false;
-  const next: ComputerHandoff[] = [];
-  for (const h of current) {
-    if (!wanted.has(h.id)) {
-      next.push(h);
-      continue;
+  const acknowledged = mutateHandoffs((current) => {
+    const out: ComputerHandoff[] = [];
+    let changed = false;
+    const next: ComputerHandoff[] = [];
+    for (const h of current) {
+      if (!wanted.has(h.id)) {
+        next.push(h);
+        continue;
+      }
+      if (h.acknowledgedAt !== null) {
+        out.push(h);
+        next.push(h);
+        continue;
+      }
+      changed = true;
+      const updated: ComputerHandoff = { ...h, acknowledgedAt: at };
+      out.push(updated);
+      next.push(updated);
     }
-    if (h.acknowledgedAt !== null) {
-      acknowledged.push(h);
-      next.push(h);
-      continue;
-    }
-    changed = true;
-    const updated: ComputerHandoff = { ...h, acknowledgedAt: at };
-    acknowledged.push(updated);
-    next.push(updated);
-  }
-  if (changed) {
-    writeHandoffs(next);
-  }
+    return { changed, next, result: out };
+  });
   for (const h of acknowledged) {
     notifyAck(h);
   }
   return acknowledged;
 }
 
-/** Removes a completed or dismissed handoff from Life's menu bar. */
+/** Removes a completed, stale or dismissed handoff from this computer. */
 export function clearComputerHandoff(id: string): boolean {
-  const current = readComputerHandoffs();
-  const next = current.filter((h) => h.id !== id);
-  if (next.length === current.length) {
-    return false;
+  return clearComputerHandoffs([id]) > 0;
+}
+
+/** Removes all named handoffs under a single lock acquisition; returns how many were cleared. */
+export function clearComputerHandoffs(ids: readonly string[]): number {
+  if (ids.length === 0) {
+    return 0;
   }
-  writeHandoffs(next);
-  return true;
+  const remove = new Set(ids);
+  return mutateHandoffs((current) => {
+    const next = current.filter((h) => !remove.has(h.id));
+    const cleared = current.length - next.length;
+    return { changed: cleared > 0, next, result: cleared };
+  });
 }
 
 /**
- * Waits up to `waitMs` for Life's menu bar on this computer to acknowledge `id`. Resolves immediately if already
- * acknowledged, or returns the latest stored entry (still `acknowledgedAt: null`) when `waitMs` elapses. Never throws.
+ * Waits up to `waitMs` for this computer's menu bar / tray to acknowledge `id` (in-process or cross-process).
+ * Resolves immediately if already acknowledged, or returns the latest stored entry when `waitMs` elapses. Never throws.
  */
 export function waitForComputerHandoffAck(
   id: string,
@@ -152,29 +251,31 @@ export function waitForComputerHandoffAck(
   }
   return new Promise((resolve) => {
     let settled = false;
-    const onAck = (handoff: ComputerHandoff) => {
+    const settle = (handoff: ComputerHandoff | undefined) => {
       if (settled) {
         return;
       }
       settled = true;
       clearTimeout(timer);
-      resolve(handoff);
-    };
-    const waiters = ackWaiters.get(id) ?? new Set();
-    waiters.add(onAck);
-    ackWaiters.set(id, waiters);
-    const timer = setTimeout(() => {
-      if (settled) {
-        return;
-      }
-      settled = true;
+      stopWatch();
       const set = ackWaiters.get(id);
       set?.delete(onAck);
       if (set?.size === 0) {
         ackWaiters.delete(id);
       }
-      resolve(readComputerHandoff(id));
-    }, waitMs);
+      resolve(handoff);
+    };
+    const onAck = (handoff: ComputerHandoff) => settle(handoff);
+    const waiters = ackWaiters.get(id) ?? new Set();
+    waiters.add(onAck);
+    ackWaiters.set(id, waiters);
+    const stopWatch = watchHandoffsFile(() => {
+      const latest = readComputerHandoff(id);
+      if (latest === undefined || latest.acknowledgedAt !== null) {
+        settle(latest);
+      }
+    });
+    const timer = setTimeout(() => settle(readComputerHandoff(id)), waitMs);
   });
 }
 
@@ -188,7 +289,7 @@ const isMenuBarLive = (nowMs = clock().getTime()): boolean =>
   changeWaiters.size > 0 ||
   (lastMenuBarSeenAt > 0 && nowMs - lastMenuBarSeenAt < MENU_BAR_LIVE_MS);
 
-/** Places a handoff in Life's menu bar and briefly awaits menu-bar acknowledgement when a menu bar is active. */
+/** Places a handoff on this computer and briefly awaits acknowledgement when the desktop UI is active. */
 export async function placeComputerHandoff(
   input: ComputerHandoffInput,
   { now = clock(), waitMs }: { now?: Date; waitMs?: number } = {}
@@ -201,7 +302,7 @@ export async function placeComputerHandoff(
 
 /**
  * Reads the current handoffs for `GET /status/handoffs`. When `after` matches the current version and `waitMs > 0`,
- * holds the response up to `MAX_LONG_POLL_MS` until a handoff changes or `signal` aborts.
+ * holds the response up to `MAX_LONG_POLL_MS` until a handoff changes (in-process or from another process) or `signal` aborts.
  */
 export async function readComputerHandoffsReply(
   after?: string,
@@ -231,18 +332,24 @@ export async function readComputerHandoffsReply(
       }
       done = true;
       clearTimeout(timer);
+      stopWatch();
       changeWaiters.delete(finish);
       signal?.removeEventListener("abort", finish);
       resolve();
     };
     changeWaiters.add(finish);
     signal?.addEventListener("abort", finish, { once: true });
+    const stopWatch = watchHandoffsFile(() => {
+      if (snapshot().version !== first.version) {
+        finish();
+      }
+    });
     const timer = setTimeout(finish, clampedWait);
   });
   return snapshot();
 }
 
-/** Puts a sign-in or setup fix ask in Life's menu bar on his computer (never opening apps on its own) and returns its acknowledgement state. */
+/** Puts a sign-in or setup fix ask on this computer (never opening apps on its own) and returns its acknowledgement state. */
 export async function showFixOnComputer(c: RequestForOwner) {
   const networkPrefix = ["fix:signed-out/", "fix:not-linked/"].find((p) =>
     c.ref.startsWith(p)
@@ -269,7 +376,7 @@ export async function showFixOnComputer(c: RequestForOwner) {
     kind: "done-seen" as const,
     line:
       computerHandoff.state === "shown"
-        ? "Shown in Life's menu bar on your computer"
+        ? computerHandoffShownLine()
         : "Waiting for your computer…",
     state: "not_found" as const,
   };

@@ -167,7 +167,7 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVe
     #expect(
         AnswerOutcome.of(.succeeded(.answered(started), steps: []), option: option, needs: nil, doneSeenBy: .access)
             == nil)
-    let asked = try decoded(AnswerResult.self, "answer_request_for_owner_fix_asked_on_mac")
+    let asked = try decoded(AnswerResult.self, "answer_request_for_owner_fix_shown_on_computer")
     #expect(asked.leavesOpen)
     #expect(asked.computerHandoff?.state == .shown)
     let outcome = AnswerOutcome.of(

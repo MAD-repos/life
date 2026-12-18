@@ -6,6 +6,7 @@ import { errorOf } from "../../core/log-line";
 import { APP_MACHINE_DIR, SETUP_PAGE_FILE, WINDOWS } from "../../core/platform";
 import { settings } from "../../core/settings";
 import {
+  computerHandoffsVersionOf,
   readComputerHandoff,
   readComputerHandoffs,
 } from "../../memory/asks/computer-handoff";
@@ -16,7 +17,10 @@ import {
 } from "../processes/supervised";
 import { readVoiceServerFingerprint } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
-import { acknowledgeComputerHandoffs } from "../setup/computer-handoffs";
+import {
+  acknowledgeComputerHandoffs,
+  clearComputerHandoff,
+} from "../setup/computer-handoffs";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
 import { appAnswer } from "../status/app-answer";
 import type { Child } from "./children";
@@ -35,6 +39,7 @@ import {
   clickOf,
   handoffAckOf,
   handoffClickOf,
+  handoffDismissOf,
   trayMenuOf,
   trayMessageOf,
 } from "./tray";
@@ -340,29 +345,74 @@ export function trayStepOf(click: Exclude<TrayClick, "quit">) {
   return click === "pair-an-app" ? "pair" : undefined;
 }
 
+/** How often the Windows supervisor checks `computer-handoffs.json` for newly queued steps so ack latency stays under ~2s. */
+const HANDOFF_POLL_MS = 2 * SECOND;
+
+/** Routes one line emitted by `tray.ps1` (menu click, handoff ack, handoff click, or handoff dismiss). Pure dispatch. */
+export function dispatchTrayLine(
+  line: string,
+  handlers: {
+    onClick: (click: TrayClick) => void;
+    onHandoffAck: (ids: string[]) => void;
+    onHandoffClick: (id: string) => void;
+    onHandoffDismiss: (id: string) => void;
+  }
+): void {
+  const click = clickOf(line);
+  if (click) {
+    handlers.onClick(click);
+    return;
+  }
+  const ack = handoffAckOf(line);
+  if (ack) {
+    handlers.onHandoffAck(ack);
+    return;
+  }
+  const dismissId = handoffDismissOf(line);
+  if (dismissId !== undefined) {
+    handlers.onHandoffDismiss(dismissId);
+    return;
+  }
+  const handoffId = handoffClickOf(line);
+  if (handoffId !== undefined) {
+    handlers.onHandoffClick(handoffId);
+  }
+}
+
+/** Handles clicking a handed-off row in the Windows tray: opens setup pages (including messaging for network sign-in), else delegates to `openAction`. */
+export function handleWindowsHandoffClick(
+  id: string,
+  {
+    openAction = openComputerHandoffAction,
+    openPage,
+    readHandoff = readComputerHandoff,
+  }: {
+    openAction?: (handoffId: string) => Promise<unknown>;
+    openPage: (step?: string) => void;
+    readHandoff?: typeof readComputerHandoff;
+  }
+): void {
+  const handoff = readHandoff(id);
+  if (!handoff) {
+    return;
+  }
+  if (handoff.action.kind === "setup-page") {
+    openPage(handoff.action.page);
+    return;
+  }
+  if (handoff.action.kind === "network-sign-in") {
+    openPage("messaging");
+    return;
+  }
+  openAction(id).catch(reportSupervisorError);
+}
+
 /** The tray's clicks and handoff acknowledgements, one JSON line each on its stdout. */
 async function readClicks(
   stream: ReadableStream<Uint8Array>,
-  onClick: (click: TrayClick) => void,
-  onHandoffClick: (id: string) => void,
-  onHandoffAck: (ids: string[]) => void
+  handlers: Parameters<typeof dispatchTrayLine>[1]
 ) {
-  await onLines(stream, (line) => {
-    const click = clickOf(line);
-    if (click) {
-      onClick(click);
-      return;
-    }
-    const ack = handoffAckOf(line);
-    if (ack) {
-      onHandoffAck(ack);
-      return;
-    }
-    const handoffId = handoffClickOf(line);
-    if (handoffId !== undefined) {
-      onHandoffClick(handoffId);
-    }
-  });
+  await onLines(stream, (line) => dispatchTrayLine(line, handlers));
 }
 
 /** The supervisor itself: `life.exe` with no command, until he quits it from the tray. Windows only. */
@@ -447,10 +497,12 @@ export async function superviseCommand(): Promise<number> {
   const tell = (menu: TrayMenu) => tray.stdin.write(`${trayMessageOf(menu)}\n`);
 
   let timer: Timer | undefined;
+  let handoffTimer: Timer | undefined;
   const quit = quitOf({
     exit: () => process.exit(0),
     hideTray: () => {
       clearInterval(timer);
+      clearInterval(handoffTimer);
       tray.kill();
     },
     release: () => {
@@ -460,33 +512,39 @@ export async function superviseCommand(): Promise<number> {
     stopChildren: () => supervisor.stop(),
   });
 
-  const clicking = readClicks(
-    tray.stdout,
-    (click) => {
+  const refreshTrayMenu = () => {
+    supervisor.menu().then(tell).catch(reportSupervisorError);
+  };
+
+  const clicking = readClicks(tray.stdout, {
+    onClick: (click) => {
       if (click === "quit") {
         quit();
       } else {
         page.open(trayStepOf(click));
       }
     },
-    (id) => {
-      const handoff = readComputerHandoff(id);
-      if (handoff?.action.kind === "setup-page") {
-        page.open(handoff.action.page);
-      } else if (handoff) {
-        openComputerHandoffAction(id).catch(reportSupervisorError);
+    onHandoffAck: (ids) => {
+      acknowledgeComputerHandoffs(ids);
+    },
+    onHandoffClick: (id) => {
+      handleWindowsHandoffClick(id, {
+        openPage: (step) => page.open(step),
+      });
+    },
+    onHandoffDismiss: (id) => {
+      if (clearComputerHandoff(id)) {
+        refreshTrayMenu();
       }
     },
-    (ids) => {
-      acknowledgeComputerHandoffs(ids);
-    }
-  );
+  });
 
   // Setup's page by itself while Life isn't set up or no phone is paired, as the Mac's window opens.
   const first = await supervisor.reconcile();
   if (!(first.started && first.phonePaired)) {
     page.open(first.started ? "pair" : undefined);
   }
+  let lastHandoffsVersion = computerHandoffsVersionOf(readComputerHandoffs());
   tell(await supervisor.menu());
   supervisor.nightly();
   // Velopack's update: at start and every six hours, applied at the first minute setup is done and no nightly runs (an
@@ -497,11 +555,21 @@ export async function superviseCommand(): Promise<number> {
     quit,
   });
   updates.look();
+  handoffTimer = setInterval(() => {
+    const version = computerHandoffsVersionOf(readComputerHandoffs());
+    if (version !== lastHandoffsVersion) {
+      lastHandoffsVersion = version;
+      refreshTrayMenu();
+    }
+  }, HANDOFF_POLL_MS);
   timer = setInterval(() => {
     // A minute that failed changes nothing: the next one reconciles again, and the tray keeps its last rows.
     supervisor
       .minute()
-      .then(() => supervisor.menu())
+      .then(() => {
+        lastHandoffsVersion = computerHandoffsVersionOf(readComputerHandoffs());
+        return supervisor.menu();
+      })
       .then(tell)
       .catch(reportSupervisorError);
     updates.tick();

@@ -30,7 +30,8 @@ public static class LifeStdin {
 $dots = @{ ok = "#6c6964"; connecting = "#33468f"; broken = "#b3412b" }
 
 function Click($what) {
-  [Console]::Out.WriteLine('{"click":"' + $what + '"}')
+  $json = (@{ click = $what } | ConvertTo-Json -Compress)
+  [Console]::Out.WriteLine($json)
   [Console]::Out.Flush()
 }
 
@@ -63,6 +64,14 @@ function Show($line) {
       $under.ForeColor = [System.Drawing.ColorTranslator]::FromHtml($dots[$row.dot])
       $under.Enabled = $false
       [void]$menu.Items.Add($under)
+    }
+    if ($row.handoffId) {
+      $dismiss = New-Object System.Windows.Forms.ToolStripMenuItem
+      $dismiss.Text = "      Dismiss"
+      $dismiss.ForeColor = [System.Drawing.ColorTranslator]::FromHtml($dots.ok)
+      $dismiss.Tag = [string]$row.handoffId
+      $dismiss.add_Click({ param($sender, $e) Click ("handoff-dismiss:" + $sender.Tag) })
+      [void]$menu.Items.Add($dismiss)
     }
   }
   if ($acked.Count -gt 0) {

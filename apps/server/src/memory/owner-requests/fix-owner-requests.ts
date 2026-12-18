@@ -7,6 +7,7 @@ import {
   isAutomationStaleOf,
   readImessageAutomation,
 } from "../../core/imessage-automation";
+import { WINDOWS } from "../../core/platform";
 import { writePrivate } from "../../core/secret";
 import type { MatrixLogin as Login } from "../../sources/matrix/matrix-service";
 import { matrixService } from "../../sources/matrix/matrix-service";
@@ -63,6 +64,9 @@ export interface Fix {
 
 const dollars = (n: number) => `$${n.toFixed(n < 10 ? 2 : 0)}`;
 
+const desktopSurfaceOf = (isWindows = WINDOWS) =>
+  isWindows ? "Life on your computer" : "the Life menu bar on your computer";
+
 /** A network's sign-in ask: signed out, or never linked since its bridge was added. */
 const signInFixOf = (n: SignIn): Fix => {
   if (n.state === "signed-out" && n.pin) {
@@ -76,9 +80,10 @@ const signInFixOf = (n: SignIn): Fix => {
       title: `Sign ${n.label} back in`,
     };
   }
+  const where = desktopSurfaceOf();
   return n.state === "signed-out"
     ? {
-        context: `${n.label} signed Life out, so its messages stop reaching Life until you sign back in from the Life menu bar on your computer.`,
+        context: `${n.label} signed Life out, so its messages stop reaching Life until you sign back in from ${where}.`,
         network: n.name,
         options: ["show-on-computer", "later"],
         question: `Sign ${n.label} back in?`,
@@ -86,7 +91,7 @@ const signInFixOf = (n: SignIn): Fix => {
         title: `Sign ${n.label} back in`,
       }
     : {
-        context: `Life reads and sends your ${n.label} messages once you sign in from the Life menu bar on your computer.`,
+        context: `Life reads and sends your ${n.label} messages once you sign in from ${where}.`,
         network: n.name,
         options: ["show-on-computer", "later"],
         question: `Connect ${n.label} in Life on your computer.`,

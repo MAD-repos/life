@@ -102,6 +102,10 @@ const HandoffClickLine = z
   .object({ click: z.string().startsWith("handoff:") })
   .strict();
 
+const HandoffDismissLine = z
+  .object({ click: z.string().startsWith("handoff-dismiss:") })
+  .strict();
+
 const HandoffAckLine = z.object({ ack: z.array(z.string().min(1)) }).strict();
 
 /** A tray click on a handed-off step (`{"click":"handoff:<id>"}`), or undefined for any other line. */
@@ -112,6 +116,20 @@ export function handoffClickOf(line: string): string | undefined {
       return undefined;
     }
     const id = parsed.data.click.slice("handoff:".length);
+    return id.length > 0 ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A tray Dismiss click for a handed-off step (`{"click":"handoff-dismiss:<id>"}`), or undefined. */
+export function handoffDismissOf(line: string): string | undefined {
+  try {
+    const parsed = HandoffDismissLine.safeParse(JSON.parse(line.trim()));
+    if (!parsed.success) {
+      return undefined;
+    }
+    const id = parsed.data.click.slice("handoff-dismiss:".length);
     return id.length > 0 ? id : undefined;
   } catch {
     return undefined;

@@ -13,6 +13,7 @@ import { readAccessStatuses } from "../../memory/asks/access";
 import type { ComputerHandoffSummary } from "../../memory/asks/computer-handoff";
 import {
   ComputerHandoffSummarySchema,
+  computerHandoffShownLine,
   handoffSummaryOf,
   readComputerHandoff,
 } from "../../memory/asks/computer-handoff";
@@ -285,7 +286,7 @@ async function ownerRequestResult(ref: string, key?: string) {
           ...rawDoneSeen,
           line:
             computerHandoff.state === "shown"
-              ? "Shown in Life's menu bar on your computer"
+              ? computerHandoffShownLine()
               : "Waiting for your computer…",
         }
       : rawDoneSeen;

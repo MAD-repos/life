@@ -15,7 +15,11 @@ import { HOME, permissionsHelperPath } from "../../core/platform";
 import { exec, execOk } from "../../core/proc";
 import type { AccessStatuses } from "../../memory/asks/access";
 import { ACCESS_STATUSES, AccessStatus } from "../../memory/asks/access";
-import { handoffSummaryOf } from "../../memory/asks/computer-handoff";
+import type { ComputerHandoffStep } from "../../memory/asks/computer-handoff";
+import {
+  computerHandoffShownLine,
+  handoffSummaryOf,
+} from "../../memory/asks/computer-handoff";
 import { readOwnerHandles } from "../../memory/identity/read-truth";
 import type { CheckMessagesAutomation } from "../../memory/owner-requests/answer-owner-request";
 import { SOURCES } from "../../memory/units/sources";
@@ -147,9 +151,35 @@ export async function startMessagesAutomationCheck(
   return { proof: prove(readOwnerHandles()) };
 }
 
+/** Live Accessibility and Automation steps for the Messages automation handoff. Pure. */
+export const messagesAutomationStepsOf = (
+  access: AccessStatuses
+): ComputerHandoffStep[] => [
+  {
+    check: "accessibility",
+    status: access.statuses.accessibility ?? "missing",
+    text: "Accessibility",
+  },
+  {
+    check: "automation",
+    status: access.statuses.automation ?? "missing",
+    text: "Automation for Messages",
+  },
+];
+
+/** Detail line for the next missing Messages automation step, or undefined when both are granted. Pure. */
+export const messagesAutomationDetailOf = (
+  steps: readonly ComputerHandoffStep[]
+): string | undefined => {
+  const next = steps.find((s) => s.status !== "done");
+  return next === undefined
+    ? undefined
+    : `Allow Life under ${next.text}, then check Messages again`;
+};
+
 /**
- * The fix ask's "Show on my computer" for Messages automation: if Accessibility or Automation is off, puts the step in
- * Life's menu bar on his computer (never opening permission prompts or System Settings by itself); once both are on,
+ * The fix ask's "Show on my computer" for Messages automation: if Accessibility or Automation is off, puts the
+ * live steps on his computer (never opening permission prompts or System Settings by itself); once both are on,
  * starts the live test, never awaited to its end, and clears the handoff.
  */
 export async function checkMessagesAutomation(
@@ -158,32 +188,30 @@ export async function checkMessagesAutomation(
   prove: AutomationProver = defaultProveAutomation,
   place = placeComputerHandoff
 ): ReturnType<CheckMessagesAutomation> {
-  const { statuses } = await read();
+  const access = await read();
   const at = clock().toISOString();
-  for (const check of ["accessibility", "automation"] satisfies AccessCheck[]) {
-    const status = statuses[check] ?? "missing";
-    if (status !== "done") {
-      const label =
-        check === "automation" ? "Automation for Messages" : "Accessibility";
-      // biome-ignore lint/performance/noAwaitInLoops: returns immediately on first missing permission
-      const placed = await place({
-        action: { check, kind: "access", status },
-        detail: `Allow Life under ${label}, then check Messages again`,
-        id: ref,
-        title: "Let Life react and reply in Messages again",
-      });
-      const computerHandoff = handoffSummaryOf(placed);
-      return {
-        at,
-        computerHandoff,
-        kind: "done-seen",
-        line:
-          computerHandoff.state === "shown"
-            ? `Shown in Life's menu bar on your computer: allow Life under ${label}, then tap again.`
-            : `Waiting for your computer: allow Life under ${label} in Life's menu bar, then tap again.`,
-        state: "not_found",
-      };
-    }
+  const steps = messagesAutomationStepsOf(access);
+  const next = steps.find((s) => s.status !== "done");
+  if (next !== undefined) {
+    const label = next.text;
+    const placed = await place({
+      action: { kind: "messages-automation" },
+      detail: messagesAutomationDetailOf(steps),
+      id: ref,
+      steps,
+      title: "Let Life react and reply in Messages again",
+    });
+    const computerHandoff = handoffSummaryOf(placed);
+    return {
+      at,
+      computerHandoff,
+      kind: "done-seen",
+      line:
+        computerHandoff.state === "shown"
+          ? `${computerHandoffShownLine()}: allow Life under ${label}, then tap again.`
+          : `Waiting for your computer: allow Life under ${label}, then tap again.`,
+      state: "not_found",
+    };
   }
   clearComputerHandoff(ref);
   prove(readOwnerHandles()).catch((e: Error) =>

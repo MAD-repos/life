@@ -2,6 +2,7 @@ import { z } from "zod";
 import { permissionsHelperPath } from "../../core/platform";
 import { payments } from "../../payments/backend";
 import { InstructionId, isoDateTime } from "../../records/fields";
+import { computerHandoffShownLine } from "../asks/computer-handoff";
 import { Cursor, StoredDraft } from "../asks/draft";
 import type { RequestNeed } from "../asks/needs";
 import { accessOf, amountOf, isQrAskingOtherOf } from "../asks/needs";
@@ -433,7 +434,7 @@ export function doneSeenShownOf(l?: DoneSeen, needs?: readonly RequestNeed[]) {
   if (accessOf(needs)) {
     const asked = l.error
       ? `Life could not show this on your computer: ${l.error}`
-      : "Shown in Life's menu bar on your computer";
+      : computerHandoffShownLine();
     return {
       line:
         l.state === "seen"

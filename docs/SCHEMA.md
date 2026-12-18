@@ -847,8 +847,17 @@ its own `<log>.sqlite`; an explicit cache path wins.
 
 `LIFE_STATE_DIR/access-statuses.json`: `{statuses: {accessibility, calendars, contacts, full_disk_access, photos}, freeGb}`,
 each status `done`, `missing` or `refused`, as the permissions helper last read them (`host/setup/mac-access.ts`'s `readAccessNow`,
-on the watcher's minute while an access card is open, and on his "I'm at my Mac"). Rewritten whole when it changes, never
+on the watcher's minute while an access card or Messages handoff is active, and on his "Show on my computer"). Rewritten whole when it changes, never
 migrated: machine state, from which an access card's steps are worked out when read (`memory/asks/access.ts`).
+
+## Computer handoffs (not in memory/)
+
+`LIFE_STATE_DIR/computer-handoffs.json`: `[{id, title, detail?, steps?: [{check, status, text}], action, requestedAt, acknowledgedAt}]`,
+the steps sent from his phone ("Show on my computer") to Life's menu bar on macOS or system tray on Windows (`memory/asks/computer-handoff.ts`,
+written through the single file-locked writer in `host/setup/computer-handoffs.ts`, `computer-handoffs.json.lock`). Machine state, never memory:
+`acknowledgedAt` is `null` (`pending`) until the desktop UI acknowledges holding the step (`shown`), and only an explicit click on his computer
+runs `action` (`host/setup/open-computer-handoff.ts`). Stale entries whose cards lapsed, were withdrawn, deferred, or resolved are cleared by
+the watcher's minute job (`host/owner-requests/done-seen.ts`).
 
 ## Mac steps opened (not in memory/)
 
