@@ -170,7 +170,7 @@ struct VoicesFullScreenContent: View {
 
             if !ownerRequest.clips.isEmpty { moment(ownerRequest) }
 
-            if !isNaming, let why = why(ownerRequest) {
+            if !isNaming, let why = ownerRequest.voiceGuessReason {
                 Text(why)
                     .font(.line)
                     .foregroundStyle(Palette.ai)
@@ -248,14 +248,6 @@ struct VoicesFullScreenContent: View {
         }
     }
 
-    /// Life's reason for its guess, in its own words; none without a guess.
-    private func why(_ ownerRequest: RequestForOwner) -> String? {
-        if let guess = ownerRequest.suggestedParty {
-            return ownerRequest.voiceGuesses?.first { $0.person.ref == guess.ref }?.why
-        }
-        return ownerRequest.voiceGuesses?.first?.why
-    }
-
     /// When it was heard last and in which conversation: "Dinner at Paul’s · Wed at 16:24".
     private func heardLine(_ ownerRequest: RequestForOwner) -> String {
         let latest = ownerRequest.latestVoiceClip
@@ -274,9 +266,10 @@ struct VoicesFullScreenContent: View {
     }
 
     /// Moment card: 44 pt Play disc (plays strictly on tap), full-brightness readable transcript, progress bar while
-    /// playing, and Speed + Another moment side by side.
+    /// playing, and Speed + Another moment side by side. Opens on the same latest clip `VoicesList` plays.
     private func moment(_ requestForOwner: RequestForOwner) -> some View {
-        let shown = requestForOwner.clips[clip % requestForOwner.clips.count].trimmed()
+        let index = (requestForOwner.latestVoiceClipIndex + clip) % requestForOwner.clips.count
+        let shown = requestForOwner.clips[index].trimmed()
         let nextMoment: (() -> Void)? = requestForOwner.clips.count > 1 ? { clip += 1 } : nil
         return ReadAlong(
             source: .init(shown),
@@ -284,7 +277,7 @@ struct VoicesFullScreenContent: View {
             isVoiceCard: true,
             anotherMoment: nextMoment
         )
-        .id("\(requestForOwner.ref)-\(clip)")
+        .id("\(requestForOwner.ref)-\(index)")
         .padding(Metrics.Spacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(Palette.tint)
@@ -340,62 +333,86 @@ struct VoicesFullScreenContent: View {
         let option = requestForOwner.options.first { $0.id == id }
         let who =
             id == RequestForOwner.VoiceOptionID.isThem
-            ? requestForOwner.suggestedParty?.name ?? option?.label
+            ? (requestForOwner.suggestedParty.map { $0.isOwner ? "You" : $0.name } ?? option?.label)
             : option.map { requestForOwner.voiceDisplayLabel(for: $0, isPrimary: false) }
+        let confirmedTitle = requestForOwner.voiceToastTitle(forOptionID: id) ?? who
         let target = life.pairedLife
-        let wasWalk: Bool = if case .walk = showing { true } else { false }
+        let previousShowing = showing
         Task {
             await life.answerNaming(requestForOwner, option.flatMap(requestForOwner.answer), who: who, for: target)
-            notifyNamedIfWalk(wasWalk: wasWalk, ref: requestForOwner.ref, who: who)
+            notifyVoiceAnswer(
+                previousShowing: previousShowing, ref: requestForOwner.ref, confirmedTitle: confirmedTitle)
         }
     }
 
     private func pickVoiceCandidate(_ party: Party, on ownerRequest: RequestForOwner) {
+        let who = party.isOwner ? "You" : party.name
         let target = life.pairedLife
-        let wasWalk: Bool = if case .walk = showing { true } else { false }
+        let previousShowing = showing
         Task {
             await life.answerNaming(
-                ownerRequest, ownerRequest.answer(naming: .person(party.ref)), who: party.name, for: target)
-            notifyNamedIfWalk(wasWalk: wasWalk, ref: ownerRequest.ref, who: party.name)
+                ownerRequest, ownerRequest.answer(naming: .person(party.ref)), who: who, for: target)
+            notifyVoiceAnswer(previousShowing: previousShowing, ref: ownerRequest.ref, confirmedTitle: who)
         }
     }
 
     private func createVoiceCandidate(_ name: String, on ownerRequest: RequestForOwner) {
         let target = life.pairedLife
-        let wasWalk: Bool = if case .walk = showing { true } else { false }
+        let previousShowing = showing
         Task {
             await life.answerNaming(
                 ownerRequest, ownerRequest.answer(naming: .name(name)), who: name, for: target)
-            notifyNamedIfWalk(wasWalk: wasWalk, ref: ownerRequest.ref, who: name)
+            notifyVoiceAnswer(previousShowing: previousShowing, ref: ownerRequest.ref, confirmedTitle: name)
         }
     }
 
-    /// Posts a brief confirmation toast with Undo via `ToastHost` when a voice answer lands during a walk.
-    private func notifyNamedIfWalk(wasWalk: Bool, ref: String, who: String?) {
-        guard wasWalk, let who, !who.isEmpty else { return }
-        let landed = life.state(of: .answer(ref: ref)).isConfirmed(isSend: false) || life.cards.isQueued(ref)
-        guard landed else { return }
+    /// Posts a brief confirmation toast with Undo via `ToastHost` for both single voices and walks.
+    /// Confirmed answers use per-answer copy; offline queued answers never claim to have landed.
+    private func notifyVoiceAnswer(previousShowing: Showing, ref: String, confirmedTitle: String?) {
+        let isConfirmed = life.state(of: .answer(ref: ref)).isConfirmed(isSend: false)
+        let isQueued = life.cards.isQueued(ref)
+        guard isConfirmed || isQueued else { return }
         let target = life.pairedLife
-        toasts?.post(
-            Toast(
-                mark: .tick,
-                isDone: true,
-                title: "\(who), named",
-                action: Toast.Action(label: GlanceCopy.undo) {
-                    if life.cards.isQueued(ref) {
-                        life.cancelQueued(ref)
-                        show(.one(ref))
-                    } else {
+        if isConfirmed {
+            guard let title = confirmedTitle, !title.isEmpty else { return }
+            toasts?.post(
+                Toast(
+                    mark: .tick,
+                    isDone: true,
+                    title: title,
+                    action: Toast.Action(label: GlanceCopy.undo) {
                         Task {
                             await life.undo(ref, for: target)
-                            show(.one(ref))
+                            restoreAfterUndo(previousShowing, ref: ref)
                         }
                     }
-                }
-            ),
-            about: .voiceNamed,
-            stay: .seconds(3.5)
-        )
+                ),
+                about: .voiceNamed,
+                stay: .seconds(3.5)
+            )
+        } else {
+            toasts?.post(
+                Toast(
+                    mark: .clock,
+                    isDone: false,
+                    title: UICopy.queuedToast,
+                    action: Toast.Action(label: GlanceCopy.undo) {
+                        life.cancelQueued(ref)
+                        restoreAfterUndo(previousShowing, ref: ref)
+                    }
+                ),
+                about: .voiceNamed,
+                stay: .seconds(3.5)
+            )
+        }
+    }
+
+    /// Restores the voice after Undo: resumes a walk at that voice, or reopens the single voice.
+    private func restoreAfterUndo(_ previous: Showing, ref: String) {
+        switch previous {
+        case .walk(let walk): show(.walk(walk))
+        case .one, .list: show(.one(ref))
+        }
     }
 
     private func queuedLabel(_ ownerRequest: RequestForOwner) -> String? {

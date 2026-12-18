@@ -20,6 +20,8 @@ struct VoicesList: View {
     @AppStorage(SpeedPill.key) private var speed: Double = 1
     @State private var fetchingID: String?
     @State private var failedID: String?
+    @State private var ownedPlaybackID: String?
+    @State private var playToken = 0
     @State private var playTask: Task<Void, Never>?
 
     private var waiting: [RequestForOwner] { life.cards.voiceAsks.compactMap(\.requestForOwner) }
@@ -69,6 +71,11 @@ struct VoicesList: View {
         }
         .onDisappear {
             playTask?.cancel()
+            playToken += 1
+            if let owned = ownedPlaybackID, playback.playingID == owned {
+                playback.stop()
+            }
+            ownedPlaybackID = nil
         }
     }
 
@@ -77,7 +84,7 @@ struct VoicesList: View {
         let source = clip.map(ReadAlongSource.init)
         return HStack(spacing: Metrics.Spacing.m) {
             if let source, source.audio != nil {
-                inlinePlayButton(source)
+                inlinePlayButton(source, voiceTitle: voice.voiceListRowTitle)
             } else {
                 Glyph(.wave, size: 18)
                     .foregroundStyle(Palette.muted)
@@ -109,7 +116,7 @@ struct VoicesList: View {
     }
 
     /// 44 pt inline Play/Pause disc (Rule 10): plays strictly on tap, never automatically.
-    private func inlinePlayButton(_ source: ReadAlongSource) -> some View {
+    private func inlinePlayButton(_ source: ReadAlongSource, voiceTitle: String) -> some View {
         let id = source.playbackID
         let isCurrent = playback.playingID == id
         let isPlaying = isCurrent && playback.isPlaying
@@ -119,6 +126,7 @@ struct VoicesList: View {
             if isPlaying {
                 playback.pause()
             } else if isCurrent {
+                ownedPlaybackID = id
                 playback.resume()
             } else {
                 playInline(source)
@@ -143,24 +151,33 @@ struct VoicesList: View {
         .disabled(isFetching)
         .accessibilityLabel(
             isFetching
-                ? PhoneCopy.loadingTheRecording
-                : hasFailed ? PhoneCopy.couldntLoadTheRecording : isPlaying ? GlanceCopy.pause : GlanceCopy.play
+                ? "Loading \(voiceTitle)"
+                : hasFailed
+                    ? "Couldn’t load \(voiceTitle)"
+                    : isPlaying ? "\(GlanceCopy.pause) \(voiceTitle)" : "\(GlanceCopy.play) \(voiceTitle)"
         )
     }
 
     private func playInline(_ source: ReadAlongSource) {
         let id = source.playbackID
         playTask?.cancel()
+        playToken += 1
+        let token = playToken
         fetchingID = id
         failedID = nil
         playTask = Task {
             let played = await playback.play(source, at: 0, id: id)
-            if fetchingID == id { fetchingID = nil }
-            guard !Task.isCancelled else {
+            guard !Task.isCancelled, playToken == token else {
                 if played, playback.playingID == id { playback.stop() }
                 return
             }
-            if played { playback.setRate(Float(speed)) } else { failedID = id }
+            if fetchingID == id { fetchingID = nil }
+            if played {
+                ownedPlaybackID = id
+                playback.setRate(Float(speed))
+            } else {
+                failedID = id
+            }
         }
     }
 

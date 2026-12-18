@@ -216,3 +216,99 @@ private func decodeVoice(_ json: String) throws -> RequestForOwner {
     #expect(ask.clips[1].before == nil)
     #expect(ReadAlongSource(ask.clips[1]).before == nil)
 }
+
+@Test func voiceLatestClipIndexToastCopyAndUnguessedReason() throws {
+    // Clips ordered oldest-first: latestVoiceClipIndex must point to index 1 (same clip VoicesList plays).
+    let guessed = try decodeVoice(
+        """
+        {
+          "ref": "voice:v6",
+          "cardVersion": "0000000000000007",
+          "group": "voice",
+          "title": "Is this Nina?",
+          "question": "Is this Nina?",
+          "asker": "Life",
+          "subject": "person:nina",
+          "clips": [
+            { "at": "2026-12-17T10:00:00Z", "text": "Older clip.", "conversation": "Earlier" },
+            { "at": "2026-12-18T20:22:00Z", "text": "Newer clip.", "conversation": "Dinner at Paul’s" }
+          ],
+          "likelyPeople": [
+            { "ref": "person:nina", "name": "Nina", "kind": "person" }
+          ],
+          "voiceGuesses": [
+            { "person": { "ref": "person:nina", "name": "Nina", "kind": "person" }, "why": "Paul says her name just before" }
+          ],
+          "options": [
+            { "id": "is-them", "label": "Yes" },
+            { "id": "not-anyone-i-know", "label": "A stranger" },
+            { "id": "media", "label": "TV or video" },
+            { "id": "not-relevant", "label": "Don’t ask again" }
+          ],
+          "links": []
+        }
+        """
+    )
+    #expect(guessed.latestVoiceClipIndex == 1)
+    #expect(guessed.latestVoiceClip?.text == "Newer clip.")
+    #expect(guessed.voiceGuessReason == "Paul says her name just before")
+    #expect(guessed.voiceToastTitle(forOptionID: RequestForOwner.VoiceOptionID.isThem) == "Nina")
+    #expect(guessed.voiceToastTitle(forOptionID: RequestForOwner.VoiceOptionID.stranger) == "Marked as a stranger")
+    #expect(guessed.voiceToastTitle(forOptionID: RequestForOwner.VoiceOptionID.media) == "Marked as TV or video")
+    #expect(guessed.voiceToastTitle(forOptionID: RequestForOwner.VoiceOptionID.notRelevant) == "Won’t ask again")
+
+    // Unguessed voice carrying stale/non-selected voiceGuesses must still show no reason line.
+    let unguessed = try decodeVoice(
+        """
+        {
+          "ref": "voice:v7",
+          "cardVersion": "0000000000000008",
+          "group": "voice",
+          "title": "Who is this?",
+          "question": "Who is this?",
+          "asker": "Life",
+          "subject": null,
+          "clips": [
+            { "at": "2026-12-18T11:00:00Z", "text": "Can we move Monday?", "conversation": "Workshop" }
+          ],
+          "likelyPeople": [
+            { "ref": "person:clara", "name": "Clara", "kind": "person" }
+          ],
+          "voiceGuesses": [
+            { "person": { "ref": "person:clara", "name": "Clara", "kind": "person" }, "why": "Should not show without a guess" }
+          ],
+          "options": [
+            { "id": "this-is", "label": "Someone else", "takes": "person or name" },
+            { "id": "not-anyone-i-know", "label": "A stranger" }
+          ],
+          "links": []
+        }
+        """
+    )
+    #expect(unguessed.suggestedParty == nil)
+    #expect(unguessed.voiceGuessReason == nil)
+
+    // Owner guess uses "You" as its confirmed toast title.
+    let ownerGuess = try decodeVoice(
+        """
+        {
+          "ref": "voice:v8",
+          "cardVersion": "0000000000000009",
+          "group": "voice",
+          "title": "Is this you?",
+          "question": "Is this you?",
+          "asker": "Life",
+          "subject": "person:me",
+          "clips": [],
+          "likelyPeople": [
+            { "ref": "person:me", "name": "Me", "kind": "person" }
+          ],
+          "options": [
+            { "id": "is-them", "label": "Yes" }
+          ],
+          "links": []
+        }
+        """
+    )
+    #expect(ownerGuess.voiceToastTitle(forOptionID: RequestForOwner.VoiceOptionID.isThem) == "You")
+}

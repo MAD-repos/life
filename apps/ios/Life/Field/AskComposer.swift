@@ -53,13 +53,11 @@ struct AskComposer<Plus: View>: View {
                         prompt: Text(prompt).foregroundStyle(Palette.fg.opacity(promptOpacity)),
                         axis: .vertical
                     )
-                    // Include `dynamicTypeSize` so the underlying vertical text view re-measures its line height when
-                    // Dynamic Type changes instead of clipping taller accessibility letterforms vertically.
-                    .id("\(textFieldID)-\(dynamicTypeSize)")
+                    .id(textFieldID)
                     .tint(Palette.fg)
                     .accessibilityLabel(prompt)
                     .focused(focused)
-                    .lineLimit(isStacked ? 8 : (dynamicTypeSize.isAccessibilitySize ? 2 : 1))
+                    .lineLimit(isStacked ? 1...8 : (dynamicTypeSize.isAccessibilitySize ? 1...2 : 1...1))
                     .fixedSize(horizontal: false, vertical: true)
                     .opacity(isDictationShown ? 0 : 1)
                     .motion(nil, value: isDictationShown)

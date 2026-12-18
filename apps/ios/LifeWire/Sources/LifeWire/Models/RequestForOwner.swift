@@ -775,9 +775,39 @@ extension RequestForOwner {
         public static let notRelevant = "not-relevant"
     }
 
+    /// Index of the latest clip recorded for a voice card, by `at` timestamp (`0` when `clips` is empty).
+    public var latestVoiceClipIndex: Int {
+        clips.enumerated().max { ($0.element.at ?? .distantPast) < ($1.element.at ?? .distantPast) }?.offset ?? 0
+    }
+
     /// The latest clip recorded for a voice card, by `at` timestamp.
     public var latestVoiceClip: Clip? {
-        clips.max { ($0.at ?? .distantPast) < ($1.at ?? .distantPast) }
+        clips.isEmpty ? nil : clips[latestVoiceClipIndex]
+    }
+
+    /// Life’s reason for its guess, shown only when a person is actually guessed (`suggestedParty != nil`).
+    public var voiceGuessReason: String? {
+        guard let guess = suggestedParty else { return nil }
+        return voiceGuesses?.first { $0.person.ref == guess.ref }?.why
+    }
+
+    /// Confirmed toast copy for a voice answer keyed strictly on wire option ID (never "<answer>, named").
+    public func voiceToastTitle(forOptionID id: String) -> String? {
+        switch id {
+        case VoiceOptionID.isThem:
+            if let guess = suggestedParty {
+                return guess.isOwner ? "You" : guess.name
+            }
+            return nil
+        case VoiceOptionID.stranger:
+            return "Marked as a stranger"
+        case VoiceOptionID.media:
+            return "Marked as TV or video"
+        case VoiceOptionID.notRelevant:
+            return "Won’t ask again"
+        default:
+            return nil
+        }
     }
 
     /// The option Life fills (cream) on a voice card: Life’s guess of a person (`is-them`), TV (`media`), or a
