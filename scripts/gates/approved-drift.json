@@ -2474,5 +2474,11 @@
     "before": ["\"# Life's rules\""],
     "key": "const:RULES_HEADING",
     "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the question cases' replay proxy, its only reader, is deleted with the question-case runner. No other caller."
+  },
+  {
+    "after": ["sha256:196be2704a444489"],
+    "before": ["sha256:39904bb1a61128a2"],
+    "key": "const:GOOGLE_TERMS",
+    "ruling": "Owner ruling 18 Dec 2026 (in chat, approving #3525's wording): Google's privacy line names what Life asks for, read and send Gmail, read Contacts, manage Calendar and Tasks, each send approved by him."
   }
 ]
